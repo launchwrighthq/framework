@@ -21,8 +21,8 @@ sources:
   - modules/monitoring/ts/src/services/app-metrics.mts
   - modules/monitoring/ts/src/testing/index.mts
 synced:
-  commit: f30bb8346
-  hash: sha256:3013a6c447dc47b757c0b629a82e1f4cf4617a0f52a36a04f0ab9ae34f79062e
+  commit: 1c9f602f6
+  hash: sha256:7ded4e95e3d5039593f816429325eaab3036475946681d5587c3df7b6e126284
 ---
 
 # Monitoring

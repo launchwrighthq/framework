@@ -11,8 +11,8 @@ sources:
   - modules/brand/ts/src/services/brand-json.mts
   - modules/brand/ts/src/services/loader.mts
 synced:
-  commit: cabefb27f
-  hash: sha256:213e3cfde3abd3cb7c5f07074225f7a2696c522fdfc0e575f75442ea965c2bcb
+  commit: 1c9f602f6
+  hash: sha256:97189ecb1a9a9ed283bc7c3e0090ba47f87c8c132b1b3956d3cf1bda00497b48
 ---
 
 # Brand

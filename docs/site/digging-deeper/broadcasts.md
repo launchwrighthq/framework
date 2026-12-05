@@ -17,8 +17,8 @@ sources:
   - modules/broadcasts/ts/src/services/message.mts
   - modules/broadcasts/ts/src/testing/index.mts
 synced:
-  commit: cabefb27f
-  hash: sha256:301af832af843e4070c9be7e65e1fe87150359650345da98f60a080041a1929c
+  commit: 1c9f602f6
+  hash: sha256:8898710c725313fc78f574d88f761d79b6603aeb5fc9004849cbbd60ee5596c9
 ---
 
 # Broadcasts

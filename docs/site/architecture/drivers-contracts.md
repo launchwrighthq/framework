@@ -21,8 +21,8 @@ sources:
   - modules/cache/fixtures/contract/cache.cases.json
   - cli/src/commands/make.mts
 synced:
-  commit: f30bb8346
-  hash: sha256:191513e97e47c62bf3237618f1b05dc95a0359d5891eb907dda39afefc3d0ab7
+  commit: 1c9f602f6
+  hash: sha256:9e9d1c4caf59b31ebd092d16a22eb4139a72be3ffab17e4545994914a2029a5f
 ---
 
 # Drivers and Contracts

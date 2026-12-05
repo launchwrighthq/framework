@@ -16,8 +16,8 @@ sources:
   - modules/gpu-image/py/src/launchwright/gpu_image/services/running.py
   - modules/gpu-image/py/src/launchwright/gpu_image/services/versions.py
 synced:
-  commit: 310473bbd
-  hash: sha256:c79b5854c0011b34f4455affcc22f56527a93df2034f7dc194001e0be0b5bdb9
+  commit: 1c9f602f6
+  hash: sha256:920cab64abef0e59f61dd613a6c85d888b093ee6a67a5d11b2df430499944795
 ---
 
 # Versioning and Releases

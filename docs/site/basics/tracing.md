@@ -15,8 +15,8 @@ sources:
   - contracts/events/envelope.schema.json
   - contracts/jobs/table.json
 synced:
-  commit: cabefb27f
-  hash: sha256:ade7f9271dfe5b8a538bfe1f146a28dfc149b0f69c4ac57a386d187179c90a02
+  commit: 1c9f602f6
+  hash: sha256:a697068c7b264239b7ae09656bfa727150dc677e5c620e5e8ef668c3f4bad339
 ---
 
 # Request IDs and Tracing

@@ -26,8 +26,8 @@ sources:
   - modules/notify/ts/src/drivers/channel/telegram.mts
   - modules/notify/ts/src/testing/index.mts
 synced:
-  commit: cabefb27f
-  hash: sha256:750b6cc1d933f53c0df260b665347e88b790438ae32f2750530807b68c224ba0
+  commit: 1c9f602f6
+  hash: sha256:1ee6f2d3a383a4450d11bb7a7c7145705bfd7051650a0beb8044bba2e710afa0
 ---
 
 # Notifications

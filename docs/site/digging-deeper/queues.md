@@ -28,8 +28,8 @@ sources:
   - contracts/jobs/states.json
   - contracts/jobs/table.json
 synced:
-  commit: f30bb8346
-  hash: sha256:cd9abc04bc5354baebe67f6c1be0a5495fc53103aca27e555288b197badfb8bf
+  commit: 1c9f602f6
+  hash: sha256:299d0b253912b4f5eb3294af2d9b82c7b0414130910c5dd641167573716fe662
 ---
 
 # Queues

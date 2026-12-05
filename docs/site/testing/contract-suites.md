@@ -16,8 +16,8 @@ sources:
   - modules/cache/ts/tests/contract/cache.test.mts
   - modules/cache/fixtures/contract/cache.cases.json
 synced:
-  commit: 46a9e1ef0
-  hash: sha256:a2e3bc2b608f39f6c4df29d0512214a78fc7c7912a3983986ffb0668d9e0b50c
+  commit: 1c9f602f6
+  hash: sha256:9e603fb294dfa951e6b2024ee1c64c326df3db9255a7ea0c480d6630be59d813
 ---
 
 # Contract Suites

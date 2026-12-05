@@ -18,8 +18,8 @@ sources:
   - playground/apps/api/src/routes.mts
   - playground/launchwright.config.ts
 synced:
-  commit: f30bb8346
-  hash: sha256:058e14576b78593e11cdd9bf6be33ffab05189b454feb1d91a7fb1bc98d5fd22
+  commit: 1c9f602f6
+  hash: sha256:00b02563f5c6ae647d27e2dd9a7c7bfb467e3795250620cfa313a7187ecd413e
 ---
 
 # Routing

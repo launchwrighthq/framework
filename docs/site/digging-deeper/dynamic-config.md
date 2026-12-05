@@ -25,8 +25,8 @@ sources:
   - modules/config/ts/src/testing/index.mts
   - modules/config/py/src/launchwright/config/services/reader.py
 synced:
-  commit: cabefb27f
-  hash: sha256:acdc04fbaeea9a9e1e6ab3bb6988cf0622aa788059c9944f48f01b573033e043
+  commit: 1c9f602f6
+  hash: sha256:5f006ac4314be2e570cda27f26b60d4f27ac6a663280ea1265cbbb8603d1de54
 ---
 
 # Dynamic Config

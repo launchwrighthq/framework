@@ -27,8 +27,8 @@ sources:
   - modules/ui/ts/src/solid/services/wayfinding.tsx
   - modules/ui/ts/src/solid/services/qr.tsx
 synced:
-  commit: f30bb8346
-  hash: sha256:67b676ee2fccbfaccad7b9e954413cfc083ea15ae1e3ce2c4c3cbe5606d4f753
+  commit: 1c9f602f6
+  hash: sha256:edcef8983d6a0a88ed8b965dea9e56bf056c6bf63bad82cfe8ff9d6ee8c33651
 ---
 
 # UI Kit

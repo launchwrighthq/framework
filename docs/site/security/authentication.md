@@ -33,8 +33,8 @@ sources:
   - modules/auth/py/src/launchwright/auth/services/api_keys.py
   - modules/auth/ts/src/services/mail-rule.mts
 synced:
-  commit: cabefb27f
-  hash: sha256:894b77cf3267314041df121c64bcc10f3219a5e21459ff5344493c8f38910a6b
+  commit: 1c9f602f6
+  hash: sha256:f0f2f1063026f53af104e220408dbd91503ce09f0459869f95e7189ca0aea74f
 ---
 
 # Authentication

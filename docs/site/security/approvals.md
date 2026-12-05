@@ -11,8 +11,8 @@ sources:
   - modules/approvals/ts/src/console/index.mts
   - modules/approvals/ts/src/console/http/approvals.mts
 synced:
-  commit: cabefb27f
-  hash: sha256:b37f53d0e70325b2f044b73cd42a8f11bef0f2a8737c62be2d0faeff3a362ed1
+  commit: 1c9f602f6
+  hash: sha256:b1c638b334dbdd176623bd476aa63efdfe0fa5b219fcada9cfb5e14eacdefd8a
 ---
 
 # Approvals

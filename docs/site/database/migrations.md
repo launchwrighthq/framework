@@ -17,8 +17,8 @@ sources:
   - cli/src/commands/upgrade.mts
   - playground/packages/db/migrations/0000_init.sql
 synced:
-  commit: f30bb8346
-  hash: sha256:8dd11c56682ddd9ddeb7bd4225f6a3f4f03deaa71ec2501206fc7cd74b270648
+  commit: 1c9f602f6
+  hash: sha256:52b1cc29882c20900952a79c5ade7ab7d2ca9a37e71d90bed7f89018410b2d08
 ---
 
 # Migrations

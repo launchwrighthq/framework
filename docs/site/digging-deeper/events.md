@@ -17,8 +17,8 @@ sources:
   - modules/*/ts/src/events.mts
   - tools/repo/event-register.mts
 synced:
-  commit: f30bb8346
-  hash: sha256:91502843b0e48b5ac85596869a96f030e22b8f296b9822e163ab0ae63cfb3b8a
+  commit: 1c9f602f6
+  hash: sha256:b1287307cbfadf6253de7fd85b2f36abcab711cc8e237fb05c7ce25a3796615e
 ---
 
 # Events

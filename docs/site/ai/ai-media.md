@@ -24,8 +24,8 @@ sources:
   - modules/ai-media/py/src/launchwright/ai_media/testing/__init__.py
   - modules/ai-media/fixtures/models.toml
 synced:
-  commit: f30bb8346
-  hash: sha256:d290ed487948d4e957fde0838e935f6cefc567bd2cb3d52816f3d7f5fdca1245
+  commit: 1c9f602f6
+  hash: sha256:ca3a06299575f293917cfec8075800517da603a5b340212e9b24eb8872c94594
 ---
 
 # AI Media

@@ -22,8 +22,8 @@ sources:
   - cli/src/services/roles.mts
   - cli/src/services/kind-contracts.mts
 synced:
-  commit: f30bb8346
-  hash: sha256:2e324efd2ed384dde8ce12d53409d929f27fef78f00c36d62dfd9dd8460e02f7
+  commit: 1c9f602f6
+  hash: sha256:49be4939ca66e12c278cb914d6caacb0dbc4a54df75029fe96bd345950e26da6
 ---
 
 # Modules and Manifests

@@ -13,8 +13,8 @@ sources:
   - modules/api/ts/src/services/errors.mts
   - modules/http/ts/src/testing/index.mts
 synced:
-  commit: f30bb8346
-  hash: sha256:7400484912bc65f71be9a3ac487d89cd7904a75e94a28a8baa5c228f4116c60f
+  commit: 1c9f602f6
+  hash: sha256:2fd58236e1de1b8e36b1b89fd7848a68d2ecb1cd18a0b501f9e1d859cfc5ac86
 ---
 
 # Errors

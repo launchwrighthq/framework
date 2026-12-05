@@ -23,8 +23,8 @@ sources:
   - modules/secrets/ts/src/drivers/store/contract.mts
   - modules/secrets/ts/src/testing/index.mts
 synced:
-  commit: f30bb8346
-  hash: sha256:1a5fe3d9f5d0971c37797a4b8ce808f2fd6b8cf9f6b17173c616b8edd289ba18
+  commit: 1c9f602f6
+  hash: sha256:2299d9ad946b8ee88bb9a836b7e7e74e76f50129bf658c8584e8c3b6e87ec081
 ---
 
 # Secrets

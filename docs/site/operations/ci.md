@@ -25,8 +25,8 @@ sources:
   - modules/ci/stubs/@runtime/node/Dockerfile
   - modules/ci/stubs/@runtime/python/Dockerfile
 synced:
-  commit: 310473bbd
-  hash: sha256:770f06205cd4dcf793902ac6e274269a4d615412d874eb81d37e1db0f539910d
+  commit: 1c9f602f6
+  hash: sha256:3798fba6c86fce552f0f05c0b0c8e4a4a4ae1d123b1a52d631e7d6cd4796a8ff
 ---
 
 # CI

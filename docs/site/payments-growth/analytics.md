@@ -21,8 +21,8 @@ sources:
   - modules/analytics/ts/src/browser/index.mts
   - modules/analytics/ts/src/testing/contract.mts
 synced:
-  commit: cabefb27f
-  hash: sha256:62aa219e0309579710d3469759cfc8bb86f4e1aa295f79d5782b5324c083f8a2
+  commit: 1c9f602f6
+  hash: sha256:e7239cc69fd5557a3e8916f81dff6f1964e67b3af65344e95a0b46c5ef8caa14
 ---
 
 # Analytics

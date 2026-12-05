@@ -20,8 +20,8 @@ sources:
   - modules/webhooks/py/src/launchwright/webhooks/__init__.py
   - modules/webhooks/py/src/launchwright/webhooks/services/inbound.py
 synced:
-  commit: cabefb27f
-  hash: sha256:faa40feab12383cfa3fbc437b5faa0352a418818bc7edfa221c8b6d504780f62
+  commit: 1c9f602f6
+  hash: sha256:226433ebac836fe036c0346543b5251472a67961aadb0d07b0b7b1623fbccda0
 ---
 
 # Webhooks
