@@ -152,6 +152,15 @@
             "timeout": 60
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/playground/.claude/agent-harness/codex/run-hook.py\" .claude/agent-harness/hooks/reply-row-ids.py Stop",
+            "timeout": 5
+          }
+        ]
       }
     ]
   }

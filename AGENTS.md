@@ -4,6 +4,11 @@ This repo is `launchwrighthq/framework`: one TypeScript and Python framework for
 The guide is `docs/site/`, and each module documents itself in `modules/<name>/README.md`. Read
 the README and the guide page of a module before you change it.
 
+The specs, the implementation plans and the research notes live in a private notes repository,
+checked out at `private/` (`private/specs/`, `private/plans/`, `private/research/`). This
+repository ignores that folder, and a public clone has none. In a worktree, `private` links to the
+copy of the main checkout. Commit a spec in that repository with `git -C private`, never here.
+
 The agent harness package (skills, hooks, rules, git hooks and the `ah` engine) lives in its own
 repository, `launchwrighthq/agent-harness` (https://github.com/launchwrighthq/agent-harness). The framework pins one release tag as the
 dev dependency `agent-harness` of `modules/harness/ts` and `modules/env/ts`. The `harness` module

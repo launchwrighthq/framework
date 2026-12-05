@@ -152,6 +152,15 @@
             "timeout": 60
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/agent-harness/hooks/reply-row-ids.py\" Stop",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "SessionEnd": [

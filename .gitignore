@@ -33,9 +33,8 @@ __pycache__/
 *.tfvars
 .local/secrets/
 
-# Rendered spec pages (regenerated from Markdown, never tracked)
-docs/specs/dist/
-docs/superpowers/plans/dist/
+# The private notes repository (specs, plans and research), checked out by the owner only
+/private
 
 # Superpowers scratch
 .superpowers/

@@ -77,12 +77,11 @@ export const FRAMEWORK_HARNESS = {
   },
   testCommand: 'pnpm lw-test',
   envCommand: 'python3 .claude/agent-harness/bin/ah env',
-  // The sibling repositories that the workspace tools read. They sit beside the folder of this
-  // repo, at any depth.
-  workspace: { repos: ['../../*'] },
-  // The framework keeps its implementation plans apart from its specs.
+  // The sibling repositories that the workspace tools read, at any depth beside the folder of this
+  // repo, and the private notes repository at `private/`, which a public clone does not have.
+  workspace: { repos: ['../../*', 'private'] },
+  // The specs and the implementation plans live in the private notes repository.
   specs: {
-    dirs: ['docs/specs', 'docs/superpowers/plans'],
-    pointerFiles: ['*.md', ':(exclude)docs/research/**'],
+    dirs: ['private/specs', 'private/plans'],
   },
 };
