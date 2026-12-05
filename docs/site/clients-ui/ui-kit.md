@@ -272,11 +272,17 @@ Three more fields give control:
 - `key`: a new toast with the same key replaces the old one, so one condition shows once.
 - `persistent`: the toast is a condition. It has no timer, and the trim to `max` (default 3) skips
   it. `clear(key)` removes it.
-- `timeoutMs`: the milliseconds before the toast goes. The default is 5000, and 0 (until dismissed)
-  for an `error`.
+- `timeoutMs`: the milliseconds before the toast goes. The default is 5000, and 10 000
+  (`ERROR_TOAST_MS`) for an `error`. 0 keeps the toast until dismissed.
+
+`createToastStore({ errorTimeoutMs })` sets the time of an `error` toast with no `timeoutMs`.
+`errorTimeoutMs: 0` keeps each one until dismissed.
 
 `Toaster` takes the `store`, a `label` for assistive technology, a `dismissLabel` and a
-`placement`: `bottom-end` (default), `bottom`, `top` or `top-end`.
+`placement`: `bottom-end` (default), `bottom`, `top` or `top-end`. While an overlay is open (a
+`Dialog`, a `Sheet` or a `Popover`), the region gets the class `lw-toast__region--clear` and sits
+at the top center of the viewport, so no toast covers the actions of a dialog. When the last
+overlay closes, the region returns to its `placement`.
 
 ### Toast Presets {#toast-presets}
 
@@ -286,8 +292,8 @@ replaces the English sentences of `TOAST_WORDS`, for example with a translation:
 | Preset | Toast |
 |---|---|
 | `saved(message?)` | `success`, 5 s |
-| `failed(reason?)` | `error`, until dismissed |
-| `rateLimited(retryAfterSeconds?)` | `error`, key `lw.rate-limited`, gone when the wait ends |
+| `failed(reason?)` | `error`, 10 s (`errorTimeoutMs` of the store) |
+| `rateLimited(retryAfterSeconds?)` | `error`, key `lw.rate-limited`, gone when the wait ends, or after the time of an `error` toast with no wait |
 | `offline()`, `online()` | persistent `error`, key `lw.offline` |
 | `network()`, `reachable()` | persistent `error`, key `lw.network` |
 | `error(err)` | `network` for status 0 or no status, `rateLimited` for 429 (reads `retryAfter`), else `failed` with the message |

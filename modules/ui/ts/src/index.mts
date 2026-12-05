@@ -13,7 +13,7 @@ export { COMPONENTS, initialsOf, KIT_PARTS, kitClass } from './services/classes.
 export type { ComponentName, ComponentOverrides, PartOf } from './services/classes.mts';
 export { defineTheme, isTheme, themeCss, themeProvider } from './services/theme.mts';
 export type { MailLayout, OgLayout, Theme, ThemeInput } from './services/theme.mts';
-export { createToastStore, TOAST_KEYS, TOAST_WORDS, toastPresets } from './services/toasts.mts';
+export { createToastStore, ERROR_TOAST_MS, TOAST_KEYS, TOAST_WORDS, toastPresets } from './services/toasts.mts';
 export type { Toast, ToastableError, ToastInput, ToastPresets, ToastStore, ToastStoreOptions, ToastTone, ToastWords } from './services/toasts.mts';
 export { dismissOtherOverlays, hasOpenOverlay, isTopOverlay, openOverlayCount, subscribeOverlays, trackOverlay } from './services/overlay-stack.mts';
 export type { TrackOverlayOptions } from './services/overlay-stack.mts';

@@ -329,11 +329,14 @@ export interface ToasterProps {
   label?: string;
   /** The label of each dismiss button. */
   dismissLabel?: string;
-  /** Where the region sits. Default `bottom-end`. */
+  /** Where the region sits while no modal overlay is open. Default `bottom-end`. */
   placement?: ToastPlacement;
 }
 
-/** The toast region. An `error` or `warning` toast is an `alert`, another one a polite `status`. */
+/**
+ * The toast region. An `error` or `warning` toast is an `alert`, another one a polite `status`.
+ * While a modal overlay is open, the region sits at the top center, clear of the dialog actions.
+ */
 export function Toaster(props: ToasterProps): JSX.Element {
   const k = useKitClass('toast');
   const [toasts, setToasts] = createSignal<readonly Toast[]>(props.store.list());
@@ -342,8 +345,9 @@ export function Toaster(props: ToasterProps): JSX.Element {
     onCleanup(props.store.subscribe(() => setToasts(props.store.list())));
   });
   const placement = () => (props.placement && props.placement !== 'bottom-end' ? props.placement : null);
+  const clear = createHasOpenOverlay();
   return (
-    <section class={k('region', placement())} aria-label={props.label ?? 'Notifications'}>
+    <section class={k('region', placement(), clear() && 'clear')} aria-label={props.label ?? 'Notifications'}>
       <For each={toasts()}>
         {(toast) => (
           <div class={k('root', toast.tone, toast.persistent && 'persistent')} role={toast.tone === 'error' || toast.tone === 'warning' ? 'alert' : 'status'} data-key={toast.key ?? undefined}>

@@ -93,13 +93,25 @@ modal: a pointer press outside or Escape closes it, and Escape gives the focus b
 condition: no timer, and the trim to `max` skips it; `clear(key)` removes it). `Toaster` takes
 `placement`: `bottom-end` (default), `bottom`, `top` or `top-end`.
 
+| Toast | Timer |
+|---|---|
+| `tone: 'error'`, no `timeoutMs`, not `persistent` | `errorTimeoutMs` of `createToastStore`, default `ERROR_TOAST_MS` (10 000 ms). `errorTimeoutMs: 0` keeps it until dismissed. |
+| `persistent: true` | None. |
+| `timeoutMs: 0` | None. |
+| Another tone | 5000 ms. |
+
+While an overlay is open (`hasOpenOverlay()`: a `Dialog`, a `Sheet`, a `Popover` or a dialog built
+on them), the region of `Toaster` gets the class `lw-toast__region--clear`, which puts it at the top
+center of the viewport. The actions of a dialog sit at its bottom, so no toast covers them. When the
+last overlay closes, the region returns to its `placement`.
+
 `toastPresets(store, words?)` raises the toasts that every app raises the same way:
 
 | Preset | Toast |
 |---|---|
 | `saved(message?)` | `success`, 5 s |
-| `failed(reason?)` | `error`, until dismissed |
-| `rateLimited(retryAfterSeconds?)` | `error`, key `lw.rate-limited`, gone when the wait ends |
+| `failed(reason?)` | `error`, 10 s (`errorTimeoutMs` of the store) |
+| `rateLimited(retryAfterSeconds?)` | `error`, key `lw.rate-limited`, gone when the wait ends, or after the time of an `error` toast with no wait |
 | `offline()`, `online()` | persistent `error`, key `lw.offline` |
 | `network()`, `reachable()` | persistent `error`, key `lw.network` |
 | `error(err)` | `network` for status 0 or no status, `rateLimited` for 429 (reads `retryAfter`), else `failed` with the message |

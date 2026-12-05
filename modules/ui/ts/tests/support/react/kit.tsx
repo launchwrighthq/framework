@@ -75,6 +75,16 @@ function DialogHarness(): ReactNode {
   );
 }
 
+function ToastOverDialog(): ReactNode {
+  const [store] = useState(() => createToastStore({ setTimer: () => 0, clearTimer: () => undefined }));
+  return (
+    <div>
+      <DialogHarness />
+      <Toaster store={store} placement="bottom" />
+    </div>
+  );
+}
+
 function SheetHarness(): ReactNode {
   const [sheet, setSheet] = useState(false);
   const [dialog, setDialog] = useState(false);
@@ -267,4 +277,5 @@ export const cases: Record<string, () => ReactNode> = {
     </KitProvider>
   ),
   dialogHarness: () => <DialogHarness />,
+  toastOverDialog: () => <ToastOverDialog />,
 };

@@ -65,6 +65,16 @@ describe.each(kits)('%s kit keyboard', (_kit, mount) => {
     expect(focused()).toBe('Open');
   });
 
+  it('Toaster: the region is clear of the dialog actions while a dialog is open, and returns to its placement', async () => {
+    unmount = await mount('toastOverDialog', container);
+    const region = (): string[] => [...$('section.lw-toast__region').classList];
+    expect(region()).toEqual(['lw-toast__region', 'lw-toast__region--bottom']);
+    await click($('#opener'));
+    expect(region()).toEqual(['lw-toast__region', 'lw-toast__region--bottom', 'lw-toast__region--clear']);
+    await press('Escape');
+    expect(region()).toEqual(['lw-toast__region', 'lw-toast__region--bottom']);
+  });
+
   it('Tabs: arrows skip the disabled tab and wrap, Home and End jump, focus follows selection', async () => {
     unmount = await mount('tabs', container);
     const tabs = () => Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]'));

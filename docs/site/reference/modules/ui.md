@@ -35,11 +35,17 @@ Seed colour token pipeline, theme plugin API, and Solid and React kits on one to
 | `exclusive` | A `Sheet` with `exclusive` closes every other open overlay before it opens (`dismissOtherOverlays`). |
 | Focus | A modal overlay moves the focus in, keeps Tab inside and gives the focus back on close, unless the focus is already in another open modal panel. |
 | Scroll lock | `Dialog` and `Sheet` call `lockScroll()`. The lock is reference counted, sets `overflow-y: hidden` on the element with `data-lw-scroll-root` (else the root element), and puts the old inline value back on the last release. |
+| Toast | Timer |
+|---|---|
+| `tone: 'error'`, no `timeoutMs`, not `persistent` | `errorTimeoutMs` of `createToastStore`, default `ERROR_TOAST_MS` (10 000 ms). `errorTimeoutMs: 0` keeps it until dismissed. |
+| `persistent: true` | None. |
+| `timeoutMs: 0` | None. |
+| Another tone | 5000 ms. |
 | Preset | Toast |
 |---|---|
 | `saved(message?)` | `success`, 5 s |
-| `failed(reason?)` | `error`, until dismissed |
-| `rateLimited(retryAfterSeconds?)` | `error`, key `lw.rate-limited`, gone when the wait ends |
+| `failed(reason?)` | `error`, 10 s (`errorTimeoutMs` of the store) |
+| `rateLimited(retryAfterSeconds?)` | `error`, key `lw.rate-limited`, gone when the wait ends, or after the time of an `error` toast with no wait |
 | `offline()`, `online()` | persistent `error`, key `lw.offline` |
 | `network()`, `reachable()` | persistent `error`, key `lw.network` |
 | `error(err)` | `network` for status 0 or no status, `rateLimited` for 429 (reads `retryAfter`), else `failed` with the message |

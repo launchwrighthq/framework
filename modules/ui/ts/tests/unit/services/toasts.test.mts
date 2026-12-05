@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createToastStore, TOAST_KEYS, TOAST_WORDS, toastPresets } from '../../../src/index.mts';
+import { createToastStore, ERROR_TOAST_MS, TOAST_KEYS, TOAST_WORDS, toastPresets } from '../../../src/index.mts';
 import { createToastStore as reactToastStore } from '../../../src/react/index.mts';
 import { createToastStore as solidToastStore } from '../../../src/solid/index.mts';
 
@@ -25,7 +25,7 @@ function fakeTimers() {
 }
 
 describe('createToastStore', () => {
-  it('pushes, notifies, times a neutral toast out and keeps an error toast', () => {
+  it('pushes, notifies and times a neutral toast out', () => {
     const clock = fakeTimers();
     const store = createToastStore(clock);
     let changes = 0;
@@ -36,7 +36,7 @@ describe('createToastStore', () => {
       ['Saved', 'neutral'],
       ['Failed', 'error'],
     ]);
-    expect([...clock.timers.values()].map((t) => t.ms)).toEqual([5000]);
+    expect([...clock.timers.values()].map((t) => t.ms)).toEqual([5000, 10_000]);
     clock.fire(1);
     expect(store.list().map((t) => t.id)).not.toContain(saved);
     expect(changes).toBe(3);
@@ -44,6 +44,30 @@ describe('createToastStore', () => {
     store.dismiss(store.list()[0]?.id ?? '');
     expect(store.list()).toEqual([]);
     expect(changes).toBe(3);
+  });
+
+  it('times an error toast out at 10 000 ms, and keeps a persistent one and one with timeoutMs 0', () => {
+    const clock = fakeTimers();
+    const store = createToastStore({ ...clock, max: 5 });
+    const failed = store.push({ message: 'Failed', tone: 'error' });
+    store.push({ message: 'Offline', tone: 'error', persistent: true });
+    store.push({ message: 'Kept', tone: 'error', timeoutMs: 0 });
+    store.push({ message: 'Short', tone: 'error', timeoutMs: 2000 });
+    expect(ERROR_TOAST_MS).toBe(10_000);
+    expect([...clock.timers.values()].map((t) => t.ms)).toEqual([10_000, 2000]);
+    clock.fire(1);
+    expect(store.list().map((t) => t.id)).not.toContain(failed);
+    expect(store.list().map((t) => t.message)).toEqual(['Offline', 'Kept', 'Short']);
+  });
+
+  it('takes the time of an error toast from errorTimeoutMs, and 0 keeps it', () => {
+    const [kept, quick] = [fakeTimers(), fakeTimers()];
+    const keeping = createToastStore({ ...kept, errorTimeoutMs: 0 });
+    keeping.push({ message: 'Failed', tone: 'error' });
+    keeping.push({ message: 'Saved' });
+    createToastStore({ ...quick, errorTimeoutMs: 3000 }).push({ message: 'Failed', tone: 'error' });
+    expect([[...kept.timers.values()].map((t) => t.ms), [...quick.timers.values()].map((t) => t.ms)]).toEqual([[5000], [3000]]);
+    expect(keeping.list().map((t) => t.message)).toEqual(['Failed', 'Saved']);
   });
 
   it('keeps at most `max` toasts and drops the timer of the oldest', () => {

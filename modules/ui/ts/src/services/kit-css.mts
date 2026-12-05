@@ -274,6 +274,8 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-toast__region--top { top: 16px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); }
 .lw-toast__region--top-end { top: 16px; bottom: auto; }
 .lw-toast__region--bottom { left: 50%; right: auto; transform: translateX(-50%); }
+/* While a modal overlay is open: away from the actions at the bottom of a dialog. It follows the placement rules, so it wins. */
+.lw-toast__region--clear { top: 16px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); }
 
 /* Overlays: sheet, popover and the reason dialog. */
 .lw-sheet__backdrop { position: fixed; inset: 0; display: flex; background: var(--lw-scrim); z-index: 50; }

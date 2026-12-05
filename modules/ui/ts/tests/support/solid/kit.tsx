@@ -57,6 +57,21 @@ function toaster(): JSX.Element {
   return <Toaster store={store} />;
 }
 
+function dialogHarness(): JSX.Element {
+  const [open, setOpen] = createSignal(false);
+  return (
+    <div>
+      <button id="opener" onClick={() => setOpen(true)}>
+        Open
+      </button>
+      <Dialog open={open()} title="Rename" onClose={() => setOpen(false)}>
+        <button id="first">One</button>
+        <button id="last">Two</button>
+      </Dialog>
+    </div>
+  );
+}
+
 function confirmHarness(phrase?: string): JSX.Element {
   const [open, setOpen] = createSignal(true);
   return (
@@ -113,20 +128,13 @@ export const cases: Record<string, () => JSX.Element> = {
       <Button>Go</Button>
     </KitProvider>
   ),
-  dialogHarness: () => {
-    const [open, setOpen] = createSignal(false);
-    return (
-      <div>
-        <button id="opener" onClick={() => setOpen(true)}>
-          Open
-        </button>
-        <Dialog open={open()} title="Rename" onClose={() => setOpen(false)}>
-          <button id="first">One</button>
-          <button id="last">Two</button>
-        </Dialog>
-      </div>
-    );
-  },
+  dialogHarness,
+  toastOverDialog: () => (
+    <div>
+      {dialogHarness()}
+      <Toaster store={createToastStore({ setTimer: () => 0, clearTimer: () => undefined })} placement="bottom" />
+    </div>
+  ),
   sheet: () => (
     <Sheet open side="bottom" title="Filters" description="Narrow the list" closeLabel="Close filters" onClose={() => undefined}>
       <p>Body</p>

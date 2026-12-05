@@ -308,18 +308,22 @@ export interface ToasterProps {
   label?: string;
   /** The label of each dismiss button. */
   dismissLabel?: string;
-  /** Where the region sits. Default `bottom-end`. */
+  /** Where the region sits while no modal overlay is open. Default `bottom-end`. */
   placement?: ToastPlacement;
 }
 
 export type ToastPlacement = 'top' | 'top-end' | 'bottom' | 'bottom-end';
 
-/** The toast region. An `error` or `warning` toast is an `alert`, another one a polite `status`. */
+/**
+ * The toast region. An `error` or `warning` toast is an `alert`, another one a polite `status`.
+ * While a modal overlay is open, the region sits at the top center, clear of the dialog actions.
+ */
 export function Toaster({ store, label, dismissLabel, placement }: ToasterProps): ReactNode {
   const k = useKitClass('toast');
   const toasts = useSyncExternalStore(store.subscribe, store.list, store.list);
+  const clear = useHasOpenOverlay();
   return (
-    <section className={k('region', placement && placement !== 'bottom-end' ? placement : null)} aria-label={label ?? 'Notifications'}>
+    <section className={k('region', placement && placement !== 'bottom-end' ? placement : null, clear && 'clear')} aria-label={label ?? 'Notifications'}>
       {toasts.map((toast) => (
         <div
           key={toast.id}

@@ -16,7 +16,7 @@ export interface Toast {
 export interface ToastInput {
   message: string;
   tone?: ToastTone;
-  /** Milliseconds before the toast goes. 0 keeps it until dismissed. Default: 5000, and 0 for `error`. */
+  /** Milliseconds before the toast goes. 0 keeps it until dismissed. Default: 5000, and `errorTimeoutMs` of the store for `error`. */
   timeoutMs?: number;
   /** A toast with the same key replaces the old one, so one condition shows once. */
   key?: string;
@@ -35,14 +35,20 @@ export interface ToastStore {
   subscribe(listener: () => void): () => void;
 }
 
+/** The time of an `error` toast with no `timeoutMs`, in milliseconds. */
+export const ERROR_TOAST_MS = 10_000;
+
 export interface ToastStoreOptions {
   max?: number;
+  /** Milliseconds before an `error` toast with no `timeoutMs` goes. 0 keeps it until dismissed. Default `ERROR_TOAST_MS`. */
+  errorTimeoutMs?: number;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
 }
 
 export function createToastStore(options: ToastStoreOptions = {}): ToastStore {
   const max = options.max ?? 3;
+  const errorTimeoutMs = options.errorTimeoutMs ?? ERROR_TOAST_MS;
   const setTimer = options.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const clearTimer = options.clearTimer ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
   const listeners = new Set<() => void>();
@@ -86,7 +92,7 @@ export function createToastStore(options: ToastStoreOptions = {}): ToastStore {
         over -= 1;
       }
       toasts = kept;
-      const timeout = persistent ? 0 : (input.timeoutMs ?? (tone === 'error' ? 0 : 5000));
+      const timeout = persistent ? 0 : (input.timeoutMs ?? (tone === 'error' ? errorTimeoutMs : 5000));
       if (timeout > 0) timers.set(toast.id, setTimer(() => store.dismiss(toast.id), timeout));
       emit();
       return toast.id;

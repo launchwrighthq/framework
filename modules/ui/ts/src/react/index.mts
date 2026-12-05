@@ -51,7 +51,7 @@ export type {
   TooltipTriggerProps,
 } from './services/overlays.tsx';
 /** The toast queue of the Toaster and its presets. No kernel import, so a browser bundle can take them from here. */
-export { createToastStore, TOAST_KEYS, TOAST_WORDS, toastPresets } from '../services/toasts.mts';
+export { createToastStore, ERROR_TOAST_MS, TOAST_KEYS, TOAST_WORDS, toastPresets } from '../services/toasts.mts';
 export type { Toast, ToastableError, ToastInput, ToastPresets, ToastStore, ToastStoreOptions, ToastTone, ToastWords } from '../services/toasts.mts';
 /** The overlay stack that both kits write and other code reads. */
 export { dismissOtherOverlays, hasOpenOverlay, isTopOverlay, openOverlayCount, subscribeOverlays, trackOverlay } from '../services/overlay-stack.mts';
