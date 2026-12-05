@@ -33,6 +33,40 @@ env = { COMFY_PORT = "8188", HF_HUB_OFFLINE = "1" }
 """
 
 
+TRUSTED_REPO = "registry.invalid/acme/pool"
+UNTRUSTED_REPO = "registry.invalid/acme/pool-rented"
+POOL = f"""
+[target.pool]
+base = "cu128"
+families = ["speech", "vision"]
+pythonpath = ["src"]
+weightsLock = true
+check = "import app.host"
+
+[target.pool.variants]
+trusted = "{TRUSTED_REPO}"
+untrusted = "{UNTRUSTED_REPO}"
+"""
+WEIGHTS_LOCK = """# The weight sets of the pool.
+version = 1
+
+[[set]]
+name = "whisper"
+source = "hf:acme/whisper@0123456789abcdef0123456789abcdef01234567"
+meta = { role = "transcribe", services = ["gpu.stt"] }
+files = [{ path = "model.bin", size = 4, sha256 = "%s" }]
+""" % ("ab" * 32)
+
+
+def write_pool(root: Path) -> Path:
+    """Add the target ``pool`` with two variants, ``weightsLock`` and a ``check``, and the
+    weights lock of the project."""
+    images = root / "gpu" / "images.toml"
+    images.write_text(images.read_text(encoding="utf-8") + POOL, encoding="utf-8")
+    (root / "weights.lock").write_text(WEIGHTS_LOCK, encoding="utf-8")
+    return root
+
+
 def write_script_family(root: Path) -> Path:
     """Add the script family ``comfyui``, the builder ``flash-attn`` and the target ``media``."""
     families = root / "gpu" / "families"

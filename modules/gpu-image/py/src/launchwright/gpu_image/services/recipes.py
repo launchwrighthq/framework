@@ -11,7 +11,8 @@
 A target renders to one Dockerfile with the stages ``bld-<name>`` (one per builder that a family
 uses), ``system`` (the base line), ``fam-<name>`` (one venv per family, ``--system-site-packages``
 so torch is shared), ``deps`` (tagged ``base-<B>``), ``code`` and ``image`` (tagged
-``img-<B>-<C>``).
+``img-<B>-<C>``). A target with ``variants`` renders one Dockerfile per variant: the stages up to
+``deps`` are equal, and ``code`` and ``image`` differ.
 """
 
 from __future__ import annotations
@@ -24,8 +25,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Literal
 
+from launchwright.gpu_image.drivers.docker.contract import assert_repository
 from launchwright.kernel import DEV_RELEASE, LaunchwrightError
 from pydantic import (
     BaseModel,
@@ -57,6 +59,10 @@ PLACEHOLDER = "@HASH@"
 RELEASES = "/opt/lw/releases"
 CURRENT = "/opt/lw/current"
 IMAGE_FILE = "/opt/lw/image.json"
+#: Where a target with ``weightsLock`` holds the weights lock without its ``meta``.
+WEIGHTS_FILE = "/opt/lw/weights.lock"
+#: The build context path of that lock in a rendered ``deps`` stage before the path is known.
+WEIGHTS_PLACEHOLDER = "@WEIGHTS@"
 #: The build arg that names the release id of the build in ``image.json``.
 RELEASE_ARG = "LW_RELEASE"
 SVC = "/opt/svc"
@@ -223,10 +229,14 @@ class BuilderRecipe(BaseModel):
         return unique_paths(value)
 
 
+#: The variants of a target. The ``untrusted`` one holds bytecode and no ``.py`` of the code.
+type Variant = Literal["trusted", "untrusted"]
+
+
 class ImageTarget(BaseModel):
     """One pool target: one image of one base line with a set of families."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     base: str = Field(pattern=NAME)
     families: list[str] = []
@@ -234,6 +244,13 @@ class ImageTarget(BaseModel):
     trusted: bool = False
     #: The repository of this target. None gives ``<gpu-image.repository>-<target>``.
     repository: str | None = None
+    #: The repository of each variant. A target with variants sets no ``trusted`` and no
+    #: ``repository``: both variants share the stages up to ``deps``, and so one base hash.
+    variants: dict[Variant, str] = {}
+    #: Bake the weights lock, without its ``meta``, at ``/opt/lw/weights.lock``.
+    weights_lock: bool = Field(default=False, alias="weightsLock")
+    #: Python code that each family interpreter runs in the ``image`` stage, with the code.
+    check: str | None = Field(default=None, min_length=1)
     #: Folders of the code tree, relative to the release folder, put on ``PYTHONPATH``.
     pythonpath: list[str] = []
     entrypoint: list[str] = []
@@ -272,6 +289,37 @@ class ImageTarget(BaseModel):
         for item in value:
             relative_path(item)
         return value
+
+    @field_validator("check")
+    @classmethod
+    def _check(cls, value: str | None) -> str | None:
+        return None if value is None else one_line(value)
+
+    @field_validator("variants")
+    @classmethod
+    def _variants(cls, value: dict[Variant, str]) -> dict[Variant, str]:
+        for repository in value.values():
+            try:
+                assert_repository(repository)
+            except LaunchwrightError as error:
+                raise ValueError(error.message) from error
+        if len(set(value.values())) != len(value):
+            raise ValueError("names one repository for two variants")
+        return dict(sorted(value.items()))
+
+    @model_validator(mode="after")
+    def _one_shape(self) -> ImageTarget:
+        if self.variants:
+            for key in ("trusted", "repository"):
+                if key in self.model_fields_set:
+                    raise ValueError(f"variants and {key} do not go together")
+        if self.check is not None and not self.families:
+            raise ValueError("check needs a family: it runs in each family interpreter")
+        return self
+
+    def is_trusted(self, variant: str | None = None) -> bool:
+        """True when the image of ``variant`` keeps the ``.py`` sources of the code."""
+        return variant == "trusted" if self.variants else self.trusted
 
 
 class ServiceRecipe(BaseModel):
@@ -348,6 +396,29 @@ class Recipes:
                 context={"target": name, "known": sorted(self.targets)},
             )
         return found
+
+
+def target_variant(recipes: Recipes, name: str, variant: str | None) -> str | None:
+    """``variant`` when the target ``name`` has it, and None for a target without variants.
+
+    Raise ``gpu-image.target.variant`` when the target has variants and ``variant`` names none
+    of them, or when the target has no variants and ``variant`` names one.
+    """
+    known = sorted(recipes.target(name).variants)
+    if variant is None and not known:
+        return None
+    if variant in known:
+        return variant
+    if known:
+        asked = f"has no variant '{variant}'" if variant else "needs a variant"
+        message = f"target {name} {asked}: {', '.join(known)}"
+    else:
+        message = f"target {name} has no variants, so no variant '{variant}'"
+    raise LaunchwrightError(
+        "gpu-image.target.variant",
+        message,
+        context={"target": name, "variant": variant, "known": known},
+    )
 
 
 def relative_path(value: str) -> str:
@@ -598,8 +669,18 @@ def _env_value(value: str) -> str:
     return json.dumps(value).replace("$", "\\$")
 
 
-def render_deps(recipes: Recipes, name: str, *, base_hash: str = PLACEHOLDER) -> str:
-    """The stages up to ``deps`` (the ``base-<B>`` image) of one target."""
+def render_deps(
+    recipes: Recipes,
+    name: str,
+    *,
+    base_hash: str = PLACEHOLDER,
+    weights_file: str = WEIGHTS_PLACEHOLDER,
+) -> str:
+    """The stages up to ``deps`` (the ``base-<B>`` image) of one target.
+
+    ``weights_file`` is the build context path of the weights lock without its ``meta``. Only a
+    target with ``weightsLock`` reads it.
+    """
     target = recipes.target(name)
     base = recipes.bases[target.base]
     families = [recipes.families[family] for family in target.families]
@@ -618,29 +699,59 @@ def render_deps(recipes: Recipes, name: str, *, base_hash: str = PLACEHOLDER) ->
     deps.append(
         f"RUN mkdir -p {RELEASES} \\\n && printf '%s\\n' {shlex.quote(image_file)} > {IMAGE_FILE}"
     )
+    if target.weights_lock:
+        deps.append(_copy(weights_file, WEIGHTS_FILE))
     if target.pythonpath:
         paths = ":".join(f"{CURRENT}/{relative_path(p)}" for p in target.pythonpath)
         deps.append(f"ENV PYTHONPATH={paths}")
     deps += [f"ENV {key}={_env_value(value)}" for key, value in target.env.items()]
-    deps.append(
-        f'LABEL dev.launchwright.target="{name}" dev.launchwright.base="{base_hash}" '
-        f'dev.launchwright.trusted="{str(target.trusted).lower()}"'
-    )
+    label = f'LABEL dev.launchwright.target="{name}" dev.launchwright.base="{base_hash}"'
+    if not target.variants:
+        # The variants of a target share this stage, so their trust label sits in ``image``.
+        label += f' dev.launchwright.trusted="{str(target.trusted).lower()}"'
+    deps.append(label)
     if target.entrypoint:
         deps.append(f"ENTRYPOINT {json.dumps(target.entrypoint)}")
     blocks.append(deps)
     return "\n\n".join("\n".join(block) for block in blocks) + "\n"
 
 
+def _check_lines(name: str, target: ImageTarget) -> list[str]:
+    """One ``RUN`` per family: its interpreter runs the target check with the code of the image.
+
+    ``-B`` keeps the interpreter from writing bytecode into the release folder.
+    """
+    if target.check is None:
+        return []
+    check = shlex.quote(target.check)
+    return [
+        f"RUN {SVC}/{family}/bin/python -B -c {check} \\\n"
+        f" || {{ echo 'target {name}: family {family} fails the check' >&2; exit 1; }}"
+        for family in target.families
+    ]
+
+
 def render_dockerfile(
-    recipes: Recipes, name: str, code_paths: Sequence[str], *, base_hash: str, code_hash: str
+    recipes: Recipes,
+    name: str,
+    code_paths: Sequence[str],
+    *,
+    base_hash: str,
+    code_hash: str,
+    weights_file: str = WEIGHTS_PLACEHOLDER,
+    variant: str | None = None,
 ) -> str:
-    """The Dockerfile of one target. ``--target deps`` builds ``base-<B>``, ``image`` the rest."""
+    """The Dockerfile of one target. ``--target deps`` builds ``base-<B>``, ``image`` the rest.
+
+    A target with variants needs ``variant``. Each variant renders the same stages up to ``deps``.
+    """
     target = recipes.target(name)
+    variant = target_variant(recipes, name, variant)
+    trusted = target.is_trusted(variant)
     release = f"{RELEASES}/{code_hash}"
     code = ["FROM system AS code"]
     code += [_copy(path, f"{release}/{relative_path(path)}") for path in code_paths]
-    if not target.trusted:
+    if not trusted:
         # An untrusted host gets bytecode only. The sources stay in this stage, which no
         # image keeps.
         code.append(
@@ -650,18 +761,23 @@ def render_dockerfile(
         )
     # image.json of an img-<B>-<C> image adds the code half and the release id of the build.
     fields = f'"base":"{base_hash}","code":"{code_hash}","release":"%s","target":"{name}"'
+    labels = f'LABEL dev.launchwright.code="{code_hash}"'
+    if variant is not None:
+        labels += f' dev.launchwright.trusted="{str(trusted).lower()}"'
     image = [
         "FROM deps AS image",
         _copy(release, release, stage="code"),
         f"RUN ln -sfn releases/{code_hash} {CURRENT}",
         f"ARG {RELEASE_ARG}={DEV_RELEASE}",
         f"RUN printf '{{{fields}}}\\n' \"${RELEASE_ARG}\" > {IMAGE_FILE}",
-        f'LABEL dev.launchwright.code="{code_hash}"',
+        *_check_lines(name, target),
+        labels,
     ]
+    of_variant = f", variant {variant}" if variant is not None else ""
     header = (
         "# syntax=docker/dockerfile:1\n"
-        f"# Generated by launchwright-gpu-image for target {name}. Do not edit.\n"
+        f"# Generated by launchwright-gpu-image for target {name}{of_variant}. Do not edit.\n"
         f"# Stage deps is base-{base_hash}. Stage image is img-{base_hash}-{code_hash}.\n\n"
     )
-    deps = render_deps(recipes, name, base_hash=base_hash)
+    deps = render_deps(recipes, name, base_hash=base_hash, weights_file=weights_file)
     return header + deps + "\n" + "\n".join(code) + "\n\n" + "\n".join(image) + "\n"

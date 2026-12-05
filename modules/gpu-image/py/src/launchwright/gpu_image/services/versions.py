@@ -7,20 +7,12 @@ format of the ``C`` half. A product stores the version with each output.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 from launchwright.kernel import LaunchwrightError
-from launchwright.weights import WeightSet, WeightsLock
+from launchwright.weights import WeightsLock
 
 from .recipes import Recipes
-from .tags import TAG_VERSION, code_manifest, digest
+from .tags import code_manifest, digest, weights_manifest
 from .tree import code_tree
-
-
-def weights_manifest(sets: Sequence[WeightSet]) -> list[str]:
-    """The lines that ``weights12`` covers: one per weight set, sorted by name."""
-    ordered = sorted(sets, key=lambda item: item.name)
-    return [f"weights {TAG_VERSION}", *(f"set {s.digest} {s.name}" for s in ordered)]
 
 
 def service_version(recipes: Recipes, service: str, lock: WeightsLock | None) -> str:

@@ -65,6 +65,22 @@ def build_then_inspect(driver: DockerClient) -> None:
     assert driver.inspect(f"{REPO}:missing") is None
 
 
+def build_with_cache(driver: DockerClient) -> None:
+    cache = f"type=registry,ref={REPO}:buildcache"
+    with tempfile.TemporaryDirectory() as folder:
+        context = Path(folder)
+        dockerfile = context / "Dockerfile"
+        dockerfile.write_text("FROM scratch\n", encoding="utf-8")
+        request = BuildRequest(
+            context, dockerfile, (f"{REPO}:a",), cache_from=(cache,), cache_to=(cache,)
+        )
+        driver.build(request)
+        assert driver.inspect(f"{REPO}:a") is not None
+        broken = BuildRequest(context, dockerfile, (f"{REPO}:b",), cache_to=(f"{cache}\nx",))
+        _raises("gpu-image.build.invalid", lambda: driver.build(broken))
+        assert driver.inspect(f"{REPO}:b") is None
+
+
 def tag_and_images(driver: DockerClient) -> None:
     _build(driver, f"{REPO}:a")
     _build(driver, f"{OTHER}:a")
@@ -154,6 +170,7 @@ DOCKER_CONTRACT = define_contract(
     DOCKER_SPEC_VERSION,
     [
         ContractCase("build gives every tag one image", build_then_inspect),
+        ContractCase("build takes cache references and keeps the image local", build_with_cache),
         ContractCase("tag adds a reference and images lists one repository", tag_and_images),
         ContractCase("remove drops one reference", remove),
         ContractCase("push then pull gives the image back", push_then_pull),

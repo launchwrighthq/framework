@@ -321,3 +321,106 @@ def test_a_bad_script_recipe_names_the_problem(
         load_recipes(script_project)
     assert info.value.code == "gpu-image.recipe.invalid"
     assert problem in info.value.message
+
+
+def pool_dockerfile(project: Path, variant: str) -> str:
+    return render_dockerfile(
+        load_recipes(project),
+        "pool",
+        ["src"],
+        base_hash=B,
+        code_hash=C,
+        weights_file=".lw/gpu-image/pool.weights.lock",
+        variant=variant,
+    )
+
+
+def test_deps_stage_copies_the_weights_lock_to_the_host_root(pool_project: Path) -> None:
+    text = pool_dockerfile(pool_project, "untrusted")
+    deps = text.split("FROM system AS deps\n", 1)[1].split("FROM system AS code", 1)[0]
+    assert 'COPY [".lw/gpu-image/pool.weights.lock", "/opt/lw/weights.lock"]' in deps.splitlines()
+    plain = render_dockerfile(load_recipes(pool_project), "gpu", ["src"], base_hash=B, code_hash=C)
+    assert "weights.lock" not in plain
+
+
+def test_variants_share_the_stages_up_to_deps_and_differ_after(pool_project: Path) -> None:
+    trusted = pool_dockerfile(pool_project, "trusted")
+    untrusted = pool_dockerfile(pool_project, "untrusted")
+
+    def halves(text: str) -> tuple[str, str]:
+        body = text.split("\n\n", 1)[1]
+        deps, rest = body.split("FROM system AS code\n", 1)
+        return deps, rest
+
+    assert halves(trusted)[0] == halves(untrusted)[0]
+    assert "dev.launchwright.trusted" not in halves(trusted)[0]
+    assert "compileall" not in halves(trusted)[1]
+    assert f"python -m compileall -b -q /opt/lw/releases/{C}" in halves(untrusted)[1]
+    label = f'LABEL dev.launchwright.code="{C}" dev.launchwright.trusted='
+    assert trusted.splitlines()[-1] == label + '"true"'
+    assert untrusted.splitlines()[-1] == label + '"false"'
+    assert "for target pool, variant untrusted." in untrusted.splitlines()[1]
+    # image.json names the target, not the variant.
+    assert '"release":"%s","target":"pool"}' in untrusted
+
+
+def test_image_stage_runs_the_target_check_in_each_family_after_the_code_copy(
+    pool_project: Path,
+) -> None:
+    image = pool_dockerfile(pool_project, "untrusted").split("FROM deps AS image\n", 1)[1]
+    lines = image.splitlines()
+    checks = [line for line in lines if " -B -c " in line]
+    assert checks == [
+        "RUN /opt/svc/speech/bin/python -B -c 'import app.host' \\",
+        "RUN /opt/svc/vision/bin/python -B -c 'import app.host' \\",
+    ]
+    first = lines.index(checks[0])
+    assert lines[first + 1] == (
+        " || { echo 'target pool: family speech fails the check' >&2; exit 1; }"
+    )
+    assert lines.index(f"RUN ln -sfn releases/{C} /opt/lw/current") < first
+    deps = pool_dockerfile(pool_project, "untrusted").split("FROM deps AS image", 1)[0]
+    assert "import app.host" not in deps
+
+
+def test_refuses_a_render_when_the_variant_does_not_fit_the_target(pool_project: Path) -> None:
+    recipes = load_recipes(pool_project)
+    for target, variant in (("pool", None), ("gpu", "untrusted")):
+        with pytest.raises(LaunchwrightError) as info:
+            render_dockerfile(
+                recipes, target, ["src"], base_hash=B, code_hash=C, variant=variant
+            )
+        assert info.value.code == "gpu-image.target.variant", target
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "problem"),
+    [
+        ("weightsLock = true", "trusted = true", "variants and trusted do not go together"),
+        (
+            "weightsLock = true",
+            'repository = "registry.invalid/acme/own"',
+            "variants and repository do not go together",
+        ),
+        ('families = ["speech", "vision"]\npythonpath', "pythonpath", "check needs a family"),
+        ('check = "import app.host"', 'check = "import a\\nimport b"', "must be one line"),
+        ('trusted = "registry.invalid/acme/pool"', 'trusted = "Not A Repo"', "not an image"),
+        ("untrusted = ", "rented = ", "variants.rented"),
+        (
+            'trusted = "registry.invalid/acme/pool"',
+            'trusted = "registry.invalid/acme/pool-rented"',
+            "one repository for two variants",
+        ),
+    ],
+)
+def test_a_bad_pool_target_names_the_problem(
+    pool_project: Path, old: str, new: str, problem: str
+) -> None:
+    images = pool_project / "gpu" / "images.toml"
+    text = images.read_text(encoding="utf-8")
+    assert old in text
+    images.write_text(text.replace(old, new), encoding="utf-8")
+    with pytest.raises(LaunchwrightError) as info:
+        load_recipes(pool_project)
+    assert info.value.code == "gpu-image.recipe.invalid"
+    assert problem in info.value.message

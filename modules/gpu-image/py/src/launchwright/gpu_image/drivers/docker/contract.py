@@ -58,6 +58,9 @@ class BuildRequest:
     target: str | None = None
     build_args: Mapping[str, str] = field(default_factory=dict)
     labels: Mapping[str, str] = field(default_factory=dict)
+    #: BuildKit cache references, for example ``type=registry,ref=<repository>:buildcache``.
+    cache_from: tuple[str, ...] = ()
+    cache_to: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -97,7 +100,11 @@ class DockerClient(Driver, Protocol):
     """The Docker calls of the module. A missing image raises ``gpu-image.docker.not_found``."""
 
     def build(self, request: BuildRequest) -> None:
-        """Build an image and give it every tag of the request."""
+        """Build an image and give it every tag of the request.
+
+        The image is in the local store after the build, also with a cache reference. Raise
+        ``gpu-image.build.invalid`` for a cache reference that is empty or holds a line break.
+        """
         ...
 
     def push(self, ref: str) -> None:
@@ -218,3 +225,14 @@ def tags_of(request: BuildRequest) -> Sequence[str]:
     for ref in request.tags:
         split_ref(ref)
     return request.tags
+
+
+def cache_refs(request: BuildRequest) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """``(cache_from, cache_to)`` of a build request, checked. Each one is one line of text."""
+    for ref in (*request.cache_from, *request.cache_to):
+        if not ref.strip() or "\n" in ref or "\r" in ref:
+            raise LaunchwrightError(
+                "gpu-image.build.invalid",
+                "a cache reference must be one line and not empty",
+            )
+    return tuple(request.cache_from), tuple(request.cache_to)

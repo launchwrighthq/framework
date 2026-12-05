@@ -18,6 +18,7 @@ from .contract import (
     ImageFile,
     ImageInfo,
     RunSpec,
+    cache_refs,
     in_use,
     not_found,
     split_ref,
@@ -114,6 +115,7 @@ class FakeDockerClient(BaseDriver):
 
     def build(self, request: BuildRequest) -> None:
         tags = tags_of(request)
+        cache_refs(request)
         self.calls.append(("build", *tags, request.target or ""))
         files = self._build_files(request) if self._build_files else list(DEFAULT_FILES)
         image = FakeImage(

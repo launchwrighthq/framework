@@ -29,7 +29,7 @@ GPU images: base recipes, family venvs, content-hash tags, image guard, auto pul
 | `running_code`, `RunningCode`, `read_image_file` | The one reader of the code that a host runs. |
 | `HttpRegistry`, `resolve_image`, `ResolvedImage`, `FakeRegistry` (`.testing`) | The manifest digest of a tag in the registry, and the image that a new machine runs. |
 | `service_version`, `weights_manifest`, `ServiceRecipe` | The version of a service: contract, weights and code. |
-| `GpuImages` | `build`, `pull`, `prune`, `publish`, `apply`, `apply_signed` and `service_version` for the settings of a project. |
+| `GpuImages` | `build`, `pull`, `prune`, `publish`, `apply`, `apply_signed`, `tags`, `variants` and `service_version` for the settings of a project. |
 | `build`, `pull`, `update`, `prune`, `main` | The commands as functions. `lw-gpu` is the console script. |
 | `DOCKER_CONTRACT`, `DockerEmulator` (`.testing`) | The contract suite of the driver kind, and a `docker` CLI emulator. |
 

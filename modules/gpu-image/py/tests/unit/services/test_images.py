@@ -19,7 +19,9 @@ from launchwright.gpu_image import (
 from launchwright.gpu_image.testing import DockerEmulator
 from launchwright.kernel import LaunchwrightError
 from launchwright.storage import StorageManager
-from launchwright.weights import load_lock
+from launchwright.weights import load_lock, parse_lock
+
+from ...support.project import TRUSTED_REPO, UNTRUSTED_REPO
 
 REPO = "registry.invalid/acme/app"
 RELEASE = "1842-a1b2c3d"
@@ -217,3 +219,167 @@ def test_service_version_reads_the_weights_lock_of_the_settings(project: Path) -
     version = gpu.service_version("speech")
     assert version == service_version(gpu.recipes(), "speech", load_lock(project / "models.lock"))
     assert version.startswith("4-")
+
+
+def source_files(request: BuildRequest) -> list[ImageFile]:
+    """The files of an image that keeps the ``.py`` sources of the code."""
+    files = clean_files(request)
+    if request.target == "image":
+        files.append(ImageFile("l9", "opt/lw/releases/x/src/app/host.py", 50))
+    return files
+
+
+def test_build_gives_each_variant_its_dockerfile_repository_and_guard_policy(
+    pool_project: Path,
+) -> None:
+    def files(request: BuildRequest) -> list[ImageFile]:
+        trusted = request.dockerfile.name == "pool.trusted.Dockerfile"
+        return source_files(request) if trusted else clean_files(request)
+
+    docker = FakeDockerClient(build_files=files)
+    gpu = images(pool_project, docker)
+    assert gpu.variants("pool") == ("trusted", "untrusted")
+    assert gpu.variants("gpu") == ()
+    trusted, untrusted = gpu.build(["pool"], push=True)
+    out = pool_project / ".lw" / "gpu-image"
+    assert (trusted.variant, trusted.dockerfile) == ("trusted", out / "pool.trusted.Dockerfile")
+    assert (untrusted.variant, untrusted.dockerfile) == (
+        "untrusted",
+        out / "pool.untrusted.Dockerfile",
+    )
+    assert (trusted.report.trusted, untrusted.report.trusted) == (True, False)
+    assert (trusted.tags.base, trusted.tags.code) == (untrusted.tags.base, untrusted.tags.code)
+    assert trusted.tags.repository == TRUSTED_REPO
+    assert untrusted.tags.repository == UNTRUSTED_REPO
+    # Every variant passes the guard before the first push.
+    assert docker.calls == [
+        ("build", trusted.tags.base_ref, "deps"),
+        ("build", trusted.tags.image_ref, "image"),
+        ("files", trusted.tags.image_ref),
+        ("build", untrusted.tags.base_ref, "deps"),
+        ("build", untrusted.tags.image_ref, "image"),
+        ("files", untrusted.tags.image_ref),
+        ("push", trusted.tags.base_ref),
+        ("push", trusted.tags.image_ref),
+        ("push", untrusted.tags.base_ref),
+        ("push", untrusted.tags.image_ref),
+    ]
+
+
+def test_refuses_an_untrusted_variant_that_holds_sources_and_pushes_no_variant(
+    pool_project: Path,
+) -> None:
+    docker = FakeDockerClient(build_files=source_files)
+    with pytest.raises(LaunchwrightError) as info:
+        images(pool_project, docker).build(["pool"], push=True)
+    assert info.value.code == "gpu-image.guard.refused"
+    assert UNTRUSTED_REPO in info.value.context["ref"]
+    assert docker.registry == {}
+
+
+def test_build_of_one_variant_leaves_the_other_out(pool_project: Path) -> None:
+    docker = FakeDockerClient(build_files=clean_files)
+    gpu = images(pool_project, docker)
+    [result] = gpu.build(["pool"], variant="untrusted")
+    assert result.variant == "untrusted"
+    assert {call[1].rsplit(":", 1)[0] for call in docker.calls} == {UNTRUSTED_REPO}
+    before = list(docker.calls)
+    with pytest.raises(LaunchwrightError) as info:
+        gpu.build(["pool", "gpu"], variant="untrusted")
+    assert info.value.code == "gpu-image.target.variant"
+    # No target is built when one of them lacks the variant.
+    assert docker.calls == before
+    with pytest.raises(LaunchwrightError) as info:
+        gpu.tags("pool")
+    assert info.value.code == "gpu-image.target.variant"
+
+
+def test_build_writes_the_weights_lock_without_meta_for_the_deps_stage(
+    pool_project: Path,
+) -> None:
+    gpu = images(pool_project, FakeDockerClient(build_files=clean_files))
+    [result] = gpu.build(["pool"], variant="untrusted")
+    baked = pool_project / ".lw" / "gpu-image" / "pool.weights.lock"
+    text = baked.read_text(encoding="utf-8")
+    assert "meta" not in text
+    assert "of the pool" not in text
+    source = load_lock(pool_project / "weights.lock")
+    assert parse_lock(text).get("whisper").digest == source.get("whisper").digest
+    assert (
+        'COPY [".lw/gpu-image/pool.weights.lock", "/opt/lw/weights.lock"]'
+        in result.dockerfile.read_text(encoding="utf-8").splitlines()
+    )
+    # A meta edit moves neither the tags nor the bytes of the baked file.
+    lock = pool_project / "weights.lock"
+    lock.write_text(lock.read_text().replace('role = "transcribe"', 'role = "caption"'))
+    [again] = gpu.build(["pool"], variant="untrusted")
+    assert again.tags == result.tags
+    assert baked.read_text(encoding="utf-8") == text
+
+
+@pytest.mark.parametrize(
+    ("ignore", "refused"),
+    [(".lw\n", True), (".git\n.lw\n!.lw/gpu-image\n", False)],
+)
+def test_refuses_a_dockerignore_that_excludes_the_weights_lock_of_the_build(
+    pool_project: Path, ignore: str, refused: bool
+) -> None:
+    (pool_project / ".dockerignore").write_text(ignore, encoding="utf-8")
+    docker = FakeDockerClient(build_files=clean_files)
+    gpu = images(pool_project, docker)
+    if not refused:
+        assert len(gpu.build(["pool"])) == 2
+        return
+    with pytest.raises(LaunchwrightError) as info:
+        gpu.build(["pool"])
+    assert info.value.code == "gpu-image.recipe.invalid"
+    assert ".lw/gpu-image/pool.weights.lock" in info.value.message
+    assert docker.calls == []
+    # A target that bakes no lock builds with the same file.
+    assert gpu.build(["gpu"])[0].report.ok
+
+
+def test_publish_of_a_target_with_an_untrusted_variant_needs_bytecode(
+    pool_project: Path,
+) -> None:
+    with pytest.raises(LaunchwrightError) as info:
+        images(pool_project, FakeDockerClient()).publish("pool")
+    assert info.value.code == "gpu-image.overlay.untrusted"
+    gpu = images(pool_project, FakeDockerClient(), overlay={"bytecode": True})
+    ref = gpu.publish("pool")
+    tags = gpu.tags("pool", variant="trusted")
+    assert (ref.target, ref.base, ref.code) == ("pool", tags.base, tags.code)
+
+
+def test_build_gives_each_docker_build_the_cache_references(project: Path) -> None:
+    seen: list[BuildRequest] = []
+
+    def record(request: BuildRequest) -> list[ImageFile]:
+        seen.append(request)
+        return clean_files(request)
+
+    source = "type=registry,ref=registry.invalid/acme/cache:gpu"
+    sink = f"{source},mode=max"
+    gpu = images(project, FakeDockerClient(build_files=record))
+    gpu.build(["gpu"], cache_from=[source], cache_to=[sink])
+    assert [(r.target, r.cache_from, r.cache_to) for r in seen] == [
+        ("deps", (source,), (sink,)),
+        ("image", (source,), (sink,)),
+    ]
+    with pytest.raises(LaunchwrightError) as info:
+        gpu.build(["gpu"], cache_to=[f"{sink}\n--push"])
+    assert info.value.code == "gpu-image.build.invalid"
+
+
+def test_pull_and_prune_read_the_repository_of_each_variant(pool_project: Path) -> None:
+    docker = FakeDockerClient()
+    gpu = images(pool_project, docker, keep=0)
+    tags = gpu.tags("pool", variant="untrusted")
+    docker.seed(tags.image_ref, remote=True)
+    assert gpu.pull("pool", variant="untrusted").mode is PullMode.IMAGE
+    old = f"{TRUSTED_REPO}:img-aaaaaaaaaaaa-bbbbbbbbbbbb"
+    docker.seed(old)
+    pruned = gpu.prune(["pool"])
+    assert sorted(pruned) == ["pool.trusted", "pool.untrusted"]
+    assert pruned["pool.trusted"].removed == [old]
+    assert pruned["pool.untrusted"].removed == []

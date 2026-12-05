@@ -203,6 +203,54 @@ def test_a_host_with_a_storage_table_keeps_the_storage_path(
     assert len(list((store / PREFIX / "gpu-trusted").rglob("target.json"))) == 1
 
 
+def both_config(tmp_path: Path, broker_table: str) -> Path:
+    """A config with a ``[storage]`` table that names no driver config, and a broker table."""
+    cfg = tmp_path / "both.toml"
+    cfg.write_text(
+        '[storage]\ndefault = "s3"\n'
+        '[gpu-image]\nrepository = "registry.invalid/acme/app"\n'
+        f"[gpu-image.broker]\n{broker_table}",
+        encoding="utf-8",
+    )
+    return cfg
+
+
+@pytest.mark.usefixtures("no_store")
+def test_update_with_use_always_takes_the_broker_beside_a_storage_table(
+    project: Path, tmp_path: Path
+) -> None:
+    _, storage = overlay_ref(project, C1)
+    broker = FakeBroker(storage, C1)
+    cfg = both_config(
+        tmp_path,
+        'url = { env = "LW_BROKER_URL" }\ntoken = { env = "LW_BROKER_TOKEN" }\nuse = "always"\n',
+    )
+    root = host_root(tmp_path)
+    out = io.StringIO()
+    argv = ["--config", str(cfg), "update", "--host", "--host-root", str(root), "--code", C1]
+    env = {"LW_BROKER_URL": BROKER, "LW_BROKER_TOKEN": TOKEN}
+    with client(broker) as http:
+        code = main(argv, out=out, http=http, env=env)
+    assert (code, out.getvalue()) == (0, f"confirmed {C1}\n")
+    assert broker.seen[0].url.host == "broker.invalid"
+    assert broker.seen[0].headers["authorization"] == f"Bearer {TOKEN}"
+
+
+@pytest.mark.usefixtures("no_store")
+def test_update_names_only_the_key_of_a_broker_url_that_is_not_set(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg = both_config(
+        tmp_path, f'url = {{ env = "LW_BROKER_URL" }}\ntoken = "{TOKEN}"\nuse = "always"\n'
+    )
+    root = host_root(tmp_path)
+    argv = ["--config", str(cfg), "update", "--host", "--host-root", str(root), "--code", C1]
+    assert main(argv, out=io.StringIO(), env={}) == 2
+    err = capsys.readouterr().err
+    assert "error gpu-image.broker.url: the variable LW_BROKER_URL" in err
+    assert TOKEN not in err
+
+
 def test_the_broker_token_stays_out_of_the_settings_repr() -> None:
     settings = GpuImageSettings.model_validate(
         {"repository": "registry.invalid/acme/app", "broker": {"url": BROKER, "token": TOKEN}}

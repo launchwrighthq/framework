@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import stat
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from launchwright.kernel import LaunchwrightError, hash_file
 
@@ -127,3 +128,43 @@ def code_tree(root: str | Path, paths: Sequence[str]) -> list[TreeEntry]:
                 if entry is not None:
                     found[entry.path] = entry
     return [found[key] for key in sorted(found)]
+
+
+def _ignore_pattern(pattern: str) -> re.Pattern[str]:
+    """A ``.dockerignore`` pattern as a regular expression over a POSIX path."""
+    out = ""
+    index = 0
+    while index < len(pattern):
+        char = pattern[index]
+        if pattern.startswith("**", index):
+            index += 2
+            if pattern.startswith("/", index):
+                index += 1
+                out += "(?:.*/)?"
+            else:
+                out += ".*"
+            continue
+        out += "[^/]*" if char == "*" else "[^/]" if char == "?" else re.escape(char)
+        index += 1
+    return re.compile(out)
+
+
+def ignored_by_docker(path: str, text: str) -> bool:
+    """True when the ``.dockerignore`` text ``text`` keeps ``path`` out of the build context.
+
+    The last rule that matches the path or one of its parent folders decides, and a rule with
+    ``!`` puts the path back. Character classes of a pattern are read as text.
+    """
+    parts = PurePosixPath(path).parts
+    candidates = ["/".join(parts[: count + 1]) for count in range(len(parts))]
+    ignored = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        keep = line.startswith("!")
+        pattern = line[1:].strip() if keep else line
+        pattern = pattern.removeprefix("./").strip("/")
+        if pattern and any(_ignore_pattern(pattern).fullmatch(item) for item in candidates):
+            ignored = not keep
+    return ignored

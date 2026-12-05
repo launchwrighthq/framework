@@ -140,10 +140,19 @@ class DockerEmulator:
         build_args: dict[str, str] = {}
         target: str | None = None
         dockerfile = ""
+        cache_from: list[str] = []
+        cache_to: list[str] = []
         index = 0
         while index < len(rest) - 1:
             flag, value = rest[index], rest[index + 1]
-            if flag == "--tag":
+            if flag == "--load":
+                index += 1
+                continue
+            if flag == "--cache-from":
+                cache_from.append(value)
+            elif flag == "--cache-to":
+                cache_to.append(value)
+            elif flag == "--tag":
                 tags.append(value)
             elif flag == "--file":
                 dockerfile = value
@@ -163,7 +172,16 @@ class DockerEmulator:
             return _fail(f"unable to prepare context: path {context} not found")
         if not Path(dockerfile).is_file():
             return _fail(f"failed to read dockerfile: open {dockerfile}: no such file or directory")
-        request = BuildRequest(context, Path(dockerfile), tuple(tags), target, build_args, labels)
+        request = BuildRequest(
+            context,
+            Path(dockerfile),
+            tuple(tags),
+            target,
+            build_args,
+            labels,
+            tuple(cache_from),
+            tuple(cache_to),
+        )
         files = self._build_files(request) if self._build_files else list(DEFAULT_FILES)
         image = self._image(",".join(tags), files, labels)
         for ref in tags:

@@ -115,6 +115,37 @@ def test_build_passes_file_tags_target_args_and_labels(tmp_path: Path) -> None:
     assert runner.echo == [True]
 
 
+def test_build_passes_the_cache_references_and_loads_the_image(tmp_path: Path) -> None:
+    runner = Recorded()
+    client = CliDockerClient({"binary": "/usr/bin/docker"}, runner=runner)
+    source = "type=registry,ref=r.invalid/a:buildcache"
+    request = BuildRequest(
+        tmp_path,
+        tmp_path / "gpu.Dockerfile",
+        ("r.invalid/a:x",),
+        cache_from=(source, "type=local,src=/cache"),
+        cache_to=(f"{source},mode=max",),
+    )
+    client.build(request)
+    assert runner.calls[0][6:] == [
+        "--cache-from",
+        source,
+        "--cache-from",
+        "type=local,src=/cache",
+        "--cache-to",
+        f"{source},mode=max",
+        "--load",
+        str(tmp_path),
+    ]
+    # A build with no cache reference keeps the argv of the default builder.
+    client.build(replace(request, cache_from=(), cache_to=()))
+    assert "--load" not in runner.calls[1]
+    with pytest.raises(LaunchwrightError) as info:
+        client.build(replace(request, cache_from=("type=local,src=/a\n--push",)))
+    assert info.value.code == "gpu-image.build.invalid"
+    assert len(runner.calls) == 2
+
+
 def test_push_pull_tag_and_remove_argv() -> None:
     runner = Recorded()
     client = CliDockerClient(runner=runner)

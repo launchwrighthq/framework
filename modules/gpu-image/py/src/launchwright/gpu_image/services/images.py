@@ -10,7 +10,7 @@ from launchwright.gpu_image.drivers.docker.contract import BuildRequest, DockerC
 from launchwright.gpu_image.settings import GpuImageSettings
 from launchwright.kernel import DEV_RELEASE, RELEASE_ID, LaunchwrightError
 from launchwright.storage import StorageDriver, StorageManager
-from launchwright.weights import load_lock
+from launchwright.weights import WeightsLock, dump_lock, load_lock, strip_meta
 
 from .broker import BrokerOverlays
 from .guard import GuardPolicy, GuardReport, guard_image, refused
@@ -24,10 +24,17 @@ from .overlay import (
     storage_fetch,
 )
 from .pull import PruneResult, PullResult, prune, pull_image
-from .recipes import RELEASE_ARG, Recipes, load_recipes, render_dockerfile
+from .recipes import (
+    RELEASE_ARG,
+    WEIGHTS_PLACEHOLDER,
+    Recipes,
+    load_recipes,
+    render_dockerfile,
+    target_variant,
+)
 from .running import IMAGE_NAME, read_image_file
 from .tags import ImageTags, image_tags
-from .tree import code_tree
+from .tree import code_tree, ignored_by_docker
 from .versions import service_version
 
 
@@ -38,6 +45,8 @@ class BuildResult:
     dockerfile: Path
     report: GuardReport
     pushed: bool
+    #: The variant of a target with variants: ``trusted`` or ``untrusted``.
+    variant: str | None = None
 
 
 @dataclass(frozen=True)
@@ -60,6 +69,52 @@ def read_identity(path: str | Path) -> ImageIdentity:
             context={"path": str(file)},
         )
     return ImageIdentity(fields["target"], fields["base"])
+
+
+def write_weights_lock(root: Path, out: str, target: str, lock: WeightsLock) -> str:
+    """Write ``lock`` without its ``meta`` to ``<out>/<target>.weights.lock`` under ``root``.
+
+    Return the build context path of the file. Raise ``gpu-image.recipe.invalid`` when the
+    ``.dockerignore`` of ``root`` keeps the file out of the build context.
+    """
+    path = f"{out}/{target}.weights.lock"
+    ignore = root / ".dockerignore"
+    if ignore.is_file() and ignored_by_docker(path, ignore.read_text(encoding="utf-8")):
+        raise LaunchwrightError(
+            "gpu-image.recipe.invalid",
+            f"{ignore} excludes {path}, which target {target} copies into its image; "
+            f"add the line !{path}",
+            context={"file": str(ignore), "problems": [f"excludes {path}"]},
+        )
+    file = root / path
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(dump_lock(strip_meta(lock)), encoding="utf-8")
+    return path
+
+
+def build_image(
+    docker: DockerClient,
+    root: Path,
+    dockerfile: Path,
+    tags: ImageTags,
+    policy: GuardPolicy,
+    *,
+    release: str,
+    cache_from: Sequence[str] = (),
+    cache_to: Sequence[str] = (),
+) -> GuardReport:
+    """Build ``base-<B>`` and ``img-<B>-<C>`` from one Dockerfile, then guard the image.
+
+    Raise ``gpu-image.guard.refused`` with the report of a refused image.
+    """
+    cache = (tuple(cache_from), tuple(cache_to))
+    docker.build(BuildRequest(root, dockerfile, (tags.base_ref,), "deps", {}, {}, *cache))
+    args = {RELEASE_ARG: release}
+    docker.build(BuildRequest(root, dockerfile, (tags.image_ref,), "image", args, {}, *cache))
+    report = guard_image(docker, tags.image_ref, policy)
+    if not report.ok:
+        raise refused(report)
+    return report
 
 
 class GpuImages:
@@ -101,15 +156,38 @@ class GpuImages:
             recipes.target(name)
         return chosen
 
-    def tags(self, target: str, recipes: Recipes | None = None) -> ImageTags:
-        """The tags of ``target`` for the tree as it is now."""
+    def variants(self, target: str, recipes: Recipes | None = None) -> tuple[str, ...]:
+        """The variant names of ``target``, sorted. A target without variants gives none."""
         found = recipes or self.recipes()
-        return image_tags(found, target, self.settings.code, self.settings.repository)
+        return tuple(sorted(found.target(target).variants))
 
-    def policy(self, recipes: Recipes, target: str) -> GuardPolicy:
+    def _weights(self, recipes: Recipes, target: str) -> WeightsLock | None:
+        """The weights lock of the settings, read only for a target with ``weightsLock``."""
+        if not recipes.target(target).weights_lock:
+            return None
+        return load_lock(self.root / self.settings.weights_lock)
+
+    def tags(
+        self, target: str, recipes: Recipes | None = None, *, variant: str | None = None
+    ) -> ImageTags:
+        """The tags of ``target`` for the tree as it is now.
+
+        A target with variants needs ``variant``: ``gpu-image.target.variant`` names them.
+        """
+        found = recipes or self.recipes()
+        return image_tags(
+            found,
+            target,
+            self.settings.code,
+            self.settings.repository,
+            weights=self._weights(found, target),
+            variant=variant,
+        )
+
+    def policy(self, recipes: Recipes, target: str, variant: str | None = None) -> GuardPolicy:
         guard = self.settings.guard
         return GuardPolicy(
-            trusted=recipes.target(target).trusted,
+            trusted=recipes.target(target).is_trusted(target_variant(recipes, target, variant)),
             threshold=guard.threshold_bytes,
             source_roots=tuple(guard.source_roots),
             app_packages=tuple(guard.app_packages),
@@ -117,52 +195,93 @@ class GpuImages:
         )
 
     def dockerfile(self, recipes: Recipes, target: str, tags: ImageTags) -> Path:
-        """Render the Dockerfile of a target to ``<out>/<target>.Dockerfile``."""
+        """Render the Dockerfile of a target to ``<out>/<target>.Dockerfile``, and that of a
+        variant to ``<out>/<target>.<variant>.Dockerfile``.
+
+        A target with ``weightsLock`` also gets ``<out>/<target>.weights.lock``, the lock
+        without its ``meta``, which the ``deps`` stage copies.
+        """
+        lock = self._weights(recipes, target)
+        weights_file = WEIGHTS_PLACEHOLDER
+        if lock is not None:
+            weights_file = write_weights_lock(self.root, self.settings.out, target, lock)
         text = render_dockerfile(
-            recipes, target, self.settings.code, base_hash=tags.base, code_hash=tags.code
+            recipes,
+            target,
+            self.settings.code,
+            base_hash=tags.base,
+            code_hash=tags.code,
+            weights_file=weights_file,
+            variant=tags.variant,
         )
-        out = self.root / self.settings.out / f"{target}.Dockerfile"
+        name = target if tags.variant is None else f"{target}.{tags.variant}"
+        out = self.root / self.settings.out / f"{name}.Dockerfile"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text, encoding="utf-8")
         return out
 
+    def _plan(
+        self, recipes: Recipes, targets: Sequence[str] | None, variant: str | None
+    ) -> list[tuple[str, tuple[str | None, ...]]]:
+        """Each target with the variants to build: ``variant`` alone, else every variant."""
+        plan: list[tuple[str, tuple[str | None, ...]]] = []
+        for name in self._targets(recipes, targets):
+            if variant is not None:
+                plan.append((name, (target_variant(recipes, name, variant),)))
+            else:
+                plan.append((name, self.variants(name, recipes) or (None,)))
+        return plan
+
     def build(
-        self, targets: Sequence[str] | None = None, *, push: bool = False
+        self,
+        targets: Sequence[str] | None = None,
+        *,
+        push: bool = False,
+        variant: str | None = None,
+        cache_from: Sequence[str] = (),
+        cache_to: Sequence[str] = (),
     ) -> list[BuildResult]:
         """Build ``base-<B>`` and ``img-<B>-<C>`` of each target, guard the image, then push.
 
-        A refused image is never pushed: ``gpu-image.guard.refused`` carries the report.
+        A target with variants builds each variant, or ``variant`` alone, each with its own
+        guard policy and repository. The push of a target starts after every variant of it
+        passed the guard. A refused image is never pushed: ``gpu-image.guard.refused`` carries
+        the report. ``cache_from`` and ``cache_to`` are BuildKit cache references of each build.
         """
         recipes = self.recipes()
         results: list[BuildResult] = []
-        for name in self._targets(recipes, targets):
-            tags = self.tags(name, recipes)
-            dockerfile = self.dockerfile(recipes, name, tags)
-            self.docker.build(BuildRequest(self.root, dockerfile, (tags.base_ref,), target="deps"))
-            self.docker.build(
-                BuildRequest(
+        for name, names in self._plan(recipes, targets, variant):
+            built: list[BuildResult] = []
+            for one in names:
+                tags = self.tags(name, recipes, variant=one)
+                dockerfile = self.dockerfile(recipes, name, tags)
+                report = build_image(
+                    self.docker,
                     self.root,
                     dockerfile,
-                    (tags.image_ref,),
-                    target="image",
-                    build_args={RELEASE_ARG: self.release},
+                    tags,
+                    self.policy(recipes, name, one),
+                    release=self.release,
+                    cache_from=cache_from,
+                    cache_to=cache_to,
                 )
-            )
-            report = guard_image(self.docker, tags.image_ref, self.policy(recipes, name))
-            if not report.ok:
-                raise refused(report)
+                built.append(BuildResult(name, tags, dockerfile, report, push, one))
             if push:
-                self.docker.push(tags.base_ref)
-                self.docker.push(tags.image_ref)
-            results.append(BuildResult(name, tags, dockerfile, report, push))
+                for result in built:
+                    self.docker.push(result.tags.base_ref)
+                    self.docker.push(result.tags.image_ref)
+            results += built
         return results
 
-    def pull(self, target: str, *, wait: bool = False) -> PullResult:
-        """Pull the image of the tree for ``target`` (auto pull)."""
+    def pull(
+        self, target: str, *, wait: bool = False, variant: str | None = None
+    ) -> PullResult:
+        """Pull the image of the tree for ``target`` (auto pull). A target with variants needs
+        ``variant``."""
         settings = self.settings
         return pull_image(
             self.docker,
-            self.tags(target),
+            self.tags(target, variant=variant),
             lock=self.root / settings.lock_file,
             floor=settings.disk_floor,
             keep=settings.keep,
@@ -171,17 +290,21 @@ class GpuImages:
         )
 
     def prune(self, targets: Sequence[str] | None = None) -> dict[str, PruneResult]:
-        """Drop older tags of each target's repository. The tags of the tree stay."""
+        """Drop older tags of each target's repository. The tags of the tree stay.
+
+        The key of a result is the target name, and ``<target>.<variant>`` for a variant.
+        """
         recipes = self.recipes()
         results: dict[str, PruneResult] = {}
-        for name in self._targets(recipes, targets):
-            tags = self.tags(name, recipes)
-            results[name] = prune(
-                self.docker,
-                tags.repository,
-                protect=[tags.image_ref, tags.base_ref],
-                keep=self.settings.keep,
-            )
+        for name, names in self._plan(recipes, targets, None):
+            for one in names:
+                tags = self.tags(name, recipes, variant=one)
+                results[name if one is None else f"{name}.{one}"] = prune(
+                    self.docker,
+                    tags.repository,
+                    protect=[tags.image_ref, tags.base_ref],
+                    keep=self.settings.keep,
+                )
         return results
 
     def _overlay_driver(self) -> StorageDriver:
@@ -192,14 +315,26 @@ class GpuImages:
         return self.storage.driver(self.settings.overlay.driver)
 
     def publish(self, target: str) -> OverlayRef:
-        """Pack the code tree of ``target`` and publish it as the overlay of its base half."""
+        """Pack the code tree of ``target`` and publish it as the overlay of its base half.
+
+        The variants of a target share the base half, so one overlay serves each of them.
+        """
         recipes = self.recipes()
         entries = code_tree(self.root, self.settings.code)
+        names = self.variants(target, recipes)
         tags = image_tags(
-            recipes, target, self.settings.code, self.settings.repository, entries=entries
+            recipes,
+            target,
+            self.settings.code,
+            self.settings.repository,
+            entries=entries,
+            weights=self._weights(recipes, target),
+            variant=names[0] if names else None,
         )
         bytecode = self.settings.overlay.bytecode
-        if not recipes.target(target).trusted and not bytecode:
+        found = recipes.target(target)
+        untrusted = "untrusted" in names if names else not found.trusted
+        if untrusted and not bytecode:
             raise LaunchwrightError(
                 "gpu-image.overlay.untrusted",
                 f"target {target} is untrusted and gets no .py source; "

@@ -2,7 +2,8 @@
 
     B = sha256 of the base manifest, first 12 hex digits: the rendered ``deps`` stages of the
         target, the sha256 of each family lock, script and file, and of each builder stage that a
-        family uses with its script and files.
+        family uses with its script and files. A target with ``weightsLock`` adds the digest of
+        each set of the weights lock, and no ``meta``.
     C = sha256 of the code manifest, first 12 hex digits: one line per file of the code tree.
 
 ``base-<B>`` names the image without the code. ``img-<B>-<C>`` names the image with it. A code
@@ -19,8 +20,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from launchwright.gpu_image.drivers.docker.contract import assert_repository
+from launchwright.kernel import LaunchwrightError
+from launchwright.weights import WeightSet, WeightsLock
 
-from .recipes import Recipes, render_deps, used_builders
+from .recipes import Recipes, render_deps, target_variant, used_builders
 from .scripts import render_builder
 from .tree import TreeEntry, code_tree
 
@@ -38,8 +41,31 @@ def digest(lines: Sequence[str]) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:HEX]
 
 
-def base_manifest(recipes: Recipes, target: str) -> list[str]:
-    """The lines that B covers: what the ``deps`` stages are built from."""
+def weights_manifest(sets: Sequence[WeightSet]) -> list[str]:
+    """One line per weight set with its digest, sorted by name. A ``meta`` edit moves no line."""
+    ordered = sorted(sets, key=lambda item: item.name)
+    return [f"weights {TAG_VERSION}", *(f"set {s.digest} {s.name}" for s in ordered)]
+
+
+def _weights_line(target: str, weights: WeightsLock | None) -> str:
+    if weights is None:
+        raise LaunchwrightError(
+            "gpu-image.target.weights",
+            f"target {target} sets weightsLock, and its tags need the weights lock",
+            context={"target": target},
+        )
+    text = "".join(f"{line}\n" for line in weights_manifest(list(weights.sets.values())))
+    return f"weights {hashlib.sha256(text.encode('utf-8')).hexdigest()}"
+
+
+def base_manifest(
+    recipes: Recipes, target: str, weights: WeightsLock | None = None
+) -> list[str]:
+    """The lines that B covers: what the ``deps`` stages are built from.
+
+    ``weights`` is the weights lock of the project. Only a target with ``weightsLock`` reads it,
+    and raises ``gpu-image.target.weights`` without it.
+    """
     rendered = render_deps(recipes, target)
     lines = [
         f"tag {TAG_VERSION}",
@@ -57,6 +83,8 @@ def base_manifest(recipes: Recipes, target: str) -> list[str]:
         stage = "\n".join(render_builder(builder)).encode("utf-8")
         lines.append(f"builder {hashlib.sha256(stage).hexdigest()} {builder.name}")
         lines += _input_lines(root, builder.script_path, builder.recipe.files)
+    if recipes.target(target).weights_lock:
+        lines.append(_weights_line(target, weights))
     return lines
 
 
@@ -82,6 +110,8 @@ class ImageTags:
     repository: str
     base: str
     code: str
+    #: The variant of a target with variants: ``trusted`` or ``untrusted``.
+    variant: str | None = None
 
     @property
     def base_tag(self) -> str:
@@ -100,10 +130,17 @@ class ImageTags:
         return f"{self.repository}:{self.image_tag}"
 
 
-def target_repository(recipes: Recipes, target: str, repository: str) -> str:
-    """The repository of a target: its own ``repository``, else ``<repository>-<target>``."""
-    own = recipes.target(target).repository
-    return assert_repository(own if own else f"{repository}-{target}")
+def target_repository(
+    recipes: Recipes, target: str, repository: str, variant: str | None = None
+) -> str:
+    """The repository of a target: that of ``variant`` for a target with variants, else its own
+    ``repository``, else ``<repository>-<target>``. Raise ``gpu-image.target.variant`` when the
+    target and ``variant`` do not fit."""
+    found = recipes.target(target)
+    named = target_variant(recipes, target, variant)
+    if named is not None:
+        return assert_repository(found.variants[named])  # type: ignore[index]
+    return assert_repository(found.repository if found.repository else f"{repository}-{target}")
 
 
 def image_tags(
@@ -113,12 +150,19 @@ def image_tags(
     repository: str,
     *,
     entries: Sequence[TreeEntry] | None = None,
+    weights: WeightsLock | None = None,
+    variant: str | None = None,
 ) -> ImageTags:
-    """The tags of ``target`` for the code tree under ``recipes.root``."""
+    """The tags of ``target`` for the code tree under ``recipes.root``.
+
+    A target with variants needs ``variant``, and a target with ``weightsLock`` needs ``weights``.
+    Both variants of a target have the same ``base`` and ``code``.
+    """
     tree = list(entries) if entries is not None else code_tree(Path(recipes.root), code_paths)
     return ImageTags(
         target=target,
-        repository=target_repository(recipes, target, repository),
-        base=digest(base_manifest(recipes, target)),
+        repository=target_repository(recipes, target, repository, variant),
+        base=digest(base_manifest(recipes, target, weights)),
         code=digest(code_manifest(tree)),
+        variant=target_variant(recipes, target, variant),
     )

@@ -34,7 +34,7 @@ Docker. The kind has image calls (`build`, `push`, `pull`, `tag`, `images`, `rem
 | `running_code`, `RunningCode`, `read_image_file` | The one reader of the code that a host runs. |
 | `HttpRegistry`, `resolve_image`, `ResolvedImage`, `FakeRegistry` (`.testing`) | The manifest digest of a tag in the registry, and the image that a new machine runs. |
 | `service_version`, `weights_manifest`, `ServiceRecipe` | The version of a service: contract, weights and code. |
-| `GpuImages` | `build`, `pull`, `prune`, `publish`, `apply`, `apply_signed` and `service_version` for the settings of a project. |
+| `GpuImages` | `build`, `pull`, `prune`, `publish`, `apply`, `apply_signed`, `tags`, `variants` and `service_version` for the settings of a project. |
 | `build`, `pull`, `update`, `prune`, `main` | The commands as functions. `lw-gpu` is the console script. |
 | `DOCKER_CONTRACT`, `DockerEmulator` (`.testing`) | The contract suite of the driver kind, and a `docker` CLI emulator. |
 
@@ -128,6 +128,8 @@ entrypoint = ["python", "-m", "app.host"]
 apt = ["ffmpeg"]
 repository = "ghcr.io/acme/app-gpu" # optional; default <gpu-image.repository>-<target>
 env = { HF_HUB_OFFLINE = "1" }      # optional; ENV of the deps stage, never a secret
+weightsLock = true                  # optional; bake the weights lock without its meta
+check = "import app.host"           # optional; each family interpreter runs it with the code
 
 [service."speech.transcribe"]       # optional: a versioned service
 contract = 3                        # an integer; move it on a breaking change of inputs or outputs
@@ -138,6 +140,57 @@ paths = ["src/app/speech"]          # code paths of the service, relative to the
 An `env` name matches `^[A-Z][A-Z0-9_]{0,63}$` and does not start with `LW_`. A value that holds a
 connection string raises `gpu-image.recipe.invalid`.
 
+### Variants of one target
+
+A pool that rents a source image and a bytecode image names both in one target:
+
+```toml
+[target.gpu-chat]
+base = "cu128"
+families = ["agent", "vllm"]
+
+[target.gpu-chat.variants]
+trusted = "ghcr.io/acme/app-gpu/gpu-chat"
+untrusted = "ghcr.io/acme/app-gpu/gpu-chat-vast"
+```
+
+| Case | Behavior |
+|---|---|
+| `variants` with `trusted` or `repository` on the same target | `gpu-image.recipe.invalid`. |
+| Render | Both variants share every stage up to `deps`, so they share one `B`. The `code` and `image` stages render once per variant, to `<out>/<target>.<variant>.Dockerfile`. The label `dev.launchwright.trusted` sits in the `image` stage. |
+| `image.json` | `target` is the target name in each variant. |
+| Guard | The `trusted` variant gets the trusted policy, and the `untrusted` variant the untrusted policy. |
+| `GpuImages.variants(target)` | The variant names, sorted. A target without variants gives `()`. |
+| `GpuImages.tags(target, variant=...)` | `ImageTags` with the repository of the variant and `variant` set. With no `variant`, or with a name that the target lacks, it raises `gpu-image.target.variant` with the variant names. A target without variants refuses a `variant` with the same error. |
+| `build` | It builds and guards each variant, then pushes `base-<B>` and `img-<B>-<C>` to the repository of each variant. `variant=` or `--variant` builds one. `BuildResult.variant` names it. |
+| `pull` | `pull(target, variant=...)` and `lw-gpu pull <target> --variant <name>`. |
+| `prune` | It prunes the repository of each variant. The key of a result is `<target>.<variant>`. |
+| `publish(target)` | A target with an `untrusted` variant needs `overlay.bytecode = true`. One overlay serves both variants, because they share `B`. |
+
+### The weights lock in the base
+
+A target with `weightsLock = true` holds the lock of `gpu-image.weightsLock` at
+`/opt/lw/weights.lock`, without the `meta` of its sets. `GpuImages.dockerfile` writes
+`dump_lock(strip_meta(lock))` to `<out>/<target>.weights.lock`, and the `deps` stage copies that
+file. The base manifest gains one line `weights <sha256>` over the digest of each set, in name
+order. A `meta` edit or a comment edit moves neither `B` nor the bytes of the baked file. A changed
+file digest moves `B`. A target without the key renders as before and keeps its `B`.
+
+A root `.dockerignore` that excludes `<out>/<target>.weights.lock` refuses the build with
+`gpu-image.recipe.invalid` and the path. Add the line `!<out>/<target>.weights.lock`, or `!<out>`.
+The `meta` reaches a host as code: list the lock in `gpu-image.code`, and read
+`with_meta(load_lock("/opt/lw/weights.lock"), load_lock("/opt/lw/current/<lock path>"))` of
+`launchwright.weights` on the host. `image_tags` and `base_manifest` take the lock as `weights`,
+and raise `gpu-image.target.weights` for such a target without it.
+
+### A target check with the code
+
+`check` of a target is one line of Python, for example `check = "import app.replica"`. The `image`
+stage runs it once in the interpreter of each family of the target (`/opt/svc/<family>/bin/python
+-B -c`), after the code copy and with the `PYTHONPATH` of the target. A failed check fails the
+build and names the target and the family. An untrusted image runs it on the bytecode. The check
+is no part of `B`. A target with `check` and no family raises `gpu-image.recipe.invalid`.
+
 One target gives one Dockerfile at `<out>/<target>.Dockerfile` with these stages:
 
 | Stage | Holds | Tag |
@@ -145,13 +198,24 @@ One target gives one Dockerfile at `<out>/<target>.Dockerfile` with these stages
 | `bld-<name>` | one builder that a family of the target uses | |
 | `system` | the base line and the apt packages of the target and its families; with a script family, the shell functions and the torch pins | |
 | `fam-<name>` | one family venv | |
-| `deps` | the venvs, `/opt/lw/image.json` (`target`, `base`), `PYTHONPATH`, labels, entrypoint | `base-<B>` |
+| `deps` | the venvs, `/opt/lw/image.json` (`target`, `base`), the weights lock of a target with `weightsLock`, `PYTHONPATH`, labels, entrypoint | `base-<B>` |
 | `code` | the code paths; for an untrusted target, `compileall -b` and no `.py` | |
-| `image` | `deps` plus the release `/opt/lw/releases/<C>`, `/opt/lw/current`, and `/opt/lw/image.json` with `code` and `release` | `img-<B>-<C>` |
+| `image` | `deps` plus the release `/opt/lw/releases/<C>`, `/opt/lw/current`, `/opt/lw/image.json` with `code` and `release`, and the target `check` | `img-<B>-<C>` |
 
 The `image` stage takes the build arg `LW_RELEASE` (default `dev`). `GpuImages` passes the release
 id of the kernel stamp. The release id is data in the image and never a tag, because a content
 hash rebuilds an image only when its inputs change.
+
+`lw-gpu build` takes these options:
+
+| Option | Behavior |
+|---|---|
+| `--release <id>` | The id goes into `image.json`. Without the option, `lw-gpu build` reads `LW_RELEASE`, then takes `dev`. A value that is not `dev` or `<build>-<sha7>` fails with `gpu-image.release.invalid` and exit code 2. |
+| `--variant trusted\|untrusted` | Builds one variant of each named target. A target without that variant fails with `gpu-image.target.variant`. |
+| `--cache-from <ref>`, `--cache-to <ref>` | Each value is a BuildKit cache reference, for example `type=registry,ref=<repo>:buildcache`. Each option may repeat. The `cli` driver passes each one to `docker build`, and adds `--load` so that the guard can read the image. An empty value or a value with a line break fails with `gpu-image.build.invalid`. `BuildRequest.cache_from` and `cache_to` hold them, and `GpuImages.build(cache_from=..., cache_to=...)` sets them. |
+
+The builder must be able to export a cache. A builder that cannot fails the build with the docker
+message.
 
 The `code` stage keeps the sources of an untrusted target. No image keeps that stage, so no layer
 of the image holds them.
@@ -168,7 +232,8 @@ symlink of the code paths, with the sha256 of the bytes and the executable bit. 
 `C` only. A lock, script, builder or recipe edit moves `B` only. File times and TOML comments move neither. The
 walk skips `__pycache__`, `*.pyc`, `.git`, `.venv`, `node_modules` and tool caches. A `.env*` file
 in a code path raises `gpu-image.code.env_file`, and a symlink out of the project raises
-`gpu-image.code.link`.
+`gpu-image.code.link`. A target with `weightsLock` adds the line `weights <sha256>` (see "The
+weights lock in the base"). The variants of a target have the same `B` and the same `C`.
 
 ## Image guard
 
@@ -289,7 +354,21 @@ agent sets for its `updateCommand`. No URL and no token goes to a log line or an
 | No connection | `gpu-image.broker.unreachable` | 1 |
 | Another status or a bad body | `gpu-image.broker.reply` | 1 |
 
-A config with a `[storage]` table reads the store, as before.
+A config with a `[storage]` table reads the store, unless the broker table sets `use = "always"`.
+
+`url` takes the same env form as `token`: `url = { env = "LW_BROKER_URL" }` reads the URL from the
+process env. A key that is not set, is empty or holds no `http` or `https` URL fails with
+`gpu-image.broker.url` and exit code 2. The error names the key only. With `use = "always"`,
+`update --host` takes the overlay through the broker also when the config holds a `[storage]`
+table, and builds no storage manager for that command. `update <target>` still publishes through
+`[storage]`. One config file in the image then serves a rented host and a host with a store key:
+
+```toml
+[gpu-image.broker]
+url = { env = "LW_BROKER_URL" }
+token = { env = "LW_BROKER_TOKEN" }
+use = "always"
+```
 
 ### The code watch of a dev run
 
@@ -318,7 +397,8 @@ in the `dev` README.
 | `fake` | Local images and one registry in memory. `seed` adds an image. `used` holds the references a container uses. |
 
 The kind has `build`, `push`, `pull`, `tag`, `images`, `remove`, `inspect`, `disk_free`,
-`compressed_size` and `files`. A missing image raises `gpu-image.docker.not_found`. `remove` of an
+`compressed_size` and `files`. A build with `cache_from` or `cache_to` leaves the image in the
+local store. A missing image raises `gpu-image.docker.not_found`. `remove` of an
 image that a container uses raises `gpu-image.docker.in_use`. `disk_free` reads the file system of
 `DockerRootDir` on this machine, so it needs a local Docker daemon.
 
@@ -352,7 +432,8 @@ of the kernel stamp. The module requires `weights` for the lock of service versi
 | `host.healthSeconds` | `180` | The time the health check of a new release may take. |
 | `host.healthIntervalSeconds` | `2` | The pause between two runs of the health command of `update --host`. |
 | `host.restartSeconds` | `300` | The time the restart command of `update --host` may take. A longer run is killed and counts as failed. |
-| `broker.url`, `broker.token` | none | The broker and the host token of a host with no `[storage]` table. `token` is the token text or `{ env = "<KEY>" }`, the env key that holds it. The token is a secret, left out of `repr`. |
+| `broker.url`, `broker.token` | none | The broker and the host token of `update --host`. Each one is the text or `{ env = "<KEY>" }`, the env key that holds it. The token is a secret, left out of `repr`. |
+| `broker.use` | `without-storage` | `without-storage`: only a config with no `[storage]` table takes the overlay through the broker. `always`: `update --host` takes the broker with that table too. |
 
 A bad key fails boot with `BootError`. The error names the key, for example `gpu-image.repository`
 or `gpu-image.docker.drivers.cli.platform`.
@@ -381,6 +462,9 @@ The CLI:
 
 ```bash
 lw-gpu --config lw.toml build --push             # every target: render, build, guard, push
+lw-gpu --config lw.toml build gpu-chat --variant untrusted --release 1842-a1b2c3d \
+  --cache-from type=registry,ref=ghcr.io/acme/app-gpu/cache:gpu-chat \
+  --cache-to type=registry,ref=ghcr.io/acme/app-gpu/cache:gpu-chat,mode=max
 lw-gpu --config lw.toml pull gpu                 # auto pull of this tree
 lw-gpu --config lw.toml update gpu               # publish the code overlay
 lw-gpu --config lw.toml update --host --restart "supervisorctl restart app" --health "curl -fsS localhost:8000/health"

@@ -109,9 +109,10 @@ from launchwright.gpu_image.services.tags import (
     code_manifest,
     digest,
     image_tags,
+    weights_manifest,
 )
 from launchwright.gpu_image.services.tree import TreeEntry, code_tree
-from launchwright.gpu_image.services.versions import service_version, weights_manifest
+from launchwright.gpu_image.services.versions import service_version
 from launchwright.gpu_image.settings import (
     DockerSettings,
     GpuImageSettings,

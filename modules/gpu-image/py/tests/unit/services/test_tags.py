@@ -14,6 +14,9 @@ from launchwright.gpu_image import (
 from launchwright.gpu_image.services.scripts import render_builder
 from launchwright.gpu_image.services.tags import BASE_TAG, IMAGE_TAG
 from launchwright.kernel import LaunchwrightError
+from launchwright.weights import load_lock
+
+from ...support.project import TRUSTED_REPO, UNTRUSTED_REPO
 
 REPO = "registry.invalid/acme/app"
 PINNED_BASE = "f698b7ef30d5"
@@ -190,3 +193,76 @@ def test_a_missing_code_path_is_refused(project: Path) -> None:
     with pytest.raises(LaunchwrightError) as info:
         image_tags(load_recipes(project), "gpu", ["../x"], REPO)
     assert info.value.code == "gpu-image.code.path"
+
+
+def pool_tags(project: Path, variant: str | None = "untrusted"):  # type: ignore[no-untyped-def]
+    lock = load_lock(project / "weights.lock")
+    return image_tags(load_recipes(project), "pool", ["src"], REPO, weights=lock, variant=variant)
+
+
+def test_a_meta_edit_of_the_weights_lock_keeps_the_base_half(pool_project: Path) -> None:
+    before = pool_tags(pool_project)
+    lock = pool_project / "weights.lock"
+    edited = lock.read_text().replace('role = "transcribe"', 'role = "caption", gated = true')
+    lock.write_text("# another comment\n" + edited)
+    assert load_lock(lock).get("whisper").meta["role"] == "caption"
+    assert pool_tags(pool_project) == before
+
+
+def test_a_file_digest_edit_of_the_weights_lock_moves_only_the_base_half(
+    pool_project: Path,
+) -> None:
+    before = pool_tags(pool_project)
+    lock = pool_project / "weights.lock"
+    lock.write_text(lock.read_text().replace("ab" * 32, "cd" * 32))
+    after = pool_tags(pool_project)
+    assert after.base != before.base
+    assert after.code == before.code
+
+
+def test_base_manifest_ends_with_the_weights_line_of_a_target_that_bakes_the_lock(
+    pool_project: Path,
+) -> None:
+    recipes = load_recipes(pool_project)
+    lock = load_lock(pool_project / "weights.lock")
+    digest_of_set = lock.get("whisper").digest
+    text = f"weights 1\nset {digest_of_set} whisper\n"
+    expected = f"weights {hashlib.sha256(text.encode()).hexdigest()}"
+    assert base_manifest(recipes, "pool", lock)[-1] == expected
+    assert not [line for line in base_manifest(recipes, "gpu", lock) if line.startswith("weights")]
+    with pytest.raises(LaunchwrightError) as info:
+        base_manifest(recipes, "pool")
+    assert info.value.code == "gpu-image.target.weights"
+
+
+def test_the_pool_recipes_keep_the_base_half_of_a_target_without_the_new_keys(
+    pool_project: Path,
+) -> None:
+    assert tags(pool_project).base == PINNED_BASE
+    assert tags(pool_project, "gpu-trusted").repository == "registry.invalid/acme/trusted"
+
+
+def test_both_variants_have_one_base_half_and_their_own_repository(pool_project: Path) -> None:
+    trusted = pool_tags(pool_project, "trusted")
+    untrusted = pool_tags(pool_project, "untrusted")
+    assert (trusted.base, trusted.code) == (untrusted.base, untrusted.code)
+    assert (trusted.variant, trusted.repository) == ("trusted", TRUSTED_REPO)
+    assert (untrusted.variant, untrusted.repository) == ("untrusted", UNTRUSTED_REPO)
+    assert untrusted.image_ref == f"{UNTRUSTED_REPO}:img-{untrusted.base}-{untrusted.code}"
+    assert tags(pool_project).variant is None
+
+
+def test_refuses_tags_when_the_variant_does_not_fit_the_target(pool_project: Path) -> None:
+    with pytest.raises(LaunchwrightError) as info:
+        pool_tags(pool_project, None)
+    assert info.value.code == "gpu-image.target.variant"
+    assert info.value.context == {
+        "target": "pool",
+        "variant": None,
+        "known": ["trusted", "untrusted"],
+    }
+    assert "trusted, untrusted" in info.value.message
+    with pytest.raises(LaunchwrightError) as info:
+        image_tags(load_recipes(pool_project), "gpu", ["src"], REPO, variant="trusted")
+    assert info.value.code == "gpu-image.target.variant"
+    assert info.value.context["known"] == []

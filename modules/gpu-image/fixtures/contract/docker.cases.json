@@ -3,6 +3,7 @@
   "specVersion": "2",
   "cases": [
     { "name": "build gives every tag one image" },
+    { "name": "build takes cache references and keeps the image local" },
     { "name": "tag adds a reference and images lists one repository" },
     { "name": "remove drops one reference" },
     { "name": "push then pull gives the image back" },

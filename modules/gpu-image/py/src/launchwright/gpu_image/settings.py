@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from launchwright.gpu_image.drivers.docker.contract import assert_repository
 from launchwright.gpu_image.services.guard import DEFAULT_SOURCE_ROOTS, DEFAULT_THRESHOLD
@@ -80,22 +81,46 @@ class HostSettings(SectionModel):
 
 
 class TokenEnv(SectionModel):
-    """A token that the process env holds: ``token = { env = "LW_GPU_HOST_TOKEN" }``."""
+    """A value that the process env holds: ``token = { env = "LW_GPU_HOST_TOKEN" }``."""
 
     model_config = ConfigDict(extra="forbid")
 
     env: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
+BROKER_URL = re.compile(r"^https?://")
+
+
 class HostBrokerSettings(SectionModel):
-    """The gpu broker of a host with no ``[storage]`` table. ``update --host`` asks it for a
-    presigned URL of the overlay. ``token`` is the host token, a secret: the text, or the env
-    key that holds it, so one config file serves hosts with different tokens."""
+    """The gpu broker that signs the overlay URL of a host. ``update --host`` asks it for a
+    presigned URL of the overlay. ``url`` and ``token`` are the text, or the env key that holds
+    it, so one config file serves hosts with different brokers and tokens. ``token`` is the host
+    token, a secret."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
-    url: str = Field(min_length=1, pattern=r"^https?://")
+    url: Annotated[str, Field(pattern=BROKER_URL.pattern)] | TokenEnv
     token: Annotated[str, Field(min_length=1)] | TokenEnv = Field(repr=False)
+    #: ``without-storage``: only a config with no ``[storage]`` table takes the overlay through
+    #: the broker. ``always``: ``update --host`` takes it through the broker with that table too.
+    use: Literal["without-storage", "always"] = "without-storage"
+
+    def broker_url(self, env: Mapping[str, str]) -> str:
+        """The broker URL: the text of ``url``, or the value of its env key in ``env``. Raise
+        ``gpu-image.broker.url`` when the key is not set, is empty or holds no ``http`` or
+        ``https`` URL. The error names the key only."""
+        if isinstance(self.url, str):
+            return self.url
+        name = self.url.env
+        value = env.get(name, "").strip()
+        if not BROKER_URL.match(value):
+            raise LaunchwrightError(
+                "gpu-image.broker.url",
+                f"the variable {name} of gpu-image.broker.url is not set or holds no "
+                "http or https URL",
+                context={"variable": name},
+            )
+        return value
 
     def host_token(self, env: Mapping[str, str]) -> str:
         """The host token: the text of ``token``, or the value of its env key in ``env``. Raise
@@ -144,7 +169,8 @@ class GpuImageSettings(SectionModel):
     guard: GuardSettings = GuardSettings()
     overlay: OverlaySettings = OverlaySettings()
     host: HostSettings = HostSettings()
-    #: The broker that signs the overlay URL of a host with no ``[storage]`` table.
+    #: The broker that signs the overlay URL of a host: one with no ``[storage]`` table, or
+    #: every host when ``use`` is ``always``.
     broker: HostBrokerSettings | None = None
 
     @field_validator("repository")

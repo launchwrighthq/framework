@@ -32,6 +32,7 @@ from .contract import (
     ImageFile,
     ImageInfo,
     RunSpec,
+    cache_refs,
     in_use,
     not_found,
     split_ref,
@@ -271,6 +272,15 @@ class CliDockerClient(BaseDriver):
             args += ["--build-arg", f"{key}={value}"]
         for key, value in sorted(request.labels.items()):
             args += ["--label", f"{key}={value}"]
+        cache_from, cache_to = cache_refs(request)
+        for ref in cache_from:
+            args += ["--cache-from", ref]
+        for ref in cache_to:
+            args += ["--cache-to", ref]
+        if cache_from or cache_to:
+            # A builder that exports a cache keeps the image out of the local store unless
+            # told to load it, and the guard reads the image from that store.
+            args.append("--load")
         args.append(str(request.context))
         self._check("build", self._transfer(*args))
 

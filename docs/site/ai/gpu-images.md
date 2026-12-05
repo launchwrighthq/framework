@@ -35,6 +35,9 @@ synced:
   - [Family Scripts](#family-scripts)
   - [Builders](#builders)
   - [Targets](#targets)
+  - [Variants of One Target](#variants)
+  - [The Weights Lock in the Base](#weights-lock-in-the-base)
+  - [A Target Check](#target-check)
 - [Building an Image](#building-an-image)
   - [How a Tag Is Made](#how-a-tag-is-made)
 - [The Image Guard](#the-image-guard)
@@ -211,6 +214,59 @@ target can set `repository`. The default is `<gpu-image.repository>-<target>`.
 a secret. A name must match `^[A-Z][A-Z0-9_]{0,63}$` and must not start with `LW_`. A value that
 holds a connection string fails with `gpu-image.recipe.invalid`.
 
+### Variants of One Target {#variants}
+
+A pool that rents a source image on your own machines and a bytecode image on rented ones names
+both in one target. `variants` takes the place of `repository` and `trusted`:
+
+```toml
+[target.gpu]
+base = "cu128"
+families = ["speech"]
+
+[target.gpu.variants]
+trusted = "ghcr.io/podcasts/app-gpu"
+untrusted = "ghcr.io/podcasts/app-gpu-rented"
+```
+
+| Case | Behavior |
+|---|---|
+| `variants` beside `repository` or `trusted`, `trusted = false` included | `gpu-image.recipe.invalid`. |
+| Render | Both variants share every stage up to `deps`, so they share one `B` and one `C`. The `code` and `image` stages render once per variant, to `<out>/<target>.<variant>.Dockerfile`. |
+| Guard | The `trusted` variant gets the trusted policy, and the `untrusted` variant the untrusted policy. |
+| `build` | Builds and guards each variant, then pushes both tags to the repository of each variant. `--variant <name>` builds one. |
+| `pull` | `lw-gpu pull <target> --variant <name>` pulls the image of one variant. |
+| `update <target>` | A target with an `untrusted` variant needs `overlay.bytecode = true`. One overlay serves both variants. |
+| `GpuImages.tags(target)` | Needs `variant=` for such a target, else `gpu-image.target.variant` with the variant names. `GpuImages.variants(target)` gives the names. |
+
+### The Weights Lock in the Base {#weights-lock-in-the-base}
+
+`weightsLock = true` on a target bakes the lock that `gpu-image.weightsLock` names into the image,
+at `/opt/lw/weights.lock`, without the `meta` of its sets. The base manifest gains one line
+`weights <sha256>` over the digest of each set. A `meta` edit or a comment edit therefore moves no
+`B`, and a changed file digest moves it. A target without the key keeps its `B`.
+
+The command writes the stripped lock to `<out>/<target>.weights.lock`, and the `deps` stage copies
+it. A root `.dockerignore` that excludes that file fails the build with `gpu-image.recipe.invalid`
+and the path. Add the line `!<out>/<target>.weights.lock`.
+
+The `meta` reaches a host as code. List the lock in `gpu-image.code`, and join the two files on
+the host:
+
+```python
+from launchwright.weights import load_lock, with_meta
+
+lock = with_meta(load_lock("/opt/lw/weights.lock"), load_lock("/opt/lw/current/weights.lock"))
+```
+
+### A Target Check {#target-check}
+
+`check` of a target is one line of Python, for example `check = "import app.host"`. The `image`
+stage runs it with `python -B -c` in the interpreter of each family of the target, after the code
+copy and with the `PYTHONPATH` of the target. A failed check fails the build and names the target
+and the family. An untrusted image runs it on the bytecode. The check is no part of `B`. A target
+with `check` and no family fails with `gpu-image.recipe.invalid`.
+
 ## Building an Image {#building-an-image}
 
 `lw-gpu build` renders the Dockerfile of each target, builds it, runs the guard and, with
@@ -239,9 +295,18 @@ The command writes the Dockerfile to `.lw/gpu-image/gpu.Dockerfile`. It has thes
 
 No image keeps the `code` stage, so no layer of the image holds the sources of an untrusted target.
 
-The `image` stage takes the build arg `LW_RELEASE` (default `dev`), and `lw-gpu build` passes the
-release id of the kernel stamp. The release id is data in the image and never a tag, because a
-content hash rebuilds an image only when its inputs change.
+The `image` stage takes the build arg `LW_RELEASE` (default `dev`). The release id is data in the
+image and never a tag, because a content hash rebuilds an image only when its inputs change.
+`lw-gpu build` takes these options:
+
+| Option | Behavior |
+|---|---|
+| `--release <id>` | The id goes into `image.json`. Without the option, `lw-gpu build` reads `LW_RELEASE`, then takes `dev`. A value that is not `dev` or `<build>-<sha7>` fails with `gpu-image.release.invalid` and exit code 2. |
+| `--variant trusted\|untrusted` | Builds one variant of each named target. A target without that variant fails with `gpu-image.target.variant`. |
+| `--cache-from <ref>`, `--cache-to <ref>` | A BuildKit cache reference, for example `type=registry,ref=<repo>:buildcache`. Each option may repeat. The `cli` driver passes each one to `docker build`, and then adds `--load`, so the guard can read the image. An empty value or a value with a line break fails with `gpu-image.build.invalid`. |
+
+The builder must be able to export a cache. A builder that cannot fails the build with the docker
+message.
 
 ### How a Tag Is Made {#how-a-tag-is-made}
 
@@ -358,7 +423,22 @@ defaults to `LW_TARGET_CODE`, which the `lw-gpu-agent` sets for its `updateComma
 refuses a code that is not the target code of the host, and the command exits 1 with
 `gpu-image.overlay.code`. A code with no published overlay, or a broker older than 0.9.0, gives
 404, and the command exits 1 with `gpu-image.overlay.missing`. The steps after the download are the steps above. A config with a
-`[storage]` table reads the store, as before.
+`[storage]` table reads the store, unless the broker table sets `use = "always"`.
+
+`url` takes the env form too. With `use = "always"`, `update --host` takes the overlay through the
+broker also when the config holds a `[storage]` table, and builds no storage manager for that
+command. `update <target>` still publishes through `[storage]`. One config file in the image then
+serves a rented host and a host with a store key:
+
+```toml
+[gpu-image.broker]
+url = { env = "LW_BROKER_URL" }
+token = { env = "LW_BROKER_TOKEN" }
+use = "always"
+```
+
+A URL key that is not set, is empty or holds no `http` or `https` URL fails with
+`gpu-image.broker.url`, and the command exits 2. The error names the key only.
 
 ### The Code Watch of lw dev {#code-watch-of-lw-dev}
 
@@ -474,7 +554,7 @@ where Dockerfiles go (default `.lw/gpu-image`). `docker.default` is the docker d
 `cli`). `localTag` is the tag that a pulled image also gets (default `current`). A bad key makes
 `lw-gpu` stop with an error that names the key, for example `gpu-image.repository`. The empty
 `'gpu-image': {}` entry of `launchwright.config.ts` only marks the module as installed.
-`broker.url` and `broker.token` serve a host with no store key
+`broker.url`, `broker.token` and `broker.use` serve a host that takes its overlay through the broker
 ([A Host Without a Store Key](#host-without-a-store-key)). The token is a secret, and the settings
 never print it.
 
