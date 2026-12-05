@@ -24,12 +24,29 @@ from typing import Any, ClassVar, Literal
 from urllib.parse import quote
 
 import httpx
-from launchwright.kernel import BaseDriver, LaunchwrightError
+from launchwright.kernel import (
+    BaseDriver,
+    LaunchwrightError,
+    client_stream_sync,
+    provider_stream_sync,
+)
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from ....services.errors import BAD_REPLY, CURRENCY, NO_OFFER, REFUSED, UNSUPPORTED, gpu_error
-from ...services.http import USER_AGENT, as_float, delete_gone, payload, send, status_of
+from ...services.http import (
+    KERNEL_FAILURES,
+    REFUSALS,
+    USER_AGENT,
+    answer_failure,
+    as_float,
+    delete_gone,
+    payload,
+    provider_call,
+    provider_options,
+    send,
+    status_of,
+)
 from .contract import (
     GPU_PROVIDER_SPEC_VERSION,
     LOGS,
@@ -366,14 +383,12 @@ class RunpodGpuProvider(BaseDriver):
         """The last lines of the pod from the event stream, read until the server pauses."""
         lines: list[str] = []
         url = f"{self.config.logs_url}/pods/{quote(machine_id, safe='')}/logs"
+        call = provider_call("GET", url, params={"tail": tail})
+        options = provider_options(
+            self.name, "RunPod logs", allow=REFUSALS, accept="text/event-stream", timeout_ms=10_000
+        )
         try:
-            with self._http.stream(
-                "GET",
-                url,
-                params={"tail": tail},
-                headers={"Accept": "text/event-stream"},
-                timeout=10.0,
-            ) as response:
+            with provider_stream_sync(client_stream_sync(self._http), call, options) as response:
                 if response.status_code >= 400:
                     raise gpu_error(
                         REFUSED,
@@ -391,6 +406,14 @@ class RunpodGpuProvider(BaseDriver):
             raise gpu_error(
                 "gpu.provider.unreachable", "RunPod logs did not answer", provider=self.name
             ) from error
+        except LaunchwrightError as error:
+            if error.code not in KERNEL_FAILURES:
+                raise
+            if isinstance(error.__cause__, httpx.ReadTimeout):
+                return "\n".join(lines[-tail:])
+            raise answer_failure(
+                error, "RunPod logs", provider=self.name, uncertain=False
+            ) from (error.__cause__ or error)
         return "\n".join(lines[-tail:])
 
     def _registries(self) -> builtins.list[dict[str, Any]]:

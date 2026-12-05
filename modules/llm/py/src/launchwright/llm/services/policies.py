@@ -91,7 +91,8 @@ class AnswerCheck(Protocol):
 
 
 def default_answer_check(inp: AnswerCheckInput) -> Any:
-    """A refusal and a blank answer fail. A schema answer with no tool call must parse as JSON."""
+    """A refusal and a blank answer fail. A required tool choice with no tool call fails: a driver
+    can send it as ``auto``. A schema answer with no tool call must parse as JSON."""
     result, driver, profile, model = inp.result, inp.driver, inp.profile, inp.model
     if result.stop_reason == "refusal":
         refused = f"The model refused the request: {result.text[:200]}"
@@ -99,6 +100,9 @@ def default_answer_check(inp: AnswerCheckInput) -> Any:
     if not result.text and not result.tool_calls:
         blank = "The model gave a blank answer."
         raise LlmError("blank", blank, driver=driver, profile=profile, model=model)
+    if inp.call.tool_choice == "required" and not result.tool_calls:
+        missing = "The request requires a tool call, and the answer has none."
+        raise LlmError("rejected", missing, driver=driver, profile=profile, model=model)
     if inp.call.schema is not None and not result.tool_calls:
         return parse_json_answer(result.text, driver=driver, profile=profile, model=model)
     return None

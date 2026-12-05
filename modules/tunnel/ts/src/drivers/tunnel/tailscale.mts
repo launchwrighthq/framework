@@ -1,6 +1,6 @@
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { devTailnetRoot, instanceSocket, requireSocket } from '../../services/instance.mts';
-import { runTool, toolConfig, type ToolSpec } from '../../services/process.mts';
+import { runTool, toolConfig, type ToolSpec, toolTimes } from '../../services/process.mts';
 import { ReadinessCheck, type ToolDriverDeps, whenReady } from '../../services/readiness.mts';
 import { checkHostname, checkPort, OpenTunnels } from '../../services/registry.mts';
 import { tailscaleSelf, tailscaleServe } from '../../services/tailscale.mts';
@@ -110,6 +110,6 @@ export class TailscaleTunnelDriver extends BaseDriver implements TunnelDriver {
 
   private spec(daemon: Daemon, args: string[]): ToolSpec {
     const all = daemon.socket === undefined ? args : ['--socket', daemon.socket, ...args];
-    return { driver: this.name, binary: this.cfg.binary, args: all, env: this.cfg.env, timeoutMs: this.cfg.timeoutMs };
+    return { driver: this.name, binary: this.cfg.binary, args: all, env: this.cfg.env, timeoutMs: this.cfg.timeoutMs, ...toolTimes(this.cfg) };
   }
 }

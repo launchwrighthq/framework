@@ -1,10 +1,12 @@
-"""The strike rows of the memory fleet store."""
+"""The strike rows and the host events of the memory fleet store."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from launchwright.gpu import MemoryFleetStore, StrikeRecord
+from launchwright.gpu import HostRecord, MemoryFleetStore, StrikeRecord
+from launchwright.gpu.services.events import HOST_ADDED, HOST_STATE_CHANGED
+from launchwright.kernel import EventBus
 
 NOW = datetime(2026, 11, 11, 8, 0, tzinfo=UTC)
 
@@ -45,3 +47,34 @@ async def test_clears_every_open_strike_of_one_machine() -> None:
     assert await store.clear_strikes("vast", "12", later) == 2
     assert await store.clear_strikes("vast", "12", later) == 0
     assert [s.id for s in await store.strikes(NOW)] == ["h3", "h4"]
+
+
+async def test_emits_a_host_event_on_add_and_on_each_state_change() -> None:
+    seen: list[tuple[str, object]] = []
+    bus = EventBus()
+    bus.on(HOST_ADDED, lambda p: seen.append((HOST_ADDED.name, p["state"])))
+    bus.on(HOST_STATE_CHANGED, lambda p: seen.append((HOST_STATE_CHANGED.name, p["state"])))
+    store = MemoryFleetStore(events=bus)
+    await store.add_host(
+        HostRecord(
+            id="h1",
+            label="lw-speech-h1",
+            pool="speech",
+            shape="a100",
+            provider="vast",
+            trust="untrusted",
+            price_minor=95,
+            currency="USD",
+            token_digest="d" * 64,
+            services=("speech.transcribe",),
+            created_at=NOW,
+        )
+    )
+    await store.update_host_if("h1", "requested", state="starting")
+    await store.update_host("h1", busy=1)
+    await store.update_host("h1", state="dead")
+    assert seen == [
+        ("gpu.host_added", "requested"),
+        ("gpu.host_state_changed", "starting"),
+        ("gpu.host_state_changed", "dead"),
+    ]

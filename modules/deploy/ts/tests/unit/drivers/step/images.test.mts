@@ -207,12 +207,45 @@ describe('ImagesStep with a server-rendered web app', () => {
     }
   });
 
-  it('needs no bundle line and no client input for a web app with SSR off and its own entries', async () => {
+  it('refuses the plan when the serving app Dockerfile holds no build of its client-rendered web app', async () => {
     const w = world();
-    const first = w.git.commit(ssrFiles('FROM node:22\n', { ssr: OFF }, OWN_ENTRIES));
-    await w.deploy(first);
-    const second = w.git.commit({ [PAGE]: 'export default () => 2;\n' }, first);
-    expect((await w.step.plan(w.ctx(second))).state).toBe('unchanged');
+    const commit = w.git.commit(ssrFiles('FROM node:22\nCOPY . .\nRUN pnpm install\n', { ssr: OFF }, OWN_ENTRIES));
+    await expect(w.step.plan(w.ctx(commit))).rejects.toMatchObject({
+      code: 'deploy.images.web_build',
+      message: expect.stringContaining('add RUN lw build client to apps/api/Dockerfile, or a COPY of apps/client/dist from the stage that builds it'),
+      context: { app: 'api', web: 'client', file: 'apps/api/Dockerfile' },
+    });
+  });
+
+  it('plans a client-rendered web app with a lw build line or a COPY of its build, and the client source changes the tag', async () => {
+    const lines = ['RUN npx lw build client', 'COPY --from=console /app/apps/client/dist apps/client/dist', 'COPY --from=build ["/app/dist/client/client/", "./dist/client/client/"]'];
+    for (const line of lines) {
+      const w = world();
+      const first = w.git.commit(ssrFiles(`FROM node:22\n${line}\n`, { ssr: OFF }, OWN_ENTRIES));
+      const before = await w.deploy(first);
+      const after = await w.deploy(w.git.commit({ [PAGE]: 'export default () => 2;\n' }, first));
+      expect([line, actions(after.plan)]).toEqual([line, { api: 'build', web: 'reuse' }]);
+      expect(after.outputs?.images.api?.ref).not.toBe(before.outputs?.images.api?.ref);
+    }
+  });
+
+  it('refuses a COPY of another folder and a commented COPY for a client-rendered web app', async () => {
+    for (const line of ['COPY --from=console /app/apps/api/dist apps/api/dist', '# COPY apps/client/dist apps/client/dist']) {
+      const w = world();
+      await expect(w.step.plan(w.ctx(w.git.commit(ssrFiles(`FROM node:22\n${line}\n`, { ssr: OFF }, OWN_ENTRIES))))).rejects.toMatchObject({ code: 'deploy.images.web_build' });
+    }
+  });
+
+  it('needs no build of a client-rendered web app beside a server-rendered one, or with no folder in the commit', async () => {
+    const beside = world();
+    const files = ssrFiles('FROM node:22\nRUN lw build client\n');
+    const apps = JSON.parse(files['contracts/apps.json'] as string) as { apps: Record<string, unknown> };
+    apps.apps.console = { runtime: 'web', path: 'apps/console', processes: {}, servedBy: 'api', ssr: OFF };
+    const besidePlan = await beside.step.plan(beside.ctx(beside.git.commit({ ...files, 'contracts/apps.json': JSON.stringify(apps), 'apps/console/index.html': OWN_ENTRIES['apps/client/index.html'], 'apps/console/src/main.tsx': 'export {};\n' })));
+    const absent = world();
+    const noFolder = Object.fromEntries(Object.entries(ssrFiles('FROM node:22\n', { ssr: OFF })).filter(([path]) => path !== PAGE));
+    const absentPlan = await absent.step.plan(absent.ctx(absent.git.commit(noFolder)));
+    expect([besidePlan.state, absentPlan.state]).toEqual(['planned', 'planned']);
   });
 
   it('takes the client source as input for a web app with SSR off that the Dockerfile builds', async () => {

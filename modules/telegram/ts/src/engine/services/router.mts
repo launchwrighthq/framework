@@ -22,7 +22,7 @@ import {
 
 const COMMAND = /^\/([A-Za-z0-9_]{1,32})(?:@([A-Za-z0-9_]{1,64}))?(?:\s+([\s\S]*))?$/;
 const WIZARD_SESSION = 'wizard';
-const DEFAULT_WIZARD_TTL_MS = 30 * 60_000;
+export const DEFAULT_WIZARD_TTL_MS = 30 * 60_000;
 
 /** Reads `/name@bot args`. Returns null for text that is not a command. */
 export function parseCommand(text: string | undefined): { name: string; bot?: string; args: string } | null {
@@ -304,7 +304,7 @@ export class BotRouter implements WizardControl {
   }
 
   private save(ctx: TgContext, def: WizardDef, session: WizardSession): Promise<void> {
-    return ctx.session(WIZARD_SESSION).set(session, def.ttlMs ?? DEFAULT_WIZARD_TTL_MS);
+    return ctx.session(WIZARD_SESSION).set(session, def.ttlMs ?? ctx.times.wizardTtlMs ?? DEFAULT_WIZARD_TTL_MS);
   }
 
   /** A command ends a running wizard of the chat. */

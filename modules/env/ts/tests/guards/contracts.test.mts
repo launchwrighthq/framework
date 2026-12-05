@@ -63,12 +63,15 @@ describe('contracts/', () => {
       'events/broadcasts.json',
       'events/config.json',
       'events/envelope.schema.json',
+      'events/gpu.json',
       'events/llm.json',
       'events/lora.json',
       'events/mail.json',
       'events/notify.json',
       'events/payments.json',
+      'events/proxy.json',
       'events/queue.json',
+      'events/ratelimit.json',
       'events/rbac.json',
       'events/telegram.json',
       'events/tenancy.json',
@@ -129,6 +132,8 @@ describe('contracts/', () => {
     expect(validate('jobs/table.json', { ...row, kind: 'send' })).toBe(false);
     expect(validate('jobs/table.json', { ...row, state_data: { cursor: 3 }, affinity: 'gpu' }), ajv.errorsText()).toBe(true);
     expect(validate('jobs/table.json', { ...row, affinity: '' })).toBe(false);
+    expect(validate('jobs/table.json', { ...row, notify: 'call.ended:7' }), ajv.errorsText()).toBe(true);
+    expect(validate('jobs/table.json', { ...row, notify: '' })).toBe(false);
   });
 
   it('jobs/table: the dedupe index covers every state that is not terminal', () => {

@@ -6,7 +6,7 @@ from typing import ClassVar
 
 import pytest
 from launchwright.kernel import LaunchwrightError
-from launchwright.lora import url_get, url_put
+from launchwright.lora import LoraSettings, UrlBlobs, url_get, url_put
 
 BODY = b"image bytes"
 
@@ -16,8 +16,12 @@ class Blobs(BaseHTTPRequestHandler):
 
     held: ClassVar[dict[str, bytes]] = {}
     lengths: ClassVar[list[str | None]] = []
+    # ``/slow`` holds its answer until the fixture sets this event at teardown.
+    release: ClassVar[threading.Event] = threading.Event()
 
     def do_GET(self) -> None:
+        if self.path == "/slow":
+            self.release.wait()
         if self.path != "/ok":
             self.send_error(403)
             return
@@ -44,13 +48,14 @@ class Blobs(BaseHTTPRequestHandler):
 
 @pytest.fixture
 def server() -> Iterator[str]:
-    Blobs.held, Blobs.lengths = {}, []
+    Blobs.held, Blobs.lengths, Blobs.release = {}, [], threading.Event()
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Blobs)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     try:
         yield f"http://127.0.0.1:{httpd.server_address[1]}"
     finally:
+        Blobs.release.set()
         httpd.shutdown()
         httpd.server_close()
         thread.join()
@@ -80,4 +85,13 @@ async def test_refuses_an_answer_of_403_with_no_url_in_the_error(server: str) ->
 async def test_refuses_a_url_that_is_not_http(tmp_path: Path) -> None:
     with pytest.raises(LaunchwrightError, match="HTTP or HTTPS") as caught:
         await url_get((tmp_path / "x").as_uri())
+    assert caught.value.code == "lora.call.transfer"
+
+
+async def test_fails_a_transfer_after_the_timeout_of_the_settings(server: str) -> None:
+    blobs = UrlBlobs.of(LoraSettings.model_validate({"transferTimeoutSeconds": 0.1}))
+    assert blobs.timeout == 0.1
+    assert await blobs.get(f"{server}/ok") == BODY
+    with pytest.raises(LaunchwrightError) as caught:
+        await blobs.get(f"{server}/slow")
     assert caught.value.code == "lora.call.transfer"

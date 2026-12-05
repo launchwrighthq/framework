@@ -7,6 +7,9 @@ from pydantic import ConfigDict, Field, StringConstraints
 
 EnvKeyName = Annotated[str, StringConstraints(pattern=r"^[A-Z_][A-Z0-9_]*$")]
 
+#: The rows of each fetch of ``lw secrets reseal``: the default of ``secrets.resealBatchSize``.
+DEFAULT_BATCH_SIZE = 1000
+
 
 class SealedSettings(SectionModel):
     """The keys of the sealed box.
@@ -39,11 +42,15 @@ class RedactSettings(SectionModel):
 
 class SecretsSettings(ManagerConfig, SectionModel):
     """Section ``secrets``. ``default`` names the store driver and ``drivers`` holds the config
-    of each driver by name, as on the TS side. ``sealed`` and ``redact`` are as above."""
+    of each driver by name, as on the TS side. ``sealed`` and ``redact`` are as above.
+    ``reseal_batch_size`` is the rows of each fetch of ``lw secrets reseal`` without
+    ``--batch-size``."""
 
-    ts_keys = frozenset({"legacy"})
+    model_config = ConfigDict(populate_by_name=True)
+    ts_keys = frozenset({"legacy", "resealTimeoutMs"})
 
     default: str = "file"
     drivers: dict[str, dict[str, Any]] = Field(default_factory=dict)
     sealed: SealedSettings | None = None
     redact: RedactSettings = Field(default_factory=RedactSettings)
+    reseal_batch_size: int = Field(default=DEFAULT_BATCH_SIZE, alias="resealBatchSize", gt=0)

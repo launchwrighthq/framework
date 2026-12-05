@@ -76,10 +76,6 @@ def code_fields(code: CodeReport | None) -> dict[str, object]:
     return {"base": code.base, "code": code.code, "release": code.release}
 
 
-#: The shortest life of the input and output URLs of a typed call.
-CALL_URL_SECONDS = 3600
-
-
 class Broker:
     """The broker service. ``weight_digests`` limits weight URLs and uploads to these sha256
     values. ``plan`` names the target code of each pool. Typed calls keep their objects in the
@@ -296,7 +292,7 @@ class Broker:
     def _typed(self, call: Call, payload: CallPayload) -> Call:
         objects = self.objects
         objects.write_record(call.service, call.id, payload)
-        seconds = max(CALL_URL_SECONDS, self.settings.lease_ms // 1000)
+        seconds = max(self.settings.call_url_seconds, self.settings.lease_ms // 1000)
         return call.model_copy(
             update={
                 "digest": payload.digest,

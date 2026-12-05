@@ -15,8 +15,8 @@ sources:
   - modules/llm/py/src/launchwright/llm/services/manager.py
   - modules/llm/py/src/launchwright/llm/testing/__init__.py
 synced:
-  commit: 5b892b090
-  hash: sha256:4848178f5a5fe6f359e5194955a9047d4aa4f2128b5cfb419e6202985538c398
+  commit: "550405648"
+  hash: sha256:24984dd0e47480ff8552c418be790a16b6f7d153f6d39fa06c87e2224dff96c4
 ---
 
 # Prompt Files
@@ -252,8 +252,9 @@ from it.
 that breaks the format fails with `PromptError`. The token `LLM_PROMPT_OVERRIDES` gives the
 `PromptOverrides` service. Both come from `@launchwrighthq/llm/store`, because the rows are a
 database table. Each stored version emits `promptPublished` (`llm.prompt_published`) with the path
-and the version. Another replica keeps its cached overrides for `prompts.cacheMs`, so a listener can
-use the event to act on the new text at once.
+and the version. With `{ tx }`, `put` writes the version and its event in your transaction. Another
+replica keeps its cached overrides for `prompts.cacheMs`, so a listener can use the event to act
+on the new text at once.
 
 The `console` submodule of the `llm` module gives the same control through the console. Every route is under
 `/v1/console`. The route `GET /v1/console/llm/prompts` lists each file with the version in force.

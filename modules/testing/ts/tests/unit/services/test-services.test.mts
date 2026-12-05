@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { testImageService } from '../../../src/config.mts';
+import { testImageService, testingConfig } from '../../../src/config.mts';
 import type { Plan } from '../../../src/services/record.mts';
 import { type DevApi, ensureServices, plannedServices } from '../../../src/services/test-services.mts';
 import { tmpDir } from '../../../src/services/tmp-dir.mts';
@@ -157,6 +157,21 @@ describe('ensureServices', () => {
       code: 'testing.services',
       message: expect.stringMatching(/30 s[\s\S]*unhealthy[\s\S]*lw test services status/),
     });
+  });
+
+  it('passes testing.servicesWaitSeconds to the start and names it in a failure', async () => {
+    const { root, configDir } = await workspace();
+    const waitSeconds = testingConfig.parse({ servicesWaitSeconds: 75 }).servicesWaitSeconds;
+    const calls: string[][] = [];
+    const runner: Runner = async (args) => {
+      calls.push(args);
+      return { code: 1, stdout: '', stderr: 'container lw-test-postgres-1 is unhealthy' };
+    };
+    await expect(ensureServices(plan(['modules/db/ts']), root, { runner, configDir, env: {}, waitSeconds })).rejects.toMatchObject({
+      code: 'testing.services',
+      message: expect.stringContaining(`did not start in ${waitSeconds} s`),
+    });
+    expect(calls[0]!.slice(calls[0]!.indexOf('--wait-timeout'), -1)).toEqual(['--wait-timeout', String(waitSeconds)]);
   });
 
   it('fails with testing.services when the dev module is not installed', async () => {

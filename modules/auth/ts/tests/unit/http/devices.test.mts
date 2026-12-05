@@ -157,3 +157,29 @@ describe('POST /auth/devices/seen', () => {
     expect(await seenVersion({}, 'ios/1.4/latest')).toBeNull();
   });
 });
+
+describe('POST /auth/devices/seen with config auth.devices.appVersionMax', () => {
+  let short: TestApp;
+
+  beforeEach(async () => {
+    short = await testApp({ auth: { devices: { appVersionMax: 5 } } });
+  });
+
+  afterEach(async () => {
+    await short.close();
+  });
+
+  it('refuses a body appVersion over the limit with 400', async () => {
+    const res = await new Jar().post(short, '/auth/devices/seen', { deviceKey: 'native-key-0001', surface: 'ios', appVersion: '1.4.10' });
+    expect(res.status).toBe(400);
+  });
+
+  it('ignores an x-lw-client version over the limit', async () => {
+    const jar = new Jar({ headers: { 'x-lw-client': 'ios/1.4.10/1842-a1b2c3d' } });
+    const res = await jar.post(short, '/auth/devices/seen', { deviceKey: 'native-key-0001', surface: 'ios' });
+    expect(res.status).toBe(200);
+    const { deviceId } = (await res.json()) as { deviceId: string };
+    const [row] = await short.app.get(DB).select({ appVersion: devices.appVersion }).from(devices).where(eq(devices.id, deviceId));
+    expect(row?.appVersion).toBeNull();
+  });
+});

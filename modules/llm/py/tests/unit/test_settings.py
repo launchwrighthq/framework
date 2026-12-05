@@ -79,3 +79,15 @@ def test_keeps_an_absent_field_absent_and_gives_the_defaults() -> None:
 def test_refuses_any_other_string(field: str, value: Any) -> None:
     with pytest.raises(ValidationError):
         ProfileSettings.model_validate({"driver": "openai", field: value})
+
+
+def test_accepts_the_price_rates_that_only_the_ts_side_reads() -> None:
+    rate = {
+        "driver": "anthropic",
+        "model": "claude-opus-5-5",
+        "inputPerMTok": 5,
+        "outputPerMTok": 25,
+        "cacheReadPerMTok": 0.5,
+    }
+    s = LlmSettings.model_validate({"prices": {"cacheMs": 1000, "rates": [rate]}})
+    assert s.prices.cache_ms == 1000

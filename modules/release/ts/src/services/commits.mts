@@ -36,15 +36,15 @@ const FIELD = '\x1f';
 const RECORD = '\x1e';
 
 /** The last tag `v<semver>` that HEAD reaches, or null. */
-export function lastReleaseTag(root: string): string | null {
-  const tags = git(root, ['tag', '--merged', 'HEAD', '--list', 'v*', '--sort=-v:refname']).split('\n');
+export function lastReleaseTag(root: string, timeoutMs?: number): string | null {
+  const tags = git(root, ['tag', '--merged', 'HEAD', '--list', 'v*', '--sort=-v:refname'], timeoutMs).split('\n');
   return tags.find((t) => SEMVER.test(t.slice(1))) ?? null;
 }
 
 /** The commits after `since` (a tag, or null for the whole history), newest first, merges left out. */
-export function commitsSince(root: string, since: string | null): Commit[] {
+export function commitsSince(root: string, since: string | null, timeoutMs?: number): Commit[] {
   const range = since === null ? 'HEAD' : `${since}..HEAD`;
-  const text = git(root, ['log', '--no-merges', `--format=%H${FIELD}%s${FIELD}%b${RECORD}`, range]);
+  const text = git(root, ['log', '--no-merges', `--format=%H${FIELD}%s${FIELD}%b${RECORD}`, range], timeoutMs);
   return text
     .split(RECORD)
     .map((r) => r.replace(/^\n+/, ''))

@@ -18,6 +18,10 @@
       "ts": "adoptedLine",
       "reason": "ts-helper"
     },
+    "after_commit": {
+      "py": "after_commit",
+      "reason": "py-helper"
+    },
     "anyChanged": {
       "ts": "anyChanged",
       "reason": "ts-helper"
@@ -254,6 +258,10 @@
       "ts": "isSqlState",
       "reason": "ts-helper"
     },
+    "jsonDefault": {
+      "ts": "jsonDefault",
+      "py": "json_default"
+    },
     "kitAdopt": {
       "ts": "kitAdopt",
       "reason": "ts-helper"
@@ -419,8 +427,8 @@
       "reason": "A re-export of a Drizzle builder for table definitions. Python reads the tables from the generated tables.py."
     },
     "PURGE_CHUNK": {
-      "ts": "PURGE_CHUNK",
-      "py": "PURGE_CHUNK"
+      "py": "PURGE_CHUNK",
+      "reason": "py-helper"
     },
     "purgeSoftDeleted": {
       "ts": "purgeSoftDeleted",
@@ -646,6 +654,10 @@
       "py": "utc_now",
       "reason": "py-helper"
     },
+    "uuid4": {
+      "ts": "uuid4",
+      "py": "uuid4"
+    },
     "uuidv7": {
       "ts": "uuidv7",
       "py": "uuidv7"
@@ -654,8 +666,16 @@
       "ts": "uvImporter",
       "reason": "ts-helper"
     },
+    "uvImporterWith": {
+      "ts": "uvImporterWith",
+      "reason": "ts-helper"
+    },
     "uvPython": {
       "ts": "uvPython",
+      "reason": "ts-helper"
+    },
+    "uvPythonRunner": {
+      "ts": "uvPythonRunner",
       "reason": "ts-helper"
     },
     "watchDbVitals": {

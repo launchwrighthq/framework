@@ -37,10 +37,13 @@ LoRA catalog with system and per-tenant rows and review status, trainer drivers 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `bases` | `custom` | optional | Python only. The TS schema accepts them, and the Python settings check their keys (below). |
+| `defaultLimit` | `integer` | `50` | The page of `list` when the caller names no limit. |
 | `maxLimit` | `integer` | `200` | The largest page of `list`. |
 | `storage` | `custom` | optional | Python only. The TS schema accepts them, and the Python settings check their keys (below). |
 | `table` | `string` | optional | Python only: the physical table name. Set it when `db.tables.lora.loras` renames the table. |
 | `trainer` | `custom` | optional | Python only. The TS schema accepts them, and the Python settings check their keys (below). |
+| `transferTimeoutSeconds` | `number` | `600` | Python only: the seconds without a byte before a transfer of `UrlBlobs.of(settings)` fails. |
+| `versionAttempts` | `integer` | `3` | The inserts of a register with no version, when a parallel register takes the same next version. Then it fails with `lora.version.exists`. |
 
 ### Python keys {#python-keys}
 

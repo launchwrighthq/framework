@@ -208,8 +208,9 @@ class Unknown:
 type Reconciled = Done | NotDone | Unknown
 
 
-def result_text(name: str, result: Any) -> str:
-    """The JSON text of an effect result. Raise ``queue.effect.result`` above 64 KB."""
+def result_text(name: str, result: Any, max_bytes: int = MAX_EFFECT_RESULT_BYTES) -> str:
+    """The JSON text of an effect result. Raise ``queue.effect.result`` above ``max_bytes``
+    (settings ``queue.effects.resultMaxBytes``)."""
     try:
         text = json.dumps(result, separators=(",", ":"))
     except (TypeError, ValueError) as error:
@@ -218,10 +219,10 @@ def result_text(name: str, result: Any) -> str:
             f"the result of effect '{name}' is not a JSON value",
             context={"name": name},
         ) from error
-    if len(text.encode()) > MAX_EFFECT_RESULT_BYTES:
+    if len(text.encode()) > max_bytes:
         raise LaunchwrightError(
             "queue.effect.result",
-            f"the result of effect '{name}' is larger than {MAX_EFFECT_RESULT_BYTES} bytes",
+            f"the result of effect '{name}' is larger than {max_bytes} bytes",
             context={"name": name},
         )
     return text

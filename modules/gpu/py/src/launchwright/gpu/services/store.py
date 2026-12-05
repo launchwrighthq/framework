@@ -13,7 +13,9 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Literal, Protocol
 
-from launchwright.kernel import LaunchwrightError
+from launchwright.kernel import EventBus, LaunchwrightError
+
+from .events import host_added, host_changed
 
 HostState = Literal["requested", "starting", "running", "draining", "released", "dead"]
 #: States of a host that the fleet pays for or waits on.
@@ -159,12 +161,14 @@ def unknown_host(host_id: str) -> LaunchwrightError:
 
 
 class MemoryFleetStore:
-    """Hosts, ledger rows and strikes in memory."""
+    """Hosts, ledger rows and strikes in memory. ``events`` gets the host events, as from the SQL
+    store."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, events: EventBus | None = None) -> None:
         self._hosts: dict[str, HostRecord] = {}
         self._ledger: list[LedgerRow] = []
         self._strikes: dict[str, StrikeRecord] = {}
+        self._events = events
 
     async def add_host(self, host: HostRecord) -> None:
         if host.id in self._hosts:
@@ -172,6 +176,7 @@ class MemoryFleetStore:
                 "gpu.host.exists", f"host {host.id} exists", context={"host": host.id}
             )
         self._hosts[host.id] = host
+        await host_added(self._events, host)
 
     async def get_host(self, host_id: str) -> HostRecord | None:
         return self._hosts.get(host_id)
@@ -182,6 +187,7 @@ class MemoryFleetStore:
             raise unknown_host(host_id)
         changed = replace(held, **changes)
         self._hosts[host_id] = changed
+        await host_changed(self._events, held.state, changed)
         return changed
 
     async def update_host_if(
@@ -194,6 +200,7 @@ class MemoryFleetStore:
             return None
         changed = replace(held, **changes)
         self._hosts[host_id] = changed
+        await host_changed(self._events, held.state, changed)
         return changed
 
     async def hosts(

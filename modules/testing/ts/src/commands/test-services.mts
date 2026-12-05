@@ -3,7 +3,8 @@
 import type { TestServiceKind } from '@launchwrighthq/dev';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { checkoutOf, type ServicesOptions, startServices, TEST_SERVICE_KINDS as KINDS, testServices } from '../services/test-services.mts';
-import type { TestCommandOptions, TestSubcommand } from './test.command.mts';
+import { testingConfig } from '../config.mts';
+import { sectionOf, type TestCommandOptions, type TestSubcommand } from './test.command.mts';
 
 const USAGE = `usage: lw test services up|down|status [${KINDS.join('|')} ...]`;
 
@@ -22,6 +23,12 @@ export function runIo(opts: TestSubcommandOptions, cmd: TestCommandOptions | und
     out: opts.out ?? cmd?.out ?? ((line: string) => process.stdout.write(`${line}\n`)),
     err: opts.err ?? cmd?.err ?? ((line: string) => process.stderr.write(`${line}\n`)),
   };
+}
+
+/** `testing.servicesWaitSeconds` and `testing.servicesLockWaitMs` of the project config of `lw test`. */
+export function serviceWaits(cmd: TestCommandOptions | undefined): Pick<ServicesOptions, 'waitSeconds' | 'lockWaitMs'> {
+  const cfg = testingConfig.parse(sectionOf(cmd?.config, 'testing') ?? {});
+  return { waitSeconds: cfg.servicesWaitSeconds, lockWaitMs: cfg.servicesLockWaitMs };
 }
 
 /** Prints `lw test <name>: <code>: <message>` for a `LaunchwrightError` and gives exit code 2; other errors go up. */
@@ -45,7 +52,7 @@ export function servicesCommand(opts: TestSubcommandOptions = {}): TestSubcomman
         return 2;
       }
       try {
-        const services = await testServices(root, opts);
+        const services = await testServices(root, { ...serviceWaits(cmd), ...opts });
         if (sub === 'up') {
           // KEY=value lines to read. A test run gets the env from lw test, never from the shell.
           const env = await startServices(services, names.length > 0 ? (names as TestServiceKind[]) : KINDS);

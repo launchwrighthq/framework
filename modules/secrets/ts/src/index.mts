@@ -47,6 +47,7 @@ export {
 export { parseDotenv } from './services/dotenv.mts';
 export { instanceCredentials, instanceRegion, type InstanceCredentialOptions } from './services/instance-credentials.mts';
 export { SecretsManager } from './services/manager.mts';
+export { NoSecretStore } from './services/no-store.mts';
 export { keyWords, SECRET_KEY_PATTERN, SECRET_WORDS } from '@launchwrighthq/kernel';
 export { REDACTED, redact, type RedactOptions } from './services/redact.mts';
 export { type KeyInput, KEYED_PREFIX, SEALED_PREFIX, SealedBox, type SealedBoxOptions, sealedKeyId } from './services/sealed-box.mts';

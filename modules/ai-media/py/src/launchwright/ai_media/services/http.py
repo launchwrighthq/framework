@@ -1,7 +1,9 @@
 """A small JSON and bytes client over httpx for the HTTP drivers of ai-media.
 
-Every transport error and every status of 400 or more becomes a ``LaunchwrightError``. The
-messages name the driver, the method and the path. They never hold a header value.
+Each request goes through ``provider_request`` of the kernel, which follows no redirect. Every
+transport error, every redirect and every status of 400 or more becomes a
+``LaunchwrightError``. The messages name the driver, the method and the path. They never hold a
+header value.
 """
 
 from __future__ import annotations
@@ -10,10 +12,19 @@ from collections.abc import Mapping
 from typing import Any
 
 import httpx
-from launchwright.kernel import LaunchwrightError
+from launchwright.kernel import (
+    LaunchwrightError,
+    ProviderCall,
+    ProviderOptions,
+    client_send_sync,
+    provider_request,
+)
 
 #: The number of response body characters that an error keeps.
 BODY_EXCERPT = 300
+
+_REFUSALS = tuple(range(400, 600))
+"""The 4xx and 5xx statuses. ``provider_request`` returns them, and ``request`` reads the body."""
 
 
 class HttpApi:
@@ -43,17 +54,30 @@ class HttpApi:
         files: Any = None,
         params: Mapping[str, str] | None = None,
     ) -> httpx.Response:
-        """Send one request. Raise ``ai-media.http.failed`` or ``ai-media.http.status``."""
+        """Send one request. Raise ``ai-media.http.failed`` or ``ai-media.http.status``.
+
+        ``build_request`` encodes the body, the form and the files as ``httpx`` does, and adds
+        the fixed headers of the client.
+        """
+        built = self.client.build_request(
+            method, path, json=json, data=data, files=files, params=params
+        )
+        call = ProviderCall(
+            url=str(built.url), method=method, headers=dict(built.headers), body=built.read()
+        )
+        options = ProviderOptions(
+            area="ai-media.http",
+            supplier=self.driver,
+            allow=_REFUSALS,
+            expect="raw",
+            accept=built.headers.get("accept", "*/*"),
+        )
         try:
-            response = self.client.request(
-                method, path, json=json, data=data, files=files, params=params
-            )
-        except httpx.HTTPError as e:
-            raise LaunchwrightError(
-                "ai-media.http.failed",
-                f"{self.driver}: {method} {path} failed: {type(e).__name__}",
-                context={"driver": self.driver, "method": method, "path": path},
-            ) from e
+            response: httpx.Response = provider_request(
+                client_send_sync(self.client), call, options
+            ).body
+        except LaunchwrightError as e:
+            raise self._failure(e, method, path) from (e.__cause__ or e)
         if response.status_code >= 400:
             raise LaunchwrightError(
                 "ai-media.http.status",
@@ -67,6 +91,23 @@ class HttpApi:
                 },
             )
         return response
+
+    def _failure(self, error: LaunchwrightError, method: str, path: str) -> LaunchwrightError:
+        """The error of a call that got no answer, or a redirect that was not followed."""
+        context: dict[str, Any] = {"driver": self.driver, "method": method, "path": path}
+        if error.code == "ai-media.http.redirect":
+            status = error.context.get("status")
+            return LaunchwrightError(
+                "ai-media.http.status",
+                f"{self.driver}: {method} {path} gave status {status}, not followed",
+                context={**context, "status": status},
+            )
+        cause = error.__cause__ or error
+        return LaunchwrightError(
+            "ai-media.http.failed",
+            f"{self.driver}: {method} {path} failed: {type(cause).__name__}",
+            context=context,
+        )
 
     def json(self, method: str, path: str, **kwargs: Any) -> Any:
         """Send one request and decode the JSON body. Raise ``ai-media.http.body``."""

@@ -4,7 +4,8 @@ import { fakeClock, tmpDir } from '@launchwrighthq/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FleetRunner, TreeWatcher } from '../../../src/index.mts';
 import { startCodeWatch } from '../../../src/services/fleet-code.mts';
-import { CODE_WATCH_DEBOUNCE_MS, type CodeWatch } from '../../../src/services/fleet-watch.mts';
+import { CODE_WATCH_DEBOUNCE_MS } from '../../../src/config.mts';
+import type { CodeWatch } from '../../../src/services/fleet-watch.mts';
 import { prepare } from '../../../src/services/prepare.mts';
 import { TWO_GPUS } from '../../support/host.mts';
 import { installModules } from '../../support/modules.mts';
@@ -54,6 +55,17 @@ describe('startCodeWatch', () => {
     expect(calls).toEqual([['lw-gpu', '--config', config, 'update', 'gpu']]);
     expect(got).toEqual([[['speech'], 'ba9876543210']]);
     expect(await readFile(config, 'utf8')).toContain(`repository = "${REPOSITORY}"`);
+  });
+
+  it('publishes after the quiet time of dev.fleet.watchDebounceMs', async () => {
+    const { t, ctx, clock, fire, calls, dir } = await watchedProject({ ...CONFIG, dev: { ...CONFIG.dev, fleet: { watchDebounceMs: 2_000 } } });
+    const w = await startCodeWatch(ctx, await prepare(ctx, { fleet: 'local' }), dir, async () => undefined);
+    watches.push(w!);
+    await writeFile(join(t.root, 'src', 'host.py'), 'print("v2")\n');
+    fire.forEach((f) => f());
+    await clock.advance(2_000);
+    await w!.stop();
+    expect(calls).toHaveLength(1);
   });
 
   it('starts no watch in serve mode or with dev.fleet.watch false', async () => {

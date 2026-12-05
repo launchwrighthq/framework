@@ -142,6 +142,7 @@ export async function gateCommand(args: string[], opts: VerifyCommandOptions): P
     out: opts.out,
     err: opts.err,
     clock: opts.app.get(CLOCK),
+    limits: cfg,
   });
   if (report.ok) return 0;
   opts.out(gateResultLine(failuresOf(report.steps)));

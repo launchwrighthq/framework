@@ -91,6 +91,19 @@ describe('BotApi', () => {
     await expect(api.getMe()).rejects.toMatchObject({ code: 'telegram.api.server', status: 502 });
   });
 
+  it('refuses a redirect without following it', async () => {
+    const modes: Array<RequestInit['redirect']> = [];
+    const fetchFn = async (_url: string, init?: RequestInit) => {
+      modes.push(init?.redirect);
+      return new Response(null, { status: 302, headers: { location: 'https://elsewhere.test/' } });
+    };
+    const api = new BotApi({ token: TOKEN, apiUrl: FAKE_API_URL, fetch: fetchFn });
+    const error = (await api.getMe().catch((e: unknown) => e)) as TelegramApiError;
+    expect(error).toMatchObject({ code: 'telegram.api.unknown', status: 302, retryable: false });
+    expect(`${error.message} ${JSON.stringify(error.context)}`).not.toContain('AAAAAAAA');
+    expect(modes).toEqual(['manual']);
+  });
+
   it('sends a file as multipart', async () => {
     const fake = new FakeBotApi();
     const api = new BotApi({ token: TOKEN, apiUrl: FAKE_API_URL, fetch: fake.fetch });

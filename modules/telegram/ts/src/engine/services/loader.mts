@@ -12,7 +12,7 @@ export type LoaderClock = Pick<KernelClock, 'now' | 'sleep'>;
 
 /** The default animation frames. Plain text, so no client renders a broken glyph. */
 export const WORKING_FRAMES = ['Working.', 'Working..', 'Working...'] as const;
-const DEFAULT_CADENCE_MS = 1500;
+export const DEFAULT_CADENCE_MS = 1500;
 const DEFAULT_FLOOD_CAP_MS = 60_000;
 
 export interface LoaderOptions<T> {
@@ -22,13 +22,13 @@ export interface LoaderOptions<T> {
   key?: string;
   /** The animation frames, cycled on the cadence. Default `WORKING_FRAMES`. */
   frames?: readonly string[];
-  /** The ms between animation edits. Default 1500. */
+  /** The ms between animation edits. Default config `telegram.loader.cadenceMs` (1500). */
   cadenceMs?: number;
   /** The final message from the result. Default `String(result)`. */
   settle?: (result: T) => string;
   /** The clock that drives the cadence. Default the system clock. */
   clock?: LoaderClock;
-  /** The cap in ms on a honored retry_after. Default 60000. */
+  /** The cap in ms on a honored retry_after. Default config `telegram.transport.floodCapSec` (60 s). */
   floodCapMs?: number;
 }
 
@@ -72,8 +72,8 @@ export function loader<T>(ctx: TgContext, opts: LoaderOptions<T>): Promise<T> {
 async function drive<T>(ctx: TgContext, chatId: number, opts: LoaderOptions<T>): Promise<T> {
   const frames = opts.frames ?? WORKING_FRAMES;
   const clock = opts.clock ?? systemClock;
-  const base = opts.cadenceMs ?? DEFAULT_CADENCE_MS;
-  const floodCapMs = opts.floodCapMs ?? DEFAULT_FLOOD_CAP_MS;
+  const base = opts.cadenceMs ?? ctx.times.loaderCadenceMs ?? DEFAULT_CADENCE_MS;
+  const floodCapMs = opts.floodCapMs ?? ctx.times.loaderFloodCapMs ?? DEFAULT_FLOOD_CAP_MS;
   const sent = await ctx.reply(frames[0] ?? 'Working.');
   const messageId = sent.message_id;
   let done = false;

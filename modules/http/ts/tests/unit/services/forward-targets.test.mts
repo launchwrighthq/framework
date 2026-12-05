@@ -26,6 +26,15 @@ describe('forwardTargets', () => {
     expect(forwardTargets(env('  '))).toEqual({});
   });
 
+  it('gives an empty map for the marker of the apps contract probe', () => {
+    expect(forwardTargets(env('\u0000lw-env-0\u0000'))).toEqual({});
+    expect(forwardTargets(env('\u0000lw-env-12\u0000'))).toEqual({});
+  });
+
+  it('refuses text that holds the probe marker inside other text', () => {
+    expect(refusal('x\u0000lw-env-0\u0000')).toMatchObject({ code: 'http.forward.targets' });
+  });
+
   it('refuses text that is not JSON with the parse error as the cause', () => {
     const err = refusal('{admin.serve');
     expect(err).toMatchObject({ code: 'http.forward.targets' });

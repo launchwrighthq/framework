@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.expression import Executable
 
 from ..drivers.queue.contract import uuid7
-from .effects import result_text
+from .effects import MAX_EFFECT_RESULT_BYTES, result_text
 from .reserve_effect import check_policy, effect_lock, keep_pair
 from .runner import Row, run_async, run_sync, text
 
@@ -117,10 +117,12 @@ def build_import_effect(
     settled_at: datetime | None = None,
     table: str = "queue_effects",
     id: str | None = None,
+    result_max_bytes: int = MAX_EFFECT_RESULT_BYTES,
 ) -> list[Executable]:
     """The statements that import one effect. The last one returns ``id`` and ``inserted``.
     ``submitted_at`` defaults to ``created_at``, then to the import time. ``id`` keeps the id of
-    a source row; None gives a new one."""
+    a source row; None gives a new one. ``result_max_bytes`` is the settings
+    ``queue.effects.resultMaxBytes``."""
     _check_state(state, policy)
     _check_columns(state, error, result, calls, settled_at)
     insert = text(
@@ -132,7 +134,7 @@ def build_import_effect(
         state=state,
         policy=policy,
         payload=json.dumps(payload or {}),
-        result=result_text(name, result) if state == "confirmed" else None,
+        result=result_text(name, result, result_max_bytes) if state == "confirmed" else None,
         error=error,
         calls=calls,
         check_now=state == "uncertain" and policy == "reconcile",

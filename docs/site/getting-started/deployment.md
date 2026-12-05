@@ -34,8 +34,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: aae52e47a
-  hash: sha256:3e3ccab2da9d44863abd3bdf0494366df593a213497ddbe92c61d38a5dd14fd3
+  commit: f30bb8346
+  hash: sha256:0d479778eaa504104c2e0b2ae62ecd26176a3771cfff35bce7984a2959c7ed75
 ---
 
 # Deployment
@@ -379,6 +379,19 @@ refuses a Dockerfile with no `lw build` line that names the web app, or names no
 `deploy.images.ssr_bundle`. The step reads the web app folder at the deployed commit. Set
 `ssr: false` on a web app with its own module script in `index.html` that the node app must not
 render. A web app on the generated entries always needs the `lw build` line.
+
+A node app that renders the documents of none of its web apps serves the build of its first web
+app, such as a console with `ssr: false` and its own module script in `index.html`. It mounts `dist/<app>/client`, else `<app path>/dist`, at `/`. A
+file under `assets/` gets `cache-control: public, max-age=31536000, immutable`. A navigation that
+no route answers gets `index.html` with `cache-control: no-store`, and a path under `/api` keeps
+its 404. The image must hold that build. The `images` step adds the folder of the web app to the
+build inputs of the node app. It refuses a Dockerfile with no `lw build` line for the app and no
+`COPY` of `<app path>/dist` or `dist/<app>`, with `deploy.images.web_build`:
+
+```text
+# apps/api/Dockerfile
+RUN npx lw build console
+```
 
 ### One Image per App {#one-image-per-app}
 
@@ -746,8 +759,8 @@ only the record on standard output.
 An apply run takes the lock of its environment, the ref `refs/lw/deploy/production/lock` on
 origin. A second run of the same environment then stops with `deploy.run.locked`, which names the
 first run, its host and its start time. The lock goes away at the end of the run, also after a
-failed step. A run that was killed leaves its lock. `--break-lock` deletes a lock older than 2
-hours.
+failed step. A run that was killed leaves its lock. `--break-lock` deletes a lock older than
+`deploy.lockTimeoutMs` (default 2 hours).
 
 Each apply run appends its record to the ref `refs/lw/deploy/production/log` on origin. A laptop
 and every CI runner read the same log. So the deploy needs push rights on origin, and a token with

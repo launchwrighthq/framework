@@ -19,6 +19,7 @@ export { type FakeRateCall, FakeRateStoreDriver } from './drivers/store/fake.mts
 export { MemoryRateStoreDriver } from './drivers/store/memory.mts';
 export { RedisRateStoreDriver, redisStoreConfig, REFUND_SCRIPT, TAKE_SCRIPT } from './drivers/store/redis.mts';
 export { type RateLimitPolicyOptions, rateHeaders, rateLimitPolicy, subjectOf } from './http/middleware.mts';
+export * from './events.mts';
 export { ratelimitProvider, storeNames, sweptStores, usesQuotas } from './provider.mts';
 export { buckets, quotaReservations, quotaWindows, ratelimitTables } from './schema.mts';
 export {

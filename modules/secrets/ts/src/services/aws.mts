@@ -46,6 +46,8 @@ export const awsConfig = awsKeys.extend({
   /** A custom endpoint, for example LocalStack or a VPC endpoint. */
   endpoint: z.url().optional(),
   maxAttempts: z.number().int().min(1).default(3),
+  /** Python only: the seconds of one call of the Python driver. Default 10. */
+  timeoutSeconds: z.number().positive().optional(),
 });
 export type AwsConfig = z.infer<typeof awsConfig>;
 

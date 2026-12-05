@@ -55,6 +55,9 @@ export interface WorkerDeps {
   lanes?: Lanes | undefined;
   /** The quota hook of `ctx.effect` options `quota`. */
   quota?: EffectQuota | undefined;
+  /** Config `queue.resultMaxBytes` and `queue.effects.resultMaxBytes`. Default 64 KB each. */
+  resultMaxBytes?: number | undefined;
+  effectResultMaxBytes?: number | undefined;
   /** Called once per job whose lease the sweep ended. An error goes to the log as `queue.worker.lease_lost_failed`. */
   onLeaseLost?: ((job: LostLease) => void | Promise<void>) | undefined;
 }
@@ -91,7 +94,7 @@ export class QueueWorker implements Worker {
     this.clock = deps.driver.clock ?? systemClock;
     this.lanes = deps.lanes ?? new Lanes();
     const { driver } = deps;
-    this.ledger = driver.effects && driver.resume ? new EffectLedger(driver.effects, (event) => driver.resume?.(event) ?? Promise.resolve(0), deps.log, deps.quota) : undefined;
+    this.ledger = driver.effects && driver.resume ? new EffectLedger(driver.effects, (event) => driver.resume?.(event) ?? Promise.resolve(0), deps.log, deps.quota, deps.effectResultMaxBytes) : undefined;
   }
 
   /** Waits `pollMs` on the clock. A stop ends the wait early and is no error. */
@@ -243,6 +246,7 @@ export class QueueWorker implements Worker {
       log: this.deps.log,
       backoff: this.deps.backoff,
       ledger: this.ledger,
+      resultMaxBytes: this.deps.resultMaxBytes,
     });
   }
 }

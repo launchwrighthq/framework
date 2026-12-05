@@ -13,8 +13,8 @@ sources:
   - modules/db/ts/src/services/listen.mts
   - modules/db/ts/src/services/vitals.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:2cfb1c82971f45d7eccc7855f7b99f23871a997f14b0673e28496eed8667f520
+  commit: f30bb8346
+  hash: sha256:df55c47fad15ebb1dfbbf739a8f37068e803d9b9129316a9eafc48bfe556d445
 ---
 
 # Getting Started
@@ -137,17 +137,17 @@ A statement that runs longer than `statementTimeoutMs` fails with SQLSTATE 57014
 runs longer than `lockTimeoutMs` fails with 55P03. Python sends the same `session` keys on each
 connection of its engines.
 
-The TS pool bounds each connection even without config, so one slow dependency cannot hold the
+TS and Python bound each connection even without config, so one slow dependency cannot hold the
 pool:
 
-| Key | Default in the TS pool | What happens past it |
+| Key | Default | What happens past it |
 |---|---|---|
 | `pool.connectTimeoutMs` | 5,000 ms | A new connection, or the wait for a free one, fails with `db.pool.timeout`. A query error carries it as its cause. |
 | `session.statementTimeoutMs` | 30,000 ms | The server cancels the statement (SQLSTATE 57014). |
 | `session.idleInTransactionTimeoutMs` | 60,000 ms | The server ends a session that stays idle inside a transaction. |
 
-Set a key to 0 to turn a session timeout off. Python keeps the server default for an absent
-`session` key. With `ssl` set, the TLS parameters of `url`
+Set a key to 0 to turn a session timeout off. Python sends `pool.connectTimeoutMs` as the
+`connect_timeout` of each connection, in whole seconds. With `ssl` set, the TLS parameters of `url`
 (`sslmode`, `sslrootcert`, `sslcert`, `sslkey` and `ssl`) leave the URL, because node-postgres lets
 the URL win. The [reference page](../reference/modules/db.md) lists every key with its type and
 default.
@@ -230,6 +230,11 @@ await db.transaction(async (tx) => {
   });
 });
 ```
+
+`tx.afterCommit(fn)` runs `fn` after the outermost transaction commits, and a rollback drops it.
+A failed `fn` makes `transaction()` throw `db.after_commit`, and the rows stay committed. A
+service method that writes takes `{ tx }` (`WriteOptions`) and then runs in your transaction.
+[Joining a Transaction](../architecture/kernel-container.md#joining-a-transaction) shows both.
 
 `close()` closes the pool or PGlite. It throws `db.close.transaction` when you call it inside a
 transaction.

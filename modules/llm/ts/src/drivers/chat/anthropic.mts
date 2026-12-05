@@ -26,6 +26,15 @@ export const ANTHROPIC_BASE_URL = 'https://api.anthropic.com';
 /** The most cache breakpoints in one request, the system prompt included. */
 export const MAX_CACHE_BREAKPOINTS = 4;
 
+/**
+ * Models that answer HTTP 400 to disabled thinking at every effort, and models that answer HTTP 400
+ * to a forced tool choice (`any` or `tool`). A model id matches when it contains an entry, so the
+ * Bedrock id `anthropic.claude-opus-5-5` matches too. The Python driver holds the same lists.
+ */
+const NO_DISABLED_THINKING = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5', 'claude-mythos-5'];
+const NO_FORCED_TOOL = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-mythos-5-1', 'claude-mythos-5-2'];
+const listed = (ids: readonly string[], model: string): boolean => ids.some((id) => model.includes(id));
+
 const cacheControl = (ttl: CacheTtl): Record<string, string> => (ttl === '1h' ? { type: 'ephemeral', ttl: '1h' } : { type: 'ephemeral' });
 
 function userContent(content: string | ContentPart[]): unknown {
@@ -57,8 +66,9 @@ function toolResult(m: ToolMessage): { block: Record<string, unknown>; after: un
 
 /**
  * Neutral messages to Messages API messages. Consecutive tool results share one user message, the
- * tool result blocks first. An assistant message sends its anthropic thinking blocks first and
- * drops those of other drivers.
+ * tool result blocks first. An assistant message with anthropic native content sends it unchanged.
+ * Any other assistant message sends its anthropic thinking blocks first and drops those of other
+ * drivers.
  */
 export function toAnthropicMessages(messages: ChatMessage[]): any[] {
   const out: any[] = [];
@@ -67,6 +77,8 @@ export function toAnthropicMessages(messages: ChatMessage[]): any[] {
     if (m.role !== 'tool') run = undefined;
     if (m.role === 'user') {
       out.push({ role: 'user', content: userContent(m.content) });
+    } else if (m.role === 'assistant' && m.native?.driver === 'anthropic') {
+      out.push({ role: 'assistant', content: m.native.content });
     } else if (m.role === 'assistant') {
       const blocks: any[] = (m.thinking ?? []).filter((b) => b.driver === 'anthropic').map(thinkingBlock);
       if (m.content) blocks.push({ type: 'text', text: m.content });
@@ -99,8 +111,9 @@ function cacheMarks(messages: ChatMessage[]): CacheTtl[] {
  * The Messages API body of a call. Rules:
  * - No `temperature`: the SDK sends API version 2026-10-21, which refuses sampling parameters.
  * - `thinking: 'on'` sends adaptive thinking; `off` sends disabled thinking, except on a profile
- *   that `alwaysThinks`. `effort` goes to `output_config.effort`.
- * - A required tool choice is `any`, or `auto` on a profile that `alwaysThinks`.
+ *   that `alwaysThinks` or to a model of NO_DISABLED_THINKING. `effort` goes to `output_config.effort`.
+ * - A required tool choice is `any`, or `auto` on a profile that `alwaysThinks` or to a model of
+ *   NO_FORCED_TOOL. The answer check then fails an answer with no tool call.
  * - A bound schema goes to `output_config.format`.
  * - `providerOptions.anthropic` is merged last, over every other field, then `profileOptions` of
  *   the profile name. An `OMIT` value removes its key.
@@ -124,11 +137,13 @@ export function buildAnthropicParams(call: ChatCall, profile: DriverProfile): Re
   }
   if (call.tools?.length) {
     params['tools'] = call.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }));
-    if (call.toolChoice === 'required') params['tool_choice'] = profile.alwaysThinks ? { type: 'auto' } : { type: 'any' };
+    const forcedToolRefused = profile.alwaysThinks || listed(NO_FORCED_TOOL, call.model);
+    if (call.toolChoice === 'required') params['tool_choice'] = forcedToolRefused ? { type: 'auto' } : { type: 'any' };
     if (call.toolChoice === 'none') params['tool_choice'] = { type: 'none' };
   }
   if (call.thinking === 'on') params['thinking'] = { type: 'adaptive' };
-  if (call.thinking === 'off' && !profile.alwaysThinks) params['thinking'] = { type: 'disabled' };
+  const disabledRefused = profile.alwaysThinks || listed(NO_DISABLED_THINKING, call.model);
+  if (call.thinking === 'off' && !disabledRefused) params['thinking'] = { type: 'disabled' };
   const output: Record<string, unknown> = {};
   if (call.effort) output['effort'] = call.effort;
   if (call.schema && call.schemaMode === 'bind') output['format'] = { type: 'json_schema', schema: call.schema.schema };
@@ -161,7 +176,11 @@ function thinkingOf(block: any): ThinkingBlock | undefined {
   return undefined;
 }
 
-/** A Messages API response to a ChatResult. Thinking blocks carry no answer text and go to `thinking`. */
+/**
+ * A Messages API response to a ChatResult. Thinking blocks carry no answer text and go to
+ * `thinking`. `native` holds a copy of every content block as the API sent it, so an edit of
+ * `toolCalls` does not change the turn that goes back.
+ */
 export function parseAnthropicMessage(res: any, requested: string): ChatResult {
   let text = '';
   const toolCalls: ToolCall[] = [];
@@ -182,6 +201,7 @@ export function parseAnthropicMessage(res: any, requested: string): ChatResult {
     model: res.model ?? requested,
     providerMetadata: { anthropic: meta },
     ...(thinking.length ? { thinking } : {}),
+    native: { driver: 'anthropic', content: structuredClone(res.content ?? []) },
   };
 }
 
@@ -254,8 +274,9 @@ export class AnthropicChatDriver extends BaseDriver implements ChatDriver {
     let stop: string | null = null;
     let usage: any = {};
     const toolCalls: ToolCall[] = [];
-    const open = new Map<number, { id: string; name: string; json: string }>();
-    const thoughts = new Map<number, ThinkingBlock>();
+    // The content blocks by index, rebuilt from the start events and their deltas, and the JSON text of each block input.
+    const blocks = new Map<number, Record<string, any>>();
+    const json = new Map<number, string>();
     try {
       for await (const e of events) {
         if (e.type === 'message_start') {
@@ -263,27 +284,17 @@ export class AnthropicChatDriver extends BaseDriver implements ChatDriver {
           id = e.message?.id ?? id;
           usage = { ...e.message?.usage };
         } else if (e.type === 'content_block_start') {
-          const thought = thinkingOf(e.content_block);
-          if (e.content_block?.type === 'tool_use') open.set(e.index, { id: e.content_block.id, name: e.content_block.name, json: '' });
-          else if (thought) thoughts.set(e.index, thought);
+          blocks.set(e.index, { ...e.content_block });
         } else if (e.type === 'content_block_delta') {
-          if (e.delta?.type === 'text_delta') {
-            text += e.delta.text;
-            yield { type: 'text', delta: e.delta.text };
-          } else if (e.delta?.type === 'thinking_delta') {
-            joinThought(thoughts, e.index, { text: e.delta.thinking });
-            yield { type: 'thinking', delta: e.delta.thinking };
-          } else if (e.delta?.type === 'signature_delta') {
-            joinThought(thoughts, e.index, { signature: e.delta.signature });
-          } else if (e.delta?.type === 'input_json_delta') {
-            const t = open.get(e.index);
-            if (t) t.json += e.delta.partial_json;
-          }
+          if (e.delta?.type === 'input_json_delta') json.set(e.index, (json.get(e.index) ?? '') + e.delta.partial_json);
+          const event = joinDelta(blocks.get(e.index) ?? {}, e.delta);
+          if (event?.type === 'text') text += event.delta;
+          if (event) yield event;
         } else if (e.type === 'content_block_stop') {
-          const t = open.get(e.index);
-          if (t) {
-            open.delete(e.index);
-            const tc: ToolCall = { id: t.id, name: t.name, arguments: parseToolJson(t.json, facts) };
+          const block = blocks.get(e.index);
+          if (block && json.has(e.index)) block['input'] = parseToolJson(json.get(e.index) ?? '', facts);
+          if (block?.['type'] === 'tool_use') {
+            const tc: ToolCall = { id: block['id'], name: block['name'], arguments: structuredClone(block['input'] ?? {}) as Record<string, unknown> };
             toolCalls.push(tc);
             yield { type: 'tool-call', call: tc };
           }
@@ -295,7 +306,8 @@ export class AnthropicChatDriver extends BaseDriver implements ChatDriver {
     } catch (err) {
       throw mapAnthropicError(err, facts, call.signal);
     }
-    const thinking = [...thoughts.entries()].sort((a, b) => a[0] - b[0]).map(([, b]) => b);
+    const content = [...blocks.entries()].sort((a, b) => a[0] - b[0]).map(([, b]) => b);
+    const thinking = content.flatMap((b) => thinkingOf(b) ?? []);
     yield {
       type: 'finish',
       result: {
@@ -306,6 +318,7 @@ export class AnthropicChatDriver extends BaseDriver implements ChatDriver {
         model,
         providerMetadata: { anthropic: { id } },
         ...(thinking.length ? { thinking } : {}),
+        native: { driver: 'anthropic', content },
       },
     };
   }
@@ -321,11 +334,19 @@ export class AnthropicChatDriver extends BaseDriver implements ChatDriver {
   }
 }
 
-/** Joins a thinking or signature delta of a stream into the block at `index`. */
-function joinThought(thoughts: Map<number, ThinkingBlock>, index: number, delta: { text?: string; signature?: string }): void {
-  const b = thoughts.get(index) ?? { driver: 'anthropic', text: '' };
-  const signature = (b.signature ?? '') + (delta.signature ?? '');
-  thoughts.set(index, { driver: 'anthropic', text: (b.text ?? '') + (delta.text ?? ''), ...(signature ? { signature } : {}) });
+/** Joins a text, thinking, signature or citation delta of a stream into its content block. Gives the event to yield, if any. */
+function joinDelta(block: Record<string, any>, delta: any): ChatEvent | undefined {
+  if (delta?.type === 'text_delta') {
+    block['text'] = (block['text'] ?? '') + delta.text;
+    return { type: 'text', delta: delta.text };
+  }
+  if (delta?.type === 'thinking_delta') {
+    block['thinking'] = (block['thinking'] ?? '') + delta.thinking;
+    return { type: 'thinking', delta: delta.thinking };
+  }
+  if (delta?.type === 'signature_delta') block['signature'] = (block['signature'] ?? '') + delta.signature;
+  if (delta?.type === 'citations_delta') block['citations'] = [...(block['citations'] ?? []), delta.citation];
+  return undefined;
 }
 
 function parseToolJson(json: string, facts: { profile: string; model?: string }): Record<string, unknown> {

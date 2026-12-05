@@ -11,8 +11,12 @@ sources:
   - modules/ratelimit/ts/src/console/index.mts
   - modules/ratelimit/ts/src/console/services/ratelimit.page.tsx
   - modules/ratelimit/ts/src/services/rate-store.mts
+  - modules/ratelimit/ts/src/services/quotas.mts
+  - modules/ratelimit/ts/src/events.mts
   - modules/ratelimit/ts/src/testing/index.mts
   - modules/ratelimit/py/src/launchwright/ratelimit/jobs/sweep_job.py
+  - modules/ratelimit/py/src/launchwright/ratelimit/services/quota_holder.py
+  - contracts/events/ratelimit.json
   - modules/http/README.md
   - modules/http/ts/src/services/rate.mts
   - modules/http/ts/src/services/app.mts
@@ -21,8 +25,8 @@ sources:
   - modules/api/README.md
   - playground/launchwright.config.ts
 synced:
-  commit: ba2a3a671
-  hash: sha256:2562b19130e2a85fdedce04a6e694f67fd7d9484f711fc0ca354dbca68a4ac89
+  commit: f30bb8346
+  hash: sha256:937f361775e66f6ac540b322f494cfaa57045530639abb55f1005ebffc34880b
 ---
 
 # Rate Limiting
@@ -305,6 +309,30 @@ next local midnight of that window. `release(id)` drops the open holds, and a se
 changes nothing. `usage(policy, subject)` gives `limit`, `used`, `held`, `remaining` and `resetAt`
 of today.
 
+`reserve`, `commit` and `release` take the transaction of the caller as their last argument,
+`{ tx }`. The holds then commit or roll back with the work of the caller:
+
+```ts
+await db.transaction(async (tx) => {
+  const held = await quotas.reserve([{ policy: 'episodes.daily', subject: showId }], 'publish:' + episodeId, { tx });
+  if ('refused' in held) return;
+  await episodes.markPublished(episodeId, { tx });
+  await quotas.commit(held.id, { tx });
+});
+```
+
+`Quotas` emits an event on the kernel event bus after each change of a window, because `usage`
+and the console show the windows. A refused reserve, a second commit and a release that finds no
+open hold emit nothing. The rate limiter emits no event: its counters change on every request.
+With `{ tx }`, the event joins your transaction: the outbox row commits with the holds, and an
+in-process handler runs after the commit (see [Events](../digging-deeper/events.md#inside-a-transaction)).
+
+| Event | TS constant | Payload |
+|---|---|---|
+| `ratelimit.quota_reserved` | `quotaReserved` | `reservationId`, `owner`, and `items` with `policy`, `subject` and `cost` of each item. |
+| `ratelimit.quota_committed` | `quotaCommitted` | `reservationId`. |
+| `ratelimit.quota_released` | `quotaReleased` | `reservationId`. |
+
 A queue effect can hold a quota for its whole life. Bind the hook once with
 `app.get(QUEUE).useQuota(quotaHolder(app))`, then pass `quota` to `ctx.effect`. The hold commits
 when the effect is confirmed, is released when it fails, and stays while it is uncertain. The
@@ -327,8 +355,11 @@ if not held.refused:
 session.commit()
 ```
 
-`reserve` gives `QuotaHeld(id)` or `QuotaRefused(retry_after_ms, policy)`. `quota_holder(engine,
-quotas)` gives the quota hook of the Python queue worker. `quota.usage_sync(session, quotas, policy,
+`reserve` gives `QuotaHeld(id)` or `QuotaRefused(retry_after_ms, policy)`. `commit` and `release`
+give `True` when a hold moved. `quota_holder(engine, quotas, events=bus)` gives the quota hook of
+the Python queue worker. It runs each call in its own transaction and emits `QUOTA_RESERVED`,
+`QUOTA_COMMITTED` and `QUOTA_RELEASED` on `bus` after the commit, with the payload keys of the TS
+events. Without `events`, it emits nothing. `quota.usage_sync(session, quotas, policy,
 subject, tz=...)` and `await quota.usage(...)` give the same numbers as the TS `usage`, with
 `reset_at` in milliseconds.
 

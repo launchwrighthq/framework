@@ -2,26 +2,32 @@
 // fleet hook, and the publish of the code watch of a planner. Each goes
 // through one runner.
 import { LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { FLEET_TIMEOUT_MS } from '../config.mts';
 import { runShortCommand } from './short-command.mts';
 import type { RunnerResult } from './compose.mts';
 
 /** Runs a Python console script with its arguments in the project root `cwd`. Tests give a fake. */
 export type FleetRunner = (args: string[], opts: { cwd: string }) => Promise<RunnerResult>;
 
-/** The budget of one fleet hook call: 10 minutes, so a `stop` can release its rented hosts. */
-const FLEET_TIMEOUT_MS = 600_000;
+/**
+ * The real runner: `uv run --no-sync <args>`, as a module process of `runtime = "python"` runs.
+ * `timeoutMs` is the budget of each call (`dev.fleet.commandTimeoutMs`).
+ */
+export function fleetRunner(timeoutMs: number): FleetRunner {
+  return (args, opts) =>
+    runShortCommand('uv', ['run', '--no-sync', ...args], {
+      cwd: opts.cwd,
+      capture: true,
+      timeoutMs,
+      startError: (cause) => {
+        const missing = cause.code === 'ENOENT';
+        return new LaunchwrightError(missing ? 'dev.fleet.uv' : 'dev.fleet.run', missing ? 'uv is not on PATH. Install uv to run the GPU fleet.' : `Cannot run ${args[0]}.`, { cause });
+      },
+    });
+}
 
-/** The real runner: `uv run --no-sync <args>`, as a module process of `runtime = "python"` runs. */
-export const uvFleetRunner: FleetRunner = (args, opts) =>
-  runShortCommand('uv', ['run', '--no-sync', ...args], {
-    cwd: opts.cwd,
-    capture: true,
-    timeoutMs: FLEET_TIMEOUT_MS,
-    startError: (cause) => {
-      const missing = cause.code === 'ENOENT';
-      return new LaunchwrightError(missing ? 'dev.fleet.uv' : 'dev.fleet.run', missing ? 'uv is not on PATH. Install uv to run the GPU fleet.' : `Cannot run ${args[0]}.`, { cause });
-    },
-  });
+/** The real runner with the default budget of `dev.fleet.commandTimeoutMs`. */
+export const uvFleetRunner: FleetRunner = fleetRunner(FLEET_TIMEOUT_MS);
 
 /** One live host of the `status` command of a fleet hook. */
 export interface FleetHost {

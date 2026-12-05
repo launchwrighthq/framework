@@ -11,7 +11,7 @@ console   = { requires = ["console", "api", "rbac"] }
 providers = ["mailProvider"]
 schema    = "ts/src/schema.mts"
 tables    = ["mail.templates", "mail.suppressions", "mail.outbox"]
-jobs      = ["mail.outbox"]
+jobs      = ["mail.outbox", "mail.outbox.purge"]
 permissions = ["mail.read", "mail.send"]
 commands  = ["lw mail preview"]
 console   = ["mail"]

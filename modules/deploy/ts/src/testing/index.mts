@@ -1,6 +1,7 @@
 // Test helpers of @launchwrighthq/deploy: the contract suites and in-memory worlds for the drivers.
 export { CONTRACT_RELEASES, CONTRACT_SPEC, SECRET_MARK, type ServerScenario, serverContract, targetContract, type TargetScenario } from './contract.mts';
 export { FakeDockerHost, FakeSshClient } from './fake-ssh.mts';
+export { type FakeNodeState, fakeNodes } from './fake-nodes.mts';
 export { FakeRecordSet, FakeTerraform, FixedLoadSignal } from './fakes.mts';
 export { memoryRunStore, MemoryRunLock, MemoryRunLog } from './run-store.mts';
 export { stepContext, stepContract } from './step-contract.mts';

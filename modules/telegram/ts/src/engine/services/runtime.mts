@@ -7,7 +7,7 @@ import type { BotUserStore } from '../../services/users.mts';
 import type { AccessPolicy, RoleProvider, TgActor } from './access.mts';
 import type { BotApi } from './api.mts';
 import type { CallbackCodec } from './callback.mts';
-import { type BotRef, featureKey, sessionKey, TgContext, updateParts } from './context.mts';
+import { type BotRef, type EngineTimes, featureKey, sessionKey, TgContext, updateParts } from './context.mts';
 import { TelegramApiError } from './errors.mts';
 import type { FeatureRegistry } from './feature.mts';
 import { BotRouter } from './router.mts';
@@ -55,6 +55,8 @@ export interface RuntimeDeps {
   dedupe: () => InboundDedupe;
   webhook: WebhookSettings;
   sessionTtlMs: number;
+  /** The engine defaults of config section `telegram`. */
+  times?: EngineTimes;
   /** The lease of a bot's poller. */
   leaseFor?: (botId: number) => Lease;
   /** The long poll, and `rescanMs`: how often the poller set reads the bot list again. 0 reads it once. */
@@ -172,6 +174,7 @@ export class TelegramRuntime {
       features: router.features,
       wizards: router,
       sessionTtlMs: this.deps.sessionTtlMs,
+      ...(this.deps.times ? { times: this.deps.times } : {}),
       ...(this.deps.log ? { log: this.deps.log } : {}),
     });
     try {

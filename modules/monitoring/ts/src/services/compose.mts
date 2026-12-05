@@ -1,6 +1,6 @@
 import type { MonitoringConfig } from '../config.mts';
 import { ALERTMANAGER_FILE, SECRETS_MOUNT } from './alertmanager.mts';
-import { CADDYFILE, caddyEnvironment } from './caddy.mts';
+import { CADDYFILE, caddyEnvironment, internalTls } from './caddy.mts';
 import { RULES_DIR } from './rules.mts';
 import type { SecretBook } from './secrets.mts';
 import { hostPart, publicUrl, sitesOf, unitsOf, type Unit } from './units.mts';
@@ -303,7 +303,9 @@ export function renderScrape(cfg: MonitoringConfig): string {
     .filter((u) => u.metrics !== null)
     .map((u) => ({ job_name: u.service, static_configs: [{ targets: [`${u.service}:${u.port}`] }] }));
   if (cfg.blackbox.enabled) {
-    const urls = [...sitesOf(cfg).filter((u) => u.health !== null).map((u) => `https://${u.hostname}/health`), ...cfg.blackbox.urls];
+    // Blackbox does not trust the CA of Caddy, so it does not probe a site with `tls internal`.
+    const probed = sitesOf(cfg).filter((u) => u.health !== null && !(u.service === 'glitchtip' && internalTls(cfg)));
+    const urls = [...probed.map((u) => `https://${u.hostname}/health`), ...cfg.blackbox.urls];
     if (urls.length > 0) {
       jobs.push({
         job_name: 'blackbox-https',

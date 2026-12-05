@@ -32,6 +32,8 @@ export class EffectLedger {
     private readonly resume: (event: string) => Promise<number>,
     private readonly log: Logger,
     private readonly quota?: EffectQuota | undefined,
+    /** The largest saved result in bytes of JSON (config `queue.effects.resultMaxBytes`). */
+    private readonly resultMaxBytes?: number | undefined,
   ) {}
 
   /**
@@ -89,7 +91,7 @@ export class EffectLedger {
   private async succeeded(c: Call, result: unknown): Promise<unknown> {
     let text: string;
     try {
-      text = effectResultText(c.effect.name, result);
+      text = effectResultText(c.effect.name, result, this.resultMaxBytes);
     } catch (err) {
       await this.settle(c, () => this.store.confirm(c.effect.id, 'null'), 'commit');
       throw new PermanentJobError((err as LaunchwrightError).message, { cause: err, context: { name: c.effect.name } });

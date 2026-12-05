@@ -1,8 +1,8 @@
 import type { Db } from '@launchwrighthq/db';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { COUNT_CAP, llmConfig } from '../../../../src/config.mts';
 import { CallLog, DbLedger, llmCalls } from '../../../../src/store/index.mts';
-import { COUNT_CAP } from '../../../../src/store/services/calls.mts';
 import { createLlmTestDb } from '../../../../src/store/testing/index.mts';
 
 type Client = { query: (...args: unknown[]) => Promise<unknown> };
@@ -77,6 +77,15 @@ describe('CallLog.page', () => {
     expect(counted[0]).toMatch(/status_started_at/);
   });
 
+  it('caps the count at config llm.ledger.countCap', async () => {
+    await fill(80);
+    const { countCap } = llmConfig.parse({ ledger: { countCap: 50 } }).ledger;
+    const result = await new CallLog(db, countCap).page({ status: 'error' }, { page: 1, pageSize: 25 });
+    expect(result).toMatchObject({ total: 40, estimated: false });
+    const all = await new CallLog(db, countCap).page({ promptName: 'chat/reply' }, { page: 1, pageSize: 25 });
+    expect(all).toMatchObject({ total: 50, estimated: true });
+  });
+
   it('counts a small table exactly', async () => {
     await fill(30);
     const result = await new CallLog(db).page({ promptName: 'chat/reply' }, { page: 2, pageSize: 25 });
@@ -92,5 +101,19 @@ describe('DbLedger.purge', () => {
     const cut = new Date(END.getTime() - 1_000_000);
     expect(await new DbLedger(db).purge(cut)).toBe(1_500);
     expect(await db.$count(llmCalls)).toBe(1_000);
+  });
+});
+
+describe('DbLedger.record', () => {
+  it('writes the stop reason column and reads it back', async () => {
+    const ledger = new DbLedger(db);
+    const base = { startedAt: END, task: 'chat', modality: 'chat', profile: 'main', driver: 'fake', model: 'm', chainPosition: 0, attempt: 1, images: 0, requestChars: 1, responseChars: 1, latencyMs: 1 } as const;
+    await ledger.record({ ...base, status: 'ok', stopReason: 'max_tokens' });
+    await ledger.record({ ...base, status: 'error', errorKind: 'server', startedAt: new Date(END.getTime() - 1_000) });
+    const rows = await new CallLog(db).page({}, { page: 1, pageSize: 25 });
+    expect(rows.rows.map((r) => [r.status, r.stopReason])).toEqual([
+      ['ok', 'max_tokens'],
+      ['error', null],
+    ]);
   });
 });

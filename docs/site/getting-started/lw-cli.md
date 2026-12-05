@@ -16,8 +16,8 @@ sources:
   - cli/src/commands/completion.mts
   - modules/harness/README.md
 synced:
-  commit: 5b892b090
-  hash: sha256:afdb147ab5e312d341dc48532e295d453846ebbe37666f62a7353d31e3ec5f36
+  commit: cabefb27f
+  hash: sha256:b7adb2e383b972a3b1061c92eb286d37a20ee6e78a7851159bfa9aaaa2171361
 ---
 
 # The lw CLI
@@ -330,7 +330,9 @@ installed files in line with the config and the installed modules:
 | `lw harness comments [path ...]` | Prints one line per comment budget finding. Exits 1 on a finding. |
 
 `lw new` runs `lw harness sync` when you pick `harness`. Run it again after `lw add`, `lw remove`
-or a change of the `harness` section. The commands need `python3` 3.11 or newer.
+or a change of the `harness` section. The commands need `python3` 3.11 or newer. One call of the
+harness engine throws `harness.engine.timeout` after `harness.engineTimeoutMs` (default 600000,
+10 minutes).
 
 ## Shell Completion {#shell-completion}
 

@@ -10,6 +10,7 @@ from launchwright.observe import (
     ErrorManager,
     FakeErrorTracker,
     LogManager,
+    ObserveSettings,
     setup,
     start_capture,
     stop_capture,
@@ -109,6 +110,22 @@ async def test_drops_records_past_a_full_queue_and_logs_the_count_at_stop(
     await stopping
     dropped = [r for r in caplog.records if r.getMessage() == "observe.errors.dropped"]
     assert ([cast(Any, r).count for r in dropped], tracker(errors).events) == ([5], [])
+
+
+async def test_waits_drain_seconds_of_the_settings_at_stop(
+    errors: ErrorManager, clock: FakeClock
+) -> None:
+    drain = ObserveSettings.model_validate({"errors": {"drainSeconds": 30}}).errors.drain_seconds
+    capture = started(errors)
+    tracker(errors).hold = asyncio.Event()
+    fail("acme.jobs", "boom")
+    await clock.advance(0)
+    stopping = asyncio.create_task(stop_capture(capture, clock, drain))
+    await clock.advance(5)
+    assert not stopping.done()
+    await clock.advance(25)
+    await stopping
+    assert capture not in logging.getLogger().handlers
 
 
 async def test_leaves_the_root_logger_at_stop(errors: ErrorManager, clock: FakeClock) -> None:

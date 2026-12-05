@@ -12,7 +12,15 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
-from launchwright.kernel import Clock, LaunchwrightError, SystemClock
+from launchwright.kernel import (
+    Clock,
+    LaunchwrightError,
+    ProviderCall,
+    ProviderOptions,
+    SystemClock,
+    client_send,
+    provider_request_async,
+)
 from launchwright.secrets.services.aws_sign import AwsCredentials, SignTarget, authorization
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -35,6 +43,10 @@ TRANSIENT_ERRORS = frozenset(
 
 TIMEOUT_SECONDS = 10.0
 
+_ANY_STATUS = tuple(range(300, 600))
+"""Every status outside 2xx. ``provider_request_async`` returns it, and ``call`` reads the AWS
+error name of it. A 3xx is never followed."""
+
 
 class AwsConfig(BaseModel):
     """The keys of both AWS drivers, as in the TS config. ``kmsKeyId`` is for a TS write."""
@@ -48,6 +60,7 @@ class AwsConfig(BaseModel):
     endpoint: str | None = None
     max_attempts: int = Field(default=3, ge=1)
     kms_key_id: str | None = Field(default=None, min_length=1)
+    timeout_seconds: float = Field(default=TIMEOUT_SECONDS, gt=0)
 
 
 @dataclass(frozen=True)
@@ -124,10 +137,12 @@ class AwsJsonClient:
         if region is None:
             raise _config_error(driver, "region", "the key region is missing", "region")
         self._driver, self._service, self._target = driver, service, target
+        #: The code prefix of a provider request: ``<area>.unavailable`` is a call with no answer.
+        self._area = f"secrets.{driver}.http"
         self._cfg = cfg
         self._region: str | RegionSource = region
         self._credentials = _credentials(driver, cfg, access)
-        self._client = client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
+        self._client = client or httpx.AsyncClient(timeout=cfg.timeout_seconds)
         self._clock = clock or SystemClock()
 
     async def call(
@@ -147,11 +162,14 @@ class AwsJsonClient:
         while True:
             try:
                 response = await self._send(op, payload)
-            except httpx.HTTPError as error:
+            except LaunchwrightError as error:
+                if error.code != f"{self._area}.unavailable":
+                    raise
                 if attempt < self._cfg.max_attempts:
                     attempt += 1
                     continue
-                raise aws_error(self._driver, label, key, type(error).__name__) from error
+                cause = error.__cause__ or error
+                raise aws_error(self._driver, label, key, type(cause).__name__) from cause
             if response.is_success:
                 answer: dict[str, Any] = response.json()
                 return answer
@@ -187,4 +205,15 @@ class AwsJsonClient:
         headers["authorization"] = authorization(
             "POST", url.path, query, headers, body, creds, target
         )
-        return await self._client.post(url, content=body, headers=headers)
+        call = ProviderCall(str(url), method="POST", headers=headers, body=body)
+        options = ProviderOptions(
+            area=self._area,
+            supplier=self._driver,
+            what=op,
+            allow=_ANY_STATUS,
+            expect="raw",
+            timeout_ms=int(TIMEOUT_SECONDS * 1000),
+        )
+        answer = await provider_request_async(client_send(self._client), call, options)
+        response: httpx.Response = answer.body
+        return response

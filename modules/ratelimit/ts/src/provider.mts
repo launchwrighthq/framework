@@ -1,6 +1,6 @@
 import { DB } from '@launchwrighthq/db';
 import { MemoryRateStore, RATE_POLICIES, RATE_STORE } from '@launchwrighthq/http';
-import { type App, BootError, CLOCK, CONFIG, type Container, LOGGER, optionalPeer, provider } from '@launchwrighthq/kernel';
+import { type App, BootError, CLOCK, CONFIG, type Container, EVENTS, LOGGER, optionalPeer, provider } from '@launchwrighthq/kernel';
 import { type RatelimitConfig, ratelimitConfig, withStoreDefault } from './config.mts';
 import type { RateStoreDriver } from './drivers/store/contract.mts';
 import { RateLimiter } from './services/limiter.mts';
@@ -96,7 +96,7 @@ export const ratelimitProvider = provider({
     });
     app.singleton(RATELIMIT, (c) => new RateLimiter(cfgOf(c), c.get(RATE_STORES), { log: c.get(LOGGER).child({ module: 'ratelimit' }), clock: c.get(CLOCK) }));
     app.singleton(RATE_POLICIES, (c) => c.get(RATELIMIT));
-    app.singleton(QUOTAS, (c) => new Quotas(cfgOf(c), c.get(DB), { clock: c.get(CLOCK) }));
+    app.singleton(QUOTAS, (c) => new Quotas(cfgOf(c), c.get(DB), { clock: c.get(CLOCK), events: c.get(EVENTS) }));
   },
   async boot(app) {
     const cfg = cfgOf(app);

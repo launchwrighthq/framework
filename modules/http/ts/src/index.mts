@@ -37,7 +37,7 @@ export { type ClusterLike, type ClusterOptions, type NodeServeOptions, type Node
 export { CRAWLER_UA, isCrawler } from './services/crawler.mts';
 export { type PageRouteInfo, pageRoutesOf } from './services/page-routes.mts';
 export { inProcessFetch } from './services/serve-role.mts';
-export { type StaticFilesOptions, staticFiles } from './services/static-files.mts';
+export { type StaticFallback, type StaticFilesOptions, staticFiles } from './services/static-files.mts';
 export { type Sizing, type SizingSource, hostSource, readSizing } from './services/sizing.mts';
 export { type ClientIpOptions, clientIp, expandTrustedProxies, ORIGIN_VERIFIED, TRUSTED_PROXY_PRESETS } from './services/client-ip.mts';
 export { type OriginAuthOptions, originAuth } from './services/origin.mts';

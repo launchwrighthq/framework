@@ -44,6 +44,7 @@ class LabSettings(SectionModel):
     judge_profile: str | None = Field(default=None, min_length=1)
     client: str = Field(default="apps/client/vite.config.ts", min_length=1)
     port: int = Field(default=4801, ge=1, le=65_535)
+    body_max_bytes: int = Field(default=1_000_000, gt=0)
 
     def all_devices(self) -> dict[str, DeviceSettings]:
         """The default devices with the configured devices over them, by name."""

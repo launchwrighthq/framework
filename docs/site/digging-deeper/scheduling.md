@@ -13,8 +13,8 @@ sources:
   - modules/queue/py/src/launchwright/queue/services/schedule.py
   - modules/queue/py/src/launchwright/queue/services/leader.py
 synced:
-  commit: ba2a3a671
-  hash: sha256:69e5754ba2c80209445343f9f159693e109bd3db2f52a7f725622b71787923cc
+  commit: f30bb8346
+  hash: sha256:16c6dbeb8a2d007c6bd0a7ab5cf9cf12ac338d4858a888648f316c02de70cf74
 ---
 
 # Scheduling
@@ -152,8 +152,8 @@ The provider registers two schedules at boot:
 
 | Schedule | Default cron | What it does |
 |---|---|---|
-| `queue.outbox_relay` | `*/5 * * * * *` (every 5 seconds) | Delivers the event outbox. Config `queue.outbox.relayCron` and `queue.outbox.relay`. |
-| `queue.retention` | `17 * * * *` (hourly) | Deletes old terminal jobs, delivered events and inbound ids. Config `queue.retention.cron` and `queue.retention.enabled`. |
+| `queue.outbox_relay` | `*/5 * * * * *` (every 5 seconds) | Delivers the event outbox, `queue.outbox.relayMaxBatches` batches (50) per run at most. Config `queue.outbox.relayCron` and `queue.outbox.relay`. |
+| `queue.retention` | `17 * * * *` (hourly) | Deletes old terminal jobs, delivered events and inbound ids, `queue.retention.chunk` rows (1000) per statement. Config `queue.retention.cron` and `queue.retention.enabled`. |
 
 Other modules add their own: the `cache` module schedules `cache.sweep`, and `mail` schedules
 `mail.outbox` when you turn its outbox on.

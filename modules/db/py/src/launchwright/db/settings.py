@@ -1,5 +1,6 @@
 """Settings section ``db`` of launchwright-db."""
 
+from launchwright.db.services.soft_delete import PURGE_CHUNK
 from launchwright.kernel import SectionModel
 from pydantic import ConfigDict, Field
 
@@ -65,6 +66,7 @@ class DbSettings(SectionModel):
     below and ignores the others (``driver``, ``adopt``). Python always uses Postgres.
     ``schema`` is the ``search_path`` of each connection, as on the TS side. Default ``public``.
     ``tables`` is the table map; Python reads only the name of the migration table from it.
+    ``deleteChunk`` is the ``chunk`` that a caller of ``purge_soft_deleted`` passes.
     """
 
     model_config = ConfigDict(populate_by_name=True)
@@ -74,8 +76,10 @@ class DbSettings(SectionModel):
             "dataDir",
             "defaultTenant",
             "driver",
+            "renderTimeoutMs",
             "softDelete",
             "ssl",
+            "toolTimeoutMs",
         }
     )
 
@@ -89,6 +93,7 @@ class DbSettings(SectionModel):
     pool: DbPoolSettings = Field(default_factory=DbPoolSettings)
     python: DbPythonSettings = Field(default_factory=DbPythonSettings)
     testing: DbTestingSettings = Field(default_factory=DbTestingSettings)
+    delete_chunk: int = Field(default=PURGE_CHUNK, alias="deleteChunk", gt=0)
 
     @property
     def migrations_table(self) -> str:

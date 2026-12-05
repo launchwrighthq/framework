@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { Db } from '@launchwrighthq/db';
-import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type Clock, type EventBus, type EventDef, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import type { SQL } from 'drizzle-orm';
 import type { RatelimitConfig } from '../config.mts';
+import { quotaCommitted, quotaReleased, quotaReserved, type QuotaSettledPayload } from '../events.mts';
 import { factsText } from './facts.mts';
 import type { SettingsReader } from './limiter.mts';
 import { checkQuotas, checkTz, limitOf, planLines, type QuotaItem, quotaOf } from './quota-plan.mts';
@@ -41,13 +42,16 @@ const msOf = (v: string | Date): number => (v instanceof Date ? v.getTime() : Da
 export class Quotas {
   private settings: SettingsReader | undefined;
   private readonly clock: Clock;
+  private readonly events: Pick<EventBus, 'emit'> | undefined;
 
+  /** `events` gets the events of `events.mts` after each change of a window commits. */
   constructor(
     private readonly config: RatelimitConfig,
     private readonly db: Db,
-    opts: { clock?: Clock } = {},
+    opts: { clock?: Clock; events?: Pick<EventBus, 'emit'> } = {},
   ) {
     this.clock = opts.clock ?? systemClock;
+    this.events = opts.events;
   }
 
   /** Sets the reader of dynamic config for the `{ config }` limits. */
@@ -68,15 +72,20 @@ export class Quotas {
   /**
    * Holds the cost of each item in the window of its subject's local day, and in the window of
    * each parent, in one statement. Refuses when one window has no room: nothing is then held.
+   * With `tx`, the holds commit or roll back with the transaction of the caller.
    */
-  async reserve(items: readonly QuotaItem[], owner: string): Promise<QuotaReserve> {
+  async reserve(items: readonly QuotaItem[], owner: string, opts: WriteOptions = {}): Promise<QuotaReserve> {
+    if (opts.tx) return withTx(this, opts.tx).reserve(items, owner);
     if (items.length === 0) throw new LaunchwrightError('ratelimit.quota.empty', 'A quota reserve needs at least one item.');
     const lines = planLines(this.config.quotas, items, this.settings);
     const now = this.clock.now();
     const id = randomUUID();
     await this.rows('reserve', ensureWindowsSql(lines, now));
     const rows = await this.rows<ReserveRow>('reserve', reserveSql(id, owner, lines, lines.map((l) => l.holdSeconds), now));
-    if (rows[0]?.ok === true && rows[0].added === lines.length) return { id };
+    if (rows[0]?.ok === true && rows[0].added === lines.length) {
+      await this.events?.emit(quotaReserved, { reservationId: id, owner, items: items.map((i) => ({ policy: i.policy, subject: i.subject, cost: i.cost ?? 1 })) }, { tx: this.db });
+      return { id };
+    }
     const refused = rows.filter((r) => !r.fits);
     if (refused.length === 0) {
       throw new LaunchwrightError('ratelimit.quota.window', `A quota reserve found ${String(rows.length)} of ${String(lines.length)} windows.`, { context: { owner } });
@@ -86,13 +95,15 @@ export class Quotas {
   }
 
   /** Moves the holds of reservation `id` to used. A second commit changes nothing. Throws `ratelimit.quota.reservation.unknown`. */
-  async commit(id: string): Promise<void> {
-    await this.settle('commit', id, commitSql(id, this.clock.now()));
+  async commit(id: string, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).commit(id);
+    await this.settle('commit', id, commitSql(id, this.clock.now()), quotaCommitted);
   }
 
   /** Drops the open holds of reservation `id`. A committed or expired one stays. Throws `ratelimit.quota.reservation.unknown`. */
-  async release(id: string): Promise<void> {
-    await this.settle('release', id, releaseSql(id, this.clock.now()));
+  async release(id: string, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).release(id);
+    await this.settle('release', id, releaseSql(id, this.clock.now()), quotaReleased);
   }
 
   /**
@@ -133,9 +144,12 @@ export class Quotas {
     return total;
   }
 
-  private async settle(op: string, id: string, query: SQL): Promise<void> {
+  private async settle(op: string, id: string, query: SQL, event: EventDef<QuotaSettledPayload>): Promise<void> {
     const moved = (await this.rows<{ moved: number }>(op, query))[0]?.moved ?? 0;
-    if (moved > 0) return;
+    if (moved > 0) {
+      await this.events?.emit(event, { reservationId: id }, { tx: this.db });
+      return;
+    }
     const states = await this.rows<{ state: string }>(op, statesSql(id));
     if (states.length === 0) {
       throw new LaunchwrightError('ratelimit.quota.reservation.unknown', `No quota reservation "${id}".`, { context: { reservation: id, op } });

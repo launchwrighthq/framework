@@ -3,7 +3,8 @@
 The config names a graph (a file exported with "Save (API)", or the graph itself) and binds
 param names to node inputs: ``bindings = { prompt = "6.text", seed = "3.seed" }``. A run posts
 the bound graph to ``/prompt``, polls ``/history/<id>`` and downloads each output file through
-``/view``. ``stage_model`` places a model file, such as a LoRA, under ``modelsRoot`` for a graph.
+``/view``. A run may name its own graph and bindings in place of those of the config.
+``stage_model`` places a model file, such as a LoRA, under ``modelsRoot`` for a graph.
 """
 
 from __future__ import annotations
@@ -31,6 +32,46 @@ from .http import HttpApi, bearer
 OUTPUT_LISTS = ("images", "gifs", "videos")
 
 
+#: A graph in the API format, or the path of its JSON file.
+GraphSource = Mapping[str, Any] | str | os.PathLike[str]
+
+
+def load_graph(value: Any) -> Any:
+    """The graph of a JSON file path. Any other value passes. Raise ``ValueError``."""
+    if not isinstance(value, str | os.PathLike):
+        return value
+    path = Path(value)
+    if not path.is_file():
+        raise ValueError(f"no graph file '{value}'")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise ValueError(f"graph file '{value}' is not JSON: {e.msg}") from e
+
+
+def check_graph(
+    graph: Any,
+    bindings: Mapping[str, str],
+    output_node: str | None,
+    required: tuple[str, ...] = (),
+) -> None:
+    """Raise ``ValueError`` unless the graph is in the API format, the bindings bind each
+    required param, each binding names a node input and the graph holds the output node."""
+    if not isinstance(graph, Mapping) or any(
+        not isinstance(node, Mapping) or "class_type" not in node for node in graph.values()
+    ):
+        raise ValueError("graph must be in the API format: node id -> {class_type, inputs}")
+    for name in required:
+        if name not in bindings:
+            raise ValueError(f"bindings must bind '{name}' to a node input")
+    for name, target in bindings.items():
+        node_id, _, field = target.partition(".")
+        if node_id not in graph or not field:
+            raise ValueError(f"binding '{name}' = '{target}' names no node input of the graph")
+    if output_node is not None and output_node not in graph:
+        raise ValueError(f"outputNode '{output_node}' is not a node of the graph")
+
+
 class ComfyConfig(DriverConfig):
     """Config of a ``comfyui`` driver. ``graph`` is a JSON file path or the graph mapping.
 
@@ -53,30 +94,11 @@ class ComfyConfig(DriverConfig):
     @field_validator("graph", mode="before")
     @classmethod
     def _load(cls, value: Any) -> Any:
-        if not isinstance(value, str):
-            return value
-        path = Path(value)
-        if not path.is_file():
-            raise ValueError(f"no graph file '{value}'")
-        try:
-            return json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as e:
-            raise ValueError(f"graph file '{value}' is not JSON: {e.msg}") from e
+        return load_graph(value) if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def _bound(self) -> ComfyConfig:
-        for node in self.graph.values():
-            if not isinstance(node, Mapping) or "class_type" not in node:
-                raise ValueError("graph must be in the API format: node id -> {class_type, inputs}")
-        for name in self.REQUIRED:
-            if name not in self.bindings:
-                raise ValueError(f"bindings must bind '{name}' to a node input")
-        for name, target in self.bindings.items():
-            node, _, field = target.partition(".")
-            if node not in self.graph or not field:
-                raise ValueError(f"binding '{name}' = '{target}' names no node input of the graph")
-        if self.output_node is not None and self.output_node not in self.graph:
-            raise ValueError(f"outputNode '{self.output_node}' is not a node of the graph")
+        check_graph(self.graph, self.bindings, self.output_node, self.REQUIRED)
         return self
 
 
@@ -191,9 +213,21 @@ class ComfyClient:
         subfolder = body.get("subfolder") or ""
         return f"{subfolder}/{name}" if subfolder else name
 
-    def run(self, values: Mapping[str, Any]) -> list[OutputFile]:
-        """Run the graph with the values and give every output file, in node order."""
-        graph = bind(self.config.graph, self.config.bindings, values)
+    def run(
+        self,
+        values: Mapping[str, Any],
+        *,
+        graph: GraphSource | None = None,
+        bindings: Mapping[str, str] | None = None,
+    ) -> list[OutputFile]:
+        """Run a graph with the values and give every output file, in node order.
+
+        ``graph`` (the graph or its JSON file) and ``bindings`` replace those of the config for
+        this run. Without them the config graph runs. Raise ``ai-media.params.invalid`` for a
+        graph or bindings of the call that the config would refuse.
+        """
+        chosen, bound_to = self._graph_of_call(graph, bindings)
+        graph = bind(chosen, bound_to, values)
         queued = self.api.json(
             "POST", "prompt", json={"prompt": graph, "client_id": uuid.uuid4().hex}
         )
@@ -206,6 +240,23 @@ class ComfyClient:
             )
         entry = self._wait(prompt_id)
         return self._download(entry)
+
+    def _graph_of_call(
+        self, graph: GraphSource | None, bindings: Mapping[str, str] | None
+    ) -> tuple[Mapping[str, Any], Mapping[str, str]]:
+        if graph is None and bindings is None:
+            return self.config.graph, self.config.bindings
+        chosen_bindings = self.config.bindings if bindings is None else bindings
+        try:
+            chosen = self.config.graph if graph is None else load_graph(graph)
+            check_graph(chosen, chosen_bindings, self.config.output_node)
+        except ValueError as e:
+            raise LaunchwrightError(
+                "ai-media.params.invalid",
+                f"The ComfyUI graph of the call is not valid: {e}",
+                context={"driver": self.driver, "param": "graph", "bound": sorted(chosen_bindings)},
+            ) from e
+        return chosen, chosen_bindings
 
     def _wait(self, prompt_id: str) -> Mapping[str, Any]:
         deadline = self._clock() + self.config.timeout

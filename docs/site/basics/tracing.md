@@ -15,8 +15,8 @@ sources:
   - contracts/events/envelope.schema.json
   - contracts/jobs/table.json
 synced:
-  commit: a7193c444
-  hash: sha256:24251849aa8dfd698530461d5ab3884d6af13ce5b5c7fcd1704ead089f3869a8
+  commit: cabefb27f
+  hash: sha256:ade7f9271dfe5b8a538bfe1f146a28dfc149b0f69c4ac57a386d187179c90a02
 ---
 
 # Request IDs and Tracing
@@ -141,6 +141,10 @@ import { runWithTrace, startTrace } from '@launchwrighthq/kernel';
 
 await runWithTrace(startTrace({ newRequestId: true }), () => importFeeds(app));
 ```
+
+In Node, the trace follows each `await` of `fn` through `AsyncLocalStorage`. The kernel loads it at
+run time, so an edge bundle does not import `node:async_hooks`. An edge runtime without it keeps
+the trace for the synchronous part of `fn` only.
 
 ## Testing {#testing}
 

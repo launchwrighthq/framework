@@ -12,8 +12,8 @@ sources:
   - modules/http/ts/src/services/client-ip.mts
   - modules/http/ts/src/testing/index.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:ae77d82d5acb6594d38857dd2e8465223bd3087ab4e2c374f4125b3b0ccb6e9b
+  commit: f30bb8346
+  hash: sha256:2c998b49b364a18d6f601caad090c47a1c6fbe53e231f2473fd48fe09024b381
 ---
 
 # Requests and Responses
@@ -177,6 +177,9 @@ export async function receiveUpload({ ctx, input }: HandlerArgs<{ title: string 
 ```
 
 An `endpoint()` sets the status of a successful answer with its `status` field instead.
+
+The app adds headers to every answer: `x-lw-release`, `x-request-id` ([Tracing](tracing.md#the-request-id))
+and the security headers of `http.securityHeaders` ([Routing](routing.md#security-headers)).
 
 ## Client Address and Host {#client-address-and-host}
 

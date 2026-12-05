@@ -1,6 +1,6 @@
 # audit
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/audit` writes one audit row for each mutation and reads the rows back for the
 console. A row holds the actor, the real user during impersonation, the channel, the action, the
@@ -239,6 +239,13 @@ more = await log.query(AuditQuery(tenant_id=tenant_id, q="refund", order="asc", 
 The audit log viewer is `auditConsole` of `@launchwrighthq/console/audit`. It lives in `console`,
 because `console` depends on `audit` and `audit` must not depend on `console`, `api` or `rbac`.
 The console README describes the route and the leaf `audit.read`.
+
+## User data
+
+`ip` is a personal column. The audit rows have no `user_id` column, so the `audit` user data hook
+of `auth` does the erasure. It replaces the actor id and the impersonator id with
+`erasedActor(userId)`. A row of a request that the user sent loses `ip` and the `place` key of
+`before` and `after`.
 
 ## Tests
 

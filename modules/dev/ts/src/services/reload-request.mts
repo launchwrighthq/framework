@@ -3,15 +3,10 @@
 // the run nonce in their names, so a file of an older run never matches.
 import { join } from 'node:path';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { RELOAD_SLACK_MS } from '../config.mts';
 import { privateDir, readJson, removeFile, writeAtomic } from './files.mts';
 import { signal } from './process.mts';
 import { newNonce, runAlive, type RunRecord, type RunRegistry } from './runs.mts';
-
-/** The default drain wait of the workers. */
-export const DEFAULT_RELOAD_TIMEOUT_MS = 300_000;
-
-/** The time a run gets beyond the drain wait for the migrations and the restarts. */
-const RELOAD_SLACK_MS = 600_000;
 
 export interface ReloadRequest {
   id: string;
@@ -47,6 +42,8 @@ export async function writeReloadResult(configDir: string, nonce: string, result
 export interface RequestOptions {
   configDir: string;
   timeoutMs: number;
+  /** The wait beyond `timeoutMs` for the migrations and the restarts. Default: `dev.limits.reloadSlackMs`, 10 minutes. */
+  slackMs?: number;
   kill?: (pid: number, sig: NodeJS.Signals) => void;
   clock?: Clock;
 }
@@ -68,17 +65,18 @@ export async function requestReload(run: RunRecord, registry: RunRegistry, opts:
   await writeAtomic(request, `${JSON.stringify({ id, timeoutMs: opts.timeoutMs } satisfies ReloadRequest)}\n`, 0o600);
   if (opts.kill) opts.kill(trusted.pid, 'SIGHUP');
   else if (!signal(trusted.pid, 'SIGHUP')) throw new LaunchwrightError('dev.reload.ended', `lw dev pid ${trusted.pid} ended before the reload.`, { context: { pid: trusted.pid } });
-  const until = clock.now() + opts.timeoutMs + RELOAD_SLACK_MS;
+  const slackMs = opts.slackMs ?? RELOAD_SLACK_MS;
+  const until = clock.now() + opts.timeoutMs + slackMs;
   for (;;) {
     const answer = await readJson<Partial<ReloadResult> | null>(result, null);
     if (answer?.id === id) {
       await removeFile(result);
       return { id, ok: answer.ok === true, lines: Array.isArray(answer.lines) ? answer.lines.filter((l) => typeof l === 'string') : [] };
     }
-    if (!runAlive(trusted)) throw new LaunchwrightError('dev.reload.ended', `lw dev pid ${trusted.pid} ended during the reload.`, { context: { pid: trusted.pid } });
+    if (!runAlive(trusted, registry.psTimeoutMs)) throw new LaunchwrightError('dev.reload.ended', `lw dev pid ${trusted.pid} ended during the reload.`, { context: { pid: trusted.pid } });
     if (clock.now() > until) {
       await removeFile(request);
-      throw new LaunchwrightError('dev.reload.wait', `lw dev pid ${trusted.pid} gave no reload result in ${Math.round((opts.timeoutMs + RELOAD_SLACK_MS) / 1000)} s.`, { context: { pid: trusted.pid } });
+      throw new LaunchwrightError('dev.reload.wait', `lw dev pid ${trusted.pid} gave no reload result in ${Math.round((opts.timeoutMs + slackMs) / 1000)} s.`, { context: { pid: trusted.pid } });
     }
     await clock.sleep(50);
   }

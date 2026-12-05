@@ -30,7 +30,7 @@ export const auditLog = table(
     /** The reason the actor gave, for example in a reason dialog. */
     reason: col.text().nullable(),
     /** The client address of the request that made the change. */
-    ip: col.text().nullable(),
+    ip: col.text().nullable().personal(),
   },
   (t) => [index().on(t.tenantId, t.at), index().on(t.entity, t.entityId), index().on(t.actorId, t.at)],
 );

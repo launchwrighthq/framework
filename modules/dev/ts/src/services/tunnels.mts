@@ -44,9 +44,9 @@ export function tunnelManager(config: Record<string, unknown>, driver?: string):
 }
 
 /** The tool record of `pid`, or undefined when the process is already gone. */
-function toolOf(pid: number, driver: string, url: string): TunnelTool | undefined {
-  const start = processStart(pid);
-  const argv = processArgs(pid);
+function toolOf(pid: number, driver: string, url: string, psTimeoutMs: number | undefined): TunnelTool | undefined {
+  const start = processStart(pid, psTimeoutMs);
+  const argv = processArgs(pid, psTimeoutMs);
   if (start === null || argv === null || argv.length === 0) return undefined;
   return { pid, start, argv, driver, url };
 }
@@ -55,7 +55,7 @@ function toolOf(pid: number, driver: string, url: string): TunnelTool | undefine
 export class TunnelState {
   readonly file: string;
 
-  /** `clock` is the time source of `openedAt`. */
+  /** `clock` is the time source of `openedAt`. The `ps` budget comes from `registry`. */
   constructor(
     readonly root: string,
     private readonly registry: RunRegistry,
@@ -67,11 +67,11 @@ export class TunnelState {
   private update(fn: (list: TunnelRecord[]) => TunnelRecord[]): Promise<TunnelRecord[]> {
     return withFileLock(`${this.file}.lock`, async () => {
       const data = await readJson<{ tunnels: TunnelRecord[] }>(this.file, { tunnels: [] });
-      const live = data.tunnels.filter((t) => sameProcess(t.pid, t.start));
+      const live = data.tunnels.filter((t) => sameProcess(t.pid, t.start, this.registry.psTimeoutMs));
       const next = fn(live);
       await writeAtomic(this.file, `${JSON.stringify({ tunnels: next }, null, 2)}\n`, 0o600);
       return live.filter((t) => !next.includes(t));
-    });
+    }, { psTimeoutMs: this.registry.psTimeoutMs });
   }
 
   /**
@@ -80,8 +80,8 @@ export class TunnelState {
    * so `lw tunnel close --orphans` can stop it when this process dies without a teardown.
    */
   async add(entry: Omit<TunnelRecord, 'pid' | 'start' | 'nonce' | 'entry' | 'openedAt'>, toolPid?: number): Promise<void> {
-    const record: TunnelRecord = { ...entry, pid: process.pid, start: processStart(process.pid), nonce: newNonce(), entry: entryPath(), openedAt: this.clock.date().toISOString() };
-    const tool = toolPid === undefined ? undefined : toolOf(toolPid, entry.driver, entry.url);
+    const record: TunnelRecord = { ...entry, pid: process.pid, start: processStart(process.pid, this.registry.psTimeoutMs), nonce: newNonce(), entry: entryPath(), openedAt: this.clock.date().toISOString() };
+    const tool = toolPid === undefined ? undefined : toolOf(toolPid, entry.driver, entry.url, this.registry.psTimeoutMs);
     await this.registry.putTunnel({
       nonce: record.nonce,
       pid: record.pid,

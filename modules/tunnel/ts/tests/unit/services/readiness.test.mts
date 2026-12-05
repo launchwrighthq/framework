@@ -18,7 +18,7 @@ function check(cfg: unknown, deps: ReadinessDeps): ReadinessCheck {
 
 describe('readinessConfig', () => {
   it('defaults to dns.google, 60 s, 1 s between attempts and a retry on 530', () => {
-    expect(readinessConfig.parse({})).toEqual({ resolver: 'https://dns.google/resolve', timeoutMs: 60_000, intervalMs: 1_000, retryStatus: [530] });
+    expect(readinessConfig.parse({})).toEqual({ resolver: 'https://dns.google/resolve', timeoutMs: 60_000, intervalMs: 1_000, attemptMs: 10_000, retryStatus: [530] });
     expect(readinessConfig.parse('off')).toBe('off');
   });
 
@@ -49,6 +49,27 @@ describe('ReadinessCheck', () => {
       expect(await check('off', stub.deps).wait('https://a.trycloudflare.com')).toBeUndefined();
       expect(stub.queries).toEqual([]);
       expect(stub.requests).toEqual([]);
+    } finally {
+      await stub.close();
+    }
+  });
+
+  it('ends each DoH query after the readiness key attemptMs', async () => {
+    const stub = await readinessStub();
+    const started = performance.now();
+    let aborted = 0;
+    const stuck = ((_input: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) =>
+        init?.signal?.addEventListener('abort', () => {
+          aborted += 1;
+          reject(init.signal?.reason);
+        }),
+      )) as typeof fetch;
+    try {
+      await expect(check({ attemptMs: 20, timeoutMs: 2_000, intervalMs: 1_000 }, { ...stub.deps, fetch: stuck }).wait('https://a.trycloudflare.com')).rejects.toMatchObject({ code: 'tunnel.not-ready' });
+      expect(aborted).toBeGreaterThan(0);
+      // The default of 10 s per query would take far longer than this.
+      expect(performance.now() - started).toBeLessThan(5_000);
     } finally {
       await stub.close();
     }

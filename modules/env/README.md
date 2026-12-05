@@ -1,6 +1,6 @@
 # env
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `env` module reads the `env.toml` files of a project and its modules. It writes the master
 env template, checks env files against the layout rules L1 to L7, and gives each app only its own
@@ -193,8 +193,10 @@ kernel. A contract without `environments` loads as before.
 3. The values come from `[environments.<env>]` of the env.toml files, then the file `.env.<env>`
    at the project root, then the process environment. A later source wins. A missing
    `.env.local` gives no values. A missing file of another environment raises
-   `env.file.missing` with the path, so a production process never starts on defaults. A key
-   that no env.toml declares is dropped.
+   `env.file.missing` with the path, so a production process never starts on defaults. With
+   `LW_ENV_FILE=none` in the process environment, the loader reads no env file and raises no
+   `env.file.missing`: a container gets its values from its runtime environment. Each other
+   value of `LW_ENV_FILE` changes nothing here. A key that no env.toml declares is dropped.
 4. The slice keeps a key when its `apps` list names the app or `<app>.<process>`, or when a
    module of the process declares it. The modules of a process are its `modules` list, else the
    modules of its app. A bare app name gives the modules of the app, as
@@ -303,6 +305,7 @@ with `env.store.readonly`. The values are compared in constant time with `safeEq
 
 `push` and `pull` write `.env.<env>.pushed-<marker>` (default marker `secrets`). It holds the
 sha256 of the file bytes. The harness `env-drift` hook compares it with the live file.
+`lw env check` skips this file, and each file whose name ends in `.bak` or `.pushed`.
 
 No subcommand prints a value, except `get --reveal`. The harness `deny-env-reads` hook decides
 which `lw env` forms an agent may run on a guarded file.
@@ -316,6 +319,7 @@ Python):
 |---|---|---|---|
 | `files` | string[] | `['env.toml']` | The env.toml files to merge, in order. The project file comes last. `lw env` resolves each path against the project root. |
 | `selector` | string | `'LW_ENV'` | The variable that names the environment. `lw` reads `--env`, then this variable, then `LW_ENV`, then `local`. `lw dev` sets `LW_ENV` and this variable on each surface. The Python loader reads it. |
+| `engineTimeoutMs` | number | `60000` | The limit of one run of the env engine of `lw env`. A longer run gets SIGKILL and fails with `env.engine.timeout`. TS only. |
 | `publicKeys` | string[] | unset | Key name patterns of config that holds no secret, such as `OBJECT_STORE_URL` or `*_HOST`. `lw harness sync` writes them to `[env] publicKeys` of `.agents/harness.toml`, so `lw env get --reveal` of such a key asks nothing. A set list replaces the default patterns of the agent-harness engine, so list the defaults you keep. |
 | `store` | table | unset | The secret store of the agent-harness engine: `kind` and the keys of that kind, such as `{ kind: 'command', push: ['node', 'scripts/env-store.mjs', 'push', '{env}'], whole: false }`. A value is a string, a boolean or a list of strings. `lw harness sync` writes the table to `[env.store]` of `.agents/harness.toml` with the same keys and values. The engine checks the kind and its keys. |
 | `stores` | table[] | unset | A list of named stores. Each entry has `name`, `kind` and the keys of that kind. `lw harness sync` writes them to `[[env.stores]]` in the same order. |

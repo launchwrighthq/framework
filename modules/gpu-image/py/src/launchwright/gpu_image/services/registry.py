@@ -12,14 +12,19 @@ from __future__ import annotations
 import base64
 import json
 import re
-import urllib.error
 import urllib.parse
-import urllib.request
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from launchwright.kernel import LaunchwrightError, no_redirect_opener
+from launchwright.kernel import (
+    LaunchwrightError,
+    ProviderCall,
+    ProviderOptions,
+    ProviderSend,
+    provider_request,
+    urllib_send,
+)
 
 from ..drivers.docker.contract import assert_repository
 
@@ -38,39 +43,18 @@ CHALLENGE = re.compile(r'(\w+)="([^"]*)"')
 DOCKER_HUB = "registry-1.docker.io"
 UNREACHABLE = "gpu-image.registry.unreachable"
 REFUSED = "gpu-image.registry.refused"
+#: Every status outside 2xx: the client reads each one itself.
+_ANY_STATUS = tuple(range(300, 600))
 
 
 @dataclass(frozen=True)
 class HttpReply:
-    """One HTTP reply. ``headers`` has lower-case names."""
+    """One HTTP reply, in the shape of a kernel ``ProviderAnswer``. ``headers`` has lower-case
+    names when ``HttpRegistry`` gives it."""
 
-    status: int
+    status_code: int
     headers: Mapping[str, str] = field(default_factory=dict)
-    body: bytes = b""
-
-
-type Fetch = Callable[[str, str, Mapping[str, str]], HttpReply]
-"""``fetch(method, url, headers)``. Raise ``OSError`` when the host does not answer."""
-
-
-_OPENER = no_redirect_opener()
-
-
-def urllib_fetch(method: str, url: str, headers: Mapping[str, str]) -> HttpReply:
-    """One request with the standard library. A status of 300 or more is a reply, not an error.
-
-    A redirect is never followed, so the login and the pull token reach no other host.
-    """
-    if not url.startswith("https://"):
-        raise ValueError(f"the registry client sends https requests only: {url}")
-    request = urllib.request.Request(url, method=method, headers=dict(headers))
-    try:
-        with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as response:
-            found = {k.lower(): v for k, v in response.headers.items()}
-            return HttpReply(response.status, found, response.read())
-    except urllib.error.HTTPError as error:
-        found = {k.lower(): v for k, v in error.headers.items()}
-        return HttpReply(error.code, found)
+    text: str = ""
 
 
 class Registry(Protocol):
@@ -96,19 +80,39 @@ def _refused(ref: str, why: str, status: int | None = None) -> LaunchwrightError
 
 @dataclass
 class HttpRegistry:
-    """Digest lookups with an optional pull login. ``fetch`` replaces the HTTP client in tests."""
+    """Digest lookups with an optional pull login. ``send`` is the send function of the kernel
+    ``provider_request``; tests replace it with recorded replies."""
 
     username: str = ""
     password: str = field(default="", repr=False)
-    fetch: Fetch = urllib_fetch
+    send: ProviderSend = urllib_send
+    timeout_seconds: float = TIMEOUT_SECONDS
+    """Seconds per request: ``gpu.images.registryTimeoutSeconds`` of the gpu provider."""
 
-    def _call(self, method: str, url: str, headers: Mapping[str, str], ref: str) -> HttpReply:
+    def _call(
+        self, method: str, url: str, headers: Mapping[str, str], accept: str, ref: str
+    ) -> HttpReply:
+        """One request through ``provider_request``, which follows no redirect, so the login and
+        the pull token reach no other host. A status of 300 or more is a reply, not an error."""
+        if not url.startswith("https://"):
+            raise ValueError(f"the registry client sends https requests only: {url}")
+        call = ProviderCall(url, method=method, headers=headers)
+        options = ProviderOptions(
+            area="gpu-image.registry",
+            supplier="registry",
+            allow=_ANY_STATUS,
+            expect="raw",
+            accept=accept,
+            timeout_ms=int(self.timeout_seconds * 1000),
+        )
         try:
-            return self.fetch(method, url, headers)
-        except OSError as error:
+            answer = provider_request(self.send, call, options).body
+        except LaunchwrightError as error:
             raise LaunchwrightError(
                 UNREACHABLE, f"the registry of {ref} did not answer", context={"ref": ref}
-            ) from error
+            ) from (error.__cause__ or error)
+        found = {k.lower(): v for k, v in answer.headers.items()}
+        return HttpReply(answer.status_code, found, answer.text)
 
     def _token(self, challenge: str, name: str, ref: str) -> str | None:
         """A pull token from the token URL of a ``Bearer`` challenge, or None for another scheme."""
@@ -119,41 +123,40 @@ class HttpRegistry:
         if not realm.startswith("https://"):
             raise _refused(ref, "the token URL is not https")
         params.setdefault("scope", f"repository:{name}:pull")
-        headers = {"Accept": "application/json"}
+        headers: dict[str, str] = {}
         if self.password:
             login = f"{self.username or 'token'}:{self.password}".encode()
             headers["Authorization"] = "Basic " + base64.b64encode(login).decode()
         url = f"{realm}?{urllib.parse.urlencode(params, safe=':/')}"
-        reply = self._call("GET", url, headers, ref)
-        if reply.status != 200:
-            raise _refused(ref, "no pull token", reply.status)
+        reply = self._call("GET", url, headers, "application/json", ref)
+        if reply.status_code != 200:
+            raise _refused(ref, "no pull token", reply.status_code)
         try:
-            body = json.loads(reply.body)
+            body = json.loads(reply.text)
         except ValueError as error:
-            raise _refused(ref, "the token reply is not JSON", reply.status) from error
+            raise _refused(ref, "the token reply is not JSON", reply.status_code) from error
         token = (body.get("token") or body.get("access_token")) if isinstance(body, dict) else None
         if not isinstance(token, str) or not token:
-            raise _refused(ref, "the token reply holds no token", reply.status)
+            raise _refused(ref, "the token reply holds no token", reply.status_code)
         return token
 
     def digest(self, repository: str, tag: str) -> str | None:
         host, name = registry_path(repository)
         ref = f"{repository}:{tag}"
         url = f"https://{host}/v2/{name}/manifests/{tag}"
-        headers = {"Accept": MANIFEST_TYPES}
-        reply = self._call("HEAD", url, headers, ref)
-        if reply.status == 401:
+        reply = self._call("HEAD", url, {}, MANIFEST_TYPES, ref)
+        if reply.status_code == 401:
             token = self._token(reply.headers.get("www-authenticate", ""), name, ref)
             if token is not None:
-                bearer = {**headers, "Authorization": f"Bearer {token}"}
-                reply = self._call("HEAD", url, bearer, ref)
-        if reply.status == 404:
+                bearer = {"Authorization": f"Bearer {token}"}
+                reply = self._call("HEAD", url, bearer, MANIFEST_TYPES, ref)
+        if reply.status_code == 404:
             return None
-        if reply.status != 200:
-            raise _refused(ref, "the manifest lookup failed", reply.status)
+        if reply.status_code != 200:
+            raise _refused(ref, "the manifest lookup failed", reply.status_code)
         found = reply.headers.get("docker-content-digest", "")
         if not DIGEST.fullmatch(found):
-            raise _refused(ref, "the reply names no sha256 digest", reply.status)
+            raise _refused(ref, "the reply names no sha256 digest", reply.status_code)
         return found
 
 

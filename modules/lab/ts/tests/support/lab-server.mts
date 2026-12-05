@@ -52,14 +52,14 @@ export function fakeServices(summaries: Record<string, ExperimentSummary>): LabS
 }
 
 /** Starts the server of `root` with a fresh port registry and frontends that answer `app` and `cell`. */
-export async function startTestServer(root: string, services: LabServices): Promise<LabServer> {
+export async function startTestServer(root: string, services: LabServices, config: Record<string, unknown> = {}): Promise<LabServer> {
   const configDir = join(await tmpDir(), 'config');
   const frontend = (name: string) => ({
     handle: (_req: unknown, res: { end(body: string): void }) => res.end(name),
     sdk: async () => 'window.lab = {};',
     close: async () => undefined,
   });
-  return startLabServer(root, labConfig.parse({ port: await freePort() }), {
+  return startLabServer(root, labConfig.parse({ port: await freePort(), ...config }), {
     configDir,
     services,
     app: async () => frontend('app'),

@@ -1,6 +1,6 @@
 // The reads of the queue page: jobs by state and kind, and one job with its effects.
-// Console does not depend on `@launchwrighthq/queue`, so it reads the tables `queue.jobs` and
-// `queue.effects` by SQL under the table map of the Db.
+// `@launchwrighthq/queue` is an optional peer of console, so the reads take the tables `queue.jobs`
+// and `queue.effects` by SQL under the table map of the Db.
 import type { Db } from '@launchwrighthq/db';
 import { sql, type SQL } from 'drizzle-orm';
 import type { QueueEffectState, QueueJobState } from './queue-rules.mts';

@@ -1,6 +1,6 @@
 # renderer
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `renderer` module draws images from templates: og images for link previews, Telegram photo
 cards and share cards. A template has a zod schema and a `render` function. The module keeps each

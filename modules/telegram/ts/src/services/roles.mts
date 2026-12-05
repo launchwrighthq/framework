@@ -63,7 +63,7 @@ export class DbRoleProvider implements RoleProvider {
     if (opts.tx) return withTx(this, opts.tx).grant(tenantId, tgUserId, role, grantedBy);
     checkRole(role);
     const added = await this.db().insert(roles).values({ tenantId, tgUserId, role, grantedBy }).onConflictDoNothing().returning({ id: roles.id });
-    if (added.length > 0) await this.events()?.emit(botRoleGranted, { tenantId, tgUserId, role, grantedBy });
+    if (added.length > 0) await this.events()?.emit(botRoleGranted, { tenantId, tgUserId, role, grantedBy }, { tx: this.db() });
     return added.length > 0;
   }
 
@@ -75,7 +75,7 @@ export class DbRoleProvider implements RoleProvider {
       .delete(roles)
       .where(and(eq(roles.tenantId, tenantId), eq(roles.tgUserId, tgUserId), eq(roles.role, role)))
       .returning({ id: roles.id });
-    if (gone.length > 0) await this.events()?.emit(botRoleRevoked, { tenantId, tgUserId, role });
+    if (gone.length > 0) await this.events()?.emit(botRoleRevoked, { tenantId, tgUserId, role }, { tx: this.db() });
     return gone.length > 0;
   }
 

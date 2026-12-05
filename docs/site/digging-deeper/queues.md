@@ -28,8 +28,8 @@ sources:
   - contracts/jobs/states.json
   - contracts/jobs/table.json
 synced:
-  commit: ba2a3a671
-  hash: sha256:553e6c7c7683c9877909223b535d8e4914ec2a34bc4bb687532b4c882f9265f8
+  commit: f30bb8346
+  hash: sha256:cd9abc04bc5354baebe67f6c1be0a5495fc53103aca27e555288b197badfb8bf
 ---
 
 # Queues
@@ -186,8 +186,8 @@ A job definition can also set:
 | `onLeaseLoss` | `retry` (default), `hold` or `fail`. See [Leases and Heartbeats](#leases-and-heartbeats). |
 | `maxLeaseLosses` | The lease losses before the job is dead. The default is 3. |
 
-`handle` may return a JSON value of 64 KB at most. The worker saves it as the `result` of the job.
-A larger value sends the job to `dead` with `queue.job.result`.
+`handle` may return a JSON value of `queue.resultMaxBytes` (default 64 KB) at most. The worker saves
+it as the `result` of the job. A larger value sends the job to `dead` with `queue.job.result`.
 
 A job with no input uses `z.void()` as its schema. Two definitions with one kind throw
 `queue.job.duplicate`.
@@ -364,7 +364,7 @@ async handle({ episodeId }, ctx) {
 other error as `unclear`. A refused call moves the row to `failed` and throws, so the retry calls
 again. An unclear call moves the row to `uncertain`, and the job waits for a reconcile check.
 A worker whose lease ended gets `queue.lease.lost` and makes no call. The result of the call must
-be JSON of 64 KB at most.
+be JSON of `queue.effects.resultMaxBytes` (default 64 KB) at most.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -642,7 +642,8 @@ worker = manager.worker([transcode_episode])
 await worker.run(stop_event)
 ```
 
-The Python `dispatch` takes `tenant_id`, `run_at`, `priority`, `dedupe_key`, `id` and `affinity`.
+The Python `dispatch` takes `tenant_id`, `run_at`, `priority`, `dedupe_key`, `id`, `affinity` and
+`notify`.
 A Python handler raises `WaitFor(event)` to give up its lease, as a TS handler
 does. `ctx.effect(name, key, call, policy=, classify=, payload=, quota=)` follows the same effect
 contract, `contracts/jobs/effects.json`, and `@reconciler("feed.publish")` registers a check.
@@ -659,7 +660,7 @@ registers, and a kind of another app keeps its own policy. `worker(on_lease_lost
 | `id` | `dispatch`, `driver.enqueue`, `build_enqueue` | A caller job id (a UUID). A second enqueue with the id of a job of the same kind returns that job and adds nothing. An id of a job of another kind raises `queue.enqueue.row`. |
 | `affinity` | `dispatch`, `driver.enqueue`, `build_enqueue` | One value of 1 to 200 characters. Only a worker of `worker(affinity=)` or `sync_worker(affinity=)` that holds the value claims the job. That worker also claims the jobs with no affinity. A TS worker never claims a job with an affinity. |
 | `affinity` | `Worker`, `SyncWorker`, `manager.worker`, `manager.sync_worker` | One string (one value), a collection of strings, or a function that returns one of those or None. A collection holds 1000 values at most. A bad value raises `queue.worker.affinity` at construction. An empty collection claims only the jobs with no affinity. |
-| `ctx.state`, `ctx.save_state(data)` | job context | `save_state` writes `data` (JSON, 64 KB at most) to `state_data` under the job lease. A retry or a resume runs the handler again, and `ctx.state` then holds the saved value. |
+| `ctx.state`, `ctx.save_state(data)` | job context | `save_state` writes `data` (JSON, `queue.resultMaxBytes` at most, default 64 KB) to `state_data` under the job lease. A retry or a resume runs the handler again, and `ctx.state` then holds the saved value. |
 
 The `postgres`, `rabbitmq` and `fake` drivers claim a job when its affinity is null or is one of
 the values of the worker. A worker calls an affinity function before each claim, on the worker
@@ -815,7 +816,8 @@ The dispatch takes the job definition, so the job gets 3 attempts, as in TS.
 
 The job runs the deletes of the TS job with the same SQL and the same `retention` keys. It deletes
 settled effects of ended jobs after `effectsDays` (30), ended jobs and delivered or dead outbox
-rows after 7 days, and inbound ids after 30 days. It logs `queue.retention.pruned` with the
+rows after 7 days, and inbound ids after 30 days. One delete statement takes at most `chunk`
+(1000) rows. It logs `queue.retention.pruned` with the
 counts. The schedule has the TS name, cron (`17 * * * *`) and leader lock, so a Node and a Python
 process can both register it, and each slot runs once. `retention_job(manager, outbox,
 sync=True)` gives the `def` form for a sync worker.

@@ -35,6 +35,8 @@ export interface FleetRun {
   brokerUrl?: string;
   localHost?: LocalGpu;
   codes: Record<string, string>;
+  /** `dev.fleet.resumeGraceSeconds`: the resume grace of a planner whose section does not set one. */
+  resumeGraceSeconds: number;
 }
 
 /**

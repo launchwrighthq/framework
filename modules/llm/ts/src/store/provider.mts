@@ -55,7 +55,7 @@ export const llmProvider = provider({
     app.singleton(LLM_LEDGER, (c) => new DbLedger(c.get(DB)));
     app.singleton(LLM_PRICES, (c) => new PriceBook(c.get(DB), { cacheMs: cfg.prices.cacheMs, ...busOf(c) }));
     app.singleton(LLM_PROMPT_OVERRIDES, (c) => new PromptOverrides(c.get(DB), { cacheMs: cfg.prompts.cacheMs, ...busOf(c) }));
-    app.singleton(LLM_CALLS, (c) => new CallLog(c.get(DB)));
+    app.singleton(LLM_CALLS, (c) => new CallLog(c.get(DB), cfg.ledger.countCap));
     app.instance(LLM_FAILOVER, defaultFailover);
     app.instance(LLM_ANSWER_CHECK, defaultAnswerCheck);
     app.instance(LLM_CHAIN_WALK, defaultChainWalk);

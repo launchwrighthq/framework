@@ -1,6 +1,18 @@
 import { z } from '@launchwrighthq/kernel';
 import { DEFAULT_SCHEMA, SCHEMA_NAME } from './services/names.mts';
 
+/** Rows per delete statement of `deleteInChunks` and of the soft-delete purge. */
+export const DELETE_CHUNK = 1_000;
+/** The time limit of a child program of `lw db`. A pg_dump through `docker run` can pull its image first. */
+export const CHILD_TIMEOUT_MS = 600_000;
+/** The time limit of one render of `tables.py`. The renderer reads one snapshot and prints one file. */
+export const RENDER_TIMEOUT_MS = 120_000;
+
+/** Key `db.toolTimeoutMs`, which `lw db` also reads from a config that it does not parse whole. */
+export const toolTimeoutMs = z.number().int().positive().default(CHILD_TIMEOUT_MS);
+/** Key `db.renderTimeoutMs`, which `lw db` and `lw contract` also read from a config that they do not parse whole. */
+export const renderTimeoutMs = z.number().int().positive().default(RENDER_TIMEOUT_MS);
+
 /** The bounds of a `pg` connection when config `db.pool` and `db.session` do not set them, in milliseconds. */
 export const PG_TIMEOUT_DEFAULTS = { connectTimeoutMs: 5_000, statementTimeoutMs: 30_000, idleInTransactionTimeoutMs: 60_000 } as const;
 
@@ -27,6 +39,9 @@ export const PG_TIMEOUT_DEFAULTS = { connectTimeoutMs: 5_000, statementTimeoutMs
  *   pending-migration check of the Python boot.
  * - `testing`: `batchTemplate`, one transaction per migration file in the Python test template.
  * - `softDelete`: `graceDays`, the days a soft-deleted row stays before the purge deletes it.
+ * - `deleteChunk`: the rows of one delete statement of `deleteInChunks` and the soft-delete purge.
+ * - `toolTimeoutMs`, `renderTimeoutMs`: the time limits of pg_dump and the importer of `lw db`,
+ *   and of one render of `tables.py`.
  */
 export const kitAdoptConfig = z
   .strictObject({
@@ -118,6 +133,9 @@ export const dbConfig = z
     python: dbPythonConfig.optional(),
     testing: dbTestingConfig.optional(),
     softDelete: dbSoftDeleteConfig.prefault({}),
+    deleteChunk: z.number().int().positive().default(DELETE_CHUNK),
+    toolTimeoutMs,
+    renderTimeoutMs,
     /** Python only: the SQL echo of the Python engines. */
     echo: z.boolean().optional(),
     /** Python only: the pool size of the Python engines. */

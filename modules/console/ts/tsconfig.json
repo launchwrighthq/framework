@@ -16,6 +16,7 @@
     { "path": "../../db/ts" },
     { "path": "../../http/ts" },
     { "path": "../../kernel/ts" },
+    { "path": "../../queue/ts" },
     { "path": "../../rbac/ts" },
     { "path": "../../testing/ts" },
     { "path": "../../ui/ts" }

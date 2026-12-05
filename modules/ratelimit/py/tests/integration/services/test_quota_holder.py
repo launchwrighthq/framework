@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 from launchwright.db import create_engine
+from launchwright.kernel import EventBus
 from launchwright.ratelimit import (
     QuotaHeld,
     QuotaRefused,
@@ -14,6 +15,7 @@ from launchwright.ratelimit import (
     create_quota_tables_sql,
     quota_holder,
 )
+from launchwright.ratelimit.services.events import QUOTA_COMMITTED, QUOTA_RELEASED, QUOTA_RESERVED
 from launchwright.testing import FakeClock
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -67,3 +69,35 @@ async def test_releases_a_hold_at_failed_and_frees_the_quota(engine: AsyncEngine
     await holder.release(held.id)
     assert await state(engine) == (0, 0, ["released"])
     assert isinstance(await holder.reserve([ITEM], "effect:2"), QuotaHeld)
+
+
+async def test_emits_one_event_per_reserve_commit_and_release_that_moves_a_hold(
+    engine: AsyncEngine,
+) -> None:
+    seen: list[tuple[str, object]] = []
+    bus = EventBus()
+    for event in (QUOTA_RESERVED, QUOTA_COMMITTED, QUOTA_RELEASED):
+        bus.on(event, lambda p, name=event.name: seen.append((name, p)))
+    holder = quota_holder(engine, quotas(), events=bus)
+    kept = await holder.reserve([ITEM], "effect:1")
+    assert isinstance(kept, QuotaHeld)
+    assert isinstance(await holder.reserve([ITEM], "effect:2"), QuotaRefused)
+    await holder.release(kept.id)
+    await holder.release(kept.id)
+    taken = await holder.reserve([ITEM], "effect:3")
+    assert isinstance(taken, QuotaHeld)
+    await holder.commit(taken.id)
+    await holder.commit(taken.id)
+    items = [{"policy": "reports.daily", "subject": "acc-1", "cost": 1}]
+    assert seen == [
+        (
+            "ratelimit.quota_reserved",
+            {"reservationId": kept.id, "owner": "effect:1", "items": items},
+        ),
+        ("ratelimit.quota_released", {"reservationId": kept.id}),
+        (
+            "ratelimit.quota_reserved",
+            {"reservationId": taken.id, "owner": "effect:3", "items": items},
+        ),
+        ("ratelimit.quota_committed", {"reservationId": taken.id}),
+    ]

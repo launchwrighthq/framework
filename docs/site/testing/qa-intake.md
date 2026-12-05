@@ -8,8 +8,8 @@ sources:
   - modules/qa/ts/src/intake/provider.mts
   - modules/qa/ts/src/commands/qa.command.mts
 synced:
-  commit: 5b892b090
-  hash: sha256:2a68c96523aee82e5f2ec4dbef7dc7f6f15cae55f1566d368bca32e0a74beba8
+  commit: cabefb27f
+  hash: sha256:e183174b89a2972ebb4806f4f0c4c835c768e8f83ef0b2c9733617c6c8da66d7
 ---
 
 # QA Intake

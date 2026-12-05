@@ -41,6 +41,15 @@ describe('aiMediaProvider', () => {
     expect(config.models?.image_edit?.default).toEqual({ driver: 'comfyui', extra: { steps: 8 } });
   });
 
+  it('takes the family of a served engine and refuses an unknown one', async () => {
+    const served = { chat: { model: 'Qwen/Qwen3-8B', family: 'sglang' as const } };
+    const app = createApp({ providers: [aiMediaProvider], config: { 'ai-media': { served } } });
+    await app.boot();
+    expect(app.get(AI_MEDIA_CONFIG).served?.chat?.family).toBe('sglang');
+    const err = await bootError({ served: { chat: { model: 'm', family: 'tgi' } } });
+    expect(err.message).toContain('"ai-media.served.chat.family"');
+  });
+
   it('fails boot with BootError that names a served engine without a model', async () => {
     const err = await bootError({ served: { chat: { servedModelName: 'chat' } } });
     expect(err).toBeInstanceOf(BootError);

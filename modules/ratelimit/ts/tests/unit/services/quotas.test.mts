@@ -1,7 +1,7 @@
 // Quotas on PGlite: the daily window, the parent ceiling, commit, release and the hold sweep.
 import type { Db } from '@launchwrighthq/db';
 import { createTestDb } from '@launchwrighthq/db/testing';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { type EventDef, LaunchwrightError } from '@launchwrighthq/kernel';
 import { type FakeClock, fakeClock } from '@launchwrighthq/testing';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -18,11 +18,18 @@ const config = ratelimitConfig.parse({
 let db: Db;
 let clock: FakeClock;
 let quotas: Quotas;
+let seen: Array<[string, unknown]>;
 
 beforeEach(async () => {
   db = await createTestDb([quotaWindows, quotaReservations]);
   clock = fakeClock('2026-11-16T10:00:00Z');
-  quotas = new Quotas(config, db, { clock });
+  seen = [];
+  const events = {
+    async emit<T>(e: EventDef<T>, payload: T): Promise<void> {
+      seen.push([e.name, payload]);
+    },
+  };
+  quotas = new Quotas(config, db, { clock, events });
 });
 
 afterEach(async () => {
@@ -137,5 +144,46 @@ describe('Quotas.sweep', () => {
     await quotas.commit(id);
     await clock.advance(31 * 86_400_000);
     expect(await quotas.sweep()).toEqual({ expired: 0, deleted: 4 });
+  });
+});
+
+describe('Quotas in the transaction of a caller', () => {
+  it('leaves no hold and no reservation after the caller rolls back', async () => {
+    const rollback = new LaunchwrightError('test.rollback', 'The caller rolls its transaction back.');
+    const error = await db
+      .transaction(async (tx) => {
+        const kept = idOf(await quotas.reserve([post('a1')], 'o1', { tx }));
+        await quotas.commit(kept, { tx });
+        await quotas.release(idOf(await quotas.reserve([post('a1')], 'o2', { tx })), { tx });
+        throw rollback;
+      })
+      .catch((e: unknown) => e);
+    expect(error).toBe(rollback);
+    const rows = await db.select().from(quotaReservations);
+    expect({ rows, usage: await quotas.usage('reports.daily', 'a1') }).toMatchObject({ rows: [], usage: { used: 0, held: 0 } });
+  });
+
+  it('commits a hold with the transaction of the caller', async () => {
+    await db.transaction(async (tx) => idOf(await quotas.reserve([post('a1')], 'o1', { tx })));
+    expect(await quotas.usage('reports.daily', 'a1')).toMatchObject({ held: 1 });
+  });
+});
+
+describe('Quotas events', () => {
+  it('emits one event per reserve, commit and release that changes a window', async () => {
+    const kept = idOf(await quotas.reserve([post('a1')], 'o1'));
+    const dropped = idOf(await quotas.reserve([post('a1', { cost: 1 })], 'o2'));
+    await quotas.reserve([post('a1')], 'o3');
+    await quotas.commit(kept);
+    await quotas.commit(kept);
+    await quotas.release(dropped);
+    await quotas.release(dropped);
+    const items = [{ policy: 'reports.daily', subject: 'a1', cost: 1 }];
+    expect(seen).toEqual([
+      ['ratelimit.quota_reserved', { reservationId: kept, owner: 'o1', items }],
+      ['ratelimit.quota_reserved', { reservationId: dropped, owner: 'o2', items }],
+      ['ratelimit.quota_committed', { reservationId: kept }],
+      ['ratelimit.quota_released', { reservationId: dropped }],
+    ]);
   });
 });

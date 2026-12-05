@@ -1,6 +1,6 @@
 # llm
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/llm` gives LLM chat calls to a Launchwright project: chat drivers, profiles from
 config, task routing with fallback chains, retry and failover rules, a usage ledger, a price table
@@ -89,8 +89,22 @@ Driver rules that hold in both languages:
 - Usage has one meaning: `inputTokens` leaves out the cached tokens, `outputTokens` includes the
   thinking tokens, and `thinkingTokens` is the thinking part. An absent count is absent, never 0.
 - `anthropic` sends no `temperature`: the SDK sends API version `2026-10-21`, which refuses sampling
-  parameters. `thinking: 'on'` is adaptive thinking; `off` is disabled thinking, except on a profile
-  with `alwaysThinks`. A required tool choice is `auto` on such a profile. At most 4 cache breakpoints.
+  parameters. `thinking: 'on'` is adaptive thinking; `off` is disabled thinking. A required tool
+  choice is `any`. At most 4 cache breakpoints.
+- `anthropic` holds two model lists, the same in both languages. A model id matches an entry when it
+  contains it, so the Bedrock id `anthropic.claude-opus-5-5` matches `claude-opus-5-5`. A profile
+  with `alwaysThinks` gets both changes for every model.
+
+  | List | Entries | Effect |
+  |---|---|---|
+  | No disabled thinking | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-fable-5`, `claude-mythos-5` | `thinking: 'off'` and the `nothink` flag send no `thinking` field. |
+  | No forced tool | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-fable-5-1`, `claude-fable-5-2`, `claude-mythos-5-1`, `claude-mythos-5-2` | `toolChoice: 'required'` sends `tool_choice: {type: 'auto'}`. The answer check then fails an answer with no tool call. |
+
+  Claude Opus 5 and Claude Haiku 5.5 take disabled thinking only at effort `high` or below, so they
+  are on no list. `thinking: 'off'` with effort `xhigh` or `max` gets the provider's 400. A new
+  model that refuses a setting gets the 400 until its row is added. Set `alwaysThinks` on its
+  profile until then. `fixtures/anthropic-request-cases.json` holds the request cases that both
+  languages run.
 - `openai` sends `max_completion_tokens`; `openai-compatible` sends `max_tokens`. Thinking on a
   compatible host: deepseek gets `thinking`, openrouter gets `reasoning`, any other host gets
   `reasoning_effort` for an effort. Use `providerOptions['openai-compatible']` for another switch.
@@ -107,14 +121,35 @@ Driver rules that hold in both languages:
   `vision`, such as `llama-cpp`, fails a tool result with an image as `unsupported`, which goes to
   the next link.
 - `anthropic` returns its `thinking` and `redacted_thinking` blocks in `ChatResult.thinking`, from
-  `chat` and from `stream`, with the signature. `assistantMessage(result)` (Python
-  `assistant_message`) builds the next assistant turn with the text, the tool calls and the
-  blocks. A driver sends only the blocks whose `driver` is its own name, so after a failover the
-  blocks go nowhere. The ledger keeps no thinking text and no signature.
+  `chat` and from `stream`, with the signature. It also sets `ChatResult.native` to
+  `{ driver: 'anthropic', content }` (Python `NativeContent`): every content block of the answer, in
+  order, as the API sent it. Text stays untrimmed. A streamed text block holds its `citations`, and a
+  streamed tool call holds its parsed `input`. `ChatResult.text` stays the joined, trimmed text.
+  `native.content` is a copy, so an edit of `ChatResult.toolCalls` does not change the turn that
+  goes back.
+- An assistant turn must go back to the model unchanged. The model checks that the earlier turns of
+  a request match its own output. A rebuilt turn can fail that check, and it restarts the prompt
+  cache. Build the turn with `assistantMessage(result)` (Python `assistant_message`). It copies the
+  text, the tool calls, the thinking blocks and `native`.
+- `anthropic` sends an assistant message whose `native.driver` is `anthropic` as
+  `{role: 'assistant', content: native.content}`, and reads none of its other fields. It rebuilds
+  any other assistant message from its fields: its own thinking blocks first, then the text, then
+  the tool calls. Every other driver ignores `native` and rebuilds the turn, so a failover works as
+  before. A driver sends only the thinking blocks whose `driver` is its own name. A turn built by
+  hand without `native` gets the rebuild. The ledger keeps no thinking text, no signature and no
+  native content.
+- The beta setting `thinking.block_binding.prefix_mismatch_behavior` of the Messages API sets what
+  the model does with a changed earlier turn. A profile sends it through `providerOptions`, for
+  example `providerOptions: { anthropic: { thinking: { block_binding: { prefix_mismatch_behavior: 'error' } } } }`.
+  The merge is at the top level of the body, so this `thinking` object replaces any `thinking`
+  field that the driver writes. Add `type: 'adaptive'` to it when the calls need thinking on.
 - `CHAT_SPEC_VERSION` is `2`. A custom chat driver reads `result` as a string or a list of parts.
+  `native` is optional on a result and on a message, so a custom driver that ignores it works as
+  before.
   The root exports the helpers of the built-in drivers: `toolText`, `toolImages`, `splitToolImages`
   and `refuseToolImages` (Python `tool_text`, `tool_images`, `split_tool_images`,
-  `refuse_tool_images`), with the types `ThinkingBlock`, `ToolMessage` and `AssistantMessage`.
+  `refuse_tool_images`), with the types `ThinkingBlock`, `NativeContent`, `ToolMessage` and
+  `AssistantMessage`.
 - A driver never retries. The SDK runs with `maxRetries: 0`.
 
 ## Config keys
@@ -148,8 +183,10 @@ Section `llm`. Python takes the same keys in camel case or snake case.
 | `hold` | `[]` | The tasks that end with `llm.capacity.held` on a full profile and try no next link (see Hold mode). |
 | `ledger.enabled` | true | One `llm_calls` row per attempt. |
 | `ledger.retentionDays` | 90 | The daily job `llm.ledger.purge` deletes the rows older than this. |
+| `ledger.countCap` | 10000 | The most rows that the total of a console ledger page counts. A larger total is an estimate. TS only. |
 | `prices.cacheMs` | 60000 | How long a price of the table stays in memory. |
-| `prices.rates` | `[]` | `{ driver, model, inputPerMTok, outputPerMTok }`: token rates in USD for a model without a row in `llm_prices`. A model id takes the rate of its longest listed prefix; model `*` is every model of the driver. |
+| `prices.pageMax` | 500 | The largest page of the console price table. A larger `pageSize` fails with `db.page.invalid`. TS only. |
+| `prices.rates` | `[]` | `{ driver, model, inputPerMTok, outputPerMTok, cacheReadPerMTok?, cacheWritePerMTok? }`: token rates in USD for a model without a row in `llm_prices`. A model id takes the rate of its longest listed prefix; model `*` is every model of the driver. An absent cache rate bills the cache tokens at the input rate. TS only: Python accepts the key and does not read it. |
 | `prompts.dir` | none | The prompt folder. |
 | `prompts.overrides` | false | Read `llm_prompts` rows over the files. |
 | `prompts.cacheMs` | 30000 | How long the overrides stay in memory. |
@@ -264,6 +301,7 @@ both languages run.
 | HTTP 400 or 422 | Stops. The error is `LlmError` with code `llm.request.invalid`: a caller error. A 400 body with a billing marker (`credit balance`, `quota`) is `billing` and goes to the next link. With `onInvalid: 'next'`, the next link, with no retry. |
 | HTTP 401, 403, 402, 404, a billing error | The next link. A refused key on one provider says nothing about the next one. |
 | A blank answer, a refusal, a schema answer that is not JSON | The next link. |
+| A text answer with no tool call to a request with `toolChoice: 'required'` (kind `rejected`, code `llm.rejected`) | The next link, with no retry. The rule is part of `defaultAnswerCheck` (Python `default_answer_check`) and runs for every driver. A project that binds its own `LLM_ANSWER_CHECK` replaces it too. |
 | An answer that `ChatRequest.accept` rejects (kind `rejected`, code `llm.answer.rejected`) | The next link, with no retry. |
 | No key in the store, no model, no chat driver, the cap stays full | The next link. A task in `hold` stops on a full cap (see Hold mode). |
 | The caller aborts | Stops. |
@@ -323,13 +361,21 @@ modality. A row has `task`, `modality`, `profile`,
 `driver`, `model`, `chain_position`, `attempt`, `status` (`ok` or `error`), the input, output, cache
 read, cache write and thinking tokens, `images`, `request_chars`, `response_chars`, `audio_ms`,
 `latency_ms`, `cost_usd`, `prompt_name`, `prompt_hash`, `tenant_id`, `actor`, `job_id`,
-`http_status`, `error_kind` and `error` (code and message, at most 500 characters, never a key).
+`http_status`, `error_kind`, `error` (code and message, at most 500 characters, never a key) and
+`stop_reason`.
 `request_chars` counts the system prompt and the message text, and only the text parts of a tool
 result. A failed ledger write is logged at level error and the answer stands. Python writes the same table
 with psycopg; `py/tests/integration/test_cross_language.py` has Python write rows that TS reads.
 
 A failure after an answer (`refusal`, `blank`, `malformed`, `rejected`) keeps the tokens and the
 cost of that answer in its row, from the same price source as an answer that passes.
+
+`stop_reason` is a nullable text column: `end`, `tool_use`, `max_tokens`, `refusal` or `other`, the
+`stopReason` of the chat answer that the row records, failed checks included. It is null for an
+attempt with no answer, such as an HTTP error or a timeout, and for the rows of other modalities.
+TS `DbLedger` and Python `PostgresLedger` write it, `MemoryLedger` keeps it, and the console calls
+page shows it. `lw db schema` gives the column from `@launchwrighthq/llm/schema`. A project adds it
+with its normal migration step. The migration adds a nullable column and changes no row.
 
 The Python `PostgresLedger`, `PostgresPrices` and `PostgresPromptOverrides` pass their `url`
 through `libpq_url` of `launchwright.kernel`. They take the libpq form `postgresql://` and the
@@ -347,15 +393,86 @@ The manager takes the price of a row from the first source that has a rate:
 1. The table `llm_prices`, when `/store` binds `LLM_PRICES`.
 2. `llm.prices.rates` of the config.
 3. `knownRates`, the token rates of Anthropic and DeepSeek models, dated `KNOWN_RATES_DATE`
-   (2026-07-12).
+   (2026-11-03). The rows of the models below come from the Anthropic price list of that date. The
+   other rows are dated 2026-07-12.
+
+USD per million tokens. "Input rate" means that the row has no cache rate, so the cache tokens bill
+at the input rate.
+
+| Model | Input | Output | Cache read | Cache write (5 min) |
+|---|---|---|---|---|
+| `claude-opus-5-5` | 4 | 20 | 0.20 | 5 |
+| `claude-opus-5` | 5 | 25 | input rate | input rate |
+| `claude-sonnet-5-5` | 2 | 10 | 0.10 | input rate |
+| `claude-haiku-5-5` | 0.10 | 0.50 | input rate | input rate |
+| `claude-fable-5-2` | 8 | 40 | 0.20 | input rate |
+| `claude-mythos-5-2` | 8 | 40 | 0.20 | input rate |
+
+A rate of `knownRates` or `llm.prices.rates` can carry `cacheReadPerMTok` and `cacheWritePerMTok`.
+`staticPrices` passes them to the price as `cacheReadUsdPerMtok` and `cacheWriteUsdPerMtok`.
 
 A model without a price in any of them gives `cost_usd` null, never 0. `staticPrices(rates)` gives
 the price source of a fixed list, for a project that passes its own `prices` dependency.
 
 ```bash
-lw llm prices set anthropic claude-opus-5-5 --input 4 --output 20 --cache-read 0.4 --source "pricing page"
+lw llm prices set anthropic claude-opus-5-5 --input 4 --output 20 --cache-read 0.2 --source "pricing page"
 lw llm prices list --at 2026-11-11T00:00:00Z
 ```
+
+## Moving a chain to a newer Claude model
+
+A link names its model, so a move to a newer Claude model is one line of config. The newer model
+can answer the same request in another way, and the module sets no new default for it. `effort`,
+`maxTokens`, `timeoutMs` and the retry counts stay what the project sets. Measure each task in the
+ledger before and after the move, and change a value only where a measurement asks for it.
+
+| What changes | What to do |
+|---|---|
+| Claude Opus 5.5 runs at effort `medium` when the request sets no `effort`. Claude Opus 4.8 and Claude Opus 5 run at `high`. | Set `effort` per call. Compare the levels per task on cost and on the answers. |
+| Thinking tokens count toward `max_tokens`. A model that thinks more can stop before its answer ends. | Count the rows with `stop_reason = 'max_tokens'` per task (first query below). Raise `maxTokens` of the request or of the profile where the share grows. |
+| `timeoutMs` of the profile (60 s by default) covers one HTTP request. A long answer with no stream can pass it. | Read `latency_ms` per task (second query below). Use `stream` for a long answer, or raise `timeoutMs`. |
+| The text that Claude Opus 5.5 writes between tool calls comes back in thinking blocks with empty text. | Set `providerOptions.anthropic.thinking.display` to `updates` or `summarized` to get it. This object replaces the `thinking` field of the driver, so add `type: 'adaptive'` to it. |
+| A refusal fails the attempt with kind `refusal`, and the next link runs. | Give a task with one link a second link. Without one, a refusal ends the call. |
+| The model checks that the earlier turns of a tool loop come back unchanged. | Build each assistant turn with `assistantMessage(result)`, so `native` goes back as the model wrote it. |
+| A model on a refusal list gets no disabled thinking and no forced tool choice (see Drivers). | A `required` request can now get a text answer. The answer check fails it with kind `rejected`, and the next link runs. Count those rows by `error_kind`. |
+
+The share of answers that stopped at `max_tokens`, per task and model, over the last 7 days. A row
+with no answer, and a row written before the column existed, has a null `stop_reason` and does not
+count:
+
+```sql
+SELECT task,
+       model,
+       count(*) AS answers,
+       count(*) FILTER (WHERE stop_reason = 'max_tokens') AS cut_off,
+       round(count(*) FILTER (WHERE stop_reason = 'max_tokens')::numeric / count(*), 4) AS cut_off_share
+FROM llm_calls
+WHERE modality = 'chat'
+  AND stop_reason IS NOT NULL
+  AND started_at >= now() - interval '7 days'
+GROUP BY task, model
+ORDER BY cut_off_share DESC;
+```
+
+The 50th and 99th percentile of `latency_ms` per task and model, over the same window. Each row is
+one attempt, so a timeout counts at its full time:
+
+```sql
+SELECT task,
+       model,
+       count(*) AS attempts,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) AS p50_ms,
+       percentile_cont(0.99) WITHIN GROUP (ORDER BY latency_ms) AS p99_ms
+FROM llm_calls
+WHERE modality = 'chat'
+  AND started_at >= now() - interval '7 days'
+GROUP BY task, model
+ORDER BY p99_ms DESC;
+```
+
+To compare the old model with the new one, run each query once over a window before the move and
+once over a window after it. Change the `started_at` condition to `started_at >= '<from>' AND
+started_at < '<to>'`.
 
 ## Prompt files
 
@@ -528,6 +645,12 @@ tables from `db.url` and `db.tables.llm`; with `ledger.enabled` and no `db.url`,
 Sync Python code calls the service through `launchwright.kernel.to_sync`. Every call
 of `LlmManager` is a coroutine method, and `stream` is an async generator, so `to_sync(llm).chat(...)`
 blocks and `to_sync(llm).stream(...)` gives an iterator. The llm module has no sync facade of its own.
+
+## User data
+
+`llm_calls` holds the actor id, the counts, the cost and the error text, and not the prompt or the
+response. No column is personal. The daily job `llm.ledger.purge` deletes the rows older than
+`ledger.retentionDays` (90).
 
 ## Tests
 

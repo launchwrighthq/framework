@@ -155,7 +155,7 @@ export class TemplateVersions {
 
   private async emitted(row: TemplateVersion, toggled: boolean): Promise<void> {
     const payload = { templateId: row.templateId, tenantId: row.tenantId, version: row.version, active: row.active };
-    await this.events?.()?.emit(toggled ? templateToggled : templatePublished, payload);
+    await this.events?.()?.emit(toggled ? templateToggled : templatePublished, payload, { tx: this.db });
   }
 
   /** The newest active override: the tenant row first, then the row for every tenant. Null when none. */

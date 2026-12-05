@@ -17,7 +17,14 @@ export const observeConfig = z.strictObject({
     })
     .prefault({}),
   metrics: z.strictObject({ default: z.string().min(1).default('none'), drivers: driverMap }).prefault({}),
-  errors: z.strictObject({ default: z.string().min(1).default('none'), drivers: driverMap }).prefault({}),
+  errors: z
+    .strictObject({
+      default: z.string().min(1).default('none'),
+      drivers: driverMap,
+      /** Python only: the longest wait at stop for the error records that the capture holds. */
+      drainSeconds: z.number().positive().default(5),
+    })
+    .prefault({}),
   /**
    * The most batches that wait for a send per HTTP driver. A new batch over the cap drops the oldest
    * and adds 1 to the metric `observe_batches_dropped_total`.

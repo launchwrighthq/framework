@@ -20,6 +20,7 @@ Edge capability drivers for Cloudflare, Fastly and Bunny, desired state with pla
 |---|---|---|---|
 | `assets.prefix` | `string` | `"/assets/"` | The URL prefix of the hashed assets: no Worker runs under it, and the probe asks for a missing file there. A `/` at each end. |
 | `assets.probe` | `array` | `[]` | The base URLs that `lw edge probe` checks, and that the deploy commands probe after a deploy. |
+| `assets.probeTimeoutMs` | `integer` | `15000` | The time limit of one probe request. |
 | `capabilities.<name>` | `string \| object` | `{}` | The provider that the app uses at run time: `"cloudflare"`, or a table `{ provider = "cloudflare", namespaceId = "..." }` with keys for that capability only. |
 | `dir` | `string` | `"deploy/edge"` | The folder of the desired state files. |
 | `providers.<name>` | `object` | `{}` | The keys that every driver of a provider shares. |

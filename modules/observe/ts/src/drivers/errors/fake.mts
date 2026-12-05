@@ -1,4 +1,4 @@
-import { BaseDriver, z } from '@launchwrighthq/kernel';
+import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { buildEvent, type ErrorEvent } from '../../services/exception.mts';
 import { type StampOption, stampOf } from '../../services/stamp.mts';
 import { type ErrorContext, ERRORS_SPEC_VERSION, type ErrorTracker, type IssueDetail, type IssueSummary, type ProjectKey } from './contract.mts';
@@ -6,6 +6,8 @@ import { type ErrorContext, ERRORS_SPEC_VERSION, type ErrorTracker, type IssueDe
 export const fakeConfig = z.strictObject({
   /** The DSN that `projectKeys()` returns. */
   dsn: z.string().min(1).default('https://fakekey@errors.invalid/1'),
+  /** The number of `flush` calls that fail first. */
+  flushFailures: z.number().int().min(0).default(0),
 });
 
 /**
@@ -19,11 +21,14 @@ export class FakeErrorTracker extends BaseDriver implements ErrorTracker {
   readonly release: string;
   /** The number of `flush` calls. */
   flushes = 0;
+  /** While above 0, a `flush` takes one off and throws `observe.errors.send`, as a failed real send does. */
+  flushFailures: number;
   private readonly cfg: z.infer<typeof fakeConfig>;
 
   constructor(cfg: Record<string, unknown> = {}, opts: StampOption = {}) {
     super('fake', ERRORS_SPEC_VERSION, ['export', 'issues']);
     this.cfg = fakeConfig.parse(cfg);
+    this.flushFailures = this.cfg.flushFailures;
     this.release = stampOf(opts).release;
   }
 
@@ -35,6 +40,10 @@ export class FakeErrorTracker extends BaseDriver implements ErrorTracker {
 
   async flush(): Promise<void> {
     this.flushes += 1;
+    if (this.flushFailures > 0) {
+      this.flushFailures -= 1;
+      throw new LaunchwrightError('observe.errors.send', 'fake: the flush failed');
+    }
   }
 
   async listIssues(opts: { query?: string; limit: number }): Promise<IssueSummary[]> {

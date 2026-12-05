@@ -23,6 +23,9 @@ export const COMMON_DOMAINS = [
 
 const score = z.number().int().min(0).max(101);
 
+/** The deadline of the list download. The `safeFetch` default of 10 s is too short for the list on a slow link. */
+const DOWNLOAD_TIMEOUT_MS = 60_000;
+
 function isRegExp(src: string): boolean {
   try {
     new RegExp(src, 'i');
@@ -38,7 +41,8 @@ function isRegExp(src: string): boolean {
  * Config section `abuse`.
  * - `cache`: the cache driver of the velocity counters. Absent: the default driver.
  * - `risk`: thresholds, weights and velocity limits of the sign-up score.
- * - `disposable`: the list file, more domains, and allowed domains.
+ * - `disposable`: the list file, more domains, allowed domains, and the deadline of
+ *   `lw abuse disposable update` (`downloadTimeoutMs`).
  * - `captcha.default` and `captcha.drivers.<name>`: the captcha verifiers.
  * - `bot`: the action of the bot middleware.
  * - `retention`: the schedule, batch size and days of the retention policies.
@@ -63,6 +67,7 @@ export const abuseConfig = z.strictObject({
       file: z.string().min(1).optional(),
       extra: z.array(z.string().min(1).toLowerCase()).default([]),
       allow: z.array(z.string().min(1).toLowerCase()).default([]),
+      downloadTimeoutMs: z.number().int().min(1).default(DOWNLOAD_TIMEOUT_MS),
     })
     .prefault({}),
   captcha: z

@@ -69,7 +69,7 @@ export class PromptOverrides {
       const r = row as typeof llmPrompts.$inferSelect;
       return { path: r.path, version: r.version, body: r.body, createdAt: r.createdAt };
     });
-    await this.opts.events?.emit(promptPublished, { path: stored.path, version: stored.version });
+    await this.opts.events?.emit(promptPublished, { path: stored.path, version: stored.version }, { tx: this.db });
     return stored;
   }
 

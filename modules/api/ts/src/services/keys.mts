@@ -174,7 +174,7 @@ export class ApiKeyService {
         .onConflictDoNothing({ target: apiKeys.prefix })
         .returning();
       if (row === undefined) continue;
-      await this.opts.events?.emit(keyCreated, keyPayload(row));
+      await this.opts.events?.emit(keyCreated, keyPayload(row), { tx: this.db });
       return { key, record: toRecord(row) };
     }
     throw new LaunchwrightError('api.key.create', 'No free API key lookup part after 5 attempts.');
@@ -213,7 +213,7 @@ export class ApiKeyService {
     if (opts.tx) return withTx(this, opts.tx).revoke(tenantId, id);
     const [row] = await scopedQuery(this.db, apiKeys, tenantScope(tenantId)).update({ revokedAt: this.now() }, and(eq(apiKeys.id, id), isNull(apiKeys.revokedAt)));
     if (row === undefined) return false;
-    await this.opts.events?.emit(keyRevoked, keyPayload(row));
+    await this.opts.events?.emit(keyRevoked, keyPayload(row), { tx: this.db });
     return true;
   }
 
@@ -230,7 +230,7 @@ export class ApiKeyService {
     const expiresAt = opts.expiresBy === undefined ? found.expiresAt : earlier(found.expiresAt, opts.expiresBy);
     const [row] = await scoped.update({ hash: sha256Hex(key), expiresAt }, eq(apiKeys.id, id), isNull(apiKeys.revokedAt));
     if (row === undefined) return undefined;
-    await this.opts.events?.emit(keyRotated, keyPayload(row));
+    await this.opts.events?.emit(keyRotated, keyPayload(row), { tx: this.db });
     return { key, record: toRecord(row) };
   }
 

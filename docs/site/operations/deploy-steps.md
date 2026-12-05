@@ -14,8 +14,8 @@ sources:
   - modules/deploy/ts/src/testing/target-contract-suite.mts
   - modules/deploy/fixtures/contract/step.cases.json
 synced:
-  commit: b38ab3d7
-  hash: sha256:82c29d23b6076d91149ca8edc99fa3cd91d6de8799a1e9c251e5441d54b35151
+  commit: f30bb8346
+  hash: sha256:45efbe8a413b5ec003419a3326e589db7cc4817ff84abe62bee41bdbb62a81ff
 ---
 
 # Write a Deploy Step
@@ -268,6 +268,11 @@ describe('MediaBucketStep', () => {
 `runTargetContract(factory, { arrange })` gives a target driver of your own the suite that every
 built-in target passes. `arrange` sets the scenario of each case on the world of the driver, such
 as a fake host or a stubbed API.
+
+`fakeNodes({ <node>: { services, digests, release, envDigest } })` gives the SSH client of a
+`compose-ssh` target for a test with no machine. `digests` holds the image digest of each running
+service by service name. `new ComposeSshTarget(settings, { ssh: fakeNodes(nodes) })` needs no
+`privateKey`, and its `plan()` compares digests as on a real host.
 
 ## Reference {#reference}
 

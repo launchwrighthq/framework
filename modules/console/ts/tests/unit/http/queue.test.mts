@@ -19,6 +19,7 @@ const J = {
   other: '0190f0f0-0000-7000-8000-0000000000a6',
 };
 const HELD = '0190f0f0-0000-7000-8000-0000000000a7';
+const NOTIFY = { job: '0190f0f0-0000-7000-8000-0000000000a8', waiter: '0190f0f0-0000-7000-8000-0000000000a9', event: 'calls.done:batch-1' };
 const E = {
   uncertain: '0190f0f0-0000-7000-8000-0000000000b1',
   confirmed: '0190f0f0-0000-7000-8000-0000000000b2',
@@ -32,10 +33,11 @@ const BASE = '/v1/console/queue';
 let t: TestConsole;
 let wakes: WokenJob[];
 
-beforeEach(async () => {
+async function start(config?: Record<string, unknown>): Promise<void> {
   wakes = [];
   t = await bootConsole({
     extensions: [queueConsole],
+    ...(config ? { config } : {}),
     seed: async (app) => {
       const db = app.get(DB);
       await createQueueTables(db);
@@ -55,6 +57,10 @@ beforeEach(async () => {
     wakes.push(...jobs);
     return Promise.resolve();
   });
+}
+
+beforeEach(async () => {
+  await start();
 });
 
 afterEach(async () => {
@@ -130,6 +136,26 @@ describe('POST /v1/console/queue/jobs/:id/<action>', () => {
     const res = await t.call(VIEWER.userId, `${BASE}/jobs/${J.running}/cancel`, json('POST', {}));
     expect(await res.json()).toEqual({ id: J.running, state: 'running', cancelRequested: true });
     expect((await jobColumns(J.running)).cancel_requested_at).not.toBeNull();
+  });
+
+  it('resumes the notify event of a cancelled job and wakes its waiter', async () => {
+    const db = t.app.get(DB);
+    await insertJob(db, { id: NOTIFY.job, tenantId: T1, notify: NOTIFY.event });
+    await insertJob(db, { id: NOTIFY.waiter, tenantId: T1, state: 'waiting', leaseOwner: NOTIFY.event, generation: 2 });
+    const res = await t.call(VIEWER.userId, `${BASE}/jobs/${NOTIFY.job}/cancel`, json('POST', {}));
+    expect(await res.json()).toEqual({ id: NOTIFY.job, state: 'cancelled', cancelRequested: false });
+    expect(await jobColumns(NOTIFY.waiter)).toMatchObject({ state: 'queued', lease_owner: null, generation: 3 });
+    expect(wakes).toEqual([{ id: NOTIFY.waiter, generation: 3 }]);
+  });
+
+  it('keeps the notify event of a running job at a cancel request', async () => {
+    const db = t.app.get(DB);
+    await insertJob(db, { id: NOTIFY.job, tenantId: T1, state: 'running', leaseOwner: 'w1', notify: NOTIFY.event });
+    await insertJob(db, { id: NOTIFY.waiter, tenantId: T1, state: 'waiting', leaseOwner: NOTIFY.event, generation: 2 });
+    const res = await t.call(VIEWER.userId, `${BASE}/jobs/${NOTIFY.job}/cancel`, json('POST', {}));
+    expect(await res.json()).toEqual({ id: NOTIFY.job, state: 'running', cancelRequested: true });
+    expect(await jobColumns(NOTIFY.waiter)).toMatchObject({ state: 'waiting', lease_owner: NOTIFY.event, generation: 2 });
+    expect(wakes).toEqual([]);
   });
 
   it('replays a dead job with its attempts and lease losses reset and a new generation', async () => {
@@ -226,6 +252,14 @@ describe('POST /v1/console/queue/effects/:id/decide', () => {
     const res = await t.call(VIEWER.userId, `${BASE}/effects/${E.uncertain}/decide`, json('POST', { decision: 'confirmed', reason: 'again' }));
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: { code: 'queue.effect.state' } });
+  });
+
+  it('refuses a result over config key console.queue.resultMaxBytes', async () => {
+    await t.close();
+    await start({ console: { queue: { resultMaxBytes: 16 } } });
+    const res = await t.call(VIEWER.userId, `${BASE}/effects/${E.uncertain}/decide`, json('POST', { decision: 'confirmed', reason: 'post is live', result: { postId: 'p9-longer-than-16' } }));
+    expect(await res.json()).toMatchObject({ error: { code: 'console.queue.result.size' } });
+    expect(await jobColumns(J.waiting)).toMatchObject({ state: 'waiting' });
   });
 
   it('refuses a decision without a reason', async () => {

@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
-import { checkBudget, DEV_RESUME_GRACE_SECONDS, type FleetPlanInput, fleetPlanner, type FleetRun, fleetSection, readPlan } from '../../../src/services/dev-fleet.mts';
+import { checkBudget, type FleetPlanInput, fleetPlanner, type FleetRun, fleetSection, readPlan } from '../../../src/services/dev-fleet.mts';
 
 const PLAN_FILE = `[shapes.small]
 vram-gb = 24
@@ -21,7 +21,7 @@ const GPU = { budget: { daily: { USD: 500 } }, fleet: { drivers: { runpod: { api
 const LOCAL = { name: 'test-box', vramGb: 24, gpuCount: 1, gpuName: 'Example GPU' };
 
 function run(over: Partial<FleetRun>): FleetRun {
-  return { mode: 'serve', rent: {}, environment: 'dev-test-box', codes: {}, ...over };
+  return { mode: 'serve', rent: {}, environment: 'dev-test-box', codes: {}, resumeGraceSeconds: 900, ...over };
 }
 
 function input(root: string, over: Partial<FleetPlanInput>): FleetPlanInput {
@@ -82,10 +82,9 @@ describe('fleetSection', () => {
     expect([pools.speech!.code, pools.chat!.code]).toEqual(['ba9876543210', undefined]);
   });
 
-  it('sets the resume grace of a suspended laptop and keeps the other placement keys', () => {
-    const out = fleetSection({ ...GPU, placement: { intervalSeconds: 10 } }, plan, run({}));
-    expect(out.placement).toEqual({ intervalSeconds: 10, resumeGraceSeconds: DEV_RESUME_GRACE_SECONDS });
-    expect(DEV_RESUME_GRACE_SECONDS).toBe(900);
+  it('sets the resume grace of the run and keeps the other placement keys', () => {
+    const out = fleetSection({ ...GPU, placement: { intervalSeconds: 10 } }, plan, run({ resumeGraceSeconds: 120 }));
+    expect(out.placement).toEqual({ intervalSeconds: 10, resumeGraceSeconds: 120 });
   });
 
   it('keeps a resume grace that the project sets', () => {

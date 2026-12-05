@@ -56,6 +56,10 @@ export interface ServicesOptions {
   configured?: readonly ConfiguredService[];
   /** `testing.buckets`: the buckets that a run creates on its MinIO. */
   buckets?: readonly string[];
+  /** `testing.servicesWaitSeconds`. Default: the default of the dev module. */
+  waitSeconds?: number;
+  /** `testing.servicesLockWaitMs`. Default: the default of the dev module. */
+  lockWaitMs?: number;
 }
 
 export function servicesOf(manifest: string): TestServiceKind[] {
@@ -172,7 +176,13 @@ export async function devApi(load: () => Promise<DevApi> = loadDevModule): Promi
 export async function testServices(root: string, opts: ServicesOptions = {}): Promise<TestServices> {
   const dev = await devApi(opts.loadDev);
   const configDir = opts.configDir ?? dev.defaultConfigDir(process.env, homedir());
-  return new dev.TestServices({ configDir, checkout: root, ...(opts.runner ? { runner: opts.runner } : {}) });
+  return new dev.TestServices({
+    configDir,
+    checkout: root,
+    ...(opts.runner ? { runner: opts.runner } : {}),
+    ...(opts.waitSeconds !== undefined ? { waitSeconds: opts.waitSeconds } : {}),
+    ...(opts.lockWaitMs !== undefined ? { lockWaitMs: opts.lockWaitMs } : {}),
+  });
 }
 
 /** Starts `kinds` and `images`, and turns a Docker or health check failure into `testing.services` with the fix. */
@@ -187,7 +197,7 @@ export async function startServices(services: TestServices, kinds: readonly Test
     if (code === 'dev.services.failed') {
       throw new LaunchwrightError(
         'testing.services',
-        `The test services (${[...kinds, ...images.map((i) => i.name)].join(', ')}) did not start in 30 s.\n${messageOf(cause)}\nRun lw test services status, fix the service, then run lw test services up.`,
+        `The test services (${[...kinds, ...images.map((i) => i.name)].join(', ')}) did not start in ${services.waitSeconds} s.\n${messageOf(cause)}\nRun lw test services status, fix the service, then run lw test services up.`,
         { cause },
       );
     }

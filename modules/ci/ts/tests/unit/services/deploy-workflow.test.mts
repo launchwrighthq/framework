@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { auditWorkflow, DEPLOY_RECORD_FILE, DEPLOY_TERRAFORM_VERSION, DEPLOY_TIMEOUT_MINUTES, deployDrift, deployJobs, parseWorkflow, renderDeployWorkflow, SHIMS, type WorkflowEnvironment } from '../../../src/index.mts';
+import { auditWorkflow, ciConfig, DEPLOY_RECORD_FILE, DEPLOY_TERRAFORM_VERSION, DEPLOY_TIMEOUT_MINUTES, deployDrift, deployJobs, parseWorkflow, renderDeployWorkflow, SHIMS, type WorkflowEnvironment } from '../../../src/index.mts';
 
 type Step = { name?: string; uses?: string; run?: string; with?: Record<string, unknown> };
 type Job = { needs?: string; if?: string; 'runs-on': unknown; 'timeout-minutes': number; concurrency?: unknown; env?: Record<string, string>; steps: Step[] };
@@ -59,6 +59,12 @@ describe('renderDeployWorkflow', () => {
     expect(job?.if).toBe("(github.event_name == 'push' && github.ref_name == 'main') || (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')");
     expect(job?.steps.find((s) => s.name === 'lw deploy run')?.run).toBe(`npx lw deploy run production --apply --json > ${DEPLOY_RECORD_FILE}`);
     expect(job?.steps.map((s) => s.uses ?? s.name)).toEqual(['actions/checkout@v4', 'actions/setup-node@v4', 'install', 'astral-sh/setup-uv@v6', 'install python', 'hashicorp/setup-terraform@v3', 'lw deploy run', 'actions/upload-artifact@v4']);
+  });
+
+  it('takes the timeout-minutes of each deploy job from config key ci.deployTimeoutMinutes', () => {
+    const { deployTimeoutMinutes } = ciConfig.parse({ deployTimeoutMinutes: 90 });
+    const doc = parse(renderDeployWorkflow(deployJobs(ENVIRONMENTS), ['ubuntu-24.04'], deployTimeoutMinutes)) as Deploy;
+    expect([doc.jobs.production?.['timeout-minutes'], doc.jobs.staging?.['timeout-minutes']]).toEqual([90, 90]);
   });
 
   it('uploads the JSON record of the run as an artifact, also after a failed run', () => {

@@ -74,9 +74,9 @@ export const subscriptions = table(
     /** The `auth` device that subscribed. */
     deviceId: uuid(),
     channel: col.text(),
-    address: col.text(),
-    keys: col.json<Record<string, string>>().nullable(),
-    userAgent: col.text().nullable(),
+    address: col.text().personal(),
+    keys: col.json<Record<string, string>>().nullable().personal(),
+    userAgent: col.text().nullable().personal(),
     createdAt: col.createdAt(),
     lastSentAt: col.timestamp().nullable(),
   },
@@ -99,9 +99,9 @@ export const deliveries = table(
     type: col.text(),
     userId: col.text(),
     channel: col.text(),
-    address: col.text(),
+    address: col.text().personal(),
     locale: col.locale(),
-    payload: col.json<unknown>(),
+    payload: col.json<unknown>().personal(),
     /** `<type>:<subject>:<user>:<channel>`. Null for a type without `dedupSubject`. */
     dedupKey: col.text().nullable(),
     /** `pending`, `sent` or `failed`. */

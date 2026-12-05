@@ -19,6 +19,7 @@ Offline experiments in lab/: one Lab app with ui, data, model and review views, 
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
+| `bodyMaxBytes` | `integer` | `1000000` | The largest request body that the Lab server takes. A larger body gets 413 `lab.request.size`. |
 | `client` | `string` | `"apps/client/vite.config.ts"` | The Vite config of the project's client, for the live frames of a `ui` experiment. |
 | `devices.<name>` | `object` | `{}` | Devices by name, `{width, height, scale}`. They join `phone` (390 x 844 at 3), `tablet` (820 x 1180 at 2) and `desktop` (1440 x 900 at 1), and replace a default of the same name. `labDevices(cfg)` gives the merged list. |
 | `judgeProfile` | `string` | optional | The `llm` profile of the `judge` scorer. |

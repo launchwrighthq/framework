@@ -24,8 +24,8 @@ sources:
   - modules/db/ts/src/testing/test-db.mts
   - modules/db/ts/src/testing/committed.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:8a4a547f5c5ed3d8bd68e31c3f3ea83895e3f53437cdc8dcf1afa480126ba2cd
+  commit: 46a9e1ef0
+  hash: sha256:1d318bf3955fb9d86dacc7869c24257057e66e208037b837314854977f814d68
 ---
 
 # Test Tiers
@@ -179,6 +179,11 @@ describe('EpisodeRepository on Postgres', () => {
 Without `LW_TEST_DATABASE_URL`, the test fails with `testing.services`. A test never skips for a
 missing service. [Models and Repositories](../database/models-repositories.md#testing) shows PGlite for
 the `unit` tier and `committedDb` for code that opens its own connection.
+
+A `unit` test that boots a whole app can start it on a PGlite snapshot. `snapshotDb(source)` from
+`@launchwrighthq/db/testing` gives a `Db` that starts from the schema snapshot, and builds the
+snapshot on the first call per schema. `snapshotDbProvider(db)` binds that `Db` as `DB`. Put it
+after `dbProvider` in the providers, in place of `createTables` after boot.
 
 ### A Guards Test {#a-guards-test}
 
@@ -361,8 +366,10 @@ lw test services down
 `lw-test` container of the machine. `lw test gc` drops the test databases of removed checkouts.
 It also drops each template, worker database and fresh clone of `fresh_database` of this checkout
 whose schema no `migrations` folder of the checkout gives now.
-When Docker is missing or a service does not answer in 30 seconds, the run fails with
-`testing.services` and the command that fixes it.
+When Docker is missing or a service does not answer in `testing.servicesWaitSeconds` (default
+30), the run fails with `testing.services` and the command that fixes it. Two checkouts that start
+the services at the same time take turns on one lock. A checkout waits
+`testing.servicesLockWaitMs` (default 120000) for it, then fails with `dev.lock.timeout`.
 
 ## End-to-End Tests {#end-to-end-tests}
 

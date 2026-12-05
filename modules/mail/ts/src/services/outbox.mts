@@ -2,9 +2,9 @@
 // rows with `SKIP LOCKED`, runs the `build(row)` hook of the row's kind at send time, and sends. A
 // failed send waits for the next step of the backoff (1, 5, 15 and 60 minutes, then the last step
 // again) until `maxAttempts`, then the row is `failed`. The console sends a row again.
-import { type Db, paged, uuidv7, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type Db, deleteInChunks, paged, uuidv7, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, errorCode, LaunchwrightError } from '@launchwrighthq/kernel';
-import { and, count, desc, eq, inArray, isNull, lte, or, type SQL, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, lt, lte, or, type SQL, sql } from 'drizzle-orm';
 import type { MailMessage, SendResult } from '../drivers/transport/contract.mts';
 import { mailOutbox, type OutboxState } from '../schema.mts';
 import type { TemplateMessage } from './manager.mts';
@@ -24,6 +24,8 @@ export interface OutboxSettings {
   leaseMs: number;
   /** The most rows of one run. */
   batch: number;
+  /** `purge` deletes the `sent` and `failed` rows last changed more than this many days ago. */
+  retentionDays: number;
 }
 
 export interface EnqueueOptions {
@@ -55,6 +57,8 @@ function scoped(scope: OutboxScope | undefined): SQL | undefined {
   if (scope === undefined) return undefined;
   return scope.system ? or(eq(mailOutbox.tenantId, scope.tenantId), isNull(mailOutbox.tenantId)) : eq(mailOutbox.tenantId, scope.tenantId);
 }
+
+const DAY = 86_400_000;
 
 /** The error codes that no retry can fix. */
 const FINAL = new Set(['mail.message.invalid', 'mail.capability.missing', 'mail.recipient.suppressed', 'mail.template.unknown', 'mail.outbox.kind.unknown']);
@@ -199,6 +203,15 @@ export class MailOutbox {
       .where(and(eq(mailOutbox.id, id), scoped(opts.scope)))
       .returning();
     return row;
+  }
+
+  /**
+   * Deletes the `sent` and `failed` rows last changed `retentionDays` or more before `now`, 1,000
+   * rows per statement. A `pending` row stays until it is sent or fails. Gives the count.
+   */
+  async purge(now = this.clock.date()): Promise<number> {
+    const before = new Date(now.getTime() - this.settings.retentionDays * DAY);
+    return deleteInChunks(this.db(), mailOutbox, mailOutbox.id, and(inArray(mailOutbox.state, ['sent', 'failed']), lt(mailOutbox.updatedAt, before)));
   }
 
   /** One row, or undefined for an unknown id or a row outside `scope`. */

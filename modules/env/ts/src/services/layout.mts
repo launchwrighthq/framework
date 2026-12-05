@@ -31,6 +31,8 @@ const WS_RUN = new RegExp(`[${PY_WS}]+`);
 const ALWAYS_PAIRED = new Set(['.env.ci', '.env.seed', '.env.exp']);
 // A backup, and the sha256 marker an env-push tool writes beside a live file. Neither is an env file.
 const NOT_ENV_SUFFIXES = ['.bak', '.pushed'];
+// `lw env push` and `lw env pull` name their digest file `<env file>.pushed-<marker>`.
+const PUSH_DIGEST = '.pushed-';
 
 /** Python `str.strip()`. */
 const strip = (text: string): string => text.replace(EDGE_WS, '');
@@ -264,7 +266,9 @@ export function checkLayout(text: string, master?: string, opts: { plain?: boole
 }
 
 const inScope = (name: string): boolean =>
-  (name === '.env' || name.startsWith('.env.')) && !NOT_ENV_SUFFIXES.some((suffix) => name.endsWith(suffix));
+  (name === '.env' || name.startsWith('.env.')) &&
+  !NOT_ENV_SUFFIXES.some((suffix) => name.endsWith(suffix)) &&
+  !name.slice('.env'.length).includes(PUSH_DIGEST);
 
 /** `.env.<n>.example` whose keys the root master does not hold, or the example of `.env.ci`. */
 function isPairMaster(name: string, checks: Map<string, FileCheck>, rootKeys: Set<string>): boolean {

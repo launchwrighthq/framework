@@ -33,8 +33,8 @@ sources:
   - modules/auth/py/src/launchwright/auth/services/api_keys.py
   - modules/auth/ts/src/services/mail-rule.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:988fe572804fbcafc21d74d641913633ba06537a2d06bf079d666c29787867cf
+  commit: cabefb27f
+  hash: sha256:894b77cf3267314041df121c64bcc10f3219a5e21459ff5344493c8f38910a6b
 ---
 
 # Authentication
@@ -524,7 +524,9 @@ One person keeps one account on every device. The module has these parts:
 - A client reports its device with `POST /auth/devices/seen`. `GET /auth/devices` lists the devices
   with their sessions. `POST /auth/devices/:id/forget` ends the sessions of a device. With no
   `appVersion` in the body, the device takes the version of a valid `x-lw-client` header, so
-  `ios/1.4.0/1842-a1b2c3d` gives `1.4.0`. A malformed header is ignored.
+  `ios/1.4.0/1842-a1b2c3d` gives `1.4.0`. A malformed header is ignored. An `appVersion` holds at
+  most `devices.appVersionMax` characters (40 by default). A longer body value gets 400, and a
+  longer header version is ignored.
 - A visitor is a person who has not signed in. The cookie `__Host-lw_visitor` (365 days) holds its
   id. A sign-in with the cookie attaches the visitor to the user. A visitor row with no user is
   deleted after `visitors.retentionDays` (30).

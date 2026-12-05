@@ -39,6 +39,7 @@ Proxy profiles (webshare, dataimpulse, iproyal, mobile) and task chains, one exi
 | `defaultCountry` | `string` | optional | The target country when the caller and the task name none. |
 | `fallback` | `string` | optional | The chain of a task without an entry. |
 | `profiles.<name>` | `object` | `{}` | One profile: `driver` and the fields of that driver. |
+| `reasonMax` | `integer` | `500` | The longest fault or ban reason that the pool stores and logs, in characters. A longer one is cut. |
 | `sync.everyMs` | `integer` | `1800000` | The interval of `proxy.sync`. |
 | `tasks.<name>` | `object` | optional | b`, or `{ chain, required, maxPerExit, country, strictCountry }`. |
 

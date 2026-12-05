@@ -20,6 +20,7 @@ from launchwright.kernel import (
     Sync,
     SyncContainer,
     SyncRunner,
+    Target,
     make_sync_container,
 )
 from launchwright.kernel.lifecycle import EXIT_AGAIN
@@ -129,6 +130,15 @@ def build(tmp_path: Path) -> Iterator[Build]:
     yield make
     for container in built:
         container.close()
+
+
+def test_provides_the_target_of_its_app_process(build: Build) -> None:
+    target = build("automation.worker").get(Target)
+    assert (target.app, target.process, target.name) == (
+        "automation",
+        "worker",
+        "automation.worker",
+    )
 
 
 def test_returns_a_sync_view_of_an_async_instance(build: Build) -> None:

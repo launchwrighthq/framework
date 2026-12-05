@@ -14,6 +14,10 @@ sources:
   - modules/gpu/py/src/launchwright/gpu/commands/broker_command.py
   - modules/gpu/py/src/launchwright/gpu/services/control.py
   - modules/gpu/py/src/launchwright/gpu/services/grace.py
+  - modules/gpu/py/src/launchwright/gpu/services/store.py
+  - modules/gpu/py/src/launchwright/gpu/services/sql_store.py
+  - modules/gpu/py/src/launchwright/gpu/services/events.py
+  - contracts/events/gpu.json
   - modules/gpu/py/src/launchwright/gpu/placement/services/passes.py
   - modules/gpu/py/src/launchwright/gpu/agent/services/agent.py
   - modules/gpu/py/src/launchwright/gpu/agent/services/process.py
@@ -31,8 +35,8 @@ sources:
   - modules/gpu/py/src/launchwright/gpu/__init__.py
   - cli/src/commands/python.mts
 synced:
-  commit: 5b892b090
-  hash: sha256:2f5387df05ace3ab1d39a69ebdf25fbaa7d7425d583cef451e5a2406e512af9b
+  commit: cabefb27f
+  hash: sha256:8279f02e866d9d19897860f0e4c3e6170680784770861358ff258a21fb0e3575
 ---
 
 # GPU Fleet
@@ -46,6 +50,7 @@ synced:
   - [Providers](#providers)
   - [The Env Policy](#the-env-policy)
 - [Renting and Releasing](#renting-and-releasing)
+  - [Host Events](#host-events)
 - [Placement](#placement)
   - [The Control Loop](#the-control-loop)
   - [Pass Values](#pass-values)
@@ -329,6 +334,32 @@ each host has `id`, `pool`, `shape`, `provider`, `providerMachine`, `providerOwn
 destroys one host. `down` releases every live host of the environment and prints the count. `up` runs one placement
 pass. The exit code is 0 for success, 1 when an action fails and 2 for bad input.
 
+### Host Events {#host-events}
+
+The fleet store emits an event on the kernel `EventBus` after each host change, so a consumer
+does not poll the hosts table. `contracts/events/gpu.json` lists the names and the payload
+schemas:
+
+| Event | Python constant | When |
+|---|---|---|
+| `gpu.host_added` | `HOST_ADDED` | The store holds a new host, before the provider creates its machine. The payload has `hostId`, `label`, `pool`, `shape`, `provider` and `state`. |
+| `gpu.host_state_changed` | `HOST_STATE_CHANGED` | A host moved to another state, such as `running` after its first beat or `released`. The payload has `hostId`, `pool`, `provider`, `previous`, `state` and `releaseReason`. |
+
+A beat that changes only the beat time, `busy`, the code report or the service report emits
+nothing. `GpuModuleProvider` gives both stores the bus of the container:
+
+```python
+from launchwright.gpu import HOST_STATE_CHANGED
+from launchwright.kernel import EventBus
+
+bus = await container.get(EventBus)
+bus.on(HOST_STATE_CHANGED, lambda e: print(e["hostId"], e["previous"], "->", e["state"]))
+```
+
+`SqlFleetStore.add_host`, `update_host` and `update_host_if` take `conn=`, the SQLAlchemy
+`AsyncConnection` of the caller's transaction. The write then runs in a savepoint of that
+transaction, and a rollback of the caller removes the host row.
+
 ## Placement {#placement}
 
 `lw fleet up` is one pass of the placement runner. A control loop runs the passes (see
@@ -432,7 +463,8 @@ no `Release` and no `Drain`, and runs no `Fleet.reap`, no `reap_silent` and no `
 budget `StopAll` still destroys, and rents still run. The loop logs `gpu.control.grace` once with the end of the grace,
 and `ControlPass.grace_until` holds it. One gap opens one grace, so a host that stays silent is
 reaped at the first pass after it. The host watchdog does not change: a host still ends itself
-after its own deadline. `lw dev` sets the grace to 900 seconds ([The Fleet in lw dev](#fleet-in-lw-dev)).
+after its own deadline. `lw dev` sets the grace to `dev.fleet.resumeGraceSeconds`, 900 seconds
+([The Fleet in lw dev](#fleet-in-lw-dev)).
 
 ### Model Copies {#model-copies}
 
@@ -580,7 +612,8 @@ With `images.resolve: true`, a pool that names a `base` and an image without a d
 digest. The fleet asks the registry for `img-<base>-<code>`, else `base-<base>`, and sends
 `<repository>@<digest>` in the create. A host on `base-<base>` takes the pool code as an overlay at
 its first beat. With neither tag, the rent fails with `gpu.fleet.image_unresolved`.
-`images.username` and `images.password` are the pull login of the lookups.
+`images.username` and `images.password` are the pull login of the lookups, and
+`images.registryTimeoutSeconds` (30) is the time limit of one lookup request.
 
 ## The Broker {#the-broker}
 
@@ -599,7 +632,7 @@ lw-gpu-broker --config fleet.toml --port 4101
 |---|---|
 | `POST /v1/hosts/register` | Marks the host `running`, stores its code report and returns its services. |
 | `POST /v1/hosts/beat` | Records the beat, the code report and the VRAM in MiB, and returns `{ drain, code }`. |
-| `POST /v1/calls/claim` | Claims jobs of the shared job table for the services of the host, of the version that the host reports. A typed call also gets its input and output URLs. |
+| `POST /v1/calls/claim` | Claims jobs of the shared job table for the services of the host, of the version that the host reports. A typed call also gets its input and output URLs, which live `broker.callUrlSeconds` (3600) or the claim lease, the longer one. |
 | `POST /v1/calls/{id}/renew` | Moves the lease end. |
 | `POST /v1/calls/{id}/done` | Checks the outputs of a typed call, completes the job and writes a `call` cost row. |
 | `POST /v1/calls/{id}/fail` | Fails the job. With `retry`, it runs again after `broker.retrySeconds`. |
@@ -754,7 +787,10 @@ checkSeconds = 60
 When a beat names another code, the agent starts `updateCommand` once for that code, with
 `LW_TARGET_CODE` set, for example `["lw-gpu", "--config", "/etc/lw/gpu.toml", "update", "--host"]`.
 With no `updateCommand`, it logs a warning. The agent does not wait for the run. A run that takes
-longer than 1800 seconds is killed, so a stuck update does not block the next one.
+longer than `updateTimeoutSeconds` (1800) is killed, so a stuck update does not block the next one.
+More keys of the file set the time limits of the host: `probeTimeoutSeconds` (5) for one readiness
+probe, `vramTimeoutSeconds` (10) for one `nvidia-smi` or torch VRAM reading, and
+`vramTorchTtlSeconds` (60) for the life of a torch reading.
 
 A service with `readyUrl` is ready once the URL answers 2xx. A replica with no answer within
 `readySeconds` (600), or one that fails `probeFailures` (3) probes in a row, is killed and spawned
@@ -863,8 +899,8 @@ lw dev --rent speech=1
 ```
 
 The run writes the environment `dev-<machine>` into the config of both processes, so it lists and
-releases only its own hosts. It also writes `placement.resumeGraceSeconds = 900`, unless the
-project sets it, so a laptop that wakes from a suspend does not release its hosts as silent. `rent` mode needs `budget.daily`, and fails with `gpu.fleet.budget`
+releases only its own hosts. It also writes `placement.resumeGraceSeconds` from
+`dev.fleet.resumeGraceSeconds` (900), unless the project sets it, so a laptop that wakes from a suspend does not release its hosts as silent. `rent` mode needs `budget.daily`, and fails with `gpu.fleet.budget`
 without it. Ctrl-C releases the hosts of the run. [Dev Services](../operations/dev-services.md#gpu-fleet)
 describes the modes, the checks and the code watch.
 

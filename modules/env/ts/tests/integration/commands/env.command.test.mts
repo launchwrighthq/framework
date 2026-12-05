@@ -95,4 +95,11 @@ describe('processEngine', () => {
     writeFileSync(join(dir, '.claude', 'agent-harness', 'bin', 'ah'), 'import time\nwhile True:\n    time.sleep(1)\n');
     await expect(processEngine(dir, 300)(['status'])).rejects.toMatchObject({ code: 'env.engine.timeout', context: { timeoutMs: 300 } });
   });
+
+  it('gives lw env the limit of config key env.engineTimeoutMs', async () => {
+    const dir = project();
+    mkdirSync(join(dir, '.claude', 'agent-harness', 'bin'), { recursive: true });
+    writeFileSync(join(dir, '.claude', 'agent-harness', 'bin', 'ah'), 'import time\nwhile True:\n    time.sleep(1)\n');
+    await expect(run(['status'], dir, { config: { env: { engineTimeoutMs: 250 } } })).rejects.toMatchObject({ code: 'env.engine.timeout', context: { timeoutMs: 250 } });
+  });
 });

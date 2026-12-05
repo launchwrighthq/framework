@@ -17,8 +17,8 @@ sources:
   - modules/broadcasts/ts/src/services/message.mts
   - modules/broadcasts/ts/src/testing/index.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:d7c060500ba3bc7ece40019fef0fb909e0b8519f896a4e1cedc8e16a32b085df
+  commit: cabefb27f
+  hash: sha256:301af832af843e4070c9be7e65e1fe87150359650345da98f60a080041a1929c
 ---
 
 # Broadcasts
@@ -235,6 +235,12 @@ await app.get(BROADCASTS).pause(tenantId, campaign.id);
 await app.get(BROADCASTS).resume(tenantId, campaign.id);
 await app.get(BROADCASTS).cancel(tenantId, campaign.id);
 ```
+
+`CampaignService` emits an event on the kernel event bus after each change commits:
+`campaignCreated`, `campaignUpdated`, `campaignDeleted` and `campaignStateChanged`. The payload is
+`campaignId`, `tenantId`, `name` and `state`. `campaignStateChanged` follows a move to `scheduled`,
+`sending`, `paused`, `done` or `cancelled`. [Events](events.md#listening-for-events) shows a
+listener.
 
 ### How a Send Runs {#how-a-send-runs}
 

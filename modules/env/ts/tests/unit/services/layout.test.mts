@@ -1,3 +1,4 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sweep } from '@launchwrighthq/kernel/testing';
@@ -31,6 +32,18 @@ describe('checkDir: the port of check_env_layout.py', () => {
     const { out } = await runTs([directories[index]!]);
     expect(out.length).toBeGreaterThan(5);
     expect(out.filter((line) => line.includes('s3cr3t') || line.includes('OLD_TOKEN'))).toEqual([]);
+  });
+
+  it('reports nothing for the digest file of an env push', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'lw-env-layout-digest-'));
+    const master = `${TOP}# Database\nDATABASE_URL=\n`;
+    writeFileSync(join(directory, '.env.example'), master);
+    writeFileSync(join(directory, '.env.production'), '# Database\nDATABASE_URL=postgres://u@127.0.0.1/app\n');
+    for (const name of ['.env.production.pushed-secrets', '.env.production.pushed-backend', '.env.pushed-secrets']) {
+      writeFileSync(join(directory, name), `${'a'.repeat(64)}\n`);
+    }
+    expect((await checkDir(directory)).map(formatFinding)).toEqual([]);
+    expect((await runTs([directory])).code).toBe(0);
   });
 
   it('exits 2 and names a DIR that does not exist', async () => {

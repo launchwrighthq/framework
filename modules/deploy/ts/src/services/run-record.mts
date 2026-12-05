@@ -69,7 +69,7 @@ export interface RunStore {
   log: RunLog;
 }
 
-/** The default `--break-lock` age: 2 hours. */
+/** The default `--break-lock` age: 2 hours (config `deploy.lockTimeoutMs`). */
 export const LOCK_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 
 /** A run id: `r-<yyyymmdd>-<hhmm>-<4 hex>`, in UTC. */

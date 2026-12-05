@@ -62,7 +62,7 @@ export async function emulateOidc(opts: { issuer: string; clientId: string; toke
     },
     fetch: (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
-      if (init?.redirect !== 'error') throw new Error('provider calls must set redirect: error');
+      if (init?.redirect !== 'manual') throw new Error('provider calls must set redirect: manual');
       if (url === opts.jwksUrl) {
         emu.jwksFetches += 1;
         return Response.json({ keys: jwks });

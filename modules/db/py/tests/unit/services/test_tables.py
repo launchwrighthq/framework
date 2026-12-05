@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -248,6 +249,51 @@ def test_renders_a_now_default_and_a_json_null_column(tmp_path: Path) -> None:
     parts = runtime_parts(table)
     assert parts[columns[-2]["name"]][0] == utc_now.__name__
     assert parts["doc"] == (None, False)
+
+
+def default_of(table: sa.Table, column: str) -> Any:
+    """One value of the runtime default of ``column``. SQLAlchemy calls it with a context."""
+    default = table.c[column].default
+    assert isinstance(default, sa.ColumnDefault)
+    return default.arg(None)
+
+
+def test_renders_a_uuid4_default_and_a_json_literal_default_per_row(tmp_path: Path) -> None:
+    data = json.loads(SNAPSHOT.read_text())
+    columns = data["tables"][0]["columns"]
+    extra = {"notNull": True, "primaryKey": False, "unique": False, "default": None}
+    literals = {"tags": [], "settings": {"retries": 3, "on": True, "note": None, "hosts": ["a"]}}
+    columns.append({**extra, "key": "token", "name": "token", "type": "text"})
+    columns[-1]["runtimeDefault"] = "uuid4"
+    for name, literal in literals.items():
+        columns.append({**extra, "key": name, "name": name, "type": "jsonb"})
+        columns[-1]["runtimeDefault"] = {"literal": literal}
+    path = generate_tables_py(data, tmp_path / "tables.py")
+    text = path.read_text()
+    assert "from launchwright.db import json_default, uuid4, uuidv7\n" in text
+    assert "default=json_default([])" in text
+    generated = load_module(path, "generated_literal").app_articles
+    for table in (generated, load_tables_of(data, tmp_path)["app_articles"]):
+        assert uuid.UUID(default_of(table, "token")).version == 4
+        assert default_of(table, "token") != default_of(table, "token")
+        for name, literal in literals.items():
+            first = default_of(table, name)
+            assert first == literal
+            assert first is not default_of(table, name)
+        default_of(table, "settings")["hosts"].append("b")
+        assert default_of(table, "settings") == literals["settings"]
+
+
+def test_refuses_a_runtime_default_that_the_format_does_not_name(tmp_path: Path) -> None:
+    failed = []
+    for bad in ("uuid1", {"value": []}, {"literal": [], "more": 1}):
+        data = json.loads(SNAPSHOT.read_text())
+        data["tables"][0]["columns"][0]["runtimeDefault"] = bad
+        try:
+            generate_tables_py(data, tmp_path / "tables.py")
+        except LaunchwrightError as error:
+            failed.append(error.code)
+    assert failed == ["db.snapshot.invalid"] * 3
 
 
 def test_refuses_sql_null_on_a_column_that_is_not_json(tmp_path: Path) -> None:

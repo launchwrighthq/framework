@@ -26,8 +26,8 @@ sources:
   - modules/dev/ts/src/services/envfiles.mts
   - modules/dev/ts/src/services/test-services.mts
 synced:
-  commit: 67c965645
-  hash: sha256:fdeaf5739012be4ec369fabf9947a8107192695226c85f30a5bdeadc217a01c7
+  commit: 46a9e1ef0
+  hash: sha256:ed3e4a3734448e70f612e0a7bf35387dd4a4f6c158863dd48588e608c7dacdb4
 ---
 
 # Dev Services
@@ -469,8 +469,8 @@ Each command runs in order with `/bin/sh -c`, in the project root or in its `cwd
 app of `env.toml`, and the command gets that env slice. Without `env`, it gets every value of the env
 file. It also gets `LW_ENV` and the variable of `env.selector`, both set to the env name, as a
 surface does. A command that fails stops the run with `dev.before.failed` and its name, and no surface
-starts. A command that runs longer than 30 minutes gets SIGTERM, and the run stops with
-`dev.before.timeout`. `lw dev --replace` runs the commands again.
+starts. A command that runs longer than `dev.limits.beforeTimeoutMs` (default 30 minutes) gets
+SIGTERM, and the run stops with `dev.before.timeout`. `lw dev --replace` runs the commands again.
 
 ### Restarting Surfaces {#restarting-surfaces}
 
@@ -572,11 +572,15 @@ lw dev stop --all
 runs outside a project too. `lw dev status` shows the run of this checkout: each surface with its
 port, pid, restart count and tunnel URL, the state of each service, and the fleet hosts.
 `lw dev stop` stops the run of this checkout, and `--all` stops every run. It sends SIGTERM, waits
-up to 30 seconds and never sends SIGKILL. A run in fleet mode `local` or `rent` gets up to 300
-seconds, because it releases its hosts first.
+up to 30 seconds (`dev.limits.runStopWaitMs`) and never sends SIGKILL. A run in fleet mode `local`
+or `rent` gets up to 300 seconds (`dev.fleet.controlStopMs` plus `dev.fleet.releaseWaitMs`),
+because it releases its hosts first.
 `lw` signals a pid only when the run registry confirms it: the same pid, nonce and checkout, the
 same start time and the expected command line. A pid file that arrives with a git checkout cannot
-make `lw` signal a stranger.
+make `lw` signal a stranger. Each `ps` call of these checks gets `dev.limits.psTimeoutMs` (default
+10000), which `lw dev`, `lw dev tunnel open`, `lw dev tunnel close` and `lw dev reload` read from the
+project config.
+`lw dev ps`, `lw dev status` and `lw dev stop` load no project config, so they use the default.
 
 The old names `lw ps`, `lw stop`, `lw services` and `lw tunnel` still run, but `lw --help` lists
 `lw dev` only. A subcommand wins over a surface of the same name: when `podcasts` has a surface
@@ -594,7 +598,9 @@ The reload keeps the services, the tunnels with their URLs, the ports and the fl
 runs these steps and prints each one:
 
 1. Each worker (a process with `lanes`) gets SIGTERM, and the reload waits until each ends. A queue
-   worker drains on SIGTERM (`queue.drainSeconds`). `--timeout <seconds>` sets the wait (default 300).
+   worker drains on SIGTERM (`queue.drainSeconds`). `--timeout <seconds>` sets the wait (default
+   `dev.limits.reloadTimeoutMs`, 300 seconds). The reload waits 10 minutes more for its result
+   (`dev.limits.reloadSlackMs`).
 2. When a worker does not end in time, the drained workers start again on the code they find, and
    the reload exits 1. The run keeps serving.
 3. The pending migrations apply when `services.postgres.migrate` is set, else the gate checks them.
@@ -604,7 +610,7 @@ runs these steps and prints each one:
 ### Reading the Logs {#reading-the-logs}
 
 Each surface writes its output to `.lw/run/logs/<env>/<surface>.log` as well as to the terminal.
-The file has mode 0600 and moves to `<surface>.log.1` at 10 MiB. A second shell or an agent reads
+The file has mode 0600 and moves to `<surface>.log.1` at 10 MiB (`dev.limits.logRotateBytes`). A second shell or an agent reads
 it, with no access to the terminal of the run:
 
 ```bash
@@ -681,7 +687,7 @@ hook. A run that an older `lw` started shows `unknown` until you restart it.
 
 In `local` and `rent` mode, the run watches the paths that the planner gives. The planner of `gpu`
 gives the code of each [GPU image](../ai/gpu-images.md) target that a pool of the run uses. After 10
-seconds with no further change, the run acts:
+seconds with no further change (`dev.fleet.watchDebounceMs`), the run acts:
 
 | Change | Action |
 |---|---|
@@ -718,6 +724,8 @@ runs with `fsync=off` for speed. Each checkout gets its own Redis. The port regi
 once per machine. `lw test` reads the connection URLs from the variables `LW_TEST_DATABASE_URL`,
 `LW_TEST_REDIS_URL`, `LW_TEST_RABBITMQ_URL`, `LW_TEST_RABBITMQ_API_URL` and `LW_TEST_S3_URL`. You
 rarely start them yourself: `lw test` starts them when the plan has an `integration` test.
+`testing.servicesWaitSeconds` (default 30) sets how long the start waits for the health checks,
+and `testing.servicesLockWaitMs` (default 120000) how long a second checkout waits for the start lock.
 
 The kernel holds the list of known kinds, `SERVICE_KINDS`, and `dev.services` and
 `testing.services` both read it. An entry of `testing.services` with an image runs in a Compose

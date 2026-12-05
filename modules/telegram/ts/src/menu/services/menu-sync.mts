@@ -12,8 +12,8 @@ import { allowed, commandOf, type FeatureDef, type FeatureRegistry, menuFor } fr
 import { engineText, type Translator } from '../../engine/services/translator.mts';
 import type { BotCommand, BotCommandScope } from '../../engine/services/types.mts';
 
-/** How long a stored hash lives. A lost hash costs one more call. */
-const HASH_TTL_MS = 365 * 24 * 3_600_000;
+/** How long a stored menu or profile hash lives: the default of `telegram.menu.hashTtlMs`. A lost hash costs one more call. */
+export const HASH_TTL_MS = 365 * 24 * 3_600_000;
 /** Telegram refuses `setMyCommands` with more than 100 commands. */
 export const MENU_LIMIT = 100;
 
@@ -27,6 +27,8 @@ export interface MenuSyncDeps {
   store: () => SessionStore;
   /** The bot roles a group administrator holds, for the `all_chat_administrators` scope. Default none. */
   groupAdminRoles?: readonly string[];
+  /** How long a stored hash lives (config `telegram.menu.hashTtlMs`). Default `HASH_TTL_MS`. */
+  hashTtlMs?: number;
   log?: Logger;
 }
 
@@ -73,7 +75,7 @@ export class MenuSync {
     const hash = syncHash(value);
     if (!force && (await store.get<string>(key)) === hash) return { bot: bot.name, scope, language, action: 'unchanged' };
     const action = await write();
-    await store.set(key, hash, HASH_TTL_MS);
+    await store.set(key, hash, this.deps.hashTtlMs ?? HASH_TTL_MS);
     return { bot: bot.name, scope, language, action };
   }
 
@@ -170,7 +172,7 @@ export class MenuSync {
       await store.delete(this.key(bot, `chat:${chatId}`, ''));
       results.push({ bot: bot.name, scope: `chat:${chatId}`, language: '', action: 'deleted' });
     }
-    await store.set(chatsKey, now, HASH_TTL_MS);
+    await store.set(chatsKey, now, this.deps.hashTtlMs ?? HASH_TTL_MS);
     this.deps.log?.info('telegram.menu.synced', { bot: bot.name, changed: results.filter((r) => r.action !== 'unchanged').length });
     return results;
   }

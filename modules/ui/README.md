@@ -1,6 +1,6 @@
 # ui
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/ui` turns one seed colour into every colour role, light and dark. It writes the
 roles as `--lw-*` CSS variables and as a Tailwind 4 map. It gives the theme plugin API and two
@@ -38,8 +38,12 @@ of a keyboard rule reaches both kits.
 reason has `minLength` characters (default 1), and `onConfirm` gets the trimmed text.
 `ConfirmDialog` and `AlertDialog` are `Dialog` with `role="alertdialog"`. `ConfirmDialog` has
 Cancel and a confirm button (`danger` makes it red), the focus starts on Cancel, and the confirm
-button shows busy until the promise of `onConfirm` settles. `AlertDialog` has one button
+button shows busy until the promise of `onConfirm` settles. With `phrase`, the dialog shows a
+text field (`phraseLabel`, default `Type <phrase> to confirm`) that takes the focus, and the
+confirm button stays off until the typed text equals the phrase exactly. `AlertDialog` has one button
 (`okLabel`, default `OK`) that calls `onClose`. `Dialog` takes `role` (`dialog` or `alertdialog`).
+The tab list of `Tabs` keeps one row and scrolls inside itself when its tabs overflow. The items
+of a `ToggleGroup` wrap in a narrow parent.
 `QrCode` draws `value` as one SVG image (`role="img"`, `aria-label` from `label`), dark modules on
 a white square with a 4-module quiet zone, so a scanner reads it in both colour modes. It takes
 `size` (CSS pixels, default 192) and `level` (`L`, `M`, `Q`, `H`, default `M`). `qrShape(text,

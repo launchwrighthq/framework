@@ -56,6 +56,9 @@ function chainProblem(chain: string, profiles: ReadonlySet<string>): string | un
  * Config section `proxy`. `profiles.<name>` holds one account or plan, `tasks.<task>`
  * the chain of profiles of one kind of traffic, `fallback` the chain of a task without an entry.
  */
+/** The longest fault or ban reason that the pool stores, in characters: the default of `proxy.reasonMax`. */
+export const REASON_MAX = 500;
+
 export const proxyConfig = z
   .strictObject({
     profiles: z
@@ -72,6 +75,8 @@ export const proxyConfig = z
     defaultCountry: COUNTRY.optional(),
     /** How long a profile is skipped after a PROVIDER fault, in milliseconds. */
     cooldownMs: numeric(z.number().int().min(0).default(60_000)),
+    /** The longest fault or ban reason that the pool stores and logs, in characters. A longer one is cut. */
+    reasonMax: numeric(z.number().int().positive().default(REASON_MAX)),
     sync: z.strictObject({ everyMs: numeric(z.number().int().min(1_000).default(1_800_000)) }).strict().prefault({}),
   })
   .strict()

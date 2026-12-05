@@ -6,6 +6,7 @@ import { FileSecretsDriver } from '../drivers/store/file.mts';
 import { GithubSecretsDriver } from '../drivers/store/github.mts';
 import { InfisicalSecretsDriver } from '../drivers/store/infisical.mts';
 import { InstanceSecretsDriver } from '../drivers/store/instance.mts';
+import { NoSecretStore } from './no-store.mts';
 
 /** The secret store drivers, by name. A project adds its own with `extend()`. */
 export class SecretsManager extends Manager<SecretsDriver> {
@@ -18,5 +19,6 @@ export class SecretsManager extends Manager<SecretsDriver> {
     infisical: (cfg) => new InfisicalSecretsDriver(cfg, this.container.has(CLOCK) ? this.container.get(CLOCK) : systemClock),
     github: (cfg) => new GithubSecretsDriver(cfg),
     fake: (cfg) => new FakeSecretsDriver(cfg),
+    none: () => new NoSecretStore(),
   };
 }

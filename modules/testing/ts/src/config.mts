@@ -144,6 +144,10 @@ export const testingConfig = z.strictObject({
     .refine((list) => new Set(list.map((s) => (typeof s === 'string' ? s : s.name))).size === list.length, 'names a service twice'),
   /** S3 buckets that a run creates on its MinIO when it starts or finds the services. MinIO comes from `services` or a module manifest. */
   buckets: z.array(z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'is no S3 bucket name: 3 to 63 lower-case letters, digits, dots and dashes')).default([]),
+  /** The seconds that a local start of the test services waits for their health checks. */
+  servicesWaitSeconds: z.number().int().positive().default(30),
+  /** The time a second checkout waits for the compose lock of the test services: longer than one start. */
+  servicesLockWaitMs: z.number().int().positive().default(120_000),
   /** A worker cap per pytest marker. `lw test` runs the tests of each marker in a pytest pass of their own. */
   workerCaps: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'is no pytest marker name'), z.number().int().positive()).default({}),
   /** Env names that the worker env of a test keeps. The wipe exists to keep developer secrets out of tests. */

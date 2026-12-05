@@ -80,7 +80,7 @@ export const tenancyProvider = provider({
     const clear = () => cache.clear();
     app.singleton(TENANCY_DNS, (c) => new DnsManager(cfg.dns, c));
     app.singleton(TENANT_RESOLVERS, (c) => new ResolverManager(cfg.resolve, c));
-    app.singleton(TENANTS, (c) => new TenantService(c.get(DB), c.get(RBAC), clear, c.get(EVENTS)));
+    app.singleton(TENANTS, (c) => new TenantService(c.get(DB), c.get(RBAC), clear, c.get(EVENTS), cfg.pageMax));
     app.singleton(
       TENANT_DOMAINS,
       (c) =>

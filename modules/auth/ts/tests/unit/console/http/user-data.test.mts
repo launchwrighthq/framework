@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { AUDIT } from '@launchwrighthq/audit';
 import { cacheProvider } from '@launchwrighthq/cache';
 import { bootConsoleTest, type ConsoleTest, T1, T2 } from '@launchwrighthq/console/testing';
-import { mailProvider } from '@launchwrighthq/mail';
+import { mailProvider, mailTables } from '@launchwrighthq/mail';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { authConsole } from '../../../../src/console/index.mts';
@@ -17,7 +17,8 @@ let eve: string;
 beforeEach(async () => {
   t = await bootConsoleTest({
     providers: [secretsProvider, mailProvider, cacheProvider, authProvider],
-    tables: authTables,
+    // The mail user data hook reads mail_outbox.
+    tables: [...authTables, ...mailTables],
     config: {
       secrets: { default: 'fake', sealed: { key: randomBytes(32).toString('base64'), indexKey: randomBytes(32).toString('base64') } },
       mail: { default: 'fake', from: 'App <noreply@example.com>' },

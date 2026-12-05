@@ -18,8 +18,8 @@ sources:
   - playground/apps/api/src/routes.mts
   - playground/launchwright.config.ts
 synced:
-  commit: ba2a3a671
-  hash: sha256:cb3243b9a6dbfe6cdd100b0477ed606b21d8a28da80fd386838744da7bd0bd6c
+  commit: f30bb8346
+  hash: sha256:058e14576b78593e11cdd9bf6be33ffab05189b454feb1d91a7fb1bc98d5fd22
 ---
 
 # Routing
@@ -216,7 +216,9 @@ import { forwardTargets } from '@launchwrighthq/http';
 http: { forward: { key: process.env['HTTP_FORWARD_KEY'], targets: forwardTargets(process.env) } },
 ```
 
-`forwardTargets(env)` gives `{}` when the variable is unset or blank. It throws
+`forwardTargets(env)` gives `{}` when the variable is unset or blank. It also gives `{}` for the
+marker that the env probe of `lw apps contract` puts in a key that `env.toml` declares, so the
+config needs no probe check of its own. It throws
 `http.forward.targets` when the text is not a JSON object, or when an entry is not
 `<app>.<process>` with an `http` or `https` base URL. `lw new` and `lw add http` write the
 `targets` line and the import into `launchwright.config.ts`.

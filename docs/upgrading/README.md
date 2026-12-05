@@ -37,3 +37,4 @@ Write and commit the page before you run the release.
 | Version | Page |
 |---|---|
 | 0.17.0 | [0.17.0.md](0.17.0.md) |
+| 0.18.0 | [0.18.0.md](0.18.0.md) |

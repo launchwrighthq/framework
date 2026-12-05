@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/ratelimit.json",
+  "title": "ratelimit events",
+  "description": "The events of the ratelimit module. Quotas (TS) and QuotaHolder (Python) emit each one through the kernel event bus after the change of a quota window commits, because Quotas.usage and the console show the window. The rate limiter emits nothing: its counters live in a store driver and change on every request. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "ratelimit.quota_reserved",
+        "ratelimit.quota_committed",
+        "ratelimit.quota_released"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/ratelimit.quota_reserved"
+    },
+    {
+      "$ref": "#/$defs/ratelimit.quota_committed"
+    },
+    {
+      "$ref": "#/$defs/ratelimit.quota_released"
+    }
+  ],
+  "$defs": {
+    "ratelimit.quota_reserved": {
+      "title": "quotaReserved",
+      "description": "A reserve held the cost of each item, and of its parents, in the window of its local day. A refused reserve holds nothing and emits nothing.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "ratelimit.quota_reserved"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "reservationId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "owner": {
+              "type": "string"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "policy": {
+                    "type": "string"
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "cost": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "policy",
+                  "subject",
+                  "cost"
+                ]
+              }
+            }
+          },
+          "required": [
+            "reservationId",
+            "owner",
+            "items"
+          ]
+        }
+      }
+    },
+    "ratelimit.quota_committed": {
+      "title": "quotaCommitted",
+      "description": "The holds of a reservation moved to used. A second commit moves nothing and emits nothing.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "ratelimit.quota_committed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "reservationId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "reservationId"
+          ]
+        }
+      }
+    },
+    "ratelimit.quota_released": {
+      "title": "quotaReleased",
+      "description": "The open holds of a reservation left their windows. A release that finds no open hold emits nothing.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "ratelimit.quota_released"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "reservationId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "reservationId"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "ratelimit.quota_reserved",
+      "payload": {
+        "reservationId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "owner": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "items": [
+          {
+            "policy": "reports.daily",
+            "subject": "account-7",
+            "cost": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "ratelimit.quota_committed",
+      "payload": {
+        "reservationId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10"
+      }
+    },
+    {
+      "name": "ratelimit.quota_released",
+      "payload": {
+        "reservationId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10"
+      }
+    }
+  ]
+}

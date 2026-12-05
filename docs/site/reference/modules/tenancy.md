@@ -49,6 +49,7 @@ Tenants, tenant resolution per request, brand.json per tenant, custom domains wi
 | `domains.recheckEveryMs` | `integer` | `86400000` | A verified or failed domain is checked again after this time. |
 | `domains.recheckLimit` | `integer` | `100` | At most this many domains per recheck run. |
 | `domains.reserved` | `array` | `[]` | Hostnames that no tenant can add, with their subdomains. The `host` base domains are added. |
+| `pageMax` | `integer` | `200` | The largest page of `TenantService.page` and of the console tenant list. A larger page gives `db.page.invalid`. |
 | `resolve.drivers.<name>` | `object` | `{}` | The config of each resolver. |
 | `resolve.order` | `array` | `["single"]` | The resolvers in the order they run. At least one. |
 | `seedDefault` | `boolean` | `true` | Boot inserts the default tenant row when it is missing. |

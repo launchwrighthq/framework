@@ -12,10 +12,9 @@ from launchwright.kernel.logger import RECORD_ATTRS
 from launchwright.observe.drivers.errors.contract import ErrorContext, ErrorLevel
 from launchwright.observe.services.flush import error_code
 from launchwright.observe.services.managers import ErrorManager
+from launchwright.observe.settings import DRAIN_SECONDS
 
 OBSERVE_LOGGER = "launchwright.observe"
-DRAIN_SECONDS = 5.0
-"""The longest wait at stop for the records on the queue."""
 
 _log = logging.getLogger(OBSERVE_LOGGER)
 
@@ -103,15 +102,17 @@ async def _send(capture: ErrorCapture) -> None:
         queue.task_done()
 
 
-async def stop_capture(capture: ErrorCapture, clock: Clock) -> None:
-    """Take ``capture`` off the root logger, wait ``DRAIN_SECONDS`` at most for the queue, stop
+async def stop_capture(
+    capture: ErrorCapture, clock: Clock, drain_seconds: float = DRAIN_SECONDS
+) -> None:
+    """Take ``capture`` off the root logger, wait ``drain_seconds`` at most for the queue, stop
     the sender, and log ``observe.errors.dropped`` with the count of records it did not send."""
     logging.getLogger().removeHandler(capture)
     queue, sender = capture._queue, capture._sender
     capture._loop = None
     if queue is not None:
         drained = asyncio.ensure_future(queue.join())
-        timer = asyncio.ensure_future(clock.sleep(DRAIN_SECONDS))
+        timer = asyncio.ensure_future(clock.sleep(drain_seconds))
         await asyncio.wait({drained, timer}, return_when=asyncio.FIRST_COMPLETED)
         for waiter in (drained, timer):
             waiter.cancel()

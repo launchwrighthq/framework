@@ -25,8 +25,8 @@ sources:
   - modules/config/ts/src/testing/index.mts
   - modules/config/py/src/launchwright/config/services/reader.py
 synced:
-  commit: ba2a3a671
-  hash: sha256:db4c332cffc547790ba6c00d7777234eac66ffc56b528da006ae404566aa5950
+  commit: cabefb27f
+  hash: sha256:acdc04fbaeea9a9e1e6ab3bb6988cf0622aa788059c9944f48f01b573033e043
 ---
 
 # Dynamic Config
@@ -286,7 +286,8 @@ name that scope.
 `history(key)` returns the audit rows of a key. The value of a secret key is `[secret]` in `list`
 and in `history`. `set` and `reset` take `onWrite(tx, change)` in their options. It runs in the
 transaction of the change, after the override row and the audit row. A product writes its own audit
-row there, and a throw rolls the change back.
+row there, and a throw rolls the change back. `set` and `reset` also take `tx`, your transaction:
+the change, its audit row and its `NOTIFY` then commit or roll back with your rows.
 
 ## Feature Flags {#feature-flags}
 
@@ -455,9 +456,11 @@ then the default of the member key, then the default. `get_or_throw` raises
 that row.
 
 `ConfigProvider` reads section `config` with the camel case keys of TypeScript, such as
-`refreshMs` and `listen`. With `listen` (default true), a background task holds `LISTEN` on the
-channel. Each `NOTIFY` of a key, from TypeScript or Python, reads the rows of that key again. A lost
-connection logs a warning and opens again after 5 seconds. A reader that you build yourself runs the
+`refreshMs` and `listen`. Three keys are for Python only: `refreshSeconds` wins over `refreshMs`,
+and `table` and `auditTable` name the physical override and audit tables. With `listen` (default
+true), a background task holds `LISTEN` on the channel. Each `NOTIFY` of a key, from TypeScript or
+Python, reads the rows of that key again. A lost connection logs a warning and opens again after 5
+seconds. A reader that you build yourself runs the
 same loop with `listen(reader)` in your own task.
 
 > [!WARNING]

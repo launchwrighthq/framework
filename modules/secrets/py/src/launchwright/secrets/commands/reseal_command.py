@@ -138,7 +138,8 @@ def postgres_store(config: Settings) -> ResealStore:
     except ImportError as error:
         raise _usage("lw secrets reseal needs the db module; run lw add db") from error
     db = config.section("db", DbSettings)
-    return PostgresResealStore(db.url, db.db_schema)
+    batch_size = config.section("secrets", SecretsSettings).reseal_batch_size
+    return PostgresResealStore(db.url, db.db_schema, batch_size=batch_size)
 
 
 def run(args: argparse.Namespace, out: TextIO, err: TextIO, store: ResealStore | None) -> int:

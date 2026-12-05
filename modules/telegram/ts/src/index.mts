@@ -49,6 +49,7 @@ export {
 export { type BlockedSet, DbBlockedSet, MemoryBlockedSet } from './services/blocked.mts';
 export { type ChatSubject, ChatStore, membersFeature, type MembersFeatureOptions } from './services/chats.mts';
 export { telegramFoldHook } from './services/fold.mts';
+export { telegramUserDataHook } from './services/user-data.mts';
 export { isLinkToken, type LinkOutcome, linksFeature, type LinksFeatureOptions, type MintedLink, TelegramLinks, type TelegramLinksDeps } from './services/links.mts';
 export { ReachProbe, type ReachProbeDeps, type ReachSummary } from './services/reach.mts';
 export { DbRoleProvider, type DbRolesInput, rolesFeature, type RolesFeatureOptions, type TenantOf } from './services/roles.mts';

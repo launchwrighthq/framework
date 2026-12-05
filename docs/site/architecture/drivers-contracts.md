@@ -21,8 +21,8 @@ sources:
   - modules/cache/fixtures/contract/cache.cases.json
   - cli/src/commands/make.mts
 synced:
-  commit: 19f20591c
-  hash: sha256:bbbd6c76e87d2dce3d61925bd4587d11e6fa765adbacdf39c8ff62eb289f3a55
+  commit: f30bb8346
+  hash: sha256:191513e97e47c62bf3237618f1b05dc95a0359d5891eb907dda39afefc3d0ab7
 ---
 
 # Drivers and Contracts
@@ -173,6 +173,7 @@ driver that the config lists, so a bad key fails the boot and not the first call
 |---|---|
 | `kernel.driver.unknown` | The config names a driver, or a `driver` key, that no factory has. |
 | `kernel.driver.config` | A driver cannot build, for example a missing key. The key reads `<kind>.drivers.<name>.<key>`. |
+| `config.key.unknown` | The config of a driver holds a key that the driver does not declare, for example `mail.drivers.resend.apiKye`. Every driver config is strict. |
 | `kernel.driver.local` | The environment is in `kernel.deployedEnvs` and the driver is in `kernel.localDrivers`, which is `fake`, `log` and `memory` by default. |
 | `kernel.driver.capability` | A driver lacks a capability of the manager's `requiredCapabilities`. |
 

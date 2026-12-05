@@ -206,6 +206,7 @@ def make_sync_container(
     container = make_container(
         chosen.kept,
         settings or {},
+        app=app,
         env_file=env_file,
         environ=environ,
         root=base,

@@ -198,7 +198,7 @@ export class OAuthService {
       .values({ clientId: `lwc_${randomText(18)}`, name, redirectUris: uris as string[] })
       .returning();
     if (row === undefined) throw new LaunchwrightError('api.oauth.register', 'The client insert returned no row.');
-    await this.opts.events?.emit(clientRegistered, { clientId: row.clientId, name: row.name });
+    await this.opts.events?.emit(clientRegistered, { clientId: row.clientId, name: row.name }, { tx: this.db });
     return { clientId: row.clientId, name: row.name, redirectUris: row.redirectUris, createdAt: row.createdAt };
   }
 
@@ -389,7 +389,7 @@ export class OAuthService {
       });
       if (grant === undefined) throw new LaunchwrightError('api.oauth.grant', 'The grant insert returned no row.');
       family = grant.id;
-      await this.opts.events?.emit(grantCreated, { grantId: grant.id, tenantId: grant.tenantId, userId: grant.userId, clientId: grant.clientId });
+      await this.opts.events?.emit(grantCreated, { grantId: grant.id, tenantId: grant.tenantId, userId: grant.userId, clientId: grant.clientId }, { tx: this.db });
     }
     return this.issue(row.tenantId, family, row.clientId, row.userId, row.scopes);
   }
@@ -448,7 +448,7 @@ export class OAuthService {
     );
     if (grant === undefined) return false;
     await this.revokeFamily(grantId);
-    await this.opts.events?.emit(grantRevoked, { grantId, tenantId, userId, clientId: grant.clientId, reason });
+    await this.opts.events?.emit(grantRevoked, { grantId, tenantId, userId, clientId: grant.clientId, reason }, { tx: this.db });
     return true;
   }
 

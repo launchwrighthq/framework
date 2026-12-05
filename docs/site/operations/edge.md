@@ -29,8 +29,8 @@ sources:
   - modules/edge/ts/src/testing/index.mts
   - modules/deploy/ts/src/commands/deploy.command.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:4c9698146390c8bd363f4364343791cea4a38e1ba1f8473878375996ee091ece
+  commit: 310473bbd
+  hash: sha256:7807965213b11c12b5fc7ccb67b321f5f4514e7bb872dbb0047f2a18429042aa
 ---
 
 # Edge
@@ -526,6 +526,7 @@ edge: {
 |---|---|---|
 | `assets.prefix` | `/assets/` | The URL prefix of the hashed assets. It starts and ends with `/`. |
 | `assets.probe` | `[]` | The base URLs that the probe checks after a deploy. |
+| `assets.probeTimeoutMs` | `15000` | The time limit of one probe request, in milliseconds. |
 | `retention.enabled` | unset | Unset turns retention on when the `storage` module is installed or `retention.required` is `true`. |
 | `retention.required` | `false` | `true` stops the deploy before the upload when the merge is skipped or fails. |
 | `retention.prefix` | `chunk-archive` | The key prefix in the object store. |
@@ -554,7 +555,7 @@ project set by another path stays.
 
 ### Probing a Deploy {#probing-a-deploy}
 
-`lw edge probe` sends three GET requests to each URL, with redirects off and a 15 second timeout:
+`lw edge probe` sends three GET requests to each URL, with redirects off and a timeout of `assets.probeTimeoutMs` (default 15 seconds):
 
 | Request | Passes when | Problem otherwise |
 |---|---|---|

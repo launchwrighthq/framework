@@ -54,6 +54,8 @@ export interface OutboxContextInput {
   listener: string;
   log: Logger;
   quota?: EffectQuota | undefined;
+  /** The largest saved result in bytes of JSON (config `queue.effects.resultMaxBytes`). */
+  resultMaxBytes?: number | undefined;
 }
 
 /** No job waits for an outbox effect: the next delivery of the row reads the settled row. */
@@ -64,7 +66,7 @@ async function noResume(): Promise<number> {
 /** The context of one listener run on one claimed outbox row. */
 export function outboxContext(i: OutboxContextInput): OutboxContext {
   const key = outboxEffectKey(i.eventId, i.listener);
-  const ledger = new EffectLedger(new OutboxEffectStore(i.db, i.eventId, i.leaseUntil), noResume, i.log, i.quota);
+  const ledger = new EffectLedger(new OutboxEffectStore(i.db, i.eventId, i.leaseUntil), noResume, i.log, i.quota, i.resultMaxBytes);
   return {
     eventId: i.eventId,
     listener: i.listener,

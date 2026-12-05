@@ -121,7 +121,8 @@ def load_settings(
     ``module_files`` maps a module to its ``env.toml``; by default each one is found next to the
     module package. ``root`` defaults to the project root of the current folder. Each module of
     the app needs its Python package installed (``env.module.missing``). A named environment other
-    than ``local`` needs its env file (``env.file.missing``).
+    than ``local`` needs its env file (``env.file.missing``), unless ``LW_ENV_FILE`` is ``none``:
+    then the loader reads no env file, and the values come from the process environment.
     """
     base = project_root(Path.cwd()) if root is None else root
     variables = os.environ if environ is None else environ

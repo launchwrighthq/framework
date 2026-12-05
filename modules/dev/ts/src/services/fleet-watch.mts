@@ -6,9 +6,8 @@ import { lstat, readdir, readlink } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { type Clock, LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { hashFile, sha256 } from '@launchwrighthq/kernel/fs';
+import { CODE_WATCH_DEBOUNCE_MS } from '../config.mts';
 
-/** The quiet time before a check. */
-export const CODE_WATCH_DEBOUNCE_MS = 10_000;
 
 /** Folders and files that never count, as the code walk of the image builder skips them. */
 const SKIP = new Set(['__pycache__', '.git', '.venv', 'node_modules', '.mypy_cache', '.pytest_cache', '.ruff_cache']);

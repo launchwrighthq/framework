@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useKitClass } from './context.tsx';
-import { Button } from './controls.tsx';
+import { Button, Input } from './controls.tsx';
 import { Dialog } from './overlays.tsx';
 
 export interface ConfirmDialogProps {
@@ -15,14 +15,28 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   /** A destructive action: the confirm button is red. */
   danger?: boolean;
+  /** The confirm button stays off until the operator types this exact text. An empty phrase asks for none. */
+  phrase?: string;
+  /** The label of the phrase field. Default `Type <phrase> to confirm`. */
+  phraseLabel?: string;
   /** Called on Confirm. The dialog shows busy until the promise settles. The parent closes it. */
   onConfirm: () => void | Promise<void>;
 }
 
-/** A dialog that asks to confirm one action: `role="alertdialog"`, Cancel first, so the focus starts on it. */
+/**
+ * A dialog that asks to confirm one action: `role="alertdialog"`, Cancel first, so the focus starts on it.
+ * With `phrase`, the phrase field comes first and takes the focus.
+ */
 export function ConfirmDialog(props: ConfirmDialogProps): ReactNode {
   const k = useKitClass('confirm');
   const [busy, setBusy] = useState(false);
+  const [typed, setTyped] = useState('');
+  const phrase = props.phrase ?? '';
+
+  useEffect(() => {
+    if (props.open) setTyped('');
+  }, [props.open]);
+
   const confirm = async (): Promise<void> => {
     setBusy(true);
     try {
@@ -35,11 +49,21 @@ export function ConfirmDialog(props: ConfirmDialogProps): ReactNode {
     <Dialog role="alertdialog" open={props.open} onClose={props.onClose} title={props.title} description={props.description}>
       <div className={k('root')}>
         {props.children}
+        {phrase === '' ? null : (
+          <Input
+            label={props.phraseLabel ?? `Type ${phrase} to confirm`}
+            value={typed}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+        )}
         <div className={k('actions')}>
           <Button variant="ghost" onClick={props.onClose}>
             {props.cancelLabel ?? 'Cancel'}
           </Button>
-          <Button variant={props.danger ? 'danger' : 'primary'} loading={busy} onClick={() => void confirm()}>
+          <Button variant={props.danger ? 'danger' : 'primary'} disabled={typed !== phrase} loading={busy} onClick={() => void confirm()}>
             {props.confirmLabel}
           </Button>
         </div>

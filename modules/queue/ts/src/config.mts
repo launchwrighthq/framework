@@ -1,4 +1,7 @@
 import { z } from '@launchwrighthq/kernel';
+import { MAX_RESULT_BYTES } from './drivers/queue/contract.mts';
+import { CLEANUP_CHUNK } from './services/cleanup.mts';
+import { MAX_EFFECT_RESULT_BYTES } from './services/effects.mts';
 
 /**
  * Config section `queue`.
@@ -6,6 +9,7 @@ import { z } from '@launchwrighthq/kernel';
  * - `drivers.<name>`: the config of each driver (see each driver file).
  * - `worker`: concurrency, poll interval, lease and heartbeat of `QUEUE.worker()`.
  * - `backoff`, `maxAttempts`: the retry defaults of contracts/jobs/states.json.
+ * - `resultMaxBytes`: the largest job result and saved job state, in bytes of JSON.
  * - `lanes`, `defaultLane`: kind patterns per lane. `worker.lanes` is the fallback lanes
  *   of a process; `QUEUE.worker()` reads `--lanes` and the process lanes of section `apps` first.
  * - `effects`: the reconcile pass of the effect ledger.
@@ -13,6 +17,7 @@ import { z } from '@launchwrighthq/kernel';
  * - `outbox`: `transport` routes kernel events to the outbox, and `app.events.on` handlers to the
  *   relay; `relay` schedules the relay job.
  * - `retention`: the retention job deletes old terminal jobs, delivered events and inbound ids.
+ *   `chunk` is the most rows of one delete statement.
  * - `metrics`: with the `observe` module, a worker under leader lock `queue.metrics` sends the
  *   `queue.*` gauges every `intervalMs`.
  * - `kinds`: the job kind contracts. `root` is the project root that holds `contracts/jobs/kinds/`
@@ -42,6 +47,7 @@ export const queueConfig = z.strictObject({
     })
     .prefault({}),
   maxAttempts: z.number().int().positive().default(5),
+  resultMaxBytes: z.number().int().positive().default(MAX_RESULT_BYTES),
   lanes: z.record(z.string().min(1), z.array(z.string().min(1))).default({}),
   defaultLane: z.string().min(1).default('default'),
   effects: z
@@ -53,6 +59,10 @@ export const queueConfig = z.strictObject({
       batch: z.number().int().positive().default(100),
       /** How long one check holds an effect before another pass may take it again. */
       checkLeaseMs: z.number().int().positive().default(300_000),
+      /** The largest saved result of an effect, in bytes of JSON. */
+      resultMaxBytes: z.number().int().positive().default(MAX_EFFECT_RESULT_BYTES),
+      /** Python only: the largest page of the effect rows of an operator view. */
+      pageMax: z.number().int().positive().default(500),
     })
     .prefault({}),
   scheduler: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}),
@@ -78,6 +88,7 @@ export const queueConfig = z.strictObject({
       outboxMs: z.number().int().positive().default(7 * 86_400_000),
       inboundMs: z.number().int().positive().default(30 * 86_400_000),
       effectsDays: z.number().int().positive().default(30),
+      chunk: z.number().int().positive().default(CLEANUP_CHUNK),
     })
     .prefault({}),
   metrics: z

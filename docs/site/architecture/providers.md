@@ -13,8 +13,8 @@ sources:
   - modules/mail/ts/src/services/peers.mts
   - modules/cache/ts/src/services/peers.mts
 synced:
-  commit: 5b892b090
-  hash: sha256:afa2d3f180d30187f5cb16b444540dd32da483eb39c1c503c4d6b60f166c645a
+  commit: f30bb8346
+  hash: sha256:cb105d39e6e1b1780d11f2c4fcb67c0fff104418cee61bed3e6092cecc2c87af
 ---
 
 # Providers
@@ -56,7 +56,7 @@ import { CACHE } from '@launchwrighthq/cache';
 import { CONFIG, provider, z } from '@launchwrighthq/kernel';
 import { FEED, FeedService } from '../domain/feed.mts';
 
-const podcastsConfig = z.object({ warmOnBoot: z.boolean().default(true) });
+const podcastsConfig = z.strictObject({ warmOnBoot: z.boolean().default(true) });
 type PodcastsConfig = z.infer<typeof podcastsConfig>;
 
 export const podcastsProvider = provider({
@@ -85,7 +85,7 @@ export const podcastsProvider = provider({
 |---|---|
 | `name` | The module name. Boot errors and `app.bindings()` show it. Each name is unique in an app. |
 | `requires` | The provider names that must register and boot first. |
-| `config` | `{ section, schema }`: the config section and its zod schema. |
+| `config` | `{ section, schema }`: the config section and its zod schema. Use `z.strictObject`, as the framework sections do: the boot then fails with `config.key.unknown` for a key that the schema does not declare. |
 | `register(app)` | Binds services. It runs for every provider before any `boot()`. |
 | `boot(app)` | Starts the module. It may be async. |
 | `shutdown(app)` | Stops the module. It may be async. |

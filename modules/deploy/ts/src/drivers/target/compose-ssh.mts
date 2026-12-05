@@ -22,7 +22,11 @@ import { releaseEnvDigest } from '../../services/env-digest.mts';
 /** The `compose-ssh` config: the SSH keys from the config section and the target settings from targets.toml. */
 export const composeSshConfig = sshCredentials.and(composeSettings);
 
+/** The config of a target that gets its SSH client as an option: the same keys, with `privateKey` optional. */
+export const givenClientConfig = sshCredentials.partial({ privateKey: true }).and(composeSettings);
+
 export interface ComposeSshOptions {
+  /** The client that opens the sessions. Default: `Ssh2Client` with the keys of the config. */
   ssh?: SshClient;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -40,7 +44,8 @@ export class ComposeSshTarget extends BaseDriver implements DeployTarget, NodePr
 
   constructor(cfg: Record<string, unknown>, opts: ComposeSshOptions = {}) {
     super('compose-ssh', TARGET_SPEC_VERSION, ['rolling', 'digest', 'rollback', 'apps', 'prepare', 'env']);
-    const parsed = composeSshConfig.parse(cfg);
+    // A given client opens the sessions itself, so the config needs no private key then.
+    const parsed = opts.ssh === undefined ? composeSshConfig.parse(cfg) : givenClientConfig.parse(cfg);
     this.settings = composeSettings.parse(parsed);
     this.user = parsed.user;
     this.ssh = opts.ssh ?? new Ssh2Client(sshCredentials.parse(parsed));

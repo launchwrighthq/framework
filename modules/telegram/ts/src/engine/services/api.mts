@@ -1,8 +1,9 @@
-// The Bot API client: one `fetch` per call, own types, no client library. `call` reaches any
+// The Bot API client: one provider request per call, own types, no client library. `call` reaches any
 // method, so a new Bot API method needs no release of this module. The typed methods are the ones
 // that the engine and its submodules use.
 import { createHmac } from 'node:crypto';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { type ProviderResponse, providerRequest } from '@launchwrighthq/kernel/fetch';
 import { type BotApiFailure, classify, networkKind, TelegramApiError } from './errors.mts';
 import {
   type BotCommand,
@@ -18,6 +19,9 @@ import {
 } from './types.mts';
 
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
+
+/** Every status from 400 to 599: the Bot API answers a failed call with a JSON body of its own. */
+const ANSWER_STATUSES: readonly number[] = Array.from({ length: 200 }, (_, i) => 400 + i);
 
 export interface BotApiOptions {
   /** The bot token, `<bot id>:<secret>`. */
@@ -81,38 +85,51 @@ export class BotApi {
   }
 
   /**
-   * Calls one Bot API method and returns its `result`. A failed call throws `TelegramApiError`
-   * with its classification. A network failure is a `TelegramApiError` with status 0.
+   * Calls one Bot API method through the kernel `providerRequest` and returns its `result`. A
+   * redirect is never followed, so the token in the URL reaches no other host. A failed call
+   * throws `TelegramApiError` with its classification. A network failure has status 0.
    */
   async call<T = unknown>(method: string, params: Params = {}, opts: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<T> {
     const { body, headers } = encodeBody(params);
-    const timeout = AbortSignal.timeout(opts.timeoutMs ?? this.timeoutMs);
-    const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout;
-    let response: Response;
+    let res: ProviderResponse;
     try {
-      response = await this.fetchFn(`${this.apiUrl}/bot${this.token}/${method}`, { method: 'POST', headers, body, signal });
-    } catch (cause) {
-      if (opts.signal?.aborted) throw new LaunchwrightError('telegram.api.aborted', `Bot API ${method} was aborted.`, { cause, context: { method } });
-      const failure: BotApiFailure = { status: 0, network: networkKind(cause) };
-      throw new TelegramApiError(method, failure, classify(failure) as TelegramApiError['classification'], cause);
+      res = await providerRequest(this.fetchFn, {
+        area: 'telegram.api',
+        supplier: 'Bot API',
+        what: method,
+        req: { method: 'POST', url: `${this.apiUrl}/bot${this.token}/${method}`, headers, body },
+        allow: ANSWER_STATUSES,
+        timeoutMs: opts.timeoutMs ?? this.timeoutMs,
+        ...(opts.signal ? { signal: opts.signal } : {}),
+      });
+    } catch (err) {
+      if (err instanceof LaunchwrightError) throw this.failure(method, err, opts.signal);
+      throw err;
     }
-    let answer: { ok?: boolean; result?: unknown } & Omit<BotApiFailure, 'status'>;
-    try {
-      answer = (await response.json()) as typeof answer;
-    } catch (cause) {
-      const failure: BotApiFailure = { status: response.status, description: `the answer is not JSON (HTTP ${response.status})` };
-      const c = classify(failure);
-      throw new TelegramApiError(method, failure, c.kind === 'ok' ? { kind: 'permanent', reason: 'unknown' } : c, cause);
-    }
+    const answer = (res.body ?? {}) as { ok?: boolean; result?: unknown } & Omit<BotApiFailure, 'status'>;
     if (answer.ok === true) return answer.result as T;
     const failure: BotApiFailure = {
-      status: response.status,
+      status: res.status,
       ...(answer.error_code !== undefined ? { error_code: answer.error_code } : {}),
       ...(answer.description !== undefined ? { description: answer.description } : {}),
       ...(answer.parameters !== undefined ? { parameters: answer.parameters } : {}),
     };
     const c = classify(failure);
     throw new TelegramApiError(method, failure, c.kind === 'ok' ? { kind: 'permanent', reason: 'unknown' } : c);
+  }
+
+  /** The error of a call that `providerRequest` refused: no answer, a redirect, or a body that is not JSON. */
+  private failure(method: string, err: LaunchwrightError, signal: AbortSignal | undefined): LaunchwrightError {
+    const status = err.context.status;
+    if (typeof status !== 'number') {
+      if (signal?.aborted) return new LaunchwrightError('telegram.api.aborted', `Bot API ${method} was aborted.`, { cause: err.cause, context: { method } });
+      const failure: BotApiFailure = { status: 0, network: networkKind(err.cause) };
+      return new TelegramApiError(method, failure, classify(failure) as TelegramApiError['classification'], err.cause);
+    }
+    const description = err.code === 'telegram.api.read' ? `the answer is not JSON (HTTP ${status})` : `the answer is a redirect, which is not followed (HTTP ${status})`;
+    const failure: BotApiFailure = { status, description };
+    const c = classify(failure);
+    return new TelegramApiError(method, failure, c.kind === 'ok' ? { kind: 'permanent', reason: 'unknown' } : c, err);
   }
 
   getMe(): Promise<TgBotInfo> {

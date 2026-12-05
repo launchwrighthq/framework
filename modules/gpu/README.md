@@ -1,6 +1,6 @@
 # gpu
 
-Role: `py`. TS has the dispatch surface: the config, the provider, the tables and the dev fleet planner.
+Role: `py` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)). TS has the dispatch surface: the config, the provider, the tables and the dev fleet planner.
 
 The `gpu` module rents GPU machines, runs work on them and keeps their cost under a cap. A GPU host
 talks only to the broker. It holds a broker token and nothing else of the project: no database
@@ -282,8 +282,8 @@ that much more than the monotonic clock, or, at the first pass, a newest live be
 `gapSeconds`. `FleetControl.hold_until(at)` opens one by hand. Inside it,
 `run_once(hold=True)` drops every `Release` and `Drain`, and the pass runs no reaper. A `StopAll`
 and the rents still run. `ControlPass.grace_until` names the end, and the loop logs
-`gpu.control.grace` once per grace. The `lw dev` planner writes `resumeGraceSeconds = 900`
-(`DEV_RESUME_GRACE_SECONDS`) unless the project sets it.
+`gpu.control.grace` once per grace. The `lw dev` planner writes `resumeGraceSeconds` from
+`dev.fleet.resumeGraceSeconds` (900) unless the project sets it.
 
 At the daily cap, `reconcile` returns one `StopAll` and no `Rent`. The runner applies `StopAll`
 with `Fleet.down`, which releases every live host of its own environment. `Fleet.rent` also
@@ -471,6 +471,10 @@ drainSeconds = 300
 stateDir = "/tmp/lw-gpu-host"   # the beat file of the watchdog is here
 releaseRoot = "/opt/lw"         # gpu-image host.root
 updateCommand = ["lw-gpu", "--config", "/etc/lw/gpu.toml", "update", "--host"]   # optional
+updateTimeoutSeconds = 1800   # a run of updateCommand past this is killed
+probeTimeoutSeconds = 5       # the time limit of one readiness probe
+vramTimeoutSeconds = 10       # the time limit of one nvidia-smi or torch VRAM reading
+vramTorchTtlSeconds = 60      # a torch VRAM reading stays this long
 
 [families]
 speech = "/opt/svc/speech/bin/python"
@@ -621,13 +625,15 @@ is headed `Python key`.
 | `placement.rentFailures` | 3 | Failed rents of a pool in a row that hold its rents. 0 turns it off. |
 | `placement.rentFailureWindowSeconds` | 3600 | Only hosts created in this window count. |
 | `placement.rentSuppressSeconds` | 900 | The rents of the pool wait this long after its newest failed rent. |
-| `placement.resumeGraceSeconds` | 0 | After a gap, passes release, drain and reap nothing for this long. 0 turns it off. `lw dev` writes 900. |
+| `placement.resumeGraceSeconds` | 0 | After a gap, passes release, drain and reap nothing for this long. 0 turns it off. `lw dev` writes `dev.fleet.resumeGraceSeconds` (900). |
 | `placement.gapSeconds` | `max(120, 4 x intervalSeconds)` | A pause between two passes longer than this is a gap. |
 | `placement.quarantine.windowSeconds` | 2592000 | Only the strikes of this window count for a quarantine. |
 | `placement.quarantine.steps` | `[86400, 604800, 2592000]` | The quarantine in seconds for 1, 2 and 3 or more strikes. An empty list turns the quarantine off. |
 | `images.resolve` | `false` | Rent a pool with a `base` by the digest of its image (see Image digest resolve). |
 | `images.username`, `images.password` | none | The pull login of the registry lookups. The password is a secret. |
+| `images.registryTimeoutSeconds` | 30 | The time limit of one registry request of a digest lookup. |
 | `broker.leaseMs`, `broker.maxClaim`, `broker.retrySeconds` | 60000, 4, 30 | Claim lease, calls per claim, retry delay. |
+| `broker.callUrlSeconds` | 3600 | The shortest life of the input and output URLs of a typed call. A longer `leaseMs` wins. 60 at least. |
 | `broker.weights.driver`, `.prefix`, `.expiresSeconds` | storage default, `weights`, 3600 | Weight URLs. |
 | `broker.weights.uploadMaxBytes` | none | The largest blob in bytes that a host may write back. None: no limit. A larger blob gets 413 `gpu.broker.weight_too_large`. |
 | `broker.weights.signingKey` | none | The base64 Ed25519 seed that signs each weight URL. A secret. A key that is not 32 bytes fails boot. |

@@ -1,7 +1,7 @@
 // The public API of @launchwrighthq/console on the server. The React shell, kit and pages are
 // `@launchwrighthq/console/react`; the bundle guard is `@launchwrighthq/console/vite`; the
 // endpoints of optional modules are `/analytics` and `/audit`. The queue endpoints (`queueConsole`)
-// read the queue tables by SQL, so they need no import of `queue` and sit here.
+// read the queue tables by SQL and sit here. Only the cancel action loads `queue`, an optional peer.
 export { type ConsoleConfig, consoleConfig } from './config.mts';
 export {
   CONSOLE_PERMISSION_SETS,

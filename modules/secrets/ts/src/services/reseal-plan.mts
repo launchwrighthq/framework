@@ -136,7 +136,7 @@ export function checkSliceKeys(names: Readonly<Record<string, string>>, env: Nod
   }
 }
 
-/** The budget of one reseal run: 60 minutes, so a plan can seal many rows again. */
+/** The budget of one reseal run: 60 minutes, so a plan can seal many rows again (config `secrets.resealTimeoutMs`). */
 export const RESEAL_TIMEOUT_MS = 3_600_000;
 
 /**

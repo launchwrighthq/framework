@@ -1,6 +1,6 @@
 # deploy
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `deploy` module puts a built image on servers and tells what runs there. It gives deploy
 targets, server providers, a rollout with a digest check and a health gate, tenant folders, a
@@ -32,7 +32,7 @@ There is no Python side.
 | Terraform | `TerraformRunner`, `CliTerraformRunner`, `refuseLocalState` |
 | SSH | `SshClient`, `Ssh2Client` (on `ssh2`) |
 | Command | `deployCommand`: `lw deploy run <environment>`, `lw deploy plan\|apply\|status\|rollback [target]`, `lw deploy tenant`, `lw deploy node prepare` |
-| Testing | `@launchwrighthq/deploy/testing`: `runDeployStepContract`, `runTargetContract`, `stepContext`, `targetContract`, `serverContract`, `FakeSshClient`, `FakeDockerHost`, `FakeTerraform`, `FixedLoadSignal`, `FakeRegistry`, `FakeDocker`, `FakeProcesses`, `FakeTailnet`, `FakeMigrations` |
+| Testing | `@launchwrighthq/deploy/testing`: `runDeployStepContract`, `runTargetContract`, `stepContext`, `targetContract`, `serverContract`, `FakeSshClient`, `FakeDockerHost`, `fakeNodes`, `FakeTerraform`, `FixedLoadSignal`, `FakeRegistry`, `FakeDocker`, `FakeProcesses`, `FakeTailnet`, `FakeMigrations` |
 
 ## Deploy runs
 
@@ -95,7 +95,7 @@ settings of its entry. An unknown kind fails with `deploy.step.kind`, and a bad 
 | Kind | Plan | Apply | Settings | Keys |
 |---|---|---|---|---|
 | `network` | `tailscale status --json`. `unchanged` when this machine is on the tailnet. | `tailscale up --auth-key=file:<file>`, from a temporary file of mode 0600. A CI run that joined runs `tailscale logout` at the end of the run. | `tailscale` (default `["tailscale"]`), `hostname` | `TAILSCALE_AUTHKEY` |
-| `infra` | For each root: refuses a local `terraform.tfstate` and a root with no `backend` or `cloud` block, then `terraform init` and `terraform plan` to a saved plan file. | `terraform apply` of each saved plan. The outputs of root `<folder>` go to later steps as `infra.<folder>.<output>`. | `roots` (required), `backend` (each entry `-backend-config=key=value`), `requires` | The keys of `requires` |
+| `infra` | For each root: refuses a local `terraform.tfstate` and a root with no `backend` or `cloud` block, then `terraform init` and `terraform plan` to a saved plan file. | `terraform apply` of each saved plan. The outputs of root `<folder>` go to later steps as `infra.<folder>.<output>`. | `roots` (required), `backend` (each entry `-backend-config=key=value`), `requires`, `terraformTimeoutMs` (default 3600000, the budget of one Terraform call) | The keys of `requires` |
 | `images` | The input hash of each app of the release targets, and whether the registry holds the tag. See "Images". | Builds and pushes the missing images only. | `repository` (required), `registry` (`ghcr` or `docr`, default `ghcr`), `platforms` (default `["linux/amd64"]`), `inputs`, `ignore`, `targetsFile` | `GHCR_USER`, `GHCR_TOKEN`, or `DIGITALOCEAN_TOKEN` for `docr` |
 | `migrate` | `lw db pending`: exit 0 is `unchanged`, exit 1 lists the pending migrations, and exit 3 fails with `deploy.step.migrate.unknown`, because the database holds a migration that the commit lacks. | `lw db migrate`. | `lw` (default `["npx", "--no-install", "lw"]`), `database` (an `infra.<root>.<output>` that holds the database URL) | `DATABASE_URL`, or none with `database` |
 | `prepare` | For each fixed node of each target with the `prepare` capability: the pinned Docker and the target folder, and the registry login for pulls. | Installs Docker as `lw deploy node prepare` does, and runs `docker login` on the node with the read token on stdin. | `registry` (default `ghcr.io`), `login` (default `true`) | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS`, and `GHCR_USER` with `GHCR_READ_TOKEN` when `login` is true |
@@ -156,7 +156,7 @@ and standard output holds the record only.
 | `--commit <sha>` | Deploys another commit. The default is `HEAD`. |
 | `--env-file <path>` | Reads the keys from this file in place of `.env.ci`. |
 | `--allow-unpushed` | Lifts the origin check of the commit rule. The record says `allowUnpushed`. |
-| `--break-lock` | Deletes a lock older than 2 hours before the run takes its own. |
+| `--break-lock` | Deletes a lock older than `deploy.lockTimeoutMs` (default 2 hours) before the run takes its own. |
 | `--rollback [--to <run id>]` | Runs the rollback. It takes no `--only`, `--skip` or `--from`. |
 | `--json` | Prints the record only on standard output. |
 
@@ -194,6 +194,7 @@ The `images` step tags each app image by a hash of its build inputs at the deplo
 | Workspace packages | The packages of the pnpm workspace and the uv workspace that the app depends on, transitively |
 | Vendored packages | `vendor/` |
 | Project additions | The globs of `inputs.<app>` |
+| Served web apps | The folder of each web app that the node app renders on the server, and of the client-rendered web app whose build it serves |
 
 The hash is a sha256 over the recipe version (`IMAGE_RECIPE_VERSION`), the platforms, and each
 input path with its git object id at the commit, sorted by path. The step reads git objects, so
@@ -209,6 +210,13 @@ a file outside the commit cannot change the hash. The image ref is
 3. `verify` copies each released digest to the tag `<repository>/<project>-<app>:<tag>` with
    `docker buildx imagetools create`. A copy that names another digest fails with
    `deploy.verify.tag`, which names the tag.
+
+The plan reads the Dockerfile of a node app that serves a web app. For a web app that it renders
+on the server, the Dockerfile needs a `lw build` line that names the web app or no app, else the
+plan fails with `deploy.images.ssr_bundle`. When the node app renders the documents of none of its web
+apps and the commit holds the folder of its first web app, the Dockerfile needs that
+`lw build` line or a `COPY` of `<app path>/dist` or `dist/<app>`, else the plan fails with
+`deploy.images.web_build`.
 
 The outputs of the step are `{ registry, images: { <app>: { ref, digest, action } } }`. A reused
 image keeps the stamp of the commit that built it. The run record holds the deploy commit.
@@ -307,6 +315,12 @@ rollback run and `log(line)`.
 checks that `requires` names keys in upper snake case, that a plan after an apply is
 `unchanged`, and that no log line, plan or result holds a key value. `runTargetContract(factory,
 { arrange })` gives a project target driver the suite that every built-in target passes.
+
+`fakeNodes({ <node>: { services, digests, release, envDigest } })` gives the SSH client of a
+`compose-ssh` target for a test with no machine. `digests` holds the image digest of each running
+service by service name. `new ComposeSshTarget(settings, { ssh: fakeNodes(nodes) })` needs no
+`privateKey`, and its `plan()` compares digests as on a real host. A node keeps its release only
+when `envDigest` equals `releaseEnvDigest(target.settings, release)`.
 
 ## Deploy targets
 
@@ -658,13 +672,15 @@ Section `deploy`. Credentials only. The fleet is in the targets file.
 | `target.drivers.<name>` | `{}` | The config of each target driver (see the driver keys below). |
 | `server.default` | `fake` | The default server provider. |
 | `server.drivers.<name>` | `{}` | The config of each server provider (see the driver keys below). |
+| `lockTimeoutMs` | `7200000` | The age past which `--break-lock` deletes the run lock of an environment (2 hours). |
+| `holdMaxMinutes` | `45` | The longest hold of scale-in. A rollout holds the pools of its target for this time. |
 
 Driver keys. Each is a key of `<kind>.drivers.<driver>`:
 
 | Kind | Driver | Keys |
 |---|---|---|
 | `target` | `compose-ssh` | `privateKey` (required), `passphrase`, `user` (default `deploy`), `hostKeys` (`SHA256:...` by node name or host), `acceptUnknownHostKeys` (default false), `readyTimeoutMs` |
-| `target` | `aws` | `region` (required), `accessKeyId` with `secretAccessKey`, `sessionToken`, `terraformBinary` |
+| `target` | `aws` | `region` (required), `accessKeyId` with `secretAccessKey`, `sessionToken`, `terraformBinary`, `terraformTimeoutMs` (default 3600000, the budget of one Terraform call) |
 | `target` | `digitalocean` | `token` (required) and the keys of `compose-ssh` |
 | `target` | `digitalocean-app` | `token` (required). The target settings: `appId` (required), `components`, `wait.attempts` (90), `wait.intervalMs` (10000). |
 | `server` | `hetzner` | `token` |

@@ -1,6 +1,6 @@
 # broadcasts
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/broadcasts` sends one message to an audience on any `notify` channel. An operator
 writes the words per locale, picks the channels and the audience criteria, and sends now or at a
@@ -190,6 +190,12 @@ Section `broadcasts`:
 
 Audience criteria, channel reach, link kinds, markup tokens filled per reader and media cards
 stay in the product.
+
+## User data
+
+`broadcasts_recipients` keys rows by `user_id` and holds the campaign, the group and the
+locale, and no personal column. The address of each send is in `notify_deliveries`, which the
+`notify` hook wipes. `created_by` of a campaign or a template is the id of an operator.
 
 ## Tests
 

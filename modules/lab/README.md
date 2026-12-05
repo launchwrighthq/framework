@@ -1,6 +1,6 @@
 # lab
 
-Role: `ts`. Python has the run surface: the run API and the models of the lab files that a `task.py` imports.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)). Python has the run surface: the run API and the models of the lab files that a `task.py` imports.
 
 The `lab` module keeps the offline experiments of a project in `lab/`, one folder per experiment.
 An experiment answers one question before the team builds something. It holds two or more
@@ -73,6 +73,7 @@ Section `lab` of `launchwright.config.ts`. The Python settings `LabSettings` hol
 | `judgeProfile` | none | The `llm` profile of the `judge` scorer. |
 | `client` | `'apps/client/vite.config.ts'` | The Vite config of the project's client, for the live frames of a `ui` experiment. |
 | `port` | `4801` | The port of `lw lab open`. |
+| `bodyMaxBytes` | `1000000` | The largest request body that the Lab server takes. A larger body gets 413 `lab.request.size`. |
 
 ## Intervals
 

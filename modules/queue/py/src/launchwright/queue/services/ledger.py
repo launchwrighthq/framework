@@ -20,6 +20,7 @@ from launchwright.kernel import LaunchwrightError
 from ..drivers.queue.contract import error_text, uuid7
 from .effect_store import EffectStore
 from .effects import (
+    MAX_EFFECT_RESULT_BYTES,
     Classify,
     Effect,
     EffectOptions,
@@ -96,11 +97,18 @@ class EffectLedger:
     effect wakes the jobs that wait for it."""
 
     def __init__(
-        self, store: EffectStore, resume: Resume, quota: EffectQuota | None = None
+        self,
+        store: EffectStore,
+        resume: Resume,
+        quota: EffectQuota | None = None,
+        *,
+        result_max_bytes: int = MAX_EFFECT_RESULT_BYTES,
     ) -> None:
+        """``result_max_bytes`` is the settings ``queue.effects.resultMaxBytes``."""
         self.store = store
         self.resume = resume
         self._quota = quota
+        self._result_max_bytes = result_max_bytes
 
     async def begin(
         self, job_id: str, owner: str, name: str, key: str, options: EffectOptions
@@ -218,7 +226,7 @@ class EffectLedger:
         and a run that reads the saved result see equal values."""
         effect = call.effect
         try:
-            text = result_text(effect.name, result)
+            text = result_text(effect.name, result, self._result_max_bytes)
         except LaunchwrightError as error:
             moved = await self.store.confirm(effect.id, "null")
             await self._settled(effect, moved, call.hold, "commit")

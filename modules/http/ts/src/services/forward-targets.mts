@@ -6,6 +6,12 @@ import { FORWARD_TARGET } from './routes.mts';
 /** The variable that holds the JSON of `http.forward.targets`. `lw dev` and the deploy module set it. */
 export const FORWARD_TARGETS_ENV = 'LW_HTTP_FORWARD_TARGETS';
 
+/**
+ * The text that the env probe of `lw apps contract` gives for a declared env key: a number between
+ * two NUL characters. A real value of the variable never holds a NUL.
+ */
+const PROBE_MARKER = /^\u0000lw-env-\d+\u0000$/;
+
 /** True for an `http` or `https` URL with no path, query or fragment, such as `http://admin:8000`. */
 export function isBaseUrl(v: string): boolean {
   if (!URL.canParse(v)) return false;
@@ -19,12 +25,13 @@ function refuse(message: string, options: { cause?: unknown; context?: Record<st
 
 /**
  * The map `<app>.<process>` to base URL in `env[FORWARD_TARGETS_ENV]`, for `http.forward.targets`.
- * An unset or blank variable gives `{}`. Throws `http.forward.targets` for text that is not a JSON
+ * An unset or blank variable gives `{}`, and so does the marker of the `lw apps contract` probe,
+ * which loads the config with no value. Throws `http.forward.targets` for text that is not a JSON
  * object, or for an entry with a bad name or a bad URL. The message names the entry, never a value.
  */
 export function forwardTargets(env: Record<string, string | undefined>): Record<string, string> {
   const text = env[FORWARD_TARGETS_ENV];
-  if (text === undefined || text.trim() === '') return {};
+  if (text === undefined || text.trim() === '' || PROBE_MARKER.test(text)) return {};
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);

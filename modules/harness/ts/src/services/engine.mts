@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, rmdirSync, unlinkSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { ENGINE_TIMEOUT_MS } from '../config.mts';
 
 /** The lockfile of the TypeScript installer that `ah install` replaces. */
 export const LEGACY_LOCK = '.claude/harness.lock.json';
@@ -20,12 +21,10 @@ export interface EngineRun {
   err: (line: string) => void;
   /** The Python interpreter. Default `python3`. */
   python?: string;
-  /** The budget of the engine call. Past it, the call throws `harness.engine.timeout`. Default `ENGINE_TIMEOUT_MS`. */
+  /** The budget of the engine call (config `harness.engineTimeoutMs`). Past it, the call throws `harness.engine.timeout`. Default `ENGINE_TIMEOUT_MS`. */
   timeoutMs?: number;
 }
 
-/** The budget of one engine call: 10 minutes, for an install over a large tree. */
-export const ENGINE_TIMEOUT_MS = 600_000;
 
 function lines(text: string, to: (line: string) => void): void {
   for (const line of text.split('\n')) if (line !== '') to(line);

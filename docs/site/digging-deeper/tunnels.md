@@ -19,8 +19,8 @@ sources:
   - modules/dev/ts/src/commands/tunnel.command.mts
   - modules/dev/ts/src/config.mts
 synced:
-  commit: 67c965645
-  hash: sha256:7c259aee8a7debb9b6a1167261a97f355c99cefe3e4629ce16a3d01de04e965f
+  commit: a1c6c430f
+  hash: sha256:a364edae75dcebd1d7fc9ac4ed44f61c620c6c98a0f548e66fbb218b706a8fae
 ---
 
 # Tunnels
@@ -101,6 +101,8 @@ Every tool driver takes these keys. The defaults below are those of `cloudflared
 |---|---|---|
 | `binary` | the tool name | The path of the binary. |
 | `timeoutMs` | `30000` | The time that `open()` waits for the URL, or that one `tailscale` run takes. |
+| `killGraceMs` | `3000` | The time that the tool gets after SIGTERM before SIGKILL. |
+| `exitDrainMs` | `250` | The time that the last output lines get to arrive after the tool exits. |
 | `env` | `{}` | Env vars added to the env of the tool. |
 | `readiness` | the section, else the defaults | The readiness check of this driver, or `'off'`. |
 
@@ -202,6 +204,10 @@ The argument is a surface or a port. The command prints the URL and holds the tu
 | `lw dev tunnel status` | Lists the open tunnels of the checkout and the orphan tool processes of the machine. |
 | `lw dev tunnel close --orphans` | Stops the tool processes that `lw` started and no live run holds. |
 
+`lw dev tunnel close` sends SIGTERM to each holder and waits `dev.limits.tunnelCloseMs` (default
+10000) for the tunnels to go. A tunnel that is still open then makes the command exit 1. The
+`--orphans` form waits the same time.
+
 The old name `lw tunnel` still runs the same commands, but `lw --help` does not list it.
 
 ## Opening a Tunnel in Code {#opening-a-tunnel-in-code}
@@ -245,6 +251,7 @@ driver checks the URL before `open()` resolves:
 | `resolver` | `https://dns.google/resolve` | The DNS over HTTPS endpoint. |
 | `timeoutMs` | `60000` | The time that `open()` waits for the URL to answer. |
 | `intervalMs` | `1000` | The pause between two attempts. |
+| `attemptMs` | `10000` | The longest time that one DNS query or one HTTPS request gets. |
 | `retryStatus` | `[530]` | The HTTP statuses that mean the tunnel is not up yet. |
 
 The check never asks the local resolver, so a cached NXDOMAIN answer of that resolver cannot fail it.

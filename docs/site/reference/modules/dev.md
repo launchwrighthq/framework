@@ -30,11 +30,26 @@ lw dev supervisor, local services through Compose, machine-wide port registry, e
 | `envFiles.named` | `string` | `".env.local-{name}"` | The env file of `--env <name>`. A missing named file fails the run. |
 | `failFast.crashes` | `integer` | optional | A surface that exits `crashes` times within `withinMs` stops the run with `dev.surface.crashloop`. Without the key, a crashing surface restarts with backoff for ever. A stop for a reload is no crash. |
 | `failFast.withinMs` | `integer` | optional | A surface that exits `crashes` times within `withinMs` stops the run with `dev.surface.crashloop`. Without the key, a crashing surface restarts with backoff for ever. A stop for a reload is no crash. |
+| `fleet.commandTimeoutMs` | `integer` | `600000` | The time limit of one fleet hook call: `status`, `stop` and the publish of the code watch. |
+| `fleet.controlStopMs` | `integer` | `60000` | The time the `drain` process of a fleet hook gets to end its pass on a stop before the release starts. |
 | `fleet.mode` | `off \| serve \| local \| rent` | optional | The fleet mode of a run without `--fleet` and `--rent` (see The GPU fleet). |
+| `fleet.releaseWaitMs` | `integer` | `240000` | The time `lw dev stop` gives the `stop` command of a fleet hook to release the hosts. `lw dev stop` waits `controlStopMs` plus this for a run in `local` or `rent` mode. |
 | `fleet.rent.<name>` | `integer` | optional | The host count of pool `<name>` in `rent` mode without `--rent`, 1 to 100. |
+| `fleet.resumeGraceSeconds` | `integer` | `900` | The `gpu.placement.resumeGraceSeconds` of a run when section `gpu` does not set it. |
 | `fleet.watch` | `boolean` | `true` | The code watch of the GPU targets in `local` and `rent` mode. |
+| `fleet.watchDebounceMs` | `integer` | `10000` | The quiet time after a code change before the code watch publishes the overlay. |
 | `git.<name>` | `string \| boolean \| number` | optional | A key of the local git config that `lw dev` sets on start, for example `'core.hooksPath': '.githooks'`. A boolean or number becomes text. |
 | `groups.<name>` | `array` | `{}` | The surfaces, apps and processes that the group name stands for (see Groups and defaults). |
+| `limits.beforeTimeoutMs` | `integer` | `1800000` | The time limit of each `before` command. A longer command fails the run with `dev.before.timeout`. |
+| `limits.composeTimeoutMs` | `integer` | `900000` | The time limit of one `docker compose` call of `lw dev` and `lw dev services`. `logs --follow` has none. |
+| `limits.gitTimeoutMs` | `integer` | `60000` | The time limit of one git call of `lw dev`. |
+| `limits.killAfterMs` | `integer` | `10000` | The time from SIGTERM to SIGKILL of the surface process groups of a run that ended without a teardown. |
+| `limits.logRotateBytes` | `integer` | `10485760` | A surface log file moves to `<surface>.log.1` when it passes this size. 1024 at least. |
+| `limits.psTimeoutMs` | `integer` | `10000` | The time limit of one `ps` call where `/proc` is missing (macOS). `ps` reads the start time or the command line of a pid for the run registry, the port registry, the lock files and the tunnels of `lw dev`, `lw dev tunnel open`, `lw dev tunnel close` and `lw dev reload`. |
+| `limits.reloadSlackMs` | `integer` | `600000` | The time beyond the drain that `lw dev reload` waits for the migrations and the restarts. |
+| `limits.reloadTimeoutMs` | `integer` | `300000` | The drain time of `lw dev reload` without `--timeout`. |
+| `limits.runStopWaitMs` | `integer` | `30000` | The time `lw dev stop` waits for a run that releases no host. |
+| `limits.tunnelCloseMs` | `integer` | `10000` | The time `lw dev tunnel close` waits for a holder to remove its tunnel. |
 | `processes.<name>` | `object` | `{}` | `<name>` is `<app>.<process>` or `<module>.<name>`. The keys `cwd`, `port`, `tunnel`, `tunnelDriver`, `tunnelInstance`, `webhook`, `optional`, `foreground`, `count` and `stopTimeoutMs` of an app or module process surface. |
 | `processes.<name>.cwd` |  |  | The folder of the process, relative to the project root. Default: the `path` of the app, or the root for a module process. A path that is absolute or outside the root fails the config check. |
 | `project` | `string` | optional | The Compose project name and the name in `lw dev ps`. Worktrees share it. |

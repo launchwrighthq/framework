@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Continuation, createDeepLinks, decodeStartParam, type DeepLinkHost, encodeStartParam, isSameOriginPath } from '../../../src/index.mts';
+import { clientConfig, type Continuation, createDeepLinks, decodeStartParam, type DeepLinkHost, encodeStartParam, isSameOriginPath } from '../../../src/index.mts';
 
 function host(route = '/') {
   const visits: string[] = [];
@@ -48,6 +48,13 @@ describe('createDeepLinks', () => {
     await Promise.all([first, second]);
     expect(visits).toEqual(['/y']);
     expect(ran).toEqual(['b']);
+  });
+
+  it('refuses a route over config key client.deepLinks.routeMax', async () => {
+    const { routeMax } = clientConfig.parse({ deepLinks: { routeMax: 8 } }).deepLinks;
+    await expect(createDeepLinks({ routeMax }).run({ route: '/orders/700' })).rejects.toMatchObject({ code: 'client.deeplink.route' });
+    expect(isSameOriginPath('/orders/700', routeMax)).toBe(false);
+    expect(isSameOriginPath('/orders')).toBe(true);
   });
 
   it('refuses a route of another origin with client.deeplink.route', async () => {

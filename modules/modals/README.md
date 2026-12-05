@@ -1,6 +1,6 @@
 # modals
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/modals` holds the modal arbiter of a Launchwright project: one slot for the
 modals that the reader did not ask for. At a quiet moment the arbiter raises the ready candidate
@@ -152,6 +152,11 @@ Section `modals`:
 
 Candidates, the rank table entries, other moments (such as a checkout moment), the busy and hold
 sources, their caps and storage keys, and any server reaction to a close stay in the product.
+
+## User data
+
+`modals_events` keys rows by `user_id` or `visitor_id` and holds the modal, the variant, the
+outcome and the times, and no personal column. The export of the user lists the rows.
 
 ## Tests
 

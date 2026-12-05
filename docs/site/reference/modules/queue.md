@@ -51,7 +51,9 @@ Queue drivers (postgres, bullmq, rabbitmq, sqs, fake), jobs with lease, heartbea
 | `effects.checkLeaseMs` | `integer` | `300000` | How long one check holds an effect before another pass may take it again. |
 | `effects.maxChecks` | `integer` | `10` | The reconcile pass (spec 2.3.4). |
 | `effects.orphanSeconds` | `integer` | `600` | An effect whose check no pass took for this long escalates: no app has a check for its name. |
+| `effects.pageMax` | `integer` | `500` | Python: the largest page of `EffectStore.page`. |
 | `effects.reconcileSeconds` | `integer` | `30` | The reconcile pass (spec 2.3.4). |
+| `effects.resultMaxBytes` | `integer` | `65536` | The largest saved result of an effect, in bytes of JSON. Python reads it too. |
 | `kinds.app` | `string` | optional | The app of this process. Its worker must handle each kind that the app owns (Job kind contracts, below). |
 | `kinds.root` | `string` | optional | The project root that holds `contracts/jobs/kinds/` and `contracts/apps.json`. |
 | `lanes.<name>` | `array` | `{}` | Kind patterns per lane (spec 2.6.1). |
@@ -65,6 +67,8 @@ Queue drivers (postgres, bullmq, rabbitmq, sqs, fake), jobs with lease, heartbea
 | `outbox.relayCron` | `string` | `"*/5 * * * * *"` | Every 5 s (a cron with a seconds field). |
 | `outbox.relayMaxBatches` | `integer` | `50` | The most batches of one relay run, so a busy outbox does not hold the lock for ever. Python passes it as `max_batches` of `relay_job`. |
 | `outbox.transport` | `boolean` | `true` | `app.events.emit()` writes an outbox row, and the relay runs the `app.events.on` handlers. |
+| `resultMaxBytes` | `integer` | `65536` | The largest job result and saved job state, in bytes of JSON. A larger result fails the job for good. Python reads it too. |
+| `retention.chunk` | `integer` | `1000` | The most rows of one delete statement of the retention job. Python reads it too. |
 | `retention.cron` | `string` | `"17 * * * *"` | The hourly retention job. Python reads the `retention` keys too (Python retention, below). |
 | `retention.effectsDays` | `integer` | `30` | The age at which a `confirmed` or `failed` effect of a terminal job goes. An `uncertain` effect never goes. |
 | `retention.enabled` | `boolean` | `true` | The hourly retention job. Python reads the `retention` keys too (Python retention, below). |

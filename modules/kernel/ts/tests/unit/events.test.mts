@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { createApp, defineEvent, jsonLogger, LaunchwrightError, token } from '../../src/index.mts';
+import { createApp, defineEvent, type EventExecutor, jsonLogger, LaunchwrightError, token } from '../../src/index.mts';
 
 const UserCreated = defineEvent<{ id: string }>('user.created');
 const silent = jsonLogger({ write: () => undefined });
+
+/** Keeps each after-commit callback until `commit()`, and drops them at `rollback()`. */
+function fakeTx(): EventExecutor & { commit(): Promise<void>; rollback(): void } {
+  let held: Array<() => Promise<void> | void> = [];
+  return {
+    afterCommit: async (fn) => void held.push(fn),
+    async commit() {
+      const run = held;
+      held = [];
+      for (const fn of run) await fn();
+    },
+    rollback() {
+      held = [];
+    },
+  };
+}
 
 describe('EventBus', () => {
   it('delivers a payload to every handler in order', async () => {
@@ -61,5 +77,46 @@ describe('EventBus', () => {
     app.events.setTransport(async (name, payload) => void sent.push([name, payload]));
     await app.events.emit(UserCreated, { id: 'u1' });
     expect(sent).toEqual([['user.created', { id: 'u1' }]]);
+  });
+
+  it('runs the handlers only after the transaction of the executor commits', async () => {
+    const app = createApp({ providers: [], config: {}, logger: silent });
+    const seen: string[] = [];
+    app.events.on(UserCreated, (p) => void seen.push(p.id));
+    const tx = fakeTx();
+    await app.events.emit(UserCreated, { id: 'u1' }, { tx });
+    expect(seen).toEqual([]);
+    await tx.commit();
+    expect(seen).toEqual(['u1']);
+  });
+
+  it('runs no handler when the transaction of the executor rolls back', async () => {
+    const app = createApp({ providers: [], config: {}, logger: silent });
+    const seen: string[] = [];
+    app.events.on(UserCreated, (p) => void seen.push(p.id));
+    const tx = fakeTx();
+    await app.events.emit(UserCreated, { id: 'u1' }, { tx });
+    tx.rollback();
+    await tx.commit();
+    expect(seen).toEqual([]);
+  });
+
+  it('throws kernel.event.handler from the commit when a deferred handler fails', async () => {
+    const app = createApp({ providers: [], config: {}, logger: silent });
+    app.events.on(UserCreated, () => {
+      throw new Error('boom');
+    });
+    const tx = fakeTx();
+    await app.events.emit(UserCreated, { id: 'u1' }, { tx });
+    await expect(tx.commit()).rejects.toMatchObject({ code: 'kernel.event.handler' });
+  });
+
+  it('gives the executor to the transport in the emit call', async () => {
+    const app = createApp({ providers: [], config: {}, logger: silent });
+    const tx = fakeTx();
+    const sent: Array<[string, unknown]> = [];
+    app.events.setTransport(async (name, _payload, executor) => void sent.push([name, executor]));
+    await app.events.emit(UserCreated, { id: 'u1' }, { tx });
+    expect(sent).toEqual([['user.created', tx]]);
   });
 });

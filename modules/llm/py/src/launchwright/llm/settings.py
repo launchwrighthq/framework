@@ -98,6 +98,7 @@ class ConcurrencySettings(SectionModel):
 
 class LedgerSettings(SectionModel):
     model_config = _CONFIG
+    ts_keys = frozenset({"countCap"})
 
     enabled: bool = True
     retention_days: int = Field(default=90, gt=0)
@@ -106,6 +107,7 @@ class LedgerSettings(SectionModel):
 
 class PricesSettings(SectionModel):
     model_config = _CONFIG
+    ts_keys = frozenset({"pageMax", "rates"})
 
     cache_ms: int = Field(default=60_000, ge=0)
 

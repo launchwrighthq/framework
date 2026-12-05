@@ -26,6 +26,8 @@ from launchwright.llm import (
     MemoryLedger,
     Price,
     TextDelta,
+    ToolCall,
+    ToolDef,
     Usage,
     UserMessage,
     build_manager,
@@ -153,6 +155,22 @@ async def test_a_schema_answer_that_is_not_json_fails_over() -> None:
         "summarize", ChatRequest(messages=ASK.messages, schema=AnswerSchema({"type": "object"}))
     )
     assert r.json == {"answer": "Paris"}
+
+
+async def test_a_text_answer_to_a_required_tool_call_fails_over_as_rejected() -> None:
+    m, ledger, _, fakes = setup()
+    call = ToolCall("t1", "get_weather", {"city": "Paris"})
+    fakes["a"].push({"text": "It is sunny."})
+    fakes["b"].push({"tool_calls": [call], "stop_reason": "tool_use"})
+    tool = ToolDef("get_weather", "The weather of a city.", {"type": "object"})
+    r = await m.chat(
+        "summarize", ChatRequest(messages=ASK.messages, tools=[tool], tool_choice="required")
+    )
+    assert (r.route.profile, r.result.tool_calls) == ("b", [call])
+    assert [(row.profile, row.status, row.error_kind) for row in ledger.rows] == [
+        ("a", "error", "rejected"),
+        ("b", "ok", None),
+    ]
 
 
 async def test_flags_keys_and_the_request_chain() -> None:
@@ -514,6 +532,30 @@ async def test_records_the_tokens_of_a_refused_answer() -> None:
     await m.chat("summarize", ASK)
     row = ledger.rows[0]
     assert (row.error_kind, row.input_tokens, row.output_tokens) == ("refusal", 1000, 100)
+
+
+async def test_records_the_stop_reason_of_a_cut_chat_answer() -> None:
+    m, ledger, _, fakes = setup()
+    fakes["a"].push({"text": "The first half", "stop_reason": "max_tokens"})
+    await m.chat("summarize", ASK)
+    assert [(row.status, row.stop_reason) for row in ledger.rows] == [("ok", "max_tokens")]
+
+
+async def test_records_the_stop_reason_of_a_cut_streamed_answer() -> None:
+    m, ledger, _, fakes = setup()
+    fakes["a"].push({"text": "The first half", "stop_reason": "max_tokens"})
+    _ = [i async for i in m.stream("summarize", ASK)]
+    assert [(row.status, row.stop_reason) for row in ledger.rows] == [("ok", "max_tokens")]
+
+
+async def test_keeps_the_stop_reason_of_a_refused_answer_on_its_error_row() -> None:
+    m, ledger, _, fakes = setup()
+    fakes["a"].push({"text": "No.", "stop_reason": "refusal"})
+    await m.chat("summarize", ASK)
+    assert [(row.profile, row.error_kind, row.stop_reason) for row in ledger.rows] == [
+        ("a", "refusal", "refusal"),
+        ("b", None, "end"),
+    ]
 
 
 async def test_refuses_a_stream_request_with_an_answer_check() -> None:

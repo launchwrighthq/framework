@@ -62,7 +62,7 @@ async function deployWorkflow(opts: CiCommandOptions, cfg: CiConfig, write: { fo
   const jobs = deployJobs(facts.environments);
   if (jobs.length === 0) return { file, state: 'skip', notes: [`no environment of ${facts.file} has a branch`] };
   const path = join(opts.cwd, file);
-  const state = await writeStub(path, renderDeployWorkflow(jobs, runsOn(cfg)), write);
+  const state = await writeStub(path, renderDeployWorkflow(jobs, runsOn(cfg), cfg.deployTimeoutMinutes), write);
   if (state !== 'kept' && state !== 'differs') return { file, state };
   return { file, state, notes: deployDrift(jobs, await readFile(path, 'utf8')) };
 }
@@ -98,7 +98,7 @@ async function workflows(args: string[], opts: CiCommandOptions, cfg: CiConfig):
 }
 
 /** `lw ci doctor`: the checks of the environments with a branch, the ones that CI deploys. */
-async function doctor(args: string[], opts: CiCommandOptions): Promise<number> {
+async function doctor(args: string[], opts: CiCommandOptions, cfg: CiConfig): Promise<number> {
   if (args.length > 0) return usage(opts, `unknown argument ${args[0]}`);
   try {
     const facts = await loadDeployFacts(opts.app, opts.cwd);
@@ -107,7 +107,7 @@ async function doctor(args: string[], opts: CiCommandOptions): Promise<number> {
       return 1;
     }
     const environments = await Promise.all(facts.environments.filter((e) => e.branch !== undefined).map(async (e) => ({ name: e.name, runner: e.runner, keys: await facts.requiredKeys(e.name) })));
-    const findings = await ciDoctor({ environments, workflow: DEPLOY_FILE, gh: opts.gh ?? ghRunner(opts.cwd) });
+    const findings = await ciDoctor({ environments, workflow: DEPLOY_FILE, gh: opts.gh ?? ghRunner(opts.cwd, cfg) });
     for (const line of doctorLines(findings)) opts.out(line);
     return findings.some((f) => f.state === 'problem') ? 1 : 0;
   } catch (err) {
@@ -141,6 +141,7 @@ async function run(args: string[], opts: CiCommandOptions, cfg: CiConfig): Promi
     const clock = opts.app.get(CLOCK);
     const github = await localGithubContext(opts.cwd, {
       clock,
+      limits: cfg,
       ...(typeof event === 'string' ? { event } : {}),
       ...(typeof baseRef === 'string' ? { baseRef } : {}),
     });
@@ -149,10 +150,11 @@ async function run(args: string[], opts: CiCommandOptions, cfg: CiConfig): Promi
       github,
       ...(typeof job === 'string' ? { job } : {}),
       ...(opts.secrets ? { secrets: opts.secrets } : {}),
-      vars: opts.vars ?? githubVars(opts.cwd),
+      vars: opts.vars ?? githubVars(opts.cwd, undefined, cfg),
       keep: keep === true,
       log: opts.out,
       clock,
+      limits: cfg,
     });
     return report.ok ? 0 : 1;
   } catch (err) {
@@ -204,7 +206,7 @@ export const ciCommand = {
     if (subcommand === 'workflows') return workflows(rest, opts, cfg);
     if (subcommand === 'run') return run(rest, opts, cfg);
     if (subcommand === 'prune') return pruneRegistry(rest, opts, cfg);
-    if (subcommand === 'doctor') return doctor(rest, opts);
+    if (subcommand === 'doctor') return doctor(rest, opts, cfg);
     return usage(opts);
   },
 };

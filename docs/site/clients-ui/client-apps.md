@@ -37,8 +37,8 @@ sources:
   - playground/apps/client/src/root.tsx
   - playground/launchwright.config.ts
 synced:
-  commit: ba2a3a671
-  hash: sha256:bd8136551bb58cfae350748b145df4d2287f2c5c2b88fe6b67e84fe693fe2c84
+  commit: 3c64de5c8
+  hash: sha256:922a9190601c02a56c15457e745843dd5bec6a9d8ec596a52bfb2288764fdc6a
 ---
 
 # Client Apps
@@ -103,6 +103,14 @@ differ in how they render and in how they sign in:
 Server rendering is on for each web app by default. Set `ssr: false` on the app entry in
 `launchwright.config.ts` to keep an app client-rendered. [Pages and
 Loaders](../basics/pages-loaders.md#server-rendering) explains the switch of a group and a page.
+
+A web app with `ssr: false` and its own module script in `index.html` gets no renderer. When the
+node app renders the documents of none of its web apps, the node app mounts the build of its first such app at `/`. The build is
+`dist/<app>/client` of `lw build`, else `<app path>/dist` of a plain Vite build. A navigation that
+no route answers gets `index.html` with `Cache-Control: no-store`, and a path under `/api` never
+gets the document. With no build, the boot logs `client.web_build.missing` and mounts nothing. A
+dev process mounts nothing, because Vite serves the app there.
+[Deployment](../getting-started/deployment.md) describes the image check of this build.
 
 ### The Web Client {#the-web-client}
 
@@ -330,7 +338,8 @@ hydration, `startClient` reads `tgWebAppStartParam` of the hash, else `start_par
 and decodes it with `decodeStartParam`. The router then opens the route of the continuation below
 the mount, so `/reader` opens `/tg/reader`. The action of the continuation runs after the sign-in,
 through `useMiniApp().deepLinks.registerArrival(kind, runner)`. A foreign or broken value does
-nothing, and a reload of the same launch does not route again.
+nothing, and a reload of the same launch does not route again. A continuation route is
+`client.deepLinks.routeMax` characters at most (default 512).
 
 `SessionGate` holds the reader's parts. It renders `pending` on the server and during the
 hydration, then the children or the error screen after the exchange. Give `pending` the final size
@@ -494,7 +503,8 @@ the words of each step id.
 
 `pushAsk({ vapidPublicKey })` decides when to ask for push permission. `shouldAsk(serverAllows)` is
 true when the server allows it, the permission is unanswered, iOS runs the installed app and the
-last `dismiss()` is older than 14 days. `accept()` subscribes and posts the subscription to
+last `dismiss()` is older than the cool-off. The cool-off is `client.push.cooloffMs` (default 14
+days), which the page gives as `payload.settings.pushCooloffMs`. Pass it as `cooloffMs`. `accept()` subscribes and posts the subscription to
 `POST /v1/notifications/push-subscriptions` of the `notify` module:
 
 ```ts
@@ -576,8 +586,10 @@ that release: the watch keeps the last notified release in `sessionStorage` key
 
 After a deploy, a tab can ask for a chunk that no longer exists. `reloadOnStaleBundle()` reloads the
 page once per session on `vite:preloadError`, or when you call `recover()` after a failed
-`import()`. The flag (`sessionStorage` key `lw.stale-bundle-reload`) clears after 15 seconds, so a
-later deploy can reload again and a broken deploy cannot loop.
+`import()`. The flag (`sessionStorage` key `lw.stale-bundle-reload`) clears after
+`client.staleBundle.settledMs` (default 15 seconds), so a later deploy can reload again and a broken
+deploy cannot loop. The page gives that value as `payload.settings.staleSettledMs`: pass it as
+`settledMs`.
 
 The reload loads `<path>?b=<ms>` with `location.replace`, and keeps the hash and the other query
 keys. A WebView that keeps the stale document in its cache has no copy of that URL, so it loads the
@@ -630,8 +642,8 @@ the string `lw-qa-dev-only`. `lw qa check` fails when that string is in a produc
 Open any dev address with `?qa=<persona>`, for example `/library?qa=reader`. The plugin
 signs `initData` for the persona and reads the seeded user from `GET /__qa/persona/<persona>`. It
 posts the `initData` to the session route and checks that the answer names the seeded user. A
-refused launch shows the page "QA persona refused" and logs one error line. Run
-`lw qa world reset` to seed the personas.
+refused launch shows the page "QA persona refused" and logs one error line. Each call of the check
+has the budget `qa.timeoutMs` (default 10000 ms). Run `lw qa world reset` to seed the personas.
 
 `qaStatesPage(options)` serves `/__states?c=<Component>&props=<json>`. The page mounts one
 component with the JSON props, so a QA run can capture each member of a state union:

@@ -9,7 +9,7 @@ from collections.abc import Awaitable
 
 from launchwright.kernel import Clock
 from launchwright.observe.drivers.metrics.contract import MetricsDriver
-from launchwright.observe.services.managers import ErrorManager, MetricsManager
+from launchwright.observe.services.managers import ErrorManager, LogManager, MetricsManager
 
 _log = logging.getLogger("launchwright.observe")
 
@@ -24,14 +24,22 @@ class ObserveFlush:
     """Flushes each built metrics driver with ``interval_ms`` above 0 at that interval, as the TS
     driver timer does. One task per driver runs on the loop that calls ``start``: in a
     ``SyncContainer`` that is the loop of its ``SyncRunner``. A driver that no caller built is
-    not built and not flushed. ``stop`` ends the timers, then flushes every built metrics driver
-    and error tracker once. A failed flush is logged on ``launchwright.observe``, and the rest
-    goes on.
+    not built and not flushed. A log driver has no timer here: it sends on its own. ``stop`` ends
+    the timers, then flushes every built metrics driver, log driver of ``logs`` and error tracker
+    once, so a process loses no buffered line at its end. A log flush blocks, so it runs in a
+    worker thread. A failed flush is logged on ``launchwright.observe``, and the rest goes on.
     """
 
-    def __init__(self, metrics: MetricsManager, errors: ErrorManager, clock: Clock) -> None:
+    def __init__(
+        self,
+        metrics: MetricsManager,
+        errors: ErrorManager,
+        clock: Clock,
+        logs: LogManager | None = None,
+    ) -> None:
         self._metrics = metrics
         self._errors = errors
+        self._logs = logs
         self._clock = clock
         self._loop: asyncio.AbstractEventLoop | None = None
         self._tasks: dict[str, asyncio.Task[None]] = {}
@@ -66,7 +74,8 @@ class ObserveFlush:
             await _flush(driver.flush(), "observe.metrics.flush_failed", name)
 
     async def stop(self) -> None:
-        """End the timers, then flush every built metrics driver and error tracker once."""
+        """End the timers, then flush every built metrics driver, log driver and error tracker
+        once. The metrics go first, because the ``log`` metrics driver writes log lines."""
         if self._loop is not None:
             self._metrics.off_built(self._built)
             self._loop = None
@@ -78,6 +87,8 @@ class ObserveFlush:
                 await task
         for name, driver in self._metrics.built().items():
             await _flush(driver.flush(), "observe.metrics.flush_failed", name)
+        for name, log in (self._logs.built() if self._logs is not None else {}).items():
+            await _flush(asyncio.to_thread(log.flush), "observe.logs.flush_failed", name)
         for name, tracker in self._errors.built().items():
             await _flush(tracker.flush(), "observe.errors.flush_failed", name)
 

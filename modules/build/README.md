@@ -1,6 +1,6 @@
 # @launchwrighthq/build
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 Vite 8 presets and plugins for the client builds of a Launchwright project, the generated entries
 of a server-rendered web app, `lw build` and the dev SSR server. The module gives the app no

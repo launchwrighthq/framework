@@ -1,6 +1,6 @@
 # db
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/db` gives the database layer of a Launchwright project: a Drizzle client for
 Postgres or PGlite, framework tables with renames, table extensions, a tenant filter, one merged
@@ -15,11 +15,11 @@ tables with SQLAlchemy. Spec sections 2.6, 2.10, 2.22 and 2.25 describe it.
 | SQL helpers | `anyChanged`, `setChanges`, `pgError`, `isSqlState`, `SQLSTATE`, `likeEscape`, `likeContains` |
 | Paging | `pageWindow`, `paged`, `pageInput`, `PageQuery`, `PageLimits`, `Paged<T>` (`rows`, `total`), and the keyset cursor `encodeCursor(parts)` and `decodeCursor(text)` (throws `db.page.cursor`) |
 | Chunked delete | `deleteInChunks(db, table, key, where, { chunk })` and `runInChunks(step, { chunk })`: at most `chunk` rows (default `DELETE_CHUNK`, 1,000) per statement |
-| Tables | `table`, `extend`, `col`, `now`, `RuntimeDefault`, `JsonNull`, `LwTable`, `AnyLwTable`, `metaOf`, `isLwTable`, `ExtraItem`, and for the extra config `check`, `index`, `unique`, `uniqueIndex`, `foreignKey`, `primaryKey`, `sql` |
+| Tables | `table`, `extend`, `col`, `now`, `uuid4`, `jsonDefault`, `RuntimeDefault`, `JsonLiteral`, `JsonNull`, `LwTable`, `AnyLwTable`, `metaOf`, `isLwTable`, `ExtraItem`, and for the extra config `check`, `index`, `unique`, `uniqueIndex`, `foreignKey`, `primaryKey`, `sql` |
 | Table map | `tableName`, `tableIdentifier`, `TableMap`, and the deprecated no-ops `setTableMap` and `getTableMap` |
 | Lock registry | `LOCK_CLASSES`, `lockClass`, `checkLockClasses`, `readLockClasses` (`fixtures/lock-classes.json`) |
 | Tenancy | `TenantScope`, `tenantScope`, `scopedQuery`, `DEFAULT_TENANT_ID`, token `TENANT_SCOPE` |
-| Soft delete | `table(module, key, columns, { softDelete: true, extra })`, `TableOptions`, `softDelete`, `restore`, `notDeleted`, `withDeleted`, `isSoftDelete`, `deletedAtOf`, `purgeSoftDeleted`, `PURGE_CHUNK`, `softDeleteTables`, `DELETED_AT`, `DELETED_AT_NAME`, `registeredTables` |
+| Soft delete | `table(module, key, columns, { softDelete: true, extra })`, `TableOptions`, `softDelete`, `restore`, `notDeleted`, `withDeleted`, `isSoftDelete`, `deletedAtOf`, `purgeSoftDeleted`, `softDeleteTables`, `DELETED_AT`, `DELETED_AT_NAME`, `registeredTables` |
 | Erasure | `.personal()` on a `col` column, `personal(builder, opts)`, `PersonalWipe`, `erasableTables`, `eraseRows`, `exportRows`, `restoreRows`, the user data hook contract `UserDataHook`, `UserDataContext`, `UserDataHookRegistry`, token `USER_DATA` |
 | Schema | `mergeSchema`, `collectSnapshot`, `buildSnapshot`, `writeSchema`, `renderSchemaTs`, `tablesFromSnapshot` |
 | Migrations | `diffSnapshots`, `writeDiff`, `pendingDiff`, `migrate`, `MigrateOptions`, `MigrateResult`, `pendingMigrations`, `unknownMigrations`, `MIGRATION_LOCK` (lock class `db.migration`) |
@@ -62,6 +62,9 @@ Section `db`:
 | `python.tables` | string | none | The `tables.py` that `lw db tables` writes, relative to the project folder. When set, `lw db schema`, `lw db diff` and `lw contract` write it too, and `lw check` reports `db.tables.stale` while it differs. |
 | `python.checkMigrations` | boolean | `false` | True: `DbProvider` of Python fails at boot with `db.migrations.pending` while a file of `db.migrations` is pending, as the TS boot does. It needs `db.migrations`, else boot fails with `db.python.checkMigrations`. |
 | `softDelete.graceDays` | integer | `30` | The days a soft-deleted row stays. The `auth.erasure_purge` job then deletes it, and `lw auth user restore` can no longer bring it back. |
+| `deleteChunk` | integer | `1000` | The rows of one delete statement of `deleteInChunks` and `purgeSoftDeleted`. Each `Db` carries it as `db.deleteChunk`. Python reads it as `DbSettings.delete_chunk`, the `chunk` to pass to `purge_soft_deleted`. |
+| `toolTimeoutMs` | integer | `600000` | The time limit of `pg_dump` of `lw db adopt` and of the importer of `lw db import`. A longer run is stopped and fails. |
+| `renderTimeoutMs` | integer | `120000` | The time limit of one render of `tables.py` by `lw db tables`, `lw db schema` and `lw contract`. |
 | `testing.batchTemplate` | boolean | `false` | True: the Python test template applies each migration file in its own transaction, as `migrate()` does. Set it when one transaction for all files fails with SQLSTATE 53200 (`max_locks_per_transaction`). The Python fixture `db_batch_template` reads the value from `contracts/apps.json` (see [Test databases](#test-databases)). |
 
 The `session` timeouts go to the server as `-c` options of each connection, after the `options`
@@ -153,6 +156,12 @@ if (isSqlState(err, SQLSTATE.foreignKeyViolation, 'orders_user_id_fk')) throw no
 - `col.id()` inserts a UUID v7 from TS, and a column with `$defaultFn(now)` inserts the time now.
   The snapshot names both as `runtimeDefault` (`uuidv7`, `now`), so `tables.py` gives the column
   `default=uuidv7` or `default=utc_now`. Another `$defaultFn` is not in the snapshot.
+- `$defaultFn(uuid4)` inserts a random UUID version 4 as text. The snapshot names it as
+  `runtimeDefault` `uuid4`, and `tables.py` gives the column `default=uuid4`.
+- `$defaultFn(jsonDefault(value))` inserts a copy of the JSON literal `value`, for example `[]`
+  or `{ retries: 3 }`. Each row gets its own object. The snapshot carries it as `runtimeDefault`
+  `{ "literal": value }`, and `tables.py` gives the column `default=json_default(value)`.
+  `jsonDefault` refuses a value that JSON does not hold with `db.default.invalid`.
   A Python `insert().from_select()` computes such a default once for the whole statement, so
   pass `include_defaults=False` there and let the server default fill the column.
 - `col.bytes()` is `bytea`. Drizzle 0.45 has no `bytea` builder, so it is a custom type.
@@ -482,7 +491,8 @@ A column entry: `key` (TS property), `name` (SQL name), `type` (lower case SQL t
 `uuid`, `timestamp with time zone`, `char(3)`), `notNull`, `primaryKey` (one-column key), `unique`
 (one-column constraint, named `<table>_<column>_unique`), and `default` (SQL text such as `now()`
 or `'en'`, or null). A foreign key without `name` is named `<table>_<columns>_<foreign table>_<foreign columns>_fk`.
-Two fields are optional: `runtimeDefault` (`uuidv7` for `col.id()`, `now` for `$defaultFn(now)`),
+Two fields are optional: `runtimeDefault` (`uuidv7` for `col.id()`, `now` for `$defaultFn(now)`,
+`uuid4` for `$defaultFn(uuid4)`, `{ "literal": value }` for `$defaultFn(jsonDefault(value))`),
 the default that the writer computes at insert time, and `nullAs` (`sql` or `json`) of a JSON
 column from `col.json({ nullAs })`. An absent `nullAs` is `json`.
 
@@ -536,6 +546,9 @@ generate_tables_py("contracts/db/snapshot.json", "src/app_ai/tables.py")
   migration table of `db.tables`, and fails with `db.migrations.pending` while a file is pending.
 - `uuidv7()` and `utc_now()` are the runtime defaults that `tables.py` names for
   `runtimeDefault` `uuidv7` and `now`.
+- `uuid4()` is the runtime default of `runtimeDefault` `uuid4`: a random UUID version 4 as text.
+  `json_default(value)` gives the default function of a `{ "literal": value }` runtime default.
+  Each call returns a deep copy of `value`, so no two rows share one list or dict.
 - `create_sync_engine(settings)` gives a sync engine from a `DbSettings`, with its URL, `schema`,
   `session`, `echo` and `pool_size`. Extra keyword options go to `sqlalchemy.create_engine`. A
   `poolclass` option drops `pool_size`. The `options` string is the same as for `create_engine`.
@@ -555,8 +568,8 @@ generate_tables_py("contracts/db/snapshot.json", "src/app_ai/tables.py")
   `LaunchwrightError('db.type.unknown')`. The message and the context name the table, the column
   and the type. No `tables.py` is written.
 - `load_tables` and `generate_tables_py` keep the `name` of a foreign key and the `checks` of the
-  snapshot. A column with `runtimeDefault` gets `default=uuidv7` or `default=utc_now`, and the file
-  imports them from `launchwright.db`. A JSON column with `nullAs` `sql` gets `none_as_null=True`.
+  snapshot. A column with `runtimeDefault` gets `default=uuidv7`, `default=utc_now`, `default=uuid4`
+  or `default=json_default(<value>)`, and the file imports them from `launchwright.db`. A JSON column with `nullAs` `sql` gets `none_as_null=True`.
   `nullAs` `sql` on a column that is not `json` or `jsonb` fails with `db.snapshot.invalid`. The generated `tables.py` starts with `# ruff: noqa: E501, RUF022`, because a
   generated line can be longer than the line limit.
 - `libpq_url(url)` of `launchwright.kernel` turns a SQLAlchemy URL (`postgresql+psycopg://`) into

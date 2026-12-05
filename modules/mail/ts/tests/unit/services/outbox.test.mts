@@ -4,6 +4,7 @@ import { MAIL, type OutboxRow } from '../../../src/index.mts';
 import { type MailTestApp, mailTestApp } from '../../support/app.mts';
 
 const MINUTE = 60_000;
+const DAY = 86_400_000;
 const T0 = new Date('2026-11-13T09:00:00.000Z');
 
 let t: MailTestApp | undefined;
@@ -153,6 +154,23 @@ describe('MailOutbox', () => {
   it('refuses a kind without a build hook', async () => {
     const { outbox } = await setup();
     await expect(outbox.enqueue('unknown', {}, { recipient: 'ada@example.com' })).rejects.toMatchObject({ code: 'mail.outbox.kind.unknown' });
+  });
+
+  it('purges the sent and failed rows past the retention and keeps the pending rows', async () => {
+    const { outbox, fake } = await setup();
+    // The run sends the older row first, so the failure lands on `failed`.
+    const failed = (await outbox.enqueue('invite', {}, { recipient: 'bob@example.com', at: T0 }))!;
+    const sent = (await outbox.enqueue('invite', {}, { recipient: 'ada@example.com', at: T0 }))!;
+    fake.failNext(new LaunchwrightError('mail.message.invalid', 'no subject'));
+    expect(await outbox.runDue(T0)).toEqual({ sent: 1, retried: 0, failed: 1 });
+    const pending = (await outbox.enqueue('invite', {}, { recipient: 'cy@example.com', at: new Date(T0.getTime() + MINUTE) }))!;
+    const changed = [(await outbox.get(sent))!, (await outbox.get(failed))!].map((r) => r.updatedAt.getTime());
+    const retention = outbox.settings.retentionDays * DAY;
+    // A row exactly at the edge of the retention stays.
+    expect(await outbox.purge(new Date(Math.min(...changed) + retention))).toBe(0);
+    expect(await outbox.purge(new Date(Math.max(...changed) + retention + 1))).toBe(2);
+    expect([await outbox.get(sent), await outbox.get(failed)]).toEqual([undefined, undefined]);
+    expect(await outbox.get(pending)).toMatchObject({ state: 'pending' });
   });
 
 });

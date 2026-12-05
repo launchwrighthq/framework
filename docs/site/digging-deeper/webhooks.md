@@ -20,8 +20,8 @@ sources:
   - modules/webhooks/py/src/launchwright/webhooks/__init__.py
   - modules/webhooks/py/src/launchwright/webhooks/services/inbound.py
 synced:
-  commit: 5b892b090
-  hash: sha256:17f832f8dd855923af19c31d714349713803a097da78ebf32388ccbd764e127b
+  commit: cabefb27f
+  hash: sha256:faa40feab12383cfa3fbc437b5faa0352a418818bc7edfa221c8b6d504780f62
 ---
 
 # Webhooks
@@ -248,6 +248,10 @@ app.events.on(endpointFailing, async ({ endpointId }) => alerts.endpointFailing(
 ```
 
 See [Events](events.md) for the relay.
+
+A change of an endpoint emits an event on the kernel event bus after the change commits:
+`endpointCreated`, `endpointUpdated`, `endpointDeleted` and `secretRotated`. The payload is
+`{ endpointId, tenantId, url, events, active }`, and it never holds the signing secret.
 
 ### Resending a Delivery {#resending-a-delivery}
 

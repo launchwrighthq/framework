@@ -19,8 +19,8 @@ sources:
   - modules/cache/ts/src/provider.mts
   - modules/cache/ts/src/services/manager.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:1d273d6e1ec5cc738da1239e2cdd01d67754b31c8c7f7065cedfa1ebd00ee5ee
+  commit: f30bb8346
+  hash: sha256:0950955aa9617c00a344c4e6582c8c9a60ac959aa160b06a63960bb037edebc0
 ---
 
 # Request Lifecycle
@@ -172,16 +172,18 @@ function gets the HTTP server before the first request. The `client` module uses
 
 `buildHonoApp(app, tables)` turns the route tables into one Hono app. It runs once, after boot. It
 reads the `http` section and the extension tokens `HTTP_GUARDS`, `RATE_POLICIES`, `PAGE_RENDERER`,
-`HTTP_METRICS`, `HTTP_VITALS`, `HTTP_MIDDLEWARE`, `HTTP_ERROR_BODY`, `HTTP_MODULE_ROUTES` and
-`LOCALE_RESOLVER` when they are bound. For each route it builds the middleware chain and mounts the
+`HTTP_METRICS`, `HTTP_VITALS`, `HTTP_MIDDLEWARE`, `HTTP_ERROR_BODY`, `HTTP_MODULE_ROUTES`,
+`HTTP_FORWARD_AUTH` and `LOCALE_RESOLVER` when they are bound. For each route it builds the middleware chain and mounts the
 route. It mounts the route tables of `HTTP_MODULE_ROUTES` after the project tables. A module adds
 its table there in `boot()`, as the `storage` submodule `http` does with `/_lw/storage`.
 
 The build fails fast. Two routes with one method and path throw `http.route.duplicate`. A route that
 sets `auth` or `permission` when no guard enforces it throws `http.guard.missing`. In a deployed
-environment, a route with an inline rate such as `60/min` throws `kernel.driver.local` when no
-`ratelimit` module is bound and `RATE_STORE` is a `MemoryRateStore`. The `kernel.allowLocalDrivers`
-entry `http.rate.memory` accepts it. The health route is a built-in route unless
+environment, an inline rate such as `60/min` throws `kernel.driver.local` when its store counts in
+the memory of one process (a `RATE_STORE` with `local` true). This covers a route rate, a
+hand-mounted `rateLimit()`, an `api` endpoint rate and config `api.rateLimit`. Add the `ratelimit`
+module, which binds `RATE_STORE` to its shared store. The `kernel.allowLocalDrivers` entry
+`http.rate.memory` accepts a memory store. The health route is a built-in route unless
 `http.health.enabled` is false.
 
 ## One Request {#one-request}
@@ -190,10 +192,13 @@ A request to `GET /episodes` takes the steps below. The app code does not run an
 
 ### The Request Scope {#the-request-scope}
 
-The Hono route calls an internal dispatch function. It reads the clock, opens a new scope with
-`app.createScope()` and builds the `RequestContext`: the request, the URL, the path parameters, the
-query, the locale, the peer address and the env of the runtime entry. It binds the context in the scope as `REQUEST`. Any service
-that the request builds with `scoped` lives in this scope.
+The Hono route calls an internal dispatch function. It first builds the trace of the request: a
+W3C `traceparent` and a request id ([Tracing](../basics/tracing.md#the-request-id)). The steps below
+run inside that trace, so each log line of the request carries `requestId` and `traceId`. The
+function then reads the clock, opens a new scope with `app.createScope()` and builds the
+`RequestContext`: the request, the URL, the path parameters, the query, the locale, the peer
+address and the env of the runtime entry. It binds the context in the scope as `REQUEST`. Any
+service that the request builds with `scoped` lives in this scope.
 
 A handler reads a service with `ctx.get(CACHE)`. The call is `container.get` on the request scope.
 A singleton such as `CACHE` comes from the root, so every request shares the one manager.
@@ -245,10 +250,12 @@ A shaper that throws keeps the default body and logs `http.error_body.failed`.
 
 ### After the Response {#after-the-response}
 
-Each request ends with the same three steps, also after an error. The app disposes the request
+Each request ends with the same steps, also after an error. The app disposes the request
 scope, which calls `dispose()` on every instance that the scope built. A failure there is logged as
 `http.scope.dispose` and never changes the response. The app then counts the answer in the
 `http.requests` metric and in the vitals line, when `HTTP_METRICS` and `HTTP_VITALS` are bound.
+Last, the answer gets `x-lw-release`, `x-request-id` and the security headers of
+`http.securityHeaders` ([Routing](../basics/routing.md#security-headers)).
 
 ## Stopping the App {#stopping-the-app}
 

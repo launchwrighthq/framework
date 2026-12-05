@@ -13,8 +13,8 @@ sources:
   - playground/packages/db/src/schema/notes.mts
   - playground/packages/db/src/extend/auth.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:cbc38ebe0cf252752f25d4f4d4ef9dca0130de708323870d584cebc15df25ea5
+  commit: f30bb8346
+  hash: sha256:2883f41910477a8eb7733bc911354d73b70c83fc31d32180a25e22d845631083
 ---
 
 # Tables and Tenancy
@@ -169,7 +169,9 @@ transcript: col.json<{ lines: string[] }>({ nullAs: 'sql' }).nullable(),
 
 `col.id()` and a column with `$defaultFn(now)` get their value from the writer at insert time.
 `now` comes from `@launchwrighthq/db`. The snapshot names both defaults as `runtimeDefault`
-(`uuidv7`, `now`), so a Python insert through `tables.py` computes them too. Another `$defaultFn`
+(`uuidv7`, `now`), so a Python insert through `tables.py` computes them too. `$defaultFn(uuid4)`
+gives a random UUID version 4 as text, and `$defaultFn(jsonDefault(value))` gives each row its own
+copy of a JSON literal such as `[]`. The snapshot carries these two as well. Another `$defaultFn`
 is not in the snapshot. [Python Access](python-access.md) shows the generated columns.
 
 ### Money and Currency {#money-and-currency}

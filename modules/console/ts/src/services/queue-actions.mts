@@ -1,13 +1,14 @@
 // The operator actions of the queue page: cancel, pause, resume, replay and release
 // of a job, and the decision on an uncertain effect. Each action locks its row, changes
 // it as contracts/jobs/states.json says and writes its audit row in one transaction. After the
-// commit, the jobs that became claimable get a wake message through `QueueActor.wake`.
+// commit, the jobs that became claimable get a wake message through `QueueActor.wake`. Cancel runs
+// `cancelJob` of the `queue` module, so a cancelled job resumes its notify event as the driver does.
 import type { AuditLog } from '@launchwrighthq/audit';
 import type { Db } from '@launchwrighthq/db';
-import { type Actor, LaunchwrightError } from '@launchwrighthq/kernel';
-import { sql } from 'drizzle-orm';
+import { type Actor, LaunchwrightError, optionalPeer } from '@launchwrighthq/kernel';
+import { type SQL, sql } from 'drizzle-orm';
 import { effectsTable, jobsTable, type QueueScope, rowsOf, visible } from './queue-read.mts';
-import { actionApplies, heldEvent, type JobAction, type QueueJobState, RESULT_MAX_BYTES, settledEvent } from './queue-rules.mts';
+import { actionApplies, heldEvent, type JobAction, type QueueJobState, settledEvent } from './queue-rules.mts';
 import type { EffectDecisionView, QueueActionView } from './queue-wire.mts';
 
 /** A job that became claimable, with the generation that its wake message carries. */
@@ -26,6 +27,8 @@ export interface QueueActor {
   scope: QueueScope;
   ip?: string | undefined;
   wake?: QueueWake | undefined;
+  /** The largest saved result of a confirmed effect, in bytes of JSON (config `console.queue.resultMaxBytes`). */
+  resultMaxBytes: number;
 }
 
 interface Locked {
@@ -74,19 +77,32 @@ async function requeue(tx: Db, action: 'replay' | 'release', id: string): Promis
   return { state: 'queued', woken: woken(rows) };
 }
 
+const QUEUE_PACKAGE = '@launchwrighthq/queue';
+
+/** The part of the `queue` module that the cancel action calls. A project without the peer type-checks console with this. */
+interface QueuePackage {
+  cancelJob(db: Db, id: string, now: SQL): Promise<{ outcome: 'cancelled' | 'requested'; wakes: readonly WokenJob[] }>;
+}
+
+/**
+ * Cancels through the `queue` module. `queue` is an optional peer, so it loads only here, in a
+ * project that has it. `woken` holds the jobs that the notify event of a cancelled job resumed. A
+ * running job keeps its event until its worker ends it.
+ */
+async function cancel(tx: Db, id: string): Promise<Changed> {
+  const queue = await optionalPeer<QueuePackage>(QUEUE_PACKAGE, () => import(/* @vite-ignore */ QUEUE_PACKAGE) as Promise<QueuePackage>);
+  if (queue === undefined) {
+    throw new LaunchwrightError('console.queue.peer', `The cancel action needs the package ${QUEUE_PACKAGE}. Install the queue module.`, { context: { package: QUEUE_PACKAGE } });
+  }
+  const { outcome, wakes } = await queue.cancelJob(tx, id, sql`now()`);
+  return { state: outcome === 'requested' ? 'running' : 'cancelled', woken: wakes.map((w) => ({ id: w.id, generation: w.generation })) };
+}
+
 /** The update of each action, for a job that `actionApplies` allows. */
-async function change(tx: Db, action: JobAction, id: string, from: QueueJobState): Promise<Changed> {
-  const jobs = jobsTable(tx);
-  if (action === 'cancel' && from === 'running') {
-    await tx.execute(sql`update ${jobs} set cancel_requested_at = coalesce(cancel_requested_at, now()), updated_at = now() where id = ${id}`);
-    return { state: 'running', woken: [] };
-  }
-  if (action === 'cancel') {
-    await tx.execute(sql`update ${jobs} set state = 'cancelled', lease_owner = null, lease_until = null, paused_from = null, updated_at = now() where id = ${id}`);
-    return { state: 'cancelled', woken: [] };
-  }
+async function change(tx: Db, action: JobAction, id: string): Promise<Changed> {
+  if (action === 'cancel') return cancel(tx, id);
   if (action === 'pause') {
-    await tx.execute(sql`update ${jobs} set state = 'paused', paused_from = state, updated_at = now() where id = ${id}`);
+    await tx.execute(sql`update ${jobsTable(tx)} set state = 'paused', paused_from = state, updated_at = now() where id = ${id}`);
     return { state: 'paused', woken: [] };
   }
   if (action === 'resume') return resume(tx, id);
@@ -114,7 +130,7 @@ export async function runJobAction(op: QueueActor, action: JobAction, id: string
       const held = action === 'release' && job.state === 'waiting' ? `, and it waits on ${job.leaseOwner ?? 'nothing'}, not ${heldEvent(id)}` : '';
       throw new LaunchwrightError('queue.job.state', `Cannot ${action} job ${id}: it is ${job.state}${held}.`, { context: { id, action, state: job.state } });
     }
-    const changed = await change(tx, action, id, job.state);
+    const changed = await change(tx, action, id);
     const view: QueueActionView = { id, state: changed.state, cancelRequested: action === 'cancel' && job.state === 'running' };
     await op.audit.record(
       {
@@ -145,11 +161,11 @@ export interface EffectDecision {
   result?: unknown;
 }
 
-function resultJson(result: unknown): string | null {
+function resultJson(result: unknown, limit: number): string | null {
   if (result === undefined) return null;
   const json = JSON.stringify(result);
-  if (new TextEncoder().encode(json).length > RESULT_MAX_BYTES) {
-    throw new LaunchwrightError('console.queue.result.size', `The result is larger than ${RESULT_MAX_BYTES} bytes of JSON.`, { context: { limit: RESULT_MAX_BYTES } });
+  if (new TextEncoder().encode(json).length > limit) {
+    throw new LaunchwrightError('console.queue.result.size', `The result is larger than ${limit} bytes of JSON.`, { context: { limit } });
   }
   return json;
 }
@@ -190,7 +206,7 @@ async function lockEffect(tx: Db, scope: QueueScope, id: string): Promise<Row> {
  * reason. Throws `queue.effect.state` when the effect is not `uncertain`.
  */
 export async function decideEffect(op: QueueActor, d: EffectDecision): Promise<EffectDecisionView> {
-  const json = d.decision === 'confirmed' ? resultJson(d.result) : null;
+  const json = d.decision === 'confirmed' ? resultJson(d.result, op.resultMaxBytes) : null;
   const done = await op.db.transaction(async (tx) => {
     const row = await lockEffect(tx, op.scope, d.id);
     await tx.execute(sql`update ${effectsTable(tx)} set state = ${d.decision}, result = coalesce(${json}::jsonb, result), settled_at = now() where id = ${d.id}`);

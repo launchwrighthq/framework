@@ -11,8 +11,8 @@ sources:
   - modules/qa/ts/src/ssr/services/probe.mts
   - modules/qa/ts/src/ssr/services/verdict.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:70112a245802f563c0201a73fdf7208b6f6ad2d442b5004c23fcee45454c53ad
+  commit: cabefb27f
+  hash: sha256:850d8bcacc10cca871fa23deadac4c2f65cceafd26b5ddadc1b33e8a5fbc65f4
 ---
 
 # QA Runs
@@ -83,8 +83,8 @@ TypeScript itself.
 
 ```ts
 // qa/extensions/hello.mts
-import type { QaExtension } from '@launchwrighthq/qa';
-import { registerDeviceKind } from '@launchwrighthq/qa/device';
+import type { QaExtension } from '@launchwrighthq/qa-adapter';
+import { registerDeviceKind } from '@launchwrighthq/qa-adapter/device';
 
 registerDeviceKind('hello-phone', { access: 'adb', target: 'android-adb' });
 
@@ -96,7 +96,8 @@ export const qaExtension: QaExtension = {
 };
 ```
 
-Import the library through the module paths `@launchwrighthq/qa` and `@launchwrighthq/qa/device`.
+Import the library through the module paths `@launchwrighthq/qa-adapter` and
+`@launchwrighthq/qa-adapter/device`.
 They reach the one installed copy that `lw qa` runs, so a device kind that the extension registers
 shows in `lw qa device list`. Do not add the library to the project as a second dependency.
 
@@ -371,7 +372,8 @@ run signs a QA persona in through `POST /__qa/session`. The persona is `--person
 of the world files. Each browser context then starts with the session cookie. The `qa` module
 mounts that route only with `qa.routes` on. Without it the run goes on signed out and prints one
 line that says so. Never set `qa.routes` in production: the boot refuses it there with
-`qa.routes.production`.
+`qa.routes.production`. The route waits `qa.sessionCheckTimeoutMs` (10000 by default) for the
+session route, then answers 502 `qa.session.check`.
 
 `--mini` checks the Mini App under its mount. The run launches each URL as a QA persona, signed
 with the QA token of the first bot of `telegram.bots`. Screenshot A blocks the scripts of the app

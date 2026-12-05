@@ -37,6 +37,12 @@ async def transcribe(payload: dict[str, Any], ctx: JobContext) -> None:
     return None
 
 
+async def test_stores_the_notify_event_of_a_dispatch_on_the_job(tmp_path: Path) -> None:
+    queue, driver = fake_queue(kinds_project(tmp_path, "media.transcribe", "ai", ["api", "ai"]))
+    job_id = await queue.dispatch(transcribe, {"videoId": "v1"}, notify="call.ended:7")
+    assert driver.jobs[job_id].notify == "call.ended:7"
+
+
 async def test_enqueues_a_remote_payload_that_the_contract_allows(tmp_path: Path) -> None:
     queue, driver = fake_queue(kinds_project(tmp_path, "media.transcribe", "ai", ["api", "ai"]))
     job_id = await queue.dispatch(remote_job("media.transcribe"), {"videoId": "v1"})
@@ -92,3 +98,14 @@ def test_builds_the_worker_of_an_owner_app_that_handles_its_kind(tmp_path: Path)
 def test_builds_any_worker_with_no_kinds_folder(tmp_path: Path) -> None:
     queue, _ = fake_queue(tmp_path, "ai")
     assert list(queue.worker([transcribe]).jobs) == ["media.transcribe"]
+
+
+async def test_gives_the_driver_the_result_and_page_caps_of_the_settings() -> None:
+    queue = QueueManager({"default": "fake", "resultMaxBytes": 100, "effects": {"pageMax": 5}})
+    driver = queue.driver()
+    assert isinstance(driver, FakeQueueDriver)
+    assert (driver.result_max_bytes, driver.effect_page_max) == (100, 5)
+    assert (await driver.effects.page(limit=5)).rows == []
+    with pytest.raises(LaunchwrightError) as caught:
+        await driver.effects.page(limit=6)
+    assert caught.value.code == "queue.effect.page"

@@ -18,8 +18,8 @@ sources:
   - modules/lora/py/src/launchwright/lora/drivers/trainer/fake.py
   - modules/lora/py/src/launchwright/lora/settings.py
 synced:
-  commit: aae52e47a
-  hash: sha256:5e17e3c9086f58132ad283b4476716fba89bb9678dee3edfacd814278f61a0eb
+  commit: cabefb27f
+  hash: sha256:69cbc94b553da5476e4bf834ddbcbbec69cad9d279c3f2976511cb919322bcc0
 ---
 
 # LoRA Training
@@ -111,8 +111,10 @@ and name. A taken version fails with `lora.version.exists`. `review` takes `'app
 withdraw an approval. `review` of an id that the tenant and the system catalog do not hold fails
 with `lora.not-found`. `get(actor, id)` reads one row and returns `undefined` for an id of another
 tenant. `list` filters by `baseModel`, `reviewStatus`, `ownerKind`, `ownerId` and
-`name`, and pages with `limit` and `offset`. A `limit` outside 1 to `maxLimit` fails with
-`db.page.invalid`. The name and the base-model key match
+`name`, and pages with `limit` and `offset`. Without a `limit`, a page holds `defaultLimit` rows
+(default 50). A `limit` outside 1 to `maxLimit` fails with `db.page.invalid`. A register without
+`version` tries `versionAttempts` inserts (default 3) when parallel registers take the same next
+version. The name and the base-model key match
 `^[a-z0-9][a-z0-9._-]{0,63}$`. A bad input fails with `lora.register.invalid`, and a missing leaf
 fails with `lora.forbidden`. `review` reads `reviewedAt` from the kernel `CLOCK`.
 
@@ -134,7 +136,7 @@ process, reads its progress, and returns the file with its sha256. The drivers a
 ### Configuring a Trainer {#configuring-a-trainer}
 
 The `lora` section has the Python keys `trainer`, `storage` and `bases`. The TypeScript schema
-reads only `maxLimit`, so the `trainer` keys pass through it unchanged:
+reads only the catalog keys, so the `trainer` keys pass through it unchanged:
 
 ```ts
 modules: {
@@ -267,7 +269,8 @@ await client.done(call.id, call.service, seconds, outputs=[ObjectRef.model_valid
 the trainer. It puts the LoRA file in slot 0 and a `TrainSummary` in slot 1, and returns the key,
 the sha256 and the size of each. `url_get` and `url_put` of `launchwright.lora` fit `get` and `put`
 too. They use the standard library, and an error holds the method and the HTTP status, never the
-URL. When the call is done, the control side registers the row with
+URL. `UrlBlobs.of(settings)` gives the same `get` and `put` with the wait of
+`transferTimeoutSeconds` (default 600 seconds without a byte). When the call is done, the control side registers the row with
 `TrainCallRegistrar(storage, catalog).register(call, result["outputs"], ...)`. The registrar checks
 the summary, copies the file to the catalog key and registers a `pending` row.
 
@@ -322,11 +325,14 @@ against the table (`lora.loader.unsupported`) and against the base of the pipeli
 
 ## Configuration {#configuration}
 
-The TypeScript side reads one key, `maxLimit`, the largest page of `list` (default 200). The Python
-side reads these keys:
+The TypeScript side reads three keys: `maxLimit`, the largest page of `list` (default 200),
+`defaultLimit`, the page of `list` without a limit (default 50), and `versionAttempts`, the inserts
+of a register without a version (default 3). The Python side reads these keys too, and the keys
+below:
 
 | Key | Default | Meaning |
 |---|---|---|
+| `transferTimeoutSeconds` | `600` | The seconds without a byte before a transfer of `UrlBlobs.of(settings)` fails. |
 | `table` | `lora_loras` | The table name for Python. Set it when `db.tables.lora.loras` renames the table. |
 | `trainer.default` | `fake` | The trainer that `TrainerManager.driver()` gives. |
 | `trainer.drivers.<name>.command` | per driver | The argv prefix of the tool. |

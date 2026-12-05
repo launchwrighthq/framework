@@ -15,15 +15,23 @@ class FakeErrorTracker(BaseDriver):
     stamp in ``release``, as the sentry driver sends it.
 
     ``flushes`` counts the ``flush`` calls. While ``failures`` is above 0, a capture takes one
-    off and raises ``observe.errors.send``. With ``hold`` set, a capture waits for that event.
+    off and raises ``observe.errors.send``. While ``flush_failures`` is above 0, a flush does
+    the same. With ``hold`` set, a capture waits for that event.
     """
 
-    def __init__(self, cfg: dict[str, Any] | None = None, *, stamp: Stamp | None = None) -> None:
+    def __init__(
+        self,
+        cfg: dict[str, Any] | None = None,
+        *,
+        stamp: Stamp | None = None,
+        flush_failures: int = 0,
+    ) -> None:
         super().__init__("fake", SPEC_VERSION, ["export"])
         self.events: list[dict[str, Any]] = []
         self.release = (stamp if stamp is not None else dev_stamp()).release
         self.flushes = 0
         self.failures = 0
+        self.flush_failures = flush_failures
         self.hold: asyncio.Event | None = None
 
     async def capture(self, error: object, context: ErrorContext | None = None) -> str:
@@ -38,3 +46,6 @@ class FakeErrorTracker(BaseDriver):
 
     async def flush(self) -> None:
         self.flushes += 1
+        if self.flush_failures > 0:
+            self.flush_failures -= 1
+            raise LaunchwrightError("observe.errors.send", "fake: the flush failed")

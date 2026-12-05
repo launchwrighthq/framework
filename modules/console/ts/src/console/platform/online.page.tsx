@@ -1,9 +1,18 @@
 import { EmptyState, StatCard } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
-import type { PresenceView } from '../../analytics/http/analytics.mts';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll } from '../../react/services/data.mts';
 import { consolePage } from '../../react/services/page.mts';
+
+/**
+ * The fields of `GET /online` that this page reads. The endpoint file imports the optional peer
+ * `@launchwrighthq/analytics`, so a type import of it fails the type check of a project without
+ * the peer.
+ */
+interface PresenceView {
+  count: number;
+  rows: ReadonlyArray<{ actorId: string; meta: Record<string, unknown>; lastBeatAt: string }>;
+}
 
 export const meta = consolePage({
   path: '/online',

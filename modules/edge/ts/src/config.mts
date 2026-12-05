@@ -1,6 +1,7 @@
 import { z } from '@launchwrighthq/kernel';
 import { ASSET_PREFIX } from './services/asset-config.mts';
 import { CAPABILITIES } from './services/capabilities.mts';
+import { PROBE_TIMEOUT_MS } from './services/probe.mts';
 
 /** A provider for a capability: its name, or a table with `provider` and keys for that capability only. */
 const selection = z.union([z.string().min(1), z.looseObject({ provider: z.string().min(1) })]);
@@ -15,6 +16,8 @@ const assets = z
     prefix: z.string().regex(ASSET_PREFIX, 'must start and end with / and name a folder, for example /assets/').default('/assets/'),
     /** The base URLs that `lw edge probe` checks after a client deploy. */
     probe: z.array(z.url()).default([]),
+    /** The time limit of one probe request, in milliseconds. */
+    probeTimeoutMs: z.number().int().positive().default(PROBE_TIMEOUT_MS),
   })
   .prefault({});
 

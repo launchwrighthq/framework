@@ -1,13 +1,14 @@
 // The optional peer `queue` of mail. It loads through `optionalPeer` with a variable specifier, and
 // the interface lists only the members that mail calls, so a consumer without `queue` type-checks
 // the mail sources. `tests/unit/services/peers.test.mts` assigns the real module.
-import { type Container, LaunchwrightError, optionalPeer, type z } from '@launchwrighthq/kernel';
+import { type Container, LaunchwrightError, type Logger, optionalPeer, type z } from '@launchwrighthq/kernel';
 
 const QUEUE_PEER = '@launchwrighthq/queue';
 
 /** The parts of a queue `JobContext` that the mail jobs read. */
 export interface PeerJobContext {
   readonly container: Container;
+  readonly log: Logger;
 }
 
 /** A job of mail in the shape of `JobDef<void>` of `queue`. */

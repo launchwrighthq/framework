@@ -35,6 +35,7 @@ export const callSchema = z.object({
   httpStatus: z.number().int().nullable(),
   errorKind: z.string().nullable(),
   error: z.string().nullable(),
+  stopReason: z.string().nullable(),
 });
 export type CallView = z.infer<typeof callSchema>;
 
@@ -79,6 +80,7 @@ function callView(r: CallRow): CallView {
     httpStatus: r.httpStatus,
     errorKind: r.errorKind,
     error: r.error,
+    stopReason: r.stopReason,
   };
 }
 

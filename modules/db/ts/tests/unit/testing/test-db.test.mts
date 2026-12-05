@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sql } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { pgliteSnapshot, testDb } from '../../../src/testing/test-db.mts';
 
 const MIGRATIONS = fileURLToPath(new URL('../../../../fixtures/migrations', import.meta.url));
@@ -48,6 +48,14 @@ describe('pgliteSnapshot', () => {
     expect(results.filter((r) => r.built)).toHaveLength(1);
     expect(results[0]!.file).toBe(results[1]!.file);
     expect(await readdir(cache)).toEqual([results[0]!.file.split(/[/\\]/).at(-1)]);
+  });
+
+  it('waits for the lock of another build while the test fakes the timers', async () => {
+    // A DOM unit test boots its app on fake timers. The second call waits on the lock of the first.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    const { dir, cache } = await migrationsCopy();
+    const results = await Promise.all([pgliteSnapshot({ migrations: dir }, cache), pgliteSnapshot({ migrations: dir }, cache)]);
+    expect(results.map((r) => r.built).sort()).toEqual([false, true]);
   });
 
   it('builds a new snapshot after a migration change', async () => {

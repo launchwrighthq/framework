@@ -43,8 +43,10 @@ NO_READING = VramReading()
 type Run = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
 
-def run_tool(argv: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT_SECONDS, check=True)
+def run_tool(
+    argv: list[str], timeout: float = TIMEOUT_SECONDS
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=True)
 
 
 def parse_nvidia_smi(text: str) -> VramReading:

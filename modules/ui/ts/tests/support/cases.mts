@@ -35,6 +35,8 @@ export const CASE_DATA = {
   now: Date.parse('2026-11-13T12:00:00Z'),
   /** The text of the QR code case. */
   qr: 'otpauth://totp/Example:ada@example.com?secret=JBSWY3DPEHPK3PXP&issuer=Example',
+  /** The text that the confirm phrase case asks for. */
+  phrase: 'delete lw_key',
 };
 
 /** The ids of the menu items that the fixtures chose, in order. Tests clear it. */

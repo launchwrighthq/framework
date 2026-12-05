@@ -12,7 +12,14 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 
 import httpx
-from launchwright.kernel import Clock, LaunchwrightError
+from launchwright.kernel import (
+    Clock,
+    LaunchwrightError,
+    ProviderCall,
+    ProviderOptions,
+    client_send,
+    provider_request_async,
+)
 from launchwright.secrets.services.aws import CredentialSource, RegionSource
 from launchwright.secrets.services.aws_sign import AwsCredentials
 
@@ -54,13 +61,24 @@ class InstanceMetadata:
         await self._client.aclose()
 
     async def _call(self, op: str, method: str, url: str, headers: dict[str, str]) -> str:
+        """One call through the kernel ``provider_request_async``, which follows no redirect, so
+        the ECS token reaches no other host. Every failure is ``secrets.instance.credentials``."""
+        call = ProviderCall(url, method=method, headers=headers)
+        options = ProviderOptions(
+            area="secrets.instance",
+            supplier="instance",
+            what=op,
+            expect="text",
+            accept="*/*",
+            timeout_ms=int(self._o.timeout * 1000),
+        )
         try:
-            response = await self._client.request(method, url, headers=headers)
-        except httpx.HTTPError as error:
-            raise _fail(op, url) from error
-        if not response.is_success:
-            raise _fail(f"{op} (HTTP {response.status_code})", url)
-        return response.text
+            answer = await provider_request_async(client_send(self._client), call, options)
+        except LaunchwrightError as error:
+            status = error.context.get("status")
+            raise _fail(f"{op} (HTTP {status})" if status is not None else op, url) from error
+        text: str = answer.body
+        return text
 
     async def _imds_token(self) -> str:
         url = f"{self._o.imds_endpoint}/latest/api/token"
@@ -112,13 +130,16 @@ def _credentials(raw: dict[str, Any]) -> AwsCredentials:
     )
 
 
-def instance_credentials(metadata: InstanceMetadata, clock: Clock) -> CredentialSource:
-    """A credential source that caches the role credentials until five minutes before expiry."""
+def instance_credentials(
+    metadata: InstanceMetadata, clock: Clock, refresh: timedelta = REFRESH
+) -> CredentialSource:
+    """A credential source that caches the role credentials until ``refresh`` (default five
+    minutes) before expiry."""
     cached: AwsCredentials | None = None
     lock = asyncio.Lock()
 
     def fresh(c: AwsCredentials) -> bool:
-        return c.expiration is None or c.expiration - clock.now() > REFRESH
+        return c.expiration is None or c.expiration - clock.now() > refresh
 
     async def source() -> AwsCredentials:
         nonlocal cached

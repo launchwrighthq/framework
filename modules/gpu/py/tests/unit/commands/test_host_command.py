@@ -6,6 +6,7 @@ import io
 import json
 import os
 from collections.abc import Mapping
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from launchwright.gpu.commands.host_command import (
     host_provider,
     load_agent_settings,
     run_agent,
+    vram_reader,
     watchdog_main,
 )
 from launchwright.gpu.fleet import (
@@ -65,6 +67,21 @@ def write_config(tmp_path: Path, root: Path) -> Path:
     path = root / "releases" / os.readlink(root / "current").rsplit("/", 1)[-1] / "gpu-agent.toml"
     path.write_text(AGENT_TOML.format(state=tmp_path / "state", root=root), encoding="utf-8")
     return path
+
+
+def test_the_agent_config_sets_the_update_probe_and_vram_limits(tmp_path: Path) -> None:
+    path = tmp_path / "gpu-agent.toml"
+    limits = (
+        "updateTimeoutSeconds = 60\nprobeTimeoutSeconds = 2\n"
+        "vramTimeoutSeconds = 3\nvramTorchTtlSeconds = 30\n"
+    )
+    path.write_text(limits + AGENT_TOML.format(state=tmp_path / "state", root=tmp_path / "lw"))
+    settings = load_agent_settings(path)
+    assert (settings.update_timeout_seconds, settings.probe_timeout_seconds) == (60, 2)
+    reader = vram_reader(settings)
+    assert reader.ttl == 30
+    assert isinstance(reader.run, partial)
+    assert reader.run.keywords == {"timeout": 3}
 
 
 def test_config_path_order(tmp_path: Path) -> None:

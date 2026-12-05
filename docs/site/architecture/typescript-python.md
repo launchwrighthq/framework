@@ -29,8 +29,8 @@ sources:
   - modules/auth/py/src/launchwright/auth/__init__.py
   - modules/webhooks/py/src/launchwright/webhooks/__init__.py
 synced:
-  commit: 5b892b090
-  hash: sha256:bfabb98ffe6914972136ecf9c0566ca3fe69fbe4cbf3703f232b19167dfd4f12
+  commit: f30bb8346
+  hash: sha256:c2a07a1b5a71264679d6dd43cc0867da92885718b0955d37aa9167ec5f3c3bc2
 ---
 
 # TypeScript and Python
@@ -180,6 +180,10 @@ that does not run Python raises `kernel.apps.runtime`, and a listed module with 
 raises `kernel.module.not_in_app`. A type of a module outside the app raises dishka's
 `NoFactoryError`. The result is a plain `AsyncContainer`, so code on an event loop, such as a
 broker app, takes it as it is. [Sync Code](#the-sync-facade) builds the same selection.
+
+The container provides `Target` at APP scope: the `app` and the `process` of that call, and the
+`host` name. `name` is `<app>.<process>`, or `<app>` without a process, and `instance` is
+`<name>@<host>`. Both are `None` in a container without an app.
 
 ## Writing a Python Provider {#writing-a-python-provider}
 
@@ -390,18 +394,26 @@ The Python kernel has the shared helpers of the TS kernel: `provider_request` (w
 `provider_request_async`), `status_suffix`, `retry_after_ms`, `safe_url`, `hmac_hex`, `hmac_base64`,
 `check_timestamp` and `parse_signature_header`. `provider_request(send, call, options)` takes the
 send function, so the kernel needs no HTTP client: `urllib_send` follows no redirect, and
-`client_send(client)` sends through an `httpx.AsyncClient` with no redirect. The error codes are the
-codes of `providerRequest`. A streamed answer, such as server-sent events, uses `expect: 'stream'`
-in TS and `provider_stream(client_stream(client), call, options)` in Python. Both give the unread
-body of a status that passes. Both kernels test the helpers with the vectors of
+`client_send(client)` sends through an `httpx.AsyncClient` with no redirect. `client_send_sync(client)`
+does the same through a blocking `httpx.Client`, and keeps the timeout of the client when the call
+sets no `timeout_ms`. The error codes are the codes of `providerRequest`. `expect="raw"` gives the
+answer of the send function unread, for a caller that needs its bytes or its headers. A streamed
+answer, such as server-sent events, uses `expect: 'stream'` in TS and
+`provider_stream(client_stream(client), call, options)` in Python, or
+`provider_stream_sync(client_stream_sync(client), call, options)` with a blocking client. Each gives
+the unread body of a status that passes. Both kernels test the helpers with the vectors of
 `modules/kernel/fixtures/shared-helpers.cases.json`. A module never copies one of them, and the
 shared-helpers guard test fails on a copy.
 
-The drivers and services of `proxy`, `mail`, `notify`, `llm` and `payments` call a provider API
-through `providerRequest` or `provider_request` only. The guard test
-`tools/tests/guards/repo/provider-http.test.mts` fails on a direct call of `fetch`, an httpx client
-or urllib there. `tools/fixtures/provider-http/allowed.txt` lists the files that still have one,
-with the reason, and the list only shrinks. The drivers of `ci`, `deploy` and `ops` check a provider
+A module with a `drivers` folder in TS or Python calls a provider API through `providerRequest` or
+`provider_request` only. The guard test `tools/tests/guards/repo/provider-http.test.mts` fails on a
+direct call of `fetch`, an httpx client or urllib in a `drivers` or `services` folder of such a
+module. It skips the `ui` and `browser` folders of TS, which call the app's own API.
+`tools/fixtures/provider-http/allowed.txt` lists the files that have one for a lasting reason, such
+as a probe or a call that is not a provider API, and the list only shrinks. The guard fails on a
+reason that starts with "not moved yet". Instance metadata calls (IMDS, the ECS credential
+endpoint) are provider calls too. A body of bytes or a form goes through `providerRequest` as it is,
+and `bytes` goes through `provider_request` as it is. The drivers of `ci`, `deploy` and `ops` check a provider
 body with `readProviderBody(schema, body, { area, supplier, what })` of `kernel/fetch`. A body that
 does not match the zod schema throws `<area>.read`, which names the first field and no value.
 

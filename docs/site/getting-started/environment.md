@@ -25,8 +25,8 @@ sources:
   - cli/src/scaffold.mts
   - contracts/env.schema.json
 synced:
-  commit: ba2a3a671
-  hash: sha256:53e9415725a63090abaa16f05bb22fc0d73874db0132f686a7c59350c4ee6834
+  commit: f30bb8346
+  hash: sha256:c96aa7059c4daefba5c6c27be739176fc21937902d0dd86751b517205cc84ebc
 ---
 
 # Environment
@@ -370,7 +370,8 @@ PODCAST_INDEX_KEY in .env.local: set, 32 chars, sha256:8ad60f79
 
 The file subcommands run the env engine of the agent harness, so they need `python3` 3.11 or
 newer. In a project without the `harness` module, they ask you to run `lw harness sync`. An engine
-run that takes longer than 60 seconds stops with `env.engine.timeout`. A wrong command line prints
+run that takes longer than `env.engineTimeoutMs` (default 60000, 60 seconds) stops with
+`env.engine.timeout`. A wrong command line prints
 the usage and exits 2. A refused request, such as a missing env file, exits 1.
 
 ## Env Slices per App {#env-slices}
@@ -443,7 +444,7 @@ lw env pull --env production
 
 `push` and `pull` write `.env.<env>.pushed-secrets`, the sha256 of the file bytes. The `env-drift`
 hook of the agent harness compares it with the live file. At session start, it names each env
-file that holds edits that the store has not received.
+file that holds edits that the store has not received. `lw env check` does not read this file.
 
 ## Using the Values in Code {#using-the-values-in-code}
 
@@ -558,6 +559,10 @@ no value when an `env.toml` declares the key and it is not `required`: the field
 the section default applies. An `EnvRef` to a required key or to an undeclared key outside the
 slice raises `env.settings.not_in_slice`. Neither error shows a value.
 
+A container image holds no env file. Set `LW_ENV_FILE=none` in the container, and the loader reads
+no `.env.<env>` and raises no `env.file.missing`. The values then come from `env.toml` and the
+process environment. Only the exact value `none` skips the file. Each other value changes nothing in the loader.
+
 An optional secret thus reaches only the processes that use it. For example, declare
 `LW_HTTP_FORWARD_KEY` without `required` and with `apps = ["api", "admin"]`. A worker of another
 app then loads its `http` section with no forward key, and only a verify of a forwarded actor
@@ -568,7 +573,7 @@ The loader refuses four setups that would start a process on the wrong values:
 | Error code | Cause | Fix |
 |---|---|---|
 | `env.apps.missing` | `contracts/apps.json` does not exist. | Run `lw apps contract`. |
-| `env.file.missing` | The environment is not `local`, and its `.env.<env>` does not exist. The message names the path. | Add the env file, or run the process in another environment. |
+| `env.file.missing` | The environment is not `local`, and its `.env.<env>` does not exist. The message names the path. | Add the env file, or run the process in another environment. A container that gets its values from its runtime environment sets `LW_ENV_FILE=none`. |
 | `env.module.missing` | The app lists a module whose Python package `launchwright.<module>` is not installed. | Add `launchwright-<module>` to the dependencies of the app, or remove the module from `apps.<app>.modules`. |
 | `env.product.sources` | The `product` model is a pydantic-settings `BaseSettings` that reads more than its init values, such as the process environment. | Return `(init_settings,)` from `settings_customise_sources`, or subclass pydantic `BaseModel`. |
 

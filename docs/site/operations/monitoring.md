@@ -21,8 +21,8 @@ sources:
   - modules/monitoring/ts/src/services/app-metrics.mts
   - modules/monitoring/ts/src/testing/index.mts
 synced:
-  commit: aae52e47a
-  hash: sha256:1c11dc75f4ff5a235a713482f1bd3cae0cff32f3f09d08989598302165949d16
+  commit: f30bb8346
+  hash: sha256:3013a6c447dc47b757c0b629a82e1f4cf4617a0f52a36a04f0ab9ae34f79062e
 ---
 
 # Monitoring
@@ -149,6 +149,14 @@ proxy: { mode: 'none' },
 
 A tailnet address carries the error events inside WireGuard. A LAN address carries them as plain
 HTTP, so any host on that LAN can read them. Prefer the tailnet address.
+
+A private `hostname` has no public ACME issuer. `glitchtip.tls: 'internal'` makes the bundled Caddy
+serve `glitchtip.hostname` with `tls internal`, a certificate of its own CA. It needs `hostname`
+and `proxy.mode: 'bundled'`. `lw monitoring render` prints the path of the root certificate,
+`/data/caddy/pki/authorities/local/root.crt` in the `caddy` container. Copy it from the box with
+`docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .` in the stack folder. Install
+that file in each browser, and in each process that sends events. The browser then sends the
+secure cookie of GlitchTip. Blackbox does not probe this site.
 
 ### Secrets {#secrets}
 

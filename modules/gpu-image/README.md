@@ -1,6 +1,6 @@
 # gpu-image
 
-Role: `py`.
+Role: `py` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `gpu-image` module builds the GPU images of a project and keeps the hosts on them. It keeps
 base lines and family venvs as data, gives each image a content-hash tag in a base half and a
@@ -271,7 +271,10 @@ to finish a pending check. The `gpu` host agent (`lw-gpu-agent`) needs no restar
 ### A host with no store key
 
 A rented untrusted host has no storage credential. Its config has a `[gpu-image.broker]` table
-(`url`, `token`: the broker URL and the host token) and no `[storage]` table. Then
+(`url`, `token`: the broker URL and the host token) and no `[storage]` table. `token` is the
+token text, or `{ env = "<KEY>" }` for the env key that holds it. With the env form, one config
+file serves every host and holds no token. A key that is not set or is empty fails with
+`gpu-image.broker.token` and exit code 2. Then
 `lw-gpu update --host --code <C>` builds no storage manager. `BrokerOverlays.resolve` asks
 `GET /v1/overlay?code=<C>&target=<T>` of the `gpu` broker with the bearer token, and gets a
 presigned GET of the tarball with the pointer fields. `download` reads the URL with no token, and
@@ -311,7 +314,7 @@ in the `dev` README.
 
 | Driver | What it does |
 |---|---|
-| `cli` | Runs the `docker` binary. Config `binary` (`docker`), `platform` (`linux/amd64`, for `compressed_size`), `echo` (`false`: show build, push and pull output). |
+| `cli` | Runs the `docker` binary. Config `binary` (`docker`), `platform` (`linux/amd64`, for `compressed_size`), `echo` (`false`: show build, push and pull output), and the time limits in seconds: `containerTimeout` (`120`, one container call), `callTimeout` (`300`, a local image call), `transferTimeout` (`14400`, a build, push, pull or image save). |
 | `fake` | Local images and one registry in memory. `seed` adds an image. `used` holds the references a container uses. |
 
 The kind has `build`, `push`, `pull`, `tag`, `images`, `remove`, `inspect`, `disk_free`,
@@ -347,7 +350,9 @@ of the kernel stamp. The module requires `weights` for the lock of service versi
 | `overlay.bytecode` | `false` | Ship `.pyc` instead of `.py`. Needed for an untrusted target. |
 | `host.root` | `/opt/lw` | The release root on a host. |
 | `host.healthSeconds` | `180` | The time the health check of a new release may take. |
-| `broker.url`, `broker.token` | none | The broker and the host token of a host with no `[storage]` table. The token is a secret, left out of `repr`. |
+| `host.healthIntervalSeconds` | `2` | The pause between two runs of the health command of `update --host`. |
+| `host.restartSeconds` | `300` | The time the restart command of `update --host` may take. A longer run is killed and counts as failed. |
+| `broker.url`, `broker.token` | none | The broker and the host token of a host with no `[storage]` table. `token` is the token text or `{ env = "<KEY>" }`, the env key that holds it. The token is a secret, left out of `repr`. |
 
 A bad key fails boot with `BootError`. The error names the key, for example `gpu-image.repository`
 or `gpu-image.docker.drivers.cli.platform`.

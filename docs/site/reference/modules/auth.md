@@ -46,6 +46,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | `accounts.maxPerDevice` | `integer` | `1` | Signed-in accounts per browser. 1 turns multi-account off. |
 | `baseUrl` | `string` | optional | The origin of links in emails and of the OIDC `redirect_uri`. |
 | `countryHeader` | `string` | optional | A header of a trusted proxy with the country code, for example `cf-ipcountry`. Since v0.2 it counts only after a trusted proxy, as `edge.country`. |
+| `devices.appVersionMax` | `integer` | `40` | The longest `appVersion` of a device report, in characters. A longer body value is refused with 400 `auth.input.invalid`; a longer `x-lw-client` version is ignored. |
 | `devices.touchMs` | `integer` | `86400000` | A device report writes `last_seen_at` at most once in this time, unless a fact changes. |
 | `edge.city` | `string` | optional | Header names of a trusted proxy for the place, for example `cf-ipcountry`, `cf-ipcity`, `cf-region`, `cf-timezone`. They count only after a trusted proxy. `country` falls back to `countryHeader`. |
 | `edge.country` | `string` | optional | Header names of a trusted proxy for the place, for example `cf-ipcountry`, `cf-ipcity`, `cf-region`, `cf-timezone`. They count only after a trusted proxy. `country` falls back to `countryHeader`. |

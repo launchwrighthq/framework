@@ -18,8 +18,8 @@ sources:
   - playground/apps/api/src/permissions.mts
   - playground/apps/api/src/providers/app.provider.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:9a56f1b4d4fcd205fe37bd28d50c83de87580bc7121f25e21d1c6ece3efcfe77
+  commit: f30bb8346
+  hash: sha256:801857fab21e1cf958e8f5a3d9139fbea60938cf5f60cbf0fd8e7bbbe0603eed
 ---
 
 # Guards
@@ -131,7 +131,7 @@ that the file exports as TS types.
 | Method | Module | What the guard does |
 |---|---|---|
 | `session` | `auth` | Sets `ctx.actor` from the live session. A route with only `session` and no live session answers 401 `auth.unauthenticated`. With `auth.accounts.header` set, a cookie request with that header acts as the signed-in account that it names. |
-| `permission` | `auth` and `rbac` | Calls `requirePermission` of `rbac` for the actor and the leaf. |
+| `permission` | `auth` and `rbac` | Calls `requirePermission` of `rbac` for the actor and the leaf. It reads the roles and leaves of the actor once per request (`RBAC.grantsOf`) and keeps them in `ctx.vars`. A gate that you mount by hand passes `vars: ctx.vars` to do the same. |
 | `api-key` | `api` | Reads `Authorization: Bearer lw_...` and sets the actor with `via: 'api-key'`. A bad key answers 401 `api.key.invalid`. A route with only `api-key` and no key answers 401 `api.key.missing`. |
 
 The `authProvider` adds `sessionGuard` and `permissionGuard` after the guards of earlier
@@ -290,12 +290,13 @@ and code, and any other exception with 500 `http.internal`. The Python settings 
 loads without it, and each verify then raises `http.forward.key`.
 
 A sync FastAPI app has no request scope of the container. `ForwardGuard` of
-`launchwright.http.services.guard` gives it the same checks as sync dependencies. `require` reads
+`launchwright.http` gives it the same checks as sync dependencies. `launchwright.http` loads it on
+its first read, so the package imports without the `rbac` extra. `require` reads
 the leaves through the `Session` of the route, so a savepoint test sees the rows of its open
 transaction:
 
 ```python
-from launchwright.http.services.guard import ForwardGuard
+from launchwright.http import ForwardGuard
 
 guard = ForwardGuard.from_settings(http_settings, clock)
 

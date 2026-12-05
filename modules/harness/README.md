@@ -1,6 +1,6 @@
 # harness
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The agent harness of a Launchwright project (spec 2.21, agent-harness spec 2.9). The hooks,
 skills, rules, git hooks and the `ah` engine live in the `agent-harness` package. This module is
@@ -119,6 +119,7 @@ schema (`harnessConfig`).
 | `adapterDir` | `.claude/adapters` | Free-text notes per skill: `<adapterDir>/<skill name without lw->/`. |
 | `baseBranch` | `main` | The branch that `lw-land` lands on. |
 | `gateCommand` | `lw verify` | The gate that the land script and the skills run. |
+| `engineTimeoutMs` | `600000` | The budget of one call of the agent-harness engine by `lw harness`, 10 minutes. Sync does not write it to `.agents/harness.toml`. |
 | `landCommand` | `bash .claude/skills/lw-land/land.sh` | The command the guards and skills name for landing. |
 | `land.greenToken` | `''` | When set, a gate is green only when it exits 0 and one line of its log equals this text. |
 | `land.greenPattern` | `''` | An extended regular expression (`grep -E`). When set, a gate is green only when it exits 0 and one line of its log matches it. Needs agent-harness 0.3.1 or newer. |

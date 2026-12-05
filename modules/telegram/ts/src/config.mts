@@ -1,5 +1,11 @@
 // Config section `telegram`.
 import { z } from '@launchwrighthq/kernel';
+import { CONFIRM_TTL_MS } from './engine/services/confirm.mts';
+import { DEFAULT_CADENCE_MS } from './engine/services/loader.mts';
+import { DEFAULT_WIZARD_TTL_MS } from './engine/services/router.mts';
+import { HASH_TTL_MS } from './menu/services/menu-sync.mts';
+import { RECORD_TTL_MS } from './menu/services/release-sync.mts';
+import { DEFAULT_WINDOW_MS } from './services/alert.mts';
 
 const driverSet = (defaultDriver: string) =>
   z.strictObject({
@@ -157,6 +163,24 @@ export const telegramConfig = z.strictObject({
       futureSkewSec: z.number().int().min(0).default(60),
     })
     .default({ maxAgeSec: 86_400, futureSkewSec: 60 }),
+  /**
+   * The command menu and profile syncs. `hashTtlMs`: how long a stored sync hash lives; a lost hash
+   * costs one more Bot API call. `releaseTtlMs`: how long the record of a release menu sync lives.
+   */
+  menu: z
+    .strictObject({
+      hashTtlMs: z.number().int().positive().default(HASH_TTL_MS),
+      releaseTtlMs: z.number().int().positive().default(RECORD_TTL_MS),
+    })
+    .prefault({}),
+  /** The lifetime of a `confirm` dialog without its own `ttlMs`. */
+  confirm: z.strictObject({ ttlMs: z.number().int().positive().default(CONFIRM_TTL_MS) }).prefault({}),
+  /** The lifetime of a wizard session without its own `ttlMs`. */
+  wizards: z.strictObject({ ttlMs: z.number().int().positive().default(DEFAULT_WIZARD_TTL_MS) }).prefault({}),
+  /** The ms between the animation edits of a `loader` without its own `cadenceMs`. */
+  loader: z.strictObject({ cadenceMs: z.number().int().positive().default(DEFAULT_CADENCE_MS) }).prefault({}),
+  /** The mute window of a repeated alert of `AdminAlertSink`. Pass it as `windowMs`. */
+  alerts: z.strictObject({ windowMs: z.number().int().positive().default(DEFAULT_WINDOW_MS) }).prefault({}),
 });
 
 export type TelegramConfig = z.infer<typeof telegramConfig>;

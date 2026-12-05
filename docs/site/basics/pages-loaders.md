@@ -17,8 +17,8 @@ sources:
   - playground/apps/client/src/root.tsx
   - playground/apps/client/src/pages/discover.page.tsx
 synced:
-  commit: ba2a3a671
-  hash: sha256:55732ea0172a6f2999fa733f5830532e4c20eebe8fb3427e194c406c86197064
+  commit: f30bb8346
+  hash: sha256:9f79855c3148ac17475cdda82e6939a9c89a45cbb983519bf0656a7f01cd7ba4
 ---
 
 # Pages and Loaders
@@ -311,7 +311,9 @@ the boot with `client.ssr.bundle_missing` and the expected path, also for an app
 on the generated entries. Config
 `client.ssr.missingBundle: 'skip'` logs the same code at warn and serves no page of that app. A
 `lw dev` process renders through Vite instead, so it needs no bundle
-([Builds](../clients-ui/builds.md#lw-build)).
+([Builds](../clients-ui/builds.md#lw-build)). A web app with `ssr: false` and its own module
+script in `index.html` gets no renderer. The node app serves its build at `/` instead
+([Client Apps](../clients-ui/client-apps.md#the-client-apps)).
 
 When the render itself throws, the server logs `client.ssr.failed` and answers 500. The option
 `ssr.fallback` of the app picks the body:

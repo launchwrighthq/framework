@@ -5,11 +5,11 @@ import { appModuleKeys, type EnvRegistry, findModuleEnv, type SliceOptions } fro
 import { LaunchwrightError, messageOf, projectStamp, type Stamp, systemClock } from '@launchwrighthq/kernel';
 import { shq } from '@launchwrighthq/kernel/text';
 import type { TunnelManager } from '@launchwrighthq/tunnel';
-import { WEBHOOK_PORTS } from '../config.mts';
+import { type DevLimits, WEBHOOK_PORTS } from '../config.mts';
 import { appSurfaceEnv, forwardTargets } from './app-surfaces.mts';
 import { runBefore } from './before.mts';
 import type { RunFleetHook } from './fleet-runner.mts';
-import { isLoopback, serviceEnv, Services } from './compose.mts';
+import { composeRunner, isLoopback, serviceEnv, Services } from './compose.mts';
 import type { DevContext } from './context.mts';
 import { childEnv, projectRegistry, readEnvFile, SliceDir, surfaceValues } from './envfiles.mts';
 import { removeFile } from './files.mts';
@@ -19,7 +19,7 @@ import type { FleetMode } from './fleet-mode.mts';
 import { restartFile, takeRestartRequest } from './restart.mts';
 import { type RunGuard, startRunGuard } from './run-guard.mts';
 import { type HeldTunnel, watchTunnels } from './tunnel-watch.mts';
-import { applyGitConfig, runGit } from './git-config.mts';
+import { applyGitConfig, gitRunner } from './git-config.mts';
 import { type HostFacts, POLLING_ENV, readHostFacts, watchPolling } from './host.mts';
 import { checkSharedDb, ensureDatabase, runDatabaseUrl } from './database.mts';
 import { isWorker, laneWarning, unconsumedLanes } from './lanes.mts';
@@ -109,7 +109,7 @@ export async function runDev(ctx: DevContext, given: DevOptions = {}): Promise<n
     surfaces: p.names.map((name) => ({ name })),
   };
   const file = pidFile(ctx.root, p.env);
-  const registry = new RunRegistry(ctx.configDir);
+  const registry = new RunRegistry(ctx.configDir, p.dev.limits.psTimeoutMs);
   await claimRun(file, record, registry, {
     ...(opts.replace ? { replace: true } : {}),
     replaceWaitMs: ctx.stopWaitMs ?? 30_000,
@@ -118,7 +118,7 @@ export async function runDev(ctx: DevContext, given: DevOptions = {}): Promise<n
     ...(ctx.clock ? { clock: ctx.clock } : {}),
   });
   const clock = ctx.clock ?? systemClock;
-  const ports = new PortRegistry(portsFile(ctx.configDir), { clock, ...(ctx.isPortFree ? { isFree: ctx.isPortFree } : {}) });
+  const ports = new PortRegistry(portsFile(ctx.configDir), { clock, psTimeoutMs: p.dev.limits.psTimeoutMs, ...(ctx.isPortFree ? { isFree: ctx.isPortFree } : {}) });
   const held: Held = { open: [], watch: new AbortController(), tunnelState: new TunnelState(ctx.root, registry, clock), slices: null, logs: null, guard: null, ports, registry, file, nonce: record.nonce };
   let code: number;
   try {
@@ -238,13 +238,13 @@ async function supervise(ctx: DevContext, opts: DevOptions, p: Prepared, record:
 async function startRun(ctx: DevContext, p: Prepared, held: Held): Promise<Started> {
   const host = ctx.host ?? readHostFacts();
   // 0. Git config on start, so the hooks and settings hold before any surface runs.
-  if (Object.keys(p.dev.git).length > 0) await applyGitConfig(ctx.root, p.dev.git, ctx.git ?? runGit, ctx.err);
+  if (Object.keys(p.dev.git).length > 0) await applyGitConfig(ctx.root, p.dev.git, ctx.git ?? gitRunner(p.dev.limits.gitTimeoutMs), ctx.err);
   const watch = watchPolling(p.dev.watch.polling, ctx.root, host);
   if (watch.reason) ctx.err(`warning: ${watch.reason}`);
 
   for (const lane of unconsumedLanes(p.config, p.names, p)) ctx.err(laneWarning(lane));
   if (p.fleet.mode !== 'off' || p.fleet.shared) ctx.err(fleetLine(p.fleet));
-  held.logs = await openLogs(ctx, p.env);
+  held.logs = await openLogs(ctx, p.env, p.dev.limits);
 
   // 1. Services, the named database, then the migration gate: no surface starts on a stale schema.
   // A shared database (dev.remoteDbKey) gets no migration and no database creation.
@@ -252,7 +252,7 @@ async function startRun(ctx: DevContext, p: Prepared, held: Held): Promise<Start
   const { picked } = p;
   if (picked.length > 0) {
     ctx.err(`starting services ${picked.map((s) => s.name).join(', ')}`);
-    await new Services(ctx, p.project, p.services, ctx.compose, held.ports, p.values).up(picked.map((s) => s.name));
+    await new Services(ctx, p.project, p.services, ctx.compose ?? composeRunner(p.dev.limits.composeTimeoutMs), held.ports, p.values).up(picked.map((s) => s.name));
     migrate = !p.remoteDb && picked.some((s) => s.kind === 'postgres' && s.migrate);
     const url = runDatabaseUrl(p.config, p.values);
     if (p.dev.createDatabase && !p.remoteDb && url !== undefined && isLoopback(url) && picked.some((s) => s.kind === 'postgres')) {
@@ -269,7 +269,7 @@ async function startRun(ctx: DevContext, p: Prepared, held: Held): Promise<Start
   // 1b. The commands of dev.before, in order. A failure stops the run before any surface starts.
   await runBefore(
     p.dev.before.map((step) => ({ step, env: childEnv(ctx.env, p.values, surfaceValues(registryOfEnv, step.name, step.env, p.values), { ...services, LW_ENV: p.env, [p.selector]: p.env }, ctx.root) })),
-    { root: ctx.root, out: ctx.out, err: ctx.err, signal: ctx.signal },
+    { root: ctx.root, out: ctx.out, err: ctx.err, signal: ctx.signal, timeoutMs: p.dev.limits.beforeTimeoutMs },
   );
   return { host, polling: watch.polling, migrate, services, registryOfEnv };
 }
@@ -299,7 +299,7 @@ async function startTunnels(
   portOf: (n: string) => number | undefined,
   held: Held,
 ): Promise<{ urls: Record<string, string>; guardTunnel: (h: HeldTunnel) => void }> {
-  held.guard = startRunGuard(ctx.err);
+  held.guard = startRunGuard(ctx.err, p.dev.limits.killAfterMs);
   const urls = await openTunnels(ctx, p, opts, portOf, held.open, held.tunnelState);
   const tunnelPids = new Map<string, number>();
   const guardTunnel = (h: HeldTunnel): void => {
@@ -610,12 +610,12 @@ function processHangups(listener: () => void): () => void {
  * The log files of the run, or null when git would track them: then the run prints
  * `dev.logs.tracked` once and logs to the terminal only.
  */
-async function openLogs(ctx: DevContext, env: string): Promise<SurfaceLogs | null> {
-  if (await logsTracked(ctx.root, ctx.git ?? runGit)) {
+async function openLogs(ctx: DevContext, env: string, limits: DevLimits): Promise<SurfaceLogs | null> {
+  if (await logsTracked(ctx.root, ctx.git ?? gitRunner(limits.gitTimeoutMs))) {
     ctx.err('dev.logs.tracked: git does not ignore .lw/run/logs, so the run writes no log file. Add .lw/ to .gitignore.');
     return null;
   }
-  return SurfaceLogs.open(logsDir(ctx.root, env), { log: ctx.err, ...(ctx.clock ? { clock: ctx.clock } : {}) });
+  return SurfaceLogs.open(logsDir(ctx.root, env), { log: ctx.err, rotateBytes: limits.logRotateBytes, ...(ctx.clock ? { clock: ctx.clock } : {}) });
 }
 
 /** Holds the sleep lock while a surface rents machines. It reads the rent marks every `rentPollMs`. */

@@ -194,6 +194,12 @@ class DockerCliConfig(BaseModel):
     platform: str = Field(default="linux/amd64", pattern=r"^[a-z0-9]+/[a-z0-9]+(/[a-z0-9]+)?$")
     #: Show the output of build, push and pull on this terminal.
     echo: bool = False
+    #: Seconds that one container call may take.
+    container_timeout: float = Field(default=CONTAINER_TIMEOUT, alias="containerTimeout", gt=0)
+    #: Seconds that a local image call may take.
+    call_timeout: float = Field(default=CALL_TIMEOUT, alias="callTimeout", gt=0)
+    #: Seconds that a build, a push, a pull or an image save may take.
+    transfer_timeout: float = Field(default=TRANSFER_TIMEOUT, alias="transferTimeout", gt=0)
 
 
 @dataclass
@@ -220,15 +226,20 @@ class CliDockerClient(BaseDriver):
     ) -> None:
         super().__init__("cli", DOCKER_SPEC_VERSION, [])
         self.config = DockerCliConfig.model_validate(dict(cfg or {}))
-        self.runner: Runner = runner or ProcessRunner()
+        self.runner: Runner = runner or ProcessRunner(self.config.transfer_timeout)
         self.env = None if env is None else dict(env)
         self._disk_usage = disk_usage
 
     def _argv(self, *args: str) -> list[str]:
         return [self.config.binary, *args]
 
-    def _run(self, *args: str, echo: bool = False, timeout: float = CALL_TIMEOUT) -> RunResult:
-        return self.runner.run(self._argv(*args), echo=echo, timeout=timeout)
+    def _run(self, *args: str, echo: bool = False, timeout: float | None = None) -> RunResult:
+        limit = self.config.call_timeout if timeout is None else timeout
+        return self.runner.run(self._argv(*args), echo=echo, timeout=limit)
+
+    def _transfer(self, *args: str) -> RunResult:
+        """A build, push or pull: its output echoes when the config says so."""
+        return self._run(*args, echo=self.config.echo, timeout=self.config.transfer_timeout)
 
     def _raise(self, failure: _Failure) -> LaunchwrightError:
         text = failure.result.stderr.decode("utf-8", "replace")
@@ -261,16 +272,16 @@ class CliDockerClient(BaseDriver):
         for key, value in sorted(request.labels.items()):
             args += ["--label", f"{key}={value}"]
         args.append(str(request.context))
-        self._check("build", self._run(*args, echo=self.config.echo, timeout=TRANSFER_TIMEOUT))
+        self._check("build", self._transfer(*args))
 
     def push(self, ref: str) -> None:
         split_ref(ref)
-        pushed = self._run("image", "push", ref, echo=self.config.echo, timeout=TRANSFER_TIMEOUT)
+        pushed = self._transfer("image", "push", ref)
         self._check("push", pushed, ref)
 
     def pull(self, ref: str) -> None:
         split_ref(ref)
-        pulled = self._run("image", "pull", ref, echo=self.config.echo, timeout=TRANSFER_TIMEOUT)
+        pulled = self._transfer("image", "pull", ref)
         self._check("pull", pulled, ref)
 
     def tag(self, source: str, target: str) -> None:
@@ -381,7 +392,7 @@ class CliDockerClient(BaseDriver):
             self._argv(*args),
             env=self._env(host, extra or {}),
             stdin=stdin,
-            timeout=CONTAINER_TIMEOUT,
+            timeout=self.config.container_timeout,
         )
 
     def run(self, spec: RunSpec, *, host: str | None = None) -> str:

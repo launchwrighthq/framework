@@ -5,6 +5,9 @@ import { DEFAULT_LANE, kindMatches, Lanes } from '../../services/lanes.mts';
 import { type ClaimedJob, type EnqueueInput, errorText, type Wake } from './contract.mts';
 import { PostgresQueueDriver, pythonTableKeys } from './postgres.mts';
 
+/** How long `take` sleeps between two polls of its queues: the default of key `pollSliceMs`. */
+const POLL_SLICE_MS = 100;
+
 /**
  * Config of the `rabbitmq` driver.
  * - `url`: the AMQP URL. Required.
@@ -12,6 +15,7 @@ import { PostgresQueueDriver, pythonTableKeys } from './postgres.mts';
  * - `lanes`, `defaultLane`: the lane map; the queue manager fills them from `queue.lanes` and `queue.defaultLane`.
  * - `deliveryLimit`: a message delivered more often goes to the dead-letter queue. Default 5.
  * - `pollOnly`: kind patterns, without a payload rule, whose jobs get no wake message. A worker claims them by poll. Default `[]`.
+ * - `pollSliceMs`: how long `take` sleeps between two polls of its queues. Default 100.
  */
 export const rabbitMqQueueConfig = z.strictObject({
   url: z.string().min(1),
@@ -23,6 +27,7 @@ export const rabbitMqQueueConfig = z.strictObject({
   defaultLane: z.string().min(1).default(DEFAULT_LANE),
   deliveryLimit: z.number().int().positive().default(5),
   pollOnly: z.array(z.string().min(1)).default([]),
+  pollSliceMs: z.number().int().positive().default(POLL_SLICE_MS),
   /** The database URL of the Python driver. */
   dbUrl: z.string().min(1).optional(),
   ...pythonTableKeys,
@@ -35,8 +40,6 @@ export type WakeChannel = Pick<Channel, 'assertQueue' | 'assertExchange' | 'bind
 /** Opens the channel. It returns a close function for the connection. */
 export type WakeConnect = () => Promise<{ channel: WakeChannel; close(): Promise<void> }>;
 
-/** How long `take` sleeps between two polls of its queues. */
-const POLL_SLICE_MS = 100;
 
 /** The arguments of a lane queue, the same as in Python: a quorum queue with a delivery limit and the dead-letter exchange. */
 export function laneArguments(project: string, deliveryLimit: number): Record<string, unknown> {
@@ -151,7 +154,7 @@ export class RabbitMqQueueDriver extends PostgresQueueDriver {
     return ids;
   }
 
-  /** The next message of `queues`, polling every 100 ms until `timeoutMs` passes. One pass at least. */
+  /** The next message of `queues`, polling every `pollSliceMs` until `timeoutMs` passes. One pass at least. */
   private async next(ch: WakeChannel, queues: string[], timeoutMs: number): Promise<GetMessage | null> {
     const clock = this.clock ?? systemClock;
     const end = clock.now() + timeoutMs;
@@ -162,7 +165,7 @@ export class RabbitMqQueueDriver extends PostgresQueueDriver {
         if (msg) return msg;
       }
       if (clock.now() >= end) return null;
-      await clock.sleep(Math.min(POLL_SLICE_MS, Math.max(1, end - clock.now())));
+      await clock.sleep(Math.min(this.cfg.pollSliceMs, Math.max(1, end - clock.now())));
     }
   }
 

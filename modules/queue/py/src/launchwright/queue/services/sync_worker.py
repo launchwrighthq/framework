@@ -37,7 +37,7 @@ from ..drivers.queue.contract import (
 from .affinity import Affinity, WorkerAffinity, wait_claim
 from .context import SyncJobContext
 from .effect_store import EffectStore
-from .effects import EffectQuota
+from .effects import MAX_EFFECT_RESULT_BYTES, EffectQuota
 from .job import Backoff, JobDef, lease_policies
 from .lanes import LaneRoutes
 from .worker import (
@@ -84,6 +84,7 @@ class SyncWorkerOptions:
     before_claim: BeforeClaim | None = None
     on_idle: OnIdle | None = None
     beat: Beat | None = None
+    effect_result_max_bytes: int = MAX_EFFECT_RESULT_BYTES
 
 
 class SyncWorker:
@@ -128,7 +129,7 @@ class SyncWorker:
         self.log = o.logger or logging.getLogger("launchwright.queue")
         self.clock: Clock = o.clock or SystemClock()
         self.runner = o.runner or SyncRunner("launchwright-queue-sync")
-        self.ledger = make_ledger(driver, o.effects, o.quota)
+        self.ledger = make_ledger(driver, o.effects, o.quota, o.effect_result_max_bytes)
         self.affinity = o.affinity
         self.routes = o.routes
         self._on_lease_lost = guarded_hook(o.on_lease_lost, self.log)

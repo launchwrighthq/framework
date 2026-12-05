@@ -3,6 +3,7 @@
 // file.
 import { readFile } from 'node:fs/promises';
 import { LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { CHILD_TIMEOUT_MS } from '../config.mts';
 import { runChild } from './child.mts';
 
 const importedColumn = z.object({
@@ -66,8 +67,13 @@ export type ImportedColumn = z.infer<typeof importedColumn>;
 /** Runs the importer for `target` (`<module>:<metadata>`) in folder `cwd` and gives its stdout. */
 export type ImportRunner = (target: string, cwd: string) => Promise<string>;
 
-/** `uv run python -m launchwright.db.commands.import_command <target>` in the app folder. */
-export const uvImporter: ImportRunner = (target, cwd) => runChild('uv', ['run', 'python', '-m', 'launchwright.db.commands.import_command', target], { cwd, code: 'db.import.run' });
+/** `uv run python -m launchwright.db.commands.import_command <target>` in the app folder, stopped after `timeoutMs`. */
+export function uvImporterWith(timeoutMs: number): ImportRunner {
+  return (target, cwd) => runChild('uv', ['run', 'python', '-m', 'launchwright.db.commands.import_command', target], { cwd, code: 'db.import.run', timeoutMs });
+}
+
+/** `uvImporterWith` and the default of `db.toolTimeoutMs`. */
+export const uvImporter: ImportRunner = uvImporterWith(CHILD_TIMEOUT_MS);
 
 /** The importer output, checked. Text that is not that JSON throws `db.import.output`. */
 export function parseImported(text: string): ImportedSchema {

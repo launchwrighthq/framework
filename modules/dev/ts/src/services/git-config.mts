@@ -1,25 +1,29 @@
 // Git config on start: `lw dev` sets the keys of config `dev.git` in the local git config of the
 // checkout (for example `core.hooksPath`), so every clone and worktree runs with the same settings.
 import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { GIT_TIMEOUT_MS } from '../config.mts';
 import { runShortCommand } from './short-command.mts';
 import type { RunnerResult } from './compose.mts';
 
 /** Runs `git <args>` in `cwd` and gives the output. Tests give a fake. */
 export type GitRunner = (args: string[], cwd: string) => Promise<RunnerResult>;
 
-/** The budget of one git call: a local config read or write. */
-const GIT_TIMEOUT_MS = 60_000;
+/** The real runner: `git`, with `timeoutMs` as the budget of each call (`dev.limits.gitTimeoutMs`). */
+export function gitRunner(timeoutMs: number): GitRunner {
+  return (args, cwd) =>
+    runShortCommand('git', args, {
+      cwd,
+      capture: true,
+      timeoutMs,
+      startError: (cause) => {
+        const missing = cause.code === 'ENOENT';
+        return new LaunchwrightError(missing ? 'dev.git.missing' : 'dev.git.failed', missing ? 'git is not on PATH.' : 'Cannot run git.', { cause });
+      },
+    });
+}
 
-export const runGit: GitRunner = (args, cwd) =>
-  runShortCommand('git', args, {
-    cwd,
-    capture: true,
-    timeoutMs: GIT_TIMEOUT_MS,
-    startError: (cause) => {
-      const missing = cause.code === 'ENOENT';
-      return new LaunchwrightError(missing ? 'dev.git.missing' : 'dev.git.failed', missing ? 'git is not on PATH.' : 'Cannot run git.', { cause });
-    },
-  });
+/** The real runner with the default budget of `dev.limits.gitTimeoutMs`. */
+export const runGit: GitRunner = gitRunner(GIT_TIMEOUT_MS);
 
 function lastLine(text: string): string {
   return text.trim().split('\n').at(-1) ?? '';

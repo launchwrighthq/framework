@@ -1,6 +1,6 @@
 # i18n
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `i18n` module gives ICU messages in namespaces that load on demand, a locale registry, one
 locale segment rule for the server, the edge app and the client, a request locale resolver for

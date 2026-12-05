@@ -1,5 +1,5 @@
 // The types that the parts of the llm service share: one attempt, its outcome and its ledger facts.
-import type { ChatDriver } from '../drivers/chat/contract.mts';
+import type { ChatDriver, StopReason } from '../drivers/chat/contract.mts';
 import type { CallOptions } from './manager.mts';
 import type { Profile } from './profiles.mts';
 import type { RenderedPrompt } from './prompts.mts';
@@ -25,6 +25,8 @@ export interface Outcome<T> {
   usage: Usage;
   model: string;
   responseChars: number;
+  /** The stop reason of a chat answer. Absent for any other value. */
+  stopReason?: StopReason | undefined;
 }
 
 /** The facts of a call that every ledger row of the call repeats. */

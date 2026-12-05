@@ -1,5 +1,5 @@
 import { BaseDriver, z } from '@launchwrighthq/kernel';
-import { startTool, toolConfig, type ToolSpec } from '../../services/process.mts';
+import { startTool, toolConfig, type ToolSpec, toolTimes } from '../../services/process.mts';
 import { ReadinessCheck, type ToolDriverDeps, whenReady } from '../../services/readiness.mts';
 import { checkHostname, checkPort, OpenTunnels, warnPublic } from '../../services/registry.mts';
 import { TUNNEL_SPEC_VERSION, type Tunnel, type TunnelDriver, type TunnelInfo, type TunnelOpenOptions } from './contract.mts';
@@ -54,6 +54,6 @@ export class CloudflaredTunnelDriver extends BaseDriver implements TunnelDriver 
   }
 
   private spec(args: string[]): ToolSpec {
-    return { driver: this.name, binary: this.cfg.binary, args, env: this.cfg.env, timeoutMs: this.cfg.timeoutMs };
+    return { driver: this.name, binary: this.cfg.binary, args, env: this.cfg.env, timeoutMs: this.cfg.timeoutMs, ...toolTimes(this.cfg) };
   }
 }

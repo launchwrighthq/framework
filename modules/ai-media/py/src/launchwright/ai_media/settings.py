@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from launchwright.kernel import SectionModel
 from pydantic import ConfigDict, Field
@@ -57,14 +57,16 @@ class ModelsSettings(SectionModel):
 
 
 class ServedSettings(SectionModel):
-    """One served engine: a ``vllm serve`` process with an OpenAI-compatible API.
+    """One served engine: a ``vllm serve`` or SGLang process with an OpenAI-compatible API.
 
-    ``model`` is a Hugging Face id or a local folder. ``args`` goes to ``vllm serve`` after the
-    flags of the other keys.
+    ``model`` is a Hugging Face id or a local folder. ``args`` goes to the server after the
+    flags of the other keys. With ``family = "sglang"`` and no ``binary``, the binary is
+    ``python``, which runs ``-m sglang.launch_server``.
     """
 
     model_config = ConfigDict(extra="forbid", alias_generator=to_camel, populate_by_name=True)
 
+    family: Literal["vllm", "sglang"] = "vllm"
     model: str = Field(min_length=1)
     served_model_name: str | None = Field(default=None, min_length=1)
     binary: str = Field(default="vllm", min_length=1)

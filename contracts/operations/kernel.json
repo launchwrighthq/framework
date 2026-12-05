@@ -14,6 +14,10 @@
       "ts": "ACTOR_VIAS",
       "reason": "ts-helper"
     },
+    "add_commit_hook": {
+      "py": "add_commit_hook",
+      "reason": "py-helper"
+    },
     "APP": {
       "ts": "APP",
       "py": "App"
@@ -98,9 +102,17 @@
       "py": "client_send",
       "reason": "A Python send function over an httpx client for provider_request. TS passes fetch to providerRequest as it is."
     },
+    "client_send_sync": {
+      "py": "client_send_sync",
+      "reason": "A Python send function over a blocking httpx client for provider_request. TS passes fetch to providerRequest as it is."
+    },
     "client_stream": {
       "py": "client_stream",
       "reason": "A Python stream function over an httpx client for provider_stream. TS passes fetch to providerRequest with expect stream."
+    },
+    "client_stream_sync": {
+      "py": "client_stream_sync",
+      "reason": "A Python stream function over a blocking httpx client for provider_stream_sync. TS passes fetch to providerRequest with expect stream."
     },
     "CLOCK": {
       "ts": "CLOCK",
@@ -113,6 +125,10 @@
     "closestKey": {
       "ts": "closestKey",
       "py": "closest_key"
+    },
+    "CommitHook": {
+      "py": "CommitHook",
+      "reason": "py-type"
     },
     "CONFIG": {
       "ts": "CONFIG",
@@ -161,6 +177,10 @@
     "defineEvent": {
       "ts": "defineEvent",
       "py": "define_event"
+    },
+    "Deliver": {
+      "py": "Deliver",
+      "reason": "py-type"
     },
     "DEV_RELEASE": {
       "ts": "DEV_RELEASE",
@@ -458,6 +478,10 @@
       "py": "provider_stream",
       "reason": "py-helper"
     },
+    "provider_stream_sync": {
+      "py": "provider_stream_sync",
+      "reason": "py-helper"
+    },
     "ProviderAnswer": {
       "py": "ProviderAnswer",
       "reason": "py-type"
@@ -488,6 +512,10 @@
     },
     "ProviderStreamSend": {
       "py": "ProviderStreamSend",
+      "reason": "py-type"
+    },
+    "ProviderStreamSendSync": {
+      "py": "ProviderStreamSendSync",
       "reason": "py-type"
     },
     "readManifest": {
@@ -670,13 +698,29 @@
       "py": "SyncContainer",
       "reason": "py-sync"
     },
+    "SyncRequestClient": {
+      "py": "SyncRequestClient",
+      "reason": "py-type"
+    },
     "SyncRunner": {
       "py": "SyncRunner",
       "reason": "py-sync"
     },
+    "SyncStreamAnswer": {
+      "py": "SyncStreamAnswer",
+      "reason": "py-type"
+    },
+    "SyncStreamClient": {
+      "py": "SyncStreamClient",
+      "reason": "py-type"
+    },
     "systemClock": {
       "ts": "systemClock",
       "py": "SystemClock"
+    },
+    "Target": {
+      "py": "Target",
+      "reason": "py-type"
     },
     "to_sync": {
       "py": "to_sync",

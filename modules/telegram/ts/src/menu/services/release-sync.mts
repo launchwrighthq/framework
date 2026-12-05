@@ -10,8 +10,8 @@ import type { SyncResult } from './menu-sync.mts';
 
 /** The leader lock of the release menu sync. */
 export const RELEASE_MENU_LOCK = 'telegram.menu.release';
-/** How long the record of a release lives. A lost record costs one more sync, which the hashes gate. */
-const RECORD_TTL_MS = 365 * 24 * 3_600_000;
+/** How long the record of a release lives: the default of `telegram.menu.releaseTtlMs`. */
+export const RECORD_TTL_MS = 365 * 24 * 3_600_000;
 
 /** The session store key that records the menu sync of `release`. */
 export function releaseMenuKey(release: string): string {
@@ -33,6 +33,8 @@ export interface ReleaseMenuDeps {
   bots: () => Promise<BotRef[]>;
   sync: (bot: BotRef) => Promise<SyncResult[]>;
   clock: Clock;
+  /** How long the record of a release lives (config `telegram.menu.releaseTtlMs`). A lost record costs one more sync, which the hashes gate. */
+  recordTtlMs?: number;
   log?: Logger;
 }
 
@@ -57,7 +59,7 @@ export class ReleaseMenuSync {
       if ((await store.get(key)) !== undefined) return { action: 'skipped', release, reason: 'done' };
       const bots = await this.deps.bots();
       await this.syncAll(bots);
-      await store.set(key, { at: this.deps.clock.date().toISOString(), bots: bots.length }, RECORD_TTL_MS);
+      await store.set(key, { at: this.deps.clock.date().toISOString(), bots: bots.length }, this.deps.recordTtlMs ?? RECORD_TTL_MS);
       this.deps.log?.info('telegram.menu.release', { release, bots: bots.length });
       return { action: 'synced', release, bots: bots.length };
     } finally {

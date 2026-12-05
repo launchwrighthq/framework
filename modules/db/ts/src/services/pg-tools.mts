@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
-import type { DbConfig } from '../config.mts';
+import { CHILD_TIMEOUT_MS, type DbConfig } from '../config.mts';
 import type { ScratchDb } from './baseline.mts';
 import { createDb, type Db } from './client.mts';
 import { runChild } from './child.mts';
@@ -34,11 +34,11 @@ export function pgDumpCommand(url: string, schema: string, exclude: string[]): {
  * line split on spaces, such as `docker run --rm --network host -e PGPASSWORD postgres:17 pg_dump`.
  * Its major version must be at least the server's. A failed run throws `db.adopt.dump`.
  */
-export async function pgDump(url: string, schema: string, exclude: string[], program = 'pg_dump'): Promise<string> {
+export async function pgDump(url: string, schema: string, exclude: string[], program = 'pg_dump', timeoutMs = CHILD_TIMEOUT_MS): Promise<string> {
   const { args, env } = pgDumpCommand(url, schema, exclude);
   const [command, ...prefix] = program.trim().split(/\s+/);
   if (!command) throw new LaunchwrightError('db.adopt.dump', 'The pg_dump program is empty. Give a path or a command line.');
-  return runChild(command, [...prefix, ...args], { env, code: 'db.adopt.dump' });
+  return runChild(command, [...prefix, ...args], { env, code: 'db.adopt.dump', timeoutMs });
 }
 
 /** The URL of database `name` on the server of `url`, with a scheme that libpq reads. */

@@ -10,8 +10,9 @@ from typing import Any
 
 import sqlalchemy as sa
 from launchwright.proxy.services.exit_rows import ExitRow
+from launchwright.proxy.services.joined import Executor, Joined
 from launchwright.proxy.tables import ProxyTables
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 
 @dataclass(frozen=True)
@@ -32,9 +33,13 @@ class StatusCounts:
 
 
 class ExitStore:
-    def __init__(self, engine: AsyncEngine, tables: ProxyTables) -> None:
+    def __init__(self, engine: Executor, tables: ProxyTables) -> None:
         self._engine = engine
         self._t = tables
+
+    def on(self, conn: AsyncConnection | None) -> ExitStore:
+        """This store on the transaction of ``conn``, or itself without one."""
+        return self if conn is None else ExitStore(Joined(conn), self._t)
 
     async def get(self, exit_id: str) -> ExitRow | None:
         e = self._t.exits

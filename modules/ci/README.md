@@ -1,6 +1,6 @@
 # ci
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `ci` module gives a project its CI:
 
@@ -39,6 +39,10 @@ Section `ci` in `launchwright.config.ts`:
 | `testShards` | `4` | The number of `lw test --shard` jobs in the `gate` workflow stub, 1 to 64. |
 | `gate` | `[]` | The gate steps: `{ name, cmd, when?, budgetMs?, after? }`. |
 | `parallel` | `1` | The number of gate steps that run at one time, 1 to 32. |
+| `killGraceMs` | `2000` | The time between SIGTERM and SIGKILL when the budget of a child process runs out. |
+| `captureTimeoutMs` | `60000` | The budget of a short query: a git call of the gate or of `lw ci run`, and a `gh` call. |
+| `deployTimeoutMinutes` | `60` | The `timeout-minutes` of each deploy job of `deploy.yml`. |
+| `buildTimeoutMs` | `3600000` | The budget of one `docker buildx build` of the `docker/build-push-action` shim of `lw ci run`. |
 | `registry.default`, `registry.drivers.<name>` | `fake`, `{}` | The registry driver of `lw ci prune` and the config of each driver. |
 | `registry.repositories` | `[]` | The repositories that `lw ci prune` reads. |
 | `registry.days`, `registry.keepNewest` | `14`, `5` | Keep every manifest younger than `days`, and the `keepNewest` newest. |

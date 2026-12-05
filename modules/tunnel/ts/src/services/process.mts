@@ -6,10 +6,10 @@ import { childLines } from '@launchwrighthq/kernel/args';
 /** The number of output lines that an error message keeps. */
 export const TAIL_LINES = 20;
 
-/** The time that a tool gets after SIGTERM before SIGKILL. */
+/** The time that a tool gets after SIGTERM before SIGKILL: the default of key `killGraceMs`. */
 const KILL_GRACE_MS = 3000;
 
-/** The time that the last output lines get to arrive after the tool exits. */
+/** The time that the last output lines get to arrive after the tool exits: the default of key `exitDrainMs`. */
 const EXIT_DRAIN_MS = 250;
 
 /** Config keys that every tool driver shares. */
@@ -18,6 +18,10 @@ export const toolConfig = z.strictObject({
   binary: z.string().min(1),
   /** The time that `open()` waits for the URL. */
   timeoutMs: z.number().int().positive().default(30_000),
+  /** The time that the tool gets after SIGTERM before SIGKILL. */
+  killGraceMs: z.number().int().positive().default(KILL_GRACE_MS),
+  /** The time that the last output lines get to arrive after the tool exits. */
+  exitDrainMs: z.number().int().nonnegative().default(EXIT_DRAIN_MS),
   /** Env vars added to the tool's env. Each value of 8 or more characters is redacted from errors. */
   env: z.record(z.string(), z.string()).default({}),
   /** The readiness check after the URL, or `off`. Section `tunnel.readiness` fills it. */
@@ -33,6 +37,15 @@ export interface ToolSpec {
   args: string[];
   env: Record<string, string>;
   timeoutMs: number;
+  /** Default 3000 (driver key `killGraceMs`). */
+  killGraceMs?: number;
+  /** Default 250 (driver key `exitDrainMs`). */
+  exitDrainMs?: number;
+}
+
+/** The kill grace and the exit drain of a tool driver config, for its `ToolSpec`. */
+export function toolTimes(cfg: Pick<ToolConfig, 'killGraceMs' | 'exitDrainMs'>): Pick<ToolSpec, 'killGraceMs' | 'exitDrainMs'> {
+  return { killGraceMs: cfg.killGraceMs, exitDrainMs: cfg.exitDrainMs };
 }
 
 export type Stream = 'stdout' | 'stderr';
@@ -172,10 +185,11 @@ export class ToolProcess {
   /** Sends SIGTERM to the process group, then SIGKILL after a grace time. */
   async stop(): Promise<void> {
     if (this.isClosed || this.child.pid === undefined) return;
+    const grace = this.spec.killGraceMs ?? KILL_GRACE_MS;
     this.signal('SIGTERM');
-    if (await within(this.closed, KILL_GRACE_MS)) return;
+    if (await within(this.closed, grace)) return;
     this.signal('SIGKILL');
-    if (await within(this.closed, KILL_GRACE_MS)) return;
+    if (await within(this.closed, grace)) return;
     throw new LaunchwrightError('tunnel.kill', `${this.spec.driver} (pid ${this.child.pid}) did not stop after SIGKILL.`, {
       context: { driver: this.spec.driver, pid: this.child.pid },
     });
@@ -256,7 +270,7 @@ export function startTool(spec: ToolSpec, watch: Watch): Promise<{ url: string; 
     });
     // A child of the tool can keep the output open, so wait for 'close' only a short time.
     void proc.exit.then(async ({ code, signal }) => {
-      await within(proc.closed, EXIT_DRAIN_MS);
+      await within(proc.closed, spec.exitDrainMs ?? EXIT_DRAIN_MS);
       fail(
         new LaunchwrightError(
           'tunnel.exited',

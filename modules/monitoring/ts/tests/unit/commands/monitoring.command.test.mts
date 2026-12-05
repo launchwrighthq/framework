@@ -5,7 +5,7 @@ import { type SafeFetch } from '@launchwrighthq/http';
 import { type App, createApp, provider } from '@launchwrighthq/kernel';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MANIFEST, MONITORING, MONITORING_TARGETS, MonitoringService, monitoringCommand, monitoringConfig, monitoringProvider } from '../../../src/index.mts';
+import { CADDY_ROOT_CERT, MANIFEST, MONITORING, MONITORING_TARGETS, MonitoringService, monitoringCommand, monitoringConfig, monitoringProvider } from '../../../src/index.mts';
 import { fullConfig, SECRET_VALUES } from '../../support/full-config.mts';
 
 const roots: string[] = [];
@@ -52,6 +52,15 @@ describe('lw monitoring', () => {
     expect(await monitoringCommand.run(['render'], { app: off, cwd: first.cwd, out: () => undefined, err: () => undefined })).toBe(0);
     expect(existsSync(join(dir, 'vmalert/rules/certs.yml'))).toBe(false);
     expect(readFileSync(join(dir, MANIFEST), 'utf8')).not.toContain('certs.yml');
+  });
+
+  it('render prints the root certificate path of Caddy for glitchtip.tls internal', async () => {
+    const full = fullConfig() as Record<string, Record<string, unknown>>;
+    full.glitchtip!.tls = 'internal';
+    const r = await run(await boot(full), ['render']);
+    const json = await run(await boot(full), ['render', '--json']);
+    expect(r.out.at(-1)).toBe(`glitchtip.tls internal: install the root certificate of Caddy in each browser and client; it is ${CADDY_ROOT_CERT} in the caddy container`);
+    expect((JSON.parse(json.out.join('\n')) as { rootCertificate?: string }).rootCertificate).toBe(CADDY_ROOT_CERT);
   });
 
   it('render --json prints the dir, files and secrets', async () => {

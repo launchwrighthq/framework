@@ -7,6 +7,7 @@ import { HttpError, type RequestContext } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
 import { definePermissions, RBAC } from '@launchwrighthq/rbac';
 import type { ConsoleExtension } from '../routes.mts';
+import { consoleSettings } from '../services/info.mts';
 import { decideEffect, type QueueActor, runJobAction } from '../services/queue-actions.mts';
 import { escalatedEffects, jobDetail, jobKinds, listJobs, type QueueScope } from '../services/queue-read.mts';
 import { JOB_STATES, type JobAction } from '../services/queue-rules.mts';
@@ -28,7 +29,8 @@ async function scopeOf(ctx: RequestContext): Promise<QueueScope> {
 async function operator(ctx: RequestContext): Promise<QueueActor> {
   const ip = ctx.ip ?? ctx.remoteAddr;
   const wake = ctx.container.has(CONSOLE_QUEUE_WAKE) ? ctx.get(CONSOLE_QUEUE_WAKE) : undefined;
-  return { db: ctx.get(DB), audit: ctx.get(AUDIT), actor: rbacActor(ctx), scope: await scopeOf(ctx), ...(ip !== undefined ? { ip } : {}), wake };
+  const resultMaxBytes = consoleSettings(ctx.container).queue.resultMaxBytes;
+  return { db: ctx.get(DB), audit: ctx.get(AUDIT), actor: rbacActor(ctx), scope: await scopeOf(ctx), ...(ip !== undefined ? { ip } : {}), wake, resultMaxBytes };
 }
 
 const pageFields = pageInput().shape;

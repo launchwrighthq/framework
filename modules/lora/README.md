@@ -1,6 +1,6 @@
 # lora
 
-Role: `py`. TS has the surface that `module.toml` lists: the config, the provider, the table and the catalog service.
+Role: `py` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)). TS has the surface that `module.toml` lists: the config, the provider, the table and the catalog service.
 
 The `lora` module keeps a catalog of LoRA files, trains new LoRAs with ai-toolkit or
 musubi-tuner, and loads a LoRA into a diffusers pipeline or a ComfyUI graph. The catalog has
@@ -164,8 +164,9 @@ hashes the bytes at the catalog key (`object_sha256`). A key that holds other by
 again. When the copied bytes differ from the sha256, step 8 deletes the key and raises
 `lora.call.output`.
 
-`url_get` and `url_put` use the standard library. An error holds the method and the HTTP status,
-never the URL. Replace them with any `get(url) -> bytes` and `put(url, path)`, for example
+`url_get` and `url_put` use the standard library and wait 600 seconds without a byte at most.
+`UrlBlobs.of(settings)` gives `get` and `put` with the wait of `lora.transferTimeoutSeconds`. An
+error holds the method and the HTTP status, never the URL. Replace them with any `get(url) -> bytes` and `put(url, path)`, for example
 `get_object` and `put_object` of `HttpBrokerClient`, which raise `gpu.call.transfer`.
 
 The untyped form stays: `submit_train_call(queue, call, tenant_id=)` enqueues the `TrainCall` as
@@ -202,11 +203,14 @@ The `fake` trainer trains every base of the table.
 
 ## Config keys
 
-Section `lora`. TS reads `maxLimit`. Python reads every key.
+Section `lora`. TS reads `maxLimit`, `defaultLimit` and `versionAttempts`. Python reads every key.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `maxLimit` | `200` | The largest page of `list`. |
+| `defaultLimit` | `50` | The page of `list` when the caller names no limit. |
+| `versionAttempts` | `3` | The inserts of a register with no version, when a parallel register takes the same next version. Then it fails with `lora.version.exists`. |
+| `transferTimeoutSeconds` | `600` | Python only: the seconds without a byte before a transfer of `UrlBlobs.of(settings)` fails. |
 | `table` | `lora_loras` | Python only: the physical table name. Set it when `db.tables.lora.loras` renames the table. |
 | `trainer`, `storage`, `bases` | none | Python only. The TS schema accepts them, and the Python settings check their keys (below). |
 
@@ -303,6 +307,10 @@ uses = [
 ]
 graph = comfyui_insert(flux_graph, uses, base="flux-dev")
 ```
+
+## User data
+
+`lora_loras` holds ids in `owner_id`, `created_by` and `reviewed_by`, and no personal column.
 
 ## Tests
 

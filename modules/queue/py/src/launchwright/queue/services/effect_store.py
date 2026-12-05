@@ -18,8 +18,8 @@ from psycopg.rows import DictRow, dict_row
 from psycopg.types.json import Jsonb
 
 from ..drivers.queue.contract import LedgerDriver, QueueDriver
-from .cleanup import delete_in_chunks
-from .effect_page import EffectPage, check_page
+from .cleanup import CLEANUP_CHUNK, delete_in_chunks
+from .effect_page import MAX_PAGE_LIMIT, EffectPage, check_page
 from .effects import Effect, check_fail_source, effect_of
 
 if TYPE_CHECKING:
@@ -111,9 +111,10 @@ class EffectStore(Protocol):
         the checks: the effect escalates to an operator."""
         ...
 
-    async def prune(self, before: datetime) -> int:
+    async def prune(self, before: datetime, chunk: int = ...) -> int:
         """Delete the ``confirmed`` and ``failed`` effects settled before ``before`` whose job
-        ended or is gone. An ``uncertain`` effect stays. Return the count."""
+        ended or is gone, at most ``chunk`` rows per statement. An ``uncertain`` effect stays.
+        Return the count."""
         ...
 
     async def row(self, effect_id: str) -> Effect | None:
@@ -137,9 +138,17 @@ class EffectStore(Protocol):
 class PostgresEffectStore:
     """The ledger in table ``effects_table`` next to job table ``table`` (psycopg 3, async)."""
 
-    def __init__(self, config: PostgresConfig, connect: Connect | None = None) -> None:
+    def __init__(
+        self,
+        config: PostgresConfig,
+        connect: Connect | None = None,
+        *,
+        page_max: int = MAX_PAGE_LIMIT,
+    ) -> None:
+        """``page_max`` is the largest page of ``page`` (settings ``queue.effects.pageMax``)."""
         self.config = config
         self._connect = connect
+        self._page_max = page_max
 
     def _conn(self) -> AbstractAsyncContextManager[psycopg.AsyncConnection[DictRow]]:
         return queue_connection(self.config.url, self._connect)
@@ -278,7 +287,7 @@ class PostgresEffectStore:
         )
         return row is not None
 
-    async def prune(self, before: datetime) -> int:
+    async def prune(self, before: datetime, chunk: int = CLEANUP_CHUNK) -> int:
         """Delete the ``confirmed`` and ``failed`` effects settled before ``before`` whose job
         ended or is gone. An ``uncertain`` effect stays. Return the count."""
         query = self._q(
@@ -289,7 +298,7 @@ class PostgresEffectStore:
             " LIMIT %(limit)s) RETURNING id"
         )
         async with self._conn() as conn:
-            return await delete_in_chunks(conn, query, before)
+            return await delete_in_chunks(conn, query, before, chunk)
 
     async def row(self, effect_id: str) -> Effect | None:
         """The row of one effect, for tools and tests."""
@@ -304,7 +313,7 @@ class PostgresEffectStore:
         limit: int = 50,
         offset: int = 0,
     ) -> EffectPage:
-        check_page(state=state, name=name, limit=limit, offset=offset)
+        check_page(state=state, name=name, limit=limit, offset=offset, max_limit=self._page_max)
         match = (
             " FROM {e} WHERE (%(state)s::text IS NULL OR state = %(state)s)"
             " AND (%(name)s::text IS NULL OR name = %(name)s)"

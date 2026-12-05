@@ -35,6 +35,7 @@ import threading
 import time
 import tomllib
 from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -42,10 +43,10 @@ import httpx
 from launchwright.kernel import LaunchwrightError
 from pydantic import ValidationError
 
-from ..agent.services.agent import AgentSettings, HostAgent
+from ..agent.services.agent import UPDATE_TIMEOUT, AgentSettings, HostAgent
 from ..agent.services.client import HttpBrokerClient
 from ..agent.services.process import ProcessSpawner, SubprocessSpawner
-from ..agent.services.vram import VramReader, VramReading
+from ..agent.services.vram import VramReader, VramReading, run_tool
 from ..fleet.drivers.gpu_provider.contract import SELF_DESTROY, GpuProvider, HostKeys
 from ..fleet.services.manager import GpuFleetManager
 from ..watchdog.services.watchdog import BeatFile, HostWatchdog
@@ -58,8 +59,6 @@ CONFIG_NAME = "gpu-agent.toml"
 DESTROYED_EXIT = 3
 #: The env key that names the code to take for ``updateCommand``.
 TARGET_CODE = "LW_TARGET_CODE"
-#: Seconds that one run of ``updateCommand`` may take: a pull of the overlay, a restart, a check.
-UPDATE_TIMEOUT = 1800.0
 
 
 class CommandUpdate:
@@ -99,6 +98,14 @@ class CommandUpdate:
         if process.poll() is None:
             log.warning("the update ran past its timeout and was killed", extra={"code": code})
             process.kill()
+
+
+def vram_reader(settings: AgentSettings) -> VramReader:
+    """The VRAM reader of the beat with the tool time limit and the torch TTL of ``settings``."""
+    return VramReader(
+        run=partial(run_tool, timeout=settings.vram_timeout_seconds),
+        ttl=settings.vram_torch_ttl_seconds,
+    )
 
 
 def config_path(env: Mapping[str, str], given: str | None = None) -> Path:
@@ -193,14 +200,18 @@ async def run_agent(
     if spawner is None:
         current = settings.current
         spawner = SubprocessSpawner(dict(env), cwd=str(current) if current.is_dir() else None)
-    update = CommandUpdate(settings.update_command, env) if settings.update_command else None
+    update = (
+        CommandUpdate(settings.update_command, env, settings.update_timeout_seconds)
+        if settings.update_command
+        else None
+    )
     agent = HostAgent(
         client,
         spawner,
         settings,
         replica_env={"LW_RELEASE_ROOT": settings.release_root},
         update=update,
-        vram=VramReader() if vram is None else vram,
+        vram=vram_reader(settings) if vram is None else vram,
     )
     try:
         if once:

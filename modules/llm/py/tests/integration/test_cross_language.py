@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -198,3 +199,21 @@ async def test_a_rollback_of_the_caller_removes_the_ledger_row_and_the_outbox_ro
         _drop(suffix)
         with psycopg.connect(URL, autocommit=True) as conn:
             conn.execute(f'DROP TABLE IF EXISTS "{outbox}", "{outbox}_deliveries"'.encode())
+
+
+async def test_ts_reads_the_stop_reason_that_python_wrote() -> None:
+    suffix = uuid.uuid4().hex[:12]
+    tables = _ts(suffix, "create")
+    ledger = PostgresLedger(URL, tables["calls"])
+    try:
+        cut = replace(_row("cut-off"), stop_reason="max_tokens")
+        failed = replace(_row("failed"), status="error", error_kind="server", http_status=500)
+        await ledger.record(cut)
+        await ledger.record(failed)
+        rows = _ts(suffix, "read")
+        assert sorted((r["task"], r["stopReason"]) for r in rows) == [
+            ("cut-off", "max_tokens"),
+            ("failed", None),
+        ]
+    finally:
+        _drop(suffix)

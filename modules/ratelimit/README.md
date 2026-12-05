@@ -1,6 +1,6 @@
 # ratelimit
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/ratelimit` gives every module one way to limit a caller. A project names its
 policies in config, and code and routes refer to a policy by name.

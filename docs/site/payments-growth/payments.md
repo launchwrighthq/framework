@@ -30,8 +30,8 @@ sources:
   - modules/payments/ts/src/testing/index.mts
   - modules/payments/ts/src/testing/contract.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:9a4fe9742b1ebd5813788f2125a848c754cc45f875c6235c8e52076a25e035d0
+  commit: cabefb27f
+  hash: sha256:99c26e9652d2d30fee9a538d243c1b91d6ed20185ad5d59bde3df67d25a8aa3a
 ---
 
 # Payments
@@ -275,7 +275,11 @@ charge, at the end of the period by default:
 
 ```ts
 await app.get(PAYMENTS).cancelSubscription({ userId, tenantId }, order.id);
+await app.get(PAYMENTS).cancelSubscription({ userId, tenantId }, order.id, { atPeriodEnd: false });
 ```
+
+The second call stops the subscription at once. A driver of your own implements
+`cancelSubscription(ref, { atPeriodEnd, seller })` (type `CancelOptions`).
 
 The listener can cancel their own order. Anyone else needs the permission `payments.refund`. The
 order must hold a subscription ref from the provider, else the call throws

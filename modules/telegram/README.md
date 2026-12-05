@@ -1,6 +1,6 @@
 # telegram
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/telegram` runs Telegram bots in a Launchwright project. It gives a bot engine with
 its own Bot API client, a webhook per bot, polling under a leader lease, feature manifests, one
@@ -150,6 +150,11 @@ Section `telegram`:
 | `accounts.identityWeight` | `10` | The keeper weight of a user with a Telegram identity when two users merge. `0` gives none. |
 | `transport.floodCapSec` | `60` | The cap in seconds on a honored flood-wait retry. Past the cap the send rethrows and logs `telegram.transport.flood_capped`. |
 | `maintenance` | `false` | The default of the maintenance switch when the state store holds no flag. |
+| `menu.hashTtlMs`, `menu.releaseTtlMs` | 365 days, 365 days | The life of a stored menu or profile sync hash, and of the record of a release menu sync. |
+| `confirm.ttlMs` | 10 min | The life of a `confirm` dialog without its own `ttlMs`. |
+| `wizards.ttlMs` | 30 min | The life of a wizard session when the wizard has no `ttlMs`. |
+| `loader.cadenceMs` | 1500 | The ms between the animation edits of a `loader` without its own `cadenceMs`. A loader backs off at most `transport.floodCapSec`. |
+| `alerts.windowMs` | 5 min | The mute window of a repeated alert. The project passes it to `AdminAlertSink` as `windowMs`. |
 
 ## Bots added at run time
 
@@ -334,6 +339,16 @@ The provider registers the leaves.
 ```ts
 consoleRoutes(app, { extensions: [telegramConsole] });
 ```
+
+## User data
+
+The `telegram` user data hook (`telegramUserDataHook`, order 50) runs in the erasure of a user.
+It deletes the `telegram_users` rows of the user, the blocked entry of each private chat, the deep
+link tokens, and each role whose Telegram user no other row of the tenant names. A group chat
+bound to the user loses its binding: other members share it. Its export gives the roles and the
+bound chats. `username` of `telegram_users` is personal. The session values expire
+(`telegram.sessions.ttlMs`, 24 hours by default). Boot registers the hook when the app binds
+`USER_DATA`.
 
 ## Tests
 

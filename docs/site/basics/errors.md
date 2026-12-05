@@ -13,8 +13,8 @@ sources:
   - modules/api/ts/src/services/errors.mts
   - modules/http/ts/src/testing/index.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:de1495123f1fe575157c5838b0bb3874642f46c85a08433d1bbdac6258207c5d
+  commit: f30bb8346
+  hash: sha256:7400484912bc65f71be9a3ac487d89cd7904a75e94a28a8baa5c228f4116c60f
 ---
 
 # Errors
@@ -144,7 +144,9 @@ The `api`, `auth` and `rbac` modules add their own codes, such as `api.input.inv
 Any thrown value that is not an `HttpError` answers 500 with the code `http.internal` and the
 message `Internal server error`. The caller learns nothing about the failure. The server writes
 one `error` log line `http.request.failed` with the fields `code`, `error`, `method` and `path`.
-The `code` is the code of a `LaunchwrightError`, or `http.internal` for any other value.
+The `code` is the code of a `LaunchwrightError`, or `http.internal` for any other value. The line
+also carries `requestId` and `traceId`, and the answer carries the same id in `x-request-id`. Search
+the logs for that id to find the line ([Tracing](tracing.md#the-request-id)).
 
 Wrap a failure from outside with `LaunchwrightError` and a `cause`, as the project rules ask:
 

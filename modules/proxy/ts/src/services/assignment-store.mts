@@ -8,6 +8,16 @@ import type { ExitRow, ExitValues } from './exit-rows.mts';
 export type AssignmentRow = typeof a.$inferSelect;
 export type ReleaseReason = 'exit_invalid' | 'exit_expired' | 'banned' | 'chain_changed' | 'released';
 
+/** An assignment that a release or a ban ended. */
+export interface ReleasedRow {
+  id: number;
+  holder: string;
+  task: string;
+  exitId: string;
+}
+
+const RELEASED = { id: a.id, holder: a.holder, task: a.task, exitId: a.exitId };
+
 /** A valid, unexpired, unbanned exit of a profile, with its live load in one task. */
 export interface ExitLoad {
   exit: ExitRow;
@@ -104,9 +114,10 @@ export class AssignmentStore {
   /**
    * In one transaction: writes a minted exit, locks the exit row, checks
    * `maxPerExit`, releases the old row and inserts the new one. A lost race throws: a unique
-   * violation of the live index, or `proxy.assign.full`.
+   * violation of the live index, or `proxy.assign.full`. `oldReleased` is false when another
+   * call released the old row first.
    */
-  async write(req: WriteRequest): Promise<AssignmentRow> {
+  async write(req: WriteRequest): Promise<{ row: AssignmentRow; oldReleased: boolean }> {
     return this.db.transaction(async (tx) => {
       if (req.mint) {
         // The id comes from the profile and the external id, so the conflict row has the same id.
@@ -127,9 +138,9 @@ export class AssignmentStore {
           });
         }
       }
-      if (req.old) await this.releaseRow(req.old.id, req.old.reason, req.now, tx);
+      const oldReleased = req.old !== undefined && (await this.releaseRow(req.old.id, req.old.reason, req.now, tx));
       const [inserted] = await tx.insert(a).values({ exitId: req.exitId, task: req.task, holder: req.holder, assignedAt: req.now }).returning();
-      return inserted as AssignmentRow;
+      return { row: inserted as AssignmentRow, oldReleased };
     });
   }
 
@@ -143,30 +154,30 @@ export class AssignmentStore {
     return rows.length > 0;
   }
 
-  /** Releases the live row of a holder in a task. False when there was none. */
-  async release(task: string, holder: string, reason: ReleaseReason, now: Date): Promise<boolean> {
+  /** Releases the live row of a holder in a task. Undefined when there was none. */
+  async release(task: string, holder: string, reason: ReleaseReason, now: Date): Promise<ReleasedRow | undefined> {
     const rows = await this.db
       .update(a)
       .set({ releasedAt: now, releaseReason: reason })
       .where(and(eq(a.task, task), eq(a.holder, holder), isNull(a.releasedAt)))
-      .returning({ id: a.id });
-    return rows.length > 0;
+      .returning(RELEASED);
+    return rows[0];
   }
 
   /**
    * Writes a ban. A ban of the whole task (`subject` `''`) also releases every live row of the
-   * task on the exit, as `banned`. Gives the number of released rows.
+   * task on the exit, as `banned`. `banned` is false when the ban existed already.
    */
-  async ban(exitId: string, task: string, subject: string, reason: string, now: Date): Promise<number> {
+  async ban(exitId: string, task: string, subject: string, reason: string, now: Date): Promise<{ banned: boolean; released: ReleasedRow[] }> {
     return this.db.transaction(async (tx) => {
-      await tx.insert(b).values({ exitId, task, subject, reason, bannedAt: now }).onConflictDoNothing();
-      if (subject !== '') return 0;
+      const added = await tx.insert(b).values({ exitId, task, subject, reason, bannedAt: now }).onConflictDoNothing().returning({ exitId: b.exitId });
+      if (subject !== '') return { banned: added.length > 0, released: [] };
       const released = await tx
         .update(a)
         .set({ releasedAt: now, releaseReason: 'banned' })
         .where(and(eq(a.exitId, exitId), eq(a.task, task), isNull(a.releasedAt)))
-        .returning({ id: a.id });
-      return released.length;
+        .returning(RELEASED);
+      return { banned: added.length > 0, released };
     });
   }
 

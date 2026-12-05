@@ -4,12 +4,12 @@
 import { join, relative, resolve } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { type CommandArgs, type CommandArgsSpec, parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel/args';
-import { type AdoptConfig, adoptConfig, type DbConfig, dbConfig } from '../config.mts';
+import { type AdoptConfig, adoptConfig, type DbConfig, dbConfig, toolTimeoutMs } from '../config.mts';
 import { withEnvUrl } from '../services/env-url.mts';
 import { adoptBaseline, type ScratchDb } from '../services/baseline.mts';
 import { createDb, type Db } from '../services/client.mts';
 import { checkMigrationName, createMigration, pendingDiff, writeDiff } from '../services/diff.mts';
-import { type ImportRunner, parseImported, readGroups, uvImporter } from '../services/importer.mts';
+import { type ImportRunner, parseImported, readGroups, uvImporterWith } from '../services/importer.mts';
 import { adoptedLine, migrate, type MigrateResult, migrationsTable, pendingMigrations, resetSchema, unknownMigrations } from '../services/migrate.mts';
 import { pgDump, scratchDatabase } from '../services/pg-tools.mts';
 import { runSeeds, seedNames } from '../services/seed.mts';
@@ -149,7 +149,7 @@ async function withDb<T>(opts: DbCommandOptions, fn: (db: Db, cfg: DbConfig) => 
 function defaultDump(cfg: DbConfig, program: string): (db: Db, exclude: string[]) => Promise<string> {
   return (db, exclude) => {
     if (!cfg.url) throw new LaunchwrightError('db.adopt.driver', 'lw db adopt --baseline needs driver pg with db.url, for pg_dump.');
-    return pgDump(cfg.url, db.schema, exclude, program);
+    return pgDump(cfg.url, db.schema, exclude, program, cfg.toolTimeoutMs);
   };
 }
 
@@ -236,7 +236,8 @@ async function importCommand(rest: string[], opts: DbCommandOptions): Promise<nu
     return 2;
   }
   const groups = group === undefined ? undefined : await readGroups(resolve(opts.cwd, group));
-  const schema = parseImported(await (opts.importer ?? uvImporter)(target, appFolder(opts, app)));
+  const timeoutMs = toolTimeoutMs.parse((opts.config?.db as { toolTimeoutMs?: unknown } | undefined)?.toolTimeoutMs);
+  const schema = parseImported(await (opts.importer ?? uvImporterWith(timeoutMs))(target, appFolder(opts, app)));
   const dbSchema = (opts.config?.db as { schema?: string } | undefined)?.schema;
   const plan = planImport(schema, { target, ...(groups ? { groups } : {}), ...(dbSchema ? { schema: dbSchema } : {}) });
   for (const file of plan.files) {

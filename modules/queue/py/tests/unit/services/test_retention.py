@@ -30,11 +30,11 @@ class LedgerFixtureDriver:
     def effects(self) -> FakeEffectStore:
         return self.ledger
 
-    async def prune(self, before: datetime) -> int:
+    async def prune(self, before: datetime, chunk: int | None = None) -> int:
         self.cuts["jobs"] = before
         return 3
 
-    async def prune_inbound(self, before: datetime) -> int:
+    async def prune_inbound(self, before: datetime, chunk: int | None = None) -> int:
         self.cuts["inbound"] = before
         return 5
 
@@ -46,7 +46,7 @@ class BareFixtureDriver:
 class EmptyOutbox:
     """An outbox with no rows to prune."""
 
-    async def prune(self, before: datetime) -> int:
+    async def prune(self, before: datetime, chunk: int | None = None) -> int:
         return 0
 
 

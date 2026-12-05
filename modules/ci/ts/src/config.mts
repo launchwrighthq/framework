@@ -1,6 +1,30 @@
 import { RELEASE_ID, z } from '@launchwrighthq/kernel';
 
-/** A runner label: letters, digits, `.`, `_` and `-`, so it needs no YAML quoting. */
+/** Time between SIGTERM and SIGKILL when a budget runs out. */
+const KILL_GRACE_MS = 2_000;
+/** The budget of a short query such as `git rev-parse`. */
+const CAPTURE_TIMEOUT_MS = 60_000;
+/** A deploy job ends after this many minutes, also when it waits for a runner that never comes. */
+export const DEPLOY_TIMEOUT_MINUTES = 60;
+/** The budget of one `docker buildx build` of `lw ci run`. */
+const BUILD_TIMEOUT_MS = 3_600_000;
+
+/** The budgets of a short child process and of its kill. */
+export interface ProcessLimits {
+  killGraceMs: number;
+  captureTimeoutMs: number;
+}
+
+/** The limits of `lw ci run`: the process limits and the budget of a docker build. */
+export interface RunLimits extends ProcessLimits {
+  buildTimeoutMs: number;
+}
+
+/** The limits with the defaults of config section `ci`. */
+export const PROCESS_LIMITS: ProcessLimits = { killGraceMs: KILL_GRACE_MS, captureTimeoutMs: CAPTURE_TIMEOUT_MS };
+export const RUN_LIMITS: RunLimits = { ...PROCESS_LIMITS, buildTimeoutMs: BUILD_TIMEOUT_MS };
+
+/** A runner label, digits, `.`, `_` and `-`, so it needs no YAML quoting. */
 const label = z.string().regex(/^[A-Za-z0-9._-]+$/, 'a runner label holds only letters, digits, ".", "_" and "-"');
 
 /** One step of the gate. */
@@ -48,6 +72,14 @@ export const ciConfig = z
     gate: z.array(gateStep).default([]),
     /** The number of gate steps that `lw verify` runs at one time. Default 1: one after another. */
     parallel: z.number().int().min(1).max(32).default(1),
+    /** The time between SIGTERM and SIGKILL when the budget of a child process runs out. */
+    killGraceMs: z.number().int().positive().default(KILL_GRACE_MS),
+    /** The budget of a short query such as `git rev-parse` or a `gh` call. */
+    captureTimeoutMs: z.number().int().positive().default(CAPTURE_TIMEOUT_MS),
+    /** The `timeout-minutes` of each deploy job of `deploy.yml`. */
+    deployTimeoutMinutes: z.number().int().positive().default(DEPLOY_TIMEOUT_MINUTES),
+    /** The budget of one `docker buildx build` of the `docker/build-push-action` shim of `lw ci run`. */
+    buildTimeoutMs: z.number().int().positive().default(BUILD_TIMEOUT_MS),
     /** The number of `lw test --shard` jobs in the `gate` workflow stub. */
     testShards: z.number().int().min(1).max(64).default(4),
     /** Registry retention: `lw ci prune`. */

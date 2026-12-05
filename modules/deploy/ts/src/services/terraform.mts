@@ -51,7 +51,10 @@ export type ExecFileLike = (
   opts: { env?: NodeJS.ProcessEnv; maxBuffer: number; timeout: number },
 ) => Promise<{ code: number; stdout: string; stderr: string }>;
 
-/** The budget of one Terraform call: 60 minutes, so a stuck provider cannot hold a deploy forever. */
+/**
+ * The budget of one Terraform call: 60 minutes, so a stuck provider cannot hold a deploy forever.
+ * Key `terraformTimeoutMs` of the `aws` target driver and of the `infra` step has the same default.
+ */
 export const TERRAFORM_TIMEOUT_MS = 3_600_000;
 
 const realExec: ExecFileLike = (file, args, opts) =>

@@ -71,6 +71,8 @@ export interface ReconcilerDeps {
   checkLeaseMs?: number;
   backoff?: { baseMs: number; maxMs: number };
   batch?: number;
+  /** The largest saved result in bytes of JSON. Default `MAX_EFFECT_RESULT_BYTES`. */
+  resultMaxBytes?: number;
   clock?: Clock;
   /** Gets each escalation after the log line: the `queue.effect.escalated` handlers and the event bus. */
   escalated?: (e: EscalatedEffect) => Promise<void>;
@@ -122,7 +124,7 @@ export class Reconciler {
   }
 
   private async done(effect: Effect, result: unknown): Promise<void> {
-    if (await this.deps.store.confirm(effect.id, effectResultText(effect.name, result ?? null))) await this.settled(effect, 'commit');
+    if (await this.deps.store.confirm(effect.id, effectResultText(effect.name, result ?? null, this.deps.resultMaxBytes))) await this.settled(effect, 'commit');
   }
 
   private async notDone(effect: Effect): Promise<void> {

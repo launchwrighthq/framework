@@ -48,7 +48,7 @@ export class CampaignStore {
 
   /** Emits `event` for a campaign whose change committed, and gives the row back. */
   async changed(event: EventDef<CampaignChangedPayload>, row: CampaignRow): Promise<CampaignRow> {
-    await this.deps.events?.emit(event, { campaignId: row.id, tenantId: row.tenantId, name: row.name, state: row.state as CampaignState });
+    await this.deps.events?.emit(event, { campaignId: row.id, tenantId: row.tenantId, name: row.name, state: row.state as CampaignState }, { tx: this.db });
     return row;
   }
 

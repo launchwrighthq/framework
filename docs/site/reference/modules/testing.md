@@ -28,6 +28,8 @@ Vitest and Playwright presets, isolation guards, fake clock, recorded HTTP, work
 | `rules` | `custom` | optional | Fixed. The test content rules of spec 2.14 with the lint rule of each. |
 | `seed` | `integer` | optional | A fixed run seed. |
 | `services` | `array` | `[]` | Test services beyond the `[testing] services` of the modules: `postgres`, `redis`, `rabbitmq`, `minio`. A local run with integration tests starts them, and `DEVBOX_SERVICES` lists them. |
+| `servicesLockWaitMs` | `integer` | `120000` | The time a second checkout waits for the compose lock of the test services. Keep it longer than one start with its health checks. Past it, the start fails with `dev.lock.timeout`. |
+| `servicesWaitSeconds` | `integer` | `30` | The seconds that a local start of the test services (`lw test`, `lw test services up`, `lw test gc`) waits for their health checks. It is also the health check retry count at 1 s. A start past it fails with `testing.services`. |
 | `skeletons` | `custom` | optional | Fixed. The test file of each tier, from the templates. |
 | `targets.actions.ref` | `string` | optional | `workflow` (default `gate.yml`), `ref`. |
 | `targets.actions.workflow` | `string` | `"gate.yml"` | `workflow` (default `gate.yml`), `ref`. |

@@ -32,6 +32,15 @@ describe('lw release', () => {
     expect(result.out.at(-1)).toBe('push with: git push --atomic origin trunk refs/tags/v0.2.0');
   });
 
+  it('gives each git call the budget of config key release.gitTimeoutMs', async () => {
+    const r = await repo('0.1.0');
+    r.commit('fix: a fix');
+    // No git process starts and ends within 1 ms, so the first call runs past the budget.
+    const result = await run(r.root, ['--dry-run'], { release: { gitTimeoutMs: 1 } });
+    expect(result.code).toBe(1);
+    expect(result.err[0]).toMatch(/^release: release\.git: cannot run git status/);
+  });
+
   it('prints the plan of a named version on a dry run', async () => {
     const r = await repo('0.1.0');
     r.commit('fix: a fix');

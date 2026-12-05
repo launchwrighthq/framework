@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 DELETED_AT = "deleted_at"
 PURGE_CHUNK = 1000
-"""The rows that one purge statement deletes at most."""
+"""The rows that one purge statement deletes at most: the default of ``db.deleteChunk``."""
 
 Condition = sa.ColumnElement[bool]
 

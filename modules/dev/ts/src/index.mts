@@ -9,7 +9,12 @@ export { DEV_CONFIG } from './tokens.mts';
 export {
   type BeforeConfig,
   beforeConfig,
+  CODE_WATCH_DEBOUNCE_MS,
+  DEFAULT_RELOAD_TIMEOUT_MS,
   devConfig,
+  type DevLimits,
+  devLimits,
+  LOG_ROTATE_BYTES,
   MAX_REPLICAS,
   type ModuleFleetHook,
   moduleFleetHook,
@@ -32,19 +37,19 @@ export { appModuleKeys, findModuleEnv, findModuleFile, type ModuleEnvFinder } fr
 export { contextApps, type ModuleManifestFinder, modulePackages } from './services/app-packages.mts';
 export type { ContextFactory, DevCommandSpec } from './services/command.mts';
 export { type BeforeOptions, type BeforeStep, runBefore } from './services/before.mts';
-export { type BucketDeps, type ComposeRunner, type ComposeService, createBuckets, dockerCompose, isLoopback, pickServices, renderCompose, type RunnerResult, serviceEnv, Services, serviceSettings, wanted } from './services/compose.mts';
+export { type BucketDeps, type ComposeRunner, type ComposeService, composeRunner, createBuckets, dockerCompose, isLoopback, pickServices, renderCompose, type RunnerResult, serviceEnv, Services, serviceSettings, wanted } from './services/compose.mts';
 export { requestRestart, restartFile, restartTargets, takeRestartRequest, writeRestartRequest } from './services/restart.mts';
 export { type HeldTunnel, REOPEN_BACKOFF, type TunnelWatchOptions, watchTunnels } from './services/tunnel-watch.mts';
 export type { DevContext } from './services/context.mts';
 export { checkSharedDb, ensureDatabase, runDatabaseUrl } from './services/database.mts';
 export { checkWebhookPort, type DevOptions, parsePorts, runDev, selectSurfaces, tunnelEnv } from './services/dev.mts';
 export { childEnv, envFilePath, envName, parseEnvText, readEnvFile, SliceDir, surfaceValues } from './services/envfiles.mts';
-export { applyGitConfig, type GitRunner, runGit } from './services/git-config.mts';
+export { applyGitConfig, type GitRunner, gitRunner, runGit } from './services/git-config.mts';
 export { FLEET_MODES, type FleetMode, fleetMode, type FleetOptions, MAX_RENT, parseFleet, parseRent, rentCounts } from './services/fleet-mode.mts';
 export { devEnvironment, type GpuProbe, type LocalGpu, localGpu, machineName, parseNvidiaSmi, systemGpuProbe } from './services/fleet-host.mts';
-export { type FleetHost, fleetHosts, type FleetRunner, hookArgv, parseHosts, releaseFleet, type RunFleetHook, uvFleetRunner } from './services/fleet-runner.mts';
+export { type FleetHost, fleetHosts, type FleetRunner, fleetRunner, hookArgv, parseHosts, releaseFleet, type RunFleetHook, uvFleetRunner } from './services/fleet-runner.mts';
 export { type FleetCodeWatch, type FleetPlanInput, type FleetPlanner, type FleetRun, importPlanner, type PlannerLoader } from './services/fleet-planner.mts';
-export { CODE_WATCH_DEBOUNCE_MS, CodeWatch, type CodeWatchOptions, fsTreeWatcher, type TreeWatcher, type WatchPaths } from './services/fleet-watch.mts';
+export { CodeWatch, type CodeWatchOptions, fsTreeWatcher, type TreeWatcher, type WatchPaths } from './services/fleet-watch.mts';
 export { type HostFacts, isWsl, POLLING_ENV, type PollingMode, readHostFacts, watchPolling, windowsMount } from './services/host.mts';
 export { inhibitCommand, type LockProcess, type LockSpawner, SleepLock, type SleepLockOptions, spawnLock } from './services/sleep-lock.mts';
 export { type GateOptions, loadDb, type LoadDb, migrationGate } from './services/migrations.mts';
@@ -54,9 +59,9 @@ export { checkoutRuns, claimRun, newNonce, pidFile, readRun, releaseRun, runAliv
 export { Backoff, type BackoffOptions, DEFAULT_BACKOFF, type ProcessSpec, Supervisor, type SupervisorOptions, type SurfaceState, type SurfaceStatus, terminalOut } from './services/supervisor.mts';
 export { followLogs, type FollowOptions, type LogLine, loggedSurfaces, pickLogs, tailLogs } from './services/log-reader.mts';
 export { reloadRun, type ReloadPlan } from './services/reload.mts';
-export { DEFAULT_RELOAD_TIMEOUT_MS, type ReloadRequest, requestReload, type ReloadResult, takeReloadRequest, writeReloadResult } from './services/reload-request.mts';
+export { type ReloadRequest, requestReload, type ReloadResult, takeReloadRequest, writeReloadResult } from './services/reload-request.mts';
 export { parseScale, standsFor } from './services/replicas.mts';
-export { LOG_ROTATE_BYTES, logFile, logsDir, logsTracked, SurfaceLogs, type SurfaceLogsOptions } from './services/surface-logs.mts';
+export { logFile, logsDir, logsTracked, SurfaceLogs, type SurfaceLogsOptions } from './services/surface-logs.mts';
 export { tunnelManager, type TunnelRecord, TunnelState } from './services/tunnels.mts';
 export { watchFile, type WatchFileOptions } from './services/watch.mts';
 export {

@@ -30,6 +30,7 @@ Route groups, middleware, the Hono app with a request scope, runtime entries, sa
 | `safeFetch(url, init)`, `createSafeFetch(deps)` | A `fetch` that refuses private addresses. |
 | `rateLimit('60/min')`, `MemoryRateStore`, `RateStore`, `isRateSpec` | A fixed window limiter. |
 | `cors`, `csrf`, `clientIp`, `bodyLimit`, `timeout` | Middleware factories. |
+| `staticFiles({ dir, prefix, immutable, maxAge, exclude, fallback })` | Serves the files of a build folder for GET and HEAD. A file under `assets/` gets `public, max-age=31536000, immutable`, another file `max-age=300`. With `fallback: { file, except }`, a request that accepts `text/html` and that no route answers gets `index.html` with `Cache-Control: no-store`. A path that a route owns, a forward route too, keeps its answer, and a path under `except` (default `['/api']`) keeps its 404. |
 | `LocaleResolver`, `createLocaleResolver`, `defaultLocaleResolver` | Finds the locale of a request. The default supports `en` only. |
 | `HttpError` | An error with a status. The body is `{ "error": { "code", "message", ...fields } }`. |
 | `originAuth`, `strictPath`, `csrfOrigin`, `TRUSTED_PROXY_PRESETS` | Origin auth from the edge, the ambiguous path check, the origin CSRF check and the proxy presets. |

@@ -33,6 +33,7 @@ export * from './events.mts';
 export { MailManager, type SentHook, type SentMail, type TemplateMessage } from './services/manager.mts';
 export { type EnqueueOptions, MailOutbox, type OutboxBuild, type OutboxRow, type OutboxRun, type OutboxScope, type OutboxSettings, retryable } from './services/outbox.mts';
 export { MailSuppressions, type Suppression } from './services/suppressions.mts';
+export { mailUserDataHook, RECIPIENT_ERASED } from './services/user-data-hook.mts';
 export { formatAddress, normalizeMessage, parseAddress } from './services/message.mts';
 export {
   BUILTIN_LAYOUTS,

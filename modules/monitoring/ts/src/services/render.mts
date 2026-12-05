@@ -1,7 +1,7 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { type MonitoringConfig, type MonitoringInput, monitoringConfig } from '../config.mts';
 import { ALERTMANAGER_FILE, renderAlertmanager } from './alertmanager.mts';
-import { renderCaddy } from './caddy.mts';
+import { renderCaddy, rootCertificate } from './caddy.mts';
 import { BLACKBOX_FILE, COMPOSE_FILE, GRAFANA_DATASOURCES, renderBlackbox, renderCompose, renderGrafanaDatasources, renderScrape, SCRAPE_FILE } from './compose.mts';
 import { type RenderedNodeAgent, renderNodeAgent } from './node-agent.mts';
 import type { AppMetricsDriver } from '../drivers/app-metrics/contract.mts';
@@ -20,6 +20,8 @@ export interface RenderedStack {
   services: Unit[];
   /** The node agent fragment for each app node, outside `files`: `up` does not put it on the stack box. */
   nodeAgent: RenderedNodeAgent;
+  /** With `glitchtip.tls: 'internal'`: the root certificate of the Caddy CA, inside the `caddy` container. */
+  rootCertificate?: string;
 }
 
 /**
@@ -46,5 +48,6 @@ export function renderStack(config: MonitoringInput | MonitoringConfig = {}, opt
   if (cfg.grafana.enabled) files[GRAFANA_DATASOURCES] = renderGrafanaDatasources();
   files[COMPOSE_FILE] = renderCompose(cfg, book);
   const sorted = Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
-  return { project: cfg.project, files: sorted, secrets: book.list(), services: unitsOf(cfg), nodeAgent: renderNodeAgent(cfg) };
+  const root = rootCertificate(cfg);
+  return { project: cfg.project, files: sorted, secrets: book.list(), services: unitsOf(cfg), nodeAgent: renderNodeAgent(cfg), ...(root !== undefined ? { rootCertificate: root } : {}) };
 }

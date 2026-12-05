@@ -68,10 +68,17 @@ export interface AnswerCheckInput {
  */
 export type AnswerCheck = (input: AnswerCheckInput) => { json?: unknown };
 
-/** A refusal and a blank answer fail. A schema answer with no tool call must parse as JSON. */
+/**
+ * A refusal and a blank answer fail. A required tool choice with no tool call fails: a driver can
+ * send it as `auto` to a model that refuses a forced tool. A schema answer with no tool call must
+ * parse as JSON.
+ */
 export const defaultAnswerCheck: AnswerCheck = ({ result, call, facts }) => {
   if (result.stopReason === 'refusal') throw new LlmError({ ...facts, kind: 'refusal' }, `The model refused the request${result.text ? `: ${result.text.slice(0, 200)}` : ''}.`);
   if (!result.text && result.toolCalls.length === 0) throw new LlmError({ ...facts, kind: 'blank' }, 'The model gave a blank answer.');
+  if (call.toolChoice === 'required' && result.toolCalls.length === 0) {
+    throw new LlmError({ ...facts, kind: 'rejected' }, 'The request requires a tool call, and the answer has none.');
+  }
   return call.schema && result.toolCalls.length === 0 ? { json: parseJsonAnswer(result.text, facts) } : {};
 };
 

@@ -1,5 +1,5 @@
 // `col`: the framework column kinds, a thin layer over the drizzle pg-core builders.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { systemClock } from '@launchwrighthq/kernel';
 import { type NotNull, sql } from 'drizzle-orm';
 import { type AnyPgColumn, bigint, boolean, char, customType, integer, jsonb, type PgColumnBuilderBase, text, timestamp, uuid } from 'drizzle-orm/pg-core';
@@ -63,10 +63,16 @@ export function now(): Date {
   return systemClock.date();
 }
 
+/** A random UUID version 4. A `$defaultFn(uuid4)` column gets `runtimeDefault: 'uuid4'` in the snapshot. */
+export function uuid4(): string {
+  return randomUUID();
+}
+
 /** The `$defaultFn` functions that the snapshot names as a `runtimeDefault`. */
 export const RUNTIME_DEFAULTS: ReadonlyMap<unknown, RuntimeDefault> = new Map<unknown, RuntimeDefault>([
   [uuidv7, 'uuidv7'],
   [now, 'now'],
+  [uuid4, 'uuid4'],
 ]);
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({

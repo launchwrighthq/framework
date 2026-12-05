@@ -135,28 +135,30 @@ async def reserve(
     return _answer(rid, at, len(lines), await _execute(session, "reserve", statements))
 
 
-def commit_sync(session: SyncSession, quotas: Quotas, reservation_id: str) -> None:
-    """A second commit changes nothing. Raises ``ratelimit.quota.reservation.unknown``."""
+def commit_sync(session: SyncSession, quotas: Quotas, reservation_id: str) -> bool:
+    """A second commit changes nothing and returns False. Raises
+    ``ratelimit.quota.reservation.unknown``."""
     statements = build_commit(reservation_id, at=quotas.now(), tables=quotas.tables)
-    _settle_sync(session, quotas, reservation_id, "commit", statements)
+    return _settle_sync(session, quotas, reservation_id, "commit", statements)
 
 
-async def commit(session: AsyncRunner, quotas: Quotas, reservation_id: str) -> None:
+async def commit(session: AsyncRunner, quotas: Quotas, reservation_id: str) -> bool:
     """The async form of ``commit_sync``."""
     statements = build_commit(reservation_id, at=quotas.now(), tables=quotas.tables)
-    await _settle(session, quotas, reservation_id, "commit", statements)
+    return await _settle(session, quotas, reservation_id, "commit", statements)
 
 
-def release_sync(session: SyncSession, quotas: Quotas, reservation_id: str) -> None:
-    """A committed or expired hold stays. Raises ``ratelimit.quota.reservation.unknown``."""
+def release_sync(session: SyncSession, quotas: Quotas, reservation_id: str) -> bool:
+    """A committed or expired hold stays, and the call returns False. Raises
+    ``ratelimit.quota.reservation.unknown``."""
     statements = build_release(reservation_id, at=quotas.now(), tables=quotas.tables)
-    _settle_sync(session, quotas, reservation_id, "release", statements)
+    return _settle_sync(session, quotas, reservation_id, "release", statements)
 
 
-async def release(session: AsyncRunner, quotas: Quotas, reservation_id: str) -> None:
+async def release(session: AsyncRunner, quotas: Quotas, reservation_id: str) -> bool:
     """The async form of ``release_sync``."""
     statements = build_release(reservation_id, at=quotas.now(), tables=quotas.tables)
-    await _settle(session, quotas, reservation_id, "release", statements)
+    return await _settle(session, quotas, reservation_id, "release", statements)
 
 
 def usage_sync(
@@ -218,16 +220,20 @@ def _usage(policy: str, limit: int, rows: Sequence[RowMapping]) -> QuotaUsage:
 
 def _settle_sync(
     session: SyncSession, quotas: Quotas, rid: str, op: str, statements: list[Executable]
-) -> None:
-    if not _moved(_execute_sync(session, op, statements)):
-        _known(rid, _execute_sync(session, op, _states(rid, quotas)))
+) -> bool:
+    if _moved(_execute_sync(session, op, statements)):
+        return True
+    _known(rid, _execute_sync(session, op, _states(rid, quotas)))
+    return False
 
 
 async def _settle(
     session: AsyncRunner, quotas: Quotas, rid: str, op: str, statements: list[Executable]
-) -> None:
-    if not _moved(await _execute(session, op, statements)):
-        _known(rid, await _execute(session, op, _states(rid, quotas)))
+) -> bool:
+    if _moved(await _execute(session, op, statements)):
+        return True
+    _known(rid, await _execute(session, op, _states(rid, quotas)))
+    return False
 
 
 def _reserve(

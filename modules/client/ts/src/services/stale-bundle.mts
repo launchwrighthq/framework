@@ -39,7 +39,8 @@ function browserEnv(): StaleBundleEnv {
 /**
  * Reloads the page once per session on the first stale chunk: a `vite:preloadError` event or a
  * `recover()` call from a failed `import()`. The reload loads `<path>?b=<ms>`, and start removes
- * `b` from the address bar. The flag clears `STALE_SETTLED_MS` after start, so a later deploy can
+ * `b` from the address bar. The flag clears `settledMs` after start (pass `staleSettledMs` of the
+ * client settings, config `client.staleBundle.settledMs`; default `STALE_SETTLED_MS`), so a later deploy can
  * reload again. A second failure in the same session does not reload, so a broken deploy cannot loop.
  */
 export function reloadOnStaleBundle(opts: { env?: StaleBundleEnv; clock?: Clock; settledMs?: number } = {}): StaleBundle {

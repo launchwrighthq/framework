@@ -4,12 +4,9 @@ import { type ContextFactory, type DevCommandSpec, guarded, type Placement, plac
 import type { DevContext } from '../services/context.mts';
 import { verifiedProcess } from '../services/process.mts';
 import { configSurfaces } from '../services/prepare.mts';
-import { parseDevConfig, projectConfig, projectName } from '../services/project.mts';
+import { devConfigOf, parseDevConfig, projectConfig, projectName } from '../services/project.mts';
 import { checkoutRuns, RunRegistry, toolAlive } from '../services/runs.mts';
 import { tunnelManager, type TunnelRecord, TunnelState } from '../services/tunnels.mts';
-
-/** The time `lw dev tunnel close` waits for a holder to remove its tunnel. */
-const CLOSE_WAIT_MS = 10_000;
 
 /** The port of a target: a number, or a surface (the port of this checkout's live run, else the config port). */
 async function portOf(c: DevContext, target: string, surfaces: Record<string, { port?: number | undefined }>): Promise<number> {
@@ -40,7 +37,7 @@ async function open(c: DevContext, at: Placement, target: string | undefined, dr
   const driver = (c.tunnels ? c.tunnels(name) : tunnelManager(config, name)).driver();
   const instance = surfaces[target]?.tunnelInstance;
   const tunnel = await driver.open(port, { name: `${projectName(dev, c)}-${target}`, ...(instance ? { instance } : {}) });
-  const state = new TunnelState(c.root, new RunRegistry(c.configDir));
+  const state = new TunnelState(c.root, new RunRegistry(c.configDir, dev.limits.psTimeoutMs));
   try {
     await state.add({ target, port, url: tunnel.url, driver: driver.name, holder: 'tunnel' }, tunnel.pid);
     c.out(tunnel.url);
@@ -59,7 +56,8 @@ function matches(t: TunnelRecord, target: string | undefined): boolean {
 
 /** Closes tunnels. Only a holder that the run registry confirms, with a verified process, gets SIGTERM. */
 async function close(c: DevContext, at: Placement, target: string | undefined): Promise<number> {
-  const state = new TunnelState(c.root, new RunRegistry(c.configDir));
+  const { limits } = await devConfigOf(c);
+  const state = new TunnelState(c.root, new RunRegistry(c.configDir, limits.psTimeoutMs));
   const found = (await state.list()).filter((t) => matches(t, target));
   if (found.length === 0) {
     c.err(`lw ${at.prefix}tunnel close: ${target === undefined ? 'no open tunnel in this checkout' : `no open tunnel for ${target}`}`);
@@ -72,17 +70,18 @@ async function close(c: DevContext, at: Placement, target: string | undefined): 
       code = 1;
       continue;
     }
-    if (!verifiedProcess(t.pid, t.start, t.entry)) continue;
+    if (!verifiedProcess(t.pid, t.start, t.entry, limits.psTimeoutMs)) continue;
     (c.kill ?? ((pid, sig) => process.kill(pid, sig)))(t.pid, 'SIGTERM');
   }
   const holders = found.filter((t) => t.holder === 'tunnel');
   const clock = c.clock ?? systemClock;
-  const until = clock.now() + CLOSE_WAIT_MS;
+  const waitMs = limits.tunnelCloseMs;
+  const until = clock.now() + waitMs;
   for (;;) {
     const left = (await state.list()).filter((t) => holders.some((h) => h.nonce === t.nonce));
     if (left.length === 0) break;
     if (clock.now() > until) {
-      c.err(`lw ${at.prefix}tunnel close: ${left.map((t) => `${t.target} (pid ${t.pid})`).join(', ')} still open ${CLOSE_WAIT_MS / 1000} s after SIGTERM`);
+      c.err(`lw ${at.prefix}tunnel close: ${left.map((t) => `${t.target} (pid ${t.pid})`).join(', ')} still open ${waitMs / 1000} s after SIGTERM`);
       return 1;
     }
     await clock.sleep(50);
@@ -115,7 +114,7 @@ async function closeOrphans(c: DevContext, at: Placement): Promise<number> {
     }
     sent.push(o);
   }
-  const waitMs = c.stopWaitMs ?? CLOSE_WAIT_MS;
+  const waitMs = c.stopWaitMs ?? (await devConfigOf(c)).limits.tunnelCloseMs;
   const clock = c.clock ?? systemClock;
   const until = clock.now() + waitMs;
   for (;;) {

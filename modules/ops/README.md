@@ -1,6 +1,6 @@
 # ops
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `ops` module watches the suppliers of a project. A status probe reads the balance and the
 health of each supplier account. The cost report gives the cost of a month, and each number

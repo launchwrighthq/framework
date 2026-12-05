@@ -34,6 +34,7 @@ Agent harness consumer: writes .agents/harness.toml from the Launchwright config
 | `directives.<name>` | `string` | `{"-u":"Use the maximum amount of reasoning on this. Be thorough.","-e":"Analyze carefully: weigh the evidence, do NOT jump to conclusions, then answer in short.","-d":"Think hard. Keep it simple. Answer in short."}` | Prompt flags and the text each one adds. |
 | `disable` | `array` | `[]` | Ids of hooks, rules, skills, git hooks and tools to leave out. An unknown id fails. |
 | `enable` | `array` | `[]` | Ids of items that are off by default. |
+| `engineTimeoutMs` | `integer` | `600000` | The budget of one call of the agent-harness engine by `lw harness`, 10 minutes. Sync does not write it to `.agents/harness.toml`. |
 | `envCommand` | `string` | `"lw env"` | The env command that `deny-env-reads` lets through when it runs alone. |
 | `envDrift.envs` | `array` | `["production"]` | A store is `{ name, push }`; `{env}` in `push` is the environment. |
 | `envDrift.stores` | `array` | `[{"name":"secrets","push":"lw env push --env {env}"}]` | A store is `{ name, push }`; `{env}` in `push` is the environment. |

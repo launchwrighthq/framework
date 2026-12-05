@@ -1,6 +1,6 @@
 # dev
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `dev` module runs a project on the developer's machine. It gives the `lw dev` supervisor, the
 local services through Docker Compose, a machine-wide port registry, an env slice per surface,
@@ -462,6 +462,11 @@ export default {
 | `fleet.mode` | `off`, `serve`, `local`, `rent` | `serve` with module `gpu`, else `off` | The fleet mode of a run without `--fleet` and `--rent` (see The GPU fleet). |
 | `fleet.rent.<name>` | int | none | The host count of pool `<name>` in `rent` mode without `--rent`, 1 to 100. |
 | `fleet.watch` | boolean | `true` | The code watch of the GPU targets in `local` and `rent` mode. |
+| `fleet.watchDebounceMs` | int | `10000` | The quiet time after a code change before the code watch publishes the overlay. |
+| `fleet.resumeGraceSeconds` | int | `900` | The `gpu.placement.resumeGraceSeconds` of a run when section `gpu` does not set it. |
+| `fleet.commandTimeoutMs` | int | `600000` | The time limit of one fleet hook call: `status`, `stop` and the publish of the code watch. |
+| `fleet.controlStopMs` | int | `60000` | The time the `drain` process of a fleet hook gets to end its pass on a stop before the release starts. |
+| `fleet.releaseWaitMs` | int | `240000` | The time `lw dev stop` gives the `stop` command of a fleet hook to release the hosts. `lw dev stop` waits `controlStopMs` plus this for a run in `local` or `rent` mode. |
 | `appPortBase` | int | `4100` | The preferred port of the first app process with `port: true`. |
 | `git.<key>` | string | `{}` | A key of the local git config that `lw dev` sets on start, for example `'core.hooksPath': '.githooks'`. A boolean or number becomes text. |
 | `watch.polling` | `auto`, `on`, `off` | `auto` | `auto` makes file watchers poll only under WSL with the checkout on a Windows drive. |
@@ -469,6 +474,16 @@ export default {
 | `remoteDbKey` | env key | `REMOTE_DB` | The env file key that allows a run on a database that is not on this machine. Without `<key>=true` (or `1`, `yes`, `on`), such a run fails with `dev.db.shared`. |
 | `createDatabase` | boolean | `true` | Creates the database that a loopback `DATABASE_URL` (or `db.url`) names when the local Postgres lacks it. |
 | `restartOnEnvChange` | boolean | `true` | A change of the env file restarts each surface whose values change. |
+| `limits.tunnelCloseMs` | int | `10000` | The time `lw dev tunnel close` waits for a holder to remove its tunnel. |
+| `limits.composeTimeoutMs` | int | `900000` | The time limit of one `docker compose` call of `lw dev` and `lw dev services`. `logs --follow` has none. |
+| `limits.beforeTimeoutMs` | int | `1800000` | The time limit of each `before` command. A longer command fails the run with `dev.before.timeout`. |
+| `limits.logRotateBytes` | int | `10485760` | A surface log file moves to `<surface>.log.1` when it passes this size. 1024 at least. |
+| `limits.gitTimeoutMs` | int | `60000` | The time limit of one git call of `lw dev`. |
+| `limits.killAfterMs` | int | `10000` | The time from SIGTERM to SIGKILL of the surface process groups of a run that ended without a teardown. |
+| `limits.reloadTimeoutMs` | int | `300000` | The drain time of `lw dev reload` without `--timeout`. |
+| `limits.reloadSlackMs` | int | `600000` | The time beyond the drain that `lw dev reload` waits for the migrations and the restarts. |
+| `limits.runStopWaitMs` | int | `30000` | The time `lw dev stop` waits for a run that releases no host. |
+| `limits.psTimeoutMs` | int | `10000` | The time limit of one `ps` call where `/proc` is missing (macOS). `ps` reads the start time or the command line of a pid for the run registry, the port registry, the lock files and the tunnels of `lw dev`, `lw dev tunnel open`, `lw dev tunnel close` and `lw dev reload`. |
 
 `lw dev services` picks a service for each `dev.services` entry, for a `db` section with driver `pg`,
 and for any section whose `default` or `driver` is `redis` or `rabbitmq`. MinIO starts only from a

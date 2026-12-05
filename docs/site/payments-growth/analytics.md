@@ -21,8 +21,8 @@ sources:
   - modules/analytics/ts/src/browser/index.mts
   - modules/analytics/ts/src/testing/contract.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:1fde502440a6e598885f4df7f3a905bc405482e40ec9c68f2e3585c00bd65bb5
+  commit: cabefb27f
+  hash: sha256:62aa219e0309579710d3469759cfc8bb86f4e1aa295f79d5782b5324c083f8a2
 ---
 
 # Analytics
@@ -87,6 +87,10 @@ fails the boot with the key `analytics.cache`. The provider binds four tokens: `
 The actor is the `Actor` of the kernel. Analytics reads only `userId` and `tenantId`, so `userId`
 can be a visitor id. An event name is lower case words joined by `.`, `:` or `-`, as in
 `episode.played`. `props` is a JSON object of at most `analytics.maxPropsBytes` (16384).
+
+The framework tracks no personal value in `props`, and the rollups hold counts only. When your
+props hold one, such as an email, bind a [user data hook](../database/soft-delete-erasure.md#user-data-hooks)
+that wipes it when a user is erased.
 
 ### Defining an Event {#defining-an-event}
 

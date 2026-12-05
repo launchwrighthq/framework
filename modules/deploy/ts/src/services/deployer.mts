@@ -10,7 +10,7 @@ import { appServices, checkProcessApps, type DeployApp, deployableApp, deployedP
 import { composeSettings } from './compose.mts';
 import { type ServiceList, COMPOSE_DRIVERS, serviceList } from './service-list.mts';
 import { Autoscaler, type AutoscalerOptions, type LoadSignal, POOL_LABELS } from './autoscaler.mts';
-import { FileScaleHold, HOLD_MAX_MINUTES, type ScaleHold } from './scale-hold.mts';
+import { FileScaleHold, type ScaleHold } from './scale-hold.mts';
 import { cloudflareIpsPath, fetchCloudflareRanges, rangesText, readCloudflareRanges, writeCloudflareRanges } from './cloudflare-ips.mts';
 import { targetsPath } from './deploy-folder.mts';
 import type { FetchLike } from './http.mts';
@@ -376,7 +376,7 @@ export class DeployService {
 
   /** The holds of scale-in that a rollout sets and the autoscaler reads. */
   get hold(): ScaleHold {
-    this.holds ??= new FileScaleHold(this.root, () => this.clock.now());
+    this.holds ??= new FileScaleHold(this.root, () => this.clock.now(), this.cfg.holdMaxMinutes);
     return this.holds;
   }
 
@@ -388,7 +388,7 @@ export class DeployService {
   private async held<T>(target: ResolvedTarget, run: () => Promise<T>): Promise<T> {
     const pools = target.entry.pools;
     if (pools.length === 0) return run();
-    await this.hold.hold(pools, HOLD_MAX_MINUTES);
+    await this.hold.hold(pools, this.cfg.holdMaxMinutes);
     try {
       return await run();
     } finally {

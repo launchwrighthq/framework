@@ -57,6 +57,28 @@ function toaster(): JSX.Element {
   return <Toaster store={store} />;
 }
 
+function confirmHarness(phrase?: string): JSX.Element {
+  const [open, setOpen] = createSignal(true);
+  return (
+    <ConfirmDialog
+      open={open()}
+      phrase={phrase}
+      onClose={() => {
+        log.push('cancel');
+        setOpen(false);
+      }}
+      title="Delete key"
+      description="Apps that use it stop working"
+      confirmLabel="Delete"
+      danger
+      onConfirm={() => {
+        log.push('confirm');
+        setOpen(false);
+      }}
+    />
+  );
+}
+
 export const cases: Record<string, () => JSX.Element> = {
   button: () => (
     <Button variant="danger" size="sm" loading>
@@ -181,26 +203,8 @@ export const cases: Record<string, () => JSX.Element> = {
       <CopyButton text="lw_key" copy={async (text) => void log.push(`copy ${text}`)} />
     </div>
   ),
-  confirmHarness: () => {
-    const [open, setOpen] = createSignal(true);
-    return (
-      <ConfirmDialog
-        open={open()}
-        onClose={() => {
-          log.push('cancel');
-          setOpen(false);
-        }}
-        title="Delete key"
-        description="Apps that use it stop working"
-        confirmLabel="Delete"
-        danger
-        onConfirm={() => {
-          log.push('confirm');
-          setOpen(false);
-        }}
-      />
-    );
-  },
+  confirmHarness: () => confirmHarness(),
+  confirmPhraseHarness: () => confirmHarness(CASE_DATA.phrase),
   alertHarness: () => {
     const [open, setOpen] = createSignal(true);
     return (

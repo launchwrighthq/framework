@@ -23,8 +23,8 @@ sources:
   - modules/secrets/ts/src/drivers/store/contract.mts
   - modules/secrets/ts/src/testing/index.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:1398dbfb97a1c8dc8750bdf8809c1c5244e3667ebaf402d9117597843a522b2d
+  commit: f30bb8346
+  hash: sha256:1a5fe3d9f5d0971c37797a4b8ce808f2fd6b8cf9f6b17173c616b8edd289ba18
 ---
 
 # Secrets
@@ -98,15 +98,22 @@ A driver has `get(key)`. The capability `write` adds `set(key, value)`. The capa
 |---|---|---|
 | `file` | `list` | `path`: one dotenv file or a list. A later file wins. |
 | `instance` | those of its `store` | `store` (`aws-secrets-manager` or `aws-ssm`), `source` (`auto`, `imds`, `ecs`), `region`, and the keys of the store |
-| `aws-secrets-manager` | `write`, `list` | `region`, `prefix`, `kmsKeyId`, `endpoint`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `maxAttempts` |
-| `aws-ssm` | `write`, `list` | `region`, `path`, `kmsKeyId`, `endpoint`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `maxAttempts` |
+| `aws-secrets-manager` | `write`, `list` | `region`, `prefix`, `kmsKeyId`, `endpoint`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `maxAttempts`, `timeoutSeconds` (Python, `10`) |
+| `aws-ssm` | `write`, `list` | `region`, `path`, `kmsKeyId`, `endpoint`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `maxAttempts`, `timeoutSeconds` (Python, `10`) |
 | `infisical` | `write`, `list` | `clientId`, `clientSecret`, `projectId`, `environment`, `secretPath` (`/`), `siteUrl`, `timeoutMs`, `refreshMs` (`60000`) |
 | `github` | `write`, `list`, `writeOnly` | `owner`, `repo`, `environment`, `token`, `apiUrl` |
 | `fake` | `write`, `list` | `values`: the start values |
+| `none` | none | none |
+
+`default: 'none'` selects no store, for an app that uses only the sealed box. Boot opens no file
+and no client, and a deployed environment accepts it. Each `get` throws `secrets.store.none` with
+the key name, so a wrong config fails at the first store read. `none` is not a store driver, and it
+runs no contract suite.
 
 The `file` driver reads its files on each call and fails at boot when a file does not exist. The
 `instance` driver gets role credentials from EC2 IMDSv2 or from the ECS task credential endpoint and
-caches them until five minutes before they expire. The module reads no environment variable, so the
+caches them until `refreshMs` (default five minutes) before they expire. It follows no redirect, so
+the ECS token reaches no other host. The module reads no environment variable, so the
 project passes `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` to `ecsRelativeUri` in its config. Without
 `accessKeyId`, the AWS drivers use the default credential chain of the AWS SDK, which covers a Lambda
 role. `aws-secrets-manager` keeps one secret per key, named `prefix + key`. `aws-ssm` keeps one
@@ -323,7 +330,7 @@ slice that `lw dev` gives the app. `--app` also takes `<app>.<process>`, and the
 env slice of that process. It passes `--env-file` with the env file of `--env`, so a config error
 names the file to fix, for example
 `invalid setting: Field required (module db, key db.url, env file .env.local)`. A run that takes
-longer than 60 minutes gets SIGTERM and fails with `secrets.reseal.timeout`.
+longer than `secrets.resealTimeoutMs` (default 60 minutes) gets SIGTERM and fails with `secrets.reseal.timeout`.
 
 Before Python runs, the command checks each env key of `secrets.sealed.keys` in that env slice. A
 missing or malformed key fails with `secrets.sealed.key` and exit code 1. The message names the env
@@ -336,7 +343,8 @@ secrets.sealed.key: secrets.sealed.keys.k2026: the env key LISTENER_KEY is missi
 A bare app gets the env keys of the modules of the app. When `env.toml` gives the sealing key to a
 process only, run the plan with `--app ai.worker`.
 
-`--batch-size <n>` sets the rows of each fetch for each table of the plan. The default is 1000. The
+`--batch-size <n>` sets the rows of each fetch for each table of the plan. The default is
+`secrets.resealBatchSize` (1000). The
 `batch_size` of a `ResealTable` wins for its table. A value below 1 fails with
 `kernel.usage` and exit code 2. `--batch-size` goes with `--plan` only, because the column form reads every
 row at once. In Python, `reseal(plan, box, store, batch_size=n)` and `lw-secrets-reseal --batch-size

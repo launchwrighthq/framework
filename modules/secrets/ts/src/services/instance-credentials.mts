@@ -1,5 +1,6 @@
 // Credentials of the role that an EC2 instance or an ECS task runs as.
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { providerRequest } from '@launchwrighthq/kernel/fetch';
 import type { AwsCredentialProvider } from './aws.mts';
 
 export interface InstanceCredentialOptions {
@@ -14,6 +15,8 @@ export interface InstanceCredentialOptions {
   /** The value of the Authorization header for the ECS endpoint, when the task has one. */
   ecsAuthToken?: string;
   timeoutMs: number;
+  /** The time before expiry at which the provider fetches new credentials. Default `REFRESH_MS`. */
+  refreshMs?: number;
 }
 
 interface RawCredentials {
@@ -23,8 +26,8 @@ interface RawCredentials {
   Expiration?: string;
 }
 
-/** The time before expiry at which the provider fetches new credentials. */
-const REFRESH_MS = 5 * 60_000;
+/** The time before expiry at which the provider fetches new credentials: the default of key `refreshMs`. */
+export const REFRESH_MS = 5 * 60_000;
 const IMDS_TTL_SECONDS = '21600';
 
 function fail(op: string, url: string, cause?: unknown): LaunchwrightError {
@@ -34,15 +37,18 @@ function fail(op: string, url: string, cause?: unknown): LaunchwrightError {
   });
 }
 
-async function call(op: string, url: string, init: RequestInit, timeoutMs: number): Promise<string> {
-  let res: Response;
+/**
+ * One call to the metadata service through the kernel `providerRequest`, which follows no
+ * redirect, so the ECS token reaches no other host. Every failure is `secrets.instance.credentials`.
+ */
+async function call(op: string, url: string, req: { method?: string; headers: Record<string, string> }, timeoutMs: number): Promise<string> {
   try {
-    res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    const res = await providerRequest(globalThis.fetch, { area: 'secrets.instance', supplier: 'instance', what: op, req: { ...req, url }, expect: 'text', accept: '*/*', timeoutMs });
+    return res.body as string;
   } catch (cause) {
-    throw fail(op, url, cause);
+    const status = cause instanceof LaunchwrightError ? cause.context.status : undefined;
+    throw fail(typeof status === 'number' ? `${op} (HTTP ${status})` : op, url, cause);
   }
-  if (!res.ok) throw fail(`${op} (HTTP ${res.status})`, url);
-  return res.text();
 }
 
 /** Gets an IMDSv2 session token. */
@@ -85,14 +91,14 @@ async function fetchRaw(o: InstanceCredentialOptions): Promise<RawCredentials> {
 }
 
 /**
- * A credential provider for the AWS SDK. It caches the credentials and fetches new ones five
- * minutes before they expire. It never logs a credential. `clock` times the expiry.
+ * A credential provider for the AWS SDK. It caches the credentials and fetches new ones
+ * `refreshMs` (default five minutes) before they expire. It never logs a credential. `clock` times the expiry.
  */
 export function instanceCredentials(o: InstanceCredentialOptions, clock: Clock = systemClock): AwsCredentialProvider {
   let cached: Awaited<ReturnType<AwsCredentialProvider>> | undefined;
   let pending: Promise<Awaited<ReturnType<AwsCredentialProvider>>> | undefined;
   return async () => {
-    if (cached && (!cached.expiration || cached.expiration.getTime() - clock.now() > REFRESH_MS)) return cached;
+    if (cached && (!cached.expiration || cached.expiration.getTime() - clock.now() > (o.refreshMs ?? REFRESH_MS))) return cached;
     pending ??= fetchRaw(o)
       .then((raw) => {
         cached = {

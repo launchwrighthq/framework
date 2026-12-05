@@ -5,7 +5,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { hashFile, pathKind } from '@launchwrighthq/kernel/fs';
-import type { GateStep } from '../config.mts';
+import { type GateStep, PROCESS_LIMITS, type ProcessLimits } from '../config.mts';
 import type { StepReport } from './gate.mts';
 import { capture } from './process.mts';
 
@@ -37,17 +37,17 @@ async function hashOf(root: string, file: string): Promise<string | null> {
 }
 
 /** The files that differ from HEAD, tracked or untracked, sorted. */
-async function dirtyFiles(root: string, ref = 'HEAD'): Promise<string[]> {
-  const diff = await capture('git', ['diff', '--name-only', '-z', '--no-renames', '--relative', ref], root);
-  const untracked = await capture('git', ['ls-files', '--others', '--exclude-standard', '-z'], root);
+async function dirtyFiles(root: string, ref: string, limits: ProcessLimits): Promise<string[]> {
+  const diff = await capture('git', ['diff', '--name-only', '-z', '--no-renames', '--relative', ref], root, undefined, limits);
+  const untracked = await capture('git', ['ls-files', '--others', '--exclude-standard', '-z'], root, undefined, limits);
   return [...new Set([...diff.split('\0'), ...untracked.split('\0')].filter((f) => f !== '' && !f.startsWith(dirname(RECORD_FILE))))].sort();
 }
 
 /** The commit and the content of each changed file of the working tree. */
-export async function snapshot(root: string): Promise<Snapshot> {
-  const commit = await capture('git', ['rev-parse', 'HEAD'], root);
+export async function snapshot(root: string, limits: ProcessLimits = PROCESS_LIMITS): Promise<Snapshot> {
+  const commit = await capture('git', ['rev-parse', 'HEAD'], root, undefined, limits);
   const dirty: Record<string, string | null> = {};
-  for (const file of await dirtyFiles(root)) dirty[file] = await hashOf(root, file);
+  for (const file of await dirtyFiles(root, 'HEAD', limits)) dirty[file] = await hashOf(root, file);
   return { commit, dirty };
 }
 
@@ -97,8 +97,8 @@ export async function readRecord(root: string): Promise<GateRecord | null> {
  * The files that changed since the record: the files that differ from the record's commit, and
  * the files that were dirty then, less each file whose content is the same as it was.
  */
-export async function changedSince(root: string, record: GateRecord): Promise<string[]> {
-  const files = new Set([...(await dirtyFiles(root, record.commit)), ...Object.keys(record.dirty)]);
+export async function changedSince(root: string, record: GateRecord, limits: ProcessLimits = PROCESS_LIMITS): Promise<string[]> {
+  const files = new Set([...(await dirtyFiles(root, record.commit, limits)), ...Object.keys(record.dirty)]);
   for (const [file, hash] of Object.entries(record.dirty)) {
     if ((await hashOf(root, file)) === hash) files.delete(file);
   }

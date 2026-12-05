@@ -18,14 +18,21 @@ from launchwright.ai_media.services.comfyui import ComfyClient, ComfyConfig, fir
 from launchwright.ai_media.services.errors import capability_missing
 from launchwright.ai_media.services.inputs import MediaInput, read_media
 from launchwright.kernel import BaseDriver
+from pydantic import Field
 
 from .contract import TALKING_SPEC_VERSION, TalkingParams
 
 
 class ComfyTalkingConfig(ComfyConfig):
-    """Config of the ``comfyui`` talking driver."""
+    """Config of the ``comfyui`` talking driver.
+
+    ``speechUpload`` is the upload name of the audio clip, for a graph that reads a fixed file
+    name. Without it the name is ``lw-speech.<suffix>``.
+    """
 
     REQUIRED: ClassVar[tuple[str, ...]] = ("image", "audio")
+
+    speech_upload: str | None = Field(default=None, min_length=1)
 
 
 class ComfyUiTalkingDriver(BaseDriver):
@@ -38,6 +45,7 @@ class ComfyUiTalkingDriver(BaseDriver):
         caps = [cap for cap in ("seed", "prompt") if cap in config.bindings]
         super().__init__("comfyui", TALKING_SPEC_VERSION, caps)
         self.comfy = ComfyClient(self.name, config, client=client)
+        self._speech_upload = config.speech_upload
 
     def animate(
         self, portrait: MediaInput, audio: MediaInput, params: TalkingParams | None = None
@@ -60,7 +68,8 @@ class ComfyUiTalkingDriver(BaseDriver):
             if self.comfy.bound(name):
                 values[name] = getattr(p, name)
         values["image"] = self.comfy.upload_image(face, "lw-portrait.png")
-        values["audio"] = self.comfy.upload_image(speech, _audio_file(audio_name))
+        speech_name = self._speech_upload or _audio_file(audio_name)
+        values["audio"] = self.comfy.upload_image(speech, speech_name)
         return first_file(self.comfy.run(values), VIDEO_SUFFIXES, "talking", self.name)
 
 

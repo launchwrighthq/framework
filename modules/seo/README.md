@@ -1,6 +1,6 @@
 # seo
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `seo` module gives canonical and hreflang links, og:image tags from the `renderer` templates, a
 sitemap index with one sitemap per locale, JSON-LD helpers, robots.txt per tenant and a hook for

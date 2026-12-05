@@ -25,6 +25,7 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 | `access.provider` | `config \| db` | `"config"` | `db` binds `DbRoleProvider` and adds `/grant`, `/revoke` and `/roles`. |
 | `access.roles.<name>` | `array` | `{}` | The config roles. |
 | `accounts.identityWeight` | `integer` | `10` | The keeper weight of a user with a Telegram identity when two users merge. `0` gives none. |
+| `alerts.windowMs` | `integer` | `300000` | The mute window of a repeated alert. The project passes it to `AdminAlertSink` as `windowMs`. |
 | `apiUrl` | `string` | `"https://api.telegram.org"` | The Bot API. |
 | `bots.<name>` | `object` | `{}` | One bot, by name. The keys below configure it. |
 | `bots.<name>.checklist` |  |  | BotFather row key to on or off, for `lw tg checklist`. |
@@ -35,6 +36,7 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 | `bots.<name>.transport` |  |  | `webhook` or `polling`. |
 | `callbacks.refTtlMs` | `integer` | `2592000000` | The life of a callback ref. |
 | `chats.track` | `boolean` | `false` | `my_chat_member` writes the groups and channels of each bot to `telegram_chats`. |
+| `confirm.ttlMs` | `integer` | `600000` | The life of a `confirm` dialog without its own `ttlMs`. |
 | `dbBots.profile.description` | `string \| object` | optional | The profile of each `db` and `managed` bot (the shape of `bots.<name>.profile`). |
 | `dbBots.profile.menuButton.text` | `string \| object` | optional | The profile of each `db` and `managed` bot (the shape of `bots.<name>.profile`). |
 | `dbBots.profile.menuButton.url` | `string` | optional | The profile of each `db` and `managed` bot (the shape of `bots.<name>.profile`). |
@@ -48,7 +50,10 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 | `limits.perGroupPerMin` | `integer` | `20` | The sender. |
 | `links.start` | `boolean` | `false` | `/start <token>` spends a one-time link; the life of a token. |
 | `links.ttlMs` | `integer` | `1800000` | `/start <token>` spends a one-time link; the life of a token. |
+| `loader.cadenceMs` | `integer` | `1500` | The ms between the animation edits of a `loader` without its own `cadenceMs`. A loader backs off at most `transport.floodCapSec`. |
 | `maintenance` | `boolean` | `false` | The default of the maintenance switch when the state store holds no flag. |
+| `menu.hashTtlMs` | `integer` | `31536000000` | The life of a stored menu or profile sync hash, and of the record of a release menu sync. |
+| `menu.releaseTtlMs` | `integer` | `31536000000` | The life of a stored menu or profile sync hash, and of the record of a release menu sync. |
 | `miniapp.futureSkewSec` | `integer` | `60` | The `initData` age limits. |
 | `miniapp.maxAgeSec` | `integer` | `86400` | The `initData` age limits. |
 | `polling.idleMs` | `integer` | `500` | The long poll. |
@@ -77,6 +82,7 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 | `webhook.maxInFlight` | `integer` | `32` | The updates that run at once per process. Over it, the route answers 503 with `Retry-After: 1`. |
 | `webhook.path` | `string` | `"/tg/bots"` | The public origin and the route prefix. |
 | `webhook.secret` | `string` | optional | The master secret, 32 characters or more. Required when a bot uses a webhook. |
+| `wizards.ttlMs` | `integer` | `1800000` | The life of a wizard session when the wizard has no `ttlMs`. |
 
 ## Env keys {#env-keys}
 
@@ -112,4 +118,5 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 
 ## Guides {#guides}
 
+- [Soft Delete and Erasure](/database/soft-delete-erasure)
 - [Telegram](/digging-deeper/telegram)

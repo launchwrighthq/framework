@@ -70,7 +70,7 @@ export class PriceBook {
       .returning();
     this.cache.clear();
     const stored = fromRow(row as PriceRow);
-    await this.opts.events?.emit(priceSet, { driver: stored.driver, model: stored.model, effectiveFrom: stored.effectiveFrom.toISOString() });
+    await this.opts.events?.emit(priceSet, { driver: stored.driver, model: stored.model, effectiveFrom: stored.effectiveFrom.toISOString() }, { tx: opts.tx });
     return stored;
   }
 

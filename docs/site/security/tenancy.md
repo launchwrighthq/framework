@@ -14,8 +14,8 @@ sources:
   - modules/tenancy/ts/src/drivers/dns/fake.mts
   - modules/tenancy/ts/src/testing/index.mts
 synced:
-  commit: 19f20591c
-  hash: sha256:68f74f51dcb18b4cb745811d52a87a56921610a4c2a0303e82694d89946edfa5
+  commit: cabefb27f
+  hash: sha256:f3e8930fd822415950487635cabf51b21e16885bd3f1efcd48da965147114c26
 ---
 
 # Tenancy
@@ -138,8 +138,8 @@ See the [resolver driver page](../reference/drivers/tenancy-resolver.md).
 actor, because resolution uses them. The other methods are platform actions: `list`, `page`,
 `read`, `create`, `update` and `setStatus`. The actor needs `tenancy.read` or `tenancy.write` in the
 default tenant. A global role assignment also gives it. A missing leaf throws `tenancy.denied`.
-`page(actor, { q, limit, offset })` gives `{ rows, total }`, newest first. A limit outside 1 to 200
-or a negative offset throws `db.page.invalid`.
+`page(actor, { q, limit, offset })` gives `{ rows, total }`, newest first. A limit outside 1 to
+`tenancy.pageMax` (default 200) or a negative offset throws `db.page.invalid`.
 
 ```ts
 import { TENANTS } from '@launchwrighthq/tenancy';

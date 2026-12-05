@@ -7,6 +7,7 @@ import {
   type Container,
   type EventBus,
   type EventDef,
+  type EventExecutor,
   type EventHandler,
   LaunchwrightError,
   type Logger,
@@ -107,6 +108,14 @@ interface WithinContext {
 
 const context = new AsyncLocalStorage<WithinContext>();
 
+/** `tx` as a Db. Throws `queue.outbox.executor` when `tx` is not a Db of the db module. */
+function asDb(name: string, tx: EventExecutor): Db {
+  if (typeof (tx as Partial<Db>).insert !== 'function') {
+    throw new LaunchwrightError('queue.outbox.executor', `The tx of event "${name}" is not a Db. Pass the Db of the transaction, such as opts.tx.`, { context: { name } });
+  }
+  return tx as Db;
+}
+
 /** Throws `queue.event.reserved` for a name in the reserved `queue.` namespace. */
 function refuseReserved(name: string): void {
   if (name.startsWith(RESERVED_PREFIX)) {
@@ -184,6 +193,8 @@ export interface OutboxOptions {
   quota?: () => EffectQuota | undefined;
   /** The clock of the lease deadline and the retry time. Default the system clock. */
   clock?: Clock;
+  /** The largest saved result of a listener effect in bytes of JSON (config `queue.effects.resultMaxBytes`). */
+  effectResultMaxBytes?: number;
 }
 
 /** The outbox of one database: listeners, the event bus transport and the relay. */
@@ -230,16 +241,17 @@ export class Outbox {
   }
 
   /**
-   * The kernel event bus transport. Inside `outbox.within(tx, fn)` the row joins that transaction.
-   * Outside it, the row commits on its own. The tenant comes only from `within()`. The transport
+   * The kernel event bus transport. Inside `outbox.within(tx, fn)`, the row joins the transaction
+   * of `within()`. Else, with `tx` (the `tx` option of `emit()`), the row joins that transaction.
+   * Else the row commits on its own. The tenant comes only from `within()`. The transport
    * gets no request scope, so outside `within()` the tenant is null (a system event). A `tenantId`
    * field of the payload never sets the tenant. Throws `queue.event.reserved` for a name that starts
    * with `queue.`, except `queue.effect.escalated`, which the reconcile pass emits.
    */
-  async publish(name: string, payload: unknown): Promise<void> {
+  async publish(name: string, payload: unknown, tx?: EventExecutor): Promise<void> {
     const ctx = context.getStore();
     const event = { name, payload, tenantId: ctx?.tenantId ?? null, ...(ctx?.actor ? { actor: ctx.actor } : {}) };
-    await (BUS_EVENTS.has(name) ? writeQueueEvent : writeOutbox)(ctx?.tx ?? this.db, event);
+    await (BUS_EVENTS.has(name) ? writeQueueEvent : writeOutbox)(ctx?.tx ?? (tx ? asDb(name, tx) : this.db), event);
   }
 
   /**
@@ -352,7 +364,7 @@ export class Outbox {
 
   private context(row: Row, listener: string): OutboxContext {
     const log = this.opts.log ?? silentLog;
-    return outboxContext({ db: this.db, eventId: row.id, leaseUntil: row.leaseUntil, listener, log, quota: this.opts.quota?.() });
+    return outboxContext({ db: this.db, eventId: row.id, leaseUntil: row.leaseUntil, listener, log, quota: this.opts.quota?.(), resultMaxBytes: this.opts.effectResultMaxBytes });
   }
 
   /** The names of the listeners of event `id` that have a delivered row. */
@@ -383,9 +395,9 @@ export class Outbox {
   }
 
   /** Deletes delivered and dead rows older than `before`, with their delivery rows. Returns the count of events. */
-  async prune(before: Date, opts: WriteOptions = {}): Promise<number> {
-    if (opts.tx) return withTx(this, opts.tx).prune(before);
-    return (await runCleanup(this.db, deliveredEvents(before))) + (await runCleanup(this.db, deadEvents(before)));
+  async prune(before: Date, opts: WriteOptions & { chunk?: number } = {}): Promise<number> {
+    if (opts.tx) return withTx(this, opts.tx).prune(before, opts.chunk === undefined ? {} : { chunk: opts.chunk });
+    return (await runCleanup(this.db, deliveredEvents(before), opts.chunk)) + (await runCleanup(this.db, deadEvents(before), opts.chunk));
   }
 }
 

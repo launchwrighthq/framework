@@ -14,7 +14,7 @@ export interface QueueWorld {
   /** The JSON log lines of every worker. */
   lines: Array<Record<string, unknown>>;
   /** A worker with a heartbeat that never fires unless `heartbeatMs` is given. */
-  worker(defs: AnyJobDef[], opts?: Partial<WorkerOptions> & { quota?: EffectQuota }): QueueWorker;
+  worker(defs: AnyJobDef[], opts?: Partial<WorkerOptions> & { quota?: EffectQuota; resultMaxBytes?: number }): QueueWorker;
   job(id: string): Promise<typeof jobs.$inferSelect | undefined>;
   effect(name: string, key: string): Promise<typeof effects.$inferSelect | undefined>;
 }
@@ -45,9 +45,9 @@ export async function queueWorld(): Promise<QueueWorld> {
     driver,
     lines,
     worker(defs, opts = {}) {
-      const { quota, ...rest } = opts;
+      const { quota, resultMaxBytes, ...rest } = opts;
       return new QueueWorker(
-        { driver, jobs: () => new Map(defs.map((d) => [d.kind, d])), container: createContainer(), log, backoff: { baseMs: 1, maxMs: 1 }, quota },
+        { driver, jobs: () => new Map(defs.map((d) => [d.kind, d])), container: createContainer(), log, backoff: { baseMs: 1, maxMs: 1 }, quota, resultMaxBytes },
         { concurrency: 4, heartbeatMs: 3_600_000, leaseMs: 5_000, ...rest },
       );
     },

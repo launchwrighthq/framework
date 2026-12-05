@@ -1,5 +1,6 @@
 import json
 import logging
+import socket
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, cast
@@ -13,6 +14,7 @@ from launchwright.kernel import (
     Stamp,
     SyncContainer,
     SyncRunner,
+    Target,
     make_container,
     make_sync_container,
 )
@@ -28,6 +30,8 @@ from launchwright.observe import (
     MetricsManager,
     ObserveProvider,
     RedactWords,
+    VictoriaLogsDriver,
+    VictoriaMetricsDriver,
     redact,
     secret_key_test,
     setup,
@@ -276,3 +280,36 @@ def test_sends_an_exception_record_of_a_sync_process_to_the_error_tracker(worker
     assert [e["tags"] for e in tracker.events] == [
         {"logger": "acme.jobs", "app": "reports", "process": "worker"}
     ]
+
+
+VICTORIA = {
+    "logs": {"drivers": {"victorialogs": {"url": "http://victorialogs:9428"}}},
+    "metrics": {"drivers": {"victoriametrics": {"url": "http://victoriametrics:8428"}}},
+}
+
+
+def test_labels_the_logs_and_the_metrics_of_a_process_with_its_target(worker: Build) -> None:
+    container = worker(VICTORIA)
+    logs = cast(VictoriaLogsDriver, container.get(LogManager).driver("victorialogs"))
+    metrics = cast(VictoriaMetricsDriver, container.get(MetricsManager).driver("victoriametrics"))
+    assert (container.get(Target).name, logs.settings.service, metrics.labels) == (
+        "reports.worker",
+        "reports",
+        {"instance": f"reports.worker@{socket.gethostname()}"},
+    )
+
+
+async def test_keeps_the_default_labels_in_a_container_without_an_app() -> None:
+    container = make_container([ObserveProvider()], {"observe": VICTORIA}, announce=False)
+    logs = cast(VictoriaLogsDriver, (await container.get(LogManager)).driver("victorialogs"))
+    metrics = (await container.get(MetricsManager)).driver("victoriametrics")
+    await container.close()
+    assert (logs.settings.service, cast(VictoriaMetricsDriver, metrics).labels) == ("app", {})
+
+
+def test_flushes_the_log_driver_of_a_sync_container_at_its_close(worker: Build) -> None:
+    container = worker({"logs": {"default": "fake"}})
+    driver = cast(FakeLogDriver, container.get(LogManager).driver())
+    driver.write(LogRecord("info", "job done"))
+    container.close()
+    assert driver.flushes == 1

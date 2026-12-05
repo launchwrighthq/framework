@@ -32,6 +32,17 @@ describe('llmConfig', () => {
   it('refuses a limits entry with an unknown key', () => {
     expect(limitsAccepted({ budgetMs: 5000, deadlineMs: 1 })).toBe(false);
   });
+
+  it('accepts a prices rate with cache read and write rates', () => {
+    const rate = { driver: 'anthropic', model: 'claude-opus-5-5', inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2, cacheWritePerMTok: 5 };
+    expect(llmConfig.parse({ prices: { rates: [rate] } }).prices.rates).toEqual([rate]);
+  });
+
+  it('refuses a prices rate with a negative cache rate', () => {
+    const rate = { driver: 'anthropic', model: 'm', inputPerMTok: 1, outputPerMTok: 1 };
+    expect(llmConfig.safeParse({ prices: { rates: [{ ...rate, cacheReadPerMTok: -1 }] } }).success).toBe(false);
+    expect(llmConfig.safeParse({ prices: { rates: [{ ...rate, cacheWritePerMTok: -1 }] } }).success).toBe(false);
+  });
 });
 
 describe('profileConfig', () => {

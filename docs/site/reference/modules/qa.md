@@ -50,6 +50,7 @@ The adapter of the public QA library launchwrighthq/qa: binds it to the kernel c
 | `score.weights.findings` | `number` | optional | The weight of the findings dimension of the 0-100 score: each `CONFIRMED` finding of section 4 deducts by its severity tag. |
 | `score.weights.performance` | `number` | optional | The weight of the performance dimension. |
 | `seed` | `string` | optional | The project's base seed command, run before the persona and fact seeds. |
+| `sessionCheckTimeoutMs` | `integer` | `10000` | The longest wait of `POST /__qa/session` for the session route. Over it, the route answers 502 `qa.session.check`. Key of the adapter. |
 | `sessionRoute` | `string` | `"/auth/session"` | The route that answers the user of a session cookie, for the web persona check. |
 | `states.delivery` | `string` | optional | The tracked JSON file of `lw qa states run` that maps a union name to its delivery descriptor. Without it, the run reads `.lw/qa/delivery.json` when it exists. |
 | `states.mounts` | `string` | optional | The tracked JSON file that maps a union name to its mount hints. Without it, the run reads `.lw/qa/mounts.json` when it exists. |

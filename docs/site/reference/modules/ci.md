@@ -20,7 +20,11 @@ Workflow stubs with a runner choice, the local Actions runner, registry retentio
 |---|---|---|---|
 | `base` | `string` | `"main"` | The branch that `lw verify` and `lw test` compare with for test impact. |
 | `budgetMs` | `integer` | `1800000` | The time budget of a gate step without its own `budgetMs`: 30 minutes. |
+| `buildTimeoutMs` | `integer` | `3600000` | The budget of one `docker buildx build` of the `docker/build-push-action` shim of `lw ci run`. |
+| `captureTimeoutMs` | `integer` | `60000` | The budget of a short query: a git call of the gate or of `lw ci run`, and a `gh` call. |
+| `deployTimeoutMinutes` | `integer` | `60` | The `timeout-minutes` of each deploy job of `deploy.yml`. |
 | `gate` | `array` | `[]` | The gate steps: `{ name, cmd, when?, budgetMs?, after? }`. |
+| `killGraceMs` | `integer` | `2000` | The time between SIGTERM and SIGKILL when the budget of a child process runs out. |
 | `labels` | `array` | `[]` | The `runs-on` labels. Required for `self-hosted`. When set, they also replace the label of `github` and `ubicloud`. |
 | `parallel` | `integer` | `1` | The number of gate steps that run at one time, 1 to 32. |
 | `registry.buildTag` | `string` | `"^[1-9][0-9]{0,8}-[0-9a-f]{7}$"` | The pattern of a tag the pipeline mints per build: the release id `<build>-<sha7>` (`RELEASE_ID` of the kernel). Any other tag protects its manifest. |

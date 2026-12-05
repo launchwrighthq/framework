@@ -1,8 +1,10 @@
-"""The anthropic driver: tool results with parts, thinking blocks and the options per profile."""
+"""The anthropic driver: tool results with parts, thinking blocks, the request fields per model,
+the native content of the next turn and the options per profile."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from launchwright.llm import AnthropicChatDriver, DriverProfile, LlmError
@@ -10,19 +12,29 @@ from launchwright.llm.drivers.chat.anthropic import build_anthropic_params
 from launchwright.llm.drivers.chat.contract import (
     AssistantMessage,
     ChatCall,
+    ChatResult,
     Finish,
     ImagePart,
+    NativeContent,
     TextPart,
     ThinkingBlock,
     ToolCall,
+    ToolDef,
     ToolMessage,
     UserMessage,
     assistant_message,
 )
 from launchwright.llm.services.types import OMIT
-from launchwright.llm.testing import recorded_profile
+from launchwright.llm.testing import Replay, load_exchanges, recorded_profile, replay
 
-HTTP = Path(__file__).parents[5] / "fixtures" / "http"
+FIXTURES = Path(__file__).parents[5] / "fixtures"
+HTTP = FIXTURES / "http"
+NATIVE = HTTP / "anthropic-native-py-interleaved.json"
+CITATIONS = HTTP / "anthropic-native-py-citations.json"
+REQUEST_CASES: list[dict[str, Any]] = json.loads(
+    (FIXTURES / "anthropic-request-cases.json").read_text()
+)["cases"]
+WEATHER = ToolDef("get_weather", "The weather of a city.", {"type": "object", "properties": {}})
 PNG = "iVBORw0KGgo="
 TEXT = {"type": "text", "text": "Page."}
 IMAGE = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": PNG}}
@@ -149,7 +161,7 @@ async def test_sends_the_thinking_blocks_first_in_the_next_turn() -> None:
     params = build_anthropic_params(
         _call(
             UserMessage("Weather in Paris?"),
-            assistant_message(r),
+            replace(assistant_message(r), native=None),
             ToolMessage("toolu_thinking1", "get_weather", "18 C"),
         ),
         DriverProfile("p"),
@@ -200,3 +212,125 @@ def test_merges_the_options_of_its_profile_last_and_removes_omit() -> None:
     assert params["top_k"] == 7
     assert params["max_tokens"] == 99
     assert "service_tier" not in params
+
+
+@pytest.mark.parametrize(
+    "case",
+    REQUEST_CASES,
+    ids=lambda c: f"{c['model']}-{c['thinking']}-{c['toolChoice']}-{c['alwaysThinks']}",
+)
+def test_sends_the_thinking_and_tool_choice_fields_that_the_model_accepts(
+    case: dict[str, Any],
+) -> None:
+    params = build_anthropic_params(
+        ChatCall(
+            model=case["model"],
+            messages=[UserMessage("Weather in Paris?")],
+            tools=[WEATHER],
+            thinking=case["thinking"],
+            tool_choice=case["toolChoice"],
+        ),
+        DriverProfile("p", always_thinks=case["alwaysThinks"]),
+    )
+    expected = {"thinking": case["thinkingField"], "tool_choice": case["toolChoiceField"]}
+    assert {k: params[k] for k in expected if k in params} == {
+        k: v for k, v in expected.items() if v is not None
+    }
+
+
+def _native_driver(fixture: Path = NATIVE) -> tuple[AnthropicChatDriver, Replay]:
+    r = replay(load_exchanges(fixture))
+    profile = DriverProfile("p", transport=r.transport, sdk_transport=r.sdk_transport)
+    return AnthropicChatDriver(profile), r
+
+
+def _recorded_native() -> list[Any]:
+    chat = next(e for e in load_exchanges(NATIVE) if "json" in e["response"])
+    return list(chat["response"]["json"]["content"])
+
+
+def _next_turn(ask: str, first: ChatResult) -> ChatCall:
+    return _call(
+        UserMessage(ask),
+        assistant_message(first),
+        ToolMessage("toolu_native1", "get_weather", "18 C"),
+        tools=[WEATHER],
+    )
+
+
+async def test_keeps_the_native_blocks_of_a_chat_answer_in_order_with_untrimmed_text() -> None:
+    driver, _ = _native_driver()
+    r = await driver.chat(_call(UserMessage("[case:native-interleaved] Weather?"), tools=[WEATHER]))
+    assert r.native == NativeContent("anthropic", _recorded_native())
+    assert r.text == "Let me look that up."
+
+
+async def test_replays_the_native_blocks_of_a_chat_answer_in_the_next_request() -> None:
+    driver, r = _native_driver()
+    ask = "[case:native-interleaved] Weather?"
+    first = await driver.chat(_call(UserMessage(ask), tools=[WEATHER]))
+    await driver.chat(_next_turn(ask, first))
+    assert r.requests[-1].json["messages"][1] == {
+        "role": "assistant",
+        "content": _recorded_native(),
+    }
+
+
+async def test_replays_the_native_blocks_of_a_streamed_answer_in_the_next_request() -> None:
+    driver, r = _native_driver()
+    ask = "[case:stream-native-interleaved] Weather?"
+    events = [e async for e in driver.stream(_call(UserMessage(ask), tools=[WEATHER]))]
+    last = events[-1]
+    assert isinstance(last, Finish)
+    assert last.result.native == NativeContent("anthropic", _recorded_native())
+    assert last.result.thinking == [
+        ThinkingBlock("anthropic", "The user wants the forecast.\n\n", "EqQBNativeSigA"),
+        ThinkingBlock("anthropic", "Now I call the tool.", "EqQBNativeSigB"),
+    ]
+    _ = [e async for e in driver.stream(_next_turn(ask, last.result))]
+    assert r.requests[-1].json["messages"][1] == {
+        "role": "assistant",
+        "content": _recorded_native(),
+    }
+
+
+def test_rebuilds_an_assistant_message_whose_native_content_is_of_another_driver() -> None:
+    native = NativeContent("gemini", [{"type": "text", "text": " raw "}])
+    params = build_anthropic_params(
+        _call(UserMessage("Hi."), AssistantMessage("Hello.", native=native)), DriverProfile("p")
+    )
+    assert params["messages"][1]["content"] == [{"type": "text", "text": "Hello."}]
+
+
+@pytest.mark.parametrize("streamed", [False, True], ids=["chat", "stream"])
+async def test_keeps_the_replayed_tool_input_when_the_caller_edits_the_arguments(
+    streamed: bool,
+) -> None:
+    driver, r = _native_driver()
+    ask = f"[case:{'stream-' if streamed else ''}native-interleaved] Weather?"
+    if streamed:
+        last = [e async for e in driver.stream(_call(UserMessage(ask), tools=[WEATHER]))][-1]
+        assert isinstance(last, Finish)
+        first = last.result
+    else:
+        first = await driver.chat(_call(UserMessage(ask), tools=[WEATHER]))
+    cast(dict[str, Any], first.tool_calls[0].arguments)["city"] = "Lyon"
+    await driver.chat(_next_turn("[case:native-interleaved] Weather?", first))
+    assert r.requests[-1].json["messages"][1]["content"][3]["input"] == {"city": "Paris"}
+
+
+async def test_joins_a_streamed_citation_into_the_native_text_block() -> None:
+    sse = load_exchanges(CITATIONS)[0]["response"]["sse"]
+    deltas = [
+        json.loads(line.removeprefix("data:")).get("delta", {})
+        for line in sse.split("\n")
+        if line.startswith("data:")
+    ]
+    citation = next(d["citation"] for d in deltas if d.get("type") == "citations_delta")
+    driver, _ = _native_driver(CITATIONS)
+    events = [e async for e in driver.stream(_call(UserMessage("[case:stream-native-citations]")))]
+    last = events[-1]
+    assert isinstance(last, Finish)
+    assert last.result.native == NativeContent(
+        "anthropic", [{"type": "text", "text": "It is 18 C in Paris.", "citations": [citation]}]
+    )

@@ -15,8 +15,8 @@ sources:
   - modules/cache/ts/src/drivers/cache/fake.mts
   - modules/cache/ts/src/testing/index.mts
 synced:
-  commit: 19f20591c
-  hash: sha256:2e9adb1d9719267ee5995d500a93cd4e38a7cff406671f124b167be97cf1caec
+  commit: cabefb27f
+  hash: sha256:321495145ec48dd8b0ed74e25e991e1f23c219ffcdcf12553a96d853bf02526c
 ---
 
 # Cache

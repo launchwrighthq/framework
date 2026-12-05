@@ -2,7 +2,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { type RequestContext, staticFiles } from '../../../src/index.mts';
+import { buildHonoApp, HTTP_MIDDLEWARE, type RequestContext, routes, staticFiles } from '../../../src/index.mts';
+import { bootApp } from '../../support/boot.mts';
 
 let root: string;
 let client: string;
@@ -63,5 +64,70 @@ describe('staticFiles', () => {
 
   it('serves under a prefix only', async () => {
     expect([(await serve('/tg/favicon.svg', 'GET', { prefix: '/tg' })).status, (await serve('/favicon.svg', 'GET', { prefix: '/tg/' })).status]).toEqual([200, 299]);
+  });
+});
+
+describe('staticFiles with a fallback document', () => {
+  const HTML = { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
+
+  /** The server of a node app that serves the build of a client-rendered web app beside its own routes. */
+  async function server(opts: Partial<Parameters<typeof staticFiles>[0]> = {}): Promise<ReturnType<typeof buildHonoApp>> {
+    const app = await bootApp();
+    app.instance(HTTP_MIDDLEWARE, [staticFiles({ dir: client, fallback: {}, ...opts })]);
+    return buildHonoApp(app, [
+      routes((r) => {
+        r.get('/api/ping', () => 'pong');
+        r.get('/auth/missing', () => new Response('gone', { status: 404 }));
+      }),
+    ]);
+  }
+
+  it('serves a public file and a hashed asset with their cache headers', async () => {
+    const hono = await server();
+    const [file, asset] = [await hono.request('/favicon.svg', { headers: HTML }), await hono.request('/assets/entry-a1b2.js')];
+    expect([file.status, file.headers.get('cache-control'), asset.status, asset.headers.get('cache-control')]).toEqual([200, 'public, max-age=300', 200, 'public, max-age=31536000, immutable']);
+  });
+
+  it('answers a deep link and the root with the document and no store', async () => {
+    const hono = await server();
+    for (const path of ['/accounts/7', '/', '/index.html']) {
+      const res = await hono.request(path, { headers: HTML });
+      expect([path, res.status, res.headers.get('cache-control'), res.headers.get('content-type'), await res.text()]).toEqual([path, 200, 'no-store', 'text/html; charset=utf-8', '<!doctype html>']);
+    }
+  });
+
+  it('keeps the 404 answer for a path under /api that no route owns', async () => {
+    const hono = await server();
+    const res = await hono.request('/api/nope', { headers: HTML });
+    expect([res.status, ((await res.json()) as { error: { code: string } }).error.code]).toEqual([404, 'http.not_found']);
+  });
+
+  it('keeps the answer of a route, a health probe and a route that answers 404', async () => {
+    const hono = await server();
+    const [ping, health, missing] = [await hono.request('/api/ping', { headers: HTML }), await hono.request('/health', { headers: HTML }), await hono.request('/auth/missing', { headers: HTML })];
+    expect([await ping.text(), health.headers.get('content-type'), missing.status, await missing.text()]).toEqual(['pong', expect.stringContaining('application/json'), 404, 'gone']);
+  });
+
+  it('keeps the 404 answer for a request that does not accept HTML', async () => {
+    const hono = await server();
+    const statuses = [await hono.request('/assets/nope.js', { headers: { accept: '*/*' } }), await hono.request('/accounts/7'), await hono.request('/accounts/7', { method: 'POST', headers: HTML })].map((r) => r.status);
+    expect(statuses).toEqual([404, 404, 404]);
+  });
+
+  it('keeps the 404 answer under a prefix of except and outside the mount prefix', async () => {
+    const except = await server({ fallback: { except: ['/api', '/v1'] } });
+    const mounted = await server({ prefix: '/console' });
+    const statuses = [await except.request('/v1/items', { headers: HTML }), await mounted.request('/other', { headers: HTML }), await mounted.request('/console/users', { headers: HTML }), await mounted.request('/console', { headers: HTML })].map((r) => r.status);
+    expect(statuses).toEqual([404, 404, 200, 200]);
+  });
+
+  it('answers HEAD for a deep link with the headers and no body', async () => {
+    const res = await (await server()).request('/accounts/7', { method: 'HEAD', headers: HTML });
+    expect([res.status, res.headers.get('cache-control'), res.headers.get('content-length'), await res.text()]).toEqual([200, 'no-store', String('<!doctype html>'.length), '']);
+  });
+
+  it('keeps the 404 answer when the build holds no document', async () => {
+    const res = await (await server({ dir: join(root, 'no-build') })).request('/accounts/7', { headers: HTML });
+    expect(res.status).toBe(404);
   });
 });

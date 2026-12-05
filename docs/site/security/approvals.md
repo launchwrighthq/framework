@@ -11,8 +11,8 @@ sources:
   - modules/approvals/ts/src/console/index.mts
   - modules/approvals/ts/src/console/http/approvals.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:6045585038b6a59084624f5634d14907f01af3345a8737bdc5b0ec93e714fa3f
+  commit: cabefb27f
+  hash: sha256:b37f53d0e70325b2f044b73cd42a8f11bef0f2a8737c62be2d0faeff3a362ed1
 ---
 
 # Approvals
@@ -148,6 +148,11 @@ Every state change goes through one function that updates the row only where the
 the old state match. Of two reviewers that race, one wins. The other gets
 `approvals.transition.conflict` with the current state in the context. A request moves from `pending`
 to `approved`, `rejected` or `cancelled` and nowhere else.
+
+`ApprovalService` emits an event on the kernel event bus after each change commits:
+`requestCreated`, `requestApproved`, `requestRejected` and `requestCancelled`. The payload holds
+`requestId`, `tenantId`, `kind`, `state`, `requestedBy` and `reviewedBy`. `requestApproved` comes
+after the `apply` of the kind committed with the approval.
 
 ## Reading the Queue {#reading-the-queue}
 

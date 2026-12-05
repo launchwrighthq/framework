@@ -32,6 +32,8 @@ export interface LedgerRow {
   httpStatus?: number | null;
   errorKind?: string | null;
   error?: string | null;
+  /** The stop reason of the answer, failed checks included. Null without an answer. */
+  stopReason?: string | null;
 }
 
 /** Where ledger rows go. A project can bind its own sink. */

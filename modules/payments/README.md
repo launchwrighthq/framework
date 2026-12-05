@@ -1,6 +1,6 @@
 # payments
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/payments` takes payments for a Launchwright project. It gives payment drivers
 (`stripe`, `whop`, `relay`, `telegram-stars`, `app-store`, `google-play`, `fake`), orders and payments with one guarded state
@@ -312,6 +312,17 @@ if (await app.get(ENTITLEMENTS).has(subject, 'pro')) {
 
 const hono = buildHonoApp(app, [paymentsRoutes]); // POST /payments/webhooks/stripe
 ```
+
+## User data
+
+`payments_orders` and `payments_entitlements` name the buyer by `subject_type` and
+`subject_id`, an id, and hold no personal column. Erasure keeps them as financial records.
+`payments_events.event` holds each provider event in one shape (`eventJson`), never the raw
+provider body: the refs, the status, the amounts, the product, the subscription and the dates. It
+holds no email and no name. Some refs identify a person: the Telegram user id in the `chargeRef`
+and the subscription ref of `telegram-stars` (`<user id>:<charge id>`), the deposit address in
+the `providerRef` of `relay`, and the transaction hashes in `chain`. The table has no user id, so
+erasure does not reach it.
 
 ## Tests
 

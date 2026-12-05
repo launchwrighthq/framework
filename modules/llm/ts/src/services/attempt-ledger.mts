@@ -78,6 +78,7 @@ export class AttemptLedger {
       httpStatus: err?.status ?? null,
       errorKind: err?.kind ?? null,
       error: err ? errorSummary(err) : null,
+      stopReason: outcome?.stopReason ?? null,
     };
     try {
       await this.deps.ledger.record(row);

@@ -14,7 +14,7 @@ from launchwright.kernel import BaseDriver, Clock, LaunchwrightError, SystemCloc
 
 from ...services import controls
 from ...services.controls import CancelOutcome, KindPause, check_pattern
-from ...services.effect_page import EffectPage, page_effects
+from ...services.effect_page import MAX_PAGE_LIMIT, EffectPage, page_effects
 from ...services.effects import Effect, check_fail_source, settled_event
 from ...services.lanes import LaneRoutes
 from .contract import (
@@ -22,6 +22,7 @@ from .contract import (
     DEDUPE,
     DELAY,
     LIVE_STATES,
+    MAX_RESULT_BYTES,
     NOTIFY,
     PRIORITY,
     QUEUE_SPEC_VERSION,
@@ -65,11 +66,21 @@ class FakeJob:
 class FakeQueueDriver(BaseDriver):
     """In-memory jobs. ``jobs`` maps each id to its ``FakeJob``, for tests to read."""
 
-    def __init__(self, clock: Clock | None = None) -> None:
+    def __init__(
+        self,
+        clock: Clock | None = None,
+        *,
+        result_max_bytes: int = MAX_RESULT_BYTES,
+        effect_page_max: int = MAX_PAGE_LIMIT,
+    ) -> None:
+        """``result_max_bytes`` and ``effect_page_max`` are the settings ``queue.resultMaxBytes``
+        and ``queue.effects.pageMax``."""
         super().__init__(
             "fake", QUEUE_SPEC_VERSION, [DELAY, PRIORITY, DEAD_LETTER, DEDUPE, WAIT, NOTIFY]
         )
         self._clock: Clock = clock or SystemClock()
+        self.result_max_bytes = result_max_bytes
+        self.effect_page_max = effect_page_max
         self.jobs: dict[str, FakeJob] = {}
         #: The resume events that came while no job waited for them.
         self.early_events: set[str] = set()
@@ -208,7 +219,7 @@ class FakeQueueDriver(BaseDriver):
         self, job_id: str, owner: str | None = None, result: Any = None
     ) -> None:
         f = self._running(job_id, owner, "complete")
-        text = result_json(job_id, result)
+        text = result_json(job_id, result, max_bytes=self.result_max_bytes)
         f.result = None if text is None else json.loads(text)
         f.state, f.lease_owner, f.lease_until = "succeeded", None, None
         f.updated_at = self._clock.now()
@@ -217,7 +228,7 @@ class FakeQueueDriver(BaseDriver):
     async def save_state(self, job_id: str, data: Any, owner: str | None = None) -> None:
         """Save ``data`` as the ``state_data`` of a running job under a live lease."""
         f = self._running(job_id, owner, "save_state", live=True)
-        text = result_json(job_id, data, what="state_data")
+        text = result_json(job_id, data, what="state_data", max_bytes=self.result_max_bytes)
         f.job = replace(f.job, state_data=None if text is None else json.loads(text))
         f.updated_at = self._clock.now()
 
@@ -445,7 +456,7 @@ class FakeQueueDriver(BaseDriver):
             )
         return [found[kind] for kind in sorted(found)]
 
-    async def prune(self, before: datetime) -> int:
+    async def prune(self, before: datetime, chunk: int | None = None) -> int:
         """Delete the ``succeeded``, ``dead`` and ``cancelled`` jobs last changed before
         ``before``, as the postgres driver does. Return the count."""
         old = [
@@ -606,7 +617,12 @@ class FakeEffectStore:
     ) -> EffectPage:
         """The ``page`` of ``PostgresEffectStore`` over ``rows``."""
         return page_effects(
-            self.rows.values(), state=state, name=name, limit=limit, offset=offset
+            self.rows.values(),
+            state=state,
+            name=name,
+            limit=limit,
+            offset=offset,
+            max_limit=self._driver.effect_page_max,
         )
 
     async def checked(self, effect_id: str, next_check_at: datetime | None) -> bool:
@@ -614,7 +630,7 @@ class FakeEffectStore:
         checks = 0 if row is None else row.checks + 1
         return self._move(effect_id, ("uncertain",), checks=checks, next_check_at=next_check_at)
 
-    async def prune(self, before: datetime) -> int:
+    async def prune(self, before: datetime, chunk: int | None = None) -> int:
         old = [
             row.id
             for row in self.rows.values()

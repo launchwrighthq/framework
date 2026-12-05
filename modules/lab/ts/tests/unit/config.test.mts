@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BODY_LIMIT } from '../../src/config.mts';
 import { DEFAULT_DEVICES, labConfig, labDevices } from '../../src/index.mts';
 
 describe('labConfig', () => {
@@ -9,6 +10,7 @@ describe('labConfig', () => {
       maxFileBytes: 5_000_000,
       client: 'apps/client/vite.config.ts',
       port: expect.any(Number),
+      bodyMaxBytes: BODY_LIMIT,
     });
   });
 

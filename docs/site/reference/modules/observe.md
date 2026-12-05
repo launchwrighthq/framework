@@ -20,6 +20,7 @@ Log, metrics and error tracker drivers, a log budget, redaction of secret keys, 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `errors.default` | `string` | `"none"` | The default error tracker. |
+| `errors.drainSeconds` | `number` | `5` | Python: the longest wait at stop for the records that `ErrorCapture` holds. |
 | `errors.drivers.<name>` | `object` | `{}` | The config of each error tracker (see the driver keys below). |
 | `logs.budget.perKey` | `integer` | optional | The log budget of `LogManager.logger()` and of the Python bridge: lines per key, and the window in ms. |
 | `logs.budget.windowMs` | `integer` | optional | The log budget of `LogManager.logger()` and of the Python bridge: lines per key, and the window in ms. |
@@ -37,8 +38,8 @@ Log, metrics and error tracker drivers, a log budget, redaction of secret keys, 
 | Kind | Driver | Keys |
 |---|---|---|
 | `logs` | `stdout` | `maxLineBytes` (none: no limit, at least 256), `stackFrames` (`10`) |
-| `logs` | `victorialogs` | `url` (required), `service`, `streamFields`, `authorization`, `accountId`, `projectId`, `batchSize`, `flushMs`, `timeoutMs` (`10000`), `maxLines` (Python, `10000`) |
-| `logs` | `datadog` | `apiKey` (required), `site` (`datadoghq.com`), `service`, `source`, `tags`, `hostname`, `batchSize` (at most 1000), `flushMs`, `timeoutMs` (`10000`), `maxLines` (Python, `10000`), `appKey` (for `lw logs`) |
+| `logs` | `victorialogs` | `url` (required), `service`, `streamFields`, `authorization`, `accountId`, `projectId`, `batchSize`, `flushMs`, `timeoutMs` (`10000`), `maxLines` (Python, `10000`), `flushDeadlineSeconds` (Python, `5`) |
+| `logs` | `datadog` | `apiKey` (required), `site` (`datadoghq.com`), `service`, `source`, `tags`, `hostname`, `batchSize` (at most 1000), `flushMs`, `timeoutMs` (`10000`), `maxLines` (Python, `10000`), `flushDeadlineSeconds` (Python, `5`), `appKey` (for `lw logs`) |
 | `metrics` | `otlp` | `endpoint` (required), `serviceName`, `headers`, `buckets`, `intervalMs`, `timeoutMs` (`10000`) |
 | `metrics` | `victoriametrics` | `url` (required), `labels`, `authorization`, `intervalMs`, `timeoutMs` (`10000`) |
 | `metrics` | `datadog` | `apiKey` (required), `site` (`datadoghq.com`), `tags`, `hostname`, `intervalMs`, `timeoutMs` (`10000`) |

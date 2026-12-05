@@ -1,5 +1,5 @@
 import { type App, CONFIG, provider } from '@launchwrighthq/kernel';
-import { ACCOUNT_FOLD_HOOKS } from '@launchwrighthq/db';
+import { ACCOUNT_FOLD_HOOKS, USER_DATA } from '@launchwrighthq/db';
 import { type EventEnvelope, OUTBOX, schedule } from '@launchwrighthq/queue';
 import { PERMISSIONS } from '@launchwrighthq/rbac';
 import { type NotifyConfig, notifyConfig } from './config.mts';
@@ -7,6 +7,7 @@ import { dailyDigestJob, hourlyDigestJob } from './jobs/digest.job.mts';
 import { retentionJob } from './jobs/retention.job.mts';
 import { notifyPermissions } from './permissions.mts';
 import { notifyFoldHook } from './services/fold-hook.mts';
+import { notifyUserDataHook } from './services/user-data-hook.mts';
 import { NEW_DEVICE_TYPE, newDeviceNotification } from './services/new-device.mts';
 import { ChannelManager } from './services/channels.mts';
 import { notifyDeps, NotifyService } from './services/notify.mts';
@@ -71,7 +72,8 @@ async function onDeviceNew(app: App, env: EventEnvelope<DeviceNewEvent>): Promis
  * (`NOTIFY_TELEGRAM_SENDER`), and `RECIPIENTS` also asks the bot users table of telegram for chat
  * ids. `telegram` does not import notify, so notify binds the telegram resolver.
  *
- * When `auth` binds `ACCOUNT_FOLD_HOOKS`, boot registers the notify fold hook, the type
+ * When `auth` binds `USER_DATA`, boot registers the notify user data hook. When `auth` binds
+ * `ACCOUNT_FOLD_HOOKS`, boot registers the notify fold hook, the type
  * `auth.new-device` and its outbox listener (config `notify.alerts.newDevice`). `auth` binds
  * `NOTIFY_ACCOUNTS` (time zones, devices, visitors).
  */
@@ -94,7 +96,8 @@ export const notifyProvider = provider({
     const notify = app.get(NOTIFY);
     const held: Array<() => void> = [];
     releases.set(app, held);
-    // `auth` binds the fold hooks in its register(), so every boot() sees them.
+    // `auth` binds the fold hooks and the user data hooks in its register(), so every boot() sees them.
+    if (app.has(USER_DATA)) app.get(USER_DATA).register(notifyUserDataHook);
     if (app.has(ACCOUNT_FOLD_HOOKS)) {
       app.get(ACCOUNT_FOLD_HOOKS).register(notifyFoldHook);
       const box = app.get(OUTBOX);

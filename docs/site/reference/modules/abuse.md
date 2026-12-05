@@ -25,6 +25,7 @@ Sign-up risk score with pluggable signals, disposable email domains, CaptchaVeri
 | `captcha.default` | `string` | `"fake"` | The verifier of `CAPTCHA.verify`. |
 | `captcha.drivers.<name>` | `object` | `{}` | The config of each verifier. Boot builds each one. |
 | `disposable.allow` | `array` | `[]` | Domains to add, and domains (with their subdomains) to take off. |
+| `disposable.downloadTimeoutMs` | `integer` | `60000` | The deadline in milliseconds of the list download of `lw abuse disposable update`. |
 | `disposable.extra` | `array` | `[]` | Domains to add, and domains (with their subdomains) to take off. |
 | `disposable.file` | `string` | optional | A list file that replaces the bundled list. |
 | `retention.audit.days` | `integer` | `365` | The `audit.log` policy. |

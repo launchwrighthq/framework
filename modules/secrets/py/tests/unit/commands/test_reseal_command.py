@@ -6,8 +6,10 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+from launchwright.kernel import Settings
 from launchwright.secrets import ResealColumn, SealedBox
-from launchwright.secrets.commands.reseal_command import main
+from launchwright.secrets.commands.reseal_command import main, postgres_store
+from launchwright.secrets.services.reseal_store import PostgresResealStore
 
 from ...support.reseal_store import (
     INDEX_KEY,
@@ -232,3 +234,10 @@ def test_exits_2_for_a_batch_size_that_is_not_a_positive_integer(config: str, si
     with pytest.raises(SystemExit) as info:
         _run(_store(), "--config", config, "--plan", plan, "--batch-size", size)
     assert info.value.code == 2
+
+
+def test_builds_the_store_with_the_fetch_size_of_secrets_reseal_batch_size() -> None:
+    sections = {"secrets": {"resealBatchSize": 7}, "db": {"url": "postgresql://127.0.0.1:1/none"}}
+    store = postgres_store(Settings(sections, env_file="none"))
+    assert isinstance(store, PostgresResealStore)
+    assert store.batch_size == 7

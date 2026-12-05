@@ -3,7 +3,7 @@ export { type AccessPolicy, type AccessRule, type ActorGrants, ConfigRoleProvide
 export { BotApi, type BotApiOptions, botIdOfToken, type FetchFn, type Params } from './services/api.mts';
 export { type CardImage, type CardRenderer, cardScope, sendCard } from './services/cards.mts';
 export { byteLength, CALLBACK_MAX_BYTES, type CallbackArg, CallbackCodec, type CallbackPayload, checkRoute, packCallback, ROUTE, signCallback, unpackCallback, verifyCallback } from './services/callback.mts';
-export { type BotRef, type ContextDeps, featureKey, isConfigBot, type SendExtra, type SessionHandle, sessionKey, TgContext, updateParts } from './services/context.mts';
+export { type BotRef, type ContextDeps, type EngineTimes, featureKey, isConfigBot, type SendExtra, type SessionHandle, sessionKey, TgContext, updateParts } from './services/context.mts';
 export { type BotApiFailure, type Classification, classify, classifyError, isBlocked, type PermanentReason, redactToken, TelegramApiError } from './services/errors.mts';
 export {
   type ActionDef,

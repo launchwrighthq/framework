@@ -1,7 +1,7 @@
 // `lw test gc`: drops the test databases of removed checkouts and old schemas, deletes the vhosts
 // of ended runs and removes the Redis of removed checkouts.
 import { gcTestServices } from '../services/gc.mts';
-import { reportError, runIo, type TestSubcommandOptions } from './test-services.mts';
+import { reportError, runIo, serviceWaits, type TestSubcommandOptions } from './test-services.mts';
 import type { TestSubcommand } from './test.command.mts';
 
 export function gcCommand(opts: TestSubcommandOptions = {}): TestSubcommand {
@@ -16,7 +16,7 @@ export function gcCommand(opts: TestSubcommandOptions = {}): TestSubcommand {
         return 2;
       }
       try {
-        const result = await gcTestServices(root, opts);
+        const result = await gcTestServices(root, { ...serviceWaits(cmd), ...opts });
         out(`databases dropped: ${result.databases.length}${result.databases.length > 0 ? ` (${result.databases.join(', ')})` : ''}`);
         out(`vhosts deleted: ${result.vhosts.length}${result.vhosts.length > 0 ? ` (${result.vhosts.join(', ')})` : ''}`);
         out(`checkout Redis removed: ${result.redis.length}${result.redis.length > 0 ? ` (${result.redis.join(', ')})` : ''}`);

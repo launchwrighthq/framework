@@ -12,8 +12,8 @@ sources:
   - modules/abuse/README.md
   - modules/abuse/ts/src/provider.mts
 synced:
-  commit: aae52e47a
-  hash: sha256:0c955c09963984b6bdeb82919e412ec2ab7991f0002a20ff1ac2afca7181dbee
+  commit: cabefb27f
+  hash: sha256:21d76e1053e71e2306330654998ce48bb271e7e557578071f9032b22dd829aa4
 ---
 
 # Audit Log
@@ -145,6 +145,12 @@ The table is `audit_log`. The `db.tables.audit.log` map renames it.
 | `action`, `entity`, `entity_id` | What was done and to what. `entity` and `entity_id` are null for a row with no entity. |
 | `before`, `after` | The changed keys only, redacted. |
 | `meta`, `reason`, `ip` | Free data, the reason and the client address. |
+
+`ip` is a personal column. The rows have no `user_id` column, so the `audit` user data hook of
+`auth` does the erasure of a user. It replaces the actor id and the impersonator id with
+`erasedActor(userId)`. A row of a request that the user sent loses `ip` and the `place` key of
+`before` and `after`. [Soft Delete and Erasure](../database/soft-delete-erasure.md#erasing-a-user)
+explains the erasure.
 
 > [!WARNING]
 > Before version 0.5, `entity` and `entity_id` were NOT NULL. After the upgrade, run
@@ -305,7 +311,9 @@ the caller leaves no row. `build_record(entry, actor=, at=)` returns the insert 
 opens no connection. `AuditLog.record_sync(session, entry, actor=)` takes the table, the redact
 keys and the `allow` keys of the section `audit`. `Actor.system("feed-sweeper")` and
 `SYSTEM_TENANT_ID` of `launchwright.audit` give the system row of TS. `entity` and `entity_id`
-default to `None`, so `AuditEntry` takes `tenant_id` by keyword only.
+default to `None`, so `AuditEntry` takes `tenant_id` by keyword only. The key `audit.table` names
+the physical table of a Python writer (default `audit_log`). Set it when `db.tables` renames
+`audit.log`. TS accepts the key and does not use it.
 
 Python reads the rows with the SQL of TS, so a page, a cursor and a CSV file are the same on both
 sides. Here `log` is the `AuditLog` of the container:

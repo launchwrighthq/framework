@@ -5,7 +5,7 @@ const push = ['node', 'scripts/env-store.mjs', 'push', '{env}'];
 
 describe('envConfig', () => {
   it('leaves store and stores out when the project sets neither', () => {
-    expect(Object.keys(envConfig.parse({}))).toEqual(['files', 'selector']);
+    expect(Object.keys(envConfig.parse({}))).toEqual(['files', 'engineTimeoutMs', 'selector']);
   });
 
   it('keeps every key of a store, whatever its kind', () => {

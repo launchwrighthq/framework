@@ -1,6 +1,6 @@
 # webhooks
 
-Role: `ts`. Python has the verify surface that checks an inbound signature: `verify_inbound` and its verifiers.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)). Python has the verify surface that checks an inbound signature: `verify_inbound` and its verifiers.
 
 `@launchwrighthq/webhooks` sends signed webhooks to the endpoints of a tenant and checks the
 webhooks that a project receives. Outbound delivery goes through the queue, `safeFetch` and a
@@ -357,6 +357,11 @@ export default routes((r) => {
   });
 });
 ```
+
+## User data
+
+`webhooks_endpoints` holds ids in `created_by` and `owner_id`, and no personal column. The URL
+and the description are the ones that an operator typed for the endpoint.
 
 ## Tests
 

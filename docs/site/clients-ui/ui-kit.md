@@ -27,8 +27,8 @@ sources:
   - modules/ui/ts/src/solid/services/wayfinding.tsx
   - modules/ui/ts/src/solid/services/qr.tsx
 synced:
-  commit: 19f20591c
-  hash: sha256:e19418794739704c46da1dbf073e29be319dce45d09c7b1e439e21557361f2bc
+  commit: f30bb8346
+  hash: sha256:67b676ee2fccbfaccad7b9e954413cfc083ea15ae1e3ce2c4c3cbe5606d4f753
 ---
 
 # UI Kit
@@ -175,7 +175,9 @@ on the backdrop, and the parent sets `open` to false.
 
 `ConfirmDialog` is a `Dialog` with `role="alertdialog"`. It has Cancel and a confirm button. The
 focus starts on Cancel. With `danger`, the confirm button is red. The confirm button shows busy
-until the promise of `onConfirm` settles, and the parent closes the dialog. This is the episode
+until the promise of `onConfirm` settles, and the parent closes the dialog. With `phrase`, the
+dialog shows a text field, and the confirm button stays off until the typed text equals the phrase.
+This is the episode
 screen of `podcasts`. It deletes an episode and raises the `saved` toast:
 
 ```tsx

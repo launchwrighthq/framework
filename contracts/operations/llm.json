@@ -310,6 +310,10 @@
       "ts": "mergedOptions",
       "reason": "ts-helper"
     },
+    "NativeContent": {
+      "ts": "NativeContent",
+      "py": "NativeContent"
+    },
     "normalizeChain": {
       "ts": "normalizeChain",
       "reason": "ts-helper"

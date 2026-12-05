@@ -1,12 +1,16 @@
 // What each real driver sends and how it reads what is not in the contract suite.
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { redirectTrap } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
 import { AnthropicChatDriver, buildAnthropicParams } from '../../../src/drivers/chat/anthropic.mts';
 import {
+  type AssistantMessage,
+  assistantMessage,
   buildGeminiBody,
   type ChatCall,
   type ChatEvent,
+  type ChatResult,
   type DriverProfile,
   GeminiChatDriver,
   LlmError,
@@ -33,6 +37,103 @@ async function failure(p: Promise<unknown>): Promise<LlmError> {
   expect(err).toBeInstanceOf(LlmError);
   return err as LlmError;
 }
+
+interface RequestCase {
+  model: string;
+  alwaysThinks: boolean;
+  thinking: NonNullable<ChatCall['thinking']>;
+  toolChoice: NonNullable<ChatCall['toolChoice']>;
+  thinkingField: unknown;
+  toolChoiceField: unknown;
+}
+
+// The Python driver test reads the same file.
+const REQUEST_CASES = (JSON.parse(readFileSync(fileURLToPath(new URL('../../../../fixtures/anthropic-request-cases.json', import.meta.url)), 'utf8')) as { cases: RequestCase[] }).cases;
+
+describe('buildAnthropicParams request cases', () => {
+  it.each(REQUEST_CASES)('sends the thinking and tool_choice fields that $model accepts (alwaysThinks $alwaysThinks, $thinking, $toolChoice)', (c) => {
+    const tools = [{ name: 't', description: 'd', parameters: {} }];
+    const p = buildAnthropicParams(call('x', { model: c.model, thinking: c.thinking, toolChoice: c.toolChoice, tools }), { ...base, alwaysThinks: c.alwaysThinks });
+    expect(p['thinking'] ?? null).toEqual(c.thinkingField);
+    expect(p['tool_choice'] ?? null).toEqual(c.toolChoiceField);
+  });
+});
+
+describe('anthropic native content', () => {
+  const exchanges = http('anthropic-native-interleaved');
+  const recorded = (exchanges.find((e) => e.name === 'native-chat-hand-written')?.response.json as { content: unknown[] }).content;
+  const tools = [{ name: 'get_weather', description: 'd', parameters: {} }];
+
+  async function answer(d: AnthropicChatDriver, mode: 'chat' | 'stream', first: ChatCall): Promise<ChatResult> {
+    if (mode === 'chat') return await d.chat(first);
+    const finish = (await collect(d.stream(first))).at(-1);
+    if (finish?.type !== 'finish') throw new Error('the stream has no finish event');
+    return finish.result;
+  }
+
+  it.each(['chat', 'stream'] as const)('sends the blocks of a %s answer back in their order with their untrimmed text', async (mode) => {
+    const r = replay(exchanges);
+    const d = new AnthropicChatDriver({ ...base, fetch: r.fetch });
+    const first = call(`[case:native-${mode}]`, { tools });
+    const res = await answer(d, mode, first);
+    expect(res.text).toBe('I will look that up.');
+    expect(res.native).toEqual({ driver: 'anthropic', content: recorded });
+    const toolCall = res.toolCalls[0];
+    if (!toolCall) throw new Error('the answer has no tool call');
+    const tool = { role: 'tool' as const, toolCallId: toolCall.id, name: toolCall.name, result: '[case:native-next]' };
+    await d.chat({ ...first, messages: [...first.messages, assistantMessage(res), tool] });
+    expect(r.requests[1]?.json.messages[1]).toEqual({ role: 'assistant', content: recorded });
+  });
+
+  it.each(['chat', 'stream'] as const)('sends the recorded tool input of a %s answer after the caller edits its tool call', async (mode) => {
+    const r = replay(exchanges);
+    const d = new AnthropicChatDriver({ ...base, fetch: r.fetch });
+    const first = call(`[case:native-${mode}]`, { tools });
+    const res = await answer(d, mode, first);
+    const toolCall = res.toolCalls[0];
+    if (!toolCall) throw new Error('the answer has no tool call');
+    toolCall.arguments['city'] = 'Lyon';
+    const tool = { role: 'tool' as const, toolCallId: toolCall.id, name: toolCall.name, result: '[case:native-next]' };
+    await d.chat({ ...first, messages: [...first.messages, assistantMessage(res), tool] });
+    expect(r.requests[1]?.json.messages[1]).toEqual({ role: 'assistant', content: recorded });
+  });
+
+  it('joins the streamed citations into the citations of their text block', async () => {
+    const cited = http('anthropic-native-citations');
+    const deltas = (cited[0]?.response.sse ?? '')
+      .split('\n')
+      .filter((line) => line.startsWith('data: '))
+      .map((line) => JSON.parse(line.slice('data: '.length)) as { delta?: { type: string; text?: string; citation?: unknown } })
+      .flatMap((e) => (e.delta ? [e.delta] : []));
+    const text = deltas.flatMap((x) => (x.type === 'text_delta' ? [x.text] : [])).join('');
+    const citations = deltas.flatMap((x) => (x.type === 'citations_delta' ? [x.citation] : []));
+    const d = new AnthropicChatDriver({ ...base, fetch: replay(cited).fetch });
+    const res = await answer(d, 'stream', call('[case:native-citations]'));
+    expect(citations).toHaveLength(2);
+    expect(res.native).toEqual({ driver: 'anthropic', content: [{ type: 'text', text, citations }] });
+  });
+
+  it('rebuilds an assistant turn whose native content comes from another driver', () => {
+    const turn: AssistantMessage = { role: 'assistant', content: 'Hi.', native: { driver: 'openai', content: [{ type: 'output_text', text: 'native only' }] } };
+    const p = buildAnthropicParams(call('', { messages: [{ role: 'user', content: 'x' }, turn] }), base);
+    expect(p['messages'][1]).toEqual({ role: 'assistant', content: [{ type: 'text', text: 'Hi.' }] });
+  });
+
+  it('rebuilds an anthropic native turn from its fields in the openai driver', () => {
+    const fields: AssistantMessage = { role: 'assistant', content: 'Hi.', toolCalls: [{ id: 'c1', name: 't', arguments: { a: 1 } }] };
+    const d = new OpenAiChatDriver(base);
+    const rebuilt = d.buildBody(call('', { messages: [{ role: 'user', content: 'x' }, fields] }))['messages'];
+    const withNative = d.buildBody(call('', { messages: [{ role: 'user', content: 'x' }, { ...fields, native: { driver: 'anthropic', content: [{ type: 'text', text: 'native only' }] } }] }))['messages'] as unknown[];
+    expect(withNative).toEqual(rebuilt);
+    const tc = fields.toolCalls?.[0];
+    if (!tc) throw new Error('the turn has no tool call');
+    expect(withNative[1]).toEqual({
+      role: 'assistant',
+      content: fields.content,
+      tool_calls: [{ id: tc.id, type: 'function', function: { name: tc.name, arguments: JSON.stringify(tc.arguments) } }],
+    });
+  });
+});
 
 describe('anthropic', () => {
   it('builds the Messages body: cache breakpoints, thinking, effort, schema and providerOptions last', () => {

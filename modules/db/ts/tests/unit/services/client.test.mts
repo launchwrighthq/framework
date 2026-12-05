@@ -130,3 +130,97 @@ describe('Db.reserve', () => {
     expect(await db.connection((conn) => Promise.resolve(conn))).toBe(db);
   });
 });
+
+describe('Db.afterCommit', () => {
+  const opened: Db[] = [];
+  afterEach(async () => {
+    for (const db of opened.splice(0)) await db.close();
+  });
+
+  function pglite(): Db {
+    const db = openDb({ driver: 'pglite' });
+    opened.push(db);
+    return db;
+  }
+
+  it('runs the callback at once outside a transaction', async () => {
+    const db = pglite();
+    const ran: string[] = [];
+    await db.afterCommit(() => void ran.push('now'));
+    expect(ran).toEqual(['now']);
+  });
+
+  it('runs the callback after the transaction commits', async () => {
+    const db = pglite();
+    const ran: string[] = [];
+    await db.transaction(async (tx) => {
+      await tx.afterCommit(() => void ran.push('after'));
+      ran.push('inside');
+    });
+    expect(ran).toEqual(['inside', 'after']);
+  });
+
+  it('drops the callback when the transaction rolls back', async () => {
+    const db = pglite();
+    const ran: string[] = [];
+    const failed = await db
+      .transaction(async (tx) => {
+        await tx.afterCommit(() => void ran.push('after'));
+        throw new Error('roll back');
+      })
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    expect(failed).toBeInstanceOf(Error);
+    expect(ran).toEqual([]);
+  });
+
+  it('drops the callback of a savepoint that rolls back and keeps the outer one', async () => {
+    const db = pglite();
+    const ran: string[] = [];
+    await db.transaction(async (tx) => {
+      await tx.afterCommit(() => void ran.push('outer'));
+      await tx
+        .transaction(async (inner) => {
+          await inner.afterCommit(() => void ran.push('inner'));
+          throw new Error('roll back the savepoint');
+        })
+        .catch((e: unknown) => {
+          if (!(e instanceof Error)) throw e;
+        });
+    });
+    expect(ran).toEqual(['outer']);
+  });
+
+  it('runs the callback of a released savepoint at the outer commit', async () => {
+    const db = pglite();
+    const ran: string[] = [];
+    await db.transaction(async (tx) => {
+      await tx.transaction(async (inner) => {
+        await inner.afterCommit(() => void ran.push('inner'));
+      });
+      ran.push('outer body');
+    });
+    expect(ran).toEqual(['outer body', 'inner']);
+  });
+
+  it('throws db.after_commit after the commit when a callback fails', async () => {
+    const db = pglite();
+    await db.execute(sql`create table t_after (id int)`);
+    const failed = await db
+      .transaction(async (tx) => {
+        await tx.execute(sql`insert into t_after values (1)`);
+        await tx.afterCommit(() => {
+          throw new Error('listener down');
+        });
+      })
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    expect(failed).toMatchObject({ code: 'db.after_commit' });
+    const rows = await db.execute(sql`select id from t_after`);
+    expect(rows.rows).toEqual([{ id: 1 }]);
+  });
+});

@@ -1,6 +1,6 @@
 import json
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -15,9 +15,13 @@ from launchwright.kernel import (
     ProviderOptions,
     ProviderStreamSend,
     StreamAnswer,
+    SyncStreamAnswer,
+    client_send_sync,
+    client_stream_sync,
     provider_request,
     provider_request_async,
     provider_stream,
+    provider_stream_sync,
     retry_after_ms,
     safe_url,
     status_suffix,
@@ -68,6 +72,43 @@ class Streamed:
     async def aiter_lines(self) -> AsyncIterator[str]:
         for line in self.body.splitlines():
             yield line
+
+
+@dataclass
+class SyncStreamed:
+    """The blocking form of ``Streamed``."""
+
+    status_code: int
+    body: str
+    headers: Mapping[str, str] = field(default_factory=dict)
+    closed: bool = False
+
+    def read(self) -> bytes:
+        return self.body.encode("utf-8")
+
+    def iter_lines(self) -> Iterator[str]:
+        yield from self.body.splitlines()
+
+
+@dataclass
+class SyncClient:
+    """The ``request`` and ``stream`` methods of ``httpx.Client``. It keeps each keyword set."""
+
+    reply: Reply = field(default_factory=Reply)
+    streamed: SyncStreamed = field(default_factory=lambda: SyncStreamed(200, ""))
+    sent: list[dict[str, Any]] = field(default_factory=list)
+
+    def request(self, method: str, url: str, **kwargs: Any) -> ProviderAnswer:
+        self.sent.append({"method": method, "url": url, **kwargs})
+        return self.reply
+
+    @contextmanager
+    def stream(self, method: str, url: str, **kwargs: Any) -> Iterator[SyncStreamAnswer]:
+        self.sent.append({"method": method, "url": url, **kwargs})
+        try:
+            yield self.streamed
+        finally:
+            self.streamed.closed = True
 
 
 def stream_of(answer: Streamed) -> ProviderStreamSend:
@@ -235,3 +276,40 @@ async def test_raises_unavailable_with_the_cause_when_a_stream_does_not_open() -
             pass
     assert caught.value.code == "deploy.server.unavailable"
     assert isinstance(caught.value.__cause__, OSError)
+
+
+def test_gives_the_answer_of_the_send_function_unread_when_raw_is_asked() -> None:
+    reply = Reply(200, "binary")
+    raw = ProviderOptions(area="deploy.server", supplier="hetzner", expect="raw")
+    assert provider_request(Stub(reply), CALL, raw).body is reply
+
+
+def test_client_send_sync_follows_no_redirect_and_keeps_the_client_timeout() -> None:
+    client = SyncClient()
+    provider_request(client_send_sync(client), CALL, OPTIONS)
+    timed = ProviderOptions(area="deploy.server", supplier="hetzner", timeout_ms=2500)
+    provider_request(client_send_sync(client), CALL, timed)
+    assert client.sent[0]["follow_redirects"] is False
+    assert "timeout" not in client.sent[0]
+    assert client.sent[1]["timeout"] == 2.5
+
+
+def test_gives_the_unread_blocking_stream_of_a_status_that_passes_and_closes_it() -> None:
+    client = SyncClient(streamed=SyncStreamed(200, "data: 1\n\ndata: 2\n"))
+    with provider_stream_sync(client_stream_sync(client), CALL, OPTIONS) as res:
+        assert list(res.iter_lines()) == ["data: 1", "", "data: 2"]
+        assert not client.streamed.closed
+    assert client.streamed.closed
+    assert client.sent[0]["follow_redirects"] is False
+
+
+def test_reads_and_raises_a_status_that_does_not_pass_on_a_blocking_stream() -> None:
+    client = SyncClient(streamed=SyncStreamed(422, '{"error": {"message": "bad model"}}'))
+    with (
+        pytest.raises(LaunchwrightError) as caught,
+        provider_stream_sync(client_stream_sync(client), CALL, OPTIONS),
+    ):
+        pass
+    assert caught.value.code == "deploy.server.refused"
+    assert caught.value.context["detail"] == "bad model"
+    assert client.streamed.closed

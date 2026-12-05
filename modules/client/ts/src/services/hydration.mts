@@ -198,8 +198,10 @@ export async function prepareClient<C>(opts: StartClientOptions<C>): Promise<Pre
   const api = opts.api ?? browserApi(opts.root, { locale: payload.locale, release });
   const dev = opts.dev ?? isDev();
   const authPath = payload.settings?.telegramAuthPath;
+  const routeMax = payload.settings?.continuationRouteMax;
   const miniOpts = typeof opts.mini === 'object' ? opts.mini : {};
-  const miniApp = opts.mini === undefined || opts.mini === false ? undefined : startMiniApp({ ...(authPath === undefined ? {} : { path: authPath }), ...miniOpts });
+  const fromSettings = { ...(authPath === undefined ? {} : { path: authPath }), ...(routeMax === undefined ? {} : { routeMax }) };
+  const miniApp = opts.mini === undefined || opts.mini === false ? undefined : startMiniApp({ ...fromSettings, ...miniOpts });
   return {
     doc,
     win,

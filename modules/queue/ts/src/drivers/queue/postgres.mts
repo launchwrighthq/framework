@@ -347,7 +347,7 @@ export class PostgresQueueDriver extends BaseDriver implements QueueDriver {
     return row;
   }
 
-  async prune(before: Date): Promise<number> {
-    return runCleanup(this.db, endedJobs(before));
+  async prune(before: Date, chunk?: number): Promise<number> {
+    return runCleanup(this.db, endedJobs(before), chunk);
   }
 }

@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { PS_TIMEOUT_MS } from '../config.mts';
 
 /** True where `/proc/<pid>/stat` exists (Linux). Elsewhere (macOS) `ps` gives the start time. */
 export function hasProc(): boolean {
@@ -39,11 +40,11 @@ export function groupAlive(pgid: number): boolean {
 /**
  * The start time of `pid`, or null when the process is gone. Where `/proc` exists it is clock ticks
  * since boot (field 22 of `/proc/<pid>/stat`). Elsewhere it is the epoch second of `ps -o lstart=`.
- * A pid with another start time is another process.
+ * A pid with another start time is another process. `psTimeoutMs` is the budget of the `ps` call.
  */
-export function processStart(pid: number): number | null {
+export function processStart(pid: number, psTimeoutMs = PS_TIMEOUT_MS): number | null {
   if (!Number.isInteger(pid) || pid <= 0) return null;
-  if (!hasProc()) return psStart(pid);
+  if (!hasProc()) return psStart(pid, psTimeoutMs);
   let text: string;
   try {
     text = readFileSync(`/proc/${pid}/stat`, 'utf8');
@@ -58,28 +59,25 @@ export function processStart(pid: number): number | null {
   return Number.isFinite(start) ? start : null;
 }
 
-/** The budget of one `ps` call. Past it, `res.error` is `ETIMEDOUT`. */
-const PS_TIMEOUT_MS = 10_000;
-
-/** Runs `ps -o <field>= -p <pid>` in the C locale. Gives null when the process is gone. */
-function ps(pid: number, field: string): string | null {
-  const res = spawnSync('ps', ['-o', `${field}=`, '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, timeout: PS_TIMEOUT_MS });
+/** Runs `ps -o <field>= -p <pid>` in the C locale. Gives null when the process is gone. Past `timeoutMs`, `res.error` is `ETIMEDOUT`. */
+function ps(pid: number, field: string, timeoutMs: number): string | null {
+  const res = spawnSync('ps', ['-o', `${field}=`, '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, timeout: timeoutMs });
   if (res.error) throw new LaunchwrightError('dev.process.check', `Cannot run ps for pid ${pid}.`, { cause: res.error });
   const text = res.stdout.trim();
   return res.status === 0 && text !== '' ? text : null;
 }
 
-function psStart(pid: number): number | null {
-  const text = ps(pid, 'lstart');
+function psStart(pid: number, timeoutMs: number): number | null {
+  const text = ps(pid, 'lstart', timeoutMs);
   if (text === null) return null;
   const ms = Date.parse(text);
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 
 /** The command line of `pid`, or null when the process is gone. Without `/proc`, `ps` splits it on spaces. */
-export function processArgs(pid: number): string[] | null {
+export function processArgs(pid: number, psTimeoutMs = PS_TIMEOUT_MS): string[] | null {
   if (!Number.isInteger(pid) || pid <= 0) return null;
-  if (!hasProc()) return ps(pid, 'command')?.split(/\s+/) ?? null;
+  if (!hasProc()) return ps(pid, 'command', psTimeoutMs)?.split(/\s+/) ?? null;
   let text: string;
   try {
     text = readFileSync(`/proc/${pid}/cmdline`, 'utf8');
@@ -101,10 +99,10 @@ export function entryPath(): string {
  * known and equals `start`, and its command line holds `lw` or the entry script `entry`. A missing
  * start time is never live. Call this before every signal to a pid from a state file.
  */
-export function verifiedProcess(pid: number, start: number | null | undefined, entry: string | undefined): boolean {
+export function verifiedProcess(pid: number, start: number | null | undefined, entry: string | undefined, psTimeoutMs = PS_TIMEOUT_MS): boolean {
   if (start === null || start === undefined || !processAlive(pid)) return false;
-  if (processStart(pid) !== start) return false;
-  const args = processArgs(pid);
+  if (processStart(pid, psTimeoutMs) !== start) return false;
+  const args = processArgs(pid, psTimeoutMs);
   if (args === null) return false;
   return args.some((arg) => {
     if (basename(arg) === 'lw') return true;
@@ -115,10 +113,10 @@ export function verifiedProcess(pid: number, start: number | null | undefined, e
 }
 
 /** True when `pid` runs and, where `/proc` exists, started at `start`. */
-export function sameProcess(pid: number, start: number | null | undefined): boolean {
+export function sameProcess(pid: number, start: number | null | undefined, psTimeoutMs = PS_TIMEOUT_MS): boolean {
   if (!processAlive(pid)) return false;
   if (start === null || start === undefined) return true;
-  const now = processStart(pid);
+  const now = processStart(pid, psTimeoutMs);
   return now === null || now === start;
 }
 

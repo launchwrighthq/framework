@@ -1,6 +1,6 @@
 # auth
 
-Role: `ts`. Python has the verify surface `verify_session`, `verify_api_key`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)). Python has the verify surface `verify_session`, `verify_api_key`.
 
 `@launchwrighthq/auth` signs people in and keeps their sessions. A sign-in method checks one
 kind of proof and gives an identity. The auth service finds or creates the user of that
@@ -54,6 +54,7 @@ Section `auth`:
 | `secondFactor.stepUpMs` | 5 minutes | How long a passed step-up holds for the session. 0 asks each time. |
 | `identities.onePerProvider` | `true` | A user holds at most one identity of each provider. A second one gives 409 `auth.identity.provider`, and a link of two users that hold one provider gives `provider_conflict`. |
 | `devices.touchMs` | 1 day | A device report writes `last_seen_at` at most once in this time, unless a fact changes. |
+| `devices.appVersionMax` | 40 | The longest `appVersion` of a device report, in characters. A longer body value is refused with 400 `auth.input.invalid`; a longer `x-lw-client` version is ignored. |
 | `visitors.cookie`, `visitors.cookieMs`, `visitors.retentionDays`, `visitors.claimMs` | `__Host-lw_visitor`, 365 days, 30, 7 days | The visitor cookie, the life of a visitor row with no user, and the life of a PWA visitor claim. |
 | `linkTokens.ttl.<kind>` | `connect`, `web-login`, `visitor-sign-in`, `app-link` 10 minutes; `pwa-claim` 7 days; `password-reset` 1 hour; `invite` 7 days | The life of each link token kind. |
 | `handoff.web`, `handoff.pwa`, `handoff.telegram`, `handoff.app` | `<origin>/?lw_login={token}`, `<origin>/?lw_claim={token}`, none, none | The URL of each handoff target, with `{token}`. A target without a URL gives 400 `auth.handoff.target`. |
@@ -282,14 +283,30 @@ same helpers of `@launchwrighthq/db/testing`. `payments` (`order` 10) and `teleg
 `USER_DATA_SERVICE` (`UserDataService`) exports and erases one user across every module, through
 the `personal` and soft delete markers of `db`. A table holds user rows in a `user_id` column, in a
 column with a foreign key to `auth_users`, or as the `auth_users` row. `eraseUser(userId)` runs in
-one transaction: it wipes the personal columns of those rows, soft-deletes the rows of each
-soft-delete table, and runs each hook of `AUTH_USER_DATA_HOOKS` (token `USER_DATA` of `db`).
-The `auth` hook deletes the sessions and trusted browsers and sets the status `erased`; the
-`audit` hook replaces the actor id of each audit row with `erasedActor(userId)`. `exportUser`
-gives the rows by table without the columns that end in `secret`, `hash` or `password`.
+one transaction: it reads the emails of the user (the email of the user and of each identity,
+and the subject of an `email` identity), wipes the personal columns of those rows, soft-deletes
+the rows of each soft-delete table, and runs each hook of `AUTH_USER_DATA_HOOKS` (token
+`USER_DATA` of `db`) with the emails in `emails`. A hook reads them to reach rows keyed by an
+address, such as the outbox rows of `mail`. The `auth` hook deletes the sessions and trusted
+browsers and the magic links and email codes sent to the user's emails, sets the places of the
+devices and the security events to `{}`, and sets the status `erased`. Its export gives the magic
+links and the email codes without their hashes. The `audit` hook replaces the actor id of
+each audit row with `erasedActor(userId)`, and clears `ip` and the `place` key of `before` and
+`after` in the rows of requests that the user sent. `notify`, `telegram` and `mail` bind their own
+hooks.
+The personal columns of `auth` are the email, the display name and the time zone of a user, the
+subject, the email and the secret of an identity, and the user agent, the name and the time zone
+of a device. `exportUser` gives the rows by physical table name (the name under the table map)
+without the columns that end in `secret`, `hash` or `password`. The erase report uses the same
+names.
 `restoreUser` undoes the soft delete within `db.softDelete.graceDays`. Job `auth.erasure_purge`
 (daily, 03:47) hard-deletes the rows and the erased users past the grace period. The commands are
 `lw auth user export|erase|restore <user id>`. `auth.user.missing` names an unknown user.
+
+Event `auth.device_new` carries the place of the sign-in (address, user agent, time zone) in its
+`queue_outbox` payload. Erasure does not change that row. The relay of `queue` delivers it within
+seconds, and job `queue.retention` deletes it `queue.retention.outboxMs` (7 days) after its
+delivery or its death. With `queue.outbox.relay` or `queue.retention.enabled` off, it stays longer.
 
 ## Guards
 

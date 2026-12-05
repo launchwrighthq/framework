@@ -1,6 +1,6 @@
 # weights
 
-Role: `py`.
+Role: `py` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `weights` module pins model weights in `weights.lock` and keeps them in a verified cache. Each
 file of a set has a size and a sha256. A host fetches a file from a presigned URL first and from a

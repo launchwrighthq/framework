@@ -51,7 +51,7 @@ export interface EffectStore {
   /** The `uncertain` effects that wait for an operator: escalated ones and those of policy `manual`. An `idempotent` one retries by itself. */
   escalated(limit: number): Promise<Effect[]>;
   /** Deletes `confirmed` and `failed` effects settled before `before` whose job is terminal or gone. Returns the count. */
-  prune(before: Date): Promise<number>;
+  prune(before: Date, opts?: { chunk?: number }): Promise<number>;
 }
 
 type Row = Record<string, unknown>;
@@ -181,9 +181,9 @@ export class PostgresEffectStore implements EffectStore {
     return this.many(sql`select * from ${effects} where state = 'uncertain' and next_check_at is null and policy <> 'idempotent' order by created_at limit ${limit}`);
   }
 
-  async prune(before: Date, opts: WriteOptions = {}): Promise<number> {
-    if (opts.tx) return withTx(this, opts.tx).prune(before);
-    return runCleanup(this.db, settledEffects(before));
+  async prune(before: Date, opts: WriteOptions & { chunk?: number } = {}): Promise<number> {
+    if (opts.tx) return withTx(this, opts.tx).prune(before, opts.chunk === undefined ? {} : { chunk: opts.chunk });
+    return runCleanup(this.db, settledEffects(before), opts.chunk);
   }
 }
 

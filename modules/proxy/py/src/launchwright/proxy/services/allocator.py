@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import copy
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -18,11 +19,13 @@ from launchwright.proxy.services.assignment_store import (
 )
 from launchwright.proxy.services.breaker import BreakerState, CircuitBreaker, Passage
 from launchwright.proxy.services.claim import ClaimContext, ClaimFilter, default_claim_filter
+from launchwright.proxy.services.events import ProxyEvents
 from launchwright.proxy.services.exit_rows import ExitRow, SecretBox, endpoint_of, values_of
 from launchwright.proxy.services.exit_store import ExitStore
 from launchwright.proxy.services.profiles import ProxyProfiles
 from launchwright.proxy.services.rank import Candidate, rank_candidates
 from launchwright.proxy.services.routes import TaskRoute
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 #: Country codes outside the centroid table that this process has logged. Each replica logs a
 #: code once; the set changes no answer.
@@ -57,6 +60,14 @@ class Attempt:
 class _Mint:
     values: dict[str, Any]
     endpoint: Proxy
+
+
+@dataclass(frozen=True)
+class _Dropped:
+    """A live row that ``assign`` replaces or releases, and why."""
+
+    row: AssignmentRow
+    reason: ReleaseReason
 
 
 @dataclass
@@ -97,6 +108,7 @@ class Allocator:
         clock: Clock,
         log: logging.Logger,
         claim_filter: ClaimFilter = default_claim_filter,
+        events: ProxyEvents | None = None,
     ) -> None:
         self._store = store
         self._exits = exits
@@ -106,6 +118,17 @@ class Allocator:
         self._clock = clock
         self._log = log
         self._claim_filter = claim_filter
+        self._events = events or ProxyEvents(None)
+
+    def on(self, conn: AsyncConnection | None) -> Allocator:
+        """This allocator with every query in the transaction of ``conn``, or itself."""
+        if conn is None:
+            return self
+        bound = copy.copy(self)
+        bound._store = self._store.on(conn)
+        bound._exits = self._exits.on(conn)
+        bound._events = self._events.on(conn)
+        return bound
 
     async def assign(
         self, route: TaskRoute, holder: str, *, country: str | None, subject: str | None
@@ -113,13 +136,13 @@ class Allocator:
         """The allocation steps. A lost race raises; the pool retries once."""
         run = _Run(route, holder, subject, self._clock.now())
         live = await self._store.live(route.task, holder)
-        old: OldRow | None = None
+        old: _Dropped | None = None
         same_country: str | None = None
         if live is not None:
             reason = await self._drop_reason(live[1], run)
             if reason is None:
                 return assignment_of(live[0], live[1], self._box)
-            old = OldRow(live[0].id, reason)
+            old = _Dropped(live[0], reason)
             if reason == "exit_expired":
                 same_country = live[1].country
         target = country or same_country or route.country
@@ -149,7 +172,7 @@ class Allocator:
         return None
 
     async def _take(
-        self, run: _Run, winner: Candidate, country: str | None, old: OldRow | None
+        self, run: _Run, winner: Candidate, country: str | None, old: _Dropped | None
     ) -> Assignment | None:
         """Write the winner, or exclude its profile and return None."""
         profile = winner.profile
@@ -177,16 +200,19 @@ class Allocator:
         if passage == "probe" and not await self._probe_passes(profile, endpoint, run):
             run.excluded.add(profile)
             return None
-        row = await self._store.write(
+        written = await self._store.write(
             task=run.route.task,
             holder=run.holder,
             exit_id=exit_id,
             now=run.now,
             mint=mint.values if mint else None,
             max_per_exit=run.route.max_per_exit,
-            old=old,
+            old=None if old is None else OldRow(old.row.id, old.reason),
         )
-        return assignment_of(row, await self._exit_row(exit_id), self._box)
+        if old is not None and written.old_released:
+            await self._events.released(old.row, old.reason)
+        await self._events.created(written.row)
+        return assignment_of(written.row, await self._exit_row(exit_id), self._box)
 
     async def _drop_reason(self, exit_row: ExitRow, run: _Run) -> ReleaseReason | None:
         """Step 2: why a live assignment must go, or None when it stays."""
@@ -270,11 +296,11 @@ class Allocator:
             )
         return row
 
-    async def _none(self, run: _Run, old: OldRow | None, country: str | None) -> None:
+    async def _none(self, run: _Run, old: _Dropped | None, country: str | None) -> None:
         """Step 10: release the dropped row and answer None, or raise ``proxy.unavailable``."""
         route = run.route
-        if old is not None:
-            await self._store.release_row(old.id, old.reason, run.now)
+        if old is not None and await self._store.release_row(old.row.id, old.reason, run.now):
+            await self._events.released(old.row, old.reason)
         tried = {a.profile for a in run.attempts}
         for p in route.chain:
             if p in tried:

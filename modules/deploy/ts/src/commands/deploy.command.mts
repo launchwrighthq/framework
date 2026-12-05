@@ -310,6 +310,7 @@ async function runCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
   const onlyNames = names(only);
   const skipNames = names(skip);
   const git = opts.git ?? execGit(svc.root);
+  const section = opts.app.get(CONFIG).section<DeployConfig>('deploy');
   const outcome = await deployRun({
     environment,
     apply: f.apply,
@@ -320,7 +321,8 @@ async function runCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
     breakLock: f.breakLock,
     keys: opts.runKeys ?? { values: {}, operatorKeys: [] },
     root: svc.root,
-    targetsFile: opts.app.get(CONFIG).section<DeployConfig>('deploy').file,
+    targetsFile: section.file,
+    lockTimeoutMs: section.lockTimeoutMs,
     steps: opts.app.get(DEPLOY_STEPS),
     git,
     store: opts.runStore ?? gitRunStore(git),

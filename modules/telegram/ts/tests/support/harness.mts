@@ -8,7 +8,7 @@ import { FakeSessionStore } from '../../src/drivers/session/fake.mts';
 import { FakeStateStore } from '../../src/drivers/state/fake.mts';
 import { ConfigRoleProvider, DefaultAccessPolicy, type RoleProvider } from '../../src/engine/services/access.mts';
 import { CallbackCodec } from '../../src/engine/services/callback.mts';
-import type { BotRef } from '../../src/engine/services/context.mts';
+import type { BotRef, EngineTimes } from '../../src/engine/services/context.mts';
 import { type FeatureDef, FeatureRegistry } from '../../src/engine/services/feature.mts';
 import { TelegramRuntime } from '../../src/engine/services/runtime.mts';
 import { type Clock, Sender, type SendLimits } from '../../src/engine/services/sender.mts';
@@ -54,6 +54,8 @@ export interface HarnessOptions {
   roles?: RoleProvider;
   /** The polling options of the runtime, over the fast defaults. */
   polling?: { rescanMs?: number };
+  /** The engine defaults of config section `telegram`. */
+  times?: EngineTimes;
 }
 
 export function harness(opts: HarnessOptions = {}): Harness {
@@ -97,6 +99,7 @@ export function harness(opts: HarnessOptions = {}): Harness {
     dedupe: () => dedupe,
     webhook: { secret: MASTER, baseUrl: 'https://api.example.com', path: '/tg/bots' },
     sessionTtlMs: 3_600_000,
+    ...(opts.times ? { times: opts.times } : {}),
     ...(opts.lease ? { leaseFor: opts.lease } : {}),
     polling: { timeoutSec: 0, standbyMs: 10, idleMs: 5, rescanMs: 0, ...opts.polling },
     ...(opts.clock && 'date' in opts.clock ? { clock: opts.clock as Clock & { date(): Date } } : {}),

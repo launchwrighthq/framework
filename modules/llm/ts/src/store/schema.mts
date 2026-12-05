@@ -47,6 +47,8 @@ export const llmCalls = table(
     httpStatus: smallint(),
     errorKind: text(),
     error: text(),
+    /** `end`, `tool_use`, `max_tokens`, `refusal` or `other`. Null for an attempt without an answer. */
+    stopReason: text(),
   },
   (t) => [
     index().on(t.startedAt),

@@ -52,6 +52,7 @@ export const queueProvider = provider({
           log: c.get(LOGGER),
           quota: () => c.get(QUEUE).quotaHook(),
           clock: c.get(CLOCK),
+          effectResultMaxBytes: cfg.effects.resultMaxBytes,
         }),
     );
     app.singleton(
@@ -69,7 +70,7 @@ export const queueProvider = provider({
     const box = app.get(OUTBOX);
     bindOutbox(box);
     queue.listen(box);
-    if (cfg.outbox.transport) app.get(EVENTS).setTransport((name, payload) => box.publish(name, payload));
+    if (cfg.outbox.transport) app.get(EVENTS).setTransport((name, payload, tx) => box.publish(name, payload, tx));
     const releases: Array<() => void> = [];
     booted.set(app, { box, releases });
     if (cfg.outbox.relay) releases.push(schedule('queue.outbox_relay', cfg.outbox.relayCron, outboxRelayJob));

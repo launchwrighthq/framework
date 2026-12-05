@@ -24,8 +24,8 @@ sources:
   - modules/ai-media/py/src/launchwright/ai_media/testing/__init__.py
   - modules/ai-media/fixtures/models.toml
 synced:
-  commit: 19f20591c
-  hash: sha256:6d9504b623c13af5d25ef3c9f9960a1bb2bd858adfd39133270c9099c476505b
+  commit: f30bb8346
+  hash: sha256:d290ed487948d4e957fde0838e935f6cefc567bd2cb3d52816f3d7f5fdca1245
 ---
 
 # AI Media
@@ -57,7 +57,7 @@ synced:
 The `ai-media` module gives a Python worker one driver seam for each media task: ffmpeg, speech to
 text, text to speech, image, image edit, video, talking video, a content guard and a likeness check.
 A table in TOML picks the driver and the model of each role, so a model change is a data change and
-not a code change. A served engine starts vLLM and gives the `llm` module a local endpoint. The
+not a code change. A served engine starts vLLM or SGLang and gives the `llm` module a local endpoint. The
 module has the role `py`: the drivers run in Python. The TypeScript package is the dispatch
 surface. It holds the result types and the config schema, so an API process can read what a worker
 produced. This page builds the media worker of the `podcasts` project: it transcribes an episode,
@@ -297,8 +297,12 @@ Path("trailer.mp4").write_bytes(trailer)
 A bad size or a bad frame count raises `ai-media.params.invalid`, and a blank prompt raises
 `ai-media.input.empty`.
 
-A `comfyui` driver runs one graph. For another workflow variant, configure a second named driver
-with its own graph, for example `image.drivers.portrait = { driver: 'comfyui', ... }`. A graph
+A `comfyui` driver runs the graph of its config. A second named driver holds another graph, for
+example `image.drivers.portrait = { driver: 'comfyui', ... }`. For a workflow variant of one call,
+`driver.comfy.run(values, graph=..., bindings=...)` runs that graph, or the JSON file at that path,
+with those bindings. It gives the output files, and `first_file` of
+`launchwright.ai_media.services.comfyui` picks one. A graph of a call that is not in the API
+format, or whose bindings name no node input of it, raises `ai-media.params.invalid`. A graph
 that loads a file of one call, such as a LoRA, needs that file in the models folder of the ComfyUI
 server. Set `modelsRoot` on the driver to that folder, such as `/weights/comfyui`.
 `stage_model(path, folder)` links the file to `<modelsRoot>/<folder>/lw/<sha256 12>-<name>`, or
@@ -366,6 +370,16 @@ The `local-classifier` guard checks images only, in the process. It runs a Huggi
 label to the score from which the label blocks an image (default `{ nsfw = 0.5 }`). A text raises
 `ai-media.capability.missing`.
 
+`loader` picks the model code of the guard, and every loader gives the same `Verdict`:
+
+| `loader` | Default model | Labels | Blocks by default |
+|---|---|---|---|
+| `pipeline` (default) | `Falconsai/nsfw_image_detection` | The labels of the classifier | `nsfw` from 0.5 |
+| `shieldgemma2` | `google/shieldgemma-2-4b-it` | `dangerous`, `sexual` and `violence`, each with the probability of a violation | Each label from 0.5 |
+| `llamaguard` | `meta-llama/Llama-Guard-4-12B` | `unsafe` and each hazard category of the answer, such as `S1`, with the score 1.0 | `unsafe` |
+
+`model` and `blocked` of the config replace these defaults.
+
 ### Editing Images and Talking Video {#editing-images-and-talking-video}
 
 `media.edit_image` takes a source image and an instruction, and returns PNG bytes. In
@@ -392,7 +406,8 @@ Path("teaser.mp4").write_bytes(teaser)
 The `comfyui` drivers of both kinds upload the files through `/upload/image` before they run the
 graph. The `image_edit` bindings must bind `prompt` and `image`, and a `mask` binding gives the
 capability `mask`. The `talking` bindings must bind `image` (a `LoadImage` input) and `audio` (a
-`LoadAudio` input).
+`LoadAudio` input). The audio clip goes up as `lw-speech.<suffix>`. `speechUpload` of the
+`talking` driver sets another upload name, for a graph that reads a fixed file name.
 
 ### Comparing Likeness {#comparing-likeness}
 
@@ -407,6 +422,18 @@ print(result.score, result.match)
 
 An input with no face raises `ai-media.likeness.no_subject`. The `insightface` driver compares
 faces only. It has no `voice` capability.
+
+The `model` of `insightface` is a pack name or a pack folder. A value with a path separator, such
+as `/weights/sets/portraits/antelopev2`, is the folder that holds the ONNX files, so nothing
+downloads. A missing folder raises `ai-media.input.not_found`, and a folder with no ONNX file
+raises `ai-media.input.invalid`. The driver also gives each face of one image as a `DetectedFace`
+with `embedding`, `box` as `(x1, y1, x2, y2)` in pixels, and `age` in years. `age` is `None` when
+the pack has no age model:
+
+```python
+faces = media.likeness.driver("insightface").faces(cover)
+print([(face.box, face.age) for face in faces])
+```
 
 The `adaface` driver compares faces with an AdaFace model in an ONNX file (`model`, required). An
 InsightFace detector pack (`detector`, default `buffalo_l`) finds each face, and the driver aligns
@@ -445,7 +472,10 @@ prices.
 
 A served engine runs `vllm serve` as a child process of the worker. `ai-media.served.<name>` holds
 its settings: `model` (required), `port` (default 8000), `host` (default `127.0.0.1`),
-`startupTimeout` (default 900 s) and the vLLM options. `media.served(name)` gives a
+`startupTimeout` (default 900 s) and the vLLM options. With `family = "sglang"`, the engine runs
+`python -m sglang.launch_server --model-path <model>`, and `binary` names another interpreter.
+`gpuMemoryUtilization` then goes as `--mem-fraction-static`, `maxModelLen` as `--context-length`
+and `tensorParallelSize` as `--tp-size`. `media.served(name)` gives a
 `ServedEngine`. Each call with one name gives the same engine:
 
 ```python

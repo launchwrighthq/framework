@@ -7,7 +7,7 @@ import type { DevContext } from './context.mts';
 import { devEnvironment, type LocalGpu, localGpu, requireLocalGpu, systemGpuProbe } from './fleet-host.mts';
 import { type FleetOptions, fleetMode, rentCounts } from './fleet-mode.mts';
 import { checkRentPools, type FleetPlanInput, type FleetPlanner, importPlanner, isTable, type Table } from './fleet-planner.mts';
-import { type FleetRunner, hookArgv, releaseFleet, type RunFleetHook, uvFleetRunner } from './fleet-runner.mts';
+import { type FleetRunner, fleetRunner, hookArgv, releaseFleet, type RunFleetHook } from './fleet-runner.mts';
 import { takeHandover } from './handover.mts';
 import { plain } from './module-config.mts';
 import type { ModuleDev } from './module-dev.mts';
@@ -15,12 +15,6 @@ import type { ModuleProcess } from './module-processes.mts';
 import { installedModules, moduleSection } from './project.mts';
 import type { RunRecord } from './runs.mts';
 import type { Supervisor } from './supervisor.mts';
-/** The time the `drain` process of a fleet hook gets to end its pass on a stop before the release starts. */
-const CONTROL_STOP_MS = 60_000;
-/** The time `lw dev stop` gives the `stop` command of a fleet hook to release the hosts and the provider to confirm. */
-const RELEASE_WAIT_MS = 240_000;
-/** The time `lw dev stop` waits for a run that releases no host. */
-const RUN_STOP_WAIT_MS = 30_000;
 
 /** The fleet hook of one module, with the module name. */
 export type FleetHook = ModuleFleetHook & { module: string };
@@ -30,10 +24,13 @@ export function fleetHooks(modules: ModuleDev[]): FleetHook[] {
   return modules.flatMap((m) => (m.fleet ? [{ ...m.fleet, module: m.module }] : []));
 }
 
-/** The time `lw dev stop` waits for `run` to end: 300 s when its stop releases fleet hosts, else 30 s. */
-export function runStopWaitMs(run: Pick<RunRecord, 'fleet'>): number {
+/**
+ * The time `lw dev stop` waits for `run` to end: `dev.fleet.controlStopMs` plus
+ * `dev.fleet.releaseWaitMs` when its stop releases fleet hosts, else `dev.limits.runStopWaitMs`.
+ */
+export function runStopWaitMs(run: Pick<RunRecord, 'fleet'>, dev: Pick<DevConfig, 'fleet' | 'limits'>): number {
   const mode = run.fleet?.mode;
-  return mode === 'local' || mode === 'rent' ? CONTROL_STOP_MS + RELEASE_WAIT_MS : RUN_STOP_WAIT_MS;
+  return mode === 'local' || mode === 'rent' ? dev.fleet.controlStopMs + dev.fleet.releaseWaitMs : dev.limits.runStopWaitMs;
 }
 
 /** The planner of one fleet hook, and its plan of the run. */
@@ -64,9 +61,13 @@ export interface PreparedFleet {
   localHost?: LocalGpu;
   noLocalHost?: string;
   watch: boolean;
+  /** Section `dev.fleet`: the times of the fleet calls and waits of the run. */
+  settings: DevConfig['fleet'];
 }
 
-const NO_FLEET: PreparedFleet = { mode: 'off', hooks: [], shared: false, rent: {}, environment: '', planned: [], watch: false };
+function noFleet(settings: DevConfig['fleet']): PreparedFleet {
+  return { mode: 'off', hooks: [], shared: false, rent: {}, environment: '', planned: [], watch: false, settings };
+}
 
 /** What the planners of a run read. `section` is the section of the planner; each planner gets its own. */
 function planInput(root: string, config: Record<string, unknown>, mode: FleetMode, rent: Record<string, number>): FleetPlanInput {
@@ -96,9 +97,9 @@ async function planHooks(ctx: DevContext, hooks: FleetHook[], input: FleetPlanIn
  */
 export async function prepareFleet(ctx: DevContext, config: Record<string, unknown>, fleet: DevConfig['fleet'], opts: FleetOptions, remoteDb: boolean, hooks: FleetHook[] = []): Promise<PreparedFleet> {
   const mode = fleetMode(hooks.map((h) => h.module), opts, fleet);
-  if (mode === 'off') return NO_FLEET;
+  if (mode === 'off') return noFleet(fleet);
   if (remoteDb) {
-    if (mode === 'serve') return { ...NO_FLEET, shared: true };
+    if (mode === 'serve') return { ...noFleet(fleet), shared: true };
     throw new LaunchwrightError('dev.fleet.shared', `Fleet mode ${mode} needs the local database: a dev broker on a shared database claims its jobs. Remove the shared database key, or run --fleet off.`, { context: { mode } });
   }
   const rent = rentCounts(mode, opts, fleet);
@@ -109,7 +110,7 @@ export async function prepareFleet(ctx: DevContext, config: Record<string, unkno
     rent,
   );
   const probe = ctx.gpuProbe ?? systemGpuProbe;
-  const out: PreparedFleet = { mode, hooks, shared: false, rent, environment: devEnvironment(probe.hostname()), planned, input, watch: fleet.watch };
+  const out: PreparedFleet = { mode, hooks, shared: false, rent, environment: devEnvironment(probe.hostname()), planned, input, watch: fleet.watch, settings: fleet };
   if (mode === 'local') out.localHost = await requireLocalGpu(probe);
   if (mode === 'rent') {
     const found = await localGpu(probe);
@@ -170,7 +171,7 @@ export function brokerSurface(f: PreparedFleet): string | undefined {
 
 /** `config` with the section of each planner of the run. `codes` holds the code of a pool after a code watch publish. */
 export function withFleet(config: Record<string, unknown>, f: PreparedFleet, brokerUrl: string | undefined, codes: Record<string, string>): Record<string, unknown> {
-  const run = { mode: f.mode, rent: f.rent, environment: f.environment, ...(brokerUrl ? { brokerUrl } : {}), ...(f.localHost ? { localHost: f.localHost } : {}), codes };
+  const run = { mode: f.mode, rent: f.rent, environment: f.environment, resumeGraceSeconds: f.settings.resumeGraceSeconds, ...(brokerUrl ? { brokerUrl } : {}), ...(f.localHost ? { localHost: f.localHost } : {}), codes };
   const out = { ...config };
   for (const { planner, plan } of f.planned) {
     const section = out[planner.section];
@@ -201,7 +202,7 @@ async function drainHooks(o: ReleaseOptions): Promise<void> {
   if (drains.length === 0) return;
   const { ctx } = o;
   ctx.err(`fleet: stopping ${drains.join(', ')} placement`);
-  const waitMs = ctx.controlStopMs ?? CONTROL_STOP_MS;
+  const waitMs = ctx.controlStopMs ?? o.f.settings.controlStopMs;
   const left = await o.supervisor.hold(drains, waitMs, { renting: true, reason: 'the fleet release' });
   if (left.length > 0) ctx.err(`fleet: ${left.join(', ')} still runs ${waitMs / 1000} s after SIGTERM; the release starts anyway`);
 }
@@ -220,7 +221,7 @@ export async function releaseOnStop(o: ReleaseOptions): Promise<boolean> {
   }
   await drainHooks(o);
   ctx.err(`fleet: releasing the hosts of ${f.environment}`);
-  const runner: FleetRunner = ctx.fleetRunner ?? uvFleetRunner;
+  const runner: FleetRunner = ctx.fleetRunner ?? fleetRunner(f.settings.commandTimeoutMs);
   let ok = true;
   for (const hook of o.hooks) {
     const result = await releaseFleet(runner, ctx.root, hook);

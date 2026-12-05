@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
-import { isRedirect } from '@launchwrighthq/kernel/fetch';
+import { type ProviderBody, type ProviderCall, type ProviderFetch, type ProviderFetchInit, type ProviderResponse, providerRequest } from '@launchwrighthq/kernel/fetch';
 import { sha256 } from '@launchwrighthq/kernel/fs';
 import { missingCapability, notFound } from '../../services/body.mts';
 import { assertKey, assertPrefix } from '../../services/keys.mts';
@@ -42,6 +42,25 @@ export interface BunnyEntry {
   Checksum?: string | null;
 }
 
+/** One request of the driver besides its method and path. `expect` defaults to `stream`. */
+interface BunnyCall {
+  headers?: Record<string, string>;
+  body?: ProviderBody;
+  accept?: string;
+  allow?: readonly number[];
+  expect?: 'json' | 'stream';
+}
+
+/** The init with `duplex: 'half'` for a stream body, which Node needs to send one. */
+function withDuplex(init: ProviderFetchInit): RequestInit {
+  return init.body instanceof ReadableStream ? ({ ...init, duplex: 'half' } as RequestInit) : init;
+}
+
+/** Drops the unread body of a streamed answer. */
+async function cancel(res: ProviderResponse): Promise<void> {
+  await (res.body as ReadableStream | null)?.cancel();
+}
+
 /** The API host of a region: `storage.bunnycdn.com` for `de`, else `<region>.storage.bunnycdn.com`. */
 export function bunnyHost(region: string): string {
   return region === 'de' ? 'storage.bunnycdn.com' : `${region}.storage.bunnycdn.com`;
@@ -57,6 +76,9 @@ export class BunnyStorageDriver extends BaseDriver implements StorageDriver {
   private readonly base: string;
   private readonly fetch: typeof fetch;
 
+  /** The fetch of `providerRequest`. */
+  private readonly send: ProviderFetch = (url, init) => this.fetch(url, withDuplex(init));
+
   constructor(cfg: Record<string, unknown>, deps: { fetch?: typeof fetch } = {}) {
     super('bunny', STORAGE_SPEC_VERSION, []);
     this.config = bunnyConfig.parse(cfg);
@@ -66,45 +88,61 @@ export class BunnyStorageDriver extends BaseDriver implements StorageDriver {
   }
 
   /**
-   * Sends one request. No response headers within `timeoutMs` throws `storage.bunny.request`. The
-   * body of a response streams with no such limit. A 3xx throws `storage.bunny.redirect`: it is
-   * never followed, so the key stays with Bunny.
+   * Sends one request through the kernel provider client. No response headers within `timeoutMs`
+   * throws `storage.bunny.request`. The body of a response streams with no such limit. A 3xx
+   * throws `storage.bunny.redirect`: it is never followed, so the key stays with Bunny. Another
+   * status outside 2xx and `call.allow` throws `storage.bunny.request` with the status.
    */
-  private async request(method: string, path: string, init: RequestInit = {}): Promise<Response> {
-    const headers = new Headers(init.headers);
-    headers.set('AccessKey', this.config.accessKey);
+  private async request(method: string, path: string, call: BunnyCall = {}): Promise<ProviderResponse> {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(new Error(`no response within ${this.config.timeoutMs} ms`)), this.config.timeoutMs);
-    let res: Response;
+    const req: ProviderCall = { method, url: `${this.base}/${path}`, headers: { ...call.headers, AccessKey: this.config.accessKey }, ...(call.body !== undefined ? { body: call.body } : {}) };
     try {
-      res = await this.fetch(`${this.base}/${path}`, { ...init, method, headers, redirect: 'manual', signal: abort.signal });
-    } catch (cause) {
-      throw new LaunchwrightError('storage.bunny.request', `Bunny Storage ${method} /${path} failed: no response`, {
-        cause,
-        context: { method, path, timeoutMs: this.config.timeoutMs },
+      return await providerRequest(this.send, {
+        area: 'storage.bunny',
+        supplier: 'Bunny Storage',
+        req,
+        accept: call.accept ?? '*/*',
+        allow: call.allow ?? [],
+        expect: call.expect ?? 'stream',
+        signal: abort.signal,
+        classify: (status) => (status >= 300 && status < 400 ? 'redirect' : 'request'),
       });
+    } catch (cause) {
+      throw this.failure(cause, method, path);
     } finally {
       clearTimeout(timer);
     }
-    if (isRedirect(res)) {
-      await res.body?.cancel();
-      throw new LaunchwrightError('storage.bunny.redirect', `Bunny Storage ${method} /${path} answered a redirect ${res.status}, which is not followed`, {
-        context: { method, path, status: res.status },
+  }
+
+  /** The error of a failed request, with the method and the path. It never holds the access key. */
+  private failure(cause: unknown, method: string, path: string): LaunchwrightError {
+    if (!(cause instanceof LaunchwrightError)) throw cause;
+    const { status, detail } = cause.context;
+    if (cause.code === 'storage.bunny.unavailable') {
+      return new LaunchwrightError('storage.bunny.request', `Bunny Storage ${method} /${path} failed: no response`, {
+        cause,
+        context: { method, path, timeoutMs: this.config.timeoutMs },
       });
     }
-    return res;
+    if (cause.code === 'storage.bunny.redirect') {
+      return new LaunchwrightError('storage.bunny.redirect', `Bunny Storage ${method} /${path} answered a redirect ${String(status)}, which is not followed`, {
+        cause,
+        context: { method, path, status },
+      });
+    }
+    if (cause.code === 'storage.bunny.request') {
+      return new LaunchwrightError('storage.bunny.request', `Bunny Storage ${method} /${path} returned ${String(status)}`, {
+        cause,
+        context: { method, path, status, ...(detail !== undefined ? { detail } : {}) },
+      });
+    }
+    return cause;
   }
 
   private unsupported(key: string): LaunchwrightError {
     return new LaunchwrightError('storage.option.unsupported', 'Bunny Storage keeps no metadata and no cache control per object', {
       context: { driver: this.name, key },
-    });
-  }
-
-  private static async fail(res: Response, method: string, path: string): Promise<never> {
-    const text = await res.text();
-    throw new LaunchwrightError('storage.bunny.request', `Bunny Storage ${method} /${path} returned ${res.status}`, {
-      context: { method, path, status: res.status, body: text.slice(0, 200) },
     });
   }
 
@@ -115,29 +153,28 @@ export class BunnyStorageDriver extends BaseDriver implements StorageDriver {
       'Content-Type': opts.contentType ?? 'application/octet-stream',
       ...((opts.providerOptions?.bunny as Record<string, string> | undefined) ?? {}),
     };
-    let init: RequestInit & { duplex?: 'half' };
+    let call: BunnyCall;
     if (body instanceof Readable) {
-      init = { body: Readable.toWeb(body) as unknown as ReadableStream, duplex: 'half', headers };
+      call = { body: Readable.toWeb(body) as unknown as ReadableStream, headers };
     } else {
       const bytes = typeof body === 'string' ? Buffer.from(body, 'utf8') : Buffer.from(body);
       headers.Checksum = sha256(bytes).toUpperCase();
-      init = { body: bytes, headers };
+      call = { body: bytes, headers };
     }
-    const res = await this.request('PUT', key, init);
-    if (!res.ok) await BunnyStorageDriver.fail(res, 'PUT', key);
-    await res.body?.cancel();
+    const res = await this.request('PUT', key, { ...call, accept: 'application/json' });
+    await cancel(res);
   }
 
   async get(key: string): Promise<Readable | null> {
     assertKey(key);
-    const res = await this.request('GET', key);
+    const res = await this.request('GET', key, { allow: [404] });
     if (res.status === 404) {
-      await res.body?.cancel();
+      await cancel(res);
       return null;
     }
-    if (!res.ok) await BunnyStorageDriver.fail(res, 'GET', key);
-    if (res.body === null) return Readable.from([]);
-    return Readable.fromWeb(res.body as unknown as WebReadableStream);
+    const stream = res.body as ReadableStream | null;
+    if (stream === null) return Readable.from([]);
+    return Readable.fromWeb(stream as unknown as WebReadableStream);
   }
 
   async head(key: string): Promise<ObjectInfo | null> {
@@ -152,13 +189,7 @@ export class BunnyStorageDriver extends BaseDriver implements StorageDriver {
 
   async delete(key: string): Promise<void> {
     assertKey(key);
-    const res = await this.request('DELETE', key);
-    if (res.status === 404) {
-      await res.body?.cancel();
-      return;
-    }
-    if (!res.ok) await BunnyStorageDriver.fail(res, 'DELETE', key);
-    await res.body?.cancel();
+    await cancel(await this.request('DELETE', key, { allow: [404] }));
   }
 
   async deletePrefix(prefix: string): Promise<number> {
@@ -202,13 +233,9 @@ export class BunnyStorageDriver extends BaseDriver implements StorageDriver {
 
   /** The entries of one directory (`dir` is empty or ends with `/`). A missing directory is empty. */
   private async listDir(dir: string): Promise<BunnyEntry[]> {
-    const res = await this.request('GET', dir, { headers: { Accept: 'application/json' } });
-    if (res.status === 404) {
-      await res.body?.cancel();
-      return [];
-    }
-    if (!res.ok) await BunnyStorageDriver.fail(res, 'GET', dir);
-    const entries = (await res.json()) as BunnyEntry[];
+    const res = await this.request('GET', dir, { accept: 'application/json', allow: [404], expect: 'json' });
+    if (res.status === 404) return [];
+    const entries = res.body as BunnyEntry[];
     return entries.sort((a, b) => (a.ObjectName < b.ObjectName ? -1 : 1));
   }
 

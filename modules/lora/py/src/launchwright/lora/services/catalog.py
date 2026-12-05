@@ -187,11 +187,21 @@ class LoraCatalog:
     """Reads and registers catalog rows on an ``AsyncEngine``."""
 
     def __init__(
-        self, engine: AsyncEngine, table: str = DEFAULT_TABLE, max_limit: int = 200
+        self,
+        engine: AsyncEngine,
+        table: str = DEFAULT_TABLE,
+        max_limit: int = 200,
+        *,
+        default_limit: int = DEFAULT_LIMIT,
+        version_attempts: int = VERSION_ATTEMPTS,
     ) -> None:
+        """``default_limit`` and ``version_attempts`` are the settings ``lora.defaultLimit`` and
+        ``lora.versionAttempts``."""
         self.engine = engine
         self.table = lora_table(table)
         self.max_limit = max_limit
+        self.default_limit = default_limit
+        self.version_attempts = version_attempts
 
     def _visible(self, tenant_id: str, include_system: bool = True) -> sa.ColumnElement[bool]:
         tenant = _uuid(tenant_id, "tenant_id")
@@ -219,9 +229,9 @@ class LoraCatalog:
         limit: int | None = None,
         offset: int = 0,
     ) -> list[LoraRecord]:
-        """The rows of the tenant and the system rows, newest first. ``limit`` defaults to 50,
-        or to ``max_limit`` when that is smaller."""
-        size = min(DEFAULT_LIMIT, self.max_limit) if limit is None else limit
+        """The rows of the tenant and the system rows, newest first. ``limit`` defaults to
+        ``default_limit``, or to ``max_limit`` when that is smaller."""
+        size = min(self.default_limit, self.max_limit) if limit is None else limit
         limit = page_window(1, size, max_size=self.max_limit).limit
         if offset < 0:
             raise LaunchwrightError(
@@ -333,7 +343,7 @@ class LoraCatalog:
             "review_status": "pending",
             "created_by": entry.created_by,
         }
-        attempts = VERSION_ATTEMPTS if version is None else 1
+        attempts = self.version_attempts if version is None else 1
         for attempt in range(1, attempts + 1):
             insert = (
                 sa.insert(self.table)

@@ -38,6 +38,10 @@ export interface Rate {
   model: string;
   inputPerMTok: number;
   outputPerMTok: number;
+  /** Absent: cache reads bill at `inputPerMTok`. */
+  cacheReadPerMTok?: number;
+  /** Absent: cache writes bill at `inputPerMTok`. */
+  cacheWritePerMTok?: number;
 }
 
 export const PRICE_KEYS = ['inputUsdPerMtok', 'outputUsdPerMtok', 'cacheReadUsdPerMtok', 'cacheWriteUsdPerMtok', 'usdPerImage', 'usdPerKchars', 'usdPerMinute'] as const;
@@ -92,7 +96,16 @@ export function staticPrices(rates: readonly Rate[], source = 'config'): PriceSo
     async priceFor(driver, model) {
       const r = rateOf(rates, driver, model);
       if (r === undefined) return undefined;
-      return { driver, model: r.model, effectiveFrom: EPOCH, inputUsdPerMtok: r.inputPerMTok, outputUsdPerMtok: r.outputPerMTok, source };
+      return {
+        driver,
+        model: r.model,
+        effectiveFrom: EPOCH,
+        inputUsdPerMtok: r.inputPerMTok,
+        outputUsdPerMtok: r.outputPerMTok,
+        cacheReadUsdPerMtok: r.cacheReadPerMTok,
+        cacheWriteUsdPerMtok: r.cacheWritePerMTok,
+        source,
+      };
     },
   };
 }

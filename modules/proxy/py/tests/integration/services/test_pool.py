@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from ...support.pool import (
     TABLES,
+    event_log,
     fixture,
     history,
     insert_exit,
@@ -54,6 +55,17 @@ async def test_bans_the_exit_for_the_task_on_a_session_report(pool_db: AsyncEngi
     again = await pool.assign("h", "providers")
     other = await pool.assign("x", "monitor")
     assert (again and again.exit_id, other and other.exit_id) == ("dc:b", "dc:a")
+
+
+async def test_cuts_a_ban_reason_to_proxy_reason_max(pool_db: AsyncEngine) -> None:
+    clock, box = FakeClock(NOW), sealed_box()
+    cfg = {"profiles": {"dc": {"driver": "fake"}}, "tasks": {"t": "dc"}, "reasonMax": 7}
+    pool = make_pool(pool_db, cfg, box=box, clock=clock)
+    await insert_exit(pool_db, box, clock.now(), profile="dc", id="a", ip="198.51.100.1")
+    await pool.ban("dc:a", "t", reason="refused by the service")
+    async with pool_db.connect() as conn:
+        reasons = (await conn.execute(sa.select(TABLES.bans.c.reason))).scalars().all()
+    assert reasons == ["refused"]
 
 
 async def test_opens_only_the_breaker_of_the_profile_on_a_provider_report(
@@ -195,3 +207,70 @@ async def test_keeps_every_password_and_api_key_out_of_logs_errors_and_status(
     assert [t for t in texts if any(s in t for s in secrets)] == []
     assert any("proxy.fault" in t for t in sink.texts())
     assert [s for s in status if re.search(r"\d+\.\d+\.\d+\.\d+", s)] == []
+
+
+async def test_leaves_no_assignment_and_no_ban_after_the_caller_rolls_back(
+    pool_db: AsyncEngine,
+) -> None:
+    clock, box = FakeClock(NOW), sealed_box()
+    cfg = {"profiles": {"dc": {"driver": "fake"}}, "tasks": {"t": "dc"}}
+    pool = make_pool(pool_db, cfg, box=box, clock=clock)
+    await insert_exit(pool_db, box, clock.now(), profile="dc", id="a", ip="198.51.100.1")
+    async with pool_db.connect() as conn:
+        tx = await conn.begin()
+        held = await pool.assign("h", "t", conn=conn)
+        assert held is not None
+        await pool.report(held, "SESSION", reason="refused", subject="acct-1", conn=conn)
+        await pool.assign("h2", "t", conn=conn)
+        await pool.release("h2", "t", conn=conn)
+        await pool.ban("dc:a", "t", reason="refused", conn=conn)
+        await tx.rollback()
+    async with pool_db.connect() as conn:
+        assignments = (await conn.execute(sa.select(TABLES.assignments))).all()
+        bans = (await conn.execute(sa.select(TABLES.bans))).all()
+    assert (assignments, bans) == ([], [])
+
+
+async def test_emits_one_event_per_assignment_release_ban_and_fault(pool_db: AsyncEngine) -> None:
+    clock, box = FakeClock(NOW), sealed_box()
+    bus, seen = event_log()
+    cfg = {"profiles": {"dc": {"driver": "fake"}}, "tasks": {"t": "dc"}}
+    pool = make_pool(pool_db, cfg, box=box, clock=clock, events=bus)
+    await insert_exit(pool_db, box, clock.now(), profile="dc", id="a", ip="198.51.100.1")
+    one = await pool.assign("h", "t")
+    await pool.assign("h", "t")
+    await pool.release("h", "t")
+    two = await pool.assign("h2", "t")
+    assert one is not None
+    assert two is not None
+    await pool.report(two, "PROVIDER", reason="account refused")
+    await pool.report(two, "SESSION", reason="refused")
+    two_id = two.id
+
+    def changed(assignment_id: int, holder: str, reason: str | None) -> dict[str, Any]:
+        return {
+            "assignmentId": assignment_id,
+            "holder": holder,
+            "task": "t",
+            "exitId": "dc:a",
+            "reason": reason,
+        }
+
+    def fault(scope: str) -> dict[str, Any]:
+        return {
+            "assignmentId": two_id,
+            "task": "t",
+            "profile": "dc",
+            "exitId": "dc:a",
+            "scope": scope,
+        }
+
+    assert seen == [
+        ("proxy.assignment_created", changed(one.id, "h", None)),
+        ("proxy.assignment_released", changed(one.id, "h", "released")),
+        ("proxy.assignment_created", changed(two.id, "h2", None)),
+        ("proxy.fault_reported", fault("PROVIDER")),
+        ("proxy.exit_banned", {"exitId": "dc:a", "task": "t", "subject": None, "released": 1}),
+        ("proxy.assignment_released", changed(two.id, "h2", "banned")),
+        ("proxy.fault_reported", fault("SESSION")),
+    ]

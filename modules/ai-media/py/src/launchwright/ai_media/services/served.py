@@ -1,4 +1,4 @@
-"""A served engine: one ``vllm serve`` process that gives an OpenAI-compatible API.
+"""A served engine: one ``vllm serve`` or SGLang process that gives an OpenAI-compatible API.
 
 ``start`` spawns the process and waits until ``GET /health`` answers 200 and ``GET /v1/models``
 lists the served model. ``llm_profile`` gives the ``llm`` profile of the endpoint, so the
@@ -20,6 +20,16 @@ from .http import HttpApi
 from .process import ANY_HOST, Process, Spawn, client_host, spawn_process, stop_process, wait_ready
 
 __all__ = ["ANY_HOST", "Process", "ServedEngine", "Spawn", "spawn_process"]
+
+#: The interpreter that runs ``-m sglang.launch_server`` when the settings name no ``binary``.
+SGLANG_BINARY = "python"
+
+#: Per family, the flags of ``gpuMemoryUtilization``, ``maxModelLen`` and ``tensorParallelSize``.
+#: The other flags have one name in both servers.
+FAMILY_FLAGS: dict[str, tuple[str, str, str]] = {
+    "vllm": ("--gpu-memory-utilization", "--max-model-len", "--tensor-parallel-size"),
+    "sglang": ("--mem-fraction-static", "--context-length", "--tp-size"),
+}
 
 
 class ServedEngine:
@@ -59,19 +69,25 @@ class ServedEngine:
         return f"{self.origin}/v1"
 
     def command(self) -> list[str]:
-        """The ``vllm serve`` command line of the settings."""
+        """The server command line of the settings: ``vllm serve``, or SGLang for that family."""
         s = self.settings
+        if s.family == "sglang":
+            binary = s.binary if "binary" in s.model_fields_set else SGLANG_BINARY
+            head = [binary, "-m", "sglang.launch_server", "--model-path", s.model]
+        else:
+            head = [s.binary, "serve", s.model]
+        memory_flag, length_flag, parallel_flag = FAMILY_FLAGS[s.family]
         flags: list[tuple[str, object | None]] = [
             ("--host", s.host),
             ("--port", s.port),
             ("--served-model-name", s.served_model_name),
-            ("--gpu-memory-utilization", s.gpu_memory_utilization),
-            ("--max-model-len", s.max_model_len),
-            ("--tensor-parallel-size", s.tensor_parallel_size),
+            (memory_flag, s.gpu_memory_utilization),
+            (length_flag, s.max_model_len),
+            (parallel_flag, s.tensor_parallel_size),
             ("--dtype", s.dtype),
         ]
         args = [part for flag, value in flags if value is not None for part in (flag, str(value))]
-        return [s.binary, "serve", s.model, *args, *s.args]
+        return [*head, *args, *s.args]
 
     def llm_profile(self) -> dict[str, str]:
         """The profile of section ``llm`` that calls this engine. The engine needs no key."""

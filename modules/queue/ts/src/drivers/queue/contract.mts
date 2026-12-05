@@ -199,7 +199,7 @@ export interface QueueDriver extends Driver {
   /** The gauges per kind that has a ready or a dead job. The queue metrics read it. */
   stats?(): Promise<KindStats[]>;
   /** Deletes terminal jobs that changed before `before`. Returns the count. */
-  prune?(before: Date): Promise<number>;
+  prune?(before: Date, chunk?: number): Promise<number>;
   /** Releases connections. */
   close?(): Promise<void>;
 }
@@ -219,8 +219,11 @@ export function checkEvent(event: string): string {
   return event;
 }
 
-/** The JSON text of a handler result, or null for no result. Throws `queue.job.result` for no JSON value or more than 64 KB. */
-export function resultJson(id: string, result: unknown): string | null {
+/**
+ * The JSON text of a handler result, or null for no result. Throws `queue.job.result` for no JSON
+ * value or more than `maxBytes` (config `queue.resultMaxBytes`).
+ */
+export function resultJson(id: string, result: unknown, maxBytes: number = MAX_RESULT_BYTES): string | null {
   if (result === undefined || result === null) return null;
   let text: string | undefined;
   try {
@@ -229,8 +232,8 @@ export function resultJson(id: string, result: unknown): string | null {
     throw new LaunchwrightError('queue.job.result', `The result of job ${id} is not a JSON value.`, { cause, context: { id } });
   }
   if (text === undefined) throw new LaunchwrightError('queue.job.result', `The result of job ${id} is not a JSON value.`, { context: { id } });
-  if (Buffer.byteLength(text) > MAX_RESULT_BYTES) {
-    throw new LaunchwrightError('queue.job.result', `The result of job ${id} is larger than ${MAX_RESULT_BYTES} bytes.`, { context: { id } });
+  if (Buffer.byteLength(text) > maxBytes) {
+    throw new LaunchwrightError('queue.job.result', `The result of job ${id} is larger than ${maxBytes} bytes.`, { context: { id } });
   }
   return text;
 }

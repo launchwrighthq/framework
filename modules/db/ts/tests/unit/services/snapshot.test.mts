@@ -16,6 +16,7 @@ import {
   EMPTY_SNAPSHOT,
   extend,
   foreignKey,
+  jsonDefault,
   mergeSchema,
   now,
   openDb,
@@ -27,6 +28,7 @@ import {
   tableName,
   tablesFromSnapshot,
   tenantScope,
+  uuid4,
 } from '../../../src/index.mts';
 import { pgliteDb } from '../../../src/services/client.mts';
 import { memoryPglite } from '../../../src/services/memory-pglite.mts';
@@ -99,6 +101,25 @@ describe('snapshot', () => {
       ['raw', undefined, 'json'],
     ]);
     expect(Object.keys(columns[3] ?? {})).not.toContain('nullAs');
+  });
+
+  it('names a uuid4 default and carries a JSON literal default as its value', () => {
+    const jobs = table('lwtest', 'jobs', {
+      id: col.id(),
+      token: col.text().$defaultFn(uuid4),
+      tags: col.json<string[]>().$defaultFn(jsonDefault<string[]>([])),
+      settings: col.json<{ retries: number; hosts: string[] }>().$defaultFn(jsonDefault({ retries: 3, hosts: ['a'] })),
+      other: col.json<string[]>().$defaultFn(() => []),
+    });
+    const columns = buildSnapshot([jobs], {}).tables[0]?.columns ?? [];
+    expect(columns.map((c) => [c.name, c.runtimeDefault])).toEqual([
+      ['id', 'uuidv7'],
+      ['token', 'uuid4'],
+      ['tags', { literal: [] }],
+      ['settings', { literal: { retries: 3, hosts: ['a'] } }],
+      ['other', undefined],
+    ]);
+    expect(JSON.parse(JSON.stringify(columns[2]))).toMatchObject({ runtimeDefault: { literal: [] } });
   });
 
   it('takes the physical names from the table map, references included', () => {

@@ -4,9 +4,7 @@ import type { SessionStore } from '../../drivers/session/contract.mts';
 import type { BotApi } from '../../engine/services/api.mts';
 import type { BotRef } from '../../engine/services/context.mts';
 import type { Translator } from '../../engine/services/translator.mts';
-import { menuLanguages, type SyncResult, syncHash } from './menu-sync.mts';
-
-const HASH_TTL_MS = 365 * 24 * 3_600_000;
+import { HASH_TTL_MS, menuLanguages, type SyncResult, syncHash } from './menu-sync.mts';
 
 /** A text: plain, or an i18n key that gives one text per language. */
 export type ProfileText = string | { key: string };
@@ -26,6 +24,8 @@ export interface ProfileSyncDeps {
   api: (botId: number) => Promise<BotApi>;
   translator: () => Translator;
   store: () => SessionStore;
+  /** How long a stored hash lives (config `telegram.menu.hashTtlMs`). Default `HASH_TTL_MS`. */
+  hashTtlMs?: number;
 }
 
 const FIELDS = [
@@ -47,7 +47,7 @@ export class ProfileSync {
     const hash = syncHash(value);
     if (!force && (await store.get<string>(key)) === hash) return { bot: bot.name, scope, language, action: 'unchanged' };
     await write();
-    await store.set(key, hash, HASH_TTL_MS);
+    await store.set(key, hash, this.deps.hashTtlMs ?? HASH_TTL_MS);
     return { bot: bot.name, scope, language, action: 'set' };
   }
 

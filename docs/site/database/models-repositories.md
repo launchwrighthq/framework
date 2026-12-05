@@ -16,8 +16,8 @@ sources:
   - playground/apps/api/src/modules/notes/services/notes.mts
   - playground/apps/api/src/providers/app.provider.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:4ccc4ada7f550b3e1be095824d625212861e00c5923607e99cfcf7ded9156084
+  commit: f30bb8346
+  hash: sha256:7bcd040fbe4315a21d234242d99e862ed86d55f472e520de283ac405441f7e3e
 ---
 
 # Models and Repositories
@@ -133,8 +133,9 @@ const [createdAt, id] = decodeCursor(next);
 ```
 
 A purge deletes in chunks, so no statement holds its locks for the whole table.
-`deleteInChunks(db, table, key, where, { chunk })` deletes at most `chunk` rows (default 1,000) per
-statement until a statement deletes fewer. `runInChunks(step, { chunk })` runs the same loop with a
+`deleteInChunks(db, table, key, where, { chunk })` deletes at most `chunk` rows per statement until
+a statement deletes fewer. The default is `db.deleteChunk` of the config (1,000), which each `Db`
+carries. `runInChunks(step, { chunk })` runs the same loop with a
 step of your own, such as a raw SQL delete that returns its row count.
 
 ## Writing a Repository {#writing-a-repository}

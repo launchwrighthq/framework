@@ -1,6 +1,6 @@
 # edge
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `edge` module splits the edge into 14 capabilities. Each capability is its own driver kind,
 with drivers for Cloudflare, Fastly and Bunny. A project picks a provider per capability, so the
@@ -171,8 +171,8 @@ The step never fetches `/index.html`. With `auto-trailing-slash` the binding ans
 
 ### Probe
 
-`probeSite(url, { prefix?, fetch? })` sends three GET requests with `redirect: 'manual'` and a
-15 s timeout each. `lw edge probe [URL ...] [--prefix P] [--json]` runs it on each URL, else on
+`probeSite(url, { prefix?, fetch?, timeoutMs? })` sends three GET requests with `redirect: 'manual'`
+and a timeout of `edge.assets.probeTimeoutMs` each (default 15000 ms). `lw edge probe [URL ...] [--prefix P] [--json]` runs it on each URL, else on
 `edge.assets.probe`. It runs without the app, so it needs no provider credential. It prints one
 `ok` or `FAIL` line per request. Exit 1 on a failed check, 2 on a usage error or no URL at all.
 
@@ -298,6 +298,7 @@ Config section `edge`.
 | `tenants.<slug>` | `{}` | The Worker of a tenant for `lw edge deploy --tenant`: `options` (driver ids, as stack options) and `vars`. |
 | `assets.prefix` | `/assets/` | The URL prefix of the hashed assets: no Worker runs under it, and the probe asks for a missing file there. A `/` at each end. |
 | `assets.probe` | `[]` | The base URLs that `lw edge probe` checks, and that the deploy commands probe after a deploy. |
+| `assets.probeTimeoutMs` | `15000` | The time limit of one probe request. |
 | `retention.enabled` | unset | Chunk retention. Unset: on when the `storage` module is installed or `retention.required` is true. |
 | `retention.required` | `false` | `true`: a skipped or failed merge stops the deploy before the upload, and a failed archive exits 1. |
 | `retention.prefix` | `chunk-archive` | The key prefix of the chunk archive in the object store. A relative path. |

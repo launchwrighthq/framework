@@ -76,11 +76,11 @@ export interface TunnelHolder {
  * True while the tool process of `holder` runs: same pid, same start time, the same command line as
  * when `lw` recorded it, and `verifiedProcess` passes with the tool binary as the entry.
  */
-export function toolAlive(holder: Pick<TunnelHolder, 'tool'>): boolean {
+export function toolAlive(holder: Pick<TunnelHolder, 'tool'>, psTimeoutMs?: number): boolean {
   const tool = holder.tool;
   if (!tool || tool.argv.length === 0) return false;
-  if (!verifiedProcess(tool.pid, tool.start, tool.argv[0])) return false;
-  const now = processArgs(tool.pid);
+  if (!verifiedProcess(tool.pid, tool.start, tool.argv[0], psTimeoutMs)) return false;
+  const now = processArgs(tool.pid, psTimeoutMs);
   return now !== null && now.length === tool.argv.length && now.every((arg, i) => arg === tool.argv[i]);
 }
 
@@ -106,8 +106,8 @@ export async function readRun(file: string): Promise<RunRecord | null> {
 }
 
 /** True while the process that `run` names still runs: same pid, same start time, an `lw` command line. */
-export function runAlive(run: Pick<RunRecord, 'pid' | 'start' | 'entry'>): boolean {
-  return verifiedProcess(run.pid, run.start, run.entry);
+export function runAlive(run: Pick<RunRecord, 'pid' | 'start' | 'entry'>, psTimeoutMs?: number): boolean {
+  return verifiedProcess(run.pid, run.start, run.entry, psTimeoutMs);
 }
 
 function sameNonce(a: unknown, b: unknown): boolean {
@@ -127,10 +127,18 @@ export class RunRegistry {
   readonly dir: string;
   readonly file: string;
 
-  constructor(configDir: string) {
+  /** `psTimeoutMs` is the budget of one `ps` call where `/proc` is missing (`dev.limits.psTimeoutMs`). */
+  constructor(
+    configDir: string,
+    readonly psTimeoutMs?: number,
+  ) {
     this.dir = configDir;
     this.file = join(configDir, 'runs.json');
   }
+
+  private alive = (run: Pick<RunRecord, 'pid' | 'start' | 'entry'>): boolean => runAlive(run, this.psTimeoutMs);
+
+  private toolRuns = (holder: Pick<TunnelHolder, 'tool'>): boolean => toolAlive(holder, this.psTimeoutMs);
 
   private async read(): Promise<RegistryFile> {
     await privateDir(this.dir);
@@ -143,9 +151,9 @@ export class RunRegistry {
     await withFileLock(`${this.file}.lock`, async () => {
       const data = await this.read();
       // A tunnel entry stays while its holder or its tool runs: an orphan tool keeps its entry until it stops.
-      const live = { runs: data.runs.filter(runAlive), tunnels: data.tunnels.filter((t) => runAlive(t) || toolAlive(t)) };
+      const live = { runs: data.runs.filter(this.alive), tunnels: data.tunnels.filter((t) => this.alive(t) || this.toolRuns(t)) };
       await writeAtomic(this.file, `${JSON.stringify(fn(live), null, 2)}\n`, 0o600);
-    });
+    }, { psTimeoutMs: this.psTimeoutMs });
   }
 
   /** Adds `record`, or replaces the entry with the same nonce. */
@@ -161,7 +169,7 @@ export class RunRegistry {
   /** The runs that still run, sorted by project, checkout and env. */
   async list(): Promise<RunRecord[]> {
     return (await this.read()).runs
-      .filter(runAlive)
+      .filter(this.alive)
       .sort((a, b) => `${a.project}\0${a.checkout}\0${a.env}`.localeCompare(`${b.project}\0${b.checkout}\0${b.env}`));
   }
 
@@ -172,7 +180,7 @@ export class RunRegistry {
   async trusted(claimed: { pid?: unknown; nonce?: unknown }, where: { checkout: string; env: string }): Promise<RunRecord | null> {
     const runs = (await this.read()).runs;
     const run = runs.find((r) => sameNonce(r.nonce, claimed.nonce) && r.pid === claimed.pid && r.checkout === where.checkout && r.env === where.env);
-    return run && runAlive(run) ? run : null;
+    return run && this.alive(run) ? run : null;
   }
 
   /** Adds a tunnel holder, or replaces the entry with the same nonce. */
@@ -190,7 +198,7 @@ export class RunRegistry {
   async trustedTunnel(claimed: { pid?: unknown; nonce?: unknown; port?: unknown }, checkout: string): Promise<TunnelHolder | null> {
     const tunnels = (await this.read()).tunnels;
     const holder = tunnels.find((t) => sameNonce(t.nonce, claimed.nonce) && t.pid === claimed.pid && t.port === claimed.port && t.checkout === checkout);
-    return holder && runAlive(holder) ? holder : null;
+    return holder && this.alive(holder) ? holder : null;
   }
 
   /**
@@ -199,7 +207,7 @@ export class RunRegistry {
    */
   async orphans(): Promise<Array<TunnelHolder & { tool: TunnelTool }>> {
     return (await this.read()).tunnels
-      .filter((t): t is TunnelHolder & { tool: TunnelTool } => t.tool !== undefined && !runAlive(t) && toolAlive(t))
+      .filter((t): t is TunnelHolder & { tool: TunnelTool } => t.tool !== undefined && !this.alive(t) && this.toolRuns(t))
       .sort((a, b) => `${a.checkout}\0${a.port}`.localeCompare(`${b.checkout}\0${b.port}`));
   }
 }
@@ -289,7 +297,7 @@ export async function stopRun(
   opts.log?.(`stopping lw dev pid ${trusted.pid} (${trusted.checkout}, env ${trusted.env})`);
   if (opts.kill) opts.kill(trusted.pid, 'SIGTERM');
   else if (!signal(trusted.pid, 'SIGTERM')) return;
-  if (await waitForEnd(trusted, waitMs, opts.clock ?? systemClock)) return;
+  if (await waitForEnd(trusted, waitMs, opts.clock ?? systemClock, registry.psTimeoutMs)) return;
   throw new LaunchwrightError(
     'dev.run.stop.timeout',
     `lw dev pid ${trusted.pid} still runs ${Math.round(waitMs / 1000)} s after SIGTERM. It was not killed: stop it in its own shell.`,
@@ -298,11 +306,11 @@ export async function stopRun(
 }
 
 /** Waits up to `ms` for a run to end: its process exits, or its pid file no longer names it (the run releases the file last). */
-async function waitForEnd(run: RunRecord, ms: number, clock: Clock): Promise<boolean> {
+async function waitForEnd(run: RunRecord, ms: number, clock: Clock, psTimeoutMs: number | undefined): Promise<boolean> {
   const file = pidFile(run.checkout, run.env);
   const until = clock.now() + ms;
   for (;;) {
-    if (!runAlive(run) || !sameNonce((await readRun(file))?.nonce, run.nonce)) return true;
+    if (!runAlive(run, psTimeoutMs) || !sameNonce((await readRun(file))?.nonce, run.nonce)) return true;
     if (clock.now() > until) return false;
     await clock.sleep(50);
   }

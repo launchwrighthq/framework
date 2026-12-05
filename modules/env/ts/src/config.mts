@@ -17,8 +17,13 @@ export type EnvStore = z.infer<typeof envStore>;
 export const envNamedStore = z.strictObject({ name: z.string().min(1), kind: storeKind }).catchall(storeValue);
 export type EnvNamedStore = z.infer<typeof envNamedStore>;
 
+/** The limit of one run of the env engine. The engine edits local files only, in well under a second. */
+const ENGINE_TIMEOUT_MS = 60_000;
+
 export const envConfig = z.strictObject({
   files: z.array(z.string()).default(['env.toml']),
+  /** The limit of one run of the env engine of `lw env`, in milliseconds. */
+  engineTimeoutMs: z.number().int().positive().default(ENGINE_TIMEOUT_MS),
   selector: z
     .string()
     .regex(/^[A-Z][A-Z0-9_]*$/, 'must be an UPPER_SNAKE_CASE variable name')

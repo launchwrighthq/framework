@@ -32,11 +32,27 @@ describe('dev config', () => {
       remoteDbKey: 'REMOTE_DB',
       createDatabase: true,
       restartOnEnvChange: true,
-      fleet: { watch: true },
+      fleet: { watch: true, watchDebounceMs: 10_000, resumeGraceSeconds: 900, commandTimeoutMs: 600_000, controlStopMs: 60_000, releaseWaitMs: 240_000 },
+      limits: {
+        tunnelCloseMs: 10_000,
+        composeTimeoutMs: 900_000,
+        beforeTimeoutMs: 1_800_000,
+        logRotateBytes: 10_485_760,
+        gitTimeoutMs: 60_000,
+        killAfterMs: 10_000,
+        reloadTimeoutMs: 300_000,
+        reloadSlackMs: 600_000,
+        runStopWaitMs: 30_000,
+        psTimeoutMs: 10_000,
+      },
       before: [],
       groups: {},
       defaults: {},
     });
+  });
+
+  it('reads dev.limits.psTimeoutMs from the section', () => {
+    expect(parseDevConfig({ dev: { limits: { psTimeoutMs: 2500 } } }).limits.psTimeoutMs).toBe(2500);
   });
 
   it('names each bad key', () => {

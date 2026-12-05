@@ -209,6 +209,11 @@ export const monitoringConfig = z
          * An `http://` url names a private address or a `*.ts.net` name.
          */
         url: z.url({ protocol: /^https?$/ }).refine(isOrigin, 'an origin such as http://100.101.102.103:8000, with no path').optional(),
+        /**
+         * `internal`: the bundled Caddy serves `hostname` with a certificate of its own CA, for a
+         * private name that no public ACME issuer reaches. Without it Caddy asks a public issuer.
+         */
+        tls: z.enum(['internal']).optional(),
         /** Required when enabled: Django's `SECRET_KEY`. */
         secretKey: secretRef.optional(),
         /** Required when enabled. `bundled` runs Postgres in the stack; `external` names a URL. */
@@ -306,6 +311,10 @@ export const monitoringConfig = z
       need(c.glitchtip.hostname === undefined || c.glitchtip.url === undefined, ['glitchtip', 'url'], 'and glitchtip.hostname exclude each other: set one');
       need(c.glitchtip.secretKey !== undefined, ['glitchtip', 'secretKey'], 'is required when glitchtip is enabled');
       need(c.glitchtip.postgres !== undefined, ['glitchtip', 'postgres'], 'is required when glitchtip is enabled');
+    }
+    if (c.glitchtip.enabled && c.glitchtip.tls === 'internal') {
+      need(c.glitchtip.hostname !== undefined, ['glitchtip', 'tls'], 'internal needs glitchtip.hostname: the proxy serves that name');
+      need(c.proxy.mode === 'bundled', ['glitchtip', 'tls'], 'internal needs proxy.mode bundled: the bundled Caddy holds the CA');
     }
     if (c.glitchtip.url !== undefined) {
       const url = new URL(c.glitchtip.url);

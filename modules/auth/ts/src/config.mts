@@ -1,5 +1,6 @@
 import { type Handler } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
+import { APP_VERSION_MAX } from './services/devices.mts';
 
 const handler = z.custom<Handler>(
   (v) => typeof v === 'function' || (typeof v === 'object' && v !== null && typeof (v as { handle?: unknown }).handle === 'function'),
@@ -59,8 +60,10 @@ export const authConfig = z.strictObject({
     .strictObject({
       /** A device report writes `last_seen_at` at most once per this time. 1 day. */
       touchMs: ms.default(86_400_000),
+      /** The longest `appVersion` of a device report, in characters. A longer one is refused with 400. */
+      appVersionMax: z.number().int().positive().default(APP_VERSION_MAX),
     })
-    .default({ touchMs: 86_400_000 }),
+    .default({ touchMs: 86_400_000, appVersionMax: APP_VERSION_MAX }),
   visitors: z
     .strictObject({
       cookie: z.string().default('__Host-lw_visitor'),

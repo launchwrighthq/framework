@@ -2,9 +2,7 @@
 // Python `tables.py` renderer.
 import { spawn } from 'node:child_process';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-
-/** The default time limit of a run. A pg_dump through `docker run` can pull its image first. */
-export const CHILD_TIMEOUT_MS = 600_000;
+import { CHILD_TIMEOUT_MS } from '../config.mts';
 
 export interface ChildOptions {
   cwd?: string;
@@ -14,7 +12,7 @@ export interface ChildOptions {
   code: string;
   /** Text written to stdin, which then closes. Default: an empty stdin. */
   input?: string;
-  /** The run is killed and fails after this many milliseconds. Default `CHILD_TIMEOUT_MS`. */
+  /** The run is killed and fails after this many milliseconds. Default `CHILD_TIMEOUT_MS`, the default of `db.toolTimeoutMs`. */
   timeoutMs?: number;
   /** The program name in the messages. Default `command`. */
   label?: string;

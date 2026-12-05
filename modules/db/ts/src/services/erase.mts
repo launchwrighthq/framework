@@ -20,7 +20,7 @@ export interface ErasableColumn {
 export interface ErasableTable {
   module: string;
   key: string;
-  /** The default physical name. A Db renames it under its table map. */
+  /** The default physical name: the identity of the table. SQL names the table with `physicalName()`. */
   name: string;
   softDelete: boolean;
   columns: ErasableColumn[];
@@ -78,13 +78,18 @@ function wipeValue(column: string, wipe: PersonalWipe): SQL {
   return sql`'erased:' || encode(sha256(convert_to(coalesce(${id}::text, '') || gen_random_uuid()::text, 'UTF8')), 'hex')`;
 }
 
+/** The name of `t` under the table map of `db`. */
+function physicalName(db: Db, t: ErasableTable): string {
+  return db.tableName(t.module, t.key);
+}
+
 function rowsOf(result: unknown): Record<string, unknown>[] {
   return (result as { rows: Record<string, unknown>[] }).rows;
 }
 
 /** Every row of `t` that `match` selects, deleted rows included. */
 export async function exportRows(db: Db, t: ErasableTable, match: SQL): Promise<Record<string, unknown>[]> {
-  return rowsOf(await db.execute(sql`select * from ${sql.identifier(t.name)} where ${match}`));
+  return rowsOf(await db.execute(sql`select * from ${sql.identifier(physicalName(db, t))} where ${match}`));
 }
 
 /**
@@ -95,12 +100,12 @@ export async function eraseRows(db: Db, t: ErasableTable, match: SQL, at: Date):
   const sets = t.columns.filter((c) => c.wipe !== undefined).map((c) => sql`${sql.identifier(c.name)} = ${wipeValue(c.name, c.wipe as PersonalWipe)}`);
   if (t.softDelete) sets.push(sql`${sql.identifier(DELETED_AT_NAME)} = coalesce(${sql.identifier(DELETED_AT_NAME)}, ${at.toISOString()}::timestamptz)`);
   if (sets.length === 0) return 0;
-  return rowsOf(await db.execute(sql`update ${sql.identifier(t.name)} set ${sql.join(sets, sql`, `)} where ${match} returning 1`)).length;
+  return rowsOf(await db.execute(sql`update ${sql.identifier(physicalName(db, t))} set ${sql.join(sets, sql`, `)} where ${match} returning 1`)).length;
 }
 
 /** Clears `deleted_at` on the rows of a soft-delete table that `match` selects and that were deleted at `since` or later. */
 export async function restoreRows(db: Db, t: ErasableTable, match: SQL, since: Date): Promise<number> {
   if (!t.softDelete) return 0;
   const column = sql.identifier(DELETED_AT_NAME);
-  return rowsOf(await db.execute(sql`update ${sql.identifier(t.name)} set ${column} = null where ${match} and ${column} >= ${since.toISOString()}::timestamptz returning 1`)).length;
+  return rowsOf(await db.execute(sql`update ${sql.identifier(physicalName(db, t))} set ${column} = null where ${match} and ${column} >= ${since.toISOString()}::timestamptz returning 1`)).length;
 }

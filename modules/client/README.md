@@ -1,6 +1,6 @@
 # client
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `client` module gives the client side of a Launchwright app: a UI-free core, the `Platform`
 seam, the Solid and React SSR adapters, the Telegram Mini App and the PWA. Spec sections D13, D27,
@@ -68,6 +68,14 @@ payload names (the page, its `fallback`, `root.notFound` or `root.error`). A rea
 `renderToStream` for Solid, `renderToPipeableStream` with `onShellReady` for React. With
 `complete` (a crawler, or `ssr.stream` false) the stream holds the document after every Suspense
 boundary resolved.
+
+A web app with `ssr: false` and its own module script in `index.html` gets no renderer. When the
+node app renders the documents of none of its web apps, the boot binding mounts the build of the first such app at `/` through `staticFiles` of
+`http`. The build is `dist/<app>/client` of `lw build`, else `<app path>/dist` of a plain Vite
+build. A file gets its cache header, and a navigation that no route answers gets `index.html`
+with `Cache-Control: no-store`. A path under `/api` and a path of a route never get the document.
+With no build, the binding logs `client.web_build.missing` and mounts nothing. A dev process mounts
+nothing, because Vite serves the app there.
 
 ## Client start and hydration
 
@@ -355,8 +363,8 @@ and render the update screen with `useUpdateRequired(gate)` of each adapter.
 
 ## QA persona launch (dev only)
 
-`devTelegramHost({ botToken, qa: { apiOrigin, sessionPath } })` opens the Mini App as a QA persona
-of the `qa` module (QA spec 2.6). Open any dev address with `?qa=<persona>`, for example
+`devTelegramHost({ botToken, qa: { apiOrigin, sessionPath, timeoutMs } })` opens the Mini App as a
+QA persona of the `qa` module (QA spec 2.6). `timeoutMs` (default 10000) is the budget of each call of the check. Open any dev address with `?qa=<persona>`, for example
 `/catalog?qa=plan-expiring`.
 
 ```ts
@@ -437,8 +445,11 @@ Section `client`. No key is required.
 | `telegram.authPath` | `/auth/telegram/initdata` | The `initData` exchange route. |
 | `push.subscribePath` | none | The `notify` route that stores a push subscription. |
 | `push.vapidPublicKey` | none | The public VAPID key, base64url. |
+| `push.cooloffMs` | `1209600000` | The cool-off of `pushAsk` after a "not now": 14 days. The page carries it as `settings.pushCooloffMs`. |
 | `pwa.claimPath` | none | The route that spends a carry-over token. |
 | `pwa.claimParam` | `lw_claim` | The query parameter of the token in `start_url`. |
+| `deepLinks.routeMax` | `512` | The longest route of a continuation. The page carries it as `settings.continuationRouteMax`, and `startClient` gives it to the deep links of the Mini App. |
+| `staleBundle.settledMs` | `15000` | How long a new document runs before its stale-bundle reload counts as done. The page carries it as `settings.staleSettledMs`: pass it as `settledMs` of `reloadOnStaleBundle`. |
 | `ssr.missingBundle` | `fail` | A web app with SSR on and no server bundle. `fail` stops the boot with `client.ssr.bundle_missing`. `skip` logs it at warn and serves no page of that app. |
 | `ssr.miniSdk` | `true` | `false` leaves the Telegram SDK script out of a Mini App document. |
 

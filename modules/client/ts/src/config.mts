@@ -1,4 +1,7 @@
 import { z } from '@launchwrighthq/kernel';
+import { CONTINUATION_ROUTE_MAX } from './services/deep-links.mts';
+import { PUSH_COOLOFF_MS } from './services/push-ask.mts';
+import { STALE_SETTLED_MS } from './services/stale-bundle.mts';
 
 /** The `auth` route that takes Telegram `initData` (route id `telegram.initdata`). */
 export const TELEGRAM_AUTH_PATH = '/auth/telegram/initdata';
@@ -33,9 +36,24 @@ export const clientConfig = z
           .string()
           .regex(/^[A-Za-z0-9_-]+$/, 'must be base64url')
           .optional(),
+        /** The cool-off of the push ask after a "not now", in milliseconds. */
+        cooloffMs: z.number().int().positive().default(PUSH_COOLOFF_MS),
       })
       .strict()
-      .default({}),
+      .prefault({}),
+    staleBundle: z
+      .strictObject({
+        /** How long a new document runs before its stale-bundle reload counts as done, in milliseconds. */
+        settledMs: z.number().int().positive().default(STALE_SETTLED_MS),
+      })
+      .prefault({}),
+    deepLinks: z
+      .strictObject({
+        /** The longest route of a continuation. */
+        routeMax: z.number().int().positive().default(CONTINUATION_ROUTE_MAX),
+      })
+      .prefault({}),
+
     pwa: z
       .strictObject({
         /** The route that spends a session carry-over token. */
@@ -70,6 +88,12 @@ export interface ClientSettings {
   vapidPublicKey?: string;
   claimPath?: string;
   claimParam: string;
+  /** The cool-off of the push ask (`client.push.cooloffMs`). */
+  pushCooloffMs: number;
+  /** The longest route of a continuation (`client.deepLinks.routeMax`). */
+  continuationRouteMax: number;
+  /** The settle time of the stale-bundle reload (`client.staleBundle.settledMs`). */
+  staleSettledMs: number;
 }
 
 /** The client settings of a config section and the release id of the server stamp. */
@@ -81,5 +105,8 @@ export function settingsOf(cfg: ClientConfig, release: string): ClientSettings {
     ...(cfg.push.vapidPublicKey !== undefined ? { vapidPublicKey: cfg.push.vapidPublicKey } : {}),
     ...(cfg.pwa.claimPath !== undefined ? { claimPath: cfg.pwa.claimPath } : {}),
     claimParam: cfg.pwa.claimParam,
+    pushCooloffMs: cfg.push.cooloffMs,
+    continuationRouteMax: cfg.deepLinks.routeMax,
+    staleSettledMs: cfg.staleBundle.settledMs,
   };
 }

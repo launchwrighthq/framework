@@ -17,9 +17,9 @@ export const TEST_PROJECT = 'lw-test';
 export const TEST_SERVICE_KINDS = SERVICE_KINDS;
 export type TestServiceKind = ServiceKind;
 
-/** The seconds that `up` waits for the health checks. */
+/** The default seconds that `up` waits for the health checks (`testing.servicesWaitSeconds`). */
 const WAIT_SECONDS = 30;
-/** The time a second checkout waits for the compose lock: longer than one `up` with its health checks. */
+/** The default time a second checkout waits for the compose lock (`testing.servicesLockWaitMs`). */
 const LOCK_WAIT_MS = 120_000;
 /**
  * The first port that the registry tries for each service. Each checkout has its own Redis, so its
@@ -59,6 +59,10 @@ export interface TestServicesOptions {
   runner?: ComposeRunner;
   /** The bind check of the port registry. */
   isFree?: (port: number) => Promise<boolean>;
+  /** The seconds that `up` waits for the health checks, and the health check retries at 1 s. Default `WAIT_SECONDS`. */
+  waitSeconds?: number;
+  /** The time a second checkout waits for the compose lock: longer than one `up` with its health checks. Default `LOCK_WAIT_MS`. */
+  lockWaitMs?: number;
 }
 
 /** The checkout path with symbolic links resolved, or the absolute path when it no longer exists. */
@@ -107,8 +111,8 @@ function redisService(id: string): string {
  * test defaults on 127.0.0.1, not secrets. Postgres trades durability for speed, and MinIO keeps
  * no volume: test data is disposable.
  */
-export function renderTestCompose(ports: Omit<TestPorts, 'redis'>, checkouts: TestCheckout[]): string {
-  const health = ['      interval: 1s', '      timeout: 5s', `      retries: ${WAIT_SECONDS}`];
+export function renderTestCompose(ports: Omit<TestPorts, 'redis'>, checkouts: TestCheckout[], waitSeconds = WAIT_SECONDS): string {
+  const health = ['      interval: 1s', '      timeout: 5s', `      retries: ${waitSeconds}`];
   const lines = [
     '# Written by lw test services. Do not edit.',
     `name: ${TEST_PROJECT}`,
@@ -180,6 +184,9 @@ export class TestServices {
   /** The compose file and project of the test images of this checkout. */
   readonly imageFile: string;
   readonly imageProject: string;
+  /** The seconds that `up` waits for the health checks. */
+  readonly waitSeconds: number;
+  private readonly lockWaitMs: number;
   private readonly runner: ComposeRunner;
   private readonly registry: PortRegistry;
 
@@ -190,6 +197,8 @@ export class TestServices {
     this.id = checkoutId(this.root);
     this.imageFile = join(this.dir, this.id, 'compose.yml');
     this.imageProject = `${TEST_PROJECT}-${this.id}`;
+    this.waitSeconds = opts.waitSeconds ?? WAIT_SECONDS;
+    this.lockWaitMs = opts.lockWaitMs ?? LOCK_WAIT_MS;
     this.runner = opts.runner ?? dockerCompose;
     // Service leases have pid 0, so the holder is never read.
     this.registry = new PortRegistry(portsFile(opts.configDir), { holder: { pid: 0, start: null }, scan: SCAN, ...(opts.isFree ? { isFree: opts.isFree } : {}) });
@@ -226,13 +235,13 @@ export class TestServices {
    */
   private async locked<T>(fn: () => Promise<T>): Promise<T> {
     await privateDir(this.dir);
-    return withFileLock(join(this.dir, 'compose.lock'), fn, { timeoutMs: LOCK_WAIT_MS });
+    return withFileLock(join(this.dir, 'compose.lock'), fn, { timeoutMs: this.lockWaitMs });
   }
 
   private async write(): Promise<TestPorts> {
     const ports = await this.ports();
     await privateDir(this.dir);
-    await writeAtomic(this.file, renderTestCompose(ports, await this.checkouts()));
+    await writeAtomic(this.file, renderTestCompose(ports, await this.checkouts(), this.waitSeconds));
     return ports;
   }
 
@@ -252,15 +261,15 @@ export class TestServices {
   }
 
   /**
-   * Starts the services of `kinds` and the test `images` of this checkout, waits up to 30 s for
-   * their health checks, and returns their env.
+   * Starts the services of `kinds` and the test `images` of this checkout, waits up to
+   * `waitSeconds` for their health checks, and returns their env.
    */
   async up(kinds: readonly TestServiceKind[], images: readonly TestImage[] = []): Promise<Record<string, string>> {
     return this.locked(async () => {
       const ports = await this.write();
       const env: Record<string, string> = {};
       if (kinds.length > 0) {
-        await this.run(['up', '-d', '--wait', '--wait-timeout', String(WAIT_SECONDS), ...this.names(kinds)], 'up', true);
+        await this.run(['up', '-d', '--wait', '--wait-timeout', String(this.waitSeconds), ...this.names(kinds)], 'up', true);
         Object.assign(env, testEnv(ports, kinds));
       }
       if (images.length > 0) Object.assign(env, await this.upImages(images));
@@ -277,7 +286,7 @@ export class TestServices {
     await privateDir(join(this.dir, this.id));
     await writeAtomic(this.imageFile, renderTestImages(this.imageProject, services));
     const project = { file: this.imageFile, name: this.imageProject };
-    await this.run(['up', '-d', '--wait', '--wait-timeout', String(WAIT_SECONDS), ...images.map((i) => i.name)], 'up', true, project);
+    await this.run(['up', '-d', '--wait', '--wait-timeout', String(this.waitSeconds), ...images.map((i) => i.name)], 'up', true, project);
     return imageServiceEnv(services, {});
   }
 

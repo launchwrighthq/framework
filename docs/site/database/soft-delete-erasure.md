@@ -12,9 +12,12 @@ sources:
   - modules/auth/ts/src/services/user-data.mts
   - modules/auth/ts/src/services/user-data-hooks.mts
   - modules/auth/ts/src/commands/auth.command.mts
+  - modules/notify/ts/src/services/user-data-hook.mts
+  - modules/telegram/ts/src/services/user-data.mts
+  - modules/mail/ts/src/services/user-data-hook.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:6da0b04e0f594271f27b4ed3b056dc3c1f010a2c7a09775b5b63b19d879d95e2
+  commit: cabefb27f
+  hash: sha256:957c00ab8fe3d076791519937394ce9e2bcfc52cf2ee66a21858dbf85a7114be
 ---
 
 # Soft Delete and Erasure
@@ -29,6 +32,7 @@ synced:
   - [Export](#export)
   - [Restore and Purge](#restore-and-purge)
   - [User Data Hooks](#user-data-hooks)
+  - [Data That Expires](#data-that-expires)
 - [Python](#python)
 - [Reference](#reference)
 
@@ -93,7 +97,7 @@ await restore(db, subscribers, eq(subscribers.email, 'ann@example.com'));
 | `restore(db, table, where?)` | Clears `deleted_at` on the deleted rows that match. |
 | `notDeleted(table)` | The filter `deleted_at IS NULL`, for a query that you write. |
 | `withDeleted(table)` | The table itself, for a query that reads deleted rows too. |
-| `purgeSoftDeleted(db, table, before)` | Hard-deletes the rows deleted before `before`, 1,000 rows per statement. |
+| `purgeSoftDeleted(db, table, before)` | Hard-deletes the rows deleted before `before`, `db.deleteChunk` rows (default 1,000) per statement. |
 | `softDeleteTables(tables?)` | One table of each soft-delete module and key. |
 
 ### The Guard {#the-guard}
@@ -132,19 +136,23 @@ lw auth user restore 0190f0f0-0000-7000-8000-0000000000a1
 
 A table holds rows of a user in a `user_id` column, in a column with a foreign key to
 `auth_users`, or as the `auth_users` row itself. `eraseUser(userId)` runs in one transaction. It
-wipes the personal columns of those rows in every table, sets `deleted_at` in each soft-delete
-table, and runs each user data hook. The `auth` hook ends the sessions and the trusted browsers
-of the user and sets the status `erased`. The session guard refuses that user, and `ACCOUNTS`
-reads it as deleted. A second erasure of the same user is safe: it wipes the columns again and
+first reads the emails of the user: the email of the user and of each identity, and the subject
+of an `email` identity. Then it wipes the personal columns of the user rows in every table, sets
+`deleted_at` in each soft-delete table, and runs each user data hook with the emails. The `auth`
+hook ends the sessions and the trusted browsers of the user, deletes the magic links and the
+email codes sent to the user's emails, empties the places (address and user agent) of the
+devices and the security events, and sets the status `erased`. The session guard refuses that user, and `ACCOUNTS` reads it as
+deleted. A second erasure of the same user is safe: it wipes the columns again and
 keeps the first deletion time.
 
 The tables are every table that `table()` and `extend()` made in the process. Import the schema
-of each module in the process that erases.
+of each module in the process that erases. A table that the table map renames erases under its
+new name, and the report names it so.
 
 ### Export {#export}
 
-`exportUser(userId)` gives each row of the user by physical table name, deleted rows included,
-and the data of each hook by module. It leaves out the columns whose name ends in `secret`,
+`exportUser(userId)` gives each row of the user by physical table name (the name under the table
+map), deleted rows included, and the data of each hook by module. It leaves out the columns whose name ends in `secret`,
 `hash` or `password`.
 
 ### Restore and Purge {#restore-and-purge}
@@ -168,7 +176,7 @@ import { USER_DATA, type UserDataHook } from '@launchwrighthq/db';
 const hook: UserDataHook = {
   module: 'analytics',
   order: 50,
-  async erase({ tx, tenantId, userId }) {
+  async erase({ tx, tenantId, userId, emails = [] }) {
     // Change only the rows of this user, in the transaction of the erasure.
   },
 };
@@ -176,10 +184,41 @@ const hook: UserDataHook = {
 if (app.has(USER_DATA)) app.get(USER_DATA).register(hook);
 ```
 
+The context holds `tx`, `tenantId`, `userId`, `now` and `emails`. `emails` holds the email
+addresses of the user in lower case, read before the marker pass hashes `auth_users.email`. A
+hook reads them to reach rows keyed by an address, not by the user id. `export` gets them too.
+`restore` does not, because the addresses are wiped by then.
+
 `export` and `restore` are optional. A second hook of one module fails with
-`auth.userData.duplicate`. The `audit` hook keeps each audit row and replaces the actor id with
-`erasedActor(userId)`, a one-way hash that is the same for each row of the user. Test each hook
-with two users, so it never changes a row of the other user.
+`auth.userData.duplicate`. Test each hook with two users, so it never changes a row of the other
+user.
+
+The framework binds these hooks, in run order:
+
+| Module | `order` | What the hook does |
+|---|---|---|
+| `auth` | 10 | Deletes the sessions and the trusted browsers and the magic links and email codes sent to the user's emails, sets the places of the devices and the security events to `{}`, and sets the status `erased`. Restore sets `active`. Export gives the magic links and the email codes without their hashes. |
+| `telegram` | 50 | Deletes the `telegram_users` rows of the user, the blocked entry of each private chat, the deep link tokens, and each role whose Telegram user no other row of the tenant names. A group chat bound to the user loses its binding. Export gives the roles and the bound chats. |
+| `notify` | 60 | Deletes the push subscriptions, the pending deliveries, the digest items, the inbox and the quiet window, and wipes the address and the payload of the other deliveries. It matches the user id alone, because a notification without a tenant has a NULL `tenant_id`. Export gives those rows. |
+| `mail` | 70 | Matches the `mail_outbox` rows of the tenant, and the rows without a tenant, whose recipient is one of the user's emails, bare or as `Name <address>`. Sets each `pending` row to `failed` with `last_error` `mail.recipient.erased`, so no mail goes out, then hashes the recipient and sets the payload to the JSON `null`. Export gives those rows without the payload, which can hold a one-time token. |
+| `audit` | 90 | Keeps each audit row and replaces the actor id with `erasedActor(userId)`, a one-way hash that is the same for each row of the user. A row of a request that the user sent loses `ip` and the `place` key of `before` and `after`. |
+
+The `notify`, `telegram` and `mail` hooks have no `restore`: a user who comes back subscribes and
+writes to the bot again, and a wiped outbox row cannot come back. The personal columns of the framework tables are `auth_users` (email, display
+name, time zone), `auth_identities` (subject, email, secret), `auth_devices` (user agent, name,
+time zone), `notify_subscriptions` (address, keys, user agent), `notify_deliveries` (address,
+payload), `mail_outbox` (recipient, payload), `telegram_users` (username) and `audit_log` (ip). The
+README of each other module that keys rows by user says why it holds no personal column.
+
+### Data That Expires {#data-that-expires}
+
+Some rows hold personal data that erasure does not change, and a retention job removes them:
+
+| Rows | What they hold | When they go |
+|---|---|---|
+| `queue_outbox` event `auth.device_new` | The user id, the device id and the place of the sign-in (address, user agent, time zone) | The relay delivers the event within seconds. Job `queue.retention` (hourly at :17) deletes it `queue.retention.outboxMs` (7 days) after its delivery or its death. A project that turns off `queue.outbox.relay` or `queue.retention.enabled` keeps the event longer. |
+| `mail_outbox` rows of other addresses | A recipient and a payload | Job `mail.outbox.purge` deletes the `sent` and `failed` rows after `mail.outbox.retentionDays` (30). |
+| `auth_magic_links`, `auth_email_codes` | An email | Erasure deletes the rows of the user's emails. Job `auth.purge` deletes the others one day after they expire. |
 
 ## Python {#python}
 

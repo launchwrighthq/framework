@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator, Iterator
 from typing import Any, ClassVar
 
 from dishka import Scope, provide
-from launchwright.kernel import Clock, ManagerConfig, Provider, Settings, Stamp
+from launchwright.kernel import Clock, ManagerConfig, Provider, Settings, Stamp, Target
 from launchwright.observe.services.capture import ErrorCapture, start_capture, stop_capture
 from launchwright.observe.services.flush import ObserveFlush
 from launchwright.observe.services.managers import ErrorManager, LogManager, MetricsManager
@@ -12,14 +12,19 @@ from launchwright.observe.services.redact import REDACT_TERMS, RedactWords, use_
 from launchwright.observe.settings import ObserveSettings
 
 
-def _logs(settings: ObserveSettings, stamp: Stamp | None = None) -> LogManager:
+def _logs(
+    settings: ObserveSettings, stamp: Stamp | None = None, target: Target | None = None
+) -> LogManager:
     s = settings.logs
-    return LogManager(ManagerConfig(default=s.default, drivers=s.drivers), stamp, settings=s)
+    config = ManagerConfig(default=s.default, drivers=s.drivers)
+    return LogManager(config, stamp, settings=s, target=target)
 
 
-def _metrics(settings: ObserveSettings, logs: LogManager) -> MetricsManager:
+def _metrics(
+    settings: ObserveSettings, logs: LogManager, target: Target | None = None
+) -> MetricsManager:
     s = settings.metrics
-    return MetricsManager(ManagerConfig(default=s.default, drivers=s.drivers), logs)
+    return MetricsManager(ManagerConfig(default=s.default, drivers=s.drivers), logs, target=target)
 
 
 def _errors(settings: ObserveSettings, stamp: Stamp | None = None) -> ErrorManager:
@@ -32,9 +37,10 @@ class ObserveProvider(Provider):
     ``ErrorCapture`` at APP scope.
 
     ``boot`` builds every configured driver, so a missing config key fails at boot. The log
-    drivers and the error trackers take the ``Stamp`` of the container. ``ObserveFlush`` is
-    eager: a ``SyncContainer`` starts the metrics timer at start, and its close flushes the
-    metrics and the errors. An async app starts it with ``await container.get(ObserveFlush)``.
+    drivers and the error trackers take the ``Stamp`` of the container, and the log and metrics
+    drivers its ``Target``. ``ObserveFlush`` is eager: a ``SyncContainer`` starts the metrics
+    timer at start, and its close flushes the metrics, the logs and the errors. An async app
+    starts it with ``await container.get(ObserveFlush)``.
     ``ErrorCapture`` starts on the first ``get`` only. ``RedactWords`` is ``REDACT_TERMS``; the log
     and error managers make the default rule of ``redact`` take the provided words, and their close
     sets ``REDACT_TERMS`` back.
@@ -59,15 +65,17 @@ class ObserveProvider(Provider):
 
     @provide
     def logs(
-        self, settings: ObserveSettings, stamp: Stamp, words: RedactWords
+        self, settings: ObserveSettings, stamp: Stamp, words: RedactWords, target: Target
     ) -> Iterator[LogManager]:
         use_redact_terms(words)
-        yield _logs(settings, stamp)
+        yield _logs(settings, stamp, target)
         use_redact_terms(REDACT_TERMS)
 
     @provide
-    def metrics(self, settings: ObserveSettings, logs: LogManager) -> MetricsManager:
-        return _metrics(settings, logs)
+    def metrics(
+        self, settings: ObserveSettings, logs: LogManager, target: Target
+    ) -> MetricsManager:
+        return _metrics(settings, logs, target)
 
     @provide
     def errors(
@@ -79,16 +87,18 @@ class ObserveProvider(Provider):
 
     @provide
     async def flush(
-        self, metrics: MetricsManager, errors: ErrorManager, clock: Clock
+        self, metrics: MetricsManager, errors: ErrorManager, logs: LogManager, clock: Clock
     ) -> AsyncIterator[ObserveFlush]:
-        flush = ObserveFlush(metrics, errors, clock)
+        flush = ObserveFlush(metrics, errors, clock, logs)
         flush.start()
         yield flush
         await flush.stop()
 
     @provide
-    async def capture(self, errors: ErrorManager, clock: Clock) -> AsyncIterator[ErrorCapture]:
+    async def capture(
+        self, settings: ObserveSettings, errors: ErrorManager, clock: Clock
+    ) -> AsyncIterator[ErrorCapture]:
         capture = ErrorCapture(errors)
         start_capture(capture)
         yield capture
-        await stop_capture(capture, clock)
+        await stop_capture(capture, clock, settings.errors.drain_seconds)

@@ -12,9 +12,9 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from psycopg.rows import dict_row
 
+from ..settings import DEFAULT_BATCH_SIZE
 from .reseal import ResealColumn, ResealRows, Row
 
-DEFAULT_BATCH_SIZE = 1000
 _CURSOR = "lw_reseal_rows"
 
 type Connect = Callable[[], psycopg.Connection[Any]]
@@ -92,6 +92,11 @@ class PostgresResealStore:
         self._conninfo = make_conninfo(libpq_url(url), **options)
         self._batch_size = batch_size
         self._connect = connect
+
+    @property
+    def batch_size(self) -> int:
+        """The rows of each fetch of a table without its own ``batch_size``."""
+        return self._batch_size
 
     def _open(self) -> psycopg.Connection[Any]:
         if self._connect is not None:

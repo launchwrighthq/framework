@@ -1,6 +1,6 @@
 # http
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `http` module gives route groups, middleware and one Hono app that runs on Node, Cloudflare
 Workers, Fastly Compute, AWS Lambda and Bunny Edge Scripting. It also gives `safeFetch`, a `fetch`
@@ -29,6 +29,7 @@ inside this module.
 | `safeFetch(url, init)`, `createSafeFetch(deps)` | A `fetch` that refuses private addresses. |
 | `rateLimit('60/min')`, `MemoryRateStore`, `RateStore`, `isRateSpec` | A fixed window limiter. |
 | `cors`, `csrf`, `clientIp`, `bodyLimit`, `timeout` | Middleware factories. |
+| `staticFiles({ dir, prefix, immutable, maxAge, exclude, fallback })` | Serves the files of a build folder for GET and HEAD. A file under `assets/` gets `public, max-age=31536000, immutable`, another file `max-age=300`. With `fallback: { file, except }`, a request that accepts `text/html` and that no route answers gets `index.html` with `Cache-Control: no-store`. A path that a route owns, a forward route too, keeps its answer, and a path under `except` (default `['/api']`) keeps its 404. |
 | `LocaleResolver`, `createLocaleResolver`, `defaultLocaleResolver` | Finds the locale of a request. The default supports `en` only. |
 | `HttpError` | An error with a status. The body is `{ "error": { "code", "message", ...fields } }`. |
 | `originAuth`, `strictPath`, `csrfOrigin`, `TRUSTED_PROXY_PRESETS` | Origin auth from the edge, the ambiguous path check, the origin CSRF check and the proxy presets. |
@@ -160,7 +161,9 @@ import { forwardTargets } from '@launchwrighthq/http';
 http: { forward: { key: process.env['HTTP_FORWARD_KEY'], targets: forwardTargets(process.env) } },
 ```
 
-`forwardTargets(env)` gives `{}` when the variable is unset or blank. It throws
+`forwardTargets(env)` gives `{}` when the variable is unset or blank. It also gives `{}` for the
+marker that the env probe of `lw apps contract` gives a key that env.toml declares, so the config
+needs no probe check of its own. It throws
 `http.forward.targets` when the text is not a JSON object, or when an entry is not
 `<app>.<process>` with an `http` or `https` base URL. The message names the entry and never the
 URL. The name of the key variable is the project's choice.
@@ -551,8 +554,9 @@ limit, and then sends the request to a Python app. It signs the actor in two hea
   not decoded. An actor with `scopes` under `v1` gets 401 `http.actor.invalid`.
 
 `current_actor` and `require` of `launchwright.http.services.actor` read these headers in an app
-from `create_app`. `ForwardGuard` of `launchwright.http.services.guard` reads them in a sync app.
-Both need the `rbac` extra (`launchwright-http[rbac]`). `ForwardActor` and `install_errors` come
+from `create_app`. `ForwardGuard` reads them in a sync app, and `launchwright.http` exports it.
+Both need the `rbac` extra (`launchwright-http[rbac]`). `launchwright.http` loads `ForwardGuard` on
+its first read, so the package imports without the extra. `ForwardActor` and `install_errors` come
 from `launchwright.http`.
 
 | Name | What it does |
@@ -610,8 +614,7 @@ transaction, so a savepoint test fixture sees the same rows as the route.
 from typing import Annotated
 
 from fastapi import Depends, FastAPI
-from launchwright.http import ForwardActor, HttpSettings, install_errors
-from launchwright.http.services.guard import ForwardGuard
+from launchwright.http import ForwardActor, ForwardGuard, HttpSettings, install_errors
 
 guard = ForwardGuard.from_settings(container.get(HttpSettings), clock)
 app = install_errors(FastAPI())

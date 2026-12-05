@@ -1,6 +1,6 @@
 # testing
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `testing` module gives the test presets, the isolation guards and the test helpers of
 Launchwright. A module or a project config file only calls a preset. The presets own the timeouts,
@@ -748,6 +748,8 @@ Config section `testing`:
 | `binaries` | `[]` | The binaries that an integration test of a test root without `module.toml` may start, such as `git` or `uv>=0.5`. `lw test` passes them to the runners in `LW_TEST_BINARIES`. The process guards allow them in a test file outside every module; a module test keeps the list of its `module.toml`. `DEVBOX_REQUIRES` lists them. A project that exports database dumps and PDF files lists `["psql", "pg_dump", "pdftotext", "ffmpeg"]`, and a test pins that case. |
 | `services` | `[]` | Test services beyond the `[testing] services` of the modules: `postgres`, `redis`, `rabbitmq`, `minio`. A local run with integration tests starts them, and `DEVBOX_SERVICES` lists them. |
 | `buckets` | `[]` | S3 buckets that a run creates on its MinIO before the first test, on the Compose MinIO or the devbox MinIO (see "Test services"). A bucket that exists stays. A name has 3 to 63 lower-case letters, digits, dots and dashes. |
+| `servicesWaitSeconds` | `30` | The seconds that a local start of the test services (`lw test`, `lw test services up`, `lw test gc`) waits for their health checks. It is also the health check retry count at 1 s. A start past it fails with `testing.services`. |
+| `servicesLockWaitMs` | `120000` | The time a second checkout waits for the compose lock of the test services. Keep it longer than one start with its health checks. Past it, the start fails with `dev.lock.timeout`. |
 | `workerCaps` | `{}` | A pytest marker and its worker cap, a whole number of 1 or more. Each marker runs in a pytest pass of its own (see "Worker count"). |
 | `passEnv` | `[]` | Env names that the worker env keeps, such as `JAVA_HOME`. A name with a `SECRET`, `TOKEN`, `PASSWORD` or `KEY` part fails the config check. |
 | `timeouts` | the preset | Fixed. The test timeouts of each runner, in seconds. |

@@ -1,6 +1,6 @@
 // A pool on a test database, and factories for its rows. The TS and Python allocator tests read the same cases.
 import type { Db } from '@launchwrighthq/db';
-import { type Clock, jsonLogger, type Logger } from '@launchwrighthq/kernel';
+import { type Clock, type EventBus, type EventDef, jsonLogger, type Logger } from '@launchwrighthq/kernel';
 import { SealedBox } from '@launchwrighthq/secrets';
 import { ProxyEndpoint, type ProxyScheme } from '../../src/drivers/proxy/contract.mts';
 import { proxyConfig } from '../../src/config.mts';
@@ -42,6 +42,20 @@ export interface PoolOptions {
   log?: Logger;
   box?: SecretBox;
   breakerStore?: BreakerStore;
+  events?: Pick<EventBus, 'emit'>;
+}
+
+/** A bus that keeps each emitted event as `[name, payload]`. */
+export function eventLog(): { events: Pick<EventBus, 'emit'>; seen: Array<[string, unknown]> } {
+  const seen: Array<[string, unknown]> = [];
+  return {
+    events: {
+      async emit<T>(e: EventDef<T>, payload: T): Promise<void> {
+        seen.push([e.name, payload]);
+      },
+    },
+    seen,
+  };
 }
 
 export function makePool(db: Db, config: Record<string, unknown>, opts: PoolOptions = {}): ProxyPool {
@@ -51,6 +65,7 @@ export function makePool(db: Db, config: Record<string, unknown>, opts: PoolOpti
     ...(opts.clock ? { clock: opts.clock } : {}),
     ...(opts.log ? { log: opts.log } : {}),
     ...(opts.breakerStore ? { breakerStore: opts.breakerStore } : {}),
+    ...(opts.events ? { events: opts.events } : {}),
   });
 }
 

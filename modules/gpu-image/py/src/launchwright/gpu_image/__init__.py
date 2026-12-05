@@ -87,6 +87,9 @@ from launchwright.gpu_image.services.recipes import (
     render_dockerfile,
 )
 from launchwright.gpu_image.services.registry import (
+    TIMEOUT_SECONDS as REGISTRY_TIMEOUT_SECONDS,
+)
+from launchwright.gpu_image.services.registry import (
     HttpRegistry,
     HttpReply,
     Registry,
@@ -121,6 +124,7 @@ from launchwright.gpu_image.settings import (
 __all__ = [
     "DOCKER_SPEC_VERSION",
     "HOST_ROOT",
+    "REGISTRY_TIMEOUT_SECONDS",
     "BaseRecipe",
     "BrokerOverlays",
     "BuildRequest",

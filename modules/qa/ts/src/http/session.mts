@@ -4,13 +4,10 @@
 // user the new cookie opens. The answer must be the user that the QA world seeded.
 import { request } from 'node:http';
 import { CONFIG } from '@launchwrighthq/kernel';
-import type { QaConfig } from '@launchwrighthq/qa-engine';
 import { isLoopbackHost, personaIds, QA_PROVIDER, qaAccountId } from '@launchwrighthq/qa-engine/world';
 import { type HandlerArgs, loadAuth, loadHttp } from '../services/peers.mts';
+import type { QaConfig } from '../config.mts';
 import { seededUser } from './persona.mts';
-
-/** The longest wait for the session route. */
-const CHECK_TIMEOUT_MS = 10_000;
 
 /** The body of a persona sign-in. The response also carries the session cookie. */
 export interface QaSessionBody {
@@ -32,27 +29,30 @@ function userIdOf(body: unknown): unknown {
   return b.userId ?? b.user?.id ?? b.session?.userId;
 }
 
-/** A GET over node:http on loopback, with no keep-alive socket and no timer that outlives it. */
-function get(url: string, headers: Record<string, string>): Promise<{ status: number; text: string }> {
+/**
+ * A GET over node:http on loopback, with no keep-alive socket and no timer that outlives it. It fails
+ * when no answer comes in `timeoutMs` (config `qa.sessionCheckTimeoutMs`).
+ */
+export function loopbackGet(url: string, headers: Record<string, string>, timeoutMs: number): Promise<{ status: number; text: string }> {
   return new Promise((resolve, reject) => {
-    const req = request(url, { headers, agent: false, timeout: CHECK_TIMEOUT_MS }, (res) => {
+    const req = request(url, { headers, agent: false, timeout: timeoutMs }, (res) => {
       const chunks: Buffer[] = [];
       res.on('data', (chunk: Buffer) => chunks.push(chunk));
       res.on('end', () => resolve({ status: res.statusCode ?? 502, text: Buffer.concat(chunks).toString('utf8') }));
       res.on('error', reject);
     });
-    req.on('timeout', () => req.destroy(new Error(`no answer in ${CHECK_TIMEOUT_MS} ms`)));
+    req.on('timeout', () => req.destroy(new Error(`no answer in ${timeoutMs} ms`)));
     req.on('error', reject);
     req.end();
   });
 }
 
-async function askSessionRoute(url: string, cookie: string): Promise<unknown> {
+async function askSessionRoute(url: string, cookie: string, timeoutMs: number): Promise<unknown> {
   const { HttpError } = await loadHttp();
   const path = new URL(url).pathname;
   let res: { status: number; text: string };
   try {
-    res = await get(url, { cookie, accept: 'application/json' });
+    res = await loopbackGet(url, { cookie, accept: 'application/json' }, timeoutMs);
   } catch (cause) {
     throw new HttpError(502, 'qa.session.check', `The session route ${path} did not answer.`, { cause });
   }
@@ -73,8 +73,8 @@ export async function startSession({ ctx, input }: HandlerArgs<{ persona?: unkno
   const auth = await loadAuth();
   const sessions = ctx.get(auth.SESSIONS);
   const { token, session } = await sessions.create({ tenantId, userId, method: QA_PROVIDER, place: auth.placeOf(ctx.req, ctx.ip) });
-  const route = ctx.get(CONFIG).section<QaConfig>('qa').sessionRoute;
-  const seen = await askSessionRoute(new URL(route, ctx.url.origin).toString(), `${sessions.settings.cookie}=${token}`);
+  const { sessionRoute, sessionCheckTimeoutMs } = ctx.get(CONFIG).section<QaConfig>('qa');
+  const seen = await askSessionRoute(new URL(sessionRoute, ctx.url.origin).toString(), `${sessions.settings.cookie}=${token}`, sessionCheckTimeoutMs);
   const problem = sessionProblem(persona, userId, seen);
   if (problem) throw new HttpError(409, 'qa.session.mismatch', problem);
   const ids = personaIds(persona);

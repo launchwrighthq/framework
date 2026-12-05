@@ -70,6 +70,21 @@ describe('RabbitMqQueueDriver', () => {
     expect((await d.claim(['gpu.chat'], 'w2', 5_000, 1)).map((j) => j.id)).toEqual([g]);
   });
 
+  it('sleeps pollSliceMs between two polls of an empty queue', async () => {
+    const base = fakeClock();
+    const slept: number[] = [];
+    const clock = {
+      ...base,
+      sleep(ms: number): Promise<void> {
+        slept.push(ms);
+        return base.advance(ms);
+      },
+    };
+    const d = new RabbitMqQueueDriver({ ...cfg, pollSliceMs: 400 }, db, new AmqpStub().connect, clock);
+    expect(await d.takeWake(['task'], ['account.sync'], 'w1', 5_000, 1_000)).toBeNull();
+    expect(slept).toEqual([400, 400, 200]);
+  });
+
   it('refuses a pollOnly pattern with a payload rule', () => {
     expect(() => new RabbitMqQueueDriver({ ...cfg, pollOnly: ['gpu.*[binding=api]'] }, db)).toThrow(expect.objectContaining({ code: 'queue.lane.pattern' }));
   });

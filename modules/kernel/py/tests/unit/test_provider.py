@@ -1,5 +1,6 @@
 import json
 import logging
+import socket
 from collections.abc import AsyncIterator, Callable
 from datetime import datetime
 from pathlib import Path
@@ -23,6 +24,7 @@ from launchwright.kernel import (
     Settings,
     Stamp,
     SystemClock,
+    Target,
     bindings,
     make_container,
 )
@@ -403,6 +405,25 @@ async def test_wires_only_the_modules_of_the_app_process(app_build: AppBuild) ->
     assert isinstance(await container.get(Ledger), Ledger)
     with pytest.raises(NoFactoryError):
         await container.get(Model)
+
+
+async def test_provides_the_target_of_the_app_process_with_the_host(app_build: AppBuild) -> None:
+    host = socket.gethostname()
+    target = await app_build("automation.broker").get(Target)
+    bare = await app_build("automation").get(Target)
+    assert (target, target.instance, bare.name, bare.instance) == (
+        Target("automation", "broker", host),
+        f"automation.broker@{host}",
+        "automation",
+        f"automation@{host}",
+    )
+
+
+async def test_provides_a_target_with_no_app_for_a_container_without_one() -> None:
+    container = make_container([], {}, environ={}, announce=False)
+    target = await container.get(Target)
+    await container.close()
+    assert (target.app, target.process, target.name, target.instance) == (None, None, None, None)
 
 
 async def test_wires_every_module_of_the_app(app_build: AppBuild) -> None:

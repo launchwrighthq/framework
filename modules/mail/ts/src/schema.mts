@@ -76,9 +76,9 @@ export const mailOutbox = table(
     /** NULL: a mail without a tenant. */
     tenantId: uuid(),
     kind: col.text(),
-    payload: col.json<Record<string, unknown>>().default({}),
+    payload: col.json<Record<string, unknown>>().personal().default({}),
     /** The recipient, for the console list. The `build` hook gives the real message. */
-    recipient: col.text(),
+    recipient: col.text().personal(),
     /** A caller key: a second `enqueue` with the same key adds no row. */
     dedupeKey: col.text().nullable(),
     /** `pending`, `sent` or `failed`. */

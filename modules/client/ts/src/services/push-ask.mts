@@ -21,7 +21,7 @@ export interface PushAskOptions {
   baseUrl?: string;
   fetch?: FetchFn;
   clock?: Clock;
-  /** Default `PUSH_COOLOFF_MS`. */
+  /** The cool-off after a "not now". Pass `pushCooloffMs` of the client settings (config `client.push.cooloffMs`). Default `PUSH_COOLOFF_MS`. */
   cooloffMs?: number;
   /** The browser parts. Tests pass their own. */
   env?: PushAskEnv;

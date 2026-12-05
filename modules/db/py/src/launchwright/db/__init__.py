@@ -2,6 +2,7 @@
 tenant helper, soft delete and erasure."""
 
 from launchwright.db.provider import DbProvider
+from launchwright.db.services.commit import after_commit
 from launchwright.db.services.engine import (
     Session,
     SyncSession,
@@ -33,7 +34,7 @@ from launchwright.db.services.page import (
     page_window,
     paged,
 )
-from launchwright.db.services.runtime import utc_now, uuidv7
+from launchwright.db.services.runtime import json_default, utc_now, uuid4, uuidv7
 from launchwright.db.services.soft_delete import (
     DELETED_AT,
     PURGE_CHUNK,
@@ -66,6 +67,10 @@ from launchwright.db.settings import (
     DbSettings,
     DbTestingSettings,
 )
+from launchwright.kernel import add_commit_hook
+
+# The kernel event bus delivers an event of `emit(..., conn=...)` after that conn commits.
+add_commit_hook(after_commit)
 
 __all__ = [
     "DEFAULT_TENANT_ID",
@@ -90,6 +95,7 @@ __all__ = [
     "Session",
     "Snapshot",
     "SyncSession",
+    "after_commit",
     "async_url",
     "check_lock_classes",
     "create_engine",
@@ -99,6 +105,7 @@ __all__ = [
     "generate_tables_py",
     "import_session_class",
     "is_soft_delete",
+    "json_default",
     "load_tables",
     "lock_class",
     "migration_checksum",
@@ -121,6 +128,7 @@ __all__ = [
     "sync_sessionmaker",
     "tenant_column",
     "utc_now",
+    "uuid4",
     "uuidv7",
     "with_deleted",
 ]

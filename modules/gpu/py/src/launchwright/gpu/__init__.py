@@ -60,6 +60,7 @@ from launchwright.gpu.placement import (
     reconcile,
 )
 from launchwright.gpu.provider import CopyHostsBinding, GpuModuleProvider
+from launchwright.gpu.services.events import HOST_ADDED, HOST_STATE_CHANGED
 from launchwright.gpu.services.sql_store import SqlFleetStore
 from launchwright.gpu.services.store import (
     FleetStore,
@@ -73,6 +74,8 @@ from launchwright.gpu.tables import GpuTables, gpu_tables
 from launchwright.gpu.watchdog import BeatFile, HostWatchdog, reap_silent, reap_slow
 
 __all__ = [
+    "HOST_ADDED",
+    "HOST_STATE_CHANGED",
     "AgentSettings",
     "BeatFile",
     "Broker",

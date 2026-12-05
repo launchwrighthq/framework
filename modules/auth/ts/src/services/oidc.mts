@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { BaseDriver, LaunchwrightError, type Logger, safeEqual, z } from '@launchwrighthq/kernel';
 import { HttpError } from '@launchwrighthq/http';
+import { type ProviderCall, type ProviderFetch, providerRequest } from '@launchwrighthq/kernel/fetch';
 import { createLocalJWKSet, errors as joseErrors, type JSONWebKeySet, type JWTPayload, jwtVerify } from 'jose';
 import type { AuthMethod, MethodCapability, MethodContext, StartResult, VerifiedIdentity } from '../drivers/method/contract.mts';
 import { METHOD_SPEC_VERSION } from '../drivers/method/contract.mts';
@@ -54,13 +55,13 @@ export function pkceChallenge(verifier: string): string {
 
 /**
  * An OIDC sign-in method. A subclass maps the claims of a checked ID token to an identity.
- * Provider calls use `redirect: 'error'`, so a token endpoint cannot send the code elsewhere.
+ * Provider calls follow no redirect, so a token endpoint cannot send the code elsewhere.
  * A failure gives 401 `auth.credentials.invalid`; the reason goes only into the error cause.
  */
 export abstract class OidcMethod extends BaseDriver implements AuthMethod {
   private keys: { set: ReturnType<typeof createLocalJWKSet>; at: number } | undefined;
   private lastFetch = 0;
-  private readonly fetchFn: typeof fetch;
+  private readonly fetchFn: ProviderFetch;
   private readonly log: Logger | undefined;
 
   protected constructor(
@@ -128,16 +129,22 @@ export abstract class OidcMethod extends BaseDriver implements AuthMethod {
 
   private async exchange(code: string, verifier: string, redirectUri: string): Promise<string> {
     const body = new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, client_id: this.config.clientId, code_verifier: verifier });
-    const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
+    const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded' };
     const secret = this.config.clientSecret;
     if (secret !== undefined) {
       if (this.config.tokenAuth === 'basic') headers.authorization = `Basic ${Buffer.from(`${this.config.clientId}:${secret}`).toString('base64')}`;
       else body.set('client_secret', secret);
     }
-    const res = await this.call(this.config.tokenUrl as string, { method: 'POST', headers, body });
-    if (!res.ok) throw invalidCredentials(new Error(`token endpoint answered ${res.status}`));
-    const json = (await res.json()) as { id_token?: unknown };
-    if (typeof json.id_token !== 'string') throw invalidCredentials(new Error('token endpoint gave no id_token'));
+    let json: { id_token?: unknown } | null;
+    try {
+      json = (await this.call({ method: 'POST', url: this.config.tokenUrl as string, headers, body: body.toString() }, 'token')) as { id_token?: unknown } | null;
+    } catch (err) {
+      // A token endpoint that refuses the code, or answers with no JSON, refuses the credential.
+      const status = answeredStatus(err);
+      if (status !== undefined) throw invalidCredentials(new Error(`token endpoint answered ${status}`, { cause: err }));
+      throw err;
+    }
+    if (typeof json?.id_token !== 'string') throw invalidCredentials(new Error('token endpoint gave no id_token'));
     return json.id_token;
   }
 
@@ -174,20 +181,41 @@ export abstract class OidcMethod extends BaseDriver implements AuthMethod {
   private async jwks(now: number, refresh: boolean): Promise<ReturnType<typeof createLocalJWKSet>> {
     if (!refresh && this.keys !== undefined && now - this.keys.at < this.config.jwksCacheMs) return this.keys.set;
     this.lastFetch = now;
-    const res = await this.call(this.config.jwksUrl, { headers: { accept: 'application/json' } });
-    if (!res.ok) throw authError(502, 'auth.oidc.jwks', `The JWKS endpoint of "${this.name}" answered ${res.status}`);
-    const set = createLocalJWKSet((await res.json()) as JSONWebKeySet);
+    let body: unknown;
+    try {
+      body = await this.call({ url: this.config.jwksUrl }, 'jwks');
+    } catch (err) {
+      const status = answeredStatus(err);
+      if (status !== undefined) throw authError(502, 'auth.oidc.jwks', `The JWKS endpoint of "${this.name}" answered ${status}`, { cause: err });
+      throw err;
+    }
+    const set = createLocalJWKSet(body as JSONWebKeySet);
     this.keys = { set, at: now };
     return set;
   }
 
-  private async call(url: string, init: RequestInit): Promise<Response> {
+  /**
+   * One call to the provider. No answer and a redirect give 502 `auth.oidc.unreachable`. Any other
+   * failure is the `LaunchwrightError` of `providerRequest`, with the status in its context.
+   */
+  private async call(req: ProviderCall<string | undefined>, what: string): Promise<unknown> {
     try {
-      return await this.fetchFn(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(this.config.timeoutMs) });
+      const res = await providerRequest(this.fetchFn, { area: 'auth.oidc', supplier: this.name, what, req, timeoutMs: this.config.timeoutMs });
+      return res.body;
     } catch (cause) {
-      throw authError(502, 'auth.oidc.unreachable', `The OIDC provider of "${this.name}" did not answer`, { cause });
+      if (cause instanceof LaunchwrightError && (cause.code === 'auth.oidc.redirect' || typeof cause.context.status !== 'number')) {
+        throw authError(502, 'auth.oidc.unreachable', `The OIDC provider of "${this.name}" did not answer`, { cause });
+      }
+      throw cause;
     }
   }
+}
+
+/** The status of a provider answer that `call` refused, or undefined for any other error. */
+function answeredStatus(err: unknown): number | undefined {
+  if (!(err instanceof LaunchwrightError) || err instanceof HttpError) return undefined;
+  const status = err.context.status;
+  return typeof status === 'number' ? status : undefined;
 }
 
 /** The messages of an error's cause chain, for a log line. It carries no token and no secret. */

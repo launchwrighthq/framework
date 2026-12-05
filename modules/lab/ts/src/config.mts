@@ -23,7 +23,11 @@ export const DEFAULT_DEVICES: Readonly<Record<string, LabDevice>> = {
  * - `judgeProfile`: the `llm` profile of the `judge` scorer.
  * - `client`: the Vite config of the project's client, for the live frames of a `ui` experiment.
  * - `port`: the port of `lw lab open`.
+ * - `bodyMaxBytes`: the largest request body that the Lab server takes.
  */
+/** The largest request body of the Lab server: the default of key `bodyMaxBytes`. */
+export const BODY_LIMIT = 1_000_000;
+
 export const labConfig = z.strictObject({
   devices: z.record(z.string().regex(SLUG_RE), device).default({}),
   serve: z.array(z.string().min(1)).default(['lab/', 'apps/*/src/', 'brand/', 'docs/specs/', 'node_modules/@fontsource*/']),
@@ -31,6 +35,7 @@ export const labConfig = z.strictObject({
   judgeProfile: z.string().min(1).optional(),
   client: z.string().min(1).default('apps/client/vite.config.ts'),
   port: z.number().int().min(1).max(65_535).default(4801),
+  bodyMaxBytes: z.number().int().positive().default(BODY_LIMIT),
 });
 export type LabConfig = z.infer<typeof labConfig>;
 

@@ -21,11 +21,11 @@ function served(status = 200, body = UPSTREAM): { fetch: SafeFetch; urls: string
   };
 }
 
-async function run(args: string[], fetch?: SafeFetch) {
+async function run(args: string[], fetch?: SafeFetch, config?: Record<string, unknown>) {
   const cwd = mkdtempSync(join(tmpdir(), 'lw-abuse-cmd-'));
   const out: string[] = [];
   const err: string[] = [];
-  const code = await abuseCommand.run(args, { cwd, out: (l) => out.push(l), err: (l) => err.push(l), ...(fetch ? { fetch } : {}) });
+  const code = await abuseCommand.run(args, { cwd, out: (l) => out.push(l), err: (l) => err.push(l), ...(fetch ? { fetch } : {}), ...(config ? { config } : {}) });
   return { code, out, err, cwd };
 }
 
@@ -53,6 +53,12 @@ describe('lw abuse disposable update', () => {
     const s = served();
     await run(['disposable', 'update', '--out', 'list.txt', '--min', '1'], s.fetch);
     expect(s.inits.map((i) => i?.timeoutMs)).toEqual([60_000]);
+  });
+
+  it('takes the deadline from config key abuse.disposable.downloadTimeoutMs', async () => {
+    const s = served();
+    await run(['disposable', 'update', '--out', 'list.txt', '--min', '1'], s.fetch, { abuse: { disposable: { downloadTimeoutMs: 5_000 } } });
+    expect(s.inits.map((i) => i?.timeoutMs)).toEqual([5_000]);
   });
 
   it('exits 1 for an HTTP error and for a short list, and writes nothing', async () => {

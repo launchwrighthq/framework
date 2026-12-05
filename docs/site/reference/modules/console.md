@@ -33,6 +33,7 @@ React operator console: shell, sidebar and routes from page meta and permissions
 | `environment` | `string` | optional | The name on the environment badge. `production` is red. |
 | `modules` | `array` | `[]` | More installed modules, for pages of a module that has no provider yet. |
 | `preferences.maxBytes` | `integer` | `16384` | The largest saved preference, as JSON. |
+| `queue.resultMaxBytes` | `integer` | `65536` | The largest result that an operator saves with a confirmed effect, as JSON. A larger one gives `console.queue.result.size`. |
 | `release` | `custom` | optional | Removed. Boot fails with the key `console.release`: `me` gives the release id of config section `stamp`, and the `http` module sends it in `x-lw-release`. |
 | `routes.auth` | `string \| array` | optional | The auth methods of the route group, for example `session`. |
 | `routes.disable` | `array` | optional | Moves (the prefix replaces `/v1`), turns off or replaces a route by id. |

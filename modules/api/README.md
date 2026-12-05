@@ -1,6 +1,6 @@
 # api
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `api` module turns the endpoints of the route tables into one API catalogue. The catalogue
 drives the router, the OpenAPI documents, the Markdown docs, `llms.txt`, the MCP tools and the typed
@@ -471,6 +471,12 @@ await app.boot();
 const catalogue = buildCatalogue([table]);
 entries.node(buildHonoApp(app, [table, apiRoutes(app, catalogue)]), 3000);
 ```
+
+## User data
+
+`api_keys` and the OAuth grants, codes and tokens key rows by `user_id`. They hold ids, scopes,
+times and the hash of each secret, and no personal column. The export leaves out each `hash`
+column. An erased user reads as deleted, so the keys and the tokens of the user stop working.
 
 ## Tests
 

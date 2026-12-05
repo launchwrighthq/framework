@@ -18,6 +18,8 @@ export interface ExecuteDeps {
   log: Logger;
   backoff?: { baseMs: number; maxMs: number } | undefined;
   ledger?: EffectLedger | undefined;
+  /** The largest job result in bytes of JSON (config `queue.resultMaxBytes`). */
+  resultMaxBytes?: number | undefined;
 }
 
 type Outcome = { ok: true; result: string | null } | { ok: false; error: unknown };
@@ -57,7 +59,7 @@ async function runHandler(j: ClaimedJob, d: ExecuteDeps, scope: Container, state
     const ctx = jobContext({ job: j, owner: d.owner, signal, container: scope, log: d.log.child({ job: j.id, kind: j.kind }), state, ledger: d.ledger });
     const value = await d.def.handle(payload, ctx);
     try {
-      return { ok: true, result: resultJson(j.id, value) };
+      return { ok: true, result: resultJson(j.id, value, d.resultMaxBytes) };
     } catch (err) {
       return { ok: false, error: new PermanentJobError((err as LaunchwrightError).message, { cause: err, context: { id: j.id } }) };
     }

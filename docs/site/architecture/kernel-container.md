@@ -11,9 +11,12 @@ sources:
   - modules/http/ts/src/tokens.mts
   - modules/cache/ts/src/services/manager.mts
   - modules/cache/ts/src/tokens.mts
+  - modules/kernel/ts/src/events.mts
+  - modules/db/ts/src/services/client.mts
+  - modules/db/py/src/launchwright/db/services/commit.py
 synced:
-  commit: 5b892b090
-  hash: sha256:73c0f4a6f8485cb57f65efd7ab3a887f4a202457e1bfd1c86d055661ac770c23
+  commit: f30bb8346
+  hash: sha256:54c3897f501a277e6a36cb438914be5677e581190b4e2d45aaccc53347970d87
 ---
 
 # Kernel and Container
@@ -332,6 +335,33 @@ async rename(id: string, name: string, opts: WriteOptions = {}): Promise<Show> {
 A check that another service makes, such as `rbac.can`, reads outside the transaction. With
 PGlite, which runs one statement at a time, call such a service before the transaction or pass it
 the same `tx`.
+
+The event of a write joins the same transaction. The method passes its executor to the event bus:
+`app.events.emit(event, payload, { tx })` in TypeScript, and `events.emit(event, payload,
+conn=conn)` in Python. With the `queue` outbox, the event row commits or rolls back with your
+rows. Without a transport, the in-process handlers run after your transaction commits, and never
+after a rollback:
+
+```ts
+async rename(id: string, name: string, opts: WriteOptions = {}): Promise<Show> {
+  if (opts.tx) return withTx(this, opts.tx).rename(id, name);
+  const [row] = await this.db.update(shows).set({ name }).where(eq(shows.id, id)).returning();
+  await this.events?.emit(showRenamed, { showId: id, name }, { tx: this.db });
+  return row;
+}
+```
+
+`Db.afterCommit(fn)` of `@launchwrighthq/db` is the hook behind it. In a transaction, it keeps `fn`
+until the outermost commit, and a rollback, or the rollback of the savepoint that holds the call,
+drops it. Outside a transaction, it runs `fn` at once. A failed `fn` makes `transaction()` throw
+`db.after_commit` after the commit, so your rows stay committed. The test database of
+`@launchwrighthq/db/testing` runs each test in a transaction that never commits, so there a
+`db.transaction()` of the test acts as the outermost commit.
+
+In Python, `launchwright.db` adds the commit hook of a SQLAlchemy `AsyncConnection`, `AsyncSession`
+or `Session` when it is imported. A psycopg connection has no commit hook, so an in-process `emit`
+with one throws `kernel.event.executor`. A handler that fails after the commit is logged as
+`kernel.event.handler`. `await events.settled()` waits for the handlers that a commit started.
 
 A Python store that opens its own connection takes an injected `connect`, for example a pool. The
 guard `tools/tests/guards/repo/direct-connect.test.mts` fails on a module file that calls

@@ -1,6 +1,6 @@
 # monitoring
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `monitoring` module deploys the observability stack. It renders a
 compose file and the config of each tool from one config section. A deploy target puts the files
@@ -130,6 +130,10 @@ imports, with `bind:port` upstreams) or `none` (no proxy; a hostname then fails 
 - GlitchTip and Grafana have their own login, so their sites have no basic auth.
 - GlitchTip with `glitchtip.url` gets no site, so it runs with `proxy.mode: none` too. A LAN url
   carries the events as plain HTTP. A tailnet url carries them inside WireGuard.
+- GlitchTip with `glitchtip.tls: 'internal'` gets a site with `tls internal` on its private
+  hostname. Caddy signs the certificate with its own CA, so the browser sends a secure cookie
+  after the operator installs the root certificate. Copy it from the box with
+  `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .` in the stack folder.
 
 ## Node agent
 
@@ -202,6 +206,7 @@ Section `monitoring`. Every key has a default except the ones a component needs 
 | `alertmanager.groupBy`, `.groupWait`, `.groupInterval`, `.repeatInterval` | `[alertname, service, job]`, `30s`, `5m`, `4h` | Grouping. |
 | `glitchtip.hostname` or `glitchtip.url`, `.secretKey`, `.postgres` | none | Required when GlitchTip is on. `postgres` is `{ mode: bundled, password }` or `{ mode: external, url }`. |
 | `glitchtip.url` | none | The origin of GlitchTip on a private network, in place of `hostname`. `GLITCHTIP_DOMAIN` is the url, and no proxy serves it. An `http://` url names a host in `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `127.0.0.0/8` or `fc00::/7`, or a `*.ts.net` name. An `https://` url takes any host. |
+| `glitchtip.tls` | none | `internal`: the bundled Caddy serves `glitchtip.hostname` with `tls internal`, a certificate of its own CA, for a private name with no public ACME issuer. It needs `hostname` and `proxy.mode: bundled`. `lw monitoring render` prints the root certificate path, `/data/caddy/pki/authorities/local/root.crt` in the `caddy` container (`CADDY_ROOT_CERT`, `rootCertificate(cfg)`, `RenderedStack.rootCertificate`). Install that file in each browser, and in each process that sends events. Blackbox does not probe the site. |
 | `glitchtip.redis` | `{ mode: none }` | `none` sets `VALKEY_URL` empty (Postgres does the cache and queue), `bundled` or `{ mode: external, url }`. |
 | `glitchtip.emailUrl`, `.fromEmail` | none | `EMAIL_URL` and `DEFAULT_FROM_EMAIL`. |
 | `glitchtip.retentionDays`, `.eventRetentionDays`, `.openRegistration` | `30`, `7`, `false` | GlitchTip retention and sign-up. |

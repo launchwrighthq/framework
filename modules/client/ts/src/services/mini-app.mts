@@ -52,6 +52,8 @@ export interface StartMiniAppOptions extends Omit<TelegramSessionOptions, 'initD
   chrome?: ChromeColors;
   /** Call `WebApp.expand()`. Default true. */
   expand?: boolean;
+  /** The longest route of a continuation (config `client.deepLinks.routeMax`). Default `CONTINUATION_ROUTE_MAX`. */
+  routeMax?: number;
 }
 
 export interface MiniApp {
@@ -70,13 +72,13 @@ export interface MiniApp {
  * becomes `error` with reason `missing`.
  */
 export function startMiniApp(opts: StartMiniAppOptions = {}): MiniApp {
-  const { webApp: given, chrome, expand, ...sessionOpts } = opts;
+  const { webApp: given, chrome, expand, routeMax, ...sessionOpts } = opts;
   const webApp = given ?? telegramWebApp();
   const launch = readLaunchParams();
   const initData = webApp?.initData || launch.initData || '';
   const session = createTelegramSession({ ...sessionOpts, initData });
   const startParam = launch.startParam ?? (initData === '' ? undefined : parseInitData(initData).startParam);
-  const links = { deepLinks: createDeepLinks(), ...(startParam === undefined ? {} : { startParam }) };
+  const links = { deepLinks: createDeepLinks(routeMax === undefined ? {} : { routeMax }), ...(startParam === undefined ? {} : { startParam }) };
   if (webApp === undefined) {
     setPlatform(webPlatform);
     void session.start();

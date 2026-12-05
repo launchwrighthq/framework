@@ -17,8 +17,8 @@ sources:
   - modules/abuse/ts/src/drivers/captcha/contract.mts
   - modules/abuse/ts/src/testing/index.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:a90bd365dd33b779e3b1d96e6ce84043e4c44fd511662be67c1602ad8e1d5d22
+  commit: cabefb27f
+  hash: sha256:d6f26b7ef8e018cc411a36b8cb0676d1224e6d73ea1ff70b895f2d4adf473cab
 ---
 
 # Abuse Protection
@@ -209,7 +209,8 @@ lw abuse disposable update
 lw abuse disposable update --from https://lists.example/d.conf --out config/disposable.txt --min 500
 ```
 
-`--from` must be `https`. A line that is not a domain gives `abuse.disposable.invalid`. A list with
+The download stops after `disposable.downloadTimeoutMs` (default 60000 ms). `--from` must be
+`https`. A line that is not a domain gives `abuse.disposable.invalid`. A list with
 fewer than `--min` domains (default 1000) gives `abuse.disposable.short`. The exit codes are 0 for
 written, 1 for a download or list error and 2 for a usage error.
 

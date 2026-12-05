@@ -54,7 +54,7 @@ export class Preferences {
       .insert(preferences)
       .values({ tenantId: preferenceTenant(tenantId), userId, type, channel, mode })
       .onConflictDoUpdate({ target: [preferences.tenantId, preferences.userId, preferences.type, preferences.channel], set: { mode, updatedAt: this.clock().date() } });
-    await this.events()?.emit(preferenceChanged, { userId, tenantId: preferenceTenant(tenantId), type, channel, mode });
+    await this.events()?.emit(preferenceChanged, { userId, tenantId: preferenceTenant(tenantId), type, channel, mode }, { tx: db });
   }
 
   /** Deletes the row of one cell in one tenant, so the default applies again. */

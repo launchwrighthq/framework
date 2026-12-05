@@ -11,9 +11,19 @@ export interface StaticFilesOptions {
   maxAge?: number;
   /** Paths under `dir` that are never served, such as the document template. Default `['index.html']`. */
   exclude?: readonly string[];
+  /** The document of a client-rendered app, for a navigation that no file and no route answers. Default: none. */
+  fallback?: StaticFallback;
+}
+
+export interface StaticFallback {
+  /** The document under `dir`. Default `index.html`. */
+  file?: string;
+  /** URL path prefixes that never get the document. Default `['/api']`. */
+  except?: readonly string[];
 }
 
 const IMMUTABLE = 'public, max-age=31536000, immutable';
+const DEFAULT_EXCEPT: readonly string[] = ['/api'];
 
 const TYPES: Readonly<Record<string, string>> = {
   html: 'text/html; charset=utf-8',
@@ -90,11 +100,36 @@ async function fileSize(file: string): Promise<number | undefined> {
   }
 }
 
+/** The answer with the bytes of `file`, or with no body for HEAD. */
+async function fileResponse(file: string, method: string, headers: Record<string, string>): Promise<Response> {
+  if (method === 'HEAD') return new Response(null, { status: 200, headers });
+  const { readFile } = await import('node:fs/promises');
+  return new Response(new Uint8Array(await readFile(file)), { status: 200, headers });
+}
+
+/** True for a path at or under one of `prefixes`, such as `/api` and `/api/users` for `/api`. */
+function underAny(pathname: string, prefixes: readonly string[]): boolean {
+  return prefixes.some((p) => {
+    const base = p.replace(/\/+$/, '');
+    return pathname === base || pathname.startsWith(`${base}/`);
+  });
+}
+
+/** True when the `Accept` header names `text/html`. A script or a `fetch` call sends another type. */
+function acceptsHtml(req: Request): boolean {
+  return /(^|,)\s*text\/html\s*(;|,|$)/i.test(req.headers.get('accept') ?? '');
+}
+
 /**
  * Serves the files of `opts.dir` for GET and HEAD. A file under `immutable` gets a one-year
  * immutable cache, another file `max-age` of `maxAge`. A path that is not a served file calls
  * `next()`: a folder, a missing or excluded file, and any path with a dot segment or an encoded
  * separator. HEAD gets the headers and no body.
+ *
+ * With `fallback`, a request under `prefix` that accepts `text/html` and that no route answers
+ * gets the document with `Cache-Control: no-store` in place of the 404 answer. A path that a
+ * route owns keeps the answer of the route, a forward route too, and a path under
+ * `fallback.except` keeps its 404. The document is read on each request.
  */
 export function staticFiles(opts: StaticFilesOptions): Middleware {
   const root = opts.dir.replace(/\/+$/, '');
@@ -102,17 +137,22 @@ export function staticFiles(opts: StaticFilesOptions): Middleware {
   const immutable = opts.immutable ?? 'assets/';
   const other = `public, max-age=${opts.maxAge ?? 300}`;
   const exclude = new Set(opts.exclude ?? ['index.html']);
+  const document = opts.fallback === undefined ? undefined : `${root}/${opts.fallback.file ?? 'index.html'}`;
+  const except = opts.fallback?.except ?? DEFAULT_EXCEPT;
+  const navigation = (pathname: string, req: Request): boolean => (pathname.startsWith(prefix) || `${pathname}/` === prefix) && !underAny(pathname, except) && acceptsHtml(req);
   return async (ctx, next) => {
     const method = ctx.req.method;
     if (method !== 'GET' && method !== 'HEAD') return next();
     const rel = relativeFile(ctx.url.pathname, prefix);
-    if (rel === undefined || exclude.has(rel)) return next();
-    const file = `${root}/${rel}`;
-    const size = await fileSize(file);
-    if (size === undefined) return next();
-    const headers = { 'content-type': contentType(rel), 'content-length': String(size), 'cache-control': rel.startsWith(immutable) ? IMMUTABLE : other };
-    if (method === 'HEAD') return new Response(null, { status: 200, headers });
-    const { readFile } = await import('node:fs/promises');
-    return new Response(new Uint8Array(await readFile(file)), { status: 200, headers });
+    const size = rel === undefined || exclude.has(rel) ? undefined : await fileSize(`${root}/${rel}`);
+    if (rel !== undefined && size !== undefined) {
+      return fileResponse(`${root}/${rel}`, method, { 'content-type': contentType(rel), 'content-length': String(size), 'cache-control': rel.startsWith(immutable) ? IMMUTABLE : other });
+    }
+    if (document === undefined || !navigation(ctx.url.pathname, ctx.req)) return next();
+    const res = await next();
+    if (res.status !== 404 || ctx.route !== undefined) return res;
+    const length = await fileSize(document);
+    if (length === undefined) return res;
+    return fileResponse(document, method, { 'content-type': TYPES.html as string, 'content-length': String(length), 'cache-control': 'no-store' });
   };
 }

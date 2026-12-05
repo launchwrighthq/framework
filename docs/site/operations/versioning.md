@@ -16,8 +16,8 @@ sources:
   - modules/gpu-image/py/src/launchwright/gpu_image/services/running.py
   - modules/gpu-image/py/src/launchwright/gpu_image/services/versions.py
 synced:
-  commit: ba2a3a671
-  hash: sha256:e9ab186c3939bc5ad46803774e71a4cd8d2c8c19bfb2f60d72fb796836b15a39
+  commit: 310473bbd
+  hash: sha256:c79b5854c0011b34f4455affcc22f56527a93df2034f7dc194001e0be0b5bdb9
 ---
 
 # Versioning and Releases
@@ -143,8 +143,9 @@ section, then runs the verify command. A failed verify restores every file and c
 (`release.verify`). Then the release commits `chore(release): vX.Y.Z` and creates the annotated tag
 `vX.Y.Z`.
 
-Each shell command of the release, the verify command included, has 2 hours. A command that runs
-longer gets SIGTERM, and the release restores every file and fails with `release.run.timeout`.
+Each shell command of the release, the verify command included, has `release.shellTimeoutMs`
+(default 2 hours). A command that runs longer gets SIGTERM, and the release restores every file and
+fails with `release.run.timeout`. Each git call has `release.gitTimeoutMs` (default 5 minutes).
 
 ### Choosing the Bump {#choosing-the-bump}
 
@@ -208,7 +209,7 @@ A refused push moves neither the branch nor the tag on `origin` (`release.push`)
 the command prints the push command. The `ci` stub `release.yml` runs on the tag and creates the
 GitHub release with the changelog section as its notes.
 
-The `release` config section sets the base branch and the verify command:
+The `release` config section sets the base branch, the verify command and the two budgets:
 
 ```ts
 modules: {

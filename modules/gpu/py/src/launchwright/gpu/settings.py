@@ -6,9 +6,13 @@ import base64
 import binascii
 from typing import Annotated, Any, Literal
 
+from launchwright.gpu_image import REGISTRY_TIMEOUT_SECONDS
 from launchwright.kernel import ManagerConfig, SectionModel
 from pydantic import ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
+
+#: The shortest life of the input and output URLs of a typed call.
+CALL_URL_SECONDS = 3600
 
 _CONFIG = ConfigDict(extra="forbid", alias_generator=to_camel, populate_by_name=True)
 
@@ -89,6 +93,8 @@ class BrokerSettings(SectionModel):
     model_config = _CONFIG
 
     lease_ms: int = Field(default=60_000, ge=1_000)
+    #: The shortest life of the input and output URLs of a typed call. A longer lease wins.
+    call_url_seconds: int = Field(default=CALL_URL_SECONDS, ge=60)
     max_claim: int = Field(default=4, ge=1, le=64)
     #: The retry delay of a call that a host failed with ``retry``.
     retry_seconds: float = Field(default=30.0, ge=0)
@@ -176,6 +182,8 @@ class ImageSettings(SectionModel):
     #: The pull login of the control side for the registry lookups, or none for a public image.
     username: str = ""
     password: str = Field(default="", repr=False)
+    #: The time limit of one registry request.
+    registry_timeout_seconds: float = Field(default=REGISTRY_TIMEOUT_SECONDS, gt=0)
 
 
 class TableSettings(SectionModel):

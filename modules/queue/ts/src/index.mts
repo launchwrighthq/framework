@@ -11,7 +11,7 @@ export { OUTBOX_LOCK, outboxRelayJob } from './jobs/relay.job.mts';
 export { retentionJob } from './jobs/retention.job.mts';
 export { checkEnqueue } from './services/checks.mts';
 export { cancelled, standaloneContext } from './services/context.mts';
-export type { CancelOutcome, KindPause } from './services/controls.mts';
+export { type CancelOutcome, cancelJob, type KindPause } from './services/controls.mts';
 export {
   checkPolicy,
   defaultClassify,

@@ -1,8 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { join } from 'node:path';
-import { dbProvider, DB } from '@launchwrighthq/db';
+import { dbProvider, DB, USER_DATA, UserDataHookRegistry } from '@launchwrighthq/db';
 import { createTables } from '@launchwrighthq/db/testing';
-import { BootError, createApp, jsonLogger, LaunchwrightError } from '@launchwrighthq/kernel';
+import { BootError, createApp, jsonLogger, LaunchwrightError, provider } from '@launchwrighthq/kernel';
 import { registeredSchedules } from '@launchwrighthq/queue';
 import { describe, expect, it } from 'vitest';
 import { FakeTransport, LogTransport, MAIL, mailProvider, mailTemplates } from '../../src/index.mts';
@@ -107,6 +107,25 @@ describe('mailProvider', () => {
     expect(named().map((s) => [s.cron, s.def.kind])).toEqual([['*/2 * * * *', 'mail.outbox']]);
     await on.shutdown();
     expect(named()).toEqual([]);
+  });
+
+  it('schedules the daily job mail.outbox.purge with config mail.outbox.enabled', async () => {
+    const named = () => registeredSchedules().filter((s) => s.name === 'mail.outbox.purge');
+    const off = await boot({});
+    expect(named()).toEqual([]);
+    await off.shutdown();
+    const on = await boot({ outbox: { enabled: true } });
+    expect(named().map((s) => [s.cron, s.def.kind])).toEqual([['53 3 * * *', 'mail.outbox.purge']]);
+    await on.shutdown();
+    expect(named()).toEqual([]);
+  });
+
+  it('registers the mail user data hook when the app binds USER_DATA', async () => {
+    const hooks = new UserDataHookRegistry();
+    const app = createApp({ providers: [provider({ name: 'accounts', register: (a) => a.instance(USER_DATA, hooks) }), mailProvider], config: { mail: {} } });
+    await app.boot();
+    expect(hooks.list().map((h) => [h.module, h.order])).toEqual([['mail', 70]]);
+    await app.shutdown();
   });
 
   it('keeps the mail.outbox schedule of one app when another app in the process shuts down', async () => {

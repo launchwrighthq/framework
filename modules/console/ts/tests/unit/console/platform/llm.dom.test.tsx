@@ -2,6 +2,7 @@
 // and posts the new text with a reason, and a reader sees no write form.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import LlmCalls from '../../../../src/console/platform/llm-calls.page.tsx';
 import LlmPrices from '../../../../src/console/platform/llm-prices.page.tsx';
 import LlmPrompts from '../../../../src/console/platform/llm-prompts.page.tsx';
 import { createMemoryHistory } from '../../../../src/react/index.mts';
@@ -70,6 +71,46 @@ describe('LLM prices page', () => {
     mountPrices(['console.enter', 'llm.prices.read']);
     await screen.findByText('m1');
     expect(screen.queryByRole('button', { name: 'Add rate' })).toBeNull();
+  });
+});
+
+const CALL = {
+  id: 'c1',
+  startedAt: '2026-01-01T00:00:00.000Z',
+  task: 'summarize',
+  profile: 'default',
+  driver: 'anthropic',
+  model: 'm1',
+  chainPosition: 0,
+  attempt: 1,
+  status: 'ok',
+  inputTokens: 10,
+  outputTokens: 4096,
+  latencyMs: 900,
+  costUsd: null,
+  promptName: null,
+  promptHash: null,
+  tenantId: null,
+  errorKind: null,
+  stopReason: 'max_tokens',
+};
+
+describe('LLM calls page', () => {
+  it('shows the stop reason of a call in its own column', async () => {
+    const api = fakeApi([
+      preferenceRoutes,
+      (c) => (c.method === 'GET' && c.path === '/llm/calls' ? { body: { rows: [CALL], total: 1 } } : undefined),
+    ]);
+    render(
+      <WithConsole me={meOf(['console.enter', 'llm.calls.read'], { modules: ['llm'] })} client={api.client} history={createMemoryHistory('/llm/calls')}>
+        <LlmCalls />
+      </WithConsole>,
+    );
+    const table = await screen.findByRole('table', { name: 'LLM calls' });
+    const row = (await within(table).findByText(CALL.task)).closest('tr');
+    const column = within(table).getAllByRole('columnheader').findIndex((h) => h.textContent === 'Stop reason');
+    expect(column).toBeGreaterThanOrEqual(0);
+    expect(row?.querySelectorAll('td')[column]?.textContent).toBe(CALL.stopReason);
   });
 });
 

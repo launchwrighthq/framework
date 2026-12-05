@@ -1,6 +1,6 @@
 # observe
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `observe` module sends logs, metrics and errors to a sink that the project selects in config.
 Each kind has its own manager, token and drivers. Every driver redacts secret keys before it sends
@@ -31,7 +31,8 @@ a record. A log budget limits the lines per key in a time window.
   `rate()` and `increase()` work. A gauge is the last value. A histogram is a summary:
   `quantile="0"` is the minimum and `quantile="1"` the maximum of the interval, `_sum` and `_count`
   are running totals. A name keeps letters, digits, `_`, `:` and `.`; VictoriaMetrics accepts a dot.
-  Give each process its own `instance` label, so two processes do not write one series.
+  Give each process its own `instance` label, so two processes do not write one series. A Python
+  process in a container gets that label by default (see "Python").
 - `datadog` (metrics): the metrics API v2, `POST https://api.<site>/api/v2/series` with the
   `DD-API-KEY` header. A counter is a `count`, a gauge a `gauge`. A histogram is four series:
   `<name>.count` and `<name>.sum` as `count`, `<name>.min` and `<name>.max` as `gauge`.
@@ -236,6 +237,7 @@ Section `observe`. Each kind has `default` (the driver name) and `drivers` (conf
 | `metrics.drivers.<name>` | `{}` | The config of each metrics driver (see the driver keys below). |
 | `errors.default` | `none` | The default error tracker. |
 | `errors.drivers.<name>` | `{}` | The config of each error tracker (see the driver keys below). |
+| `errors.drainSeconds` | `5` | Python: the longest wait at stop for the records that `ErrorCapture` holds. |
 | `maxPendingBatches` | `10` | TS: the batches that wait per HTTP driver. A new batch over the cap drops the oldest and adds 1 to `observe_batches_dropped_total`. |
 | `vitals.intervalMs` | `0` | The interval of the vitals line. `0` writes no line. |
 
@@ -244,8 +246,8 @@ Driver keys. Each is a key of `<kind>.drivers.<driver>`:
 | Kind | Driver | Keys |
 |---|---|---|
 | `logs` | `stdout` | `maxLineBytes` (none: no limit, at least 256), `stackFrames` (`10`) |
-| `logs` | `victorialogs` | `url` (required), `service`, `streamFields`, `authorization`, `accountId`, `projectId`, `batchSize`, `flushMs`, `timeoutMs` (`10000`), `maxLines` (Python, `10000`) |
-| `logs` | `datadog` | `apiKey` (required), `site` (`datadoghq.com`), `service`, `source`, `tags`, `hostname`, `batchSize` (at most 1000), `flushMs`, `timeoutMs` (`10000`), `maxLines` (Python, `10000`), `appKey` (for `lw logs`) |
+| `logs` | `victorialogs` | `url` (required), `service`, `streamFields`, `authorization`, `accountId`, `projectId`, `batchSize`, `flushMs`, `timeoutMs` (`10000`), `maxLines` (Python, `10000`), `flushDeadlineSeconds` (Python, `5`) |
+| `logs` | `datadog` | `apiKey` (required), `site` (`datadoghq.com`), `service`, `source`, `tags`, `hostname`, `batchSize` (at most 1000), `flushMs`, `timeoutMs` (`10000`), `maxLines` (Python, `10000`), `flushDeadlineSeconds` (Python, `5`), `appKey` (for `lw logs`) |
 | `metrics` | `otlp` | `endpoint` (required), `serviceName`, `headers`, `buckets`, `intervalMs`, `timeoutMs` (`10000`) |
 | `metrics` | `victoriametrics` | `url` (required), `labels`, `authorization`, `intervalMs`, `timeoutMs` (`10000`) |
 | `metrics` | `datadog` | `apiKey` (required), `site` (`datadoghq.com`), `tags`, `hostname`, `intervalMs`, `timeoutMs` (`10000`) |
@@ -301,8 +303,16 @@ The Python drivers take the same config keys as TS, with the TS names (`apiKey`,
 - `LogDriver.write()` is not async. `victorialogs` and `datadog` put the line in a queue of
   `maxLines` lines and return at once. One daemon thread per driver sends a batch when it is full,
   `flushMs` after the first waiting line, or on `flush()`. A full queue drops the oldest line and
-  counts it in `dropped_lines`. `flush()` waits 5 s at most, then raises `observe.log.flush`. A
+  counts it in `dropped_lines`. `flush()` waits `flushDeadlineSeconds` (default 5 s) at most, then
+  raises `observe.log.flush`. A
   failed send that no `flush()` waits for goes to stderr as one JSON line.
+- The container provides the kernel `Target` of the process. The `victorialogs` driver takes its
+  app as the default `service`, in place of `app`. The `victoriametrics` driver adds the label
+  `instance` with `<app>.<process>@<host>`, so two processes of one app on one host write two
+  series. A `service` or a `labels.instance` of the config wins. A container without an app
+  keeps `service: app` and adds no label. `LogManager(config, stamp, settings=, target=)` and
+  `MetricsManager(config, logs, target=)` take the `Target`, and so do `VictoriaLogsDriver` and
+  `VictoriaMetricsDriver`, whose `labels` holds the labels of every series.
 - `MetricsDriver.flush()` is async. `ObserveFlush` of the container calls it at `intervalMs`
   (see "Flush timer and error capture"). Outside a container, call `flush()` yourself.
 - `otlp` and `emf` write the same JSON text as TS. A whole number has no `.0`, and a time
@@ -361,9 +371,12 @@ The provider gives two more APP-scope types:
 - `ObserveFlush` (eager). It starts one task per built metrics driver with `interval_ms` above 0
   on the loop of the container, as the TS timer does. In a `SyncContainer` that is the loop of
   its `SyncRunner`. An async app starts it with `await container.get(ObserveFlush)`. A failed
-  flush writes `observe.metrics.flush_failed`. At close, the timers stop, then each built metrics
-  driver and error tracker flushes once. `MetricsManager.built()` and `ErrorManager.built()` give
-  the built drivers by name.
+  flush writes `observe.metrics.flush_failed`. A log driver gets no task: `victorialogs` and
+  `datadog` send from their own thread. At close, the timer tasks stop, then each built metrics
+  driver, log driver and error tracker flushes once. A log flush runs in a worker thread, and a
+  failed one writes `observe.logs.flush_failed`. `LogManager.built()`, `MetricsManager.built()`
+  and `ErrorManager.built()` give the built drivers by name, and `on_built` of the metrics manager
+  calls a listener with each new driver.
 - `ErrorCapture`, on request only. `setup(..., capture=container.get(ErrorCapture))` adds it to
   the root logger. A record of level ERROR and up with `exc_info` goes to the default error
   tracker, with `level` (`fatal` for CRITICAL, else `error`), the tags `logger`, `app` and
@@ -373,7 +386,13 @@ The provider gives two more APP-scope types:
   for 5 seconds at most, and `observe.errors.dropped` gives the count that was not sent.
 
 The `fake` metrics driver takes `intervalMs` (default 0) and `failures`. The `fake` error tracker
-counts `flushes` and takes `failures` and `hold`.
+counts `flushes` and takes `failures` and `hold`. The `fake` log driver counts `flushes`.
+
+`FakeLogDriver(flush_failures=n)` and `FakeErrorTracker(flush_failures=n)` raise on the first
+`n` flush calls, with `observe.log.send` and `observe.errors.send`. Each failed call takes one
+off the public `flush_failures` and still counts in `flushes`. In TS the config key and the field
+are `flushFailures`: `new FakeLogDriver({ flushFailures: n })` and
+`new FakeErrorTracker({ flushFailures: n })`.
 
 ## Tests
 

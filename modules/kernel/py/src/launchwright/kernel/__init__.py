@@ -1,14 +1,14 @@
 """Launchwright kernel: the public API."""
 
 from .actor import VIAS, Actor, Via
-from .apps import App, AppProcess, load_apps, select_app
+from .apps import App, AppProcess, Target, load_apps, select_app
 from .boot import BootContext, BootRuleCheck, RuleFinding, current_boot, environment_of
 from .clock import Clock, SystemClock
 from .crypto import hmac_base64, hmac_hex, safe_equal
 from .driver import BaseDriver, Driver
 from .env_grammar import EnvProfiles, env_profiles
 from .errors import BootError, LaunchwrightError, MissingKeyError
-from .events import EventBus, EventDef, define_event
+from .events import CommitHook, Deliver, EventBus, EventDef, add_commit_hook, define_event
 from .health import HealthCheck, HealthRegistry, HealthResult
 from .key_words import (
     SECRET_KEY_PATTERN,
@@ -53,14 +53,21 @@ from .services.fetch import (
     ProviderSend,
     ProviderSendAsync,
     ProviderStreamSend,
+    ProviderStreamSendSync,
     RequestClient,
     StreamAnswer,
     StreamClient,
+    SyncRequestClient,
+    SyncStreamAnswer,
+    SyncStreamClient,
     client_send,
+    client_send_sync,
     client_stream,
+    client_stream_sync,
     provider_request,
     provider_request_async,
     provider_stream,
+    provider_stream_sync,
     retry_after_ms,
     safe_url,
     status_suffix,
@@ -134,6 +141,8 @@ __all__ = [
     "BootError",
     "BootRuleCheck",
     "Clock",
+    "CommitHook",
+    "Deliver",
     "DrainContext",
     "DrainHook",
     "Driver",
@@ -163,6 +172,7 @@ __all__ = [
     "ProviderSend",
     "ProviderSendAsync",
     "ProviderStreamSend",
+    "ProviderStreamSendSync",
     "RedactLists",
     "RequestClient",
     "RuleFinding",
@@ -173,16 +183,23 @@ __all__ = [
     "StreamClient",
     "Sync",
     "SyncContainer",
+    "SyncRequestClient",
     "SyncRunner",
+    "SyncStreamAnswer",
+    "SyncStreamClient",
     "SystemClock",
+    "Target",
     "TraceContext",
     "Traceparent",
     "Via",
+    "add_commit_hook",
     "bindings",
     "check_timestamp",
     "checkout_commit",
     "client_send",
+    "client_send_sync",
     "client_stream",
+    "client_stream_sync",
     "closest_key",
     "current_boot",
     "current_trace",
@@ -218,6 +235,7 @@ __all__ = [
     "provider_request",
     "provider_request_async",
     "provider_stream",
+    "provider_stream_sync",
     "read_version_file",
     "redact_lists",
     "redact_matcher",

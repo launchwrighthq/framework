@@ -21,21 +21,25 @@ export interface ProbeOptions {
   /** The asset prefix. Default `/assets/`. */
   prefix?: string;
   fetch?: typeof fetch;
+  /** The time limit of each request (config `edge.assets.probeTimeoutMs`). Default 15000. */
+  timeoutMs?: number;
 }
 
 const ROUTE = '/lw-probe-route';
 const MISSING = 'lw-probe-missing.js';
-const TIMEOUT_MS = 15_000;
+/** The time limit of one probe request: the default of `edge.assets.probeTimeoutMs`. */
+export const PROBE_TIMEOUT_MS = 15_000;
 
 /** Sends the three probe requests to `url` with redirects off. A failed request is a failed check. */
 export async function probeSite(url: string, opts: ProbeOptions = {}): Promise<ProbeResult> {
   const base = url.replace(/\/+$/, '');
   const prefix = assetPrefix(opts.prefix ?? '/assets/');
   const send = opts.fetch ?? fetch;
+  const timeoutMs = opts.timeoutMs ?? PROBE_TIMEOUT_MS;
   const checks = await Promise.all([
-    probePath(send, base, '/', shellProblem),
-    probePath(send, base, ROUTE, shellProblem),
-    probePath(send, base, `${prefix}${MISSING}`, missingAssetProblem),
+    probePath(send, base, '/', shellProblem, timeoutMs),
+    probePath(send, base, ROUTE, shellProblem, timeoutMs),
+    probePath(send, base, `${prefix}${MISSING}`, missingAssetProblem, timeoutMs),
   ]);
   return { url, ok: checks.every((c) => c.ok), checks };
 }
@@ -49,10 +53,10 @@ function assetPrefix(prefix: string): string {
 
 type Judge = (status: number, contentType: string) => string | undefined;
 
-async function probePath(send: typeof fetch, base: string, path: string, judge: Judge): Promise<ProbeCheck> {
+async function probePath(send: typeof fetch, base: string, path: string, judge: Judge, timeoutMs: number): Promise<ProbeCheck> {
   let res: Response;
   try {
-    res = await send(`${base}${path}`, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
+    res = await send(`${base}${path}`, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
     await res.body?.cancel();
   } catch (err) {
     return { path, status: 0, contentType: '', ok: false, problem: `request failed: ${messageOf(err)}` };

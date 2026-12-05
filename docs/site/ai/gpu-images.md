@@ -21,8 +21,8 @@ sources:
   - modules/gpu-image/py/src/launchwright/gpu_image/testing/containers.py
   - cli/src/commands/python.mts
 synced:
-  commit: 19f20591c
-  hash: sha256:64f8f87f3569f7f3098c7679427a6247dd99b444b8a1876ab2116f45256fe826
+  commit: f30bb8346
+  hash: sha256:a3f19ac70e4bbbfc5e6e47acbdd22b9561c62caa845d63c235d026aaf06b0954
 ---
 
 # GPU Images
@@ -74,9 +74,11 @@ The kind has image calls (`build`, `push`, `pull`, `tag`, `images`, `remove`, `i
 `login`). Each container call takes `host`, a `DOCKER_HOST` value. The `local-docker` provider of
 [GPU Fleet](gpu-fleet.md) uses the container calls.
 
-Each call of the `cli` driver has a time limit: 120 seconds for a container call, 300 seconds for a
-local image call, and 4 hours for a build, a push or a pull. A call past its limit is killed and
-raises `gpu-image.docker.timeout`. A `docker` binary that does not start raises
+Each call of the `cli` driver has a time limit: 120 seconds for a container call
+(`containerTimeout`), 300 seconds for a local image call (`callTimeout`), and 4 hours for a build,
+a push, a pull or an image save (`transferTimeout`). The keys are seconds in
+`gpu-image.docker.drivers.cli`. A call past its limit is killed and raises
+`gpu-image.docker.timeout`. A `docker` binary that does not start raises
 `gpu-image.docker.missing`.
 
 The commands are `lw-gpu build`, `lw-gpu pull`, `lw-gpu update` and `lw-gpu prune`. In a project,
@@ -322,10 +324,10 @@ release:
    folder to `releases/<C>`.
 3. It points `previous` at the old release and `current` at the new one, with a symlink that it
    renames over the old one.
-4. It calls the restart hook (`--restart CMD`). A hook that runs longer than 300 seconds is killed
-   and counts as a failure.
-5. It runs the health check (`--health CMD`, in the release folder) until it exits 0 or
-   `host.healthSeconds` pass. A late check is killed and counts as a failed run. On a pass, the release stays. On a failure, `current` points back at
+4. It calls the restart hook (`--restart CMD`). A hook that runs longer than `host.restartSeconds`
+   (300) is killed and counts as a failure.
+5. It runs the health check (`--health CMD`, in the release folder) every
+   `host.healthIntervalSeconds` (2) until it exits 0 or `host.healthSeconds` pass. A late check is killed and counts as a failed run. On a pass, the release stays. On a failure, `current` points back at
    the previous release, the hook restarts again, and the code gets one failure. Code with 2
    failures is refused on that host.
 
@@ -334,9 +336,9 @@ restart hook: it sees `current` move and restarts its replicas on the new releas
 
 ### A Host Without a Store Key {#host-without-a-store-key}
 
-A rented untrusted host has no storage credential, and a TOML file reads no env value. Give its
-config a `[gpu-image.broker]` table with the broker URL and the host token, and no `[storage]`
-table:
+A rented untrusted host has no storage credential. Give its config a `[gpu-image.broker]` table
+with the broker URL and the host token, and no `[storage]` table. `token` is the token text, or
+`{ env = "<KEY>" }` for the env key that holds it:
 
 ```toml
 [gpu-image]
@@ -344,8 +346,11 @@ repository = "ghcr.io/podcasts/app"
 
 [gpu-image.broker]
 url = "https://broker.podcasts.example.com"
-token = "lwb.<host id>.<secret>"   # the LW_BROKER_TOKEN of this host
+token = { env = "LW_BROKER_TOKEN" }   # or the token text: "lwb.<host id>.<secret>"
 ```
+
+With the env form, one config file serves every host and holds no token. A key that is not set or
+is empty fails with `gpu-image.broker.token`, and the command exits 2.
 
 `lw-gpu update --host --code <C>` then asks the broker (`GET /v1/overlay`) for a presigned URL of
 overlay `<C>`, and downloads the tarball with it. The store gets no broker token. `--code`
@@ -420,8 +425,12 @@ image = resolve_image(registry, "ghcr.io/podcasts/app-gpu", "c2e8577ceabb", "920
 `HttpRegistry` reads the manifest digest over the OCI distribution API. It takes a pull token from
 a `Bearer` challenge, and sends the login only to an `https` token URL. A registry that does not
 answer raises `gpu-image.registry.unreachable`. Any other refusal raises
-`gpu-image.registry.refused`, with `ref` and `status` and never the login. The `gpu` fleet uses
-this reader with `gpu.images.resolve`. `FakeRegistry` of `launchwright.gpu_image.testing` serves
+`gpu-image.registry.refused`, with `ref` and `status` and never the login. Each request goes through
+the kernel `provider_request`, which follows no redirect, and has the time limit
+`gpu.images.registryTimeoutSeconds` (30). `HttpRegistry(send=...)` takes another send function of
+`provider_request`, for example one that answers with recorded replies as `HttpReply` values. The
+`gpu` fleet uses this reader with `gpu.images.resolve`. `FakeRegistry` of
+`launchwright.gpu_image.testing` serves
 the tests.
 
 ## Pruning Old Tags {#pruning-old-tags}

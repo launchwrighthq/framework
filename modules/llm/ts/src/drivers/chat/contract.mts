@@ -56,7 +56,17 @@ export interface ThinkingBlock {
 /** A tool result: `result` is text or a list of parts; `isError` marks a refused or failed call. */
 export type ToolMessage = { role: 'tool'; toolCallId: string; name: string; result: string | ContentPart[]; isError?: boolean };
 
-export type AssistantMessage = { role: 'assistant'; content: string; toolCalls?: ToolCall[]; thinking?: ThinkingBlock[] };
+/**
+ * The content blocks of an answer as the provider sent them, in order and untrimmed. Only the
+ * driver that `driver` names sends them back, unchanged; every other driver ignores them.
+ */
+export interface NativeContent {
+  driver: string;
+  content: unknown[];
+}
+
+/** An earlier answer. With `native` of its own driver, that driver sends `native` and reads no other field. */
+export type AssistantMessage = { role: 'assistant'; content: string; toolCalls?: ToolCall[]; thinking?: ThinkingBlock[]; native?: NativeContent };
 
 export type ChatMessage = { role: 'user'; content: string | ContentPart[] } | AssistantMessage | ToolMessage;
 
@@ -107,6 +117,8 @@ export interface ChatResult {
   providerMetadata?: ProviderMetadata;
   /** The thinking blocks of the answer, in order. Absent when the answer has none. */
   thinking?: ThinkingBlock[];
+  /** The content blocks of the answer, for a driver that checks that an earlier turn comes back unchanged. */
+  native?: NativeContent;
 }
 
 /** One event of a stream. The last event is always `finish`. */
@@ -146,13 +158,14 @@ export function clampMaxTokens(requested: number | undefined, cap: number | unde
   return cap === undefined ? requested : Math.min(requested, cap);
 }
 
-/** The assistant turn of an answer for the next request: the text, the tool calls and the thinking blocks. */
-export function assistantMessage(result: Pick<ChatResult, 'text' | 'toolCalls' | 'thinking'>): AssistantMessage {
+/** The assistant turn of an answer for the next request: the text, the tool calls, the thinking and the native blocks. */
+export function assistantMessage(result: Pick<ChatResult, 'text' | 'toolCalls' | 'thinking' | 'native'>): AssistantMessage {
   return {
     role: 'assistant',
     content: result.text,
     ...(result.toolCalls.length ? { toolCalls: result.toolCalls } : {}),
     ...(result.thinking?.length ? { thinking: result.thinking } : {}),
+    ...(result.native ? { native: result.native } : {}),
   };
 }
 

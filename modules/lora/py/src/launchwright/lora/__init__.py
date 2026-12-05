@@ -90,7 +90,7 @@ from launchwright.lora.services.training import (
     lora_key,
     run_meta,
 )
-from launchwright.lora.services.url_blobs import url_get, url_put
+from launchwright.lora.services.url_blobs import UrlBlobs, url_get, url_put
 from launchwright.lora.settings import LoraSettings, LoraStorageSettings, TrainerSettings
 
 __all__ = [
@@ -149,6 +149,7 @@ __all__ = [
     "TrainerManager",
     "TrainerSettings",
     "TypedCall",
+    "UrlBlobs",
     "UrlGet",
     "UrlPut",
     "apply_plan",

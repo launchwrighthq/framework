@@ -13,8 +13,8 @@ sources:
   - modules/api/README.md
   - modules/auth/ts/src/routes.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:9189a3b59a131eb4367af0e24d6fb196682fb2c67160a1f1ea072684fc3b1d08
+  commit: cabefb27f
+  hash: sha256:f6f4c3d33d59ea8ad74e8f9d661b4216e5ba76b72a8599fea927e3a65d5c1545
 ---
 
 # Authorization
@@ -348,7 +348,10 @@ describe('the editor role', () => {
 ```
 
 Each method of `RbacStore` that writes (`grant`, `revoke`, `assign`, `unassign`, `createRole`,
-`deleteRole` and `ensureOwnerRole`) takes an optional `{ tx }`. With it, the method and its
+`deleteRole` and `ensureOwnerRole`) emits an event after the change commits, and only when a row
+changed: `roleCreated`, `roleDeleted`, `roleAssigned`, `roleUnassigned`, `permissionsGranted` and
+`permissionsRevoked`. `contracts/events/rbac.json` lists the payloads. Each method takes an
+optional `{ tx }`. With it, the method and its
 permission reads run in the transaction of the caller. See [Joining a
 Transaction](../architecture/kernel-container.md#joining-a-transaction).
 

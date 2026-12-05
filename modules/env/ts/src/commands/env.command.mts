@@ -10,6 +10,7 @@ import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { envConfig } from '../config.mts';
 import { digestOf, isGuardedEnvFile, parseEnvText, readEnvBytes, renderEnvFile, undeclaredKeys, writeEnvFile } from '../services/envfile.mts';
 import { runLayoutCheck } from '../services/layout.mts';
 import { EnvRegistryError, type EnvRegistry, loadEnvRegistry } from '../services/registry.mts';
@@ -81,14 +82,11 @@ export function enginePath(cwd: string): string | undefined {
   return existsSync(framework) ? framework : undefined;
 }
 
-/** The limit of one engine run. The engine edits local files only, in well under a second. */
-export const ENGINE_TIMEOUT_MS = 60_000;
-
 /**
  * The default engine runner: `python3 <launcher> env <args>` in `cwd`. A run longer than
- * `timeoutMs` gets SIGKILL and rejects with `env.engine.timeout`.
+ * `timeoutMs` (config `env.engineTimeoutMs`) gets SIGKILL and rejects with `env.engine.timeout`.
  */
-export function processEngine(cwd: string, timeoutMs = ENGINE_TIMEOUT_MS): EngineRunner {
+export function processEngine(cwd: string, timeoutMs: number): EngineRunner {
   return async (args, input) => {
     const launcher = enginePath(cwd);
     if (launcher === undefined) {
@@ -118,7 +116,7 @@ async function runEngine(args: string[], opts: EnvCommandOptions, input?: string
   const declarations = registryFiles(opts)
     .filter((file) => existsSync(file))
     .flatMap((file) => ['--declarations', file]);
-  const engine = opts.engine ?? processEngine(opts.cwd);
+  const engine = opts.engine ?? processEngine(opts.cwd, engineTimeoutOf(opts));
   const result = await engine(['--root', opts.cwd, ...declarations, ...args], input);
   for (const line of linesOf(result.stdout)) opts.out(line);
   for (const line of linesOf(result.stderr)) opts.err(line);
@@ -284,6 +282,11 @@ async function check(dirs: string[], opts: EnvCommandOptions): Promise<number> {
     for (const note of ci.notes) opts.out(note);
   }
   return code;
+}
+
+/** The engine limit of the config section `env`. */
+function engineTimeoutOf(opts: EnvCommandOptions): number {
+  return envConfig.shape.engineTimeoutMs.parse((opts.config?.env as { engineTimeoutMs?: unknown } | undefined)?.engineTimeoutMs);
 }
 
 /** The env.toml files of the config section `env`, resolved against `cwd`. */

@@ -1,6 +1,6 @@
 # rbac
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/rbac` gives roles and permissions to a Launchwright project. Permissions live in
 an open registry: each module and the project add their own leaves. A user holds many roles. A
@@ -194,6 +194,11 @@ await rbac.assign(system, userId, editor.id);
 // A route group gate:
 const gate = requirePermission('notes.write');
 ```
+
+## User data
+
+`rbac_user_roles` holds a user id, a role id and a tenant id, and no personal column. Erasure
+keeps the rows: the erased user cannot sign in.
 
 ## Tests
 

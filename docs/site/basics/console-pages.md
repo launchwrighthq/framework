@@ -23,8 +23,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: ba2a3a671
-  hash: sha256:2a628140e33026effef547d92536153c41b0facebb73896ca577245d6a7b361a
+  commit: f30bb8346
+  hash: sha256:67ca84b2d9352677316d36fbc67bb78a5c08b77d129a6f558d5602611bb1e093
 ---
 
 # Console Pages
@@ -428,8 +428,8 @@ const consoleTable = consoleRoutes(app, { extensions: [episodesConsole, queueCon
 
 | Action | Takes | Change |
 |---|---|---|
-| Cancel | `queued`, `failed`, `waiting`, `paused` | The job goes to `cancelled`. |
-| Cancel | `running` | The worker stops the job at its next heartbeat. |
+| Cancel | `queued`, `failed`, `waiting`, `paused` | The job goes to `cancelled`, and its `notify` event resumes in the same transaction. |
+| Cancel | `running` | The worker stops the job at its next heartbeat, and the `notify` event resumes then. |
 | Pause | `queued`, `failed`, `waiting` | The job goes to `paused`. |
 | Resume | `paused` | The job goes back to the state before the pause. |
 | Replay | `dead` | The job goes to `queued` with no attempts. |
@@ -437,7 +437,9 @@ const consoleTable = consoleRoutes(app, { extensions: [episodesConsole, queueCon
 | Decide | an `uncertain` effect | The effect goes to `confirmed` or `failed`, and the jobs that wait on it go to `queued`. |
 
 Each action writes an audit row in the same transaction. An action on a state that it does not
-take answers 409 `queue.job.state`. The leaves are `console.queue.read`, `console.queue.write` and
+take answers 409 `queue.job.state`. The result that an operator saves with a confirmed effect is
+`console.queue.resultMaxBytes` (65536) bytes of JSON at most. A larger one fails with
+`console.queue.result.size`. The leaves are `console.queue.read`, `console.queue.write` and
 `console.queue.system`. `console.queue.system` adds the jobs with no tenant.
 [Queues](../digging-deeper/queues.md#operator-controls) explains the states.
 

@@ -1,6 +1,6 @@
 # brand
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `brand` module holds the brand of each tenant and derives every brand asset from it. A
 file under `brand/<slug>/` is a master that a person edits. Every other brand

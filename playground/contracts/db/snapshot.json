@@ -1890,7 +1890,8 @@
           "notNull": false,
           "primaryKey": false,
           "unique": false,
-          "default": null
+          "default": null,
+          "personal": "null"
         }
       ],
       "primaryKey": [],
@@ -2044,7 +2045,8 @@
           "notNull": false,
           "primaryKey": false,
           "unique": false,
-          "default": null
+          "default": null,
+          "personal": "null"
         },
         {
           "key": "locale",
@@ -2062,7 +2064,8 @@
           "notNull": false,
           "primaryKey": false,
           "unique": false,
-          "default": null
+          "default": null,
+          "personal": "null"
         },
         {
           "key": "tzSource",
@@ -2098,7 +2101,8 @@
           "notNull": false,
           "primaryKey": false,
           "unique": false,
-          "default": null
+          "default": null,
+          "personal": "null"
         },
         {
           "key": "sessionCount",
@@ -5265,6 +5269,15 @@
           "primaryKey": false,
           "unique": false,
           "default": null
+        },
+        {
+          "key": "stopReason",
+          "name": "stop_reason",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
         }
       ],
       "primaryKey": [],
@@ -5799,7 +5812,8 @@
           "notNull": true,
           "primaryKey": false,
           "unique": false,
-          "default": "'{}'::jsonb"
+          "default": "'{}'::jsonb",
+          "personal": "json-null"
         },
         {
           "key": "recipient",
@@ -5808,7 +5822,8 @@
           "notNull": true,
           "primaryKey": false,
           "unique": false,
-          "default": null
+          "default": null,
+          "personal": "hash"
         },
         {
           "key": "dedupeKey",
@@ -6438,7 +6453,8 @@
           "notNull": true,
           "primaryKey": false,
           "unique": false,
-          "default": null
+          "default": null,
+          "personal": "hash"
         },
         {
           "key": "locale",
@@ -6456,7 +6472,8 @@
           "notNull": true,
           "primaryKey": false,
           "unique": false,
-          "default": null
+          "default": null,
+          "personal": "json-null"
         },
         {
           "key": "dedupKey",
@@ -7294,7 +7311,8 @@
           "notNull": true,
           "primaryKey": false,
           "unique": false,
-          "default": null
+          "default": null,
+          "personal": "hash"
         },
         {
           "key": "keys",
@@ -7303,7 +7321,8 @@
           "notNull": false,
           "primaryKey": false,
           "unique": false,
-          "default": null
+          "default": null,
+          "personal": "null"
         },
         {
           "key": "userAgent",
@@ -7312,7 +7331,8 @@
           "notNull": false,
           "primaryKey": false,
           "unique": false,
-          "default": null
+          "default": null,
+          "personal": "null"
         },
         {
           "key": "createdAt",
@@ -10888,7 +10908,8 @@
           "notNull": false,
           "primaryKey": false,
           "unique": false,
-          "default": null
+          "default": null,
+          "personal": "null"
         },
         {
           "key": "writeAccessAt",

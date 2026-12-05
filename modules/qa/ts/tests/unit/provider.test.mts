@@ -1,8 +1,9 @@
-import { CLOCK, createApp, LaunchwrightError } from '@launchwrighthq/kernel';
+import { CLOCK, CONFIG, createApp, LaunchwrightError } from '@launchwrighthq/kernel';
 import { QA_TARGETS, qaProvider as libraryQaProvider } from '@launchwrighthq/qa-engine';
 import { ShiftClock } from '@launchwrighthq/qa-engine/world';
 import { fakeClock } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
+import { CHECK_TIMEOUT_MS, type QaConfig } from '../../src/config.mts';
 import { qaProvider } from '../../src/provider.mts';
 import { qaRoutes } from '../../src/routes.mts';
 
@@ -36,6 +37,15 @@ describe('qaProvider', () => {
     const clock = a.get(CLOCK);
     expect(clock).toBeInstanceOf(ShiftClock);
     expect(clock.now()).toBe(base.now());
+    await a.shutdown();
+  });
+
+  it('parses config qa.sessionCheckTimeoutMs next to the keys of the library', async () => {
+    const a = app({ sessionCheckTimeoutMs: 250, sessionRoute: '/me' }, 'local');
+    await a.boot();
+    const cfg = a.get(CONFIG).section<QaConfig>('qa');
+    expect({ timeout: cfg.sessionCheckTimeoutMs, route: cfg.sessionRoute }).toEqual({ timeout: 250, route: '/me' });
+    expect(cfg.sessionCheckTimeoutMs).not.toBe(CHECK_TIMEOUT_MS);
     await a.shutdown();
   });
 

@@ -8,7 +8,7 @@ from collections.abc import Mapping
 import pytest
 from launchwright.gpu_image import HttpRegistry, HttpReply, registry_path, resolve_image
 from launchwright.gpu_image.testing import FakeRegistry
-from launchwright.kernel import LaunchwrightError
+from launchwright.kernel import LaunchwrightError, ProviderFetchInit
 
 from ...support.registry import recorded
 
@@ -23,7 +23,7 @@ BASE_DIGEST = "sha256:" + "b2" * 32
 
 def test_resolves_the_image_tag_with_a_pull_token_of_the_challenge() -> None:
     fetch = recorded()
-    registry = HttpRegistry("bot", PASSWORD, fetch=fetch)
+    registry = HttpRegistry("bot", PASSWORD, send=fetch)
     found = resolve_image(registry, REPOSITORY, BASE, CODE)
     assert found is not None
     assert (found.tag, found.digest) == (f"img-{BASE}-{CODE}", IMAGE_DIGEST)
@@ -35,11 +35,11 @@ def test_resolves_the_image_tag_with_a_pull_token_of_the_challenge() -> None:
     login = base64.b64encode(f"bot:{PASSWORD}".encode()).decode()
     assert token.headers["Authorization"] == f"Basic {login}"
     assert again.headers["Authorization"].startswith("Bearer ")
-    assert "index.v1+json" in again.headers["Accept"]
+    assert "index.v1+json" in again.headers["accept"]
 
 
 def test_falls_back_to_the_base_tag_when_the_code_has_no_image() -> None:
-    found = resolve_image(HttpRegistry(fetch=recorded()), REPOSITORY, BASE, OTHER)
+    found = resolve_image(HttpRegistry(send=recorded()), REPOSITORY, BASE, OTHER)
     assert found is not None
     assert (found.tag, found.digest) == (f"base-{BASE}", BASE_DIGEST)
 
@@ -57,7 +57,7 @@ def test_neither_tag_gives_none() -> None:
 
 
 def reply(status: int, headers: Mapping[str, str] | None = None) -> HttpRegistry:
-    return HttpRegistry("bot", PASSWORD, fetch=lambda *_: HttpReply(status, dict(headers or {})))
+    return HttpRegistry("bot", PASSWORD, send=lambda *_: HttpReply(status, dict(headers or {})))
 
 
 def test_a_server_error_is_a_refusal_that_names_no_login() -> None:
@@ -78,12 +78,12 @@ def test_a_reply_without_a_sha256_digest_is_refused() -> None:
 def test_a_token_realm_over_http_is_refused_before_the_login_goes_out() -> None:
     sent: list[str] = []
 
-    def fetch(method: str, url: str, headers: Mapping[str, str]) -> HttpReply:
+    def fetch(url: str, init: ProviderFetchInit) -> HttpReply:
         sent.append(url)
         return HttpReply(401, {"www-authenticate": 'Bearer realm="http://evil.test/token"'})
 
     with pytest.raises(LaunchwrightError) as info:
-        HttpRegistry("bot", PASSWORD, fetch=fetch).digest(REPOSITORY, f"base-{BASE}")
+        HttpRegistry("bot", PASSWORD, send=fetch).digest(REPOSITORY, f"base-{BASE}")
     assert info.value.code == "gpu-image.registry.refused"
     assert sent == [f"https://ghcr.io/v2/acme/app-gpu/manifests/base-{BASE}"]
 
@@ -91,22 +91,22 @@ def test_a_token_realm_over_http_is_refused_before_the_login_goes_out() -> None:
 def test_a_redirect_is_a_refusal_and_sends_nothing_to_its_target() -> None:
     sent: list[str] = []
 
-    def fetch(method: str, url: str, headers: Mapping[str, str]) -> HttpReply:
+    def fetch(url: str, init: ProviderFetchInit) -> HttpReply:
         sent.append(url)
         return HttpReply(302, {"location": "https://evil.test/v2/"})
 
     with pytest.raises(LaunchwrightError) as info:
-        HttpRegistry("bot", PASSWORD, fetch=fetch).digest(REPOSITORY, f"base-{BASE}")
+        HttpRegistry("bot", PASSWORD, send=fetch).digest(REPOSITORY, f"base-{BASE}")
     assert (info.value.code, info.value.context["status"]) == ("gpu-image.registry.refused", 302)
     assert sent == [f"https://ghcr.io/v2/acme/app-gpu/manifests/base-{BASE}"]
 
 
 def test_a_registry_that_does_not_answer_is_unreachable() -> None:
-    def fetch(method: str, url: str, headers: Mapping[str, str]) -> HttpReply:
+    def fetch(url: str, init: ProviderFetchInit) -> HttpReply:
         raise OSError("connection refused")
 
     with pytest.raises(LaunchwrightError) as info:
-        HttpRegistry(fetch=fetch).digest(REPOSITORY, f"base-{BASE}")
+        HttpRegistry(send=fetch).digest(REPOSITORY, f"base-{BASE}")
     assert info.value.code == "gpu-image.registry.unreachable"
     assert isinstance(info.value.__cause__, OSError)
 

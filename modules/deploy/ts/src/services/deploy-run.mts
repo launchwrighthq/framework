@@ -19,6 +19,8 @@ export interface DeployRunOptions {
   commit?: string;
   allowUnpushed: boolean;
   breakLock: boolean;
+  /** The age past which `breakLock` deletes a lock (config `deploy.lockTimeoutMs`). Default `LOCK_TIMEOUT_MS`. */
+  lockTimeoutMs?: number;
   /** The run key set, with the names of the keys that the shell replaced. */
   keys: RunKeys & { shellReplaced?: readonly string[] };
   root: string;
@@ -66,6 +68,7 @@ export async function deployRun(o: DeployRunOptions): Promise<RunOutcome> {
     clock: o.clock,
     ...(o.store ? { store: o.store } : {}),
     breakLock: o.breakLock,
+    ...(o.lockTimeoutMs !== undefined ? { lockTimeoutMs: o.lockTimeoutMs } : {}),
     out: o.out,
     err: o.err,
   });

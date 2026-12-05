@@ -9,7 +9,8 @@
 
 ``--config`` names a TOML file with a ``[gpu-image]`` table and, for overlays, a ``[storage]``
 table. A host config with no ``[storage]`` table and a ``[gpu-image.broker]`` table (``url``,
-``token``) takes the overlay ``--code`` through a broker-signed URL. ``--code`` defaults to
+``token``) takes the overlay ``--code`` through a broker-signed URL. ``token`` is the host token,
+or ``{ env = "<KEY>" }`` for the env key that holds it. ``--code`` defaults to
 ``LW_TARGET_CODE``, which the host agent sets for its update command. ``lw gpu`` of the ``lw``
 CLI calls this script. Exit code 0 means done, 1 means refused (guard, disk floor, missing image,
 rollback, a broker refusal), 2 means bad input.
@@ -35,7 +36,7 @@ from launchwright.gpu_image.services.docker import DockerManager
 from launchwright.gpu_image.services.images import BuildResult, GpuImages
 from launchwright.gpu_image.services.overlay import OverlayRef, UpdateResult, UpdateStatus
 from launchwright.gpu_image.services.pull import PruneResult, PullResult
-from launchwright.gpu_image.settings import GpuImageSettings
+from launchwright.gpu_image.settings import HEALTH_INTERVAL, RESTART_TIMEOUT, GpuImageSettings
 from launchwright.kernel import LaunchwrightError, Settings
 from launchwright.storage import StorageManager, StorageSettings
 
@@ -59,9 +60,6 @@ REFUSED = frozenset(
         "gpu-image.docker.not_found",
     }
 )
-HEALTH_INTERVAL = 2.0
-#: Seconds that the restart command of ``update --host`` may take.
-RESTART_TIMEOUT = 300.0
 #: The env key that the host agent sets for its update command: the code to take.
 TARGET_CODE = "LW_TARGET_CODE"
 
@@ -235,8 +233,14 @@ def _apply_host(
 ) -> UpdateResult:
     """Take the overlay on this host: from storage, else through the broker."""
     identity = images.identity(args.host_root)
-    restart, restarted = command_restart(args.restart)
-    health = command_health(args.health, images.settings.host.health_seconds, restarted=restarted)
+    host = images.settings.host
+    restart, restarted = command_restart(args.restart, timeout=host.restart_seconds)
+    health = command_health(
+        args.health,
+        host.health_seconds,
+        restarted=restarted,
+        interval=host.health_interval_seconds,
+    )
     broker = images.settings.broker
     if images.storage is not None or broker is None:
         return images.apply(identity, restart=restart, health=health, root=args.host_root)
@@ -246,7 +250,7 @@ def _apply_host(
             "gpu-image.update.code",
             f"update --host through the broker needs --code or {TARGET_CODE}",
         )
-    overlays = BrokerOverlays(broker.url, broker.token, http=http)
+    overlays = BrokerOverlays(broker.url, broker.host_token(os.environ), http=http)
     try:
         return images.apply_signed(
             identity, overlays, code, restart=restart, health=health, root=args.host_root

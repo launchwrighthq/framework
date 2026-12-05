@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from launchwright.kernel import SectionModel
+from launchwright.kernel import SectionModel, Target
 from launchwright.observe.drivers.metrics.contract import Tags
 from launchwright.observe.services.aggregate import BufferedMetricsDriver, Series
 from launchwright.observe.services.http import Transport, post, urllib_transport
@@ -24,7 +24,7 @@ class VictoriaMetricsSettings(SectionModel):
     url: AnyHttpUrl
     """The base URL, for example ``http://victoriametrics:8428``, or a vminsert prefix."""
     labels: dict[str, str] = Field(default_factory=dict)
-    """Labels on every series. Give each process its own ``instance``."""
+    """Labels on every series. Without ``instance``, the driver adds the one of its target."""
     authorization: str | None = Field(default=None, min_length=1)
     interval_ms: int = Field(default=60_000, ge=0)
     """The interval of the flush timer of ``ObserveFlush``. 0 turns the timer off."""
@@ -67,11 +67,22 @@ class VictoriaMetricsDriver(BufferedMetricsDriver):
     A counter is a running total since the process started. A gauge is the last value. A
     histogram is a summary: quantile 0 is the minimum and quantile 1 the maximum of the interval,
     ``_sum`` and ``_count`` are running totals. Each sample has a millisecond timestamp.
+    Without an ``instance`` label in the config, each series takes ``<app>.<process>@<host>``
+    of ``target``, so two processes of one app on one host write two series.
     """
 
-    def __init__(self, cfg: dict[str, Any], *, transport: Transport | None = None) -> None:
+    def __init__(
+        self,
+        cfg: dict[str, Any],
+        *,
+        transport: Transport | None = None,
+        target: Target | None = None,
+    ) -> None:
         super().__init__("victoriametrics", ["export"])
         self.settings = VictoriaMetricsSettings.model_validate(cfg)
+        instance = target.instance if target is not None else None
+        self.labels = {**({"instance": instance} if instance else {}), **self.settings.labels}
+        """The labels on every series: the default ``instance``, then ``labels`` of the config."""
         self.interval_ms = self.settings.interval_ms
         self._transport = transport or urllib_transport()
         self._totals: dict[str, _Total] = {}
@@ -82,7 +93,7 @@ class VictoriaMetricsDriver(BufferedMetricsDriver):
         new: dict[str, _Total] = {}
         for s in series:
             name = metric_name(s.name)
-            tags = {**self.settings.labels, **s.tags}
+            tags = {**self.labels, **s.tags}
             key = json.dumps([s.type, name, _labels(tags)])
             prev = new.get(key) or self._totals.get(key) or _Total()
             if name not in typed:

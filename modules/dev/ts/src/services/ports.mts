@@ -65,6 +65,8 @@ export interface PortRegistryOptions {
   holder?: { pid: number; start: number | null };
   /** The time source of `updatedAt`. Default: `systemClock`. */
   clock?: Clock;
+  /** The budget of one `ps` call where `/proc` is missing (`dev.limits.psTimeoutMs`). Default: its default. */
+  psTimeoutMs?: number;
 }
 
 /** The registry file and its lock in `configDir`. */
@@ -77,6 +79,7 @@ export class PortRegistry {
   private readonly scan: number;
   private readonly holder: { pid: number; start: number | null };
   private readonly clock: Clock;
+  private readonly psTimeoutMs: number | undefined;
 
   constructor(
     readonly file: string,
@@ -84,7 +87,8 @@ export class PortRegistry {
   ) {
     this.isFree = opts.isFree ?? isPortFree;
     this.scan = opts.scan ?? 64;
-    this.holder = opts.holder ?? { pid: process.pid, start: processStart(process.pid) };
+    this.psTimeoutMs = opts.psTimeoutMs;
+    this.holder = opts.holder ?? { pid: process.pid, start: processStart(process.pid, opts.psTimeoutMs) };
     this.clock = opts.clock ?? systemClock;
   }
 
@@ -95,7 +99,7 @@ export class PortRegistry {
       const result = await fn(data);
       await writeAtomic(this.file, `${JSON.stringify(data, null, 2)}\n`, 0o600);
       return result;
-    });
+    }, { psTimeoutMs: this.psTimeoutMs });
   }
 
   /** The leases in the file, in file order. */
@@ -128,7 +132,7 @@ export class PortRegistry {
    */
   private async pick(leases: PortLease[], req: PortRequest, kind: PortLease['kind']): Promise<number> {
     const takenByOther = (port: number): boolean =>
-      leases.some((l) => l.port === port && l.owner !== req.owner && (l.kind === 'service' || (l.pid > 0 && sameProcess(l.pid, l.start))));
+      leases.some((l) => l.port === port && l.owner !== req.owner && (l.kind === 'service' || (l.pid > 0 && sameProcess(l.pid, l.start, this.psTimeoutMs))));
     const sticky = leases.find((l) => l.owner === req.owner)?.port;
     const candidates = req.strict ? [req.port] : [...(sticky === undefined ? [] : [sticky]), ...range(req.port, this.scan)];
     for (const port of candidates) {

@@ -1,6 +1,6 @@
 # mail
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/mail` sends email, renders templates, keeps an outbox and a suppression list, and
 checks provider webhooks. Spec sections 1.6, 2.11.5 and 2.17 describe it.
@@ -11,11 +11,12 @@ checks provider webhooks. Spec sections 1.6, 2.11.5 and 2.17 describe it.
 |---|---|
 | Manager | `MAIL` token, `MailManager` with `driver(name?)`, `send(message, driver?)`, `render()`, `inbound`, `templates`, `suppressions`, `outbox`, `onSent(hook)` |
 | Suppressions | `MailSuppressions` with `add`, `remove`, `get`, `blocked`, `list`, `fromEvents`; table `mailSuppressions` (`mail_suppressions`) |
-| Outbox | `MailOutbox` with `define(kind, build)`, `enqueue`, `runDue`, `resend`, `get`, `list`; table `mailOutbox` (`mail_outbox`); job `mail.outbox`. Every attempt of a row sends the idempotency key `mail-outbox-<row id>-<generation>` when the transport has the `idempotency` capability and the message has no key, so a retry after a late delivery sends once. A resend adds 1 to `generation`, so the provider sends the mail again. |
+| Outbox | `MailOutbox` with `define(kind, build)`, `enqueue`, `runDue`, `resend`, `get`, `list`, `purge(now?)`; table `mailOutbox` (`mail_outbox`); jobs `mail.outbox` and `mail.outbox.purge`. Every attempt of a row sends the idempotency key `mail-outbox-<row id>-<generation>` when the transport has the `idempotency` capability and the message has no key, so a retry after a late delivery sends once. A resend adds 1 to `generation`, so the provider sends the mail again. |
 | Console | `@launchwrighthq/mail/console`: `mailConsole`, leaves `mail.read` and `mail.send` |
 | Transports | `MailgunTransport`, `ResendTransport`, `RapidmailTransport`, `SmtpTransport`, `LogTransport`, `FakeTransport` |
 | Templates | `MailRenderer`, `FileTemplates`, `TemplateVersions`, table `mailTemplates` (`mail_templates`) |
 | Webhooks | `MailInbound` with `verify(driver, rawBody, headers)` and `extend()`; `NormalizedEvent` |
+| User data | `mailUserDataHook` (`order` 70), `RECIPIENT_ERASED` (`mail.recipient.erased`) |
 | Command | `lw mail preview <template>` (`commands/mail.command.mts`) |
 | Events | `addressSuppressed`, `addressUnsuppressed`, `templatePublished`, `templateToggled` (`contracts/events/mail.json`). `MailSuppressions` and `TemplateVersions` emit each one through the kernel event bus after the change. An `add` that changes no row emits nothing. |
 | Provider | `mailProvider`, config schema `mailConfig` |
@@ -43,6 +44,7 @@ Section `mail`:
 | `outbox.maxAttempts` | number | `5` | The failed send that is final. |
 | `outbox.leaseMs` | number | `300000` | A claimed row returns after this time, for a worker that died. |
 | `outbox.batch` | number | `50` | The most rows of one run. |
+| `outbox.retentionDays` | number | `30` | Job `mail.outbox.purge` deletes the `sent` and `failed` rows last changed more than this many days ago. A `pending` row stays. |
 | `inbound.mailgun` | `{ signingKey, toleranceSeconds }` | none | The Mailgun HTTP webhook signing key. |
 | `inbound.resend` | `{ secret, toleranceSeconds }` | none | The Svix secret of the Resend webhook, `whsec_...`. |
 | `inbound.rapidmail` | `{ secret, toleranceSeconds }` | none | The secret of the rapidmail.work webhook endpoint, `whsec_...`. |
@@ -135,6 +137,9 @@ await db.transaction(async (tx) => {
   `context.retryable: false`, a suppressed recipient, an invalid message or an unknown kind fails
   the row at once.
 - `last_error` holds the error code and the provider code, never a provider message.
+- Job `mail.outbox.purge` (config `outbox.enabled`, daily at 03:53 UTC) deletes the `sent` and
+  `failed` rows last changed more than `outbox.retentionDays` (30) days ago, 1,000 rows per
+  statement. The scheduler leader dispatches it, so one replica runs it.
 - `enqueue` with a `dedupeKey` that a row holds adds no row and gives null.
 - `resend(id)` puts a row back to `pending` with no failed sends and adds 1 to `generation`.
   The automatic retries of one generation send one idempotency key. A resend sends a new key,
@@ -244,6 +249,22 @@ await mail.send({ to: 'ada@example.com', subject: 'Receipt', text: 'Paid.', idem
 // A webhook route gives the raw body.
 const events = await mail.inbound.verify('resend', rawBody, request.headers);
 ```
+
+## User data
+
+`mail_outbox` keys rows by the address in `recipient`, not by a user id. `recipient` and
+`payload` are personal columns. When `auth` binds `USER_DATA`, boot registers `mailUserDataHook`.
+The erasure of `auth` reads the emails of the user before it wipes them, and gives them to the
+hook. The hook matches the rows of the user's tenant and the rows without a tenant whose
+recipient is one of those emails, bare or as `Name <address>`, in upper or lower case:
+
+- `erase` sets each `pending` row to `failed` with `last_error` `mail.recipient.erased`, so no
+  mail goes out. Then it hashes `recipient` and sets `payload` to the JSON `null` in each row.
+- `export` gives those rows without `payload`, because a payload can hold a one-time token.
+- A row of another tenant names another account, and the hook leaves it.
+
+Job `mail.outbox.purge` deletes the old `sent` and `failed` rows (see Outbox).
+`mail_suppressions` keeps an address on purpose: it stops each later send to that address.
 
 ## Tests
 

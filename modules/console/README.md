@@ -1,6 +1,6 @@
 # console
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/console` is the operator console of a Launchwright project. It is a React 19 SPA
 with no SSR. The shell builds the sidebar and the route table from the `meta` of each
@@ -267,15 +267,17 @@ opens the job with its payload, result, attempts, lease losses and effects. Over
 lists the escalated effects across jobs: `uncertain` with no check planned, because the
 reconciler gave up or the policy is `manual`.
 
-`queueConsole` reads the tables `queue.jobs` and `queue.effects` by SQL, so console does not
-import `queue`. Pass it to `consoleRoutes(app, { extensions: [queueConsole] })`. `me.modules`
+`queueConsole` reads the tables `queue.jobs` and `queue.effects` by SQL. `@launchwrighthq/queue`
+is an optional peer of console, and only the cancel action loads it, for `cancelJob`. Without the
+package, a cancel throws `console.queue.peer`. Pass
+`queueConsole` to `consoleRoutes(app, { extensions: [queueConsole] })`. `me.modules`
 lists `queue` only when `queueConsole` is mounted (`MOUNTED_ONLY_MODULES`), so the page never
 shows without its endpoints.
 
 | Action | Takes | Change (contracts/jobs/states.json) |
 |---|---|---|
-| Cancel | `queued`, `failed`, `waiting`, `paused` | The job goes to `cancelled`. |
-| Cancel | `running` | Sets `cancel_requested_at`. The worker stops the job at its next heartbeat. |
+| Cancel | `queued`, `failed`, `waiting`, `paused` | The job goes to `cancelled`. In the same transaction, its `notify` event resumes, and the woken jobs get a wake message. |
+| Cancel | `running` | Sets `cancel_requested_at`. The worker stops the job at its next heartbeat, and the `notify` event resumes then. |
 | Pause | `queued`, `failed`, `waiting` | The job goes to `paused` with `paused_from`. |
 | Resume | `paused` | The job goes back to `paused_from`. A move to `queued` or `failed` adds 1 to `generation`. |
 | Replay | `dead` | The job goes to `queued` with `attempts = 0`, `lease_losses = 0`, no `last_error` and a new `generation`. |
@@ -334,7 +336,7 @@ The settings endpoints refuse a bad scope or key with these codes:
 | `EndpointGrid` | A DataGrid over one console endpoint. The grid state becomes the query. |
 | `useZodForm`, `Form` | A zod schema checks the form; `serverErrors` shows the field errors of a refused write. A dirty `Form` turns on the leave guard. |
 | `useUnsavedChanges(dirty)` | The leave guard: a confirm dialog before the page changes. |
-| `useConfirm()` | `await confirm({ title, body, danger })`. |
+| `useConfirm()` | `await confirm({ title, body, danger })`. With `phrase`, the confirm button stays off until the operator types that exact text; `phraseLabel` names the field (default `Type <phrase> to confirm`). |
 | `usePoll(load, intervalMs, { key, cacheKey })` | Reads, keeps the last good answer through a failed read, `amend` for a write's answer. `refreshAll()` re-runs every mounted poll. A beat of the interval is skipped while the read before it is out. An answer shows only when it is newer than the one on screen: a read that started before an `amend`, a `refresh` or a new `key` is dropped. `cacheKey` names the read in the poll cache of the tab: a new mount shows the last answer at once, and two polls of one key at one time share one request. `clearPollCache()` empties the cache. |
 | `useWrite(fn, { done, refusals, onDone })` | Busy flag, a toast for the result, a sentence per refusal code, field errors. |
 | `usePreference(key, accept)` | A saved preference of the operator on the server. |
@@ -385,6 +387,14 @@ same rules to a page). A blank value shows `-`. `number`, `percent` and `money` 
 
 The kit uses the components of `@launchwrighthq/ui/react` and the `--lw-*` variables. Load the
 theme CSS, then `CONSOLE_CSS`.
+
+Each control row wraps on a narrow screen, the tools of the grid toolbar included. A table cell
+never wraps: it clips with an ellipsis. A scroll box (`.lw-console-scroll`, and a bare table
+under 1024 px) is `position: relative`, so an absolute child stays inside it.
+
+`@launchwrighthq/console/react` imports no file of `@launchwrighthq/analytics`. A project
+without that optional peer type-checks the console pages with no declaration of its own, and
+the Online page registers only when `analytics` is installed.
 
 ## Server
 
@@ -452,6 +462,7 @@ Section `console`:
 | `environment` | the app env | The name on the environment badge. `production` is red. |
 | `modules` | `[]` | More installed modules, for pages of a module that has no provider yet. |
 | `preferences.maxBytes` | `16384` | The largest saved preference, as JSON. |
+| `queue.resultMaxBytes` | `65536` | The largest result that an operator saves with a confirmed effect, as JSON. A larger one gives `console.queue.result.size`. |
 | `routes.prefix`, `routes.disable`, `routes.replace` | none | Moves (the prefix replaces `/v1`), turns off or replaces a route by id. |
 | `routes.auth` | none | The auth methods of the route group, for example `session`. |
 
@@ -508,6 +519,11 @@ void genericPages().then((generic) => {
   createRoot(document.getElementById('root')!).render(<ConsoleApp pages={[...generic, { page: articles }]} brand="Acme" />);
 });
 ```
+
+## User data
+
+`console_preferences` keys rows by `user_id` and holds the console settings of an operator (a
+key and a value), and no personal column.
 
 ## Tests
 

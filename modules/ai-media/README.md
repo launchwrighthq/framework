@@ -1,11 +1,11 @@
 # ai-media
 
-Role: `py`. TS has the dispatch surface: job kinds, payload and result types, config.
+Role: `py` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)). TS has the dispatch surface: job kinds, payload and result types, config.
 
 `launchwright-ai-media` gives Python workers one driver seam per media task: ffmpeg, speech to
 text, text to speech, image, image edit, video, talking video, content guard and likeness. A model
 table in TOML picks the driver and the model for each role, so a model change is a data change. A
-served engine starts vLLM and gives `llm` an OpenAI-compatible endpoint.
+served engine starts vLLM or SGLang and gives `llm` an OpenAI-compatible endpoint.
 
 `@launchwrighthq/ai-media` is the TS side. It holds only the contract types, the zod schema of the
 `ai-media` config section and a provider that validates the section. The drivers run in Python.
@@ -15,7 +15,8 @@ served engine starts vLLM and gives `llm` an OpenAI-compatible endpoint.
 | Part | Python | Notes |
 |---|---|---|
 | Service | `AiMedia` | The managers `ffmpeg`, `stt`, `tts`, `image`, `image_edit`, `video`, `talking`, `guard`, `likeness`, plus calls by role: `transcribe`, `synthesize`, `generate_image`, `edit_image`, `generate_video`, `animate_talking`, `moderate`, and `compare_likeness` with the default likeness driver. `served(name)` gives a served engine |
-| Served engine | `ServedEngine` | One `vllm serve` process: `start`, `stop`, `ready`, `command`, `base_url` and `llm_profile` |
+| Served engine | `ServedEngine` | One `vllm serve` or SGLang process (`family`): `start`, `stop`, `ready`, `command`, `base_url` and `llm_profile` |
+| Face of an image | `DetectedFace` | `embedding`, `box` and `age` of one face, from `InsightFaceLikenessDriver.faces(image)` |
 | ComfyUI server | `ComfyServer`, `ComfyServerSettings` | One ComfyUI process: `start` waits for 200 on `readyPath`, `stop`, `ready`, `base_url` |
 | Provider | `AiMediaProvider` | Binds `AiMedia` at APP scope. Boot builds each configured driver and each driver that the model table names |
 | Model table | `ModelTable`, `ModelChoice` | `[<kind>.<role>]` entries with `driver`, `model` and the options in `extra` |
@@ -59,6 +60,14 @@ JSON of a Python result (`dataclasses.asdict`) has the TS type with no mapping.
 - `insightface` compares faces with an InsightFace model pack (default `buffalo_l`). It needs
   `pip install insightface onnxruntime opencv-python-headless`. It has no `voice` capability. The
   `fake` driver matches the same bytes and finds no face in a black image.
+- The `model` of `insightface` is a pack name or a pack folder. A value with a path separator,
+  such as `/weights/sets/portraits/antelopev2`, is the folder that holds the ONNX files. The
+  driver gives InsightFace its absolute path, so nothing loads from `root` and nothing downloads.
+  A missing folder raises `ai-media.input.not_found`, and a folder with no ONNX file raises
+  `ai-media.input.invalid`.
+- `InsightFaceLikenessDriver.faces(image, model=None)` gives one `DetectedFace` per face:
+  `embedding`, `box` as `(x1, y1, x2, y2)` in pixels, and `age` in years. `age` is `None` when
+  the pack has no age model. `compare` does not change.
 - `adaface` compares faces with an AdaFace model in an ONNX file (`model`, required). An
   InsightFace detector pack (`detector`, default `buffalo_l`) finds each face and its landmarks.
   The driver aligns each face to a 112x112 crop and gives the model BGR pixels scaled to -1..1 in
@@ -69,6 +78,13 @@ JSON of a Python result (`dataclasses.asdict`) has the TS type with no mapping.
   `Falconsai/nsfw_image_detection`). `blocked` maps a label to the score from which the label
   blocks an image (default `{ nsfw = 0.5 }`). It needs `pip install transformers torch pillow`. A
   text raises `ai-media.capability.missing`.
+- `loader` of `local-classifier` picks the model code, and every loader gives the same `Verdict`.
+  `pipeline` is the default. `shieldgemma2` runs ShieldGemma 2 (default model
+  `google/shieldgemma-2-4b-it`): the labels are `dangerous`, `sexual` and `violence`, each with
+  the probability of a violation, and each blocks from 0.5 by default. `llamaguard` runs a Llama
+  Guard model that reads images (default model `meta-llama/Llama-Guard-4-12B`): the labels are
+  `unsafe` and each hazard category of the answer, such as `S1`, with the score 1.0, and
+  `unsafe` blocks by default. `model` and `blocked` of the config replace these defaults.
 - `image_edit` takes a source image and an instruction. `strength` is from 0 (keep the source) to
   1. A `mask` is a PNG of the source size, and only the white area changes.
 - `talking` takes a portrait and an audio clip and gives a video of the portrait that speaks the
@@ -94,15 +110,20 @@ JSON of a Python result (`dataclasses.asdict`) has the TS type with no mapping.
   `<modelsRoot>/<folder>/lw/<sha256 12>-<name>`, or copies it across devices, and returns
   `lw/<sha256 12>-<name>`, the name a `LoraLoader` input takes. Bind that input and pass the name
   in `ImageParams.extra`. No `modelsRoot` raises `ai-media.comfyui.models_root`, and a folder with
-  `..` or an absolute path raises `ai-media.comfyui.models_folder`. A workflow variant is a second
-  named driver (`drivers.<name> = { driver = "comfyui", ... }`), not a param of one call.
+  `..` or an absolute path raises `ai-media.comfyui.models_folder`.
+- A workflow variant is a graph of one call: `driver.comfy.run(values, graph=..., bindings=...)`
+  runs that graph (the graph or the path of its JSON file) with those bindings and gives the
+  output files, and `first_file` of `services/comfyui.py` picks one. Without `graph` and
+  `bindings` the config graph runs, as in every driver call. A graph of a call that is not in the
+  API format, or whose bindings name no node input of it, raises `ai-media.params.invalid`.
 - The `comfyui` image_edit driver uploads the source image through `/upload/image` and binds its
   name to `image`. The bindings must bind `prompt` and `image`. A `mask` binding gives the
   capability `mask`, and the mask goes up as a second file.
 - The `comfyui` talking driver uploads the portrait and the audio clip and binds their names to
   `image` (a `LoadImage` input) and `audio` (a `LoadAudio` input). Both bindings are required. A
   `prompt` binding gives the capability `prompt`. A binding of `width`, `height` or `fps` takes
-  the param.
+  the param. The audio clip goes up as `lw-speech.<suffix>`. `speechUpload` sets another upload
+  name, for a graph that reads a fixed file name.
 - Every error is a `LaunchwrightError` with a code that starts with `ai-media.`. An HTTP error
   keeps the status and 300 characters of the body. It never keeps a header value.
 
@@ -124,6 +145,9 @@ call and its cost. A direct call of a driver writes no row.
 ## Served engines
 
 A served engine runs `vllm serve` as a child process. `ai-media.served.<name>` holds its settings.
+With `family = "sglang"` the command is `python -m sglang.launch_server --model-path <model>`,
+and `binary` names another interpreter. `gpuMemoryUtilization` goes as `--mem-fraction-static`,
+`maxModelLen` as `--context-length` and `tensorParallelSize` as `--tp-size`.
 `AiMedia.served(name)` gives a `ServedEngine`, which does not start until a call to `start`.
 Each call with one name gives the same engine, so `stop` ends the process that `start` spawned.
 
@@ -175,7 +199,7 @@ Section `ai-media`. Python and TS read the same keys.
 | stt `faster-whisper` | `model` (default `large-v3`), `device`, `computeType`, `beamSize`, `vadFilter`, `downloadRoot` |
 | stt `whisperx` | `model` (default `large-v3`), `device` (default `cuda`), `computeType` (default `float16`), `batchSize`, `downloadRoot`, `diarize`, `hfToken` (required with `diarize`), `minSpeakers`, `maxSpeakers` |
 | stt `openai-compatible` | `baseUrl` (required, ends with `/v1`), `apiKey`, `model`, `timeout`, `words`, `speakers` |
-| likeness `insightface` | `model` (default `buffalo_l`), `root`, `providers`, `ctxId`, `detSize` (default 640), `threshold` (default 0.45) |
+| likeness `insightface` | `model` (a pack name or a pack folder, default `buffalo_l`), `root`, `providers`, `ctxId`, `detSize` (default 640), `threshold` (default 0.45) |
 | likeness `adaface` | `model` (required, the ONNX file), `detector` (default `buffalo_l`), `root`, `providers`, `ctxId`, `detSize` (default 640), `threshold` (default 0.4) |
 | likeness `fake` | `threshold` (default 0.8) |
 | tts `openai-compatible` | `baseUrl` (required), `apiKey`, `model`, `timeout`, `sendLanguage` |
@@ -185,10 +209,10 @@ Section `ai-media`. Python and TS read the same keys.
 | image `diffusers` | `model` (required), `pipeline`, `device`, `dtype`, `steps`, `guidance`, `cacheDir` |
 | image and video `comfyui` | `baseUrl`, `graph` (a file path or the graph), `bindings` (required, must bind `prompt`), `outputNode`, `apiKey`, `modelsRoot` (the folder of `stage_model`), `pollSeconds`, `timeout` |
 | image_edit `comfyui` | The keys of image `comfyui`. `bindings` must bind `prompt` and `image` |
-| talking `comfyui` | The keys of image `comfyui`. `bindings` must bind `image` and `audio` |
+| talking `comfyui` | The keys of image `comfyui`. `bindings` must bind `image` and `audio`. `speechUpload` (the upload name of the audio clip, default `lw-speech.<suffix>`) |
 | guard `openai-compatible` | `baseUrl` (required), `apiKey`, `model`, `timeout`, `images`, `thresholds.<category>` |
-| guard `local-classifier` | `model` (default `Falconsai/nsfw_image_detection`), `device`, `blocked.<label>` (default `nsfw = 0.5`) |
-| `served.<name>` | `model` (required), `servedModelName`, `binary` (default `vllm`), `host` (default `127.0.0.1`), `port` (default 8000), `gpuMemoryUtilization`, `maxModelLen`, `tensorParallelSize`, `dtype`, `args`, `startupTimeout` (default 900 s), `pollSeconds` (default 2 s) |
+| guard `local-classifier` | `loader` (`pipeline`, `shieldgemma2` or `llamaguard`, default `pipeline`), `model` (default `Falconsai/nsfw_image_detection`), `device`, `blocked.<label>` (default `nsfw = 0.5`). A guard loader brings its own `model` and `blocked` defaults |
+| `served.<name>` | `family` (`vllm` or `sglang`, default `vllm`), `model` (required), `servedModelName`, `binary` (default `vllm`, and `python` for `sglang`), `host` (default `127.0.0.1`), `port` (default 8000), `gpuMemoryUtilization`, `maxModelLen`, `tensorParallelSize`, `dtype`, `args`, `startupTimeout` (default 900 s), `pollSeconds` (default 2 s) |
 
 A missing or bad key fails boot with `BootError`. The error names the module `ai-media`, the
 key (for example `ai-media.stt.drivers.openai-compatible.baseUrl`) and the env file.
@@ -256,7 +280,8 @@ faster-whisper and diffusers drivers run with model objects that the tests suppl
 driver runs with a fake `whisperx` backend (`backend=`) that gives segments, aligned words and
 speaker turns. The insightface and adaface drivers run with an embedder that the test supplies
 (one hash vector per image). The local-classifier driver runs with a classifier that the test
-supplies. The image_edit and talking `comfyui` drivers replay `fixtures/http/comfyui-image-edit.json`
+supplies, and its ShieldGemma 2 and Llama Guard loaders run with stand-ins of `transformers` and
+`torch`. The image_edit and talking `comfyui` drivers replay `fixtures/http/comfyui-image-edit.json`
 and `comfyui-talking.json`. The served engine replays `fixtures/http/vllm-served.json` with a fake
 process (unit). The `integration` test copies the stub `py/tests/support/bin/vllm` into
 `tmp_path` and starts the copy on a free loopback port, so `[testing] binaries` does not list

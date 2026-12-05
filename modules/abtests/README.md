@@ -1,6 +1,6 @@
 # abtests
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/abtests` runs A/B tests in a Launchwright project. A project declares each test
 in code. The split is a `config` key, so an operator changes it without a deploy. The server picks
@@ -196,6 +196,12 @@ Section `abtests`:
 | `surfaces` | `['web']` | The surfaces that an event may name. |
 | `keepDays` | `180` | Rows older than this go in job `abtests.prune`. |
 | `pruneCron` | `41 3 * * *` | With the `queue` module, the cron of job `abtests.prune`. Null: not scheduled. |
+
+## User data
+
+`abtests_events` keys rows by `user_id` or `visitor_id`. A row holds ids, the test, the group,
+the subject reference and the surface, and no personal column. Erasure keeps the rows for the
+results, and the export of the user lists them.
 
 ## Tests
 

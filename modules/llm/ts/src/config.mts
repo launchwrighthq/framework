@@ -1,5 +1,10 @@
 import { z } from '@launchwrighthq/kernel';
 
+/** The largest page of the console price table: the default of `llm.prices.pageMax`. */
+export const PRICE_PAGE_MAX = 500;
+/** The most rows that the total of a ledger page counts: the default of `llm.ledger.countCap`. */
+export const COUNT_CAP = 10_000;
+
 const providerOptions = z.record(z.string(), z.record(z.string(), z.unknown()));
 
 // `envProfiles` of the kernel gives every field as a string. Only a string of digits becomes a
@@ -48,9 +53,13 @@ const tasks = z.record(z.string(), chain);
  * - `hold`: the tasks that throw `llm.capacity.held` on a full profile and try no next link.
  * - `ledger.enabled`: write one `llm_calls` row per attempt to `LLM_LEDGER`.
  * - `ledger.retentionDays`: the daily job `llm.ledger.purge` deletes the rows older than this.
+ * - `ledger.countCap`: the most rows that the total of a console ledger page counts. A larger
+ *   total is an estimate.
  * - `prices.cacheMs`: how long a price of the table stays in memory.
+ * - `prices.pageMax`: the largest page of the console price table.
  * - `prices.rates`: token rates in USD per million tokens, for a model without a row in the price
  *   table. A model id takes the rate of its longest listed prefix. `knownRates` comes after them.
+ *   `cacheReadPerMTok` and `cacheWritePerMTok` are optional; an absent one bills at the input rate.
  * - `prompts`: the prompt folder and the override layer.
  */
 export const llmConfig = z.strictObject({
@@ -95,10 +104,17 @@ export const llmConfig = z.strictObject({
     })
     .prefault({}),
   hold: z.array(z.string().min(1)).default([]),
-  ledger: z.strictObject({ enabled: z.boolean().default(true), retentionDays: z.number().int().positive().default(90) }).prefault({}),
+  ledger: z
+    .strictObject({
+      enabled: z.boolean().default(true),
+      retentionDays: z.number().int().positive().default(90),
+      countCap: z.number().int().positive().default(COUNT_CAP),
+    })
+    .prefault({}),
   prices: z
     .strictObject({
       cacheMs: z.number().int().min(0).default(60_000),
+      pageMax: z.number().int().positive().default(PRICE_PAGE_MAX),
       rates: z
         .array(
           z.strictObject({
@@ -106,6 +122,8 @@ export const llmConfig = z.strictObject({
             model: z.string().min(1),
             inputPerMTok: z.number().min(0),
             outputPerMTok: z.number().min(0),
+            cacheReadPerMTok: z.number().min(0).optional(),
+            cacheWritePerMTok: z.number().min(0).optional(),
           }),
         )
         .default([]),

@@ -1,6 +1,6 @@
 # secrets
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `secrets` module reads secrets from a store, seals single values for the database, and
 redacts secret keys in logs and output. Spec sections 2.11.1 and 2.23 describe it. No driver
@@ -34,14 +34,18 @@ The Python side gives `SealedBox`, `redact`, `SecretsProvider` and the read side
 | Driver | Capabilities | Config keys |
 |---|---|---|
 | `file` | `list` | `path`: one dotenv file or a list. A later file wins. |
-| `instance` | the ones of `store` | `store` (`aws-secrets-manager` or `aws-ssm`), `source` (`auto`, `imds`, `ecs`), `region`, `ecsRelativeUri`, `ecsFullUri`, `ecsAuthToken`, `imdsEndpoint`, `ecsEndpoint`, `timeoutMs`, and the keys of the store |
-| `aws-secrets-manager` | `write`, `list` | `region`, `prefix`, `kmsKeyId`, `endpoint`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `maxAttempts` |
-| `aws-ssm` | `write`, `list` | `region`, `path`, `kmsKeyId`, `endpoint`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `maxAttempts` |
+| `instance` | the ones of `store` | `store` (`aws-secrets-manager` or `aws-ssm`), `source` (`auto`, `imds`, `ecs`), `region`, `ecsRelativeUri`, `ecsFullUri`, `ecsAuthToken`, `imdsEndpoint`, `ecsEndpoint`, `timeoutMs`, `refreshMs` (default `300000`, the time before expiry at which it fetches new role credentials), and the keys of the store |
+| `aws-secrets-manager` | `write`, `list` | `region`, `prefix`, `kmsKeyId`, `endpoint`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `maxAttempts`, `timeoutSeconds` (Python, `10`) |
+| `aws-ssm` | `write`, `list` | `region`, `path`, `kmsKeyId`, `endpoint`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `maxAttempts`, `timeoutSeconds` (Python, `10`) |
 | `infisical` | `write`, `list` | `clientId`, `clientSecret`, `projectId`, `environment`, `secretPath` (default `/`), `siteUrl`, `timeoutMs`, `refreshMs` (default `60000`, the time before expiry at which it logs in again) |
 | `github` | `write`, `list`, `writeOnly` | `owner`, `repo`, `environment` (none: repository secrets), `token`, `apiUrl` (default `https://api.github.com`) |
 | `fake` | `write`, `list` | `values`: the start values |
+| `none` | none | none. No store: `get` throws `secrets.store.none` with the key name. |
 
 - `file` reads the files on each call. It fails at boot when a file does not exist.
+- `none` is for an app that uses only the sealed box. Boot opens no file and no client, and a
+  deployed environment accepts it. It is `NoSecretStore`, not a store driver, so it runs no contract
+  suite. A wrong config fails at the first store read.
 - `instance` gets the role credentials from EC2 IMDSv2 or from the ECS task credential endpoint.
   It caches them until five minutes before they expire. With `imds` and no `region`, it reads the
   region from IMDS. The module reads no environment variable, so the project passes
@@ -216,7 +220,8 @@ lw secrets reseal --plan app.sealed:RESEAL_PLAN --app worker.jobs [--sync] [--dr
 lw secrets reseal --plan app.sealed:RESEAL_PLAN --app worker --batch-size 200
 ```
 
-`--batch-size <n>` sets the rows of each fetch for each table of the plan (default 1000). The
+`--batch-size <n>` sets the rows of each fetch for each table of the plan (default
+`secrets.resealBatchSize`, 1000). The
 `batch_size` of a `ResealTable` wins for its table. A value below 1 exits 2. `--batch-size` goes with
 `--plan` only: the column form reads every row at once. In Python, `reseal(plan, box, store,
 batch_size=n)` and `lw-secrets-reseal --batch-size n` do the same.
@@ -257,7 +262,7 @@ the app. To migrate, run `uv sync` in the app before the reseal, or pass `--sync
 `uv run` with a venv sync.
 
 1. Each table runs in one transaction. The rows are read with `FOR UPDATE` through a server-side
-   cursor, 1000 rows per fetch (`PostgresResealStore(url, schema, batch_size=...)`), or the size of
+   cursor, `secrets.resealBatchSize` rows per fetch (`PostgresResealStore(url, schema, batch_size=...)`), or the size of
    `ResealTable.batch_size`, else `--batch-size`.
 2. A null value, an empty value and a value with the current key id are skipped. A second run
    therefore changes nothing.
@@ -330,7 +335,7 @@ Section `secrets`:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `default` | `file` | The driver that `driver()` returns. |
+| `default` | `file` | The driver that `driver()` returns. `none` selects no store: a store read throws `secrets.store.none`. |
 | `drivers.<name>` | `{}` | The config of each driver. Boot builds each one. |
 | `sealed.key` | none | 32 bytes, base64. The AES-256-GCM key with the key id `default`. |
 | `sealed.keys.<kid>` | `{}` | The env key name of the key with key id `<kid>`, for example `SEAL_KEY_2026`. The env value is 32 bytes, base64. |
@@ -340,6 +345,8 @@ Section `secrets`:
 | `legacy.<name>` | `{}` | A legacy reader: `layout`, `key`, `keyEncoding` (`base64`). |
 | `redact.words` | `[]` | Terms that every redaction adds to its word rule (section Project lists). |
 | `redact.allow` | `[]` | Whole keys (any case) that the word rule of every redaction leaves out. |
+| `resealTimeoutMs` | `3600000` | The budget of one `lw secrets reseal --plan` run. A longer run gets SIGTERM and fails with `secrets.reseal.timeout`. |
+| `resealBatchSize` | `1000` | Python: the rows of each fetch of `lw secrets reseal` without `--batch-size`. |
 
 A missing or bad key fails `app.boot()` with `BootError`. The message names the key, for example
 `secrets.drivers.file.path`, and the env file. Without `sealed`, `SEALED_BOX` throws at first use.

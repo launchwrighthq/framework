@@ -25,8 +25,8 @@ sources:
   - modules/ci/stubs/@runtime/node/Dockerfile
   - modules/ci/stubs/@runtime/python/Dockerfile
 synced:
-  commit: ba2a3a671
-  hash: sha256:4011b24b29a8e9d8d1cb8b0f995f77dddfd9f8d531a574576fb839cbd6b644cb
+  commit: 310473bbd
+  hash: sha256:770f06205cd4dcf793902ac6e274269a4d615412d874eb81d37e1db0f539910d
 ---
 
 # CI
@@ -136,7 +136,7 @@ environment with a `branch` gets one job, on the runner that its `runner` names:
 no `deploy.yml`, and `lw ci workflows` keeps a file that is there.
 
 Each job passes every repository secret to the run in `LW_CI_SECRETS`, one secret per key. It ends
-after 60 minutes, also when it waits for a runner that never comes. A job whose environment has a
+after `ci.deployTimeoutMinutes` (default 60 minutes), also when it waits for a runner that never comes. A job whose environment has a
 `network` step installs tailscale before the run, and one with an `infra` step installs terraform.
 The job uploads the JSON record of the run as
 the artifact `deploy-record-<environment>`, also after a failed run. GitHub keeps it 14 days. A
@@ -225,6 +225,8 @@ When git cannot list the changes, the gate prints why and runs every step.
 
 A step that runs longer than its budget is `hung`. The gate kills it with its process group, and the
 step fails. The budget is the `budgetMs` of the step, else `ci.budgetMs` (1800000, 30 minutes).
+The gate sends SIGTERM first, and SIGKILL `ci.killGraceMs` later (default 2000). A git query of the
+gate, such as the diff of test impact, has the budget `ci.captureTimeoutMs` (default 60000).
 
 `ci.parallel` sets how many steps run at one time. The default is 1: one after another. A step with
 `after` waits for the named steps, whatever their result. `after` names only steps before it in
@@ -273,7 +275,8 @@ the matrix, the outputs, `$GITHUB_OUTPUT` and `$GITHUB_ENV` of Actions. Each `ru
 `bash --noprofile --norc -eo pipefail` in a temporary workspace. `--job` runs one job and the jobs
 that it needs, `--event` names the event, `--base-ref` sets the base ref and `--keep` keeps the
 workspace. A step runs for its `timeout-minutes`, else for 360 minutes, the default of Actions.
-After that time, the runner kills the step and the step fails.
+After that time, the runner kills the step and the step fails. The `docker/build-push-action` shim
+gives one `docker buildx build` the budget `ci.buildTimeoutMs` (default 3600000, 60 minutes).
 
 The runner supports a fixed set of actions: `actions/checkout`, `actions/setup-node`,
 `astral-sh/setup-uv`, `actions/upload-artifact`, `actions/download-artifact`,

@@ -17,10 +17,10 @@ afterEach(async () => {
   server = undefined;
 });
 
-async function start(): Promise<{ root: string; server: LabServer; calls: string[]; origin: string; host: string }> {
+async function start(config: Record<string, unknown> = {}): Promise<{ root: string; server: LabServer; calls: string[]; origin: string; host: string }> {
   const root = await labProject(FILES);
   const services = fakeServices({ pricing: summaryOf('pricing', labMeta.parse(META)) });
-  server = await startTestServer(root, services);
+  server = await startTestServer(root, services, config);
   const origin = new URL(server.url).origin;
   return { root, server, calls: services.calls, origin, host: new URL(server.url).host };
 }
@@ -54,6 +54,13 @@ describe('startLabServer', () => {
     const { origin, host, calls } = await start();
     const reply = await rawRequest(`${origin}/lab/api/experiments/pricing/drop`, { method: 'POST', headers: { host, 'content-type': 'application/json' }, body: { reason: 'no' } });
     expect(reply.status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses a body over config lab.bodyMaxBytes with 413', async () => {
+    const { origin, host, server: s, calls } = await start({ bodyMaxBytes: 16 });
+    const reply = await rawRequest(`${origin}/lab/api/experiments/pricing/drop`, { method: 'POST', headers: { host, 'x-lab-token': s.token }, body: { reason: 'a reason longer than sixteen bytes' } });
+    expect(reply.status).toBe(413);
     expect(calls).toEqual([]);
   });
 

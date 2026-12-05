@@ -1,6 +1,7 @@
 import { BootError, CLOCK, CONFIG, provider } from '@launchwrighthq/kernel';
-import { createTargetRegistry, QA_TARGETS, type QaConfig, qaConfig } from '@launchwrighthq/qa-engine';
+import { createTargetRegistry, QA_TARGETS } from '@launchwrighthq/qa-engine';
 import { ShiftClock } from '@launchwrighthq/qa-engine/world';
+import { type QaConfig, qaConfig } from './config.mts';
 
 /**
  * Binds QA_TARGETS of the QA library in a framework app. The library's own `qaProvider` reads its

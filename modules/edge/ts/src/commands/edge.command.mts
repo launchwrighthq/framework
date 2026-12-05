@@ -304,14 +304,14 @@ async function probe(args: string[], opts: EdgeCommandOptions): Promise<number> 
   const targets = urls.length > 0 ? urls : assets.probe;
   if (targets.length === 0) throw new UsageError('probe needs a URL, or URLs in edge.assets.probe');
   const results: ProbeResult[] = [];
-  for (const url of targets) results.push(await probeSite(url, { prefix: prefix ?? assets.prefix, ...(opts.fetch !== undefined ? { fetch: opts.fetch } : {}) }));
+  for (const url of targets) results.push(await probeSite(url, { prefix: prefix ?? assets.prefix, timeoutMs: assets.probeTimeoutMs, ...(opts.fetch !== undefined ? { fetch: opts.fetch } : {}) }));
   if (json) opts.out(JSON.stringify(results));
   else for (const result of results) for (const line of probeLines(result)) opts.out(line);
   return results.every((r) => r.ok) ? 0 : 1;
 }
 
 /** Section `edge.assets` of the booted manager, else of the project config: `lw edge probe` runs without the app. */
-function assetSettings(opts: EdgeCommandOptions): { prefix: string; probe: string[] } {
+function assetSettings(opts: EdgeCommandOptions): { prefix: string; probe: string[]; probeTimeoutMs: number } {
   if (opts.edge !== undefined) return opts.edge.config.assets;
   const raw = (opts.config?.edge as { assets?: unknown } | undefined)?.assets;
   const parsed = edgeConfig.shape.assets.safeParse(raw);

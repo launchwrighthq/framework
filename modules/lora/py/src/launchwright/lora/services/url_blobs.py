@@ -1,7 +1,8 @@
 """The GET and the PUT of presigned URLs with the standard library, for a host replica.
 
-``url_get`` and ``url_put`` fit the ``get`` and ``put`` of ``run_typed_train_call``. A presigned
-URL is a credential, so no error context holds it.
+``url_get`` and ``url_put`` fit the ``get`` and ``put`` of ``run_typed_train_call``, with the
+default timeout. ``UrlBlobs.of(settings)`` gives the pair with ``lora.transferTimeoutSeconds``. A
+presigned URL is a credential, so no error context holds it.
 """
 
 from __future__ import annotations
@@ -9,9 +10,14 @@ from __future__ import annotations
 import asyncio
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from launchwright.kernel import LaunchwrightError
+
+if TYPE_CHECKING:
+    from ..settings import LoraSettings
 
 #: Seconds without a byte before a transfer fails.
 TIMEOUT_SECONDS = 600.0
@@ -58,9 +64,26 @@ def put_blocking(url: str, path: Path, timeout: float) -> None:
         raise transfer_error("PUT", error) from error
 
 
+@dataclass(frozen=True)
+class UrlBlobs:
+    """The ``get`` and ``put`` of ``run_typed_train_call`` with one transfer timeout."""
+
+    timeout: float = TIMEOUT_SECONDS
+
+    @classmethod
+    def of(cls, settings: LoraSettings) -> UrlBlobs:
+        return cls(settings.transfer_timeout_seconds)
+
+    async def get(self, url: str) -> bytes:
+        return await asyncio.to_thread(get_blocking, url, self.timeout)
+
+    async def put(self, url: str, path: Path) -> None:
+        await asyncio.to_thread(put_blocking, url, path, self.timeout)
+
+
 async def url_get(url: str) -> bytes:
-    return await asyncio.to_thread(get_blocking, url, TIMEOUT_SECONDS)
+    return await UrlBlobs().get(url)
 
 
 async def url_put(url: str, path: Path) -> None:
-    await asyncio.to_thread(put_blocking, url, path, TIMEOUT_SECONDS)
+    await UrlBlobs().put(url, path)

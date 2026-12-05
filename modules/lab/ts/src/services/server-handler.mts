@@ -27,7 +27,6 @@ export interface HandlerParts {
 }
 
 const ROUTES: Route[] = [...experimentRoutes, ...answerRoutes, ...runRoutes, ...fileRoutes];
-const BODY_LIMIT = 1_000_000;
 
 function send(res: ServerResponse, reply: LabReply, head: boolean, headers: Record<string, string> = {}): void {
   res.writeHead(reply.status, { 'content-type': reply.type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers });
@@ -38,13 +37,13 @@ function text(status: number, body: string): LabReply {
   return { status, type: 'text/plain; charset=utf-8', body: `${body}\n` };
 }
 
-function readBody(req: IncomingMessage): Promise<unknown> {
+function readBody(req: IncomingMessage, limit: number): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
     req.on('data', (chunk: Buffer) => {
       size += chunk.length;
-      if (size > BODY_LIMIT) reject(httpError(413, 'lab.request.size', `A request body is ${BODY_LIMIT} bytes at most.`));
+      if (size > limit) reject(httpError(413, 'lab.request.size', `A request body is ${limit} bytes at most.`));
       else chunks.push(chunk);
     });
     req.on('error', (cause) => reject(new LaunchwrightError('lab.request.read', 'The request body could not be read.', { cause })));
@@ -82,7 +81,7 @@ async function routeReply(ctx: LabContext, req: IncomingMessage, rest: string[])
   for (const r of ROUTES) {
     const params = matchRoute(r, method, rest);
     if (params === undefined) continue;
-    const request: LabRequest = { method, segments: rest, query: new URL(req.url ?? '/', 'http://lab.invalid').searchParams, body: () => readBody(req) };
+    const request: LabRequest = { method, segments: rest, query: new URL(req.url ?? '/', 'http://lab.invalid').searchParams, body: () => readBody(req, ctx.config.bodyMaxBytes) };
     return r.handle(ctx, request, params);
   }
   return undefined;

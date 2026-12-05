@@ -1,5 +1,5 @@
 import { DB } from '@launchwrighthq/db';
-import { type App, BootError, CLOCK, CONFIG, LOGGER, optionalPeer, provider } from '@launchwrighthq/kernel';
+import { type App, BootError, CLOCK, CONFIG, EVENTS, LOGGER, optionalPeer, provider } from '@launchwrighthq/kernel';
 import { bootError } from '@launchwrighthq/kernel/errors';
 import { SEALED_BOX } from '@launchwrighthq/secrets';
 import { type ProxyConfig, proxyConfig } from './config.mts';
@@ -83,6 +83,7 @@ export const proxyProvider = provider({
           log: c.get(LOGGER).child({ module: 'proxy' }),
           container: c,
           claimFilter: c.get(PROXY_CLAIM_FILTER),
+          events: c.get(EVENTS),
         }),
     );
     app.instance(PROXY_CLAIM_FILTER, defaultClaimFilter);

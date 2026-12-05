@@ -6,9 +6,11 @@ import { type ContextFactory, type DevCommandSpec, guarded, type Placement, plac
 import type { DevContext } from '../services/context.mts';
 import { envName } from '../services/envfiles.mts';
 import { runStopWaitMs } from '../services/fleet.mts';
-import { fleetHosts, type RunFleetHook, uvFleetRunner } from '../services/fleet-runner.mts';
+import { DEFAULT_RELOAD_TIMEOUT_MS } from '../config.mts';
+import { fleetHosts, fleetRunner, type RunFleetHook } from '../services/fleet-runner.mts';
 import { followLogs, type LogLine, loggedSurfaces, pickLogs, tailLogs } from '../services/log-reader.mts';
-import { DEFAULT_RELOAD_TIMEOUT_MS, requestReload } from '../services/reload-request.mts';
+import { devConfigOf } from '../services/project.mts';
+import { requestReload } from '../services/reload-request.mts';
 import { checkoutRuns, type RunRecord, RunRegistry, scanCheckout, stopRun } from '../services/runs.mts';
 import { logsDir } from '../services/surface-logs.mts';
 import { servicesOf } from './services.command.mts';
@@ -16,7 +18,7 @@ import { servicesOf } from './services.command.mts';
 /** The hosts of one fleet hook of a run, as its `status` command gives them, or `unknown` with the error. */
 async function hookLines(c: DevContext, run: RunRecord, hook: RunFleetHook): Promise<string[]> {
   try {
-    const hosts = await fleetHosts(c.fleetRunner ?? uvFleetRunner, run.checkout, hook);
+    const hosts = await fleetHosts(c.fleetRunner ?? fleetRunner((await devConfigOf(c)).fleet.commandTimeoutMs), run.checkout, hook);
     return hosts.map((h) => `${h.id}\t${h.pool}\t${h.provider}\t${h.state}`);
   } catch (cause) {
     if (!(cause instanceof LaunchwrightError)) throw cause;
@@ -80,8 +82,9 @@ export function psCommands(ctx: ContextFactory, at: Placement = UNDER_DEV): DevC
             c.err(`lw ${at.prefix}stop: ${opts.all === true ? 'no lw dev runs' : 'no lw dev run in this checkout'}`);
             return 0;
           }
+          const dev = c.stopWaitMs === undefined ? await devConfigOf(c) : undefined;
           for (const run of runs) {
-            await stopRun(run, registry, { waitMs: c.stopWaitMs ?? runStopWaitMs(run), log: c.err, ...(c.kill ? { kill: c.kill } : {}), ...(c.clock ? { clock: c.clock } : {}) });
+            await stopRun(run, registry, { waitMs: c.stopWaitMs ?? runStopWaitMs(run, dev!), log: c.err, ...(c.kill ? { kill: c.kill } : {}), ...(c.clock ? { clock: c.clock } : {}) });
             c.out(`stopped ${run.project} ${run.env} pid ${run.pid}`);
           }
           return 0;
@@ -149,12 +152,13 @@ export function reloadCommand(ctx: ContextFactory): DevCommandSpec {
     summary: 'Drain the workers of the run of this checkout, apply migrations, and restart its surfaces; services, tunnels and ports stay',
     options: [
       { flags: '-e, --env <name>', summary: 'only the run of this env' },
-      { flags: '--timeout <seconds>', summary: `the time the workers get to drain (default ${DEFAULT_RELOAD_TIMEOUT_MS / 1000})` },
+      { flags: '--timeout <seconds>', summary: `the time the workers get to drain (default dev.limits.reloadTimeoutMs, ${DEFAULT_RELOAD_TIMEOUT_MS / 1000})` },
     ],
     run: (_args, opts) =>
       guarded(ctx, 'dev reload', async (c) => {
-        const timeoutMs = count(opts.timeout, '--timeout', DEFAULT_RELOAD_TIMEOUT_MS / 1000) * 1000;
-        const registry = new RunRegistry(c.configDir);
+        const { limits } = await devConfigOf(c);
+        const timeoutMs = opts.timeout === undefined ? limits.reloadTimeoutMs : count(opts.timeout, '--timeout', 0) * 1000;
+        const registry = new RunRegistry(c.configDir, limits.psTimeoutMs);
         const env = typeof opts.env === 'string' ? envName(opts.env) : undefined;
         const runs = (await checkoutRuns(c.root, registry)).map((r) => r.run).filter((r) => env === undefined || r.env === env);
         if (runs.length === 0) {
@@ -164,7 +168,7 @@ export function reloadCommand(ctx: ContextFactory): DevCommandSpec {
         let ok = true;
         for (const run of runs) {
           c.out(`reloading ${run.project} ${run.env} pid ${run.pid}`);
-          const result = await requestReload(run, registry, { configDir: c.configDir, timeoutMs, ...(c.kill ? { kill: c.kill } : {}), ...(c.clock ? { clock: c.clock } : {}) });
+          const result = await requestReload(run, registry, { configDir: c.configDir, timeoutMs, slackMs: limits.reloadSlackMs, ...(c.kill ? { kill: c.kill } : {}), ...(c.clock ? { clock: c.clock } : {}) });
           for (const l of result.lines) c.out(l);
           ok &&= result.ok;
         }

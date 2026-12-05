@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { PROCESS_LIMITS, type ProcessLimits } from '../config.mts';
 
 export interface ProcessOptions {
   cwd: string;
@@ -16,6 +17,8 @@ export interface ProcessOptions {
   timeoutMs: number;
   /** Text written to stdin, then stdin closes. */
   input?: string;
+  /** The time between SIGTERM and SIGKILL when the budget runs out. Default config `ci.killGraceMs`. */
+  killGraceMs?: number;
 }
 
 export interface ProcessResult {
@@ -24,12 +27,6 @@ export interface ProcessResult {
   /** True when the time budget ran out and the process group was killed. */
   timedOut: boolean;
 }
-
-/** Time between SIGTERM and SIGKILL when a budget runs out. */
-const KILL_GRACE_MS = 2_000;
-
-/** The budget of `capture`: a short query such as `git rev-parse`. */
-export const CAPTURE_TIMEOUT_MS = 60_000;
 
 const SIGNALS: Record<string, number> = { SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 };
 
@@ -59,15 +56,15 @@ function killGroup(pid: number, signal: NodeJS.Signals): void {
 
 /**
  * After `ms`, calls `onExpire` and sends SIGTERM to the process group of `pid`, then SIGKILL
- * after `KILL_GRACE_MS`. `cancel` stops both timers.
+ * after `graceMs`. `cancel` stops both timers.
  */
-function armBudget(pid: number | undefined, ms: number, onExpire: () => void): { cancel(): void } {
+function armBudget(pid: number | undefined, ms: number, graceMs: number, onExpire: () => void): { cancel(): void } {
   let hardKill: NodeJS.Timeout | undefined;
   const timer = setTimeout(() => {
     onExpire();
     if (pid === undefined) return;
     killGroup(pid, 'SIGTERM');
-    hardKill = setTimeout(() => killGroup(pid, 'SIGKILL'), KILL_GRACE_MS);
+    hardKill = setTimeout(() => killGroup(pid, 'SIGKILL'), graceMs);
   }, ms);
   return {
     cancel() {
@@ -95,7 +92,7 @@ export function runProcess(cmd: string, args: string[], opts: ProcessOptions): P
     child.stderr?.on('data', (c: Buffer) => err.push(c));
     if (opts.input !== undefined) child.stdin?.end(opts.input);
     let timedOut = false;
-    const budget = armBudget(child.pid, opts.timeoutMs, () => {
+    const budget = armBudget(child.pid, opts.timeoutMs, opts.killGraceMs ?? PROCESS_LIMITS.killGraceMs, () => {
       timedOut = true;
     });
     child.on('error', (e) => {
@@ -132,12 +129,13 @@ export function whichIn(name: string, env: NodeJS.ProcessEnv): string {
 
 /**
  * Runs a short command and returns its stdout. A non-zero exit rejects with `ci.process.exit`. A
- * command that runs past `timeoutMs` is killed and rejects with `ci.process.timeout`.
+ * command that runs past `limits.captureTimeoutMs` is killed and rejects with `ci.process.timeout`.
  */
-export async function capture(cmd: string, args: string[], cwd: string, env?: NodeJS.ProcessEnv, timeoutMs = CAPTURE_TIMEOUT_MS): Promise<string> {
+export async function capture(cmd: string, args: string[], cwd: string, env?: NodeJS.ProcessEnv, limits: ProcessLimits = PROCESS_LIMITS): Promise<string> {
   const lines: string[] = [];
   const errors: string[] = [];
-  const r = await runProcess(env ? whichIn(cmd, env) : cmd, args, { cwd, ...(env ? { env } : {}), onLine: (l) => lines.push(l), onErrLine: (l) => errors.push(l), timeoutMs });
+  const timeoutMs = limits.captureTimeoutMs;
+  const r = await runProcess(env ? whichIn(cmd, env) : cmd, args, { cwd, ...(env ? { env } : {}), onLine: (l) => lines.push(l), onErrLine: (l) => errors.push(l), timeoutMs, killGraceMs: limits.killGraceMs });
   if (r.timedOut) {
     throw new LaunchwrightError('ci.process.timeout', `${cmd} ${args.join(' ')} ran past its ${timeoutMs} ms budget and was killed`, {
       context: { cmd, timeoutMs },

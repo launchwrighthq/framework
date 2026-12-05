@@ -26,7 +26,8 @@ export const QA_TELEGRAM_ID_BASE = 900_000_000;
 /** The size of the QA block of Telegram ids. */
 export const QA_TELEGRAM_ID_SPAN = 1_000_000;
 
-const QA_SESSION_TIMEOUT_MS = 10_000;
+/** The budget of each call of the persona check: the default of option `qa.timeoutMs` of `devTelegramHost`. */
+export const QA_SESSION_TIMEOUT_MS = 10_000;
 
 /**
  * The Telegram id of a QA persona: FNV-1a (32 bit) over the persona id, folded into
@@ -97,6 +98,8 @@ export interface QaPersonaCheck {
   sessionPath?: string;
   /** The `fetch` of the check. Default the global `fetch`. */
   fetch?: typeof fetch;
+  /** The budget of each call in milliseconds. Default `QA_SESSION_TIMEOUT_MS`. */
+  timeoutMs?: number;
 }
 
 /** What a session route answers about the user that a sign-in opened. */
@@ -127,10 +130,11 @@ export function qaSessionProblem(persona: string, expectedUserId: string, answer
   return { kind: 'mismatch', message: `The sign-in opens user ${String(answer.userId)}, not user ${expectedUserId} of ${account}. Seed the QA world again with \`lw qa world reset\`` };
 }
 
-async function fetchJson(fetchFn: typeof fetch, url: string, init: RequestInit, what: string, context: Record<string, unknown>): Promise<{ status: number; body: unknown }> {
+async function fetchJson(check: QaPersonaCheck, url: string, init: RequestInit, what: string, context: Record<string, unknown>): Promise<{ status: number; body: unknown }> {
+  const fetchFn = check.fetch ?? fetch;
   // A timer that the call clears, so no timer outlives the check.
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), QA_SESSION_TIMEOUT_MS);
+  const timer = setTimeout(() => abort.abort(), check.timeoutMs ?? QA_SESSION_TIMEOUT_MS);
   try {
     let response: Response;
     try {
@@ -159,9 +163,8 @@ async function fetchJson(fetchFn: typeof fetch, url: string, init: RequestInit, 
  * with `qaSessionProblem`.
  */
 export async function assertQaPersona(check: QaPersonaCheck, persona: string, initData: string): Promise<void> {
-  const fetchFn = check.fetch ?? fetch;
   const personaPath = `${QA_PERSONA_PATH}/${encodeURIComponent(persona)}`;
-  const seeded = await fetchJson(fetchFn, `${check.apiOrigin}${personaPath}`, { headers: { accept: 'application/json' } }, `GET ${personaPath}`, { persona });
+  const seeded = await fetchJson(check, `${check.apiOrigin}${personaPath}`, { headers: { accept: 'application/json' } }, `GET ${personaPath}`, { persona });
   if (seeded.status === 404) {
     throw new LaunchwrightError('client.qa.persona.unseeded', `The QA world holds no user for ${qaAccountId(persona)}. Seed the QA world with \`lw qa world reset\``, {
       context: { persona },
@@ -175,7 +178,7 @@ export async function assertQaPersona(check: QaPersonaCheck, persona: string, in
   }
   const path = check.sessionPath ?? QA_SESSION_PATH;
   const session = await fetchJson(
-    fetchFn,
+    check,
     `${check.apiOrigin}${path}`,
     { method: 'POST', headers: { authorization: `tma ${initData}`, 'content-type': 'application/json' }, body: JSON.stringify({ initData }) },
     `POST ${path}`,

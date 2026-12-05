@@ -1,6 +1,6 @@
 # tenancy
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/tenancy` gives tenants to a Launchwright project: the tenant rows, the tenant of
 each request, a `brand.json` per tenant, custom domains with DNS verification, and key prefixes
@@ -50,6 +50,7 @@ Section `tenancy`. Each key has a default.
 | `seedDefault` | `true` | Boot inserts the default tenant row when it is missing. |
 | `defaultTenant.slug`, `.name` | `default`, `Default` | The slug and the name of the default tenant row. |
 | `cacheTtlMs` | `5000` | How long a resolved tenant stays in memory. `0` turns the cache off. Other processes see a suspension or a removed domain only after this time. |
+| `pageMax` | `200` | The largest page of `TenantService.page` and of the console tenant list. A larger page gives `db.page.invalid`. |
 
 Boot builds each resolver and each DNS driver. A bad value fails boot with `BootError` that names
 the key, for example `tenancy.resolve.drivers.host.baseDomains.0`. When `seedDefault` is true and

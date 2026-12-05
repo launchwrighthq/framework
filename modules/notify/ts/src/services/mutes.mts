@@ -35,7 +35,7 @@ export class Mutes {
       .values({ userId, type, subject, until: opts.until ?? null })
       .onConflictDoUpdate({ target: [mutes.userId, mutes.type, mutes.subject], set: { until: opts.until ?? null } })
       .returning();
-    await this.events()?.emit(muteSaved, payloadOf(row as Mute));
+    await this.events()?.emit(muteSaved, payloadOf(row as Mute), { tx: this.db() });
     return row as Mute;
   }
 
@@ -46,7 +46,7 @@ export class Mutes {
       .delete(mutes)
       .where(and(eq(mutes.userId, userId), eq(mutes.id, id)))
       .returning();
-    if (gone[0]) await this.events()?.emit(muteRemoved, payloadOf(gone[0]));
+    if (gone[0]) await this.events()?.emit(muteRemoved, payloadOf(gone[0]), { tx: this.db() });
     return gone.length > 0;
   }
 

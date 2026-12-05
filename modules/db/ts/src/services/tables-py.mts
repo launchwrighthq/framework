@@ -6,6 +6,7 @@ import { readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { LaunchwrightError, sectionApps } from '@launchwrighthq/kernel';
 import { readTextOrNull } from '@launchwrighthq/kernel/fs';
+import { RENDER_TIMEOUT_MS, renderTimeoutMs } from '../config.mts';
 import { runChild } from './child.mts';
 import { hasDomainModules } from './domain-modules.mts';
 import { SNAPSHOT_FILE, type Snapshot } from './snapshot.mts';
@@ -28,22 +29,31 @@ export function uvPythonArgs(code: string): string[] {
   return ['run', '--no-sync', '--quiet', 'python', '-I', '-c', code];
 }
 
-/** The time limit of one render. The renderer reads one snapshot and prints one file. */
-const RENDER_TIMEOUT_MS = 120_000;
-
 /**
  * `uv run --no-sync python -I -c code` in `cwd`. A missing `uv`, a failed run or a run longer than
- * 2 minutes throws `db.python.run`.
+ * `timeoutMs` throws `db.python.run`.
  */
-export const uvPython: PythonRunner = (code, input, cwd) =>
-  runChild('uv', uvPythonArgs(code), {
-    cwd,
-    input,
-    code: 'db.python.run',
-    label: 'uv run --no-sync python',
-    install: 'install uv (https://docs.astral.sh/uv/)',
-    timeoutMs: RENDER_TIMEOUT_MS,
-  });
+export function uvPythonRunner(timeoutMs: number): PythonRunner {
+  return (code, input, cwd) =>
+    runChild('uv', uvPythonArgs(code), {
+      cwd,
+      input,
+      code: 'db.python.run',
+      label: 'uv run --no-sync python',
+      install: 'install uv (https://docs.astral.sh/uv/)',
+      timeoutMs,
+    });
+}
+
+/** `uvPythonRunner` with the default of `db.renderTimeoutMs`, 2 minutes. */
+export const uvPython: PythonRunner = uvPythonRunner(RENDER_TIMEOUT_MS);
+
+/** The renderer of `opts`: `opts.python`, else `uv` with the limit of config `db.renderTimeoutMs`. */
+function rendererOf(opts: TablesPyOptions): PythonRunner {
+  if (opts.python) return opts.python;
+  const section = opts.config?.db as { renderTimeoutMs?: unknown } | undefined;
+  return uvPythonRunner(renderTimeoutMs.parse(section?.renderTimeoutMs));
+}
 
 /** The source of `tables.py` for `snapshot`, from the renderer of `launchwright.db`. */
 export async function renderTablesPy(snapshot: Snapshot, cwd: string, run: PythonRunner = uvPython): Promise<string> {
@@ -98,11 +108,11 @@ export async function tablesPyFiles(snapshot: Snapshot, opts: TablesPyOptions): 
   const files = new Map<string, string>();
   if (paths.length === 0) return files;
   if (!(await hasDomainModules(opts.cwd))) {
-    const source = await renderTablesPy(snapshot, opts.cwd, opts.python);
+    const source = await renderTablesPy(snapshot, opts.cwd, rendererOf(opts));
     for (const path of paths) files.set(path, source);
     return files;
   }
-  const split = await splitTablesPy(snapshot, { cwd: opts.cwd, schemaFiles: opts.schemaFiles, run: opts.python ?? uvPython });
+  const split = await splitTablesPy(snapshot, { cwd: opts.cwd, schemaFiles: opts.schemaFiles, run: rendererOf(opts) });
   for (const path of paths) {
     files.set(path, split.aggregate);
     for (const [file, text] of split.files) files.set(join(dirname(path), file), text);

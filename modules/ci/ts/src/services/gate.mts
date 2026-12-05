@@ -3,7 +3,7 @@
 // fails. Up to `parallel` steps run at one time; a step with `after` waits for those steps.
 import { type Clock, messageOf, systemClock } from '@launchwrighthq/kernel';
 import { GATE_RESULT_PREFIX } from '@launchwrighthq/testing/commands';
-import type { GateStep } from '../config.mts';
+import type { GateStep, ProcessLimits } from '../config.mts';
 import { changedFiles, touches } from './impact.mts';
 import { runProcess } from './process.mts';
 import { changedSince, type GateRecord, readRecord, recordOf, snapshot, writeRecord } from './record.mts';
@@ -53,6 +53,8 @@ export interface GateOptions {
   err: (line: string) => void;
   /** The time source of the step durations. Default: `systemClock`. */
   clock?: Clock;
+  /** The budgets of the git calls and of the kill of a step. Default: the defaults of config section `ci`. */
+  limits?: ProcessLimits;
 }
 
 export interface GateReport {
@@ -92,6 +94,7 @@ async function runStep(step: GateStep, opts: GateOptions): Promise<{ report: Ste
       if (lines.length > FAILED_TAIL) lines.shift();
     },
     timeoutMs: budget,
+    ...(opts.limits ? { killGraceMs: opts.limits.killGraceMs } : {}),
   });
   const ms = Math.round(clock.now() - started);
   let report: StepReport;
@@ -130,7 +133,7 @@ async function impact(opts: GateOptions): Promise<string[] | null> {
   }
   let changed: string[] | null = null;
   try {
-    changed = await changedFiles(opts.root, opts.base);
+    changed = await changedFiles(opts.root, opts.base, opts.limits);
     opts.out(`verify: ${changed.length} changed files since ${opts.base}`);
   } catch (err) {
     opts.out(`verify: every step, because the changed files are unknown: ${messageOf(err)}`);
@@ -144,7 +147,7 @@ async function carriedSteps(opts: GateOptions): Promise<Set<string>> {
   if (!record) return new Set();
   let since: string[] | null = null;
   try {
-    since = await changedSince(opts.root, record);
+    since = await changedSince(opts.root, record, opts.limits);
   } catch (err) {
     opts.out(`verify: --retry-failed carries nothing, because the files changed since ${record.commit.slice(0, 12)} are unknown: ${messageOf(err)}`);
   }
@@ -210,7 +213,7 @@ export async function runGate(opts: GateOptions): Promise<GateReport> {
 async function saveRecord(opts: GateOptions, steps: StepReport[]): Promise<void> {
   let snap: Awaited<ReturnType<typeof snapshot>>;
   try {
-    snap = await snapshot(opts.root);
+    snap = await snapshot(opts.root, opts.limits);
   } catch (err) {
     opts.out(`verify: no record of this run, because git cannot name the commit: ${messageOf(err)}`);
     return;

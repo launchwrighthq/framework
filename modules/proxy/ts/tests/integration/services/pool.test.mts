@@ -1,11 +1,12 @@
 // `ProxyPool` faults, probes, sessions and secrets on the test Postgres.
 import { testDb } from '@launchwrighthq/db/testing';
+import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { asc, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { proxyCommand } from '../../../src/commands/proxy.command.mts';
 import { type FakeProxyProvider, ProxyFault, WebshareProxyProvider } from '../../../src/index.mts';
-import { proxyAssignments, proxyExits, proxyTables } from '../../../src/schema.mts';
-import { insertExit, logSink, makePool, sealedBox, standingClock } from '../../support/pool.mts';
+import { proxyAssignments, proxyBans, proxyExits, proxyTables } from '../../../src/schema.mts';
+import { eventLog, insertExit, logSink, makePool, sealedBox, standingClock } from '../../support/pool.mts';
 import { fixture, GATEWAY, recorded } from '../../support/recorded.mts';
 
 const t = await testDb({ driver: 'pg', tables: proxyTables });
@@ -15,7 +16,8 @@ function setup(config: Record<string, unknown>) {
   const clock = standingClock(NOW);
   const box = sealedBox();
   const sink = logSink();
-  return { pool: makePool(t.db, config, { clock, box, log: sink.log }), clock, box, sink };
+  const bus = eventLog();
+  return { pool: makePool(t.db, config, { clock, box, log: sink.log, events: bus.events }), clock, box, sink, seen: bus.seen };
 }
 
 async function history(holder: string): Promise<Array<string | null>> {
@@ -46,6 +48,13 @@ describe('ProxyPool.report', () => {
     expect((await pool.assign('h', 't'))?.exitId).toBe('dc:a');
     expect((await pool.assign('h2', 't'))?.exitId).toBe('re:b');
     await expect(pool.check(held!)).rejects.toMatchObject({ code: 'proxy.provider.open' });
+  });
+
+  it('cuts a ban reason to config proxy.reasonMax', async () => {
+    const { pool, box, clock } = setup({ profiles: { dc: { driver: 'fake' } }, tasks: { t: 'dc' }, reasonMax: 7 });
+    await insertExit(t.db, box, { profile: 'dc', id: 'a', country: 'US', ip: '198.51.100.1' }, clock.date());
+    await pool.ban('dc:a', 't', { reason: 'refused by the service' });
+    expect(await t.db.select({ reason: proxyBans.reason }).from(proxyBans)).toEqual([{ reason: 'refused' }]);
   });
 
   it('throws proxy.unavailable with each profile of the chain and its reason', async () => {
@@ -113,5 +122,71 @@ describe('ProxyPool secrets', () => {
     const secrets = [P.profiles.webshare_dc.apiKey, ...P.routes.flatMap((x: { body: { results: Array<{ password: string }> } }) => x.body.results.map((y) => y.password))];
     expect(texts.filter((text) => secrets.some((s: string) => text.includes(s)))).toEqual([]);
     expect(out.some((l) => /\d+\.\d+\.\d+\.\d+/.test(l))).toBe(false);
+  });
+});
+
+describe('ProxyPool in the transaction of a caller', () => {
+  it('leaves no assignment and no ban after the caller rolls back', async () => {
+    const { pool, box, clock } = setup({ profiles: { dc: { driver: 'fake' } }, tasks: { t: 'dc' } });
+    await insertExit(t.db, box, { profile: 'dc', id: 'a', country: 'US', ip: '198.51.100.1' }, clock.date());
+    const rollback = new LaunchwrightError('test.rollback', 'The caller rolls its transaction back.');
+    const error = await t.db
+      .transaction(async (tx) => {
+        const held = await pool.assign('h', 't', { tx });
+        await pool.report(held!, 'SESSION', { reason: 'refused', subject: 'acct-1', tx });
+        await pool.assign('h2', 't', { tx });
+        await pool.release('h2', 't', { tx });
+        await pool.ban('dc:a', 't', { reason: 'refused', tx });
+        throw rollback;
+      })
+      .catch((e: unknown) => e);
+    expect(error).toBe(rollback);
+    expect({ assignments: await t.db.select().from(proxyAssignments), bans: await t.db.select().from(proxyBans) }).toEqual({ assignments: [], bans: [] });
+  });
+
+  it('commits an assignment with the transaction of the caller', async () => {
+    const { pool, box, clock } = setup({ profiles: { dc: { driver: 'fake' } }, tasks: { t: 'dc' } });
+    await insertExit(t.db, box, { profile: 'dc', id: 'a', country: 'US', ip: '198.51.100.1' }, clock.date());
+    const held = await t.db.transaction((tx) => pool.assign('h', 't', { tx }));
+    expect((await pool.live('h', 't'))?.id).toBe(held?.id);
+  });
+});
+
+describe('ProxyPool events', () => {
+  it('emits one event per assignment, release, ban and reported fault', async () => {
+    const { pool, box, clock, seen } = setup({ profiles: { dc: { driver: 'fake' } }, tasks: { t: 'dc' } });
+    await insertExit(t.db, box, { profile: 'dc', id: 'a', country: 'US', ip: '198.51.100.1' }, clock.date());
+    const one = await pool.assign('h', 't');
+    await pool.assign('h', 't');
+    await pool.release('h', 't');
+    const two = await pool.assign('h2', 't');
+    await pool.report(two!, 'PROVIDER', { reason: 'account refused' });
+    await pool.report(two!, 'SESSION', { reason: 'refused' });
+    const changed = (a: typeof one, holder: string, reason: string | null) => ({ assignmentId: a!.id, holder, task: 't', exitId: 'dc:a', reason });
+    const fault = (scope: string) => ({ assignmentId: two!.id, task: 't', profile: 'dc', exitId: 'dc:a', scope });
+    expect(seen).toEqual([
+      ['proxy.assignment_created', changed(one, 'h', null)],
+      ['proxy.assignment_released', changed(one, 'h', 'released')],
+      ['proxy.assignment_created', changed(two, 'h2', null)],
+      ['proxy.fault_reported', fault('PROVIDER')],
+      ['proxy.exit_banned', { exitId: 'dc:a', task: 't', subject: null, released: 1 }],
+      ['proxy.assignment_released', changed(two, 'h2', 'banned')],
+      ['proxy.fault_reported', fault('SESSION')],
+    ]);
+  });
+
+  it('emits the release of a dropped assignment when no exit replaces it', async () => {
+    const { pool, box, clock, seen } = setup({ profiles: { dc: { driver: 'fake' } }, tasks: { t: { chain: 'dc', required: false } } });
+    await insertExit(t.db, box, { profile: 'dc', id: 'a', country: 'US', ip: '198.51.100.1' }, clock.date());
+    const held = await pool.assign('h', 't');
+    await t.db.update(proxyExits).set({ valid: false }).where(eq(proxyExits.id, 'dc:a'));
+    expect(await pool.assign('h', 't')).toBeNull();
+    expect(seen.at(-1)).toEqual(['proxy.assignment_released', { assignmentId: held!.id, holder: 'h', task: 't', exitId: 'dc:a', reason: 'exit_invalid' }]);
+  });
+
+  it('emits no release when the holder has no live assignment', async () => {
+    const { pool, seen } = setup({ profiles: { dc: { driver: 'fake' } }, tasks: { t: 'dc' } });
+    expect(await pool.release('h', 't')).toBe(false);
+    expect(seen).toEqual([]);
   });
 });

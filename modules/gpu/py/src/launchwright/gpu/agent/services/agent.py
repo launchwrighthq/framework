@@ -51,12 +51,22 @@ from ...fleet.services.env import SECRET_VALUE
 from ...watchdog.services.watchdog import BeatFile
 from .client import BrokerClient
 from .process import ProcessSpawner, ReplicaProcess, ReplicaSpec
-from .readiness import HttpProbe, Probe, RestartPolicy, Waiting, restart_delay
-from .vram import VramReading
+from .readiness import (
+    PROBE_TIMEOUT_SECONDS,
+    HttpProbe,
+    Probe,
+    RestartPolicy,
+    Waiting,
+    restart_delay,
+)
+from .vram import TIMEOUT_SECONDS as VRAM_TIMEOUT_SECONDS
+from .vram import TORCH_TTL_SECONDS, VramReading
 
 log = logging.getLogger("launchwright.gpu.agent")
 
 _CONFIG = ConfigDict(extra="forbid", alias_generator=to_camel, populate_by_name=True)
+#: Seconds that one run of ``updateCommand`` may take: a pull of the overlay, a restart, a check.
+UPDATE_TIMEOUT = 1800.0
 #: The name of a service env key. ``LW_`` names belong to the agent and the fleet.
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 #: A service name: a job kind. No comma, because ``LW_REPLICA_SERVICES`` joins them with one.
@@ -154,6 +164,14 @@ class AgentSettings(BaseModel):
     state_dir: str = "/tmp/lw-gpu-host"
     release_root: str = Field(default="/opt/lw", min_length=1)
     update_command: list[str] = []
+    #: A run of ``update_command`` past this many seconds is killed.
+    update_timeout_seconds: float = Field(default=UPDATE_TIMEOUT, gt=0)
+    #: The time limit of one readiness probe of a replica.
+    probe_timeout_seconds: float = Field(default=PROBE_TIMEOUT_SECONDS, gt=0)
+    #: The time limit of one ``nvidia-smi`` or torch VRAM reading.
+    vram_timeout_seconds: float = Field(default=VRAM_TIMEOUT_SECONDS, gt=0)
+    #: A torch VRAM reading stays this long, because a torch import takes seconds.
+    vram_torch_ttl_seconds: float = Field(default=TORCH_TTL_SECONDS, ge=0)
     watchdog: WatchdogTiming = Field(default_factory=WatchdogTiming)
     restart: RestartPolicy = Field(default_factory=RestartPolicy)
 
@@ -241,7 +259,7 @@ class HostAgent:
         self.read_code = code or (lambda: running_code(settings.release_root))
         self.update = update
         self.vram = vram
-        self.probe: Probe = probe or HttpProbe()
+        self.probe: Probe = probe or HttpProbe(settings.probe_timeout_seconds)
         self.running = self.read_code()
         #: The last code that the update hook started to take.
         self.requested: str | None = None

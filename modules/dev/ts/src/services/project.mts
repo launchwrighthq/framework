@@ -53,6 +53,11 @@ export function parseDevConfig(config: Record<string, unknown>): DevConfig {
   throw new LaunchwrightError('dev.config.invalid', `Config section dev is invalid: ${keys.join('; ')}`, { context: { keys } });
 }
 
+/** Section `dev` of the project config of a dev command, parsed. */
+export async function devConfigOf(c: Checkout & { config?: Record<string, unknown> }): Promise<DevConfig> {
+  return parseDevConfig(await projectConfig(c));
+}
+
 function isTable(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

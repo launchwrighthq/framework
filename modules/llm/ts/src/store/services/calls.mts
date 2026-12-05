@@ -1,12 +1,10 @@
 // Reads the usage ledger `llm_calls` for the console: a filtered page of rows and the totals of the filter.
 import { type Db, paged, type PageQuery } from '@launchwrighthq/db';
 import { and, count, desc, eq, gte, isNull, lt, type SQL, sql, sum } from 'drizzle-orm';
+import { COUNT_CAP } from '../../config.mts';
 import { llmCalls } from '../schema.mts';
 
 export type CallRow = typeof llmCalls.$inferSelect;
-
-/** The most rows that the total of a page counts. A larger total is an estimate. */
-export const COUNT_CAP = 10_000;
 
 /**
  * The filter of a ledger read. `tenantId` null: only the rows without a tenant. `tenantId` absent:
@@ -52,7 +50,11 @@ function where(f: CallFilter): SQL | undefined {
 
 /** Reads `llm_calls`, newest first. The table has no message text, so a read shows no prompt content. */
 export class CallLog {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    /** The most rows that the total of a page counts (config `llm.ledger.countCap`). */
+    private readonly countCap: number = COUNT_CAP,
+  ) {}
 
   /**
    * One page of the rows that match `filter`, and their total. The total never counts the whole
@@ -65,18 +67,18 @@ export class CallLog {
   }
 
   /**
-   * Without a filter, the row estimate of `pg_class` once it reaches `COUNT_CAP`. Otherwise a count
-   * that stops after `COUNT_CAP` rows: past the cap the total is `COUNT_CAP` and `estimated` is true.
+   * Without a filter, the row estimate of `pg_class` once it reaches `countCap`. Otherwise a count
+   * that stops after `countCap` rows: past the cap the total is `countCap` and `estimated` is true.
    */
   private async total(w: SQL | undefined): Promise<{ total: number; estimated: boolean }> {
     if (w === undefined) {
       const estimate = await this.estimate();
-      if (estimate >= COUNT_CAP) return { total: estimate, estimated: true };
+      if (estimate >= this.countCap) return { total: estimate, estimated: true };
     }
-    const capped = this.db.select({ one: sql`1` }).from(llmCalls).where(w).limit(COUNT_CAP + 1).as('capped');
+    const capped = this.db.select({ one: sql`1` }).from(llmCalls).where(w).limit(this.countCap + 1).as('capped');
     const [n] = await this.db.select({ n: count() }).from(capped);
     const total = Number(n?.n ?? 0);
-    return total > COUNT_CAP ? { total: COUNT_CAP, estimated: true } : { total, estimated: false };
+    return total > this.countCap ? { total: this.countCap, estimated: true } : { total, estimated: false };
   }
 
   /** The planner's row estimate of the table, or -1 before the first analyze. */

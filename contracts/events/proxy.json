@@ -1,0 +1,265 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/proxy.json",
+  "title": "proxy events",
+  "description": "The events of the proxy module. ProxyPool emits each one through the kernel event bus after the change commits, in TS and in Python with the same payload keys. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "proxy.assignment_created",
+        "proxy.assignment_released",
+        "proxy.exit_banned",
+        "proxy.fault_reported"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/proxy.assignment_created"
+    },
+    {
+      "$ref": "#/$defs/proxy.assignment_released"
+    },
+    {
+      "$ref": "#/$defs/proxy.exit_banned"
+    },
+    {
+      "$ref": "#/$defs/proxy.fault_reported"
+    }
+  ],
+  "$defs": {
+    "proxy.assignment_created": {
+      "title": "assignmentCreated",
+      "description": "A holder got a new exit in a task. The reason is null.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "proxy.assignment_created"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "assignmentId": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "holder": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "exitId": {
+              "type": "string"
+            },
+            "reason": {
+              "enum": [
+                "exit_invalid",
+                "exit_expired",
+                "banned",
+                "chain_changed",
+                "released",
+                null
+              ]
+            }
+          },
+          "required": [
+            "assignmentId",
+            "holder",
+            "task",
+            "exitId",
+            "reason"
+          ]
+        }
+      }
+    },
+    "proxy.assignment_released": {
+      "title": "assignmentReleased",
+      "description": "A live assignment ended. The reason is its release reason in proxy.assignments.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "proxy.assignment_released"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "assignmentId": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "holder": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "exitId": {
+              "type": "string"
+            },
+            "reason": {
+              "enum": [
+                "exit_invalid",
+                "exit_expired",
+                "banned",
+                "chain_changed",
+                "released",
+                null
+              ]
+            }
+          },
+          "required": [
+            "assignmentId",
+            "holder",
+            "task",
+            "exitId",
+            "reason"
+          ]
+        }
+      }
+    },
+    "proxy.exit_banned": {
+      "title": "exitBanned",
+      "description": "A new ban keeps an exit out of a task, for one subject or for the whole task. The released assignments follow as proxy.assignment_released.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "proxy.exit_banned"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "exitId": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "subject": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "released": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "exitId",
+            "task",
+            "subject",
+            "released"
+          ]
+        }
+      }
+    },
+    "proxy.fault_reported": {
+      "title": "faultReported",
+      "description": "A caller reported a SESSION fault (the ban and the release follow) or a PROVIDER fault (the breaker of the profile opens) on an assignment. A TRANSIENT report emits nothing.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "proxy.fault_reported"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "assignmentId": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "task": {
+              "type": "string"
+            },
+            "profile": {
+              "type": "string"
+            },
+            "exitId": {
+              "type": "string"
+            },
+            "scope": {
+              "enum": [
+                "SESSION",
+                "PROVIDER"
+              ]
+            }
+          },
+          "required": [
+            "assignmentId",
+            "task",
+            "profile",
+            "exitId",
+            "scope"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "proxy.assignment_created",
+      "payload": {
+        "assignmentId": 41,
+        "holder": "account-7",
+        "task": "telegram",
+        "exitId": "dc:3101",
+        "reason": null
+      }
+    },
+    {
+      "name": "proxy.assignment_released",
+      "payload": {
+        "assignmentId": 41,
+        "holder": "account-7",
+        "task": "telegram",
+        "exitId": "dc:3101",
+        "reason": "banned"
+      }
+    },
+    {
+      "name": "proxy.exit_banned",
+      "payload": {
+        "exitId": "dc:3101",
+        "task": "telegram",
+        "subject": null,
+        "released": 1
+      }
+    },
+    {
+      "name": "proxy.fault_reported",
+      "payload": {
+        "assignmentId": 41,
+        "task": "telegram",
+        "profile": "dc",
+        "exitId": "dc:3101",
+        "scope": "SESSION"
+      }
+    }
+  ]
+}

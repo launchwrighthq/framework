@@ -14,6 +14,7 @@ export {
   type ChatResult,
   type ContentPart,
   type Effort,
+  type NativeContent,
   refuseToolImages,
   splitToolImages,
   type StopReason,

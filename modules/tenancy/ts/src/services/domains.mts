@@ -117,7 +117,7 @@ export class DomainService {
       if (!row) throw new LaunchwrightError('tenancy.domain.insert', `The insert of domain ${host} gave no row.`, { context: { hostname: host } });
       return row;
     });
-    await this.opts.events?.emit(domainAdded, domainPayload(domain));
+    await this.opts.events?.emit(domainAdded, domainPayload(domain), { tx: this.db });
     return { domain, record: verificationRecord(domain) };
   }
 
@@ -129,7 +129,7 @@ export class DomainService {
     const [gone] = removed;
     if (gone === undefined) throw unknownDomain(id);
     this.onChange();
-    await this.opts.events?.emit(domainRemoved, domainPayload(gone));
+    await this.opts.events?.emit(domainRemoved, domainPayload(gone), { tx: this.db });
   }
 
   /** Checks a domain of the tenant now (the console button). Needs `tenancy.domains` in the tenant. */
@@ -175,7 +175,7 @@ export class DomainService {
     });
     if (result.domain.state !== row.state) {
       this.onChange();
-      await this.opts.events?.emit(domainStateChanged, { ...domainPayload(result.domain), from: row.state });
+      await this.opts.events?.emit(domainStateChanged, { ...domainPayload(result.domain), from: row.state }, { tx: this.db });
     }
     return result;
   }

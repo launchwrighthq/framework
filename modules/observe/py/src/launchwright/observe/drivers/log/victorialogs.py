@@ -6,9 +6,9 @@ import json
 from typing import Any
 from urllib.parse import urlencode
 
-from launchwright.kernel import SectionModel, Stamp
+from launchwright.kernel import SectionModel, Stamp, Target
 from launchwright.observe.drivers.log.contract import LogLine
-from launchwright.observe.services.batch import DEFAULT_MAX_LINES
+from launchwright.observe.services.batch import DEFAULT_MAX_LINES, FLUSH_DEADLINE_S
 from launchwright.observe.services.batch_driver import BatchLogDriver
 from launchwright.observe.services.http import SyncTransport, post_sync
 from pydantic import AnyHttpUrl, ConfigDict, Field
@@ -36,13 +36,16 @@ class VictoriaLogsSettings(SectionModel):
     """Milliseconds before a send fails with ``observe.log.send``."""
     max_lines: int = Field(default=DEFAULT_MAX_LINES, gt=0)
     """The lines that wait for a send. A full queue drops the oldest line."""
+    flush_deadline_seconds: float = Field(default=FLUSH_DEADLINE_S, gt=0)
+    """The seconds that ``flush()`` waits for the waiting lines to go out."""
 
 
 class VictoriaLogsDriver(BatchLogDriver):
     """Sends lines to the VictoriaLogs JSON line ingest API (``POST /insert/jsonline``).
 
     Each line holds ``_msg``, ``_time``, ``level``, ``service``, ``version``, ``release`` and the
-    redacted fields.
+    redacted fields. Without a ``service`` in the config, ``service`` is the app of ``target``,
+    else ``app``.
     ``write()`` returns at once. A daemon thread sends, and ``flush()`` waits for it.
     """
 
@@ -52,7 +55,10 @@ class VictoriaLogsDriver(BatchLogDriver):
         *,
         transport: SyncTransport | None = None,
         stamp: Stamp | None = None,
+        target: Target | None = None,
     ) -> None:
+        if target is not None and target.app is not None:
+            cfg = {"service": target.app, **cfg}
         self.settings = VictoriaLogsSettings.model_validate(cfg)
         super().__init__("victorialogs", self.settings, transport=transport, stamp=stamp)
 

@@ -12,9 +12,15 @@ from pathlib import Path
 from typing import Any
 
 import sqlalchemy as sa
-from launchwright.kernel import Clock
+from launchwright.kernel import Clock, EventBus
 from launchwright.proxy import Proxy, ProxyPool, ProxySettings, proxy_tables
 from launchwright.proxy.services.breaker import BreakerStore
+from launchwright.proxy.services.events import (
+    ASSIGNMENT_CREATED,
+    ASSIGNMENT_RELEASED,
+    EXIT_BANNED,
+    FAULT_REPORTED,
+)
 from launchwright.proxy.services.exit_rows import SecretBox, values_of
 from launchwright.secrets import SealedBox
 from pydantic import SecretStr
@@ -40,6 +46,7 @@ def make_pool(
     clock: Clock | None = None,
     logger: logging.Logger | None = None,
     breaker_store: BreakerStore | None = None,
+    events: EventBus | None = None,
 ) -> ProxyPool:
     return ProxyPool(
         ProxySettings.model_validate(config),
@@ -49,7 +56,17 @@ def make_pool(
         clock=clock,
         logger=logger,
         breaker_store=breaker_store,
+        events=events,
     )
+
+
+def event_log() -> tuple[EventBus, list[tuple[str, Any]]]:
+    """A bus that keeps each proxy event as ``(name, payload)``."""
+    seen: list[tuple[str, Any]] = []
+    bus = EventBus()
+    for event in (ASSIGNMENT_CREATED, ASSIGNMENT_RELEASED, EXIT_BANNED, FAULT_REPORTED):
+        bus.on(event, lambda p, name=event.name: seen.append((name, p)))
+    return bus, seen
 
 
 async def create_tables(engine: AsyncEngine) -> None:

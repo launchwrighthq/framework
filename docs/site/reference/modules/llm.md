@@ -43,6 +43,7 @@ LLM chat drivers, profiles, task routing with failover, the usage ledger, prices
 | `concurrency.waitMs` | `integer` | `30000` | How long a call waits for a free slot of a capped profile. |
 | `fallback` | `string` | optional | The chain of a task that has no chain. |
 | `hold` | `array` | `[]` | The tasks that end with `llm.capacity.held` on a full profile and try no next link (see Hold mode). |
+| `ledger.countCap` | `integer` | `10000` | The most rows that the total of a console ledger page counts. A larger total is an estimate. TS only. |
 | `ledger.enabled` | `boolean` | `true` | One `llm_calls` row per attempt. |
 | `ledger.retentionDays` | `integer` | `90` | The daily job `llm.ledger.purge` deletes the rows older than this. |
 | `limits.<name>` | `object` | `{}` | The limits of one task (see Task limits). An entry holds at least one of the four keys below. |
@@ -52,7 +53,8 @@ LLM chat drivers, profiles, task routing with failover, the usage ledger, prices
 | `limits.<task>.timeoutMs` |  |  | The longest time of one attempt of the task. The shorter of it and the profile `timeoutMs` applies. |
 | `overrides` | `array` | `[]` | `{ when: { tenant?, locale? }, tasks }`: chains for one tenant or locale. |
 | `prices.cacheMs` | `integer` | `60000` | How long a price of the table stays in memory. |
-| `prices.rates` | `array` | `[]` | `{ driver, model, inputPerMTok, outputPerMTok }`: token rates in USD for a model without a row in `llm_prices`. A model id takes the rate of its longest listed prefix; model `*` is every model of the driver. |
+| `prices.pageMax` | `integer` | `500` | The largest page of the console price table. A larger `pageSize` fails with `db.page.invalid`. TS only. |
+| `prices.rates` | `array` | `[]` | `{ driver, model, inputPerMTok, outputPerMTok, cacheReadPerMTok?, cacheWritePerMTok? }`: token rates in USD for a model without a row in `llm_prices`. A model id takes the rate of its longest listed prefix; model `*` is every model of the driver. An absent cache rate bills the cache tokens at the input rate. TS only: Python accepts the key and does not read it. |
 | `profiles.<name>` | `object` | optional | One provider profile, by name (keys below). |
 | `profiles.<name>.alwaysThinks` |  |  | The model refuses disabled thinking and a forced tool choice. |
 | `profiles.<name>.baseUrl` |  |  | Required for `openai-compatible`, except profiles named `deepseek`, `groq`, `openrouter`. |

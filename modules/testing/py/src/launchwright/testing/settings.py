@@ -18,6 +18,8 @@ class TestingSettings(SectionModel):
             "placement",
             "rules",
             "services",
+            "servicesLockWaitMs",
+            "servicesWaitSeconds",
             "skeletons",
             "targets",
             "tiers",

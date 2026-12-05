@@ -18,6 +18,8 @@ UI-free client core, Platform seam, Solid and React SSR adapters, Telegram Mini 
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
+| `deepLinks.routeMax` | `integer` | `512` | The longest route of a continuation. The page carries it as `settings.continuationRouteMax`, and `startClient` gives it to the deep links of the Mini App. |
+| `push.cooloffMs` | `integer` | `1209600000` | The cool-off of `pushAsk` after a "not now": 14 days. The page carries it as `settings.pushCooloffMs`. |
 | `push.subscribePath` | `string` | optional | The `notify` route that stores a push subscription. |
 | `push.vapidPublicKey` | `string` | optional | The public VAPID key, base64url. |
 | `pwa.claimParam` | `string` | `"lw_claim"` | The query parameter of the token in `start_url`. |
@@ -25,6 +27,7 @@ UI-free client core, Platform seam, Solid and React SSR adapters, Telegram Mini 
 | `release` | `custom` | optional | Removed. Boot fails with the key `client.release`: the release id comes from config section `stamp`. |
 | `ssr.miniSdk` | `boolean` | `true` | `false` leaves the Telegram SDK script out of a Mini App document. |
 | `ssr.missingBundle` | `fail \| skip` | `"fail"` | A web app with SSR on and no server bundle. `fail` stops the boot with `client.ssr.bundle_missing`. `skip` logs it at warn and serves no page of that app. |
+| `staleBundle.settledMs` | `integer` | `15000` | How long a new document runs before its stale-bundle reload counts as done. The page carries it as `settings.staleSettledMs`: pass it as `settledMs` of `reloadOnStaleBundle`. |
 | `telegram.authPath` | `string` | `"/auth/telegram/initdata"` | The `initData` exchange route. |
 
 ## Guides {#guides}

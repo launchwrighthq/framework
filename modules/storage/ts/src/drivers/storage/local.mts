@@ -26,6 +26,8 @@ export const localConfig = z
     baseUrl: z.url().optional(),
     /** The HMAC key of presigned URLs. At least 32 characters. */
     signingKey: z.string().min(32).optional(),
+    /** Python only: the chunk size of `get_stream` when the caller gives none. Default 1048576. */
+    streamChunkBytes: z.number().int().positive().optional(),
   })
   .superRefine((c, ctx) => {
     if (c.baseUrl !== undefined && c.signingKey === undefined) {

@@ -5,6 +5,7 @@ import { type EventBus, LaunchwrightError } from '@launchwrighthq/kernel';
 import type { Actor, RbacService } from '@launchwrighthq/rbac';
 import { type TenantChangedPayload, tenantCreated, tenantUpdated } from '../events.mts';
 import { type TenantRow, type TenantStatus, tenants } from '../schema.mts';
+import { TENANT_PAGE_MAX } from '../config.mts';
 import { requireLeaf } from './access.mts';
 import { TENANT_SLUG, UUID } from './names.mts';
 
@@ -29,7 +30,7 @@ export interface TenantPatch {
 /** A page query. `q` matches a part of the slug or the name, in any case. */
 export interface TenantPageQuery {
   q?: string;
-  /** 1 to `TENANT_PAGE_MAX`. */
+  /** 1 to config `tenancy.pageMax`. */
   limit: number;
   offset: number;
 }
@@ -39,8 +40,6 @@ export interface TenantPage {
   total: number;
 }
 
-/** The largest page of `TenantService.page`. */
-export const TENANT_PAGE_MAX = 200;
 
 /** An ILIKE pattern that finds `text` anywhere. `%`, `_` and `\` in `text` match themselves. */
 function containsPattern(text: string): string {
@@ -108,6 +107,8 @@ export class TenantService {
     private readonly rbac: Pick<RbacService, 'can' | 'rolesOf'>,
     private readonly onChange: () => void = () => undefined,
     private readonly events?: Pick<EventBus, 'emit'>,
+    /** The largest page of `page` (config `tenancy.pageMax`). */
+    private readonly pageMax: number = TENANT_PAGE_MAX,
   ) {}
 
   async get(id: string): Promise<TenantRow | undefined> {
@@ -130,12 +131,12 @@ export class TenantService {
 
   /**
    * One page of tenants, newest first, and the count of all matches. Needs `tenancy.read` in the
-   * default tenant. A limit outside 1 to `TENANT_PAGE_MAX` or a negative offset throws `db.page.invalid`.
+   * default tenant. A limit outside 1 to `pageMax` or a negative offset throws `db.page.invalid`.
    */
   async page(actor: Actor, query: TenantPageQuery): Promise<TenantPage> {
     await requireLeaf(this.rbac, actor, 'tenancy.read', DEFAULT_TENANT_ID);
     const { limit, offset } = query;
-    pageWindow({ pageSize: limit }, { max: TENANT_PAGE_MAX });
+    pageWindow({ pageSize: limit }, { max: this.pageMax });
     if (!Number.isInteger(offset) || offset < 0) {
       throw new LaunchwrightError('db.page.invalid', 'A tenant page has an offset of 0 or more.', { context: { limit, offset } });
     }
@@ -179,7 +180,7 @@ export class TenantService {
     }
     if (!row) throw new LaunchwrightError('tenancy.tenant.insert', `The insert of tenant "${t.slug}" gave no row.`, { context: { slug: t.slug } });
     this.onChange();
-    await this.events?.emit(tenantCreated, payloadOf(row));
+    await this.events?.emit(tenantCreated, payloadOf(row), { tx: this.db });
     return row;
   }
 
@@ -233,7 +234,7 @@ export class TenantService {
     const [row] = UUID.test(id) ? await this.db.update(tenants).set(values).where(eq(tenants.id, id)).returning() : [];
     if (!row) throw new LaunchwrightError('tenancy.tenant.unknown', `No tenant with id ${id}.`, { context: { id } });
     this.onChange();
-    await this.events?.emit(tenantUpdated, payloadOf(row));
+    await this.events?.emit(tenantUpdated, payloadOf(row), { tx: this.db });
     return row;
   }
 }

@@ -10,7 +10,6 @@ modules/dev/ts/src/services/supervisor.mts Supervisor
 modules/gpu/py/src/launchwright/gpu/agent/services/agent.py HostAgent
 modules/gpu/py/src/launchwright/gpu/broker/services/broker.py Broker
 modules/gpu/py/src/launchwright/gpu/fleet/services/fleet.py Fleet
-modules/llm/py/src/launchwright/llm/services/manager.py LlmManager
 modules/queue/ts/src/services/manager.mts QueueManager
 modules/ratelimit/ts/src/services/limiter.mts RateLimiter
 modules/rbac/ts/src/services/rbac.mts RbacStore

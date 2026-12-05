@@ -23,6 +23,7 @@ export interface ProviderRequest {
   timeoutMs?: number;
 }
 
+/** The timeout of a request that names none. Each built-in driver passes its own key `timeoutMs`. */
 const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_DETAIL = 300;
 /** The 4xx and 5xx statuses. `providerRequest` returns them, so a refusal keeps the provider's own words. */

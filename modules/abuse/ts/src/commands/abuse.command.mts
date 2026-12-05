@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { type SafeFetch, safeFetch } from '@launchwrighthq/http';
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel/args';
+import { abuseConfig } from '../config.mts';
 import { BUNDLED_LIST, DEFAULT_LIST_URL, parseList, renderList } from '../services/disposable.mts';
 
 export interface AbuseCommandOptions {
@@ -14,6 +15,8 @@ export interface AbuseCommandOptions {
   err: (line: string) => void;
   /** The fetch of the download. Default: `safeFetch` of `http`, which refuses private addresses. */
   fetch?: SafeFetch;
+  /** The config sections of the project. Section `abuse` gives `disposable.downloadTimeoutMs`. */
+  config?: Record<string, unknown>;
 }
 
 const USAGE = [
@@ -34,10 +37,7 @@ function parseFlags(args: string[]): Flags {
   return values;
 }
 
-/** The deadline of the list download. The `safeFetch` default of 10 s is too short for the list on a slow link. */
-const DOWNLOAD_TIMEOUT_MS = 60_000;
-
-async function download(url: string, fetchFn: SafeFetch): Promise<string> {
+async function download(url: string, fetchFn: SafeFetch, timeoutMs: number): Promise<string> {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -47,7 +47,7 @@ async function download(url: string, fetchFn: SafeFetch): Promise<string> {
   if (parsed.protocol !== 'https:') throw new UsageError(`--from must be an https URL, not ${parsed.protocol}`);
   let res: Response;
   try {
-    res = await fetchFn(parsed, { timeoutMs: DOWNLOAD_TIMEOUT_MS });
+    res = await fetchFn(parsed, { timeoutMs });
   } catch (cause) {
     if (cause instanceof LaunchwrightError) throw cause;
     throw new LaunchwrightError('abuse.disposable.fetch', `Cannot download ${parsed.origin}${parsed.pathname}`, { cause, context: { url: parsed.toString() } });
@@ -63,7 +63,8 @@ async function update(flags: Flags, opts: AbuseCommandOptions): Promise<number> 
   const min = flags.min === undefined ? 1000 : Number(flags.min);
   if (!Number.isInteger(min) || min < 1) throw new UsageError('--min must be a positive integer');
   const file = flags.out === undefined ? fileURLToPath(BUNDLED_LIST) : isAbsolute(flags.out) ? flags.out : join(opts.cwd, flags.out);
-  const text = renderList(await download(from, opts.fetch ?? safeFetch), from, min);
+  const { downloadTimeoutMs } = abuseConfig.parse(opts.config?.['abuse'] ?? {}).disposable;
+  const text = renderList(await download(from, opts.fetch ?? safeFetch, downloadTimeoutMs), from, min);
   try {
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, text);

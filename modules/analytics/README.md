@@ -1,6 +1,6 @@
 # analytics
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/analytics` gives product analytics to a Launchwright project: tracked events,
 hourly and daily rollups, realtime counters and presence on the cache, and server-side ad
@@ -247,6 +247,12 @@ await analytics.presence.beat(actor, { page: '/checkout' });
 await analytics.counters.incr('orders', { tenantId: actor.tenantId });
 await app.get(AD_PIXELS).send({ eventId: orderId, name: 'Purchase', at: new Date(), user: { email, externalId: actor.userId }, value: 9, currency: 'EUR' });
 ```
+
+## User data
+
+`analytics_events` holds the user or visitor id in `actor_id` and the `props` that the project
+tracks. The framework tracks no personal value in `props`. A project that tracks one binds a
+`USER_DATA` hook that wipes it. The rollups and the stat buckets hold counts only.
 
 ## Tests
 

@@ -19,8 +19,8 @@ sources:
   - modules/api/ts/src/commands/contract.command.mts
   - playground/apps/ai/src/playground_ai/jobs.py
 synced:
-  commit: ba2a3a671
-  hash: sha256:8f9e700bf7b6aff3174ce45dbdff05d0eb6d8f0f077648d5bea2ae1c181f2c53
+  commit: f30bb8346
+  hash: sha256:c3b8be8a311ba8dd58fb71940ea625221214185fd14855e71cbeca55f7b42c7d
 ---
 
 # Python Access
@@ -62,7 +62,8 @@ Postgres.
 `tenantScoped`. The entry also lists the columns, the indexes, the unique constraints and the foreign
 keys, and the check constraints. The field `enums` lists each Postgres enum type that a column
 names, with its values. A column has two optional fields. `runtimeDefault` is the default that the
-writer computes at insert time: `uuidv7` for `col.id()`, and `now` for `$defaultFn(now)`. `nullAs`
+writer computes at insert time: `uuidv7` for `col.id()`, `now` for `$defaultFn(now)`, `uuid4` for
+`$defaultFn(uuid4)`, and `{ "literal": value }` for `$defaultFn(jsonDefault(value))`. `nullAs`
 (`sql` or `json`) comes from `col.json({ nullAs })`, and an absent `nullAs` is `json`.
 
 Because the file holds the merged schema, extension columns are in it. After the `favoriteShow`
@@ -125,7 +126,9 @@ The variable name is the identifier, so a rename in the table map does not chang
 code. The first argument is the physical name. `uuid` columns read as `str`, as in TypeScript.
 
 A column with `runtimeDefault` gets `default=uuidv7` or `default=utc_now`, and the file imports
-them from `launchwright.db`. So a Python insert gets a UUID v7 id, as a Drizzle insert does. A JSON
+them from `launchwright.db`. So a Python insert gets a UUID v7 id, as a Drizzle insert does. A
+`uuid4` default gets `default=uuid4`, and a JSON literal default gets
+`default=json_default(<value>)`, which gives each row its own copy of the value. A JSON
 column with `nullAs` `sql` gets `none_as_null=True`, so `None` writes an SQL NULL. `nullAs` `sql`
 on a column that is not `json` or `jsonb` fails with `db.snapshot.invalid`.
 
@@ -201,10 +204,10 @@ engine = create_engine(database_url, schema="podcasts", pool_size=5)
 statement stops after 30,000 ms, and an idle transaction ends its session after 60,000 ms. Set 0 to
 turn a timeout off. `lockTimeoutMs` has no default and keeps the server value.
 `DbSettings.pool.connect_timeout_ms` (key `db.pool.connectTimeoutMs`, default 5,000) goes to each
-connection as `connect_timeout` in whole seconds. The engine joins the timeouts into one `options` string of `-c` settings: the
-`options` of the URL, the session settings, the `options` of the caller, then `search_path`. A later
-`-c` wins. `applicationName` goes as the connection parameter `application_name`, as in the TS
-client.
+connection as `connect_timeout` in whole seconds. The engine joins the timeouts into one `options`
+string of `-c` settings: the `options` of the URL, the session settings, the `options` of the
+caller, then `search_path`. A later `-c` wins. `applicationName` goes as the connection parameter
+`application_name`, as in the TS client.
 
 `session(engine)` is an async context with one transaction. It commits when the block ends and
 rolls back when the block raises. `Session` is the type `AsyncSession`, for the arguments of jobs
@@ -247,7 +250,9 @@ the release.
 | `pool_size` | `5` | The size of the pool. |
 | `schema` | `public` | The `search_path` of each connection. |
 | `migrations` | none | The migration folder, relative to the process folder. `python.checkMigrations` reads it. |
-| `session` | server defaults | The server settings of each connection, as on the TS side. |
+| `session` | `statementTimeoutMs` 30000, `idleInTransactionTimeoutMs` 60000 | The server settings of each connection, as on the TS side. |
+| `pool.connectTimeoutMs` | `5000` | The `connect_timeout` of each connection, sent in whole seconds. Python reads no other `pool` key. |
+| `deleteChunk` | `1000` | `DbSettings.delete_chunk`: the `chunk` to pass to `purge_soft_deleted`. |
 | `python.sessionClass` | `sqlalchemy.orm.Session` | The dotted path of the class of the sessionmaker, such as `podcasts_ai.db.GuardedSession`. A path that does not import, or a class that is not an `orm.Session`, fails with `db.python.sessionClass`. |
 | `python.checkMigrations` | `false` | True: the boot fails with `db.migrations.pending` while a file of `migrations` is pending, as the TS boot does. Without `migrations`, the boot fails with `db.python.checkMigrations`. |
 | `testing.batchTemplate` | `false` | True: the test template applies each migration file in its own transaction. The fixture `db_batch_template` reads it from `contracts/apps.json`. |
@@ -339,7 +344,10 @@ The Python helper has the methods `select`, `first`, `count`, `insert`, `update`
 | `db.tenant.mismatch` | A row or a change names another tenant. |
 
 `insert` sets `tenant_id` from the scope and gives the inserted rows. For a table without
-`tenant_id`, the tenant is not used.
+`tenant_id`, the tenant is not used. On a soft-delete table, the filter also hides the deleted
+rows, and `with_deleted()` gives the same queries with them. `tables.py` marks such a table with
+`info={"soft_delete": True}`, and a personal column with `info={"personal": <wipe>}`.
+[Soft Delete and Erasure](soft-delete-erasure.md#python) lists the Python helpers.
 
 ```python
 episodes = scoped(s, app_episodes, tenant_id)

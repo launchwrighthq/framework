@@ -82,8 +82,8 @@ export class Subscriptions {
     private readonly events: () => Pick<EventBus, 'emit'> | undefined = () => undefined,
   ) {}
 
-  private async removed(rows: Row[]): Promise<void> {
-    for (const row of rows) await this.events()?.emit(subscriptionRemoved, payloadOf(row));
+  private async removed(rows: Row[], tx: Db): Promise<void> {
+    for (const row of rows) await this.events()?.emit(subscriptionRemoved, payloadOf(row), { tx });
   }
 
   /**
@@ -149,7 +149,7 @@ export class Subscriptions {
     if (row === undefined) {
       throw new LaunchwrightError('notify.subscription.taken', `This ${channel} address belongs to another user.`, { context: { channel } });
     }
-    await this.events()?.emit(subscriptionSaved, payloadOf(row));
+    await this.events()?.emit(subscriptionSaved, payloadOf(row), { tx: this.db() });
     return toSubscription(row);
   }
 
@@ -164,7 +164,7 @@ export class Subscriptions {
       .delete(subscriptions)
       .where(and(eq(subscriptions.channel, channel), eq(subscriptions.address, subscriptionKey(channel, address)), mine))
       .returning();
-    await this.removed(gone);
+    await this.removed(gone, this.db());
     return gone.length > 0;
   }
 
@@ -174,7 +174,7 @@ export class Subscriptions {
       .delete(subscriptions)
       .where(and(eq(subscriptions.channel, channel), eq(subscriptions.address, subscriptionKey(channel, address))))
       .returning();
-    await this.removed(gone);
+    await this.removed(gone, db);
     return gone.length > 0;
   }
 
@@ -187,7 +187,7 @@ export class Subscriptions {
       .delete(subscriptions)
       .where(and(eq(subscriptions.userId, userId), eq(subscriptions.deviceId, deviceId)))
       .returning();
-    await this.removed(gone);
+    await this.removed(gone, db);
     return gone.length;
   }
 

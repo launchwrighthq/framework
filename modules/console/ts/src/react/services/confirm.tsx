@@ -9,6 +9,10 @@ export interface ConfirmRequest {
   cancelLabel?: string;
   /** A destructive action gets the danger button. */
   danger?: boolean;
+  /** The confirm button stays off until the operator types this exact text. */
+  phrase?: string;
+  /** The label of the phrase field. Default `Type <phrase> to confirm`. */
+  phraseLabel?: string;
 }
 
 export type Confirm = (request: ConfirmRequest) => Promise<boolean>;
@@ -43,6 +47,8 @@ export function ConfirmProvider({ children, okLabel = 'Confirm', cancelLabel = '
         confirmLabel={open?.confirmLabel ?? okLabel}
         cancelLabel={open?.cancelLabel ?? cancelLabel}
         danger={open?.danger ?? false}
+        phrase={open?.phrase ?? ''}
+        phraseLabel={open?.phraseLabel}
       >
         {open?.body ? <div className="lw-console-confirm-body">{open.body}</div> : null}
       </ConfirmDialog>

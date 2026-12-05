@@ -92,6 +92,16 @@ describe('KIT_CSS', () => {
     expect([control.get('white-space'), control.get('flex')]).toEqual(['nowrap', 'none']);
   });
 
+  it('scrolls an overflowing tab list inside itself', () => {
+    // A wrapped tab list moves the active tab to another row, so the list scrolls and keeps one row.
+    const list = rule(KIT_CSS, '.lw-tabs__list');
+    expect([list.get('overflow-x'), list.get('flex-wrap')]).toEqual(['auto', undefined]);
+  });
+
+  it('wraps the items of a toggle group in a narrow parent', () => {
+    expect(rule(KIT_CSS, '.lw-toggle-group').get('flex-wrap')).toBe('wrap');
+  });
+
   it('draws the select chevron from the text colour and hides the native one', () => {
     const select = rule(KIT_CSS, '.lw-select__field:not([multiple]):not([size])');
     expect(select.get('appearance')).toBe('none');

@@ -1,4 +1,4 @@
-import { ACCOUNT_FOLD_HOOKS, DB, dbProvider, FoldHookRegistry } from '@launchwrighthq/db';
+import { ACCOUNT_FOLD_HOOKS, DB, dbProvider, FoldHookRegistry, USER_DATA, UserDataHookRegistry } from '@launchwrighthq/db';
 import { type App, BootError, createApp, provider, z } from '@launchwrighthq/kernel';
 import { mailProvider } from '@launchwrighthq/mail';
 import { outbox, OUTBOX, QUEUE, queueProvider, registeredSchedules } from '@launchwrighthq/queue';
@@ -132,12 +132,13 @@ describe('notifyProvider', () => {
 const TENANT = '00000000-0000-4000-8000-00000000000a';
 const device = (id: string): AccountDevice => ({ id, name: null, surface: 'browser', browser: 'Firefox', os: 'Linux', lastSeenAt: new Date(0) });
 
-/** An app with a stand-in for `auth`: the fold hook registry and the account reads, with the devices of `u1`. */
+/** An app with a stand-in for `auth`: the fold and user data hook registries and the account reads, with the devices of `u1`. */
 async function accountsApp(devices: AccountDevice[]): Promise<App> {
   const accounts = provider({
     name: 'accounts',
     register(app) {
       app.instance(ACCOUNT_FOLD_HOOKS, new FoldHookRegistry());
+      app.instance(USER_DATA, new UserDataHookRegistry());
       app.instance(NOTIFY_ACCOUNTS, {
         timezoneOf: async () => 'UTC',
         timezonesOf: async (_tenantId, userIds) => new Map(userIds.map((id) => [id, 'UTC'])),
@@ -207,6 +208,11 @@ describe('notifyProvider with an account module', () => {
     const app = await accountsApp([]);
     expect(app.get(ACCOUNT_FOLD_HOOKS).list().map((h) => h.module)).toEqual(['notify']);
     expect(registeredSchedules().map((s) => s.name)).toContain('notify.retention');
+  });
+
+  it('registers the notify user data hook', async () => {
+    const app = await accountsApp([]);
+    expect(app.get(USER_DATA).list().map((h) => [h.module, h.order])).toEqual([['notify', 60]]);
   });
 
   it('sends auth.new-device on auth.device_new for a second device', async () => {

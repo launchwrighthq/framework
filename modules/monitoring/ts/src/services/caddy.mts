@@ -7,6 +7,22 @@ export const CADDYFILE = 'caddy/Caddyfile';
 /** The snippet for the deploy target's own Caddy, when `proxy.mode` is `external`. */
 export const CADDY_SNIPPET = 'caddy/monitoring.caddy';
 
+/**
+ * The root certificate of the CA of the bundled Caddy, inside its container (volume `caddy-data`).
+ * Caddy writes it at its first start. A browser trusts a `tls internal` site after it is installed.
+ */
+export const CADDY_ROOT_CERT = '/data/caddy/pki/authorities/local/root.crt';
+
+/** True when the bundled Caddy serves the GlitchTip hostname with a certificate of its own CA. */
+export function internalTls(cfg: MonitoringConfig): boolean {
+  return cfg.glitchtip.enabled && cfg.glitchtip.tls === 'internal' && cfg.proxy.mode === 'bundled';
+}
+
+/** The root certificate path that an operator installs, or undefined when no site uses the CA of Caddy. */
+export function rootCertificate(cfg: MonitoringConfig): string | undefined {
+  return internalTls(cfg) ? CADDY_ROOT_CERT : undefined;
+}
+
 /** Ingest routes. A user with `write` or `all` access reaches them. */
 const WRITE_PATHS: Partial<Record<string, string>> = {
   victoriametrics: '/api/v1/write /api/v1/import /api/v1/import/* /opentelemetry/*',
@@ -52,6 +68,10 @@ function guarded(cfg: MonitoringConfig, access: 'read' | 'write', upstream: stri
 
 function site(cfg: MonitoringConfig, u: Unit & { hostname: string }, upstream: string): string[] {
   const lines = [`${u.hostname} {`, '\timport lw_monitoring_hardened', ''];
+  if (u.service === 'glitchtip' && internalTls(cfg)) {
+    lines.push(`\t# No public issuer reaches this name. Install ${CADDY_ROOT_CERT} of this container in each client.`);
+    lines.push('\ttls internal', '');
+  }
   if (u.health !== null) {
     lines.push('\t# The health route needs no password and shows no data. lw monitoring status calls it.');
     lines.push('\thandle /health {', `\t\trewrite * ${u.health}`, `\t\treverse_proxy ${upstream}`, '\t}', '');

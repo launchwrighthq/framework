@@ -1,6 +1,6 @@
 # cache
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `cache` module gives a cache manager with replaceable drivers. `wrap` runs a
 loader once for concurrent calls of one key. A cache outage gives a miss and a warning, never an

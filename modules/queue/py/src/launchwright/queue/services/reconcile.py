@@ -22,7 +22,16 @@ from launchwright.kernel import Clock, EventBus, LaunchwrightError, SystemClock,
 
 from ..drivers.queue.contract import error_text
 from .effect_store import EffectStore
-from .effects import Done, Effect, EffectQuota, NotDone, Reconciled, result_text, settled_event
+from .effects import (
+    MAX_EFFECT_RESULT_BYTES,
+    Done,
+    Effect,
+    EffectQuota,
+    NotDone,
+    Reconciled,
+    result_text,
+    settled_event,
+)
 from .interval import IntervalRunner
 from .job import DEFAULT_BACKOFF, Backoff, backoff_ms
 from .ledger import QUOTA_HOLD_KEY, Resume, maybe_await
@@ -81,6 +90,7 @@ class Reconciler:
         check_lease_ms: int = CHECK_LEASE_MS,
         backoff: Backoff = DEFAULT_BACKOFF,
         batch: int = 100,
+        result_max_bytes: int = MAX_EFFECT_RESULT_BYTES,
         events: EventBus | None = None,
         clock: Clock | None = None,
         logger: logging.Logger | None = None,
@@ -90,6 +100,7 @@ class Reconciler:
         self.checks = {c.name: c for c in checks}
         self._quota = quota
         self._max_checks = max_checks
+        self._result_max_bytes = result_max_bytes
         self.every_s = every_s
         self.orphan_s = orphan_s
         self._check_lease_ms = check_lease_ms
@@ -141,7 +152,8 @@ class Reconciler:
             await self.store.checked(effect.id, self._clock.now() + timedelta(milliseconds=delay))
 
     async def _done(self, effect: Effect, result: Any) -> None:
-        if await self.store.confirm(effect.id, result_text(effect.name, result)):
+        text = result_text(effect.name, result, self._result_max_bytes)
+        if await self.store.confirm(effect.id, text):
             await self._hold(effect, "commit")
             await self._resume(settled_event(effect.id))
 

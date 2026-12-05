@@ -45,7 +45,13 @@ class LoraProvider(Provider):
 
     @provide
     def catalog(self, engine: AsyncEngine, settings: LoraSettings) -> LoraCatalog:
-        return LoraCatalog(engine, settings.table, settings.max_limit)
+        return LoraCatalog(
+            engine,
+            settings.table,
+            settings.max_limit,
+            default_limit=settings.default_limit,
+            version_attempts=settings.version_attempts,
+        )
 
     @provide
     def trainers(self, settings: LoraSettings, bases: BaseTable) -> TrainerManager:

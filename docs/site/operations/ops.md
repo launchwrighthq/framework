@@ -27,8 +27,8 @@ sources:
   - modules/ops/ts/src/status/services/telegram.mts
   - modules/ops/ts/src/testing/index.mts
 synced:
-  commit: aae52e47a
-  hash: sha256:d80251a3a4961689764a03f972dba8a6e4cb0fac631e184b6ca00fe343183709
+  commit: cabefb27f
+  hash: sha256:ee7b7d31af707686be2826873766f966d8faa922c80d10daffe2fbea5903011d
 ---
 
 # Ops

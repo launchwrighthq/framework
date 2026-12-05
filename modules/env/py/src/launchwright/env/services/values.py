@@ -12,6 +12,8 @@ from launchwright.kernel import LaunchwrightError
 
 ENVIRONMENT = re.compile(r"[a-z][a-z0-9_-]*")
 DEFAULT_ENVIRONMENT = "local"
+ENV_FILE_VARIABLE = "LW_ENV_FILE"
+NO_ENV_FILE = "none"
 
 
 def environment_name(selector: str, environ: Mapping[str, str]) -> str:
@@ -34,10 +36,13 @@ def environment_values(
     The sources are ``[environments.<name>]`` of env.toml, the file ``.env.<name>`` at ``root``,
     then the process environment. A key that the registry does not declare is dropped. Only
     ``local`` may lack its env file: another environment raises ``env.file.missing``.
+    With ``LW_ENV_FILE=none`` in ``environ``, no env file is read and none is required: a
+    container gets its values from its runtime environment.
     """
     values = dict(registry.environments.get(environment, {}))
-    path = root / f".env.{environment}"
-    values.update(read_env_file(path, required=environment != DEFAULT_ENVIRONMENT))
+    if environ.get(ENV_FILE_VARIABLE) != NO_ENV_FILE:
+        path = root / f".env.{environment}"
+        values.update(read_env_file(path, required=environment != DEFAULT_ENVIRONMENT))
     values.update(environ)
     return {name: value for name, value in values.items() if declared_key(registry, name)}
 

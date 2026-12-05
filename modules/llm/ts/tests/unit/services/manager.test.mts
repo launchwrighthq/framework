@@ -276,6 +276,30 @@ describe('the ledger row', () => {
     expect((await m.chat('summarize', ask)).text).toContain('Fake answer');
     expect(logged).toEqual(['llm ledger write failed']);
   });
+
+  it('records the stop reason of a chat answer that hits max tokens', async () => {
+    const { m, ledger, fakes } = setup();
+    fakes.a?.push({ text: 'A cut answer', stopReason: 'max_tokens' });
+    await m.chat('summarize', ask);
+    expect(ledger.rows.map((row) => [row.status, row.stopReason])).toEqual([['ok', 'max_tokens']]);
+  });
+
+  it('records the stop reason of a streamed answer that hits max tokens', async () => {
+    const { m, ledger, fakes } = setup();
+    fakes.a?.push({ text: 'A cut answer', stopReason: 'max_tokens' });
+    for await (const e of m.stream('summarize', ask)) void e;
+    expect(ledger.rows.map((row) => [row.status, row.stopReason])).toEqual([['ok', 'max_tokens']]);
+  });
+
+  it('keeps the stop reason of a refused answer on its error row', async () => {
+    const { m, ledger, fakes } = setup();
+    fakes.a?.push({ text: 'I cannot help with that.', stopReason: 'refusal' });
+    await m.chat('summarize', ask);
+    expect(ledger.rows.map((row) => [row.profile, row.errorKind, row.stopReason])).toEqual([
+      ['a', 'refusal', 'refusal'],
+      ['b', null, 'end'],
+    ]);
+  });
 });
 
 /** A chat driver whose stream gives one delta and then fails. */
@@ -470,6 +494,20 @@ describe('the answer check', () => {
     expect(fakes.a?.calls).toHaveLength(1);
     expect(ledger.rows[0]).toMatchObject({ profile: 'a', status: 'error', errorKind: 'rejected', inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, costUsd: (usage.inputTokens * rate.inputPerMTok + usage.outputTokens * rate.outputPerMTok) / 1_000_000 });
     expect(ledger.rows[0]?.error).toBe('llm.answer.rejected: The answer check rejected the answer: the answer is too short');
+  });
+
+  it('sends a text answer to a required tool call to the next link', async () => {
+    const { m, ledger, fakes } = setup();
+    fakes.a?.push({ text: 'No tool needed.', usage });
+    const tools = [{ name: 'lookup', description: 'Looks a city up.', parameters: { type: 'object', properties: { city: { type: 'string' } } } }];
+    const r = await m.chat('summarize', { ...ask, tools, toolChoice: 'required' });
+    expect(r.route).toMatchObject({ profile: 'b', position: 1 });
+    expect(r.toolCalls.map((c) => c.name)).toEqual(['lookup']);
+    expect(ledger.rows.map((row) => [row.profile, row.errorKind])).toEqual([
+      ['a', 'rejected'],
+      ['b', null],
+    ]);
+    expect(ledger.rows[0]).toMatchObject({ inputTokens: usage.inputTokens, outputTokens: usage.outputTokens });
   });
 
   it('gives the parsed JSON of a schema answer to the answer check', async () => {

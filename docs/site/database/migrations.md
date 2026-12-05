@@ -17,8 +17,8 @@ sources:
   - cli/src/commands/upgrade.mts
   - playground/packages/db/migrations/0000_init.sql
 synced:
-  commit: ba2a3a671
-  hash: sha256:86c943cfe0c27feea64735eed1731616c2faa487ae4823fc345e9046946e07f5
+  commit: f30bb8346
+  hash: sha256:8dd11c56682ddd9ddeb7bd4225f6a3f4f03deaa71ec2501206fc7cd74b270648
 ---
 
 # Migrations
@@ -354,7 +354,8 @@ On an equal schema, the command records each baseline file as applied and prints
 database has. A column line keeps its name, type, default, `NOT NULL`, collation and inline
 constraint, so a changed type is one `-` line and one `+` line. `--check` compares and writes
 nothing. `--pg-dump <program>` names another `pg_dump`, whose major version must be at least the
-server's.
+server's. A `pg_dump` run that takes longer than `db.toolTimeoutMs` (default 600000, 10 minutes)
+stops and fails. The importer of `lw db import` has the same limit.
 
 The compare drops the column option `pg_attver`. pg_dump 17 prints
 `ALTER TABLE ... ALTER COLUMN ... SET (pg_attver=<counter>)` for each column, and the counter differs

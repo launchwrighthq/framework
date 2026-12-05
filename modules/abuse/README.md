@@ -1,6 +1,6 @@
 # abuse
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/abuse` protects the sign-up and other open doors of a Launchwright project. It
 gives a sign-up risk score with pluggable signals, a disposable email domain list, captcha
@@ -162,6 +162,7 @@ Section `abuse`:
 | `risk.commonDomains` | `gmail.com`, `outlook.com` and 15 more | The domains that `domain_velocity` skips. |
 | `disposable.file` | the bundled list | A list file that replaces the bundled list. |
 | `disposable.extra`, `disposable.allow` | `[]`, `[]` | Domains to add, and domains (with their subdomains) to take off. |
+| `disposable.downloadTimeoutMs` | 60000 | The deadline in milliseconds of the list download of `lw abuse disposable update`. |
 | `captcha.default` | `fake` | The verifier of `CAPTCHA.verify`. |
 | `captcha.drivers.<name>` | `{}` | The config of each verifier. Boot builds each one. |
 | `bot.action` | `tag` | `tag` or `block`. |

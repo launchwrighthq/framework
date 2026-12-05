@@ -36,7 +36,7 @@ from sqlalchemy.sql.expression import Executable
 
 from ..drivers.queue.contract import error_text, uuid7
 from ..drivers.queue.postgres import PostgresConfig
-from .cleanup import delete_in_chunks
+from .cleanup import CLEANUP_CHUNK, delete_in_chunks
 from .effects import EffectQuota
 from .enqueue import trace_json
 from .job import DEFAULT_BACKOFF, Backoff, backoff_ms, is_permanent
@@ -461,13 +461,14 @@ class Outbox:
         if updated is None:
             self._log.warning("queue.outbox.lease_lost event=%s id=%s", row["name"], row["id"])
 
-    async def prune(self, before: datetime) -> int:
+    async def prune(self, before: datetime, chunk: int = CLEANUP_CHUNK) -> int:
         """Delete delivered and dead rows older than ``before``, with their delivery rows
         (``ON DELETE CASCADE``). Return the count of events."""
-        chunk = (
+        text = (
             "DELETE FROM {t} WHERE id IN (SELECT id FROM {t} WHERE %s < %%(before)s"
             " LIMIT %%(limit)s) RETURNING id"
         )
         async with self._conn() as conn:
-            delivered = await delete_in_chunks(conn, self._q(chunk % "delivered_at"), before)
-            return delivered + await delete_in_chunks(conn, self._q(chunk % "dead_at"), before)
+            delivered = await delete_in_chunks(conn, self._q(text % "delivered_at"), before, chunk)
+            dead = await delete_in_chunks(conn, self._q(text % "dead_at"), before, chunk)
+            return delivered + dead

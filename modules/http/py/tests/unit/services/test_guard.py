@@ -9,11 +9,11 @@ from fastapi import Depends, FastAPI
 from launchwright.http import (
     FORWARD_KEY_MIN,
     ForwardActor,
+    ForwardGuard,
     HttpSettings,
     install_errors,
     sign_actor,
 )
-from launchwright.http.services.guard import ForwardGuard
 from launchwright.kernel import LaunchwrightError
 from launchwright.testing import FakeClock
 
@@ -92,3 +92,11 @@ def test_require_refuses_a_permission_that_is_not_a_leaf() -> None:
     with pytest.raises(LaunchwrightError) as caught:
         ForwardGuard(KEY, FakeClock()).require("Reports", lambda: None)
     assert caught.value.code == "rbac.permission.malformed"
+
+
+def test_exports_the_guard_class_of_the_guard_module() -> None:
+    import launchwright.http as package
+    from launchwright.http.services import guard
+
+    assert package.ForwardGuard is guard.ForwardGuard
+    assert "ForwardGuard" in package.__all__

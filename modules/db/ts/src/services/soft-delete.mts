@@ -6,9 +6,6 @@ import type { Db } from './client.mts';
 import { DELETED_AT } from './soft-delete-schema.mts';
 import { type AnyLwTable, isLwTable, metaOf, registeredTables } from './table.mts';
 
-/** The rows that one purge statement deletes at most. */
-export const PURGE_CHUNK = 1000;
-
 /** True for a table from `table()` with `softDelete: true`, or an extension of one. */
 export function isSoftDelete(t: PgTable): boolean {
   return isLwTable(t) && metaOf(t).softDelete;
@@ -75,10 +72,10 @@ export async function restore<T extends AnyLwTable>(db: Db, t: T, where?: SQL): 
 }
 
 /**
- * Hard-deletes the rows that were deleted before `before`, in statements of `PURGE_CHUNK` rows,
- * so no statement holds a long lock. Gives the count.
+ * Hard-deletes the rows that were deleted before `before`, in statements of `chunk` rows (default
+ * `db.deleteChunk`), so no statement holds a long lock. Gives the count.
  */
-export async function purgeSoftDeleted(db: Db, t: AnyLwTable, before: Date, chunk: number = PURGE_CHUNK): Promise<number> {
+export async function purgeSoftDeleted(db: Db, t: AnyLwTable, before: Date, chunk: number = db.deleteChunk): Promise<number> {
   const column = deletedAtOf(t);
   let total = 0;
   for (;;) {

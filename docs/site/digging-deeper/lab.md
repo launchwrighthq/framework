@@ -34,8 +34,8 @@ sources:
   - modules/lab/py/src/launchwright/lab/services/cost.py
   - modules/kernel/ts/src/services/intervals.mts
 synced:
-  commit: 19f20591c
-  hash: sha256:ebc0edbf802addb2b1a16dc13fa03674b0be411860fcd3e5a233db860bc14436
+  commit: cabefb27f
+  hash: sha256:d1f707c6988e21c5b9471a98c475d3850c1c9f50009c3b5a62465db21c97af46
 ---
 
 # Lab
@@ -126,6 +126,7 @@ export default defineConfig({
 | `judgeProfile` | none | The `llm` profile of the `judge` scorer. |
 | `client` | `apps/client/vite.config.ts` | The Vite config of the client, for the live frames of a `ui` experiment. |
 | `port` | `4801` | The preferred port of `lw lab open`. |
+| `bodyMaxBytes` | `1000000` | The largest request body that the Lab server takes. A larger body gets 413 `lab.request.size`. |
 
 The Python settings `LabSettings` hold the same keys.
 

@@ -69,7 +69,7 @@ export class AwsTarget extends BaseDriver implements DeployTarget {
       env.AWS_SECRET_ACCESS_KEY = parsed.secretAccessKey;
       if (parsed.sessionToken) env.AWS_SESSION_TOKEN = parsed.sessionToken;
     }
-    this.tf = opts.terraform ?? new CliTerraformRunner({ binary: parsed.terraformBinary, env });
+    this.tf = opts.terraform ?? new CliTerraformRunner({ binary: parsed.terraformBinary, env, timeoutMs: parsed.terraformTimeoutMs });
     this.ecsClient = opts.ecs ?? (new ECSClient(clientOptions(parsed)) as unknown as EcsLike);
   }
 

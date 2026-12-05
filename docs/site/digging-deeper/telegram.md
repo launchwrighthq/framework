@@ -43,8 +43,8 @@ sources:
   - modules/telegram/ts/src/testing/index.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: 5b892b090
-  hash: sha256:6c2ab4c173d2659b1c7537f06387558983f29203c2997231b0d7e2a859da462e
+  commit: cabefb27f
+  hash: sha256:edc2c563b34870970f34a0b5718d4afbc43a5d01caab30768fdaa7ad2e883af3
 ---
 
 # Telegram
@@ -336,7 +336,7 @@ List the wizard in `wizards: [subscribe]` of a feature. Start it from a handler 
 `ctx.startWizard('subscribe')`. The actions `back` and `cancel` are built in. A wizard button holds
 a signature that the engine checks with `safeEqual`. A tap works only on the message that shows
 the wizard now, and only with an action that this message offers. Any other tap gets the expired
-text.
+text. A wizard session lives `ttlMs` of the wizard, else `wizards.ttlMs` (30 minutes by default).
 
 `runWizard(subscribe, undefined, events)` runs a wizard with no I/O, which makes it easy to test.
 
@@ -451,7 +451,7 @@ Three helpers build common screens on the state store. Import each from `@launch
 `confirm(ctx, { text, onYes, data })` sends a yes and no dialog and stores the data under a token.
 It runs `onYes` only on a yes tap, and the handler reads the data with `takeConfirm`. A no tap, an
 expired token or a second tap runs no handler. `confirmFeature()` ships the same as a drop-in
-feature.
+feature. A dialog lives `ttlMs`, else `confirm.ttlMs` (10 minutes by default).
 
 ```ts
 import { confirm, takeConfirm } from '@launchwrighthq/telegram';
@@ -470,7 +470,9 @@ the button. `paginate(items, page, perPage)` is the pure slice behind it.
 
 `loader(ctx, { work })` sends a working message, animates it on a cadence, and settles it to the
 result of `work`. It backs off to a `retry_after` when a frame edit hits one. A `key` dedupes an
-in-flight loader, so a second call with a live key starts no second message.
+in-flight loader, so a second call with a live key starts no second message. The cadence is
+`cadenceMs`, else `loader.cadenceMs` (1500 ms by default). A `retry_after` over
+`transport.floodCapSec` ends the backoff.
 
 ```ts
 import { loader } from '@launchwrighthq/telegram';
@@ -550,7 +552,8 @@ lw tg menu sync
 The command sets the menu of each bot and the profile of `bots.<name>.profile` (name,
 description, short description and menu button). It prints one line per scope in the form
 `<bot> <scope> <language> set|deleted|unchanged`. A hash per scope and language skips an unchanged
-menu. `--force` sets all of them again.
+menu. `--force` sets all of them again. A hash lives `menu.hashTtlMs` (365 days by default). A lost
+hash costs one more Bot API call.
 
 The sync sets the scopes `default`, `all_group_chats` and `all_chat_administrators` per language,
 and a private chat scope for a user whose menu differs from the default. `menu.groupAdminRoles`
@@ -561,7 +564,8 @@ own. `assertMenuParity` fails a visible command that reaches no scope.
 After a deploy, the menu syncs by itself. At boot, a process that runs jobs syncs the menu of every
 bot once per release id of the config section `stamp`. It takes the leader lock
 `telegram.menu.release`, so one replica runs the sync, and it writes the key
-`menu:release:<release id>` in the session store, so a replica that boots later skips it. Release
+`menu:release:<release id>` in the session store for `menu.releaseTtlMs` (365 days by default),
+so a replica that boots later skips it. Release
 `dev`, a local run, syncs nothing at boot. More than one replica needs a shared session driver
 (`cache` or `db`), and a deployed environment refuses `memory`.
 
@@ -667,6 +671,9 @@ import { AdminAlertSink } from '@launchwrighthq/telegram';
 const alerts = new AdminAlertSink({ admins, dm, render, store, defaultLocale: 'en' });
 await alerts.alert('render', 'bot.alert.render_failed');
 ```
+
+The window is `windowMs`, 5 minutes by default. Pass the config key `alerts.windowMs` to set it from
+config: `windowMs: app.config.section<TelegramConfig>('telegram').alerts.windowMs`.
 
 The maintenance switch drops non-admin traffic when on. `maintenanceMiddleware` reads the flag from
 the state store, so a switch on one replica holds on all of them; `maintenanceFeature` adds the

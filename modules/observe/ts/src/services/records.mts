@@ -31,4 +31,6 @@ export const batchConfig = {
   flushMs: z.number().int().nonnegative().default(1000),
   /** Python only: the most lines that wait for a send. A line past it is dropped and counted. */
   maxLines: z.number().int().positive().default(10_000),
+  /** Python only: the seconds that `flush()` waits for the waiting lines to go out. */
+  flushDeadlineSeconds: z.number().positive().default(5),
 };

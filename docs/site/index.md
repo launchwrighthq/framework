@@ -24,3 +24,4 @@ Version 0.1.0 is not published yet, so the install steps fail until the release.
 
 Read [Installation](getting-started/installation.md) to set up a project and run its API.
 Read [Request Lifecycle](architecture/request-lifecycle.md) to see how a request moves through the kernel.
+Read [Framework Roles](getting-started/project-structure.md#framework-roles) to see which language runs each module.

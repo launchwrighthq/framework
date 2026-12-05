@@ -6,9 +6,8 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
 
-from launchwright.kernel import Clock, LaunchwrightError, SystemClock
+from launchwright.kernel import Clock, EventBus, LaunchwrightError, SystemClock
 from launchwright.proxy.drivers.proxy.contract import (
     FaultScope,
     Lease,
@@ -25,6 +24,7 @@ from launchwright.proxy.services.breaker import (
     outcome_of,
 )
 from launchwright.proxy.services.claim import ClaimFilter, default_claim_filter
+from launchwright.proxy.services.events import ProxyEvents
 from launchwright.proxy.services.exit_rows import SecretBox, endpoint_of
 from launchwright.proxy.services.exit_store import ExitStore
 from launchwright.proxy.services.profiles import ProxyProfiles
@@ -34,10 +34,9 @@ from launchwright.proxy.services.sync import ExitSync, SyncResult
 from launchwright.proxy.settings import ProxySettings
 from launchwright.proxy.tables import ProxyTables, proxy_tables
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 _COUNTRY = re.compile(r"[A-Za-z]{2}")
-_REASON_MAX = 500
 _UNIQUE_VIOLATION = "23505"
 
 
@@ -64,7 +63,8 @@ class ProxyPool:
     """The exit pool. ``assign()`` gives a holder one exit per task, ``report()`` and
     ``ban()`` keep a refused exit out of its task, ``sync()`` writes the lists of the
     inventory profiles. The circuit breaker is per profile, key ``proxy:breaker:<profile>``
-    in a shared cache. ``claim_filter`` decides which listed exits a holder may claim."""
+    in a shared cache. ``claim_filter`` decides which listed exits a holder may claim. ``events``
+    gets each change after it commits, and a writer with ``conn`` joins its transaction."""
 
     def __init__(
         self,
@@ -77,9 +77,11 @@ class ProxyPool:
         logger: logging.Logger | None = None,
         breaker_store: BreakerStore | None = None,
         claim_filter: ClaimFilter = default_claim_filter,
+        events: EventBus | None = None,
     ) -> None:
         self.settings = settings
         self._box = box
+        self._events = ProxyEvents(events)
         self._clock: Clock = clock or SystemClock()
         self._log = logger or logging.getLogger("launchwright.proxy")
         self.tables = tables or proxy_tables()
@@ -98,6 +100,7 @@ class ProxyPool:
             clock=self._clock,
             log=self._log,
             claim_filter=claim_filter,
+            events=self._events,
         )
         self._syncer = ExitSync(
             profiles=self.profiles,
@@ -117,7 +120,13 @@ class ProxyPool:
         return task_route(self.settings, task)
 
     async def assign(
-        self, holder: str, task: str, *, country: str | None = None, subject: str | None = None
+        self,
+        holder: str,
+        task: str,
+        *,
+        country: str | None = None,
+        subject: str | None = None,
+        conn: AsyncConnection | None = None,
     ) -> Assignment | None:
         """The live exit of ``holder`` in ``task``, or a new one. None for a
         ``direct`` task, and for a task with ``required: false`` that finds no exit. Raise
@@ -139,13 +148,14 @@ class ProxyPool:
                 context={"task": task},
             )
         wanted = country.upper() if country is not None else None
+        allocator = self._allocator.on(conn)
         try:
-            return await self._allocator.assign(route, holder, country=wanted, subject=subject)
+            return await allocator.assign(route, holder, country=wanted, subject=subject)
         except (IntegrityError, LaunchwrightError) as e:
             if not _lost_race(e):
                 raise
         try:
-            return await self._allocator.assign(route, holder, country=wanted, subject=subject)
+            return await allocator.assign(route, holder, country=wanted, subject=subject)
         except (IntegrityError, LaunchwrightError) as e:
             if not _lost_race(e):
                 raise
@@ -155,10 +165,13 @@ class ProxyPool:
                 context={"task": task},
             ) from e
 
-    async def release(self, holder: str, task: str) -> bool:
+    async def release(self, holder: str, task: str, *, conn: AsyncConnection | None = None) -> bool:
         """Release the live exit of ``holder`` in ``task`` as ``released``. False when there was
         none."""
-        return await self._assignments.release(task, holder, "released", self._clock.now())
+        row = await self._assignments.on(conn).release(task, holder, "released", self._clock.now())
+        if row is not None:
+            await self._events.on(conn).released(row, "released")
+        return row is not None
 
     async def report(
         self,
@@ -167,40 +180,50 @@ class ProxyPool:
         *,
         reason: str,
         subject: str | None = None,
+        conn: AsyncConnection | None = None,
     ) -> None:
         """What a caller saw on an assignment. ``SESSION`` bans the exit for the task
         (and the subject) and releases the assignment. ``PROVIDER`` opens the breaker of the
         profile. ``TRANSIENT`` does nothing."""
-        text = scrub(reason, [assignment.exit.secret()])[:_REASON_MAX]
+        if scope == "TRANSIENT":
+            return
+        a = assignment
+        text = scrub(reason, [a.exit.secret()])[: self.settings.reason_max]
         if scope == "SESSION":
-            await self.ban(assignment.exit_id, assignment.task, reason=text, subject=subject)
-            await self._assignments.release_row(assignment.id, "banned", self._clock.now())
-        elif scope == "PROVIDER":
-            await self.breaker.report(assignment.profile, "PROVIDER")
-        if scope != "TRANSIENT":
-            self._log.warning(
-                "proxy.fault",
-                extra={
-                    "profile": assignment.profile,
-                    "task": assignment.task,
-                    "fault": scope,
-                    "reason": text,
-                },
-            )
+            await self.ban(a.exit_id, a.task, reason=text, subject=subject, conn=conn)
+            if await self._assignments.on(conn).release_row(a.id, "banned", self._clock.now()):
+                await self._events.on(conn).released(a, "banned")
+        else:
+            await self.breaker.report(a.profile, "PROVIDER")
+        self._log.warning(
+            "proxy.fault",
+            extra={"profile": a.profile, "task": a.task, "fault": scope, "reason": text},
+        )
+        await self._events.on(conn).fault(a, a.profile, scope)
 
-    async def ban(self, exit_id: str, task: str, *, reason: str, subject: str | None = None) -> int:
+    async def ban(
+        self,
+        exit_id: str,
+        task: str,
+        *,
+        reason: str,
+        subject: str | None = None,
+        conn: AsyncConnection | None = None,
+    ) -> int:
         """Ban an exit for a task, and for ``subject`` only when given. A ban of the whole task
         releases its live assignments on the exit as ``banned``. Return the released count."""
-        return await self._assignments.ban(
-            exit_id, task, subject or "", reason[:_REASON_MAX], self._clock.now()
+        result = await self._assignments.on(conn).ban(
+            exit_id, task, subject or "", reason[: self.settings.reason_max], self._clock.now()
         )
+        await self._events.on(conn).banned(exit_id, task, subject or None, result)
+        return len(result.released)
 
     async def check(self, assignment: Assignment) -> None:
         """Pass for a closed profile, raise ``proxy.provider.open`` for an open one, and probe
         the exit of a half-open one."""
         passage = await self.breaker.acquire(assignment.profile)
         if passage == "blocked":
-            raise await self._open_error(assignment.profile)
+            raise await self.breaker.open_error(assignment.profile)
         if passage == "probe":
             await self._must_pass(assignment)
 
@@ -233,7 +256,7 @@ class ProxyPool:
             raise missing_capability(driver.name, "rotate")
         passage = await self.breaker.acquire(assignment.profile)
         if passage == "blocked":
-            raise await self._open_error(assignment.profile)
+            raise await self.breaker.open_error(assignment.profile)
         lease = Lease(
             id=str(assignment.id),
             profile=assignment.profile,
@@ -336,17 +359,3 @@ class ProxyPool:
                 result.fault or "TRANSIENT",
                 context={"profile": assignment.profile, "exit": assignment.exit_id},
             )
-
-    async def _open_error(self, profile: str) -> ProxyFault:
-        until = await self.breaker.open_until(profile)
-        when = (
-            datetime.fromtimestamp(until / 1000, UTC).isoformat()
-            if until is not None
-            else "a probe passes"
-        )
-        return ProxyFault(
-            "proxy.provider.open",
-            f'Proxy profile "{profile}" is open after a PROVIDER fault until {when}',
-            "PROVIDER",
-            context={"profile": profile, "until": until},
-        )

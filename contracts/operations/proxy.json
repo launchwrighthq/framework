@@ -14,6 +14,14 @@
       "ts": "Assignment",
       "py": "Assignment"
     },
+    "assignmentCreated": {
+      "ts": "assignmentCreated",
+      "py": "ASSIGNMENT_CREATED"
+    },
+    "assignmentReleased": {
+      "ts": "assignmentReleased",
+      "py": "ASSIGNMENT_RELEASED"
+    },
     "Attempt": {
       "ts": "Attempt",
       "py": "Attempt"
@@ -118,6 +126,10 @@
       "ts": "distanceKm",
       "reason": "ts-helper"
     },
+    "exitBanned": {
+      "ts": "exitBanned",
+      "py": "EXIT_BANNED"
+    },
     "exitIdOf": {
       "ts": "exitIdOf",
       "py": "exit_id_of"
@@ -137,6 +149,10 @@
     "faultOf": {
       "ts": "faultOf",
       "py": "fault_of"
+    },
+    "faultReported": {
+      "ts": "faultReported",
+      "py": "FAULT_REPORTED"
     },
     "FaultScope": {
       "ts": "FaultScope",

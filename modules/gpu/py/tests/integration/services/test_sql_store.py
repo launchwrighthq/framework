@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+import uuid
+from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime, timedelta
 
 import psycopg
@@ -10,9 +11,10 @@ import pytest
 from launchwright.db import create_engine
 from launchwright.gpu import HostRecord, LedgerRow, SqlFleetStore, StrikeRecord, gpu_tables
 from launchwright.gpu.placement import PostgresLoads
-from launchwright.kernel import LaunchwrightError
-from launchwright.queue import PostgresQueueDriver
-from launchwright.queue.testing import jobs_table_sql
+from launchwright.gpu.services.events import HOST_ADDED, HOST_STATE_CHANGED
+from launchwright.kernel import EventBus, LaunchwrightError
+from launchwright.queue import Outbox, PostgresQueueDriver
+from launchwright.queue.testing import jobs_table_sql, outbox_table_sql
 
 NOW = datetime(2026, 11, 11, 8, 0, tzinfo=UTC)
 JOBS = "lwg_jobs"
@@ -186,3 +188,108 @@ async def test_postgres_loads_count_the_shared_job_table(db_url: str) -> None:
     finally:
         with psycopg.connect(db_url, autocommit=True) as conn:
             conn.execute(f'DROP TABLE IF EXISTS "{table}"'.encode())
+
+
+async def test_leaves_no_host_row_after_the_caller_rolls_back(store: SqlFleetStore) -> None:
+    async with store.engine.connect() as conn:
+        tx = await conn.begin()
+        await store.add_host(host("h1"), conn=conn)
+        await store.update_host("h1", conn=conn, state="running")
+        await store.update_host_if("h1", "running", conn=conn, state="draining")
+        await tx.rollback()
+    assert await store.hosts(live=False) == []
+
+
+async def test_commits_a_host_with_the_transaction_of_the_caller(store: SqlFleetStore) -> None:
+    async with store.engine.begin() as conn:
+        await store.add_host(host("h1"), conn=conn)
+    found = await store.get_host("h1")
+    assert found is not None
+    assert found.state == "requested"
+
+
+async def test_emits_the_added_host_and_each_state_change(store: SqlFleetStore) -> None:
+    seen: list[tuple[str, object]] = []
+    bus = EventBus()
+    bus.on(HOST_ADDED, lambda p: seen.append((HOST_ADDED.name, p)))
+    bus.on(HOST_STATE_CHANGED, lambda p: seen.append((HOST_STATE_CHANGED.name, p)))
+    emitting = SqlFleetStore(store.engine, store.tables, events=bus)
+    await emitting.add_host(host("h1"))
+    await emitting.update_host("h1", busy=1, last_beat_at=NOW)
+    await emitting.update_host("h1", state="running")
+    await emitting.update_host("h1", state="running", last_beat_at=NOW)
+    await emitting.update_host_if("h1", "running", state="draining")
+    assert await emitting.update_host_if("h1", "running", state="dead") is None
+    await emitting.update_host("h1", state="released", release_reason="idle")
+    moved = {"hostId": "h1", "pool": "speech", "provider": "vast"}
+    assert seen == [
+        (
+            "gpu.host_added",
+            {
+                "hostId": "h1",
+                "label": "lw-speech-h1",
+                "pool": "speech",
+                "shape": "a100",
+                "provider": "vast",
+                "state": "requested",
+            },
+        ),
+        (
+            "gpu.host_state_changed",
+            {**moved, "previous": "requested", "state": "running", "releaseReason": None},
+        ),
+        (
+            "gpu.host_state_changed",
+            {**moved, "previous": "running", "state": "draining", "releaseReason": None},
+        ),
+        (
+            "gpu.host_state_changed",
+            {**moved, "previous": "draining", "state": "released", "releaseReason": "idle"},
+        ),
+    ]
+
+
+async def add_in_caller_tx(emitting: SqlFleetStore, host_id: str, *, commit: bool) -> None:
+    async with emitting.engine.connect() as conn:
+        tx = await conn.begin()
+        await emitting.add_host(host(host_id), conn=conn)
+        await (tx.commit() if commit else tx.rollback())
+
+
+async def test_calls_the_listener_of_a_host_added_in_the_caller_tx_after_its_commit_only(
+    store: SqlFleetStore,
+) -> None:
+    seen: list[object] = []
+    bus = EventBus()
+    bus.on(HOST_ADDED, lambda p: seen.append(p["hostId"]))
+    emitting = SqlFleetStore(store.engine, store.tables, events=bus)
+    await add_in_caller_tx(emitting, "rolled", commit=False)
+    await bus.settled()
+    assert seen == []
+    await add_in_caller_tx(emitting, "kept", commit=True)
+    await bus.settled()
+    assert seen == ["kept"]
+
+
+@pytest.fixture
+def outbox_table(db_url: str) -> Iterator[str]:
+    name = f"lwg_outbox_{uuid.uuid4().hex[:10]}"
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        for statement in outbox_table_sql(name):
+            conn.execute(statement.encode())
+    yield name
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute(f'DROP TABLE IF EXISTS "{name}_deliveries", "{name}"'.encode())
+
+
+async def test_writes_the_outbox_row_of_a_host_added_in_the_caller_tx_with_it(
+    store: SqlFleetStore, db_url: str, outbox_table: str
+) -> None:
+    bus = EventBus()
+    bus.set_transport(Outbox(db_url, table=outbox_table).publish)
+    emitting = SqlFleetStore(store.engine, store.tables, events=bus)
+    await add_in_caller_tx(emitting, "rolled", commit=False)
+    await add_in_caller_tx(emitting, "kept", commit=True)
+    with psycopg.connect(db_url) as conn:
+        rows = conn.execute(f'SELECT name, payload FROM "{outbox_table}"'.encode()).fetchall()
+    assert [(r[0], r[1]["hostId"]) for r in rows] == [(HOST_ADDED.name, "kept")]

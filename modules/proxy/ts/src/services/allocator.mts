@@ -1,7 +1,9 @@
 // `assign()`: the allocation steps on the pool tables.
-import { type Clock, LaunchwrightError, type Logger } from '@launchwrighthq/kernel';
+import type { Db } from '@launchwrighthq/db';
+import { type Clock, type EventBus, LaunchwrightError, type Logger } from '@launchwrighthq/kernel';
 import { type FaultScope, type ProxyEndpoint, ProxyFault } from '../drivers/proxy/contract.mts';
-import type { AssignmentRow, AssignmentStore, ReleaseReason } from './assignment-store.mts';
+import { type AssignmentChangedPayload, assignmentCreated, assignmentReleased } from '../events.mts';
+import type { AssignmentRow, AssignmentStore, ReleaseReason, ReleasedRow } from './assignment-store.mts';
 import type { BreakerState, CircuitBreaker, Passage } from './breaker.mts';
 import type { ClaimCandidate, ClaimFilter } from './claim.mts';
 import { endpointOf, type ExitRow, type ExitValues, type SecretBox, valuesOf } from './exit-rows.mts';
@@ -45,10 +47,24 @@ export interface AllocatorDeps {
   clock: Clock;
   log?: Logger | undefined;
   claimFilter: ClaimFilter;
+  events?: Pick<EventBus, 'emit'> | undefined;
+  /** The caller's transaction of `store` and `exits`. Each event joins it. */
+  tx?: Db | undefined;
+}
+
+/** A live row that `assign` replaces or releases, and why. */
+interface Dropped {
+  row: AssignmentRow;
+  reason: ReleaseReason;
 }
 
 /** Country codes outside the centroid table that this process has logged. */
 const loggedCountries = new Set<string>();
+
+/** The payload of `assignmentCreated` (reason null) and of `assignmentReleased`. */
+export function changedPayload(row: ReleasedRow, reason: ReleaseReason | null): AssignmentChangedPayload {
+  return { assignmentId: row.id, holder: row.holder, task: row.task, exitId: row.exitId, reason };
+}
 
 export function assignmentOf(row: AssignmentRow, exit: ExitRow, box: SecretBox): Assignment {
   return {
@@ -71,14 +87,15 @@ export class Allocator {
     const { store, box, clock } = this.d;
     const now = clock.date();
     const live = await store.live(route.task, holder);
-    let old: { id: number; reason: ReleaseReason } | undefined;
+    let dropped: Dropped | undefined;
     let sameCountry: string | undefined;
     if (live) {
       const reason = await this.dropReason(live.exit, route, req.subject, now);
       if (reason === undefined) return assignmentOf(live.assignment, live.exit, box);
-      old = { id: live.assignment.id, reason };
+      dropped = { row: live.assignment, reason };
       if (reason === 'exit_expired') sameCountry = live.exit.country ?? undefined;
     }
+    const old = dropped && { id: dropped.row.id, reason: dropped.reason };
     const target = req.country ?? sameCountry ?? route.country;
     const states = new Map<string, BreakerState>();
     for (const p of route.chain) states.set(p, await this.d.breaker.state(p));
@@ -128,10 +145,12 @@ export class Allocator {
         excluded.add(winner.profile);
         continue;
       }
-      const row = await store.write({ task: route.task, holder, exitId, ...(mint ? { mint: mint.values } : {}), maxPerExit: route.maxPerExit, old, now });
+      const { row, oldReleased } = await store.write({ task: route.task, holder, exitId, ...(mint ? { mint: mint.values } : {}), maxPerExit: route.maxPerExit, old, now });
+      if (dropped && oldReleased) await this.d.events?.emit(assignmentReleased, changedPayload(dropped.row, dropped.reason), { tx: this.d.tx });
+      await this.d.events?.emit(assignmentCreated, changedPayload(row, null), { tx: this.d.tx });
       return assignmentOf(row, await this.exitRow(exitId), box);
     }
-    return this.none(route, holder, old, attempts, target, now);
+    return this.none(route, holder, dropped, attempts, target, now);
   }
 
   /** Step 2: why a live assignment must go, or undefined when it stays. */
@@ -190,8 +209,10 @@ export class Allocator {
   }
 
   /** Step 10: releases the dropped row and answers null, or throws `proxy.unavailable`. */
-  private async none(route: TaskRoute, holder: string, old: { id: number; reason: ReleaseReason } | undefined, attempts: Attempt[], country: string | undefined, now: Date): Promise<null> {
-    if (old) await this.d.store.releaseRow(old.id, old.reason, now);
+  private async none(route: TaskRoute, holder: string, dropped: Dropped | undefined, attempts: Attempt[], country: string | undefined, now: Date): Promise<null> {
+    if (dropped && (await this.d.store.releaseRow(dropped.row.id, dropped.reason, now))) {
+      await this.d.events?.emit(assignmentReleased, changedPayload(dropped.row, dropped.reason), { tx: this.d.tx });
+    }
     for (const p of route.chain) {
       if (attempts.some((a) => a.profile === p)) continue;
       attempts.push({ profile: p, outcome: 'empty', reason: country !== undefined ? `no free exit in ${country} or a near country` : 'no free exit' });

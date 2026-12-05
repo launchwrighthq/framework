@@ -6,9 +6,8 @@
 // The guard exits when every group has ended.
 import { type ChildProcess, spawn } from 'node:child_process';
 import type { Socket } from 'node:net';
+import { KILL_AFTER_MS } from '../config.mts';
 
-/** The time from SIGTERM to SIGKILL of the groups of a dead run. */
-const KILL_AFTER_MS = 10_000;
 
 // Plain JavaScript for `node -e`. A line `+<pgid>` adds a group, `-<pgid>` removes one, `exit`
 // ends the guard and signals nothing. The end of stdin without `exit` means `lw dev` died.

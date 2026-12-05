@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { redirectTrap } from '@launchwrighthq/kernel/testing';
 import { instanceCredentials, InstanceSecretsDriver } from '../../../../src/index.mts';
 import { ECS_AUTH_TOKEN, ECS_RELATIVE_URI, IMDS_REGION, IMDS_TOKEN, ROLE_CREDENTIALS, StubCloud } from '../../../support/stub-cloud.mts';
 
@@ -56,6 +57,14 @@ describe('InstanceSecretsDriver', () => {
     expect(cloud.calls('/latest/api/token')).toHaveLength(1);
   });
 
+  it('fetches again when the credentials expire within refreshMs', async () => {
+    cloud.reset({});
+    const provider = instanceCredentials({ source: 'imds', imdsEndpoint: cloud.url, ecsEndpoint: cloud.url, timeoutMs: 1000, refreshMs: 7 * 3600_000 });
+    await provider();
+    await provider();
+    expect(cloud.calls('/latest/api/token')).toHaveLength(2);
+  });
+
   it('a failed credential fetch throws without a credential in the message', async () => {
     cloud.reset({});
     cloud.ecsAuthToken = 'another-token';
@@ -69,6 +78,15 @@ describe('InstanceSecretsDriver', () => {
     } finally {
       cloud.ecsAuthToken = undefined;
     }
+  });
+
+  it('refuses a redirect of the ECS endpoint and sends the token to no other host', async () => {
+    const trap = await redirectTrap();
+    const provider = instanceCredentials({ source: 'ecs', ecsFullUri: `${trap.origin}/creds`, ecsAuthToken: ECS_AUTH_TOKEN, ecsEndpoint: trap.origin, imdsEndpoint: trap.origin, timeoutMs: 1000 });
+    const error = await provider().catch((err: unknown) => err);
+    expect(error).toMatchObject({ code: 'secrets.instance.credentials' });
+    expect((error as Error).message).toContain('HTTP 302');
+    expect(trap.reached).toEqual([]);
   });
 
   it('takes the capabilities of the store it delegates to', () => {

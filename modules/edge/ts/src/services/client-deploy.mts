@@ -141,7 +141,7 @@ export function retentionLine(site: string, report: RetentionReport | undefined)
 /** The probe of each `edge.assets.probe` URL, in order. */
 export async function probeDeploy(assets: EdgeConfig['assets'], fetchFn?: typeof fetch): Promise<ProbeResult[]> {
   const out: ProbeResult[] = [];
-  for (const url of assets.probe) out.push(await probeSite(url, { prefix: assets.prefix, ...(fetchFn !== undefined ? { fetch: fetchFn } : {}) }));
+  for (const url of assets.probe) out.push(await probeSite(url, { prefix: assets.prefix, timeoutMs: assets.probeTimeoutMs, ...(fetchFn !== undefined ? { fetch: fetchFn } : {}) }));
   return out;
 }
 

@@ -11,9 +11,10 @@ from typing import Any, Literal
 import sqlalchemy as sa
 from launchwright.kernel import LaunchwrightError
 from launchwright.proxy.services.exit_rows import ExitRow
+from launchwright.proxy.services.joined import Executor, Joined
 from launchwright.proxy.tables import ProxyTables
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 type ReleaseReason = Literal["exit_invalid", "exit_expired", "banned", "chain_changed", "released"]
 
@@ -48,6 +49,33 @@ class LoadRow:
 
 
 @dataclass(frozen=True)
+class ReleasedRow:
+    """An assignment that a release or a ban ended."""
+
+    id: int
+    holder: str
+    task: str
+    exit_id: str
+
+
+@dataclass(frozen=True)
+class Written:
+    """The new row of ``write``. ``old_released`` is False when another call released the old
+    row first."""
+
+    row: AssignmentRow
+    old_released: bool
+
+
+@dataclass(frozen=True)
+class BanResult:
+    """``banned`` is False when the ban existed already."""
+
+    banned: bool
+    released: list[ReleasedRow]
+
+
+@dataclass(frozen=True)
 class OldRow:
     """The live row that a new assignment replaces, and why it goes."""
 
@@ -64,12 +92,24 @@ def _assignment(row: Mapping[Any, Any]) -> AssignmentRow:
     return AssignmentRow(**{name: row[name] for name in AssignmentRow.__dataclass_fields__})
 
 
+def _released(row: Mapping[Any, Any]) -> ReleasedRow:
+    return ReleasedRow(row["id"], row["holder"], row["task"], row["exit_id"])
+
+
 class AssignmentStore:
     """Reads and writes ``proxy.assignments`` and ``proxy.bans``."""
 
-    def __init__(self, engine: AsyncEngine, tables: ProxyTables) -> None:
+    def __init__(self, engine: Executor, tables: ProxyTables) -> None:
         self._engine = engine
         self._t = tables
+
+    def on(self, conn: AsyncConnection | None) -> AssignmentStore:
+        """This store on the transaction of ``conn``, or itself without one."""
+        return self if conn is None else AssignmentStore(Joined(conn), self._t)
+
+    def _released_columns(self) -> tuple[sa.ColumnElement[Any], ...]:
+        a = self._t.assignments
+        return (a.c.id, a.c.holder, a.c.task, a.c.exit_id)
 
     async def live(self, task: str, holder: str) -> tuple[AssignmentRow, ExitRow] | None:
         """The live assignment of a holder in a task, with its exit row."""
@@ -185,7 +225,7 @@ class AssignmentStore:
         mint: dict[str, Any] | None = None,
         max_per_exit: int | None = None,
         old: OldRow | None = None,
-    ) -> AssignmentRow:
+    ) -> Written:
         """In one transaction: write a minted exit, lock the exit row, check
         ``max_per_exit``, release the old row and insert the new one. A lost race raises: a
         unique violation of the live index, or ``proxy.assign.full``."""
@@ -215,8 +255,9 @@ class AssignmentStore:
                         f'Exit {exit_id} holds {max_per_exit} live assignments of task "{task}"',
                         context={"task": task, "exit": exit_id},
                     )
-            if old is not None:
-                await self.release_row(old.id, old.reason, now, conn)
+            old_released = old is not None and await self.release_row(
+                old.id, old.reason, now, conn
+            )
             row = (
                 await conn.execute(
                     sa.insert(a)
@@ -224,7 +265,7 @@ class AssignmentStore:
                     .returning(*a.c)
                 )
             ).one()
-        return _assignment(row._mapping)
+        return Written(_assignment(row._mapping), old_released)
 
     async def release_row(
         self, row_id: int, reason: ReleaseReason, now: datetime, conn: AsyncConnection | None = None
@@ -242,37 +283,44 @@ class AssignmentStore:
         async with self._engine.begin() as own:
             return (await own.execute(stmt)).first() is not None
 
-    async def release(self, task: str, holder: str, reason: ReleaseReason, now: datetime) -> bool:
-        """Release the live row of a holder in a task. False when there was none."""
+    async def release(
+        self, task: str, holder: str, reason: ReleaseReason, now: datetime
+    ) -> ReleasedRow | None:
+        """Release the live row of a holder in a task. None when there was none."""
         a = self._t.assignments
         stmt = (
             sa.update(a)
             .where(a.c.task == task, a.c.holder == holder, a.c.released_at.is_(None))
             .values(released_at=now, release_reason=reason)
-            .returning(a.c.id)
+            .returning(*self._released_columns())
         )
         async with self._engine.begin() as conn:
-            return (await conn.execute(stmt)).first() is not None
+            row = (await conn.execute(stmt)).mappings().first()
+        return None if row is None else _released(row)
 
-    async def ban(self, exit_id: str, task: str, subject: str, reason: str, now: datetime) -> int:
+    async def ban(
+        self, exit_id: str, task: str, subject: str, reason: str, now: datetime
+    ) -> BanResult:
         """Write a ban. A ban of the whole task (``subject`` ``''``) also releases every live row
-        of the task on the exit, as ``banned``. Return the number of released rows."""
+        of the task on the exit, as ``banned``."""
         a, b = self._t.assignments, self._t.bans
         async with self._engine.begin() as conn:
-            await conn.execute(
+            added = await conn.execute(
                 insert(b)
                 .values(exit_id=exit_id, task=task, subject=subject, reason=reason, banned_at=now)
                 .on_conflict_do_nothing()
+                .returning(b.c.exit_id)
             )
+            banned = added.first() is not None
             if subject != "":
-                return 0
+                return BanResult(banned, [])
             released = await conn.execute(
                 sa.update(a)
                 .where(a.c.exit_id == exit_id, a.c.task == task, a.c.released_at.is_(None))
                 .values(released_at=now, release_reason="banned")
-                .returning(a.c.id)
+                .returning(*self._released_columns())
             )
-            return len(released.all())
+            return BanResult(banned, [_released(r) for r in released.mappings()])
 
     async def load(self, task: str) -> list[LoadRow]:
         """The live assignments per exit inside one task, with profile and country."""

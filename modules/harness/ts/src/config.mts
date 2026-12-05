@@ -106,8 +106,13 @@ export const DEFAULT_GIT_CONFIG_ALLOW: string[] = [
  * project root. `specs` becomes the `[specs]` section of `.agents/harness.toml`. The other keys
  * become its `[harness]` section, which the agent-harness hooks, skills and scripts read.
  */
+/** The budget of one engine call: 10 minutes, for an install over a large tree. */
+export const ENGINE_TIMEOUT_MS = 600_000;
+
 export const harnessConfig = z.strictObject({
   disable: z.array(z.string().min(1)).default([]),
+  /** The budget of one call of the agent-harness engine, in milliseconds. `lw harness` only: sync does not write it. */
+  engineTimeoutMs: z.number().int().positive().default(ENGINE_TIMEOUT_MS),
   enable: z.array(z.string().min(1)).default([]),
   extra: z.array(z.string().min(1)).default([]),
   /** The folder of skill adapters: `<adapterDir>/<skill name without lw->/...`. */

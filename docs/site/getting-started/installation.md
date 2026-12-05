@@ -16,8 +16,8 @@ sources:
   - modules/http/module.toml
   - modules/db/ts/src/commands/db.command.mts
 synced:
-  commit: aae52e47a
-  hash: sha256:3e5f234adb22ac44c1bad431a5cd17e13c7bcc1347ee49c826be46f9fa291b57
+  commit: cabefb27f
+  hash: sha256:de2b179acba338627364635853118fb887f6d5c539f3e61ac185ad66e8af6fcf
 ---
 
 # Installation

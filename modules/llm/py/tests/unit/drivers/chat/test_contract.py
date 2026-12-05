@@ -10,6 +10,7 @@ from launchwright.llm.drivers.chat.contract import (
     ChatCall,
     ChatResult,
     ImagePart,
+    NativeContent,
     TextPart,
     ThinkingBlock,
     ToolCall,
@@ -44,6 +45,13 @@ def test_builds_the_next_assistant_turn_from_a_manager_result() -> None:
     assert assistant_message(Wrapped(_result())).thinking == [BLOCK]
 
 
+def test_copies_the_native_content_of_a_result_into_the_next_turn() -> None:
+    native = NativeContent("anthropic", [{"type": "text", "text": " Calling. "}])
+    r = ChatResult("Calling.", [], "end", Usage(1, 1), "m", native=native)
+    assert assistant_message(r).native == native
+    assert assistant_message(_result()).native is None
+
+
 def test_joins_the_text_parts_of_a_tool_result_with_a_blank_line() -> None:
     result = [TextPart("a"), ImagePart("image/png", "x"), TextPart("b")]
     assert tool_text(result) == "a\n\nb"
@@ -74,6 +82,7 @@ def test_gives_the_thinking_and_tool_result_names_from_the_package_root() -> Non
     from launchwright.llm.drivers.chat import contract
 
     names = [
+        "NativeContent",
         "ThinkingBlock",
         "assistant_message",
         "tool_text",

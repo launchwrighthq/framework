@@ -21,8 +21,8 @@ sources:
   - modules/storage/py/src/launchwright/storage/services/keys.py
   - contracts/storage-keys.schema.json
 synced:
-  commit: ba2a3a671
-  hash: sha256:3d4f7416693357d86fd79c6d386e0b592b50dd0f45d6a059658daf75d1716128
+  commit: cabefb27f
+  hash: sha256:5433c9ce4a2d6eda7b1c648e2398bb4122cbf57de90a1acd96f4f49e9da8a7b4
 ---
 
 # File Storage
@@ -419,7 +419,8 @@ key = storage.key("podcasts.cover", {"tenant": "t1", "module": "podcasts", "id":
 key directly. `copy(source, target, *, metadata=None, checksum=True, content_type=None)` takes
 the options of TS.
 In Python, `get` returns `bytes`, so use `get_stream(key, chunk_size=)` for a large
-object. It returns an `ObjectStream` of chunks. The `multipart` capability adds
+object. It returns an `ObjectStream` of chunks. Without `chunk_size`, a chunk holds the
+`streamChunkBytes` of the driver config (default 1 MiB). The `multipart` capability adds
 `create_multipart`, `presign_part`, `upload_part`, `complete_multipart` and `abort_multipart`, for
 a client that uploads parts through presigned URLs.
 Every part except the last must hold at least `MIN_PART_SIZE` bytes (5 MiB). S3 and MinIO refuse

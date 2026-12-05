@@ -1,6 +1,6 @@
 # notify
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/notify` sends notifications. Each notification type has one definition with a
 payload schema and one renderer per channel. A user can change the mode of each type and channel,
@@ -436,6 +436,16 @@ The service reads behind the lists are `inbox.page(userId, { tenantId, unread, p
 ```ts
 consoleRoutes(app, { extensions: [notifyConsole] });
 ```
+
+## User data
+
+The `notify` user data hook (`notifyUserDataHook`, order 60) runs in the erasure of a user. It
+matches the user id alone, because a notification without a tenant has a NULL `tenant_id`. It
+deletes the push subscriptions, the pending deliveries, the digest items, the inbox and the quiet
+window of the user, and wipes `address` and `payload` of the other deliveries. The preferences and
+the mutes stay: they hold no personal column. Its export gives the rows without a tenant. The
+personal columns are `address`, `keys` and `user_agent` of `notify_subscriptions`, and `address`
+and `payload` of `notify_deliveries`. Boot registers the hook when the app binds `USER_DATA`.
 
 ## Tests
 

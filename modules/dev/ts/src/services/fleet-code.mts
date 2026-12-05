@@ -4,7 +4,7 @@ import { systemClock } from '@launchwrighthq/kernel';
 import type { DevContext } from './context.mts';
 import type { PreparedFleet } from './fleet.mts';
 import type { FleetCodeWatch } from './fleet-planner.mts';
-import { uvFleetRunner } from './fleet-runner.mts';
+import { fleetRunner } from './fleet-runner.mts';
 import { CodeWatch, fsTreeWatcher } from './fleet-watch.mts';
 import type { Prepared } from './prepare.mts';
 
@@ -32,12 +32,13 @@ export async function startCodeWatch(ctx: DevContext, p: Prepared, dir: string, 
   if ((f.mode !== 'local' && f.mode !== 'rent') || !f.watch) return undefined;
   const watch = await plannedWatch(ctx, f, dir);
   if (watch === undefined) return undefined;
-  const runner = ctx.fleetRunner ?? uvFleetRunner;
+  const runner = ctx.fleetRunner ?? fleetRunner(f.settings.commandTimeoutMs);
   const run = (args: string[]) => runner(args, { cwd: ctx.root });
   return CodeWatch.start({
     root: ctx.root,
     paths: { code: watch.code, base: watch.base },
     targets: Object.keys(watch.targets),
+    debounceMs: f.settings.watchDebounceMs,
     async publish(target) {
       const code = await watch.publish(target, run);
       const pools = watch.targets[target] ?? [];

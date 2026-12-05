@@ -1,6 +1,6 @@
 # approvals
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/approvals` gives an approval queue to a Launchwright project. A module defines
 a kind of request with a payload schema, a review permission and an `apply` function. A user
@@ -178,6 +178,12 @@ await approvals.review(req.id, 'approve', reviewer, 'checked the copy');
 // The console badge. The reviewer needs approvals.read.
 const count = await approvals.pendingCount(reviewer);
 ```
+
+## User data
+
+`approvals_requests` holds user ids in `requested_by` and `reviewed_by`, and no personal
+column. `payload` is the parsed payload of the kind: the module that defines the kind owns what it
+holds.
 
 ## Tests
 

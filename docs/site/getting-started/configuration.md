@@ -17,8 +17,8 @@ sources:
   - cli/src/loader.mts
   - cli/src/main.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:c94cf6c3118506f0433c57b7cb9a06c0d8a778cc744030722ad569f357f52896
+  commit: f30bb8346
+  hash: sha256:e1c2a0da62790e721579ed9eeaadcf162d98b48f819751d1cf07b16e5ac09f72
 ---
 
 # Configuration
@@ -121,7 +121,9 @@ modules: {
 },
 ```
 
-A key that you leave out takes its default. The [reference page](../reference/modules/queue.md)
+A key that you leave out takes its default. The time limits, batch sizes and caps of the modules
+are config keys too, such as `queue.retention.chunk` and `db.session.statementTimeoutMs`. A key
+marked Python only is read by the Python side alone. The [reference page](../reference/modules/queue.md)
 of each module lists every key with its type and default.
 
 ### Top-Level Sections {#top-level-sections}

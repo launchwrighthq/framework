@@ -40,22 +40,30 @@ export interface DeepLinks {
   reset(): void;
 }
 
-/** The longest route of a continuation. */
+/** The longest route of a continuation. Config `client.deepLinks.routeMax` has the same default. */
 export const CONTINUATION_ROUTE_MAX = 512;
 /** The longest Telegram `startapp` and `start` parameter: 64 characters of `[A-Za-z0-9_-]`. */
 export const START_PARAM_MAX = 64;
 
 const PROBE_ORIGIN = 'https://continuation.invalid';
 
-/** True for a path of this origin: it starts with one `/`, has no backslash, space or control character. */
-export function isSameOriginPath(route: string): boolean {
-  if (route.length === 0 || route.length > CONTINUATION_ROUTE_MAX) return false;
+/**
+ * True for a path of this origin of `max` characters at most: it starts with one `/`, has no
+ * backslash, space or control character.
+ */
+export function isSameOriginPath(route: string, max = CONTINUATION_ROUTE_MAX): boolean {
+  if (route.length === 0 || route.length > max) return false;
   if (!route.startsWith('/') || route.startsWith('//') || /[\\\s\u0000-\u001f\u007f]/.test(route)) return false;
   return new URL(route, PROBE_ORIGIN).origin === PROBE_ORIGIN;
 }
 
+export interface DeepLinksOptions {
+  /** The longest route of a continuation (config `client.deepLinks.routeMax`). Default `CONTINUATION_ROUTE_MAX`. */
+  routeMax?: number;
+}
+
 /** A registry of arrivals. One per surface; the app shell lends it the host. */
-export function createDeepLinks(): DeepLinks {
+export function createDeepLinks(opts: DeepLinksOptions = {}): DeepLinks {
   const runners = new Map<string, ArrivalRunner>();
   let host: DeepLinkHost | undefined;
   let generation = 0;
@@ -85,7 +93,7 @@ export function createDeepLinks(): DeepLinks {
       };
     },
     run(continuation) {
-      if (!isSameOriginPath(continuation.route)) {
+      if (!isSameOriginPath(continuation.route, opts.routeMax)) {
         return Promise.reject(new LaunchwrightError('client.deeplink.route', 'A continuation route must be a path of this origin', { context: { length: continuation.route.length } }));
       }
       generation += 1;

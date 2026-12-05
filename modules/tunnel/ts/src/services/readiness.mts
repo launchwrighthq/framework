@@ -9,7 +9,7 @@ import type { Tunnel, TunnelReadiness } from '../drivers/tunnel/contract.mts';
 /** The DNS over HTTPS resolver of the check. It answers the JSON API of `dns.google`. */
 export const DEFAULT_RESOLVER = 'https://dns.google/resolve';
 
-/** The longest time that one DNS query or one HTTPS request gets. */
+/** The longest time that one DNS query or one HTTPS request gets: the default of key `attemptMs`. */
 const ATTEMPT_MS = 10_000;
 
 /**
@@ -17,6 +17,7 @@ const ATTEMPT_MS = 10_000;
  * - `resolver`: the DNS over HTTPS endpoint (JSON API).
  * - `timeoutMs`: the time that `open()` waits for the URL to answer.
  * - `intervalMs`: the pause between two attempts.
+ * - `attemptMs`: the longest time that one DNS query or one HTTPS request gets.
  * - `retryStatus`: HTTP statuses that mean the tunnel itself is not up yet (530: the edge has no
  *   connection to the tool). Any other status proves the tunnel, also a 502 from a stopped origin.
  */
@@ -27,6 +28,7 @@ export const readinessConfig = z.union([
       resolver: z.url().default(DEFAULT_RESOLVER),
       timeoutMs: z.number().int().positive().default(60_000),
       intervalMs: z.number().int().positive().default(1_000),
+      attemptMs: z.number().int().positive().default(ATTEMPT_MS),
       retryStatus: z.array(z.number().int().min(100).max(599)).default([530]),
     })
     .strict(),
@@ -131,7 +133,7 @@ export class ReadinessCheck {
     let last: Step<unknown> = { ok: false, reason: 'no attempt' };
     for (;;) {
       attempts += 1;
-      const ms = Math.max(1, Math.min(ATTEMPT_MS, until - now()));
+      const ms = Math.max(1, Math.min(cfg.attemptMs, until - now()));
       stage = 'dns';
       const pin: Step<Pin> = fixed !== undefined ? { ok: true, value: { address: fixed, family: isIP(fixed) === 6 ? 6 : 4 } } : await this.resolve(target.hostname, cfg.resolver, ms);
       last = pin;

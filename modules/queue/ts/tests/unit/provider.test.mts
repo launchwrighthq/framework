@@ -217,6 +217,42 @@ describe('queueProvider', () => {
     expect(seen.map((s) => s.orderId)).toEqual(['o1', 'o-fail']);
   });
 
+  it('writes the event row of emit() with a tx in that transaction, so a rollback drops it', async () => {
+    const app = await boot({ default: 'fake' });
+    const db = app.get(DB);
+    const Ping = defineEvent<{ n: number }>('app.ping');
+    await expect(
+      db.transaction(async (tx) => {
+        await app.events.emit(Ping, { n: 1 }, { tx });
+        throw new Error('rollback');
+      }),
+    ).rejects.toThrow('rollback');
+    expect(await db.select().from(outboxEvents)).toEqual([]);
+    await db.transaction((tx) => app.events.emit(Ping, { n: 2 }, { tx }));
+    const rows = await db.select().from(outboxEvents);
+    expect(rows.map((r) => r.payload)).toEqual([{ n: 2 }]);
+  });
+
+  it('runs an in-process handler of emit() with a tx after the commit and never after a rollback', async () => {
+    const app = await boot({ default: 'fake', outbox: { transport: false } });
+    const db = app.get(DB);
+    const Ping = defineEvent<{ n: number }>('app.ping');
+    const seen: number[] = [];
+    app.events.on(Ping, (p) => void seen.push(p.n));
+    await expect(
+      db.transaction(async (tx) => {
+        await app.events.emit(Ping, { n: 1 }, { tx });
+        throw new Error('rollback');
+      }),
+    ).rejects.toThrow('rollback');
+    expect(seen).toEqual([]);
+    await db.transaction(async (tx) => {
+      await app.events.emit(Ping, { n: 2 }, { tx });
+      expect(seen).toEqual([]);
+    });
+    expect(seen).toEqual([2]);
+  });
+
   it('keeps app.events.on handlers in process when outbox.transport is false', async () => {
     const app = await boot({ default: 'fake', outbox: { transport: false } });
     const Ping = defineEvent<{ n: number }>('app.ping');

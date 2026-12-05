@@ -15,8 +15,8 @@ sources:
   - modules/testing/ts/src/services/templates/unit.mts
   - modules/testing/assets/rules/testing.md
 synced:
-  commit: ba2a3a671
-  hash: sha256:27f8649064a348717888251d48a5bab8a78743ef3be21f2783c83a9963d88c86
+  commit: 46a9e1ef0
+  hash: sha256:5bf376025421958fdfd56c8de2a9f940b12a9a1762655d663f172c59976b899a
 ---
 
 # Getting Started
@@ -70,8 +70,10 @@ run keeps both, so the wheel does not break other pytest runs. To get the checks
 `lw_strict = true` under `[tool.pytest.ini_options]`.
 
 Three more keys of `testing` shape a run. `services` lists test services beyond those of the
-modules (`postgres`, `redis`, `rabbitmq`, `minio`). `passEnv` lists env names that the worker env
-keeps, such as `JAVA_HOME`. A name with a `SECRET`, `TOKEN`, `PASSWORD` or `KEY` part fails the
+modules: a known kind by name (`postgres`, `redis`, `rabbitmq`, `minio`), or a service of any image
+([Integration Services](test-tiers.md#integration-services)). `servicesWaitSeconds` and
+`servicesLockWaitMs` set how long the start of those services may take. `passEnv` lists env names that the
+worker env keeps, such as `JAVA_HOME`. A name with a `SECRET`, `TOKEN`, `PASSWORD` or `KEY` part fails the
 config check.
 
 ### The Vitest Config {#the-vitest-config}

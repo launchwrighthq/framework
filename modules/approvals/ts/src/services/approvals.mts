@@ -85,10 +85,10 @@ export class ApprovalService implements Approvals {
     return (this.deps.clock ?? systemClock).date();
   }
 
-  /** Emits `event` for a request whose change committed, and gives the request back. */
-  protected async changed(event: EventDef<RequestChangedPayload>, r: ApprovalRequest): Promise<ApprovalRequest> {
+  /** Emits `event` for a request whose change commits in `tx`, and gives the request back. */
+  protected async changed(event: EventDef<RequestChangedPayload>, r: ApprovalRequest, tx: Db): Promise<ApprovalRequest> {
     const { id: requestId, tenantId, kind, state, requestedBy, reviewedBy } = r;
-    await this.deps.events?.emit(event, { requestId, tenantId, kind, state, requestedBy, reviewedBy });
+    await this.deps.events?.emit(event, { requestId, tenantId, kind, state, requestedBy, reviewedBy }, { tx });
     return r;
   }
 
@@ -117,7 +117,7 @@ export class ApprovalService implements Approvals {
       await this.audit('approvals.request', actor, null, request, tx);
       return request;
     });
-    await this.changed(requestCreated, created);
+    await this.changed(requestCreated, created, opts.tx ?? this.deps.db);
     return created as ApprovalRequest<P>;
   }
 
@@ -130,13 +130,13 @@ export class ApprovalService implements Approvals {
     const kind = this.registry.get(before.kind);
     await this.authorize(actor, kind, before);
     const changes: Changes = { reviewedBy: actor.userId, reason: reason ?? null };
-    if (decision === 'approve') return this.changed(requestApproved, await this.approve(kind, before, actor, changes));
+    if (decision === 'approve') return this.changed(requestApproved, await this.approve(kind, before, actor, changes), this.deps.db);
     const rejected = await this.deps.db.transaction(async (tx) => {
       const after = await this.transition(tx, id, 'pending', 'rejected', actor, changes);
       await this.audit('approvals.reject', actor, before, after, tx);
       return after;
     });
-    return this.changed(requestRejected, rejected);
+    return this.changed(requestRejected, rejected, this.deps.db);
   }
 
   async cancel(id: string, actor: Actor, opts: WriteOptions = {}): Promise<ApprovalRequest> {
@@ -150,7 +150,7 @@ export class ApprovalService implements Approvals {
       await this.audit('approvals.cancel', actor, before, after, tx);
       return after;
     });
-    return this.changed(requestCancelled, cancelled);
+    return this.changed(requestCancelled, cancelled, db);
   }
 
   async get(actor: Actor, id: string): Promise<ApprovalRequest | undefined> {

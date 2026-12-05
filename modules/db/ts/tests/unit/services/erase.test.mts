@@ -129,3 +129,27 @@ describe('restoreRows', () => {
     expect(String(ann?.email)).toMatch(/^erased:/);
   });
 });
+
+describe('a table that the table map renames', () => {
+  let renamed: Db;
+
+  beforeAll(async () => {
+    renamed = await createTestDb([owners, profiles, orders], { tableMap: { shop: { profiles: 'people', owners: 'members' } } });
+  });
+
+  afterAll(async () => {
+    await renamed.close();
+  });
+
+  it('exports, erases and restores the rows under the physical name', async () => {
+    await renamed.insert(owners).values([{ id: ANN, name: 'Ann' }]);
+    await renamed.insert(profiles).values([{ userId: ANN, email: 'ann@example.com', extra: {} }]);
+    const t = facts('shop_profiles');
+    expect(await eraseRows(renamed, t, byUser(ANN), AT)).toBe(1);
+    const [ann] = await exportRows(renamed, t, byUser(ANN));
+    expect(String(ann?.email)).toMatch(/^erased:/);
+    expect(await restoreRows(renamed, t, byUser(ANN), AT)).toBe(1);
+    const rows = await renamed.execute(sql`select email, deleted_at from people`);
+    expect(rows.rows).toEqual([{ email: ann?.email, deleted_at: null }]);
+  });
+});

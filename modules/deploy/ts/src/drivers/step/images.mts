@@ -7,7 +7,7 @@ import { appInputs, DEFAULT_PLATFORMS, imageApps, treeApps } from '../../service
 import { REGISTRY_HOSTS, REGISTRY_KEYS, REGISTRY_KINDS, type RegistryKind, type RegistryOpener, dockerRegistry, withRegistry } from '../../services/registry.mts';
 import { allApps, type ReleaseApps, readReleaseApps } from '../../services/release-apps.mts';
 import { failureLine } from '../../services/process-runner.mts';
-import { checkSsrBundle, imageWebApps, renderedWebApps } from '../../services/ssr-bundle.mts';
+import { checkSsrBundle, checkWebBuild, clientWebApp, renderedWebApps, servedFolders } from '../../services/ssr-bundle.mts';
 import { workspacePackages } from '../../services/workspace-graph.mts';
 import { type DeployStep, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult } from './contract.mts';
 
@@ -89,8 +89,9 @@ export class ImagesStep extends BaseDriver implements DeployStep {
   /**
    * The tag of each app of the release targets, with its folder. The image of a node app that
    * renders a web app on the server, or builds its bundle, takes the web app folder as input
-   * (`imageWebApps`). For a web app whose documents it renders, its Dockerfile must build the
-   * server bundle (`checkSsrBundle`).
+   * (`servedFolders`). For a web app whose documents it renders, its Dockerfile must build the
+   * server bundle (`checkSsrBundle`). For the client-rendered web app whose build the node app
+   * serves, its Dockerfile must hold that build (`checkWebBuild`).
    */
   private async wanted(ctx: RunContext, tree: CommitTree): Promise<Array<{ app: string; path: string; ref: string }>> {
     const release = await (this.deps.releaseApps ?? ((c, f) => readReleaseApps(c.root, f, c.targets)))(ctx, this.cfg.targetsFile);
@@ -103,9 +104,9 @@ export class ImagesStep extends BaseDriver implements DeployStep {
       if (found === undefined) {
         throw new LaunchwrightError('deploy.images.app', `a release target names app ${app}, which has no image in contracts/apps.json (apps with an image: ${[...apps.keys()].join(', ') || 'none'})`, { context: { app } });
       }
-      const serves = (await imageWebApps(tree, all, found)).map((w) => w.path);
-      const inputs = await appInputs(tree, packages, { app, path: found.path, platforms: this.cfg.platforms, extra: this.cfg.inputs[app] ?? [], serves });
+      const inputs = await appInputs(tree, packages, { app, path: found.path, platforms: this.cfg.platforms, extra: this.cfg.inputs[app] ?? [], serves: await servedFolders(tree, all, found) });
       await checkSsrBundle(tree, found, await renderedWebApps(tree, all, app));
+      await checkWebBuild(tree, found, await clientWebApp(tree, all, app));
       out.push({ app, path: found.path, ref: `${this.cfg.repository}/${release.project}-${app}:${inputs.tag}` });
     }
     return out;

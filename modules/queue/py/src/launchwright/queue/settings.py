@@ -8,6 +8,11 @@ from launchwright.kernel import ManagerConfig, SectionModel
 from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
+from .drivers.queue.contract import MAX_RESULT_BYTES
+from .services.cleanup import CLEANUP_CHUNK
+from .services.effect_page import MAX_PAGE_LIMIT
+from .services.effects import MAX_EFFECT_RESULT_BYTES
+
 
 class WorkerSettings(SectionModel):
     """The defaults of ``QueueManager.worker()``."""
@@ -47,6 +52,10 @@ class EffectSettings(SectionModel):
     """An effect whose check no pass took for this long escalates: no app has a check for it."""
     check_lease_ms: int = Field(default=300_000, gt=0)
     """How long one check holds an effect before another pass may take it again."""
+    result_max_bytes: int = Field(default=MAX_EFFECT_RESULT_BYTES, gt=0)
+    """The largest saved result of an effect, in bytes of JSON."""
+    page_max: int = Field(default=MAX_PAGE_LIMIT, gt=0)
+    """The largest page of the effect rows of an operator view."""
 
 
 class RetentionSettings(SectionModel):
@@ -60,6 +69,7 @@ class RetentionSettings(SectionModel):
     outbox_ms: int = Field(default=7 * 86_400_000, gt=0)
     inbound_ms: int = Field(default=30 * 86_400_000, gt=0)
     effects_days: int = Field(default=30, gt=0)
+    chunk: int = Field(default=CLEANUP_CHUNK, gt=0)
 
 
 class OutboxSettings(SectionModel):
@@ -108,6 +118,8 @@ class QueueSettings(ManagerConfig, SectionModel):
     worker: WorkerSettings = WorkerSettings()
     backoff: BackoffSettings = BackoffSettings()
     max_attempts: int = Field(default=5, gt=0)
+    result_max_bytes: int = Field(default=MAX_RESULT_BYTES, gt=0)
+    """The largest job result and saved job state, in bytes of JSON."""
     lanes: dict[str, list[str]] = Field(default_factory=dict)
     default_lane: str = "default"
     effects: EffectSettings = EffectSettings()

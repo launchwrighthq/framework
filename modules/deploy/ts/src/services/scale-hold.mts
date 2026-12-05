@@ -5,12 +5,12 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 
-/** A hold never lasts longer than this. */
+/** A hold never lasts longer than this: the default of config `deploy.holdMaxMinutes`. */
 export const HOLD_MAX_MINUTES = 45;
 
 /** Where the holds of the pools live. A deploy and the autoscaler must read the same store. */
 export interface ScaleHold {
-  /** Holds scale-in of the pools for `minutes`, 1 to 45. */
+  /** Holds scale-in of the pools for `minutes`, 1 to the longest hold (default 45). */
   hold(pools: string[], minutes: number): Promise<void>;
   release(pools: string[]): Promise<void>;
   /** The end of the hold of a pool in epoch ms, or null when it is not held. */
@@ -25,6 +25,7 @@ export class FileScaleHold implements ScaleHold {
   constructor(
     private readonly root: string,
     private readonly now: () => number,
+    private readonly maxMinutes: number = HOLD_MAX_MINUTES,
   ) {}
 
   private get path(): string {
@@ -53,8 +54,8 @@ export class FileScaleHold implements ScaleHold {
   }
 
   async hold(pools: string[], minutes: number): Promise<void> {
-    if (!Number.isInteger(minutes) || minutes < 1 || minutes > HOLD_MAX_MINUTES) {
-      throw new LaunchwrightError('deploy.hold.minutes', `a hold lasts 1 to ${HOLD_MAX_MINUTES} minutes, not ${minutes}`, { context: { minutes } });
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > this.maxMinutes) {
+      throw new LaunchwrightError('deploy.hold.minutes', `a hold lasts 1 to ${this.maxMinutes} minutes, not ${minutes}`, { context: { minutes } });
     }
     const holds = await this.read();
     for (const p of pools) holds[p] = this.now() + minutes * 60_000;

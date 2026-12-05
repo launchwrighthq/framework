@@ -3,13 +3,14 @@
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as wallSleep } from 'node:timers/promises';
 import { threadId } from 'node:worker_threads';
 import { PGlite } from '@electric-sql/pglite';
-import { LaunchwrightError, type Provider, provider, systemClock } from '@launchwrighthq/kernel';
+import { LaunchwrightError, type Provider, provider } from '@launchwrighthq/kernel';
 import { sha256 } from '@launchwrighthq/kernel/fs';
 import pg from 'pg';
 import { afterAll, afterEach, beforeEach, expect } from 'vitest';
-import { type Db, pgClientDb, pgliteDb } from '../services/client.mts';
+import { type Db, outermostView, pgClientDb, pgliteDb } from '../services/client.mts';
 import { installedPgliteVersion, memoryPglite } from '../services/memory-pglite.mts';
 import { checkTableMap, type TableMap } from '../services/names.mts';
 import { cleanBeforeRollback } from './committed.mts';
@@ -63,7 +64,9 @@ async function withSnapshotLock<T>(lock: string, fn: () => Promise<T>): Promise<
       raw.rmSync(lock, { force: true });
       continue;
     }
-    await systemClock.sleep(50);
+    // The holder is another worker, so the wait is in wall time. The `node:timers/promises` timer
+    // stays real when a DOM unit test fakes the global setTimeout before its app boots.
+    await wallSleep(50);
   }
   try {
     return await fn();
@@ -149,7 +152,7 @@ async function openRollback(db: Db): Promise<{ tx: Db; rollback: () => Promise<v
   });
   const done = db
     .transaction(async (tx) => {
-      opened(tx);
+      opened(outermostView(tx));
       await hold;
       throw ROLLBACK;
     })

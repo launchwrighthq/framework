@@ -29,6 +29,10 @@ TASK_NAME = re.compile(r"[A-Za-z0-9_.:-]{1,100}")
 
 _CONFIG = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
+#: The longest fault or ban reason that the pool stores, in characters: the default of
+#: ``proxy.reasonMax``.
+REASON_MAX = 500
+
 
 def _country(value: str) -> str:
     if not re.fullmatch(r"[A-Za-z]{2}", value):
@@ -123,6 +127,8 @@ class ProxySettings(SectionModel):
     default_country: Country | None = None
     #: How long a profile is skipped after a PROVIDER fault, in milliseconds.
     cooldown_ms: int = Field(default=60_000, ge=0)
+    #: The longest fault or ban reason that the pool stores and logs, in characters.
+    reason_max: int = Field(default=REASON_MAX, gt=0)
     sync: SyncSettings = SyncSettings()
 
     @model_validator(mode="after")

@@ -7,7 +7,7 @@ from typing import Any, ClassVar
 
 from launchwright.kernel import SectionModel, Stamp
 from launchwright.observe.drivers.log.contract import LogLine
-from launchwright.observe.services.batch import DEFAULT_MAX_LINES
+from launchwright.observe.services.batch import DEFAULT_MAX_LINES, FLUSH_DEADLINE_S
 from launchwright.observe.services.batch_driver import BatchLogDriver
 from launchwright.observe.services.datadog import DatadogSite
 from launchwright.observe.services.http import SyncTransport, post_sync
@@ -37,6 +37,8 @@ class DatadogLogSettings(SectionModel):
     """Milliseconds before a send fails with ``observe.log.send``."""
     max_lines: int = Field(default=DEFAULT_MAX_LINES, gt=0)
     """The lines that wait for a send. A full queue drops the oldest line."""
+    flush_deadline_seconds: float = Field(default=FLUSH_DEADLINE_S, gt=0)
+    """The seconds that ``flush()`` waits for the waiting lines to go out."""
 
 
 class DatadogLogDriver(BatchLogDriver):

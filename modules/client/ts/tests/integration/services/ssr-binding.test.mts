@@ -209,3 +209,80 @@ describe('bindPageRenderers', () => {
     expect(started).toEqual([]);
   });
 });
+
+describe('bindPageRenderers with a client-rendered web app', () => {
+  const HTML = { accept: 'text/html' };
+  const API = routes((r) => r.get('/api/ping', () => 'pong'));
+
+  /** A project root with a build of web app `console` in `dir`, relative to the root. */
+  async function consoleProject(dir: string): Promise<string> {
+    const root = await tmpDir();
+    await mkdir(join(root, dir, 'assets'), { recursive: true });
+    await writeFile(join(root, dir, 'index.html'), '<!doctype html><div id="console"></div>');
+    await writeFile(join(root, dir, 'assets', 'console-c3.js'), 'console.log(3)');
+    return root;
+  }
+
+  async function bootConsole(root: string, opts: { withClient?: boolean; dev?: boolean } = {}) {
+    const lines: Array<Record<string, unknown>> = [];
+    const app: App = createApp({
+      providers: [httpProvider, fixedSizingProvider],
+      config: {
+        apps: resolveApps({
+          apps: { api: { runtime: 'node' }, console: { runtime: 'web', path: 'apps/admin', servedBy: 'api', ssr: false }, ...(opts.withClient === true ? { client: { runtime: 'web', servedBy: 'api' } } : {}) },
+        }),
+        client: { ssr: { missingBundle: 'skip', miniSdk: true } },
+        ...(opts.dev === true ? { kernel: { dev: true } } : {}),
+      },
+      logger: jsonLogger({ write: (line: string) => lines.push(JSON.parse(line) as Record<string, unknown>) }),
+    });
+    await app.boot();
+    opened.push(await bindPageRenderers(app, { root }));
+    return { app, lines, hono: buildHonoApp(app, [API]) };
+  }
+
+  it('serves the build of lw build with the document for a deep link and no renderer', async () => {
+    const { app, hono } = await bootConsole(await consoleProject('dist/console/client'));
+    const [asset, deep, miss, ping] = [await hono.request('/assets/console-c3.js'), await hono.request('/accounts/7', { headers: HTML }), await hono.request('/api/nope', { headers: HTML }), await hono.request('/api/ping', { headers: HTML })];
+    expect(app.has(PAGE_RENDERER)).toBe(false);
+    expect([asset.headers.get('cache-control'), deep.status, deep.headers.get('cache-control'), await deep.text(), miss.status, await ping.text()]).toEqual([
+      'public, max-age=31536000, immutable',
+      200,
+      'no-store',
+      '<!doctype html><div id="console"></div>',
+      404,
+      'pong',
+    ]);
+  });
+
+  it('serves the dist folder of a web app with its own module script when lw build wrote no bundle', async () => {
+    const root = await consoleProject('apps/admin/dist');
+    await writeFile(join(root, 'apps/admin/index.html'), '<div id="console"></div><script type="module" src="/src/main.tsx"></script>');
+    const { hono } = await bootConsole(root);
+    const deep = await hono.request('/', { headers: HTML });
+    expect([deep.status, deep.headers.get('cache-control')]).toEqual([200, 'no-store']);
+  });
+
+  it('mounts no build beside a web app that renders on the server', async () => {
+    const { hono } = await bootConsole(await consoleProject('dist/console/client'), { withClient: true });
+    expect([(await hono.request('/accounts/7', { headers: HTML })).status, (await hono.request('/assets/console-c3.js')).status]).toEqual([404, 404]);
+  });
+
+  it('mounts no build of a web app on the generated entries, whose documents the server renders', async () => {
+    // The app folder holds no index.html, so the app uses the generated entries also with ssr: false.
+    const { hono } = await bootConsole(await consoleProject('apps/admin/dist'));
+    expect((await hono.request('/', { headers: HTML })).status).toBe(404);
+  });
+
+  it('mounts no build in a dev process', async () => {
+    const { hono } = await bootConsole(await consoleProject('dist/console/client'), { dev: true });
+    expect((await hono.request('/accounts/7', { headers: HTML })).status).toBe(404);
+  });
+
+  it('logs a missing build and mounts nothing', async () => {
+    const root = await tmpDir();
+    const { hono, lines } = await bootConsole(root);
+    expect((await hono.request('/accounts/7', { headers: HTML })).status).toBe(404);
+    expect(lines.find((l) => l.msg === 'client.web_build.missing')).toMatchObject({ app: 'console', dirs: [join(root, 'dist/console/client'), join(root, 'apps/admin/dist')] });
+  });
+});

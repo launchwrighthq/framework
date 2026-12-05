@@ -40,6 +40,7 @@ Object storage drivers (local, s3, bunny), presigned URLs and key templates with
 | `drivers.local.baseUrl` |  |  | The URL where the submodule `http` serves the folder. Needs `signingKey`. |
 | `drivers.local.root` |  |  | The folder of the objects. |
 | `drivers.local.signingKey` |  |  | The HMAC key of presigned URLs, 32 characters or more. Secret. |
+| `drivers.local.streamChunkBytes` |  |  | Python only: the chunk size of `get_stream` when the caller gives no `chunk_size`. |
 | `drivers.s3.accessKeyId` |  |  | Give the first two together. Omit them, or leave both empty, to use the AWS credential chain. Secret. |
 | `drivers.s3.bucket` |  |  | The bucket. |
 | `drivers.s3.credentials` |  |  | `chain`: without keys, the driver uses the AWS credential chain. `static`: the driver needs both keys, and an empty one fails `app.boot()` with `storage.s3.credentials`. |
@@ -49,6 +50,7 @@ Object storage drivers (local, s3, bunny), presigned URLs and key templates with
 | `drivers.s3.region` |  |  | The region. `auto` for R2. |
 | `drivers.s3.secretAccessKey` |  |  | Give the first two together. Omit them, or leave both empty, to use the AWS credential chain. Secret. |
 | `drivers.s3.sessionToken` |  |  | Give the first two together. Omit them, or leave both empty, to use the AWS credential chain. Secret. |
+| `drivers.s3.streamChunkBytes` |  |  | Python only: the chunk size of `get_stream` when the caller gives no `chunk_size`. |
 | `drivers.s3.timeoutMs` |  |  | The connect timeout, and the longest silence of a request socket. Python: the boto3 connect and read timeout. |
 | `http.bodyLimit` | `integer \| string` | `"5gb"` | The limits of the `/_lw/storage` routes. |
 | `http.disable` | `array` | `[]` | Moves, turns off or replaces the `/_lw/storage` routes by id. |

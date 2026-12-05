@@ -20,11 +20,12 @@ Mail transports (mailgun, resend, rapidmail, smtp, log), MJML templates per them
 |---|---|
 | Manager | `MAIL` token, `MailManager` with `driver(name?)`, `send(message, driver?)`, `render()`, `inbound`, `templates`, `suppressions`, `outbox`, `onSent(hook)` |
 | Suppressions | `MailSuppressions` with `add`, `remove`, `get`, `blocked`, `list`, `fromEvents`; table `mailSuppressions` (`mail_suppressions`) |
-| Outbox | `MailOutbox` with `define(kind, build)`, `enqueue`, `runDue`, `resend`, `get`, `list`; table `mailOutbox` (`mail_outbox`); job `mail.outbox`. Every attempt of a row sends the idempotency key `mail-outbox-<row id>-<generation>` when the transport has the `idempotency` capability and the message has no key, so a retry after a late delivery sends once. A resend adds 1 to `generation`, so the provider sends the mail again. |
+| Outbox | `MailOutbox` with `define(kind, build)`, `enqueue`, `runDue`, `resend`, `get`, `list`, `purge(now?)`; table `mailOutbox` (`mail_outbox`); jobs `mail.outbox` and `mail.outbox.purge`. Every attempt of a row sends the idempotency key `mail-outbox-<row id>-<generation>` when the transport has the `idempotency` capability and the message has no key, so a retry after a late delivery sends once. A resend adds 1 to `generation`, so the provider sends the mail again. |
 | Console | `@launchwrighthq/mail/console`: `mailConsole`, leaves `mail.read` and `mail.send` |
 | Transports | `MailgunTransport`, `ResendTransport`, `RapidmailTransport`, `SmtpTransport`, `LogTransport`, `FakeTransport` |
 | Templates | `MailRenderer`, `FileTemplates`, `TemplateVersions`, table `mailTemplates` (`mail_templates`) |
 | Webhooks | `MailInbound` with `verify(driver, rawBody, headers)` and `extend()`; `NormalizedEvent` |
+| User data | `mailUserDataHook` (`order` 70), `RECIPIENT_ERASED` (`mail.recipient.erased`) |
 | Command | `lw mail preview <template>` (`commands/mail.command.mts`) |
 | Events | `addressSuppressed`, `addressUnsuppressed`, `templatePublished`, `templateToggled` (`contracts/events/mail.json`). `MailSuppressions` and `TemplateVersions` emit each one through the kernel event bus after the change. An `add` that changes no row emits nothing. |
 | Provider | `mailProvider`, config schema `mailConfig` |
@@ -49,6 +50,7 @@ Mail transports (mailgun, resend, rapidmail, smtp, log), MJML templates per them
 | `outbox.enabled` | `boolean` | `false` | Schedule job `mail.outbox`. Needs the `queue` module (`mail.outbox.queue`). Mail loads `queue` through `optionalPeer` with a local interface (`src/services/peers.mts`), so a project without it type-checks the mail sources. |
 | `outbox.leaseMs` | `integer` | `300000` | A claimed row returns after this time, for a worker that died. |
 | `outbox.maxAttempts` | `integer` | `5` | The failed send that is final. |
+| `outbox.retentionDays` | `integer` | `30` | Job `mail.outbox.purge` deletes the `sent` and `failed` rows last changed more than this many days ago. A `pending` row stays. |
 | `suppressions.enabled` | `boolean` | `true` | Check `mail_suppressions` on every `send`. Without a DB binding no check runs. |
 | `templates.cache` | `boolean` | `true` | Keep parsed files in memory. Set `false` while you edit templates. |
 | `templates.dir` | `string` | `"mail/templates"` | The template folder. |
@@ -84,3 +86,4 @@ Mail transports (mailgun, resend, rapidmail, smtp, log), MJML templates per them
 
 - [Mail](/digging-deeper/mail)
 - [Providers](/architecture/providers)
+- [Soft Delete and Erasure](/database/soft-delete-erasure)

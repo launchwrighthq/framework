@@ -6,11 +6,13 @@ The TS twin is ``services/quota-holder.mts``.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Any, Protocol
 
+from launchwright.kernel import EventBus, EventDef
 from launchwright.ratelimit.services import quota
-from launchwright.ratelimit.services.quota import QuotaAnswer
-from launchwright.ratelimit.services.quota_plan import QuotaInput, Quotas
+from launchwright.ratelimit.services.events import QUOTA_COMMITTED, QUOTA_RELEASED, QUOTA_RESERVED
+from launchwright.ratelimit.services.quota import QuotaAnswer, QuotaHeld
+from launchwright.ratelimit.services.quota_plan import QuotaInput, QuotaItem, Quotas
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 
@@ -29,25 +31,45 @@ class EffectQuota(Protocol):
 
 
 class QuotaHolder:
-    """Runs each operation in its own transaction on ``engine``."""
+    """Runs each operation in its own transaction on ``engine``. ``events`` gets the events of
+    ``services/events.py`` after each operation that changed a window commits."""
 
-    def __init__(self, engine: AsyncEngine, quotas: Quotas) -> None:
+    def __init__(
+        self, engine: AsyncEngine, quotas: Quotas, *, events: EventBus | None = None
+    ) -> None:
         self.engine = engine
         self.quotas = quotas
+        self.events = events
 
     async def reserve(self, items: Sequence[QuotaInput], owner: str) -> QuotaAnswer:
         async with self.engine.begin() as conn:
-            return await quota.reserve(conn, self.quotas, items, owner=owner)
+            answer = await quota.reserve(conn, self.quotas, items, owner=owner)
+        if isinstance(answer, QuotaHeld):
+            held = [QuotaItem.of(i) for i in items]
+            listed = [{"policy": i.policy, "subject": i.subject, "cost": i.cost} for i in held]
+            payload = {"reservationId": answer.id, "owner": owner, "items": listed}
+            await self._emit(QUOTA_RESERVED, payload)
+        return answer
 
     async def commit(self, id: str) -> None:
         async with self.engine.begin() as conn:
-            await quota.commit(conn, self.quotas, id)
+            moved = await quota.commit(conn, self.quotas, id)
+        if moved:
+            await self._emit(QUOTA_COMMITTED, {"reservationId": id})
 
     async def release(self, id: str) -> None:
         async with self.engine.begin() as conn:
-            await quota.release(conn, self.quotas, id)
+            moved = await quota.release(conn, self.quotas, id)
+        if moved:
+            await self._emit(QUOTA_RELEASED, {"reservationId": id})
+
+    async def _emit(self, event: EventDef[dict[str, Any]], payload: dict[str, Any]) -> None:
+        if self.events is not None:
+            await self.events.emit(event, payload)
 
 
-def quota_holder(engine: AsyncEngine, quotas: Quotas) -> EffectQuota:
+def quota_holder(
+    engine: AsyncEngine, quotas: Quotas, *, events: EventBus | None = None
+) -> EffectQuota:
     """The ``EffectQuota`` that ``queue`` takes as its quota hook."""
-    return QuotaHolder(engine, quotas)
+    return QuotaHolder(engine, quotas, events=events)

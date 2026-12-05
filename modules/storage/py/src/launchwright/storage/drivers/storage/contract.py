@@ -28,7 +28,8 @@ MAX_PARTS = 10_000
 #: smaller. S3 refuses a smaller part at CompleteMultipartUpload with ``EntityTooSmall``.
 MIN_PART_SIZE = 5 * 1024 * 1024
 
-#: The chunk size of ``get_stream`` when the caller gives none: 1 MiB.
+#: The default of the driver key ``streamChunkBytes``: the chunk size of ``get_stream`` when the
+#: caller gives none, 1 MiB.
 STREAM_CHUNK = 1 << 20
 
 #: An object body. A string is written as UTF-8. A file object is read to its end.
@@ -149,8 +150,9 @@ class StorageDriver(Driver, Protocol):
 class StreamingStorageDriver(StorageDriver, Protocol):
     """A driver with the capability ``stream``."""
 
-    def get_stream(self, key: str, *, chunk_size: int = STREAM_CHUNK) -> ObjectStream | None:
-        """The body in chunks of at most ``chunk_size`` bytes, or None for a missing key."""
+    def get_stream(self, key: str, *, chunk_size: int | None = None) -> ObjectStream | None:
+        """The body in chunks of at most ``chunk_size`` bytes, or None for a missing key. None
+        takes the ``streamChunkBytes`` of the driver."""
         ...
 
 
@@ -261,7 +263,7 @@ def multipart_error(code: str, key: str, upload_id: str) -> LaunchwrightError:
 
 
 def open_stream(
-    driver: StorageDriver, key: str, *, chunk_size: int = STREAM_CHUNK
+    driver: StorageDriver, key: str, *, chunk_size: int | None = None
 ) -> ObjectStream | None:
     """The body of ``key`` as chunks: ``get_stream`` of a driver with ``stream``, else the bytes
     of ``get`` as one chunk (that driver holds the whole object in memory)."""

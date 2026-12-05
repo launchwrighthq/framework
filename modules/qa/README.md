@@ -1,6 +1,6 @@
 # qa
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `qa` module runs QA passes with evidence. A pass opens each state of a change on one or more
 legs, records screenshots, videos and traces through one runner, and writes a report that
@@ -172,9 +172,10 @@ Section `qa`.
 | `device` | `{}` | The rigs and devices of the device targets (`lw-qa-device`). |
 | `intake` | `{}` | The drivers of the issue intake (`lw-qa-intake`). |
 | `publish.storage` | none | The `storage` disk of `lw qa publish`. |
+| `sessionCheckTimeoutMs` | `10000` | The longest wait of `POST /__qa/session` for the session route. Over it, the route answers 502 `qa.session.check`. Key of the adapter. |
 
-The adapter adds no key: `ts/src/config.mts` re-exports the schema of the library, so a key of a
-new library tag reaches `lw qa` with the pin. The library README describes the state run, the crawl
+`ts/src/config.mts` extends the schema of the library with the adapter key `sessionCheckTimeoutMs`,
+so a key of a new library tag reaches `lw qa` with the pin. The library README describes the state run, the crawl
 and the overlay dismiss in detail. The path keys of `states` take `{app:<name>}` as the other path keys do.
 
 ## Legs

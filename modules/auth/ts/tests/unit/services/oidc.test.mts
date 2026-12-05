@@ -1,5 +1,6 @@
 import { HttpError } from '@launchwrighthq/http';
 import type { Logger } from '@launchwrighthq/kernel';
+import { redirectTrap } from '@launchwrighthq/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AUTH_METHODS, GoogleMethod, pkceChallenge, TelegramOidcMethod } from '../../../src/index.mts';
 import { testMethodContext } from '../../../src/testing/index.mts';
@@ -154,6 +155,33 @@ describe('telegram-oidc', () => {
     expect(warn?.fields).toMatchObject({ method: 'telegram-oidc' });
     expect((warn?.fields as { reason: string }).reason).toContain('id claim');
     expect(JSON.stringify(sink)).not.toContain(token);
+  });
+
+  it('refuses a redirect of the token endpoint and sends the code to no other host', async () => {
+    const emu = await emulateOidc(T);
+    const trap = await redirectTrap();
+    const m = new TelegramOidcMethod({ clientId: T.clientId, clientSecret: 's', tokenUrl: `${trap.origin}/token` });
+    const ctx = testMethodContext();
+    const { redirect, carry } = await m.start({}, ctx);
+    const code = emu.authorize(redirect ?? '', { id: 99 });
+    const err = await refusal(m.verify({ code, state: carry?.state, carry }, ctx));
+    expect([err.status, err.code]).toEqual([502, 'auth.oidc.unreachable']);
+    expect(trap.reached).toEqual([]);
+  });
+
+  it('refuses the credential when the token endpoint refuses the code', async () => {
+    const emu = await emulateOidc(T);
+    const m = new TelegramOidcMethod({ clientId: T.clientId }, { fetch: emu.fetch });
+    const ctx = testMethodContext();
+    const { carry } = await m.start({}, ctx);
+    const err = await refusal(m.verify({ code: 'unknown', state: carry?.state, carry }, ctx));
+    expect([err.status, err.code]).toEqual([401, 'auth.credentials.invalid']);
+  });
+
+  it('gives 502 when the JWKS endpoint fails', async () => {
+    const m = new TelegramOidcMethod({ clientId: T.clientId, jwksUrl: 'https://oauth.telegram.org/missing.json' }, { fetch: (await emulateOidc(T)).fetch });
+    const err = await refusal(m.verify({ idToken: 'a.b.c' }, testMethodContext()));
+    expect([err.status, err.code]).toEqual([502, 'auth.oidc.jwks']);
   });
 
   it('takes a popup token once', async () => {

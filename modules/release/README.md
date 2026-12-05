@@ -1,6 +1,6 @@
 # release
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The product version of a project and the stamp of each build. The module is TS only. Python
 reads the stamp from config section `stamp` of the kernel.
@@ -91,6 +91,8 @@ Section `release` (`modules.release` in `launchwright.config.ts`):
 |---|---|---|
 | `base` | `main` | The branch that `lw release` runs on and pushes. |
 | `verify` | `lw verify` | The shell command of step 7. |
+| `shellTimeoutMs` | `7200000` | The budget of one shell command of a release (the verify gate, a lockfile command): 2 hours. A longer run fails with `release.run.timeout`. |
+| `gitTimeoutMs` | `300000` | The budget of one git call of a release: 5 minutes. A longer call fails with `release.git`. |
 
 No key sets a release id. The stamp is config section `stamp` of the kernel.
 

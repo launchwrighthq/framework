@@ -7,6 +7,7 @@ test needs a GPU or a model download.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from launchwright.ai_media.drivers.likeness.contract import (
@@ -25,6 +26,19 @@ from pydantic import Field
 
 #: Image bytes to one embedding per face found.
 Embedder = Callable[[bytes], Sequence[Embedding]]
+
+
+@dataclass(frozen=True)
+class DetectedFace:
+    """One face of an image.
+
+    ``box`` is ``(x1, y1, x2, y2)`` in pixels of the image, with the origin at the top left.
+    ``age`` is in years, or None when the model pack has no age model.
+    """
+
+    embedding: Embedding
+    box: tuple[float, float, float, float]
+    age: int | None = None
 
 
 class FaceConfig(DriverConfig):

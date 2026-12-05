@@ -4,6 +4,8 @@ sources:
   - modules/kernel/README.md
   - modules/kernel/ts/src/events.mts
   - modules/kernel/py/src/launchwright/kernel/events.py
+  - modules/db/ts/src/services/client.mts
+  - modules/db/py/src/launchwright/db/services/commit.py
   - modules/queue/README.md
   - modules/queue/ts/src/config.mts
   - modules/queue/ts/src/provider.mts
@@ -15,8 +17,8 @@ sources:
   - modules/*/ts/src/events.mts
   - tools/repo/event-register.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:b726d1f03ed09bcb3b81f2ab79c18d8da303ee0dcb089451c1a1acefbbde7b98
+  commit: f30bb8346
+  hash: sha256:91502843b0e48b5ac85596869a96f030e22b8f296b9822e163ab0ae63cfb3b8a
 ---
 
 # Events
@@ -164,8 +166,23 @@ change does.
 
 ### Inside a Transaction {#inside-a-transaction}
 
-`outbox.within(tx, fn)` runs `fn` so that each `emit()` inside it writes its row in `tx`. A
-rollback drops the event, and no handler runs:
+Pass the transaction of the change as the `tx` option of `emit()`. With the `queue` outbox, the
+event row joins `tx`, so a rollback drops the event, and no handler runs:
+
+```ts
+await db.transaction(async (tx) => {
+  await episodes.markPublished(tx, 'ep-42');
+  await app.events.emit(episodePublished, { episodeId: 'ep-42', showId: 'show-7' }, { tx });
+});
+```
+
+With `outbox.transport` set to `false`, the in-process handlers of an `emit()` with `tx` run after
+`tx` commits, and never after a rollback. A handler that fails then makes `db.transaction()` throw
+`db.after_commit` with `kernel.event.handler` as the cause, after the commit. An `emit()` without
+`tx` runs the handlers at once, as before.
+
+`outbox.within(tx, fn)` runs `fn` so that each `emit()` inside it writes its row in `tx`, also an
+`emit()` without the option. When both give a transaction, the one of `within()` wins:
 
 ```ts
 import { outbox } from '@launchwrighthq/queue';
@@ -324,14 +341,14 @@ Each service that changes a row that a consumer can see emits an event after the
 | `llm` | `promptPublished`, `priceSet` |
 
 `auth`, `payments`, `config`, `addressGone` and `endpointFailing` write the outbox row in the
-transaction of the change. The other events go through `app.events.emit()` after the commit, so
-with the `queue` outbox the row commits on its own, just after the change. No payload holds a
-secret, a key, a token or a hash.
+transaction of the change. The other events go through `app.events.emit()` with the executor of
+the write. When you pass your own transaction to a service method (`{ tx }` in TypeScript, `conn=`
+in Python), the event joins it: with the `queue` outbox, the event row commits or rolls back with
+your change, and an in-process handler runs only after your commit. Without your transaction, the
+row commits on its own, just after the change. No payload holds a secret, a key, a token or a hash.
 
 A remove, a revoke or a grant emits only when a row changed, so a second grant of a held role
-emits nothing. A set, such as a notification preference, emits on each call. When you pass your own transaction to a service
-method, the method emits before your transaction commits. Wrap the call in `outbox.within(tx, fn)`,
-so the event row commits or rolls back with your change.
+emits nothing. A set, such as a notification preference, emits on each call.
 
 ## Reacting to Framework Services {#reacting-to-framework-services}
 
@@ -391,6 +408,20 @@ from launchwright.queue import Outbox
 
 outbox = Outbox(url)
 bus.set_transport(outbox.publish)
+```
+
+`bus.emit(event, payload, conn=conn)` gives the transport the open transaction of the change, so
+the row joins it and a rollback drops it. A SQLAlchemy `AsyncConnection` or `AsyncSession` and a
+psycopg `AsyncConnection` work. Without a transport, the bus runs the handlers after `conn`
+commits, and never after a rollback. `launchwright.db` adds that commit hook for a SQLAlchemy
+`AsyncConnection`, `AsyncSession` or `Session`. A handler that fails after the commit is logged
+as `kernel.event.handler`, and `await bus.settled()` waits for the handlers that a commit started:
+
+```python
+async with engine.begin() as conn:
+    await conn.execute(insert_episode)
+    await bus.emit(episode_published, {"episodeId": "ep-42", "showId": "show-7"}, conn=conn)
+await bus.settled()
 ```
 
 `publish` refuses a name that starts with `queue.` with `queue.event.reserved`. The one exception

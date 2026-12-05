@@ -10,4 +10,12 @@ describe('FakeErrorTracker', () => {
     await tracker.flush();
     expect({ flushes: tracker.flushes, events: tracker.events.length }).toEqual({ flushes: 2, events: 1 });
   });
+
+  it('throws on the first flushes that flushFailures names', async () => {
+    const tracker = new FakeErrorTracker({ flushFailures: 2 });
+    await expect(tracker.flush()).rejects.toMatchObject({ code: 'observe.errors.send' });
+    await expect(tracker.flush()).rejects.toMatchObject({ code: 'observe.errors.send' });
+    await tracker.flush();
+    expect({ flushes: tracker.flushes, flushFailures: tracker.flushFailures }).toEqual({ flushes: 3, flushFailures: 0 });
+  });
 });

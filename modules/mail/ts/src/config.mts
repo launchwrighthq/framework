@@ -49,6 +49,8 @@ export const mailConfig = z.strictObject({
       leaseMs: z.number().int().min(1000).default(300_000),
       /** The most rows of one run. */
       batch: z.number().int().min(1).max(500).default(50),
+      /** Job `mail.outbox.purge` deletes the `sent` and `failed` rows last changed more than this many days ago. */
+      retentionDays: z.number().int().min(1).default(30),
     })
     .prefault({}),
   /** The webhook secrets of `inbound.verify`, one entry per provider. */

@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { fakeClock, tmpDir } from '@launchwrighthq/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CODE_WATCH_DEBOUNCE_MS, CodeWatch, treeHash, type TreeWatcher, type WatchPaths } from '../../../src/services/fleet-watch.mts';
+import { CODE_WATCH_DEBOUNCE_MS } from '../../../src/config.mts';
+import { CodeWatch, treeHash, type TreeWatcher, type WatchPaths } from '../../../src/services/fleet-watch.mts';
 
 const IMAGES = `[target.gpu]
 base = "cu128"

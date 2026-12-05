@@ -97,7 +97,7 @@ export const botUsers = table(
     /** The locale of the user: the chosen locale, else `language_code`. */
     locale: col.text().nullable(),
     /** The Telegram username without the @, so `/grant @name` finds the user. */
-    username: col.text().nullable(),
+    username: col.text().nullable().personal(),
     /** When the bot learned that it may write to the user. Null: unknown. */
     writeAccessAt: col.timestamp().nullable(),
     /** How it learned it: `message`, `write_access_allowed`, `miniapp`, `member` or `probe`. */

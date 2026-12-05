@@ -80,10 +80,12 @@ export function deploySection(facts: DeployFacts): Record<string, unknown> {
 
 /** The values of the config file, section by section. */
 export function buildConfig(input: ConfigInput): Record<string, unknown> {
-  // `extra` names manifests for the installer, and `specs` is a section of its own.
+  // `extra` names manifests for the installer, `specs` is a section of its own, and
+  // `engineTimeoutMs` is the budget of `lw harness` itself.
   const harness: Record<string, unknown> = { ...input.harness };
   delete harness.extra;
   delete harness.specs;
+  delete harness.engineTimeoutMs;
   // An empty list would replace the agent-harness default `../*`, so it is left out.
   const { repos, ...workspace } = input.harness.workspace;
   harness.workspace = repos.length > 0 ? { ...workspace, repos } : workspace;

@@ -174,6 +174,39 @@ describe('TestServices', () => {
     for (const checkout of checkouts) expect(text).toContain(`redis-${checkoutId(checkout)}:`);
   });
 
+  it('waits the configured seconds for the health checks', async () => {
+    const { configDir, checkout } = await setup();
+    const { runner, calls } = recorder();
+    const waitSeconds = 45;
+    const services = new TestServices({ configDir, checkout, runner, isFree: free, waitSeconds });
+    await services.up(['postgres']);
+    expect(calls[0]!.args).toEqual(['-f', services.file, '-p', 'lw-test', 'up', '-d', '--wait', '--wait-timeout', String(waitSeconds), 'postgres']);
+    expect(await readFile(services.file, 'utf8')).toContain(`      retries: ${waitSeconds}\n`);
+  });
+
+  it('gives up on the compose lock after the configured lock wait', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'lw-'));
+    const configDir = join(root, 'config');
+    await mkdir(join(root, 'a'));
+    await mkdir(join(root, 'b'));
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let entered = false;
+    const slow: ComposeRunner = async () => {
+      entered = true;
+      await held;
+      return { code: 0, stdout: '', stderr: '' };
+    };
+    const first = new TestServices({ configDir, checkout: join(root, 'a'), runner: slow, isFree: free }).up(['postgres']);
+    await vi.waitFor(() => expect(entered).toBe(true));
+    const second = new TestServices({ configDir, checkout: join(root, 'b'), runner: recorder().runner, isFree: free, lockWaitMs: 1 });
+    await expect(second.up(['redis'])).rejects.toMatchObject({ code: 'dev.lock.timeout' });
+    release();
+    await first;
+  });
+
   it('wraps a failed start in dev.services.failed with the compose output', async () => {
     const { configDir, checkout } = await setup();
     const services = new TestServices({ configDir, checkout, runner: recorder(1).runner, isFree: free });

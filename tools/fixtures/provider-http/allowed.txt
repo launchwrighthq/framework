@@ -1,4 +1,24 @@
 # Files of the provider modules that still call HTTP directly, as `<path> <reason>`. The list only shrinks.
-modules/notify/ts/src/drivers/channel/telegram.mts hands its safe fetch to the Bot API client of the telegram module, which is the provider layer of the Bot API and maps its answers
+# Each reason is lasting: a probe, a client of the app itself, or a call that is not a provider API.
+# A reason that starts with "not moved yet" fails the check.
+modules/cache/py/src/launchwright/cache/drivers/cache/redis.py a Redis client, not HTTP
+modules/deploy/ts/src/drivers/step/verify.mts probes the health URLs of the deployed app and reads every status, not a provider API
+modules/deploy/ts/src/services/git-run-store.mts `origin.fetch(ref)` is a git fetch of the run store remote, not HTTP
+modules/edge/ts/src/app/services/edge-app.mts edge worker code: it forwards the visitor request to the origin of the app, not to a provider API
+modules/edge/ts/src/app/services/images.mts edge worker code: it reads the source image through the image resizer of the worker, not a provider API
+modules/edge/ts/src/app/services/shell.mts edge worker code: it reads the static files through the asset binding of the worker, not a provider API
+modules/gpu-image/py/src/launchwright/gpu_image/services/broker.py calls the gpu broker of this framework and reads a presigned URL, not a provider API
+modules/gpu/py/src/launchwright/gpu/agent/services/client.py calls the gpu broker of this framework from the rented host, not a provider API
+modules/gpu/py/src/launchwright/gpu/agent/services/readiness.py probes the model server on the rented host until it answers, not a provider API
+modules/http/py/src/launchwright/http/services/safe_fetch.py the SSRF-safe fetch of the http module itself, which checks each resolved address
+modules/http/ts/src/services/client.mts the typed client of the app's own API, not a provider API
+modules/http/ts/src/services/entries.mts `hono.fetch` gives an incoming request to the app, not an outgoing call
+modules/http/ts/src/services/forward.mts forwards a request to an upstream of the app, not to a provider API
+modules/http/ts/src/services/safe-fetch.mts the SSRF-safe fetch of the http module itself, which checks each resolved address
+modules/lora/py/src/launchwright/lora/services/url_blobs.py reads a blob at a URL that the caller gives, not a provider API
+modules/monitoring/ts/src/services/status.mts probes the status URL of a monitored target and reads every status
 modules/proxy/ts/src/services/probe.mts measures the proxy itself: a GET through the proxy dispatcher that reads every status and tunnel error
 modules/proxy/py/src/launchwright/proxy/services/probe.py measures the proxy itself: a GET through the proxy that reads every status and tunnel error
+modules/ratelimit/py/src/launchwright/ratelimit/drivers/store/redis.py a Redis client, not HTTP
+modules/tenancy/ts/src/drivers/dns/doh.mts a DNS lookup over HTTPS at a public resolver that checks the record of a custom domain, like a probe
+modules/tunnel/ts/src/services/readiness.mts a DNS lookup over HTTPS that waits until the tunnel record resolves, like a probe

@@ -32,13 +32,15 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 | Terraform | `TerraformRunner`, `CliTerraformRunner`, `refuseLocalState` |
 | SSH | `SshClient`, `Ssh2Client` (on `ssh2`) |
 | Command | `deployCommand`: `lw deploy run <environment>`, `lw deploy plan\|apply\|status\|rollback [target]`, `lw deploy tenant`, `lw deploy node prepare` |
-| Testing | `@launchwrighthq/deploy/testing`: `runDeployStepContract`, `runTargetContract`, `stepContext`, `targetContract`, `serverContract`, `FakeSshClient`, `FakeDockerHost`, `FakeTerraform`, `FixedLoadSignal`, `FakeRegistry`, `FakeDocker`, `FakeProcesses`, `FakeTailnet`, `FakeMigrations` |
+| Testing | `@launchwrighthq/deploy/testing`: `runDeployStepContract`, `runTargetContract`, `stepContext`, `targetContract`, `serverContract`, `FakeSshClient`, `FakeDockerHost`, `fakeNodes`, `FakeTerraform`, `FixedLoadSignal`, `FakeRegistry`, `FakeDocker`, `FakeProcesses`, `FakeTailnet`, `FakeMigrations` |
 
 ## Config keys {#config-keys}
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `file` | `string` | `"deploy/targets.toml"` | The targets file, relative to `root`. The release log (`releases/`) and `cloudflare-ips.json` sit in its folder, so `infra/deploy/targets.toml` gives `infra/deploy/releases/`. |
+| `holdMaxMinutes` | `integer` | `45` | The longest hold of scale-in. A rollout holds the pools of its target for this time. |
+| `lockTimeoutMs` | `integer` | `7200000` | The age past which `--break-lock` deletes the run lock of an environment (2 hours). |
 | `root` | `string` | `"."` | The project root. |
 | `server.default` | `string` | `"fake"` | The default server provider. |
 | `server.drivers.<name>` | `object` | `{}` | The config of each server provider (see the driver keys below). |
@@ -50,7 +52,7 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 | Kind | Driver | Keys |
 |---|---|---|
 | `target` | `compose-ssh` | `privateKey` (required), `passphrase`, `user` (default `deploy`), `hostKeys` (`SHA256:...` by node name or host), `acceptUnknownHostKeys` (default false), `readyTimeoutMs` |
-| `target` | `aws` | `region` (required), `accessKeyId` with `secretAccessKey`, `sessionToken`, `terraformBinary` |
+| `target` | `aws` | `region` (required), `accessKeyId` with `secretAccessKey`, `sessionToken`, `terraformBinary`, `terraformTimeoutMs` (default 3600000, the budget of one Terraform call) |
 | `target` | `digitalocean` | `token` (required) and the keys of `compose-ssh` |
 | `target` | `digitalocean-app` | `token` (required). The target settings: `appId` (required), `components`, `wait.attempts` (90), `wait.intervalMs` (10000). |
 | `server` | `hetzner` | `token` |

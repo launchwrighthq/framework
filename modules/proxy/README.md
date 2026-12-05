@@ -1,6 +1,6 @@
 # proxy
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `proxy` module gives each holder an exit for one kind of traffic. A profile is one proxy
 account or plan (Webshare, DataImpulse, IPRoyal, a mobile proxy daemon). A task names a chain of
@@ -46,6 +46,7 @@ Config section `proxy`. The schema is strict, so an unknown key fails boot.
 | `fallback` | none | The chain of a task without an entry. |
 | `defaultCountry` | none | The target country when the caller and the task name none. |
 | `cooldownMs` | `60000` | How long a profile is skipped after a `PROVIDER` fault. |
+| `reasonMax` | `500` | The longest fault or ban reason that the pool stores and logs, in characters. A longer one is cut. |
 | `sync.everyMs` | `1800000` | The interval of `proxy.sync`. |
 
 ```ts

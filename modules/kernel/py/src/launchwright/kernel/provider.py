@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import socket
 import sys
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -15,7 +16,7 @@ import dishka
 from dishka import Scope, from_context, provide
 from pydantic import BaseModel
 
-from .apps import App, AppProcess, load_apps, select_app
+from .apps import App, AppProcess, Target, load_apps, select_app
 from .boot import BootContext
 from .clock import Clock, SystemClock
 from .errors import BootError, LaunchwrightError
@@ -287,8 +288,9 @@ def make_container(
     module outside the app then raises dishka's ``NoFactoryError``.
     ``settings`` maps a section name to its values. The container provides it as ``Settings``.
     Section ``stamp`` comes from ``load_stamp`` with ``environ`` and ``root``, and the container
-    provides it as ``Stamp``. After the boot, one line ``app.start`` goes to stderr. A CLI
-    command passes ``announce=False``, because it is no app.
+    provides it as ``Stamp``. It provides ``Target`` too: the app and process of ``app`` and
+    the host name, with no app when ``app`` is None. After the boot, one line ``app.start`` goes
+    to stderr. A CLI command passes ``announce=False``, because it is no app.
     A boot failure raises ``BootError`` with the module, the key and ``env_file``.
     A later provider overrides an earlier binding of the same type.
     ``register`` of every provider runs first, then the boot rules, then each ``boot``. The
@@ -296,9 +298,13 @@ def make_container(
     ``kernel.deployedEnvs``, ``Manager.check_drivers`` refuses a local driver. The container
     provides the ``Lifecycle``, the ``BootContext`` and its ``HealthRegistry`` at APP scope.
     """
+    target = Target(host=socket.gethostname())
     if app is not None:
         root = root if root is not None else project_root(Path.cwd())
-        providers = app_providers(app, providers, root).kept
+        chosen = app_providers(app, providers, root)
+        providers = chosen.kept
+        process = chosen.process.name if chosen.process is not None else None
+        target = Target(chosen.app.name, process, target.host)
     given = settings if isinstance(settings, Settings) else Settings(settings, env_file=env_file)
     stamp = load_stamp(given, environ=environ, root=root)
     store = Settings({**given, "stamp": stamp.section()}, env_file=given.env_file)
@@ -317,11 +323,13 @@ def make_container(
         Settings: store,
         KernelSettings: kernel_settings,
         Stamp: stamp,
+        Target: target,
         Lifecycle: lifecycle,
         BootContext: boot,
         HealthRegistry: health,
     }
     kernel.from_context(provides=Lifecycle, scope=Scope.APP)
+    kernel.from_context(provides=Target, scope=Scope.APP)
     kernel.from_context(provides=HealthRegistry, scope=Scope.APP)
     kernel.from_context(provides=BootContext, scope=Scope.APP)
     for p in ordered:

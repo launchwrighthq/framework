@@ -18,8 +18,8 @@ sources:
   - modules/renderer/ts/src/testing/index.mts
   - modules/renderer/ts/tests/support/renderer.mts
 synced:
-  commit: 0013d0052
-  hash: sha256:1fbdc123b0cd396efbee2c130c3ec924974aef6e34cbf47c5b45b79d323a78ae
+  commit: cabefb27f
+  hash: sha256:777db11c555d6530ec5804cf4e564a7963983a66cbdbd86c0dced43c577b6102
 ---
 
 # Rendering

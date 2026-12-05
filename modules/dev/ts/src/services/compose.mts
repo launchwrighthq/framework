@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { amzDate, EMPTY_SHA256, sigv4 } from '@launchwrighthq/kernel/crypto';
 import { shq } from '@launchwrighthq/kernel/text';
-import { type DevConfig, isServiceKind, type ServiceConfig, SERVICE_KINDS, type ServiceKind } from '../config.mts';
+import { COMPOSE_TIMEOUT_MS, type DevConfig, isServiceKind, type ServiceConfig, SERVICE_KINDS, type ServiceKind } from '../config.mts';
 import { runShortCommand } from './short-command.mts';
 import { writeAtomic } from './files.mts';
 import { envRefs, type ImageKeys, imageService, imageServiceYaml, volumeNames, withComposeEnv } from './image-services.mts';
@@ -297,20 +297,25 @@ export interface RunnerResult {
  */
 export type ComposeRunner = (args: string[], opts: { cwd: string; capture: boolean; follow?: boolean }) => Promise<RunnerResult>;
 
-/** The budget of one `docker compose` call: 15 minutes, so an `up` can pull its images. */
-export const COMPOSE_TIMEOUT_MS = 900_000;
+/** The real runner: `docker compose`, with `timeoutMs` as the budget of each call that does not follow. */
+export function composeRunner(timeoutMs: number): ComposeRunner {
+  return (args, opts) => runCompose(args, opts, timeoutMs);
+}
 
-/** The real runner: `docker compose`. */
-export const dockerCompose: ComposeRunner = (args, opts) =>
-  runShortCommand('docker', ['compose', ...args], {
+/** The real runner with the default budget of `dev.limits.composeTimeoutMs`. */
+export const dockerCompose: ComposeRunner = composeRunner(COMPOSE_TIMEOUT_MS);
+
+function runCompose(args: string[], opts: { cwd: string; capture: boolean; follow?: boolean }, timeoutMs: number): Promise<RunnerResult> {
+  return runShortCommand('docker', ['compose', ...args], {
     cwd: opts.cwd,
     capture: opts.capture,
-    timeoutMs: opts.follow === true ? 'none' : COMPOSE_TIMEOUT_MS,
+    timeoutMs: opts.follow === true ? 'none' : timeoutMs,
     startError: (cause) => {
       const missing = cause.code === 'ENOENT';
       return new LaunchwrightError(missing ? 'dev.docker.missing' : 'dev.docker.failed', missing ? 'docker is not on PATH. Install Docker, or run lw dev --no-services.' : 'Cannot run docker compose.', { cause });
     },
   });
+}
 
 /** True when `value` (a URL or a host) points at this machine. An empty or missing value counts as local. */
 export function isLoopback(value: string | undefined): boolean {

@@ -30,11 +30,26 @@ async function boot(config: Record<string, unknown>) {
 describe('clientProvider', () => {
   it('binds the default settings with the release id of the stamp', async () => {
     const app = await boot({ stamp: STAMP });
-    expect(app.get(CLIENT_SETTINGS)).toEqual({ release: STAMP.release, telegramAuthPath: '/auth/telegram/initdata', claimParam: 'lw_claim' });
+    expect(app.get(CLIENT_SETTINGS)).toEqual({
+      release: STAMP.release,
+      telegramAuthPath: '/auth/telegram/initdata',
+      claimParam: 'lw_claim',
+      pushCooloffMs: 1_209_600_000,
+      continuationRouteMax: 512,
+      staleSettledMs: 15_000,
+    });
   });
 
   it('binds the public settings of the client section', async () => {
-    const app = await boot({ stamp: STAMP, client: { push: { subscribePath: '/notify/push', vapidPublicKey: 'BEl6-key_1' }, pwa: { claimPath: '/auth/claim', claimParam: 'claim' } } });
+    const app = await boot({
+      stamp: STAMP,
+      client: {
+        push: { subscribePath: '/notify/push', vapidPublicKey: 'BEl6-key_1', cooloffMs: 60_000 },
+        pwa: { claimPath: '/auth/claim', claimParam: 'claim' },
+        deepLinks: { routeMax: 128 },
+        staleBundle: { settledMs: 5_000 },
+      },
+    });
     expect(app.get(CLIENT_SETTINGS)).toEqual({
       release: STAMP.release,
       telegramAuthPath: '/auth/telegram/initdata',
@@ -42,6 +57,9 @@ describe('clientProvider', () => {
       vapidPublicKey: 'BEl6-key_1',
       claimPath: '/auth/claim',
       claimParam: 'claim',
+      pushCooloffMs: 60_000,
+      continuationRouteMax: 128,
+      staleSettledMs: 5_000,
     });
   });
 

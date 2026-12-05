@@ -63,7 +63,13 @@ class QueueManager(Manager[QueueDriver]):
         self.settings = settings
         self.logger = logger or logging.getLogger("launchwright.queue")
         self.lanes = Lanes(settings.lanes, settings.default_lane)
-        self._factories["fake"] = lambda cfg: FakeQueueDriver(clock)
+        result_max, page_max = settings.result_max_bytes, settings.effects.page_max
+        self._factories["postgres"] = lambda cfg: PostgresQueueDriver(
+            cfg, result_max_bytes=result_max, effect_page_max=page_max
+        )
+        self._factories["fake"] = lambda cfg: FakeQueueDriver(
+            clock, result_max_bytes=result_max, effect_page_max=page_max
+        )
         self._contracts: tuple[KindContracts | None] | None = None
 
     def kinds_root(self) -> Path:
@@ -127,12 +133,14 @@ class QueueManager(Manager[QueueDriver]):
         dedupe_key: str | None = None,
         id: str | None = None,
         affinity: str | None = None,
+        notify: str | None = None,
     ) -> str:
         """Enqueue a job on the default driver and return its id. A model goes in as JSON.
         ``id`` is a caller job id (a UUID), and ``affinity`` limits the claim to a worker of
-        that affinity. A ``remote_job`` reference is checked against its kind contract:
-        ``queue.kind.unknown``, ``queue.kind.owner.missing`` and ``queue.payload.invalid``. With
-        no kinds folder, its payload goes as it is."""
+        that affinity. ``notify`` is a resume event that the end of the job resumes. A
+        ``remote_job`` reference is checked against its kind contract: ``queue.kind.unknown``,
+        ``queue.kind.owner.missing`` and ``queue.payload.invalid``. With no kinds folder, its
+        payload goes as it is."""
         kind = job if isinstance(job, str) else job.kind
         max_attempts = job.max_attempts if isinstance(job, JobDef) else self.settings.max_attempts
         if isinstance(job, JobDef) and job.payload is not None and isinstance(payload, dict):
@@ -144,6 +152,7 @@ class QueueManager(Manager[QueueDriver]):
         return await self.driver().enqueue(
             kind,
             data,
+            notify=notify,
             tenant_id=tenant_id,
             run_at=run_at,
             priority=priority,
@@ -203,6 +212,7 @@ class QueueManager(Manager[QueueDriver]):
             routes=routes,
             on_lease_lost=on_lease_lost,
             clock=self._driver_clock(),
+            effect_result_max_bytes=self.settings.effects.result_max_bytes,
         )
         return Worker(self.driver(), chosen, options)
 
@@ -245,6 +255,7 @@ class QueueManager(Manager[QueueDriver]):
             on_idle=on_idle,
             beat=beat,
             clock=self._driver_clock(),
+            effect_result_max_bytes=self.settings.effects.result_max_bytes,
         )
         return SyncWorker(self.driver(), chosen, options)
 
@@ -275,7 +286,9 @@ class QueueManager(Manager[QueueDriver]):
         events: EventBus | None = None,
     ) -> Reconciler:
         """The reconcile pass of the default driver with settings ``effects``."""
-        ledger = make_ledger(self.driver(), self.effects(), quota)
+        ledger = make_ledger(
+            self.driver(), self.effects(), quota, self.settings.effects.result_max_bytes
+        )
         if ledger is None:
             raise LaunchwrightError("queue.effect.ledger", "the queue driver has no ledger")
         b = self.settings.backoff
@@ -289,6 +302,7 @@ class QueueManager(Manager[QueueDriver]):
             orphan_s=self.settings.effects.orphan_seconds,
             check_lease_ms=self.settings.effects.check_lease_ms,
             backoff=Backoff(b.base_ms, b.max_ms),
+            result_max_bytes=self.settings.effects.result_max_bytes,
             events=events,
             clock=self._driver_clock(),
             logger=self.logger,

@@ -1,6 +1,7 @@
 // The boot binding of server rendering: the serving node app gets one `PAGE_RENDERER` for the web
 // apps that it serves, from their built server bundles, or from Vite in a dev process. It also
-// serves the client bundles, and the Mini App documents under the mount.
+// serves the client bundles, the Mini App documents under the mount, and the build of a
+// client-rendered web app when the node app renders no web app on the server.
 import { existsSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -236,6 +237,31 @@ function miniDocuments(target: Target, routes: (ctx: RequestContext) => readonly
   };
 }
 
+/** The folder of a plain Vite build, below the folder of the web app. */
+const VITE_OUT_DIR = 'dist';
+
+/**
+ * Mounts the build of the first client-rendered web app of `served` at `/`: its files, and its
+ * `index.html` for a navigation that no route answers. It mounts nothing when the server renders
+ * the documents of a served app or of its Mini App (`rendersDocuments`), because that app owns `/`
+ * and its 404 answer. The `images` step of `lw deploy` takes the same decision. The build is the
+ * `client` folder of `lw build`, else `<web app>/dist`. A dev process mounts nothing: Vite serves
+ * the app there.
+ */
+function mountClientBuild(b: BindContext, served: readonly ResolvedApp[], rendered: readonly Target[]): void {
+  const renders = (w: ResolvedApp): boolean => rendersDocuments(b.root, w, w.ssr) || (w.miniApp !== undefined && rendersDocuments(b.root, w, w.miniApp.ssr));
+  if (rendered.length > 0 || served.some(renders)) return;
+  const web = served[0];
+  if (web === undefined) return;
+  const dirs = [join(b.root, ssrOutDirs(web.name).client), join(b.root, web.path, VITE_OUT_DIR)];
+  const dir = dirs.find((d) => existsSync(join(d, 'index.html')));
+  if (dir === undefined) {
+    b.app.get(LOGGER).info('client.web_build.missing', { app: web.name, dirs });
+    return;
+  }
+  b.httpMiddleware.push(staticFiles({ dir, exclude: BUNDLE_EXCLUDE, fallback: {} }));
+}
+
 /** One `PAGE_RENDERER` for the served web apps: the route's `app`, else the first served app, picks the renderer. */
 function compositeRenderer(targets: readonly Target[]): PageRenderer {
   const byName = new Map(targets.map((t) => [t.name, t]));
@@ -261,8 +287,9 @@ function compositeRenderer(targets: readonly Target[]): PageRenderer {
  * the static files of `dist/<app>/client`. In a dev process, each web app whose documents the
  * server renders (`rendersDocuments`) gets one from Vite. Its Mini App renders
  * under the mount. A missing bundle of an app with SSR on throws `client.ssr.bundle_missing`, or
- * logs it at warn with config `client.ssr.missingBundle` `skip`. Returns the Vite servers of a
- * dev process, which the caller closes.
+ * logs it at warn with config `client.ssr.missingBundle` `skip`. When no served app renders on the
+ * server, the first client-rendered app gets its build at `/` (`mountClientBuild`). Returns the
+ * Vite servers of a dev process, which the caller closes.
  */
 export async function bindPageRenderers(app: App, opts: BindPageRenderersOptions = {}): Promise<DevServers> {
   const b: BindContext = {
@@ -283,7 +310,8 @@ export async function bindPageRenderers(app: App, opts: BindPageRenderersOptions
   const i18n = i18nOf(app, b.root);
   const targets: Target[] = [];
   const minis: Array<{ target: Target; routes: (ctx: RequestContext) => readonly ClientRoute[] }> = [];
-  for (const web of servedWebApps(storeApps(app.get(CONFIG)), running.name)) {
+  const served = servedWebApps(storeApps(app.get(CONFIG)), running.name);
+  for (const web of served) {
     // Read per request: the route tables exist once `buildHonoApp` ran, after boot.
     const routes = (ctx: RequestContext): ClientRoute[] => clientRoutesOf(pageRoutesOf(ctx.get(APP)), web.name, { isDefault: (targets[0]?.name ?? web.name) === web.name });
     const shared = { appName: web.name, dev: running.dev, payloadKb: b.payloadKb, routes, ...(i18n === undefined ? {} : { i18n }) };
@@ -298,6 +326,7 @@ export async function bindPageRenderers(app: App, opts: BindPageRenderersOptions
   const csrfCookie = http.csrf === true ? csrf() : undefined;
   const csp = withFrameAncestors((http.securityHeaders ?? securityHeadersConfig.parse({})).contentSecurityPolicy, TELEGRAM_FRAME_ANCESTORS);
   b.httpMiddleware.push(...minis.map((m) => miniDocuments(m.target, m.routes, csrfCookie, csp)));
+  if (!running.dev) mountClientBuild(b, served, targets);
   if (b.httpMiddleware.length > 0) app.instance(HTTP_MIDDLEWARE, [...(app.has(HTTP_MIDDLEWARE) ? app.get(HTTP_MIDDLEWARE) : []), ...b.httpMiddleware]);
   if (b.nodeMiddleware.length > 0) app.instance(NODE_MIDDLEWARE, [...(app.has(NODE_MIDDLEWARE) ? app.get(NODE_MIDDLEWARE) : []), ...b.nodeMiddleware]);
   if (b.serverHooks.length > 0) app.instance(NODE_SERVER_HOOKS, [...(app.has(NODE_SERVER_HOOKS) ? app.get(NODE_SERVER_HOOKS) : []), ...b.serverHooks]);

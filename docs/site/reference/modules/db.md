@@ -23,11 +23,11 @@ Drizzle client (pg, pglite), table(), col, extend(), tenant scope, merged schema
 | SQL helpers | `anyChanged`, `setChanges`, `pgError`, `isSqlState`, `SQLSTATE`, `likeEscape`, `likeContains` |
 | Paging | `pageWindow`, `paged`, `pageInput`, `PageQuery`, `PageLimits`, `Paged<T>` (`rows`, `total`), and the keyset cursor `encodeCursor(parts)` and `decodeCursor(text)` (throws `db.page.cursor`) |
 | Chunked delete | `deleteInChunks(db, table, key, where, { chunk })` and `runInChunks(step, { chunk })`: at most `chunk` rows (default `DELETE_CHUNK`, 1,000) per statement |
-| Tables | `table`, `extend`, `col`, `now`, `RuntimeDefault`, `JsonNull`, `LwTable`, `AnyLwTable`, `metaOf`, `isLwTable`, `ExtraItem`, and for the extra config `check`, `index`, `unique`, `uniqueIndex`, `foreignKey`, `primaryKey`, `sql` |
+| Tables | `table`, `extend`, `col`, `now`, `uuid4`, `jsonDefault`, `RuntimeDefault`, `JsonLiteral`, `JsonNull`, `LwTable`, `AnyLwTable`, `metaOf`, `isLwTable`, `ExtraItem`, and for the extra config `check`, `index`, `unique`, `uniqueIndex`, `foreignKey`, `primaryKey`, `sql` |
 | Table map | `tableName`, `tableIdentifier`, `TableMap`, and the deprecated no-ops `setTableMap` and `getTableMap` |
 | Lock registry | `LOCK_CLASSES`, `lockClass`, `checkLockClasses`, `readLockClasses` (`fixtures/lock-classes.json`) |
 | Tenancy | `TenantScope`, `tenantScope`, `scopedQuery`, `DEFAULT_TENANT_ID`, token `TENANT_SCOPE` |
-| Soft delete | `table(module, key, columns, { softDelete: true, extra })`, `TableOptions`, `softDelete`, `restore`, `notDeleted`, `withDeleted`, `isSoftDelete`, `deletedAtOf`, `purgeSoftDeleted`, `PURGE_CHUNK`, `softDeleteTables`, `DELETED_AT`, `DELETED_AT_NAME`, `registeredTables` |
+| Soft delete | `table(module, key, columns, { softDelete: true, extra })`, `TableOptions`, `softDelete`, `restore`, `notDeleted`, `withDeleted`, `isSoftDelete`, `deletedAtOf`, `purgeSoftDeleted`, `softDeleteTables`, `DELETED_AT`, `DELETED_AT_NAME`, `registeredTables` |
 | Erasure | `.personal()` on a `col` column, `personal(builder, opts)`, `PersonalWipe`, `erasableTables`, `eraseRows`, `exportRows`, `restoreRows`, the user data hook contract `UserDataHook`, `UserDataContext`, `UserDataHookRegistry`, token `USER_DATA` |
 | Schema | `mergeSchema`, `collectSnapshot`, `buildSnapshot`, `writeSchema`, `renderSchemaTs`, `tablesFromSnapshot` |
 | Migrations | `diffSnapshots`, `writeDiff`, `pendingDiff`, `migrate`, `MigrateOptions`, `MigrateResult`, `pendingMigrations`, `unknownMigrations`, `MIGRATION_LOCK` (lock class `db.migration`) |
@@ -46,6 +46,7 @@ Drizzle client (pg, pglite), table(), col, extend(), tenant scope, merged schema
 | `adopt` | `custom` | optional | How the Launchwright migrations take over an existing database. `{ from: 'drizzle-kit', folder }`: the stream starts after an earlier drizzle-kit history, and `folder` is the drizzle-kit migration folder with `meta/_journal.json`, relative to the project folder. It must not be the migration folder. See [Adopt a drizzle-kit history](#adopt-a-drizzle-kit-history). `{ from: 'baseline', through }`: the first migrations of the folder make the schema of an existing database, and `through` is the last migration file of the baseline, for example `0001_baseline_raw.sql`. The baseline is every file up to it, in name order. See [Adopt a database from a baseline](#adopt-a-database-from-a-baseline). |
 | `dataDir` | `string` | optional | The PGlite data folder. In memory when absent. |
 | `defaultTenant` | `boolean` | `false` | True for a single-tenant project. Each scope then gets `DEFAULT_TENANT_ID`. |
+| `deleteChunk` | `integer` | `1000` | The rows of one delete statement of `deleteInChunks` and `purgeSoftDeleted`. Each `Db` carries it as `db.deleteChunk`. Python reads it as `DbSettings.delete_chunk`, the `chunk` to pass to `purge_soft_deleted`. |
 | `driver` | `pg \| pglite` | `"pg"` | The Drizzle client. |
 | `echo` | `boolean` | optional | Python only: the SQL echo and the pool size of the Python engines. |
 | `migrations` | `string` | optional | The migration folder. When set, boot fails while a migration is pending. |
@@ -59,6 +60,7 @@ Drizzle client (pg, pglite), table(), col, extend(), tenant scope, merged schema
 | `python.checkMigrations` | `boolean` | optional | True: `DbProvider` of Python fails at boot with `db.migrations.pending` while a file of `db.migrations` is pending, as the TS boot does. It needs `db.migrations`, else boot fails with `db.python.checkMigrations`. |
 | `python.sessionClass` | `string` | optional | The dotted path of the sync session class of Python, such as `app.db.GuardedSession`. `DbProvider` gives an `orm.sessionmaker` of this class. A path that does not import, or a class that is not an `orm.Session`, fails with `db.python.sessionClass`: at the start of a `SyncContainer` (`DbProvider.eager`), else at the first `get`. |
 | `python.tables` | `string` | optional | The `tables.py` that `lw db tables` writes, relative to the project folder. When set, `lw db schema`, `lw db diff` and `lw contract` write it too, and `lw check` reports `db.tables.stale` while it differs. |
+| `renderTimeoutMs` | `integer` | `120000` | The time limit of one render of `tables.py` by `lw db tables`, `lw db schema` and `lw contract`. |
 | `schema` | `string` | `"public"` | The Postgres schema of the tables: the only `search_path` of each connection (TS and Python). `migrate()` creates it. Lower case letters, digits and `_`. |
 | `session.applicationName` | `string` | optional | `application_name`, which `pg_stat_activity` shows. |
 | `session.idleInTransactionTimeoutMs` | `integer` | `60000` | `idle_in_transaction_session_timeout` (TS and Python): a transaction left open longer ends its session. 0 turns it off. |
@@ -69,6 +71,7 @@ Drizzle client (pg, pglite), table(), col, extend(), tenant scope, merged schema
 | `ssl.verify` | `boolean` | `true` | With `ssl` set: check the server certificate. |
 | `tables.<name>` | `object` | `{}` | The table map: `{ <module>: { <key>: '<name>' } }`. |
 | `testing.batchTemplate` | `boolean` | optional | True: the Python test template applies each migration file in its own transaction, as `migrate()` does. Set it when one transaction for all files fails with SQLSTATE 53200 (`max_locks_per_transaction`). The Python fixture `db_batch_template` reads the value from `contracts/apps.json` (see [Test databases](#test-databases)). |
+| `toolTimeoutMs` | `integer` | `600000` | The time limit of `pg_dump` of `lw db adopt` and of the importer of `lw db import`. A longer run is stopped and fails. |
 | `url` | `string` | optional | The Postgres URL. Required for `pg`. A missing URL fails boot with key `db.url`. Without it, `lw db`, `lw dev`, `lw config`, `lw contract` and `lw secrets reseal` take `DATABASE_URL` of the env file of `--env` (`dev.envFiles`). |
 
 ## Env keys {#env-keys}
@@ -99,8 +102,10 @@ Drizzle client (pg, pglite), table(), col, extend(), tenant scope, merged schema
 
 - [Configuration](/getting-started/configuration)
 - [Environment](/getting-started/environment)
+- [Events](/digging-deeper/events)
 - [Getting Started](/database/getting-started)
 - [Installation](/getting-started/installation)
+- [Kernel and Container](/architecture/kernel-container)
 - [Logging and Metrics](/basics/logging-metrics)
 - [Migrations](/database/migrations)
 - [Models and Repositories](/database/models-repositories)

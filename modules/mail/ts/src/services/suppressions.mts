@@ -41,7 +41,7 @@ export class MailSuppressions {
         setWhere: sql`${mailSuppressions.reason} = 'unsubscribe' and excluded.reason <> 'unsubscribe'`,
       })
       .returning({ address: mailSuppressions.address, reason: mailSuppressions.reason, source: mailSuppressions.source });
-    if (row) await this.events?.()?.emit(addressSuppressed, { address: row.address, reason: row.reason as SuppressionReason, source: row.source });
+    if (row) await this.events?.()?.emit(addressSuppressed, { address: row.address, reason: row.reason as SuppressionReason, source: row.source }, { tx: opts.tx ?? this.db() });
   }
 
   /** Removes an address. Returns true when a row went. */
@@ -51,7 +51,7 @@ export class MailSuppressions {
       .delete(mailSuppressions)
       .where(eq(mailSuppressions.address, address.trim().toLowerCase()))
       .returning({ address: mailSuppressions.address });
-    if (gone) await this.events?.()?.emit(addressUnsuppressed, { address: gone.address });
+    if (gone) await this.events?.()?.emit(addressUnsuppressed, { address: gone.address }, { tx: this.db() });
     return gone !== undefined;
   }
 

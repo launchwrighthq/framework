@@ -3,7 +3,10 @@
 // `<path>?b=<ms>`, a URL that no WebView cache holds. A `sessionStorage` flag stops a broken
 // deploy from a reload loop. No browser global is read at module load, so Node can import it.
 
-/** How long a new document must run before its reload counts as done and the flag clears. */
+/**
+ * How long a new document must run before its reload counts as done and the flag clears. Config
+ * `client.staleBundle.settledMs` has the same default.
+ */
 export const STALE_SETTLED_MS = 15_000;
 /** The query key of the reload URL. `arm` removes it from the address bar. */
 export const STALE_BUST_KEY = 'b';

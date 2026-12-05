@@ -2,7 +2,7 @@
 import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { type CommandArgs, parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
 import { type ReleaseConfig, releaseConfig } from '../config.mts';
-import { runRelease, type ShellRunner } from '../services/release.mts';
+import { runRelease, type ShellRunner, shellRunnerWithin } from '../services/release.mts';
 
 export interface ReleaseCommandOptions {
   /** The project root. */
@@ -62,7 +62,8 @@ export const releaseCommand = {
         now: opts.now ?? systemClock.date(),
         out: opts.out,
         ...(words[0] === undefined ? {} : { bump: words[0] }),
-        ...(opts.run === undefined ? {} : { run: opts.run }),
+        run: opts.run ?? shellRunnerWithin(config.shellTimeoutMs),
+        gitTimeoutMs: config.gitTimeoutMs,
       });
       return 0;
     } catch (err) {

@@ -1,15 +1,13 @@
 // The price table `llm_prices` in the console: every rate, and a new rate with a reason and an audit row.
 import { endpoint } from '@launchwrighthq/api';
 import { refusing } from '@launchwrighthq/console';
-import { pageInput, pageWindow } from '@launchwrighthq/db';
+import { pageWindow } from '@launchwrighthq/db';
 import type { RequestContext } from '@launchwrighthq/http';
-import { CLOCK, z } from '@launchwrighthq/kernel';
+import { CLOCK, CONFIG, z } from '@launchwrighthq/kernel';
+import type { LlmConfig } from '../../config.mts';
 import type { Price } from '../../services/prices.mts';
 import { LLM_PRICES } from '../../store/tokens.mts';
 import { requireGlobal } from './scope.mts';
-
-/** The largest page of the price table. */
-const PRICE_PAGE_MAX = 500;
 
 const rate = z.number().min(0).nullable();
 
@@ -64,7 +62,9 @@ export const listPrices = endpoint({
     driver: z.string().trim().min(1).max(100).optional(),
     model: z.string().trim().min(1).max(200).optional(),
     current: z.boolean().default(false),
-    ...pageInput({ max: PRICE_PAGE_MAX, size: 100 }).shape,
+    page: z.number().int().min(1).default(1),
+    /** The handler refuses a size over config `llm.prices.pageMax`. */
+    pageSize: z.number().int().min(1).default(100),
   }),
   output: z.object({ rows: z.array(priceSchema), total: z.number().int() }),
   permission: 'llm.prices.read',
@@ -83,7 +83,7 @@ export const listPrices = endpoint({
       .filter((p) => (input.driver === undefined || p.driver === input.driver) && (input.model === undefined || p.model === input.model))
       .filter((p) => !input.current || inForce.has(p))
       .map((p) => priceView(p, inForce.has(p)));
-    const { limit, offset } = pageWindow(input, { max: PRICE_PAGE_MAX });
+    const { limit, offset } = pageWindow(input, { max: ctx.get(CONFIG).section<LlmConfig>('llm').prices.pageMax });
     return { rows: rows.slice(offset, offset + limit), total: rows.length };
   },
 });

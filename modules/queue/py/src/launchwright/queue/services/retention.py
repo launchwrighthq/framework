@@ -53,14 +53,14 @@ async def run_retention(
     store = effect_store(driver)
     effects = 0
     if store is not None:
-        effects = await store.prune(now - timedelta(days=settings.effects_days))
+        effects = await store.prune(now - timedelta(days=settings.effects_days), settings.chunk)
     jobs = 0
     if isinstance(driver, PruningDriver):
-        jobs = await driver.prune(now - _ms(settings.jobs_ms))
-    events = await outbox.prune(now - _ms(settings.outbox_ms))
+        jobs = await driver.prune(now - _ms(settings.jobs_ms), settings.chunk)
+    events = await outbox.prune(now - _ms(settings.outbox_ms), settings.chunk)
     inbound = 0
     if isinstance(driver, InboundPruningDriver):
-        inbound = await driver.prune_inbound(now - _ms(settings.inbound_ms))
+        inbound = await driver.prune_inbound(now - _ms(settings.inbound_ms), settings.chunk)
     return Pruned(jobs, effects, events, inbound)
 
 

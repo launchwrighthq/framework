@@ -19,8 +19,8 @@ sources:
   - modules/i18n/py/src/launchwright/i18n/services/messages.py
   - modules/i18n/py/src/launchwright/i18n/services/resolver.py
 synced:
-  commit: ba2a3a671
-  hash: sha256:3b14875cacf244a7d30aff9296cded4a3cba510e3c94ee24bc2c287f520e9eba
+  commit: cabefb27f
+  hash: sha256:d946e6b0cf029b7f72bf7de40a7134e7c302073cc4f027f66a2a61df3a25637c
 ---
 
 # Localization
@@ -227,7 +227,8 @@ the manifest does not exist. Run it in CI, so a source change without a translat
 
 The translation run needs the `llm` module, an optional peer. It builds a work list for each target
 locale: the source keys that the locale lacks, the keys that drifted, and the keys whose text is not
-valid ICU. It sends the work in batches of 40 keys to the `llm` task `i18n.translate`.
+valid ICU. It sends the work in batches of `i18n.translateBatch` keys (default 40) to the `llm` task
+`i18n.translate`.
 
 ```ts
 llm: { tasks: { 'i18n.translate': 'anthropic' } },

@@ -8,8 +8,8 @@ sources:
   - modules/http/ts/src/services/context.mts
   - modules/http/ts/src/testing/index.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:d8590125f5d3178f828860ec3060de4bc37b6484eb724e905ca2a2176ac5f9eb
+  commit: cabefb27f
+  hash: sha256:2c2c0d4cb7396493356966ee076aa064cb7eba07b3999461a270484144420841
 ---
 
 # Validation

@@ -5,6 +5,7 @@ import { fakeClock } from '@launchwrighthq/kernel/testing';
 import { type Actor, createPermissionRegistry, rbacPermissions, RbacStore, rolePermissions, roles, userRoles } from '@launchwrighthq/rbac';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { loraConfig } from '../../../src/config.mts';
 import { loraPermissions, loras, LoraService, type RegisterLoraInput, SYSTEM_TENANT_ID } from '../../../src/index.mts';
 
 const T1 = '0190f0f0-0000-7000-8000-000000000001';
@@ -158,6 +159,13 @@ describe('list and get', () => {
     expect(await names({ ownerKind: 'user', ownerId: 'u9' })).toEqual(['c']);
     expect(await names({ name: 'b' })).toEqual(['b']);
     expect(await names({ limit: 1, offset: 2 })).toEqual(['a']);
+  });
+
+  it('gives a page of config lora.defaultLimit when the caller names no limit', async () => {
+    const small = new LoraService({ db, rbac }, loraConfig.parse({ maxLimit: 20, defaultLimit: 2 }));
+    for (const name of ['a', 'b', 'c']) await small.register(actor('admin1'), input({ name }));
+    expect(await small.list(actor('viewer'))).toHaveLength(2);
+    expect(await small.list(actor('viewer'), { limit: 3 })).toHaveLength(3);
   });
 
   it('refuses a reader without lora.read and a bad filter', async () => {

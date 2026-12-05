@@ -1,5 +1,5 @@
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
-import { isRedirect } from '@launchwrighthq/kernel/fetch';
+import { type ProviderResponse, providerRequest } from '@launchwrighthq/kernel/fetch';
 import { blake2b } from 'blakejs';
 import nacl from 'tweetnacl';
 import { STORE_SPEC_VERSION, type SecretsDriver } from './contract.mts';
@@ -17,6 +17,9 @@ export const githubConfig = z.strictObject({
 
 /** The part of `fetch` that the driver uses. Tests pass a recorded or in-memory fetch. */
 export type GithubFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; redirect: 'manual' }) => Promise<Response>;
+
+/** The 4xx and 5xx statuses. `providerRequest` returns them, and `call` gives the body in its error. */
+const REFUSALS: readonly number[] = Array.from({ length: 200 }, (_, i) => 400 + i);
 
 /** The secret name rule of GitHub: letters, digits and `_`, not a leading digit, not `GITHUB_`. */
 const SECRET_NAME = /^(?!GITHUB_)[A-Z_][A-Z0-9_]*$/i;
@@ -70,11 +73,10 @@ export class GithubSecretsDriver extends BaseDriver implements SecretsDriver {
   async list(prefix: string): Promise<string[]> {
     const names: string[] = [];
     for (let page = 1; ; page++) {
-      const res = await this.call('GET', `${this.base()}/secrets?per_page=100&page=${page}`);
-      const data = (await res.json()) as { total_count?: number; secrets?: Array<{ name: string }> };
-      const batch = data.secrets ?? [];
+      const data = (await this.call('GET', `${this.base()}/secrets?per_page=100&page=${page}`)) as { total_count?: number; secrets?: Array<{ name: string }> } | null;
+      const batch = data?.secrets ?? [];
       names.push(...batch.map((s) => s.name));
-      if (batch.length < 100 || names.length >= (data.total_count ?? 0)) break;
+      if (batch.length < 100 || names.length >= (data?.total_count ?? 0)) break;
     }
     return names.filter((n) => n.startsWith(prefix)).sort();
   }
@@ -87,8 +89,7 @@ export class GithubSecretsDriver extends BaseDriver implements SecretsDriver {
   private repositoryKey(): Promise<{ key_id: string; key: string }> {
     if (this.publicKey === undefined) {
       const read = (async () => {
-        const res = await this.call('GET', `${this.base()}/secrets/public-key`);
-        return (await res.json()) as { key_id: string; key: string };
+        return (await this.call('GET', `${this.base()}/secrets/public-key`)) as { key_id: string; key: string };
       })();
       this.publicKey = read;
       // A failed read is not cached: the next set() reads the key again. The caller gets the error.
@@ -99,31 +100,47 @@ export class GithubSecretsDriver extends BaseDriver implements SecretsDriver {
     return this.publicKey;
   }
 
-  private async call(method: string, url: string, key?: string, body?: string): Promise<Response> {
+  /** Sends one request through the kernel provider client and gives the parsed JSON body. */
+  private async call(method: string, url: string, key?: string, body?: string): Promise<unknown> {
+    const where = `${method} ${new URL(url).pathname}`;
+    const keyContext = key ? { key } : {};
     const headers: Record<string, string> = {
-      accept: 'application/vnd.github+json',
       authorization: `Bearer ${this.c.token}`,
       'x-github-api-version': '2022-11-28',
       ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
     };
-    let res: Response;
+    let res: ProviderResponse;
     try {
-      res = await this.fetchFn(url, { method, headers, ...(body !== undefined ? { body } : {}), redirect: 'manual' });
+      res = await providerRequest(this.fetchFn, {
+        area: 'secrets.github',
+        supplier: 'github',
+        req: { method, url, headers, ...(body !== undefined ? { body } : {}) },
+        accept: 'application/vnd.github+json',
+        allow: REFUSALS,
+        expect: 'text',
+      });
     } catch (cause) {
-      throw new LaunchwrightError('secrets.github.request', `github: ${method} ${new URL(url).pathname} failed`, { cause, context: { ...(key ? { key } : {}) } });
+      throw noAnswer(cause, where, keyContext);
     }
-    if (isRedirect(res)) {
-      await res.body?.cancel();
-      // A redirect is never followed, so the token goes to no other host.
-      throw new LaunchwrightError('secrets.github.redirect', `github: ${method} ${new URL(url).pathname} answered a redirect ${res.status}, which is not followed`, {
-        context: { status: res.status, ...(key ? { key } : {}) },
+    const text = res.body as string;
+    if (res.status >= 400) {
+      throw new LaunchwrightError('secrets.github.request', `github: ${where} answered ${res.status}: ${text.slice(0, 200)}`, {
+        context: { status: res.status, ...keyContext },
       });
     }
-    if (!res.ok) {
-      throw new LaunchwrightError('secrets.github.request', `github: ${method} ${new URL(url).pathname} answered ${res.status}: ${(await res.text()).slice(0, 200)}`, {
-        context: { status: res.status, ...(key ? { key } : {}) },
-      });
-    }
-    return res;
+    return text === '' ? null : (JSON.parse(text) as unknown);
   }
+}
+
+/** The error of a call with no answer, or with a redirect. A redirect is never followed, so the token goes to no other host. */
+function noAnswer(cause: unknown, where: string, keyContext: { key?: string }): unknown {
+  if (!(cause instanceof LaunchwrightError)) return cause;
+  if (cause.code === 'secrets.github.redirect') {
+    const status = cause.context.status;
+    return new LaunchwrightError('secrets.github.redirect', `github: ${where} answered a redirect ${String(status)}, which is not followed`, {
+      cause,
+      context: { status, ...keyContext },
+    });
+  }
+  return new LaunchwrightError('secrets.github.request', `github: ${where} failed`, { cause, context: keyContext });
 }

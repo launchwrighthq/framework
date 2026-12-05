@@ -2,20 +2,20 @@
 export { createDb, type Db, type DbDriver, type DbOptions, logPoolErrors, openDb, type PoolSettings, type ReservedConnection, type SessionSettings, type SslSettings, type WriteOptions } from './services/client.mts';
 export { withTx } from './services/executor.mts';
 export { anyChanged, isSqlState, likeContains, likeEscape, type PgError, pgError, setChanges, SQLSTATE } from './services/sql.mts';
-export { col, now, type ReferenceAction, type RequiredColumn, uuidv7 } from './services/columns.mts';
+export { col, now, type ReferenceAction, type RequiredColumn, uuid4, uuidv7 } from './services/columns.mts';
 export { personal, type PersonalColumn, type PersonalOptions, type PersonalWipe } from './services/personal.mts';
-export { deletedAtOf, isSoftDelete, notDeleted, PURGE_CHUNK, purgeSoftDeleted, restore, softDelete, softDeleteTables, withDeleted } from './services/soft-delete.mts';
+export { deletedAtOf, isSoftDelete, notDeleted, purgeSoftDeleted, restore, softDelete, softDeleteTables, withDeleted } from './services/soft-delete.mts';
 export { DELETED_AT, DELETED_AT_NAME, type DeletedAtColumn } from './services/soft-delete-schema.mts';
 export { type ErasableColumn, type ErasableTable, erasableTables, eraseRows, exportRows, restoreRows } from './services/erase.mts';
 export { type UserDataContext, type UserDataHook, UserDataHookRegistry } from './services/user-data.mts';
-export { type JsonNull, type RuntimeDefault } from './services/runtime.mts';
+export { jsonDefault, type JsonLiteral, type JsonNull, type RuntimeDefault } from './services/runtime.mts';
 export { checkMigrationName, createMigration, diffSnapshots, EMPTY_SNAPSHOT, migrationFiles, pendingDiff, STATEMENT_BREAKPOINT, writeDiff } from './services/diff.mts';
 export { adoptedLine, migrate, type MigrateOptions, type MigrateResult, MIGRATION_LOCK, migrationsTable, pendingMigrations, resetSchema, unknownMigrations } from './services/migrate.mts';
 export { kitAdopt, lastKitSnapshot, readKitHistory, type KitHistory, type KitMigration } from './services/adopt.mts';
 export { adoptBaseline, baselineFiles, type BaselineOptions, type BaselineResult, type ScratchDb } from './services/baseline.mts';
 export { DIFF_LINES, dumpDiff, dumpFingerprint, normalizeDump } from './services/dump.mts';
 export { pgDump, pgDumpCommand, scratchDatabase } from './services/pg-tools.mts';
-export { type ImportedSchema, type ImportedSchemaInput, type ImportRunner, parseImported, readGroups, type UnsupportedObject, uvImporter } from './services/importer.mts';
+export { type ImportedSchema, type ImportedSchemaInput, type ImportRunner, parseImported, readGroups, type UnsupportedObject, uvImporter, uvImporterWith } from './services/importer.mts';
 export { type GroupFile, type ImportPlan, planImport } from './services/table-source.mts';
 export { canonicalType } from './services/sql-types.mts';
 export { normalizeSql } from './services/sql-text.mts';
@@ -24,7 +24,7 @@ export { check, foreignKey, index, primaryKey, unique, uniqueIndex } from 'drizz
 export { sql } from 'drizzle-orm';
 export { runSeeds, type Seed, type SeedContext, seedNames } from './services/seed.mts';
 export { appliedBackfills, BACKFILL_LOCK, backfillsTable, runBackfill } from './services/backfill.mts';
-export { DELETE_CHUNK, deleteInChunks, runInChunks } from './services/chunked-delete.mts';
+export { deleteInChunks, runInChunks } from './services/chunked-delete.mts';
 export { checkLockClasses, LOCK_CLASSES, type LockClasses, lockClass, readLockClasses } from './services/lock-classes.mts';
 export { decodeCursor, encodeCursor, PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX, type Pageable, type Paged, type PageLimits, type PageQuery, paged, pageInput, pageWindow } from './services/page.mts';
 export { checkSchemaName, DEFAULT_SCHEMA, defaultTableName, getTableMap, LW_TABLE, SCHEMA_NAME, setTableMap, type TableIdentity, type TableMap, tableIdentifier, tableName } from './services/names.mts';
@@ -61,6 +61,7 @@ export {
   type TablesPyOptions,
   tablesPyPath,
   uvPython,
+  uvPythonRunner,
 } from './services/tables-py.mts';
 export {
   type AnyLwTable,
@@ -92,6 +93,7 @@ export {
   dbSoftDeleteConfig,
   type DbTestingConfig,
   dbTestingConfig,
+  DELETE_CHUNK,
   type KitAdoptConfig,
   kitAdoptConfig,
   PG_TIMEOUT_DEFAULTS,

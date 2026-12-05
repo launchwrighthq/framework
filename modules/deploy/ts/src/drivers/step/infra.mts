@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
-import { CliTerraformRunner, refuseLocalState, type TerraformRunner } from '../../services/terraform.mts';
+import { CliTerraformRunner, refuseLocalState, TERRAFORM_TIMEOUT_MS, type TerraformRunner } from '../../services/terraform.mts';
 import { type DeployStep, type RunContext, STEP_SPEC_VERSION, type StepOutputs, type StepPlan, type StepResult } from './contract.mts';
 
 export const infraStepConfig = z.strictObject({
@@ -12,6 +12,8 @@ export const infraStepConfig = z.strictObject({
   backend: z.record(z.string(), z.string()).default({}),
   /** The cloud keys that the roots read, such as `DIGITALOCEAN_TOKEN`. */
   requires: z.array(z.string().regex(/^[A-Z][A-Z0-9_]*$/, 'must be an env key in upper snake case')).default([]),
+  /** The budget of one Terraform call, in milliseconds. */
+  terraformTimeoutMs: z.number().int().positive().default(TERRAFORM_TIMEOUT_MS),
 });
 
 export interface InfraStepOptions {
@@ -48,7 +50,7 @@ export class InfraStep extends BaseDriver implements DeployStep {
     if (twice.length > 0) {
       throw new LaunchwrightError('deploy.step.infra.roots', `two roots share the folder name ${twice.join(', ')}; an output key names a root by its folder name`, { context: { roots: this.cfg.roots } });
     }
-    this.runner = opts.terraform ?? ((env) => new CliTerraformRunner({ env: { ...env } }));
+    this.runner = opts.terraform ?? ((env) => new CliTerraformRunner({ env: { ...env }, timeoutMs: this.cfg.terraformTimeoutMs }));
   }
 
   requires(): string[] {

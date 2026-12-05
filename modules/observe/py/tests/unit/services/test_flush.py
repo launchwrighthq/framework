@@ -7,7 +7,9 @@ from launchwright.kernel import ManagerConfig
 from launchwright.observe import (
     ErrorManager,
     FakeErrorTracker,
+    FakeLogDriver,
     FakeMetricsDriver,
+    LogManager,
     MetricsManager,
     ObserveFlush,
 )
@@ -31,9 +33,13 @@ async def started() -> AsyncIterator[list[ObserveFlush]]:
 
 
 def start(
-    started: list[ObserveFlush], clock: FakeClock, metrics: MetricsManager, errors: ErrorManager
+    started: list[ObserveFlush],
+    clock: FakeClock,
+    metrics: MetricsManager,
+    errors: ErrorManager,
+    logs: LogManager | None = None,
 ) -> ObserveFlush:
-    flush = ObserveFlush(metrics, errors, clock)
+    flush = ObserveFlush(metrics, errors, clock, logs)
     flush.start()
     started.append(flush)
     return flush
@@ -120,3 +126,30 @@ async def test_logs_a_failed_stop_flush_and_flushes_the_rest(
     await flush.stop()
     failed = [r.getMessage() for r in caplog.records if r.name == "launchwright.observe"]
     assert (failed, tracker.flushes) == (["observe.metrics.flush_failed"], 1)
+
+
+async def test_flushes_each_built_log_driver_at_stop(clock: FakeClock) -> None:
+    metrics, errors = managers({"intervalMs": 0})
+    logs = LogManager(ManagerConfig(default="fake"))
+    flush = ObserveFlush(metrics, errors, clock, logs)
+    flush.start()
+    driver = cast(FakeLogDriver, logs.driver())
+    await flush.stop()
+    assert driver.flushes == 1
+
+
+async def test_logs_a_failed_log_flush_at_stop_and_flushes_the_errors(
+    clock: FakeClock, caplog: pytest.LogCaptureFixture
+) -> None:
+    metrics, errors = managers({"intervalMs": 0})
+    logs = LogManager(ManagerConfig(default="fake"))
+    flush = ObserveFlush(metrics, errors, clock, logs)
+    flush.start()
+    cast(FakeLogDriver, logs.driver()).flush_failures = 1
+    tracker = cast(FakeErrorTracker, errors.driver())
+    await flush.stop()
+    failed = [r for r in caplog.records if r.getMessage() == "observe.logs.flush_failed"]
+    assert [(cast(Any, r).driver, cast(Any, r).code) for r in failed] == [
+        ("fake", "observe.log.send")
+    ]
+    assert tracker.flushes == 1

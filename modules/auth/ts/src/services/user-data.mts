@@ -18,7 +18,7 @@ import {
 } from '@launchwrighthq/db';
 import { type Clock, LaunchwrightError } from '@launchwrighthq/kernel';
 import { and, eq, lt, type SQL, sql } from 'drizzle-orm';
-import { users } from '../schema/users.mts';
+import { identities, users } from '../schema/users.mts';
 import { ERASED } from './user-data-hooks.mts';
 
 const DAY = 86_400_000;
@@ -40,7 +40,7 @@ export interface UserExport {
   userId: string;
   tenantId: string;
   exportedAt: string;
-  /** The rows of the user by physical table name, without credential columns. */
+  /** The rows of the user by physical table name (the name under the table map), without credential columns. */
   tables: Record<string, Record<string, unknown>[]>;
   /** What each user data hook gave, by module. */
   modules: Record<string, unknown>;
@@ -48,7 +48,7 @@ export interface UserExport {
 
 export interface EraseReport {
   userId: string;
-  /** The rows wiped or soft-deleted, by physical table name. */
+  /** The rows wiped or soft-deleted, by physical table name (the name under the table map). */
   tables: Record<string, number>;
   /** The modules whose hook ran, in order. */
   hooks: string[];
@@ -79,7 +79,7 @@ export class UserDataService {
    */
   private async tables(): Promise<ErasableTable[]> {
     const all = erasableTables(this.deps.tables ? this.deps.tables() : registeredTables());
-    const names = all.map((t) => this.deps.db.tableName(t.module, t.key));
+    const names = all.map((t) => this.physical(t));
     if (names.length === 0) return [];
     const values = sql.join(
       names.map((n) => sql`(${n})`),
@@ -90,48 +90,73 @@ export class UserDataService {
     return all.filter((_, i) => present.has(names[i] as string));
   }
 
+  private physical(t: ErasableTable): string {
+    return this.deps.db.tableName(t.module, t.key);
+  }
+
   private async tenantOf(userId: string): Promise<string> {
     const [row] = await this.deps.db.select({ tenantId: users.tenantId }).from(users).where(eq(users.id, userId));
     if (row === undefined) throw new LaunchwrightError('auth.user.missing', `No user ${userId}.`, { context: { userId } });
     return row.tenantId;
   }
 
+  /**
+   * The email addresses of the user in lower case: the email of the user and of each identity,
+   * and the subject of an `email` identity. A wiped value (`erased:` and a hash) holds no `@`.
+   */
+  private async emailsOf(db: Db, tenantId: string, userId: string): Promise<string[]> {
+    const [user] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(and(eq(users.tenantId, tenantId), eq(users.id, userId)));
+    const linked = await db
+      .select({ email: identities.email, subject: identities.subject, provider: identities.provider })
+      .from(identities)
+      .where(and(eq(identities.tenantId, tenantId), eq(identities.userId, userId)));
+    const all = [user?.email, ...linked.flatMap((i) => [i.email, i.provider === 'email' ? i.subject : null])];
+    const emails = all.filter((e): e is string => typeof e === 'string' && e.includes('@')).map((e) => e.toLowerCase());
+    return [...new Set(emails)].sort();
+  }
+
   /** Every row of the user in each table that holds user rows, and the data of each hook. */
   async exportUser(userId: string): Promise<UserExport> {
     const tenantId = await this.tenantOf(userId);
     const now = this.deps.clock.date();
+    const emails = await this.emailsOf(this.deps.db, tenantId, userId);
     const tables: Record<string, Record<string, unknown>[]> = {};
     for (const t of await this.tables()) {
       const match = userMatch(t, tenantId, userId);
       if (match === undefined) continue;
       const rows = await exportRows(this.deps.db, t, match);
-      if (rows.length > 0) tables[t.name] = rows.map(withoutSecrets);
+      if (rows.length > 0) tables[this.physical(t)] = rows.map(withoutSecrets);
     }
     const modules: Record<string, unknown> = {};
     for (const hook of this.deps.hooks.list()) {
-      if (hook.export) modules[hook.module] = await hook.export({ tx: this.deps.db, tenantId, userId, now });
+      if (hook.export) modules[hook.module] = await hook.export({ tx: this.deps.db, tenantId, userId, now, emails });
     }
     return { userId, tenantId, exportedAt: now.toISOString(), tables, modules };
   }
 
   /**
-   * In one transaction: wipes the personal columns of the user in every table, soft-deletes the
-   * user rows of each soft-delete table, and runs each hook. Safe to run twice.
+   * In one transaction: reads the emails of the user, wipes the personal columns of the user in
+   * every table, soft-deletes the user rows of each soft-delete table, and runs each hook with the
+   * emails. Safe to run twice.
    */
   async eraseUser(userId: string): Promise<EraseReport> {
     const tenantId = await this.tenantOf(userId);
     const now = this.deps.clock.date();
     const tables = await this.tables();
     return this.deps.db.transaction(async (tx) => {
+      const emails = await this.emailsOf(tx, tenantId, userId);
       const counts: Record<string, number> = {};
       for (const t of tables) {
         const match = userMatch(t, tenantId, userId);
         if (match === undefined) continue;
         const n = await eraseRows(tx, t, match, now);
-        if (n > 0) counts[t.name] = n;
+        if (n > 0) counts[this.physical(t)] = n;
       }
       const hooks = this.deps.hooks.list();
-      for (const hook of hooks) await hook.erase({ tx, tenantId, userId, now });
+      for (const hook of hooks) await hook.erase({ tx, tenantId, userId, now, emails });
       return { userId, tables: counts, hooks: hooks.map((h) => h.module) };
     });
   }

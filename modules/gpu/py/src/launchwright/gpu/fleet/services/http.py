@@ -1,11 +1,21 @@
-"""One provider request with sanitized failures, shared by the HTTP drivers."""
+"""One provider request with sanitized failures, shared by the HTTP drivers.
+
+Each request goes through ``provider_request`` of the kernel, which follows no redirect.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 import httpx
-from launchwright.kernel import LaunchwrightError
+from launchwright.kernel import (
+    LaunchwrightError,
+    ProviderCall,
+    ProviderOptions,
+    client_send_sync,
+    provider_request,
+)
 
 from ...services.errors import (
     BAD_REPLY,
@@ -24,6 +34,45 @@ from ...services.errors import (
 #: Cloudflare in front of the RunPod API refuses the default Python user agent (error 1010).
 USER_AGENT = "curl/8.0 launchwright-gpu/0.1"
 
+REFUSALS = tuple(range(400, 600))
+"""The 4xx and 5xx statuses. ``provider_request`` returns them, and ``send`` reads the text."""
+
+KERNEL_FAILURES = frozenset({"gpu.provider.unavailable", "gpu.provider.redirect"})
+"""The codes that ``provider_request`` raises with ``allow=REFUSALS``: no answer, or a 3xx."""
+
+
+def provider_call(
+    method: str, url: str, *, json: Any = None, params: Mapping[str, Any] | None = None
+) -> ProviderCall:
+    """The kernel call of a request. ``params`` joins the query as ``httpx`` encodes it."""
+    target = str(httpx.URL(url, params=params)) if params else url
+    return ProviderCall(url=target, method=method, json=json)
+
+
+def provider_options(provider: str, what: str, **options: Any) -> ProviderOptions:
+    """The kernel options of a provider call. The module maps each kernel error itself."""
+    return ProviderOptions(area="gpu.provider", supplier=provider, what=what, **options)
+
+
+def answer_failure(
+    error: LaunchwrightError, what: str, *, provider: str, uncertain: bool
+) -> LaunchwrightError:
+    """The provider error of a call that got no answer, or a redirect that was not followed."""
+    if error.code == "gpu.provider.redirect":
+        status = error.context.get("status")
+        return gpu_error(
+            REFUSED,
+            f"{what}: the provider answered {status}",
+            provider=provider,
+            status=status,
+        )
+    return gpu_error(
+        UNREACHABLE,
+        f"{what}: the provider API did not answer",
+        provider=provider,
+        uncertain=uncertain,
+    )
+
 
 def excerpt(response: httpx.Response) -> str:
     """The refusal text of a reply: its JSON ``error``, ``msg`` or ``message``, else the start."""
@@ -40,7 +89,14 @@ def excerpt(response: httpx.Response) -> str:
 
 
 def send(
-    client: httpx.Client, method: str, url: str, what: str, *, provider: str, **kwargs: Any
+    client: httpx.Client,
+    method: str,
+    url: str,
+    what: str,
+    *,
+    provider: str,
+    json: Any = None,
+    params: Mapping[str, Any] | None = None,
 ) -> httpx.Response:
     """Send one request. A lost reply to a change is ``uncertain``: it may have taken effect.
 
@@ -49,15 +105,15 @@ def send(
     A refusal whose text says that the account cannot pay is ``gpu.provider.no_credit``.
     """
     mutation = method != "GET"
+    call = provider_call(method, url, json=json, params=params)
+    options = provider_options(provider, what, allow=REFUSALS, expect="raw", accept="*/*")
     try:
-        response = client.request(method, url, **kwargs)
-    except httpx.HTTPError as error:
-        raise gpu_error(
-            UNREACHABLE,
-            f"{what}: the provider API did not answer",
-            provider=provider,
-            uncertain=mutation,
-        ) from error
+        answer = provider_request(client_send_sync(client), call, options)
+    except LaunchwrightError as error:
+        raise answer_failure(
+            error, what, provider=provider, uncertain=mutation
+        ) from (error.__cause__ or error)
+    response: httpx.Response = answer.body
     status = response.status_code
     if status in (401, 403):
         raise gpu_error(
@@ -139,12 +195,17 @@ def delete_gone(client: httpx.Client, url: str, what: str, *, provider: str) -> 
 
 __all__ = [
     "CAPACITY",
+    "KERNEL_FAILURES",
+    "REFUSALS",
     "REFUSED",
     "USER_AGENT",
+    "answer_failure",
     "as_float",
     "delete_gone",
     "excerpt",
     "payload",
+    "provider_call",
+    "provider_options",
     "send",
     "status_of",
 ]

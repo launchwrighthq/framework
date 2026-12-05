@@ -113,6 +113,17 @@ describe('secretsProvider', () => {
     expect(() => app.get(SEALED_BOX)).toThrow(expect.objectContaining({ code: 'secrets.sealed.key', context: { key: 'secrets.sealed.keys.k2026' } }));
   });
 
+  it('boots a deployed app with no store and refuses a store read with the key named', async () => {
+    const app = createApp({ providers: [secretsProvider], config: { secrets: { default: 'none', sealed } }, env: 'production', logger: silent });
+    booted = app;
+    await app.boot();
+    const error = await app.get(SECRETS).driver().get('API_TOKEN').catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(LaunchwrightError);
+    expect(error).toMatchObject({ code: 'secrets.store.none', context: { key: 'API_TOKEN' } });
+    const box = app.get(SEALED_BOX);
+    expect(box.open(box.seal('x', 'a'), 'a')).toBe('x');
+  });
+
   it('SEALED_BOX without config throws a clear error at first use', async () => {
     const app = createApp({ providers: [secretsProvider], config: { secrets: { default: 'fake' } } });
     await app.boot();

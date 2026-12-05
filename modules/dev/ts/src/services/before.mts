@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import { isAbsolute, join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import type { BeforeConfig } from '../config.mts';
+import { BEFORE_TIMEOUT_MS, type BeforeConfig } from '../config.mts';
 import { childLines } from '@launchwrighthq/kernel/args';
 
 /** What one command of `dev.before` gets: its folder and its env. */
@@ -19,12 +19,9 @@ export interface BeforeOptions {
   /** Aborts the running command with SIGTERM to its process group. */
   signal: AbortSignal;
   shell?: string;
-  /** The budget of each command. Past it, the command gets SIGTERM and the run fails with `dev.before.timeout`. Default: 30 minutes. */
+  /** The budget of each command. Past it, the command gets SIGTERM and the run fails with `dev.before.timeout`. Default: `dev.limits.beforeTimeoutMs`, 30 minutes. */
   timeoutMs?: number;
 }
-
-/** The budget of one command of `dev.before`, such as a build or a code generator. */
-export const BEFORE_TIMEOUT_MS = 1_800_000;
 
 /** Runs one command with `/bin/sh -c` in its own process group. `stop` ends it. Gives its exit code and signal. */
 function runStep(s: BeforeStep, opts: BeforeOptions, stop: AbortSignal): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {

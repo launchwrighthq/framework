@@ -62,6 +62,8 @@ class S3Config(BaseModel):
     part_size: int = Field(default=8 * 1024 * 1024, alias="partSize", ge=MIN_PART_SIZE)
     timeout_ms: int = Field(default=30_000, alias="timeoutMs", gt=0)
     """The connect timeout and the read timeout of each request, in milliseconds."""
+    stream_chunk_bytes: int = Field(default=STREAM_CHUNK, alias="streamChunkBytes", gt=0)
+    """The chunk size of ``get_stream`` when the caller gives none."""
 
     @field_validator("access_key_id", "secret_access_key", mode="before")
     @classmethod
@@ -202,10 +204,11 @@ class S3StorageDriver(BaseDriver):
             raise _request_error("GetObject", key, e) from e
         return out["Body"].read()
 
-    def get_stream(self, key: str, *, chunk_size: int = STREAM_CHUNK) -> ObjectStream | None:
-        """The body of GetObject in chunks as they arrive. The connection stays open until the
-        stream closes."""
+    def get_stream(self, key: str, *, chunk_size: int | None = None) -> ObjectStream | None:
+        """The body of GetObject in chunks as they arrive, of ``chunk_size`` bytes at most (default
+        ``streamChunkBytes``). The connection stays open until the stream closes."""
         assert_key(key)
+        size = self.config.stream_chunk_bytes if chunk_size is None else chunk_size
         try:
             out = self.client.get_object(Bucket=self.config.bucket, Key=key)
         except ClientError as e:
@@ -218,7 +221,7 @@ class S3StorageDriver(BaseDriver):
 
         def chunks() -> Iterator[bytes]:
             try:
-                yield from body.iter_chunks(chunk_size)
+                yield from body.iter_chunks(size)
             except BotoCoreError as e:
                 raise _request_error("GetObject", key, e) from e
 

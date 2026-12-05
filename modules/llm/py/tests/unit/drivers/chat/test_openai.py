@@ -8,6 +8,7 @@ from launchwright.llm.drivers.chat.contract import (
     AssistantMessage,
     ChatCall,
     ImagePart,
+    NativeContent,
     TextPart,
     ThinkingBlock,
     ToolCall,
@@ -65,6 +66,20 @@ def test_drops_thinking_blocks_from_the_assistant_message() -> None:
             {"id": "t2", "type": "function", "function": {"name": "ping", "arguments": "{}"}},
         ],
     }
+
+
+def test_rebuilds_an_assistant_message_that_carries_anthropic_native_content() -> None:
+    native = NativeContent(
+        "anthropic",
+        [
+            {"type": "thinking", "thinking": "x", "signature": "s"},
+            {"type": "text", "text": " Raw text. "},
+        ],
+    )
+    body = OpenAiChatDriver(DriverProfile("p")).build_body(
+        _call(UserMessage("Hi."), AssistantMessage("Hello.", native=native))
+    )
+    assert body["messages"][1] == {"role": "assistant", "content": "Hello."}
 
 
 def test_sends_tool_images_in_a_user_message_on_the_responses_api() -> None:

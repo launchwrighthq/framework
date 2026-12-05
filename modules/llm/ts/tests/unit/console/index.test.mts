@@ -71,7 +71,7 @@ async function boot(llm: Record<string, unknown> = { prompts: { dir: promptDir()
   const test = await bootConsoleTest({ providers: [llmProvider], tables: llmTables, config: { llm }, extensions: [llmConsole] });
   t = test;
   const ledger = test.app.get(LLM_LEDGER);
-  await ledger.record(row({ tenantId: T1, promptName: 'demo/greet', promptHash: 'aaaaaaaaaaaa' }));
+  await ledger.record(row({ tenantId: T1, promptName: 'demo/greet', promptHash: 'aaaaaaaaaaaa', stopReason: 'max_tokens' }));
   await ledger.record(row({ tenantId: T1, status: 'error', errorKind: 'rate', costUsd: null, startedAt: new Date('2026-11-01T11:00:00Z') }));
   await ledger.record(row({ tenantId: T2, costUsd: 1.25 }));
   await ledger.record(row({ tenantId: null, task: 'batch.sum' }));
@@ -148,7 +148,7 @@ describe('Calls page', () => {
     const test = await boot();
     const all = await body<CallPageView>(await test.call(READER, '/v1/console/llm/calls'));
     expect(all.total).toBe(4);
-    expect(all.rows[0]).toMatchObject({ status: 'error', errorKind: 'rate', costUsd: null });
+    expect(all.rows[0]).toMatchObject({ status: 'error', errorKind: 'rate', costUsd: null, stopReason: null });
     expect(all.totals).toEqual({ calls: 4, errors: 1, inputTokens: 400, outputTokens: 200, costUsd: 2.25 });
     const none = await body<CallPageView>(await test.call(READER, '/v1/console/llm/calls?tenantId=none'));
     expect(none.rows.map((r) => r.task)).toEqual(['batch.sum']);
@@ -156,7 +156,7 @@ describe('Calls page', () => {
     expect(t2.totals).toMatchObject({ calls: 1, costUsd: 1.25 });
     const hash = await body<CallPageView>(await test.call(READER, '/v1/console/llm/calls?promptHash=aaaaaaaaaaaa'));
     expect(hash.rows).toHaveLength(1);
-    expect(hash.rows[0]).toMatchObject({ promptName: 'demo/greet', promptHash: 'aaaaaaaaaaaa', tenantId: T1 });
+    expect(hash.rows[0]).toMatchObject({ promptName: 'demo/greet', promptHash: 'aaaaaaaaaaaa', tenantId: T1, stopReason: 'max_tokens' });
     const page = await body<CallPageView>(await test.call(READER, '/v1/console/llm/calls?status=ok&pageSize=1&page=2'));
     expect(page).toMatchObject({ total: 3, rows: [expect.objectContaining({ status: 'ok' })] });
     expect((await test.call(READER, '/v1/console/llm/calls?promptHash=nothex')).status).toBe(400);

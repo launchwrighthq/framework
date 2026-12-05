@@ -1,5 +1,5 @@
 import { BaseDriver, type Clock, LaunchwrightError, systemClock, z } from '@launchwrighthq/kernel';
-import { isRedirect } from '@launchwrighthq/kernel/fetch';
+import { type ProviderCall, type ProviderResponse, providerRequest } from '@launchwrighthq/kernel/fetch';
 import { STORE_SPEC_VERSION, type SecretsDriver } from './contract.mts';
 
 /** The default of `refreshMs`. */
@@ -46,31 +46,22 @@ export class InfisicalSecretsDriver extends BaseDriver implements SecretsDriver 
   }
 
   async get(key: string): Promise<string | undefined> {
-    const res = await this.request('get', key, 'GET', `/api/v3/secrets/raw/${encodeURIComponent(key)}?${this.scope()}`);
+    const res = await this.request('get', key, 'GET', `/api/v3/secrets/raw/${encodeURIComponent(key)}?${this.scope()}`, undefined, [404]);
     if (res.status === 404) return undefined;
-    await this.ensureOk('get', key, res);
-    const body = (await this.json('get', key, res)) as { secret?: RawSecret };
-    return body.secret?.secretValue;
+    return (res.body as { secret?: RawSecret } | null)?.secret?.secretValue;
   }
 
   async set(key: string, value: string): Promise<void> {
     const path = `/api/v3/secrets/raw/${encodeURIComponent(key)}`;
     const body = { workspaceId: this.c.projectId, environment: this.c.environment, secretPath: this.c.secretPath, secretValue: value };
-    const update = await this.request('set', key, 'PATCH', path, body);
-    if (update.status !== 404) {
-      await this.ensureOk('set', key, update);
-      return;
-    }
-    await update.body?.cancel();
-    const create = await this.request('set', key, 'POST', path, { ...body, type: 'shared' });
-    await this.ensureOk('set', key, create);
+    const update = await this.request('set', key, 'PATCH', path, body, [404]);
+    if (update.status !== 404) return;
+    await this.request('set', key, 'POST', path, { ...body, type: 'shared' });
   }
 
   async list(prefix: string): Promise<string[]> {
     const res = await this.request('list', prefix, 'GET', `/api/v3/secrets/raw?${this.scope()}`);
-    await this.ensureOk('list', prefix, res);
-    const body = (await this.json('list', prefix, res)) as { secrets?: RawSecret[] };
-    return (body.secrets ?? [])
+    return ((res.body as { secrets?: RawSecret[] } | null)?.secrets ?? [])
       .map((s) => s.secretKey)
       .filter((k): k is string => typeof k === 'string' && k.startsWith(prefix))
       .sort();
@@ -100,56 +91,41 @@ export class InfisicalSecretsDriver extends BaseDriver implements SecretsDriver 
   }
 
   private async doLogin(): Promise<string> {
-    let res: Response;
-    try {
-      res = await fetch(`${this.c.siteUrl}/api/v1/auth/universal-auth/login`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ clientId: this.c.clientId, clientSecret: this.c.clientSecret }),
-        redirect: 'manual',
-        signal: AbortSignal.timeout(this.c.timeoutMs),
-      });
-    } catch (cause) {
-      throw this.fail('login', 'universal-auth', 'network error', cause);
-    }
-    await this.ensureOk('login', 'universal-auth', res);
-    const body = (await this.json('login', 'universal-auth', res)) as { accessToken?: string; expiresIn?: number };
-    if (!body.accessToken) throw this.fail('login', 'universal-auth', 'the response has no accessToken');
+    const credentials = { clientId: this.c.clientId, clientSecret: this.c.clientSecret };
+    const res = await this.call('login', 'universal-auth', { method: 'POST', url: `${this.c.siteUrl}/api/v1/auth/universal-auth/login`, json: credentials });
+    const body = res.body as { accessToken?: string; expiresIn?: number } | null;
+    if (!body?.accessToken) throw this.fail('login', 'universal-auth', 'the response has no accessToken');
     this.token = { value: body.accessToken, expiresAt: this.clock.now() + (body.expiresIn ?? 0) * 1000 };
     return body.accessToken;
   }
 
-  private async request(op: string, key: string, method: string, path: string, body?: object): Promise<Response> {
+  private async request(op: string, key: string, method: string, path: string, body?: object, allow: readonly number[] = []): Promise<ProviderResponse> {
     const token = await this.accessToken();
-    try {
-      return await fetch(`${this.c.siteUrl}${path}`, {
-        method,
-        headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-        redirect: 'manual',
-        signal: AbortSignal.timeout(this.c.timeoutMs),
-      });
-    } catch (cause) {
-      throw this.fail(op, key, 'network error', cause);
-    }
+    const req: ProviderCall = { method, url: `${this.c.siteUrl}${path}`, headers: { authorization: `Bearer ${token}` }, ...(body ? { json: body } : {}) };
+    return this.call(op, key, req, allow);
   }
 
   /**
-   * Throws on a status other than 2xx. The message has the status only, never the response body.
-   * Every request sends `redirect: 'manual'`, so a 3xx ends here and no credential leaves the site.
+   * Sends one request through the kernel provider client. It follows no redirect, so no
+   * credential leaves the site. Its errors become `secrets.infisical.<op>` with the status only,
+   * never the response body. A 401 or 403 drops the token, so the next call logs in again.
    */
-  private async ensureOk(op: string, key: string, res: Response): Promise<void> {
-    if (res.ok) return;
-    await res.body?.cancel();
-    if (res.status === 401 || res.status === 403) this.token = undefined;
-    throw this.fail(op, key, isRedirect(res) ? `redirect HTTP ${res.status}, not followed` : `HTTP ${res.status}`);
-  }
-
-  private async json(op: string, key: string, res: Response): Promise<unknown> {
+  private async call(op: string, key: string, req: ProviderCall, allow: readonly number[] = []): Promise<ProviderResponse> {
     try {
-      return await res.json();
+      return await providerRequest(fetch, { area: 'secrets.infisical', supplier: 'infisical', req, allow, timeoutMs: this.c.timeoutMs });
     } catch (cause) {
-      throw this.fail(op, key, 'the response is not JSON', cause);
+      if (!(cause instanceof LaunchwrightError)) throw cause;
+      const status = cause.context.status;
+      if (status === 401 || status === 403) this.token = undefined;
+      throw this.fail(op, key, failureReason(cause.code, status), cause);
     }
   }
+}
+
+/** The reason in the message of a failed call, from the kernel error code and the status. */
+function failureReason(code: string, status: unknown): string {
+  if (typeof status !== 'number') return 'network error';
+  if (code.endsWith('.read')) return 'the response is not JSON';
+  if (code.endsWith('.redirect')) return `redirect HTTP ${status}, not followed`;
+  return `HTTP ${status}`;
 }

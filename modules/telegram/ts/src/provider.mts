@@ -1,7 +1,7 @@
 // The provider of `telegram`: the engine, the bot registry and the menu sync. The
 // `stars` and `mtproto` submodules have their own entry points, so a project without `payments`
 // or GramJS loads neither.
-import { ACCOUNT_FOLD_HOOKS, DB } from '@launchwrighthq/db';
+import { ACCOUNT_FOLD_HOOKS, DB, USER_DATA } from '@launchwrighthq/db';
 import { RATE_POLICIES } from '@launchwrighthq/http';
 import { LOCALE_RESOLVER, MESSAGES } from '@launchwrighthq/i18n';
 import { type App, BootError, CLOCK, CONFIG, type Container, EVENTS, LOGGER, provider, type Stamp } from '@launchwrighthq/kernel';
@@ -15,6 +15,7 @@ import { REACH_PROBE_LOCK, reachProbeJob } from './jobs/reach-probe.job.mts';
 import { DbBlockedSet } from './services/blocked.mts';
 import { ChatStore, membersFeature } from './services/chats.mts';
 import { telegramFoldHook } from './services/fold.mts';
+import { telegramUserDataHook } from './services/user-data.mts';
 import { linksFeature, TelegramLinks } from './services/links.mts';
 import { ReachProbe } from './services/reach.mts';
 import { DbRoleProvider, rolesFeature } from './services/roles.mts';
@@ -246,6 +247,12 @@ function bindRuntime(app: App, cfg: TelegramConfig): void {
         maxInFlight: cfg.webhook.maxInFlight,
       },
       sessionTtlMs: cfg.sessions.ttlMs,
+      times: {
+        confirmTtlMs: cfg.confirm.ttlMs,
+        wizardTtlMs: cfg.wizards.ttlMs,
+        loaderCadenceMs: cfg.loader.cadenceMs,
+        loaderFloodCapMs: cfg.transport.floodCapSec * 1000,
+      },
       leaseFor: (botId) => leader(`telegram.polling:${botId}`, c.get(DB)),
       polling: cfg.polling,
       clock: c.get(CLOCK),
@@ -261,6 +268,7 @@ function bindMenus(app: App, cfg: TelegramConfig): void {
     api: (botId: number) => c.get(TELEGRAM_BOTS).api(botId),
     translator: () => c.get(TELEGRAM_TRANSLATOR),
     store: () => c.get(TELEGRAM_SESSIONS).driver(),
+    hashTtlMs: cfg.menu.hashTtlMs,
   });
   app.singleton(TELEGRAM_MENU, (c) => {
     // The menu shows the commands of the built-in features too, also before the runtime starts.
@@ -284,6 +292,7 @@ function bindMenus(app: App, cfg: TelegramConfig): void {
         bots: () => c.get(TELEGRAM_BOTS).list(),
         sync: (bot) => c.get(TELEGRAM_MENU).sync(bot),
         clock: c.get(CLOCK),
+        recordTtlMs: cfg.menu.releaseTtlMs,
         ...logOpt(app),
       }),
   );
@@ -328,8 +337,9 @@ export const telegramProvider = provider({
       }
     }
     if (app.has(PERMISSIONS)) for (const set of telegramPermissions) app.get(PERMISSIONS).register(set);
-    // `auth` binds the fold hooks in its register(), so every boot() sees them.
+    // `auth` binds the fold hooks and the user data hooks in its register(), so every boot() sees them.
     if (app.has(ACCOUNT_FOLD_HOOKS)) app.get(ACCOUNT_FOLD_HOOKS).register(telegramFoldHook({ identityWeight: cfg.accounts.identityWeight }));
+    if (app.has(USER_DATA)) app.get(USER_DATA).register(telegramUserDataHook);
     // The menu sync of a release waits for the boot of the project, which adds its features.
     if (app.runs('jobs')) app.get(TELEGRAM_RELEASE_MENU).start(app.lifecycle.whenReady());
   },

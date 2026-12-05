@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { ComposeSshTarget } from '../../../../src/drivers/target/compose-ssh.mts';
 import type { Release } from '../../../../src/drivers/target/contract.mts';
+import { releaseEnvDigest } from '../../../../src/services/env-digest.mts';
+import { type FakeNodeState, fakeNodes } from '../../../../src/testing/index.mts';
 import { composeWorld } from '../../../support/worlds.mts';
 
 const DIGEST = `sha256:${'a'.repeat(64)}`;
@@ -65,5 +68,49 @@ describe('ComposeSshTarget env digest', () => {
     await target.apply(first);
     const second = await target.plan(release(env));
     expect(second.nodes.every((n) => n.action === 'keep')).toBe(true);
+  });
+});
+
+describe('ComposeSshTarget with fakeNodes', () => {
+  const OTHER = `sha256:${'b'.repeat(64)}`;
+  // No private key: the plan must not need one, so it reads no secret store.
+  const CONFIG = {
+    target: 'production',
+    project: 'app',
+    nodes: [
+      { name: 'app-1', host: 'h1' },
+      { name: 'app-2', host: 'h2' },
+      { name: 'app-3', host: 'h3' },
+    ],
+    services: { web: {} },
+  };
+
+  it('plans keep for a node on the release digest and update for the other nodes', async () => {
+    const nodes: Record<string, FakeNodeState> = {};
+    const target = new ComposeSshTarget(CONFIG, { ssh: fakeNodes(nodes) });
+    const wanted = release({ DATABASE_URL: 'postgres://db/one' });
+    const envDigest = releaseEnvDigest(target.settings, wanted);
+    nodes['app-1'] = { services: ['web'], digests: { web: DIGEST }, envDigest };
+    nodes['app-2'] = { services: ['web'], digests: { web: OTHER }, envDigest };
+    nodes['app-3'] = { services: [], digests: {} };
+    const plan = await target.plan(wanted);
+    expect(plan.nodes.map((n) => [n.node, n.action, n.from])).toEqual([
+      ['app-1', 'keep', DIGEST],
+      ['app-2', 'update', OTHER],
+      ['app-3', 'update', null],
+    ]);
+  });
+
+  it('plans update for a node that stores no env digest and for a node that fakeNodes does not name', async () => {
+    const target = new ComposeSshTarget({ ...CONFIG, nodes: CONFIG.nodes.slice(0, 2) }, { ssh: fakeNodes({ 'app-1': { services: ['web'], digests: { web: DIGEST } } }) });
+    const plan = await target.plan(release({}));
+    expect(plan.nodes.map((n) => [n.action, n.from, n.envFrom])).toEqual([
+      ['update', DIGEST, null],
+      ['update', null, null],
+    ]);
+  });
+
+  it('still needs the private key without a given client', () => {
+    expect(() => new ComposeSshTarget(CONFIG)).toThrow(/privateKey/);
   });
 });

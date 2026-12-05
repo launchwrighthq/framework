@@ -43,8 +43,12 @@ const modelsConfig = z.strictObject({
   guard: roles,
 });
 
-/** One served engine: a `vllm serve` process. `args` goes to `vllm serve` after the other flags. */
+/**
+ * One served engine: a `vllm serve` process, or an SGLang server with `family: 'sglang'`. `args`
+ * goes to the server after the other flags.
+ */
 const servedConfig = z.strictObject({
+  family: z.enum(['vllm', 'sglang']).optional(),
   model: z.string().min(1),
   servedModelName: z.string().min(1).optional(),
   binary: z.string().min(1).optional(),

@@ -37,6 +37,11 @@ describe('testingConfig', () => {
     expect(testingConfig.safeParse({ services: ['redis', 'redis'] }).error?.issues).toEqual([expect.objectContaining({ message: 'names a service twice' })]);
   });
 
+  it('reads the two waits of the test services from the section', () => {
+    const cfg = testingConfig.parse({ servicesWaitSeconds: 90, servicesLockWaitMs: 300_000 });
+    expect([cfg.servicesWaitSeconds, cfg.servicesLockWaitMs]).toEqual([90, 300_000]);
+  });
+
   it('refuses a worker cap that is no positive whole number', () => {
     expect(testingConfig.parse({ workerCaps: { jvm: 2 } }).workerCaps).toEqual({ jvm: 2 });
     expect(testingConfig.safeParse({ workerCaps: { jvm: 0 } }).success).toBe(false);

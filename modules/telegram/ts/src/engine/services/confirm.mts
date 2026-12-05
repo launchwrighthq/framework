@@ -26,7 +26,7 @@ export interface ConfirmOptions {
   yesLabel?: string;
   /** The no button label. Default `telegram.confirm.no`. */
   noLabel?: string;
-  /** The lifetime in ms. Default `CONFIRM_TTL_MS`. */
+  /** The lifetime in ms. Default config `telegram.confirm.ttlMs`, else `CONFIRM_TTL_MS`. */
   ttlMs?: number;
   /** Edit the tapped message instead of sending a new one. */
   edit?: boolean;
@@ -55,7 +55,7 @@ export function newConfirmId(): string {
 export async function confirm(ctx: TgContext, opts: ConfirmOptions): Promise<string> {
   const id = newConfirmId();
   const entry: ConfirmEntry = { data: opts.data ?? null };
-  await ctx.offers.set(confirmKey(id), entry, { ttlMs: opts.ttlMs ?? CONFIRM_TTL_MS });
+  await ctx.offers.set(confirmKey(id), entry, { ttlMs: opts.ttlMs ?? ctx.times.confirmTtlMs ?? CONFIRM_TTL_MS });
   const keyboard = [
     [
       button.action(opts.yesLabel ?? ctx.t('telegram.confirm.yes'), opts.onYes, id),

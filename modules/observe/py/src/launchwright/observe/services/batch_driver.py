@@ -23,6 +23,7 @@ class BatchSettings(Protocol):
     batch_size: int
     flush_ms: int
     max_lines: int
+    flush_deadline_seconds: float
 
 
 class BatchLogDriver(BaseDriver):
@@ -47,12 +48,13 @@ class BatchLogDriver(BaseDriver):
             driver=name,
             max_lines=settings.max_lines,
         )
+        self._flush_deadline_s = settings.flush_deadline_seconds
 
     def write(self, record: LogRecord) -> None:
         self._batch.push(to_line(record, self._stamp))
 
     def flush(self) -> None:
-        self._batch.flush()
+        self._batch.flush(self._flush_deadline_s)
 
     @property
     def dropped_lines(self) -> int:

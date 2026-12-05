@@ -33,13 +33,13 @@ export interface AdminAlertSinkDeps {
   store: StateStore;
   /** The locale of an admin without one. */
   defaultLocale: string;
-  /** How long a repeated alert of one name is muted. Default 5 minutes. */
+  /** How long a repeated alert of one name is muted. Pass config `telegram.alerts.windowMs`. Default 5 minutes. */
   windowMs?: number;
   clock?: AlertClock;
   log?: Logger;
 }
 
-const DEFAULT_WINDOW_MS = 5 * 60_000;
+export const DEFAULT_WINDOW_MS = 5 * 60_000;
 
 /** The store key of one alert name. */
 export function alertKey(name: string): string {

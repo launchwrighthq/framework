@@ -30,6 +30,7 @@ interface CallRow {
   promptHash: string | null;
   tenantId: string | null;
   errorKind: string | null;
+  stopReason: string | null;
 }
 
 const tokens = (n: number | null): string => (n === null ? '' : String(n));
@@ -66,6 +67,7 @@ export default function LlmCalls(): ReactNode {
         { key: 'task', label: 'Task' },
         { key: 'route', label: 'Route', render: (r) => `${r.profile} ${r.driver} ${r.model} (link ${r.chainPosition}, try ${r.attempt})` },
         { key: 'status', label: 'Status', render: (r) => (r.status === 'ok' ? <Badge tone="success">ok</Badge> : <Badge tone="error">{r.errorKind ?? 'error'}</Badge>) },
+        { key: 'stopReason', label: 'Stop reason', render: (r) => r.stopReason ?? '' },
         { key: 'tokens', label: 'Tokens in and out', render: (r) => `${tokens(r.inputTokens)} / ${tokens(r.outputTokens)}` },
         { key: 'latencyMs', label: 'Latency (ms)' },
         { key: 'costUsd', label: 'Cost (USD)', render: (r) => r.costUsd ?? 'no price' },

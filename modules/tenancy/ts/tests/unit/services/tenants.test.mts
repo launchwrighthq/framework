@@ -1,7 +1,10 @@
 import { eq, sql } from 'drizzle-orm';
 import { DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import { createApp, jsonLogger } from '@launchwrighthq/kernel';
+import { Outbox, outboxEvents } from '@launchwrighthq/queue';
+import { createQueueTables } from '@launchwrighthq/queue/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defaultTenantSql, seedDefaultTenant, TenantService, tenants } from '../../../src/index.mts';
+import { defaultTenantSql, seedDefaultTenant, tenantCreated, TenantService, tenancyConfig, tenants } from '../../../src/index.mts';
 import { SYSTEM, type TestWorld, world } from '../../support/world.mts';
 
 let w: TestWorld;
@@ -83,6 +86,12 @@ describe('TenantService', () => {
     await expect(service.rename(SYSTEM, '0190f0f0-0000-7000-8000-0000000000ff', 'x')).rejects.toMatchObject({ code: 'tenancy.tenant.unknown' });
   });
 
+  it('refuses a page over config key tenancy.pageMax', async () => {
+    const small = new TenantService(w.db, w.rbac, changes, undefined, tenancyConfig.parse({ pageMax: 2 }).pageMax);
+    await expect(small.page(SYSTEM, { limit: 3, offset: 0 })).rejects.toMatchObject({ code: 'db.page.invalid' });
+    expect((await small.page(SYSTEM, { limit: 2, offset: 0 })).rows.length).toBeLessThanOrEqual(2);
+  });
+
   it('pages the tenants newest first, filters by a part of the slug or the name, and counts the matches', async () => {
     await service.create(SYSTEM, { slug: 'acme', name: 'Acme Shop' });
     await service.create(SYSTEM, { slug: 'beta', name: 'Beta' });
@@ -149,5 +158,45 @@ describe('TenantService', () => {
     expect((await service.setStatus(SYSTEM, acme.id, 'suspended')).status).toBe('suspended');
     expect((await service.setStatus(SYSTEM, acme.id, 'active')).status).toBe('active');
     await expect(service.setStatus(SYSTEM, DEFAULT_TENANT_ID, 'suspended')).rejects.toMatchObject({ code: 'tenancy.tenant.default' });
+  });
+});
+
+describe('TenantService in the transaction of a caller', () => {
+  const rollback = new Error('the caller rolls back');
+
+  async function createThenRollBack(svc: TenantService): Promise<void> {
+    await expect(
+      w.db.transaction(async (tx) => {
+        await svc.create(SYSTEM, { slug: 'rolled', name: 'Rolled' }, { tx });
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+  }
+
+  it('calls the in-process listener after the commit and never after a rollback', async () => {
+    const app = createApp({ providers: [], config: {}, logger: jsonLogger({ write: () => undefined }) });
+    const seen: string[] = [];
+    app.events.on(tenantCreated, (p) => void seen.push(p.slug));
+    const svc = new TenantService(w.db, w.rbac, changes, app.events);
+    await createThenRollBack(svc);
+    expect(seen).toEqual([]);
+    await w.db.transaction(async (tx) => {
+      await svc.create(SYSTEM, { slug: 'kept', name: 'Kept' }, { tx });
+      expect(seen).toEqual([]);
+    });
+    expect(seen).toEqual(['kept']);
+  });
+
+  it('writes the outbox row in the transaction of the caller, so a rollback leaves none', async () => {
+    await createQueueTables(w.db);
+    const app = createApp({ providers: [], config: {}, logger: jsonLogger({ write: () => undefined }) });
+    const box = new Outbox(w.db);
+    app.events.setTransport((name, payload, tx) => box.publish(name, payload, tx));
+    const svc = new TenantService(w.db, w.rbac, changes, app.events);
+    await createThenRollBack(svc);
+    expect(await w.db.select().from(outboxEvents)).toEqual([]);
+    await w.db.transaction((tx) => svc.create(SYSTEM, { slug: 'kept', name: 'Kept' }, { tx }));
+    const rows = await w.db.select().from(outboxEvents);
+    expect(rows.map((r) => [r.name, (r.payload as { slug: string }).slug])).toEqual([[tenantCreated.name, 'kept']]);
   });
 });

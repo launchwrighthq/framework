@@ -6,6 +6,7 @@ sources:
   - modules/proxy/env.toml
   - modules/proxy/ts/src/config.mts
   - modules/proxy/ts/src/index.mts
+  - modules/proxy/ts/src/events.mts
   - modules/proxy/ts/src/provider.mts
   - modules/proxy/ts/src/services/pool.mts
   - modules/proxy/ts/src/services/allocator.mts
@@ -23,9 +24,11 @@ sources:
   - modules/proxy/py/src/launchwright/proxy/__init__.py
   - modules/proxy/py/src/launchwright/proxy/provider.py
   - modules/proxy/py/src/launchwright/proxy/services/pool.py
+  - modules/proxy/py/src/launchwright/proxy/services/events.py
+  - contracts/events/proxy.json
 synced:
-  commit: aae52e47a
-  hash: sha256:38fc3ad741e8886ff7b5e8c2c14fa3189fb7c73aeb85acaaad08d578e3289295
+  commit: cabefb27f
+  hash: sha256:84d54635ab25b84972c138ed2c84f2e1682248612535641160b0c1fa146a3625
 ---
 
 # Proxies
@@ -42,6 +45,7 @@ synced:
 - [Sending Requests Through a Proxy](#sending-requests-through-a-proxy)
 - [Faults and Bans](#faults-and-bans)
   - [Fault Scopes](#fault-scopes)
+- [Transactions and Events](#transactions-and-events)
 - [The Circuit Breaker](#the-circuit-breaker)
 - [The Pool Tables](#the-pool-tables)
 - [Sync](#sync)
@@ -123,6 +127,7 @@ gives a string. The keys `default`, `order`, `drivers` and `bindings` of the ear
 | `fallback` | none | The chain of a task without an entry. |
 | `defaultCountry` | none | The target country when the caller and the task name none. |
 | `cooldownMs` | `60000` | How long a profile is skipped after a `PROVIDER` fault. |
+| `reasonMax` | `500` | The longest fault or ban reason that the pool stores and logs, in characters. A longer one is cut. |
 | `sync.everyMs` | `1800000` | The interval of `proxy.sync`, 30 minutes. |
 
 The module has these drivers:
@@ -386,6 +391,35 @@ a non-2xx answer, or in the text of a proxy error, sets its scope, with the reas
 `{ PROVIDER: ['TRAFFIC_EXHAUSTED'] }`, and a `faultTokens` field replaces it. The other drivers
 have no default.
 
+## Transactions and Events {#transactions-and-events}
+
+`assign`, `release`, `report` and `ban` take the transaction of the caller as `tx`. With `tx`,
+every query of the call runs in that transaction, and a rollback of the caller removes the
+assignments and the bans of the call. Each write opens a savepoint, so a lost race rolls back only
+its own statements:
+
+```ts
+await db.transaction(async (tx) => {
+  const assignment = await pool.assign('show:17', 'feeds', { country: 'DE', tx });
+  await pool.release('show:2', 'feeds', { tx });
+  await pool.ban('dc:3101', 'feeds', { reason: 'refused', tx });
+});
+```
+
+The pool emits an event on the kernel event bus after each change. With the `queue` outbox, the
+relay delivers it. `contracts/events/proxy.json` lists the names and the payload schemas:
+
+| Event | When |
+|---|---|
+| `proxy.assignment_created` | `assign` wrote a new assignment. A live assignment that `assign` gives again emits nothing. |
+| `proxy.assignment_released` | An assignment ended. `reason` is its release reason, such as `released`, `banned` or `exit_invalid`. |
+| `proxy.exit_banned` | A new ban. `subject` is null for a ban of the whole task, and `released` counts the assignments that it ended. |
+| `proxy.fault_reported` | A `SESSION` or a `PROVIDER` report. A `TRANSIENT` report emits nothing. |
+
+The TS constants are `assignmentCreated`, `assignmentReleased`, `exitBanned` and `faultReported`.
+The Python constants are `ASSIGNMENT_CREATED`, `ASSIGNMENT_RELEASED`, `EXIT_BANNED` and
+`FAULT_REPORTED`. Both languages send the same payload keys.
+
 ## The Circuit Breaker {#the-circuit-breaker}
 
 Each profile has one breaker. A `PROVIDER` fault from `report()`, `probe()`, `rotate()` or a sync
@@ -526,9 +560,11 @@ errors.
 ## The Python Side {#python-extras}
 
 The Python `ProxyPool` has the same methods with snake case keywords: `assign(holder, task, *,
-country=None, subject=None)`, `report(assignment, scope, *, reason, subject=None)` and
-`ban(exit_id, task, *, reason, subject=None)`. The dishka provider is `ProxyModuleProvider`, because
-`ProxyProvider` is the driver kind. Python reads and writes the same tables and the same breaker
+country=None, subject=None, conn=None)`, `release(holder, task, *, conn=None)`,
+`report(assignment, scope, *, reason, subject=None, conn=None)` and `ban(exit_id, task, *, reason,
+subject=None, conn=None)`. `conn` is the SQLAlchemy `AsyncConnection` of the caller's transaction.
+The dishka provider is `ProxyModuleProvider`, because `ProxyProvider` is the driver kind. It gives
+the pool the kernel `EventBus`. Python reads and writes the same tables and the same breaker
 keys. One case list, `fixtures/contract/pool.cases.json` of the module, holds the pool, lease, ban
 and breaker rules. The `pool` contract suite runs every case in both languages, so both give the
 same answers.

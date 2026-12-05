@@ -1,5 +1,6 @@
 // The siteverify call that Turnstile and hCaptcha share: a form POST that answers with JSON.
-import { isRedirect } from '@launchwrighthq/kernel/fetch';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
+import { type ProviderFetch, type ProviderResponse, providerRequest } from '@launchwrighthq/kernel/fetch';
 import type { CaptchaReason, CaptchaResult } from '../drivers/captcha/contract.mts';
 import { MAX_TOKEN_LENGTH } from '../drivers/captcha/contract.mts';
 
@@ -12,7 +13,7 @@ export interface SiteverifyAnswer {
 }
 
 export interface SiteverifyRequest {
-  fetch: typeof fetch;
+  fetch: ProviderFetch;
   url: string;
   form: Record<string, string | undefined>;
   timeoutMs: number;
@@ -25,6 +26,19 @@ export function precheck(token: string): CaptchaResult | undefined {
   return undefined;
 }
 
+/** Every 4xx status: a siteverify API answers a refused request with a JSON body that holds error codes. */
+const CLIENT_ERRORS: readonly number[] = Array.from({ length: 100 }, (_, i) => 400 + i);
+
+/** The `unavailable` result of a failed call, with one code that names the status or the cause. */
+function unavailable(err: LaunchwrightError): CaptchaResult {
+  const status = err.context.status;
+  const causeName = err.cause instanceof Error ? err.cause.name : 'error';
+  if (typeof status !== 'number') return { ok: false, reason: 'unavailable', codes: [`fetch: ${causeName}`] };
+  if (err.code.endsWith('.redirect')) return { ok: false, reason: 'unavailable', codes: [`http ${status}: redirect not followed`] };
+  if (err.code.endsWith('.read')) return { ok: false, reason: 'unavailable', codes: [`http ${status}: ${causeName} in body`] };
+  return { ok: false, reason: 'unavailable', codes: [`http ${status}`] };
+}
+
 /**
  * Posts the form and reads the JSON answer. Gives `unavailable` for no answer, a timeout, a 3xx, a
  * 5xx, or a body that is not a JSON object. A 3xx is never followed, so the secret in the form
@@ -33,30 +47,21 @@ export function precheck(token: string): CaptchaResult | undefined {
 export async function siteverify(req: SiteverifyRequest): Promise<SiteverifyAnswer | CaptchaResult> {
   const body = new URLSearchParams();
   for (const [k, v] of Object.entries(req.form)) if (v !== undefined && v !== '') body.set(k, v);
-  let res: Response;
+  let res: ProviderResponse;
   try {
-    res = await req.fetch(req.url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-      redirect: 'manual',
-      signal: AbortSignal.timeout(req.timeoutMs),
+    res = await providerRequest(req.fetch, {
+      area: 'abuse.captcha',
+      supplier: 'siteverify',
+      what: 'siteverify',
+      req: { method: 'POST', url: req.url, headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString() },
+      allow: CLIENT_ERRORS,
+      timeoutMs: req.timeoutMs,
     });
-  } catch (cause) {
-    return { ok: false, reason: 'unavailable', codes: [`fetch: ${cause instanceof Error ? cause.name : 'error'}`] };
+  } catch (err) {
+    if (err instanceof LaunchwrightError) return unavailable(err);
+    throw err;
   }
-  if (isRedirect(res)) {
-    await res.body?.cancel();
-    return { ok: false, reason: 'unavailable', codes: [`http ${res.status}: redirect not followed`] };
-  }
-  if (res.status >= 500) return { ok: false, reason: 'unavailable', codes: [`http ${res.status}`] };
-  const text = await res.text();
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch (cause) {
-    return { ok: false, reason: 'unavailable', codes: [`http ${res.status}: ${cause instanceof Error ? cause.name : 'error'} in body`] };
-  }
+  const parsed = res.body;
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     return { ok: false, reason: 'unavailable', codes: [`http ${res.status}: body is not an object`] };
   }

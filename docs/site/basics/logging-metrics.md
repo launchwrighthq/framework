@@ -24,8 +24,8 @@ sources:
   - modules/http/py/src/launchwright/http/services/metrics.py
   - modules/http/ts/src/provider.mts
 synced:
-  commit: 5b892b090
-  hash: sha256:75a465590333fafac3209e0eda1518e5e2f37a1ca2ce60c0321e48bc9d046598
+  commit: f30bb8346
+  hash: sha256:840f55c06f9e1a8f843d4370fd6fb2f6c566d2a95128f41b606c9a268bdd2e90
 ---
 
 # Logging and Metrics
@@ -110,7 +110,7 @@ A slow or stalled endpoint never blocks a request and never grows memory without
 | Runtime | Bound |
 |---|---|
 | TS | Each send of an HTTP driver fails after `timeoutMs` of the driver (default 10,000). At most `observe.maxPendingBatches` batches wait (default 10). A new batch over the cap drops the oldest one and adds 1 to the counter `observe_batches_dropped_total`, tagged with the driver. |
-| Python | `write()` puts the line in a queue of `maxLines` lines (default 10,000) and returns. One daemon thread per driver sends the batches. A full queue drops the oldest line and counts it in `dropped_lines`. `flush()` waits 5 s at most and then raises `observe.log.flush`. |
+| Python | `write()` puts the line in a queue of `maxLines` lines (default 10,000) and returns. One daemon thread per driver sends the batches. A full queue drops the oldest line and counts it in `dropped_lines`. `flush()` waits `flushDeadlineSeconds` of the driver (default 5 s) at most and then raises `observe.log.flush`. |
 
 ```ts
 // launchwright.config.ts: a cap of 20 batches and a send timeout of 5 s
@@ -286,7 +286,7 @@ setup("ai.worker", container.get(LogManager), capture=container.get(ErrorCapture
 | Hand-off | `emit` never blocks and never calls the tracker. It puts the record on a queue of 1000 on the loop of the container. A full queue drops the record and counts it. |
 | Event | `level` is `fatal` for `CRITICAL`, else `error`. `tags` holds `logger`, `app` and `process`. `extra` holds the `extra=` fields of the record. The tracker redacts them. |
 | Failure | A failed send writes `observe.errors.capture_failed` with the error code. |
-| Stop | The close of the container takes the handler off the root logger and waits 5 seconds at most for the queue. One `observe.errors.dropped` line gives the count of records that were not sent. |
+| Stop | The close of the container takes the handler off the root logger and waits `observe.errors.drainSeconds` (default 5 seconds) at most for the queue. One `observe.errors.dropped` line gives the count of records that were not sent. |
 
 ## Recording Metrics {#recording-metrics}
 
@@ -316,9 +316,15 @@ of its own. An async app starts it with `await container.get(ObserveFlush)`.
 - A driver that no code built is not built and not flushed.
 - A failed flush writes `observe.metrics.flush_failed` on the logger `launchwright.observe`, with
   the driver name and the error code. The timer goes on.
-- The close of the container stops the timers, then flushes every built metrics driver and error
-  tracker once.
+- The close of the container stops the timers, then flushes every built metrics driver, log
+  driver and error tracker once. A failed log flush writes `observe.logs.flush_failed`.
 - Each process flushes its own buffers, so each replica sends its own series.
+
+The Python container provides the kernel `Target` of the process. The `victorialogs` driver takes
+the app of the target as its default `service`. The `victoriametrics` driver adds the label
+`instance` with `<app>.<process>@<host>`, so two processes of one app on one host write two
+series. A `service` or a `labels.instance` of the config wins, and a container without an app adds
+no label.
 
 ### Request Metrics {#request-metrics}
 

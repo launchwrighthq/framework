@@ -60,6 +60,12 @@ from launchwright.proxy.services.dial import (
     pick_dial_ipv4,
     system_resolve,
 )
+from launchwright.proxy.services.events import (
+    ASSIGNMENT_CREATED,
+    ASSIGNMENT_RELEASED,
+    EXIT_BANNED,
+    FAULT_REPORTED,
+)
 from launchwright.proxy.services.exit_rows import SecretBox, exit_id_of, secret_aad
 from launchwright.proxy.services.gateway import GatewayConfig, GatewayProxyProvider, GatewaySession
 from launchwright.proxy.services.geo import NearestResult, centroids, nearest_country
@@ -90,10 +96,14 @@ from launchwright.proxy.settings import ProfileSettings, ProxySettings, TaskSett
 from launchwright.proxy.tables import ProxyTables, proxy_tables, tables_from_settings
 
 __all__ = [
+    "ASSIGNMENT_CREATED",
+    "ASSIGNMENT_RELEASED",
     "CAPABILITIES",
     "DATAIMPULSE_FAULT_TOKENS",
     "DEFAULT_PROBE_TIMEOUT_MS",
     "DEFAULT_PROBE_URL",
+    "EXIT_BANNED",
+    "FAULT_REPORTED",
     "FAULT_SCOPES",
     "IPROYAL_PARAMETERS",
     "MASK",

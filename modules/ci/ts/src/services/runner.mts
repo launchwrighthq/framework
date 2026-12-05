@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Clock, LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kernel';
+import type { RunLimits } from '../config.mts';
 import { conditionSource, evaluate, expressionsIn, interpolate, mentionsStatusFunction, parseExpression, type Scope, toText, truthy } from './expr.mts';
 import { runProcess } from './process.mts';
 import { type Shim, SHIMS } from './shims.mts';
@@ -67,6 +68,8 @@ export interface RunOptions {
   log: (line: string) => void;
   /** The time source of the job durations. Default: `systemClock`. */
   clock?: Clock;
+  /** The budgets of the shims and of the kill of a step. Default: the defaults of config section `ci`. */
+  limits?: RunLimits;
 }
 
 /** The budget of a step without `timeout-minutes`: 360 minutes, the default of Actions. */
@@ -350,6 +353,7 @@ class LocalRun {
           env: { ...(this.opts.env ?? process.env), ...env },
           tempDir: join(this.workspace, '..', 'temp'),
           log: (l) => this.log(l),
+          ...(this.opts.limits ? { limits: this.opts.limits } : {}),
         });
         return { outcome: 'success', outputs: r.outputs ?? {}, env: {} };
       }
@@ -390,6 +394,7 @@ class LocalRun {
       },
       onLine: (line) => this.log(`     ${line}`),
       timeoutMs: (step['timeout-minutes'] ?? STEP_TIMEOUT_MINUTES) * 60_000,
+      ...(this.opts.limits ? { killGraceMs: this.opts.limits.killGraceMs } : {}),
     });
     if (r.timedOut) this.log(`  !! the step ran over timeout-minutes ${step['timeout-minutes'] ?? STEP_TIMEOUT_MINUTES}`);
     return {

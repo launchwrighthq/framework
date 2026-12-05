@@ -7,7 +7,8 @@ import { LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kerne
  *   `limits.<task>.onInvalid` is `next`;
  * - stop: `aborted` (the caller aborted);
  * - go to the next link: every other kind, and a retry kind after the last retry. `rejected` is an
- *   answer that the `accept` check of the request refused.
+ *   answer that the `accept` check of the request refused, or an answer with no tool call when the
+ *   request requires one.
  */
 export type LlmErrorKind =
   | 'rate_limit'

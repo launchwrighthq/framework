@@ -15,7 +15,14 @@ from typing import Any, Literal
 from urllib.parse import quote
 
 import httpx
-from launchwright.kernel import BaseDriver, LaunchwrightError
+from launchwright.kernel import (
+    BaseDriver,
+    LaunchwrightError,
+    ProviderCall,
+    ProviderOptions,
+    client_send_sync,
+    provider_request,
+)
 from launchwright.storage.services.keys import assert_key, assert_prefix
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -43,6 +50,10 @@ class BunnyConfig(BaseModel):
     timeout_ms: int = Field(default=30_000, alias="timeoutMs", gt=0)
 
 
+_REFUSALS = tuple(range(400, 600))
+"""The 4xx and 5xx statuses. ``provider_request`` returns them, and each method reads them."""
+
+
 def bunny_host(region: str) -> str:
     """``storage.bunnycdn.com`` for ``de``, else ``<region>.storage.bunnycdn.com``."""
     return "storage.bunnycdn.com" if region == "de" else f"{region}.storage.bunnycdn.com"
@@ -66,17 +77,42 @@ class BunnyStorageDriver(BaseDriver):
         content: bytes | None = None,
         headers: Mapping[str, str] | None = None,
     ) -> httpx.Response:
+        """Send one request through ``provider_request``, which follows no redirect, so the
+        access key stays with Bunny. A 3xx raises ``storage.bunny.redirect``."""
         sent = {**(headers or {}), "AccessKey": self.config.access_key}
+        url = f"{self._base}/{quote(path)}"
+        call = ProviderCall(url=url, method=method, headers=sent, body=content)
+        options = ProviderOptions(
+            area="storage.bunny",
+            supplier="Bunny Storage",
+            allow=_REFUSALS,
+            expect="raw",
+            accept="*/*",
+        )
         try:
-            return self.client.request(
-                method, f"{self._base}/{quote(path)}", content=content, headers=sent
+            response: httpx.Response = provider_request(
+                client_send_sync(self.client), call, options
+            ).body
+        except LaunchwrightError as e:
+            raise self._no_answer(e, method, path) from (e.__cause__ or e)
+        return response
+
+    @staticmethod
+    def _no_answer(error: LaunchwrightError, method: str, path: str) -> LaunchwrightError:
+        """The error of a request with no answer, or with a redirect that was not followed."""
+        if error.code == "storage.bunny.redirect":
+            status = error.context.get("status")
+            return LaunchwrightError(
+                "storage.bunny.redirect",
+                f"Bunny Storage {method} /{path} answered a redirect {status}, "
+                "which is not followed",
+                context={"method": method, "path": path, "status": status},
             )
-        except httpx.HTTPError as e:
-            raise LaunchwrightError(
-                "storage.bunny.request",
-                f"Bunny Storage {method} /{path} failed: no response",
-                context={"method": method, "path": path},
-            ) from e
+        return LaunchwrightError(
+            "storage.bunny.request",
+            f"Bunny Storage {method} /{path} failed: no response",
+            context={"method": method, "path": path},
+        )
 
     def _unsupported(self, key: str) -> LaunchwrightError:
         return LaunchwrightError(

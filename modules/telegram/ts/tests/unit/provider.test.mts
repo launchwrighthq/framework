@@ -2,7 +2,7 @@
 // route through the http module.
 import { cacheProvider } from '@launchwrighthq/cache';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
-import { ACCOUNT_FOLD_HOOKS, DB, dbProvider, DEFAULT_TENANT_ID, FoldHookRegistry } from '@launchwrighthq/db';
+import { ACCOUNT_FOLD_HOOKS, DB, dbProvider, DEFAULT_TENANT_ID, FoldHookRegistry, USER_DATA, UserDataHookRegistry } from '@launchwrighthq/db';
 import { buildHonoApp, httpProvider } from '@launchwrighthq/http';
 import { i18nProvider } from '@launchwrighthq/i18n';
 import { type App, BootError, createApp, jsonLogger, type Provider, provider } from '@launchwrighthq/kernel';
@@ -84,6 +84,17 @@ describe('telegramProvider', () => {
     const db = app.get(DB);
     await db.insert(botUsers).values({ tenantId: DEFAULT_TENANT_ID, botId: BOT_A.id, tgUserId: 7, chatId: 7, userId: 'linked' });
     expect(await hooks[0]?.rank({ db, tenantId: DEFAULT_TENANT_ID, userId: 'linked' })).toBe(25);
+  });
+
+  it('registers its user data hook when the app binds the user data hooks', async () => {
+    const accounts = provider({
+      name: 'accounts',
+      register(app) {
+        app.instance(USER_DATA, new UserDataHookRegistry());
+      },
+    });
+    const app = await boot(good, [accounts]);
+    expect(app.get(USER_DATA).list().map((h) => [h.module, h.order])).toEqual([['telegram', 50]]);
   });
 
   it('keeps the reach probe schedule of one app when another app stops', async () => {

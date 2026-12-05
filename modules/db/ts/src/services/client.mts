@@ -12,7 +12,7 @@ import { memoryPglite } from './memory-pglite.mts';
 import { checkSchemaName, checkTableMap, DEFAULT_SCHEMA, resolveTableName, type TableMap, tableRenames } from './names.mts';
 import { type AnyOrm, mapDialect, pgliteOrm, pgOrm } from './orm.mts';
 import { type DbVitalsSink, observePglite, observePool, vitalsSource, watchDbVitals } from './vitals.mts';
-import { PG_TIMEOUT_DEFAULTS } from '../config.mts';
+import { DELETE_CHUNK, PG_TIMEOUT_DEFAULTS } from '../config.mts';
 
 export type DbDriver = 'pg' | 'pglite';
 
@@ -32,10 +32,20 @@ export interface Db extends Omit<NodePgDatabase, '_' | 'query' | 'transaction'> 
   readonly tables: TableMap;
   /** The Postgres schema of this Db: the `search_path` of each connection. Default `public`. */
   readonly schema: string;
+  /** The rows of one delete statement of `deleteInChunks` and `purgeSoftDeleted` (`db.deleteChunk`). */
+  readonly deleteChunk: number;
   /** The physical name of a table under the map of this Db, for SQL that you write by hand. */
   tableName(module: string, key: string): string;
   /** Runs `fn` in a transaction. A nested call opens a savepoint. */
   transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T>;
+  /**
+   * Runs `fn` after the outermost transaction of this Db commits, in the order of the calls. A
+   * rollback drops it, and so does the rollback of the savepoint that holds the call. Outside a
+   * transaction, runs `fn` at once and throws its error. After a commit, every callback runs, and
+   * a failed one makes `transaction()` throw `db.after_commit` with the failure as cause. The rows
+   * stay committed.
+   */
+  afterCommit(fn: () => Promise<void> | void): Promise<void>;
   /**
    * Runs `fn` on one connection of the pool, held until `fn` ends, for work that a session holds:
    * a session advisory lock, or `SET` without `LOCAL`. With PGlite, a single client or inside a
@@ -96,6 +106,8 @@ export interface DbOptions {
    * `db.schema.name`.
    */
   schema?: string | undefined;
+  /** The rows of one delete statement of `deleteInChunks` and `purgeSoftDeleted`. Default `DELETE_CHUNK`. */
+  deleteChunk?: number | undefined;
   /** The pool of the `pg` driver. Absent fields keep the node-postgres defaults. */
   pool?: PoolSettings | undefined;
   /** Session settings of each `pg` connection. Absent fields keep the server defaults. */
@@ -164,6 +176,7 @@ interface DbContext {
   readonly driver: DbDriver;
   readonly map: TableMap;
   readonly schema: string;
+  readonly deleteChunk: number;
   /** The Drizzle dialect that names each table under `map`. */
   readonly sqlDialect: PgDialect;
 }
@@ -214,12 +227,36 @@ async function listenOn(source: Source, channel: string, onNotify: (payload: str
   }
 }
 
-function wrap(orm: AnyOrm, ctx: DbContext, source: Source, close: () => Promise<void>): Db {
+type AfterCommit = () => Promise<void> | void;
+
+/** Runs the after-commit callbacks of one committed transaction. Throws `db.after_commit` when any failed. */
+async function runAfterCommit(callbacks: AfterCommit[]): Promise<void> {
+  const errors: unknown[] = [];
+  for (const fn of callbacks) {
+    try {
+      await fn();
+    } catch (err) {
+      errors.push(err);
+    }
+  }
+  if (errors.length > 0) {
+    throw new LaunchwrightError('db.after_commit', `The transaction committed, but ${errors.length} after-commit callback(s) failed: ${errors.map(messageOf).join('; ')}`, {
+      cause: errors.length === 1 ? errors[0] : new AggregateError(errors),
+    });
+  }
+}
+
+/**
+ * `pending` holds the after-commit callbacks of the transaction that this Db is, and is undefined
+ * outside a transaction.
+ */
+function wrap(orm: AnyOrm, ctx: DbContext, source: Source, close: () => Promise<void>, pending?: AfterCommit[]): Db {
   const o = orm as unknown as NodePgDatabase;
   const self = (): Db => db as unknown as Db;
   const db = {
     dialect: ctx.driver,
     schema: ctx.schema,
+    deleteChunk: ctx.deleteChunk,
     orm: o,
     tables: ctx.map,
     tableName(module: string, key: string): string {
@@ -236,9 +273,18 @@ function wrap(orm: AnyOrm, ctx: DbContext, source: Source, close: () => Promise<
     delete: o.delete.bind(o),
     refreshMaterializedView: o.refreshMaterializedView.bind(o),
     execute: o.execute.bind(o),
-    transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
+    async transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
       const closeTx = refuseClose('db.close.transaction', 'close() is not allowed inside a transaction. Close the Db that opened it.');
-      return orm.transaction((tx) => fn(wrap(tx as unknown as AnyOrm, ctx, { kind: 'scoped', scope: 'transaction' }, closeTx)));
+      const own: AfterCommit[] = [];
+      const out = await orm.transaction((tx) => fn(wrap(tx as unknown as AnyOrm, ctx, { kind: 'scoped', scope: 'transaction' }, closeTx, own)));
+      // A released savepoint hands its callbacks to the transaction around it.
+      if (pending) pending.push(...own);
+      else await runAfterCommit(own);
+      return out;
+    },
+    async afterCommit(fn: AfterCommit): Promise<void> {
+      if (pending) pending.push(fn);
+      else await fn();
     },
     reserve(): Promise<ReservedConnection> {
       if (source.kind === 'pool') return reservePool(source.pool, ctx);
@@ -265,13 +311,24 @@ function wrap(orm: AnyOrm, ctx: DbContext, source: Source, close: () => Promise<
   return db as unknown as Db;
 }
 
+/**
+ * A view of the transaction `tx` that acts as the outermost scope for `afterCommit`: its own
+ * `afterCommit` runs at once, and a `transaction()` on it runs its callbacks when its savepoint
+ * is released. The test database runs each test in a transaction that never commits, so a
+ * savepoint of a test acts there as a transaction does in production.
+ */
+export function outermostView(tx: Db): Db {
+  const closeTx = refuseClose('db.close.transaction', 'close() is not allowed inside a transaction. Close the Db that opened it.');
+  return wrap(tx.orm as unknown as AnyOrm, contextOf(tx.dialect, tx.tables, tx.schema), { kind: 'scoped', scope: 'transaction' }, closeTx);
+}
+
 function once(fn: () => Promise<void>): () => Promise<void> {
   let done: Promise<void> | undefined;
   return () => (done ??= fn());
 }
 
-function contextOf(driver: DbDriver, map: TableMap, schema: string): DbContext {
-  return { driver, map, schema, sqlDialect: mapDialect(tableRenames(map)) };
+function contextOf(driver: DbDriver, map: TableMap, schema: string, deleteChunk: number = DELETE_CHUNK): DbContext {
+  return { driver, map, schema, deleteChunk, sqlDialect: mapDialect(tableRenames(map)) };
 }
 
 /**
@@ -319,7 +376,7 @@ export function openDb(opts: DbOptions): Db {
   const searchPath = schema === DEFAULT_SCHEMA ? [] : ['-c', `search_path=${schema}`];
   if (opts.driver === 'pglite') {
     // The map is checked before PGlite starts, so a bad map opens nothing.
-    const ctx = contextOf('pglite', map, schema);
+    const ctx = contextOf('pglite', map, schema, opts.deleteChunk);
     const startParams = searchPath.length === 0 ? {} : { startParams: [...PGlite.defaultStartParams, ...searchPath] };
     const client = opts.dataDir ? new PGlite({ dataDir: pgliteDataDir(opts.dataDir), ...startParams }) : memoryPglite(startParams);
     return withVitals(pgliteDbIn(client, ctx), opts, (sink, clock) => observePglite(client, sink, clock));
@@ -330,7 +387,7 @@ export function openDb(opts: DbOptions): Db {
   if (!opts.url) {
     throw new LaunchwrightError('db.url', 'The pg driver needs a url.', { context: { key: 'url' } });
   }
-  const ctx = contextOf('pg', map, schema);
+  const ctx = contextOf('pg', map, schema, opts.deleteChunk);
   const settings = withTimeoutDefaults(opts);
   const pool = new pg.Pool(pgPoolConfig(opts.url, searchPath, settings));
   logPoolErrors(pool, opts.log ?? jsonLogger());

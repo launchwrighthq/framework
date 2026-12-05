@@ -3,7 +3,8 @@
 // in the state store, never in the callback data.
 import { fakeClock } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
-import { confirm, confirmFeature, takeConfirm } from '../../../../src/engine/services/confirm.mts';
+import { telegramConfig } from '../../../../src/config.mts';
+import { CONFIRM_TTL_MS, confirm, confirmFeature, takeConfirm } from '../../../../src/engine/services/confirm.mts';
 import { defineFeature } from '../../../../src/engine/services/feature.mts';
 import { makeUpdate, TEST_USER } from '../../../../src/testing/index.mts';
 import { BOT_A, harness } from '../../../support/harness.mts';
@@ -85,6 +86,28 @@ describe('confirm (through the router)', () => {
     const { h, bot, clock } = await open();
     const yes = dataOf(h, 'Yes');
     await clock.advance(TTL_MS + 1);
+    await tap(h, bot, yes);
+    expect(deletions(h)).toBe(0);
+    expect(h.api.callsOf('answerCallbackQuery').at(-1)).toMatchObject({ text: 'This confirmation has expired.' });
+  });
+
+  it('gives a dialog without its own ttl the config telegram.confirm.ttlMs', async () => {
+    const cfg = telegramConfig.parse({ confirm: { ttlMs: 5_000 } });
+    expect(cfg.confirm.ttlMs).not.toBe(CONFIRM_TTL_MS);
+    const plain = defineFeature({
+      name: 'plain',
+      commands: {
+        drop: async (ctx) => {
+          await confirm(ctx, { text: 'Delete it?', onYes: 'danger:delete', yesLabel: 'Yes', noLabel: 'No' });
+        },
+      },
+    });
+    const clock = fakeClock();
+    const h = harness({ features: [danger, plain], clock, times: { confirmTtlMs: cfg.confirm.ttlMs }, dict: { en: { 'telegram.confirm.gone': 'This confirmation has expired.' } } });
+    const bot = (await h.registry.get(BOT_A.id))!;
+    await h.runtime.process(bot, makeUpdate.command('drop'));
+    const yes = dataOf(h, 'Yes');
+    await clock.advance(5_001);
     await tap(h, bot, yes);
     expect(deletions(h)).toBe(0);
     expect(h.api.callsOf('answerCallbackQuery').at(-1)).toMatchObject({ text: 'This confirmation has expired.' });

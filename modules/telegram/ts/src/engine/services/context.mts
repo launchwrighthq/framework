@@ -46,6 +46,14 @@ export interface WizardControl {
   start(ctx: TgContext, id: string, input?: unknown): Promise<void>;
 }
 
+/** The engine defaults of config section `telegram`. An absent value keeps the default of its helper. */
+export interface EngineTimes {
+  confirmTtlMs?: number;
+  wizardTtlMs?: number;
+  loaderCadenceMs?: number;
+  loaderFloodCapMs?: number;
+}
+
 export interface ContextDeps {
   api: BotApi;
   sender: Sender;
@@ -58,6 +66,7 @@ export interface ContextDeps {
   wizards: WizardControl;
   /** The TTL of a session value without its own. */
   sessionTtlMs: number;
+  times?: EngineTimes;
   log?: Logger;
 }
 
@@ -157,6 +166,11 @@ export class TgContext {
 
   get log(): Logger | undefined {
     return this.deps.log;
+  }
+
+  /** The engine defaults of config section `telegram`: `confirm`, wizard and `loader` times. */
+  get times(): EngineTimes {
+    return this.deps.times ?? {};
   }
 
   /** The text of an i18n key in the actor's locale. The engine's own keys have English fallbacks. */

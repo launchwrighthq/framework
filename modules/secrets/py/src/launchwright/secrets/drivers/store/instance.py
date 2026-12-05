@@ -1,5 +1,6 @@
 """The ``instance`` store driver: the role credentials of an EC2 instance or an ECS task."""
 
+from datetime import timedelta
 from typing import Any, Literal
 
 import httpx
@@ -9,6 +10,7 @@ from launchwright.secrets.drivers.store.aws_ssm import AwsSsmDriver
 from launchwright.secrets.drivers.store.contract import STORE_SPEC_VERSION
 from launchwright.secrets.services.aws import AwsAccess
 from launchwright.secrets.services.instance_credentials import (
+    REFRESH,
     InstanceCredentialOptions,
     InstanceMetadata,
     instance_credentials,
@@ -32,6 +34,8 @@ class InstanceConfig(BaseModel):
     ecs_full_uri: str | None = None
     ecs_auth_token: str | None = Field(default=None, min_length=1)
     timeout_ms: int = Field(default=1000, ge=1)
+    refresh_ms: int = Field(default=int(REFRESH.total_seconds() * 1000), ge=0)
+    """The time before expiry at which the driver fetches new role credentials."""
     region: str | None = Field(default=None, min_length=1)
     """Required with ``ecs``. With ``imds``, the instance region is the default."""
 
@@ -81,7 +85,7 @@ class InstanceSecretsDriver(BaseDriver):
         clock = clock or SystemClock()
         self._metadata = InstanceMetadata(_options(c), client)
         access = AwsAccess(
-            instance_credentials(self._metadata, clock),
+            instance_credentials(self._metadata, clock, timedelta(milliseconds=c.refresh_ms)),
             c.region or instance_region(self._metadata),
         )
         rest = dict(c.model_extra or {})

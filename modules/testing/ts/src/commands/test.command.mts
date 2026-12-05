@@ -187,7 +187,7 @@ async function runSubcommand(sub: string, args: string[], opts: TestCommandOptio
 
 /**
  * Loads `../services/test-services.mts` when it exists; without it the run gets no service
- * env. `opts` carries `testing.services` and `testing.buckets`.
+ * env. `opts` carries `testing.services`, `testing.buckets` and the two service waits.
  */
 async function ensureServices(plan: Plan, root: string, opts: ServicesOptions): Promise<Record<string, string>> {
   const url = new URL('../services/test-services.mts', import.meta.url);
@@ -429,7 +429,7 @@ async function runTests(args: string[], opts: TestCommandOptions, planOnly: bool
     clock: opts.clock ?? systemClock,
     services:
       opts.services ??
-      ((p, r) => ensureServices(p, r, { configured: cfg.services, buckets: cfg.buckets, env, ...(opts.loadDev ? { loadDev: opts.loadDev } : {}) })),
+      ((p, r) => ensureServices(p, r, { configured: cfg.services, buckets: cfg.buckets, waitSeconds: cfg.servicesWaitSeconds, lockWaitMs: cfg.servicesLockWaitMs, env, ...(opts.loadDev ? { loadDev: opts.loadDev } : {}) })),
     // A runner without a file list would also run the files of an excluded folder.
     runAll: plan.full && f.shard === null && f.sel.tiers === null && cfg.exclude.length === 0,
     ...(failedFirst ? { failedFirst } : {}),

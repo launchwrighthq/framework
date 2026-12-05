@@ -10,6 +10,11 @@ export interface UserDataContext<Tx = unknown> {
   tenantId: string;
   userId: string;
   now: Date;
+  /**
+   * The email addresses of the user in lower case, read before the marker pass wipes them. A hook
+   * reads them to reach rows keyed by an address, not by the user id. Empty or absent: none known.
+   */
+  emails?: readonly string[];
 }
 
 /**

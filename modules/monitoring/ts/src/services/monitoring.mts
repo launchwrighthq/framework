@@ -81,11 +81,12 @@ export class MonitoringService {
   }
 
   /** Writes the files to `<root>/<outDir>` and removes the ones a previous render wrote that went away. */
-  async write(root: string): Promise<{ dir: string; files: string[]; secrets: SecretBinding[]; nodeAgentSecrets: SecretBinding[] }> {
+  async write(root: string): Promise<{ dir: string; files: string[]; secrets: SecretBinding[]; nodeAgentSecrets: SecretBinding[]; rootCertificate?: string }> {
     const stack = this.render();
     const dir = resolve(join(root, this.cfg.outDir));
     const files = await writeTree(dir, { ...stack.files, ...stack.nodeAgent.files });
-    return { dir, files, secrets: stack.secrets, nodeAgentSecrets: stack.nodeAgent.secrets };
+    const cert = stack.rootCertificate !== undefined ? { rootCertificate: stack.rootCertificate } : {};
+    return { dir, files, secrets: stack.secrets, nodeAgentSecrets: stack.nodeAgent.secrets, ...cert };
   }
 
   /**

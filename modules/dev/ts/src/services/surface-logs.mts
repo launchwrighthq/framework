@@ -3,11 +3,10 @@
 import { closeSync, fchmodSync, fstatSync, openSync, renameSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Clock, LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kernel';
+import { LOG_ROTATE_BYTES } from '../config.mts';
 import { privateDir } from './files.mts';
 import type { GitRunner } from './git-config.mts';
 
-/** The size at which a log file moves to `<surface>.log.1`. */
-export const LOG_ROTATE_BYTES = 10 * 1024 * 1024;
 
 /** The log folder of the runs of one env of a checkout. */
 export function logsDir(root: string, env: string): string {

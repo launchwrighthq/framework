@@ -600,7 +600,7 @@
 .lw-combobox__empty { padding: 8px 12px; color: var(--lw-color-on-surface-variant); }
 .lw-multi-select { display: inline-block; }
 .lw-multi-select__option { padding: 4px 0; }
-.lw-toggle-group { display: inline-flex; gap: 0; }
+.lw-toggle-group { display: inline-flex; flex-wrap: wrap; gap: 0; }
 .lw-toggle-group__item { border-radius: 0; margin-left: -1px; }
 .lw-toggle-group__item:first-child { border-radius: var(--lw-radius-sm) 0 0 var(--lw-radius-sm); margin-left: 0; }
 .lw-toggle-group__item:last-child { border-radius: 0 var(--lw-radius-sm) var(--lw-radius-sm) 0; }

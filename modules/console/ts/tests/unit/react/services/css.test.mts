@@ -22,6 +22,21 @@ describe('CONSOLE_CSS', () => {
     expect(rule('.lw-console-impersonation')).toContain('var(--lw-color-danger-container)');
   });
 
+  it('makes each scroll box the containing block of its absolute children', () => {
+    const narrow = CONSOLE_CSS.slice(CONSOLE_CSS.indexOf('@media (max-width: 1024px)'));
+    const bare = narrow.split('\n').find((l) => l.trim().startsWith('.lw-console-page table:not(.lw-console-scroll > table) {'));
+    const boxes = { '.lw-console-scroll': rule('.lw-console-scroll'), 'a table with no scroll box, under 1024 px': bare ?? '' };
+    const open = Object.entries(boxes).filter(([, css]) => !(css.includes('overflow-x: auto') && css.includes('position: relative')));
+    expect(open.map(([name]) => name)).toEqual([]);
+  });
+
+  it('wraps every control row and clips a table cell on one line', () => {
+    const rows = ['.lw-console-actions', '.lw-console-range', '.lw-console-grid-toolbar', '.lw-console-grid-tools', '.lw-console-pager', '.lw-console-pager-steps'];
+    expect(rows.filter((selector) => !rule(selector).includes('flex-wrap: wrap'))).toEqual([]);
+    const cell = rule('.lw-console-table th, .lw-console-table td');
+    expect([cell.includes('text-overflow: ellipsis'), cell.includes('wrap')]).toEqual([true, false]);
+  });
+
   it('moves the header items to a row of their own under 1024 px', () => {
     const narrow = CONSOLE_CSS.slice(CONSOLE_CSS.indexOf('@media (max-width: 1024px)'));
     const line = narrow.split('\n').find((l) => l.trim().startsWith('.lw-console-header-items {'));

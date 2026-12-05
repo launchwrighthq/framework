@@ -60,10 +60,11 @@ function modulesOf(opts: HarnessCommandOptions): ModuleSource[] {
   return (opts.modules ?? []).filter((m) => m.name !== 'harness');
 }
 
-function engine(opts: HarnessCommandOptions): EngineRun {
+function engine(opts: HarnessCommandOptions, config: HarnessConfig): EngineRun {
   return {
     packageDir: opts.packageDir ?? AGENT_HARNESS_DIR,
     root: opts.cwd,
+    timeoutMs: config.engineTimeoutMs,
     // The installer's summary line names the harness, so `lw new` can show it.
     out: (line) => opts.out(line.startsWith('ah install: ') ? `harness: ${line.slice('ah install: '.length)}` : line),
     err: opts.err,
@@ -125,7 +126,7 @@ async function sync(opts: HarnessCommandOptions, config: HarnessConfig): Promise
   const stage = mkdtempSync(join(tmpdir(), 'lw-harness-'));
   try {
     const files = [...manifests.map((m) => stageManifest(m, values, stage)), ...config.extra.map((p) => (isAbsolute(p) ? p : join(opts.cwd, p)))];
-    const run = engine(opts);
+    const run = engine(opts, config);
     return runEngine(run, ['install', '--project', '--from', run.packageDir, ...files.flatMap((f) => ['--manifest', f])]);
   } finally {
     rmSync(stage, { recursive: true, force: true });
@@ -140,7 +141,7 @@ async function check(opts: HarnessCommandOptions, config: HarnessConfig): Promis
   const ignore = readTextOrNullSync(join(opts.cwd, GITIGNORE_FILE));
   const ignoreOk = withRunOutputIgnored(ignore) === ignore;
   if (!ignoreOk) opts.out(`${GITIGNORE_FILE} differs`);
-  const code = runEngine(engine(opts), ['check']);
+  const code = runEngine(engine(opts, config), ['check']);
   if (!configOk) opts.err(`harness: ${CONFIG_FILE} differs from the Launchwright config; run lw harness sync`);
   if (!ignoreOk) opts.err(`harness: ${GITIGNORE_FILE} does not ignore the devbox output folder; run lw harness sync`);
   return configOk && ignoreOk && code === 0 ? 0 : 1;
@@ -164,11 +165,11 @@ export const harnessCommand = {
     try {
       if (subcommand === 'sync' && rest.length === 0) return await sync(opts, config);
       if (subcommand === 'check' && rest.length === 0) return await check(opts, config);
-      if (subcommand === 'selftest' && rest.length === 0) return runEngine(engine(opts), ['selftest']);
-      if (subcommand === 'comments') return runEngine(engine(opts), ['comments', ...rest]);
+      if (subcommand === 'selftest' && rest.length === 0) return runEngine(engine(opts, config), ['selftest']);
+      if (subcommand === 'comments') return runEngine(engine(opts, config), ['comments', ...rest]);
       if (subcommand === 'lint') {
         if (rest.length === 0) return usage(opts, 'lw harness lint needs at least one file or folder');
-        return runEngine(engine(opts), ['lint', ...rest]);
+        return runEngine(engine(opts, config), ['lint', ...rest]);
       }
     } catch (e) {
       if (!(e instanceof LaunchwrightError)) throw e;

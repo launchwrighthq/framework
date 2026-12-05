@@ -34,6 +34,7 @@ export { ChannelManager } from './services/channels.mts';
 export { Deliveries, type DeliveryQuery, type DeliveryRow } from './services/deliveries.mts';
 export { type Fetch, providerFetch, retryAfterMs } from './services/http.mts';
 export { notifyFoldHook } from './services/fold-hook.mts';
+export { notifyUserDataHook } from './services/user-data-hook.mts';
 export { Inbox, type InboxItem } from './services/inbox.mts';
 export { isSafeLink } from './services/links.mts';
 export { type Mute, Mutes } from './services/mutes.mts';

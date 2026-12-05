@@ -1,6 +1,6 @@
 // The deploy probe against a fake host: the good answers and each problem it reports.
 import { describe, expect, it } from 'vitest';
-import { probeSite } from '../../../src/index.mts';
+import { edgeConfig, probeSite } from '../../../src/index.mts';
 
 type Answer = { status: number; type?: string; location?: string } | Error;
 
@@ -29,6 +29,15 @@ function host(answers: Record<string, Answer>): { fetch: typeof fetch; calls: Ar
 }
 
 describe('probeSite', () => {
+  it('ends each request after config key edge.assets.probeTimeoutMs', async () => {
+    const { probeTimeoutMs } = edgeConfig.parse({ assets: { probeTimeoutMs: 20 } }).assets;
+    const stuck = ((_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)))) as typeof fetch;
+    const out = await probeSite('https://app.example.test/', { fetch: stuck, timeoutMs: probeTimeoutMs });
+    expect(out.ok).toBe(false);
+    expect(out.checks.map((c) => c.problem?.startsWith('request failed'))).toEqual([true, true, true]);
+  });
+
   it('passes a good host with three manual-redirect GET requests', async () => {
     const h = host(GOOD);
     const out = await probeSite('https://app.example.test/', { fetch: h.fetch });

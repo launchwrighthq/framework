@@ -1,5 +1,5 @@
 // The job table and the effect ledger of the `queue` module as plain SQL, and
-// factories for their rows. Console does not depend on `@launchwrighthq/queue`.
+// factories for their rows. The reads of console take these tables by SQL.
 import type { Db } from '@launchwrighthq/db';
 import { sql } from 'drizzle-orm';
 
@@ -10,7 +10,9 @@ export async function createQueueTables(db: Db): Promise<void> {
     max_attempts integer not null default 5, lease_owner text, lease_until timestamptz, last_error text, dedupe_key text,
     tenant_id uuid, created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
     result jsonb, paused_from text, cancel_requested_at timestamptz, lease_losses integer not null default 0,
-    generation integer not null default 0)`);
+    generation integer not null default 0, notify text)`);
+  await db.execute(sql`create table queue_inbound (
+    source text not null, external_id text not null, received_at timestamptz not null default now(), primary key (source, external_id))`);
   await db.execute(sql`create table queue_effects (
     id uuid primary key, job_id uuid, name text not null, key text not null, state text not null,
     policy text not null default 'reconcile', payload jsonb not null default '{}'::jsonb, result jsonb, last_error text,
@@ -31,14 +33,15 @@ export interface JobRow {
   leaseLosses?: number;
   generation?: number;
   pausedFrom?: string | null;
+  notify?: string | null;
 }
 
 export async function insertJob(db: Db, j: JobRow): Promise<void> {
   await db.execute(sql`insert into queue_jobs (id, kind, state, tenant_id, attempts, lease_owner, last_error, result, created_at,
-      lease_losses, generation, paused_from)
+      lease_losses, generation, paused_from, notify)
     values (${j.id}, ${j.kind ?? 'report.send'}, ${j.state ?? 'queued'}, ${j.tenantId ?? null}, ${j.attempts ?? 0}, ${j.leaseOwner ?? null},
       ${j.lastError ?? null}, ${j.result === undefined ? null : JSON.stringify(j.result)}::jsonb, ${j.createdAt ?? '2026-11-16T10:00:00Z'},
-      ${j.leaseLosses ?? 0}, ${j.generation ?? 0}, ${j.pausedFrom ?? null})`);
+      ${j.leaseLosses ?? 0}, ${j.generation ?? 0}, ${j.pausedFrom ?? null}, ${j.notify ?? null})`);
 }
 
 export interface EffectRow {

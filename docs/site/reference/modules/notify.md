@@ -106,3 +106,4 @@ Notification catalog, channel drivers (telegram, email, webpush, expo, sms, slac
 
 - [Events](/digging-deeper/events)
 - [Notifications](/digging-deeper/notifications)
+- [Soft Delete and Erasure](/database/soft-delete-erasure)

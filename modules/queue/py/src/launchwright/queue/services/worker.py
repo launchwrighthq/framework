@@ -38,7 +38,7 @@ from ..drivers.queue.contract import (
 from .affinity import Affinity, WorkerAffinity, wait_claim
 from .context import JobContext, SaveState
 from .effect_store import EffectStore, effect_store
-from .effects import EffectQuota
+from .effects import MAX_EFFECT_RESULT_BYTES, EffectQuota
 from .job import (
     DEFAULT_BACKOFF,
     Backoff,
@@ -115,13 +115,16 @@ def guarded_hook(hook: LeaseLostHook | None, log: logging.Logger) -> LeaseLostHo
 
 
 def make_ledger(
-    driver: QueueDriver, store: EffectStore | None, quota: EffectQuota | None
+    driver: QueueDriver,
+    store: EffectStore | None,
+    quota: EffectQuota | None,
+    result_max_bytes: int = MAX_EFFECT_RESULT_BYTES,
 ) -> EffectLedger | None:
     """The effect ledger of ``driver``: ``store``, else the store of the driver, else None."""
     chosen = store or effect_store(driver)
     if chosen is None:
         return None
-    return EffectLedger(chosen, _resume(driver), quota)
+    return EffectLedger(chosen, _resume(driver), quota, result_max_bytes=result_max_bytes)
 
 
 def _resume(driver: QueueDriver) -> Any:
@@ -151,6 +154,7 @@ class WorkerOptions:
     affinity: Affinity | None = None
     routes: LaneRoutes | None = None
     on_lease_lost: LeaseLostHook | None = None
+    effect_result_max_bytes: int = MAX_EFFECT_RESULT_BYTES
 
 
 class Worker:
@@ -191,7 +195,7 @@ class Worker:
         self.lanes = o.lanes
         self.log = o.logger or logging.getLogger("launchwright.queue")
         self.clock: Clock = o.clock or SystemClock()
-        self.ledger = make_ledger(driver, o.effects, o.quota)
+        self.ledger = make_ledger(driver, o.effects, o.quota, o.effect_result_max_bytes)
         self.affinity = o.affinity
         self._affinity = WorkerAffinity(o.affinity)
         self.routes = o.routes

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { CADDY_SNIPPET, CADDYFILE, type MonitoringInput, monitoringConfig, renderStack } from '../../../src/index.mts';
+import { CADDY_ROOT_CERT, CADDY_SNIPPET, CADDYFILE, type MonitoringInput, monitoringConfig, renderStack, SCRAPE_FILE } from '../../../src/index.mts';
 import { fullConfig, SECRET_VALUES } from '../../support/full-config.mts';
 
 type Service = {
@@ -37,6 +37,14 @@ function privateGlitchtip(url: string): MonitoringInput {
   full.glitchtip!.url = url;
   full.nodeAgent = { enabled: false };
   full.proxy = { mode: 'none' };
+  return full as MonitoringInput;
+}
+
+/** The full config with GlitchTip on the private name `host` and `glitchtip.tls: 'internal'`. */
+function internalGlitchtip(host: string): MonitoringInput {
+  const full = fullConfig() as Record<string, Record<string, unknown>>;
+  full.glitchtip!.hostname = host;
+  full.glitchtip!.tls = 'internal';
   return full as MonitoringInput;
 }
 
@@ -180,6 +188,43 @@ describe('renderStack', () => {
     const neither = privateGlitchtip('http://100.101.102.103:8000') as { glitchtip: Record<string, unknown> };
     delete neither.glitchtip.url;
     expect([configKey(both as MonitoringInput), configKey(neither as MonitoringInput)]).toEqual(['monitoring.glitchtip.url', 'monitoring.glitchtip.hostname']);
+  });
+
+  it('serves the GlitchTip hostname with tls internal and names the root certificate of Caddy', () => {
+    const host = 'errors.internal.example';
+    const s = renderStack(internalGlitchtip(host));
+    const caddy = s.files[CADDYFILE] as string;
+    const [, site] = caddy.split(`\n${host} {\n`);
+    expect(site?.split('\n').slice(0, 4)).toEqual([
+      '\timport lw_monitoring_hardened',
+      '',
+      `\t# No public issuer reaches this name. Install ${CADDY_ROOT_CERT} of this container in each client.`,
+      '\ttls internal',
+    ]);
+    expect(caddy.match(/^\ttls internal$/gm)).toHaveLength(1);
+    expect(s.rootCertificate).toBe(CADDY_ROOT_CERT);
+    expect(compose(s.files).services.glitchtip?.environment?.GLITCHTIP_DOMAIN).toBe(`https://${host}`);
+  });
+
+  it('leaves a tls internal site out of the blackbox probes, because blackbox does not trust that CA', () => {
+    const host = 'errors.internal.example';
+    const scrape = (cfg: MonitoringInput): string => renderStack(cfg).files[SCRAPE_FILE] as string;
+    const plain = internalGlitchtip(host) as { glitchtip: Record<string, unknown> };
+    delete plain.glitchtip.tls;
+    const probe = `https://${host}/health`;
+    expect([scrape(plain as MonitoringInput).includes(probe), scrape(internalGlitchtip(host)).includes(probe)]).toEqual([true, false]);
+  });
+
+  it('renders no tls directive and no root certificate without glitchtip.tls', () => {
+    const s = renderStack(fullConfig());
+    expect([(s.files[CADDYFILE] as string).includes('tls internal'), s.rootCertificate]).toEqual([false, undefined]);
+  });
+
+  it('refuses glitchtip.tls internal without a hostname and without the bundled proxy', () => {
+    const onUrl = privateGlitchtip('http://100.101.102.103:8000') as { glitchtip: Record<string, unknown> };
+    onUrl.glitchtip.tls = 'internal';
+    const external = { ...internalGlitchtip('errors.internal.example'), proxy: { ...(fullConfig().proxy as object), mode: 'external' as const } };
+    expect([configKey(onUrl as MonitoringInput), configKey(external)]).toEqual(['monitoring.glitchtip.tls', 'monitoring.glitchtip.tls']);
   });
 
   it('routes alerts: Watchdog to the blackhole, then the configured routes, then the default receiver', () => {

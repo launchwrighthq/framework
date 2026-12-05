@@ -58,6 +58,10 @@
       "ts": "BullMqQueueDriver",
       "reason": "ts-helper"
     },
+    "cancelJob": {
+      "ts": "cancelJob",
+      "reason": "ts-helper"
+    },
     "cancelled": {
       "ts": "cancelled",
       "reason": "ts-helper"

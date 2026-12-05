@@ -13,6 +13,7 @@ from launchwright.gpu_image import (
     BuildRequest,
     CliDockerClient,
     ImageFile,
+    ProcessRunner,
     RunResult,
     RunSpec,
     Stream,
@@ -36,6 +37,7 @@ class Recorded:
         self.echo: list[bool] = []
         self.envs: list[dict[str, str] | None] = []
         self.stdins: list[bytes | None] = []
+        self.timeouts: list[float | None] = []
         self.saved = b""
 
     def run(
@@ -51,6 +53,7 @@ class Recorded:
         self.echo.append(echo)
         self.envs.append(None if env is None else dict(env))
         self.stdins.append(stdin)
+        self.timeouts.append(timeout)
         return self.answers.get(tuple(argv[1:]), RunResult(0, b"", b""))
 
     @contextmanager
@@ -268,6 +271,19 @@ def test_files_reads_legacy_gzip_and_oci_layouts() -> None:
         ("w/model.safetensors", 5),
     ]
     assert all(row.layer.startswith("sha256:") for row in found)
+
+
+def test_the_config_sets_the_time_limit_of_each_kind_of_call() -> None:
+    runner = Recorded()
+    config = {"callTimeout": 7, "transferTimeout": 9, "containerTimeout": 3}
+    client = CliDockerClient(config, runner=runner, env={"PATH": "/usr/bin"})
+    client.tag(REF, REF)
+    client.push(REF)
+    client.run(SPEC)
+    assert runner.timeouts == [7, 9, 3]
+    process = CliDockerClient({"transferTimeout": 9}).runner
+    assert isinstance(process, ProcessRunner)
+    assert process.stream_timeout == 9
 
 
 def test_bad_config_is_refused() -> None:

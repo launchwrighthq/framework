@@ -40,6 +40,16 @@ def test_reads_the_keys_in_camel_case() -> None:
     assert settings.tables.strikes == "lwg_strikes"
 
 
+def test_reads_the_call_url_life_and_the_registry_timeout() -> None:
+    settings = GpuSettings.model_validate(
+        {"broker": {"callUrlSeconds": 600}, "images": {"registryTimeoutSeconds": 5}}
+    )
+    assert settings.broker.call_url_seconds == 600
+    assert settings.images.registry_timeout_seconds == 5
+    assert GpuSettings().broker.call_url_seconds == 3600
+    assert GpuSettings().images.registry_timeout_seconds == 30.0
+
+
 def test_takes_an_empty_list_of_steps() -> None:
     settings = GpuSettings.model_validate({"placement": {"quarantine": {"steps": []}}})
     assert settings.placement.quarantine.steps == ()

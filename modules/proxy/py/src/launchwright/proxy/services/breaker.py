@@ -5,10 +5,11 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
 from launchwright.kernel import SystemClock
-from launchwright.proxy.drivers.proxy.contract import FaultScope, ProbeResult
+from launchwright.proxy.drivers.proxy.contract import FaultScope, ProbeResult, ProxyFault
 
 type BreakerState = Literal["closed", "open", "half-open"]
 #: pass: use the profile. probe: this caller holds the one half-open probe. blocked: skip it.
@@ -196,6 +197,21 @@ class CircuitBreaker:
         """The time in ms since epoch when an open profile becomes half open."""
         trip = await self.store.trip(profile)
         return None if trip is None else trip.opened_at + self.cooldown_ms
+
+    async def open_error(self, profile: str) -> ProxyFault:
+        """The ``proxy.provider.open`` fault of an open profile, with the end of its cooldown."""
+        until = await self.open_until(profile)
+        when = (
+            datetime.fromtimestamp(until / 1000, UTC).isoformat()
+            if until is not None
+            else "a probe passes"
+        )
+        return ProxyFault(
+            "proxy.provider.open",
+            f'Proxy profile "{profile}" is open after a PROVIDER fault until {when}',
+            "PROVIDER",
+            context={"profile": profile, "until": until},
+        )
 
     async def acquire(self, profile: str) -> Passage:
         trip = await self.store.trip(profile)

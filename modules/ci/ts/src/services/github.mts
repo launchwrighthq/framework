@@ -1,6 +1,7 @@
 // The `github` context of a local run, read from the project's git checkout.
 import { basename } from 'node:path';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { PROCESS_LIMITS, type ProcessLimits } from '../config.mts';
 import { capture } from './process.mts';
 
 export interface GithubContextOptions {
@@ -10,6 +11,8 @@ export interface GithubContextOptions {
   baseRef?: string;
   /** The time source of `github.run_id`. Default: `systemClock`. */
   clock?: Clock;
+  /** The budgets of each git call. Default: the defaults of config section `ci`. */
+  limits?: ProcessLimits;
 }
 
 /**
@@ -17,10 +20,10 @@ export interface GithubContextOptions {
  * The `gh` login or `GH_TOKEN` gives the access. A failed call rejects with `ci.run.vars`, so a
  * run never reads an empty variable that GitHub holds.
  */
-export function githubVars(root: string, env?: NodeJS.ProcessEnv): { list(): Promise<Record<string, string>> } {
+export function githubVars(root: string, env?: NodeJS.ProcessEnv, limits: ProcessLimits = PROCESS_LIMITS): { list(): Promise<Record<string, string>> } {
   return {
     async list() {
-      const text = await capture('gh', ['variable', 'list', '--json', 'name,value'], root, env).catch((cause: unknown) => {
+      const text = await capture('gh', ['variable', 'list', '--json', 'name,value'], root, env, limits).catch((cause: unknown) => {
         throw new LaunchwrightError('ci.run.vars', 'gh variable list failed: GitHub must answer, or the vars of the run are unknown', { cause });
       });
       let rows: unknown;
@@ -45,10 +48,10 @@ export function repositoryOf(url: string): string | null {
   return m ? (m[1] as string) : null;
 }
 
-async function remoteUrl(root: string): Promise<string | null> {
-  const remotes = (await capture('git', ['remote'], root)).split('\n').filter(Boolean);
+async function remoteUrl(root: string, limits: ProcessLimits): Promise<string | null> {
+  const remotes = (await capture('git', ['remote'], root, undefined, limits)).split('\n').filter(Boolean);
   if (!remotes.includes('origin')) return null;
-  return capture('git', ['remote', 'get-url', 'origin'], root);
+  return capture('git', ['remote', 'get-url', 'origin'], root, undefined, limits);
 }
 
 /**
@@ -56,9 +59,10 @@ async function remoteUrl(root: string): Promise<string | null> {
  * `origin` remote, else it is `local/<folder name>`.
  */
 export async function localGithubContext(root: string, opts: GithubContextOptions = {}): Promise<Record<string, unknown>> {
-  const sha = await capture('git', ['rev-parse', 'HEAD'], root);
-  const branch = await capture('git', ['rev-parse', '--abbrev-ref', 'HEAD'], root);
-  const url = await remoteUrl(root);
+  const limits = opts.limits ?? PROCESS_LIMITS;
+  const sha = await capture('git', ['rev-parse', 'HEAD'], root, undefined, limits);
+  const branch = await capture('git', ['rev-parse', '--abbrev-ref', 'HEAD'], root, undefined, limits);
+  const url = await remoteUrl(root, limits);
   const repository = (url && repositoryOf(url)) ?? `local/${basename(root)}`;
   const [owner] = repository.split('/');
   return {

@@ -3,7 +3,7 @@ import { type Db, pageWindow, scopedQuery, tenantScope, withTx, type WriteOption
 import { type Clock, type EventBus, type EventDef, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import type { RbacService } from '@launchwrighthq/rbac';
 import { and, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
-import type { LoraConfig } from '../config.mts';
+import { DEFAULT_LIMIT, type LoraConfig, VERSION_ATTEMPTS } from '../config.mts';
 import { type LoraChangedPayload, loraRegistered, loraReviewed } from '../events.mts';
 import { loras } from '../schema.mts';
 import type { Actor, LoraCatalog, LoraDecision, LoraEntry, LoraFilter, LoraOwnerKind, LoraReviewStatus, RegisterLoraInput } from './types.mts';
@@ -21,9 +21,6 @@ const DECISIONS: readonly LoraDecision[] = ['approved', 'rejected'];
 export const SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DEFAULT_LIMIT = 50;
-/** Attempts of an insert with the next version, when a parallel insert takes the same version. */
-const VERSION_ATTEMPTS = 3;
 
 /** The services that the catalog uses. The provider passes getters, so each one resolves on first use. */
 export interface LoraDeps {
@@ -77,7 +74,8 @@ function checkInput(input: RegisterLoraInput): void {
 export class LoraService implements LoraCatalog {
   constructor(
     protected readonly deps: LoraDeps,
-    protected readonly cfg: LoraConfig = { maxLimit: 200 },
+    /** Section `lora`. An absent `defaultLimit` or `versionAttempts` takes the default of its key. */
+    protected readonly cfg: Pick<LoraConfig, 'maxLimit'> & Partial<Pick<LoraConfig, 'defaultLimit' | 'versionAttempts'>> = { maxLimit: 200 },
   ) {}
 
   async register(actor: Actor, input: RegisterLoraInput, opts: WriteOptions = {}): Promise<LoraEntry> {
@@ -104,7 +102,7 @@ export class LoraService implements LoraCatalog {
       reviewStatus: 'pending',
       createdBy: owner.kind === 'system' && actor.via === 'system' ? SYSTEM_OWNER : actor.userId,
     };
-    const attempts = input.version === undefined ? VERSION_ATTEMPTS : 1;
+    const attempts = input.version === undefined ? (this.cfg.versionAttempts ?? VERSION_ATTEMPTS) : 1;
     for (let attempt = 1; ; attempt += 1) {
       const version = input.version ?? sql<number>`(select coalesce(max(${loras.version}), 0) + 1 from ${loras} where ${same})`;
       try {
@@ -141,12 +139,12 @@ export class LoraService implements LoraCatalog {
   /** Emits `event` for an entry whose change committed, and gives the entry back. */
   private async changed(event: EventDef<LoraChangedPayload>, e: LoraEntry): Promise<LoraEntry> {
     const payload = { loraId: e.id, tenantId: e.tenantId, ownerKind: e.ownerKind, ownerId: e.ownerId, name: e.name, version: e.version, reviewStatus: e.reviewStatus };
-    await this.deps.events?.emit(event, payload);
+    await this.deps.events?.emit(event, payload, { tx: this.deps.db });
     return e;
   }
 
   async list(actor: Actor, filter: LoraFilter = {}): Promise<LoraEntry[]> {
-    const { limit } = pageWindow(filter.limit === undefined ? {} : { pageSize: filter.limit }, { max: this.cfg.maxLimit, size: DEFAULT_LIMIT });
+    const { limit } = pageWindow(filter.limit === undefined ? {} : { pageSize: filter.limit }, { max: this.cfg.maxLimit, size: this.cfg.defaultLimit ?? DEFAULT_LIMIT });
     const offset = filter.offset ?? 0;
     if (!Number.isInteger(offset) || offset < 0) {
       throw new LaunchwrightError('lora.list.offset', 'The LoRA page offset must be an integer of 0 or more.', { context: { offset } });

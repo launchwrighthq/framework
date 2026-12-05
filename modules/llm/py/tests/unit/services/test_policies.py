@@ -11,7 +11,9 @@ from launchwright.llm import (
     AnswerCheckInput,
     ChainWalk,
     ChainWalkInput,
+    ChatCall,
     ChatRequest,
+    ChatResult,
     FailoverAction,
     FailoverInput,
     FailoverPolicy,
@@ -20,6 +22,8 @@ from launchwright.llm import (
     LlmManager,
     LlmProvider,
     RouteLink,
+    ToolCall,
+    Usage,
     UserMessage,
     default_answer_check,
     default_chain_walk,
@@ -145,3 +149,31 @@ async def test_takes_a_chain_walk_that_tries_the_last_link_first(
 def test_the_default_chain_walk_keeps_the_chain_order() -> None:
     links: Sequence[RouteLink] = (RouteLink("a"), RouteLink("b"))
     assert default_chain_walk(ChainWalkInput("t", "task", links)) == list(links)
+
+
+def _checked(text: str, calls: list[ToolCall], tool_choice: Any) -> Any:
+    call = ChatCall(model="m", messages=[UserMessage("Weather?")], tool_choice=tool_choice)
+    result = ChatResult(text, calls, "end", Usage(1, 1), "m")
+    return default_answer_check(AnswerCheckInput(result, call, "fake", "p", "m"))
+
+
+def test_rejects_a_text_answer_to_a_required_tool_call() -> None:
+    with pytest.raises(LlmError) as raised:
+        _checked("It is sunny.", [], "required")
+    assert raised.value.kind == "rejected"
+    assert raised.value.message == "The request requires a tool call, and the answer has none."
+
+
+def test_passes_a_tool_call_answer_to_a_required_tool_call() -> None:
+    assert _checked("", [ToolCall("t1", "get_weather", {})], "required") is None
+
+
+def test_keeps_a_blank_answer_to_a_required_tool_call_blank() -> None:
+    with pytest.raises(LlmError) as raised:
+        _checked("", [], "required")
+    assert raised.value.kind == "blank"
+
+
+@pytest.mark.parametrize("choice", ["auto", "none", None])
+def test_passes_a_text_answer_to_a_request_that_requires_no_tool_call(choice: Any) -> None:
+    assert _checked("It is sunny.", [], choice) is None

@@ -1,6 +1,6 @@
 # queue
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/queue` gives durable jobs to a Launchwright project: queue drivers, job
 definitions, a worker with a lease and a heartbeat, retry with backoff, a dead-letter set, a
@@ -52,11 +52,14 @@ Section `queue`:
 | `worker.drainSeconds` | 60 | The time that the Python `SyncWorker` gives the running job after SIGTERM or SIGHUP. |
 | `backoff.baseMs`, `backoff.maxMs` | 5000, 3600000 | The retry delay (contract: 5 s, cap 1 h). |
 | `maxAttempts` | 5 | The attempts of a job that sets none. |
+| `resultMaxBytes` | 65536 | The largest job result and saved job state, in bytes of JSON. A larger result fails the job for good. Python reads it too. |
 | `lanes`, `defaultLane` | `{}`, `default` | Kind patterns per lane (spec 2.6.1). |
 | `worker.lanes` | every lane | The lanes of the workers of this process when neither `--lanes` nor section `apps` names some. |
 | `effects.reconcileSeconds`, `effects.maxChecks`, `effects.batch` | 30, 10, 100 | The reconcile pass (spec 2.3.4). |
 | `effects.orphanSeconds` | 600 | An effect whose check no pass took for this long escalates: no app has a check for its name. |
 | `effects.checkLeaseMs` | 300000 | How long one check holds an effect before another pass may take it again. |
+| `effects.resultMaxBytes` | 65536 | The largest saved result of an effect, in bytes of JSON. Python reads it too. |
+| `effects.pageMax` | 500 | Python: the largest page of `EffectStore.page`. |
 | `scheduler.enabled` | true | The worker dispatches schedules while it holds the leader lock. |
 | `outbox.transport` | true | `app.events.emit()` writes an outbox row, and the relay runs the `app.events.on` handlers. |
 | `outbox.relay` | true | Schedules `queue.outbox_relay` on `outbox.relayCron`. Python reads it in `schedule_relay`. |
@@ -67,6 +70,7 @@ Section `queue`:
 | `retention.enabled`, `retention.cron` | true, `17 * * * *` | The hourly retention job. Python reads the `retention` keys too (Python retention, below). |
 | `retention.jobsMs`, `.outboxMs`, `.inboundMs` | 7 d, 7 d, 30 d | The age at which old rows go. |
 | `retention.effectsDays` | 30 | The age at which a `confirmed` or `failed` effect of a terminal job goes. An `uncertain` effect never goes. |
+| `retention.chunk` | 1000 | The most rows of one delete statement of the retention job. Python reads it too. |
 | `metrics.enabled`, `metrics.intervalMs` | true, 30000 | The queue gauges (below), and how often the leader sends them. Python reads them in `schedule_metrics`. |
 | `kinds.root` | the nearest folder with `launchwright.config.ts` | The project root that holds `contracts/jobs/kinds/` and `contracts/apps.json`. |
 | `kinds.app` | none | The app of this process. Its worker must handle each kind that the app owns (Job kind contracts, below). |
@@ -82,7 +86,7 @@ and when two lanes have patterns of equal length that match one job kind (code
 | Driver | Config | Capabilities |
 |---|---|---|
 | `postgres` | none: it uses `DB` | `delay`, `priority`, `deadLetter`, `dedupe`, `transactional` |
-| `rabbitmq` | `url` (required), `project` (`lw`), `deliveryLimit` (5), `pollOnly` (`[]`); `lanes` and `defaultLane` come from the section | the same as `postgres` |
+| `rabbitmq` | `url` (required), `project` (`lw`), `deliveryLimit` (5), `pollOnly` (`[]`), `pollSliceMs` (100, the sleep between two polls of the queues); `lanes` and `defaultLane` come from the section | the same as `postgres` |
 | `bullmq` | `url` (required), `prefix` (`lw`), `stalledIntervalMs` (5000) | `delay`, `priority`, `deadLetter`, `dedupe` |
 | `sqs` standard | `queueUrl`, `region` (required), `endpoint`, `deadLetterQueueUrl` | `delay` (15 min at most), `deadLetter` with a DLQ URL |
 | `sqs` FIFO (`.fifo` URL) | the same | `exactlyOnceWindow`, `deadLetter` with a DLQ URL |
@@ -117,7 +121,7 @@ future `runAt` needs `delay`, a priority other than 0 needs `priority`, a `dedup
   it, `ctx.signal` aborts.
 - `ctx.container` is a scope per run. For a tenant job it holds `TENANT_SCOPE`.
 - The maintenance timer sweeps leases that ended and ticks the scheduler.
-- `handle` may return a JSON value of 64 KB at most. The worker saves it in `result` when the job
+- `handle` may return a JSON value of `resultMaxBytes` (default 64 KB) at most. The worker saves it in `result` when the job
   succeeds. A larger value sends the job to `dead` with `queue.job.result`.
 - A handler throws `ctx.waitFor(event, timeoutMs?)` or `new WaitFor(event)` to give up its lease.
   The job goes to `waiting` and the attempt does not count. `driver.resume(event)`, or
@@ -127,7 +131,8 @@ future `runAt` needs `delay`, a priority other than 0 needs `priority`, a `dedup
   the job. The move to `succeeded`, `dead` or `cancelled` resumes it in the transaction of the
   move, the lease sweep and the operator cancel included. The capability is `notify`: `postgres`,
   `rabbitmq` and `fake` have it, and `bullmq` and `sqs` refuse it with `queue.capability`. A bad
-  event fails with `queue.event.invalid`. Python takes `notify=` on `enqueue` and `enqueue_sync`.
+  event fails with `queue.event.invalid`. Python takes `notify=` on `enqueue`, `enqueue_sync` and
+  `QueueManager.dispatch`.
 - An enqueue stores the current trace of the kernel in the `trace` column
   (`{ traceparent, request_id }`), or `enqueue({ trace })` when given. The worker runs the job
   inside a child span of it, so the log lines of the job carry the `traceId` and the `requestId`
@@ -607,7 +612,7 @@ worker.run()
 
 | Rule | Behavior |
 |---|---|
-| Loop | The main thread claims one job, runs the handler and completes the job. The return value is the job `result` (JSON, 64 KB at most). |
+| Loop | The main thread claims one job, runs the handler and completes the job. The return value is the job `result` (JSON, `resultMaxBytes` at most, default 64 KB). |
 | Heartbeat | A thread renews the lease every `worker.heartbeatMs` (10,000). A renewal that finds another owner, or a lease that ran out with no renewal, sets `ctx.lease_lost`. The next `ctx.effect` or `ctx.check()` then raises `queue.lease.lost`. `SyncWorker(heartbeat_ms=None)` starts no thread, and the lease then ends after `lease_ms`. A driver with `shares_connection = True` (`bind_queue`) refuses a heartbeat thread with `queue.worker.heartbeat`. |
 | Cancel | A renewal that sees `cancel_requested_at` sets `ctx.cancel_requested`. `ctx.check()` then raises `queue.job.cancelled`. |
 | Drain | SIGTERM and SIGHUP stop the claim. The running job gets `worker.drainSeconds` (60) to end. After that, the worker interrupts the handler, logs `queue.worker.drain_timeout`, and the sweep ends the lease. A job claimed during the drain goes back to `queued` with its attempt given back. |
@@ -853,7 +858,7 @@ A record that no `suspend` takes goes with the inbound rows at `retention.inboun
 ### Python retention
 
 The Python job `queue.retention` runs the deletes of TS `jobs/retention.job.mts` with the same
-SQL and the ages of settings `queue.retention`:
+SQL, the ages of settings `queue.retention` and its `chunk` (1000 rows per delete statement):
 
 | Rows | Deleted when |
 |---|---|
@@ -909,6 +914,13 @@ const worker = app.get(QUEUE).worker({ concurrency: 8 });
 worker.start();
 process.on('SIGTERM', () => void worker.stop());
 ```
+
+## User data
+
+The jobs, the outbox events and the effects carry the payload that each module writes, for
+example the place of a sign-in in `auth.device_new`. These tables have no `user_id` column, so
+erasure does not read them. The retention job deletes them after `retention.jobsMs` and
+`retention.outboxMs` (7 days each). `actor_id` of a pause is the id of an operator.
 
 ## Tests
 

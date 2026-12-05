@@ -12,7 +12,8 @@ from ...services.types import ProfileOptions, ProviderMetadata, ProviderOptions,
 
 CHAT_SPEC_VERSION = "2"
 """The version of the ChatDriver interface. A breaking change bumps it. Version 2: a tool result
-can be a list of parts with an error flag, and messages and results carry thinking blocks."""
+can be a list of parts with an error flag, and messages and results carry thinking blocks. The
+optional native content of a result and a message needs no new version."""
 
 TOOLS, VISION, SCHEMA, STREAM, THINKING, CACHE, MODELS = (
     "tools", "vision", "schema", "stream", "thinking", "cache", "models",
@@ -67,6 +68,15 @@ class ThinkingBlock:
 
 
 @dataclass(frozen=True)
+class NativeContent:
+    """The content blocks of an answer as the provider sent them, in order. Only the driver named
+    ``driver`` sends them back, unchanged. Another driver rebuilds the turn from its fields."""
+
+    driver: str
+    content: Sequence[Any]
+
+
+@dataclass(frozen=True)
 class UserMessage:
     content: str | Sequence[ContentPart]
 
@@ -76,6 +86,7 @@ class AssistantMessage:
     content: str = ""
     tool_calls: Sequence[ToolCall] = ()
     thinking: Sequence[ThinkingBlock] = ()
+    native: NativeContent | None = None
 
 
 @dataclass(frozen=True)
@@ -127,6 +138,7 @@ class ChatResult:
     model: str
     provider_metadata: ProviderMetadata = field(default_factory=dict)
     thinking: list[ThinkingBlock] = field(default_factory=list)
+    native: NativeContent | None = None
 
 
 @dataclass(frozen=True)
@@ -219,10 +231,11 @@ class _Wrapped(Protocol):
 
 
 def assistant_message(result: ChatResult | _Wrapped) -> AssistantMessage:
-    """The assistant turn of an answer for the next request: the text, the tool calls and the
-    thinking blocks. Takes a driver result or the result of ``LlmManager.chat``."""
+    """The assistant turn of an answer for the next request: the text, the tool calls, the
+    thinking blocks and the native content. Takes a driver result or the result of
+    ``LlmManager.chat``."""
     r = result if isinstance(result, ChatResult) else result.result
-    return AssistantMessage(r.text, list(r.tool_calls), list(r.thinking))
+    return AssistantMessage(r.text, list(r.tool_calls), list(r.thinking), r.native)
 
 
 def tool_text(result: str | Sequence[ContentPart]) -> str:

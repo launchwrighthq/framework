@@ -7,7 +7,16 @@ from typing import Any
 from urllib.parse import quote
 
 import httpx
-from launchwright.kernel import BaseDriver, Clock, LaunchwrightError, SystemClock
+from launchwright.kernel import (
+    BaseDriver,
+    Clock,
+    LaunchwrightError,
+    ProviderCall,
+    ProviderOptions,
+    SystemClock,
+    client_send,
+    provider_request_async,
+)
 from launchwright.secrets.drivers.store.contract import LIST, STORE_SPEC_VERSION
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -15,6 +24,8 @@ from pydantic.alias_generators import to_camel
 #: Seconds before expiry at which the driver logs in again.
 REFRESH_SECONDS = 60
 _LOGIN = "universal-auth"
+_ANY_STATUS = tuple(range(300, 600))
+"""Every status outside 2xx. ``provider_request_async`` returns it, and ``_ensure_ok`` reads it."""
 
 
 class InfisicalConfig(BaseModel):
@@ -137,10 +148,18 @@ class InfisicalSecretsDriver(BaseDriver):
         params: dict[str, str] | None = None,
         headers: dict[str, str] | None = None,
     ) -> httpx.Response:
+        url = str(httpx.URL(f"{self._site}{path}", params=params))
+        call = ProviderCall(url=url, method=method, headers=headers or {}, json=body)
+        options = ProviderOptions(
+            area="secrets.infisical",
+            supplier="infisical",
+            allow=_ANY_STATUS,
+            expect="raw",
+            timeout_ms=self._c.timeout_ms,
+        )
         try:
-            return await self._client.request(
-                method, f"{self._site}{path}", json=body, params=params, headers=headers,
-                follow_redirects=False,
-            )
-        except httpx.HTTPError as error:
-            raise self._fail(op, key, "network error") from error
+            answer = await provider_request_async(client_send(self._client), call, options)
+        except LaunchwrightError as error:
+            raise self._fail(op, key, "network error") from (error.__cause__ or error)
+        response: httpx.Response = answer.body
+        return response

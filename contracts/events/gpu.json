@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/gpu.json",
+  "title": "gpu events",
+  "description": "The events of the gpu module. The Python fleet store emits each one through the kernel event bus after the change of a host row commits. A beat that changes only the beat, busy or service fields emits nothing. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "gpu.host_added",
+        "gpu.host_state_changed"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/gpu.host_added"
+    },
+    {
+      "$ref": "#/$defs/gpu.host_state_changed"
+    }
+  ],
+  "$defs": {
+    "gpu.host_added": {
+      "title": "hostAdded",
+      "description": "The fleet store holds a new host, before the provider creates its machine.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "gpu.host_added"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "hostId": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "pool": {
+              "type": "string"
+            },
+            "shape": {
+              "type": "string"
+            },
+            "provider": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "requested",
+                "starting",
+                "running",
+                "draining",
+                "released",
+                "dead"
+              ]
+            }
+          },
+          "required": [
+            "hostId",
+            "label",
+            "pool",
+            "shape",
+            "provider",
+            "state"
+          ]
+        }
+      }
+    },
+    "gpu.host_state_changed": {
+      "title": "hostStateChanged",
+      "description": "A host moved to another state. The release reason is null until the host is released or dead.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "gpu.host_state_changed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "hostId": {
+              "type": "string"
+            },
+            "pool": {
+              "type": "string"
+            },
+            "provider": {
+              "type": "string"
+            },
+            "previous": {
+              "enum": [
+                "requested",
+                "starting",
+                "running",
+                "draining",
+                "released",
+                "dead"
+              ]
+            },
+            "state": {
+              "enum": [
+                "requested",
+                "starting",
+                "running",
+                "draining",
+                "released",
+                "dead"
+              ]
+            },
+            "releaseReason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "hostId",
+            "pool",
+            "provider",
+            "previous",
+            "state",
+            "releaseReason"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "gpu.host_added",
+      "payload": {
+        "hostId": "h-01jd7k2v9",
+        "label": "lw-speech-01jd7k2v9",
+        "pool": "speech",
+        "shape": "a100",
+        "provider": "vast",
+        "state": "requested"
+      }
+    },
+    {
+      "name": "gpu.host_state_changed",
+      "payload": {
+        "hostId": "h-01jd7k2v9",
+        "pool": "speech",
+        "provider": "vast",
+        "previous": "running",
+        "state": "released",
+        "releaseReason": "idle"
+      }
+    }
+  ]
+}

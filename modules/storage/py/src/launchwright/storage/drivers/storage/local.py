@@ -55,6 +55,8 @@ class LocalConfig(BaseModel):
     root: str = Field(default=".lw/storage", min_length=1)
     base_url: str | None = Field(default=None, alias="baseUrl")
     signing_key: str | None = Field(default=None, alias="signingKey", min_length=32)
+    stream_chunk_bytes: int = Field(default=STREAM_CHUNK, alias="streamChunkBytes", gt=0)
+    """The chunk size of ``get_stream`` when the caller gives none."""
 
 
 @dataclass(frozen=True)
@@ -217,8 +219,10 @@ class LocalStorageDriver(BaseDriver):
         except OSError as e:
             raise _io_error("read", key, e) from e
 
-    def get_stream(self, key: str, *, chunk_size: int = STREAM_CHUNK) -> ObjectStream | None:
-        """The file in chunks of ``chunk_size`` bytes. The file is open until the stream closes."""
+    def get_stream(self, key: str, *, chunk_size: int | None = None) -> ObjectStream | None:
+        """The file in chunks of ``chunk_size`` bytes (default ``streamChunkBytes``). The file is
+        open until the stream closes."""
+        size = self.config.stream_chunk_bytes if chunk_size is None else chunk_size
         file = self.path(key)
         try:
             handle = file.open("rb") if file.is_file() else None
@@ -231,7 +235,7 @@ class LocalStorageDriver(BaseDriver):
 
         def chunks() -> Iterator[bytes]:
             try:
-                while chunk := handle.read(chunk_size):
+                while chunk := handle.read(size):
                     yield chunk
             except OSError as e:
                 raise _io_error("read", key, e) from e

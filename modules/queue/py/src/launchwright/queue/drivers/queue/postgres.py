@@ -20,8 +20,9 @@ from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from ...services import controls
-from ...services.cleanup import delete_in_chunks
+from ...services.cleanup import CLEANUP_CHUNK, delete_in_chunks
 from ...services.controls import CancelOutcome, KindPause, check_pattern
+from ...services.effect_page import MAX_PAGE_LIMIT
 from ...services.effect_store import PostgresEffectStore, queue_connection
 from ...services.enqueue import DEDUPE_LOCK, Enqueued, build_enqueue, enqueued
 from ...services.lanes import LaneRoutes, Lanes
@@ -31,6 +32,7 @@ from .contract import (
     DEAD_LETTER,
     DEDUPE,
     DELAY,
+    MAX_RESULT_BYTES,
     NOTIFY,
     PRIORITY,
     QUEUE_SPEC_VERSION,
@@ -222,7 +224,11 @@ class PostgresQueueDriver(BaseDriver):
         connect: Connect | None = None,
         *,
         name: str = "postgres",
+        result_max_bytes: int = MAX_RESULT_BYTES,
+        effect_page_max: int = MAX_PAGE_LIMIT,
     ) -> None:
+        """``result_max_bytes`` is the settings ``queue.resultMaxBytes``, and
+        ``effect_page_max`` the settings ``queue.effects.pageMax``."""
         super().__init__(
             name, QUEUE_SPEC_VERSION, [DELAY, PRIORITY, DEAD_LETTER, DEDUPE, WAIT, NOTIFY]
         )
@@ -230,6 +236,8 @@ class PostgresQueueDriver(BaseDriver):
             config if isinstance(config, PostgresConfig) else PostgresConfig.model_validate(config)
         )
         self._connect = connect
+        self._result_max_bytes = result_max_bytes
+        self._effect_page_max = effect_page_max
         self._table = sql.Identifier(self.config.table)
         self._inbound = sql.Identifier(self.config.inbound_table)
         self._effects = sql.Identifier(self.config.effects_table)
@@ -243,7 +251,7 @@ class PostgresQueueDriver(BaseDriver):
     @property
     def effects(self) -> PostgresEffectStore:
         """The effect ledger in table ``effects_table``, on the connections of the driver."""
-        return PostgresEffectStore(self.config, self._connect)
+        return PostgresEffectStore(self.config, self._connect, page_max=self._effect_page_max)
 
     def _conn(self) -> AbstractAsyncContextManager[psycopg.AsyncConnection[DictRow]]:
         """One connection per call. Pass ``connect`` (for example a pool) to reuse connections."""
@@ -453,7 +461,7 @@ class PostgresQueueDriver(BaseDriver):
             "complete",
             "state = 'succeeded', lease_owner = NULL, lease_until = NULL,"
             " result = %(result)s::jsonb",
-            {"result": result_json(job_id, result)},
+            {"result": result_json(job_id, result, max_bytes=self._result_max_bytes)},
         )
 
     async def fail(
@@ -494,7 +502,11 @@ class PostgresQueueDriver(BaseDriver):
             owner,
             "save_state",
             "state_data = %(data)s::jsonb",
-            {"data": result_json(job_id, data, what="state_data")},
+            {
+                "data": result_json(
+                    job_id, data, what="state_data", max_bytes=self._result_max_bytes
+                )
+            },
             " AND lease_until > now()",
         )
 
@@ -679,7 +691,7 @@ class PostgresQueueDriver(BaseDriver):
             for r in rows
         ]
 
-    async def prune(self, before: datetime) -> int:
+    async def prune(self, before: datetime, chunk: int = CLEANUP_CHUNK) -> int:
         """Delete the ``succeeded``, ``dead`` and ``cancelled`` jobs last changed before
         ``before``. Return the count."""
         query = self._q(
@@ -688,9 +700,9 @@ class PostgresQueueDriver(BaseDriver):
             " LIMIT %(limit)s) RETURNING id"
         )
         async with self._conn() as conn:
-            return await delete_in_chunks(conn, query, before)
+            return await delete_in_chunks(conn, query, before, chunk)
 
-    async def prune_inbound(self, before: datetime) -> int:
+    async def prune_inbound(self, before: datetime, chunk: int = CLEANUP_CHUNK) -> int:
         """Delete the inbound ids received before ``before``, resume records included. Return
         the count."""
         query = self._q(
@@ -698,7 +710,7 @@ class PostgresQueueDriver(BaseDriver):
             " WHERE received_at < %(before)s LIMIT %(limit)s) RETURNING source"
         )
         async with self._conn() as conn:
-            return await delete_in_chunks(conn, query, before)
+            return await delete_in_chunks(conn, query, before, chunk)
 
     async def state(self, job_id: str) -> dict[str, Any] | None:
         """The row of a job, for tools and tests."""

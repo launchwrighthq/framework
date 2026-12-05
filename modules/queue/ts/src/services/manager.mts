@@ -182,6 +182,7 @@ export class QueueManager extends Manager<QueueDriver> {
       checkLeaseMs: this.settings.effects.checkLeaseMs,
       backoff: this.settings.backoff,
       batch: this.settings.effects.batch,
+      resultMaxBytes: this.settings.effects.resultMaxBytes,
       ...(d.clock ? { clock: d.clock } : {}),
       escalated: async (e) => {
         for (const h of this.escalations) await h(e);
@@ -470,6 +471,8 @@ export class QueueManager extends Manager<QueueDriver> {
         metrics: runsJobs ? this.metrics() : undefined,
         lanes: this.lanes(),
         quota: this.quota,
+        resultMaxBytes: this.settings.resultMaxBytes,
+        effectResultMaxBytes: this.settings.effects.resultMaxBytes,
         onLeaseLost: opts.onLeaseLost,
         ...(app ? { enabled: app.runs('worker'), ready: () => app.lifecycle.ready } : {}),
       },

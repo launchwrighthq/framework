@@ -50,6 +50,8 @@ class LedgerRow:
     http_status: int | None = None
     error_kind: str | None = None
     error: str | None = None
+    stop_reason: str | None = None
+    """The stop reason of the answer, failed checks included. None without an answer."""
 
 
 class LedgerSink(Protocol):

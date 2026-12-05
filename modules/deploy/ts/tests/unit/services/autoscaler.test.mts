@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { Autoscaler, type AutoscalerOptions, FakeServerProvider, FileScaleHold, poolEntry, type ServerSpec } from '../../../src/index.mts';
+import { Autoscaler, type AutoscalerOptions, deployConfig, FakeServerProvider, FileScaleHold, poolEntry, type ServerSpec } from '../../../src/index.mts';
 import { FakeRecordSet, FixedLoadSignal } from '../../../src/testing/index.mts';
 
 const pool = (extra: Record<string, unknown> = {}) =>
@@ -167,6 +167,14 @@ describe('autoscaler', () => {
     signal.counts.burst = 1;
     expect((await scaler.tick('burst')).released).toHaveLength(3);
     expect(provider.servers.size).toBe(1);
+  });
+
+  it('caps a hold at config deploy.holdMaxMinutes', async () => {
+    const cfg = deployConfig.parse({ holdMaxMinutes: 10 });
+    const hold = new FileScaleHold(mkdtempSync(join(tmpdir(), 'lw-hold-')), () => 0, cfg.holdMaxMinutes);
+    await expect(hold.hold(['burst'], 11)).rejects.toMatchObject({ code: 'deploy.hold.minutes' });
+    await hold.hold(['burst'], 10);
+    expect(await hold.until('burst')).toBe(600_000);
   });
 
   it('refuses a pool without a cap, and a monthly provider', async () => {

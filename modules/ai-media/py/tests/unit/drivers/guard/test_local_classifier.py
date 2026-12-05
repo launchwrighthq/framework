@@ -105,3 +105,24 @@ def test_without_transformers_the_first_call_names_the_packages(
     monkeypatch.setitem(sys.modules, "transformers", None)
     error = raises("ai-media.extra.missing", lambda: load_classifier("x", LocalClassifierConfig()))
     assert "pip install transformers torch pillow" in str(error)
+
+
+def test_a_guard_loader_brings_its_own_model_and_blocked_labels() -> None:
+    assert LocalClassifierConfig().loader == "pipeline"
+    gemma = LocalClassifierConfig.model_validate({"loader": "shieldgemma2"})
+    assert gemma.model == "google/shieldgemma-2-4b-it"
+    assert gemma.blocked == {"dangerous": 0.5, "sexual": 0.5, "violence": 0.5}
+    llama = LocalClassifierConfig.model_validate({"loader": "llamaguard"})
+    assert (llama.model, llama.blocked) == ("meta-llama/Llama-Guard-4-12B", {"unsafe": 0.5})
+
+
+def test_the_config_keys_replace_the_values_of_the_loader() -> None:
+    config = LocalClassifierConfig.model_validate(
+        {"loader": "llamaguard", "model": "/weights/llama-guard", "blocked": {"S1": 0.5}}
+    )
+    assert (config.model, config.blocked) == ("/weights/llama-guard", {"S1": 0.5})
+
+
+def test_the_config_refuses_a_loader_that_the_driver_does_not_have() -> None:
+    with pytest.raises(ValueError, match="loader"):
+        LocalClassifierConfig.model_validate({"loader": "clip"})

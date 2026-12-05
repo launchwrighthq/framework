@@ -1,10 +1,11 @@
 // `ProxyPool`: one service for profiles, tasks, exits, assignments and bans.
-import type { Db } from '@launchwrighthq/db';
-import { type Clock, type Container, LaunchwrightError, type Logger, systemClock } from '@launchwrighthq/kernel';
+import type { Db, WriteOptions } from '@launchwrighthq/db';
+import { type Clock, type Container, type EventBus, LaunchwrightError, type Logger, systemClock } from '@launchwrighthq/kernel';
 import { isSqlState, SQLSTATE } from '@launchwrighthq/db';
 import type { ProxyConfig } from '../config.mts';
 import { type FaultScope, missingCapability, type ProbeResult, ProxyFault } from '../drivers/proxy/contract.mts';
-import { Allocator, type AssignRequest, type Assignment, assignmentOf } from './allocator.mts';
+import { assignmentReleased, exitBanned, faultReported } from '../events.mts';
+import { Allocator, type AssignRequest, type Assignment, assignmentOf, changedPayload } from './allocator.mts';
 import { AssignmentStore } from './assignment-store.mts';
 import { type BreakerState, type BreakerStore, CircuitBreaker, outcomeOf } from './breaker.mts';
 import { type ClaimFilter, defaultClaimFilter } from './claim.mts';
@@ -16,7 +17,6 @@ import { type TaskRoute, taskRoute } from './routes.mts';
 import { ExitSync, type SyncResult } from './sync.mts';
 
 const COUNTRY = /^[A-Za-z]{2}$/;
-const REASON_MAX = 500;
 
 export interface ProxyPoolDeps {
   db: Db;
@@ -27,6 +27,14 @@ export interface ProxyPoolDeps {
   container?: Container;
   /** Which listed exits a holder may claim. Default `defaultClaimFilter`. */
   claimFilter?: ClaimFilter;
+  /** The bus that gets the events of `events.mts` after each change commits. */
+  events?: Pick<EventBus, 'emit'>;
+}
+
+/** The fields of a ban, and the caller's transaction. */
+export interface BanRequest extends WriteOptions {
+  reason: string;
+  subject?: string;
 }
 
 /** The counts of one profile for `lw proxy status`. No address and no secret. */
@@ -70,9 +78,20 @@ export class ProxyPool {
     this.breaker = new CircuitBreaker(config.cooldownMs, () => this.clock.now(), deps.breakerStore);
     this.assignments = new AssignmentStore(deps.db);
     this.exits = new ExitStore(deps.db);
-    const shared = { profiles: this.profiles, breaker: this.breaker, box: deps.box, clock: this.clock, log: this.log };
-    this.allocator = new Allocator({ ...shared, store: this.assignments, exits: this.exits, claimFilter: deps.claimFilter ?? defaultClaimFilter });
-    this.syncer = new ExitSync({ ...shared, exits: this.exits });
+    this.allocator = this.allocatorOn(this.assignments, this.exits);
+    this.syncer = new ExitSync({ profiles: this.profiles, breaker: this.breaker, box: deps.box, clock: this.clock, log: this.log, exits: this.exits });
+  }
+
+  private allocatorOn(store: AssignmentStore, exits: ExitStore, tx?: Db): Allocator {
+    const { box, claimFilter, events } = this.deps;
+    return new Allocator({ profiles: this.profiles, breaker: this.breaker, box, clock: this.clock, log: this.log, store, exits, claimFilter: claimFilter ?? defaultClaimFilter, events, tx });
+  }
+
+  /** The assignment store and the allocator whose queries run in `tx`, or the pool's own without it. */
+  private on(tx: Db | undefined): { assignments: AssignmentStore; allocator: Allocator } {
+    if (tx === undefined) return { assignments: this.assignments, allocator: this.allocator };
+    const assignments = new AssignmentStore(tx);
+    return { assignments, allocator: this.allocatorOn(assignments, new ExitStore(tx), tx) };
   }
 
   /** The route of a task. Throws `proxy.task.unrouted`. */
@@ -83,9 +102,10 @@ export class ProxyPool {
   /**
    * The live exit of `holder` in `task`, or a new one. Null for a `direct` task, and for
    * a task with `required: false` that finds no exit. Throws `proxy.task.unrouted`,
-   * `proxy.unavailable` (a ProxyFault with `context.attempts`) and `proxy.assign.race`.
+   * `proxy.unavailable` (a ProxyFault with `context.attempts`) and `proxy.assign.race`. With
+   * `tx`, every query runs in that transaction, and a lost race rolls back only its savepoint.
    */
-  async assign(holder: string, task: string, opts: AssignRequest = {}): Promise<Assignment | null> {
+  async assign(holder: string, task: string, opts: AssignRequest & WriteOptions = {}): Promise<Assignment | null> {
     const route = this.route(task);
     if (route.chain.length === 0) return null;
     if (typeof holder !== 'string' || holder.length === 0 || holder.length > 200) {
@@ -94,14 +114,16 @@ export class ProxyPool {
     if (opts.country !== undefined && !COUNTRY.test(opts.country)) {
       throw new LaunchwrightError('proxy.country.invalid', `Country "${opts.country}" is not an ISO 3166-1 alpha-2 code`, { context: { task } });
     }
-    const req = { ...opts, ...(opts.country !== undefined ? { country: opts.country.toUpperCase() } : {}) };
+    const { tx, ...wanted } = opts;
+    const req = { ...wanted, ...(wanted.country !== undefined ? { country: wanted.country.toUpperCase() } : {}) };
+    const { allocator } = this.on(tx);
     try {
-      return await this.allocator.assign(route, holder, req);
+      return await allocator.assign(route, holder, req);
     } catch (err) {
       if (!lostRace(err)) throw err;
     }
     try {
-      return await this.allocator.assign(route, holder, req);
+      return await allocator.assign(route, holder, req);
     } catch (err) {
       if (!lostRace(err)) throw err;
       throw new LaunchwrightError('proxy.assign.race', `Two assignments of task "${task}" raced twice for one holder or one exit`, { cause: err, context: { task } });
@@ -109,8 +131,11 @@ export class ProxyPool {
   }
 
   /** Releases the live exit of `holder` in `task` as `released`. False when there was none. */
-  async release(holder: string, task: string): Promise<boolean> {
-    return this.assignments.release(task, holder, 'released', this.clock.date());
+  async release(holder: string, task: string, opts: WriteOptions = {}): Promise<boolean> {
+    const row = await this.on(opts.tx).assignments.release(task, holder, 'released', this.clock.date());
+    if (row === undefined) return false;
+    await this.deps.events?.emit(assignmentReleased, changedPayload(row, 'released'), { tx: opts.tx });
+    return true;
   }
 
   /**
@@ -118,23 +143,32 @@ export class ProxyPool {
    * subject) and releases the assignment. `PROVIDER` opens the breaker of the profile. `TRANSIENT`
    * does nothing.
    */
-  async report(assignment: Assignment, scope: FaultScope, opts: { reason: string; subject?: string }): Promise<void> {
-    const reason = scrub(opts.reason, [assignment.exit.password]).slice(0, REASON_MAX);
+  async report(assignment: Assignment, scope: FaultScope, opts: BanRequest): Promise<void> {
+    if (scope === 'TRANSIENT') return;
+    const reason = scrub(opts.reason, [assignment.exit.password]).slice(0, this.config.reasonMax);
+    const { id, holder, task, exitId, profile } = assignment;
     if (scope === 'SESSION') {
-      await this.ban(assignment.exitId, assignment.task, { reason, ...(opts.subject !== undefined ? { subject: opts.subject } : {}) });
-      await this.assignments.releaseRow(assignment.id, 'banned', this.clock.date());
-    } else if (scope === 'PROVIDER') {
-      await this.breaker.report(assignment.profile, 'PROVIDER');
+      await this.ban(exitId, task, { ...opts, reason });
+      if (await this.on(opts.tx).assignments.releaseRow(id, 'banned', this.clock.date())) {
+        await this.deps.events?.emit(assignmentReleased, changedPayload({ id, holder, task, exitId }, 'banned'), { tx: opts.tx });
+      }
+    } else {
+      await this.breaker.report(profile, 'PROVIDER');
     }
-    if (scope !== 'TRANSIENT') this.log?.warn('proxy.fault', { profile: assignment.profile, task: assignment.task, fault: scope, reason });
+    this.log?.warn('proxy.fault', { profile, task, fault: scope, reason });
+    await this.deps.events?.emit(faultReported, { assignmentId: id, task, profile, exitId, scope }, { tx: opts.tx });
   }
 
   /**
    * Bans an exit for a task, and for `subject` only when given. A ban of the whole task releases
    * its live assignments on the exit as `banned`. Gives the released count.
    */
-  async ban(exitId: string, task: string, opts: { reason: string; subject?: string }): Promise<number> {
-    return this.assignments.ban(exitId, task, opts.subject ?? '', opts.reason.slice(0, REASON_MAX), this.clock.date());
+  async ban(exitId: string, task: string, opts: BanRequest): Promise<number> {
+    const subject = opts.subject ?? '';
+    const { banned, released } = await this.on(opts.tx).assignments.ban(exitId, task, subject, opts.reason.slice(0, this.config.reasonMax), this.clock.date());
+    if (banned) await this.deps.events?.emit(exitBanned, { exitId, task, subject: subject === '' ? null : subject, released: released.length }, { tx: opts.tx });
+    for (const row of released) await this.deps.events?.emit(assignmentReleased, changedPayload(row, 'banned'), { tx: opts.tx });
+    return released.length;
   }
 
   /**

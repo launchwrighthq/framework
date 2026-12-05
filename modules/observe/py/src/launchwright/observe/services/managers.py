@@ -6,7 +6,15 @@ from collections.abc import Callable, Mapping
 from functools import partial
 from typing import Any, ClassVar
 
-from launchwright.kernel import Driver, DriverFactory, Manager, ManagerConfig, Stamp, dev_stamp
+from launchwright.kernel import (
+    Driver,
+    DriverFactory,
+    Manager,
+    ManagerConfig,
+    Stamp,
+    Target,
+    dev_stamp,
+)
 from launchwright.observe.drivers.errors.contract import ErrorTracker
 from launchwright.observe.drivers.errors.fake import FakeErrorTracker
 from launchwright.observe.drivers.errors.none import NoneErrorTracker
@@ -48,7 +56,8 @@ class LogManager(Manager[LogDriver]):
     """The log drivers: ``stdout``, ``victorialogs``, ``datadog``, ``fake``.
 
     Each one sends ``version`` and ``release`` of ``stamp`` on every line. ``setup`` reads
-    ``level``, ``levels`` and ``budget`` of ``settings``.
+    ``level``, ``levels`` and ``budget`` of ``settings``. With ``target``, ``victorialogs``
+    takes the app as its default ``service``.
     """
 
     kind = "observe.logs"
@@ -65,10 +74,18 @@ class LogManager(Manager[LogDriver]):
         stamp: Stamp | None = None,
         *,
         settings: LogSettings | None = None,
+        target: Target | None = None,
     ) -> None:
         super().__init__(config)
         self.stamp = _bind_stamp(self, tuple(type(self).drivers), stamp)
         self.settings = settings if settings is not None else LogSettings()
+        if target is not None:
+            bound = partial(VictoriaLogsDriver, stamp=self.stamp, target=target)
+            self.extend("victorialogs", bound)
+
+    def built(self) -> dict[str, LogDriver]:
+        """The drivers that a caller built, by name."""
+        return _built(self)
 
 
 class MetricsManager(Manager[MetricsDriver]):
@@ -76,7 +93,8 @@ class MetricsManager(Manager[MetricsDriver]):
     ``none``, ``fake``.
 
     The ``log`` driver writes through a driver of ``logs``. Without ``logs`` it uses a
-    ``LogManager`` with the ``stdout`` default.
+    ``LogManager`` with the ``stdout`` default. With ``target``, ``victoriametrics`` takes its
+    ``instance`` as the default ``instance`` label.
     """
 
     kind = "observe.metrics"
@@ -90,11 +108,17 @@ class MetricsManager(Manager[MetricsDriver]):
     }
 
     def __init__(
-        self, config: ManagerConfig | Mapping[str, Any], logs: LogManager | None = None
+        self,
+        config: ManagerConfig | Mapping[str, Any],
+        logs: LogManager | None = None,
+        *,
+        target: Target | None = None,
     ) -> None:
         super().__init__(config)
         self._logs = logs or LogManager(ManagerConfig(default="stdout"))
         self._factories.setdefault("log", self._log_driver)
+        if target is not None:
+            self.extend("victoriametrics", partial(VictoriaMetricsDriver, target=target))
         self._listeners: list[BuiltListener] = []
 
     def driver(self, name: str | None = None) -> MetricsDriver:

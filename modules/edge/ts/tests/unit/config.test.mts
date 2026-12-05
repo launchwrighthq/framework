@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { edgeConfig } from '../../src/index.mts';
+import { PROBE_TIMEOUT_MS } from '../../src/services/probe.mts';
 
 describe('edgeConfig', () => {
   it('fills the asset and retention defaults of an empty section', () => {
     const config = edgeConfig.parse({});
-    expect(config.assets).toEqual({ prefix: '/assets/', probe: [] });
+    expect(config.assets).toEqual({ prefix: '/assets/', probe: [], probeTimeoutMs: PROBE_TIMEOUT_MS });
     expect(config.retention).toEqual({ required: false, prefix: 'chunk-archive', dir: 'assets', days: 14, deploys: 10 });
     expect(config.retention.enabled).toBeUndefined();
   });
@@ -14,7 +15,11 @@ describe('edgeConfig', () => {
       assets: { prefix: '/static/', probe: ['https://app.example.test'] },
       retention: { enabled: false, required: true, prefix: 'archive/chunks', dir: 'static', days: 30, deploys: 5 },
     });
-    expect(config.assets).toEqual({ prefix: '/static/', probe: ['https://app.example.test'] });
+    expect(config.assets).toEqual({
+      prefix: '/static/',
+      probe: ['https://app.example.test'],
+      probeTimeoutMs: PROBE_TIMEOUT_MS,
+    });
     expect(config.retention).toEqual({ enabled: false, required: true, prefix: 'archive/chunks', dir: 'static', days: 30, deploys: 5 });
   });
 

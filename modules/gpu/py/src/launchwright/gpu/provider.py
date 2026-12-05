@@ -13,6 +13,7 @@ from launchwright.gpu_image import HttpRegistry
 from launchwright.kernel import (
     BootError,
     Clock,
+    EventBus,
     LaunchwrightError,
     Provider,
     Settings,
@@ -180,16 +181,16 @@ class GpuModuleProvider(Provider):
 
     @provide
     async def store(
-        self, settings: GpuSettings, root: Settings, tables: GpuTables
+        self, settings: GpuSettings, root: Settings, tables: GpuTables, events: EventBus
     ) -> AsyncIterator[FleetStore]:
         if settings.store == "memory":
-            yield MemoryFleetStore()
+            yield MemoryFleetStore(events=events)
             return
         url = db_url(root)
         if url is None:
             raise LaunchwrightError("gpu.store.url", "gpu.store is sql and db.url is not set")
         engine = create_engine(url)
-        yield SqlFleetStore(engine, tables)
+        yield SqlFleetStore(engine, tables, events=events)
         await engine.dispose()
 
     @provide
@@ -212,7 +213,15 @@ class GpuModuleProvider(Provider):
         clock: Clock,
     ) -> Fleet:
         images = settings.images
-        registry = HttpRegistry(images.username, images.password) if images.resolve else None
+        registry = (
+            HttpRegistry(
+                images.username,
+                images.password,
+                timeout_seconds=images.registry_timeout_seconds,
+            )
+            if images.resolve
+            else None
+        )
         return Fleet(
             fleet_manager(manager, plan),
             store,

@@ -1,5 +1,5 @@
 // The public API of @launchwrighthq/ci.
-export { type CiConfig, ciConfig, type GateStep, gateStep } from './config.mts';
+export { type CiConfig, ciConfig, DEPLOY_TIMEOUT_MINUTES, type GateStep, gateStep, PROCESS_LIMITS, type ProcessLimits, RUN_LIMITS, type RunLimits } from './config.mts';
 export { ciProvider } from './provider.mts';
 export { CI_REGISTRIES } from './tokens.mts';
 export { type Blob, type Manifest, REGISTRY_CAPABILITIES, REGISTRY_SPEC_VERSION, type RegistryCapability, type RegistryDriver } from './drivers/registry/contract.mts';
@@ -34,7 +34,7 @@ export {
   writeStub,
   writeStubs,
 } from './services/stubs.mts';
-export { DEPLOY_FILE, DEPLOY_RECORD_FILE, DEPLOY_TERRAFORM_VERSION, DEPLOY_TIMEOUT_MINUTES, type DeployJob, deployDrift, deployJobs, deployJobsOf, renderDeployWorkflow, runnerLabel, type WorkflowEnvironment } from './services/deploy-workflow.mts';
+export { DEPLOY_FILE, DEPLOY_RECORD_FILE, DEPLOY_TERRAFORM_VERSION, type DeployJob, deployDrift, deployJobs, deployJobsOf, renderDeployWorkflow, runnerLabel, type WorkflowEnvironment } from './services/deploy-workflow.mts';
 export { type DeployFacts, type DeployPeer, loadDeployFacts } from './services/deploy-facts.mts';
 export { BILLING_BLOCK, checkBilling, checkSecrets, checkUbicloud, ciDoctor, type DoctorEnvironment, type DoctorInput, doctorLines, type Finding, type FindingState, UBICLOUD_APP } from './services/doctor.mts';
 export { ghJson, ghReason, type GhResult, type GhRunner, ghRunner } from './services/gh.mts';

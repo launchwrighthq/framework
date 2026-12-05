@@ -31,6 +31,8 @@ export const s3Config = z
     partSize: z.number().int().min(MIN_PART_SIZE).default(8 * 1024 * 1024),
     /** The connect timeout, and the longest time that a request socket stays silent, in milliseconds. */
     timeoutMs: z.number().int().positive().default(DEFAULT_STORAGE_TIMEOUT_MS),
+    /** Python only: the chunk size of `get_stream` when the caller gives none. Default 1048576. */
+    streamChunkBytes: z.number().int().positive().optional(),
   })
   .superRefine((c, ctx) => {
     // With `static`, parseS3Config throws `storage.s3.credentials` for a missing key instead.

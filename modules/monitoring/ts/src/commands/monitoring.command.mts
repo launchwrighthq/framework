@@ -48,7 +48,7 @@ async function render(args: string[], opts: MonitoringCommandOptions): Promise<n
   if (!f) return 2;
   const r = await opts.app.get(MONITORING).write(opts.cwd);
   if (f.json) {
-    opts.out(JSON.stringify({ dir: r.dir, files: r.files, secrets: r.secrets, nodeAgentSecrets: r.nodeAgentSecrets }, null, 2));
+    opts.out(JSON.stringify({ dir: r.dir, files: r.files, secrets: r.secrets, nodeAgentSecrets: r.nodeAgentSecrets, rootCertificate: r.rootCertificate }, null, 2));
     return 0;
   }
   opts.out(`wrote ${r.files.length} files to ${r.dir}`);
@@ -60,6 +60,9 @@ async function render(args: string[], opts: MonitoringCommandOptions): Promise<n
   if (r.nodeAgentSecrets.length > 0) {
     opts.out('the .env next to node-agent/compose.yml on each app node must set NODE_NAME and:');
     for (const line of table(r.nodeAgentSecrets.map((s) => [`  ${s.env}`, `<- ${s.secret}`, s.use]))) opts.out(line);
+  }
+  if (r.rootCertificate !== undefined) {
+    opts.out(`glitchtip.tls internal: install the root certificate of Caddy in each browser and client; it is ${r.rootCertificate} in the caddy container`);
   }
   return 0;
 }

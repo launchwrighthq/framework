@@ -1,6 +1,6 @@
 # tunnel
 
-Role: `ts`.
+Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `tunnel` module opens an HTTPS URL to a local port. A dev run uses it for the Mini App, for
 webhooks and for a phone on another network. Spec section 2.11.9 describes it. `cloudflared` and
@@ -140,6 +140,7 @@ Keys of `readiness` (section or driver):
 | `resolver` | URL | `https://dns.google/resolve` | The DNS over HTTPS endpoint (JSON API). |
 | `timeoutMs` | int | `60000` | The time that `open()` waits for the URL to answer. |
 | `intervalMs` | int | `1000` | The pause between two attempts. |
+| `attemptMs` | int | `10000` | The longest time that one DNS query or one HTTPS request gets. |
 | `retryStatus` | int list | `[530]` | HTTP statuses that mean the tunnel is not up yet. |
 
 `readiness: 'off'` skips the check.
@@ -150,6 +151,8 @@ Keys of every tool driver:
 |---|---|---|---|
 | `binary` | string | the tool name | The path of the binary. Tests set it to a stub in `fixtures/bin/`. |
 | `timeoutMs` | int | `30000` | The time that `open()` waits for the URL. |
+| `killGraceMs` | int | `3000` | The time that the tool gets after SIGTERM before SIGKILL. |
+| `exitDrainMs` | int | `250` | The time that the last output lines get to arrive after the tool exits. |
 | `env` | record | `{}` | Env vars added to the tool's env. The tool also gets the env of the Node process. |
 | `readiness` | object or `'off'` | section `readiness`, else the defaults | The readiness check of this driver. |
 

@@ -49,6 +49,8 @@ export interface FleetRun {
   brokerUrl?: string;
   localHost?: LocalHost;
   codes: Record<string, string>;
+  /** The resume grace when section `gpu` sets no `placement.resumeGraceSeconds`. */
+  resumeGraceSeconds: number;
 }
 
 function tables(value: unknown): Record<string, Table> {
@@ -94,14 +96,12 @@ function runPool(name: string, pool: Table, run: FleetRun): Table {
   return out;
 }
 
-/** The grace after a gap of a `lw dev` control process: a laptop suspends. */
-export const DEV_RESUME_GRACE_SECONDS = 900;
-
 /**
  * Section `gpu` of the run: `fleet.environment`, `fleet.brokerUrl`, each pool with the
  * `min`, `max` and `warm` of the mode, and the `local-docker` host of this machine. `local` mode
  * gives each shape the supplier `local-docker` only, so it rents no machine of a supplier.
- * `placement.resumeGraceSeconds` is `DEV_RESUME_GRACE_SECONDS` unless the project sets it.
+ * `placement.resumeGraceSeconds` is `run.resumeGraceSeconds` (`dev.fleet.resumeGraceSeconds`)
+ * unless the project sets it.
  */
 export function fleetSection(gpu: Table, plan: PlanTables, run: FleetRun): Table {
   const fleet: Table = { ...(isTable(gpu.fleet) ? gpu.fleet : {}), environment: run.environment };
@@ -115,7 +115,7 @@ export function fleetSection(gpu: Table, plan: PlanTables, run: FleetRun): Table
   const inline = isTable(gpu.plan) ? gpu.plan : {};
   const pools = Object.fromEntries(Object.entries(plan.pools).map(([name, pool]) => [name, runPool(name, pool, run)]));
   const shapes = run.mode === 'local' ? Object.fromEntries(Object.entries(plan.shapes).map(([name, shape]) => [name, { ...shape, suppliers: ['local-docker'] }])) : undefined;
-  const placement = { resumeGraceSeconds: DEV_RESUME_GRACE_SECONDS, ...(isTable(gpu.placement) ? gpu.placement : {}) };
+  const placement = { resumeGraceSeconds: run.resumeGraceSeconds, ...(isTable(gpu.placement) ? gpu.placement : {}) };
   return { ...gpu, fleet, placement, plan: { ...inline, pools, ...(shapes ? { shapes } : {}) } };
 }
 

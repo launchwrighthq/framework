@@ -1,5 +1,7 @@
 """The public API of launchwright-http: FastAPI glue, safe_fetch and rate_limit."""
 
+from typing import TYPE_CHECKING, Any
+
 from launchwright.http.provider import HttpProvider
 from launchwright.http.services.address import (
     BLOCKED_RANGES,
@@ -60,6 +62,19 @@ from launchwright.http.settings import (
     TraceSettings,
 )
 
+if TYPE_CHECKING:
+    from launchwright.http.services.guard import ForwardGuard
+
+
+def __getattr__(name: str) -> Any:
+    """``ForwardGuard`` on its first read: only its module needs the ``rbac`` extra."""
+    if name == "ForwardGuard":
+        from launchwright.http.services.guard import ForwardGuard
+
+        return ForwardGuard
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
     "ACTOR_HEADER",
     "BLOCKED_RANGES",
@@ -71,6 +86,7 @@ __all__ = [
     "TRACEPARENT_HEADER",
     "CounterSink",
     "ForwardActor",
+    "ForwardGuard",
     "ForwardSettings",
     "HealthMiddleware",
     "HealthSettings",

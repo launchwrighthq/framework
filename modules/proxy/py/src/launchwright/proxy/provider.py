@@ -9,6 +9,7 @@ from dishka.exceptions import NoFactoryError
 from launchwright.kernel import (
     BootError,
     Clock,
+    EventBus,
     Provider,
     Settings,
     SystemClock,
@@ -98,6 +99,7 @@ class ProxyModuleProvider(Provider):
         logger: logging.Logger,
         container: AsyncContainer,
         claim_filter: ClaimFilter,
+        events: EventBus,
     ) -> AsyncIterator[ProxyPool]:
         db = settings.get("db") or {}
         pool = ProxyPool(
@@ -109,6 +111,7 @@ class ProxyModuleProvider(Provider):
             logger=logger.getChild("proxy"),
             breaker_store=_cache_breaker_store(container),
             claim_filter=claim_filter,
+            events=events,
         )
         yield pool
         await pool.aclose()

@@ -14,18 +14,23 @@ export type DeviceRow = typeof devices.$inferSelect;
 export const SURFACES = ['browser', 'pwa', 'miniapp', 'ios', 'android', 'console'] as const;
 export type Surface = (typeof SURFACES)[number];
 
-/** The longest `appVersion` of a device. */
+/** The longest `appVersion` of a device: the default of `auth.devices.appVersionMax`. */
 export const APP_VERSION_MAX = 40;
 
-/** The launch report of a client: `POST /auth/devices/seen`. */
-export const deviceReport = z.object({
-  deviceKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, 'must be 8 to 64 letters, digits, "_" or "-"'),
-  surface: z.enum(SURFACES).default('browser'),
-  timezone: z.string().max(64).optional(),
-  locale: z.string().max(35).optional(),
-  appVersion: z.string().max(APP_VERSION_MAX).optional(),
-  tgPlatform: z.string().max(40).optional(),
-});
+/** The launch report of a client, `POST /auth/devices/seen`, with an `appVersion` of at most `appVersionMax` characters. */
+export function deviceReportSchema(appVersionMax: number) {
+  return z.object({
+    deviceKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, 'must be 8 to 64 letters, digits, "_" or "-"'),
+    surface: z.enum(SURFACES).default('browser'),
+    timezone: z.string().max(64).optional(),
+    locale: z.string().max(35).optional(),
+    appVersion: z.string().max(appVersionMax).optional(),
+    tgPlatform: z.string().max(40).optional(),
+  });
+}
+
+/** The launch report of a client with the default `appVersion` limit. */
+export const deviceReport = deviceReportSchema(APP_VERSION_MAX);
 export type DeviceReport = z.input<typeof deviceReport>;
 
 /** Whose device: a user, or a visitor before sign-in. */
@@ -36,18 +41,30 @@ export interface DeviceSettings {
   touchMs: number;
   /** `auth.timezone.default`. */
   defaultTimezone: string;
+  /** `auth.devices.appVersionMax`. Default `APP_VERSION_MAX`. */
+  appVersionMax?: number;
 }
 
 /** What `forget` gives to the caller, so it can end the sessions through `SessionService`. */
 export type ForgetSessions = (tx: Db, deviceId: string) => Promise<void>;
 
 export class DeviceService {
+  /** The launch report schema with the `appVersion` limit of the settings. */
+  readonly report: ReturnType<typeof deviceReportSchema>;
+
   constructor(
     protected readonly db: Db,
     readonly settings: DeviceSettings,
     protected readonly hooks: FoldHookRegistry,
     protected readonly clock: Clock = systemClock,
-  ) {}
+  ) {
+    this.report = deviceReportSchema(this.appVersionMax);
+  }
+
+  /** The longest `appVersion` that a report may hold. */
+  get appVersionMax(): number {
+    return this.settings.appVersionMax ?? APP_VERSION_MAX;
+  }
 
   protected ownerWhere(owner: DeviceOwner, key: string) {
     return and(
@@ -63,7 +80,7 @@ export class DeviceService {
    * key the owner did not have, and for a forgotten device that reports again.
    */
   async seen(owner: DeviceOwner, raw: DeviceReport, place: Place, tx: Db = this.db): Promise<{ device: DeviceRow; isNew: boolean }> {
-    const report = deviceReport.parse(raw);
+    const report = this.report.parse(raw);
     const now = this.clock.date();
     const ua = place.userAgent === undefined ? { form: 'unknown' as const } : parseUserAgent(place.userAgent);
     const clientZone = validTimezone(report.timezone) ? report.timezone : undefined;

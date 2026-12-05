@@ -266,6 +266,21 @@ describe.each(kits)('%s kit keyboard', (_kit, mount) => {
     expect(container.querySelector('[role="alertdialog"]')).toBeNull();
   });
 
+  it('ConfirmDialog: with a phrase, the confirm button waits for the exact text', async () => {
+    unmount = await mount('confirmPhraseHarness', container);
+    const dialog = $('[role="alertdialog"]');
+    const confirm = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Delete') as HTMLButtonElement;
+    const field = dialog.querySelector('input') as HTMLInputElement;
+    expect([confirm.disabled, document.activeElement === field]).toEqual([true, true]);
+    expect(field.labels?.[0]?.textContent).toBe(`Type ${CASE_DATA.phrase} to confirm`);
+    await type(field, CASE_DATA.phrase.toUpperCase());
+    expect(confirm.disabled).toBe(true);
+    await type(field, CASE_DATA.phrase);
+    expect(confirm.disabled).toBe(false);
+    await click(confirm);
+    expect(log).toEqual(['confirm']);
+  });
+
   it('AlertDialog: an alertdialog with one button that closes it', async () => {
     unmount = await mount('alertHarness', container);
     const dialog = $('[role="alertdialog"]');

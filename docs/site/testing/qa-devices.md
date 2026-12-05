@@ -8,8 +8,8 @@ sources:
   - modules/qa/ts/src/device/provider.mts
   - modules/qa/ts/src/commands/qa.command.mts
 synced:
-  commit: 5b892b090
-  hash: sha256:e0cbee3dd7dda9d1dff8be0d2b9d074263ca0109c4c600f6a117d73ec0116b58
+  commit: cabefb27f
+  hash: sha256:a7e51346b600edb2adc1c9f5072cd018ae68dc941c272fb5f427622a2b909fbe
 ---
 
 # QA Devices

@@ -122,7 +122,7 @@ export const authProvider = provider({
           { rbac: c.get(RBAC), audit: c.get(AUDIT), activity: c.get(AUTH_ACTIVITY), clock: c.get(CLOCK) },
         ),
     );
-    app.singleton(DEVICES, (c) => new DeviceService(c.get(DB), { touchMs: cfg.devices.touchMs, defaultTimezone: cfg.timezone.default }, c.get(AUTH_FOLD_HOOKS), c.get(CLOCK)));
+    app.singleton(DEVICES, (c) => new DeviceService(c.get(DB), { touchMs: cfg.devices.touchMs, defaultTimezone: cfg.timezone.default, appVersionMax: cfg.devices.appVersionMax }, c.get(AUTH_FOLD_HOOKS), c.get(CLOCK)));
     app.singleton(
       VISITORS,
       (c) =>
@@ -218,9 +218,9 @@ function mailTokenOf(app: App): Token<PeerMailManager> {
 
 const sinks = new WeakSet<EventSink>();
 
-/** The sink without a queue: the kernel event bus, after the write that the caller makes. */
+/** The sink without a queue: the kernel event bus, whose handlers run after `tx` commits. */
 function busSink(app: App): EventSink {
-  const sink: EventSink = (_tx, name, payload) => app.events.emit(defineEvent(name), payload);
+  const sink: EventSink = (tx, name, payload) => app.events.emit(defineEvent(name), payload, { tx });
   sinks.add(sink);
   return sink;
 }

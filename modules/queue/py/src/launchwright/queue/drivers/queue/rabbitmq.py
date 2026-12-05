@@ -59,7 +59,7 @@ class RabbitMqConfig(SectionModel):
     ``pausesTable`` are the physical table names. ``project`` names the queues. ``lanes`` and
     ``defaultLane`` come from settings ``queue.lanes`` and ``queue.defaultLane``. ``pollOnly``
     holds kind patterns, without a payload rule, whose jobs get no wake message: a worker claims
-    them by poll.
+    them by poll. ``pollSliceMs`` is the sleep between two polls of the queues.
     """
 
     model_config = ConfigDict(extra="forbid", alias_generator=to_camel, populate_by_name=True)
@@ -75,6 +75,7 @@ class RabbitMqConfig(SectionModel):
     default_lane: str = DEFAULT_LANE
     delivery_limit: int = Field(default=5, gt=0)
     poll_only: list[str] = Field(default_factory=list)
+    poll_slice_ms: int = Field(default=round(POLL_SLICE_S * 1000), gt=0)
 
 
 class Delivery(Protocol):
@@ -136,8 +137,11 @@ class PikaWake:
     connection and runs the call once more; a second wake message is harmless.
     """
 
-    def __init__(self, url: str, project: str, delivery_limit: int) -> None:
+    def __init__(
+        self, url: str, project: str, delivery_limit: int, poll_slice_s: float = POLL_SLICE_S
+    ) -> None:
         self._params = pika.URLParameters(url)
+        self._slice = poll_slice_s
         self._project = project
         self._limit = delivery_limit
         self._lock = threading.Lock()
@@ -203,12 +207,12 @@ class PikaWake:
         self._run(send)
 
     def get(self, queues: list[str], timeout_s: float) -> Delivery | None:
-        for _ in range(max(1, math.ceil(timeout_s / POLL_SLICE_S))):
+        for _ in range(max(1, math.ceil(timeout_s / self._slice))):
             found = self._run(lambda: self._take(queues))
             if found is not None:
                 return found
             with self._lock:
-                self._conn.sleep(POLL_SLICE_S)
+                self._conn.sleep(self._slice)
         return None
 
     def _take(self, queues: list[str]) -> Delivery | None:
@@ -282,7 +286,9 @@ class RabbitMqQueueDriver(PostgresQueueDriver):
         self._lanes = Lanes(config.lanes, config.default_lane)
         self.poll_only = poll_only_patterns(config.poll_only)
         self._open = wake or (
-            lambda: PikaWake(config.url, config.project, config.delivery_limit)
+            lambda: PikaWake(
+                config.url, config.project, config.delivery_limit, config.poll_slice_ms / 1000
+            )
         )
         self._publisher: WakeChannel | None = None
         self._consumer: WakeChannel | None = None

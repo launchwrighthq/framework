@@ -3,11 +3,13 @@
 The same rules as the TS driver: no ``temperature`` (the SDK sends API version 2026-10-21, which
 refuses sampling parameters), adaptive or disabled thinking, ``output_config`` for effort and a
 bound schema, at most four cache breakpoints, and ``provider_options['anthropic']`` merged last.
-Thinking blocks come back with their signature, and the next turn sends them first.
+A model on a refusal list gets no disabled thinking and no forced tool choice. An answer keeps its
+content blocks as native content, and the next turn sends them back unchanged.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import Any, cast
@@ -35,6 +37,7 @@ from .contract import (
     ContentPart,
     Finish,
     ImagePart,
+    NativeContent,
     StopReason,
     TextDelta,
     ThinkingBlock,
@@ -49,6 +52,22 @@ from .contract import (
 
 ANTHROPIC_BASE_URL = "https://api.anthropic.com"
 MAX_CACHE_BREAKPOINTS = 4
+# The models that answer HTTP 400 to disabled thinking at every effort.
+NO_DISABLED_THINKING = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5", "claude-mythos-5")
+# The models that answer HTTP 400 to tool_choice any or tool.
+NO_FORCED_TOOL = (
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-fable-5-1",
+    "claude-fable-5-2",
+    "claude-mythos-5-1",
+    "claude-mythos-5-2",
+)
+
+
+def _listed(ids: Sequence[str], model: str) -> bool:
+    """A model id is listed when it contains an entry, so a Bedrock id matches too."""
+    return any(i in model for i in ids)
 
 
 def _cache(ttl: CacheTtl) -> dict[str, str]:
@@ -103,8 +122,9 @@ def _tool_result(m: ToolMessage) -> tuple[dict[str, Any], list[Any]]:
 
 def to_anthropic_messages(messages: Sequence[ChatMessage]) -> list[dict[str, Any]]:
     """Neutral messages to Messages API messages. Consecutive tool results share one message, the
-    tool result blocks first. An assistant message sends its anthropic thinking blocks first and
-    drops those of other drivers."""
+    tool result blocks first. An assistant message with anthropic native content sends it as it
+    is. Any other assistant message sends its anthropic thinking blocks first and drops those of
+    other drivers."""
     out: list[dict[str, Any]] = []
     run: list[Any] | None = None
     results = 0
@@ -113,6 +133,8 @@ def to_anthropic_messages(messages: Sequence[ChatMessage]) -> list[dict[str, Any
             run = None
         if isinstance(m, UserMessage):
             out.append({"role": "user", "content": _user_content(m.content)})
+        elif isinstance(m, AssistantMessage) and m.native and m.native.driver == "anthropic":
+            out.append({"role": "assistant", "content": list(m.native.content)})
         elif isinstance(m, AssistantMessage):
             blocks = [_thinking_block(b) for b in m.thinking if b.driver == "anthropic"]
             if m.content:
@@ -169,12 +191,17 @@ def build_anthropic_params(call: ChatCall, profile: DriverProfile) -> dict[str, 
             for t in call.tools
         ]
         if call.tool_choice == "required":
-            params["tool_choice"] = {"type": "auto"} if profile.always_thinks else {"type": "any"}
+            refused = profile.always_thinks or _listed(NO_FORCED_TOOL, call.model)
+            params["tool_choice"] = {"type": "auto"} if refused else {"type": "any"}
         elif call.tool_choice == "none":
             params["tool_choice"] = {"type": "none"}
     if call.thinking == "on":
         params["thinking"] = {"type": "adaptive"}
-    elif call.thinking == "off" and not profile.always_thinks:
+    elif (
+        call.thinking == "off"
+        and not profile.always_thinks
+        and not _listed(NO_DISABLED_THINKING, call.model)
+    ):
         params["thinking"] = {"type": "disabled"}
     output: dict[str, Any] = {}
     if call.effort:
@@ -224,15 +251,17 @@ def thinking_of(block: Mapping[str, Any]) -> ThinkingBlock | None:
 
 def parse_anthropic_message(res: Mapping[str, Any], requested: str) -> ChatResult:
     """A Messages API response (as a dict) to a ChatResult. Thinking blocks carry no answer text
-    and go to ``thinking``."""
+    and go to ``thinking``. Every content block goes to ``native`` as it came."""
     text = ""
     calls: list[ToolCall] = []
     thinking: list[ThinkingBlock] = []
-    for block in res.get("content") or []:
+    content = list(res.get("content") or [])
+    for block in content:
         if block.get("type") == "text":
             text += block.get("text", "")
         elif block.get("type") == "tool_use":
-            calls.append(ToolCall(block["id"], block["name"], block.get("input") or {}))
+            args = copy.deepcopy(block.get("input") or {})
+            calls.append(ToolCall(block["id"], block["name"], args))
         elif (found := thinking_of(block)) is not None:
             thinking.append(found)
     meta: dict[str, Any] = {"id": res.get("id")}
@@ -246,6 +275,7 @@ def parse_anthropic_message(res: Mapping[str, Any], requested: str) -> ChatResul
         res.get("model") or requested,
         {"anthropic": meta},
         thinking,
+        NativeContent("anthropic", content),
     )
 
 
@@ -284,14 +314,17 @@ def map_anthropic_error(err: BaseException, profile: str, model: str | None = No
     return as_llm_error(err, driver="anthropic", profile=profile, model=model)
 
 
-def _join_thought(
-    thoughts: dict[int, ThinkingBlock], index: int, *, text: str = "", signature: str = ""
-) -> None:
-    """Joins a thinking or signature delta of a stream into the block at ``index``."""
-    b = thoughts.get(index) or ThinkingBlock("anthropic")
-    thoughts[index] = ThinkingBlock(
-        "anthropic", b.text + text, ((b.signature or "") + signature) or None
-    )
+def _join_delta(block: dict[str, Any], delta: Mapping[str, Any]) -> None:
+    """Joins a text, thinking, signature or citations delta of a stream into its content block."""
+    if delta.get("type") == "citations_delta":
+        block["citations"] = [*(block.get("citations") or []), delta["citation"]]
+    for kind, name in (
+        ("text_delta", "text"),
+        ("thinking_delta", "thinking"),
+        ("signature_delta", "signature"),
+    ):
+        if delta.get("type") == kind:
+            block[name] = (block.get(name) or "") + delta[name]
 
 
 class AnthropicChatDriver(BaseDriver):
@@ -331,7 +364,7 @@ class AnthropicChatDriver(BaseDriver):
             res = await cast(Any, self._client(call.api_key, call.model).messages).create(**params)
         except Exception as exc:
             raise map_anthropic_error(exc, self.profile.name, call.model) from exc
-        return parse_anthropic_message(res.model_dump(), call.model)
+        return parse_anthropic_message(res.model_dump(exclude_unset=True), call.model)
 
     async def stream(self, call: ChatCall) -> AsyncIterator[ChatEvent]:
         try:
@@ -345,10 +378,10 @@ class AnthropicChatDriver(BaseDriver):
         usage: dict[str, Any] = {}
         calls: list[ToolCall] = []
         open_tools: dict[int, dict[str, str]] = {}
-        thoughts: dict[int, ThinkingBlock] = {}
+        blocks: dict[int, dict[str, Any]] = {}
         try:
             async for raw in events:
-                e = raw.model_dump()
+                e = raw.model_dump(exclude_unset=True)
                 kind = e.get("type")
                 if kind == "message_start":
                     message = e.get("message") or {}
@@ -356,30 +389,27 @@ class AnthropicChatDriver(BaseDriver):
                     rid = message.get("id") or rid
                     usage = dict(message.get("usage") or {})
                 elif kind == "content_block_start":
-                    block = e.get("content_block") or {}
+                    block = blocks[e["index"]] = dict(e.get("content_block") or {})
                     if block.get("type") == "tool_use":
                         open_tools[e["index"]] = {
                             "id": block["id"],
                             "name": block["name"],
                             "json": "",
                         }
-                    elif (found := thinking_of(block)) is not None:
-                        thoughts[e["index"]] = found
                 elif kind == "content_block_delta":
                     delta = e.get("delta") or {}
+                    _join_delta(blocks.get(e["index"], {}), delta)
                     if delta.get("type") == "text_delta":
                         text += delta["text"]
                         yield TextDelta(delta["text"])
                     elif delta.get("type") == "thinking_delta":
-                        _join_thought(thoughts, e["index"], text=delta["thinking"])
                         yield ThinkingDelta(delta["thinking"])
-                    elif delta.get("type") == "signature_delta":
-                        _join_thought(thoughts, e["index"], signature=delta["signature"])
                     elif delta.get("type") == "input_json_delta" and e["index"] in open_tools:
                         open_tools[e["index"]]["json"] += delta.get("partial_json", "")
                 elif kind == "content_block_stop" and e.get("index") in open_tools:
                     t = open_tools.pop(e["index"])
                     tc = ToolCall(t["id"], t["name"], self._args(t["json"], call.model))
+                    blocks[e["index"]]["input"] = copy.deepcopy(tc.arguments)
                     calls.append(tc)
                     yield ToolCallEvent(tc)
                 elif kind == "message_delta":
@@ -389,6 +419,7 @@ class AnthropicChatDriver(BaseDriver):
             raise
         except Exception as exc:
             raise map_anthropic_error(exc, self.profile.name, call.model) from exc
+        content = [blocks[i] for i in sorted(blocks)]
         yield Finish(
             ChatResult(
                 text.strip(),
@@ -397,7 +428,8 @@ class AnthropicChatDriver(BaseDriver):
                 _usage(usage),
                 model,
                 {"anthropic": {"id": rid}},
-                [thoughts[i] for i in sorted(thoughts)],
+                [found for b in content if (found := thinking_of(b)) is not None],
+                NativeContent("anthropic", content),
             )
         )
 

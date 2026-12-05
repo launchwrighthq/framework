@@ -10,6 +10,8 @@ sources:
   - modules/mail/ts/src/services/manager.mts
   - modules/mail/ts/src/services/outbox.mts
   - modules/mail/ts/src/services/peers.mts
+  - modules/mail/ts/src/services/user-data-hook.mts
+  - modules/mail/ts/src/jobs/outbox-purge.job.mts
   - modules/mail/ts/src/services/suppressions.mts
   - modules/mail/ts/src/services/inbound.mts
   - modules/mail/ts/src/services/render.mts
@@ -21,8 +23,8 @@ sources:
   - modules/mail/ts/src/console/index.mts
   - modules/mail/ts/src/console/services/mail.page.tsx
 synced:
-  commit: bde2a689a
-  hash: sha256:5f21facf1d4b1affdfec28d72ba424fd0adb7a453102fe2b3ce03e2fe5f5d48f
+  commit: cabefb27f
+  hash: sha256:a3a0a63a5bb5ac644a245f7dd1869833150f2273d375cc8fc1a14076ec23ae5d
 ---
 
 # Mail
@@ -339,6 +341,14 @@ so a project without `queue` type-checks the mail sources.
 idempotency key, so a late delivery sends once. A resend sends a new key, because a provider
 answers a repeated key in its window with the first result. `last_error` holds the error code and
 the provider code, never a provider message. See [Scheduling](scheduling.md) for the job.
+
+With `mail.outbox.enabled`, the daily job `mail.outbox.purge` (03:53 UTC) deletes the `sent` and
+`failed` rows last changed more than `outbox.retentionDays` (30) days ago. A `pending` row stays.
+The scheduler leader dispatches the job, so one replica runs it.
+
+`recipient` and `payload` are personal columns. The erasure of a user reaches the outbox rows sent
+to the user's emails through the mail user data hook. See
+[Soft Delete and Erasure](../database/soft-delete-erasure.md#user-data-hooks).
 
 The console page Mail outbox (`/mail`) lists the rows of the tenant of the operator, newest first,
 with a state filter. An operator with `mail.send` gets "Send again" on a failed row, which calls

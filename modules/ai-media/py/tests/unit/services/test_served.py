@@ -180,3 +180,55 @@ def test_ai_media_gives_one_engine_per_name_so_stop_ends_the_started_process() -
 def test_settings_refuse_a_port_outside_the_range() -> None:
     with pytest.raises(ValueError, match="port"):
         ServedSettings.model_validate({"model": "m", "port": 70000})
+
+
+def test_command_starts_an_sglang_server_for_the_family_sglang() -> None:
+    settings = ServedSettings.model_validate(
+        {
+            "family": "sglang",
+            "model": "Qwen/Qwen3-8B",
+            "servedModelName": "chat",
+            "port": 8011,
+            "gpuMemoryUtilization": 0.85,
+            "maxModelLen": 32768,
+            "tensorParallelSize": 2,
+            "dtype": "bfloat16",
+            "args": ["--enable-metrics"],
+        }
+    )
+    assert ServedEngine("chat", settings).command() == [
+        "python",
+        "-m",
+        "sglang.launch_server",
+        "--model-path",
+        "Qwen/Qwen3-8B",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8011",
+        "--served-model-name",
+        "chat",
+        "--mem-fraction-static",
+        "0.85",
+        "--context-length",
+        "32768",
+        "--tp-size",
+        "2",
+        "--dtype",
+        "bfloat16",
+        "--enable-metrics",
+    ]
+
+
+def test_command_runs_sglang_with_the_binary_of_the_settings() -> None:
+    settings = ServedSettings(family="sglang", model="m", binary="/opt/venv/bin/python")
+    assert ServedEngine("chat", settings).command()[:3] == [
+        "/opt/venv/bin/python",
+        "-m",
+        "sglang.launch_server",
+    ]
+
+
+def test_settings_refuse_a_family_that_is_not_vllm_or_sglang() -> None:
+    with pytest.raises(ValueError, match="family"):
+        ServedSettings.model_validate({"model": "m", "family": "tgi"})

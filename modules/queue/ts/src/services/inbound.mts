@@ -18,6 +18,6 @@ export async function dedupeInbound(db: Db, source: string, id: string): Promise
 }
 
 /** Deletes inbound ids received before `before`. Returns the count. */
-export async function pruneInbound(db: Db, before: Date): Promise<number> {
-  return runCleanup(db, oldInbound(before));
+export async function pruneInbound(db: Db, before: Date, chunk?: number): Promise<number> {
+  return runCleanup(db, oldInbound(before), chunk);
 }

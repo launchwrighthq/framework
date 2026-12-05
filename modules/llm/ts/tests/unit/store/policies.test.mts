@@ -56,6 +56,18 @@ describe('llm policy tokens', () => {
     expect(result.route.profile).toBe('primary');
   });
 
+  it('binds an answer check that rejects a text answer to a required tool call', async () => {
+    await boot(() => undefined);
+    const check = app.get(LLM_ANSWER_CHECK);
+    const facts = { driver: 'fake', profile: 'primary', model: 'fake-small' };
+    const call = { model: 'fake-small', ...ask, tools: [{ name: 't', description: 'd', parameters: {} }], toolChoice: 'required' as const };
+    const text = { text: 'No tool needed.', toolCalls: [], stopReason: 'end' as const, usage: {}, model: 'fake-small' };
+    expect(() => check({ result: text, call, facts })).toThrow(expect.objectContaining({ kind: 'rejected', message: 'The request requires a tool call, and the answer has none.' }));
+    const withTool = { ...text, toolCalls: [{ id: 'c1', name: 't', arguments: {} }] };
+    expect(check({ result: withTool, call, facts })).toEqual({});
+    expect(check({ result: text, call: { ...call, toolChoice: 'auto' }, facts })).toEqual({});
+  });
+
   it('takes a chain walk that tries the last link first', async () => {
     await boot((a) => a.instance(LLM_CHAIN_WALK, ({ links }) => [...links].reverse()));
     const result = await app.get(LLM).chat('summarize', ask);

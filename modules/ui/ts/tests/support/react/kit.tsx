@@ -135,11 +135,12 @@ function ReasonHarness(): ReactNode {
   );
 }
 
-function ConfirmHarness(): ReactNode {
+function ConfirmHarness({ phrase }: { phrase?: string }): ReactNode {
   const [open, setOpen] = useState(true);
   return (
     <ConfirmDialog
       open={open}
+      phrase={phrase}
       onClose={() => {
         log.push('cancel');
         setOpen(false);
@@ -179,6 +180,7 @@ export const cases: Record<string, () => ReactNode> = {
     </div>
   ),
   confirmHarness: () => <ConfirmHarness />,
+  confirmPhraseHarness: () => <ConfirmHarness phrase={CASE_DATA.phrase} />,
   alertHarness: () => <AlertHarness />,
   qr: () => <QrCode value={CASE_DATA.qr} label="Scan to sign in" size={160} />,
   sheet: () => (

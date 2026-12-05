@@ -1,6 +1,6 @@
 # storage
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 The `storage` module keeps objects in a local folder, in S3 or an S3-compatible store, or in Bunny
 Storage. It makes object keys from the templates of `contracts/storage-keys.schema.json` and gives
@@ -72,7 +72,8 @@ The capability `stream` gives an optional streaming read: TS `getStream(key)` an
 object in memory. In TS, `getStream` returns the same `Readable` as `get`, which already streams on
 `local` and `s3`. In Python, `get` returns `bytes`, so `get_stream` is the only way to read a
 large object: it returns an `ObjectStream` of chunks that reads from the file or the S3 connection
-as the caller iterates. Iterating to the end, `close()` or a `with` block frees the file or the
+as the caller iterates, in chunks of `streamChunkBytes` (default 1 MiB) when the caller gives no
+`chunk_size`. Iterating to the end, `close()` or a `with` block frees the file or the
 connection. `open_stream(driver, key)` uses `get_stream` when the driver has `stream`, else it
 gives the bytes of `get` as one chunk.
 
@@ -160,6 +161,7 @@ Config section `storage`. The Python settings use the same keys.
 | `drivers.s3.accessKeyId`, `.secretAccessKey`, `.sessionToken` | none | Give the first two together. Omit them, or leave both empty, to use the AWS credential chain. Secret. |
 | `drivers.s3.partSize` | 8 MiB | The part size of a multipart upload of a stream. |
 | `drivers.s3.timeoutMs` | 30000 | The connect timeout, and the longest silence of a request socket. Python: the boto3 connect and read timeout. |
+| `drivers.local.streamChunkBytes`, `drivers.s3.streamChunkBytes` | 1048576 | Python only: the chunk size of `get_stream` when the caller gives no `chunk_size`. |
 | `drivers.bunny.zone` | required | The storage zone. |
 | `drivers.bunny.accessKey` | required | The storage zone password. Secret. |
 | `drivers.bunny.region` | `de` | `de` uses `storage.bunnycdn.com`. Other regions use `<region>.storage.bunnycdn.com`. |

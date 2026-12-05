@@ -1,5 +1,5 @@
 // `lw dev services up|down|status|logs [services]`: local Postgres, Redis, RabbitMQ and MinIO through Compose.
-import { pickServices, Services } from '../services/compose.mts';
+import { composeRunner, pickServices, Services } from '../services/compose.mts';
 import { type ContextFactory, type DevCommandSpec, guarded, type Placement, placed, UNDER_DEV } from '../services/command.mts';
 import type { DevContext } from '../services/context.mts';
 import { PortRegistry, portsFile } from '../services/ports.mts';
@@ -10,7 +10,7 @@ export async function servicesOf(c: DevContext): Promise<Services> {
   const config = await projectConfig(c);
   const dev = parseDevConfig(config);
   const ports = new PortRegistry(portsFile(c.configDir), c.isPortFree ? { isFree: c.isPortFree } : {});
-  return new Services(c, projectName(dev, c), pickServices(config, dev), c.compose, ports);
+  return new Services(c, projectName(dev, c), pickServices(config, dev), c.compose ?? composeRunner(dev.limits.composeTimeoutMs), ports);
 }
 
 const servicesArg = [{ name: 'services', summary: 'compose service names (default: all of this project)', variadic: true }];

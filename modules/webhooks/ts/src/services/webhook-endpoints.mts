@@ -86,7 +86,7 @@ export class WebhookEndpoints {
 
   /** Emits `event` for an endpoint whose change committed. */
   private async changed(event: EventDef<EndpointChangedPayload>, row: EndpointRow): Promise<void> {
-    await this.store.deps.events?.emit(event, { endpointId: row.id, tenantId: row.tenantId, url: row.url, events: row.events, active: row.active });
+    await this.store.deps.events?.emit(event, { endpointId: row.id, tenantId: row.tenantId, url: row.url, events: row.events, active: row.active }, { tx: this.store.deps.db });
   }
 
   /** The endpoints of the tenant, newest first. `opts.owner` narrows to the endpoints of one owner. */

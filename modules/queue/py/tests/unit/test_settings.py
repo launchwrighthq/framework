@@ -22,3 +22,8 @@ def test_reads_each_reconcile_seconds_vector_as_the_ts_config_does() -> None:
     assert [parsed(c["value"]) for c in cases] == [
         "refused" if c.get("refused") else c["parsed"] for c in cases
     ]
+
+
+def test_reads_the_retention_chunk_and_keeps_the_ts_default() -> None:
+    assert QueueSettings.model_validate({"retention": {"chunk": 50}}).retention.chunk == 50
+    assert QueueSettings().retention.chunk == 1_000

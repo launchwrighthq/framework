@@ -46,7 +46,7 @@ export { type GatewayDeps, GatewayProxyProvider, type GatewaySession } from './s
 export { type Centroid, type CentroidTable, centroids, distanceKm, nearestCountry, type NearestResult } from './services/geo.mts';
 export { type ApiCall, type ApiFetch, apiJson, apiStatusScope } from './services/http.mts';
 export { LeaseBook, pickProxy } from './services/leases.mts';
-export { type ProfileStatus, ProxyPool, type ProxyPoolDeps } from './services/pool.mts';
+export { type BanRequest, type ProfileStatus, ProxyPool, type ProxyPoolDeps } from './services/pool.mts';
 export {
   classifyProbe,
   DEFAULT_PROBE_TIMEOUT_MS,
@@ -70,6 +70,7 @@ export { redactUrl, scrub } from './services/redact.mts';
 export { type TaskRoute, taskRoute } from './services/routes.mts';
 export { type SyncResult } from './services/sync.mts';
 export { chainLinks, DIRECT, type ProfileConfig, proxyConfig, type ProxyConfig, type TaskConfig } from './config.mts';
+export * from './events.mts';
 export { proxyCommand } from './commands/proxy.command.mts';
 export { proxyProvider } from './provider.mts';
 export { proxyAssignments, proxyBans, proxyExits, proxyTables } from './schema.mts';

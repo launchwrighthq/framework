@@ -328,7 +328,7 @@ export class LlmManager {
       async (driver, a): Promise<Outcome<ChatAnswer>> => {
         const call = this.chatCall(req, a);
         const result = await driver.chat(call);
-        return { value: { result, call }, usage: result.usage, model: result.model, responseChars: result.text.length };
+        return { value: { result, call }, usage: result.usage, model: result.model, responseChars: result.text.length, stopReason: result.stopReason };
       },
       (answer, a) => this.checkChat(answer, a, req.accept),
     );
@@ -360,7 +360,7 @@ export class LlmManager {
     for await (const ev of driver.stream(call)) {
       if (ev.type === 'finish') {
         const final = ev.result;
-        return { value: { result: final, call }, usage: final.usage, model: final.model, responseChars: final.text.length };
+        return { value: { result: final, call }, usage: final.usage, model: final.model, responseChars: final.text.length, stopReason: final.stopReason };
       }
       yield ev;
     }

@@ -1,5 +1,5 @@
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
-import { instanceCredentials, instanceRegion, type InstanceCredentialOptions } from '../../services/instance-credentials.mts';
+import { instanceCredentials, instanceRegion, type InstanceCredentialOptions, REFRESH_MS } from '../../services/instance-credentials.mts';
 import { DeferredAwsStoreDriver } from '../../services/aws-deferred.mts';
 import { STORE_SPEC_VERSION, type SecretsDriver } from './contract.mts';
 
@@ -18,13 +18,15 @@ export const instanceConfig = z
     /** The value of the token in AWS_CONTAINER_AUTHORIZATION_TOKEN, when the task has one. */
     ecsAuthToken: z.string().min(1).optional(),
     timeoutMs: z.number().int().min(1).default(1000),
+    /** The time before expiry at which the driver fetches new role credentials. */
+    refreshMs: z.number().int().min(0).default(REFRESH_MS),
     /** Required with `ecs`. With `imds`, the instance region is the default. */
     region: z.string().min(1).optional(),
   })
   .loose();
 
 /** The keys that the instance driver reads itself. Every other key goes to the store driver. */
-const OWN_KEYS = new Set(['store', 'source', 'imdsEndpoint', 'ecsEndpoint', 'ecsRelativeUri', 'ecsFullUri', 'ecsAuthToken', 'timeoutMs']);
+const OWN_KEYS = new Set(['store', 'source', 'imdsEndpoint', 'ecsEndpoint', 'ecsRelativeUri', 'ecsFullUri', 'ecsAuthToken', 'timeoutMs', 'refreshMs']);
 
 /**
  * Reads the credentials of the instance role (EC2 IMDSv2) or the task role (ECS), then gives each
@@ -57,6 +59,7 @@ export class InstanceSecretsDriver extends BaseDriver implements SecretsDriver {
       ...(c.ecsFullUri ? { ecsFullUri: c.ecsFullUri } : {}),
       ...(c.ecsAuthToken ? { ecsAuthToken: c.ecsAuthToken } : {}),
       timeoutMs: c.timeoutMs,
+      refreshMs: c.refreshMs,
     };
     const rest = Object.fromEntries(Object.entries(c).filter(([k]) => !OWN_KEYS.has(k)));
     const overrides = { credentials: instanceCredentials(opts), region: c.region ?? instanceRegion(opts) };

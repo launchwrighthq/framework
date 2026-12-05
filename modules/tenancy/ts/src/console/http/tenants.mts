@@ -4,7 +4,6 @@ import { endpoint, rbacActor } from '@launchwrighthq/api';
 import { refusing } from '@launchwrighthq/console';
 import { z } from '@launchwrighthq/kernel';
 import { TENANT_STATUSES, type TenantRow } from '../../schema.mts';
-import { TENANT_PAGE_MAX } from '../../services/tenants.mts';
 import { TENANTS } from '../../tokens.mts';
 
 export const tenantSchema = z.object({
@@ -47,7 +46,8 @@ export const listTenants = endpoint({
   input: z.object({
     q: z.string().trim().max(200).optional(),
     page: z.number().int().min(1).default(1),
-    pageSize: z.number().int().min(1).max(TENANT_PAGE_MAX).default(25),
+    /** The service refuses a size over config `tenancy.pageMax`. */
+    pageSize: z.number().int().min(1).default(25),
   }),
   output: tenantPageSchema,
   permission: 'tenancy.read',

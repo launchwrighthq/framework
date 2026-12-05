@@ -2,13 +2,11 @@
 // `lw deploy run <environment> --apply`. The YAML holds no key list and no deploy logic.
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { parse } from 'yaml';
+import { DEPLOY_TIMEOUT_MINUTES } from '../config.mts';
 import { RUNNER_LABELS } from './stubs.mts';
 
 /** The file name of the deploy workflow in `ci.workflows`. */
 export const DEPLOY_FILE = 'deploy.yml';
-
-/** A deploy job ends after this many minutes, also when it waits for a runner that never comes. */
-export const DEPLOY_TIMEOUT_MINUTES = 60;
 
 /** One job of `deploy.yml`. */
 export interface DeployJob {
@@ -121,14 +119,14 @@ function runsOnValue(labels: readonly string[]): string {
   return labels.length === 1 ? (labels[0] as string) : `[${labels.join(', ')}]`;
 }
 
-function jobLines(job: DeployJob): string[] {
+function jobLines(job: DeployJob, timeoutMinutes: number): string[] {
   return [
     '',
     `  ${job.environment}:`,
     '    needs: gate',
     `    if: ${jobIf(job)}`,
     `    runs-on: ${job.runsOn}`,
-    `    timeout-minutes: ${DEPLOY_TIMEOUT_MINUTES}`,
+    `    timeout-minutes: ${timeoutMinutes}`,
     '    concurrency:',
     `      group: deploy-${job.environment}`,
     '      cancel-in-progress: false',
@@ -163,7 +161,7 @@ const HEADER = [
 ];
 
 /** The text of `deploy.yml` for `jobs`. The gate job runs on `gateLabels`. */
-export function renderDeployWorkflow(jobs: readonly DeployJob[], gateLabels: readonly string[]): string {
+export function renderDeployWorkflow(jobs: readonly DeployJob[], gateLabels: readonly string[], timeoutMinutes = DEPLOY_TIMEOUT_MINUTES): string {
   const names = jobs.map((j) => j.environment);
   const runName = [...jobs.map((j) => `(github.ref_name == '${j.branch}' && '${j.environment}')`), 'github.ref_name'].join(' || ');
   const lines = [
@@ -195,7 +193,7 @@ export function renderDeployWorkflow(jobs: readonly DeployJob[], gateLabels: rea
     ...SETUP,
     '      - name: verify',
     '        run: npx lw verify --all',
-    ...jobs.flatMap(jobLines),
+    ...jobs.flatMap((job) => jobLines(job, timeoutMinutes)),
   ];
   return `${lines.join('\n')}\n`;
 }

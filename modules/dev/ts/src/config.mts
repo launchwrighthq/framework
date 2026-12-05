@@ -233,6 +233,64 @@ export const devDefaults = z
   .strict();
 export type DevDefaults = z.infer<typeof devDefaults>;
 
+/** The time `lw dev tunnel close` waits for a holder to remove its tunnel. */
+const CLOSE_WAIT_MS = 10_000;
+/** The budget of one `docker compose` call: 15 minutes, so an `up` can pull its images. */
+export const COMPOSE_TIMEOUT_MS = 900_000;
+/** The default budget of the `before` commands of a run. */
+export const BEFORE_TIMEOUT_MS = 1_800_000;
+/** A surface log file rotates when it passes this size. */
+export const LOG_ROTATE_BYTES = 10 * 1024 * 1024;
+/** The budget of one git call: a local config read or write. */
+export const GIT_TIMEOUT_MS = 60_000;
+/** The time between the end of a parent and the SIGKILL of the process groups that the run guard holds. */
+export const KILL_AFTER_MS = 10_000;
+/** The default time that the workers of a run get to drain on `lw dev reload`. */
+export const DEFAULT_RELOAD_TIMEOUT_MS = 300_000;
+/** The time beyond the drain that `lw dev reload` waits for the result: the migrations and the restart. */
+export const RELOAD_SLACK_MS = 600_000;
+/** The time `lw dev stop` waits for a run that releases no host. */
+const RUN_STOP_WAIT_MS = 30_000;
+/** The budget of one `ps` call that reads the start time or the command line of a pid where `/proc` is missing (macOS). */
+export const PS_TIMEOUT_MS = 10_000;
+/** The grace after a gap of a `lw dev` control process, because a laptop suspends. */
+export const DEV_RESUME_GRACE_SECONDS = 900;
+/** A code change publishes the overlay after this much quiet. */
+export const CODE_WATCH_DEBOUNCE_MS = 10_000;
+/** The budget of one fleet hook call, so a `stop` can release its rented hosts. */
+export const FLEET_TIMEOUT_MS = 600_000;
+/** The time the `drain` process of a fleet hook gets to end its pass on a stop before the release starts. */
+const CONTROL_STOP_MS = 60_000;
+/** The time `lw dev stop` gives the `stop` command of a fleet hook to release the hosts and the provider to confirm. */
+const RELEASE_WAIT_MS = 240_000;
+
+const ms = z.number().int().positive();
+
+/** The time limits and the log size of `lw dev`. Each key is in milliseconds unless its name says otherwise. */
+export const devLimits = z.strictObject({
+  /** The time `lw dev tunnel close` waits for a holder to remove its tunnel. */
+  tunnelCloseMs: ms.default(CLOSE_WAIT_MS),
+  /** The budget of one `docker compose` call of `lw dev` and `lw services`. */
+  composeTimeoutMs: ms.default(COMPOSE_TIMEOUT_MS),
+  /** The budget of the `before` commands of a run. */
+  beforeTimeoutMs: ms.default(BEFORE_TIMEOUT_MS),
+  /** A surface log file rotates when it passes this many bytes. */
+  logRotateBytes: z.number().int().min(1024).default(LOG_ROTATE_BYTES),
+  /** The budget of one git call of `lw dev`. */
+  gitTimeoutMs: ms.default(GIT_TIMEOUT_MS),
+  /** The time between the end of `lw dev` and the SIGKILL of the surface process groups that the run guard holds. */
+  killAfterMs: ms.default(KILL_AFTER_MS),
+  /** The time the workers get to drain on `lw dev reload` without `--timeout`. */
+  reloadTimeoutMs: ms.default(DEFAULT_RELOAD_TIMEOUT_MS),
+  /** The time beyond the drain that `lw dev reload` waits for the result. */
+  reloadSlackMs: ms.default(RELOAD_SLACK_MS),
+  /** The time `lw dev stop` waits for a run that releases no host. */
+  runStopWaitMs: ms.default(RUN_STOP_WAIT_MS),
+  /** The budget of one `ps` call where `/proc` is missing (macOS): the start time or the command line of a pid. */
+  psTimeoutMs: ms.default(PS_TIMEOUT_MS),
+});
+export type DevLimits = z.infer<typeof devLimits>;
+
 /**
  * Config section `dev` of `launchwright.config.ts`.
  * - `project`: the compose project name and the name in `lw ps`. Default: the folder of the main checkout.
@@ -245,6 +303,7 @@ export type DevDefaults = z.infer<typeof devDefaults>;
  *   of the named local database, and the restart on an env file change.
  * - `before`, `failFast`: the commands before the surfaces, and the stop of a crash loop.
  * - `groups`, `defaults`: named lists of surfaces, and the flags of a plain `lw dev`.
+ * - `limits`: the time limits of the commands, waits and calls of `lw dev`, and the log size.
  */
 export const devConfig = z.strictObject({
   project: z.string().regex(NAME).optional(),
@@ -286,6 +345,16 @@ export const devConfig = z.strictObject({
       mode: z.enum(FLEET_MODES).optional(),
       rent: z.record(z.string().regex(POOL_NAME), z.number().int()).optional(),
       watch: z.boolean().default(true),
+      /** The quiet after a code change before the code watch publishes the overlay. */
+      watchDebounceMs: ms.default(CODE_WATCH_DEBOUNCE_MS),
+      /** `gpu.placement.resumeGraceSeconds` of a dev run when the project does not set it. */
+      resumeGraceSeconds: z.number().int().nonnegative().default(DEV_RESUME_GRACE_SECONDS),
+      /** The budget of one fleet hook call: `status`, `stop` and the publish of the code watch. */
+      commandTimeoutMs: ms.default(FLEET_TIMEOUT_MS),
+      /** The time the `drain` process of a fleet hook gets to end its pass on a stop. */
+      controlStopMs: ms.default(CONTROL_STOP_MS),
+      /** The time `lw dev stop` gives the `stop` command of a fleet hook to release the hosts. */
+      releaseWaitMs: ms.default(RELEASE_WAIT_MS),
     })
     .prefault({}),
   /** Commands that run in order after the services and before the surfaces. A failure stops the run. */
@@ -295,5 +364,6 @@ export const devConfig = z.strictObject({
   /** Named lists of surfaces, apps and app processes. A group name stands for its members wherever a run takes a name. */
   groups: z.record(z.string().regex(NAME), nameList).default({}),
   defaults: devDefaults.default({}),
+  limits: devLimits.prefault({}),
 });
 export type DevConfig = z.infer<typeof devConfig>;

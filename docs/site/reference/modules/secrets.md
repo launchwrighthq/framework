@@ -30,11 +30,13 @@ Secret store drivers (TS and a Python read side; a GitHub Actions write store in
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `default` | `string` | `"file"` | The driver that `driver()` returns. |
+| `default` | `string` | `"file"` | The driver that `driver()` returns. `none` selects no store: a store read throws `secrets.store.none`. |
 | `drivers.<name>` | `object` | `{}` | The config of each driver. Boot builds each one. |
 | `legacy.<name>` | `object` | `{}` | A legacy reader: `layout`, `key`, `keyEncoding` (`base64`). |
 | `redact.allow` | `array` | `[]` | Whole keys (any case) that the word rule of every redaction leaves out. |
 | `redact.words` | `array` | `[]` | Terms that every redaction adds to its word rule (section Project lists). |
+| `resealBatchSize` | `integer` | `1000` | Python: the rows of each fetch of `lw secrets reseal` without `--batch-size`. |
+| `resealTimeoutMs` | `integer` | `3600000` | The budget of one `lw secrets reseal --plan` run. A longer run gets SIGTERM and fails with `secrets.reseal.timeout`. |
 | `sealed.current` | `string` | optional | The key id that seals new values. |
 | `sealed.deriveKey` | `string` | optional | The key id of `derive`. Keep it when `current` changes. |
 | `sealed.indexKey` | `string` | optional | 32 bytes, base64. The blind index key. It must differ from each key. Without it, `blindIndex` throws `secrets.sealed.no_index`. |

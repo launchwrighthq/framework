@@ -7,7 +7,7 @@ export { type RenderedStack, renderStack } from './services/render.mts';
 export { NODE_AGENT_COMPOSE, NODE_AGENT_DIR, NODE_AGENT_FLUENT_BIT, NODE_AGENT_SCRAPE, NODE_NAME_ENV, type RenderedNodeAgent, renderNodeAgent } from './services/node-agent.mts';
 export { type AlertRule, counterIn, defaultRules, renderRules, type RuleFile, type RuleGroup, RULES_DIR } from './services/rules.mts';
 export { ALERTMANAGER_FILE, BLACKHOLE, renderAlertmanager, SECRETS_MOUNT } from './services/alertmanager.mts';
-export { CADDY_SNIPPET, CADDYFILE, renderCaddy } from './services/caddy.mts';
+export { CADDY_ROOT_CERT, CADDY_SNIPPET, CADDYFILE, renderCaddy, rootCertificate } from './services/caddy.mts';
 export { BLACKBOX_FILE, COMPOSE_FILE, GRAFANA_DATASOURCES, renderCompose, SCRAPE_FILE } from './services/compose.mts';
 export { APP_METRICS_DRIVERS, AppMetricsManager, type AppMetricsRef, appMetricsOf } from './services/app-metrics.mts';
 export {

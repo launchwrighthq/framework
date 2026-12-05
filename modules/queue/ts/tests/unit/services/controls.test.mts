@@ -1,5 +1,6 @@
 import { z } from '@launchwrighthq/kernel';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { queueConfig } from '../../../src/config.mts';
 import { job } from '../../../src/index.mts';
 import { type QueueWorld, queueWorld, uniqueKind } from '../../support/world.mts';
 
@@ -97,5 +98,14 @@ describe('operator controls', () => {
     expect(await w.job(a)).toMatchObject({ state: 'succeeded', result: { posted: ['a', 'b'] } });
     expect(await w.job(b)).toMatchObject({ state: 'dead', result: null });
     expect((await w.job(b))?.lastError).toContain('larger than 65536 bytes');
+  });
+
+  it('fails a result over config queue.resultMaxBytes', async () => {
+    const { resultMaxBytes } = queueConfig.parse({ resultMaxBytes: 100 });
+    const def = job({ kind: uniqueKind(), schema: z.object({}), handle: async () => ({ blob: 'x'.repeat(200) }) });
+    const id = await w.driver.enqueue({ kind: def.kind, payload: {}, tenantId: null });
+    await w.worker([def], { resultMaxBytes }).runOnce();
+    expect(await w.job(id)).toMatchObject({ state: 'dead', result: null });
+    expect((await w.job(id))?.lastError).toContain('larger than 100 bytes');
   });
 });

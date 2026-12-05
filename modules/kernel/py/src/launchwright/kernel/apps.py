@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
@@ -105,6 +106,28 @@ def load_apps(root: Path) -> dict[str, App]:
             f"{path} is not a valid apps file: {e}",
             context={"path": str(path)},
         ) from e
+
+
+@dataclass(frozen=True)
+class Target:
+    """What a container runs: the app, the process and the host name. ``app`` is None for a
+    container that was built without an app. The container provides it at APP scope."""
+
+    app: str | None = None
+    process: str | None = None
+    host: str = ""
+
+    @property
+    def name(self) -> str | None:
+        """``<app>.<process>``, or ``<app>`` without a process. None without an app."""
+        if self.app is None:
+            return None
+        return f"{self.app}.{self.process}" if self.process else self.app
+
+    @property
+    def instance(self) -> str | None:
+        """``<name>@<host>``: one value per target and host. None without an app."""
+        return f"{self.name}@{self.host}" if self.app is not None else None
 
 
 def select_app(apps: dict[str, App], name: str) -> tuple[App, AppProcess | None]:

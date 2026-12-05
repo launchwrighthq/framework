@@ -1,4 +1,5 @@
-// The server bundle of the web apps whose documents a node app image renders.
+// The builds that a node app image holds for the web apps it serves: the server bundle of each
+// web app whose documents it renders, and the build of a client-rendered app.
 import { folderRendersDocuments, folderUsesGeneratedEntries, LaunchwrightError, type WebAppFolder } from '@launchwrighthq/kernel';
 import type { DeployApp } from './apps.mts';
 import type { CommitTree } from './commit-tree.mts';
@@ -31,6 +32,19 @@ export async function renderedWebApps(tree: CommitTree, apps: readonly DeployApp
   return out;
 }
 
+/**
+ * The client-rendered web app whose build node app `node` serves: the first web app of `node`,
+ * when the node app renders the documents of none of its web apps (`renderedWebApps`) and the
+ * commit holds the folder of the app. So the app has `ssr: false` and its own module script in
+ * `index.html`.
+ */
+export async function clientWebApp(tree: CommitTree, apps: readonly DeployApp[], node: string): Promise<DeployApp | undefined> {
+  const web = apps.find((a) => a.runtime === 'web' && a.servedBy === node);
+  if (web === undefined) return undefined;
+  if ((await renderedWebApps(tree, apps, node)).length > 0) return undefined;
+  return (await commitFolder(tree, web)).exists ? web : undefined;
+}
+
 /** The app that one `lw build` command names, or '' when it names none and so builds every web app. */
 function buildTarget(args: string): string {
   const words = args.trim().split(/\s+/).filter(Boolean).map((w) => w.replace(/^["']|["']$/g, ''));
@@ -42,16 +56,36 @@ function buildTarget(args: string): string {
   return '';
 }
 
+/** The lines of a Dockerfile with each line continuation joined and no comment line. */
+function instructions(text: string): string[] {
+  return text
+    .replace(/\\\r?\n/g, ' ')
+    .split(/\r?\n/)
+    .filter((line) => !line.trimStart().startsWith('#'));
+}
+
 /**
  * The app of each `lw build` command in the text of a Dockerfile: the app name, or '' for a command
  * that names no app. A line continuation joins two lines, and a comment line counts for nothing.
  */
 export function dockerfileBuilds(text: string): string[] {
-  const lines = text
-    .replace(/\\\r?\n/g, ' ')
-    .split(/\r?\n/)
-    .filter((line) => !line.trimStart().startsWith('#'));
-  return lines.flatMap((line) => [...line.matchAll(/(?:^|[\s/"'])lw\s+build(?=\s|$|["'])([^&;|]*)/g)].map((m) => buildTarget(m[1] ?? '')));
+  return instructions(text).flatMap((line) => [...line.matchAll(/(?:^|[\s/"'])lw\s+build(?=\s|$|["'])([^&;|]*)/g)].map((m) => buildTarget(m[1] ?? '')));
+}
+
+/**
+ * The source and destination paths of each `COPY` instruction in the text of a Dockerfile, with
+ * no flag, no quote, no leading `./` and no trailing `/`. The JSON form counts too.
+ */
+export function dockerfileCopies(text: string): string[] {
+  return instructions(text).flatMap((line) => {
+    const found = /^\s*COPY\s+(.*)$/i.exec(line);
+    if (found === null) return [];
+    return (found[1] as string)
+      .split(/[\s,[\]]+/)
+      .map((word) => word.replace(/^["']|["']$/g, ''))
+      .filter((word) => word !== '' && !word.startsWith('--'))
+      .map((word) => word.replace(/^\.\//, '').replace(/\/+$/, ''));
+  });
 }
 
 /**
@@ -77,6 +111,15 @@ function bundleFix(web: RenderedWebApp, file: string): string {
 }
 
 /**
+ * The folders that are inputs of the image of node app `node`: the web apps of `imageWebApps`, and
+ * the client-rendered web app whose build the node app serves.
+ */
+export async function servedFolders(tree: CommitTree, apps: readonly DeployApp[], node: DeployApp): Promise<string[]> {
+  const built = await clientWebApp(tree, apps, node.name);
+  return [...new Set([...(await imageWebApps(tree, apps, node)), ...(built === undefined ? [] : [built])].map((a) => a.path))];
+}
+
+/**
  * Throws `deploy.images.ssr_bundle` when the Dockerfile of node app `node` at the commit does not
  * build the server bundle of each web app of `rendered`: it needs a `lw build` command that names
  * the web app or no app.
@@ -92,4 +135,28 @@ export async function checkSsrBundle(tree: CommitTree, node: DeployApp, rendered
   throw new LaunchwrightError('deploy.images.ssr_bundle', `app ${node.name} renders the documents of web app ${names.join(', ')} on the server, and ${file} builds no server bundle for it: ${fix}`, {
     context: { app: node.name, web: names, file },
   });
+}
+
+/** The folders that hold the build of web app `web`: `<web app>/dist` of a plain Vite build, and the output of `lw build`. */
+function buildFolders(web: DeployApp): string[] {
+  return [`${web.path}/dist`, `dist/${web.name}/client`, `dist/${web.name}`];
+}
+
+/**
+ * Throws `deploy.images.web_build` when the Dockerfile of node app `node` at the commit holds no
+ * build of the client-rendered web app `web`: it needs a `lw build` command that names the web app
+ * or no app, or a `COPY` of `<web app>/dist` or of `dist/<web app>`.
+ */
+export async function checkWebBuild(tree: CommitTree, node: DeployApp, web: DeployApp | undefined): Promise<void> {
+  if (web === undefined) return;
+  const file = `${node.path}/Dockerfile`;
+  const text = await tree.read(file);
+  if (dockerfileBuilds(text).some((b) => b === '' || b === web.name)) return;
+  const folders = buildFolders(web);
+  if (dockerfileCopies(text).some((path) => folders.some((f) => path === f || path.endsWith(`/${f}`)))) return;
+  throw new LaunchwrightError(
+    'deploy.images.web_build',
+    `app ${node.name} serves the build of web app ${web.name}, and ${file} holds no build of it: add RUN lw build ${web.name} to ${file}, or a COPY of ${web.path}/dist from the stage that builds it`,
+    { context: { app: node.name, web: web.name, file } },
+  );
 }

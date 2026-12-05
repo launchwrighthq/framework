@@ -5,7 +5,7 @@ import { parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel
 import { secretsConfig } from '../config.mts';
 import { legacyBoxOf } from '../services/legacy-box.mts';
 import { aadTemplate, PLAIN_ENCODINGS, type PlainEncoding, reseal, type ResealTarget } from '../services/reseal.mts';
-import { checkSliceKeys, isAppName, isPlanRef, type PlanSpawner, ROTATE_PLAN, runPlan } from '../services/reseal-plan.mts';
+import { checkSliceKeys, isAppName, isPlanRef, type PlanSpawner, ROTATE_PLAN, runPlan, spawnInheritWithin } from '../services/reseal-plan.mts';
 import { SealedBox } from '../services/sealed-box.mts';
 import { sealedOptionsFromEnv } from '../services/sealed-keys.mts';
 
@@ -120,8 +120,9 @@ async function planCommand(values: PlanFlags, opts: SecretsCommandOptions): Prom
     envFile: opts.envFile,
   };
   const env = await opts.appEnv(values.app);
-  checkSliceKeys(secretsConfig.parse(opts.config?.secrets ?? {}).sealed?.keys ?? {}, env, values.app);
-  return runPlan(run, { config: opts.config ?? {}, env, ...(opts.spawn ? { spawn: opts.spawn } : {}) });
+  const section = secretsConfig.parse(opts.config?.secrets ?? {});
+  checkSliceKeys(section.sealed?.keys ?? {}, env, values.app);
+  return runPlan(run, { config: opts.config ?? {}, env, spawn: opts.spawn ?? spawnInheritWithin(section.resealTimeoutMs) });
 }
 
 async function resealCommand(args: string[], opts: SecretsCommandOptions): Promise<number> {

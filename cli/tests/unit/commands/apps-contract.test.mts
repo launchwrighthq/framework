@@ -1,5 +1,7 @@
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { catalogueRoot } from '../../../src/catalogue.mts';
 import { appsContractCommand } from '../../../src/commands/apps-contract.mts';
@@ -163,6 +165,19 @@ describe('appsContractCommand', () => {
   it('gives no warning for LW_HTTP_FORWARD_TARGETS, which only node processes get', async () => {
     const root = await sectionsProject("{ url: process.env.QUEUE_URL, hosts: JSON.parse(process.env['LW_HTTP_FORWARD_TARGETS'] ?? '{}') }");
     vi.stubEnv('LW_HTTP_FORWARD_TARGETS', '{"admin.serve":"http://127.0.0.1:4101"}');
+    const io = capture();
+    expect(await contract(root, {})).toBe(0);
+    const text = await readFile(join(root, 'contracts', 'apps.json'), 'utf8');
+    expect((JSON.parse(text) as { sections: Record<string, unknown> }).sections['queue']).toEqual({ url: { $env: 'QUEUE_URL' }, hosts: {} });
+    expect(io.err.join('')).toBe('');
+  });
+
+  it('loads a config that reads the declared LW_HTTP_FORWARD_TARGETS with forwardTargets', async () => {
+    const root = await sectionsProject('{ url: process.env.QUEUE_URL, hosts: forwardTargets(process.env) }');
+    const declared = '\n[keys.LW_HTTP_FORWARD_TARGETS]\ntype = "string"\nsecret = false\nblock = "Forward"\nsummary = "The forward targets"\n';
+    await writeFile(join(root, 'env.toml'), `${await readFile(join(root, 'env.toml'), 'utf8')}${declared}`);
+    const config = await readFile(join(root, 'launchwright.config.ts'), 'utf8');
+    await writeFile(join(root, 'launchwright.config.ts'), `import { forwardTargets } from ${JSON.stringify(pathToFileURL(createRequire(import.meta.url).resolve('@launchwrighthq/http')).href)};\n${config}`);
     const io = capture();
     expect(await contract(root, {})).toBe(0);
     const text = await readFile(join(root, 'contracts', 'apps.json'), 'utf8');

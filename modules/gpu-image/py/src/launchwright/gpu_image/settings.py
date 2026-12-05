@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping
+from typing import Annotated, Any
 
 from launchwright.gpu_image.drivers.docker.contract import assert_repository
 from launchwright.gpu_image.services.guard import DEFAULT_SOURCE_ROOTS, DEFAULT_THRESHOLD
@@ -12,6 +13,11 @@ from launchwright.gpu_image.services.recipes import relative_path
 from launchwright.kernel import LaunchwrightError, SectionModel
 from launchwright.storage import config_prefix
 from pydantic import ConfigDict, Field, field_validator
+
+#: Seconds between two runs of the health command of ``update --host``.
+HEALTH_INTERVAL = 2.0
+#: Seconds that the restart command of ``update --host`` may take.
+RESTART_TIMEOUT = 300.0
 
 
 class DockerSettings(SectionModel):
@@ -65,16 +71,47 @@ class HostSettings(SectionModel):
 
     root: str = Field(default="/opt/lw", min_length=1)
     health_seconds: float = Field(default=DEFAULT_HEALTH_SECONDS, alias="healthSeconds", gt=0)
+    #: The pause between two runs of the health command of ``update --host``.
+    health_interval_seconds: float = Field(
+        default=HEALTH_INTERVAL, alias="healthIntervalSeconds", gt=0
+    )
+    #: The time that the restart command of ``update --host`` may take.
+    restart_seconds: float = Field(default=RESTART_TIMEOUT, alias="restartSeconds", gt=0)
+
+
+class TokenEnv(SectionModel):
+    """A token that the process env holds: ``token = { env = "LW_GPU_HOST_TOKEN" }``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    env: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class HostBrokerSettings(SectionModel):
     """The gpu broker of a host with no ``[storage]`` table. ``update --host`` asks it for a
-    presigned URL of the overlay. ``token`` is the host token, a secret."""
+    presigned URL of the overlay. ``token`` is the host token, a secret: the text, or the env
+    key that holds it, so one config file serves hosts with different tokens."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     url: str = Field(min_length=1, pattern=r"^https?://")
-    token: str = Field(min_length=1, repr=False)
+    token: Annotated[str, Field(min_length=1)] | TokenEnv = Field(repr=False)
+
+    def host_token(self, env: Mapping[str, str]) -> str:
+        """The host token: the text of ``token``, or the value of its env key in ``env``. Raise
+        ``gpu-image.broker.token`` when the key is not set or is empty. The error names the key
+        only."""
+        if isinstance(self.token, str):
+            return self.token
+        name = self.token.env
+        value = env.get(name, "").strip()
+        if not value:
+            raise LaunchwrightError(
+                "gpu-image.broker.token",
+                f"the variable {name} of gpu-image.broker.token is not set or is empty",
+                context={"variable": name},
+            )
+        return value
 
 
 class GpuImageSettings(SectionModel):

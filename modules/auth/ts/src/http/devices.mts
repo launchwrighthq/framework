@@ -7,7 +7,7 @@ import { CLIENT_HEADER, type HandlerArgs, parseClientHeader, type RequestContext
 import { z } from '@launchwrighthq/kernel';
 import { sessions as sessionsTable } from '../schema/index.mts';
 import { withCookies } from '../services/cookies.mts';
-import { APP_VERSION_MAX, deviceReport, type DeviceRow } from '../services/devices.mts';
+import type { DeviceRow } from '../services/devices.mts';
 import { authError, parseInput } from '../services/errors.mts';
 import { attachSession } from '../services/guard.mts';
 import { validTimezone } from '../services/place.mts';
@@ -60,10 +60,10 @@ export function deviceRow(d: DeviceRow): Record<string, unknown> {
  * header. A malformed header is ignored.
  */
 export async function reportDevice({ ctx, input }: HandlerArgs): Promise<Response> {
-  const report = withClientVersion(parseInput(deviceReport, input), ctx.req);
+  const devices = ctx.get(DEVICES);
+  const report = withClientVersion(parseInput(devices.report, input), ctx.req, devices.appVersionMax);
   const place = requestPlace(ctx);
   const actor = await attachSession(ctx);
-  const devices = ctx.get(DEVICES);
   if (actor !== undefined) {
     const { device, isNew } = await devices.seen({ tenantId: actor.tenantId, userId: actor.userId }, report, place);
     return Response.json({ deviceId: device.id, isNew });
@@ -77,10 +77,10 @@ export async function reportDevice({ ctx, input }: HandlerArgs): Promise<Respons
 }
 
 /** The report, with `appVersion` from `x-lw-client` when the body has none and the header is valid. */
-function withClientVersion<R extends { appVersion?: string | undefined }>(report: R, req: Request): R {
+function withClientVersion<R extends { appVersion?: string | undefined }>(report: R, req: Request, appVersionMax: number): R {
   if (report.appVersion !== undefined) return report;
   const client = parseClientHeader(req.headers.get(CLIENT_HEADER));
-  if (client === undefined || client.version.length > APP_VERSION_MAX) return report;
+  if (client === undefined || client.version.length > appVersionMax) return report;
   return { ...report, appVersion: client.version };
 }
 

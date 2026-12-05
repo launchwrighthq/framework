@@ -325,9 +325,9 @@ class PruningDriver(Protocol):
     """A queue driver that deletes its ended jobs. ``queue.retention`` calls it. TS: the optional
     member ``prune`` of ``QueueDriver``."""
 
-    async def prune(self, before: datetime) -> int:
+    async def prune(self, before: datetime, chunk: int = ...) -> int:
         """Delete the ``succeeded``, ``dead`` and ``cancelled`` jobs last changed before
-        ``before``. Return the count."""
+        ``before``, at most ``chunk`` rows per statement. Return the count."""
         ...
 
 
@@ -335,8 +335,9 @@ class PruningDriver(Protocol):
 class InboundPruningDriver(Protocol):
     """A queue driver that keeps the inbound ids of its queue. ``queue.retention`` prunes them."""
 
-    async def prune_inbound(self, before: datetime) -> int:
-        """Delete the inbound ids received before ``before``. Return the count."""
+    async def prune_inbound(self, before: datetime, chunk: int = ...) -> int:
+        """Delete the inbound ids received before ``before``, at most ``chunk`` rows per
+        statement. Return the count."""
         ...
 
 
@@ -382,9 +383,12 @@ def error_text(error: BaseException) -> str:
     return text if len(text) <= 2000 else text[:1997] + "..."
 
 
-def result_json(job_id: str, result: Any, *, what: str = "result") -> str | None:
-    """The JSON text of a handler result, or None. Raise ``queue.job.result`` above 64 KB.
-    ``what="state_data"`` checks saved handler state and raises ``queue.job.state_data``."""
+def result_json(
+    job_id: str, result: Any, *, what: str = "result", max_bytes: int = MAX_RESULT_BYTES
+) -> str | None:
+    """The JSON text of a handler result, or None. Raise ``queue.job.result`` above
+    ``max_bytes`` (settings ``queue.resultMaxBytes``). ``what="state_data"`` checks saved
+    handler state and raises ``queue.job.state_data``."""
     if result is None:
         return None
     code = f"queue.job.{what}"
@@ -394,10 +398,10 @@ def result_json(job_id: str, result: Any, *, what: str = "result") -> str | None
         raise LaunchwrightError(
             code, f"the {what} of job {job_id} is not a JSON value", context={"id": job_id}
         ) from error
-    if len(text.encode()) > MAX_RESULT_BYTES:
+    if len(text.encode()) > max_bytes:
         raise LaunchwrightError(
             code,
-            f"the {what} of job {job_id} is larger than {MAX_RESULT_BYTES} bytes",
+            f"the {what} of job {job_id} is larger than {max_bytes} bytes",
             context={"id": job_id},
         )
     return text

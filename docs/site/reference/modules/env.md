@@ -19,6 +19,7 @@ env.toml registry with key families, env templates per environment, the L1 to L7
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
+| `engineTimeoutMs` | `integer` | `60000` | The limit of one run of the env engine of `lw env`. A longer run gets SIGKILL and fails with `env.engine.timeout`. TS only. |
 | `files` | `array` | `["env.toml"]` | The env.toml files to merge, in order. The project file comes last. `lw env` resolves each path against the project root. |
 | `publicKeys` | `array` | optional | Key name patterns of config that holds no secret, such as `OBJECT_STORE_URL` or `*_HOST`. `lw harness sync` writes them to `[env] publicKeys` of `.agents/harness.toml`, so `lw env get --reveal` of such a key asks nothing. A set list replaces the default patterns of the agent-harness engine, so list the defaults you keep. |
 | `selector` | `string` | `"LW_ENV"` | The variable that names the environment. `lw` reads `--env`, then this variable, then `LW_ENV`, then `local`. `lw dev` sets `LW_ENV` and this variable on each surface. The Python loader reads it. |

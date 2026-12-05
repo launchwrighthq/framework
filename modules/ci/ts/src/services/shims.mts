@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, matchesGlob } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { RUN_LIMITS, type RunLimits } from '../config.mts';
 import { capture, runProcess, whichIn } from './process.mts';
 
 /** What a shim gets: the step's evaluated `with:` inputs, and where the run happens. */
@@ -19,6 +20,8 @@ export interface ShimCall {
   /** `$RUNNER_TEMP`: a folder a shim may write to. */
   tempDir: string;
   log: (line: string) => void;
+  /** The budgets of the tools a shim runs. Default: the defaults of config section `ci`. */
+  limits?: RunLimits;
 }
 
 export interface ShimResult {
@@ -45,11 +48,11 @@ export const checkout: Shim = async (call) => {
   refuseInputs('actions/checkout', call.with, CHECKOUT_INPUTS);
   const root = call.projectRoot;
   if (call.with.ref) {
-    const head = await capture('git', ['rev-parse', 'HEAD'], root);
-    const want = await capture('git', ['rev-parse', call.with.ref], root);
+    const head = await capture('git', ['rev-parse', 'HEAD'], root, undefined, call.limits);
+    const want = await capture('git', ['rev-parse', call.with.ref], root, undefined, call.limits);
     if (head !== want) throw new LaunchwrightError('ci.shim.checkout', `actions/checkout: ref ${call.with.ref} is not the current HEAD; check it out first`);
   }
-  const listed = await capture('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], root);
+  const listed = await capture('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], root, undefined, call.limits);
   const files = listed.split('\0').filter(Boolean);
   for (const file of files) {
     const to = join(call.workspace, file);
@@ -134,7 +137,7 @@ export const downloadArtifact: Shim = async (call) => {
 /** `astral-sh/setup-uv`: checks that `uv` runs on this machine. It takes no input here. */
 export const setupUv: Shim = async (call) => {
   refuseInputs('astral-sh/setup-uv', call.with, new Set());
-  const version = await capture('uv', ['--version'], call.projectRoot).catch((cause: unknown) => {
+  const version = await capture('uv', ['--version'], call.projectRoot, undefined, call.limits).catch((cause: unknown) => {
     throw new LaunchwrightError('ci.shim.uv', 'astral-sh/setup-uv: uv is not on PATH here; install uv', { cause });
   });
   call.log(`  setup-uv: ${version.trim()}`);
@@ -144,7 +147,7 @@ export const setupUv: Shim = async (call) => {
 /** `docker/setup-buildx-action`: checks that `docker buildx` runs on this machine. It takes no input here. */
 export const setupBuildx: Shim = async (call) => {
   refuseInputs('docker/setup-buildx-action', call.with, new Set());
-  const version = await capture('docker', ['buildx', 'version'], call.workspace, call.env).catch((cause: unknown) => {
+  const version = await capture('docker', ['buildx', 'version'], call.workspace, call.env, call.limits).catch((cause: unknown) => {
     throw new LaunchwrightError('ci.shim.docker', 'docker/setup-buildx-action: docker buildx does not run here; install the buildx plugin', { cause });
   });
   call.log(`  setup-buildx: ${version.trim().split('\n')[0]}`);
@@ -186,9 +189,6 @@ export function buildArgs(inputs: Record<string, string>, metadataFile: string, 
   return args;
 }
 
-/** The budget of one `docker buildx build`: 60 minutes. */
-const BUILD_TIMEOUT_MS = 3_600_000;
-
 /**
  * `docker/build-push-action`: runs `docker buildx build` in the workspace with the step's inputs.
  * The outputs `digest`, `imageid` and `metadata` come from the build's metadata file. A pushed
@@ -198,13 +198,15 @@ export const buildPush: Shim = async (call) => {
   refuseInputs('docker/build-push-action', call.with, BUILD_INPUTS);
   await mkdir(call.tempDir, { recursive: true });
   const metadataFile = join(await mkdtemp(join(call.tempDir, 'buildx-')), 'metadata.json');
+  const limits = call.limits ?? RUN_LIMITS;
   const r = await runProcess(whichIn('docker', call.env), buildArgs(call.with, metadataFile, call.log), {
     cwd: call.workspace,
     env: call.env,
     onLine: (l) => call.log(`     ${l}`),
-    timeoutMs: BUILD_TIMEOUT_MS,
+    timeoutMs: limits.buildTimeoutMs,
+    killGraceMs: limits.killGraceMs,
   });
-  if (r.timedOut) throw new LaunchwrightError('ci.shim.docker', `docker/build-push-action: docker buildx build ran past ${BUILD_TIMEOUT_MS / 60_000} minutes and was killed`);
+  if (r.timedOut) throw new LaunchwrightError('ci.shim.docker', `docker/build-push-action: docker buildx build ran past ${limits.buildTimeoutMs / 60_000} minutes and was killed`);
   if (r.code !== 0) throw new LaunchwrightError('ci.shim.docker', `docker/build-push-action: docker buildx build exited ${r.code}`, { context: { code: r.code } });
   let metadata: Record<string, unknown>;
   try {
@@ -231,7 +233,7 @@ export const setupTerraform: Shim = async (call) => {
   const want = call.with.terraform_version;
   if (!want) throw new LaunchwrightError('ci.shim.input', 'hashicorp/setup-terraform: terraform_version is required here, so a local run pins the version CI runs');
   if (call.with.terraform_wrapper !== 'false') throw new LaunchwrightError('ci.shim.input', 'hashicorp/setup-terraform: the wrapper is not emulated here; set terraform_wrapper: false');
-  const text = await capture('terraform', ['version', '-json'], call.workspace, call.env).catch((cause: unknown) => {
+  const text = await capture('terraform', ['version', '-json'], call.workspace, call.env, call.limits).catch((cause: unknown) => {
     throw new LaunchwrightError('ci.shim.terraform', 'hashicorp/setup-terraform: terraform is not on PATH here', { cause });
   });
   let have: unknown;

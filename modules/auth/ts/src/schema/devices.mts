@@ -58,16 +58,16 @@ export const devices = table(
     /** The `platform` of the Telegram client, for example `ios` or `tdesktop`. */
     tgPlatform: col.text().nullable(),
     appVersion: col.text().nullable(),
-    userAgent: col.text().nullable(),
+    userAgent: col.text().nullable().personal(),
     locale: col.text().nullable(),
     /** The IANA time zone of the device. */
-    timezone: col.text().nullable(),
+    timezone: col.text().nullable().personal(),
     /** `client`, `edge` or `default`: where `timezone` came from. */
     tzSource: col.text().default('default'),
     firstPlace: col.json<Place>().default({}),
     lastPlace: col.json<Place>().default({}),
     /** A label that the user set, for example `Work laptop`. */
-    name: col.text().nullable(),
+    name: col.text().nullable().personal(),
     sessionCount: col.integer().default(0),
     firstSeenAt: col.timestamp(),
     lastSeenAt: col.timestamp(),

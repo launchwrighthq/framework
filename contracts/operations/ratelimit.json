@@ -154,6 +154,10 @@
       "py": "QuotaAnswer",
       "reason": "py-type"
     },
+    "quotaCommitted": {
+      "ts": "quotaCommitted",
+      "py": "QUOTA_COMMITTED"
+    },
     "QuotaConfig": {
       "ts": "QuotaConfig",
       "py": "QuotaSettings"
@@ -186,9 +190,17 @@
       "py": "QuotaRefused",
       "reason": "py-type"
     },
+    "quotaReleased": {
+      "ts": "quotaReleased",
+      "py": "QUOTA_RELEASED"
+    },
     "quotaReservations": {
       "ts": "quotaReservations",
       "reason": "ts-table"
+    },
+    "quotaReserved": {
+      "ts": "quotaReserved",
+      "py": "QUOTA_RESERVED"
     },
     "Quotas": {
       "ts": "Quotas",

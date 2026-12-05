@@ -110,8 +110,11 @@ export function checkPolicy(policy: string): EffectPolicy {
   return policy as EffectPolicy;
 }
 
-/** The JSON text of an effect result. Throws `queue.effect.result` for no JSON value or more than 64 KB. */
-export function effectResultText(name: string, result: unknown): string {
+/**
+ * The JSON text of an effect result. Throws `queue.effect.result` for no JSON value or more than
+ * `maxBytes` (config `queue.effects.resultMaxBytes`).
+ */
+export function effectResultText(name: string, result: unknown, maxBytes: number = MAX_EFFECT_RESULT_BYTES): string {
   let text: string | undefined;
   try {
     text = JSON.stringify(result ?? null);
@@ -119,8 +122,8 @@ export function effectResultText(name: string, result: unknown): string {
     throw new LaunchwrightError('queue.effect.result', `The result of effect "${name}" is not a JSON value.`, { cause, context: { name } });
   }
   if (text === undefined) throw new LaunchwrightError('queue.effect.result', `The result of effect "${name}" is not a JSON value.`, { context: { name } });
-  if (Buffer.byteLength(text) > MAX_EFFECT_RESULT_BYTES) {
-    throw new LaunchwrightError('queue.effect.result', `The result of effect "${name}" is larger than ${MAX_EFFECT_RESULT_BYTES} bytes.`, { context: { name } });
+  if (Buffer.byteLength(text) > maxBytes) {
+    throw new LaunchwrightError('queue.effect.result', `The result of effect "${name}" is larger than ${maxBytes} bytes.`, { context: { name } });
   }
   return text;
 }

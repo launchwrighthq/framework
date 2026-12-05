@@ -2,8 +2,9 @@
 
 The caller passes the send function, so the kernel needs no HTTP client. ``urllib_send`` is a
 send function on ``urllib`` that follows no redirect. ``client_send(client)`` is one on an
-``httpx.AsyncClient``, or any client with the same ``request`` method. ``provider_stream`` opens
-a streamed answer, such as server-sent events, through ``client_stream(client)``.
+``httpx.AsyncClient``, and ``client_send_sync(client)`` one on an ``httpx.Client``.
+``provider_stream`` opens a streamed answer, such as server-sent events, through
+``client_stream(client)``; ``provider_stream_sync`` through ``client_stream_sync(client)``.
 """
 
 from __future__ import annotations
@@ -11,8 +12,15 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
-from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
+from contextlib import (
+    AbstractAsyncContextManager,
+    AbstractContextManager,
+    AsyncExitStack,
+    ExitStack,
+    asynccontextmanager,
+    contextmanager,
+)
 from dataclasses import dataclass, field
 from email.utils import parsedate_to_datetime
 from typing import Any, Literal, Protocol
@@ -136,6 +144,43 @@ def client_send(client: RequestClient) -> ProviderSendAsync:
     return send
 
 
+class SyncRequestClient(Protocol):
+    """The ``request`` method of ``httpx.Client`` that ``client_send_sync`` calls."""
+
+    def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str],
+        content: bytes | None,
+        follow_redirects: bool,
+        timeout: float = ...,
+    ) -> ProviderAnswer: ...
+
+
+def _timeout(init: ProviderFetchInit) -> dict[str, float]:
+    """The ``timeout`` keyword of a blocking client call. With no ``timeout_ms`` the client's
+    own timeout stands: ``httpx`` reads ``timeout=None`` as no limit at all."""
+    return {} if init.timeout_s is None else {"timeout": init.timeout_s}
+
+
+def client_send_sync(client: SyncRequestClient) -> ProviderSend:
+    """A send function over ``client``, such as an ``httpx.Client``. It follows no redirect."""
+
+    def send(url: str, init: ProviderFetchInit) -> ProviderAnswer:
+        return client.request(
+            init.method,
+            url,
+            headers=init.headers,
+            content=init.body,
+            follow_redirects=False,
+            **_timeout(init),
+        )
+
+    return send
+
+
 class StreamAnswer(Protocol):
     """The streamed answer of a stream function. ``httpx.Response`` has this shape."""
 
@@ -183,6 +228,53 @@ def client_stream(client: StreamClient) -> ProviderStreamSend:
     return open_stream
 
 
+class SyncStreamAnswer(Protocol):
+    """The blocking form of ``StreamAnswer``. ``httpx.Response`` has this shape."""
+
+    @property
+    def status_code(self) -> int: ...
+    @property
+    def headers(self) -> Mapping[str, str]: ...
+    def read(self) -> bytes: ...
+    def iter_lines(self) -> Iterator[str]: ...
+
+
+type ProviderStreamSendSync = Callable[
+    [str, ProviderFetchInit], AbstractContextManager[SyncStreamAnswer]
+]
+
+
+class SyncStreamClient(Protocol):
+    """The ``stream`` method of ``httpx.Client`` that ``client_stream_sync`` calls."""
+
+    def stream(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str],
+        content: bytes | None,
+        follow_redirects: bool,
+        timeout: float = ...,
+    ) -> AbstractContextManager[SyncStreamAnswer]: ...
+
+
+def client_stream_sync(client: SyncStreamClient) -> ProviderStreamSendSync:
+    """A blocking stream function over ``client``, such as an ``httpx.Client``. No redirect."""
+
+    def open_stream(url: str, init: ProviderFetchInit) -> AbstractContextManager[SyncStreamAnswer]:
+        return client.stream(
+            init.method,
+            url,
+            headers=init.headers,
+            content=init.body,
+            follow_redirects=False,
+            **_timeout(init),
+        )
+
+    return open_stream
+
+
 @dataclass(frozen=True)
 class ProviderResponse:
     status: int
@@ -193,13 +285,15 @@ class ProviderResponse:
 @dataclass(frozen=True)
 class ProviderOptions:
     """``area`` is the code prefix, such as ``deploy.server``. ``supplier`` starts the message.
-    ``allow`` lists statuses outside 2xx that return. ``classify`` replaces ``status_suffix``."""
+    ``allow`` lists statuses outside 2xx that return. ``classify`` replaces ``status_suffix``.
+    ``expect="raw"`` gives the answer of the send function as the body, unread, for a caller that
+    needs its bytes or headers."""
 
     area: str
     supplier: str
     what: str | None = None
     allow: Sequence[int] = ()
-    expect: Literal["json", "text"] = "json"
+    expect: Literal["json", "text", "raw"] = "json"
     accept: str = "application/json"
     timeout_ms: int | None = None
     clock: Clock | None = None
@@ -302,6 +396,8 @@ def _read(o: ProviderOptions, answer: ProviderAnswer, context: dict[str, Any]) -
     status = answer.status_code
     if not (200 <= status < 300 or status in o.allow):
         raise _status_error(o, answer, context)
+    if o.expect == "raw":
+        return ProviderResponse(status, answer.headers, answer)
     text = answer.text
     if o.expect == "text":
         return ProviderResponse(status, answer.headers, text)
@@ -364,6 +460,25 @@ async def provider_stream(
             status = answer.status_code
             passes = 200 <= status < 300 or status in o.allow
             text = "" if passes else (await answer.aread()).decode("utf-8", errors="replace")
+        except Exception as error:
+            raise _unreachable(o, context) from error
+        if not passes:
+            raise _status_error(o, _TextAnswer(status, answer.headers, text), context)
+        yield answer
+
+
+@contextmanager
+def provider_stream_sync(
+    send: ProviderStreamSendSync, call: ProviderCall, o: ProviderOptions
+) -> Iterator[SyncStreamAnswer]:
+    """The blocking form of ``provider_stream``, with the same statuses and errors."""
+    context = _context(call, o)
+    with ExitStack() as stack:
+        try:
+            answer = stack.enter_context(send(call.url, _init(call, o)))
+            status = answer.status_code
+            passes = 200 <= status < 300 or status in o.allow
+            text = "" if passes else answer.read().decode("utf-8", errors="replace")
         except Exception as error:
             raise _unreachable(o, context) from error
         if not passes:

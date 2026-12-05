@@ -33,5 +33,3 @@ export function actionApplies(action: JobAction, job: { id: string; state: Queue
   return action !== 'release' || job.leaseOwner === heldEvent(job.id);
 }
 
-/** The largest saved result of an effect, in bytes of JSON. */
-export const RESULT_MAX_BYTES = 64 * 1024;

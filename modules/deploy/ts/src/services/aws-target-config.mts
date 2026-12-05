@@ -2,6 +2,7 @@ import { dirname, join } from 'node:path';
 import { z } from '@launchwrighthq/kernel';
 import { awsCredentials, bothKeys } from './aws.mts';
 import { composeService } from './compose.mts';
+import { TERRAFORM_TIMEOUT_MS } from './terraform.mts';
 
 /** The Terraform roots that ship with the module: `fargate`, `ec2`, `cluster` and their `modules`. */
 export const TERRAFORM_SOURCE = join(dirname(new URL(import.meta.url).pathname), '..', 'drivers', 'target', 'aws', 'terraform');
@@ -9,6 +10,8 @@ export const TERRAFORM_SOURCE = join(dirname(new URL(import.meta.url).pathname),
 export const awsTargetConfig = awsCredentials
   .extend({
     terraformBinary: z.string().min(1).default('terraform'),
+    /** The budget of one Terraform call, in milliseconds. */
+    terraformTimeoutMs: z.number().int().positive().default(TERRAFORM_TIMEOUT_MS),
     target: z.string().min(1).default('aws'),
     project: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).default('app'),
     /** `fargate`: ECS Fargate behind the shared ALB. `ec2`: one box, the app runs there through compose over SSH. */

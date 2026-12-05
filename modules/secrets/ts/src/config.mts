@@ -1,5 +1,6 @@
 import { z } from '@launchwrighthq/kernel';
 import { LEGACY_KEY_ENCODINGS, LEGACY_LAYOUTS } from './services/legacy-box.mts';
+import { RESEAL_TIMEOUT_MS } from './services/reseal-plan.mts';
 import { ENV_KEY_PATTERN, KEY_ID_PATTERN } from './services/sealed-keys.mts';
 
 /** One legacy reader: the layout of the foreign values and the key that sealed them. */
@@ -23,10 +24,12 @@ export const redactListsConfig = z.strictObject({
 });
 
 /**
- * Config section `secrets`. `default` names the store driver, `drivers` holds the config of each
+ * Config section `secrets`. `default` names the store driver, or `none` for an app with no secret
+ * store, where a store read throws `secrets.store.none`. `drivers` holds the config of each
  * driver by name. `sealed` holds the keys of the sealed box by key id; without it, SEALED_BOX throws.
  * `legacy` names the readers of foreign sealed values for `lw secrets reseal`. `redact` holds the
- * project lists of every redaction (`redactListsConfig`).
+ * project lists of every redaction (`redactListsConfig`). `resealTimeoutMs` is the budget of one
+ * reseal plan run.
  */
 export const secretsConfig = z.strictObject({
   default: z.string().min(1).default('file'),
@@ -47,5 +50,9 @@ export const secretsConfig = z.strictObject({
     .optional(),
   legacy: z.record(z.string().regex(/^[a-z][a-z0-9_-]*$/), legacyReaderConfig).default({}),
   redact: redactListsConfig.prefault({}),
+  /** The budget of one `lw secrets reseal --plan` run, in milliseconds. */
+  resealTimeoutMs: z.number().int().positive().default(RESEAL_TIMEOUT_MS),
+  /** Python reads it: the rows of each fetch of `lw secrets reseal` without `--batch-size`. */
+  resealBatchSize: z.number().int().positive().default(1000),
 });
 export type SecretsConfig = z.infer<typeof secretsConfig>;

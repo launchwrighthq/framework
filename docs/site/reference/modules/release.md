@@ -19,6 +19,8 @@ The product version: the VERSION file and its copies, the release id and stamp o
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `base` | `string` | `"main"` | The branch that `lw release` runs on and pushes. |
+| `gitTimeoutMs` | `integer` | `300000` | The budget of one git call of a release: 5 minutes. A longer call fails with `release.git`. |
+| `shellTimeoutMs` | `integer` | `7200000` | The budget of one shell command of a release (the verify gate, a lockfile command): 2 hours. A longer run fails with `release.run.timeout`. |
 | `verify` | `string` | `"lw verify"` | The shell command of step 7. |
 
 ## Commands {#commands}

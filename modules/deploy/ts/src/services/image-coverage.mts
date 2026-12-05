@@ -2,7 +2,7 @@
 import type { GitRunner } from './commit-rule.mts';
 import { commitTree } from './commit-tree.mts';
 import { appInputs, DEFAULT_PLATFORMS, imageApps, pathMatches, treeApps } from './image-inputs.mts';
-import { imageWebApps } from './ssr-bundle.mts';
+import { servedFolders } from './ssr-bundle.mts';
 import { workspacePackages } from './workspace-graph.mts';
 
 /** The folders whose first-level subfolders the check covers. */
@@ -37,7 +37,7 @@ export async function checkImageCoverage(o: CoverageInput): Promise<CoverageFind
   for (const name of o.apps ?? [...apps.keys()]) {
     const app = apps.get(name);
     if (app === undefined) continue;
-    const found = await appInputs(tree, packages, { app: name, path: app.path, platforms: DEFAULT_PLATFORMS, extra: o.inputs?.[name] ?? [], serves: (await imageWebApps(tree, all, app)).map((w) => w.path) });
+    const found = await appInputs(tree, packages, { app: name, path: app.path, platforms: DEFAULT_PLATFORMS, extra: o.inputs?.[name] ?? [], serves: await servedFolders(tree, all, app) });
     for (const f of found.files) inputs.add(f.path);
   }
   const folders = new Set<string>();

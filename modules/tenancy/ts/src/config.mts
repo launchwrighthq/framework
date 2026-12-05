@@ -1,6 +1,9 @@
 import { z } from '@launchwrighthq/kernel';
 import { TENANT_SLUG } from './services/names.mts';
 
+/** The largest page of `TenantService.page`. */
+export const TENANT_PAGE_MAX = 200;
+
 const driverMap = z.record(z.string(), z.record(z.string(), z.unknown())).default({});
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -66,5 +69,7 @@ export const tenancyConfig = z.strictObject({
     })
     .default({ slug: 'default', name: 'Default' }),
   cacheTtlMs: z.number().int().nonnegative().default(5_000),
+  /** The largest page of the tenant list. */
+  pageMax: z.number().int().positive().default(TENANT_PAGE_MAX),
 });
 export type TenancyConfig = z.infer<typeof tenancyConfig>;

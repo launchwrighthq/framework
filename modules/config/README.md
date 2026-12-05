@@ -1,6 +1,6 @@
 # config
 
-Role: `shared`.
+Role: `shared` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/config` gives dynamic config: values that an operator changes at run time,
 with no deploy. A zod registry holds the keys and their defaults. The database holds only the
@@ -567,6 +567,11 @@ config.get<number>('abuse.signup_limit_per_hour', { tenantId });
 await config.set('abuse.signup_limit_per_hour', 50, 'admin:ann', 'spring campaign', { scope: 'tenant', scopeId: tenantId });
 config.subscribe(['abuse.signup_limit_per_hour'], (keys) => limiter.reload(keys));
 ```
+
+## User data
+
+`config_overrides` and `config_audit` hold the user id of an operator in `updated_by`, and no
+personal column.
 
 ## Tests
 

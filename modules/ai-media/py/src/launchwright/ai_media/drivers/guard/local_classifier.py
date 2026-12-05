@@ -1,53 +1,67 @@
 """The ``local-classifier`` guard driver: an image classifier in this process.
 
-It runs a Hugging Face ``image-classification`` pipeline, by default
-``Falconsai/nsfw_image_detection`` with the labels ``normal`` and ``nsfw``. ``blocked`` maps a
-label to the score from which the label blocks an image. The driver checks images only. It
-needs the packages ``transformers``, ``torch`` and ``pillow``. They load on the first call.
+``loader`` picks the model code. ``pipeline`` runs a Hugging Face ``image-classification``
+pipeline, by default ``Falconsai/nsfw_image_detection`` with the labels ``normal`` and ``nsfw``.
+``shieldgemma2`` and ``llamaguard`` run those guard models. Every loader gives labels with
+scores, and ``blocked`` maps a label to the score from which the label blocks an image. The
+driver checks images only. It needs the packages ``transformers``, ``torch`` and ``pillow``.
+They load on the first call.
 """
 
 from __future__ import annotations
 
-import io
-from collections.abc import Callable, Mapping, Sequence
-from typing import Any
+from collections.abc import Callable, Mapping
+from typing import Any, Literal
 
 from launchwright.ai_media.services.config import DriverConfig
 from launchwright.ai_media.services.errors import capability_missing, output_invalid
-from launchwright.ai_media.services.extras import import_extra
+from launchwright.ai_media.services.guard_models import LOADERS, Classifier
 from launchwright.kernel import BaseDriver
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .contract import GUARD_SPEC_VERSION, Verdict, require_image
 
-#: Image bytes to ``(label, score)`` pairs, one per label of the model.
-Classifier = Callable[[bytes], Sequence[tuple[str, float]]]
 #: ``(model id, config) -> Classifier``.
 ClassifierFactory = Callable[[str, "LocalClassifierConfig"], Classifier]
 
-INSTALL = "pip install transformers torch pillow"
+#: The ``model`` and the ``blocked`` labels of a loader when the config names none.
+LOADER_DEFAULTS: dict[str, tuple[str, dict[str, float]]] = {
+    "pipeline": ("Falconsai/nsfw_image_detection", {"nsfw": 0.5}),
+    "shieldgemma2": (
+        "google/shieldgemma-2-4b-it",
+        {"dangerous": 0.5, "sexual": 0.5, "violence": 0.5},
+    ),
+    "llamaguard": ("meta-llama/Llama-Guard-4-12B", {"unsafe": 0.5}),
+}
 
 
 class LocalClassifierConfig(DriverConfig):
-    """Config of the ``local-classifier`` guard driver. ``model`` is a Hub id or a folder."""
+    """Config of the ``local-classifier`` guard driver. ``model`` is a Hub id or a folder.
 
-    model: str = Field(default="Falconsai/nsfw_image_detection", min_length=1)
+    Without ``model`` or ``blocked``, each takes the value of the loader, so a guard model
+    blocks on its own labels and never on the labels of another loader.
+    """
+
+    loader: Literal["pipeline", "shieldgemma2", "llamaguard"] = "pipeline"
+    model: str = Field(default=LOADER_DEFAULTS["pipeline"][0], min_length=1)
     device: str | None = Field(default=None, min_length=1)
-    blocked: dict[str, float] = Field(default_factory=lambda: {"nsfw": 0.5}, min_length=1)
+    blocked: dict[str, float] = Field(
+        default_factory=lambda: dict(LOADER_DEFAULTS["pipeline"][1]), min_length=1
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _loader_defaults(cls, value: Any) -> Any:
+        if not isinstance(value, Mapping) or value.get("loader") not in LOADER_DEFAULTS:
+            return value
+        model, blocked = LOADER_DEFAULTS[value["loader"]]
+        return {"model": model, "blocked": dict(blocked), **value}
 
 
 def load_classifier(model: str, config: LocalClassifierConfig) -> Classifier:
-    """Load an ``image-classification`` pipeline. Raise ``ai-media.extra.missing`` without it."""
-    transformers = import_extra("local-classifier", "transformers", INSTALL)
-    pil_image = import_extra("local-classifier", "PIL.Image", INSTALL)
-    options = {"device": config.device} if config.device else {}
-    pipe = transformers.pipeline("image-classification", model=model, **options)
-
-    def classify(data: bytes) -> list[tuple[str, float]]:
-        picture = pil_image.open(io.BytesIO(data)).convert("RGB")
-        return [(str(r["label"]), float(r["score"])) for r in pipe(picture, top_k=None)]
-
-    return classify
+    """Load the model with the loader of the config. Raise ``ai-media.extra.missing`` without
+    the packages."""
+    return LOADERS[config.loader](model, config.device)
 
 
 class LocalClassifierGuardDriver(BaseDriver):

@@ -3,6 +3,9 @@ import { z } from '@launchwrighthq/kernel';
 
 const MODULE_NAME = /^[a-z][a-z0-9-]*$/;
 
+/** The largest saved result of an effect that an operator confirms, in bytes of JSON. */
+const RESULT_MAX_BYTES = 64 * 1024;
+
 const RELEASE_REFUSED = 'is removed: the release id comes from config section stamp (LW_RELEASE), and the http module sends x-lw-release';
 
 /**
@@ -12,6 +15,7 @@ const RELEASE_REFUSED = 'is removed: the release id comes from config section st
  * - `modules`: more installed module names. `me` gives the module names of the app bindings
  *   plus these. A module that has no provider yet (for example `auth`) gets its pages this way.
  * - `preferences.maxBytes`: the largest saved preference (a column layout, a dashboard layout), as JSON.
+ * - `queue.resultMaxBytes`: the largest result that an operator saves with a confirmed effect, as JSON.
  * - `routes`: moves, turns off or replaces the console routes. `prefix` replaces
  *   the outer `/v1` part (`/admin` gives `/admin/console/me`). `auth` sets the auth methods of the
  *   route group, for example `session`.
@@ -25,6 +29,9 @@ export const consoleConfig = z
       .strictObject({ maxBytes: z.number().int().min(256).max(1_048_576).default(16_384) })
       .strict()
       .default({ maxBytes: 16_384 }),
+    queue: z
+      .strictObject({ resultMaxBytes: z.number().int().min(2).default(RESULT_MAX_BYTES) })
+      .prefault({}),
     routes: z
       .strictObject({
         prefix: z.string().optional(),
