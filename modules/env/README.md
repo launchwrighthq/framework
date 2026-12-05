@@ -206,8 +206,10 @@ kernel. A contract without `environments` loads as before.
 5. A key in the slice with no value takes its default. A required key with neither raises
    `env.settings.missing`, which names the keys and never a value.
 6. Each `EnvRef(KEY)` in `sections` becomes the value of KEY. A key with no value leaves the
-   field out, so the section default applies. A key outside the slice that an env.toml declares
-   and that is not `required` reads the same way. A required or undeclared key outside the slice
+   field out, so the section default applies. A key that is not `required` and whose value is
+   empty (`KEY=` in the env file) reads the same way: the setting stays unset and never gets the
+   empty string. To fail on an empty value, mark the key `required`. A key outside the slice that
+   an env.toml declares and that is not `required` also leaves the field out. A required or undeclared key outside the slice
    raises `env.settings.not_in_slice`. A section of a project module that the app does not start
    is left out.
 7. Each field of `product` reads the key of its alias, else its name in upper case. An invalid

@@ -173,6 +173,56 @@ def test_reads_an_optional_key_outside_the_slice_as_no_value(root: Path) -> None
     assert "LW_HTTP_FORWARD_KEY" not in loaded.values
 
 
+SIGNING_KEY = """[keys.BROKER_SIGNING_KEY]
+type = "string"
+secret = true
+block = "Broker"
+apps = ["automation"]
+summary = "Signing key of the broker replies"
+"""
+
+SIGNING_SECTIONS = {"queue": {"signing_key": EnvRef("BROKER_SIGNING_KEY"), "default": "postgres"}}
+
+
+def test_leaves_out_the_field_of_an_optional_key_with_an_empty_value(root: Path) -> None:
+    (root / "env.toml").write_text(DB_KEYS + PROJECT_KEYS + SIGNING_KEY, encoding="utf-8")
+    loaded = load_settings(
+        "automation.worker",
+        sections=SIGNING_SECTIONS,
+        root=root,
+        environ={"BROKER_SIGNING_KEY": ""},
+        module_files=module_files(root),
+    )
+    assert dict(loaded.settings)["queue"] == {"default": "postgres"}
+
+
+def test_fills_the_field_of_an_optional_key_with_a_value(root: Path) -> None:
+    (root / "env.toml").write_text(DB_KEYS + PROJECT_KEYS + SIGNING_KEY, encoding="utf-8")
+    loaded = load_settings(
+        "automation.worker",
+        sections=SIGNING_SECTIONS,
+        root=root,
+        environ={"BROKER_SIGNING_KEY": "k" * 32},
+        module_files=module_files(root),
+    )
+    assert dict(loaded.settings)["queue"] == {"signing_key": "k" * 32, "default": "postgres"}
+
+
+def test_refuses_a_required_key_with_an_empty_value(root: Path) -> None:
+    required = SIGNING_KEY.replace("secret = true\n", "secret = true\nrequired = true\n")
+    (root / "env.toml").write_text(DB_KEYS + PROJECT_KEYS + required, encoding="utf-8")
+    with pytest.raises(LaunchwrightError) as caught:
+        load_settings(
+            "automation.worker",
+            sections=SIGNING_SECTIONS,
+            root=root,
+            environ={"BROKER_SIGNING_KEY": ""},
+            module_files=module_files(root),
+        )
+    assert caught.value.code == "env.settings.missing"
+    assert caught.value.context == {"keys": ["BROKER_SIGNING_KEY"], "env_file": ".env.local"}
+
+
 def test_refuses_a_required_key_outside_the_slice(root: Path) -> None:
     required = FORWARD_KEY.replace("secret = true\n", "secret = true\nrequired = true\n")
     (root / "env.toml").write_text(DB_KEYS + PROJECT_KEYS + required, encoding="utf-8")

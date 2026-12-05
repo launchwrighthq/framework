@@ -554,7 +554,10 @@ overlays as well.
 
 The environment is the value of the selector variable, else `local`. The values come from
 `env.toml`, then `.env.<env>`, then the process environment, and a later source wins. A required
-key with no value raises `env.settings.missing`. An `EnvRef` to a key outside the slice reads as
+key with no value raises `env.settings.missing`. An `EnvRef` to a key that is not `required` and
+whose value is empty (`KEY=` in the env file) leaves the field out, so the section default applies
+and the setting never gets the empty string. Mark the key `required` to fail on an empty value.
+An `EnvRef` to a key outside the slice reads as
 no value when an `env.toml` declares the key and it is not `required`: the field is left out and
 the section default applies. An `EnvRef` to a required key or to an undeclared key outside the
 slice raises `env.settings.not_in_slice`. Neither error shows a value.

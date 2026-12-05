@@ -20,7 +20,8 @@ class EnvRef:
     """A section value that comes from the env key ``key``, for example ``EnvRef("DATABASE_URL")``.
 
     A key with no value in the slice leaves the field out, so the section model default applies.
-    So does a declared key that is not ``required`` and that the slice does not hold.
+    So does a declared key that is not ``required`` when the slice does not hold it, or holds it
+    with an empty value: an empty key in an env file means "not set".
     """
 
     key: str
@@ -51,7 +52,10 @@ def _resolve(value: object, values: Mapping[str, str], rule: SliceRule, at: str)
                 f"setting {at} reads env key {value.key}, which is outside the process slice",
                 context={"setting": at, "key": value.key},
             )
-        return values.get(value.key, _ABSENT)
+        found = values.get(value.key)
+        if found is None or (found == "" and rule.optional(value.key)):
+            return _ABSENT
+        return found
     if isinstance(value, Mapping):
         out = {k: _resolve(v, values, rule, f"{at}.{k}") for k, v in value.items()}
         return {k: v for k, v in out.items() if v is not _ABSENT}
