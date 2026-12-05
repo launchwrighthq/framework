@@ -17,10 +17,10 @@
   "devDependencies": {
     "@launchwrighthq/ci": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
-    "@types/node": "^22.19.0",
+    "@types/node": "^26.6.11",
     "agent-harness": "github:launchwrighthq/agent-harness#v0.6.0",
-    "typescript": "~6.0.3",
-    "vitest": "^5.1.0"
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "@launchwrighthq/ci": "workspace:*"
