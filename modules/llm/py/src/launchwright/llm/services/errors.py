@@ -26,6 +26,7 @@ type LlmErrorKind = Literal[
     "blank",
     "malformed",
     "rejected",
+    "truncated",
     "capacity",
     "config",
     "unsupported",

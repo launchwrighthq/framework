@@ -8,7 +8,8 @@ import { LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kerne
  * - stop: `aborted` (the caller aborted);
  * - go to the next link: every other kind, and a retry kind after the last retry. `rejected` is an
  *   answer that the `accept` check of the request refused, or an answer with no tool call when the
- *   request requires one.
+ *   request requires one. `truncated` is an answer that stopped at `max_tokens`, unless
+ *   `limits.<task>.onTruncated` is `accept`.
  */
 export type LlmErrorKind =
   | 'rate_limit'
@@ -23,6 +24,7 @@ export type LlmErrorKind =
   | 'blank'
   | 'malformed'
   | 'rejected'
+  | 'truncated'
   | 'capacity'
   | 'config'
   | 'unsupported'

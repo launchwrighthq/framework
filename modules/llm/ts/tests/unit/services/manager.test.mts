@@ -277,15 +277,15 @@ describe('the ledger row', () => {
     expect(logged).toEqual(['llm ledger write failed']);
   });
 
-  it('records the stop reason of a chat answer that hits max tokens', async () => {
-    const { m, ledger, fakes } = setup();
+  it('records the stop reason of a kept chat answer that hits max tokens', async () => {
+    const { m, ledger, fakes } = setup({ limits: { summarize: { onTruncated: 'accept' } } });
     fakes.a?.push({ text: 'A cut answer', stopReason: 'max_tokens' });
     await m.chat('summarize', ask);
     expect(ledger.rows.map((row) => [row.status, row.stopReason])).toEqual([['ok', 'max_tokens']]);
   });
 
-  it('records the stop reason of a streamed answer that hits max tokens', async () => {
-    const { m, ledger, fakes } = setup();
+  it('records the stop reason of a kept streamed answer that hits max tokens', async () => {
+    const { m, ledger, fakes } = setup({ limits: { summarize: { onTruncated: 'accept' } } });
     fakes.a?.push({ text: 'A cut answer', stopReason: 'max_tokens' });
     for await (const e of m.stream('summarize', ask)) void e;
     expect(ledger.rows.map((row) => [row.status, row.stopReason])).toEqual([['ok', 'max_tokens']]);
@@ -587,6 +587,110 @@ describe('onInvalid', () => {
     const { m, fakes } = setup({ limits: { summarize: { onInvalid: 'next' } } });
     expect((await failure(m.chat('summarize', ask, { chain: 'ghost|b' }))).code).toBe('llm.request.invalid');
     expect(fakes.b?.calls).toHaveLength(0);
+  });
+});
+
+describe('cut-off answers', () => {
+  const rate = { driver: 'scripted', model: 'model-a', inputPerMTok: 2, outputPerMTok: 10 };
+  const usage = { inputTokens: 1000, outputTokens: 100 };
+
+  it('sends a cut-off answer to the next link and records its tokens, cost and stop reason', async () => {
+    const { m, ledger, sleeps, fakes } = setup({ prices: { rates: [rate] } });
+    fakes.a?.push({ text: 'A cut answer', stopReason: 'max_tokens', usage });
+    const r = await m.chat('summarize', ask);
+    expect(r.route).toMatchObject({ profile: 'b', position: 1 });
+    expect(sleeps).toEqual([]);
+    expect(fakes.a?.calls).toHaveLength(1);
+    expect(ledger.rows.map((row) => [row.profile, row.status, row.errorKind, row.stopReason])).toEqual([
+      ['a', 'error', 'truncated', 'max_tokens'],
+      ['b', 'ok', null, 'end'],
+    ]);
+    expect(ledger.rows[0]).toMatchObject({ inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, costUsd: (usage.inputTokens * rate.inputPerMTok + usage.outputTokens * rate.outputPerMTok) / 1_000_000 });
+    expect(ledger.rows[0]?.error).toBe('llm.truncated: The answer stopped at the max_tokens limit.');
+  });
+
+  it('fails an empty cut-off answer as truncated, not blank', async () => {
+    const { m, ledger, fakes } = setup();
+    fakes.a?.push({ text: '', stopReason: 'max_tokens' });
+    fakes.b?.push({ text: '', stopReason: 'max_tokens' });
+    const err = await failure(m.chat('summarize', ask));
+    expect(err).toMatchObject({ code: 'llm.chain.failed', kind: 'truncated' });
+    expect(ledger.rows.map((row) => row.errorKind)).toEqual(['truncated', 'truncated']);
+  });
+
+  it('returns a cut-off answer with onTruncated accept in the task limits', async () => {
+    const { m, fakes } = setup({ limits: { summarize: { onTruncated: 'accept' } } });
+    fakes.a?.push({ text: 'A cut answer', stopReason: 'max_tokens' });
+    const r = await m.chat('summarize', ask);
+    expect(r).toMatchObject({ text: 'A cut answer', stopReason: 'max_tokens', route: { profile: 'a' } });
+  });
+
+  it('still runs the answer check on a kept cut-off answer', async () => {
+    const { m, ledger, fakes } = setup({ limits: { summarize: { onTruncated: 'accept' } } });
+    fakes.a?.push({ text: '', stopReason: 'max_tokens' });
+    expect((await m.chat('summarize', ask)).route.profile).toBe('b');
+    expect(ledger.rows[0]?.errorKind).toBe('blank');
+  });
+
+  it('fails over from a cut-off stream with no text to the next link', async () => {
+    const { m, ledger, fakes } = setup();
+    fakes.a?.push({ text: '', stopReason: 'max_tokens' });
+    const events: LlmEvent[] = [];
+    for await (const e of m.stream('summarize', ask)) events.push(e);
+    expect(events.at(-1)).toMatchObject({ type: 'finish', result: { route: { profile: 'b' } } });
+    expect(ledger.rows.map((row) => [row.profile, row.errorKind, row.stopReason])).toEqual([
+      ['a', 'truncated', 'max_tokens'],
+      ['b', null, 'end'],
+    ]);
+  });
+
+  it('ends a cut-off stream after its text with the truncated error', async () => {
+    const { m, fakes } = setup();
+    fakes.a?.push({ text: 'A cut answer', stopReason: 'max_tokens' });
+    const seen: LlmEvent[] = [];
+    const err = await failure(
+      (async () => {
+        for await (const e of m.stream('summarize', ask)) seen.push(e);
+      })(),
+    );
+    expect(err).toMatchObject({ code: 'llm.truncated', kind: 'truncated' });
+    expect(seen.some((e) => e.type === 'text')).toBe(true);
+    expect(fakes.b?.calls).toHaveLength(0);
+  });
+
+  it('finishes a cut-off stream with onTruncated accept', async () => {
+    const { m, fakes } = setup({ limits: { summarize: { onTruncated: 'accept' } } });
+    fakes.a?.push({ text: 'A cut answer', stopReason: 'max_tokens' });
+    const events: LlmEvent[] = [];
+    for await (const e of m.stream('summarize', ask)) events.push(e);
+    expect(events.at(-1)).toMatchObject({ type: 'finish', result: { stopReason: 'max_tokens', route: { profile: 'a' } } });
+  });
+});
+
+describe('the effort map', () => {
+  it('sends the effort of the task to every link when the request sets none', async () => {
+    const { m, fakes } = setup({ effort: { summarize: 'high' } });
+    fakes.a?.push({ text: '' });
+    await m.chat('summarize', ask);
+    expect([fakes.a?.calls[0]?.effort, fakes.b?.calls[0]?.effort]).toEqual(['high', 'high']);
+  });
+
+  it('sends the effort of the task on a stream', async () => {
+    const { m, fakes } = setup({ effort: { summarize: 'xhigh' } });
+    for await (const e of m.stream('summarize', ask)) void e;
+    expect(fakes.a?.calls[0]?.effort).toBe('xhigh');
+  });
+
+  it('lets the effort of the request win over the task effort', async () => {
+    const { m, fakes } = setup({ effort: { summarize: 'high' } });
+    await m.chat('summarize', { ...ask, effort: 'low' });
+    expect(fakes.a?.calls[0]?.effort).toBe('low');
+  });
+
+  it('sends no effort for a task without an entry', async () => {
+    const { m, fakes } = setup({ effort: { translate: 'max' } });
+    await m.chat('summarize', ask);
+    expect(fakes.a?.calls[0]).not.toHaveProperty('effort');
   });
 });
 

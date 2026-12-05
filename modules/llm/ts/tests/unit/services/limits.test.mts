@@ -10,7 +10,7 @@ const ask = { messages: [{ role: 'user' as const, content: 'Classify this.' }] }
 const fullCache = { incr: async () => 2, del: async () => undefined };
 
 /** With `fullCap`, profile `a` has a cap of 1 call and every slot of it stays taken. */
-function setup(limits: Record<string, number>, { fullCap = false } = {}) {
+function setup(limits: Record<string, number | string>, { fullCap = false } = {}) {
   const clock = handClock();
   const fakes: Record<string, FakeChatDriver> = { a: new FakeChatDriver({ name: 'scripted' }), b: new FakeChatDriver({ name: 'scripted' }) };
   const config = llmConfig.parse({
@@ -229,7 +229,20 @@ describe('LlmManager call limits', () => {
     expect((await m.chat('classify', ask, { limits: { onInvalid: 'next' } })).route.profile).toBe('b');
   });
 
-  it.each([{ attempts: -1 }, { attempts: 1.5 }, { timeoutMs: 0 }, { budgetMs: -5 }, { onInvalid: 'skip' }])('refuses the call limits %j before the first link', async (limits) => {
+  it('keeps a cut-off answer with onTruncated accept on the call', async () => {
+    const { m, a } = setup({ budgetMs: 60_000 });
+    a.push({ text: 'A cut answer', stopReason: 'max_tokens' });
+    const r = await m.chat('classify', ask, { limits: { onTruncated: 'accept' } });
+    expect(r).toMatchObject({ text: 'A cut answer', stopReason: 'max_tokens', route: { profile: 'a' } });
+  });
+
+  it('fails a cut-off answer with onTruncated fail on the call over a task accept', async () => {
+    const { m, a } = setup({ onTruncated: 'accept' });
+    a.push({ text: 'A cut answer', stopReason: 'max_tokens' });
+    expect((await m.chat('classify', ask, { limits: { onTruncated: 'fail' } })).route.profile).toBe('b');
+  });
+
+  it.each([{ attempts: -1 }, { attempts: 1.5 }, { timeoutMs: 0 }, { budgetMs: -5 }, { onInvalid: 'skip' }, { onTruncated: 'keep' }])('refuses the call limits %j before the first link', async (limits) => {
     const { m, ledger, a } = setup({ budgetMs: 60_000 });
     const err = await failure(m.chat('classify', ask, { limits: limits as never }));
     expect(err.code).toBe('llm.request.invalid');

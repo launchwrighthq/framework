@@ -46,8 +46,10 @@ const tasks = z.record(z.string(), chain);
  * - `profiles.<name>`: see `profileConfig`.
  * - `tasks`, `overrides`: the routing of contracts/llm-routing.schema.json.
  * - `fallback`: the chain of a task that has no chain of its own.
- * - `limits.<task>`: the attempt timeout, the retries of one link, the budget of the task, and
- *   `onInvalid` (`next` sends a 400 or 422 to the next link). `CallOptions.limits` replaces them for one call.
+ * - `limits.<task>`: the attempt timeout, the retries of one link, the budget of the task,
+ *   `onInvalid` (`next` sends a 400 or 422 to the next link) and `onTruncated` (`accept` keeps an
+ *   answer that stopped at `max_tokens`). `CallOptions.limits` replaces them for one call.
+ * - `effort.<task>`: the effort of a call of the task that sets no `effort` of its own.
  * - `retry`: the retries of one link on a 429, a 5xx, a timeout or a network error.
  * - `concurrency`: how long a call waits for a free slot of a capped profile.
  * - `hold`: the tasks that throw `llm.capacity.held` on a full profile and try no next link.
@@ -83,11 +85,13 @@ export const llmConfig = z.strictObject({
           attempts: z.number().int().min(0).optional(),
           budgetMs: z.number().int().positive().optional(),
           onInvalid: z.enum(['stop', 'next']).optional(),
+          onTruncated: z.enum(['fail', 'accept']).optional(),
         })
         // `minProperties: 1` of the contract: an entry with no limit is a mistake, not a default.
-        .refine((l) => Object.values(l).some((v) => v !== undefined), { message: 'needs at least one of timeoutMs, attempts, budgetMs, onInvalid' }),
+        .refine((l) => Object.values(l).some((v) => v !== undefined), { message: 'needs at least one of timeoutMs, attempts, budgetMs, onInvalid, onTruncated' }),
     )
     .default({}),
+  effort: z.record(z.string(), z.enum(['low', 'medium', 'high', 'xhigh', 'max'])).default({}),
   retry: z
     .strictObject({
       /** Retries after the first attempt on the same link. */

@@ -456,6 +456,12 @@ def test_the_provider_fails_boot_without_db_url_and_boots_with_it() -> None:
     assert getattr(m.ledger, "table", None) == "my_calls"
 
 
+def test_the_provider_fails_boot_at_a_bad_effort_and_names_the_task() -> None:
+    with pytest.raises(BootError) as caught:
+        make_container([LlmProvider()], {"llm": {"effort": {"summarize": "huge"}}})
+    assert caught.value.key == "llm.effort.summarize"
+
+
 async def _priced(driver: str, model: str, at: Any) -> Price:
     return Price(driver, model, at, input_usd_per_mtok=Decimal(2), output_usd_per_mtok=Decimal(10))
 
@@ -534,18 +540,120 @@ async def test_records_the_tokens_of_a_refused_answer() -> None:
     assert (row.error_kind, row.input_tokens, row.output_tokens) == ("refusal", 1000, 100)
 
 
-async def test_records_the_stop_reason_of_a_cut_chat_answer() -> None:
+CUT = {"text": "The first half", "stop_reason": "max_tokens", "usage": Usage(1000, 100)}
+
+
+async def test_sends_a_cut_chat_answer_to_the_next_link_with_its_tokens_and_cost() -> None:
+    m, ledger, _, fakes = setup(prices=_priced)
+    fakes["a"].push(CUT)
+    r = await m.chat("summarize", ASK)
+    assert (r.route.profile, r.route.position) == ("b", 1)
+    assert len(fakes["a"].calls) == 1
+    row = ledger.rows[0]
+    assert (row.profile, row.status, row.error_kind, row.stop_reason) == (
+        "a",
+        "error",
+        "truncated",
+        "max_tokens",
+    )
+    assert (row.input_tokens, row.output_tokens, row.cost_usd) == (
+        1000,
+        100,
+        Decimal("0.003000000"),
+    )
+    assert row.error == "llm.truncated: The answer stopped at the max_tokens limit."
+
+
+async def test_sends_an_empty_cut_streamed_answer_to_the_next_link() -> None:
     m, ledger, _, fakes = setup()
-    fakes["a"].push({"text": "The first half", "stop_reason": "max_tokens"})
+    fakes["a"].push({"text": "", "stop_reason": "max_tokens"})
+    items = [i async for i in m.stream("summarize", ASK)]
+    final = items[-1]
+    assert isinstance(final, LlmChatResult)
+    assert final.route.profile == "b"
+    assert [(row.profile, row.error_kind, row.stop_reason) for row in ledger.rows] == [
+        ("a", "truncated", "max_tokens"),
+        ("b", None, "end"),
+    ]
+
+
+async def test_fails_an_empty_cut_answer_as_truncated_and_not_blank() -> None:
+    m, ledger, _, fakes = setup()
+    fakes["a"].push({"text": "", "stop_reason": "max_tokens"})
     await m.chat("summarize", ASK)
-    assert [(row.status, row.stop_reason) for row in ledger.rows] == [("ok", "max_tokens")]
+    assert ledger.rows[0].error_kind == "truncated"
 
 
-async def test_records_the_stop_reason_of_a_cut_streamed_answer() -> None:
+async def test_ends_a_cut_stream_after_its_text_with_truncated() -> None:
     m, ledger, _, fakes = setup()
-    fakes["a"].push({"text": "The first half", "stop_reason": "max_tokens"})
-    _ = [i async for i in m.stream("summarize", ASK)]
+    fakes["a"].push(CUT)
+    seen: list[Any] = []
+
+    async def read() -> None:
+        async for item in m.stream("summarize", ASK):
+            seen.append(item)
+
+    with pytest.raises(LlmError) as caught:
+        await read()
+    assert caught.value.code == "llm.truncated"
+    assert "".join(i.delta for i in seen if isinstance(i, TextDelta)) == "The first half"
+    assert fakes["b"].calls == []
+    assert [(row.error_kind, row.stop_reason) for row in ledger.rows] == [
+        ("truncated", "max_tokens")
+    ]
+
+
+async def test_returns_a_cut_chat_answer_with_on_truncated_accept() -> None:
+    m, ledger, _, fakes = setup({"limits": {"summarize": {"onTruncated": "accept"}}})
+    fakes["a"].push(CUT)
+    r = await m.chat("summarize", ASK)
+    assert (r.route.profile, r.text, r.result.stop_reason) == (
+        "a",
+        "The first half",
+        "max_tokens",
+    )
     assert [(row.status, row.stop_reason) for row in ledger.rows] == [("ok", "max_tokens")]
+
+
+async def test_returns_a_cut_streamed_answer_with_on_truncated_accept() -> None:
+    m, ledger, _, fakes = setup({"limits": {"summarize": {"onTruncated": "accept"}}})
+    fakes["a"].push(CUT)
+    final = [i async for i in m.stream("summarize", ASK)][-1]
+    assert isinstance(final, LlmChatResult)
+    assert (final.route.profile, final.text) == ("a", "The first half")
+    assert [(row.status, row.stop_reason) for row in ledger.rows] == [("ok", "max_tokens")]
+
+
+async def test_sends_an_accepted_empty_cut_answer_to_the_answer_check() -> None:
+    m, ledger, _, fakes = setup({"limits": {"summarize": {"onTruncated": "accept"}}})
+    fakes["a"].push({"text": "", "stop_reason": "max_tokens"})
+    await m.chat("summarize", ASK)
+    assert ledger.rows[0].error_kind == "blank"
+
+
+async def test_sends_the_effort_of_the_task_to_every_link() -> None:
+    m, _, _, fakes = setup({"effort": {"summarize": "low"}})
+    fakes["a"].push({"text": ""})
+    await m.chat("summarize", ASK)
+    assert [fakes[n].calls[0].effort for n in "ab"] == ["low", "low"]
+
+
+async def test_sends_the_effort_of_the_task_on_a_stream() -> None:
+    m, _, _, fakes = setup({"effort": {"summarize": "xhigh"}})
+    _ = [i async for i in m.stream("summarize", ASK)]
+    assert fakes["a"].calls[0].effort == "xhigh"
+
+
+async def test_sends_the_effort_of_the_request_over_the_task_effort() -> None:
+    m, _, _, fakes = setup({"effort": {"summarize": "low"}})
+    await m.chat("summarize", replace(ASK, effort="max"))
+    assert fakes["a"].calls[0].effort == "max"
+
+
+async def test_sends_no_effort_for_a_task_with_no_entry() -> None:
+    m, _, _, fakes = setup({"effort": {"other": "low"}})
+    await m.chat("summarize", ASK)
+    assert fakes["a"].calls[0].effort is None
 
 
 async def test_keeps_the_stop_reason_of_a_refused_answer_on_its_error_row() -> None:

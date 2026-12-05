@@ -251,6 +251,14 @@ async def test_sends_a_400_to_the_next_link_with_on_invalid_next_on_the_call() -
     assert (await lane.manager.chat("classify", ASK, opts)).route.profile == "b"
 
 
+async def test_returns_a_cut_answer_with_on_truncated_accept_on_the_call() -> None:
+    lane = Lane({"budgetMs": 60_000})
+    lane.a.push({"text": "The first half", "stop_reason": "max_tokens"})
+    opts = CallOptions(limits=TaskLimits(on_truncated="accept"))
+    r = await lane.manager.chat("classify", ASK, opts)
+    assert (r.route.profile, r.text) == ("a", "The first half")
+
+
 @pytest.mark.parametrize(
     "limits",
     [
@@ -259,6 +267,7 @@ async def test_sends_a_400_to_the_next_link_with_on_invalid_next_on_the_call() -
         TaskLimits(timeout_ms=0),
         TaskLimits(budget_ms=-5),
         TaskLimits(on_invalid="skip"),  # type: ignore[arg-type]
+        TaskLimits(on_truncated="keep"),  # type: ignore[arg-type]
     ],
 )
 async def test_refuses_bad_call_limits_before_the_first_link(limits: TaskLimits) -> None:

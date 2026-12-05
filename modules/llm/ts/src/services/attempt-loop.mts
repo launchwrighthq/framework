@@ -131,7 +131,7 @@ export class AttemptLoop {
     base: RowBase,
     pick: (d: Drivers) => D | undefined,
     run: (driver: D, a: Attempt) => Promise<Outcome<T>>,
-    check?: (value: T, a: Attempt) => T,
+    check?: (value: T, a: Attempt, limits: TaskLimits) => T,
   ): Promise<{ value: T; route: RouteInfo }> {
     const steps = this.attempts<D, T, never>(
       base,
@@ -151,13 +151,14 @@ export class AttemptLoop {
    * or goes to the next one, and writes a ledger row per attempt. Yields the stream events of an
    * attempt and returns the value and the route. A step that returns no outcome is a stream with no
    * finish event. A failure after a text or tool-call event ends the call with that error. `check`
-   * runs on each outcome; its failure keeps the usage of the outcome in the ledger row.
+   * runs on each outcome with the limits of the call; its failure keeps the usage of the outcome in
+   * the ledger row.
    */
   async *attempts<D, T, E extends { type: string }>(
     base: RowBase,
     pick: (d: Drivers) => D | undefined,
     run: (driver: D, a: Attempt) => AsyncGenerator<E, Outcome<T> | undefined>,
-    check?: (value: T, a: Attempt) => T,
+    check?: (value: T, a: Attempt, limits: TaskLimits) => T,
   ): AsyncGenerator<E, { value: T; route: RouteInfo }> {
     const { limits, budget } = this.limitsOf(base.task, base.opts);
     const { links: chain, source } = this.chainOf(base.task, base.opts);
@@ -198,7 +199,7 @@ export class AttemptLoop {
             }
             out = step.value;
             if (!out) throw new LlmError({ kind: 'malformed', ...facts }, 'The stream ended without a finish event.');
-            const value = check ? check(out.value, a) : out.value;
+            const value = check ? check(out.value, a, limits) : out.value;
             await this.ledger.record(base, { profile, model, position, attempt }, started, out, undefined);
             return { value, route: { task: base.task, source, profile: profile.name, driver: profile.driver, model: out.model, position, attempt } };
           } catch (e) {

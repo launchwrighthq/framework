@@ -144,12 +144,17 @@ def check_chat(
     value: tuple[ChatResult, ChatCall],
     a: Attempt,
     accept: Accept | None,
+    on_truncated: Literal["fail", "accept"] | None = None,
 ) -> tuple[ChatResult, Any]:
-    """Checks a chat answer with the answer check policy (by default a refusal, a blank answer
-    and a schema answer that is not JSON fail), and then ``accept`` decides. Gives the answer and
-    its parsed JSON."""
+    """Checks a chat answer: an answer that stops at ``max_tokens`` fails as ``truncated`` unless
+    ``on_truncated`` is ``accept``. Then the answer check policy runs (by default a refusal, a
+    blank answer and a schema answer that is not JSON fail), and then ``accept`` decides. Gives
+    the answer and its parsed JSON."""
     result, call = value
     driver, profile, model = a.profile.driver, a.profile.name, a.model
+    if result.stop_reason == "max_tokens" and on_truncated != "accept":
+        cut = "The answer stopped at the max_tokens limit."
+        raise LlmError("truncated", cut, driver=driver, profile=profile, model=model)
     parsed = policies.answer_check(AnswerCheckInput(result, call, driver, profile, model))
     if accept is not None:
         try:

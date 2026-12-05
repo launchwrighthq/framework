@@ -3,8 +3,9 @@
 The same rules as the TS ``LlmManager``: retry the same link on a 429, a 5xx, a timeout or a network
 error (with backoff and ``retry-after``); go to the next link on any other failure; stop at once on
 a malformed request (HTTP 400 or 422) and report it as a caller error (``llm.request.invalid``),
-unless ``on_invalid`` of the limits is ``next``. A blank answer, a refusal, an answer that does not
-parse as the schema asks and an answer that ``accept`` rejects are failures. Each attempt writes
+unless ``on_invalid`` of the limits is ``next``. An answer cut at ``max_tokens`` (unless
+``on_truncated`` is ``accept``), a blank answer, a refusal, an answer that does not parse as the
+schema asks and an answer that ``accept`` rejects are failures. Each attempt writes
 one ledger row, failures included; a failed answer keeps its tokens and cost.
 """
 
@@ -37,7 +38,7 @@ from .chat_request import Accept, ChatRequest, assemble, chat_call, check_chat, 
 from .concurrency import ConcurrencyCap
 from .errors import LlmError
 from .ledger import LedgerSink
-from .limits import TaskLimits
+from .limits import TaskLimits, call_limits
 from .policies import LlmPolicies
 from .profile_drivers import KeyResolver, ProfileDrivers
 from .profiles import DriverFactories, Profile, build_profile
@@ -77,7 +78,9 @@ def _routing(settings: LlmSettings) -> Routing:
         overrides=[Override(o.tasks, o.when.locale, o.when.tenant) for o in settings.overrides],
         fallback=settings.fallback,
         limits={
-            task: TaskLimits(lim.timeout_ms, lim.attempts, lim.budget_ms, lim.on_invalid)
+            task: TaskLimits(
+                lim.timeout_ms, lim.attempts, lim.budget_ms, lim.on_invalid, lim.on_truncated
+            )
             for task, lim in settings.limits.items()
         },
     )
@@ -225,19 +228,29 @@ class LlmManager:
         """The API key of a profile, read now. None for a profile without ``key_ref``."""
         return await self._drivers.api_key_of(p)
 
-    def _check(self, accept: Accept | None) -> Callable[[Any, Attempt], tuple[ChatResult, Any]]:
-        """The check of each chat answer, with ``accept`` of the request."""
+    def _check(
+        self, task: str, accept: Accept | None, opts: CallOptions
+    ) -> Callable[[Any, Attempt], tuple[ChatResult, Any]]:
+        """The check of each chat answer, with ``accept`` of the request and ``on_truncated`` of
+        the call limits."""
+        limits = call_limits(self.routing.limits.get(task, TaskLimits()), opts.limits)
 
         def check(value: tuple[ChatResult, ChatCall], a: Attempt) -> tuple[ChatResult, Any]:
-            return check_chat(self.policies, value, a, accept)
+            return check_chat(self.policies, value, a, accept, limits.on_truncated)
 
         return check
+
+    def _with_effort(self, task: str, req: ChatRequest) -> ChatRequest:
+        """The request with the effort of ``llm.effort.<task>`` when the request sets none."""
+        effort = self.settings.effort.get(task)
+        return req if req.effort is not None or effort is None else replace(req, effort=effort)
 
     async def chat(
         self, task: str, req: ChatRequest, opts: CallOptions | None = None
     ) -> LlmChatResult:
         """Runs a chat task."""
         opts = opts or CallOptions()
+        req = self._with_effort(task, req)
         system, messages, _ = assemble(req)
         base = RowBase(task, request_chars(system, messages), opts, req.prompt)
 
@@ -248,7 +261,7 @@ class LlmManager:
                 (result, call), result.usage, result.model, len(result.text), result.stop_reason
             )
 
-        answer = await self._loop.walk(base, run, self._check(req.accept))
+        answer = await self._loop.walk(base, run, self._check(task, req.accept, opts))
         result, parsed = answer.value
         return LlmChatResult(result, answer.route, parsed)
 
@@ -266,6 +279,7 @@ class LlmManager:
                 " check runs. Use chat.",
             )
         opts = opts or CallOptions()
+        req = self._with_effort(task, req)
         system, messages, _ = assemble(req)
         base = RowBase(task, request_chars(system, messages), opts, req.prompt)
 
@@ -284,7 +298,8 @@ class LlmManager:
                     return
                 yield ev
 
-        items = self._loop.attempts(base, steps, streaming=True, check=self._check(None))
+        check = self._check(task, None, opts)
+        items = self._loop.attempts(base, steps, streaming=True, check=check)
         async with aclosing(items) as events:
             async for item in events:
                 if isinstance(item, Answer):

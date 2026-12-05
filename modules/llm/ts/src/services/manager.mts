@@ -156,8 +156,9 @@ export function assemble(req: ChatRequest): { system?: string; messages: ChatMes
  * provider's `retry-after`), goes to the next link on any other failure, and stops at once on a
  * malformed request (HTTP 400 or 422), which it reports as a caller error (`llm.request.invalid`),
  * unless `onInvalid` of the limits is `next`. A blank answer, a refusal, an answer that does not
- * parse as the schema asks and an answer that `accept` rejects are failures. Each attempt writes
- * one ledger row, failures included; a failed answer keeps its tokens and cost.
+ * parse as the schema asks and an answer that `accept` rejects are failures. An answer that stopped
+ * at `max_tokens` fails with kind `truncated`, unless `onTruncated` of the limits is `accept`. Each
+ * attempt writes one ledger row, failures included; a failed answer keeps its tokens and cost.
  *
  * The class is a facade over composed parts: `ProfileDrivers` builds the driver of each profile,
  * `AttemptLoop` walks the chain, and `AttemptLedger` writes the rows.
@@ -296,13 +297,16 @@ export class LlmManager {
   }
 
   /**
-   * Checks a chat answer with the answer check policy (by default a refusal, a blank answer and a
-   * schema answer that is not JSON fail), and then `accept` of the request decides. Gives the
-   * answer with its parsed JSON.
+   * Checks a chat answer: a cut-off answer fails first, then the answer check policy runs (by
+   * default a refusal, a blank answer and a schema answer that is not JSON fail), and then `accept`
+   * of the request decides. Gives the answer with its parsed JSON.
    */
-  private checkChat(answer: ChatAnswer, a: Attempt, accept: ChatRequest['accept']): ChatAnswer {
+  private checkChat(answer: ChatAnswer, a: Attempt, limits: TaskLimits, accept: ChatRequest['accept']): ChatAnswer {
     const { result, call } = answer;
     const facts = { driver: a.profile.driver, profile: a.profile.name, model: a.model };
+    if (result.stopReason === 'max_tokens' && limits.onTruncated !== 'accept') {
+      throw new LlmError({ ...facts, kind: 'truncated' }, 'The answer stopped at the max_tokens limit.');
+    }
     const { json } = this.policies.answerCheck({ result, call, facts });
     if (accept) {
       let reason: string | undefined;
@@ -319,8 +323,15 @@ export class LlmManager {
     return json === undefined ? { result, call } : { result, call, json };
   }
 
+  /** The request with the effort of `llm.effort.<task>` when it sets none. */
+  private withEffort(task: string, req: ChatRequest): ChatRequest {
+    const effort = this.config.effort[task];
+    return req.effort || !effort ? req : { ...req, effort };
+  }
+
   /** Runs a chat task. See the class comment for the chain rules. */
-  async chat(task: string, req: ChatRequest, opts: CallOptions = {}): Promise<LlmChatResult> {
+  async chat(task: string, ask: ChatRequest, opts: CallOptions = {}): Promise<LlmChatResult> {
+    const req = this.withEffort(task, ask);
     const base: RowBase = { task, requestChars: requestChars(assemble(req)), prompt: req.prompt, opts };
     const { value, route } = await this.loop.walk(
       base,
@@ -330,7 +341,7 @@ export class LlmManager {
         const result = await driver.chat(call);
         return { value: { result, call }, usage: result.usage, model: result.model, responseChars: result.text.length, stopReason: result.stopReason };
       },
-      (answer, a) => this.checkChat(answer, a, req.accept),
+      (answer, a, limits) => this.checkChat(answer, a, limits, req.accept),
     );
     return { ...value.result, ...(value.json === undefined ? {} : { json: value.json }), route };
   }
@@ -342,14 +353,15 @@ export class LlmManager {
    * covers the whole stream of one attempt. A request with `accept` throws `llm.request.invalid`,
    * because a stream sends text before the check.
    */
-  async *stream(task: string, req: ChatRequest, opts: CallOptions = {}): AsyncGenerator<LlmEvent> {
+  async *stream(task: string, ask: ChatRequest, opts: CallOptions = {}): AsyncGenerator<LlmEvent> {
+    const req = this.withEffort(task, ask);
     if (req.accept) throw new LlmError({ kind: 'invalid_request' }, 'A stream request cannot carry accept: the stream sends text before the answer check runs. Use chat.');
     const base: RowBase = { task, requestChars: requestChars(assemble(req)), prompt: req.prompt, opts };
     const { value, route } = yield* this.loop.attempts(
       base,
       (d) => (d.chat?.supports('stream') ? d.chat : undefined),
       (driver, a) => this.streamSteps(req, driver, a),
-      (answer, a) => this.checkChat(answer, a, undefined),
+      (answer, a, limits) => this.checkChat(answer, a, limits, undefined),
     );
     yield { type: 'finish', result: { ...value.result, ...(value.json === undefined ? {} : { json: value.json }), route } };
   }

@@ -112,8 +112,16 @@ an override, the fallback chain and a request chain. An entry holds at least one
   the task.
 - `budgetMs`: the longest time of the whole call. It covers every link, attempt, retry wait and
   wait for a slot of a capped profile. A spent budget ends the chain with `llm.budget.spent`.
+- `onInvalid`: `stop` (the default) ends the call at a malformed request (HTTP 400 or 422).
+  `next` tries the next link with no retry.
+- `onTruncated`: `fail` (the default) fails an answer that stopped at the `max_tokens` limit with
+  kind `truncated`, and the next link runs with no retry. `accept` keeps the answer.
 
 A task with no entry has no budget, and uses the timeout of each profile and `retry.attempts`.
+
+`effort.<task>` is the effort that a call of the task sends to every link when the request sets
+none: `low`, `medium`, `high`, `xhigh` or `max`. A request `effort` wins. A task with no entry
+sends no effort.
 
 ## storage-keys.schema.json
 

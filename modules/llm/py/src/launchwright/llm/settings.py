@@ -12,6 +12,8 @@ from launchwright.kernel import SectionModel
 from pydantic import BeforeValidator, ConfigDict, Field, Strict, model_validator
 from pydantic.alias_generators import to_camel
 
+from .drivers.chat.contract import Effort
+
 _CONFIG = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
 
@@ -70,14 +72,16 @@ class LimitSettings(SectionModel):
     attempts: int | None = Field(default=None, ge=0)
     budget_ms: int | None = Field(default=None, gt=0)
     on_invalid: Literal["stop", "next"] | None = None
+    on_truncated: Literal["fail", "accept"] | None = None
 
     @model_validator(mode="after")
     def _one_limit(self) -> LimitSettings:
         """``minProperties: 1`` of the contract: an entry with no limit is a mistake."""
-        if all(
-            v is None for v in (self.timeout_ms, self.attempts, self.budget_ms, self.on_invalid)
-        ):
-            raise ValueError("needs at least one of timeoutMs, attempts, budgetMs, onInvalid")
+        limits = (self.timeout_ms, self.attempts, self.budget_ms)
+        if all(v is None for v in (*limits, self.on_invalid, self.on_truncated)):
+            raise ValueError(
+                "needs at least one of timeoutMs, attempts, budgetMs, onInvalid, onTruncated"
+            )
         return self
 
 
@@ -131,6 +135,8 @@ class LlmSettings(SectionModel):
     overrides: list[OverrideSettings] = []
     fallback: str | None = None
     limits: dict[str, LimitSettings] = {}
+    effort: dict[str, Effort] = {}
+    """The effort of a task when its request sets none."""
     retry: RetrySettings = RetrySettings()
     concurrency: ConcurrencySettings = ConcurrencySettings()
     hold: list[str] = []

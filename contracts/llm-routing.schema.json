@@ -43,6 +43,12 @@
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/task" },
       "additionalProperties": { "$ref": "#/$defs/limits" }
+    },
+    "effort": {
+      "description": "The effort of each task: the effort that a call of the task sends to every link when the request sets no effort. A request effort wins. A task with no entry sends no effort.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/task" },
+      "additionalProperties": { "enum": ["low", "medium", "high", "xhigh", "max"] }
     }
   },
   "$defs": {
@@ -52,7 +58,7 @@
       "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
     },
     "limits": {
-      "description": "timeoutMs: the longest time of one attempt on a link. The shorter of it and the profile timeout applies. attempts: the retries after the first attempt on one link; it replaces retry.attempts for the task. budgetMs: the longest time of the whole call, from its start to its answer, across every link, retry, retry wait and wait for a slot of a capped profile. A spent budget ends the chain with llm.budget.spent. onInvalid: stop (the default) ends the call at a malformed request (HTTP 400 or 422) as a caller error; next tries the next link with no retry on the same link. An entry holds at least one of the four keys.",
+      "description": "timeoutMs: the longest time of one attempt on a link. The shorter of it and the profile timeout applies. attempts: the retries after the first attempt on one link; it replaces retry.attempts for the task. budgetMs: the longest time of the whole call, from its start to its answer, across every link, retry, retry wait and wait for a slot of a capped profile. A spent budget ends the chain with llm.budget.spent. onInvalid: stop (the default) ends the call at a malformed request (HTTP 400 or 422) as a caller error; next tries the next link with no retry on the same link. onTruncated: fail (the default) fails an answer that stopped at the max_tokens limit with kind truncated, and the next link runs with no retry on the same link; accept keeps the answer. An entry holds at least one of the five keys.",
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
@@ -60,7 +66,8 @@
         "timeoutMs": { "type": "integer", "minimum": 1 },
         "attempts": { "type": "integer", "minimum": 0 },
         "budgetMs": { "type": "integer", "minimum": 1 },
-        "onInvalid": { "enum": ["stop", "next"] }
+        "onInvalid": { "enum": ["stop", "next"] },
+        "onTruncated": { "enum": ["fail", "accept"] }
       }
     },
     "chain": {
@@ -76,7 +83,8 @@
         "text.translate": "deepseek:deepseek-v4-flash:nothink|anthropic"
       },
       "overrides": [{ "when": { "locale": "hi-IN" }, "tasks": { "text.translate": "gemini" } }],
-      "limits": { "classify": { "timeoutMs": 20000, "attempts": 1, "budgetMs": 60000 } }
+      "limits": { "classify": { "timeoutMs": 20000, "attempts": 1, "budgetMs": 60000 } },
+      "effort": { "summarize": "high" }
     }
   ]
 }

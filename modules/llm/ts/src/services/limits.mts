@@ -13,11 +13,14 @@ export interface TaskLimits {
   budgetMs?: number;
   /** `stop` (the default) ends the call at a 400 or 422; `next` tries the next link with no retry. */
   onInvalid?: 'stop' | 'next';
+  /** `fail` (the default) fails an answer that stopped at `max_tokens` with kind `truncated`; `accept` keeps it. */
+  onTruncated?: 'fail' | 'accept';
 }
 
 /** The problem of one call limit, or undefined for a good value. The same checks as the config. */
 function limitProblem(key: keyof TaskLimits, value: unknown): string | undefined {
   if (key === 'onInvalid') return value === 'stop' || value === 'next' ? undefined : 'is not "stop" or "next"';
+  if (key === 'onTruncated') return value === 'fail' || value === 'accept' ? undefined : 'is not "fail" or "accept"';
   if (key !== 'timeoutMs' && key !== 'attempts' && key !== 'budgetMs') return 'is not a limit';
   if (typeof value !== 'number' || !Number.isInteger(value)) return 'is not an integer';
   return value < (key === 'attempts' ? 0 : 1) ? `is below ${key === 'attempts' ? 0 : 1}` : undefined;

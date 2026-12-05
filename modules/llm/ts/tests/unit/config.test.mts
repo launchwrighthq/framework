@@ -1,4 +1,4 @@
-// The llm config section: the `limits` entry agrees with contracts/llm-routing.schema.json, and
+// The llm config section: the `limits` entry and the `effort` map agree with contracts/llm-routing.schema.json, and
 // the profile schema takes the strings that envProfiles of the kernel gives.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { llmConfig, profileConfig } from '../../src/config.mts';
 
 const CONTRACT = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../../contracts/llm-routing.schema.json', import.meta.url)), 'utf8')) as {
-  $defs: { limits: { minProperties: number; properties: { onInvalid: { enum: string[] } } } };
+  properties: { effort: { additionalProperties: { enum: string[] } } };
+  $defs: { limits: { minProperties: number; properties: { onInvalid: { enum: string[] }; onTruncated: { enum: string[] } } } };
 };
 
 function limitsAccepted(entry: unknown): boolean {
@@ -27,6 +28,22 @@ describe('llmConfig', () => {
   it('accepts onInvalid from the enum of the contract', () => {
     for (const value of CONTRACT.$defs.limits.properties.onInvalid.enum) expect(limitsAccepted({ onInvalid: value })).toBe(true);
     expect(limitsAccepted({ onInvalid: 'skip' })).toBe(false);
+  });
+
+  it('accepts onTruncated from the enum of the contract', () => {
+    for (const value of CONTRACT.$defs.limits.properties.onTruncated.enum) expect(limitsAccepted({ onTruncated: value })).toBe(true);
+    expect(limitsAccepted({ onTruncated: 'keep' })).toBe(false);
+  });
+
+  it('accepts each effort level of the contract and defaults to an empty map', () => {
+    for (const level of CONTRACT.properties.effort.additionalProperties.enum) expect(llmConfig.parse({ effort: { summarize: level } }).effort).toEqual({ summarize: level });
+    expect(llmConfig.parse({}).effort).toEqual({});
+  });
+
+  it('refuses an effort level outside the contract and names the task', () => {
+    const parsed = llmConfig.safeParse({ effort: { summarize: 'extreme' } });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.path).toEqual(['effort', 'summarize']);
   });
 
   it('refuses a limits entry with an unknown key', () => {

@@ -23,18 +23,23 @@ class TaskLimits:
     ``timeout_ms``: the longest time of one attempt; the shorter of it and the profile timeout
     applies. ``attempts``: the retries after the first attempt on one link. ``budget_ms``: the
     longest time of the whole call, across every link, retry and wait. ``on_invalid``: ``stop``
-    (None too) ends the call at a 400 or 422; ``next`` tries the next link with no retry."""
+    (None too) ends the call at a 400 or 422; ``next`` tries the next link with no retry.
+    ``on_truncated``: ``fail`` (None too) fails an answer that stops at ``max_tokens``;
+    ``accept`` sends it to the answer check."""
 
     timeout_ms: int | None = None
     attempts: int | None = None
     budget_ms: int | None = None
     on_invalid: Literal["stop", "next"] | None = None
+    on_truncated: Literal["fail", "accept"] | None = None
 
 
 def _limit_problem(name: str, value: object) -> str | None:
     """The problem of one call limit, or None for a good value. The same checks as the settings."""
     if name == "on_invalid":
         return None if value in ("stop", "next") else 'is not "stop" or "next"'
+    if name == "on_truncated":
+        return None if value in ("fail", "accept") else 'is not "fail" or "accept"'
     if not isinstance(value, int) or isinstance(value, bool):
         return "is not an integer"
     low = 0 if name == "attempts" else 1

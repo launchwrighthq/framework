@@ -36,6 +36,32 @@ def test_accepts_on_invalid_from_the_enum_of_the_contract() -> None:
         _limits({"onInvalid": "skip"})
 
 
+def test_accepts_on_truncated_as_the_one_limit_of_an_entry() -> None:
+    allowed = CONTRACT["$defs"]["limits"]["properties"]["onTruncated"]["enum"]
+    for value in allowed:
+        assert _limits({"onTruncated": value}).limits["classify"].on_truncated == value
+    with pytest.raises(ValidationError):
+        _limits({"onTruncated": "keep"})
+
+
+def test_names_on_truncated_when_a_limits_entry_is_empty() -> None:
+    with pytest.raises(ValidationError, match="onInvalid, onTruncated"):
+        _limits({})
+
+
+def test_reads_the_effort_of_each_task_and_defaults_to_none() -> None:
+    levels = CONTRACT["properties"]["effort"]["additionalProperties"]["enum"]
+    entries = {f"task{i}": level for i, level in enumerate(levels)}
+    assert LlmSettings.model_validate({"effort": entries}).effort == entries
+    assert LlmSettings().effort == {}
+
+
+def test_refuses_an_effort_level_outside_the_five_and_names_the_task() -> None:
+    with pytest.raises(ValidationError) as caught:
+        LlmSettings.model_validate({"effort": {"classify": "huge"}})
+    assert [e["loc"] for e in caught.value.errors()] == [("effort", "classify")]
+
+
 def test_refuses_a_limits_entry_with_an_unknown_key() -> None:
     with pytest.raises(ValidationError):
         _limits({"budgetMs": 5000, "deadlineMs": 1})
