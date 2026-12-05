@@ -8,6 +8,8 @@ import { LOG_SPEC_VERSION, type LogDriver, type LogEntry, type LogQuery, type Lo
 export const victoriaLogsConfig = z.strictObject({
   /** The VictoriaLogs base URL, for example `http://victorialogs:9428`. */
   url: z.url(),
+  /** True: LogManager leaves this driver out when `url` is absent or empty. */
+  optional: z.boolean().default(false),
   /** The value of the `service` field of each line. */
   service: z.string().min(1).default('app'),
   /** Fields that name the log stream (`_stream_fields`). */

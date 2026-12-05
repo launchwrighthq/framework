@@ -38,10 +38,10 @@ Log, metrics and error tracker drivers, a log budget, redaction of secret keys, 
 | Kind | Driver | Keys |
 |---|---|---|
 | `logs` | `stdout` | `maxLineBytes` (none: no limit, at least 256), `stackFrames` (`10`) |
-| `logs` | `victorialogs` | `url` (required), `service`, `streamFields`, `authorization`, `accountId`, `projectId`, `batchSize`, `flushMs`, `timeoutMs` (`10000`), `maxLines` (Python, `10000`), `flushDeadlineSeconds` (Python, `5`) |
+| `logs` | `victorialogs` | `url` (required, unless `optional`), `optional`, `service`, `streamFields`, `authorization`, `accountId`, `projectId`, `batchSize`, `flushMs`, `timeoutMs` (`10000`), `maxLines` (Python, `10000`), `flushDeadlineSeconds` (Python, `5`) |
 | `logs` | `datadog` | `apiKey` (required), `site` (`datadoghq.com`), `service`, `source`, `tags`, `hostname`, `batchSize` (at most 1000), `flushMs`, `timeoutMs` (`10000`), `maxLines` (Python, `10000`), `flushDeadlineSeconds` (Python, `5`), `appKey` (for `lw logs`) |
 | `metrics` | `otlp` | `endpoint` (required), `serviceName`, `headers`, `buckets`, `intervalMs`, `timeoutMs` (`10000`) |
-| `metrics` | `victoriametrics` | `url` (required), `labels`, `authorization`, `intervalMs`, `timeoutMs` (`10000`) |
+| `metrics` | `victoriametrics` | `url` (required, unless `optional`), `optional`, `labels`, `authorization`, `intervalMs`, `timeoutMs` (`10000`) |
 | `metrics` | `datadog` | `apiKey` (required), `site` (`datadoghq.com`), `tags`, `hostname`, `intervalMs`, `timeoutMs` (`10000`) |
 | `metrics` | `emf` | `namespace` (`app`), `intervalMs` |
 | `metrics` | `log` | `driver` (a log driver name), `intervalMs` |

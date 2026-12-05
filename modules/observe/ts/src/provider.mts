@@ -25,7 +25,8 @@ async function watchDb(app: App, vitals: Vitals): Promise<void> {
  * Binds LOGS, METRICS, ERRORS and VITALS, `VITALS_SINK` to VITALS when the vitals line is on, so
  * `http` feeds it, and `OBSERVE_REDACT_WORDS` to `REDACT_TERMS`. boot() makes the default rule of
  * `redact` take the terms bound to `OBSERVE_REDACT_WORDS`. boot() builds every configured driver, so a missing config key fails at
- * boot. With `observe.vitals.intervalMs` set, it starts the vitals line and notes the SQL of the
+ * boot. A Victoria driver with `optional: true` and no `url` is left out, and boot() writes one
+ * `observe.driver.unconfigured` line with its name. With `observe.vitals.intervalMs` set, it starts the vitals line and notes the SQL of the
  * `DB` of `db` there.
  * shutdown() stops the vitals line and flushes every driver that was used: metrics and errors
  * first, logs last.
@@ -50,6 +51,8 @@ export const observeProvider = provider({
     app.get(LOGS).checkDrivers();
     app.get(METRICS).checkDrivers();
     app.get(ERRORS).checkDrivers();
+    app.get(LOGS).reportUnconfigured();
+    app.get(METRICS).reportUnconfigured();
     const { intervalMs } = app.get(CONFIG).section<ObserveConfig>('observe').vitals;
     if (intervalMs === 0) return;
     app.get(VITALS).start(app.get(LOGS).logger(), intervalMs);

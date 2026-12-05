@@ -1,4 +1,4 @@
-import { CLOCK, type Container, LaunchwrightError, type Logger, Manager, messageOf, systemClock } from '@launchwrighthq/kernel';
+import { CLOCK, type Container, LaunchwrightError, type Logger, Manager, type ManagerConfig, messageOf, systemClock } from '@launchwrighthq/kernel';
 import type { ObserveConfig } from '../config.mts';
 import type { ErrorTracker } from '../drivers/errors/contract.mts';
 import { FakeErrorTracker } from '../drivers/errors/fake.mts';
@@ -31,6 +31,36 @@ export function sendLimits(container: Container, maxPending = DEFAULT_MAX_PENDIN
   return { maxPending, onDrop: (driver) => container.get(METRICS).driver().counter(BATCHES_DROPPED_METRIC, 1, { driver }) };
 }
 
+/** The message of the log line that names a driver that `withoutUnconfigured` left out. */
+export const UNCONFIGURED_EVENT = 'observe.driver.unconfigured';
+
+const OPTIONAL_DRIVERS = new Set(['victorialogs', 'victoriametrics']);
+
+/**
+ * `section` without each optional driver that has no `url`, and the names left out. An entry is
+ * left out when it uses the `victorialogs` or the `victoriametrics` driver, sets `optional` to
+ * true, and has no `url` or an empty one. When `default` names such an entry, the default becomes
+ * `fallback`. An entry without `optional` stays, so a missing `url` still fails the boot.
+ */
+export function withoutUnconfigured<S extends ManagerConfig>(section: S, fallback: string): { section: S; unconfigured: string[] } {
+  const entries = Object.entries(section.drivers ?? {});
+  const unconfigured = entries
+    .filter(([name, cfg]) => {
+      const source = typeof cfg.driver === 'string' ? cfg.driver : name;
+      return OPTIONAL_DRIVERS.has(source) && cfg.optional === true && (cfg.url === undefined || cfg.url === null || cfg.url === '');
+    })
+    .map(([name]) => name);
+  if (unconfigured.length === 0) return { section, unconfigured };
+  return {
+    section: {
+      ...section,
+      default: unconfigured.includes(section.default) ? fallback : section.default,
+      drivers: Object.fromEntries(entries.filter(([name]) => !unconfigured.includes(name))),
+    },
+    unconfigured,
+  };
+}
+
 interface Flushable {
   readonly name: string;
   flush(): Promise<void>;
@@ -49,7 +79,11 @@ async function flushEach(kind: string, drivers: Iterable<Flushable>): Promise<vo
   }
 }
 
-/** The log drivers: `stdout`, `victorialogs`, `datadog`, `fake`. Each one sends `version` and `release` of the app stamp. */
+/**
+ * The log drivers: `stdout`, `victorialogs`, `datadog`, `fake`. Each one sends `version` and `release` of the app stamp.
+ * A `victorialogs` entry with `optional: true` and no `url` is left out (`unconfigured` names it),
+ * and `stdout` serves as the default when `default` named it.
+ */
 export class LogManager extends Manager<LogDriver> {
   protected readonly kind = 'observe.logs';
   protected readonly drivers = {
@@ -60,13 +94,27 @@ export class LogManager extends Manager<LogDriver> {
   };
   private readonly used = new Set<LogDriver>();
   private readonly loggers = new Map<string, Logger>();
+  private readonly section: ObserveConfig['logs'];
+  /** The names of the optional drivers that the config left without a `url`. */
+  readonly unconfigured: readonly string[];
+  private reported = false;
 
   constructor(
-    private readonly section: ObserveConfig['logs'],
+    section: ObserveConfig['logs'],
     container: Container,
     private readonly limits: SendLimits = sendLimits(container),
   ) {
-    super(section, container);
+    const kept = withoutUnconfigured(section, 'stdout');
+    super(kept.section, container);
+    this.section = kept.section;
+    this.unconfigured = kept.unconfigured;
+  }
+
+  /** Writes one `observe.driver.unconfigured` line per name of `unconfigured` on the default logger. A second call writes nothing. */
+  reportUnconfigured(): void {
+    if (this.reported) return;
+    this.reported = true;
+    for (const driver of this.unconfigured) this.logger().info(UNCONFIGURED_EVENT, { driver });
   }
 
   override driver(name?: string): LogDriver {
@@ -99,7 +147,11 @@ export class LogManager extends Manager<LogDriver> {
   }
 }
 
-/** The metrics drivers: `otlp`, `victoriametrics`, `datadog`, `emf`, `log`, `none`, `fake`. */
+/**
+ * The metrics drivers: `otlp`, `victoriametrics`, `datadog`, `emf`, `log`, `none`, `fake`.
+ * A `victoriametrics` entry with `optional: true` and no `url` is left out (`unconfigured` names
+ * it), and `none` serves as the default when `default` named it.
+ */
 export class MetricsManager extends Manager<MetricsDriver> {
   protected readonly kind = 'observe.metrics';
   protected readonly drivers = {
@@ -115,13 +167,25 @@ export class MetricsManager extends Manager<MetricsDriver> {
     fake: (cfg: Record<string, unknown>) => new FakeMetricsDriver(cfg),
   };
   private readonly used = new Set<MetricsDriver>();
+  /** The names of the optional drivers that the config left without a `url`. */
+  readonly unconfigured: readonly string[];
+  private reported = false;
 
   constructor(
     section: ObserveConfig['metrics'],
     container: Container,
     private readonly limits: SendLimits = sendLimits(container),
   ) {
-    super(section, container);
+    const kept = withoutUnconfigured(section, 'none');
+    super(kept.section, container);
+    this.unconfigured = kept.unconfigured;
+  }
+
+  /** Writes one `observe.driver.unconfigured` line per name of `unconfigured` on the default logger of `LOGS`. A second call writes nothing. */
+  reportUnconfigured(): void {
+    if (this.reported) return;
+    this.reported = true;
+    for (const driver of this.unconfigured) this.container.get(LOGS).logger().info(UNCONFIGURED_EVENT, { driver });
   }
 
   override driver(name?: string): MetricsDriver {

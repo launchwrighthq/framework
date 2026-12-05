@@ -24,6 +24,8 @@ class VictoriaLogsSettings(SectionModel):
 
     url: AnyHttpUrl
     """The VictoriaLogs base URL, for example ``http://victorialogs:9428``."""
+    optional: bool = False
+    """True: ``LogManager`` leaves this driver out when ``url`` is absent or empty."""
     service: str = Field(default="app", min_length=1)
     stream_fields: list[str] = Field(default_factory=lambda: ["service"])
     authorization: str | None = Field(default=None, min_length=1)

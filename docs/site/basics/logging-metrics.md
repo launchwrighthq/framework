@@ -86,7 +86,11 @@ modules: {
 Without config, logs go to `stdout`, and metrics and errors go to `none`, which checks each call
 and sends nothing. A missing or bad key fails boot with a `BootError` that names the key and the
 env file, for example `observe.logs.drivers.victorialogs.url`. The key `url` is the only key of
-VictoriaLogs that is required. For the error tracker, `dsn` is enough to send events. The commands
+VictoriaLogs that is required. A `victorialogs` or `victoriametrics` entry with `optional: true`
+and no `url` (absent or empty) is left out, so one config serves an environment with a store and
+one without: `{ url: process.env['LOGS_URL'] || undefined, optional: true }`. When `default` names
+that entry, `stdout` serves for logs and `none` for metrics, and boot writes one `info` line
+`observe.driver.unconfigured` with the field `driver`. For the error tracker, `dsn` is enough to send events. The commands
 `lw errors list`, `show` and `smoke` read the tracker API, so they also need `apiToken`,
 `organization` and `project`. Without them, they stop with `the error tracker sentry cannot read
 issues; use sentry with apiToken, organization and project`.

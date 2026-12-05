@@ -36,7 +36,9 @@ class ObserveProvider(Provider):
     """Provides ``LogManager``, ``MetricsManager``, ``ErrorManager``, ``ObserveFlush`` and
     ``ErrorCapture`` at APP scope.
 
-    ``boot`` builds every configured driver, so a missing config key fails at boot. The log
+    ``boot`` builds every configured driver, so a missing config key fails at boot. A Victoria
+    driver with ``optional: true`` and no ``url`` is left out, and the provided manager writes
+    one ``observe.driver.unconfigured`` line with its name. The log
     drivers and the error trackers take the ``Stamp`` of the container, and the log and metrics
     drivers its ``Target``. ``ObserveFlush`` is eager: a ``SyncContainer`` starts the metrics
     timer at start, and its close flushes the metrics, the logs and the errors. An async app
@@ -68,14 +70,18 @@ class ObserveProvider(Provider):
         self, settings: ObserveSettings, stamp: Stamp, words: RedactWords, target: Target
     ) -> Iterator[LogManager]:
         use_redact_terms(words)
-        yield _logs(settings, stamp, target)
+        manager = _logs(settings, stamp, target)
+        manager.report_unconfigured()
+        yield manager
         use_redact_terms(REDACT_TERMS)
 
     @provide
     def metrics(
         self, settings: ObserveSettings, logs: LogManager, target: Target
     ) -> MetricsManager:
-        return _metrics(settings, logs, target)
+        manager = _metrics(settings, logs, target)
+        manager.report_unconfigured()
+        return manager
 
     @provide
     def errors(

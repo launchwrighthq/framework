@@ -19,7 +19,7 @@ from launchwright.observe.drivers.errors.contract import ErrorTracker
 from launchwright.observe.drivers.errors.fake import FakeErrorTracker
 from launchwright.observe.drivers.errors.none import NoneErrorTracker
 from launchwright.observe.drivers.errors.sentry import SentryErrorTracker
-from launchwright.observe.drivers.log.contract import LogDriver
+from launchwright.observe.drivers.log.contract import LogDriver, LogRecord
 from launchwright.observe.drivers.log.datadog import DatadogLogDriver
 from launchwright.observe.drivers.log.fake import FakeLogDriver
 from launchwright.observe.drivers.log.stdout import StdoutLogDriver
@@ -44,6 +44,43 @@ def _bind_stamp(manager: Manager[Any], names: tuple[str, ...], stamp: Stamp | No
     return bound
 
 
+UNCONFIGURED_EVENT = "observe.driver.unconfigured"
+"""The message of the log line that names a driver that ``without_unconfigured`` left out."""
+
+_OPTIONAL_DRIVERS = frozenset({"victorialogs", "victoriametrics"})
+
+
+def without_unconfigured(
+    config: ManagerConfig | Mapping[str, Any], fallback: str
+) -> tuple[ManagerConfig, tuple[str, ...]]:
+    """``config`` without each optional driver that has no ``url``, and the names left out.
+
+    An entry is left out when it uses the ``victorialogs`` or the ``victoriametrics`` driver,
+    sets ``optional`` to true, and has no ``url`` or an empty one. When ``default`` names such an
+    entry, the default becomes ``fallback``. An entry without ``optional`` stays, so a missing
+    ``url`` still fails the boot.
+    """
+    given = config if isinstance(config, ManagerConfig) else ManagerConfig.model_validate(config)
+    dropped = tuple(
+        name
+        for name, entry in given.drivers.items()
+        if (entry.get("driver") if isinstance(entry.get("driver"), str) else name)
+        in _OPTIONAL_DRIVERS
+        and entry.get("optional") is True
+        and entry.get("url") in (None, "")
+    )
+    if not dropped:
+        return given, ()
+    drivers = {name: entry for name, entry in given.drivers.items() if name not in dropped}
+    default = fallback if given.default in dropped else given.default
+    return ManagerConfig(default=default, drivers=drivers), dropped
+
+
+def _report(log: LogDriver, names: tuple[str, ...]) -> None:
+    for name in names:
+        log.write(LogRecord("info", UNCONFIGURED_EVENT, fields={"driver": name}))
+
+
 def _built[D: Driver](manager: Manager[D]) -> dict[str, D]:
     """The drivers that ``manager`` built and caches, by name. ``Manager.build`` copies stay out."""
     return dict(manager._cache)
@@ -57,7 +94,9 @@ class LogManager(Manager[LogDriver]):
 
     Each one sends ``version`` and ``release`` of ``stamp`` on every line. ``setup`` reads
     ``level``, ``levels`` and ``budget`` of ``settings``. With ``target``, ``victorialogs``
-    takes the app as its default ``service``.
+    takes the app as its default ``service``. A ``victorialogs`` entry with ``optional: true``
+    and no ``url`` is left out (``unconfigured`` names it), and ``stdout`` serves as the default
+    when ``default`` named it.
     """
 
     kind = "observe.logs"
@@ -76,7 +115,9 @@ class LogManager(Manager[LogDriver]):
         settings: LogSettings | None = None,
         target: Target | None = None,
     ) -> None:
-        super().__init__(config)
+        kept, self.unconfigured = without_unconfigured(config, "stdout")
+        super().__init__(kept)
+        self._reported = False
         self.stamp = _bind_stamp(self, tuple(type(self).drivers), stamp)
         self.settings = settings if settings is not None else LogSettings()
         if target is not None:
@@ -87,6 +128,13 @@ class LogManager(Manager[LogDriver]):
         """The drivers that a caller built, by name."""
         return _built(self)
 
+    def report_unconfigured(self) -> None:
+        """Write one ``observe.driver.unconfigured`` line per name of ``unconfigured`` on the
+        default driver. A second call writes nothing."""
+        if self.unconfigured and not self._reported:
+            _report(self.driver(), self.unconfigured)
+        self._reported = True
+
 
 class MetricsManager(Manager[MetricsDriver]):
     """The metrics drivers: ``otlp``, ``victoriametrics``, ``datadog``, ``emf``, ``log``,
@@ -94,7 +142,9 @@ class MetricsManager(Manager[MetricsDriver]):
 
     The ``log`` driver writes through a driver of ``logs``. Without ``logs`` it uses a
     ``LogManager`` with the ``stdout`` default. With ``target``, ``victoriametrics`` takes its
-    ``instance`` as the default ``instance`` label.
+    ``instance`` as the default ``instance`` label. A ``victoriametrics`` entry with
+    ``optional: true`` and no ``url`` is left out (``unconfigured`` names it), and ``none``
+    serves as the default when ``default`` named it.
     """
 
     kind = "observe.metrics"
@@ -114,7 +164,9 @@ class MetricsManager(Manager[MetricsDriver]):
         *,
         target: Target | None = None,
     ) -> None:
-        super().__init__(config)
+        kept, self.unconfigured = without_unconfigured(config, "none")
+        super().__init__(kept)
+        self._reported = False
         self._logs = logs or LogManager(ManagerConfig(default="stdout"))
         self._factories.setdefault("log", self._log_driver)
         if target is not None:
@@ -135,6 +187,13 @@ class MetricsManager(Manager[MetricsDriver]):
     def built(self) -> dict[str, MetricsDriver]:
         """The drivers that a caller built, by name."""
         return _built(self)
+
+    def report_unconfigured(self) -> None:
+        """Write one ``observe.driver.unconfigured`` line per name of ``unconfigured`` on the
+        default driver of ``logs``. A second call writes nothing."""
+        if self.unconfigured and not self._reported:
+            _report(self._logs.driver(), self.unconfigured)
+        self._reported = True
 
     def on_built(self, listener: BuiltListener) -> None:
         """Call ``listener`` with each driver that ``driver()`` builds from now on."""

@@ -246,10 +246,10 @@ Driver keys. Each is a key of `<kind>.drivers.<driver>`:
 | Kind | Driver | Keys |
 |---|---|---|
 | `logs` | `stdout` | `maxLineBytes` (none: no limit, at least 256), `stackFrames` (`10`) |
-| `logs` | `victorialogs` | `url` (required), `service`, `streamFields`, `authorization`, `accountId`, `projectId`, `batchSize`, `flushMs`, `timeoutMs` (`10000`), `maxLines` (Python, `10000`), `flushDeadlineSeconds` (Python, `5`) |
+| `logs` | `victorialogs` | `url` (required, unless `optional`), `optional`, `service`, `streamFields`, `authorization`, `accountId`, `projectId`, `batchSize`, `flushMs`, `timeoutMs` (`10000`), `maxLines` (Python, `10000`), `flushDeadlineSeconds` (Python, `5`) |
 | `logs` | `datadog` | `apiKey` (required), `site` (`datadoghq.com`), `service`, `source`, `tags`, `hostname`, `batchSize` (at most 1000), `flushMs`, `timeoutMs` (`10000`), `maxLines` (Python, `10000`), `flushDeadlineSeconds` (Python, `5`), `appKey` (for `lw logs`) |
 | `metrics` | `otlp` | `endpoint` (required), `serviceName`, `headers`, `buckets`, `intervalMs`, `timeoutMs` (`10000`) |
-| `metrics` | `victoriametrics` | `url` (required), `labels`, `authorization`, `intervalMs`, `timeoutMs` (`10000`) |
+| `metrics` | `victoriametrics` | `url` (required, unless `optional`), `optional`, `labels`, `authorization`, `intervalMs`, `timeoutMs` (`10000`) |
 | `metrics` | `datadog` | `apiKey` (required), `site` (`datadoghq.com`), `tags`, `hostname`, `intervalMs`, `timeoutMs` (`10000`) |
 | `metrics` | `emf` | `namespace` (`app`), `intervalMs` |
 | `metrics` | `log` | `driver` (a log driver name), `intervalMs` |
@@ -261,6 +261,22 @@ other value fails boot, so the API key cannot go to another host.
 
 `boot()` builds every configured driver. A missing or bad key fails boot with a `BootError` that
 names the key, for example `observe.logs.drivers.datadog.apiKey`, and the env file.
+
+One config serves an environment with a Victoria store and one without. A `victorialogs` or a
+`victoriametrics` entry with `optional: true` and no `url` (absent or empty) is left out, also
+when the entry names the driver with its `driver` key. When `default` names that entry, the
+module default serves: `stdout` for logs, `none` for metrics. `unconfigured` of the manager holds
+the names. At boot, the provider calls `reportUnconfigured()` (`report_unconfigured()` in
+Python), which writes one `info` line `observe.driver.unconfigured` with the field `driver` per
+name on the default log driver. A second call writes nothing. Without `optional`, a missing
+`url` fails boot.
+
+```ts
+logs: { default: 'victorialogs', drivers: { victorialogs: { url: process.env.VICTORIALOGS_URL || undefined, optional: true } } },
+```
+
+In Python, an `EnvRef` to an optional env key with an empty value gives no `url`, so the same
+entry reads `{"url": EnvRef("VICTORIALOGS_URL"), "optional": True}`.
 
 ## Example
 

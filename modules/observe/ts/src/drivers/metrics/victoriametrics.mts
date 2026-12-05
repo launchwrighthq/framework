@@ -9,6 +9,8 @@ export const victoriaMetricsConfig = z.strictObject({
    * vminsert prefix, for example `http://vminsert:8480/insert/0/prometheus`. `/api/v1/import/prometheus` is added.
    */
   url: z.url(),
+  /** True: MetricsManager leaves this driver out when `url` is absent or empty. */
+  optional: z.boolean().default(false),
   /** Labels on every series, for example `{ job: 'api', instance: 'api-1' }`. Give each process its own `instance`. */
   labels: z.record(z.string(), z.string()).default({}),
   /** The whole `Authorization` header, for example `Bearer <token>`, when a proxy needs one. */

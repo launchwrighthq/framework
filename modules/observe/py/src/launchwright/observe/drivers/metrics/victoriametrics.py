@@ -23,6 +23,8 @@ class VictoriaMetricsSettings(SectionModel):
 
     url: AnyHttpUrl
     """The base URL, for example ``http://victoriametrics:8428``, or a vminsert prefix."""
+    optional: bool = False
+    """True: ``MetricsManager`` leaves this driver out when ``url`` is absent or empty."""
     labels: dict[str, str] = Field(default_factory=dict)
     """Labels on every series. Without ``instance``, the driver adds the one of its target."""
     authorization: str | None = Field(default=None, min_length=1)
