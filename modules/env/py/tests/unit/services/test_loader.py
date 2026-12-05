@@ -177,7 +177,7 @@ SIGNING_KEY = """[keys.BROKER_SIGNING_KEY]
 type = "string"
 secret = true
 block = "Broker"
-apps = ["automation"]
+apps = ["reports"]
 summary = "Signing key of the broker replies"
 """
 
@@ -187,7 +187,7 @@ SIGNING_SECTIONS = {"queue": {"signing_key": EnvRef("BROKER_SIGNING_KEY"), "defa
 def test_leaves_out_the_field_of_an_optional_key_with_an_empty_value(root: Path) -> None:
     (root / "env.toml").write_text(DB_KEYS + PROJECT_KEYS + SIGNING_KEY, encoding="utf-8")
     loaded = load_settings(
-        "automation.worker",
+        "reports.worker",
         sections=SIGNING_SECTIONS,
         root=root,
         environ={"BROKER_SIGNING_KEY": ""},
@@ -199,7 +199,7 @@ def test_leaves_out_the_field_of_an_optional_key_with_an_empty_value(root: Path)
 def test_fills_the_field_of_an_optional_key_with_a_value(root: Path) -> None:
     (root / "env.toml").write_text(DB_KEYS + PROJECT_KEYS + SIGNING_KEY, encoding="utf-8")
     loaded = load_settings(
-        "automation.worker",
+        "reports.worker",
         sections=SIGNING_SECTIONS,
         root=root,
         environ={"BROKER_SIGNING_KEY": "k" * 32},
@@ -213,7 +213,7 @@ def test_refuses_a_required_key_with_an_empty_value(root: Path) -> None:
     (root / "env.toml").write_text(DB_KEYS + PROJECT_KEYS + required, encoding="utf-8")
     with pytest.raises(LaunchwrightError) as caught:
         load_settings(
-            "automation.worker",
+            "reports.worker",
             sections=SIGNING_SECTIONS,
             root=root,
             environ={"BROKER_SIGNING_KEY": ""},
