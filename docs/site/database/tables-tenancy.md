@@ -134,7 +134,7 @@ are equal.
 | `col.text()`, `col.integer()`, `col.bool()` | `text`, `integer` and `boolean`. |
 | `col.timestamp()` | `timestamp with time zone`, read as a `Date`. |
 | `col.createdAt()`, `col.updatedAt()` | A timestamp that defaults to now. `updatedAt` also changes on each update through Drizzle. |
-| `col.json<T>({ nullAs })` | `jsonb`, typed as `T`. `nullAs` is what a Python `None` writes. |
+| `col.json<T>({ nullAs, type })` | `jsonb`, or `json` with `type: 'json'`, typed as `T`. `nullAs` is what a Python `None` writes. |
 | `col.bytes()` | `bytea`, read as a `Uint8Array`. |
 | `col.locale()` | A BCP 47 language tag such as `en` or `pt-BR`. |
 | `col.money()`, `col.currency()` | An amount in minor units, and an ISO 4217 code (`char(3)`). |
@@ -167,11 +167,16 @@ chapters: col.json<Array<{ title: string; startSeconds: number }>>().default([])
 transcript: col.json<{ lines: string[] }>({ nullAs: 'sql' }).nullable(),
 ```
 
+`type: 'json'` gives the SQL type `json` in place of `jsonb`, for a table that already holds such
+a column. It takes `nullAs` too: `col.json<T>({ type: 'json', nullAs: 'sql' }).nullable()`.
+
 `col.id()` and a column with `$defaultFn(now)` get their value from the writer at insert time.
 `now` comes from `@launchwrighthq/db`. The snapshot names both defaults as `runtimeDefault`
 (`uuidv7`, `now`), so a Python insert through `tables.py` computes them too. `$defaultFn(uuid4)`
 gives a random UUID version 4 as text, and `$defaultFn(jsonDefault(value))` gives each row its own
-copy of a JSON literal such as `[]`. The snapshot carries these two as well. Another `$defaultFn`
+copy of a JSON literal such as `[]`. `$defaultFn(unixSeconds)` gives the seconds since the Unix
+epoch with a fraction, for example on `col.sql<number>('double precision')`. The snapshot carries
+these three as well. Another `$defaultFn`
 is not in the snapshot. [Python Access](python-access.md) shows the generated columns.
 
 ### Money and Currency {#money-and-currency}

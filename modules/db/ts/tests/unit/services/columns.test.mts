@@ -1,5 +1,18 @@
-import { describe, expect, it } from 'vitest';
-import { uuid4, uuidv7 } from '../../../src/services/columns.mts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { unixSeconds, uuid4, uuidv7 } from '../../../src/services/columns.mts';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('unixSeconds', () => {
+  it('gives the seconds since the epoch with the milliseconds as a fraction', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_700_000_000_250 });
+    expect(unixSeconds()).toBe(1_700_000_000.25);
+    vi.setSystemTime(0);
+    expect(unixSeconds()).toBe(0);
+  });
+});
 
 describe('uuidv7', () => {
   it('sorts the ids of one process in the order it made them, also within one millisecond', () => {

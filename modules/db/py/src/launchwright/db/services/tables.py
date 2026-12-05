@@ -13,7 +13,13 @@ from typing import Any, Literal
 
 import sqlalchemy as sa
 from launchwright.db.services.column_types import Enums, TypeSpec, column_type
-from launchwright.db.services.runtime import json_default, utc_now, uuid4, uuidv7
+from launchwright.db.services.runtime import (
+    json_default,
+    unix_seconds,
+    utc_now,
+    uuid4,
+    uuidv7,
+)
 from launchwright.kernel import LaunchwrightError
 from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.schema import SchemaItem
@@ -33,6 +39,9 @@ class JsonLiteralDefault(BaseModel):
     """The JSON value. Each insert gets its own copy."""
 
 
+RuntimeName = Literal["uuidv7", "now", "uuid4", "unixSeconds"]
+
+
 class SnapshotColumn(BaseModel):
     key: str
     name: str
@@ -41,7 +50,7 @@ class SnapshotColumn(BaseModel):
     primaryKey: bool
     unique: bool
     default: str | None
-    runtimeDefault: Literal["uuidv7", "now", "uuid4"] | JsonLiteralDefault | None = None
+    runtimeDefault: RuntimeName | JsonLiteralDefault | None = None
     """The default that the writer computes at insert time."""
     nullAs: Literal["sql", "json"] | None = None
     """A JSON column: ``sql`` writes ``None`` as SQL NULL. Absent or ``json``: the JSON null."""
@@ -165,10 +174,16 @@ RUNTIME_DEFAULTS: dict[str, Callable[[], object]] = {
     "uuidv7": uuidv7,
     "utc_now": utc_now,
     "uuid4": uuid4,
+    "unix_seconds": unix_seconds,
 }
 """The functions that ``default=`` names, by the name that ``tables.py`` imports."""
 
-_RUNTIME_NAMES = {"uuidv7": "uuidv7", "now": "utc_now", "uuid4": "uuid4"}
+_RUNTIME_NAMES = {
+    "uuidv7": "uuidv7",
+    "now": "utc_now",
+    "uuid4": "uuid4",
+    "unixSeconds": "unix_seconds",
+}
 
 
 def _default(runtime: str | JsonLiteralDefault | None) -> _Default | None:

@@ -8,9 +8,10 @@ export type JsonLiteral = string | number | boolean | null | JsonLiteral[] | { [
 
 /**
  * A default that the writer computes at insert time. `uuidv7`: `col.id()`. `now`: `$defaultFn(now)`.
- * `uuid4`: `$defaultFn(uuid4)`. `{ literal }`: `$defaultFn(jsonDefault(value))`.
+ * `uuid4`: `$defaultFn(uuid4)`. `unixSeconds`: `$defaultFn(unixSeconds)`. `{ literal }`:
+ * `$defaultFn(jsonDefault(value))`.
  */
-export type RuntimeDefault = 'uuidv7' | 'now' | 'uuid4' | { literal: JsonLiteral };
+export type RuntimeDefault = 'uuidv7' | 'now' | 'uuid4' | 'unixSeconds' | { literal: JsonLiteral };
 
 /** What a Python `None` writes in a JSON column: the JSON `null`, or an SQL NULL. */
 export type JsonNull = 'sql' | 'json';

@@ -2,7 +2,7 @@
 export { createDb, type Db, type DbDriver, type DbOptions, logPoolErrors, openDb, type PoolSettings, type ReservedConnection, type SessionSettings, type SslSettings, type WriteOptions } from './services/client.mts';
 export { withTx } from './services/executor.mts';
 export { anyChanged, isSqlState, likeContains, likeEscape, type PgError, pgError, setChanges, SQLSTATE } from './services/sql.mts';
-export { col, now, type ReferenceAction, type RequiredColumn, uuid4, uuidv7 } from './services/columns.mts';
+export { col, now, type ReferenceAction, type RequiredColumn, unixSeconds, uuid4, uuidv7 } from './services/columns.mts';
 export { personal, type PersonalColumn, type PersonalOptions, type PersonalWipe } from './services/personal.mts';
 export { deletedAtOf, isSoftDelete, notDeleted, purgeSoftDeleted, restore, softDelete, softDeleteTables, withDeleted } from './services/soft-delete.mts';
 export { DELETED_AT, DELETED_AT_NAME, type DeletedAtColumn } from './services/soft-delete-schema.mts';

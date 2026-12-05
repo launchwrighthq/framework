@@ -1,7 +1,21 @@
 import uuid
 from datetime import UTC
 
-from launchwright.db import json_default, utc_now, uuid4, uuidv7
+import pytest
+from launchwright.db import json_default, unix_seconds, utc_now, uuid4, uuidv7
+from launchwright.db.services import runtime
+
+
+class FixedClock:
+    def timestamp(self) -> float:
+        return 1_700_000_000.25
+
+
+def test_gives_the_seconds_of_the_clock_as_a_float(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(runtime, "_CLOCK", FixedClock())
+    value = unix_seconds()
+    assert isinstance(value, float)
+    assert value == 1_700_000_000.25
 
 
 def test_gives_a_version_7_uuid_whose_time_part_sorts_by_millisecond() -> None:

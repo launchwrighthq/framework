@@ -34,7 +34,13 @@ from launchwright.db.services.page import (
     page_window,
     paged,
 )
-from launchwright.db.services.runtime import json_default, utc_now, uuid4, uuidv7
+from launchwright.db.services.runtime import (
+    json_default,
+    unix_seconds,
+    utc_now,
+    uuid4,
+    uuidv7,
+)
 from launchwright.db.services.soft_delete import (
     DELETED_AT,
     PURGE_CHUNK,
@@ -127,6 +133,7 @@ __all__ = [
     "sync_session",
     "sync_sessionmaker",
     "tenant_column",
+    "unix_seconds",
     "utc_now",
     "uuid4",
     "uuidv7",

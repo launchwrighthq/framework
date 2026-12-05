@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { generateDrizzleJson } from 'drizzle-kit/api';
 import { eq, sql } from 'drizzle-orm';
 import { index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   buildSnapshot,
   check,
@@ -28,6 +28,7 @@ import {
   tableName,
   tablesFromSnapshot,
   tenantScope,
+  unixSeconds,
   uuid4,
 } from '../../../src/index.mts';
 import { pgliteDb } from '../../../src/services/client.mts';
@@ -120,6 +121,52 @@ describe('snapshot', () => {
       ['other', undefined],
     ]);
     expect(JSON.parse(JSON.stringify(columns[2]))).toMatchObject({ runtimeDefault: { literal: [] } });
+  });
+
+  it('gives a json column the SQL type json with its null form, and keeps jsonb without a type', () => {
+    const docs = table('lwtest', 'docs', {
+      id: col.id(),
+      body: col.json<{ a: number }>({ type: 'json', nullAs: 'sql' }).nullable(),
+      plain: col.json<{ b: number }>({ type: 'json' }),
+      binary: col.json<{ c: number }>({ type: 'jsonb', nullAs: 'sql' }),
+      old: col.json<{ d: number }>(),
+    });
+    const columns = buildSnapshot([docs], {}).tables[0]?.columns ?? [];
+    expect(columns.map((c) => [c.name, c.type, c.notNull, c.nullAs])).toEqual([
+      ['id', 'uuid', true, undefined],
+      ['body', 'json', false, 'sql'],
+      ['plain', 'json', true, undefined],
+      ['binary', 'jsonb', true, 'sql'],
+      ['old', 'jsonb', true, undefined],
+    ]);
+    expect(columns[4]).toEqual({ key: 'old', name: 'old', type: 'jsonb', notNull: true, primaryKey: false, unique: false, default: null });
+  });
+
+  it('names a unix seconds default, and an insert writes the seconds of the clock as a float', async () => {
+    const visits = table('lwtest', 'visits', {
+      id: col.id(),
+      seenAt: col.sql<number>('double precision').$defaultFn(unixSeconds),
+      doc: col.json<{ a: number } | null>({ type: 'json', nullAs: 'sql' }).nullable(),
+    });
+    const snapshot = buildSnapshot([visits], {});
+    expect(snapshot.tables[0]?.columns.map((c) => [c.name, c.type, c.runtimeDefault])).toEqual([
+      ['id', 'uuid', 'uuidv7'],
+      ['seen_at', 'double precision', 'unixSeconds'],
+      ['doc', 'json', undefined],
+    ]);
+    const statements = await diffSnapshots(EMPTY_SNAPSHOT, snapshot);
+    expect(statements.join('\n')).toContain('"doc" json');
+    expect(await diffSnapshots(snapshot, buildSnapshot([visits], {}))).toEqual([]);
+    const db = pglite();
+    await apply(db, statements);
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_700_000_000_250 });
+    try {
+      await db.insert(visits).values({ doc: { a: 1 } });
+    } finally {
+      vi.useRealTimers();
+    }
+    const rows = await db.select().from(visits);
+    expect(rows.map((r) => [r.seenAt, r.doc])).toEqual([[1_700_000_000.25, { a: 1 }]]);
   });
 
   it('takes the physical names from the table map, references included', () => {

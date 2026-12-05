@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 from launchwright.db import generate_tables_py, load_tables, read_snapshot, utc_now, uuidv7
+from launchwright.db.services import runtime
 from launchwright.kernel import LaunchwrightError
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.schema import CreateIndex, CreateTable
@@ -282,6 +283,35 @@ def test_renders_a_uuid4_default_and_a_json_literal_default_per_row(tmp_path: Pa
             assert first is not default_of(table, name)
         default_of(table, "settings")["hosts"].append("b")
         assert default_of(table, "settings") == literals["settings"]
+
+
+class FixedClock:
+    def timestamp(self) -> float:
+        return 1_700_000_000.25
+
+
+def test_renders_a_unix_seconds_default_and_an_sql_null_json_column(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runtime, "_CLOCK", FixedClock())
+    data = json.loads(SNAPSHOT.read_text())
+    columns = data["tables"][0]["columns"]
+    extra = {"primaryKey": False, "unique": False, "default": None}
+    columns.append({**extra, "key": "seenAt", "name": "seen_at", "type": "double precision"})
+    columns[-1].update(notNull=True, runtimeDefault="unixSeconds")
+    columns.append({**extra, "key": "doc", "name": "doc", "type": "json", "notNull": False})
+    columns[-1]["nullAs"] = "sql"
+    path = generate_tables_py(data, tmp_path / "tables.py")
+    text = path.read_text()
+    assert "from launchwright.db import unix_seconds, uuidv7\n" in text
+    assert "sa.Column('seen_at', sa.Double(), nullable=False, default=unix_seconds)" in text
+    assert "sa.Column('doc', sa.JSON(none_as_null=True), nullable=True)" in text
+    generated = load_module(path, "generated_unix").app_characters
+    for table in (generated, load_tables_of(data, tmp_path)["app_characters"]):
+        assert default_of(table, "seen_at") == 1_700_000_000.25
+        assert isinstance(table.c["doc"].type, sa.JSON)
+        assert not isinstance(table.c["doc"].type, postgresql.JSONB)
+        assert table.c["doc"].type.none_as_null is True
 
 
 def test_refuses_a_runtime_default_that_the_format_does_not_name(tmp_path: Path) -> None:

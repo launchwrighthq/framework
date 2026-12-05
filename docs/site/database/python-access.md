@@ -63,8 +63,10 @@ Postgres.
 keys, and the check constraints. The field `enums` lists each Postgres enum type that a column
 names, with its values. A column has two optional fields. `runtimeDefault` is the default that the
 writer computes at insert time: `uuidv7` for `col.id()`, `now` for `$defaultFn(now)`, `uuid4` for
-`$defaultFn(uuid4)`, and `{ "literal": value }` for `$defaultFn(jsonDefault(value))`. `nullAs`
-(`sql` or `json`) comes from `col.json({ nullAs })`, and an absent `nullAs` is `json`.
+`$defaultFn(uuid4)`, `unixSeconds` for `$defaultFn(unixSeconds)`, and `{ "literal": value }` for
+`$defaultFn(jsonDefault(value))`. `nullAs` (`sql` or `json`) comes from `col.json({ nullAs })`, and
+an absent `nullAs` is `json`. The `type` of a `col.json` column is `jsonb`, or `json` with
+`type: 'json'`.
 
 Because the file holds the merged schema, extension columns are in it. After the `favoriteShow`
 extension of `auth_users`, the Python table `auth_users` has the column `favorite_show`.
@@ -127,7 +129,8 @@ code. The first argument is the physical name. `uuid` columns read as `str`, as 
 
 A column with `runtimeDefault` gets `default=uuidv7` or `default=utc_now`, and the file imports
 them from `launchwright.db`. So a Python insert gets a UUID v7 id, as a Drizzle insert does. A
-`uuid4` default gets `default=uuid4`, and a JSON literal default gets
+`uuid4` default gets `default=uuid4`, a `unixSeconds` default gets `default=unix_seconds` (the
+seconds since the Unix epoch as a float), and a JSON literal default gets
 `default=json_default(<value>)`, which gives each row its own copy of the value. A JSON
 column with `nullAs` `sql` gets `none_as_null=True`, so `None` writes an SQL NULL. `nullAs` `sql`
 on a column that is not `json` or `jsonb` fails with `db.snapshot.invalid`.

@@ -1,7 +1,7 @@
 """The runtime defaults of the snapshot (``runtimeDefault``), as ``tables.py`` names them.
 
-SQLAlchemy calls a column default with no clock, so ``uuidv7`` and ``utc_now`` read the system
-clock.
+SQLAlchemy calls a column default with no clock, so ``uuidv7``, ``utc_now`` and ``unix_seconds``
+read the system clock.
 """
 
 from __future__ import annotations
@@ -28,6 +28,11 @@ def utc_now() -> datetime:
 def uuid4() -> str:
     """A random UUID version 4 as text: the ``uuid4`` runtime default."""
     return str(uuid.uuid4())
+
+
+def unix_seconds() -> float:
+    """Seconds since the Unix epoch, with a fraction: the ``unixSeconds`` runtime default."""
+    return _CLOCK.timestamp()
 
 
 def json_default(value: Any) -> Callable[[], Any]:

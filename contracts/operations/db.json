@@ -638,6 +638,10 @@
       "ts": "uniqueIndex",
       "reason": "A re-export of a Drizzle builder for table definitions. Python reads the tables from the generated tables.py."
     },
+    "unixSeconds": {
+      "ts": "unixSeconds",
+      "py": "unix_seconds"
+    },
     "unknownMigrations": {
       "ts": "unknownMigrations",
       "reason": "ts-helper"

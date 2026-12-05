@@ -2,7 +2,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { systemClock } from '@launchwrighthq/kernel';
 import { type NotNull, sql } from 'drizzle-orm';
-import { type AnyPgColumn, bigint, boolean, char, customType, integer, jsonb, type PgColumnBuilderBase, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, bigint, boolean, char, customType, integer, json, jsonb, type PgColumnBuilderBase, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { markEnum } from './enums.mts';
 import { type PersonalColumn, type PersonalOptions, withPersonal } from './personal.mts';
 import { type JsonNull, markJsonNull, type RuntimeDefault } from './runtime.mts';
@@ -68,11 +68,20 @@ export function uuid4(): string {
   return randomUUID();
 }
 
+/**
+ * The time now in seconds since the Unix epoch, with a fraction. A `$defaultFn(unixSeconds)`
+ * column gets `runtimeDefault: 'unixSeconds'` in the snapshot.
+ */
+export function unixSeconds(): number {
+  return systemClock.now() / 1000;
+}
+
 /** The `$defaultFn` functions that the snapshot names as a `runtimeDefault`. */
 export const RUNTIME_DEFAULTS: ReadonlyMap<unknown, RuntimeDefault> = new Map<unknown, RuntimeDefault>([
   [uuidv7, 'uuidv7'],
   [now, 'now'],
   [uuid4, 'uuid4'],
+  [unixSeconds, 'unixSeconds'],
 ]);
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
@@ -83,6 +92,15 @@ const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
 function sqlColumn<T = unknown>(type: string, name?: string) {
   const builder = customType<{ data: T; driverData: unknown }>({ dataType: () => type });
   return required(name === undefined ? builder() : builder(name));
+}
+
+const jsonbOf = <T,>() => required(jsonb().$type<T>());
+const jsonOf = <T,>() => required(json().$type<T>());
+
+function jsonColumn<T>(opts?: { nullAs?: JsonNull; type?: 'jsonb' }): ReturnType<typeof jsonbOf<T>>;
+function jsonColumn<T>(opts: { nullAs?: JsonNull; type: 'json' }): ReturnType<typeof jsonOf<T>>;
+function jsonColumn<T>(opts: { nullAs?: JsonNull; type?: 'jsonb' | 'json' } = {}) {
+  return markJsonNull(opts.type === 'json' ? jsonOf<T>() : jsonbOf<T>(), opts.nullAs);
 }
 
 export type ReferenceAction = 'cascade' | 'restrict' | 'set null' | 'no action';
@@ -104,10 +122,11 @@ export const col = {
   /** timestamp with time zone, read as a `Date`. */
   timestamp: () => required(timestamp({ withTimezone: true, mode: 'date' })),
   /**
-   * jsonb, typed as T. `nullAs` is what a Python `None` writes: `'json'` (default) the JSON
-   * `null`, `'sql'` an SQL NULL (`none_as_null=True` in `tables.py`).
+   * A JSON column, typed as T. `type` is the SQL type: `'jsonb'` (default) or `'json'`. `nullAs` is
+   * what a Python `None` writes: `'json'` (default) the JSON `null`, `'sql'` an SQL NULL
+   * (`none_as_null=True` in `tables.py`).
    */
-  json: <T,>(opts: { nullAs?: JsonNull } = {}) => markJsonNull(required(jsonb().$type<T>()), opts.nullAs),
+  json: jsonColumn,
   /** bytea, read as a `Uint8Array` (a `Buffer` on pg). */
   bytes: () => required(bytea()),
   /** A BCP 47 language tag, for example `en` or `pt-BR`. */

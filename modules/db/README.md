@@ -15,7 +15,7 @@ tables with SQLAlchemy. Spec sections 2.6, 2.10, 2.22 and 2.25 describe it.
 | SQL helpers | `anyChanged`, `setChanges`, `pgError`, `isSqlState`, `SQLSTATE`, `likeEscape`, `likeContains` |
 | Paging | `pageWindow`, `paged`, `pageInput`, `PageQuery`, `PageLimits`, `Paged<T>` (`rows`, `total`), and the keyset cursor `encodeCursor(parts)` and `decodeCursor(text)` (throws `db.page.cursor`) |
 | Chunked delete | `deleteInChunks(db, table, key, where, { chunk })` and `runInChunks(step, { chunk })`: at most `chunk` rows (default `DELETE_CHUNK`, 1,000) per statement |
-| Tables | `table`, `extend`, `col`, `now`, `uuid4`, `jsonDefault`, `RuntimeDefault`, `JsonLiteral`, `JsonNull`, `LwTable`, `AnyLwTable`, `metaOf`, `isLwTable`, `ExtraItem`, and for the extra config `check`, `index`, `unique`, `uniqueIndex`, `foreignKey`, `primaryKey`, `sql` |
+| Tables | `table`, `extend`, `col`, `now`, `uuid4`, `unixSeconds`, `jsonDefault`, `RuntimeDefault`, `JsonLiteral`, `JsonNull`, `LwTable`, `AnyLwTable`, `metaOf`, `isLwTable`, `ExtraItem`, and for the extra config `check`, `index`, `unique`, `uniqueIndex`, `foreignKey`, `primaryKey`, `sql` |
 | Table map | `tableName`, `tableIdentifier`, `TableMap`, and the deprecated no-ops `setTableMap` and `getTableMap` |
 | Lock registry | `LOCK_CLASSES`, `lockClass`, `checkLockClasses`, `readLockClasses` (`fixtures/lock-classes.json`) |
 | Tenancy | `TenantScope`, `tenantScope`, `scopedQuery`, `DEFAULT_TENANT_ID`, token `TENANT_SCOPE` |
@@ -150,14 +150,19 @@ if (isSqlState(err, SQLSTATE.foreignKeyViolation, 'orders_user_id_fk')) throw no
 - `col.id()`: uuid primary key. Drizzle inserts a UUID v7. Other writers get `gen_random_uuid()`.
 - `col.money()` is a bigint of minor units. Keep the currency in a separate `col.currency()`
   column (`char(3)`). One `col` call makes one column, so `money()` does not add the currency.
-- `col.json<T>({ nullAs })` is `jsonb`. `nullAs` is what a Python `None` writes: `'json'` (the
-  default) the JSON `null`, `'sql'` an SQL NULL. The snapshot carries `nullAs` when it is set, and
-  `tables.py` gives a `'sql'` column `none_as_null=True`.
+- `col.json<T>({ nullAs, type })` is `jsonb`, or `json` with `type: 'json'`. `nullAs` is what a
+  Python `None` writes: `'json'` (the default) the JSON `null`, `'sql'` an SQL NULL. The snapshot
+  carries `nullAs` when it is set, and `tables.py` gives a `'sql'` column `none_as_null=True`.
+  A column of SQL type `json` with an SQL NULL for `None` is
+  `col.json<T>({ type: 'json', nullAs: 'sql' }).nullable()`.
 - `col.id()` inserts a UUID v7 from TS, and a column with `$defaultFn(now)` inserts the time now.
   The snapshot names both as `runtimeDefault` (`uuidv7`, `now`), so `tables.py` gives the column
   `default=uuidv7` or `default=utc_now`. Another `$defaultFn` is not in the snapshot.
 - `$defaultFn(uuid4)` inserts a random UUID version 4 as text. The snapshot names it as
   `runtimeDefault` `uuid4`, and `tables.py` gives the column `default=uuid4`.
+- `$defaultFn(unixSeconds)` inserts the time now in seconds since the Unix epoch, with a fraction,
+  for example on `col.sql<number>('double precision')`. The snapshot names it as `runtimeDefault`
+  `unixSeconds`, and `tables.py` gives the column `default=unix_seconds`.
 - `$defaultFn(jsonDefault(value))` inserts a copy of the JSON literal `value`, for example `[]`
   or `{ retries: 3 }`. Each row gets its own object. The snapshot carries it as `runtimeDefault`
   `{ "literal": value }`, and `tables.py` gives the column `default=json_default(value)`.
@@ -492,9 +497,11 @@ A column entry: `key` (TS property), `name` (SQL name), `type` (lower case SQL t
 (one-column constraint, named `<table>_<column>_unique`), and `default` (SQL text such as `now()`
 or `'en'`, or null). A foreign key without `name` is named `<table>_<columns>_<foreign table>_<foreign columns>_fk`.
 Two fields are optional: `runtimeDefault` (`uuidv7` for `col.id()`, `now` for `$defaultFn(now)`,
-`uuid4` for `$defaultFn(uuid4)`, `{ "literal": value }` for `$defaultFn(jsonDefault(value))`),
+`uuid4` for `$defaultFn(uuid4)`, `unixSeconds` for `$defaultFn(unixSeconds)`,
+`{ "literal": value }` for `$defaultFn(jsonDefault(value))`),
 the default that the writer computes at insert time, and `nullAs` (`sql` or `json`) of a JSON
-column from `col.json({ nullAs })`. An absent `nullAs` is `json`.
+column from `col.json({ nullAs })`. An absent `nullAs` is `json`. The `type` of a `col.json`
+column is `jsonb`, or `json` with `type: 'json'`.
 
 `modules/db/fixtures/schema/snapshot.json` is an example. A TS test checks it against the fixture
 tables, and the Python tests load it.
@@ -546,6 +553,8 @@ generate_tables_py("contracts/db/snapshot.json", "src/app_ai/tables.py")
   migration table of `db.tables`, and fails with `db.migrations.pending` while a file is pending.
 - `uuidv7()` and `utc_now()` are the runtime defaults that `tables.py` names for
   `runtimeDefault` `uuidv7` and `now`.
+- `unix_seconds()` is the runtime default of `runtimeDefault` `unixSeconds`: the seconds since the
+  Unix epoch as a float.
 - `uuid4()` is the runtime default of `runtimeDefault` `uuid4`: a random UUID version 4 as text.
   `json_default(value)` gives the default function of a `{ "literal": value }` runtime default.
   Each call returns a deep copy of `value`, so no two rows share one list or dict.
@@ -568,8 +577,8 @@ generate_tables_py("contracts/db/snapshot.json", "src/app_ai/tables.py")
   `LaunchwrightError('db.type.unknown')`. The message and the context name the table, the column
   and the type. No `tables.py` is written.
 - `load_tables` and `generate_tables_py` keep the `name` of a foreign key and the `checks` of the
-  snapshot. A column with `runtimeDefault` gets `default=uuidv7`, `default=utc_now`, `default=uuid4`
-  or `default=json_default(<value>)`, and the file imports them from `launchwright.db`. A JSON column with `nullAs` `sql` gets `none_as_null=True`.
+  snapshot. A column with `runtimeDefault` gets `default=uuidv7`, `default=utc_now`, `default=uuid4`,
+  `default=unix_seconds` or `default=json_default(<value>)`, and the file imports them from `launchwright.db`. A JSON column with `nullAs` `sql` gets `none_as_null=True`.
   `nullAs` `sql` on a column that is not `json` or `jsonb` fails with `db.snapshot.invalid`. The generated `tables.py` starts with `# ruff: noqa: E501, RUF022`, because a
   generated line can be longer than the line limit.
 - `libpq_url(url)` of `launchwright.kernel` turns a SQLAlchemy URL (`postgresql+psycopg://`) into
