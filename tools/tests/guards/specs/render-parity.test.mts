@@ -1,5 +1,5 @@
 // Renderer parity: `ah spec render` and the TypeScript renderer write
-// the same page for every spec in docs/specs/, when the folder exists, and for every spec fixture
+// the same page for every spec in private/specs/, when the folder exists, and for every spec fixture
 // in tools/fixtures/specs/.
 // A fixture holds a construct that no real spec writes yet. The TypeScript renderer stays in the
 // qa module for the QA report, so it is the reference that the Python port must match.
@@ -12,7 +12,7 @@ import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../../../repo/framework-config.mts';
 
-const SPECS = join(ROOT, 'docs', 'specs');
+const SPECS = join(ROOT, 'private', 'specs');
 const FIXTURES = join(ROOT, 'tools', 'fixtures', 'specs');
 const LAUNCHER = join(AGENT_HARNESS_DIR, 'bin', 'ah');
 

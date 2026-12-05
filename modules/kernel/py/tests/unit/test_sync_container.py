@@ -133,11 +133,11 @@ def build(tmp_path: Path) -> Iterator[Build]:
 
 
 def test_provides_the_target_of_its_app_process(build: Build) -> None:
-    target = build("automation.worker").get(Target)
+    target = build("reports.worker").get(Target)
     assert (target.app, target.process, target.name) == (
-        "automation",
+        "reports",
         "worker",
-        "automation.worker",
+        "reports.worker",
     )
 
 

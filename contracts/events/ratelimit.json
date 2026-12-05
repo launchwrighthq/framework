@@ -147,7 +147,7 @@
         "owner": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
         "items": [
           {
-            "policy": "reports.daily",
+            "policy": "exports.daily",
             "subject": "account-7",
             "cost": 1
           }

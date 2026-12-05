@@ -247,7 +247,7 @@ def test_refuses_a_named_environment_without_its_env_file(root: Path) -> None:
 def test_loads_a_named_environment_from_the_process_environment_alone(root: Path) -> None:
     url = "postgres://u@127.0.0.1/runtime"
     loaded = load_settings(
-        "automation.worker",
+        "reports.worker",
         root=root,
         environ={"LW_ENV": "production", "LW_ENV_FILE": "none", "DATABASE_URL": url},
         module_files=module_files(root),
@@ -258,7 +258,7 @@ def test_loads_a_named_environment_from_the_process_environment_alone(root: Path
 
 def test_skips_an_env_file_that_exists_when_the_file_is_none(root: Path) -> None:
     loaded = load_settings(
-        "automation.worker",
+        "reports.worker",
         root=root,
         environ={"LW_ENV_FILE": "none"},
         module_files=module_files(root),

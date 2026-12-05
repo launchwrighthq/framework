@@ -152,33 +152,33 @@ describe('Quotas in the transaction of a caller', () => {
     const rollback = new LaunchwrightError('test.rollback', 'The caller rolls its transaction back.');
     const error = await db
       .transaction(async (tx) => {
-        const kept = idOf(await quotas.reserve([post('a1')], 'o1', { tx }));
+        const kept = idOf(await quotas.reserve([exportItem('a1')], 'o1', { tx }));
         await quotas.commit(kept, { tx });
-        await quotas.release(idOf(await quotas.reserve([post('a1')], 'o2', { tx })), { tx });
+        await quotas.release(idOf(await quotas.reserve([exportItem('a1')], 'o2', { tx })), { tx });
         throw rollback;
       })
       .catch((e: unknown) => e);
     expect(error).toBe(rollback);
     const rows = await db.select().from(quotaReservations);
-    expect({ rows, usage: await quotas.usage('reports.daily', 'a1') }).toMatchObject({ rows: [], usage: { used: 0, held: 0 } });
+    expect({ rows, usage: await quotas.usage('exports.daily', 'a1') }).toMatchObject({ rows: [], usage: { used: 0, held: 0 } });
   });
 
   it('commits a hold with the transaction of the caller', async () => {
-    await db.transaction(async (tx) => idOf(await quotas.reserve([post('a1')], 'o1', { tx })));
-    expect(await quotas.usage('reports.daily', 'a1')).toMatchObject({ held: 1 });
+    await db.transaction(async (tx) => idOf(await quotas.reserve([exportItem('a1')], 'o1', { tx })));
+    expect(await quotas.usage('exports.daily', 'a1')).toMatchObject({ held: 1 });
   });
 });
 
 describe('Quotas events', () => {
   it('emits one event per reserve, commit and release that changes a window', async () => {
-    const kept = idOf(await quotas.reserve([post('a1')], 'o1'));
-    const dropped = idOf(await quotas.reserve([post('a1', { cost: 1 })], 'o2'));
-    await quotas.reserve([post('a1')], 'o3');
+    const kept = idOf(await quotas.reserve([exportItem('a1')], 'o1'));
+    const dropped = idOf(await quotas.reserve([exportItem('a1', { cost: 1 })], 'o2'));
+    await quotas.reserve([exportItem('a1')], 'o3');
     await quotas.commit(kept);
     await quotas.commit(kept);
     await quotas.release(dropped);
     await quotas.release(dropped);
-    const items = [{ policy: 'reports.daily', subject: 'a1', cost: 1 }];
+    const items = [{ policy: 'exports.daily', subject: 'a1', cost: 1 }];
     expect(seen).toEqual([
       ['ratelimit.quota_reserved', { reservationId: kept, owner: 'o1', items }],
       ['ratelimit.quota_reserved', { reservationId: dropped, owner: 'o2', items }],

@@ -88,7 +88,7 @@ async def test_emits_one_event_per_reserve_commit_and_release_that_moves_a_hold(
     assert isinstance(taken, QuotaHeld)
     await holder.commit(taken.id)
     await holder.commit(taken.id)
-    items = [{"policy": "reports.daily", "subject": "acc-1", "cost": 1}]
+    items = [{"policy": "exports.daily", "subject": "acc-1", "cost": 1}]
     assert seen == [
         (
             "ratelimit.quota_reserved",
