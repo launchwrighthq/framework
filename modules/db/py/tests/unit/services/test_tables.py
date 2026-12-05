@@ -306,8 +306,8 @@ def test_renders_a_unix_seconds_default_and_an_sql_null_json_column(
     assert "from launchwright.db import unix_seconds, uuidv7\n" in text
     assert "sa.Column('seen_at', sa.Double(), nullable=False, default=unix_seconds)" in text
     assert "sa.Column('doc', sa.JSON(none_as_null=True), nullable=True)" in text
-    generated = load_module(path, "generated_unix").app_characters
-    for table in (generated, load_tables_of(data, tmp_path)["app_characters"]):
+    generated = load_module(path, "generated_unix").app_articles
+    for table in (generated, load_tables_of(data, tmp_path)["app_articles"]):
         assert default_of(table, "seen_at") == 1_700_000_000.25
         assert isinstance(table.c["doc"].type, sa.JSON)
         assert not isinstance(table.c["doc"].type, postgresql.JSONB)
