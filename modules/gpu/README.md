@@ -21,7 +21,7 @@ The TS side holds only the Drizzle tables (see Tables). Each Python submodule is
 | `fleet` | `GpuProvider`, `GpuFleetManager`, `Fleet`, `apply_env_policy` | Rents and releases hosts through the provider drivers. Applies the env policy before each `create`. |
 | `broker` | `Broker`, `create_broker_app`, `mint`, `verify`, `GpuCalls`, `CallRequest`, `ObjectRef` | The FastAPI app of the hosts: register, beat, claim, renew, done, fail, weight URLs and weight write-back. Typed calls with an output check and digest reuse. |
 | `agent` | `HostAgent`, `AgentSettings`, `HttpBrokerClient`, `SubprocessSpawner`, `VramReader`, `RestartPolicy`, `HttpProbe`, `replica_services` | The host side loop: beat with the running code and the VRAM, one replica per agent entry in its family interpreter (one entry may serve several services), drain, kill on stall, readiness probe, restart backoff, take the code of the pool. The submodule requires `gpu-image` for `running_code`. |
-| `placement` | `FleetPlan`, `load_plan`, `reconcile`, `PlacementRunner`, `PostgresLoads`, `LeaderPlacementLease`, `SuppressRules`, `QuarantineRules`, `Quarantine`, `quarantined` | Pools and shapes as TOML data. `reconcile` gives `Rent`, `Release` and `StopAll` actions; the runner applies them under the owner lease and holds the rents of a pool after repeated failed rents. `quarantined` gives the machines that a rent skips (see Machine quarantine). |
+| `placement` | `FleetPlan`, `load_plan`, `plan_with_images`, `reconcile`, `PlacementRunner`, `PostgresLoads`, `LeaderPlacementLease`, `SuppressRules`, `QuarantineRules`, `Quarantine`, `quarantined` | Pools and shapes as TOML data. `reconcile` gives `Rent`, `Release` and `StopAll` actions; the runner applies them under the owner lease and holds the rents of a pool after repeated failed rents. `quarantined` gives the machines that a rent skips (see Machine quarantine). |
 | `budget` | `Budget`, `BudgetState` | The daily cap per currency in minor units. |
 | `watchdog` | `HostWatchdog`, `BeatFile`, `reap_silent`, `reap_slow` | Host self destroy when the broker is silent; the control side reapers of a silent host and of a host that is not ready at its ready deadline. |
 | `cost` | `CostMeter`, `CostLine` | Machine minutes times the hourly price, call rows, monthly cost lines with basis `metered`. |
@@ -249,6 +249,27 @@ A pool may name the `gpu-image` halves `base` and `code` (12 hex each):
 provider its own image and halves. `Pool.variant(trust)` gives the pool with them, and a missing
 field keeps the value of the pool. `reconcile` compares the base of a host with the variant of
 `host.trust`, and `Fleet.rent` picks the image by the env policy of each supplier.
+
+`plan_with_images(plan, images, targets=None)` of `launchwright.gpu.placement` returns a copy of
+`plan` whose pools name the repository and the halves of their `gpu-image` target. `images` is the
+`GpuImages` of the project, and `targets` maps a pool name to a target name. A pool outside
+`targets` takes the target of its own name, and a pool with no such target stays as it is.
+
+| Target | Fields that the pool gets |
+|---|---|
+| No `variants` | `image` is the repository of the target, `base` is `B`, `code` is `C`. |
+| `variants` | `image` is the `trusted` repository, `untrusted` is `{ image = <untrusted repository> }`, and `base` and `code` are set once, because both variants share them. |
+
+The function replaces `image`, `base`, `code` and, for a target with variants, the whole
+`untrusted` table of the pool. A target with one variant sets only the field of that variant. The
+halves are those of the code tree at the call, so call it on the tree that `lw-gpu build` tagged.
+With `images.resolve`, `pool_image` then rents `img-<B>-<C>`, else `base-<B>`, by digest.
+
+```python
+from launchwright.gpu.placement import load_plan, plan_with_images
+
+plan = plan_with_images(load_plan("fleet.toml"), gpu_images, targets={"chat": "gpu-chat"})
+```
 
 `Shape.order` sets the rent order. `listed` (default) takes the suppliers in order and asks the
 next one only when the one before gave no host. `price` asks every supplier, then tries the offers
@@ -515,6 +536,11 @@ checkSeconds = 60
   (`^[A-Za-z0-9._-]{1,64}$`). An `env` name matches `^[A-Z][A-Z0-9_]{0,63}$` and does not start
   with `LW_`, and a value with a connection string fails at load. The file ships in the image, so
   an untrusted host gets it as it is: never put a secret in it.
+- An entry with `services` also takes `versions`, a table from a service of the entry to its
+  version, for example `versions = { "gpu.video" = "v3", "gpu.talking" = "t1" }`. The beat reports
+  `versions[<service>]` for a service with a key and `version` for each other one. A key that is
+  no service of the entry, a `versions` table on an entry with `name`, or a value outside the
+  `version` pattern fails the file with `gpu.host.config`.
 - The register and each beat carry `services`, one `ServiceBeat` per service of the file
   (`HostAgent.service_beats`): `failed` when a replica passed `maxRestarts`, `waiting` when one
   waits for its restart, `starting` when one is not ready or not spawned yet, else `ready`. Each

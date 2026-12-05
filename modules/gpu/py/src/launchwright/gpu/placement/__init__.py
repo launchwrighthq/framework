@@ -1,5 +1,6 @@
-"""Submodule ``placement``: the plan as data, reconcile, model-copy placement, load sources,
-the owner lease, rent suppression, machine quarantine and the runner."""
+"""Submodule ``placement``: the plan as data, the plan from the image recipes, reconcile,
+model-copy placement, load sources, the owner lease, rent suppression, machine quarantine and the
+runner."""
 
 from .services.copies import (
     Copy,
@@ -15,6 +16,7 @@ from .services.copies import (
     plan_copies,
     service_asks,
 )
+from .services.images import plan_with_images
 from .services.lease import LeaderPlacementLease, MemoryLeases, PlacementLease, lease_name
 from .services.loads import LoadSource, PostgresLoads, StaticLoads
 from .services.passes import PassSource, PassSourceBinding, PassValues
@@ -71,6 +73,7 @@ __all__ = [
     "load_plan",
     "parse_plan",
     "plan_copies",
+    "plan_with_images",
     "quarantined",
     "reconcile",
     "rent_failed",

@@ -225,6 +225,25 @@ supplier rents the pool image, and an untrusted one rents the `untrusted` image.
 and the drain rule read the variant of the host trust (`Pool.variant(trust)`), so a host on the
 untrusted base does not drain. A pool without `untrusted` rents one image from every supplier.
 
+`plan_with_images(plan, images, targets=None)` of `launchwright.gpu.placement` fills these fields
+from the recipes of [GPU Images](gpu-images.md), so the plan file names no hash. `images` is the
+`GpuImages` of the project, and `targets` maps a pool name to a target name. A pool outside
+`targets` takes the target of its own name, and a pool with no such target stays as it is:
+
+```python
+from launchwright.gpu.placement import load_plan, plan_with_images
+
+plan = plan_with_images(load_plan("deploy/fleet.toml"), gpu_images, targets={"speech": "gpu"})
+```
+
+| Target | Fields that the pool gets |
+|---|---|
+| No `variants` | `image` is the repository of the target, `base` is `B`, `code` is `C`. |
+| `variants` | `image` is the `trusted` repository, `untrusted` is `{ image = <untrusted repository> }`, and `base` and `code` are set once. The function replaces the whole `untrusted` table. A target with one variant sets only the field of that variant. |
+
+The halves are those of the code tree at the call, so call the function on the tree that
+`lw-gpu build` tagged.
+
 ## Configuring the Fleet {#configuring-the-fleet}
 
 The `gpu` section of `launchwright.config.ts` holds the plan file, the suppliers and the budget:
@@ -876,7 +895,8 @@ for call in await client.claim(services, limit=4):
 | One form | An entry takes `name` or `services`, not both. `services` holds 1 to 64 names, each once, and a name holds no comma. |
 | One entry per name | A service name in two entries fails the agent file: `gpu.host.config` with the path of the file. |
 | Registration | The process claims only the listed services that the host token allows. An entry with no allowed service starts no process. |
-| Beat | Each listed service reports the state of the shared process: the same `state`, `ready`, `live`, `restarts` and `version`. |
+| Beat | Each listed service reports the state of the shared process: the same `state`, `ready`, `live` and `restarts`. |
+| Versions | A service reports `version` of the entry, or its own value of `versions`, for example `versions = { "gpu.image" = "v3", "gpu.image_edit" = "e1" }`. A key that is no service of the entry fails the agent file with `gpu.host.config`. |
 | Names | The replicas, the progress file and `TickResult` take the first listed service, as `gpu.image#0`. |
 
 An entry with `name` keeps one service per process. Its replica gets `LW_REPLICA_SERVICE` and

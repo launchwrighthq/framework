@@ -115,6 +115,44 @@ async def test_the_beat_reports_each_listed_service_with_the_shared_process(
     ]
 
 
+async def test_the_beat_reports_the_own_version_of_a_listed_service(tmp_path: Path) -> None:
+    client = FakeBrokerClient([SERVICE, ALIGN])
+    entry = shared(version="s-1", versions={ALIGN: "a-7"})
+    agent = HostAgent(client, FakeSpawner(), settings(tmp_path, entry))
+    await agent.start()
+    assert [(s.name, s.version) for s in client.service_reports[0] or []] == [
+        (SERVICE, "s-1"),
+        (ALIGN, "a-7"),
+    ]
+
+
+async def test_a_listed_service_with_no_version_reports_none(tmp_path: Path) -> None:
+    client = FakeBrokerClient([SERVICE, ALIGN])
+    agent = HostAgent(client, FakeSpawner(), settings(tmp_path, shared(versions={SERVICE: "s-2"})))
+    await agent.start()
+    assert [(s.name, s.version) for s in client.service_reports[0] or []] == [
+        (SERVICE, "s-2"),
+        (ALIGN, None),
+    ]
+
+
+def test_versions_refuses_a_service_outside_the_entry_and_a_bad_value(tmp_path: Path) -> None:
+    single = {"name": SERVICE, "family": "speech", "entry": "app.speech:serve"}
+    refused = {
+        "a service outside services": shared(versions={"speech.other": "o-1"}),
+        "an entry with name": {**single, "versions": {SERVICE: "s-1"}},
+        "a version outside the pattern": shared(versions={ALIGN: "a 7"}),
+    }
+    accepted = []
+    for case, entry in refused.items():
+        try:
+            settings(tmp_path, entry)
+        except ValidationError:
+            continue
+        accepted.append(case)
+    assert accepted == []
+
+
 async def test_the_process_claims_only_the_listed_services_that_the_token_allows(
     tmp_path: Path,
 ) -> None:

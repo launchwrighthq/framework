@@ -96,6 +96,9 @@ class ServiceSpec(BaseModel):
     args: list[str] = []
     #: The version that the beat reports. The broker gives the host only calls of it.
     version: str | None = Field(default=None, pattern=SERVICE_VERSION)
+    #: The version of single services of an entry with ``services``. A service with no key
+    #: here reports ``version``.
+    versions: dict[ServiceName, Annotated[str, StringConstraints(pattern=SERVICE_VERSION)]] = {}
 
     @field_validator("env")
     @classmethod
@@ -115,6 +118,9 @@ class ServiceSpec(BaseModel):
             raise ValueError("an entry takes name or services, not both and not neither")
         if self.services is not None and len(set(self.services)) != len(self.services):
             raise ValueError(f"services {self.services} name one service twice")
+        unknown = sorted(set(self.versions) - set(self.services or ()))
+        if unknown:
+            raise ValueError(f"versions name services outside services of the entry: {unknown}")
         return self
 
     @property
@@ -126,6 +132,10 @@ class ServiceSpec(BaseModel):
     def replica_key(self) -> str:
         """The name of the replicas and progress files of the entry: its first service."""
         return self.names[0]
+
+    def version_of(self, name: str) -> str | None:
+        """The version that the beat reports for service ``name`` of the entry."""
+        return self.versions.get(name, self.version)
 
 
 class WatchdogTiming(BaseModel):
@@ -329,7 +339,7 @@ class HostAgent:
                     ready=ready,
                     live=len(live),
                     restarts=restarts,
-                    version=service.version,
+                    version=service.version_of(name),
                 )
                 for name in service.names
             )
