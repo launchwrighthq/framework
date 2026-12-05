@@ -1,0 +1,6 @@
+{
+  "subject": "Sign in to the playground",
+  "heading": "Your playground sign-in link",
+  "button": "Open the playground",
+  "expiry": "The link expires in {minutes, plural, one {# minute} other {# minutes}}."
+}

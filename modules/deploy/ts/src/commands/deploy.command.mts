@@ -1,0 +1,437 @@
+// `lw deploy plan|apply|status|rollback|apps|services [target]`, `lw deploy run <environment>`,
+// `lw deploy backup restore <copy>` and `lw deploy tenant list|enable|disable`.
+import { hostname } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { type App, CLOCK, CONFIG, LaunchwrightError } from '@launchwrighthq/kernel';
+import { type CommandArgs, parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { bindEnvRegistry } from '@launchwrighthq/env';
+import { DIGEST_PATTERN, withoutEnv } from '../drivers/target/contract.mts';
+import type { DeployConfig } from '../config.mts';
+import type { ImageRef } from '../services/app-release.mts';
+import { execGit, type GitRunner } from '../services/commit-rule.mts';
+import { restoreBackup } from '../services/backup-restore.mts';
+import { deployRun } from '../services/deploy-run.mts';
+import { gitRunStore } from '../services/git-run-store.mts';
+import type { RunKeys } from '../services/run-engine.mts';
+import type { RunStore } from '../services/run-record.mts';
+import { nodeVerdict, planJson, renderEvent, renderPlan, renderResult, renderStatus, statusVerdict } from '../services/render.mts';
+import { renderServiceList } from '../services/service-list.mts';
+import { type FetchLike, globalFetch } from '../services/http.mts';
+import { DEPLOY, DEPLOY_STEPS } from '../tokens.mts';
+
+export interface DeployCommandOptions {
+  /** The project's app, booted with the deploy provider. */
+  app: App;
+  out: (line: string) => void;
+  err: (line: string) => void;
+  /** The fetch of `lw deploy cloudflare-ips`. Tests pass a recorded one. */
+  fetch?: FetchLike;
+  /** The directory that `lw` runs in. `lw deploy static` resolves a relative folder against it. */
+  cwd?: string;
+  /** The edge manager of the `edge` module, for `lw deploy static`. The CLI passes it when `edge` is installed. */
+  staticSite?: StaticSiteHost;
+  /** The archive of chunk retention for `lw deploy static`: the `ArchiveTarget` of the `edge` module. The CLI passes it. */
+  archive?: { env: string; installed: boolean; store?: unknown };
+  /** The key set of `lw deploy run`: the CLI builds it from `.env.ci` or `--env-file`, `LW_CI_SECRETS` and the shell. */
+  runKeys?: RunKeys & { shellReplaced?: readonly string[] };
+  /** The git of `lw deploy run`. Tests pass a fake. */
+  git?: GitRunner;
+  /** The lock and the log of `lw deploy run --apply` and `--rollback`. Default: the refs on origin, through `git`. */
+  runStore?: RunStore;
+  /** The host name that a laptop run records. */
+  hostname?: string;
+  /** The values of the env file of `--env`: `lw deploy backup restore` reads the passphrase there. */
+  envValues?: Readonly<Record<string, string>>;
+  /** The env of the child processes of `lw deploy backup restore`. Default: `PATH` and `HOME` of this process. */
+  childEnv?: Readonly<Record<string, string>>;
+}
+
+/** The `retention` field of `lw deploy static --json`. */
+export interface StaticRetention {
+  status: 'retained' | 'skipped' | 'failed';
+  merged: number;
+  archived: number;
+  pruned: number;
+  reason?: string;
+}
+
+/** What `lw deploy static` needs of the `edge` module: `EdgeManager.deployStatic`. */
+export interface StaticSiteHost {
+  deployStatic(
+    dir: string,
+    opts: {
+      project: string;
+      provider?: string;
+      branch?: string;
+      includeIgnored?: boolean;
+      warn?: (line: string) => void;
+      /** Gets the retention summary and one line per probe request, after the upload. */
+      report?: (line: string) => void;
+      archive?: { env: string; installed: boolean; store?: unknown };
+      retain?: boolean;
+    },
+  ): Promise<{ project: string; url: string; files: number; uploaded: number; retention?: StaticRetention; probe?: unknown[]; failures?: string[] }>;
+}
+
+const USAGE = [
+  'usage: lw deploy plan [target] --image <repo:tag> --digest <sha256:...> [--id <id>] [--json]',
+  '       lw deploy apply [target] --image <repo:tag> --digest <sha256:...> [--id <id>] [--json]',
+  '       lw deploy plan|apply [target] --app-image <app>=<repo:tag>@<sha256:...> ... [--id <id>] [--json]',
+  '       lw deploy status [target] [--json]',
+  '       lw deploy apps [target]                   print "<app> <folder>" for each image the target runs',
+  '       lw deploy services [target] [--json]      list the services of a compose target; no SSH, no secret',
+  '       lw deploy rollback [target] [--to <release id>] [--json]',
+  '       lw deploy run <environment> [--apply] [--only a,b] [--skip a] [--from x] [--commit <sha>] [--env-file <path>] [--allow-unpushed] [--break-lock] [--json]',
+  '       lw deploy run <environment> --rollback [--to <run id>] [--break-lock] [--json]',
+  '       lw deploy tenant list [--env <env>]',
+  '       lw deploy tenant enable|disable <slug> --env <env>',
+  '       lw deploy backup [target]',
+  '       lw deploy backup restore <copy.dump.gpg> --into <database url> [--replace] [--key-name <KEY>] [--image <postgres image>] [--env <env>]',
+  '       lw deploy node prepare [target] [--node <name>]   install Docker and make the folder on a fresh node',
+  '       lw deploy cloudflare-ips [--check]',
+  '       lw deploy static <folder> --project <name> [--provider <edge provider>] [--branch <branch>] [--include-ignored] [--no-retain] [--json]',
+];
+
+interface Flags {
+  positional: string[];
+  values: Record<string, string>;
+  json: boolean;
+  check: boolean;
+  includeIgnored: boolean;
+  noRetain: boolean;
+  apply: boolean;
+  allowUnpushed: boolean;
+  rollback: boolean;
+  breakLock: boolean;
+  replace: boolean;
+  /** The values of each `--app-image`, in order. */
+  appImages: string[];
+}
+
+const SPEC = {
+  values: ['image', 'digest', 'id', 'to', 'env', 'project', 'provider', 'branch', 'node', 'only', 'skip', 'from', 'commit', 'env-file', 'into', 'key-name'],
+  switches: ['json', 'check', 'include-ignored', 'no-retain', 'apply', 'allow-unpushed', 'rollback', 'break-lock', 'replace'],
+  repeated: ['app-image'],
+} as const;
+
+function parse(args: string[]): Flags | string {
+  let parsed: CommandArgs<(typeof SPEC.values)[number], (typeof SPEC.switches)[number], (typeof SPEC.repeated)[number]>;
+  try {
+    parsed = parseCommandArgs(SPEC, args);
+  } catch (err) {
+    if (err instanceof UsageError) return err.message;
+    throw err;
+  }
+  const values: Record<string, string> = {};
+  for (const [name, value] of Object.entries(parsed.values)) {
+    if (value === '') return `--${name} needs a value`;
+    values[name] = value;
+  }
+  if (parsed.lists['app-image'].includes('')) return '--app-image needs a value';
+  const on = (name: (typeof SPEC.switches)[number]): boolean => parsed.switches.has(name);
+  return {
+    positional: parsed.positionals,
+    values,
+    json: on('json'),
+    check: on('check'),
+    includeIgnored: on('include-ignored'),
+    noRetain: on('no-retain'),
+    apply: on('apply'),
+    allowUnpushed: on('allow-unpushed'),
+    rollback: on('rollback'),
+    breakLock: on('break-lock'),
+    replace: on('replace'),
+    appImages: parsed.lists['app-image'],
+  };
+}
+
+function usage(opts: DeployCommandOptions, problem?: string): number {
+  if (problem) opts.err(problem);
+  for (const line of USAGE) opts.err(line);
+  return 2;
+}
+
+const APP_IMAGE = /^([a-z0-9][a-z0-9_-]*)=([^@\s]+)@(sha256:[a-f0-9]{64})$/;
+
+/** The images of `--app-image <app>=<repo:tag>@<digest>`, by app, or a usage problem. */
+function appImages(values: string[]): Record<string, ImageRef> | string {
+  const out: Record<string, ImageRef> = {};
+  for (const v of values) {
+    const m = APP_IMAGE.exec(v);
+    if (!m) return `--app-image must be <app>=<repo:tag>@sha256:<64 hex>, got ${v}`;
+    const [, app, image, digest] = m as unknown as [string, string, string, string];
+    if (Object.hasOwn(out, app)) return `--app-image names app ${app} twice`;
+    out[app] = { image, digest };
+  }
+  return out;
+}
+
+function release(f: Flags): { image?: string; digest?: string; id?: string; apps?: Record<string, ImageRef> } | string {
+  const { image, digest, id } = f.values;
+  if (f.appImages.length > 0) {
+    if (image || digest) return '--app-image replaces --image and --digest';
+    const apps = appImages(f.appImages);
+    return typeof apps === 'string' ? apps : { apps, ...(id ? { id } : {}) };
+  }
+  if (!image) return '--image is required';
+  if (!digest || !DIGEST_PATTERN.test(digest)) return '--digest must be sha256: and 64 hex characters';
+  return { image, digest, ...(id ? { id } : {}) };
+}
+
+async function tenant(f: Flags, opts: DeployCommandOptions): Promise<number> {
+  const svc = opts.app.get(DEPLOY);
+  const [verb, slug] = f.positional;
+  if (verb === 'list') {
+    const rows = await svc.tenants(f.values.env);
+    if (f.json) opts.out(JSON.stringify(rows.map(({ path: _p, ...r }) => r)));
+    else if (rows.length === 0) opts.out('no tenant folders under deploy/tenants');
+    else for (const t of rows) opts.out(`${t.active ? 'on ' : 'off'} ${t.slug}/${t.env}${t.problem ? ` (${t.problem})` : ''}`);
+    return 0;
+  }
+  if ((verb === 'enable' || verb === 'disable') && slug) {
+    if (!f.values.env) return usage(opts, '--env is required');
+    const t = await svc.setTenant(slug, f.values.env, verb === 'enable');
+    opts.out(`${t.slug}/${t.env} is ${t.active ? 'on' : 'off'}`);
+    return 0;
+  }
+  return usage(opts);
+}
+
+/**
+ * `lw deploy static <folder>`: uploads a static site through the `staticSite` capability of `edge`,
+ * with chunk retention and the probe of `edge.assets.probe`. Exit 1
+ * for an `edge.*` error, and for each failure after the upload: the site is live then.
+ */
+async function staticSite(f: Flags, opts: DeployCommandOptions): Promise<number> {
+  const [folder, extra] = f.positional;
+  if (folder === undefined) return usage(opts, 'static needs the folder of the site');
+  if (extra !== undefined) return usage(opts, `unexpected argument ${extra}`);
+  const project = f.values.project;
+  if (project === undefined) return usage(opts, '--project is required');
+  if (opts.staticSite === undefined) {
+    opts.err('lw deploy static needs the edge module: run lw add edge and set edge.capabilities.staticSite');
+    return 2;
+  }
+  if (!isAbsolute(folder) && opts.cwd === undefined) return usage(opts, 'static needs an absolute folder when no working directory is given');
+  const dir = isAbsolute(folder) ? folder : join(opts.cwd as string, folder);
+  let out: Awaited<ReturnType<StaticSiteHost['deployStatic']>>;
+  try {
+    out = await opts.staticSite.deployStatic(dir, {
+      project,
+      ...(f.values.provider !== undefined ? { provider: f.values.provider } : {}),
+      ...(f.values.branch !== undefined ? { branch: f.values.branch } : {}),
+      includeIgnored: f.includeIgnored,
+      warn: opts.err,
+      report: f.json ? opts.err : opts.out,
+      ...(opts.archive !== undefined ? { archive: opts.archive } : {}),
+      retain: !f.noRetain,
+    });
+  } catch (e) {
+    if (!(e instanceof LaunchwrightError) || !e.code.startsWith('edge.')) throw e;
+    opts.err(`${e.code}: ${e.message}`);
+    return 1;
+  }
+  if (f.json) opts.out(JSON.stringify(out));
+  else opts.out(`deployed ${out.project}: ${out.files} files, ${out.uploaded} uploaded, ${out.url}`);
+  for (const failure of out.failures ?? []) opts.err(`lw deploy static: ${failure}`);
+  return (out.failures ?? []).length > 0 ? 1 : 0;
+}
+
+/**
+ * `lw deploy node prepare [target] [--node <name>]`: installs Docker and makes the folder on a
+ * fresh node. Without `--node`, every fixed node of the target. Prints one line per node.
+ */
+async function nodeCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
+  const [sub, targetName, extra] = f.positional;
+  if (sub !== 'prepare') return usage(opts, sub ? `unknown node subcommand ${sub}` : 'node needs a subcommand: prepare');
+  if (extra !== undefined) return usage(opts, `unexpected argument ${extra}`);
+  const { target, nodes } = await opts.app.get(DEPLOY).prepareNodes(targetName, f.values.node || undefined);
+  if (f.json) opts.out(JSON.stringify({ target, nodes }));
+  else for (const n of nodes) opts.out(`${n.outcome} ${n.node}: ${n.engine}, compose ${n.compose}`);
+  return 0;
+}
+
+/**
+ * `lw deploy backup restore <copy> --into <url>`: decrypts a database copy with the passphrase of
+ * `--key-name` (default `BACKUP_ENCRYPTION_KEY`) from the env file of `--env`, and restores it.
+ */
+async function restoreCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
+  const [, copy, extra] = f.positional;
+  if (copy === undefined) return usage(opts, 'backup restore needs the path of a database copy');
+  if (extra !== undefined) return usage(opts, `unexpected argument ${extra}`);
+  const into = f.values.into;
+  if (into === undefined) return usage(opts, '--into is required');
+  const keyName = f.values['key-name'] ?? 'BACKUP_ENCRYPTION_KEY';
+  const passphrase = opts.envValues?.[keyName];
+  if (!passphrase) {
+    opts.err(`deploy.restore.key: ${keyName} is not set in the env file of --env`);
+    return 2;
+  }
+  const cwd = opts.cwd ?? opts.app.get(DEPLOY).root;
+  let r: Awaited<ReturnType<typeof restoreBackup>>;
+  try {
+    r = await restoreBackup({
+      file: isAbsolute(copy) ? copy : join(cwd, copy),
+      into,
+      passphrase,
+      replace: f.replace,
+      cwd,
+      env: opts.childEnv ?? { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' },
+      ...(f.values.image !== undefined ? { image: f.values.image } : {}),
+    });
+  } catch (e) {
+    if (!(e instanceof LaunchwrightError) || e.code !== 'deploy.restore.failed') throw e;
+    opts.err(`${e.code}: ${e.message}`);
+    return 1;
+  }
+  opts.out(`restored ${copy}: ${r.tablesAfter} tables (${r.tablesBefore} before)`);
+  return 0;
+}
+
+/** The step names of a comma list flag, or undefined when the flag is absent. */
+function names(value: string | undefined): string[] | undefined {
+  return value === undefined ? undefined : value.split(',').map((n) => n.trim()).filter((n) => n !== '');
+}
+
+/**
+ * `lw deploy run <environment>`: the steps of `deploy/environments.toml` in order. One line per
+ * step, then the JSON record. With `--json`, the step lines go to stderr and stdout holds the record.
+ */
+async function runCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
+  const [environment, extra] = f.positional;
+  if (environment === undefined) return usage(opts, 'run needs the environment');
+  if (extra !== undefined) return usage(opts, `unexpected argument ${extra}`);
+  const { only, skip, from, commit, to } = f.values;
+  if (to !== undefined && !f.rollback) return usage(opts, '--to goes with --rollback');
+  if (f.rollback && (only !== undefined || skip !== undefined || from !== undefined)) return usage(opts, '--rollback runs the release and verify steps; it takes no --only, --skip or --from');
+  const svc = opts.app.get(DEPLOY);
+  // The run only registers the app, and the release env of each app comes from the env registry.
+  await bindEnvRegistry(opts.app);
+  const onlyNames = names(only);
+  const skipNames = names(skip);
+  const git = opts.git ?? execGit(svc.root);
+  const outcome = await deployRun({
+    environment,
+    apply: f.apply,
+    select: { ...(onlyNames ? { only: onlyNames } : {}), ...(skipNames ? { skip: skipNames } : {}), ...(from !== undefined ? { from } : {}) },
+    ...(f.rollback ? { rollback: to !== undefined ? { to } : {} } : {}),
+    ...(commit !== undefined ? { commit } : {}),
+    allowUnpushed: f.allowUnpushed,
+    breakLock: f.breakLock,
+    keys: opts.runKeys ?? { values: {}, operatorKeys: [] },
+    root: svc.root,
+    targetsFile: opts.app.get(CONFIG).section<DeployConfig>('deploy').file,
+    steps: opts.app.get(DEPLOY_STEPS),
+    git,
+    store: opts.runStore ?? gitRunStore(git),
+    clock: opts.app.get(CLOCK),
+    hostname: opts.hostname ?? hostname(),
+    out: f.json ? opts.err : opts.out,
+    err: opts.err,
+  });
+  opts.out(JSON.stringify(outcome.record));
+  return outcome.code;
+}
+
+async function run(args: string[], opts: DeployCommandOptions): Promise<number> {
+  const [verb, ...rest] = args;
+  const f = parse(rest);
+  if (typeof f === 'string') return usage(opts, f);
+  if (verb === 'tenant') return tenant(f, opts);
+  if (verb === 'static') return staticSite(f, opts);
+  if (verb === 'node') return nodeCmd(f, opts);
+  if (verb === 'run') return runCmd(f, opts);
+  if (verb === 'backup' && f.positional[0] === 'restore') return restoreCmd(f, opts);
+  const svc = opts.app.get(DEPLOY);
+  if (verb === 'cloudflare-ips') {
+    const r = await svc.cloudflareIps(opts.fetch ?? globalFetch, f.check);
+    if (f.check) {
+      opts.out(r.same ? `${r.path} matches the list of Cloudflare` : `${r.path} is stale or missing: run lw deploy cloudflare-ips`);
+      return r.same ? 0 : 1;
+    }
+    opts.out(r.same ? `${r.path} is current` : `wrote ${r.path}`);
+    return 0;
+  }
+  const [targetName, extra] = f.positional;
+  if (extra !== undefined) return usage(opts, `unexpected argument ${extra}`);
+  const progress = { onEvent: f.json ? undefined : (e: Parameters<typeof renderEvent>[0]) => opts.out(renderEvent(e)) };
+
+  if (verb === 'plan' || verb === 'apply') {
+    const input = release(f);
+    if (typeof input === 'string') return usage(opts, input);
+    if (verb === 'plan') {
+      const { plan, tenants } = await svc.plan(targetName, input);
+      if (f.json) opts.out(planJson(plan, tenants));
+      else for (const line of renderPlan(plan, tenants)) opts.out(line);
+      return 0;
+    }
+    const { plan, result } = await svc.apply(targetName, input, progress.onEvent ? { onEvent: progress.onEvent } : {});
+    if (f.json) opts.out(JSON.stringify({ release: withoutEnv(plan.release), result }));
+    else for (const line of renderResult(result)) opts.out(line);
+    return result.status === 'applied' ? 0 : 1;
+  }
+  if (verb === 'apps') {
+    // Standard output stays `<app> <folder>`: the build step of deploy.yml reads it with `read -r app path`.
+    for (const a of await svc.targetApps(targetName)) {
+      opts.out(`${a.name} ${a.path}`);
+      if (a.processes) opts.err(`${a.name}: processes ${a.processes.join(', ')} (of ${a.all?.join(', ')})`);
+    }
+    return 0;
+  }
+  if (verb === 'services') {
+    const list = await svc.services(targetName);
+    if (f.json) opts.out(JSON.stringify(list));
+    else for (const line of renderServiceList(list)) opts.out(line);
+    return 0;
+  }
+  if (verb === 'backup') {
+    const r = await svc.installBackup(targetName);
+    opts.out(`installed ${r.unit}.timer on ${r.nodes.join(', ')} of ${r.target}`);
+    return 0;
+  }
+  if (verb === 'status') {
+    const { target, nodes, last } = await svc.status(targetName);
+    const verdict = statusVerdict(nodes, last);
+    if (f.json) opts.out(JSON.stringify({ target, nodes: nodes.map((n) => ({ ...n, verdict: nodeVerdict(n, last) })), last: last ?? null, ...verdict }));
+    else for (const line of renderStatus(target, nodes, last)) opts.out(line);
+    return verdict.ok ? 0 : 1;
+  }
+  if (verb === 'rollback') {
+    const { record, result } = await svc.rollback(targetName, f.values.to, progress.onEvent ? { onEvent: progress.onEvent } : {});
+    if (f.json) opts.out(JSON.stringify({ to: record, result }));
+    else for (const line of renderResult(result)) opts.out(line);
+    return result.status === 'applied' ? 0 : 1;
+  }
+  return usage(opts);
+}
+
+/**
+ * The command spec. The CLI registers it under its name. `run` returns the exit code:
+ * 0 done, 1 a stopped rollout or a status that is not ok, 2 a usage error or a setup error
+ * (`deploy.targets.*`, `deploy.target.*`, `deploy.release.*`, `deploy.apps.*`, `deploy.tenant.*`, `deploy.releases.*`,
+ * `deploy.run.*`, `deploy.environments.*`, `deploy.step.*`, `deploy.restore.*`, `env.ci-secrets.*`).
+ */
+export const deployCommand = {
+  name: 'deploy',
+  summary: 'Plan, apply, read and roll back deploy targets; turn tenants on and off',
+  app: 'boot' as const,
+  subcommands: {
+    static: { withModules: ['edge'], optionalModules: ['storage'], needs: [{ need: 'edge', as: 'staticSite' }, 'archive'] },
+    // Register only: a boot builds every target driver, and the run names a missing key first.
+    run: { app: 'register' as const, needs: ['runKeyConfig', { need: 'runKeySet', as: 'runKeys' }] },
+    backup: { needs: [{ need: 'envFileValues', as: 'envValues' }] },
+  },
+  async run(args: string[], opts: DeployCommandOptions): Promise<number> {
+    try {
+      return await run(args, opts);
+    } catch (e) {
+      if (e instanceof LaunchwrightError && /^(deploy\.(targets|target|release|releases|apps|tenant|env|aws\.state|aws\.local-state|cloudflare|run|environments|step|restore)|env\.ci-secrets)\b/.test(e.code)) {
+        opts.err(`${e.code}: ${e.message}`);
+        return 2;
+      }
+      throw e;
+    }
+  },
+};
+
+export default deployCommand;

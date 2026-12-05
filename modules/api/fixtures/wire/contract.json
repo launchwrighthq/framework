@@ -1,0 +1,25 @@
+{
+  "source": "A sample /v1 wire contract: error codes, the nested body of /v1 and the flat body of the session routes, colon scopes, and keys of the form ap_live_<4 base62>_<32 base62>.",
+  "config": {
+    "errorCodes": {
+      "api.input.invalid": "bad_request",
+      "api.key.invalid": "invalid_key",
+      "api.key.missing": "invalid_key",
+      "api.key.suspended": "account_suspended",
+      "api.scope.missing": "missing_scope",
+      "api.rate.limited": "rate_limited"
+    },
+    "errorBody": { "default": "nested", "groups": { "session": "flat" } },
+    "keys": { "prefix": "ap_live_", "lookupLength": 4, "separator": "_", "secretLength": 32, "alphabet": "base62" },
+    "scopes": { "aliases": { "notes:read": "notes.read", "notes:write": "notes.write" } },
+    "authorize": "scopes"
+  },
+  "keyPattern": "^(ap_live_[A-Za-z0-9]{4})_[A-Za-z0-9]{32}$",
+  "keyExample": "ap_live_Ab3d_Q2x7Lm0Pq9Rs8Tu7Vw6Xy5Za4Bc3De2F",
+  "bodies": {
+    "missingScope": { "status": 403, "body": { "error": { "code": "missing_scope", "message": "This key or token lacks the scope notes.write" } } },
+    "invalidKey": { "status": 401, "body": { "error": { "code": "invalid_key", "message": "The API key is not valid, revoked or expired" } } },
+    "accountSuspended": { "status": 403, "body": { "error": { "code": "account_suspended", "message": "The account of this key or token is blocked or deleted" } } },
+    "flatMissingScope": { "status": 403, "body": { "error": "missing_scope" } }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "kind": "ffmpeg",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "probe gives the format, the duration and the streams" },
+    { "name": "probe of a missing file raises input.not_found" },
+    { "name": "encode writes the output and reports progress to done" },
+    { "name": "encode refuses an unknown preset" },
+    { "name": "cut writes the output and refuses a bad range" },
+    { "name": "mix writes the output and refuses bad tracks" },
+    { "name": "a failed run raises ffmpeg.failed and leaves no file" }
+  ]
+}

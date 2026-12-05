@@ -1,0 +1,11 @@
+{
+  "kind": "motion",
+  "specVersion": "1",
+  "cases": [
+    { "name": "encode gives bytes for each format" },
+    { "name": "no frame is refused with renderer.motion.frames" },
+    { "name": "frames of two sizes and a frame that is not a PNG are refused with renderer.motion.frames" },
+    { "name": "an fps outside 1 to 60 is refused with renderer.motion.fps" },
+    { "name": "an unknown format is refused with renderer.motion.format" }
+  ]
+}

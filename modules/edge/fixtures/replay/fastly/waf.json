@@ -1,0 +1,127 @@
+{
+  "source": "Fastly Next-Gen WAF rules API https://www.fastly.com/documentation/reference/api/ngwaf/rules/; condition operators and action types from the Fastly Terraform provider docs https://github.com/fastly/terraform-provider-fastly/blob/main/docs/resources/ngwaf_workspace_rule.md. Recorded shapes; ids replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fastly.com/ngwaf/v1/workspaces/lw7fP4cXwZq2yNbA0sVt9H/rules?limit=100",
+          "headers": {
+            "fastly-key": "test-fastly-token"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "data": [],
+            "meta": {
+              "limit": 100,
+              "total": 0
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.fastly.com/ngwaf/v1/workspaces/lw7fP4cXwZq2yNbA0sVt9H/rules",
+          "body": {
+            "type": "request",
+            "description": "block admin",
+            "enabled": true,
+            "group_operator": "all",
+            "conditions": [
+              {
+                "type": "single",
+                "field": "path",
+                "operator": "like",
+                "value": "/admin*"
+              }
+            ],
+            "actions": [
+              {
+                "type": "block"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "id": "6824a3f2b7c1d9e0f1a2b3c4",
+            "type": "request",
+            "description": "block admin",
+            "enabled": true,
+            "group_operator": "all",
+            "conditions": [
+              {
+                "type": "single",
+                "field": "path",
+                "operator": "like",
+                "value": "/admin*"
+              }
+            ],
+            "actions": [
+              {
+                "type": "block"
+              }
+            ],
+            "scope": {
+              "type": "workspace",
+              "applies_to": [
+                "lw7fP4cXwZq2yNbA0sVt9H"
+              ]
+            },
+            "created_at": "2026-11-11T10:00:00Z",
+            "updated_at": "2026-11-11T10:00:00Z"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fastly.com/ngwaf/v1/workspaces/lw7fP4cXwZq2yNbA0sVt9H/rules?limit=100"
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "data": [
+              {
+                "id": "6824a3f2b7c1d9e0f1a2b3c4",
+                "type": "request",
+                "description": "block admin",
+                "enabled": true,
+                "group_operator": "all",
+                "conditions": [
+                  {
+                    "type": "single",
+                    "field": "path",
+                    "operator": "like",
+                    "value": "/admin*"
+                  }
+                ],
+                "actions": [
+                  {
+                    "type": "block"
+                  }
+                ],
+                "scope": {
+                  "type": "workspace",
+                  "applies_to": [
+                    "lw7fP4cXwZq2yNbA0sVt9H"
+                  ]
+                },
+                "created_at": "2026-11-11T10:00:00Z",
+                "updated_at": "2026-11-11T10:00:00Z"
+              }
+            ],
+            "meta": {
+              "limit": 100,
+              "total": 1
+            }
+          }
+        }
+      }
+    ]
+  }
+}

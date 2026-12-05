@@ -1,0 +1,40 @@
+{
+  "id": "msg_T3stPaym3ntTax",
+  "type": "payment.succeeded",
+  "timestamp": "2026-11-11T11:59:50.000Z",
+  "account_id": "biz_T3stAcc0unt",
+  "api_version": "v1",
+  "api_version_date": "2026-11-10-1",
+  "data": {
+    "id": "pay_T3stPaym3nt",
+    "status": "paid",
+    "substatus": "succeeded",
+    "billing_reason": "one_time",
+    "checkout_configuration_id": "ch_T3stC0nf1g",
+    "currency": "usd",
+    "membership_id": null,
+    "metadata": {
+      "order_id": "0190f0f0-0000-7000-8000-00000000a001"
+    },
+    "paid_at": "2026-11-11T11:59:30.000Z",
+    "total": {
+      "amount": "10.99",
+      "currency": "usd",
+      "decimals": 2,
+      "display_decimals": 2
+    },
+    "subtotal": {
+      "amount": "9.99",
+      "currency": "usd",
+      "decimals": 2,
+      "display_decimals": 2
+    },
+    "refunded_amount": {
+      "amount": "0.00",
+      "currency": "usd",
+      "decimals": 2,
+      "display_decimals": 2
+    },
+    "variant_id": "plan_Inl1neVar"
+  }
+}

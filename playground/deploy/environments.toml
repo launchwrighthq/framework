@@ -1,0 +1,21 @@
+# The test environment of the playground. It has no branch, so no CI job deploys it. Its target
+# runs on the fake driver, and its tests give the images and verify steps a fake registry.
+[environments.test]
+targets = ["test"]
+
+[[environments.test.steps]]
+kind = "images"
+registry = "ghcr"
+repository = "ghcr.io/launchwrighthq"
+inputs = { api = ["packages/db"] }
+ignore = ["apps/ai", "apps/client", "apps/console", "packages/contract"]
+
+[[environments.test.steps]]
+kind = "fake"
+name = "migrate"
+
+[[environments.test.steps]]
+kind = "release"
+
+[[environments.test.steps]]
+kind = "verify"

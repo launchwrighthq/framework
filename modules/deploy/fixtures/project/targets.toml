@@ -1,0 +1,69 @@
+# A full targets file: every table the schema knows. It holds no credential.
+project = "app"
+default = "production"
+
+[secrets]
+backend = "fake"
+
+[targets.production]
+driver = "compose-ssh"
+env = "production"
+app = "api"
+hosts = ["base-1"]
+pools = ["burst"]
+dir = "/srv/app"
+
+[targets.production.services.web]
+port = 3000
+health = "/health"
+domain = "app.example.com"
+
+[targets.staging]
+driver = "fake"
+env = "staging"
+nodes = ["stage-1", "stage-2"]
+
+[servers.base-1]
+provider = "hetzner"
+id = "202611"
+host = "base-1.tail1234.ts.net"
+user = "deploy"
+pool = "base"
+weight = 3
+
+[servers.base-2]
+provider = "hetzner"
+id = "202612"
+host = "base-2.tail1234.ts.net"
+pool = "base"
+
+[pools.base]
+provider = "hetzner"
+
+[pools.burst]
+provider = "digitalocean"
+locations = ["fra1", "ams3"]
+image = "ubuntu-24-04-x64"
+min = 0
+max = 4
+currency = "USD"
+maxPerHour = 0.12
+hostSuffix = ".tail1234.ts.net"
+
+[pools.burst.types.s-2vcpu-2gb]
+vcpu = 2
+perHour = 0.0268
+
+[pools.burst.types.s-4vcpu-8gb]
+vcpu = 4
+perHour = 0.0714
+
+[origins.web]
+pools = ["base", "burst"]
+servers = []
+port = 443
+health = "/health"
+
+[origins.web.weights]
+base = 3
+burst = 1

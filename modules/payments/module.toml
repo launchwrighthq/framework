@@ -1,0 +1,24 @@
+name = "payments"
+summary = "Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fake), orders, payments and entitlements with one guarded transition, raw-body webhooks, idempotent settlement, reconcile poller, outbox events"
+requires = ["kernel", "db", "rbac", "audit", "queue", "http"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+console   = { requires = ["console", "api"] }
+
+[contributes]
+providers   = ["paymentsProvider"]
+schema      = "ts/src/schema.mts"
+tables      = ["payments.orders", "payments.payments", "payments.entitlements", "payments.events", "payments.reversals"]
+permissions = ["payments.read", "payments.refund"]
+jobs        = ["payments.reconcile", "payments.events.retry"]
+events      = ["payments.settled", "payments.refunded", "payments.subscription_updated", "payments.disputed"]
+routes      = ["payments.webhook"]
+
+[testing]
+services = ["postgres"]
+
+[testing.live]
+whop  = ["sandbox-api.whop.com"]
+relay = ["api.testnets.relay.link"]

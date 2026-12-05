@@ -1,0 +1,270 @@
+{
+  "source": "RunPod REST v2 (api.runpod.io/v2 openapi.json) and GraphQL answer shapes",
+  "routes": [
+    {
+      "method": "POST",
+      "url": "https://api.runpod.io/graphql",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "data": {
+              "gpuTypes": [
+                {
+                  "id": "NVIDIA A100 80GB PCIe",
+                  "memoryInGb": 80,
+                  "lowestPrice": {
+                    "uninterruptablePrice": 1.64,
+                    "stockStatus": "High"
+                  }
+                },
+                {
+                  "id": "NVIDIA A100-SXM4-80GB",
+                  "memoryInGb": 80,
+                  "lowestPrice": {
+                    "uninterruptablePrice": 1.89,
+                    "stockStatus": "Low"
+                  }
+                },
+                {
+                  "id": "NVIDIA RTX A4000",
+                  "memoryInGb": 16,
+                  "lowestPrice": {
+                    "uninterruptablePrice": 0.17,
+                    "stockStatus": "High"
+                  }
+                },
+                {
+                  "id": "NVIDIA H100 80GB HBM3",
+                  "memoryInGb": 80,
+                  "lowestPrice": {
+                    "uninterruptablePrice": 2.99,
+                    "stockStatus": "High"
+                  }
+                },
+                {
+                  "id": "NVIDIA L40S",
+                  "lowestPrice": {
+                    "uninterruptablePrice": 0.86,
+                    "stockStatus": "High"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url_prefix": "https://api.runpod.io/v2/pods?",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "pods": [
+              {
+                "id": "pod-abc123",
+                "name": "lw-test-test-a100-1",
+                "status": "RUNNING",
+                "cost": 1.64,
+                "image": "ghcr.io/example/gpu"
+              },
+              {
+                "id": "pod-dead01",
+                "name": "lw-test-test-a100-0",
+                "status": "EXITED",
+                "cost": 1.64
+              },
+              {
+                "id": "pod-other",
+                "name": "other-app-1",
+                "status": "RUNNING",
+                "cost": 0.5
+              }
+            ],
+            "pagination": {
+              "hasNextPage": false,
+              "nextCursor": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "https://api.runpod.io/v2/pods",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "pods": [
+              {
+                "id": "pod-abc123",
+                "name": "lw-test-test-a100-1",
+                "status": "RUNNING",
+                "cost": 1.64,
+                "image": "ghcr.io/example/gpu"
+              },
+              {
+                "id": "pod-dead01",
+                "name": "lw-test-test-a100-0",
+                "status": "EXITED",
+                "cost": 1.64
+              },
+              {
+                "id": "pod-other",
+                "name": "other-app-1",
+                "status": "RUNNING",
+                "cost": 0.5
+              }
+            ],
+            "pagination": {
+              "hasNextPage": false,
+              "nextCursor": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "url": "https://api.runpod.io/v2/pods",
+      "responses": [
+        {
+          "status": 201,
+          "json": {
+            "id": "pod-abc123",
+            "name": "lw-test-test-a100-1",
+            "status": "RUNNING",
+            "cost": 1.64,
+            "image": "ghcr.io/example/gpu"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "https://api.runpod.io/v2/pods/pod-abc123",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "pod-abc123",
+            "name": "lw-test-test-a100-1",
+            "status": "RUNNING",
+            "cost": 1.64,
+            "image": "ghcr.io/example/gpu"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "https://api.runpod.io/v2/pods/missing-0",
+      "responses": [
+        {
+          "status": 404,
+          "headers": {
+            "content-type": "application/problem+json"
+          },
+          "json": {
+            "title": "Not Found",
+            "status": 404,
+            "detail": "pod not found"
+          }
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "url": "https://api.runpod.io/v2/pods/pod-abc123",
+      "responses": [
+        {
+          "status": 204,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "url": "https://api.runpod.io/v2/pods/pod-dead01",
+      "responses": [
+        {
+          "status": 204,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "url": "https://api.runpod.io/v2/pods/missing-0",
+      "responses": [
+        {
+          "status": 404,
+          "headers": {
+            "content-type": "application/problem+json"
+          },
+          "json": {
+            "title": "Not Found",
+            "status": 404,
+            "detail": "pod not found"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url_prefix": "https://api.runpod.io/v2/pods/pod-abc123/logs",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "text/event-stream"
+          },
+          "text": "data: {\"source\":\"container\",\"line\":\"model loaded\",\"ts\":\"2026-01-01T00:00:01.000000000Z\"}\n\ndata: {\"source\":\"container\",\"line\":\"broker registered\",\"ts\":\"2026-01-01T00:00:02.000000000Z\"}\n\n"
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "https://api.runpod.io/v2/registries",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "registries": [
+              {
+                "id": "reg-old",
+                "name": "other"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "url": "https://api.runpod.io/v2/registries",
+      "responses": [
+        {
+          "status": 201,
+          "json": {
+            "id": "reg-1",
+            "name": "launchwright"
+          }
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "url_prefix": "https://api.runpod.io/v2/registries/",
+      "responses": [
+        {
+          "status": 204,
+          "text": ""
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Board layout of the notes</title>
+  <link rel="stylesheet" href="page.css">
+  <script type="module" src="/lab/sdk.js"></script>
+  <script type="module" src="page.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Notes as a board</h1>
+    <p id="frame">Device: <span id="device">none</span>, variant: <span id="variant">none</span></p>
+  </header>
+  <main id="layout" class="list">
+    <section><h2>To do</h2><p>Budget for December</p><p>Gift ideas</p></section>
+    <section><h2>Doing</h2><p>Weekly plan</p></section>
+    <section><h2>Done</h2><p>Trip packing</p></section>
+  </main>
+  <footer>
+    <button type="button" id="vote-board">I would use the board</button>
+    <p id="saved" role="status"></p>
+  </footer>
+</body>
+</html>

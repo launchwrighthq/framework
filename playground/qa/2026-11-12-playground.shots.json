@@ -1,0 +1,60 @@
+{
+  "title": "Playground QA pass",
+  "generated": "2026-11-12T00:00:00Z",
+  "spec": "docs/specs/archive/2026-11-12-launchwright-qa-design.md",
+  "shots": [
+    {
+      "id": "profile.member",
+      "screen": "profile",
+      "state": "member",
+      "specRef": "3.3",
+      "source": ["spec:docs/specs/archive/2026-11-12-launchwright-qa-design.md#3.3"],
+      "legs": ["desktop"],
+      "route": "/profile",
+      "fixture": { "arm": [], "persona": "member", "facts": ["notes.first-note"] },
+      "settle": { "selector": "role=heading[name=\"Profile\"]" },
+      "expect": "The account page opens for the member that POST /__qa/session signed in"
+    },
+    {
+      "id": "profile.newcomer",
+      "screen": "profile",
+      "state": "newcomer",
+      "specRef": "3.3",
+      "source": ["spec:docs/specs/archive/2026-11-12-launchwright-qa-design.md#3.3"],
+      "legs": ["mobile-web"],
+      "route": "/profile",
+      "fixture": { "arm": [], "persona": "newcomer" },
+      "settle": { "selector": "role=heading[name=\"Profile\"]" },
+      "expect": "The account page opens on a phone for the newcomer"
+    },
+    {
+      "id": "mini.member",
+      "screen": "mini",
+      "state": "member",
+      "specRef": "3.3",
+      "source": ["spec:docs/specs/archive/2026-11-12-launchwright-qa-design.md#3.3"],
+      "legs": ["miniapp"],
+      "route": "/",
+      "fixture": { "arm": [], "persona": "member" },
+      "settle": { "selector": "role=heading[name=\"Playground Mini App\"]" },
+      "expect": "The Mini App opens signed in as the member, after the launch removed ?qa= from the address"
+    },
+    {
+      "id": "bot.start",
+      "screen": "bot",
+      "state": "start",
+      "specRef": "3.3",
+      "source": ["spec:docs/specs/archive/2026-11-12-launchwright-qa-design.md#3.3"],
+      "legs": ["telegram-fake"],
+      "route": "/__tg?bot=brand&persona=member",
+      "fixture": { "arm": [], "persona": "member" },
+      "act": [
+        { "kind": "type", "target": "role=textbox[name=\"Message\"]", "text": "/start" },
+        { "kind": "click", "target": "role=button[name=\"Send\"]" },
+        { "kind": "click", "target": "role=button[name=\"Help\"]" }
+      ],
+      "settle": { "selector": "role=textbox[name=\"Message\"]" },
+      "expect": "The member sends /start on the chat page. The bot answers with its welcome text and a Help button, and the Help button opens the help text"
+    }
+  ]
+}

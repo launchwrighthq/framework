@@ -1,0 +1,37 @@
+[project]
+name = "launchwright-proxy"
+version = "0.16.2"
+license = "MIT"
+description = "Launchwright proxy: profiles, tasks and one exit pool, with a breaker per profile"
+requires-python = ">=3.12"
+dependencies = [
+    "launchwright-kernel",
+    "launchwright-db",
+    "launchwright-secrets",
+    "pydantic>=2.9",
+    "httpx[socks]>=0.28",
+]
+
+[project.optional-dependencies]
+cache = ["launchwright-cache"]
+
+[dependency-groups]
+dev = ["respx>=0.22", "launchwright-cache"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/launchwright"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"../env.toml" = "launchwright/proxy/env.toml"
+"../fixtures/contract" = "launchwright/proxy/fixtures/contract"
+"../fixtures/geo/country-centroids.json" = "launchwright/proxy/fixtures/geo/country-centroids.json"
+
+[tool.uv.sources]
+launchwright-kernel = { workspace = true }
+launchwright-cache = { workspace = true }
+launchwright-db = { workspace = true }
+launchwright-secrets = { workspace = true }

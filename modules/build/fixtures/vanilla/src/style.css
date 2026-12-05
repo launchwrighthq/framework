@@ -1,0 +1,9 @@
+#app {
+  color: red;
+}
+
+@media (min-width: 900px) {
+  #app {
+    color: blue;
+  }
+}

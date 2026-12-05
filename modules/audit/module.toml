@@ -1,0 +1,12 @@
+name = "audit"
+summary = "Append-only audit log: one row per mutation with the actor, the impersonator, the channel and the changed keys of before and after"
+requires = ["kernel", "db", "secrets"]
+role = "shared"
+languages = ["ts", "py"]
+
+[contributes]
+providers   = ["auditProvider"]
+tables      = ["audit.log"]
+
+[testing]
+services = ["postgres"]

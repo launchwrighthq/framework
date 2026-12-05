@@ -1,0 +1,5 @@
+{
+  "nav": { "home": "Home", "discover": "Discover" },
+  "greeting": "Hello, {name}!",
+  "files": "{count, plural, one {# file} other {# files}}"
+}

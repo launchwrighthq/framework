@@ -1,0 +1,58 @@
+{
+  "name": "@launchwrighthq/i18n",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@launchwrighthq/kernel": "workspace:*",
+    "intl-messageformat": "^12.1.4"
+  },
+  "devDependencies": {
+    "@launchwrighthq/cache": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/llm": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/cache": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/llm": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/cache": {
+      "optional": true
+    },
+    "@launchwrighthq/db": {
+      "optional": true
+    },
+    "@launchwrighthq/http": {
+      "optional": true
+    },
+    "@launchwrighthq/llm": {
+      "optional": true
+    },
+    "@launchwrighthq/queue": {
+      "optional": true
+    },
+    "@launchwrighthq/secrets": {
+      "optional": true
+    }
+  },
+  "sideEffects": false
+}

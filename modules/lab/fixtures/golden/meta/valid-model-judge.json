@@ -1,0 +1,21 @@
+{
+  "title": "Support reply model",
+  "type": "model",
+  "status": "open",
+  "question": "Can a smaller model keep the reply score?",
+  "variants": [
+    {
+      "id": "current",
+      "name": "Large"
+    },
+    {
+      "id": "small",
+      "name": "Small"
+    }
+  ],
+  "scorer": "judge",
+  "ask": {
+    "kind": "rating",
+    "question": "How clear is this reply?"
+  }
+}

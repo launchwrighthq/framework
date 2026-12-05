@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""A stub vllm for tests: ``vllm serve <model> --host <h> --port <p> [--served-model-name <n>]``.
+
+It answers ``GET /health``, ``GET /v1/models`` and ``POST /v1/chat/completions`` as the vLLM
+OpenAI-compatible server does. The chat answer repeats the last user message after ``echo: ``.
+A model named ``crash`` exits with code 3 before it listens, as vLLM does without a GPU.
+"""
+
+import argparse
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+parser = argparse.ArgumentParser()
+parser.add_argument("command", choices=["serve"])
+parser.add_argument("model")
+parser.add_argument("--host", default="127.0.0.1")
+parser.add_argument("--port", type=int, default=8000)
+parser.add_argument("--served-model-name")
+args, _ = parser.parse_known_args()
+if args.model == "crash":
+    print("RuntimeError: No CUDA GPUs are available", file=sys.stderr)
+    sys.exit(3)
+name = args.served_model_name or args.model
+
+
+def completion(request: dict) -> tuple[int, dict]:
+    """The answer of ``/v1/chat/completions``. An unknown model gets 404, as in vLLM."""
+    if request.get("model") != name:
+        message = f"The model `{request.get('model')}` does not exist."
+        return 404, {"object": "error", "message": message, "type": "NotFoundError", "code": 404}
+    said = [m["content"] for m in request["messages"] if m["role"] == "user"][-1]
+    return 200, {
+        "id": "chatcmpl-stub",
+        "object": "chat.completion",
+        "created": 1763251200,
+        "model": name,
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": f"echo: {said}", "tool_calls": []},
+                "logprobs": None,
+                "finish_reason": "stop",
+                "stop_reason": None,
+            }
+        ],
+        "usage": {"prompt_tokens": 9, "completion_tokens": 3, "total_tokens": 12},
+    }
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        if self.path == "/health":
+            self.answer(200, b"")
+        elif self.path == "/v1/models":
+            models = {"object": "list", "data": [{"id": name, "object": "model"}]}
+            self.answer(200, json.dumps(models).encode())
+        else:
+            self.answer(404, b"")
+
+    def do_POST(self) -> None:
+        if self.path != "/v1/chat/completions":
+            self.answer(404, b"")
+            return
+        length = int(self.headers.get("content-length", "0"))
+        status, body = completion(json.loads(self.rfile.read(length)))
+        self.answer(status, json.dumps(body).encode())
+
+    def answer(self, status: int, body: bytes) -> None:
+        self.send_response(status)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *values: object) -> None:
+        return
+
+
+HTTPServer((args.host, args.port), Handler).serve_forever()

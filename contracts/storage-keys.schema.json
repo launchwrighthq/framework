@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/storage-keys.schema.json",
+  "title": "Storage keys",
+  "description": "The object key templates of a project and the presign rules. The TS and the Python storage module make the same key from the same template and values. A template is segments separated by /. A segment is literal text or a placeholder {name}, such as {tenant}, {module}, {id} or {day}. The caller passes a value for each placeholder. A generation-keyed template adds .g<N> before the extension of the last segment. N starts at 1, and each new version of the object adds 1, so a CDN never serves an old copy and no purge is necessary.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["templates"],
+  "properties": {
+    "templates": {
+      "type": "object",
+      "propertyNames": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$" },
+      "additionalProperties": { "$ref": "#/$defs/template" }
+    }
+  },
+  "$defs": {
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["template", "visibility"],
+      "description": "A private template starts with {tenant}, so a key never crosses a tenant, unless its scope is global.",
+      "anyOf": [
+        { "type": "object", "properties": { "visibility": { "const": "public" } } },
+        { "type": "object", "required": ["scope"], "properties": { "scope": { "const": "global" } } },
+        { "type": "object", "properties": { "template": { "type": "string", "pattern": "^\\{tenant\\}(/|$)" } } }
+      ],
+      "properties": {
+        "template": {
+          "description": "For example {tenant}/{module}/{id}/poster.jpg. A placeholder name starts with a lower-case letter. A literal segment holds letters of either case, digits, ., _, - and =. It may start with one dot, but it is never . or ...",
+          "type": "string",
+          "pattern": "^(\\{[a-z][A-Za-z0-9_]*\\}|\\.?[A-Za-z0-9][A-Za-z0-9._=-]*)(/(\\{[a-z][A-Za-z0-9_]*\\}|\\.?[A-Za-z0-9][A-Za-z0-9._=-]*))*$"
+        },
+        "scope": {
+          "description": "tenant (the default): a private template starts with {tenant}. global: the key belongs to no tenant, such as a shared asset, so a private template needs no {tenant}.",
+          "enum": ["tenant", "global"]
+        },
+        "generation": {
+          "description": "True adds the .g<N> suffix. Default false.",
+          "type": "boolean"
+        },
+        "visibility": {
+          "description": "public: the CDN serves the key without a signature. private: a reader needs a presigned URL.",
+          "enum": ["public", "private"]
+        },
+        "presign": { "$ref": "#/$defs/presign" }
+      }
+    },
+    "presign": {
+      "description": "The presign rules of one template. The storage module refuses a presign request outside these rules.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "get": { "$ref": "#/$defs/presignRule" },
+        "put": { "$ref": "#/$defs/presignRule" }
+      }
+    },
+    "presignRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxTtlSeconds"],
+      "properties": {
+        "maxTtlSeconds": {
+          "description": "The longest life of a presigned URL. The default is 3600 for get and 900 for put.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 604800
+        },
+        "maxBytes": {
+          "description": "put only: the largest body that the URL accepts.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "contentTypes": {
+          "description": "put only: the content types that the URL accepts.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z]+/[a-z0-9.+*-]+$" }
+        }
+      }
+    },
+    "key": {
+      "description": "A key that a template made. Segments of letters, digits, dot, underscore, dash and =, separated by /. A segment may start with one dot, for example .thumbs, but it is never . or ... A generation suffix is .g<N> with N of 1 or more, before the extension, for example t1/media/42/poster.g3.jpg.",
+      "type": "string",
+      "pattern": "^\\.?[A-Za-z0-9_=-][A-Za-z0-9._=-]*(/\\.?[A-Za-z0-9_=-][A-Za-z0-9._=-]*)*$",
+      "not": { "pattern": "\\.g0[0-9]*(\\.|/|$)" }
+    }
+  },
+  "examples": [
+    {
+      "templates": {
+        "media.poster": {
+          "template": "{tenant}/{module}/{id}/poster.jpg",
+          "generation": true,
+          "visibility": "public"
+        },
+        "media.upload": {
+          "template": "{tenant}/{module}/{id}/source.mp4",
+          "visibility": "private",
+          "presign": { "put": { "maxTtlSeconds": 900, "maxBytes": 5368709120, "contentTypes": ["video/mp4"] } }
+        }
+      }
+    }
+  ]
+}

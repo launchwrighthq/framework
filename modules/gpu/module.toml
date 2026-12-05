@@ -1,0 +1,72 @@
+name = "gpu"
+summary = "GPU fleet: providers (runpod, runpod-serverless, vast, local-docker, fake), broker, host agent, placement, budget, watchdog, cost"
+requires = ["kernel", "db", "queue", "storage"]
+role = "py"
+languages = ["ts", "py"]
+
+[submodules]
+fleet = { default = true, requires = ["gpu-image"] }
+broker = { default = true, requires = ["queue", "storage"] }
+agent = { default = true, requires = ["gpu-image"] }
+placement = { default = true }
+budget = { default = true }
+watchdog = { default = true }
+cost = { default = true }
+
+[contributes]
+providers = ["GpuModuleProvider"]
+commands  = ["lw-fleet up", "lw-fleet rent", "lw-fleet release", "lw-fleet down", "lw-fleet status", "lw-fleet shapes", "lw-fleet control", "lw-fleet quarantine"]
+tables    = ["gpu.hosts", "gpu.cost_ledger", "gpu.machine_strikes"]
+
+# The fleet hook of a `lw dev` run (the `dev` module reads it): `stop` releases the hosts of the
+# run, `status` lists them as JSON, `drain` names the process that ends its pass first, and
+# `planner` names the export that plans section `gpu` of the run and the code watch.
+[contributes.dev_fleet]
+status = "lw-fleet --config {config} status --json"
+stop = "lw-fleet --config {config} down"
+drain = "control"
+planner = "@launchwrighthq/gpu/dev-fleet"
+
+# The fleet processes of a `lw dev` run.
+[dev.processes.broker]
+runtime = "python"
+command = "lw-gpu-broker --config {config} --port {port}"
+port = true
+tunnel = "fleet"            # required in rent mode, never otherwise
+when = "fleet != off"
+
+[dev.processes.control]
+runtime = "python"
+command = "lw-fleet --config {config} control"
+when = "fleet != off"
+
+[testing]
+services = ["postgres"]
+binaries = ["sh", "printf"]
+
+# The hosts of the live tests: py/tests/live/.
+[testing.live]
+runpod = ["api.runpod.io"]
+vast = ["console.vast.ai", "s3.amazonaws.com"]
+
+[surface]
+ts = [
+  "GpuConfig",
+  "gpuConfig",
+  "gpuProvider",
+  "gpuCostLedger",
+  "gpuHosts",
+  "gpuMachineStrikes",
+  "gpuTables",
+  "ServiceState",
+  "FleetMode",
+  "LocalHost",
+  "PlanTables",
+  "FleetPlanInput",
+  "FleetRun",
+  "readPlan",
+  "checkBudget",
+  "DEV_RESUME_GRACE_SECONDS",
+  "fleetSection",
+  "fleetPlanner",
+]

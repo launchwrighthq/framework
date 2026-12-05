@@ -1,0 +1,489 @@
+#!/usr/bin/env node
+// Fails when a file imports a package that its own package.json does not declare. The root
+// node_modules holds no hoisted package, but a stale install can still hold one, and then the
+// missing declaration shows only in a fresh install. This check reads the source, not node_modules.
+//   node tools/repo/check-imports.mjs
+// Each JS or TS file belongs to the nearest workspace package above it. A file under modules/<m>/
+// outside every package (a fixture app) belongs to modules/<m>/ts. Any other file belongs to the
+// root package.
+// The check reads static imports, exports with `from`, `import()` and `require()` with a string,
+// through the TypeScript parser, so a code sample inside a string does not count.
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { builtinModules, createRequire } from 'node:module';
+import { dirname, join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const CODE = /\.(m?[jt]s|[jt]sx|cjs|cts)$/;
+/** Folders that hold no code of the package: installs, builds, and templates for a new project. */
+const SKIP = new Set(['node_modules', 'dist', 'stubs', 'skeleton', 'docs']);
+
+/** The `packages:` globs of pnpm-workspace.yaml. */
+function workspaceGlobs(root) {
+  const globs = [];
+  let inPackages = false;
+  for (const line of readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8').split('\n')) {
+    if (/^packages:\s*$/.test(line)) {
+      inPackages = true;
+      continue;
+    }
+    if (!inPackages) continue;
+    const item = /^\s+-\s+['"]?([^'"#]+?)['"]?\s*$/.exec(line);
+    if (item) globs.push(item[1]);
+    else if (/^\S/.test(line)) inPackages = false;
+  }
+  return globs;
+}
+
+function isDir(path) {
+  return existsSync(path) && statSync(path).isDirectory();
+}
+
+function expand(dir, segments) {
+  if (segments.length === 0) return [dir];
+  const [first, ...rest] = segments;
+  const next = first === '*' ? (isDir(dir) ? readdirSync(dir).map((n) => join(dir, n)).filter(isDir).sort() : []) : [join(dir, first)].filter(isDir);
+  return next.flatMap((d) => expand(d, rest));
+}
+
+/** The folder of each workspace package, the root first. */
+export function packageDirs(root) {
+  const dirs = [root];
+  for (const glob of workspaceGlobs(root)) {
+    for (const d of expand(root, glob.replace(/\/+$/, '').split('/'))) if (existsSync(join(d, 'package.json'))) dirs.push(d);
+  }
+  return dirs;
+}
+
+function declared(dir) {
+  const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  const names = new Set([pkg.name, ...['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].flatMap((k) => Object.keys(pkg[k] ?? {}))]);
+  return { name: pkg.name ?? relative(dirname(dir), dir), names };
+}
+
+/**
+ * The code files of one package, without the folders of nested packages. In a workspace package,
+ * `fixtures/` holds trees that a test reads as data or links into a project of its own (the bad
+ * modules of `lw module check`). In the root package, `fixtures/` sits beside a module's `ts/` and
+ * resolves through the root, so it counts.
+ */
+function codeFiles(dir, packages, skipFixtures, out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.') || SKIP.has(entry.name) || (skipFixtures && entry.name === 'fixtures')) continue;
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!packages.has(path)) codeFiles(path, packages, skipFixtures, out);
+    } else if (CODE.test(entry.name) && !entry.name.endsWith('.d.ts')) {
+      out.push(path);
+    }
+  }
+  return out;
+}
+
+/** The package name of a bare specifier, or null for a relative, absolute, builtin or virtual one. */
+export function packageOf(specifier) {
+  if (/^[./]/.test(specifier) || specifier.startsWith('node:') || specifier.startsWith('#') || specifier.includes(':')) return null;
+  const name = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0];
+  if (builtinModules.includes(name)) return null;
+  return name;
+}
+
+/** The string specifiers of the imports of one file. With `types`, also each `typeof import('x')`. */
+export function importsOf(ts, file, text, types = false) {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, file.endsWith('x') ? ts.ScriptKind.TSX : undefined);
+  const out = [];
+  const visit = (node) => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+      out.push(node.moduleSpecifier.text);
+    } else if (ts.isCallExpression(node) && node.arguments.length > 0 && ts.isStringLiteralLike(node.arguments[0])) {
+      const callee = node.expression;
+      if (callee.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(callee) && callee.text === 'require')) out.push(node.arguments[0].text);
+    } else if (types && ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
+      out.push(node.argument.literal.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return out;
+}
+
+/**
+ * The package of a file under `modules/<m>/` outside every workspace package, such as a fixture
+ * app in `modules/<m>/fixtures/`: `modules/<m>/ts`, whose packages its build resolves from. Null
+ * for any other file, which belongs to the root package.
+ */
+function moduleOwner(root, file) {
+  const parts = relative(root, file).split(sep);
+  if (parts[0] !== 'modules' || parts.length < 3) return null;
+  const pkg = join(root, 'modules', parts[1], 'ts');
+  return existsSync(join(pkg, 'package.json')) ? pkg : null;
+}
+
+/**
+ * Every import of a package that the importing file's package does not declare, as
+ * `{ file, specifier, owner }` with `file` relative to `root`.
+ */
+export function undeclaredImports(root, ts) {
+  const dirs = packageDirs(root);
+  const packages = new Set(dirs);
+  const findings = [];
+  for (const dir of dirs) {
+    for (const file of codeFiles(dir, packages, dir !== root)) {
+      const owner = declared(dir === root ? moduleOwner(root, file) ?? root : dir);
+      for (const specifier of importsOf(ts, file, readFileSync(file, 'utf8'))) {
+        const name = packageOf(specifier);
+        if (name === null || owner.names.has(name)) continue;
+        findings.push({ file: relative(root, file).split(sep).join('/'), specifier, owner: owner.name });
+      }
+    }
+  }
+  return findings;
+}
+
+/** The optional peers of the package in `dir`: each `peerDependencies` name that `peerDependenciesMeta` marks optional. */
+function optionalPeers(dir) {
+  const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  return { name: pkg.name, peers: new Set(Object.keys(pkg.peerDependencies ?? {}).filter((n) => pkg.peerDependenciesMeta?.[n]?.optional === true)) };
+}
+
+/**
+ * Every literal import of an optional peer in the shipped source (`src/`) of a workspace package,
+ * as `{ file, specifier, owner }`: a static import, `import('<peer>')` or `typeof import('<peer>')`.
+ * `tsc` of a consumer resolves each one, so it fails without the peer. A variable
+ * specifier through `optionalPeer` is the allowed form.
+ */
+export function literalPeerImports(root, ts) {
+  const dirs = packageDirs(root).filter((d) => d !== root && isDir(join(d, 'src')));
+  const packages = new Set(dirs);
+  const findings = [];
+  for (const dir of dirs) {
+    const { name, peers } = optionalPeers(dir);
+    if (peers.size === 0) continue;
+    for (const file of codeFiles(join(dir, 'src'), packages, true)) {
+      for (const specifier of importsOf(ts, file, readFileSync(file, 'utf8'), true)) {
+        if (peers.has(packageOf(specifier))) findings.push({ file: relative(root, file).split(sep).join('/'), specifier, owner: name });
+      }
+    }
+  }
+  return findings.sort((a, b) => a.file.localeCompare(b.file) || a.specifier.localeCompare(b.specifier));
+}
+
+/** The `@types` package of `name`: `@types/ssh2` for `ssh2`, `@types/scope__lib` for `@scope/lib`. */
+function typesOf(name) {
+  return `@types/${name.startsWith('@') ? name.slice(1).replace('/', '__') : name}`;
+}
+
+/**
+ * Every import in the shipped source (`src/`) of a published workspace package of a `dependencies`
+ * package whose `@types` package is a dev dependency only, as `{ file, specifier, owner, types }`.
+ * A consumer `tsc` checks the shipped `.mts` sources, and without the types it fails with TS7016
+ * (docs/site/architecture/providers.md). A peer brings its own types through the consumer.
+ */
+export function devTypeImports(root, ts) {
+  const dirs = packageDirs(root).filter((d) => d !== root && isDir(join(d, 'src')));
+  const packages = new Set(dirs);
+  const findings = [];
+  for (const dir of dirs) {
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+    if (pkg.private === true) continue;
+    const runtime = pkg.dependencies ?? {};
+    const dev = pkg.devDependencies ?? {};
+    for (const file of codeFiles(join(dir, 'src'), packages, true)) {
+      for (const specifier of importsOf(ts, file, readFileSync(file, 'utf8'), true)) {
+        const name = packageOf(specifier);
+        if (name === null || !(name in runtime)) continue;
+        const types = typesOf(name);
+        if (types in dev && !(types in runtime)) findings.push({ file: relative(root, file).split(sep).join('/'), specifier, owner: pkg.name, types });
+      }
+    }
+  }
+  return findings.sort((a, b) => a.file.localeCompare(b.file) || a.specifier.localeCompare(b.specifier));
+}
+
+/** The findings whose file the allow list lacks, and each allow entry that no finding names any more. */
+export function peerGuard(findings, allow) {
+  const listed = new Set(allow);
+  const found = new Set(findings.map((f) => f.file));
+  return { refused: findings.filter((f) => !listed.has(f.file)), stale: allow.filter((file) => !found.has(file)) };
+}
+
+/**
+ * The files that keep a literal import of an optional peer. A file leaves this list when its
+ * import moves to `optionalPeer`.
+ */
+export const PEER_IMPORT_ALLOW = [
+  'modules/abtests/ts/src/client/services/react.tsx',
+  'modules/abtests/ts/src/client/services/solid.tsx',
+  'modules/abtests/ts/src/console/http/abtests.mts',
+  'modules/abtests/ts/src/console/index.mts',
+  'modules/abtests/ts/src/console/services/abtests.page.tsx',
+  'modules/abtests/ts/src/console/services/pages.mts',
+  'modules/abtests/ts/src/jobs/prune.job.mts',
+  'modules/abtests/ts/src/provider.mts',
+  'modules/abuse/ts/src/provider.mts',
+  'modules/analytics/ts/src/jobs/fold.job.mts',
+  'modules/analytics/ts/src/jobs/snapshots.job.mts',
+  'modules/analytics/ts/src/jobs/stats.job.mts',
+  'modules/analytics/ts/src/provider.mts',
+  'modules/approvals/ts/src/console/http/approvals.mts',
+  'modules/approvals/ts/src/console/index.mts',
+  'modules/auth/ts/src/console/http/accounts.mts',
+  'modules/auth/ts/src/console/http/impersonation.mts',
+  'modules/auth/ts/src/console/http/sessions.mts',
+  'modules/auth/ts/src/console/http/user-data.mts',
+  'modules/auth/ts/src/console/http/users.mts',
+  'modules/auth/ts/src/console/index.mts',
+  'modules/auth/ts/src/ui/services/react/account.tsx',
+  'modules/auth/ts/src/ui/services/react/magic-link.tsx',
+  'modules/auth/ts/src/ui/services/react/parts.tsx',
+  'modules/auth/ts/src/ui/services/react/recovery.tsx',
+  'modules/auth/ts/src/ui/services/react/reset.tsx',
+  'modules/auth/ts/src/ui/services/react/sessions.tsx',
+  'modules/auth/ts/src/ui/services/react/sign-in.tsx',
+  'modules/auth/ts/src/ui/services/react/totp.tsx',
+  'modules/auth/ts/src/ui/services/solid/account.tsx',
+  'modules/auth/ts/src/ui/services/solid/magic-link.tsx',
+  'modules/auth/ts/src/ui/services/solid/parts.tsx',
+  'modules/auth/ts/src/ui/services/solid/recovery.tsx',
+  'modules/auth/ts/src/ui/services/solid/reset.tsx',
+  'modules/auth/ts/src/ui/services/solid/sessions.tsx',
+  'modules/auth/ts/src/ui/services/solid/sign-in.tsx',
+  'modules/auth/ts/src/ui/services/solid/totp.tsx',
+  'modules/broadcasts/ts/src/console/index.mts',
+  'modules/broadcasts/ts/src/console/services/broadcast.page.tsx',
+  'modules/broadcasts/ts/src/console/services/broadcasts.page.tsx',
+  'modules/broadcasts/ts/src/console/services/pages.mts',
+  'modules/broadcasts/ts/src/provider.mts',
+  'modules/broadcasts/ts/src/services/translate.mts',
+  'modules/client/ts/src/provider.mts',
+  'modules/client/ts/src/react/services/app.mts',
+  'modules/client/ts/src/react/services/client.mts',
+  'modules/client/ts/src/react/services/renderer.mts',
+  'modules/client/ts/src/react/services/session-gate.mts',
+  'modules/client/ts/src/react/services/start.mts',
+  'modules/client/ts/src/services/dev-telegram.mts',
+  'modules/client/ts/src/services/mini-app.mts',
+  'modules/client/ts/src/services/service-worker.mts',
+  'modules/client/ts/src/solid/services/app.mts',
+  'modules/client/ts/src/solid/services/client.mts',
+  'modules/client/ts/src/solid/services/renderer.mts',
+  'modules/client/ts/src/solid/services/session-gate.mts',
+  'modules/client/ts/src/solid/services/start.mts',
+  'modules/config/ts/src/provider.mts',
+  'modules/config/ts/src/public/http/public.mts',
+  'modules/config/ts/src/public/routes.mts',
+  'modules/console/ts/src/analytics/http/analytics.mts',
+  'modules/console/ts/src/console/platform/llm-calls.page.tsx',
+  'modules/console/ts/src/console/platform/llm-prices.page.tsx',
+  'modules/console/ts/src/console/platform/llm-prompts.page.tsx',
+  'modules/console/ts/src/console/platform/online.page.tsx',
+  'modules/console/ts/src/console/platform/payments.page.tsx',
+  'modules/console/ts/src/console/platform/settings.page.tsx',
+  'modules/console/ts/src/console/platform/tenants.page.tsx',
+  'modules/console/ts/src/console/shared/admins.page.tsx',
+  'modules/console/ts/src/console/shared/api-keys.page.tsx',
+  'modules/console/ts/src/console/shared/approval.page.tsx',
+  'modules/console/ts/src/console/shared/approvals.page.tsx',
+  'modules/console/ts/src/console/shared/audit.page.tsx',
+  'modules/console/ts/src/console/shared/bots.page.tsx',
+  'modules/console/ts/src/console/shared/dashboard.page.tsx',
+  'modules/console/ts/src/console/shared/domains.page.tsx',
+  'modules/console/ts/src/console/shared/notifications.page.tsx',
+  'modules/console/ts/src/console/shared/queue-effects.tsx',
+  'modules/console/ts/src/console/shared/queue.page.tsx',
+  'modules/console/ts/src/console/shared/roles.page.tsx',
+  'modules/console/ts/src/console/shared/sessions.page.tsx',
+  'modules/console/ts/src/console/shared/user-tabs.tsx',
+  'modules/console/ts/src/console/shared/user.page.tsx',
+  'modules/console/ts/src/console/shared/users.page.tsx',
+  'modules/console/ts/src/console/shared/webhooks.page.tsx',
+  'modules/console/ts/src/console/shared/widgets.tsx',
+  'modules/console/ts/src/react/services/app.tsx',
+  'modules/console/ts/src/react/services/bulk-bar.tsx',
+  'modules/console/ts/src/react/services/cells.tsx',
+  'modules/console/ts/src/react/services/charts.tsx',
+  'modules/console/ts/src/react/services/confirm.tsx',
+  'modules/console/ts/src/react/services/context.tsx',
+  'modules/console/ts/src/react/services/counter-group.tsx',
+  'modules/console/ts/src/react/services/data-grid.tsx',
+  'modules/console/ts/src/react/services/data.mts',
+  'modules/console/ts/src/react/services/endpoint-grid.tsx',
+  'modules/console/ts/src/react/services/form.tsx',
+  'modules/console/ts/src/react/services/funnel-chart.tsx',
+  'modules/console/ts/src/react/services/grid-columns.tsx',
+  'modules/console/ts/src/react/services/grid-selection.tsx',
+  'modules/console/ts/src/react/services/header-items.tsx',
+  'modules/console/ts/src/react/services/icons.tsx',
+  'modules/console/ts/src/react/services/leave-guard.tsx',
+  'modules/console/ts/src/react/services/load-failure.tsx',
+  'modules/console/ts/src/react/services/page-sections.tsx',
+  'modules/console/ts/src/react/services/page.mts',
+  'modules/console/ts/src/react/services/pending.tsx',
+  'modules/console/ts/src/react/services/preferences.mts',
+  'modules/console/ts/src/react/services/redirects.tsx',
+  'modules/console/ts/src/react/services/review.tsx',
+  'modules/console/ts/src/react/services/route-table.mts',
+  'modules/console/ts/src/react/services/router.tsx',
+  'modules/console/ts/src/react/services/screen.tsx',
+  'modules/console/ts/src/react/services/shell.tsx',
+  'modules/console/ts/src/react/services/sign-in.tsx',
+  'modules/console/ts/src/react/services/sign-out.tsx',
+  'modules/console/ts/src/react/services/theme-switch.tsx',
+  'modules/console/ts/src/react/services/user-tabs.tsx',
+  'modules/console/ts/src/react/services/widgets.tsx',
+  'modules/console/ts/src/vite/services/bundle-guard.mts',
+  'modules/console/ts/src/vite/services/page-discovery.mts',
+  'modules/console/ts/src/vite/services/tenant.mts',
+  'modules/harness/ts/src/commands/harness.command.mts',
+  'modules/http/ts/src/provider.mts',
+  'modules/http/ts/src/services/dispatch.mts',
+  'modules/http/ts/src/tokens.mts',
+  'modules/i18n/ts/src/commands/i18n.command.mts',
+  'modules/i18n/ts/src/jobs/translate.job.mts',
+  'modules/i18n/ts/src/provider.mts',
+  'modules/i18n/ts/src/services/llm.mts',
+  'modules/kernel/ts/src/testing/contract.mts',
+  'modules/kernel/ts/src/testing/redirect-trap.mts',
+  'modules/kernel/ts/src/testing/tmp-dir.mts',
+  'modules/llm/ts/src/console/http/calls.mts',
+  'modules/llm/ts/src/console/http/prices.mts',
+  'modules/llm/ts/src/console/http/prompts.mts',
+  'modules/llm/ts/src/console/http/scope.mts',
+  'modules/llm/ts/src/console/index.mts',
+  'modules/llm/ts/src/store/commands/llm.command.mts',
+  'modules/llm/ts/src/store/jobs/ledger-purge.job.mts',
+  'modules/llm/ts/src/store/provider.mts',
+  'modules/llm/ts/src/store/schema.mts',
+  'modules/llm/ts/src/store/services/calls.mts',
+  'modules/llm/ts/src/store/services/ledger.mts',
+  'modules/llm/ts/src/store/services/prices.mts',
+  'modules/llm/ts/src/store/services/prompt-store.mts',
+  'modules/llm/ts/src/store/testing/index.mts',
+  'modules/mail/ts/src/console/http/outbox.mts',
+  'modules/mail/ts/src/console/index.mts',
+  'modules/mail/ts/src/console/services/mail.page.tsx',
+  'modules/mail/ts/src/console/services/pages.mts',
+  'modules/modals/ts/src/console/http/modals.mts',
+  'modules/modals/ts/src/console/index.mts',
+  'modules/modals/ts/src/console/services/modals.page.tsx',
+  'modules/modals/ts/src/console/services/pages.mts',
+  'modules/modals/ts/src/console/services/user-modals.page.tsx',
+  'modules/modals/ts/src/jobs/prune.job.mts',
+  'modules/modals/ts/src/provider.mts',
+  'modules/modals/ts/src/react/services/arbiter.mts',
+  'modules/modals/ts/src/solid/services/arbiter.mts',
+  'modules/monitoring/ts/src/drivers/target/compose-ssh.mts',
+  'modules/monitoring/ts/src/provider.mts',
+  'modules/monitoring/ts/src/services/monitoring.mts',
+  'modules/notify/ts/src/console/http/notifications.mts',
+  'modules/notify/ts/src/console/index.mts',
+  'modules/notify/ts/src/drivers/channel/telegram.mts',
+  'modules/notify/ts/src/services/telegram-sender.mts',
+  'modules/notify/ts/src/ui/services/react/bind.mts',
+  'modules/notify/ts/src/ui/services/react/notifications.tsx',
+  'modules/notify/ts/src/ui/services/solid/bind.mts',
+  'modules/notify/ts/src/ui/services/solid/notifications.tsx',
+  'modules/observe/ts/src/provider.mts',
+  'modules/observe/ts/src/services/vitals.mts',
+  'modules/ops/ts/src/drivers/cost/gpu.mts',
+  'modules/ops/ts/src/status/services/telegram.mts',
+  'modules/payments/ts/src/console/http/entitlements.mts',
+  'modules/payments/ts/src/console/http/orders.mts',
+  'modules/payments/ts/src/console/http/payments.mts',
+  'modules/payments/ts/src/console/index.mts',
+  'modules/proxy/ts/src/provider.mts',
+  'modules/qa/ts/src/routes.mts',
+  'modules/qa/ts/src/ssr/services/command.mts',
+  'modules/qa/ts/src/ssr/services/probe.mts',
+  'modules/qa/ts/src/ssr/services/run.mts',
+  'modules/queue/ts/src/provider.mts',
+  'modules/ratelimit/ts/src/console/http/policies.mts',
+  'modules/ratelimit/ts/src/console/index.mts',
+  'modules/ratelimit/ts/src/console/services/pages.mts',
+  'modules/ratelimit/ts/src/console/services/ratelimit.page.tsx',
+  'modules/ratelimit/ts/src/jobs/sweep.job.mts',
+  'modules/ratelimit/ts/src/provider.mts',
+  'modules/rbac/ts/src/provider.mts',
+  'modules/secrets/ts/src/commands/secrets.command.mts',
+  'modules/storage/ts/src/http/http/objects.mts',
+  'modules/storage/ts/src/http/routes.mts',
+  'modules/storage/ts/src/provider.mts',
+  'modules/telegram/ts/src/console/http/bots.mts',
+  'modules/telegram/ts/src/console/index.mts',
+  'modules/telegram/ts/src/console/services/refusals.mts',
+  'modules/telegram/ts/src/stars/provider.mts',
+  'modules/telegram/ts/src/stars/services/stars.mts',
+  'modules/tenancy/ts/src/console/http/domains.mts',
+  'modules/tenancy/ts/src/console/http/tenants.mts',
+  'modules/tenancy/ts/src/console/index.mts',
+  'modules/tenancy/ts/src/jobs/recheck-domains.mts',
+  'modules/tenancy/ts/src/provider.mts',
+  'modules/testing/ts/src/commands/test-lint.mts',
+  'modules/testing/ts/src/commands/test-services.mts',
+  'modules/testing/ts/src/eslint/index.mts',
+  'modules/testing/ts/src/eslint/services/max-each-rows.mts',
+  'modules/testing/ts/src/eslint/services/no-bare-fake-timers.mts',
+  'modules/testing/ts/src/eslint/services/no-cleanup-in-body.mts',
+  'modules/testing/ts/src/eslint/services/no-direct-time.mts',
+  'modules/testing/ts/src/eslint/services/no-disabled-tests.mts',
+  'modules/testing/ts/src/eslint/services/no-fixed-port.mts',
+  'modules/testing/ts/src/eslint/services/no-global-fetch-stub.mts',
+  'modules/testing/ts/src/eslint/services/no-math-random.mts',
+  'modules/testing/ts/src/eslint/services/no-real-sleep.mts',
+  'modules/testing/ts/src/eslint/services/no-restated-name.mts',
+  'modules/testing/ts/src/eslint/services/no-retry.mts',
+  'modules/testing/ts/src/eslint/services/no-skip.mts',
+  'modules/testing/ts/src/eslint/services/no-timeout.mts',
+  'modules/testing/ts/src/eslint/services/no-vi-mock.mts',
+  'modules/testing/ts/src/eslint/services/title.mts',
+  'modules/testing/ts/src/eslint/services/xfail-reason.mts',
+  'modules/testing/ts/src/playwright/index.mts',
+  'modules/testing/ts/src/playwright/services/fixtures.mts',
+  'modules/testing/ts/src/playwright/services/global-setup.mts',
+  'modules/testing/ts/src/playwright/services/servers.mts',
+  'modules/testing/ts/src/services/gc.mts',
+  'modules/testing/ts/src/services/targets-sync.mts',
+  'modules/testing/ts/src/services/test-services.mts',
+  'modules/testing/ts/src/vitest/services/setup-dom.mts',
+  'modules/ui/ts/src/react/services/content.tsx',
+  'modules/ui/ts/src/react/services/context.tsx',
+  'modules/ui/ts/src/react/services/controls.tsx',
+  'modules/ui/ts/src/react/services/dialogs.tsx',
+  'modules/ui/ts/src/react/services/display.tsx',
+  'modules/ui/ts/src/react/services/facts.tsx',
+  'modules/ui/ts/src/react/services/inputs.tsx',
+  'modules/ui/ts/src/react/services/navigation.tsx',
+  'modules/ui/ts/src/react/services/overlays.tsx',
+  'modules/ui/ts/src/react/services/qr.tsx',
+  'modules/ui/ts/src/react/services/wayfinding.tsx',
+  'modules/ui/ts/src/solid/services/content.tsx',
+  'modules/ui/ts/src/solid/services/context.tsx',
+  'modules/ui/ts/src/solid/services/controls.tsx',
+  'modules/ui/ts/src/solid/services/dialogs.tsx',
+  'modules/ui/ts/src/solid/services/display.tsx',
+  'modules/ui/ts/src/solid/services/facts.tsx',
+  'modules/ui/ts/src/solid/services/inputs.tsx',
+  'modules/ui/ts/src/solid/services/navigation.tsx',
+  'modules/ui/ts/src/solid/services/overlays.tsx',
+  'modules/ui/ts/src/solid/services/qr.tsx',
+  'modules/ui/ts/src/solid/services/wayfinding.tsx',
+  'modules/webhooks/ts/src/console/http/deliveries.mts',
+  'modules/webhooks/ts/src/console/http/endpoints.mts',
+  'modules/webhooks/ts/src/console/index.mts',
+];
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const ts = createRequire(import.meta.url)('typescript');
+  const findings = undeclaredImports(root, ts);
+  for (const f of findings) console.error(`${f.file}: imports ${f.specifier}, which ${f.owner} does not list in its package.json`);
+  const { refused, stale } = peerGuard(literalPeerImports(root, ts), PEER_IMPORT_ALLOW);
+  for (const f of refused) console.error(`${f.file}: imports the optional peer ${f.specifier} of ${f.owner} with a literal specifier. Load it through optionalPeer with a local interface (docs/site/architecture/providers.md).`);
+  for (const file of stale) console.error(`${file}: is in PEER_IMPORT_ALLOW of tools/repo/check-imports.mjs and has no literal peer import. Remove the entry.`);
+  const devTypes = devTypeImports(root, ts);
+  for (const f of devTypes) console.error(`${f.file}: imports ${f.specifier}, and ${f.owner} lists ${f.types} only in devDependencies. Move it to dependencies, or a consumer type check fails with TS7016.`);
+  if (findings.length > 0) console.error(`check-imports: ${findings.length} imports of packages that the importing package does not declare. Add each to that package.json.`);
+  if (refused.length > 0 || stale.length > 0) console.error(`check-imports: ${refused.length} literal optional peer imports outside the allow list, ${stale.length} stale allow entries.`);
+  if (devTypes.length > 0) console.error(`check-imports: ${devTypes.length} shipped imports whose @types package is a dev dependency only.`);
+  if (findings.length > 0 || refused.length > 0 || stale.length > 0 || devTypes.length > 0) process.exit(1);
+  console.log(`check-imports: every import of ${packageDirs(root).length} packages is declared, no new literal optional peer import, and no shipped import with dev-only types`);
+}

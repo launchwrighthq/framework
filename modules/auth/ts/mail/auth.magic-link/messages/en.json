@@ -1,0 +1,7 @@
+{
+  "subject": "Your sign-in link",
+  "preheader": "The link works once.",
+  "intro": "Open this link to sign in.",
+  "button": "Sign in",
+  "expiry": "The link works once and expires in {minutes, plural, one {# minute} other {# minutes}}. If you did not ask for it, ignore this email."
+}

@@ -1,0 +1,14 @@
+{
+  "source": "A wire example: t=<t>,v1=<hex HMAC-SHA256 of t.body>, envelope { event, delivery, report }.",
+  "secret": "whsec_fixture0secret0for0tests0only0000000",
+  "timestampSec": 1767225600,
+  "deliveryId": "0190f0f0-0000-7000-8000-0000000000d1",
+  "body": "{\"event\":\"report.ready\",\"delivery\":\"0190f0f0-0000-7000-8000-0000000000d1\",\"report\":{\"id\":\"r1\",\"title\":\"Weekly totals\",\"rows\":42}}",
+  "headers": {
+    "signature": "Example-Signature",
+    "event": "Example-Event",
+    "delivery": "Example-Delivery",
+    "userAgent": "example-webhook/1"
+  },
+  "signature": "t=1767225600,v1=0cba3e2a8dc691574fdc9e6c241e67c9cd8aff08ed0b65db32ad4c05192b6b73"
+}

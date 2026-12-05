@@ -1,0 +1,18 @@
+{
+  "id": "msg_T3stR3fund",
+  "type": "refund.created",
+  "timestamp": "2026-11-11T11:59:50.000Z",
+  "data": {
+    "id": "rf_T3stR3fund",
+    "amount": 9.99,
+    "currency": "usd",
+    "status": "succeeded",
+    "payment": {
+      "id": "pay_T3stPaym3nt",
+      "currency": "usd",
+      "metadata": {
+        "order_id": "0190f0f0-0000-7000-8000-00000000a001"
+      }
+    }
+  }
+}

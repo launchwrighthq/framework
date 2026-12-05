@@ -1,0 +1,11 @@
+{
+  "actor": { "userId": "user-bob", "tenantId": "0190f0f0-0000-7000-8000-00000000000a", "via": "session", "impersonatorId": "user-admin" },
+  "action": "notes.publish",
+  "entity": "note",
+  "entityId": "c1",
+  "before": { "name": "Hero", "status": "draft", "flags": [1, 2], "apiToken": "old", "profile": { "phone": "+1", "city": "A" } },
+  "after": { "name": "Hero", "status": "published", "flags": [1, 2], "apiToken": "new", "profile": { "phone": "+1", "city": "B" }, "tags": ["x"] },
+  "tenantId": "0190f0f0-0000-7000-8000-00000000000a",
+  "via": "api-key",
+  "meta": { "ip": "10.0.0.1", "secret": "s" }
+}

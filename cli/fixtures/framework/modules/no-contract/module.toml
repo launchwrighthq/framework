@@ -1,0 +1,5 @@
+name = "no-contract"
+summary = "Fixture module no-contract"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]

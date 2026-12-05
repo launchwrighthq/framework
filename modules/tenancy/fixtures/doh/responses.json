@@ -1,0 +1,193 @@
+{
+  "_comment": "Answers of https://cloudflare-dns.com/dns-query?name=<name>&type=<type> (application/dns-json), keyed by name for TXT and by <name>|<type> for the other types. The shapes follow recorded Cloudflare answers; the names are fixture names.",
+  "answers": {
+    "_lw-verify.one.example.test": {
+      "status": 200,
+      "body": {
+        "Status": 0,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [{ "name": "_lw-verify.one.example.test", "type": 16 }],
+        "Answer": [{ "name": "_lw-verify.one.example.test", "type": 16, "TTL": 300, "data": "\"lw-verify=token-one\"" }]
+      }
+    },
+    "_lw-verify.two.example.test": {
+      "status": 200,
+      "body": {
+        "Status": 0,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [{ "name": "_lw-verify.two.example.test", "type": 16 }],
+        "Answer": [
+          { "name": "_lw-verify.two.example.test", "type": 16, "TTL": 300, "data": "\"v=spf1 -all\"" },
+          { "name": "_lw-verify.two.example.test", "type": 16, "TTL": 300, "data": "\"lw-verify=token-two\"" }
+        ]
+      }
+    },
+    "_lw-verify.split.example.test": {
+      "status": 200,
+      "body": {
+        "Status": 0,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [{ "name": "_lw-verify.split.example.test", "type": 16 }],
+        "Answer": [
+          { "name": "_lw-verify.split.example.test", "type": 5, "TTL": 300, "data": "txt.split.example.test." },
+          { "name": "txt.split.example.test", "type": 16, "TTL": 300, "data": "\"lw-verify=split-\" \"joined-value\"" }
+        ]
+      }
+    },
+    "empty.example.test": {
+      "status": 200,
+      "body": {
+        "Status": 0,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [{ "name": "empty.example.test", "type": 16 }],
+        "Authority": [{ "name": "example.test", "type": 6, "TTL": 1800, "data": "ns1.example.test. hostmaster.example.test. 2026111101 10800 3600 604800 1800" }]
+      }
+    },
+    "missing.example.test": {
+      "status": 200,
+      "body": {
+        "Status": 3,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [{ "name": "missing.example.test", "type": 16 }],
+        "Authority": [{ "name": "example.test", "type": 6, "TTL": 1800, "data": "ns1.example.test. hostmaster.example.test. 2026111101 10800 3600 604800 1800" }]
+      }
+    },
+    "broken.example.test": {
+      "status": 200,
+      "body": {
+        "Status": 2,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [{ "name": "broken.example.test", "type": 16 }],
+        "Comment": ["EDE(22): No Reachable Authority"]
+      }
+    },
+    "broken.example.test|A": {
+      "status": 200,
+      "body": {
+        "Status": 2,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [{ "name": "broken.example.test", "type": 1 }],
+        "Comment": ["EDE(22): No Reachable Authority"]
+      }
+    },
+    "www.example.test|A": {
+      "status": 200,
+      "body": {
+        "Status": 0,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [{ "name": "www.example.test", "type": 1 }],
+        "Answer": [{ "name": "www.example.test", "type": 1, "TTL": 300, "data": "192.0.2.10" }]
+      }
+    },
+    "www.example.test|AAAA": {
+      "status": 200,
+      "body": {
+        "Status": 0,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [{ "name": "www.example.test", "type": 28 }],
+        "Answer": [{ "name": "www.example.test", "type": 28, "TTL": 300, "data": "2001:db8::10" }]
+      }
+    },
+    "www.example.test|MX": {
+      "status": 200,
+      "body": {
+        "Status": 0,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [{ "name": "www.example.test", "type": 15 }],
+        "Authority": [{ "name": "example.test", "type": 6, "TTL": 1800, "data": "ns1.example.test. hostmaster.example.test. 2026111101 10800 3600 604800 1800" }]
+      }
+    },
+    "example.test|MX": {
+      "status": 200,
+      "body": {
+        "Status": 0,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [{ "name": "example.test", "type": 15 }],
+        "Answer": [{ "name": "example.test", "type": 15, "TTL": 300, "data": "10 Mail.Example.Test." }]
+      }
+    },
+    "example.test|NS": {
+      "status": 200,
+      "body": {
+        "Status": 0,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [{ "name": "example.test", "type": 2 }],
+        "Answer": [{ "name": "example.test", "type": 2, "TTL": 86400, "data": "ns1.example.test." }]
+      }
+    },
+    "ns1.example.test|A": {
+      "status": 200,
+      "body": {
+        "Status": 0,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [{ "name": "ns1.example.test", "type": 1 }],
+        "Answer": [{ "name": "ns1.example.test", "type": 1, "TTL": 300, "data": "192.0.2.53" }]
+      }
+    },
+    "alias.example.test|CNAME": {
+      "status": 200,
+      "body": {
+        "Status": 0,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [{ "name": "alias.example.test", "type": 5 }],
+        "Answer": [{ "name": "alias.example.test", "type": 5, "TTL": 300, "data": "www.example.test." }]
+      }
+    }
+  }
+}

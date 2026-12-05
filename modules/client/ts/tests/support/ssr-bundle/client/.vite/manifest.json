@@ -1,0 +1,4 @@
+{
+  "index.html": { "file": "assets/entry-a1.js", "src": "index.html", "isEntry": true, "css": ["assets/entry-b2.css"] },
+  "src/pages/home.page.tsx": { "file": "assets/home-c3.js", "src": "src/pages/home.page.tsx", "isDynamicEntry": true, "css": ["assets/home-d4.css"] }
+}

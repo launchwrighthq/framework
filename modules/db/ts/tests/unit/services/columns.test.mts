@@ -1,0 +1,15 @@
+import { describe, expect, it } from 'vitest';
+import { uuidv7 } from '../../../src/services/columns.mts';
+
+describe('uuidv7', () => {
+  it('sorts the ids of one process in the order it made them, also within one millisecond', () => {
+    // 5000 ids take a few milliseconds, so many of them share a millisecond.
+    const made = Array.from({ length: 5000 }, () => uuidv7());
+    expect([...made].sort()).toEqual(made);
+    expect(new Set(made).size).toBe(made.length);
+  });
+
+  it('gives version 7 and the RFC 9562 variant', () => {
+    expect(uuidv7()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+});

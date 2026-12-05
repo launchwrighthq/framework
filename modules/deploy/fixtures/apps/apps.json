@@ -1,0 +1,31 @@
+{
+  "apps": {
+    "api": {
+      "runtime": "node",
+      "path": "apps/api",
+      "modules": ["auth", "rbac", "audit", "config", "console"],
+      "processes": { "api": { "command": "node --import tsx src/main.mts", "port": true, "lanes": [] } }
+    },
+    "console": {
+      "runtime": "web",
+      "path": "apps/console",
+      "modules": [],
+      "processes": {}
+    },
+    "admin": {
+      "runtime": "python",
+      "path": "apps/admin",
+      "modules": ["auth", "rbac", "audit", "config"],
+      "processes": { "serve": { "command": "acme-admin serve", "port": true, "lanes": [] } }
+    },
+    "processing": {
+      "runtime": "python",
+      "path": "apps/processing",
+      "modules": ["queue", "config", "audit", "llm"],
+      "processes": {
+        "worker": { "command": "acme-worker", "port": false, "lanes": ["task", "task-api"] },
+        "control": { "command": "acme-control", "port": false, "lanes": [] }
+      }
+    }
+  }
+}

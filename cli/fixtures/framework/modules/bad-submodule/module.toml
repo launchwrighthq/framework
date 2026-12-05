@@ -1,0 +1,8 @@
+name = "bad-submodule"
+summary = "Fixture module bad-submodule"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+extra = {}

@@ -1,0 +1,254 @@
+// ConsoleApp: reads `me`, builds the route table from the pages, the leaves and the installed
+// modules, and renders the shell. Nothing renders before `me` answers (no SSR). The
+// sign-in route renders without `me`.
+import { Button, createToastStore, KitProvider } from '@launchwrighthq/ui/react';
+import type { ToastStore } from '@launchwrighthq/ui/react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { Me } from '../../services/wire.mts';
+import { type ConsoleClient, ConsoleApiError, createConsoleClient } from './client.mts';
+import { ConfirmProvider } from './confirm.tsx';
+import { ConsoleContext, type ConsoleContextValue } from './context.tsx';
+import { clearPollCache, usePoll } from './data.mts';
+import { english, type Translate } from './i18n.mts';
+import type { PageEntry } from './page.mts';
+import { sectionPages } from './page-sections.tsx';
+import { type ReviewComponent, ReviewContext } from './review.tsx';
+import { buildRouteTable } from './route-table.mts';
+import { checkHeaderItems, HeaderItemContext, type HeaderItemDef } from './header-items.tsx';
+import { type ConsoleHistory, createBrowserHistory, RouterProvider, useLocation, useNavigate } from './router.tsx';
+import { Shell, type TenantSwitch, TenantSwitchContext } from './shell.tsx';
+import { ConsoleSignIn } from './sign-in.tsx';
+import { type ConsoleSignInClient, createConsoleSignInClient } from './sign-in-client.mts';
+import { nextPath, SIGN_IN_PATH, signInHref, signInText } from './sign-in-route.mts';
+import { LoadingScreen, StatusScreen } from './screen.tsx';
+import { createStaleBundleReload, type StaleBundleReload } from './stale-bundle.mts';
+import { type UserTabDef, UserTabContext } from './user-tabs.tsx';
+import { type WidgetDef, WidgetContext } from './widgets.tsx';
+
+/** The sign-in route of the console. */
+export interface ConsoleSignInRoute {
+  /** Default `/sign-in`. */
+  path?: string;
+  /** Default: `createConsoleSignInClient()`, the `auth` routes under `/auth` of the same origin. */
+  client?: ConsoleSignInClient;
+}
+
+export interface ConsoleAppProps {
+  /** Generic pages (from `genericPages()`) first, then the project pages. */
+  pages: readonly PageEntry[];
+  /** True for the tenant console: `platform` pages are left out. Build it with `tenantConsole()` too, so they also leave the bundle. */
+  tenant?: boolean;
+  /** Default: same origin, `/v1/console`. */
+  client?: ConsoleClient;
+  /** Default: the browser history. */
+  history?: ConsoleHistory;
+  widgets?: readonly WidgetDef[];
+  /** The tabs that modules and the project add to the user page `/users/:id`, after the tabs of `auth`. */
+  userTabs?: readonly UserTabDef[];
+  /** The review components of the approval kinds. */
+  reviews?: readonly ReviewComponent[];
+  tenants?: TenantSwitch;
+  /** Labels in another language. A key it gives back unchanged falls back to English. */
+  translate?: Translate;
+  /** The top of the sidebar: a wordmark or the product name. */
+  brand?: ReactNode;
+  /** How often `me` is read again, so a revoked leaf removes its page. Default 30 s. */
+  meIntervalMs?: number;
+  toasts?: ToastStore;
+  /** Refused: `consolePreset` of `build` stamps the release into the bundle, and the release banner reads it. */
+  release?: never;
+  /** Called on the first 401 answer of any console call, after the signed-out screen shows. For example, go to the sign-in page. */
+  onUnauthorized?: () => void;
+  /** Reloads the tab once when a lazy chunk is gone after a deploy. Default: `createStaleBundleReload()`. False turns it off. */
+  staleBundle?: StaleBundleReload | false;
+  /** The sign-in route with password and TOTP. Default: on at `/sign-in`. False turns it off, and the signed-out screen has no sign-in button. */
+  signIn?: ConsoleSignInRoute | false;
+  /** Product components in the header, before the tenant switcher, in list order. An item with a leaf shows only to a holder. */
+  headerItems?: readonly HeaderItemDef[];
+  /** The sign-out button after the theme switch. Default: on. False removes it, for a project with its own sign-out page. */
+  signOut?: ConsoleSignOut | false;
+}
+
+/** The sign-out button of the header. */
+export interface ConsoleSignOut {
+  /** Default: the client of `signIn`, else `createConsoleSignInClient()`. A client without `signOut` falls back to that default. */
+  client?: ConsoleSignInClient;
+}
+
+/** The signed-out screen, with a button to the sign-in route that comes back to this page. */
+function SignedOut({ t, signInPath, brand }: { t: Translate; signInPath: string | null; brand: ReactNode }): ReactNode {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const open = (): void => void navigate(signInHref(signInPath ?? '', `${location.pathname}${location.search}`));
+  return (
+    <StatusScreen brand={brand} icon="lock" title={t('console.screen.signedOut')} text={t('console.shell.signedOut')} testId="console-signed-out">
+      {signInPath === null ? null : <Button onClick={open}>{signInText(t)('console.signIn.open')}</Button>}
+    </StatusScreen>
+  );
+}
+
+interface SessionProps {
+  app: ConsoleAppProps;
+  client: ConsoleClient;
+  t: Translate;
+  toasts: ToastStore;
+  staleBundle: StaleBundleReload | null;
+  signInPath: string | null;
+  /** The `auth` call of the sign-out button, or null for no button. */
+  signOutCall: (() => Promise<void>) | null;
+}
+
+/** One signed-in session: `me`, the route table and the shell. A sign-in mounts a new one. */
+function ConsoleSession({ app, client, t, toasts, staleBundle, signInPath, signOutCall }: SessionProps): ReactNode {
+  const meLoad = useCallback((signal: AbortSignal) => client.get<Me>('/me', undefined, signal), [client]);
+  const me = usePoll(meLoad, app.meIntervalMs ?? 30_000);
+  const tenant = app.tenant ?? false;
+  const navigate = useNavigate();
+  const [signedOut, setSignedOut] = useState(false);
+  const ended = useRef(false);
+  const onUnauthorized = useRef(app.onUnauthorized);
+  onUnauthorized.current = app.onUnauthorized;
+
+  const end = useCallback(() => {
+    if (ended.current) return;
+    ended.current = true;
+    clearPollCache();
+    setSignedOut(true);
+    onUnauthorized.current?.();
+  }, []);
+  useEffect(() => client.onUnauthorized(end), [client, end]);
+
+  // After a sign-out the sign-in route opens; with no route, the signed-out screen shows.
+  const signOut = useMemo(() => {
+    if (signOutCall === null) return null;
+    return async (): Promise<void> => {
+      await signOutCall();
+      if (signInPath === null) return end();
+      clearPollCache();
+      await navigate(signInPath);
+    };
+  }, [signOutCall, signInPath, end, navigate]);
+
+  // A new tenant of `me` drops the answers of the tenant before. The shell below remounts on it.
+  const tenantId = me.data?.tenant.id;
+  const shownTenant = useRef(tenantId);
+  if (tenantId !== undefined && shownTenant.current !== tenantId) {
+    if (shownTenant.current !== undefined) clearPollCache();
+    shownTenant.current = tenantId;
+  }
+
+  const pages = useMemo(() => sectionPages(app.pages), [app.pages]);
+  const table = useMemo(
+    () => (me.data === undefined ? null : buildRouteTable({ pages, permissions: me.data.permissions, modules: me.data.modules, tenant })),
+    [me.data, pages, tenant],
+  );
+
+  const value = useMemo<ConsoleContextValue | null>(() => {
+    if (me.data === undefined) return null;
+    const held = new Set(me.data.permissions);
+    return { client, me: me.data, can: (p) => p === null || held.has(p), tenant, t, toasts, refreshMe: me.refresh };
+  }, [client, me.data, tenant, t, toasts, me.refresh]);
+
+  const status = me.error instanceof ConsoleApiError ? me.error.status : undefined;
+  if (status === 401 || signedOut) return <SignedOut t={t} signInPath={signInPath} brand={app.brand} />;
+  if (status === 403) {
+    return <StatusScreen brand={app.brand} icon="shield" title={t('console.screen.noAccess')} text={t('console.shell.noAccess')} testId="console-no-access" />;
+  }
+  if (value !== null && table !== null) {
+    return (
+      <ConsoleContext.Provider value={value}>
+        <WidgetContext.Provider value={app.widgets ?? []}>
+          <UserTabContext.Provider value={app.userTabs ?? []}>
+            <ReviewContext.Provider value={app.reviews ?? []}>
+              <TenantSwitchContext.Provider value={app.tenants ?? null}>
+                <HeaderItemContext.Provider value={app.headerItems ?? []}>
+                  <Shell key={value.me.tenant.id} table={table} brand={app.brand} staleBundle={staleBundle} signOut={signOut} />
+                </HeaderItemContext.Provider>
+              </TenantSwitchContext.Provider>
+            </ReviewContext.Provider>
+          </UserTabContext.Provider>
+        </WidgetContext.Provider>
+      </ConsoleContext.Provider>
+    );
+  }
+  if (me.error) {
+    return (
+      <StatusScreen
+        brand={app.brand}
+        icon="alert"
+        role="alert"
+        title={t('console.screen.failed')}
+        text={t('console.shell.failed', { message: me.error.message })}
+        testId="console-failed"
+      >
+        <Button variant="secondary" onClick={me.refresh}>
+          {t('console.shell.retry')}
+        </Button>
+      </StatusScreen>
+    );
+  }
+  return <LoadingScreen brand={app.brand} label={t('console.shell.loading')} />;
+}
+
+/** The sign-out call of `client`, else of the default client of the `auth` routes under `/auth`. */
+function signOutOf(client: ConsoleSignInClient | undefined): () => Promise<void> {
+  return client?.signOut?.bind(client) ?? createConsoleSignInClient().signOut;
+}
+
+export function ConsoleApp(props: ConsoleAppProps): ReactNode {
+  if ('release' in props) {
+    throw new Error('ConsoleApp: the release prop is removed. consolePreset stamps the release into the bundle (LW_RELEASE). Remove the prop.');
+  }
+  checkHeaderItems(props.headerItems ?? []);
+  const [client] = useState(() => props.client ?? createConsoleClient());
+  const [history] = useState(() => props.history ?? createBrowserHistory());
+  const [toasts] = useState(() => props.toasts ?? createToastStore());
+  const [signIn] = useState(() =>
+    props.signIn === false ? null : { path: props.signIn?.path ?? SIGN_IN_PATH, client: props.signIn?.client ?? createConsoleSignInClient() },
+  );
+  const [signOutCall] = useState(() => (props.signOut === false ? null : signOutOf(props.signOut?.client ?? signIn?.client)));
+  const translate = props.translate;
+  const t = useCallback<Translate>(
+    (key, vars) => {
+      const own = translate?.(key, vars);
+      return own !== undefined && own !== key ? own : english(key, vars);
+    },
+    [translate],
+  );
+  const [staleBundle] = useState(() => (props.staleBundle === false ? null : (props.staleBundle ?? createStaleBundleReload())));
+  useEffect(() => staleBundle?.arm(), [staleBundle]);
+  const location = useSyncExternalStore(history.subscribe, history.location, history.location);
+  const [session, setSession] = useState(0);
+
+  const signedIn = useCallback(() => {
+    clearPollCache();
+    setSession((n) => n + 1);
+    void history.navigate(nextPath(location.search, signIn?.path ?? SIGN_IN_PATH), { replace: true });
+  }, [history, location.search, signIn]);
+
+  const body =
+    signIn !== null && location.pathname === signIn.path ? (
+      <ConsoleSignIn client={signIn.client} t={t} onSignedIn={signedIn} brand={props.brand} />
+    ) : (
+      <ConsoleSession
+        key={session}
+        app={props}
+        client={client}
+        t={t}
+        toasts={toasts}
+        staleBundle={staleBundle}
+        signInPath={signIn?.path ?? null}
+        signOutCall={signOutCall}
+      />
+    );
+
+  return (
+    <KitProvider>
+      <RouterProvider history={history}>
+        <ConfirmProvider okLabel={t('console.confirm.ok')} cancelLabel={t('console.confirm.cancel')}>
+          {body}
+        </ConfirmProvider>
+      </RouterProvider>
+    </KitProvider>
+  );
+}

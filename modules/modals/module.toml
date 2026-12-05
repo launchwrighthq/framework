@@ -1,0 +1,20 @@
+name = "modals"
+summary = "The modal arbiter: one slot for unsolicited modals with moments, a gate, ranks and instant and blocking asks; show records in modals_events through POST /v1/modals/events, the same events to analytics, the account fold hook, and the console modals pages"
+requires = ["kernel", "db", "http", "rbac", "auth", "ratelimit"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+core    = { default = true, requires = ["client", "ui"] }
+solid   = { default = true, requires = ["ui"] }
+react   = { requires = ["ui"] }
+console = { requires = ["console", "api"] }
+
+[contributes]
+providers   = ["modalsProvider"]
+schema      = "ts/src/schema.mts"
+tables      = ["modals.events"]
+routes      = ["modals.events"]
+jobs        = ["modals.prune"]
+permissions = ["modals.read"]
+console     = ["modals", "user-modals"]

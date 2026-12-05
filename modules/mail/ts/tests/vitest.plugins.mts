@@ -1,0 +1,6 @@
+// The mail tests compile TSX with the automatic React JSX runtime, in node and in jsdom.
+const REACT_JSX = { jsx: { runtime: 'automatic', importSource: 'react' } } as const;
+
+const config = { plugins: [], oxc: REACT_JSX };
+
+export default config;

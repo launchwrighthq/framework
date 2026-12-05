@@ -1,0 +1,12 @@
+name = "storage"
+summary = "Object storage drivers (local, s3, bunny), presigned URLs and key templates with generations"
+requires = ["kernel"]
+role = "shared"
+languages = ["ts", "py"]
+
+[submodules]
+http = { requires = ["http"] }
+
+[contributes]
+providers = ["storageProvider"]
+routes    = ["storage.get", "storage.put"]

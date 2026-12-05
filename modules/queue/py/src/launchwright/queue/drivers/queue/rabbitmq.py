@@ -1,0 +1,396 @@
+"""The ``rabbitmq`` queue driver. TS twin: ``drivers/queue/rabbitmq.mts``.
+
+Jobs live in Postgres rows, as with the ``postgres`` driver. RabbitMQ carries a wake message
+``{id, generation}`` per job that becomes claimable, on the quorum queue ``<project>.<lane>`` of
+the job kind. A worker claims the row and commits, then acknowledges the message. A
+message that fails to decode, or passes the delivery limit, goes to the dead-letter queue
+``<project>.dead``. The row stays the truth, and the claim poll finds a job whose wake was lost.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import math
+import threading
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from fnmatch import fnmatchcase
+from typing import Any, Protocol
+
+import pika  # type: ignore[import-untyped]
+import psycopg
+from launchwright.kernel import LaunchwrightError
+from pika.exceptions import (  # type: ignore[import-untyped]
+    AMQPChannelError,
+    AMQPConnectionError,
+    AMQPError,
+    ConnectionWrongStateError,
+)
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
+
+from ...services.lanes import DEFAULT_LANE, LanePattern, LaneRoutes, Lanes
+from .contract import ClaimAffinity, ClaimedJob, Wake
+from .postgres import Connect, PostgresConfig, PostgresQueueDriver
+
+log = logging.getLogger("launchwright.queue.rabbitmq")
+
+#: How long ``PikaWake.get`` sleeps between two polls of its queues.
+POLL_SLICE_S = 0.1
+
+
+def lane_arguments(project: str, delivery_limit: int) -> dict[str, Any]:
+    """The arguments of a lane queue, the same as in TS: a quorum queue with a delivery limit and
+    the dead-letter exchange ``<project>.dead``."""
+    return {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": delivery_limit,
+        "x-dead-letter-exchange": f"{project}.dead",
+    }
+
+
+class RabbitMqConfig(BaseModel):
+    """Config of the ``rabbitmq`` driver.
+
+    ``url`` is the AMQP URL, as in TS. ``dbUrl`` is the Postgres URL of the job rows; the
+    provider takes ``db.url`` when it is absent. ``table``, ``inboundTable``, ``effectsTable`` and
+    ``pausesTable`` are the physical table names. ``project`` names the queues. ``lanes`` and
+    ``defaultLane`` come from settings ``queue.lanes`` and ``queue.defaultLane``. ``pollOnly``
+    holds kind patterns, without a payload rule, whose jobs get no wake message: a worker claims
+    them by poll.
+    """
+
+    model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
+
+    url: str = Field(min_length=1)
+    db_url: str = Field(min_length=1)
+    table: str = Field(default="queue_jobs", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
+    inbound_table: str = Field(default="queue_inbound", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
+    effects_table: str = Field(default="queue_effects", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
+    pauses_table: str = Field(default="queue_pauses", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
+    project: str = Field(default="lw", pattern=r"^[a-z0-9][a-z0-9_.-]{0,100}$")
+    lanes: dict[str, list[str]] = Field(default_factory=dict)
+    default_lane: str = DEFAULT_LANE
+    delivery_limit: int = Field(default=5, gt=0)
+    poll_only: list[str] = Field(default_factory=list)
+
+
+class Delivery(Protocol):
+    """One wake message that the channel holds until ``ack``, ``reject`` or ``release``."""
+
+    body: bytes
+
+    def ack(self) -> None: ...
+
+    def reject(self) -> None:
+        """Refuse the message: it goes to the dead-letter queue."""
+        ...
+
+    def release(self) -> None:
+        """Give the message back to its queue. It counts toward the delivery limit."""
+        ...
+
+
+class WakeChannel(Protocol):
+    """One blocking AMQP channel. Tests pass a stub."""
+
+    def publish(self, queue: str, body: bytes) -> None: ...
+
+    def get(self, queues: list[str], timeout_s: float) -> Delivery | None:
+        """Wait for one message on any of ``queues``, at most ``timeout_s``."""
+        ...
+
+    def close(self) -> None: ...
+
+
+type WakeConnect = Callable[[], WakeChannel]
+
+
+@dataclass
+class PikaDelivery:
+    """A ``Delivery`` of ``PikaWake``."""
+
+    wake: PikaWake
+    tag: int
+    body: bytes
+
+    def ack(self) -> None:
+        self.wake.settle(lambda channel: channel.basic_ack(self.tag))
+
+    def reject(self) -> None:
+        self.wake.settle(lambda channel: channel.basic_reject(self.tag, requeue=False))
+
+    def release(self) -> None:
+        self.wake.settle(lambda channel: channel.basic_nack(self.tag, requeue=True))
+
+
+class PikaWake:
+    """A ``WakeChannel`` on a pika ``BlockingConnection``. One lock guards the connection, which
+    is not thread-safe.
+
+    An idle ``BlockingConnection`` answers no heartbeat, so the broker closes it after its
+    heartbeat timeout. Before each call, the channel reads the pending frames and opens a new
+    connection when the old one is closed. A close during ``publish`` or ``get`` opens a new
+    connection and runs the call once more; a second wake message is harmless.
+    """
+
+    def __init__(self, url: str, project: str, delivery_limit: int) -> None:
+        self._params = pika.URLParameters(url)
+        self._project = project
+        self._limit = delivery_limit
+        self._lock = threading.Lock()
+        self._conn: Any = None
+        self._channel: Any = None
+        self._declared: set[str] = set()
+        self._open()
+
+    def _open(self) -> None:
+        self._conn = pika.BlockingConnection(self._params)
+        self._channel = self._conn.channel()
+        self._channel.basic_qos(prefetch_count=1)
+        dead = f"{self._project}.dead"
+        self._channel.exchange_declare(dead, exchange_type="fanout", durable=True)
+        self._channel.queue_declare(dead, durable=True, arguments={"x-queue-type": "quorum"})
+        self._channel.queue_bind(dead, dead)
+        self._declared = set()
+
+    def _declare(self, queue: str) -> None:
+        if queue not in self._declared:
+            arguments = lane_arguments(self._project, self._limit)
+            self._channel.queue_declare(queue, durable=True, arguments=arguments)
+            self._declared.add(queue)
+
+    def _reopen(self, error: AMQPError) -> None:
+        log.info("rabbitmq wake connection closed, opening a new one: %r", error)
+        if self._conn.is_open:
+            self._conn.close()
+        self._open()
+
+    def _ready(self) -> None:
+        """Answer the pending heartbeats; open a new connection when the broker closed it."""
+        try:
+            if self._conn.is_open:
+                self._conn.process_data_events(time_limit=0)
+            if not self._conn.is_open or not self._channel.is_open:
+                raise ConnectionWrongStateError("the wake connection is closed")
+        except (AMQPConnectionError, AMQPChannelError) as error:
+            self._reopen(error)
+
+    def _run[T](self, call: Callable[[], T]) -> T:
+        with self._lock:
+            self._ready()
+            try:
+                return call()
+            except (AMQPConnectionError, AMQPChannelError) as error:
+                self._reopen(error)
+                return call()
+
+    def settle(self, action: Callable[[Any], None]) -> None:
+        """Run an ack, reject or nack on the channel. After a reconnect the tag is gone, and
+        the broker delivers the message again; the worker then drops it as stale."""
+        with self._lock:
+            action(self._channel)
+
+    def publish(self, queue: str, body: bytes) -> None:
+        props = pika.BasicProperties(content_type="application/json", delivery_mode=2)
+
+        def send() -> None:
+            self._declare(queue)
+            self._channel.basic_publish("", queue, body, props)
+
+        self._run(send)
+
+    def get(self, queues: list[str], timeout_s: float) -> Delivery | None:
+        for _ in range(max(1, math.ceil(timeout_s / POLL_SLICE_S))):
+            found = self._run(lambda: self._take(queues))
+            if found is not None:
+                return found
+            with self._lock:
+                self._conn.sleep(POLL_SLICE_S)
+        return None
+
+    def _take(self, queues: list[str]) -> Delivery | None:
+        for queue in queues:
+            self._declare(queue)
+            method, _, body = self._channel.basic_get(queue, auto_ack=False)
+            if method is not None:
+                return PikaDelivery(self, method.delivery_tag, body)
+        return None
+
+    def close(self) -> None:
+        with self._lock:
+            if self._conn.is_open:
+                self._conn.close()
+
+
+def poll_only_patterns(patterns: list[str]) -> tuple[str, ...]:
+    """The kind patterns of ``pollOnly``. Raise ``queue.lane.pattern`` for a payload rule."""
+    parsed = [LanePattern.parse("pollOnly", text) for text in patterns]
+    for rule in parsed:
+        if rule.field is not None:
+            raise LaunchwrightError(
+                "queue.lane.pattern",
+                f"pollOnly pattern '{rule.text}' has a payload rule; use a kind pattern such as"
+                " gpu.*",
+                context={"lane": "pollOnly", "pattern": rule.text},
+            )
+    return tuple(rule.kind for rule in parsed)
+
+
+def decode(body: bytes) -> tuple[str, int]:
+    """The job id and generation of a wake message. Raise ``queue.rabbitmq.message``."""
+    try:
+        message = json.loads(body)
+        job_id, generation = message["id"], message["generation"]
+    except (ValueError, TypeError, KeyError) as error:
+        raise LaunchwrightError(
+            "queue.rabbitmq.message", "a wake message is not {id, generation} JSON"
+        ) from error
+    if not isinstance(job_id, str) or not isinstance(generation, int):
+        raise LaunchwrightError(
+            "queue.rabbitmq.message", "a wake message is not {id, generation} JSON"
+        )
+    return job_id, generation
+
+
+class RabbitMqQueueDriver(PostgresQueueDriver):
+    """The ``postgres`` driver plus a wake message for each job that becomes claimable. A wake
+    message that cannot go out never fails the write: the row is saved already."""
+
+    def __init__(
+        self,
+        cfg: Mapping[str, Any],
+        connect: Connect | None = None,
+        *,
+        wake: WakeConnect | None = None,
+    ) -> None:
+        config = RabbitMqConfig.model_validate(dict(cfg))
+        super().__init__(
+            PostgresConfig(
+                url=config.db_url,
+                table=config.table,
+                inbound_table=config.inbound_table,
+                effects_table=config.effects_table,
+                pauses_table=config.pauses_table,
+            ),
+            connect,
+            name="rabbitmq",
+        )
+        self.rabbit = config
+        self._lanes = Lanes(config.lanes, config.default_lane)
+        self.poll_only = poll_only_patterns(config.poll_only)
+        self._open = wake or (
+            lambda: PikaWake(config.url, config.project, config.delivery_limit)
+        )
+        self._publisher: WakeChannel | None = None
+        self._consumer: WakeChannel | None = None
+
+    def lanes(self) -> Lanes:
+        """The lane map of this entry: its ``lanes`` and ``defaultLane``."""
+        return self._lanes
+
+    def queue_of(self, lane: str) -> str:
+        """The queue of ``lane``: ``<project>.<lane>``."""
+        return f"{self.rabbit.project}.{lane}"
+
+    def _channel(self, role: str) -> WakeChannel:
+        found = self._publisher if role == "publish" else self._consumer
+        if found is not None:
+            return found
+        try:
+            opened = self._open()
+        except (AMQPError, OSError) as error:
+            raise LaunchwrightError(
+                "queue.rabbitmq.connect",
+                "Cannot open the RabbitMQ wake channel.",
+                context={"key": "url"},
+            ) from error
+        if role == "publish":
+            self._publisher = opened
+        else:
+            self._consumer = opened
+        return opened
+
+    def _drop(self, role: str) -> None:
+        if role == "publish":
+            self._publisher = None
+        else:
+            self._consumer = None
+
+    def publish_wake(self, wake: Wake) -> None:
+        """Send the wake message of ``wake`` to the queue of its lane. Blocking. A failure is a
+        warning: the poll finds the job instead. A writer runner takes it as its ``wake``. A
+        wake with no payload goes to the lane of its kind alone. A ``pollOnly`` kind gets none."""
+        if any(fnmatchcase(wake.kind, pattern) for pattern in self.poll_only):
+            return
+        queue = self.queue_of(self._lanes.lane_of(wake.kind, wake.payload))
+        body = json.dumps({"id": wake.id, "generation": wake.generation}).encode()
+        try:
+            self._channel("publish").publish(queue, body)
+        except LaunchwrightError as error:
+            log.warning("%s: the poll finds the job instead (%r)", error.code, error.__cause__)
+        except (AMQPError, OSError) as error:
+            self._drop("publish")
+            log.warning("queue.rabbitmq.publish: the poll finds the job instead (%r)", error)
+
+    async def wake(self, wake: Wake) -> None:
+        """``publish_wake`` off the event loop."""
+        await asyncio.to_thread(self.publish_wake, wake)
+
+    async def _woken(self, wakes: list[Wake]) -> None:
+        for one in wakes:
+            await self.wake(one)
+
+    def _wait(self, queues: list[str], timeout_s: float) -> Delivery | None:
+        try:
+            return self._channel("consume").get(queues, timeout_s)
+        except (AMQPError, OSError) as error:
+            self._drop("consume")
+            raise LaunchwrightError(
+                "queue.rabbitmq.consume",
+                "Cannot read the RabbitMQ lane queues.",
+                context={"queues": queues},
+            ) from error
+
+    async def wait_job(
+        self,
+        lanes: list[str] | None,
+        kinds: list[str],
+        owner: str,
+        lease_ms: int,
+        timeout_s: float,
+        *,
+        affinity: ClaimAffinity | None = None,
+        routes: LaneRoutes | None = None,
+    ) -> ClaimedJob | None:
+        """Wait for one wake message on the queues of ``lanes`` (every lane when empty), claim
+        its job and commit, then acknowledge the message. None after ``timeout_s``, or for a
+        stale or poison message. A failed claim gives the message back and raises."""
+        queues = [self.queue_of(lane) for lane in (lanes or self._lanes.names)]
+        delivery = await asyncio.to_thread(self._wait, queues, timeout_s)
+        if delivery is None:
+            return None
+        try:
+            job_id, generation = decode(delivery.body)
+        except LaunchwrightError as error:
+            log.warning("%s: the message goes to the dead-letter queue", error.code)
+            await asyncio.to_thread(delivery.reject)
+            return None
+        try:
+            job = await self.claim_one(
+                job_id, generation, kinds, owner, lease_ms, affinity=affinity, routes=routes
+            )
+        except (LaunchwrightError, psycopg.Error):
+            await asyncio.to_thread(delivery.release)
+            raise
+        await asyncio.to_thread(delivery.ack)
+        return job
+
+    def close(self) -> None:
+        """Close both channels."""
+        for channel in (self._publisher, self._consumer):
+            if channel is not None:
+                channel.close()
+        self._publisher = self._consumer = None

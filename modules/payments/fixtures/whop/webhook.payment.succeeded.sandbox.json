@@ -1,0 +1,23 @@
+{
+  "id": "msg_T3stSandb0xPaym3nt",
+  "type": "payment.succeeded",
+  "timestamp": "2026-11-11T11:59:50.000Z",
+  "data": {
+    "id": "pay_T3stSandb0x",
+    "status": "paid",
+    "billing_reason": "subscription_create",
+    "checkout_configuration_id": "ch_T3stSubC0nf",
+    "currency": "usd",
+    "membership": {
+      "id": "mem_T3stM3mb3r"
+    },
+    "metadata": {
+      "order_id": "0190f0f0-0000-7000-8000-00000000a002"
+    },
+    "paid_at": "2026-11-11T11:59:30.000Z",
+    "total": 15.0,
+    "plan": {
+      "id": "plan_Inl1neSub"
+    }
+  }
+}

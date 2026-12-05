@@ -1,0 +1,19 @@
+{
+  "source": "Bunny core API pull zone token authentication field ZoneSecurityEnabled (GET and POST /pullzone/{id}), from https://core-api-public-docs.b-cdn.net/docs/v3/public.json (PullZoneModel, PullZoneSettingsModel). The token itself is https://bunny.net/docs/cdn/security/token-authentication/advanced.md. Ids are replaced; the security key is left out.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/1234567", "headers": { "accesskey": "test-bunny-key" } },
+        "response": { "status": 200, "body": { "Id": 1234567, "Name": "lw-media", "ZoneSecurityEnabled": false, "ZoneSecurityIncludeHashRemoteIP": false } }
+      },
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/pullzone/1234567", "body": { "ZoneSecurityEnabled": true } },
+        "response": { "status": 200, "body": { "Id": 1234567, "Name": "lw-media", "ZoneSecurityEnabled": true, "ZoneSecurityIncludeHashRemoteIP": false } }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/1234567" },
+        "response": { "status": 200, "body": { "Id": 1234567, "Name": "lw-media", "ZoneSecurityEnabled": true, "ZoneSecurityIncludeHashRemoteIP": false } }
+      }
+    ]
+  }
+}

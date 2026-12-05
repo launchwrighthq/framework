@@ -1,0 +1,12 @@
+{
+  "kind": "monitoring.targets",
+  "specVersion": "1",
+  "cases": [
+    { "name": "apply places every file with its content and lists the paths sorted" },
+    { "name": "apply delivers the env and never returns a value" },
+    { "name": "a path outside the stack folder throws monitoring.target.path and writes nothing" },
+    { "name": "a value the env file cannot hold throws monitoring.target.env that names the key, not the value" },
+    { "name": "a second apply replaces the files and removes the ones that went away" },
+    { "name": "started is true exactly when the driver has the start capability" }
+  ]
+}

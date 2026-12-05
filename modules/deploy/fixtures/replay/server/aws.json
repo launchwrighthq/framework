@@ -1,0 +1,333 @@
+{
+  "provider": "aws",
+  "source": "EC2 API through @aws-sdk/client-ec2: RunInstances, DescribeInstances, TerminateInstances. Output shapes from https://docs.aws.amazon.com/AWSEC2/latest/APIReference/",
+  "config": {
+    "region": "eu-west-1",
+    "accessKeyId": "AKIAIOSFODNN7EXAMPLE",
+    "secretAccessKey": "aws-sekret-0404",
+    "subnetId": "subnet-0a1b2c3d",
+    "securityGroupIds": [
+      "sg-0123456789abcdef0"
+    ]
+  },
+  "spec": {
+    "name": "app-burst-1",
+    "type": "t3.large",
+    "location": "eu-west-1a",
+    "image": "ami-0abcdef1234567890",
+    "labels": {
+      "lw-project": "app",
+      "lw-pool": "burst"
+    }
+  },
+  "existing": "i-0123456789abcdef0",
+  "missing": "i-0fffffffffffffff0",
+  "scenarios": {
+    "create": [
+      {
+        "command": "RunInstancesCommand",
+        "input": {
+          "ImageId": "ami-0abcdef1234567890",
+          "InstanceType": "t3.large",
+          "MinCount": 1,
+          "MaxCount": 1,
+          "SubnetId": "subnet-0a1b2c3d",
+          "SecurityGroupIds": [
+            "sg-0123456789abcdef0"
+          ],
+          "MetadataOptions": {
+            "HttpTokens": "required"
+          },
+          "TagSpecifications": [
+            {
+              "ResourceType": "instance",
+              "Tags": [
+                {
+                  "Key": "Name",
+                  "Value": "app-burst-1"
+                },
+                {
+                  "Key": "lw-project",
+                  "Value": "app"
+                },
+                {
+                  "Key": "lw-pool",
+                  "Value": "burst"
+                }
+              ]
+            }
+          ]
+        },
+        "output": {
+          "Instances": [
+            {
+              "InstanceId": "i-0123456789abcdef0",
+              "InstanceType": "t3.large",
+              "State": {
+                "Code": 0,
+                "Name": "pending"
+              },
+              "Placement": {
+                "AvailabilityZone": "eu-west-1a"
+              },
+              "PublicIpAddress": null,
+              "LaunchTime": "2026-11-11T10:00:00.000Z",
+              "Tags": [
+                {
+                  "Key": "Name",
+                  "Value": "app-burst-1"
+                },
+                {
+                  "Key": "lw-project",
+                  "Value": "app"
+                },
+                {
+                  "Key": "lw-pool",
+                  "Value": "burst"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "list": [
+      {
+        "command": "DescribeInstancesCommand",
+        "input": {
+          "Filters": [
+            {
+              "Name": "instance-state-name",
+              "Values": [
+                "pending",
+                "running",
+                "stopping",
+                "stopped"
+              ]
+            },
+            {
+              "Name": "tag:lw-project",
+              "Values": [
+                "app"
+              ]
+            },
+            {
+              "Name": "tag:lw-pool",
+              "Values": [
+                "burst"
+              ]
+            }
+          ],
+          "MaxResults": 100
+        },
+        "output": {
+          "Reservations": [
+            {
+              "Instances": [
+                {
+                  "InstanceId": "i-0123456789abcdef0",
+                  "InstanceType": "t3.large",
+                  "State": {
+                    "Code": 16,
+                    "Name": "running"
+                  },
+                  "Placement": {
+                    "AvailabilityZone": "eu-west-1a"
+                  },
+                  "PublicIpAddress": "203.0.113.31",
+                  "LaunchTime": "2026-11-11T10:00:00.000Z",
+                  "Tags": [
+                    {
+                      "Key": "Name",
+                      "Value": "app-burst-1"
+                    },
+                    {
+                      "Key": "lw-project",
+                      "Value": "app"
+                    },
+                    {
+                      "Key": "lw-pool",
+                      "Value": "burst"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "NextToken": "page-2"
+        }
+      },
+      {
+        "command": "DescribeInstancesCommand",
+        "input": {
+          "Filters": [
+            {
+              "Name": "instance-state-name",
+              "Values": [
+                "pending",
+                "running",
+                "stopping",
+                "stopped"
+              ]
+            },
+            {
+              "Name": "tag:lw-project",
+              "Values": [
+                "app"
+              ]
+            },
+            {
+              "Name": "tag:lw-pool",
+              "Values": [
+                "burst"
+              ]
+            }
+          ],
+          "MaxResults": 100,
+          "NextToken": "page-2"
+        },
+        "output": {
+          "Reservations": [
+            {
+              "Instances": [
+                {
+                  "InstanceId": "i-0223456789abcdef0",
+                  "InstanceType": "t3.large",
+                  "State": {
+                    "Code": 16,
+                    "Name": "running"
+                  },
+                  "Placement": {
+                    "AvailabilityZone": "eu-west-1a"
+                  },
+                  "PublicIpAddress": "203.0.113.32",
+                  "LaunchTime": "2026-11-11T10:00:00.000Z",
+                  "Tags": [
+                    {
+                      "Key": "Name",
+                      "Value": "app-burst-1"
+                    },
+                    {
+                      "Key": "lw-project",
+                      "Value": "app"
+                    },
+                    {
+                      "Key": "lw-pool",
+                      "Value": "burst"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "status": [
+      {
+        "command": "DescribeInstancesCommand",
+        "input": {
+          "InstanceIds": [
+            "i-0123456789abcdef0"
+          ]
+        },
+        "output": {
+          "Reservations": [
+            {
+              "Instances": [
+                {
+                  "InstanceId": "i-0123456789abcdef0",
+                  "InstanceType": "t3.large",
+                  "State": {
+                    "Code": 16,
+                    "Name": "running"
+                  },
+                  "Placement": {
+                    "AvailabilityZone": "eu-west-1a"
+                  },
+                  "PublicIpAddress": "203.0.113.31",
+                  "LaunchTime": "2026-11-11T10:00:00.000Z",
+                  "Tags": [
+                    {
+                      "Key": "Name",
+                      "Value": "app-burst-1"
+                    },
+                    {
+                      "Key": "lw-project",
+                      "Value": "app"
+                    },
+                    {
+                      "Key": "lw-pool",
+                      "Value": "burst"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "destroy": [
+      {
+        "command": "TerminateInstancesCommand",
+        "input": {
+          "InstanceIds": [
+            "i-0123456789abcdef0"
+          ]
+        },
+        "output": {
+          "TerminatingInstances": [
+            {
+              "InstanceId": "i-0123456789abcdef0",
+              "CurrentState": {
+                "Code": 32,
+                "Name": "shutting-down"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "cancel": [],
+    "refused": [
+      {
+        "command": "DescribeInstancesCommand",
+        "input": {
+          "Filters": [
+            {
+              "Name": "instance-state-name",
+              "Values": [
+                "pending",
+                "running",
+                "stopping",
+                "stopped"
+              ]
+            }
+          ],
+          "MaxResults": 100
+        },
+        "error": {
+          "name": "AuthFailure",
+          "status": 401,
+          "message": "AWS was not able to validate the provided access credentials"
+        }
+      }
+    ],
+    "missing": [
+      {
+        "command": "DescribeInstancesCommand",
+        "input": {
+          "InstanceIds": [
+            "i-0fffffffffffffff0"
+          ]
+        },
+        "error": {
+          "name": "InvalidInstanceID.NotFound",
+          "status": 400,
+          "message": "The instance ID 'i-0fffffffffffffff0' does not exist"
+        }
+      }
+    ]
+  }
+}

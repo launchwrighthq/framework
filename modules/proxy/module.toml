@@ -1,0 +1,15 @@
+name = "proxy"
+summary = "Proxy profiles (webshare, dataimpulse, iproyal, mobile) and task chains, one exit pool with assignments and bans per task, a sync per profile, probes with fault scope and a circuit breaker per profile"
+requires = ["kernel", "db", "secrets"]
+role = "shared"
+languages = ["ts", "py"]
+
+[contributes]
+providers = ["proxyProvider"]
+schema    = "ts/src/schema.mts"
+tables    = ["proxy.exits", "proxy.assignments", "proxy.bans"]
+commands  = ["lw proxy status", "lw proxy sync", "lw proxy probe"]
+stub_config = "envProfiles(process.env, 'PROXY', { tasks: [] })"
+
+[testing]
+services = ["postgres"]

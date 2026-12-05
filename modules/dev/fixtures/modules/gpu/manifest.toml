@@ -1,0 +1,23 @@
+# A fixture of module gpu: the two fleet processes as Node scripts, so no test starts uv.
+name = "gpu"
+summary = "A fixture of module gpu with the fleet processes broker and control"
+requires = ["kernel"]
+languages = ["ts"]
+
+[dev.processes.broker]
+runtime = "node"
+command = "node surfaces/fleet.mjs --config {config}"
+port = true
+tunnel = "fleet"
+when = "fleet != off"
+
+[dev.processes.control]
+runtime = "node"
+command = "node surfaces/fleet.mjs --config {config}"
+when = "fleet != off"
+
+[contributes.dev_fleet]
+status = "lw-fleet --config {config} status --json"
+stop = "lw-fleet --config {config} down"
+drain = "control"
+planner = "@launchwrighthq/gpu/dev-fleet"

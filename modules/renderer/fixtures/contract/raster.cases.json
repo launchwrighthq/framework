@@ -1,0 +1,11 @@
+{
+  "kind": "raster",
+  "specVersion": "1",
+  "cases": [
+    { "name": "rasterize gives a PNG of the root width and height" },
+    { "name": "an embedded data: image and a fragment reference are accepted" },
+    { "name": "an image outside the document is refused with renderer.svg.external_image" },
+    { "name": "an SVG above the size limit is refused with renderer.svg.too_large" },
+    { "name": "text that is not an SVG is refused with renderer.svg.invalid" }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "cs_test_sub9Z8y7",
+  "object": "checkout.session",
+  "amount_total": 1500,
+  "client_reference_id": "0190f0f0-0000-7000-8000-00000000a002",
+  "currency": "usd",
+  "expires_at": 1794484800,
+  "metadata": {
+    "order_id": "0190f0f0-0000-7000-8000-00000000a002"
+  },
+  "mode": "subscription",
+  "payment_intent": null,
+  "payment_status": "unpaid",
+  "status": "open",
+  "subscription": null,
+  "url": "https://checkout.stripe.com/c/pay/cs_test_sub9Z8y7"
+}

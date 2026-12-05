@@ -1,0 +1,11 @@
+{
+  "kind": "image_edit",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "edit gives a PNG from bytes and from a path" },
+    { "name": "refuses a blank prompt, empty and missing images and a bad strength" },
+    { "name": "the same seed gives the same image" },
+    { "name": "a mask needs the capability mask" }
+  ]
+}

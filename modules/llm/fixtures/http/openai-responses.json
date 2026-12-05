@@ -1,0 +1,436 @@
+[
+ {
+  "name": "text",
+  "match": {
+   "method": "POST",
+   "path": "/responses",
+   "bodyIncludes": "[case:text]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "resp_68f0a1",
+    "object": "response",
+    "created_at": 1762800000,
+    "status": "completed",
+    "model": "gpt-5.5",
+    "incomplete_details": null,
+    "output": [
+     {
+      "type": "reasoning",
+      "id": "rs_68f0a3",
+      "summary": []
+     },
+     {
+      "type": "message",
+      "id": "msg_68f0a2",
+      "status": "completed",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "Hello! How can I help you today?",
+        "annotations": [],
+        "logprobs": []
+       }
+      ]
+     }
+    ],
+    "parallel_tool_calls": true,
+    "usage": {
+     "input_tokens": 14,
+     "input_tokens_details": {
+      "cached_tokens": 0
+     },
+     "output_tokens": 30,
+     "output_tokens_details": {
+      "reasoning_tokens": 20
+     },
+     "total_tokens": 44
+    }
+   }
+  }
+ },
+ {
+  "name": "tools",
+  "match": {
+   "method": "POST",
+   "path": "/responses",
+   "bodyIncludes": "[case:tools]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "resp_68f0a1",
+    "object": "response",
+    "created_at": 1762800000,
+    "status": "completed",
+    "model": "gpt-5.5",
+    "incomplete_details": null,
+    "output": [
+     {
+      "type": "function_call",
+      "id": "fc_68f0a4",
+      "call_id": "call_r1",
+      "name": "get_weather",
+      "arguments": "{\"city\":\"Paris\"}",
+      "status": "completed"
+     }
+    ],
+    "parallel_tool_calls": true,
+    "usage": {
+     "input_tokens": 80,
+     "input_tokens_details": {
+      "cached_tokens": 0
+     },
+     "output_tokens": 17,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 97
+    }
+   }
+  }
+ },
+ {
+  "name": "tool-result",
+  "match": {
+   "method": "POST",
+   "path": "/responses",
+   "bodyIncludes": "[case:tool-result]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "resp_68f0a1",
+    "object": "response",
+    "created_at": 1762800000,
+    "status": "completed",
+    "model": "gpt-5.5",
+    "incomplete_details": null,
+    "output": [
+     {
+      "type": "message",
+      "id": "msg_68f0a2",
+      "status": "completed",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "It is 18 degrees and clear in Paris.",
+        "annotations": [],
+        "logprobs": []
+       }
+      ]
+     }
+    ],
+    "parallel_tool_calls": true,
+    "usage": {
+     "input_tokens": 120,
+     "input_tokens_details": {
+      "cached_tokens": 0
+     },
+     "output_tokens": 12,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 132
+    }
+   }
+  }
+ },
+ {
+  "name": "schema",
+  "match": {
+   "method": "POST",
+   "path": "/responses",
+   "bodyIncludes": "[case:schema]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "resp_68f0a1",
+    "object": "response",
+    "created_at": 1762800000,
+    "status": "completed",
+    "model": "gpt-5.5",
+    "incomplete_details": null,
+    "output": [
+     {
+      "type": "message",
+      "id": "msg_68f0a2",
+      "status": "completed",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "{\"answer\":\"Paris\"}",
+        "annotations": [],
+        "logprobs": []
+       }
+      ]
+     }
+    ],
+    "parallel_tool_calls": true,
+    "usage": {
+     "input_tokens": 70,
+     "input_tokens_details": {
+      "cached_tokens": 0
+     },
+     "output_tokens": 7,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 77
+    }
+   }
+  }
+ },
+ {
+  "name": "vision",
+  "match": {
+   "method": "POST",
+   "path": "/responses",
+   "bodyIncludes": "[case:vision]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "resp_68f0a1",
+    "object": "response",
+    "created_at": 1762800000,
+    "status": "completed",
+    "model": "gpt-5.5",
+    "incomplete_details": null,
+    "output": [
+     {
+      "type": "message",
+      "id": "msg_68f0a2",
+      "status": "completed",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "The image is one red pixel.",
+        "annotations": [],
+        "logprobs": []
+       }
+      ]
+     }
+    ],
+    "parallel_tool_calls": true,
+    "usage": {
+     "input_tokens": 95,
+     "input_tokens_details": {
+      "cached_tokens": 0
+     },
+     "output_tokens": 9,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 104
+    }
+   }
+  }
+ },
+ {
+  "name": "blank",
+  "match": {
+   "method": "POST",
+   "path": "/responses",
+   "bodyIncludes": "[case:blank]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "resp_68f0a1",
+    "object": "response",
+    "created_at": 1762800000,
+    "status": "incomplete",
+    "model": "gpt-5.5",
+    "incomplete_details": {
+     "reason": "max_output_tokens"
+    },
+    "output": [
+     {
+      "type": "reasoning",
+      "id": "rs_68f0a3",
+      "summary": []
+     }
+    ],
+    "parallel_tool_calls": true,
+    "usage": {
+     "input_tokens": 12,
+     "input_tokens_details": {
+      "cached_tokens": 0
+     },
+     "output_tokens": 256,
+     "output_tokens_details": {
+      "reasoning_tokens": 256
+     },
+     "total_tokens": 268
+    }
+   }
+  }
+ },
+ {
+  "name": "stream",
+  "match": {
+   "method": "POST",
+   "path": "/responses",
+   "bodyIncludes": "[case:stream]"
+  },
+  "response": {
+   "status": 200,
+   "sse": "event: response.created\ndata: {\"type\": \"response.created\", \"sequence_number\": 0, \"response\": {\"id\": \"resp_68f0a1\", \"object\": \"response\", \"created_at\": 1762800000, \"status\": \"in_progress\", \"model\": \"gpt-5.5\", \"incomplete_details\": null, \"output\": [], \"parallel_tool_calls\": true, \"usage\": {\"input_tokens\": 12, \"input_tokens_details\": {\"cached_tokens\": 0}, \"output_tokens\": 9, \"output_tokens_details\": {\"reasoning_tokens\": 0}, \"total_tokens\": 21}}}\n\nevent: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"sequence_number\": 1, \"item_id\": \"msg_68f0a2\", \"output_index\": 0, \"content_index\": 0, \"delta\": \"One, \"}\n\nevent: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"sequence_number\": 2, \"item_id\": \"msg_68f0a2\", \"output_index\": 0, \"content_index\": 0, \"delta\": \"two, \"}\n\nevent: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"sequence_number\": 3, \"item_id\": \"msg_68f0a2\", \"output_index\": 0, \"content_index\": 0, \"delta\": \"three.\"}\n\nevent: response.completed\ndata: {\"type\": \"response.completed\", \"sequence_number\": 4, \"response\": {\"id\": \"resp_68f0a1\", \"object\": \"response\", \"created_at\": 1762800000, \"status\": \"completed\", \"model\": \"gpt-5.5\", \"incomplete_details\": null, \"output\": [{\"type\": \"message\", \"id\": \"msg_68f0a2\", \"status\": \"completed\", \"role\": \"assistant\", \"content\": [{\"type\": \"output_text\", \"text\": \"One, two, three.\", \"annotations\": [], \"logprobs\": []}]}], \"parallel_tool_calls\": true, \"usage\": {\"input_tokens\": 15, \"input_tokens_details\": {\"cached_tokens\": 0}, \"output_tokens\": 7, \"output_tokens_details\": {\"reasoning_tokens\": 0}, \"total_tokens\": 22}}}\n\n"
+  }
+ },
+ {
+  "name": "status-429",
+  "match": {
+   "method": "POST",
+   "path": "",
+   "bodyIncludes": "[case:status-429]"
+  },
+  "response": {
+   "status": 429,
+   "headers": {
+    "retry-after": "2",
+    "x-request-id": "req_abc"
+   },
+   "json": {
+    "error": {
+     "message": "Rate limit reached for gpt-5.5-mini on requests per min (RPM): Limit 500, Used 500.",
+     "type": "requests",
+     "param": null,
+     "code": "rate_limit_exceeded"
+    }
+   }
+  }
+ },
+ {
+  "name": "status-400",
+  "match": {
+   "method": "POST",
+   "path": "",
+   "bodyIncludes": "[case:status-400]"
+  },
+  "response": {
+   "status": 400,
+   "json": {
+    "error": {
+     "message": "Invalid value for 'messages[0].content'.",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": null
+    }
+   }
+  }
+ },
+ {
+  "name": "status-401",
+  "match": {
+   "method": "POST",
+   "path": "",
+   "bodyIncludes": "[case:status-401]"
+  },
+  "response": {
+   "status": 401,
+   "json": {
+    "error": {
+     "message": "Incorrect API key provided: sk-proj-****.",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": "invalid_api_key"
+    }
+   }
+  }
+ },
+ {
+  "name": "status-500",
+  "match": {
+   "method": "POST",
+   "path": "",
+   "bodyIncludes": "[case:status-500]"
+  },
+  "response": {
+   "status": 500,
+   "json": {
+    "error": {
+     "message": "The server had an error while processing your request.",
+     "type": "server_error",
+     "param": null,
+     "code": null
+    }
+   }
+  }
+ },
+ {
+  "name": "tool-parts",
+  "match": {
+   "method": "POST",
+   "path": "/responses",
+   "bodyIncludes": "[case:tool-parts]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "resp_68f0a1",
+    "object": "response",
+    "created_at": 1762800000,
+    "status": "completed",
+    "model": "gpt-5.5",
+    "incomplete_details": null,
+    "output": [
+     {
+      "type": "message",
+      "id": "msg_68f0a2",
+      "status": "completed",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "It is 18 degrees and clear in Paris.",
+        "annotations": [],
+        "logprobs": []
+       }
+      ]
+     }
+    ],
+    "parallel_tool_calls": true,
+    "usage": {
+     "input_tokens": 120,
+     "input_tokens_details": {
+      "cached_tokens": 0
+     },
+     "output_tokens": 12,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 132
+    }
+   }
+  }
+ },
+ {
+  "name": "models",
+  "match": {
+   "method": "GET",
+   "path": "/models"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "object": "list",
+    "data": [
+     {
+      "id": "gpt-5.5",
+      "object": "model",
+      "created": 1760000000,
+      "owned_by": "system"
+     }
+    ]
+   }
+  }
+ }
+]

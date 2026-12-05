@@ -1,0 +1,28 @@
+{
+  "name": "@launchwrighthq/api",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./schema": "./src/schema.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@launchwrighthq/audit": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/rbac": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "hono": "~4.13.17",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

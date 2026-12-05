@@ -1,0 +1,16 @@
+{
+  "id": "ch_T3stSubC0nf",
+  "account_id": "biz_T3stAcc0unt",
+  "mode": "payment",
+  "currency": "usd",
+  "metadata": {
+    "order_id": "0190f0f0-0000-7000-8000-00000000a002"
+  },
+  "purchase_url": "https://whop.com/checkout/ch_T3stSubC0nf",
+  "variant": {
+    "id": "plan_Inl1neSub",
+    "billing_type": "renewal",
+    "billing_period": 30,
+    "currency": "usd"
+  }
+}

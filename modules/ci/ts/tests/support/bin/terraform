@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# A stub of the terraform CLI for the setup-terraform shim test. `version -json` prints the
+# version in $TF_STUB_VERSION.
+set -euo pipefail
+if [[ "$*" == "version -json" ]]; then
+  printf '{"terraform_version":"%s","platform":"linux_amd64"}\n' "${TF_STUB_VERSION:?}"
+  exit 0
+fi
+echo "terraform stub: unknown call $*" >&2
+exit 127

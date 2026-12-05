@@ -1,0 +1,40 @@
+{
+  "name": "@launchwrighthq/abuse",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./testing": "./src/testing/index.mts"
+  },
+  "launchwright": {
+    "fixtures": ["contract"]
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@launchwrighthq/cache": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@launchwrighthq/audit": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/audit": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/audit": {
+      "optional": true
+    }
+  }
+}

@@ -1,0 +1,66 @@
+# A small workflow with echo steps for the local runner tests.
+name: echo
+on: push
+
+env:
+  GREETING: hello
+
+jobs:
+  first:
+    runs-on: ubuntu-24.04
+    outputs:
+      word: ${{ steps.say.outputs.word }}
+    steps:
+      - id: say
+        name: say
+        run: |
+          echo "${{ env.GREETING }} from ${{ github.repository }}"
+          echo "word=lantern" >> "$GITHUB_OUTPUT"
+          echo "LATER=set-by-env-file" >> "$GITHUB_ENV"
+      - name: later
+        run: echo "later is $LATER"
+      - name: only on a pull request
+        if: github.event_name == 'pull_request'
+        run: echo never
+
+  second:
+    needs: first
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        size: [small, large]
+    steps:
+      - run: echo "${{ needs.first.outputs.word }} ${{ matrix.size }} ${{ format('{0}-{1}', 'a', 'b') }}"
+      - name: functions
+        if: contains(fromJSON('["x","y"]'), 'y') && startsWith(github.ref, 'refs/heads/')
+        run: echo "functions ok"
+      - name: json
+        run: echo '${{ toJSON(matrix) }}' | tr -d ' \n'; echo
+
+  broken:
+    needs: first
+    runs-on: ubuntu-24.04
+    steps:
+      - run: exit 4
+      - name: after the failure
+        run: echo should not run
+      - name: cleanup
+        if: always()
+        run: echo cleanup ran
+      - name: on failure
+        if: failure()
+        run: echo failure seen
+
+  after-broken:
+    needs: broken
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo never
+
+  secret:
+    runs-on: ubuntu-24.04
+    env:
+      TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+    steps:
+      - name: use the token
+        run: echo "token is $TOKEN"

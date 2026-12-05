@@ -1,0 +1,17 @@
+{
+  "kind": "dns",
+  "specVersion": "2",
+  "cases": [
+    { "name": "txt gives the value of a name with one TXT record" },
+    { "name": "txt gives every value of a name with two TXT records" },
+    { "name": "txt joins a value that DNS splits into strings" },
+    { "name": "txt reads a name in upper case or with a trailing dot as the same name" },
+    { "name": "txt gives [] for a name with no TXT record and for a name that does not exist" },
+    { "name": "txt rejects with tenancy.dns.lookup when the lookup fails" },
+    { "name": "records gives the A and AAAA addresses of a name" },
+    { "name": "records gives MX, NS and CNAME host names in lower case without the trailing dot" },
+    { "name": "records gives the TXT values that txt gives" },
+    { "name": "records gives [] for a missing name and for a type that the name lacks" },
+    { "name": "records rejects with tenancy.dns.lookup when the lookup fails" }
+  ]
+}

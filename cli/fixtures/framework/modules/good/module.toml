@@ -1,0 +1,15 @@
+name = "good"
+summary = "Fixture module good"
+requires = ["kernel"]
+role = "shared"
+languages = ["ts", "py"]
+
+[submodules]
+extra = {}
+
+[contributes]
+commands = ["lw sync"]
+
+[runtime-only]
+store = "Fixture: the store runs in TS only."
+"extra/sink" = "Fixture: the sink runs in TS only."

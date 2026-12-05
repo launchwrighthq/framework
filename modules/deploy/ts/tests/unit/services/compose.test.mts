@@ -1,0 +1,392 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { recordedFetch } from '@launchwrighthq/testing';
+import { describe, expect, it } from 'vitest';
+import { composeSettings, fetchCloudflareRanges, renderCaddyfile, renderCompose, renderEnv, renderNodePrepareScript, type RolloutEvent, versionPath } from '../../../src/index.mts';
+import { CONTRACT_RELEASES } from '../../../src/testing/index.mts';
+import { composeConfig, composeWorld, OTHER_DIGEST } from '../../support/worlds.mts';
+
+const [r1, r2, r3] = CONTRACT_RELEASES;
+const ups = (cmds: string[]): string[] => cmds.filter((c) => c.includes(' up -d '));
+
+describe('compose files', () => {
+  const s = composeSettings.parse(composeConfig());
+
+  it('pins the image by the built digest and publishes ports on 127.0.0.1 only', () => {
+    const doc = JSON.parse(renderCompose(s, r1)) as { name: string; services: Record<string, Record<string, unknown>> };
+    expect(doc.name).toBe('app');
+    expect(doc.services.web).toMatchObject({ image: `ghcr.io/acme/app@${r1.digest}`, ports: ['127.0.0.1:3000:3000'], env_file: ['.env'] });
+    expect(doc.services.caddy).toMatchObject({ image: 'caddy:2.10-alpine', volumes: ['/srv/app/Caddyfile:/etc/caddy/Caddyfile:ro', 'caddy_data:/data', 'caddy_config:/config'] });
+    expect(JSON.stringify(doc)).not.toContain('sekret');
+  });
+
+  it('writes one Caddy site per service with a domain', () => {
+    expect(renderCaddyfile(s)).toBe('{\n\temail ops@example.com\n}\n\napp.example.com {\n\treverse_proxy web:3000\n}\n');
+  });
+
+  it('refuses an env value with a line break, and names the key only', () => {
+    expect(() => renderEnv({ A: 'x\nB=injected' })).toThrow(/env key A/);
+    expect(() => renderEnv({ A: 'x\nB=injected' })).not.toThrow(/injected/);
+  });
+});
+
+describe('compose extras and Cloudflare-only ingress', () => {
+  const RANGES = { v4: ['173.245.48.0/20', '103.21.244.0/22'], v6: ['2400:cb00::/32'] };
+  const MAIL = { image: 'example/mailserver:1.0', ports: ['25:25', '465:465'], volumes: ['mail_data:/var/mail'] };
+
+  it('renders an extra service as it is, next to the app services, with its named volumes', () => {
+    const s = composeSettings.parse(composeConfig({ extras: { mail: MAIL }, volumes: { mail_data: {} } }));
+    const doc = JSON.parse(renderCompose(s, r1)) as { services: Record<string, Record<string, unknown>>; volumes: Record<string, unknown> };
+    expect(doc.services.mail).toEqual({ restart: 'unless-stopped', ...MAIL, labels: { 'dev.launchwright.extra': 'true' } });
+    expect(doc.volumes).toEqual({ mail_data: {}, caddy_data: {}, caddy_config: {} });
+    expect(doc.services.caddy?.depends_on).toEqual(['web']);
+  });
+
+  it('refuses an extra service without an image or with the name of an app service', () => {
+    expect(composeSettings.safeParse(composeConfig({ extras: { mail: { ports: ['25:25'] } } })).error?.issues[0]?.path).toEqual(['extras', 'mail', 'image']);
+    expect(composeSettings.safeParse(composeConfig({ extras: { web: MAIL } })).error?.issues[0]?.path).toEqual(['extras', 'web']);
+  });
+
+  it('rolls out and reads status of the app services only, with an extra service in the file', async () => {
+    const { target } = composeWorld({ extras: { mail: MAIL } });
+    expect((await target.apply(await target.plan(r1))).status).toBe('applied');
+    const status = await target.status();
+    expect(status.map((n) => [n.healthy, n.digest])).toEqual(status.map(() => [true, r1.digest]));
+  });
+
+  it('closes the connection of a peer outside the ranges of Cloudflare before the proxy', () => {
+    const s = composeSettings.parse(composeConfig({ caddy: { email: 'ops@example.com', cloudflareOnly: true, cloudflareRanges: RANGES } }));
+    const cf = '173.245.48.0/20 103.21.244.0/22 2400:cb00::/32';
+    expect(renderCaddyfile(s)).toBe(
+      [
+        '{',
+        '\temail ops@example.com',
+        '\tservers {',
+        `\t\ttrusted_proxies static ${cf}`,
+        '\t\tclient_ip_headers Cf-Connecting-Ip',
+        '\t}',
+        '}',
+        '',
+        'app.example.com {',
+        '\troute {',
+        `\t\t@not_cloudflare not remote_ip ${cf}`,
+        '\t\tabort @not_cloudflare',
+        '\t\treverse_proxy web:3000',
+        '\t}',
+        '}',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('refuses cloudflareOnly without the ranges and names the command that writes them', () => {
+    const issue = composeSettings.safeParse(composeConfig({ caddy: { cloudflareOnly: true } })).error?.issues[0];
+    expect(issue?.path).toEqual(['caddy', 'cloudflareRanges']);
+    expect(issue?.message).toContain('lw deploy cloudflare-ips');
+  });
+});
+
+interface SampleCompose {
+  stackServices: string[];
+  primaryDomain: string;
+  settings: Record<string, unknown> & { extras: Record<string, Record<string, unknown>>; volumes: Record<string, unknown>; caddy: Record<string, unknown> };
+  caddy: { edgeRanges: string[]; trustedProxies: string; clientIpHeaders: string; notCloudflare: string; abort: string; proxiedSites: Array<{ address: string; upstream: string }> };
+}
+
+const sampleApp = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'fixtures', 'sample-app', 'compose.json'), 'utf8')) as SampleCompose;
+
+/** The stack settings, with the ranges that the recorded Cloudflare list gives. */
+async function sampleAppSettings(): Promise<Record<string, unknown>> {
+  const ranges = await fetchCloudflareRanges(recordedFetch('fixtures/http/cloudflare/ips.json'));
+  return { ...sampleApp.settings, caddy: { ...sampleApp.settings.caddy, cloudflareRanges: ranges } };
+}
+
+describe('a sample host stack with an extra service', () => {
+  it('renders the service list of the stack, with the extra service as it is', async () => {
+    const s = composeSettings.parse(composeConfig(await sampleAppSettings()));
+    const doc = JSON.parse(renderCompose(s, r1)) as { services: Record<string, Record<string, unknown>>; volumes: Record<string, unknown> };
+    expect(Object.keys(doc.services).sort()).toEqual([...sampleApp.stackServices].sort());
+    for (const [name, extra] of Object.entries(sampleApp.settings.extras)) expect(doc.services[name]).toEqual({ ...extra, labels: { 'dev.launchwright.extra': 'true' } });
+    expect(doc.volumes).toMatchObject(sampleApp.settings.volumes);
+  });
+
+  it('rolls out and reads status of the app services, never of the extra service', async () => {
+    const { target } = composeWorld(await sampleAppSettings());
+    expect((await target.apply(await target.plan(r1))).status).toBe('applied');
+    const appServices = sampleApp.stackServices.filter((name) => name !== 'caddy' && !(name in sampleApp.settings.extras));
+    for (const node of await target.status()) expect(node.containers.map((c) => c.service).sort()).toEqual(appServices.sort());
+  });
+
+  it('writes the trusted ranges and the client header of the Caddyfile', async () => {
+    const lines = renderCaddyfile(composeSettings.parse(composeConfig(await sampleAppSettings()))).split('\n');
+    const servers = lines.indexOf('\tservers {');
+    expect(lines.slice(servers + 1, servers + 3)).toEqual([`\t\t${sampleApp.caddy.trustedProxies}`, `\t\t${sampleApp.caddy.clientIpHeaders}`]);
+  });
+
+  it('closes a peer outside the Cloudflare ranges before the proxy on each proxied site', async () => {
+    const s = composeSettings.parse(composeConfig(await sampleAppSettings()));
+    const lines = renderCaddyfile(s).split('\n');
+    const edge = new Set(sampleApp.caddy.edgeRanges);
+    const notCloudflare = sampleApp.caddy.notCloudflare
+      .split(' ')
+      .filter((word) => !edge.has(word))
+      .join(' ');
+    for (const site of sampleApp.caddy.proxiedSites) {
+      const address = site.address.replaceAll('{$PRIMARY_DOMAIN}', sampleApp.primaryDomain);
+      const start = lines.indexOf(`${address} {`);
+      expect(start).toBeGreaterThanOrEqual(0);
+      const port = s.services[site.upstream]?.port;
+      expect(lines.slice(start + 1, start + 5)).toEqual(['\troute {', `\t\t${notCloudflare}`, `\t\t${sampleApp.caddy.abort}`, `\t\treverse_proxy ${site.upstream}:${String(port)}`]);
+    }
+  });
+});
+
+describe('the key check before rollout', () => {
+  const withKeys = (keys: string[], env: Record<string, string> = {}) => ({ ...r1, env, requiredKeys: keys });
+
+  it('stops before any node changes when a node lacks a required key, and names the key only', async () => {
+    const { target, ssh } = composeWorld();
+    const result = await target.apply(await target.plan(withKeys(['DATABASE_URL', 'STRIPE_KEY'], { DATABASE_URL: 'postgres://sekret@db/app' })));
+    expect(result).toMatchObject({ status: 'stopped', code: 'deploy.rollout.keys', reason: 'app-1 lacks STRIPE_KEY in the release env and its host env; no node changed' });
+    expect(ssh.host('h1').commands.some((c) => c.includes(' pull '))).toBe(false);
+    expect(JSON.stringify(result)).not.toContain('sekret');
+  });
+
+  it('accepts a key that the host env file holds, read by name only', async () => {
+    const { target, ssh } = composeWorld({ hostEnv: '/etc/app/app.env' });
+    for (const h of ['h1', 'h2', 'h3']) ssh.host(h).files.set('/etc/app/app.env', 'STRIPE_KEY=sk_live_sekret\n');
+    const result = await target.apply(await target.plan(withKeys(['STRIPE_KEY'])));
+    expect(result.status).toBe('applied');
+    const compose = JSON.parse(ssh.host('h1').files.get(`/srv/app/releases/${r1.id}/compose.yaml`) as string) as { services: { web: { env_file: string[] } } };
+    expect(compose.services.web.env_file).toEqual(['.env', '/etc/app/app.env']);
+  });
+});
+
+describe('the backup unit', () => {
+  it('installs the script, the service and the timer on each node and enables the timer', async () => {
+    const { target, ssh } = composeWorld({ backup: { database: {}, volumes: ['uploads'] } });
+    expect(await target.installBackup()).toEqual({ unit: 'app-backup', nodes: ['app-1', 'app-2', 'app-3'] });
+    const h1 = ssh.host('h1');
+    expect([...h1.files.keys()].filter((f) => f.startsWith('/srv/app/backup/')).sort()).toEqual([
+      '/srv/app/backup/app-backup.service',
+      '/srv/app/backup/app-backup.timer',
+      '/srv/app/backup/backup.sh',
+    ]);
+    expect(h1.units).toEqual(["sudo -n systemctl link '/srv/app/backup/app-backup.service' '/srv/app/backup/app-backup.timer' && sudo -n systemctl enable --now 'app-backup.timer'"]);
+  });
+});
+
+describe('compose-ssh rollout', () => {
+  it('pulls on every node before any node stops, then switches one node at a time', async () => {
+    const events: RolloutEvent[] = [];
+    const { target } = composeWorld();
+    const result = await target.apply(await target.plan(r1), { onEvent: (e) => events.push(e) });
+    expect(result.status).toBe('applied');
+    expect(events.map((e) => `${e.node} ${e.step}`)).toEqual([
+      'app-1 pull',
+      'app-2 pull',
+      'app-3 pull',
+      'app-1 digest',
+      'app-2 digest',
+      'app-3 digest',
+      'app-1 switch',
+      'app-1 health',
+      'app-1 verify',
+      'app-2 switch',
+      'app-2 health',
+      'app-2 verify',
+      'app-3 switch',
+      'app-3 health',
+      'app-3 verify',
+    ]);
+  });
+
+  it('a pulled digest that differs from the build stops before the first node, and no node switches', async () => {
+    const { target, ssh } = composeWorld();
+    await target.apply(await target.plan(r1));
+    for (const h of ssh.hosts.values()) h.commands.length = 0;
+    ssh.host('h2').pullAs = OTHER_DIGEST;
+    const result = await target.apply(await target.plan(r2));
+    expect(result).toMatchObject({ status: 'stopped', code: 'deploy.rollout.digest' });
+    expect(result.reason).toContain(`app-2 pulled ${OTHER_DIGEST}, the build is ${r2.digest}`);
+    expect(result.nodes.map((n) => n.outcome)).toEqual(['skipped', 'failed', 'skipped']);
+    for (const h of ssh.hosts.values()) {
+      expect(ups(h.commands)).toEqual([]);
+      expect(h.running?.digest).toBe(r1.digest);
+    }
+  });
+
+  it('the rollout stops at the first unhealthy node, reverts it, and leaves the rest on the old release', async () => {
+    const { target, ssh } = composeWorld();
+    await target.apply(await target.plan(r1));
+    for (const h of ssh.hosts.values()) h.commands.length = 0;
+    ssh.host('h2').unhealthyDigests.add(r2.digest);
+    const result = await target.apply(await target.plan(r2));
+    expect(result).toMatchObject({ status: 'stopped', code: 'deploy.rollout.unhealthy' });
+    expect(result.nodes).toEqual([
+      { node: 'app-1', outcome: 'updated' },
+      { node: 'app-2', outcome: 'reverted', detail: 'back on r1' },
+      { node: 'app-3', outcome: 'skipped' },
+    ]);
+    expect(ssh.host('h1').running).toMatchObject({ release: 'r2', digest: r2.digest });
+    expect(ssh.host('h2').running).toMatchObject({ release: 'r1', digest: r1.digest });
+    expect(ssh.host('h3').running).toMatchObject({ release: 'r1', digest: r1.digest });
+    expect(ups(ssh.host('h3').commands)).toEqual([]);
+    expect(ssh.host('h2').files.get('/srv/app/current')).toBe('r1');
+  });
+
+  it('a failed pull stops before any node switches', async () => {
+    const { target, ssh } = composeWorld();
+    ssh.host('h3').failPull = true;
+    const result = await target.apply(await target.plan(r1));
+    expect(result).toMatchObject({ status: 'stopped', code: 'deploy.rollout.prepare' });
+    for (const h of ssh.hosts.values()) expect(ups(h.commands)).toEqual([]);
+  });
+
+  it('a node with no earlier release that fails the gate is failed, not reverted', async () => {
+    const { target, ssh } = composeWorld();
+    ssh.host('h1').unhealthyDigests.add(r1.digest);
+    const result = await target.apply(await target.plan(r1));
+    expect(result.nodes.map((n) => n.outcome)).toEqual(['failed', 'skipped', 'skipped']);
+  });
+
+  it('sends env values through stdin only, into a mode 0600 file, never in a command line', async () => {
+    const { target, ssh } = composeWorld();
+    await target.apply(await target.plan(r3));
+    const h1 = ssh.host('h1');
+    expect(h1.files.get('/srv/app/releases/r3/.env')).toBe('DATABASE_URL=postgres://app:sekret@db/app\n');
+    expect(h1.commands.join('\n')).not.toContain('sekret');
+    expect(h1.commands.filter((c) => c.startsWith('umask 077 && cat > '))).toHaveLength(4);
+  });
+
+  it('status reads each node from its containers, its current file and its GET /version', async () => {
+    const { target } = composeWorld();
+    await target.apply(await target.plan(r1));
+    const [first] = await target.status();
+    expect(first).toEqual({
+      node: 'app-1',
+      release: 'r1',
+      digest: r1.digest,
+      envDigest: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
+      healthy: true,
+      containers: [{ service: 'web', state: 'running', health: 'healthy', digest: r1.digest }],
+      reports: null,
+    });
+  });
+
+  it('an unreachable node reads unhealthy with the reason, and the others still read', async () => {
+    const { target, ssh } = composeWorld();
+    await target.apply(await target.plan(r1));
+    ssh.hosts.delete('h3');
+    const status = await target.status();
+    expect(status.map((n) => n.healthy)).toEqual([true, true, false]);
+    expect(status[2]?.detail).toContain('ECONNREFUSED');
+  });
+
+  it('a target without nodes or services is a config error that names the key', async () => {
+    const { target } = composeWorld({ nodes: [] });
+    await expect(target.plan(r1)).rejects.toMatchObject({ code: 'deploy.target.config', context: { key: 'nodes' } });
+  });
+
+  it('refuses a plan of another target', async () => {
+    const a = composeWorld();
+    const b = composeWorld({ target: 'staging' });
+    await expect(b.target.apply(await a.target.plan(r1))).rejects.toMatchObject({ code: 'deploy.plan.stale' });
+  });
+});
+
+describe('compose-ssh GET /version', () => {
+  const STAMP = { version: '1.4.0', release: '1842-a1b2c3d', commit: `a1b2c3d${'4'.repeat(33)}`, builtAt: '2026-11-20T10:31:07Z' };
+
+  it('reads the stamp that the app answers beside its health path', async () => {
+    const { target, ssh } = composeWorld();
+    for (const host of ssh.hosts.values()) host.versionBody = JSON.stringify(STAMP);
+    expect((await target.apply(await target.plan(r1))).status).toBe('applied');
+    expect((await target.status()).map((n) => n.reports)).toEqual([STAMP, STAMP, STAMP]);
+    const { web } = composeConfig().services as { web: { port: number } };
+    expect(ssh.hosts.get('h1')?.commands.at(-1)).toBe(`curl -fsS --max-time 5 'http://127.0.0.1:${web.port}/version'`);
+  });
+
+  it('reports no stamp for a node whose app answers 404 or a body that is no stamp', async () => {
+    const { target, ssh } = composeWorld();
+    ssh.hosts.get('h2')!.versionBody = '{"release":"r1"}';
+    expect((await target.apply(await target.plan(r1))).status).toBe('applied');
+    expect((await target.status()).map((n) => n.reports)).toEqual([null, null, null]);
+  });
+
+  it('leaves the stamp out when no app service has a health path', async () => {
+    const { web } = composeConfig().services as { web: { port: number } };
+    const { target } = composeWorld({ services: { web: { port: web.port } } });
+    expect((await target.apply(await target.plan(r1))).status).toBe('applied');
+    expect((await target.status()).map((n) => 'reports' in n)).toEqual([false, false, false]);
+  });
+
+  it.each([
+    ['/health', '/version'],
+    ['/api/health', '/api/version'],
+    ['/', '/version'],
+  ])('puts GET /version beside the health path %s', (health, want) => {
+    expect(versionPath(health)).toBe(want);
+  });
+});
+
+describe('keys of an extra service', () => {
+  const RABBIT = { image: 'rabbitmq:4.1-management-alpine', env_file: ['rabbitmq.env'] };
+  const extraEnv = { rabbitmq: { RABBITMQ_DEFAULT_USER: 'RABBITMQ_USER', RABBITMQ_DEFAULT_PASS: 'RABBITMQ_PASSWORD' } };
+  const withKeys = { ...r1, extraEnv: { rabbitmq: { RABBITMQ_DEFAULT_USER: 'acme', RABBITMQ_DEFAULT_PASS: 'rabbit-sekret' } } };
+  const file = `/srv/app/releases/${r1.id}/${['.env', 'extra', 'rabbitmq'].join('.')}`;
+
+  it('adds the extra env file to the env files of the extra, after the files it names', () => {
+    const doc = JSON.parse(renderCompose(composeSettings.parse(composeConfig({ extras: { rabbitmq: RABBIT }, extraEnv })), withKeys)) as { services: Record<string, Record<string, unknown>> };
+    expect(doc.services.rabbitmq?.env_file).toEqual(['rabbitmq.env', ['.env', 'extra', 'rabbitmq'].join('.')]);
+    expect(JSON.stringify(doc)).not.toContain('sekret');
+  });
+
+  it('refuses extraEnv of a name that is not an extra service', () => {
+    expect(composeSettings.safeParse(composeConfig({ extras: { rabbitmq: RABBIT }, extraEnv: { ghost: { A: 'B' } } })).error?.issues[0]?.path).toEqual(['extraEnv', 'ghost']);
+  });
+
+  it('writes the mapped values beside the release env through stdin into a mode 0600 file', async () => {
+    const { target, ssh } = composeWorld({ extras: { rabbitmq: RABBIT }, extraEnv });
+    expect((await target.apply(await target.plan(withKeys))).status).toBe('applied');
+    const h1 = ssh.host('h1');
+    expect(h1.files.get(file)).toBe('RABBITMQ_DEFAULT_USER=acme\nRABBITMQ_DEFAULT_PASS=rabbit-sekret\n');
+    expect(h1.commands.filter((c) => c.includes(file))).toEqual([`umask 077 && cat > '${file}.lw-tmp' && mv -f '${file}.lw-tmp' '${file}'`]);
+    expect(h1.commands.join('\n')).not.toContain('sekret');
+  });
+});
+
+describe('node prepare', () => {
+  it('renders an idempotent install script with the apt repository and the version holds', () => {
+    const script = renderNodePrepareScript();
+    expect(script.startsWith('#!/usr/bin/env bash')).toBe(true);
+    expect(script).toContain('https://download.docker.com/linux/${ID}');
+    expect(script).toContain('apt-mark hold docker-ce docker-ce-cli docker-compose-plugin');
+    expect(script.trimEnd().endsWith('docker compose version')).toBe(true);
+  });
+
+  it('installs the pinned docker and the folder on a fresh node', async () => {
+    const { target, ssh } = composeWorld();
+    const result = await target.prepareNode('app-1');
+    expect(result).toMatchObject({ node: 'app-1', outcome: 'prepared', compose: '2.29.7' });
+    const h = ssh.host('h1');
+    expect(h.docker).toEqual({ engine: '27.3.1', compose: '2.29.7' });
+    expect(h.dirs.has('/srv/app')).toBe(true);
+  });
+
+  it('reports unchanged on a second run and starts no install', async () => {
+    const { target, ssh } = composeWorld();
+    await target.prepareNode('app-1');
+    const h = ssh.host('h1');
+    h.commands.length = 0;
+    const result = await target.prepareNode('app-1');
+    expect(result.outcome).toBe('unchanged');
+    expect(h.commands.some((c) => c.startsWith('sudo -n bash '))).toBe(false);
+  });
+
+  it('throws deploy.node.prepare when docker compose is absent after the install', async () => {
+    const { target, ssh } = composeWorld();
+    ssh.host('h1').brokenCompose = true;
+    await expect(target.prepareNode('app-1')).rejects.toMatchObject({ code: 'deploy.node.prepare', context: { node: 'app-1' } });
+  });
+});

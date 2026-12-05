@@ -1,0 +1,19 @@
+[
+  {
+    "text": "Modules",
+    "items": [
+      {
+        "text": "alpha",
+        "link": "/reference/modules/alpha"
+      }
+    ]
+  },
+  {
+    "text": "Driver Kinds",
+    "items": []
+  },
+  {
+    "text": "CLI Commands",
+    "link": "/reference/cli"
+  }
+]

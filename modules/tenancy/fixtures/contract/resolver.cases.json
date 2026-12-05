@@ -1,0 +1,9 @@
+{
+  "kind": "resolver",
+  "specVersion": "1",
+  "cases": [
+    { "name": "resolve gives null or a well-formed hint for every request, and never throws" },
+    { "name": "resolve gives the same hint for the same request and never reads the body" },
+    { "name": "a tenant header from a caller that is not trusted has no effect" }
+  ]
+}

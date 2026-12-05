@@ -1,0 +1,29 @@
+name = "telegram"
+summary = "Telegram bot engine, command menus, bot registry, the shared send rate and blocked set, Mini App initData check, Stars, MTProto user client"
+requires = ["kernel", "db", "http", "queue", "cache", "i18n", "rbac", "secrets"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+engine    = { default = true }
+menu      = { default = true }
+bots      = { default = true }
+miniapp   = { default = true }
+console   = { requires = ["console", "api"] }
+stars     = { requires = ["payments"] }
+mtproto   = {}
+
+[contributes]
+providers   = ["telegramProvider"]
+schema      = "ts/src/schema.mts"
+tables      = ["telegram.bots", "telegram.sessions", "telegram.state", "telegram.blocked", "telegram.users", "telegram.roles", "telegram.chats", "telegram.links"]
+permissions = ["telegram.bots.read", "telegram.bots.write"]
+routes      = ["telegram.webhook"]
+jobs        = ["telegram.reach_probe"]
+commands    = ["lw tg menu sync", "lw tg webhook set", "lw tg webhook info", "lw tg checklist"]
+stubs       = "stubs"
+harness     = ["skills/lw-telegram-setup"]
+
+[testing]
+binaries = ["chrome-headless-shell"]
+services = ["postgres"]

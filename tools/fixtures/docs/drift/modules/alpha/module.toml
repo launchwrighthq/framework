@@ -1,0 +1,4 @@
+name = "alpha"
+summary = "Alpha drift fixture module"
+requires = ["kernel"]
+languages = ["ts"]

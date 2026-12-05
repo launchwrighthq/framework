@@ -1,0 +1,106 @@
+{
+  "name": "@launchwrighthq/auth",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./schema": "./src/schema/index.mts",
+    "./testing": "./src/testing/index.mts",
+    "./console": "./src/console/index.mts",
+    "./ui": "./src/ui/index.mts",
+    "./ui/solid": "./src/ui/services/solid/index.mts",
+    "./ui/react": "./src/ui/services/react/index.mts",
+    "./ui/auth.css": "./src/ui/services/auth.css"
+  },
+  "launchwright": {
+    "fixtures": ["contract"]
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@launchwrighthq/audit": "workspace:*",
+    "@launchwrighthq/cache": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/rbac": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "intl-messageformat": "^12.1.4",
+    "jose": "^6.1.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "@launchwrighthq/api": "workspace:*",
+    "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/mail": "workspace:*",
+    "@launchwrighthq/notify": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/telegram": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@launchwrighthq/ui": "workspace:*",
+    "@solidjs/testing-library": "^0.8.10",
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/react": "^16.3.0",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.0.0",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "solid-js": "~1.9.18",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0",
+    "vite-plugin-solid": "~2.11.15",
+    "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/api": "workspace:*",
+    "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/mail": "workspace:*",
+    "@launchwrighthq/notify": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/telegram": "workspace:*",
+    "@launchwrighthq/ui": "workspace:*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "solid-js": "^1.9.0"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/api": {
+      "optional": true
+    },
+    "@launchwrighthq/console": {
+      "optional": true
+    },
+    "@launchwrighthq/mail": {
+      "optional": true
+    },
+    "@launchwrighthq/notify": {
+      "optional": true
+    },
+    "@launchwrighthq/queue": {
+      "optional": true
+    },
+    "@launchwrighthq/telegram": {
+      "optional": true
+    },
+    "@launchwrighthq/ui": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
+  }
+}

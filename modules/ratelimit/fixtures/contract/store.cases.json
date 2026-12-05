@@ -1,0 +1,16 @@
+{
+  "kind": "ratelimit.store",
+  "specVersion": "1",
+  "cases": [
+    { "name": "runs the fixed and the sliding window" },
+    { "name": "fixed window: the limit passes, the next take is refused, a new window starts at 0" },
+    { "name": "fixed window: a cost of 2 takes two units" },
+    { "name": "sliding window: the previous window counts with its weight" },
+    { "name": "token bucket: the burst passes at once, then one token per refill step" },
+    { "name": "keys are independent" },
+    { "name": "peek reads the state without a take" },
+    { "name": "reset removes the bucket (or the store refuses it)" },
+    { "name": "list gives the live buckets of a prefix" },
+    { "name": "N parallel takes never pass more than the limit" }
+  ]
+}

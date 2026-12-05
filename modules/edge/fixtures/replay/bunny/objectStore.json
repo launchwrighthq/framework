@@ -1,0 +1,35 @@
+{
+  "source": "Bunny core API storage zones (GET and POST /storagezone, StorageZoneModel and StorageZoneModelAdd) from https://core-api-public-docs.b-cdn.net/docs/v3/public.json. Ids are replaced; passwords are replaced with a marker.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/storagezone", "headers": { "accesskey": "test-bunny-key" } },
+        "response": {
+          "status": 200,
+          "body": [
+            { "Id": 301, "Name": "other-zone", "Password": "fixture-not-a-secret", "Deleted": false, "Region": "DE", "StorageHostname": "storage.bunnycdn.com" },
+            { "Id": 302, "Name": "lw-media", "Password": "fixture-not-a-secret", "Deleted": true, "Region": "DE", "StorageHostname": "storage.bunnycdn.com" }
+          ]
+        }
+      },
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/storagezone", "body": { "Name": "lw-media", "Region": "DE" } },
+        "response": {
+          "status": 201,
+          "body": { "Id": 303, "Name": "lw-media", "Password": "fixture-not-a-secret", "Deleted": false, "Region": "DE", "StorageHostname": "storage.bunnycdn.com" }
+        }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/storagezone" },
+        "response": {
+          "status": 200,
+          "body": [
+            { "Id": 301, "Name": "other-zone", "Password": "fixture-not-a-secret", "Deleted": false, "Region": "DE" },
+            { "Id": 302, "Name": "lw-media", "Password": "fixture-not-a-secret", "Deleted": true, "Region": "DE" },
+            { "Id": 303, "Name": "lw-media", "Password": "fixture-not-a-secret", "Deleted": false, "Region": "DE" }
+          ]
+        }
+      }
+    ]
+  }
+}

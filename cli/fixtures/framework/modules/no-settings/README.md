@@ -1,0 +1,3 @@
+# no-settings
+
+Fixture module.

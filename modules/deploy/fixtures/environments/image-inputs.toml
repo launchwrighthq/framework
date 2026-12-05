@@ -1,0 +1,17 @@
+# A fleet of images whose inputs add folders per image, on the DigitalOcean registry, for two
+# platforms.
+[environments.production]
+targets = ["fleet"]
+
+[[environments.production.steps]]
+kind = "images"
+registry = "docr"
+repository = "registry.digitalocean.com/acme"
+platforms = ["linux/amd64", "linux/arm64"]
+inputs = { render = ["models/render", "prompts/*.md"], worker = ["models/shared"] }
+
+[[environments.production.steps]]
+kind = "release"
+
+[[environments.production.steps]]
+kind = "verify"

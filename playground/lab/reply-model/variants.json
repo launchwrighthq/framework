@@ -1,0 +1,4 @@
+[
+  { "id": "current", "profile": "fake", "prompt": "You answer questions about the notes app. Be friendly and complete." },
+  { "id": "short", "profile": "fake", "model": "fake-1", "prompt": "Answer in one sentence. No greeting.", "params": { "temperature": 0 } }
+]

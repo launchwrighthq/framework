@@ -1,0 +1,25 @@
+# A fixture module manifest with a [dev] table: two processes and one service of any image.
+name = "echo"
+summary = "A fixture module with dev processes and a dev service"
+requires = ["kernel", "base"]
+languages = ["ts"]
+
+[dev.processes.echo]
+runtime = "node"
+command = "node surfaces/module.mjs --config {config}"
+port = true
+lanes = ["mail"]
+
+[dev.processes.control]
+runtime = "python"
+command = "lw-echo --config {config} control"
+tunnel = "fleet"
+when = "fleet != off"
+
+[dev.services.mailpit]
+image = "axllent/mailpit:v1.27"
+ports = { smtp = 1025, http = 8025 }
+env = { MAIL_URL = "smtp://127.0.0.1:{port.smtp}" }
+containerEnv = { MP_SMTP_AUTH = "user:{env.MAIL_PASSWORD}" }
+volumes = { data = "/data" }
+health = { cmd = "wget -qO- http://127.0.0.1:8025/livez" }

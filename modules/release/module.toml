@@ -1,0 +1,12 @@
+name = "release"
+summary = "The product version: the VERSION file and its copies, the release id and stamp of a build, the changelog, lw version and lw release"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers = ["releaseProvider"]
+commands  = ["lw version", "lw release"]
+
+[testing]
+binaries = ["bash", "git", "sleep"]

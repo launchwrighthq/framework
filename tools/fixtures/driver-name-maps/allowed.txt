@@ -1,0 +1,10 @@
+# The maps keyed by driver name that still exist, as `<path> <name>`. The list only shrinks:
+# move the fact to the driver, then delete the line. tools/repo/driver-name-maps.mts reads it.
+modules/broadcasts/ts/src/services/audience.mts CORE_REACH
+modules/deploy/ts/src/services/registry.mts REGISTRY_HOSTS
+modules/deploy/ts/src/services/registry.mts REGISTRY_KEYS
+modules/deploy/ts/src/services/target-keys.mts TARGET_DRIVER_KEYS
+modules/edge/ts/src/services/manager.mts STACK_OPTION_KEYS
+modules/gpu/py/src/launchwright/gpu/placement/services/loads.py JOB_TABLE_URL
+modules/llm/ts/src/services/profiles.mts BUILTIN_DRIVERS
+modules/proxy/ts/src/services/profiles.mts BUILT_IN

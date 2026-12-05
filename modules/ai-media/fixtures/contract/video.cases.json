@@ -1,0 +1,10 @@
+{
+  "kind": "video",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "generate gives an MP4" },
+    { "name": "refuses a blank prompt, no frames and a bad size" },
+    { "name": "a first image needs imageToVideo" }
+  ]
+}

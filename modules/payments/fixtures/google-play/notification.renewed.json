@@ -1,0 +1,11 @@
+{
+  "version": "1.0",
+  "packageName": "com.example.shop",
+  "eventTimeMillis": "1799582001000",
+  "subscriptionNotification": {
+    "version": "1.0",
+    "notificationType": 2,
+    "purchaseToken": "tok-sub-1",
+    "subscriptionId": "premium.monthly"
+  }
+}

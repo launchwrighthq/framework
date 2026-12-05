@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/jobs/states.json",
+  "title": "Job state",
+  "description": "The state of a job row, the allowed transitions and the lease, lease loss, retry, cancel, pause and dead-letter rules. A transition that is not in x-transitions is a bug, and the queue module refuses it.",
+  "type": "string",
+  "enum": ["queued", "running", "succeeded", "failed", "dead", "cancelled", "waiting", "paused"],
+  "x-states": {
+    "queued": "Waits for a worker. A worker can claim it when run_at is now or earlier and no pattern of the pause table matches its kind.",
+    "running": "A worker holds the lease and runs the job.",
+    "succeeded": "The job is done. result holds the return value of the handler. Terminal.",
+    "failed": "The last attempt failed and attempts is less than max_attempts. A retry is due at run_at.",
+    "dead": "The dead-letter set: no attempt is left, the error cannot be retried, or the lease was lost maxLeaseLosses times. Terminal for workers.",
+    "cancelled": "An operator or the producer stopped the job. Terminal.",
+    "waiting": "The job gave up the lease until a resume event. lease_owner holds the event and lease_until the end of the wait (null: no end). No worker claims it. The events are those of the handler, effect.settled:<effect id> for an effect that waits for reconcile, and job.held:<job id> for a job held after a lease loss.",
+    "paused": "An operator paused the job. No worker claims it. paused_from holds the state that resume returns it to."
+  },
+  "x-terminal": ["succeeded", "dead", "cancelled"],
+  "x-transitions": [
+    { "from": "queued", "to": "running", "by": "worker", "when": "claim: run_at <= now() and no pause pattern matches the kind", "sets": "lease_owner, lease_until = now() + lease, attempts = attempts + 1" },
+    { "from": "queued", "to": "cancelled", "by": "operator", "when": "cancel", "sets": "updated_at" },
+    { "from": "queued", "to": "paused", "by": "operator", "when": "pause", "sets": "paused_from = 'queued'" },
+    { "from": "running", "to": "succeeded", "by": "worker", "when": "the handler returns", "sets": "result = the return value of the handler, lease_owner = null, lease_until = null, cancel_requested_at = null" },
+    { "from": "running", "to": "failed", "by": "worker", "when": "the handler throws a retryable error and attempts < max_attempts", "sets": "last_error, run_at = now() + backoff, lease_owner = null, lease_until = null, generation = generation + 1" },
+    { "from": "running", "to": "dead", "by": "worker", "when": "the error cannot be retried, or attempts = max_attempts", "sets": "last_error, lease_owner = null, lease_until = null" },
+    { "from": "running", "to": "queued", "by": "worker", "when": "drain: the worker releases a job it did not start", "sets": "attempts = attempts - 1, lease_owner = null, lease_until = null, generation = generation + 1" },
+    { "from": "running", "to": "cancelled", "by": "worker", "when": "cancel_requested_at is set: the worker sees it at the next heartbeat and the handler stops", "sets": "lease_owner = null, lease_until = null" },
+    { "from": "running", "to": "waiting", "by": "worker", "when": "the handler waits for a resume event, or ctx.effect finds its effect in submitted or uncertain with policy reconcile or manual", "sets": "attempts = attempts - 1, lease_owner = the event, lease_until = the end of the wait or null" },
+    { "from": "running", "to": "dead", "by": "sweeper", "when": "lease loss limit: lease_until < now() and lease_losses + 1 = maxLeaseLosses. This rule comes before the other sweeper rules of a running job.", "sets": "lease_losses = lease_losses + 1, last_error = 'lease lost <n> times', lease_owner = null, lease_until = null" },
+    { "from": "running", "to": "waiting", "by": "sweeper", "when": "lease_until < now() and an effect of the job of policy reconcile or manual is in submitted: the effect becomes uncertain (contracts/jobs/effects.json)", "sets": "attempts = attempts - 1, lease_losses = lease_losses + 1, lease_owner = 'effect.settled:<effect id>', lease_until = null" },
+    { "from": "running", "to": "queued", "by": "sweeper", "when": "lease_until < now(), onLeaseLoss = 'retry' and no effect of the job is in submitted", "sets": "attempts = attempts - 1, lease_losses = lease_losses + 1, last_error = 'lease expired', run_at = now(), lease_owner = null, lease_until = null, generation = generation + 1" },
+    { "from": "running", "to": "waiting", "by": "sweeper", "when": "lease_until < now(), onLeaseLoss = 'hold' and no effect of the job is in submitted", "sets": "attempts = attempts - 1, lease_losses = lease_losses + 1, last_error = 'lease expired', lease_owner = 'job.held:<job id>', lease_until = null" },
+    { "from": "running", "to": "dead", "by": "sweeper", "when": "lease_until < now(), onLeaseLoss = 'fail' and no effect of the job is in submitted", "sets": "lease_losses = lease_losses + 1, last_error = 'lease expired', lease_owner = null, lease_until = null" },
+    { "from": "failed", "to": "running", "by": "worker", "when": "claim: run_at <= now() and no pause pattern matches the kind", "sets": "lease_owner, lease_until = now() + lease, attempts = attempts + 1" },
+    { "from": "failed", "to": "cancelled", "by": "operator", "when": "cancel", "sets": "updated_at" },
+    { "from": "failed", "to": "paused", "by": "operator", "when": "pause", "sets": "paused_from = 'failed'" },
+    { "from": "dead", "to": "queued", "by": "operator", "when": "replay from the dead-letter set", "sets": "attempts = 0, lease_losses = 0, last_error = null, run_at = now(), generation = generation + 1" },
+    { "from": "waiting", "to": "queued", "by": "producer", "when": "resume with the event of the job", "sets": "run_at = now(), lease_owner = null, lease_until = null, generation = generation + 1" },
+    { "from": "waiting", "to": "queued", "by": "reconciler", "when": "the effect that the job waits for settles by reconcile or by an operator decision: resume with the event effect.settled:<effect id>", "sets": "run_at = now(), lease_owner = null, lease_until = null, generation = generation + 1" },
+    { "from": "waiting", "to": "queued", "by": "operator", "when": "release a held job: resume with the event job.held:<job id>", "sets": "run_at = now(), lease_owner = null, lease_until = null, generation = generation + 1" },
+    { "from": "waiting", "to": "queued", "by": "sweeper", "when": "lease_until < now()", "sets": "run_at = now(), lease_owner = null, lease_until = null, generation = generation + 1" },
+    { "from": "waiting", "to": "cancelled", "by": "operator", "when": "cancel", "sets": "lease_owner = null, lease_until = null" },
+    { "from": "waiting", "to": "paused", "by": "operator", "when": "pause", "sets": "paused_from = 'waiting'. lease_owner and lease_until stay." },
+    { "from": "paused", "to": "queued", "by": "operator", "when": "resume and paused_from = 'queued'", "sets": "paused_from = null, run_at = now(), lease_owner = null, lease_until = null, generation = generation + 1" },
+    { "from": "paused", "to": "failed", "by": "operator", "when": "resume and paused_from = 'failed'", "sets": "paused_from = null, generation = generation + 1" },
+    { "from": "paused", "to": "waiting", "by": "operator", "when": "resume and paused_from = 'waiting'", "sets": "paused_from = null" },
+    { "from": "paused", "to": "cancelled", "by": "operator", "when": "cancel", "sets": "paused_from = null, lease_owner = null, lease_until = null" }
+  ],
+  "x-rules": {
+    "lease": {
+      "seconds": 30,
+      "heartbeatSeconds": 10,
+      "rule": "A running worker moves lease_until to now() + lease at each heartbeat. A worker that cannot renew its lease stops the job."
+    },
+    "leaseLoss": {
+      "maxLeaseLosses": 3,
+      "onLeaseLoss": "retry",
+      "modes": ["retry", "hold", "fail"],
+      "rule": "A sweep of an expired lease spends no attempt: it gives the attempt back and adds 1 to lease_losses. A job kind can set its own maxLeaseLosses and onLeaseLoss. A worker sweeps only the kinds that its process registers, by their policy, because another app or runtime registers the other kinds with their own policy. An effect in submitted of policy reconcile or manual wins over onLeaseLoss: the job waits for it. An effect of policy idempotent becomes uncertain and does not hold the job: the job follows onLeaseLoss and calls again with the same key."
+    },
+    "retry": {
+      "backoff": "min(capSeconds, baseSeconds * 2^(attempts - 1)) * random(0.5, 1.0)",
+      "baseSeconds": 5,
+      "capSeconds": 3600,
+      "rule": "A retryable error is any error except a payload that fails its schema and an error that the handler marks as permanent."
+    },
+    "cancel": {
+      "rule": "Cancel of a queued, failed, waiting or paused job moves it to cancelled. Cancel of a running job only sets cancel_requested_at. The worker sees it at the next heartbeat, and the handler reads ctx.cancel_requested."
+    },
+    "pause": {
+      "rule": "An operator pauses a queued, failed or waiting job, and resume returns it to paused_from. A resume event or the end of the wait of a paused waiting job sets paused_from = 'queued', lease_owner = null and lease_until = null, so resume queues the job. The table queue_pauses holds kind patterns: the claim skips a kind that matches one."
+    },
+    "result": {
+      "maxBytes": 65536,
+      "rule": "handle may return a JSON value. The worker saves it in result when the job succeeds. A larger value fails the job with a permanent error."
+    },
+    "generation": {
+      "rule": "Each move to queued or failed adds 1 to generation. A wake message carries { id, generation }, and a worker drops a wake whose generation is lower than the row holds."
+    },
+    "deadLetter": {
+      "rule": "A dead job stays in the table with its last_error. Only an operator moves it back to queued. A retention job deletes dead and succeeded rows after the retention period of the project."
+    },
+    "dedupe": {
+      "rule": "An insert with a dedupe_key that a live job of the same kind holds returns the live job and inserts nothing. A live job is in queued, running, failed, waiting or paused."
+    }
+  }
+}

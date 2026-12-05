@@ -1,0 +1,8 @@
+name = "tunnel"
+summary = "Public tunnels to a local port: cloudflared, ngrok, tailscale and caddy-tailscale drivers"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers = ["tunnelProvider"]

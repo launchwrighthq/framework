@@ -1,0 +1,5 @@
+name = "no-suite"
+summary = "Fixture module no-suite"
+requires = ["kernel"]
+role = "shared"
+languages = ["ts", "py"]

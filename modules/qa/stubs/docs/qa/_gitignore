@@ -1,0 +1,5 @@
+# QA reports, their evidence and the rendered pages stay out of git (qa spec 2.12.3).
+# `lw qa publish` copies a report to a storage disk. Intake records stay in .lw/qa/, and the
+# project .gitignore covers that folder with .lw/.
+*
+!.gitignore

@@ -1,0 +1,49 @@
+{
+  "source": "Bunny core API pull zone (GET and POST /pullzone/{id}, POST /pullzone/{id}/addHostname), shapes from https://core-api-public-docs.b-cdn.net/docs/v3/public.json (PullZoneModel). Ids and names are replaced; fields that the driver does not read are left out.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/1234567", "headers": { "accesskey": "test-bunny-key" } },
+        "response": {
+          "status": 200,
+          "body": {
+            "Id": 1234567,
+            "Name": "lw-media",
+            "OriginUrl": "https://old-origin.example.test",
+            "Hostnames": [{ "Id": 9001, "Value": "lw-media.b-cdn.net", "ForceSSL": false, "IsSystemHostname": true, "IsManagedHostname": false, "HasCertificate": true }],
+            "CacheControlMaxAgeOverride": -1,
+            "OptimizerEnabled": false
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/pullzone/1234567",
+          "headers": { "content-type": "application/json" },
+          "body": { "OriginUrl": "https://origin.example.test" }
+        },
+        "response": { "status": 200, "body": { "Id": 1234567, "Name": "lw-media", "OriginUrl": "https://origin.example.test" } }
+      },
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/pullzone/1234567/addHostname", "body": { "Hostname": "cdn.example.test" } },
+        "response": { "status": 204 }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/1234567" },
+        "response": {
+          "status": 200,
+          "body": {
+            "Id": 1234567,
+            "Name": "lw-media",
+            "OriginUrl": "https://origin.example.test",
+            "Hostnames": [
+              { "Id": 9001, "Value": "lw-media.b-cdn.net", "ForceSSL": false, "IsSystemHostname": true, "IsManagedHostname": false, "HasCertificate": true },
+              { "Id": 9002, "Value": "cdn.example.test", "ForceSSL": false, "IsSystemHostname": false, "IsManagedHostname": false, "HasCertificate": false }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

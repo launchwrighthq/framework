@@ -1,0 +1,10 @@
+[
+  { "id": "n01", "title": "Weekly plan", "expected": "plan" },
+  { "id": "n02", "title": "Reading list", "expected": "books" },
+  { "id": "n03", "title": "Trip packing", "expected": "travel" },
+  { "id": "n04", "title": "Meeting notes, design review", "expected": "work" },
+  { "id": "n05", "title": "Recipes to try", "expected": "food" },
+  { "id": "n06", "title": "Gift ideas", "expected": null },
+  { "id": "n07", "title": "Workout log", "expected": "health" },
+  { "id": "n08", "title": "Book quotes", "expected": "books" }
+]

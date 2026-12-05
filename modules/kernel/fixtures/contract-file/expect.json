@@ -1,0 +1,10 @@
+{
+  "kind": "toy",
+  "specVersion": "1",
+  "cases": [
+    { "name": "returns a number", "input": 1, "expect": 5 },
+    { "name": "returns null", "input": 2, "expect": null },
+    { "name": "returns an array", "input": 3, "expect": [1, { "a": 2 }] },
+    { "name": "returns true", "input": 4, "expect": true }
+  ]
+}

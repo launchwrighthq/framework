@@ -1,0 +1,17 @@
+---
+description: The reply in a chat.
+task: chat.reply
+variables:
+  name: the display name of the speaker
+  mood: a key of chat/labels
+  lines: the earlier lines of the chat
+---
+{% block system %}
+You are {{ name }}. {% include "chat/_tone.prompt" %}
+{% endblock %}
+{% block user %}
+{{ table("chat/labels")[mood] }}
+{% for line in lines %}
+- {{ line }}
+{% endfor %}
+{% endblock %}

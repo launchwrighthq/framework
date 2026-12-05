@@ -1,0 +1,3 @@
+<mj-text font-size="22px" font-weight="700">{{ t.heading }}</mj-text>
+<mj-text>{{ t.body }}</mj-text>
+<mj-button href="{{ v.url }}">{{ t.cta }}</mj-button>

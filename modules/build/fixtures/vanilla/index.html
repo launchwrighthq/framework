@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- This comment names a design file and must not ship. -->
+    <title>Vanilla fixture</title>
+    <!--app-head-->
+    <script>
+      // The boot flag. This comment goes.
+      window.__lwBoot = { started: Date.now(), name: 'vanilla' };
+    </script>
+    <script>window.__lwData = %LW_DATA%;</script>
+    <script type="application/ld+json">
+      { "@context": "https://schema.org", "@type": "WebSite", "name": "Vanilla" }
+    </script>
+  </head>
+  <body>
+    <div id="app"><!--ssr-outlet--></div>
+    <pre>
+  keep   this
+    </pre>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

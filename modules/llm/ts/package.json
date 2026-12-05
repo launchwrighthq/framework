@@ -1,0 +1,78 @@
+{
+  "name": "@launchwrighthq/llm",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./store": "./src/store/index.mts",
+    "./schema": "./src/store/schema.mts",
+    "./console": "./src/console/index.mts",
+    "./testing": "./src/testing/index.mts",
+    "./store/testing": "./src/store/testing/index.mts"
+  },
+  "launchwright": {
+    "fixtures": ["contract"]
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@types/nunjucks": "^3.2.6",
+    "nunjucks": "^3.2.4",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@launchwrighthq/api": "workspace:*",
+    "@launchwrighthq/audit": "workspace:*",
+    "@launchwrighthq/cache": "workspace:*",
+    "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/rbac": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*",
+    "@types/node": "^22.19.0",
+    "drizzle-orm": "^0.45.4",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/api": "workspace:*",
+    "@launchwrighthq/cache": "workspace:*",
+    "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/rbac": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/api": {
+      "optional": true
+    },
+    "@launchwrighthq/cache": {
+      "optional": true
+    },
+    "@launchwrighthq/console": {
+      "optional": true
+    },
+    "@launchwrighthq/db": {
+      "optional": true
+    },
+    "@launchwrighthq/http": {
+      "optional": true
+    },
+    "@launchwrighthq/rbac": {
+      "optional": true
+    },
+    "@launchwrighthq/secrets": {
+      "optional": true
+    },
+    "drizzle-orm": {
+      "optional": true
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "voidedPurchases": [
+    {
+      "kind": "androidpublisher#voidedPurchase",
+      "purchaseToken": "tok-product-1",
+      "orderId": "GPA.3300-0000-0000-00001",
+      "voidedTimeMillis": "1797000000000",
+      "voidedSource": 0,
+      "voidedReason": 1
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "update_id": 900002,
+  "pre_checkout_query": {
+    "id": "pcq_T3st",
+    "from": {
+      "id": 7001,
+      "is_bot": false,
+      "first_name": "B"
+    },
+    "currency": "XTR",
+    "total_amount": 250,
+    "invoice_payload": "0190f0f0-0000-7000-8000-00000000b001"
+  }
+}

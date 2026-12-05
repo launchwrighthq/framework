@@ -1,0 +1,13 @@
+{
+  "source": "Resend API answers, in the shape of https://resend.com/docs/api-reference/emails/send-email and https://resend.com/docs/api-reference/errors. Ids are replaced.",
+  "send": { "status": 200, "body": { "id": "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794" } },
+  "validation": {
+    "status": 422,
+    "body": { "statusCode": 422, "name": "validation_error", "message": "Invalid `to` field. The email address needs to follow the `email@example.com` or `Name <email@example.com>` format." }
+  },
+  "rateLimit": {
+    "status": 429,
+    "body": { "statusCode": 429, "name": "rate_limit_exceeded", "message": "Too many requests. You can only make 2 requests per second." }
+  },
+  "unauthorized": { "status": 401, "body": { "statusCode": 401, "name": "missing_api_key", "message": "Missing API key in the authorization header." } }
+}

@@ -1,0 +1,141 @@
+// Quotas on PGlite: the daily window, the parent ceiling, commit, release and the hold sweep.
+import type { Db } from '@launchwrighthq/db';
+import { createTestDb } from '@launchwrighthq/db/testing';
+import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { type FakeClock, fakeClock } from '@launchwrighthq/testing';
+import { sql } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { type QuotaReserve, Quotas, quotaReservations, quotaWindows, ratelimitConfig } from '../../../src/index.mts';
+
+const config = ratelimitConfig.parse({
+  quotas: {
+    'exports.daily': { window: 'day', limit: 2, parent: 'exports.group', holdSeconds: 60 },
+    'exports.group': { window: 'day', limit: 3 },
+    'exports.dynamic': { window: 'day', limit: { config: 'hard_limit.{format}.exports' } },
+  },
+});
+
+let db: Db;
+let clock: FakeClock;
+let quotas: Quotas;
+
+beforeEach(async () => {
+  db = await createTestDb([quotaWindows, quotaReservations]);
+  clock = fakeClock('2026-11-16T10:00:00Z');
+  quotas = new Quotas(config, db, { clock });
+});
+
+afterEach(async () => {
+  await db.close();
+});
+
+function idOf(r: QuotaReserve): string {
+  if (!('id' in r)) throw new Error(`expected a reservation, got a refusal of ${r.policy}`);
+  return r.id;
+}
+
+const exportItem = (subject: string, more: Record<string, unknown> = {}) => ({ policy: 'exports.daily', subject, parentSubjects: { 'exports.group': 'g1' }, ...more });
+
+describe('Quotas.reserve', () => {
+  it('refuses a reserve over the daily ceiling with the wait until local midnight', async () => {
+    idOf(await quotas.reserve([exportItem('a1')], 'o1'));
+    idOf(await quotas.reserve([exportItem('a1')], 'o2'));
+    const third = await quotas.reserve([exportItem('a1')], 'o3');
+    expect(third).toEqual({ refused: true, retryAfterMs: 14 * 3_600_000, policy: 'exports.daily' });
+    expect((await quotas.usage('exports.daily', 'a1')).held).toBe(2);
+  });
+
+  it('refuses a child reserve when the parent ceiling is full', async () => {
+    idOf(await quotas.reserve([exportItem('a1', { cost: 2 })], 'o1'));
+    const refused = await quotas.reserve([exportItem('a2', { cost: 2 })], 'o2');
+    expect(refused).toMatchObject({ refused: true, policy: 'exports.group' });
+    expect((await quotas.usage('exports.daily', 'a2')).held).toBe(0);
+    expect((await quotas.usage('exports.group', 'g1')).held).toBe(2);
+  });
+
+  it('counts the day of the subject time zone', async () => {
+    clock.set('2026-11-17T04:30:00Z');
+    const ny = { tz: 'America/New_York' };
+    idOf(await quotas.reserve([exportItem('a1', ny), exportItem('a1', ny)], 'o1'));
+    expect(await quotas.usage('exports.daily', 'a1', ny)).toMatchObject({ day: '2026-11-16', held: 2, resetAt: Date.parse('2026-11-17T05:00:00Z') });
+    expect(await quotas.reserve([exportItem('a1', ny)], 'o2')).toMatchObject({ refused: true, retryAfterMs: 30 * 60_000 });
+    await clock.advance(30 * 60_000);
+    idOf(await quotas.reserve([exportItem('a1', ny)], 'o3'));
+    expect((await quotas.usage('exports.daily', 'a1', ny)).day).toBe('2026-11-17');
+  });
+
+  it('reads the limit from the config key with the vars filled in', async () => {
+    const read: string[] = [];
+    quotas.useSettings((key) => {
+      read.push(key);
+      return 1;
+    });
+    const item = { policy: 'exports.dynamic', subject: 'a1', vars: { format: 'pdf' } };
+    idOf(await quotas.reserve([item], 'o1'));
+    expect(await quotas.reserve([item], 'o2')).toMatchObject({ refused: true });
+    expect(read).toContain('hard_limit.pdf.exports');
+  });
+});
+
+describe('Quotas.commit and Quotas.release', () => {
+  it('moves the hold to used on commit and drops it on release', async () => {
+    const kept = idOf(await quotas.reserve([exportItem('a1')], 'o1'));
+    const dropped = idOf(await quotas.reserve([exportItem('a1')], 'o2'));
+    await quotas.commit(kept);
+    await quotas.release(dropped);
+    expect(await quotas.usage('exports.daily', 'a1')).toMatchObject({ used: 1, held: 0, remaining: 1 });
+    expect(await quotas.usage('exports.group', 'g1')).toMatchObject({ used: 1, held: 0 });
+  });
+
+  it('changes nothing on a second commit', async () => {
+    const id = idOf(await quotas.reserve([exportItem('a1')], 'o1'));
+    await quotas.commit(id);
+    await quotas.commit(id);
+    await quotas.release(id);
+    expect(await quotas.usage('exports.daily', 'a1')).toMatchObject({ used: 1, held: 0 });
+  });
+
+  it('throws ratelimit.quota.reservation.unknown for an unknown id', async () => {
+    const err = await quotas.commit('00000000-0000-4000-8000-000000000000').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LaunchwrightError);
+    expect((err as LaunchwrightError).code).toBe('ratelimit.quota.reservation.unknown');
+  });
+});
+
+describe('Quotas.sweep', () => {
+  it('expires a stale hold and keeps a hold whose effect is submitted or uncertain', async () => {
+    await db.execute(sql`create table queue_effects (id uuid primary key, state text not null)`);
+    const effects = ['10000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002'];
+    await db.execute(sql`insert into queue_effects values (${effects[0]}::uuid, 'submitted'), (${effects[1]}::uuid, 'uncertain')`);
+    idOf(await quotas.reserve([exportItem('a1', { policy: 'exports.group', subject: 'g1' })], effects[0] ?? ''));
+    idOf(await quotas.reserve([exportItem('a2')], effects[1] ?? ''));
+    idOf(await quotas.reserve([exportItem('a3')], 'worker-1'));
+    await clock.advance(3_600_000);
+    expect(await quotas.sweep()).toEqual({ expired: 2, deleted: 0 });
+    expect((await quotas.usage('exports.daily', 'a3')).held).toBe(0);
+    expect((await quotas.usage('exports.daily', 'a2')).held).toBe(1);
+    expect((await quotas.usage('exports.group', 'g1')).held).toBe(2);
+  });
+
+  it('commits a stale hold whose effect is confirmed and expires one whose effect failed', async () => {
+    // An operator decision on the console settles the effect and commits no hold.
+    await db.execute(sql`create table queue_effects (id uuid primary key, state text not null)`);
+    const effects = { confirmed: '10000000-0000-4000-8000-000000000003', failed: '10000000-0000-4000-8000-000000000004' };
+    await db.execute(sql`insert into queue_effects values (${effects.confirmed}::uuid, 'confirmed'), (${effects.failed}::uuid, 'failed')`);
+    idOf(await quotas.reserve([exportItem('a1')], effects.confirmed));
+    idOf(await quotas.reserve([exportItem('a2')], effects.failed));
+    await clock.advance(3_600_000);
+    // Each export holds two rows: exports.daily and its parent exports.group.
+    expect(await quotas.sweep()).toEqual({ expired: 4, deleted: 0 });
+    expect(await quotas.usage('exports.daily', 'a1')).toMatchObject({ used: 1, held: 0 });
+    expect(await quotas.usage('exports.daily', 'a2')).toMatchObject({ used: 0, held: 0 });
+    expect(await quotas.usage('exports.group', 'g1')).toMatchObject({ used: 1, held: 0 });
+  });
+
+  it('deletes settled holds and old windows after sweep.quotaDays', async () => {
+    const id = idOf(await quotas.reserve([exportItem('a1')], 'o1'));
+    await quotas.commit(id);
+    await clock.advance(31 * 86_400_000);
+    expect(await quotas.sweep()).toEqual({ expired: 0, deleted: 4 });
+  });
+});

@@ -1,0 +1,20 @@
+name = "ratelimit"
+summary = "Named rate limit policies (fixed window, sliding window, token bucket) on a RateStore driver (memory, redis, database, cache, fake), an http middleware with 429 and Retry-After, lw ratelimit status and a console endpoint"
+requires = ["kernel", "http", "cache", "db"]
+role = "shared"
+languages = ["ts", "py"]
+
+[submodules]
+console = { requires = ["console", "api", "rbac"] }
+
+[contributes]
+providers   = ["ratelimitProvider"]
+schema      = "ts/src/schema.mts"
+tables      = ["ratelimit.buckets", "ratelimit.quota_windows", "ratelimit.reservations"]
+jobs        = ["ratelimit.sweep"]
+permissions = ["ratelimit.read"]
+commands    = ["lw ratelimit status"]
+console     = ["ratelimit"]
+
+[testing]
+services = ["postgres", "redis"]

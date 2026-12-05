@@ -1,0 +1,10 @@
+{
+  "kind": "testing.target",
+  "specVersion": "1",
+  "cases": [
+    { "name": "returns a record for a green run" },
+    { "name": "returns a record for a red run with code 1" },
+    { "name": "maps an unreachable host to infra unreachable" },
+    { "name": "never runs locally when the remote is missing" }
+  ]
+}

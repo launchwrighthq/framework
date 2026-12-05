@@ -1,0 +1,101 @@
+/* The layout of the sign-in screens of @launchwrighthq/auth/ui. It reads only the --lw-* variables
+   of the theme CSS (`lw theme build`); the kit classes style the buttons, fields and dialogs. */
+.lw-auth {
+  display: grid;
+  gap: 1rem;
+  max-width: 26rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+  font-family: var(--lw-font-sans);
+  color: var(--lw-color-on-surface);
+}
+.lw-auth__title {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+.lw-auth__title:focus { outline: none; }
+.lw-auth__intro,
+.lw-auth__status {
+  margin: 0;
+  color: var(--lw-color-on-surface-variant);
+}
+.lw-auth__error {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--lw-radius-md);
+  background: var(--lw-color-error-container);
+  color: var(--lw-color-on-error-container);
+}
+.lw-auth__error:empty,
+.lw-auth__status:empty { display: none; }
+.lw-auth__form { display: grid; gap: 0.75rem; }
+.lw-auth__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.lw-auth__code { display: flex; gap: 0.5rem; justify-content: center; border: 0; margin: 0; padding: 0; }
+.lw-auth__code legend { margin-bottom: 0.5rem; color: var(--lw-color-on-surface-variant); }
+.lw-auth__digit {
+  width: 3rem;
+  height: 3.5rem;
+  border: 1px solid var(--lw-color-outline);
+  border-radius: var(--lw-radius-md);
+  background: var(--lw-color-surface-container-lowest);
+  color: var(--lw-color-on-surface);
+  font: 600 1.5rem/1 var(--lw-font-mono);
+  text-align: center;
+}
+.lw-auth__digit:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); border-color: var(--lw-color-primary); }
+.lw-auth__digit[aria-invalid='true'] { border-color: var(--lw-color-error); }
+.lw-auth__methods { display: grid; gap: 0.5rem; }
+.lw-auth__divider { margin: 0; text-align: center; color: var(--lw-color-on-surface-variant); font-size: 0.875rem; }
+.lw-auth__link {
+  display: inline-flex;
+  justify-content: center;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--lw-color-outline);
+  border-radius: var(--lw-radius-full);
+  color: var(--lw-color-on-surface);
+  text-decoration: none;
+}
+.lw-auth__link:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
+/* A scanner needs dark modules on light, so the QR square stays white in dark mode too. */
+.lw-auth__qr { justify-self: center; width: 12rem; height: 12rem; padding: 0; border-radius: var(--lw-radius-sm); background: #fff; }
+.lw-auth__qr path { fill: #000; }
+.lw-auth__secret { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; font: 1.1rem/1.4 var(--lw-font-mono); letter-spacing: 0.05em; }
+.lw-auth__codes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1.5rem;
+  margin: 0;
+  padding: 1rem;
+  border-radius: var(--lw-radius-md);
+  background: var(--lw-color-surface-container);
+  font: 1rem/1.4 var(--lw-font-mono);
+  list-style: none;
+}
+.lw-auth__sessions { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.lw-auth__session {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border-radius: var(--lw-radius-md);
+  background: var(--lw-color-surface-container-low);
+}
+.lw-auth__session-meta { display: grid; gap: 0.15rem; color: var(--lw-color-on-surface-variant); font-size: 0.875rem; }
+.lw-auth__session-name { color: var(--lw-color-on-surface); font-weight: 600; }
+.lw-auth__banner {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1rem;
+  background: var(--lw-color-tertiary-container);
+  color: var(--lw-color-on-tertiary-container);
+  font-family: var(--lw-font-sans);
+}
+.lw-auth__banner p { margin: 0; }

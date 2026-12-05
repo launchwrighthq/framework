@@ -1,0 +1,11 @@
+{
+  "kind": "androidpublisher#productPurchase",
+  "purchaseTimeMillis": "1796990000000",
+  "purchaseState": 0,
+  "consumptionState": 0,
+  "orderId": "GPA.3300-0000-0000-00001",
+  "purchaseType": 0,
+  "acknowledgementState": 0,
+  "obfuscatedExternalAccountId": "0190f0f0-0000-7000-8000-00000000b001",
+  "regionCode": "US"
+}

@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/config.schema.json",
+  "title": "Dynamic config",
+  "description": "The document that the config module exports from the zod sections of all modules. An operator edits these entries at run time in the console. The Python side reads the same config table and checks each value against the schema of its entry. Env keys are not in this document: contracts/env.schema.json holds them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "entries"],
+  "properties": {
+    "version": {
+      "description": "The format version of this document.",
+      "const": 1
+    },
+    "entries": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "module", "scope", "schema", "summary"],
+      "properties": {
+        "key": {
+          "description": "<module>.<name>, for example abuse.signup_limit_per_hour. One row of the config table has this key. A key family has {name} or prefix_{name} segments, for example proxy.share.{provider} or abuse.limit_{action}: each member key, such as proxy.share.webshare or abuse.limit_signup, uses the entry.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*(\\.([a-z][a-z0-9_]*|([a-z][a-z0-9_]*_)?\\{[a-z][a-z0-9_]*\\}))+$"
+        },
+        "module": {
+          "description": "The module that owns the entry. The key starts with this name.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*$"
+        },
+        "scope": {
+          "description": "global: one value for the project. tenant: a tenant can override the global value.",
+          "enum": ["global", "tenant"]
+        },
+        "scopes": {
+          "description": "The scopes besides global and machine where the key takes a row: tenant and the custom scopes of setting config.scopes, for example account. Present only when the key takes a custom scope. Without it, a tenant entry takes tenant rows.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "not": { "enum": ["global", "machine"] }
+          }
+        },
+        "schema": {
+          "description": "The JSON Schema of the value, exported from zod.",
+          "type": "object"
+        },
+        "default": {
+          "description": "The value when the config table has no row for the key. It must match schema."
+        },
+        "summary": {
+          "description": "One line for the console editor.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\n\\r]+$"
+        },
+        "restart": {
+          "description": "True when a change takes effect only after a restart. Default false.",
+          "type": "boolean"
+        },
+        "parts": {
+          "description": "The allowed values of some parts of a key family, by part name, from config_key(parts=...) in Python. A member key matches the entry only when each listed part holds one of its values.",
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" }
+          }
+        },
+        "defaults": {
+          "description": "The default of some member keys of a key family, by member key, from config_key(defaults=...) in Python or .meta({ defaults }) in TS. The family default covers the other members. Each value must match schema.",
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_]*)+$" }
+        },
+        "merge": {
+          "description": "min or max: a read of a number key takes the least or the greatest valid value of the rows that apply, in place of the most specific row.",
+          "enum": ["min", "max"]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "version": 1,
+      "entries": [
+        {
+          "key": "abuse.signup_limit_per_hour",
+          "module": "abuse",
+          "scope": "tenant",
+          "schema": { "type": "integer", "minimum": 0 },
+          "default": 20,
+          "summary": "Most sign-ups from one address in one hour"
+        }
+      ]
+    }
+  ]
+}

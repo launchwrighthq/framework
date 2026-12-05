@@ -1,0 +1,48 @@
+# Fargate root settings. With the `aws` deploy target, put them in the target `vars`. To
+# run Terraform by hand, copy this file to terraform.tfvars (gitignored) and edit it.
+# The `aws` deploy target passes app_name, aws_region, image and app_secrets (from the
+# release env), so they are not set here.
+
+db_engine         = "postgres" # or "aurora" (cluster + writer)
+# db_engine_version = "16"      # postgres major version (uncomment to pin; else AWS default)
+desired_count     = 2
+task_cpu          = 512
+task_memory       = 1024
+db_instance_class = "db.t3.micro"
+db_name           = "app"
+db_user           = "app"
+# domain: the public domain. Set → ACM cert + HTTPS:443 (a webhook from an outside service
+# usually needs HTTPS); empty → HTTP:80.
+domain            = ""
+
+# edge: public ingress. 'alb' (default) = Application Load Balancer (an hourly charge plus
+# public IPv4s). 'apigw' = API Gateway HTTP API via VPC link + Cloud Map (billed per
+# request, no ALB). 'none' = NO dedicated edge: serve ONLY through a shared cluster ALB
+# (requires alb_cluster below; costs least once several projects share one ALB). To move
+# from alb to apigw safely, go through 'both' first (both edges live), test the execute-api
+# URL from `terraform output apigw_endpoint`, repoint the external DNS at
+# `apigw_domain_target`, then set 'apigw' to drop the ALB. apigw/both require a domain whose
+# DNS you control.
+edge              = "alb"
+
+# db_cluster: share ONE RDS instance with other projects instead of running a private one.
+# "" (default) = own RDS. "<name>" = join that cluster with your own DATABASE + ROLE +
+# password. Apply the cluster root first (defaults: db.t4g.medium, 100 GB).
+#
+# One shared instance costs less than one per project past a number of members. Against
+# that, one instance failure stops every member, and an engine upgrade is downtime for
+# every member at once.
+#
+# DO NOT flip this on a LIVE project by hand: it destroys the local RDS with no final
+# snapshot. Move the data first (snapshot → copy → verify → retire, see db_migrating).
+db_cluster        = ""
+
+# alb_cluster: join a shared cluster ALB (FARGATE ONLY) instead of a dedicated edge.
+# "" (default) = own edge per `edge` above. "<name>" = attach to cluster <name>'s shared
+# ALB with your own target group + a host-header rule for `domain` + an SNI cert. Pair it
+# with edge = "none" to drop the dedicated ALB. The cluster's shared ALB must ALREADY
+# exist, because a member apply never turns one on. Enable it once with alb_enabled=true
+# (+ alb_domain) in the cluster config, then apply the cluster root. For a single project
+# apigw usually costs less. A shared ALB pays off once several projects share its fixed
+# cost.
+alb_cluster       = ""

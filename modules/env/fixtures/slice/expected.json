@@ -1,0 +1,32 @@
+{
+  "local": {
+    "api": {
+      "DATABASE_URL": "postgres://lw:lw@127.0.0.1:5432/app",
+      "LOG_LEVEL": "info",
+      "LLM_ANTHROPIC_API_KEY": "sk-local-test",
+      "APP_PUBLIC_URL": "http://localhost:5173"
+    },
+    "ai": {
+      "DATABASE_URL": "postgres://lw:lw@127.0.0.1:5432/app",
+      "LOG_LEVEL": "info"
+    },
+    "client": {
+      "APP_PUBLIC_URL": "http://localhost:5173"
+    },
+    "worker": {}
+  },
+  "production": {
+    "api": {
+      "LOG_JSON": "true"
+    },
+    "ai": {
+      "LOG_JSON": "true"
+    },
+    "client": {
+      "LOG_JSON": "true"
+    },
+    "worker": {
+      "LOG_JSON": "true"
+    }
+  }
+}

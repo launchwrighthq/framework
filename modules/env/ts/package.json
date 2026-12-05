@@ -1,0 +1,25 @@
+{
+  "name": "@launchwrighthq/env",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "smol-toml": "^1.9.1",
+    "@launchwrighthq/kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "@launchwrighthq/secrets": "workspace:*",
+    "@types/node": "^22.19.0",
+    "agent-harness": "github:launchwrighthq/agent-harness#v0.6.0",
+    "ajv": "^8.20.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

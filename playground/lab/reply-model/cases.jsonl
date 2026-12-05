@@ -1,0 +1,4 @@
+{"id":"export","input":"How do I export my notes?","expected":"Fake answer to: How do I export my notes?"}
+{"id":"share","input":"Can I share one note with a friend?","expected":"Fake answer to: Can I share one note with a friend?"}
+{"id":"restore","input":"I deleted a note by mistake. Can I get it back?","expected":"Fake answer to: I deleted a note by mistake. Can I get it back?"}
+{"id":"offline","input":"Do my notes work without a network?","expected":"Fake answer to: Do my notes work without a network?"}

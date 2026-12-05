@@ -1,0 +1,36 @@
+{
+  "source": "Cloudflare API v4 purge cached content (https://developers.cloudflare.com/api/resources/cache/methods/purge/), recorded in the envelope shape. Ids are replaced.",
+  "cases": {
+    "purges URLs": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/purge_cache",
+          "headers": { "authorization": "Bearer test-cloudflare-token", "content-type": "application/json" },
+          "body": { "files": ["https://cdn.example.test/a.css", "https://cdn.example.test/b.js"] }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "id": "023e105f4ecef8ad9ca31a8372d0c353" } } }
+      }
+    ],
+    "purges tags": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/purge_cache",
+          "body": { "tags": ["article-42", "home"] }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "id": "023e105f4ecef8ad9ca31a8372d0c353" } } }
+      }
+    ],
+    "purges everything": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/purge_cache",
+          "body": { "purge_everything": true }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "id": "023e105f4ecef8ad9ca31a8372d0c353" } } }
+      }
+    ]
+  }
+}

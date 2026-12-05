@@ -1,0 +1,96 @@
+import { z } from '@launchwrighthq/kernel';
+
+/** Large mail providers. Many honest sign-ups share them, so `domain_velocity` skips them. */
+export const COMMON_DOMAINS = [
+  'aol.com',
+  'gmail.com',
+  'gmx.de',
+  'gmx.net',
+  'googlemail.com',
+  'hotmail.com',
+  'icloud.com',
+  'live.com',
+  'mail.ru',
+  'me.com',
+  'outlook.com',
+  'proton.me',
+  'protonmail.com',
+  'qq.com',
+  'web.de',
+  'yahoo.com',
+  'yandex.ru',
+];
+
+const score = z.number().int().min(0).max(101);
+
+function isRegExp(src: string): boolean {
+  try {
+    new RegExp(src, 'i');
+    return true;
+  } catch (cause) {
+    // A SyntaxError: zod reports the key with the message of the refine.
+    if (!(cause instanceof SyntaxError)) throw cause;
+    return false;
+  }
+}
+
+/**
+ * Config section `abuse`.
+ * - `cache`: the cache driver of the velocity counters. Absent: the default driver.
+ * - `risk`: thresholds, weights and velocity limits of the sign-up score.
+ * - `disposable`: the list file, more domains, and allowed domains.
+ * - `captcha.default` and `captcha.drivers.<name>`: the captcha verifiers.
+ * - `bot`: the action of the bot middleware.
+ * - `retention`: the schedule, batch size and days of the retention policies.
+ */
+export const abuseConfig = z.object({
+  cache: z.string().min(1).optional(),
+  risk: z
+    .object({
+      thresholds: z
+        .object({ allow: score.default(0), review: score.default(30), block: score.default(70) })
+        .prefault({})
+        .refine((t) => t.allow === 0 && t.review <= t.block, { message: 'allow must be 0, and review must not be over block' }),
+      weights: z.record(z.string(), z.number().int().min(0).max(100)).default({}),
+      ipPerHour: z.number().int().min(1).default(3),
+      subnetPerHour: z.number().int().min(1).default(10),
+      domainPerHour: z.number().int().min(1).default(20),
+      commonDomains: z.array(z.string().min(1).toLowerCase()).default(COMMON_DOMAINS),
+    })
+    .prefault({}),
+  disposable: z
+    .object({
+      file: z.string().min(1).optional(),
+      extra: z.array(z.string().min(1).toLowerCase()).default([]),
+      allow: z.array(z.string().min(1).toLowerCase()).default([]),
+    })
+    .prefault({}),
+  captcha: z
+    .object({
+      default: z.string().min(1).default('fake'),
+      drivers: z.record(z.string(), z.record(z.string(), z.unknown())).prefault({}),
+    })
+    .prefault({}),
+  bot: z
+    .object({
+      action: z.enum(['tag', 'block']).default('tag'),
+      allowCrawlers: z.boolean().default(true),
+      allow: z.array(z.string().min(1).refine(isRegExp, { message: 'must be a valid regular expression' })).default([]),
+    })
+    .prefault({}),
+  retention: z
+    .object({
+      enabled: z.boolean().default(true),
+      cron: z.string().min(1).default('17 3 * * *'),
+      batch: z.number().int().min(1).max(100_000).default(1_000),
+      days: z.record(z.string(), z.number().int().min(1)).default({}),
+      audit: z
+        .object({
+          enabled: z.boolean().default(true),
+          days: z.number().int().min(1).default(365),
+        })
+        .prefault({}),
+    })
+    .prefault({}),
+});
+export type AbuseConfig = z.infer<typeof abuseConfig>;

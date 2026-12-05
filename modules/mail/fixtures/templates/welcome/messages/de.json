@@ -1,0 +1,5 @@
+{
+  "subject": "Willkommen, {name}",
+  "heading": "Hallo {name}",
+  "body": "Sie haben {count, plural, one {# neue Nachricht} other {# neue Nachrichten}}."
+}

@@ -1,0 +1,103 @@
+// `lw abuse disposable update`: downloads a disposable-domain list and writes it sorted and deduped.
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { type SafeFetch, safeFetch } from '@launchwrighthq/http';
+import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
+import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { BUNDLED_LIST, DEFAULT_LIST_URL, parseList, renderList } from '../services/disposable.mts';
+
+export interface AbuseCommandOptions {
+  /** The directory that `lw` runs in. Relative paths resolve against it. */
+  cwd: string;
+  out: (line: string) => void;
+  err: (line: string) => void;
+  /** The fetch of the download. Default: `safeFetch` of `http`, which refuses private addresses. */
+  fetch?: SafeFetch;
+}
+
+const USAGE = [
+  'usage: lw abuse disposable update [--from URL] [--out FILE] [--min N]',
+  '         download a disposable-domain list (one domain per line, # comments) through safeFetch,',
+  '         and write it sorted and deduped. Defaults: the public disposable-email-domains list,',
+  '         the list that ships with @launchwrighthq/abuse, and 1000 domains at least.',
+];
+
+const FLAGS = ['from', 'out', 'min'] as const;
+
+type Flags = Partial<Record<(typeof FLAGS)[number], string>>;
+
+function parseFlags(args: string[]): Flags {
+  const { positionals, values } = parseCommandArgs({ values: FLAGS }, args);
+  if (positionals.length > 0) throw new UsageError(`unknown argument ${positionals[0]}`);
+  for (const [name, value] of Object.entries(values)) if (value === '') throw new UsageError(`--${name} needs a value`);
+  return values;
+}
+
+/** The deadline of the list download. The `safeFetch` default of 10 s is too short for the list on a slow link. */
+const DOWNLOAD_TIMEOUT_MS = 60_000;
+
+async function download(url: string, fetchFn: SafeFetch): Promise<string> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch (cause) {
+    throw new UsageError(`--from ${url} is not a URL: ${messageOf(cause)}`);
+  }
+  if (parsed.protocol !== 'https:') throw new UsageError(`--from must be an https URL, not ${parsed.protocol}`);
+  let res: Response;
+  try {
+    res = await fetchFn(parsed, { timeoutMs: DOWNLOAD_TIMEOUT_MS });
+  } catch (cause) {
+    if (cause instanceof LaunchwrightError) throw cause;
+    throw new LaunchwrightError('abuse.disposable.fetch', `Cannot download ${parsed.origin}${parsed.pathname}`, { cause, context: { url: parsed.toString() } });
+  }
+  if (!res.ok) {
+    throw new LaunchwrightError('abuse.disposable.fetch', `${parsed.origin}${parsed.pathname} answered HTTP ${res.status}`, { context: { url: parsed.toString(), status: res.status } });
+  }
+  return res.text();
+}
+
+async function update(flags: Flags, opts: AbuseCommandOptions): Promise<number> {
+  const from = flags.from ?? DEFAULT_LIST_URL;
+  const min = flags.min === undefined ? 1000 : Number(flags.min);
+  if (!Number.isInteger(min) || min < 1) throw new UsageError('--min must be a positive integer');
+  const file = flags.out === undefined ? fileURLToPath(BUNDLED_LIST) : isAbsolute(flags.out) ? flags.out : join(opts.cwd, flags.out);
+  const text = renderList(await download(from, opts.fetch ?? safeFetch), from, min);
+  try {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, text);
+  } catch (cause) {
+    throw new LaunchwrightError('abuse.disposable.write', `Cannot write ${file}`, { cause, context: { file } });
+  }
+  opts.out(`wrote ${file}: ${parseList(text).length} domains from ${from}`);
+  return 0;
+}
+
+/** The command spec. The CLI registers it under its name. `run` returns the exit code. */
+export const abuseCommand = {
+  name: 'abuse',
+  summary: 'Update the disposable-domain list of the abuse module',
+  async run(args: string[], opts: AbuseCommandOptions): Promise<number> {
+    const [group, sub, ...rest] = args;
+    try {
+      if (group !== 'disposable' || sub !== 'update') {
+        throw new UsageError(group === undefined ? 'no subcommand' : `unknown subcommand ${[group, sub].filter(Boolean).join(' ')}`);
+      }
+      return await update(parseFlags(rest), opts);
+    } catch (error) {
+      if (error instanceof UsageError) {
+        opts.err(`lw abuse: ${error.message}`);
+        for (const line of USAGE) opts.err(line);
+        return 2;
+      }
+      if (error instanceof LaunchwrightError) {
+        opts.err(`lw abuse: ${error.message}`);
+        return 1;
+      }
+      throw error;
+    }
+  },
+};
+
+export default abuseCommand;

@@ -1,0 +1,7 @@
+# The framework checks Python with the rules that `lw new` gives every project (skeleton/ruff.toml),
+# the test rules included.
+extend = "skeleton/ruff.toml"
+
+# Module source is checked by the AST check of `lw test lint` against tests-baseline.json.
+[lint.extend-per-file-ignores]
+"modules/*/py/src/**" = ["PT", "TID251"]

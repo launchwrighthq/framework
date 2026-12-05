@@ -1,0 +1,43 @@
+{
+  "source": "Bunny DNS API (GET /dnszone/{id}, POST /dnszone/{zoneId}/records/{id}, record type numbers of DnsRecordTypes: 0 A, 1 AAAA, 2 CNAME, 3 TXT, 4 MX) from https://core-api-public-docs.b-cdn.net/docs/v3/public.json. Ids are replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/dnszone/98765", "headers": { "accesskey": "test-bunny-key" } },
+        "response": {
+          "status": 200,
+          "body": {
+            "Id": 98765,
+            "Domain": "example.test",
+            "Records": [
+              { "Id": 11, "Type": 0, "Ttl": 300, "Value": "203.0.113.99", "Name": "www", "Weight": 0, "Priority": 0, "Port": 0, "Disabled": false },
+              { "Id": 12, "Type": 3, "Ttl": 300, "Value": "v=spf1 -all", "Name": "", "Weight": 0, "Priority": 0, "Port": 0, "Disabled": false }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/dnszone/98765/records/11",
+          "body": { "Id": 11, "Type": 0, "Name": "www", "Value": "203.0.113.10", "Ttl": 300 }
+        },
+        "response": { "status": 204 }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/dnszone/98765" },
+        "response": {
+          "status": 200,
+          "body": {
+            "Id": 98765,
+            "Domain": "example.test",
+            "Records": [
+              { "Id": 11, "Type": 0, "Ttl": 300, "Value": "203.0.113.10", "Name": "www", "Weight": 0, "Priority": 0, "Port": 0, "Disabled": false },
+              { "Id": 12, "Type": 3, "Ttl": 300, "Value": "v=spf1 -all", "Name": "", "Weight": 0, "Priority": 0, "Port": 0, "Disabled": false }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

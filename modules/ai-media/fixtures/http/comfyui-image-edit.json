@@ -1,0 +1,142 @@
+{
+  "about": "ComfyUI image edit: /upload/image of the source and the mask, /prompt, /history (running, then done), /view of the SaveImage file",
+  "source": "Hand-written, not recorded. The shapes follow the routes of ComfyUI server.py: POST /upload/image with overwrite=true answers the name of the uploaded file, POST /prompt answers prompt_id, GET /history/{prompt_id} is empty until the run ends, GET /view gives the file.",
+  "routes": [
+    {
+      "method": "POST",
+      "url": "http://comfy-edit.test:8188/upload/image",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "name": "lw-edit-source.png",
+            "subfolder": "",
+            "type": "input"
+          }
+        },
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "name": "lw-edit-mask.png",
+            "subfolder": "",
+            "type": "input"
+          }
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "url": "http://comfy-edit.test:8188/prompt",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "prompt_id": "3f1c2b7e-90a4-4d61-8b2e-5a7c0d9e1f42",
+            "number": 5,
+            "node_errors": {}
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "http://comfy-edit.test:8188/history/3f1c2b7e-90a4-4d61-8b2e-5a7c0d9e1f42",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {}
+        },
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "3f1c2b7e-90a4-4d61-8b2e-5a7c0d9e1f42": {
+              "prompt": [
+                5,
+                "3f1c2b7e-90a4-4d61-8b2e-5a7c0d9e1f42",
+                {},
+                {
+                  "client_id": "recorded"
+                },
+                [
+                  "60"
+                ]
+              ],
+              "outputs": {
+                "60": {
+                  "images": [
+                    {
+                      "filename": "lw_00001_.png",
+                      "subfolder": "",
+                      "type": "output"
+                    }
+                  ]
+                }
+              },
+              "status": {
+                "status_str": "success",
+                "completed": true,
+                "messages": [
+                  [
+                    "execution_start",
+                    {
+                      "prompt_id": "3f1c2b7e-90a4-4d61-8b2e-5a7c0d9e1f42",
+                      "timestamp": 1763251200000
+                    }
+                  ],
+                  [
+                    "execution_success",
+                    {
+                      "prompt_id": "3f1c2b7e-90a4-4d61-8b2e-5a7c0d9e1f42",
+                      "timestamp": 1763251207311
+                    }
+                  ]
+                ]
+              },
+              "meta": {
+                "60": {
+                  "node_id": "60",
+                  "display_node": "60"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "http://comfy-edit.test:8188/view",
+      "match": {
+        "params": {
+          "filename": "lw_00001_.png",
+          "subfolder": "",
+          "type": "output"
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "image/png"
+          },
+          "base64": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGPQiFpAEmIY1TCqYfhqAAC1BSIQblFyIQAAAABJRU5ErkJggg=="
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# A stub of the gh CLI for the vars test. `variable list --json name,value` prints
+# $GH_STUB_VARS. GH_STUB_FAIL=1 makes it exit 1 as an unauthenticated gh does.
+set -euo pipefail
+if [[ "${GH_STUB_FAIL:-}" == 1 ]]; then
+  echo "gh: To use GitHub CLI in a GitHub Actions workflow, set the GH_TOKEN environment variable." >&2
+  exit 4
+fi
+if [[ "$*" == "variable list --json name,value" ]]; then
+  printf '%s\n' "${GH_STUB_VARS:-[]}"
+  exit 0
+fi
+echo "gh stub: unknown call $*" >&2
+exit 127

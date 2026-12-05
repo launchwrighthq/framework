@@ -1,0 +1,213 @@
+{
+  "supplier": "contabo",
+  "source": "Contabo API v1, OAuth2 password grant and GET /v1/compute/instances, https://api.contabo.com/#tag/Instances",
+  "config": {
+    "clientId": "INT-0000001",
+    "clientSecret": "cb-sekret-0005",
+    "username": "ops@example.com",
+    "password": "cb-sekret-pass"
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token",
+          "headers": {
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "body": "client_id=INT-0000001&client_secret=cb-sekret-0005&username=ops%40example.com&password=cb-sekret-pass&grant_type=password"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "access_token": "eyJ.access.token",
+            "expires_in": 300,
+            "token_type": "Bearer"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.contabo.com/v1/compute/instances?page=1&size=100",
+          "headers": {
+            "authorization": "Bearer eyJ.access.token",
+            "x-request-id": "*"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "_pagination": {
+              "size": 100,
+              "totalElements": 2,
+              "totalPages": 1,
+              "page": 1
+            },
+            "data": [
+              {
+                "instanceId": 200001,
+                "tenantId": "INT",
+                "customerId": "1",
+                "name": "vmi200001",
+                "displayName": "app-vps-1",
+                "region": "EU",
+                "productId": "V165",
+                "status": "running",
+                "createdDate": "2026-09-14T10:00:00.000Z",
+                "cancelDate": null
+              },
+              {
+                "instanceId": 200002,
+                "tenantId": "INT",
+                "customerId": "1",
+                "name": "vmi200002",
+                "displayName": "app-vps-2",
+                "region": "EU",
+                "productId": "V167",
+                "status": "running",
+                "createdDate": "2026-11-05T00:00:00.000Z",
+                "cancelDate": null
+              }
+            ],
+            "_links": {
+              "first": "/v1/compute/instances?page=1&size=100",
+              "self": "/v1/compute/instances?page=1&size=100"
+            }
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token",
+          "headers": {
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "body": "client_id=INT-0000001&client_secret=cb-sekret-0005&username=ops%40example.com&password=cb-sekret-pass&grant_type=password"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "access_token": "eyJ.access.token",
+            "expires_in": 300,
+            "token_type": "Bearer"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.contabo.com/v1/compute/instances?page=1&size=100",
+          "headers": {
+            "authorization": "Bearer eyJ.access.token",
+            "x-request-id": "*"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "_pagination": {
+              "size": 100,
+              "totalElements": 2,
+              "totalPages": 1,
+              "page": 1
+            },
+            "data": [
+              {
+                "instanceId": 200001,
+                "tenantId": "INT",
+                "customerId": "1",
+                "name": "vmi200001",
+                "displayName": "app-vps-1",
+                "region": "EU",
+                "productId": "V165",
+                "status": "running",
+                "createdDate": "2026-09-14T10:00:00.000Z",
+                "cancelDate": null
+              },
+              {
+                "instanceId": 200002,
+                "tenantId": "INT",
+                "customerId": "1",
+                "name": "vmi200002",
+                "displayName": "app-vps-2",
+                "region": "EU",
+                "productId": "V167",
+                "status": "pending_payment",
+                "createdDate": "2026-11-05T00:00:00.000Z",
+                "cancelDate": null
+              }
+            ],
+            "_links": {
+              "first": "/v1/compute/instances?page=1&size=100",
+              "self": "/v1/compute/instances?page=1&size=100"
+            }
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token",
+          "headers": {
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "body": "client_id=INT-0000001&client_secret=cb-sekret-0005&username=ops%40example.com&password=cb-sekret-pass&grant_type=password"
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "error": "invalid_grant",
+            "error_description": "Invalid user credentials"
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token",
+          "headers": {
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "body": "client_id=INT-0000001&client_secret=cb-sekret-0005&username=ops%40example.com&password=cb-sekret-pass&grant_type=password"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "access_token": "eyJ.access.token",
+            "expires_in": 300,
+            "token_type": "Bearer"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.contabo.com/v1/compute/instances?page=1&size=100",
+          "headers": {
+            "authorization": "Bearer eyJ.access.token",
+            "x-request-id": "*"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": [
+              {
+                "instanceId": "x"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

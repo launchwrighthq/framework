@@ -1,0 +1,19 @@
+{
+  "id": "ch_T3stC0nf1g",
+  "account_id": "biz_T3stAcc0unt",
+  "mode": "payment",
+  "currency": "usd",
+  "metadata": {
+    "order_id": "0190f0f0-0000-7000-8000-00000000a001"
+  },
+  "redirect_url": "https://app.example.com/paid",
+  "purchase_url": "https://whop.com/checkout/ch_T3stC0nf1g",
+  "variant": {
+    "id": "plan_Inl1neVar",
+    "billing_type": "one_time",
+    "billing_period": null,
+    "currency": "usd"
+  },
+  "created_at": "2026-11-11T11:59:00.000Z",
+  "updated_at": "2026-11-11T11:59:00.000Z"
+}

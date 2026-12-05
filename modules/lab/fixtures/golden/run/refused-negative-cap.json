@@ -1,0 +1,31 @@
+{
+  "id": "20261124-1530-abc12345",
+  "commit": "abc12345",
+  "startedAt": "2026-11-24T15:30:00.000Z",
+  "finishedAt": "2026-11-24T15:32:10.000Z",
+  "variants": [
+    "current",
+    "small"
+  ],
+  "inputs": {
+    "cases.jsonl": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  },
+  "flags": {
+    "maxUsd": -1
+  },
+  "result": {
+    "variants": {
+      "current": {
+        "score": 0.9,
+        "latencyP95Ms": 812,
+        "totalUsd": 0.04
+      },
+      "small": {
+        "score": 0.8,
+        "latencyP95Ms": null,
+        "totalUsd": 0.01
+      }
+    },
+    "totalUsd": 0.05
+  }
+}

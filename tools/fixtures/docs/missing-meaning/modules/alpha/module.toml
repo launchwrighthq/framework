@@ -1,0 +1,8 @@
+name = "alpha"
+summary = "Alpha fixture module"
+requires = ["kernel"]
+languages = ["ts", "py"]
+
+[contributes]
+tables = ["alpha.items"]
+commands = ["lw alpha run"]

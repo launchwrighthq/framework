@@ -1,0 +1,255 @@
+{
+  "storageKey": [
+    {
+      "name": "fills every placeholder",
+      "template": "{tenant}/{module}/{id}/poster.jpg",
+      "vars": { "tenant": "t1", "module": "media", "id": 42 },
+      "key": "t1/media/42/poster.jpg"
+    },
+    {
+      "name": "a template object with generation adds the suffix",
+      "template": { "template": "{tenant}/{module}/{id}/poster.jpg", "generation": true, "visibility": "public" },
+      "vars": { "tenant": "t1", "module": "media", "id": "42" },
+      "generation": 3,
+      "key": "t1/media/42/poster.g3.jpg"
+    },
+    {
+      "name": "a plain string template takes an optional generation",
+      "template": "{tenant}/avatars/{id}",
+      "vars": { "tenant": "acme", "id": "u_7" },
+      "generation": 1,
+      "key": "acme/avatars/u_7.g1"
+    },
+    {
+      "name": "a template without placeholders needs no variables",
+      "template": "public/logo.svg",
+      "vars": {},
+      "key": "public/logo.svg"
+    },
+    {
+      "name": "a variable that the template does not use throws",
+      "template": "{tenant}/{id}/a.txt",
+      "vars": { "tenant": "t1", "id": "1", "module": "media" },
+      "error": "storage.key.unknown_variable"
+    },
+    {
+      "name": "an unknown variable name throws",
+      "template": "{tenant}/{id}/a.txt",
+      "vars": { "tenant": "t1", "id": "1", "user": "u1" },
+      "error": "storage.key.unknown_variable"
+    },
+    {
+      "name": "a placeholder without a value throws",
+      "template": "{tenant}/{id}/a.txt",
+      "vars": { "tenant": "t1" },
+      "error": "storage.key.missing_variable"
+    },
+    {
+      "name": "a value with a slash throws",
+      "template": "{tenant}/{id}/a.txt",
+      "vars": { "tenant": "t1", "id": "a/b" },
+      "error": "storage.key.invalid_value"
+    },
+    {
+      "name": "a value that starts with a dot throws",
+      "template": "{tenant}/{id}/a.txt",
+      "vars": { "tenant": "t1", "id": ".." },
+      "error": "storage.key.invalid_value"
+    },
+    {
+      "name": "a template takes a placeholder name that the caller passes",
+      "template": "{tenant}/{user}/{day}/a.txt",
+      "vars": { "tenant": "t1", "user": "u_7", "day": "2026-11-20" },
+      "key": "t1/u_7/2026-11-20/a.txt"
+    },
+    {
+      "name": "a camel case placeholder name renders",
+      "template": "{tenant}/{userId}/a.txt",
+      "vars": { "tenant": "t1", "userId": 9 },
+      "key": "t1/9/a.txt"
+    },
+    {
+      "name": "a caller placeholder without a value throws",
+      "template": "{tenant}/{user}/a.txt",
+      "vars": { "tenant": "t1" },
+      "error": "storage.key.missing_variable"
+    },
+    {
+      "name": "a placeholder name with a dash throws",
+      "template": "{tenant}/{user-id}/a.txt",
+      "vars": { "tenant": "t1" },
+      "error": "storage.template.invalid"
+    },
+    {
+      "name": "a placeholder name that starts upper case throws",
+      "template": "{tenant}/{User}/a.txt",
+      "vars": { "tenant": "t1" },
+      "error": "storage.template.invalid"
+    },
+    {
+      "name": "a value with an equals sign renders",
+      "template": "{tenant}/{part}/a.parquet",
+      "vars": { "tenant": "t1", "part": "dt=2026-11-20" },
+      "key": "t1/dt=2026-11-20/a.parquet"
+    },
+    {
+      "name": "a value with one leading dot renders",
+      "template": "{tenant}/{dir}/a.jpg",
+      "vars": { "tenant": "t1", "dir": ".thumbs" },
+      "key": "t1/.thumbs/a.jpg"
+    },
+    {
+      "name": "a value of one dot throws",
+      "template": "{tenant}/{id}/a.txt",
+      "vars": { "tenant": "t1", "id": "." },
+      "error": "storage.key.invalid_value"
+    },
+    {
+      "name": "a value with a generation of zero throws",
+      "template": "{tenant}/{id}",
+      "vars": { "tenant": "t1", "id": "a.g0" },
+      "error": "storage.key.invalid"
+    },
+    {
+      "name": "a literal segment with a leading dot and an equals sign renders",
+      "template": "{tenant}/.cache/v=2/{id}",
+      "vars": { "tenant": "t1", "id": "x" },
+      "key": "t1/.cache/v=2/x"
+    },
+    {
+      "name": "a literal segment of two dots throws",
+      "template": "{tenant}/../a.txt",
+      "vars": { "tenant": "t1" },
+      "error": "storage.template.invalid"
+    },
+    {
+      "name": "an upper case literal in the template renders",
+      "template": "{tenant}/Exports/Q4_Report.CSV",
+      "vars": { "tenant": "t1" },
+      "key": "t1/Exports/Q4_Report.CSV"
+    },
+    {
+      "name": "an upper case literal with a leading dot renders",
+      "template": "{tenant}/.Cache/{id}",
+      "vars": { "tenant": "t1", "id": "x" },
+      "key": "t1/.Cache/x"
+    },
+    {
+      "name": "a literal with a space throws",
+      "template": "{tenant}/My Exports/a.txt",
+      "vars": { "tenant": "t1" },
+      "error": "storage.template.invalid"
+    },
+    {
+      "name": "a private template with scope global needs no tenant",
+      "template": { "template": "Assets/{id}/logo.svg", "visibility": "private", "scope": "global" },
+      "vars": { "id": "brand" },
+      "key": "Assets/brand/logo.svg"
+    },
+    {
+      "name": "a generation-keyed template without a generation throws",
+      "template": { "template": "{tenant}/{id}/poster.jpg", "generation": true, "visibility": "public" },
+      "vars": { "tenant": "t1", "id": "9" },
+      "error": "storage.key.generation"
+    },
+    {
+      "name": "a template object without generation refuses one",
+      "template": { "template": "{tenant}/{id}/source.mp4", "visibility": "private" },
+      "vars": { "tenant": "t1", "id": "9" },
+      "generation": 2,
+      "error": "storage.key.generation"
+    }
+  ],
+  "withGeneration": [
+    { "key": "t1/media/42/poster.jpg", "n": 1, "result": "t1/media/42/poster.g1.jpg" },
+    { "key": "t1/media/42/poster.g2.jpg", "n": 3, "result": "t1/media/42/poster.g3.jpg" },
+    { "key": "t1/media/42/poster", "n": 12, "result": "t1/media/42/poster.g12" },
+    { "key": "t1/media/42/poster.g2", "n": 3, "result": "t1/media/42/poster.g3" },
+    { "key": "backup/db.tar.gz", "n": 2, "result": "backup/db.tar.g2.gz" },
+    { "key": "v1.2/readme", "n": 5, "result": "v1.2/readme.g5" },
+    { "key": "a/poster.jpg", "n": 0, "error": "storage.key.generation" },
+    { "key": "a/poster.jpg", "n": 1.5, "error": "storage.key.generation" },
+    { "key": "../poster.jpg", "n": 1, "error": "storage.key.invalid" },
+    { "key": "t1/.hidden", "n": 2, "result": "t1/.hidden.g2" },
+    { "key": "t1/.thumbs/a.jpg", "n": 2, "result": "t1/.thumbs/a.g2.jpg" },
+    { "key": "t1/dt=2026/a.jpg", "n": 4, "result": "t1/dt=2026/a.g4.jpg" },
+    { "key": "t1/./a.jpg", "n": 1, "error": "storage.key.invalid" },
+    { "key": "t1/.g0/a.jpg", "n": 1, "error": "storage.key.invalid" }
+  ],
+  "presignRules": [
+    {
+      "name": "GET without a rule allows up to 3600 seconds",
+      "template": { "template": "{tenant}/{id}/a.pdf", "visibility": "private" },
+      "request": { "method": "GET", "expiresIn": 3600 },
+      "expiresIn": 3600
+    },
+    {
+      "name": "GET without expiresIn takes the longest life",
+      "template": { "template": "{tenant}/{id}/a.pdf", "visibility": "private", "presign": { "get": { "maxTtlSeconds": 600 } } },
+      "request": { "method": "GET" },
+      "expiresIn": 600
+    },
+    {
+      "name": "PUT without a rule refuses more than 900 seconds",
+      "template": { "template": "{tenant}/{id}/a.pdf", "visibility": "private" },
+      "request": { "method": "PUT", "expiresIn": 901 },
+      "error": "storage.presign.refused"
+    },
+    {
+      "name": "PUT inside the rule",
+      "template": {
+        "template": "{tenant}/{module}/{id}/source.mp4",
+        "visibility": "private",
+        "presign": { "put": { "maxTtlSeconds": 900, "maxBytes": 5368709120, "contentTypes": ["video/mp4", "image/*"] } }
+      },
+      "request": { "method": "PUT", "expiresIn": 300, "contentType": "image/png", "contentLength": 1000 },
+      "expiresIn": 300
+    },
+    {
+      "name": "PUT with a content type outside the rule",
+      "template": {
+        "template": "{tenant}/{module}/{id}/source.mp4",
+        "visibility": "private",
+        "presign": { "put": { "maxTtlSeconds": 900, "contentTypes": ["video/mp4"] } }
+      },
+      "request": { "method": "PUT", "contentType": "text/html" },
+      "error": "storage.presign.refused"
+    },
+    {
+      "name": "PUT without a content type when the rule names some",
+      "template": {
+        "template": "{tenant}/{module}/{id}/source.mp4",
+        "visibility": "private",
+        "presign": { "put": { "maxTtlSeconds": 900, "contentTypes": ["video/mp4"] } }
+      },
+      "request": { "method": "PUT" },
+      "error": "storage.presign.refused"
+    },
+    {
+      "name": "PUT with a body larger than maxBytes",
+      "template": {
+        "template": "{tenant}/{module}/{id}/source.mp4",
+        "visibility": "private",
+        "presign": { "put": { "maxTtlSeconds": 900, "maxBytes": 100 } }
+      },
+      "request": { "method": "PUT", "contentLength": 101 },
+      "error": "storage.presign.refused"
+    },
+    {
+      "name": "PUT without a length when the rule has maxBytes",
+      "template": {
+        "template": "{tenant}/{module}/{id}/source.mp4",
+        "visibility": "private",
+        "presign": { "put": { "maxTtlSeconds": 900, "maxBytes": 100 } }
+      },
+      "request": { "method": "PUT" },
+      "error": "storage.presign.refused"
+    },
+    {
+      "name": "expiresIn of 0 is invalid",
+      "template": { "template": "{tenant}/{id}/a.pdf", "visibility": "private" },
+      "request": { "method": "GET", "expiresIn": 0 },
+      "error": "storage.presign.expires"
+    }
+  ]
+}

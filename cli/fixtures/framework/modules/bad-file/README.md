@@ -1,0 +1,3 @@
+# bad-file
+
+Fixture module.

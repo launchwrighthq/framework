@@ -1,0 +1,212 @@
+// The OpenID Connect part shared by the `google` and `telegram-oidc` methods: the code flow with
+// PKCE (S256), state and nonce, and the ID token check with jose against a JWKS from a config URL.
+import { createHash } from 'node:crypto';
+import { BaseDriver, LaunchwrightError, type Logger, safeEqual, z } from '@launchwrighthq/kernel';
+import { HttpError } from '@launchwrighthq/http';
+import { createLocalJWKSet, errors as joseErrors, type JSONWebKeySet, type JWTPayload, jwtVerify } from 'jose';
+import type { AuthMethod, MethodCapability, MethodContext, StartResult, VerifiedIdentity } from '../drivers/method/contract.mts';
+import { METHOD_SPEC_VERSION } from '../drivers/method/contract.mts';
+import { normalEmail, randomToken, sha256Hex } from './crypto.mts';
+import { authError, invalidCredentials, parseInput, unsupported } from './errors.mts';
+
+/** The config keys of every OIDC method. */
+export const oidcBaseConfig = z.object({
+  clientId: z.string().min(1),
+  clientSecret: z.string().min(1).optional(),
+  /** The `iss` values that pass. */
+  issuers: z.array(z.string().url()).min(1),
+  /** The authorization endpoint. Without it and `tokenUrl`, only the `{ idToken }` input works. */
+  authorizeUrl: z.string().url().optional(),
+  tokenUrl: z.string().url().optional(),
+  /** How the token request sends `clientSecret`: `basic` is HTTP Basic auth, `post` a form field. */
+  tokenAuth: z.enum(['basic', 'post']).default('post'),
+  jwksUrl: z.string().url(),
+  scopes: z.array(z.string()).default(['openid']),
+  algorithms: z.array(z.string()).default(['RS256']),
+  /** The `redirect_uri`. Default: the `oidc.callback` route of the request origin. */
+  redirectUri: z.string().url().optional(),
+  /** The oldest ID token (`iat`) that passes. */
+  maxTokenAgeSeconds: z.number().int().positive().default(300),
+  jwksCacheMs: z.number().int().positive().default(3_600_000),
+  /** The shortest time between two JWKS fetches for an unknown `kid`. */
+  jwksCooldownMs: z.number().int().nonnegative().default(30_000),
+  timeoutMs: z.number().int().positive().default(10_000),
+});
+export type OidcConfig = z.infer<typeof oidcBaseConfig>;
+
+export interface OidcDeps {
+  fetch?: typeof fetch;
+  /** When set, a denied credential logs a warning with the method name and the cause chain. */
+  logger?: Logger;
+}
+
+const callbackInput = z.object({
+  code: z.string().min(1).max(4096),
+  state: z.string().min(1).max(256),
+  carry: z.object({ state: z.string(), nonce: z.string(), verifier: z.string(), redirectUri: z.string() }),
+});
+const idTokenInput = z.object({ idToken: z.string().min(1).max(16_384) });
+
+/** The S256 PKCE challenge of a verifier. */
+export function pkceChallenge(verifier: string): string {
+  return createHash('sha256').update(verifier).digest('base64url');
+}
+
+/**
+ * An OIDC sign-in method. A subclass maps the claims of a checked ID token to an identity.
+ * Provider calls use `redirect: 'error'`, so a token endpoint cannot send the code elsewhere.
+ * A failure gives 401 `auth.credentials.invalid`; the reason goes only into the error cause.
+ */
+export abstract class OidcMethod extends BaseDriver implements AuthMethod {
+  private keys: { set: ReturnType<typeof createLocalJWKSet>; at: number } | undefined;
+  private lastFetch = 0;
+  private readonly fetchFn: typeof fetch;
+  private readonly log: Logger | undefined;
+
+  protected constructor(
+    name: string,
+    readonly config: OidcConfig,
+    deps: OidcDeps,
+  ) {
+    const caps: MethodCapability[] = ['id-token'];
+    if (config.authorizeUrl !== undefined && config.tokenUrl !== undefined) caps.push('start', 'redirect', 'single-use');
+    super(name, METHOD_SPEC_VERSION, caps);
+    this.fetchFn = deps.fetch ?? globalThis.fetch;
+    this.log = deps.logger;
+  }
+
+  /** The identity of checked claims. Throws 401 when a needed claim is missing. */
+  protected abstract identityOf(claims: JWTPayload): VerifiedIdentity;
+
+  async start(_input: unknown, ctx: MethodContext): Promise<StartResult> {
+    const { authorizeUrl } = this.config;
+    if (!this.supports('start') || authorizeUrl === undefined) throw unsupported(this.name, 'start');
+    const state = randomToken(16);
+    const nonce = randomToken(16);
+    const verifier = randomToken(32);
+    const redirectUri = this.config.redirectUri ?? ctx.callbackUrl;
+    const url = new URL(authorizeUrl);
+    url.search = new URLSearchParams({
+      response_type: 'code',
+      client_id: this.config.clientId,
+      redirect_uri: redirectUri,
+      scope: this.config.scopes.join(' '),
+      state,
+      nonce,
+      code_challenge: pkceChallenge(verifier),
+      code_challenge_method: 'S256',
+    }).toString();
+    return { redirect: url.toString(), carry: { state, nonce, verifier, redirectUri } };
+  }
+
+  async verify(input: unknown, ctx: MethodContext): Promise<VerifiedIdentity> {
+    try {
+      return await this.resolve(input, ctx);
+    } catch (err) {
+      // One 401 covers every wrong credential, so the reason reaches only the log, never the caller.
+      if (err instanceof HttpError && err.status === 401) this.log?.warn('auth.oidc.credentials_denied', { method: this.name, reason: causeChain(err) });
+      throw err;
+    }
+  }
+
+  private async resolve(input: unknown, ctx: MethodContext): Promise<VerifiedIdentity> {
+    if (typeof input === 'object' && input !== null && 'idToken' in input) {
+      const { idToken } = parseInput(idTokenInput, input);
+      const claims = await this.check(idToken, ctx, undefined);
+      // A popup token has no nonce of ours, so it may be used once only.
+      if (!(await ctx.once(`oidc:${this.name}:${sha256Hex(idToken)}`, this.config.maxTokenAgeSeconds * 1000))) {
+        throw invalidCredentials(new Error('ID token was used already'));
+      }
+      return this.identityOf(claims);
+    }
+    if (!this.supports('start')) throw unsupported(this.name, 'code');
+    const { code, state, carry } = parseInput(callbackInput, input);
+    if (!safeEqual(state, carry.state)) throw invalidCredentials(new Error('state does not match'));
+    const idToken = await this.exchange(code, carry.verifier, carry.redirectUri);
+    return this.identityOf(await this.check(idToken, ctx, carry.nonce));
+  }
+
+  private async exchange(code: string, verifier: string, redirectUri: string): Promise<string> {
+    const body = new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, client_id: this.config.clientId, code_verifier: verifier });
+    const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
+    const secret = this.config.clientSecret;
+    if (secret !== undefined) {
+      if (this.config.tokenAuth === 'basic') headers.authorization = `Basic ${Buffer.from(`${this.config.clientId}:${secret}`).toString('base64')}`;
+      else body.set('client_secret', secret);
+    }
+    const res = await this.call(this.config.tokenUrl as string, { method: 'POST', headers, body });
+    if (!res.ok) throw invalidCredentials(new Error(`token endpoint answered ${res.status}`));
+    const json = (await res.json()) as { id_token?: unknown };
+    if (typeof json.id_token !== 'string') throw invalidCredentials(new Error('token endpoint gave no id_token'));
+    return json.id_token;
+  }
+
+  private async check(idToken: string, ctx: MethodContext, nonce: string | undefined): Promise<JWTPayload> {
+    const now = ctx.now();
+    const verifyWith = async (refresh: boolean): Promise<JWTPayload> => {
+      const keys = await this.jwks(now.getTime(), refresh);
+      const { payload } = await jwtVerify(idToken, keys, {
+        issuer: this.config.issuers,
+        audience: this.config.clientId,
+        algorithms: this.config.algorithms,
+        maxTokenAge: this.config.maxTokenAgeSeconds,
+        currentDate: now,
+      });
+      return payload;
+    };
+    let claims: JWTPayload;
+    try {
+      claims = await verifyWith(false).catch(async (err: unknown) => {
+        // A new key at the provider: fetch the JWKS again, at most once per cooldown.
+        if (err instanceof joseErrors.JWKSNoMatchingKey && now.getTime() - this.lastFetch >= this.config.jwksCooldownMs) return verifyWith(true);
+        throw err;
+      });
+    } catch (err) {
+      if (err instanceof LaunchwrightError) throw err;
+      throw invalidCredentials(err);
+    }
+    if (nonce !== undefined && (typeof claims.nonce !== 'string' || !safeEqual(claims.nonce, nonce))) {
+      throw invalidCredentials(new Error('nonce does not match'));
+    }
+    return claims;
+  }
+
+  private async jwks(now: number, refresh: boolean): Promise<ReturnType<typeof createLocalJWKSet>> {
+    if (!refresh && this.keys !== undefined && now - this.keys.at < this.config.jwksCacheMs) return this.keys.set;
+    this.lastFetch = now;
+    const res = await this.call(this.config.jwksUrl, { headers: { accept: 'application/json' } });
+    if (!res.ok) throw authError(502, 'auth.oidc.jwks', `The JWKS endpoint of "${this.name}" answered ${res.status}`);
+    const set = createLocalJWKSet((await res.json()) as JSONWebKeySet);
+    this.keys = { set, at: now };
+    return set;
+  }
+
+  private async call(url: string, init: RequestInit): Promise<Response> {
+    try {
+      return await this.fetchFn(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(this.config.timeoutMs) });
+    } catch (cause) {
+      throw authError(502, 'auth.oidc.unreachable', `The OIDC provider of "${this.name}" did not answer`, { cause });
+    }
+  }
+}
+
+/** The messages of an error's cause chain, for a log line. It carries no token and no secret. */
+function causeChain(err: Error): string {
+  const parts: string[] = [];
+  for (let e: unknown = err.cause, depth = 0; e instanceof Error && depth < 8; e = e.cause, depth++) parts.push(e.message);
+  return parts.length > 0 ? parts.join(': ') : err.message;
+}
+
+/** A string claim, or undefined. */
+export function stringClaim(claims: JWTPayload, name: string): string | undefined {
+  const v = claims[name];
+  return typeof v === 'string' && v !== '' ? v : undefined;
+}
+
+/** `email` and `email_verified` of the claims. Google sends `email_verified` as a boolean or as "true". */
+export function emailClaims(claims: JWTPayload): { email?: string; emailVerified?: boolean } {
+  const email = stringClaim(claims, 'email');
+  if (email === undefined) return {};
+  const v = claims.email_verified;
+  return { email: normalEmail(email), emailVerified: v === true || v === 'true' };
+}

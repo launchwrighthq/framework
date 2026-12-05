@@ -1,0 +1,49 @@
+{
+  "source": "The host stack of a sample web app: three app services, a Postgres extra and Caddy in front, with Cloudflare-only ingress. Each app service publishes its own port on 127.0.0.1.",
+  "stackServices": ["caddy", "api", "web", "admin", "postgres"],
+  "primaryDomain": "example.test",
+  "settings": {
+    "project": "app",
+    "services": {
+      "api": { "port": 3000, "health": "/healthz", "domain": "api.example.test", "environment": { "PORT": "3000" } },
+      "web": { "port": 3001, "health": "/api/health", "domain": "example.test, www.example.test", "environment": { "PORT": "3001", "INTERNAL_API_URL": "http://api:3000" } },
+      "admin": { "port": 8081, "health": "/healthz", "domain": "manage.example.test" }
+    },
+    "extras": {
+      "postgres": {
+        "image": "postgres:17",
+        "restart": "unless-stopped",
+        "environment": {
+          "POSTGRES_USER": "${POSTGRES_USER:-app}",
+          "POSTGRES_PASSWORD": "${POSTGRES_PASSWORD:-}",
+          "POSTGRES_DB": "${POSTGRES_DB:-app}"
+        },
+        "volumes": ["pg_data:/var/lib/postgresql/data"],
+        "healthcheck": {
+          "test": ["CMD", "pg_isready", "-U", "app"],
+          "interval": "15s",
+          "timeout": "5s",
+          "retries": 5,
+          "start_period": "30s"
+        },
+        "stop_grace_period": "60s",
+        "ulimits": { "nofile": { "soft": 65536, "hard": 65536 } },
+        "deploy": { "resources": { "limits": { "cpus": "2.0", "memory": "2g" } } }
+      }
+    },
+    "volumes": { "pg_data": {} },
+    "caddy": { "image": "caddy:2-alpine", "email": "ops@example.test", "cloudflareOnly": true }
+  },
+  "caddy": {
+    "edgeRanges": ["192.0.2.0/24", "2001:db8:251::/64"],
+    "trustedProxies": "trusted_proxies static 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 104.16.0.0/13 104.24.0.0/14 108.162.192.0/18 131.0.72.0/22 141.101.64.0/18 162.158.0.0/15 172.64.0.0/13 173.245.48.0/20 188.114.96.0/20 190.93.240.0/20 197.234.240.0/22 198.41.128.0/17 2400:cb00::/32 2405:8100::/32 2405:b500::/32 2606:4700::/32 2803:f800::/32 2a06:98c0::/29 2c0f:f248::/32",
+    "clientIpHeaders": "client_ip_headers Cf-Connecting-Ip",
+    "notCloudflare": "@not_cloudflare not remote_ip 192.0.2.0/24 2001:db8:251::/64 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 104.16.0.0/13 104.24.0.0/14 108.162.192.0/18 131.0.72.0/22 141.101.64.0/18 162.158.0.0/15 172.64.0.0/13 173.245.48.0/20 188.114.96.0/20 190.93.240.0/20 197.234.240.0/22 198.41.128.0/17 2400:cb00::/32 2405:8100::/32 2405:b500::/32 2606:4700::/32 2803:f800::/32 2a06:98c0::/29 2c0f:f248::/32",
+    "abort": "abort @not_cloudflare",
+    "proxiedSites": [
+      { "address": "{$PRIMARY_DOMAIN}, www.{$PRIMARY_DOMAIN}", "upstream": "web" },
+      { "address": "api.{$PRIMARY_DOMAIN}", "upstream": "api" },
+      { "address": "manage.{$PRIMARY_DOMAIN}", "upstream": "admin" }
+    ]
+  }
+}

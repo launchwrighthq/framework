@@ -1,0 +1,8 @@
+{
+  "kind": "storage.upload",
+  "specVersion": "1",
+  "cases": [
+    { "name": "multipart joins the parts in part order and exists only after complete" },
+    { "name": "the stored SHA-256 equals the hash of the body, and a checked PUT carries it" }
+  ]
+}

@@ -1,0 +1,13 @@
+name = "monitoring"
+summary = "The deployable observability stack: VictoriaMetrics, vmalert, Alertmanager, VictoriaLogs and GlitchTip, rendered as compose and config files"
+requires = ["kernel", "http", "secrets"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers = ["monitoringProvider"]
+commands  = ["lw monitoring render", "lw monitoring up", "lw monitoring status"]
+harness   = ["skills/lw-monitoring"]
+
+[testing]
+binaries = ["docker", "promtool", "sleep"]

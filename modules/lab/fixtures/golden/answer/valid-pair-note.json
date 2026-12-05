@@ -1,0 +1,11 @@
+{
+  "item": "item1",
+  "kind": "pair",
+  "value": "tie",
+  "person": "ann",
+  "at": "2026-11-24T15:30:00.000Z",
+  "files": {
+    "lab/voice-review/items/item1/warm.mp3": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  },
+  "note": "No clear winner."
+}

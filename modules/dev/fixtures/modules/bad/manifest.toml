@@ -1,0 +1,9 @@
+# A fixture module manifest with a bad [dev] table: an unknown runtime and an unknown key.
+name = "bad"
+summary = "A fixture module with a bad dev table"
+languages = ["ts"]
+
+[dev.processes.worker]
+runtime = "ruby"
+command = "worker"
+restart = true

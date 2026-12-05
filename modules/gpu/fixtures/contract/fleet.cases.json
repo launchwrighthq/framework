@@ -1,0 +1,17 @@
+{
+  "kind": "gpu.fleet",
+  "specVersion": "1",
+  "cases": [
+    { "name": "env policy is trusted or untrusted" },
+    { "name": "key check passes" },
+    { "name": "offers are under the cap, cheapest first" },
+    { "name": "quote is the cheapest offer" },
+    { "name": "no offer for a shape that nothing meets" },
+    { "name": "create, status and list" },
+    { "name": "status of a missing machine is None" },
+    { "name": "destroy, and destroy of a missing machine" },
+    { "name": "reap_dead gives dead machines only" },
+    { "name": "logs give text" },
+    { "name": "registry auth names the provider" }
+  ]
+}

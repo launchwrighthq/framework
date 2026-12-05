@@ -1,0 +1,48 @@
+{
+  "name": "@launchwrighthq/queue",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./lanes": "./src/services/lanes.mts",
+    "./schema": "./src/schema.mts",
+    "./testing": "./src/testing/index.mts"
+  },
+  "launchwright": {
+    "fixtures": ["contract"]
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-sqs": "^3.1160.0",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "amqplib": "^2.2.0",
+    "bullmq": "^6.5.0",
+    "cron-parser": "^5.10.4",
+    "drizzle-orm": "^0.45.4",
+    "ioredis": "^5.11.1",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@launchwrighthq/observe": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@types/node": "^22.19.0",
+    "@types/pg": "^8.23.1",
+    "aws-sdk-client-mock": "^4.1.0",
+    "ioredis-mock": "^8.13.1",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/observe": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/observe": {
+      "optional": true
+    }
+  }
+}

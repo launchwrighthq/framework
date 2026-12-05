@@ -1,0 +1,187 @@
+// A local npm registry for the release install test. It serves each package of the pnpm store
+// (`<root>/node_modules/.pnpm`) and each extra tarball, on 127.0.0.1 only. `npm install` against it
+// needs no network: the third-party packages are the versions that the workspace already installed.
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { PackError, ROOT } from './pack.mjs';
+
+/** The fields of a package.json that npm reads from a packument version. */
+const VERSION_FIELDS = ['dependencies', 'optionalDependencies', 'peerDependencies', 'peerDependenciesMeta', 'bin', 'engines', 'os', 'cpu', 'libc', 'deprecated'];
+
+function readPackage(file) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch (cause) {
+    throw new PackError(`cannot read ${file}`, { cause });
+  }
+}
+
+/** The package folders of the pnpm store, as `{ name, version, dir }`. A link is not a package folder. */
+export function storePackages(root = ROOT) {
+  const store = join(root, 'node_modules', '.pnpm');
+  if (!existsSync(store)) throw new PackError(`${store} is missing; run pnpm install first`);
+  const out = [];
+  const add = (dir) => {
+    if (lstatSync(dir).isSymbolicLink() || !existsSync(join(dir, 'package.json'))) return;
+    const pkg = readPackage(join(dir, 'package.json'));
+    if (typeof pkg.name === 'string' && typeof pkg.version === 'string') out.push({ name: pkg.name, version: pkg.version, dir });
+  };
+  for (const entry of readdirSync(store, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const modules = join(store, entry.name, 'node_modules');
+    if (!existsSync(modules)) continue;
+    for (const name of readdirSync(modules)) {
+      if (name.startsWith('@')) for (const sub of readdirSync(join(modules, name))) add(join(modules, name, sub));
+      else if (!name.startsWith('.')) add(join(modules, name));
+    }
+  }
+  return out;
+}
+
+/** True when release version `a` is above `b` (X.Y.Z only). */
+function newer(a, b) {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i += 1) if (pa[i] !== pb[i]) return pa[i] > pb[i];
+  return false;
+}
+
+/**
+ * Writes the tarball of the store folder `dir` to `file`. gzip runs at level 1: the file lives for
+ * one install, and the default level costs most of the install time on a slow host. The child does
+ * not block the event loop, so the registry writes several tarballs at once.
+ */
+async function tarFolder(dir, file) {
+  await runAsync('tar', ['-cf', file, '--use-compress-program', 'gzip -1', '--hard-dereference', '--transform', 's,^\\.,package,', '-C', dir, '.'], {});
+}
+
+/**
+ * Starts the registry. `tarballs` are extra package files (the packed release packages); they win
+ * over a store package of the same name and version. Returns `{ url, close }`.
+ */
+export async function startRegistry({ tarballs = [], cacheDir, root = ROOT }) {
+  mkdirSync(cacheDir, { recursive: true });
+  /** name -> version -> { pkg, dir?, file? } */
+  const index = new Map();
+  const put = (name, version, entry) => {
+    if (!index.has(name)) index.set(name, new Map());
+    index.get(name).set(version, entry);
+  };
+  for (const p of storePackages(root)) if (!index.get(p.name)?.has(p.version)) put(p.name, p.version, { dir: p.dir });
+  for (const file of tarballs) {
+    const listed = spawnSync('tar', ['-xzOf', file, 'package/package.json'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: RUN_TIMEOUT_MS, killSignal: 'SIGKILL' });
+    if (listed.status !== 0) throw new PackError(`${file} has no package/package.json`);
+    const pkg = JSON.parse(listed.stdout);
+    put(pkg.name, pkg.version, { file, pkg });
+  }
+
+  const files = new Map();
+  let counter = 0;
+  /** Writes the tarball of an entry once and sets its integrity. Two requests share one write. */
+  const tarballOf = (name, version) => {
+    const entry = index.get(name).get(version);
+    entry.ready ??= (async () => {
+      if (!entry.file) {
+        entry.file = join(cacheDir, `${(counter += 1)}.tgz`);
+        await tarFolder(entry.dir, entry.file);
+      }
+      entry.pkg ??= readPackage(join(entry.dir, 'package.json'));
+      entry.integrity = `sha512-${createHash('sha512').update(readFileSync(entry.file)).digest('base64')}`;
+      files.set(`${name}/-/${version}.tgz`, entry.file);
+      return entry;
+    })();
+    return entry.ready;
+  };
+
+  let base = '';
+  const server = createServer(async (req, res) => {
+    try {
+      const path = decodeURIComponent((req.url ?? '/').split('?')[0].slice(1));
+      const tarball = files.get(path);
+      if (tarball) {
+        res.writeHead(200, { 'content-type': 'application/octet-stream' });
+        res.end(readFileSync(tarball));
+        return;
+      }
+      const versions = index.get(path);
+      if (!versions) {
+        res.writeHead(404, { 'content-type': 'application/json' });
+        res.end('{"error":"not found"}');
+        return;
+      }
+      const doc = { name: path, versions: {}, 'dist-tags': {} };
+      let latest;
+      const entries = await Promise.all([...versions.keys()].map(async (version) => ({ version, entry: await tarballOf(path, version) })));
+      for (const { version, entry } of entries) {
+        const v = { name: path, version };
+        for (const field of VERSION_FIELDS) if (entry.pkg[field] !== undefined) v[field] = entry.pkg[field];
+        v.dist = { tarball: `${base}/${encodeURIComponent(path)}/-/${version}.tgz`, integrity: entry.integrity };
+        doc.versions[version] = v;
+        if (!version.includes('-') && (latest === undefined || newer(version, latest))) latest = version;
+      }
+      doc['dist-tags'].latest = latest ?? [...versions.keys()][0];
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(doc));
+    } catch (error) {
+      res.writeHead(500, { 'content-type': 'text/plain' });
+      res.end(String(error?.stack ?? error));
+    }
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  base = `http://127.0.0.1:${server.address().port}`;
+  const close = () =>
+    new Promise((done) => {
+      server.close(() => done());
+      server.closeAllConnections();
+    });
+  return { url: `${base}/`, close };
+}
+
+// The limit of one tar or one npm install of the release packages.
+const RUN_TIMEOUT_MS = 900_000;
+
+/**
+ * Runs `cmd` without blocking the event loop, so the registry of this process can answer. A run
+ * longer than `RUN_TIMEOUT_MS` gets SIGKILL and fails.
+ */
+function runAsync(cmd, args, options) {
+  return new Promise((done, fail) => {
+    const child = spawn(cmd, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'], timeout: RUN_TIMEOUT_MS, killSignal: 'SIGKILL' });
+    child.on('exit', () => {
+      if (child.killed) fail(new PackError(`${cmd} ${args.join(' ')} ran longer than ${RUN_TIMEOUT_MS} ms and was stopped`));
+    });
+    let output = '';
+    child.stdout.on('data', (d) => (output += d));
+    child.stderr.on('data', (d) => (output += d));
+    child.on('error', (cause) => fail(new PackError(`cannot run ${cmd}`, { cause })));
+    child.on('close', (code) => {
+      if (code === 0) done(output);
+      else fail(new PackError(`${cmd} ${args.join(' ')} failed with code ${code}\n${output.trim().split('\n').slice(-30).join('\n')}`));
+    });
+  });
+}
+
+/**
+ * Installs `tarballs` together into the folder `dir` with `npm install`, against a local registry
+ * of the pnpm store. npm gets its own cache and user config, so it asks no other registry.
+ * Returns the npm output.
+ */
+export async function installTarballs({ tarballs, dir, root = ROOT }) {
+  const work = join(dir, '.lw-install');
+  mkdirSync(work, { recursive: true });
+  if (!existsSync(join(dir, 'package.json'))) writeFileSync(join(dir, 'package.json'), '{ "name": "lw-install-test", "private": true }\n');
+  const registry = await startRegistry({ tarballs, cacheDir: join(work, 'registry'), root });
+  try {
+    const npmrc = join(work, 'npmrc');
+    writeFileSync(npmrc, `registry=${registry.url}\n`);
+    const env = { ...process.env, npm_config_registry: registry.url, npm_config_userconfig: npmrc };
+    for (const key of Object.keys(env)) if (/^npm_config_@/i.test(key)) delete env[key];
+    const args = ['install', '--no-audit', '--no-fund', '--ignore-scripts', '--no-update-notifier', '--cache', join(work, 'cache'), ...tarballs];
+    return await runAsync('npm', args, { cwd: dir, env });
+  } finally {
+    await registry.close();
+  }
+}

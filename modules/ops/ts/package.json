@@ -1,0 +1,47 @@
+{
+  "name": "@launchwrighthq/ops",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./schema": "./src/schema.mts",
+    "./status": "./src/status/index.mts",
+    "./testing": "./src/testing/index.mts"
+  },
+  "launchwright": {
+    "fixtures": ["contract"]
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@aws-sdk/client-cost-explorer": "~3.1165.0",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@launchwrighthq/gpu": "workspace:*",
+    "@launchwrighthq/telegram": "workspace:*",
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/gpu": "workspace:*",
+    "@launchwrighthq/telegram": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/gpu": {
+      "optional": true
+    },
+    "@launchwrighthq/telegram": {
+      "optional": true
+    }
+  }
+}

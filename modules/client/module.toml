@@ -1,0 +1,13 @@
+name = "client"
+summary = "UI-free client core, Platform seam, Solid and React SSR adapters, Telegram Mini App and PWA helpers, release signal"
+requires = ["kernel", "http", "i18n", "ui"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+solid = { default = true }
+react = {}
+
+[contributes]
+providers = ["clientProvider"]
+routes    = ["client.hydration.report"]

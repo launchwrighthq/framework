@@ -1,0 +1,11 @@
+{
+  "kind": "ops.status",
+  "specVersion": "1",
+  "cases": [
+    { "name": "a funded account reads ok, with the balance or quota that its capabilities name" },
+    { "name": "an account that needs a person reads not ok, with a detail" },
+    { "name": "a rejected credential rejects with ops.status.auth, and the error holds no credential" },
+    { "name": "an unreadable answer rejects with ops.status.read" },
+    { "name": "no reading holds the credential" }
+  ]
+}

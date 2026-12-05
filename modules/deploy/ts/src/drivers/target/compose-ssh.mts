@@ -1,0 +1,152 @@
+import { BaseDriver, LaunchwrightError } from '@launchwrighthq/kernel';
+import { ComposeNodes, type ComposeSettings, composeSettings } from '../../services/compose.mts';
+import { checkServiceApps } from '../../services/compose-apps.mts';
+import { appMismatch, checkPlanTarget, rollout } from '../../services/rollout.mts';
+import { Ssh2Client, type SshClient, sshCredentials } from '../../services/ssh.mts';
+import {
+  type ApplyHooks,
+  type ApplyResult,
+  checkRelease,
+  type DeployTarget,
+  type NodePrepareResult,
+  type NodePreparer,
+  type NodeStatus,
+  type Plan,
+  type RegistryLogin,
+  type Release,
+  TARGET_SPEC_VERSION,
+} from './contract.mts';
+import { sameDigest } from '../../services/digest.mts';
+import { releaseEnvDigest } from '../../services/env-digest.mts';
+
+/** The `compose-ssh` config: the SSH keys from the config section and the target settings from targets.toml. */
+export const composeSshConfig = sshCredentials.and(composeSettings);
+
+export interface ComposeSshOptions {
+  ssh?: SshClient;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Docker Compose on any host over SSH, with Caddy for TLS when a service has a domain. A tailnet
+ * host is a plain SSH host: name it by its tailnet name. Each node keeps its releases under
+ * `<dir>/releases/<id>/` and names the running one in `<dir>/current`.
+ */
+export class ComposeSshTarget extends BaseDriver implements DeployTarget, NodePreparer {
+  readonly settings: ComposeSettings;
+  private readonly user: string;
+  private readonly ssh: SshClient;
+  private readonly sleep: ((ms: number) => Promise<void>) | undefined;
+
+  constructor(cfg: Record<string, unknown>, opts: ComposeSshOptions = {}) {
+    super('compose-ssh', TARGET_SPEC_VERSION, ['rolling', 'digest', 'rollback', 'apps', 'prepare', 'env']);
+    const parsed = composeSshConfig.parse(cfg);
+    this.settings = composeSettings.parse(parsed);
+    this.user = parsed.user;
+    this.ssh = opts.ssh ?? new Ssh2Client(sshCredentials.parse(parsed));
+    this.sleep = opts.sleep;
+  }
+
+  private nodes(): ComposeNodes {
+    if (this.settings.nodes.length === 0) {
+      throw new LaunchwrightError('deploy.target.config', `${this.settings.target}: no nodes. Name hosts or pools in deploy/targets.toml.`, { context: { target: this.settings.target, key: 'nodes' } });
+    }
+    if (Object.keys(this.settings.services).length === 0) {
+      throw new LaunchwrightError('deploy.target.config', `${this.settings.target}: no services`, { context: { target: this.settings.target, key: 'services' } });
+    }
+    return new ComposeNodes(this.settings, this.ssh, this.user);
+  }
+
+  /**
+   * Plans a release. A node keeps its release only when it runs the build digest of every app and
+   * stores the digest of the rendered release env. A node whose env digest differs, or that stores
+   * none, is a change, so a rotated secret reaches the containers.
+   */
+  async plan(release: Release): Promise<Plan> {
+    checkRelease(release);
+    checkServiceApps(this.settings, release);
+    const nodes = this.nodes();
+    const wantEnv = releaseEnvDigest(this.settings, release);
+    try {
+      const out: Plan['nodes'] = [];
+      for (const n of this.settings.nodes) {
+        const st = await nodes.status(n.name);
+        const envSame = st.envDigest != null && sameDigest(st.envDigest, wantEnv);
+        const same = sameDigest(st.digest, release.digest) && st.healthy && (!release.apps || appMismatch(release, st.digests ?? {}) === null) && envSame;
+        out.push({ node: n.name, action: same ? 'keep' : 'update', from: st.digest, to: release.digest, envFrom: st.envDigest ?? null });
+      }
+      const notes = [`${out.filter((n) => n.action === 'update').length} of ${out.length} nodes to update, one at a time`];
+      return { target: this.settings.target, driver: this.name, release, nodes: out, notes, envDigest: wantEnv };
+    } finally {
+      await nodes.close();
+    }
+  }
+
+  async apply(plan: Plan, hooks: ApplyHooks = {}): Promise<ApplyResult> {
+    checkPlanTarget(plan, this.settings.target, this.name);
+    checkRelease(plan.release);
+    const nodes = this.nodes();
+    try {
+      const result = await rollout(plan, nodes, { ...this.settings.health, ...(this.sleep ? { sleep: this.sleep } : {}) }, hooks);
+      return plan.envDigest ? { ...result, envDigest: plan.envDigest } : result;
+    } finally {
+      await nodes.close();
+    }
+  }
+
+  async status(): Promise<NodeStatus[]> {
+    const nodes = this.nodes();
+    try {
+      const out: NodeStatus[] = [];
+      for (const n of this.settings.nodes) out.push(await nodes.status(n.name));
+      return out;
+    } finally {
+      await nodes.close();
+    }
+  }
+
+  /** Installs the encrypted backup unit of `[backup]` on each node. */
+  async installBackup(): Promise<{ unit: string; nodes: string[] }> {
+    const nodes = this.nodes();
+    try {
+      let unit = '';
+      for (const n of this.settings.nodes) unit = await nodes.installBackup(n.name);
+      return { unit, nodes: this.settings.nodes.map((n) => n.name) };
+    } finally {
+      await nodes.close();
+    }
+  }
+
+  /** Deploys an earlier release with the same rollout: digest check, one node at a time, health gate. */
+  async rollback(to: Release, hooks: ApplyHooks = {}): Promise<ApplyResult> {
+    return this.apply(await this.plan(to), hooks);
+  }
+
+  /** Installs the pinned Docker Engine and compose plugin on a node, makes the folder and checks compose. No services needed. */
+  async prepareNode(node: string): Promise<NodePrepareResult> {
+    return this.onNode((nodes) => nodes.prepareNode(node));
+  }
+
+  /** True when the node runs the pinned Docker and holds the folder. Changes nothing. */
+  async nodeReady(node: string): Promise<boolean> {
+    return this.onNode((nodes) => nodes.nodeReady(node));
+  }
+
+  /** Logs the node in to a registry for pulls, or with `check` says whether it needs a login. */
+  async registryLogin(node: string, login: RegistryLogin, check: boolean): Promise<'unchanged' | 'login'> {
+    return this.onNode((nodes) => nodes.registryLogin(node, login, check));
+  }
+
+  /** Runs `fn` over the nodes of a target with no services needed, and closes the sessions after it. */
+  private async onNode<T>(fn: (nodes: ComposeNodes) => Promise<T>): Promise<T> {
+    if (this.settings.nodes.length === 0) {
+      throw new LaunchwrightError('deploy.target.config', `${this.settings.target}: no nodes. Name hosts or pools in deploy/targets.toml.`, { context: { target: this.settings.target, key: 'nodes' } });
+    }
+    const nodes = new ComposeNodes(this.settings, this.ssh, this.user);
+    try {
+      return await fn(nodes);
+    } finally {
+      await nodes.close();
+    }
+  }
+}

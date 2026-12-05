@@ -1,0 +1,13 @@
+{
+  "kind": "observe.logs",
+  "specVersion": "1",
+  "cases": [
+    { "name": "write and flush deliver level, msg, time and fields" },
+    { "name": "every line carries version and release of the stamp, and a field does not replace them" },
+    { "name": "redacts password, secret, token and authorization keys at any depth before it sends" },
+    { "name": "keeps the order and the level of each record" },
+    { "name": "flush with nothing written sends nothing" },
+    { "name": "an Error in the fields keeps its name and message" },
+    { "name": "a record without a time gets the current time" }
+  ]
+}

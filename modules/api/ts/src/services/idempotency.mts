@@ -1,0 +1,120 @@
+// Idempotency keys: one stored response per caller and key, for 24 hours by default.
+import { type Db, DEFAULT_TENANT_ID, scopedQuery, tenantScope } from '@launchwrighthq/db';
+import { HttpError, type RequestContext } from '@launchwrighthq/http';
+import { LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
+import { eq, lte } from 'drizzle-orm';
+import { apiIdempotency } from '../schema.mts';
+import { IDEMPOTENCY } from '../tokens.mts';
+import { callerKey } from './actor.mts';
+import { sha256Hex, stableJson } from './secrets.mts';
+
+/** 1 to 255 visible ASCII characters. */
+const KEY = /^[\x21-\x7e]{1,255}$/;
+
+export interface IdempotencyStart {
+  tenantId: string;
+  caller: string;
+  key: string;
+  requestHash: string;
+}
+
+export type IdempotencyBegin = { kind: 'new'; id: string } | { kind: 'replay'; status: number; value: unknown };
+
+/** The `api_idempotency` rows. */
+export class IdempotencyStore {
+  constructor(
+    protected readonly db: Db,
+    protected readonly ttlHours = 24,
+    protected readonly now: () => Date = () => systemClock.date(),
+  ) {}
+
+  /**
+   * Claims the key, or gives the stored response. The same key with another request hash: 422
+   * `api.idempotency.mismatch`. A first request that still runs: 409 `api.idempotency.running`.
+   */
+  async begin(s: IdempotencyStart): Promise<IdempotencyBegin> {
+    if (!KEY.test(s.key)) throw new HttpError(400, 'api.idempotency.key', 'Idempotency-Key must be 1 to 255 visible ASCII characters');
+    const q = scopedQuery(this.db, apiIdempotency, tenantScope(s.tenantId));
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const now = this.now();
+      const row = await q.first(eq(apiIdempotency.caller, s.caller), eq(apiIdempotency.key, s.key));
+      if (row !== undefined && row.expiresAt <= now) {
+        await q.delete(eq(apiIdempotency.id, row.id));
+        continue;
+      }
+      if (row !== undefined) {
+        if (!safeEqual(row.requestHash, s.requestHash)) {
+          throw new HttpError(422, 'api.idempotency.mismatch', 'This Idempotency-Key was used with another request. Use a new key.');
+        }
+        if (row.status === null) throw new HttpError(409, 'api.idempotency.running', 'The first request with this Idempotency-Key still runs. Retry later.');
+        return { kind: 'replay', status: row.status, value: row.body?.value };
+      }
+      const inserted = await this.db
+        .insert(apiIdempotency)
+        .values({
+          tenantId: s.tenantId,
+          caller: s.caller,
+          key: s.key,
+          requestHash: s.requestHash,
+          expiresAt: new Date(now.getTime() + this.ttlHours * 3_600_000),
+        })
+        .onConflictDoNothing()
+        .returning({ id: apiIdempotency.id });
+      if (inserted[0] !== undefined) return { kind: 'new', id: inserted[0].id };
+    }
+    throw new HttpError(409, 'api.idempotency.running', 'The first request with this Idempotency-Key still runs. Retry later.');
+  }
+
+  /** Stores the response of a claimed key. */
+  async complete(tenantId: string, id: string, status: number, value: unknown): Promise<void> {
+    await scopedQuery(this.db, apiIdempotency, tenantScope(tenantId)).update({ status, body: { value: value ?? null } }, eq(apiIdempotency.id, id));
+  }
+
+  /** Frees a claimed key after a failure, so the client can retry with the same key. */
+  async abandon(tenantId: string, id: string): Promise<void> {
+    await scopedQuery(this.db, apiIdempotency, tenantScope(tenantId)).delete(eq(apiIdempotency.id, id));
+  }
+
+  /** Deletes the expired rows of every tenant. Returns the count. */
+  async prune(): Promise<number> {
+    const rows = await this.db.delete(apiIdempotency).where(lte(apiIdempotency.expiresAt, this.now())).returning({ id: apiIdempotency.id });
+    return rows.length;
+  }
+}
+
+/** The result of `withIdempotency`. `replayed` is true for a stored response. */
+export interface IdempotentResult {
+  value: unknown;
+  status: number;
+  replayed: boolean;
+}
+
+/**
+ * Runs `run` once per caller and key. `scope` names the operation (method and path, or the MCP
+ * tool), and goes into the request hash with the input. A result that is a `Response` is not
+ * stored. A failure frees the key.
+ */
+export async function withIdempotency(ctx: RequestContext, key: string, scope: string, input: unknown, run: () => Promise<unknown>): Promise<IdempotentResult> {
+  if (!ctx.container.has(IDEMPOTENCY)) {
+    throw new LaunchwrightError('api.idempotency.unbound', 'An Idempotency-Key needs the IDEMPOTENCY store. Add apiProvider to the app.');
+  }
+  const store = ctx.get(IDEMPOTENCY);
+  const tenantId = (ctx.actor as { tenantId?: unknown } | undefined)?.tenantId;
+  const tenant = typeof tenantId === 'string' ? tenantId : DEFAULT_TENANT_ID;
+  const begun = await store.begin({ tenantId: tenant, caller: callerKey(ctx), key, requestHash: sha256Hex(stableJson({ scope, input })) });
+  if (begun.kind === 'replay') return { value: begun.value, status: begun.status, replayed: true };
+  let value: unknown;
+  try {
+    value = await run();
+  } catch (err) {
+    await store.abandon(tenant, begun.id);
+    throw err;
+  }
+  if (value instanceof Response) {
+    await store.abandon(tenant, begun.id);
+    return { value, status: value.status, replayed: false };
+  }
+  const status = value === undefined || value === null ? 204 : 200;
+  await store.complete(tenant, begun.id, status, value);
+  return { value, status, replayed: false };
+}

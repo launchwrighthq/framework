@@ -1,0 +1,286 @@
+{
+  "supplier": "redis-cloud",
+  "source": "Redis Cloud API v1, GET /subscriptions, /fixed/subscriptions and /payment-methods, https://api.redislabs.com/v1/swagger-ui/index.html",
+  "now": "2026-11-11T12:00:00.000Z",
+  "config": {
+    "accountKey": "rc-account-sekret-0108",
+    "secretKey": "rc-secret-sekret-0108",
+    "cardExpiryWarningDays": 30
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.redislabs.com/v1/subscriptions",
+          "headers": {
+            "x-api-key": "rc-account-sekret-0108",
+            "x-api-secret-key": "rc-secret-sekret-0108"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "accountId": 1001,
+            "subscriptions": [
+              {
+                "id": 2001,
+                "name": "lw-cache",
+                "status": "active",
+                "paymentMethodType": "credit-card",
+                "memoryStorage": "ram"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.redislabs.com/v1/fixed/subscriptions",
+          "headers": {
+            "x-api-key": "rc-account-sekret-0108",
+            "x-api-secret-key": "rc-secret-sekret-0108"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "subscriptions": [
+              {
+                "id": 3001,
+                "name": "lw-small",
+                "status": "active",
+                "price": 7,
+                "priceCurrency": "USD",
+                "pricePeriod": "Month"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.redislabs.com/v1/payment-methods",
+          "headers": {
+            "x-api-key": "rc-account-sekret-0108",
+            "x-api-secret-key": "rc-secret-sekret-0108"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "accountId": 1001,
+            "paymentMethods": [
+              {
+                "id": 4001,
+                "type": "Visa",
+                "creditCardEndsWith": 4242,
+                "nameOnCard": "Ops",
+                "expirationMonth": 8,
+                "expirationYear": 2028
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.redislabs.com/v1/subscriptions",
+          "headers": {
+            "x-api-key": "rc-account-sekret-0108",
+            "x-api-secret-key": "rc-secret-sekret-0108"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "accountId": 1001,
+            "subscriptions": [
+              {
+                "id": 2001,
+                "name": "lw-cache",
+                "status": "active",
+                "paymentMethodType": "credit-card",
+                "memoryStorage": "ram"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.redislabs.com/v1/fixed/subscriptions",
+          "headers": {
+            "x-api-key": "rc-account-sekret-0108",
+            "x-api-secret-key": "rc-secret-sekret-0108"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "subscriptions": [
+              {
+                "id": 3001,
+                "name": "lw-small",
+                "status": "active",
+                "price": 7,
+                "priceCurrency": "USD",
+                "pricePeriod": "Month"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.redislabs.com/v1/payment-methods",
+          "headers": {
+            "x-api-key": "rc-account-sekret-0108",
+            "x-api-secret-key": "rc-secret-sekret-0108"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "accountId": 1001,
+            "paymentMethods": [
+              {
+                "id": 4001,
+                "type": "Visa",
+                "creditCardEndsWith": 4242,
+                "nameOnCard": "Ops",
+                "expirationMonth": 11,
+                "expirationYear": 2026
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "error": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.redislabs.com/v1/subscriptions",
+          "headers": {
+            "x-api-key": "rc-account-sekret-0108",
+            "x-api-secret-key": "rc-secret-sekret-0108"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "accountId": 1001,
+            "subscriptions": [
+              {
+                "id": 2001,
+                "name": "lw-cache",
+                "status": "error",
+                "paymentMethodType": "credit-card",
+                "memoryStorage": "ram"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.redislabs.com/v1/fixed/subscriptions",
+          "headers": {
+            "x-api-key": "rc-account-sekret-0108",
+            "x-api-secret-key": "rc-secret-sekret-0108"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "subscriptions": [
+              {
+                "id": 3001,
+                "name": "lw-small",
+                "status": "active",
+                "price": 7,
+                "priceCurrency": "USD",
+                "pricePeriod": "Month"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.redislabs.com/v1/payment-methods",
+          "headers": {
+            "x-api-key": "rc-account-sekret-0108",
+            "x-api-secret-key": "rc-secret-sekret-0108"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "accountId": 1001,
+            "paymentMethods": [
+              {
+                "id": 4001,
+                "type": "Visa",
+                "creditCardEndsWith": 4242,
+                "nameOnCard": "Ops",
+                "expirationMonth": 8,
+                "expirationYear": 2028
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.redislabs.com/v1/subscriptions",
+          "headers": {
+            "x-api-key": "rc-account-sekret-0108",
+            "x-api-secret-key": "rc-secret-sekret-0108"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "error": {
+              "type": "UNAUTHORIZED",
+              "status": "401 UNAUTHORIZED",
+              "description": "Request authentication failed"
+            }
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.redislabs.com/v1/subscriptions",
+          "headers": {
+            "x-api-key": "rc-account-sekret-0108",
+            "x-api-secret-key": "rc-secret-sekret-0108"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "subscriptions": "none"
+          }
+        }
+      }
+    ]
+  }
+}

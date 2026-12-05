@@ -1,0 +1,73 @@
+"""The quarantine, ready deadline and strike table keys of section ``gpu``."""
+
+from __future__ import annotations
+
+import pytest
+from launchwright.gpu import GpuSettings
+from pydantic import ValidationError
+
+
+def test_defaults_the_quarantine_to_one_day_one_week_and_thirty_days() -> None:
+    settings = GpuSettings()
+    day = 86_400
+    assert settings.placement.quarantine.steps == (day, 7 * day, 30 * day)
+    assert settings.placement.quarantine.window_seconds == 30 * day
+
+
+def test_defaults_the_ready_deadline_above_the_boot_grace_plus_the_beat_deadline() -> None:
+    watchdog = GpuSettings().watchdog
+    assert watchdog.ready_deadline_seconds == 2400
+    assert watchdog.ready_deadline_seconds > (
+        watchdog.boot_grace_seconds + watchdog.deadline_seconds
+    )
+
+
+def test_names_the_strike_table_gpu_machine_strikes_by_default() -> None:
+    assert GpuSettings().tables.strikes == "gpu_machine_strikes"
+
+
+def test_reads_the_keys_in_camel_case() -> None:
+    settings = GpuSettings.model_validate(
+        {
+            "placement": {"quarantine": {"windowSeconds": 3600, "steps": [60, 120]}},
+            "watchdog": {"readyDeadlineSeconds": 0},
+            "tables": {"strikes": "lwg_strikes"},
+        }
+    )
+    assert settings.placement.quarantine.window_seconds == 3600
+    assert settings.placement.quarantine.steps == (60, 120)
+    assert settings.watchdog.ready_deadline_seconds == 0
+    assert settings.tables.strikes == "lwg_strikes"
+
+
+def test_takes_an_empty_list_of_steps() -> None:
+    settings = GpuSettings.model_validate({"placement": {"quarantine": {"steps": []}}})
+    assert settings.placement.quarantine.steps == ()
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        {"placement": {"quarantine": {"steps": [60, 0]}}},
+        {"placement": {"quarantine": {"windowSeconds": 0}}},
+        {"watchdog": {"readyDeadlineSeconds": -1}},
+        {"tables": {"strikes": "Bad Name"}},
+    ],
+)
+def test_refuses_a_value_out_of_range(section: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        GpuSettings.model_validate(section)
+
+
+def test_sets_no_upload_limit_by_default() -> None:
+    assert GpuSettings().broker.weights.upload_max_bytes is None
+
+
+def test_reads_the_upload_limit_of_the_broker() -> None:
+    settings = GpuSettings.model_validate({"broker": {"weights": {"uploadMaxBytes": 1073741824}}})
+    assert settings.broker.weights.upload_max_bytes == 1073741824
+
+
+def test_refuses_an_upload_limit_of_zero() -> None:
+    with pytest.raises(ValidationError):
+        GpuSettings.model_validate({"broker": {"weights": {"uploadMaxBytes": 0}}})

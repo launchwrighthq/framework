@@ -1,0 +1,43 @@
+{
+  "name": "@launchwrighthq/storage",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./http": "./src/http/index.mts",
+    "./s3": "./src/drivers/storage/s3.mts",
+    "./testing": "./src/testing/index.mts"
+  },
+  "launchwright": {
+    "fixtures": ["contract"]
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1160.0",
+    "@aws-sdk/lib-storage": "^3.1160.0",
+    "@aws-sdk/s3-request-presigner": "^3.1160.0",
+    "@launchwrighthq/kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@smithy/util-stream": "^4.8.2",
+    "@types/node": "^22.19.0",
+    "ajv": "^8.20.0",
+    "aws-sdk-client-mock": "^4.1.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/http": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/http": {
+      "optional": true
+    }
+  }
+}

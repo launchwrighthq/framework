@@ -1,0 +1,68 @@
+{
+  "source": "Fastly purging API https://www.fastly.com/documentation/reference/api/purging/. Recorded shapes; purge ids replaced.",
+  "cases": {
+    "purges URLs": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.fastly.com/purge/cdn.example.test/a.css",
+          "headers": {
+            "fastly-key": "test-fastly-token"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "status": "ok",
+            "id": "108-1391560174-974124"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.fastly.com/purge/cdn.example.test/b.js"
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "status": "ok",
+            "id": "108-1391560174-974125"
+          }
+        }
+      }
+    ],
+    "purges tags": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.fastly.com/service/SU1Z0isxPaozGVKXdv0eY/purge",
+          "headers": {
+            "surrogate-key": "article-42 home"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "article-42": "108-1391560174-974126",
+            "home": "108-1391560174-974127"
+          }
+        }
+      }
+    ],
+    "purges everything": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.fastly.com/service/SU1Z0isxPaozGVKXdv0eY/purge_all"
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "status": "ok"
+          }
+        }
+      }
+    ]
+  }
+}

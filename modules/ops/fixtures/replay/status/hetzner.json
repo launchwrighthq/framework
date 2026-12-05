@@ -1,0 +1,143 @@
+{
+  "supplier": "hetzner",
+  "source": "Hetzner Cloud API, GET /v1/servers, https://docs.hetzner.cloud/reference/cloud#servers-list-servers",
+  "config": {
+    "token": "hz-sekret-0003"
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hetzner.cloud/v1/servers?page=1&per_page=50",
+          "headers": {
+            "authorization": "Bearer hz-sekret-0003"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "servers": [
+              {
+                "id": 101,
+                "name": "app-1",
+                "status": "running",
+                "locked": false
+              },
+              {
+                "id": 102,
+                "name": "app-2",
+                "status": "running",
+                "locked": false
+              },
+              {
+                "id": 103,
+                "name": "worker-1",
+                "status": "off",
+                "locked": false
+              }
+            ],
+            "meta": {
+              "pagination": {
+                "page": 1,
+                "per_page": 50,
+                "previous_page": null,
+                "next_page": null,
+                "last_page": 1,
+                "total_entries": 3
+              }
+            }
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hetzner.cloud/v1/servers?page=1&per_page=50",
+          "headers": {
+            "authorization": "Bearer hz-sekret-0003"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "servers": [
+              {
+                "id": 101,
+                "name": "app-1",
+                "status": "running",
+                "locked": false
+              },
+              {
+                "id": 102,
+                "name": "app-2",
+                "status": "running",
+                "locked": false
+              },
+              {
+                "id": 103,
+                "name": "worker-1",
+                "status": "off",
+                "locked": true
+              }
+            ],
+            "meta": {
+              "pagination": {
+                "page": 1,
+                "per_page": 50,
+                "previous_page": null,
+                "next_page": null,
+                "last_page": 1,
+                "total_entries": 3
+              }
+            }
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hetzner.cloud/v1/servers?page=1&per_page=50",
+          "headers": {
+            "authorization": "Bearer hz-sekret-0003"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "error": {
+              "code": "unauthorized",
+              "message": "unable to authenticate"
+            }
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hetzner.cloud/v1/servers?page=1&per_page=50",
+          "headers": {
+            "authorization": "Bearer hz-sekret-0003"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "servers": [
+              {
+                "id": 101,
+                "name": "app-1"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

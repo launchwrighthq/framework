@@ -1,0 +1,7 @@
+name = "backfill-demo"
+summary = "Fixture module with data backfills for lw upgrade"
+requires = ["kernel", "db"]
+languages = ["ts"]
+
+[contributes]
+providers = ["demoProvider"]

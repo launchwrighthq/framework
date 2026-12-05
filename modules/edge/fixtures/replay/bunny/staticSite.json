@@ -1,0 +1,379 @@
+{
+  "source": "Bunny API storage zones (https://docs.bunny.net/reference/storagezonepublic_index), pull zone update, addHostname and edge rules (https://docs.bunny.net/reference/pullzonepublic_addedgerule, https://docs.bunny.net/reference/pullzonepublic_deleteedgerule), purge (https://docs.bunny.net/reference/pullzonepublic_purgecachepostbytag), and Edge Storage upload (https://docs.bunny.net/reference/put_-storagezonename-path-filename). Shapes from the documentation; ids, passwords and hostnames are replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/storagezone", "headers": { "accesskey": "test-bunny-key" } },
+        "response": { "status": 200, "body": [{ "Id": 501, "Name": "other-site", "Password": "test-storage-password-other", "StorageHostname": "storage.bunnycdn.com", "Region": "DE", "Deleted": false }] }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/1234567" },
+        "response": { "status": 200, "body": { "Id": 1234567, "Name": "lw-site", "OriginType": 0, "StorageZoneId": 0, "Hostnames": [{ "Id": 1, "Value": "lw-site.b-cdn.net", "IsSystemHostname": true }], "EdgeRules": [] } }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/storagezone" },
+        "response": { "status": 200, "body": [{ "Id": 501, "Name": "other-site", "Password": "test-storage-password-other", "StorageHostname": "storage.bunnycdn.com", "Region": "DE", "Deleted": false }] }
+      },
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/storagezone", "body": { "Name": "lw-site", "Region": "DE" } },
+        "response": { "status": 201, "body": { "Id": 502, "Name": "lw-site", "Password": "test-storage-password", "StorageHostname": "storage.bunnycdn.com", "Region": "DE", "Deleted": false } }
+      },
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/pullzone/1234567", "body": { "OriginType": 2, "StorageZoneId": 502 } },
+        "response": { "status": 200, "body": { "Id": 1234567, "Name": "lw-site", "OriginType": 2, "StorageZoneId": 502 } }
+      },
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/pullzone/1234567/addHostname", "body": { "Hostname": "www.example.test" } },
+        "response": { "status": 204 }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/storagezone" },
+        "response": {
+          "status": 200,
+          "body": [
+            { "Id": 501, "Name": "other-site", "Password": "test-storage-password-other", "StorageHostname": "storage.bunnycdn.com", "Region": "DE", "Deleted": false },
+            { "Id": 502, "Name": "lw-site", "Password": "test-storage-password", "StorageHostname": "storage.bunnycdn.com", "Region": "DE", "Deleted": false }
+          ]
+        }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/1234567" },
+        "response": {
+          "status": 200,
+          "body": {
+            "Id": 1234567,
+            "Name": "lw-site",
+            "OriginType": 2,
+            "StorageZoneId": 502,
+            "Hostnames": [
+              { "Id": 1, "Value": "lw-site.b-cdn.net", "IsSystemHostname": true },
+              { "Id": 2, "Value": "www.example.test", "IsSystemHostname": false }
+            ],
+            "EdgeRules": []
+          }
+        }
+      }
+    ],
+    "deploy uploads the pages and gives the URL": [
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/storagezone" },
+        "response": { "status": 200, "body": [{ "Id": 502, "Name": "lw-site", "Password": "test-storage-password", "StorageHostname": "storage.bunnycdn.com", "Region": "DE", "Deleted": false }] }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/1234567" },
+        "response": {
+          "status": 200,
+          "body": {
+            "Id": 1234567,
+            "Name": "lw-site",
+            "OriginType": 2,
+            "StorageZoneId": 502,
+            "Hostnames": [
+              { "Id": 1, "Value": "lw-site.b-cdn.net", "IsSystemHostname": true },
+              { "Id": 2, "Value": "www.example.test", "IsSystemHostname": false }
+            ],
+            "EdgeRules": [
+              { "Guid": "c7a1d9e2-0000-4000-8000-000000000001", "Description": "lw static redirect /pricing", "ActionType": 1 },
+              { "Guid": "c7a1d9e2-0000-4000-8000-000000000002", "Description": "lw static redirect /old-pricing", "ActionType": 1 },
+              { "Guid": "c7a1d9e2-0000-4000-8000-000000000003", "Description": "block bad bots", "ActionType": 4 }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://storage.bunnycdn.com/lw-site/index.html",
+          "headers": { "accesskey": "test-storage-password" },
+          "bodyText": "<!doctype html><title>Home</title>\n"
+        },
+        "response": { "status": 201, "body": { "HttpCode": 201, "Message": "File uploaded." } }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://storage.bunnycdn.com/lw-site/en/pricing.html",
+          "headers": { "accesskey": "test-storage-password" },
+          "bodyText": "<!doctype html><title>Pricing</title>\n"
+        },
+        "response": { "status": 201, "body": { "HttpCode": 201, "Message": "File uploaded." } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/pullzone/1234567/edgerules/addOrUpdate",
+          "body": {
+            "Guid": "c7a1d9e2-0000-4000-8000-000000000001",
+            "ActionType": 1,
+            "ActionParameter1": "https://www.example.test/en/pricing",
+            "ActionParameter2": "302",
+            "Triggers": [{ "Type": 0, "PatternMatches": ["*://lw-site.b-cdn.net/pricing", "*://www.example.test/pricing"], "PatternMatchingType": 0 }],
+            "TriggerMatchingType": 0,
+            "Description": "lw static redirect /pricing",
+            "Enabled": true
+          }
+        },
+        "response": { "status": 204 }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/pullzone/1234567/edgerules/addOrUpdate",
+          "body": {
+            "ActionType": 5,
+            "ActionParameter1": "Cache-Control",
+            "ActionParameter2": "public, max-age=300",
+            "Triggers": [{ "Type": 0, "PatternMatches": ["*://lw-site.b-cdn.net/en/*", "*://www.example.test/en/*"], "PatternMatchingType": 0 }],
+            "TriggerMatchingType": 0,
+            "Description": "lw static header /en/* cache-control",
+            "Enabled": true
+          }
+        },
+        "response": { "status": 204 }
+      },
+      {
+        "request": { "method": "DELETE", "url": "https://api.bunny.net/pullzone/1234567/edgerules/c7a1d9e2-0000-4000-8000-000000000002" },
+        "response": { "status": 204 }
+      },
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/pullzone/1234567/purgeCache" },
+        "response": { "status": 204 }
+      }
+    ],
+    "deploy sends rules that redirect and set headers as _redirects and _headers say": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.bunny.net/storagezone"
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "Id": 502,
+              "Name": "lw-site",
+              "Password": "test-storage-password",
+              "StorageHostname": "storage.bunnycdn.com",
+              "Region": "DE",
+              "Deleted": false
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.bunny.net/pullzone/1234567"
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "Id": 1234567,
+            "Name": "lw-site",
+            "OriginType": 2,
+            "StorageZoneId": 502,
+            "Hostnames": [
+              {
+                "Id": 1,
+                "Value": "lw-site.b-cdn.net",
+                "IsSystemHostname": true
+              },
+              {
+                "Id": 2,
+                "Value": "www.example.test",
+                "IsSystemHostname": false
+              }
+            ],
+            "EdgeRules": []
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://storage.bunnycdn.com/lw-site/index.html",
+          "headers": {
+            "accesskey": "test-storage-password"
+          },
+          "bodyText": "<!doctype html><title>Home</title>\n"
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "HttpCode": 201,
+            "Message": "File uploaded."
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://storage.bunnycdn.com/lw-site/en/pricing.html",
+          "headers": {
+            "accesskey": "test-storage-password"
+          },
+          "bodyText": "<!doctype html><title>Pricing</title>\n"
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "HttpCode": 201,
+            "Message": "File uploaded."
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/pullzone/1234567/edgerules/addOrUpdate",
+          "body": {
+            "ActionType": 1,
+            "ActionParameter1": "https://www.example.test/en/pricing",
+            "ActionParameter2": "302",
+            "Triggers": [
+              {
+                "Type": 0,
+                "PatternMatches": [
+                  "*://lw-site.b-cdn.net/pricing",
+                  "*://www.example.test/pricing"
+                ],
+                "PatternMatchingType": 0
+              }
+            ],
+            "TriggerMatchingType": 0,
+            "Description": "lw static redirect /pricing",
+            "Enabled": true
+          }
+        },
+        "response": {
+          "status": 204
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/pullzone/1234567/edgerules/addOrUpdate",
+          "body": {
+            "ActionType": 1,
+            "ActionParameter1": "https://www.example.test/en/blog/%{Path.1}",
+            "ActionParameter2": "301",
+            "Triggers": [
+              {
+                "Type": 0,
+                "PatternMatches": [
+                  "*://lw-site.b-cdn.net/blog/*",
+                  "*://www.example.test/blog/*"
+                ],
+                "PatternMatchingType": 0
+              },
+              {
+                "Type": 0,
+                "PatternMatches": [
+                  "*://lw-site.b-cdn.net/blog/*/*",
+                  "*://www.example.test/blog/*/*"
+                ],
+                "PatternMatchingType": 2
+              }
+            ],
+            "TriggerMatchingType": 1,
+            "Description": "lw static redirect /blog/:slug",
+            "Enabled": true
+          }
+        },
+        "response": {
+          "status": 204
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/pullzone/1234567/edgerules/addOrUpdate",
+          "body": {
+            "ActionType": 1,
+            "ActionParameter1": "https://www.example.test/en/docs/%{Path.1-}",
+            "ActionParameter2": "302",
+            "Triggers": [
+              {
+                "Type": 0,
+                "PatternMatches": [
+                  "*://lw-site.b-cdn.net/docs/*",
+                  "*://www.example.test/docs/*"
+                ],
+                "PatternMatchingType": 0
+              }
+            ],
+            "TriggerMatchingType": 0,
+            "Description": "lw static redirect /docs/*",
+            "Enabled": true
+          }
+        },
+        "response": {
+          "status": 204
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/pullzone/1234567/edgerules/addOrUpdate",
+          "body": {
+            "ActionType": 5,
+            "ActionParameter1": "Cache-Control",
+            "ActionParameter2": "public, max-age=300",
+            "Triggers": [
+              {
+                "Type": 0,
+                "PatternMatches": [
+                  "*://lw-site.b-cdn.net/en/*",
+                  "*://www.example.test/en/*"
+                ],
+                "PatternMatchingType": 0
+              }
+            ],
+            "TriggerMatchingType": 0,
+            "Description": "lw static header /en/* cache-control",
+            "Enabled": true
+          }
+        },
+        "response": {
+          "status": 204
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/pullzone/1234567/edgerules/addOrUpdate",
+          "body": {
+            "ActionType": 5,
+            "ActionParameter1": "X-Frame-Options",
+            "ActionParameter2": "DENY",
+            "Triggers": [
+              {
+                "Type": 0,
+                "PatternMatches": [
+                  "*://lw-site.b-cdn.net/en/pricing",
+                  "*://www.example.test/en/pricing"
+                ],
+                "PatternMatchingType": 0
+              }
+            ],
+            "TriggerMatchingType": 0,
+            "Description": "lw static header /en/pricing x-frame-options",
+            "Enabled": true
+          }
+        },
+        "response": {
+          "status": 204
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/pullzone/1234567/purgeCache"
+        },
+        "response": {
+          "status": 204
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "source": "Cloudflare API v4 zone setting image_resizing (https://developers.cloudflare.com/api/resources/zones/subresources/settings/), recorded in the envelope shape. Dates are replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/settings/image_resizing" },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "id": "image_resizing", "value": "off", "editable": true, "modified_on": null } } }
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/settings/image_resizing",
+          "body": { "value": "on" }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "id": "image_resizing", "value": "on", "editable": true, "modified_on": "2026-11-11T10:00:00.000000Z" } } }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/settings/image_resizing" },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "id": "image_resizing", "value": "on", "editable": true, "modified_on": "2026-11-11T10:00:00.000000Z" } } }
+      }
+    ]
+  }
+}

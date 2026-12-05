@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "parameter_missing",
+    "message": "Missing required param: line_items[0][price_data][currency].",
+    "type": "invalid_request_error"
+  }
+}

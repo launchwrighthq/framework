@@ -1,0 +1,20 @@
+{
+  "dataimpulse": { "login": "di_login", "password": "di-secret-pass" },
+  "iproyal": { "username": "iproyal_user", "password": "ipr-secret-pass" },
+  "probe": {
+    "url": "https://api.ipify.org/?format=json",
+    "trace": "https://1.1.1.1/cdn-cgi/trace",
+    "gatewayExit": "192.0.2.77",
+    "answer": { "status": 200, "body": { "ip": "192.0.2.77" } },
+    "traceAnswer": { "status": 200, "text": "fl=12f\nh=1.1.1.1\nip=192.0.2.77\nts=1700000000.0\nloc=US\ntls=TLSv1.3\n" }
+  },
+  "faults": {
+    "source": "The DataImpulse gateway answers a refused tunnel with the status code, then the fault token.",
+    "trafficExhausted": "407 TRAFFIC_EXHAUSTED"
+  },
+  "dial": {
+    "answers": ["10.0.0.1", "203.0.113.7"],
+    "global": "203.0.113.7",
+    "nonGlobal": ["10.0.0.1"]
+  }
+}

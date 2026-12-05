@@ -1,0 +1,22 @@
+name = "testing"
+summary = "Vitest and Playwright presets, isolation guards, fake clock, recorded HTTP, worker count, golden files and run record types"
+requires = ["kernel"]
+role = "shared"
+languages = ["ts", "py"]
+
+[submodules]
+vitest     = { default = true }
+playwright = { default = true }
+eslint     = { default = true }
+
+[contributes]
+providers = ["testingProvider"]
+commands  = ["lw test", "lw test plan", "lw test gc", "lw test services", "lw test targets", "lw test rules", "lw test lint", "lw make:test", "lw make:contract", "lw make:fixture"]
+harness   = "harness.toml"
+
+[testing]
+binaries = ["bash", "git", "uv"]
+services = ["postgres"]
+
+[runtime-only]
+target = "A test target runs lw test, which is a TS command. Python tests run inside a target."

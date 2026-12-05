@@ -1,0 +1,10 @@
+name = "bad-manifest"
+summary = "Fixture module bad-manifest"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+tables = ["bad-manifest.listed"]
+permissions = ["bad.read"]
+commands = ["lw bad run", "lw-bad go"]

@@ -1,0 +1,65 @@
+import { sql } from 'drizzle-orm';
+import { BootError, CONFIG, LaunchwrightError, LOGGER, messageOf, provider } from '@launchwrighthq/kernel';
+import { type DbConfig, dbConfig } from './config.mts';
+import { openDb } from './services/client.mts';
+import { pendingMigrations } from './services/migrate.mts';
+import { checkTableMap } from './services/names.mts';
+import { DEFAULT_TENANT_ID, missingTenantScope, tenantScope } from './services/tenant.mts';
+import { DB, TABLE_MAP, TENANT_SCOPE } from './tokens.mts';
+
+/**
+ * Binds `DB` (one Db for the app), `TABLE_MAP` (config `db.tables`) and `TENANT_SCOPE` (per scope).
+ * `DB` names each table under the map of its app, so two apps with two maps work in one process.
+ * Code outside a query reads a name with `db.tableName()` or from `TABLE_MAP`.
+ * The `observe` vitals line starts the vitals of `DB` with `watchDbVitals`.
+ * `boot` runs `select 1`, so a bad URL fails at boot, and fails on a pending migration when
+ * `db.migrations` is set.
+ */
+export const dbProvider = provider({
+  name: 'db',
+  requires: ['kernel'],
+  config: { section: 'db', schema: dbConfig },
+  register(app) {
+    const cfg = app.get(CONFIG).section<DbConfig>('db');
+    const tables = checkTableMap(cfg.tables);
+    app.instance(TABLE_MAP, tables);
+    app.singleton(DB, (c) => openDb({ ...cfg, tables, log: c.get(LOGGER) }));
+    app.scoped(TENANT_SCOPE, () => {
+      if (cfg.defaultTenant) return tenantScope(DEFAULT_TENANT_ID);
+      throw missingTenantScope();
+    });
+  },
+  async boot(app) {
+    const cfg = app.get(CONFIG).section<DbConfig>('db');
+    const envFile = app.config.envFile;
+    const db = app.get(DB);
+    const key = cfg.driver === 'pg' ? 'db.url' : 'db.dataDir';
+    try {
+      await db.execute(sql`select 1`);
+    } catch (cause) {
+      const reason = messageOf(cause);
+      throw new BootError('db.connect', `Boot failed in module "db": key "${key}" gives no working database (${reason}). Check ${envFile}.`, {
+        cause,
+        context: { module: 'db', key, envFile },
+      });
+    }
+    if (!cfg.migrations) return;
+    let pending: string[];
+    try {
+      pending = await pendingMigrations(db, cfg.migrations, { adopt: cfg.adopt });
+    } catch (cause) {
+      if (!(cause instanceof LaunchwrightError)) throw cause;
+      throw new BootError(cause.code, `Boot failed in module "db": ${cause.message}`, { cause, context: { ...cause.context, module: 'db', key: 'db.migrations', envFile } });
+    }
+    if (pending.length > 0) {
+      throw new BootError(
+        'db.migrations.pending',
+        `Boot failed in module "db": ${pending.length} migration(s) are pending (${pending.join(', ')}). Run \`lw db migrate\`.`,
+        { context: { module: 'db', key: 'db.migrations', envFile, pending } },
+      );
+    }
+  },
+  async shutdown(app) {
+    await app.get(DB).close();
+  },
+});

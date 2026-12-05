@@ -1,0 +1,136 @@
+// The fleet planner of module `gpu` for a `lw dev` run: the plan of section `gpu`,
+// its refusals, the section of the run in the `{config}` of the fleet processes, and the code
+// watch of the `gpu-image` targets. `module.toml` names it in `[contributes.dev_fleet] planner`.
+// The types match the `FleetPlanner` contract of `@launchwrighthq/dev` by shape, because `dev`
+// tests this planner and so cannot be a dependency of `gpu`.
+import { readFile } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
+import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { parse, TomlError } from 'smol-toml';
+import { type FleetCodeWatch, imageCodeWatch } from './dev-fleet-watch.mts';
+import { isTable, type Table } from './dev-fleet-table.mts';
+
+/** A fleet mode of a run: `off`, `serve`, `local` or `rent`. */
+export type FleetMode = 'off' | 'serve' | 'local' | 'rent';
+
+/** The `local-docker` host of this machine. `vramGb` is the VRAM of one GPU in GB of 1000 MB. */
+export interface LocalHost {
+  name: string;
+  vramGb: number;
+  gpuCount: number;
+  gpuName: string;
+}
+
+/** The shapes and pools of the plan: `planFile`, with the inline `plan` over it by name. */
+export interface PlanTables {
+  shapes: Record<string, Table>;
+  pools: Record<string, Table>;
+}
+
+/**
+ * What the planner reads at the start of a run: the project root, the mode, the rent counts,
+ * section `gpu` of the project config, the modules that the project enables, and the section of
+ * another module (an empty table without one).
+ */
+export interface FleetPlanInput {
+  root: string;
+  mode: FleetMode;
+  rent: Record<string, number>;
+  section: Table;
+  installed: string[];
+  sectionOf(module: string): Table;
+}
+
+/** The fleet facts of a run that change section `gpu`. `codes` holds the code half `C` of a pool after a code watch publish. */
+export interface FleetRun {
+  mode: FleetMode;
+  rent: Record<string, number>;
+  environment: string;
+  brokerUrl?: string;
+  localHost?: LocalHost;
+  codes: Record<string, string>;
+}
+
+function tables(value: unknown): Record<string, Table> {
+  return isTable(value) ? (Object.fromEntries(Object.entries(value).filter(([, v]) => isTable(v))) as Record<string, Table>) : {};
+}
+
+/** Reads the plan of section `gpu`. A `planFile` path is relative to the project root. Throws `dev.fleet.plan`. */
+export async function readPlan(root: string, gpu: Table): Promise<PlanTables> {
+  let file: Table = {};
+  if (typeof gpu.planFile === 'string' && gpu.planFile !== '') {
+    const path = isAbsolute(gpu.planFile) ? gpu.planFile : join(root, gpu.planFile);
+    try {
+      file = parse(await readFile(path, 'utf8')) as Table;
+    } catch (cause) {
+      if (!(cause instanceof TomlError) && (cause as NodeJS.ErrnoException).code === undefined) throw cause;
+      throw new LaunchwrightError('dev.fleet.plan', `Cannot read the fleet plan ${path} (gpu.planFile).`, { cause, context: { path } });
+    }
+  }
+  const inline = isTable(gpu.plan) ? gpu.plan : {};
+  return {
+    shapes: { ...tables(file.shapes), ...tables(inline.shapes) },
+    pools: { ...tables(file.pools), ...tables(inline.pools) },
+  };
+}
+
+/** Throws `dev.fleet.budget` when section `gpu` sets no daily cap: `rent` mode never runs without one. */
+export function checkBudget(gpu: Table): void {
+  const budget = isTable(gpu.budget) ? gpu.budget : {};
+  if (isTable(budget.daily) && Object.keys(budget.daily).length > 0) return;
+  throw new LaunchwrightError('dev.fleet.budget', 'Fleet mode rent needs a daily cap. Set gpu.budget.daily, for example { USD: 500 } for 5 dollars a day.', { context: { key: 'gpu.budget.daily' } });
+}
+
+/** The pool of the run: `min`, `max` and `warm` of the mode, and the code of a publish. */
+function runPool(name: string, pool: Table, run: FleetRun): Table {
+  const out: Table = { ...pool, min: 0, warm: 0 };
+  const count = run.rent[name];
+  if (run.mode === 'serve' || (run.mode === 'rent' && count === undefined)) out.max = 0;
+  if (count !== undefined) {
+    out.min = count;
+    out.max = Math.max(typeof pool.max === 'number' ? pool.max : 1, count);
+  }
+  if (run.codes[name] !== undefined) out.code = run.codes[name];
+  return out;
+}
+
+/** The grace after a gap of a `lw dev` control process: a laptop suspends. */
+export const DEV_RESUME_GRACE_SECONDS = 900;
+
+/**
+ * Section `gpu` of the run: `fleet.environment`, `fleet.brokerUrl`, each pool with the
+ * `min`, `max` and `warm` of the mode, and the `local-docker` host of this machine. `local` mode
+ * gives each shape the supplier `local-docker` only, so it rents no machine of a supplier.
+ * `placement.resumeGraceSeconds` is `DEV_RESUME_GRACE_SECONDS` unless the project sets it.
+ */
+export function fleetSection(gpu: Table, plan: PlanTables, run: FleetRun): Table {
+  const fleet: Table = { ...(isTable(gpu.fleet) ? gpu.fleet : {}), environment: run.environment };
+  if (run.brokerUrl !== undefined) fleet.brokerUrl = run.brokerUrl;
+  if (run.localHost !== undefined) {
+    const drivers = isTable(fleet.drivers) ? fleet.drivers : {};
+    const local = isTable(drivers['local-docker']) ? drivers['local-docker'] : {};
+    const h = run.localHost;
+    fleet.drivers = { ...drivers, 'local-docker': { ...local, hosts: [{ name: h.name, vramGb: h.vramGb, gpuCount: h.gpuCount, gpuName: h.gpuName, network: 'host' }] } };
+  }
+  const inline = isTable(gpu.plan) ? gpu.plan : {};
+  const pools = Object.fromEntries(Object.entries(plan.pools).map(([name, pool]) => [name, runPool(name, pool, run)]));
+  const shapes = run.mode === 'local' ? Object.fromEntries(Object.entries(plan.shapes).map(([name, shape]) => [name, { ...shape, suppliers: ['local-docker'] }])) : undefined;
+  const placement = { resumeGraceSeconds: DEV_RESUME_GRACE_SECONDS, ...(isTable(gpu.placement) ? gpu.placement : {}) };
+  return { ...gpu, fleet, placement, plan: { ...inline, pools, ...(shapes ? { shapes } : {}) } };
+}
+
+/**
+ * The planner that `dev` loads: section `gpu`, the broker process `broker`, the plan with the
+ * refusal `dev.fleet.budget` for `rent` without a daily cap, and the code watch of `gpu-image`.
+ */
+export const fleetPlanner = {
+  section: 'gpu',
+  broker: 'broker',
+  async plan(input: FleetPlanInput): Promise<PlanTables> {
+    if (input.mode === 'rent') checkBudget(input.section);
+    return readPlan(input.root, input.section);
+  },
+  pools: (plan: PlanTables): string[] => Object.keys(plan.pools),
+  sectionFor: (section: Table, plan: PlanTables, run: FleetRun): Table => fleetSection(section, plan, run),
+  codeWatch: (input: FleetPlanInput & { plan: PlanTables; pools: string[]; dir: string }): Promise<FleetCodeWatch | string | undefined> => imageCodeWatch(input),
+};

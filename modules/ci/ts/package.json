@@ -1,0 +1,36 @@
+{
+  "name": "@launchwrighthq/ci",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./testing": "./src/testing/index.mts"
+  },
+  "launchwright": {
+    "fixtures": ["contract"]
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "yaml": "^2.9.1"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/deploy": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/deploy": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@launchwrighthq/deploy": "workspace:*",
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

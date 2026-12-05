@@ -1,0 +1,37 @@
+{
+  "path": "clip.mp4",
+  "format": "mov,mp4,m4a,3gp,3g2,mj2",
+  "duration": 12.5125,
+  "size": 7746871,
+  "bit_rate": 4953073,
+  "streams": [
+    {
+      "index": 0,
+      "kind": "video",
+      "codec": "h264",
+      "duration": 12.5125,
+      "bit_rate": 4823117,
+      "width": 1920,
+      "height": 1080,
+      "fps": 29.97,
+      "frames": 375,
+      "sample_rate": null,
+      "channels": null,
+      "language": "und"
+    },
+    {
+      "index": 1,
+      "kind": "audio",
+      "codec": "aac",
+      "duration": 12.512,
+      "bit_rate": 128002,
+      "width": null,
+      "height": null,
+      "fps": null,
+      "frames": 588,
+      "sample_rate": 48000,
+      "channels": 2,
+      "language": "eng"
+    }
+  ]
+}

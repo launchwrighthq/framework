@@ -1,0 +1,21 @@
+name = "abtests"
+summary = "A/B tests: tests in code, the split in config, a server pick with a signed proof, exposures and actions of users and visitors, Wilson and Newcombe results, Solid and React hooks, console pages"
+requires = ["kernel", "db", "http", "rbac", "config", "auth"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+console = { requires = ["console", "api"] }
+client  = {}
+
+[contributes]
+providers   = ["abtestsProvider"]
+schema      = "ts/src/schema.mts"
+routes      = ["launch", "events"]
+tables      = ["abtests.events"]
+jobs        = ["abtests.prune"]
+permissions = ["abtests.read", "abtests.write"]
+console     = ["abtests"]
+
+[testing]
+services = ["postgres"]

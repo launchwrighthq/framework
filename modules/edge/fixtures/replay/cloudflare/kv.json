@@ -1,0 +1,61 @@
+{
+  "source": "Cloudflare API v4 Workers KV namespaces and values (https://developers.cloudflare.com/api/resources/kv/subresources/namespaces/), recorded in the envelope shape. A value read answers the raw bytes. Ids are replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/storage/kv/namespaces?per_page=100" },
+        "response": {
+          "status": 200,
+          "body": { "success": true, "errors": [], "messages": [], "result": [{ "id": "8dc2d7f3a0e14e4fb3a2f1b9c1d4e5f6", "title": "other", "supports_url_encoding": true }], "result_info": { "page": 1, "per_page": 100, "count": 1, "total_count": 1 } }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/storage/kv/namespaces",
+          "body": { "title": "lw-edge-kv" }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "id": "0f2ac74b498b48028cb68387c421e279", "title": "lw-edge-kv", "supports_url_encoding": true } } }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/storage/kv/namespaces?per_page=100" },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": [
+              { "id": "8dc2d7f3a0e14e4fb3a2f1b9c1d4e5f6", "title": "other", "supports_url_encoding": true },
+              { "id": "0f2ac74b498b48028cb68387c421e279", "title": "lw-edge-kv", "supports_url_encoding": true }
+            ],
+            "result_info": { "page": 1, "per_page": 100, "count": 2, "total_count": 2 }
+          }
+        }
+      }
+    ],
+    "put then get gives the value, and delete removes it": [
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/storage/kv/namespaces/0f2ac74b498b48028cb68387c421e279/values/greeting?expiration_ttl=120",
+          "headers": { "content-type": "text/plain" },
+          "bodyText": "hello"
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": {} } }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/storage/kv/namespaces/0f2ac74b498b48028cb68387c421e279/values/greeting" },
+        "response": { "status": 200, "headers": { "content-type": "application/octet-stream" }, "bodyText": "hello" }
+      },
+      {
+        "request": { "method": "DELETE", "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/storage/kv/namespaces/0f2ac74b498b48028cb68387c421e279/values/greeting" },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": {} } }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/storage/kv/namespaces/0f2ac74b498b48028cb68387c421e279/values/greeting" },
+        "response": { "status": 404, "body": { "success": false, "errors": [{ "code": 10009, "message": "get: 'key not found'" }], "messages": [], "result": null } }
+      }
+    ]
+  }
+}

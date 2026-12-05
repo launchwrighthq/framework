@@ -1,0 +1,17 @@
+{
+  "provider": "Datadog logs intake API v2, POST https://http-intake.logs.<site>/api/v2/logs",
+  "config": { "apiKey": "dd-api-key-0000", "site": "datadoghq.eu", "service": "api", "tags": ["env:test"], "flushMs": 0 },
+  "request": {
+    "method": "POST",
+    "url": "https://http-intake.logs.datadoghq.eu/api/v2/logs",
+    "headers": { "content-type": "application/json", "DD-API-KEY": "dd-api-key-0000" }
+  },
+  "responses": {
+    "ok": { "status": 202, "headers": { "content-type": "application/json" }, "body": "{}" },
+    "refused": {
+      "status": 403,
+      "headers": { "content-type": "application/json" },
+      "body": "{\"errors\":[{\"status\":\"403\",\"title\":\"Forbidden\",\"detail\":\"Forbidden\"}]}"
+    }
+  }
+}

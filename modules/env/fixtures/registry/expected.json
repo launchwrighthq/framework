@@ -1,0 +1,87 @@
+{
+  "keys": [
+    {
+      "name": "DATABASE_URL",
+      "type": "url",
+      "secret": true,
+      "required": true,
+      "apps": ["api", "ai"],
+      "summary": "Postgres connection URL",
+      "block": "Database"
+    },
+    {
+      "name": "DATABASE_POOL_MAX",
+      "type": "int",
+      "secret": false,
+      "required": false,
+      "default": "25",
+      "apps": ["api"],
+      "summary": "Most connections in the pool",
+      "block": "Database"
+    },
+    {
+      "name": "LOG_LEVEL",
+      "type": "enum",
+      "secret": false,
+      "required": false,
+      "default": "info",
+      "enum": ["debug", "info", "warn", "error"],
+      "apps": ["api", "ai"],
+      "summary": "Lowest log level that is written",
+      "block": "Logging"
+    },
+    {
+      "name": "LOG_JSON",
+      "type": "bool",
+      "secret": false,
+      "required": false,
+      "default": "true",
+      "summary": "Write log lines as JSON",
+      "block": "Logging"
+    },
+    {
+      "name": "LLM_ANTHROPIC_API_KEY",
+      "type": "string",
+      "secret": true,
+      "required": false,
+      "default": "sk-module-default",
+      "apps": ["api"],
+      "summary": "API key of the anthropic profile",
+      "block": "LLM providers"
+    },
+    {
+      "name": "LLM_ROUTES",
+      "type": "json",
+      "secret": false,
+      "required": false,
+      "default": "{}",
+      "apps": ["api", "ai"],
+      "summary": "Task chains as JSON, see contracts/llm-routing",
+      "block": "LLM providers"
+    },
+    {
+      "name": "APP_PUBLIC_URL",
+      "type": "url",
+      "secret": false,
+      "required": true,
+      "apps": ["api", "client"],
+      "summary": "Public base URL of the app",
+      "block": "App"
+    }
+  ],
+  "environments": {
+    "local": {
+      "DATABASE_URL": "postgres://lw:lw@127.0.0.1:5432/app",
+      "LOG_LEVEL": "info",
+      "LLM_ANTHROPIC_API_KEY": "sk-local-test",
+      "APP_PUBLIC_URL": "http://localhost:5173"
+    },
+    "production": {
+      "LOG_JSON": "true"
+    },
+    "staging": {
+      "APP_PUBLIC_URL": "https://staging.example.test"
+    }
+  },
+  "families": []
+}

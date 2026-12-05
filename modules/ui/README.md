@@ -1,0 +1,212 @@
+# ui
+
+Role: `ts`.
+
+`@launchwrighthq/ui` turns one seed colour into every colour role, light and dark. It writes the
+roles as `--lw-*` CSS variables and as a Tailwind 4 map. It gives the theme plugin API and two
+component kits (Solid and React) that read the same variables. The brand build moved to the `brand`
+module (spec 2.33).
+
+## What it gives
+
+| Export | Runs in | Content |
+|---|---|---|
+| `@launchwrighthq/ui` | Node and browser | `buildTokens`, contrast check, `renderCss`, `tailwindTheme`, `KIT_CSS`, `defineTheme`, `themeProvider`, `uiProvider`, `THEME`, toast store, `createStaleReload` |
+| `@launchwrighthq/ui/brand` | Node | theme package load, theme CSS write and check, the theme skeleton |
+| `@launchwrighthq/ui/solid` | browser and SSR | Solid kit and `createToastStore`; compile it with `vite-plugin-solid` |
+| `@launchwrighthq/ui/react` | browser and SSR | React 19 kit and `createToastStore` (no kernel import, so a browser bundle takes the store from here) |
+
+Both kits have the same components under the same names and props (Solid takes `class`, React
+`className`). Each kit component has the same classes (`kitClass`), so `KIT_CSS` styles both
+kits. `KitProvider` adds the classes of a theme's `components` map.
+
+| Group | Components |
+|---|---|
+| Controls | `Button`, `Input`, `Textarea`, `Select`, `Checkbox`, `Toggle`, `Field` (label, hint and error around any control) |
+| Choice | `SearchableSelect` (a combobox that filters by every word, without case and accents), `MultiSelect` (check boxes in a popover), `ToggleGroup` (`aria-pressed` buttons), `RadioGroup` (native radios in a `fieldset`), `CodeInput` (one-time code) |
+| Overlays | `Dialog`, `Sheet`, `Popover`, `ReasonDialog`, `ConfirmDialog`, `AlertDialog`, `Toaster`, `Tooltip`, `InfoTooltip`, `OverflowText` |
+| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Avatar`, `Skeleton`, `TableSkeleton`, `Spinner`, `RelativeTime`, `CodePanel`, `CopyButton`, `QrCode` |
+| Navigation | `Tabs`, `Menu`, `Breadcrumb`, `Pager`, `Stepper` |
+
+`ReasonDialog` asks for the reason of an audited write: its confirm button stays off until the
+reason has `minLength` characters (default 1), and `onConfirm` gets the trimmed text.
+`ConfirmDialog` and `AlertDialog` are `Dialog` with `role="alertdialog"`. `ConfirmDialog` has
+Cancel and a confirm button (`danger` makes it red), the focus starts on Cancel, and the confirm
+button shows busy until the promise of `onConfirm` settles. `AlertDialog` has one button
+(`okLabel`, default `OK`) that calls `onClose`. `Dialog` takes `role` (`dialog` or `alertdialog`).
+`QrCode` draws `value` as one SVG image (`role="img"`, `aria-label` from `label`), dark modules on
+a white square with a 4-module quiet zone, so a scanner reads it in both colour modes. It takes
+`size` (CSS pixels, default 192) and `level` (`L`, `M`, `Q`, `H`, default `M`). `qrShape(text,
+level)` gives the `viewBox` and the path. The encoder is `qrcode-generator` (MIT, no dependencies).
+`RelativeTime` takes `now` (default: the request time of the page until mount, then `Date.now`),
+`tickMs` (default 30 s, 0 is off) and `locale`. `Timeline` takes `locale` too. Both format with
+the locale and the time zone of the nearest `FactsProvider`, so the server and the hydration
+write the same text.
+
+Both kits have `FactsProvider`, which holds the server facts of the page (request time, time
+zone, viewport, locale). Its hooks are `useNow`, `useTimeZone`, `useViewport`, `useLocale` and
+`useMounted`. Until mount they give the server facts, and after mount the live browser values.
+The client adapters export the same names. `browserTimeZone`, `viewportOfWidth`, `VIEWPORT_FROM`,
+`watchViewport` and `writeFact` are the UI-free live helpers of the root export.
+`StatusBadge`, `Alert` and `Timeline` take a `StatusTone`: `neutral`, `info`, `success`,
+`warning` or `error`. `Badge` takes those tones too, and `primary`, `secondary` and `tertiary`.
+The kit CSS colours each status tone with its status roles (see Tokens): `error` takes the
+`danger` roles, and so does the `danger` button.
+
+`StatCard` takes `icon`: a glyph in a 40 px tile, tinted with the primary role, on the right of
+the card. The kit CSS spaces the blocks of a container: a `Tabs` panel puts 20 px between its
+children, and a `Card` body puts 16 px. A product block in either needs no margin of its own. A
+single `Select` hides the arrow of the browser and draws a chevron in the text colour. A badge
+has 6 px corners, and a disabled control shows at 0.5 opacity.
+
+### Overlays
+
+`Dialog`, `Sheet` and `Popover` record themselves in one overlay stack while open. Other code
+reads it: `hasOpenOverlay()`, `openOverlayCount()`, `subscribeOverlays(listener)`, and in React
+`useHasOpenOverlay()`, in Solid `createHasOpenOverlay()`. The modal arbiter of `modals` reads it
+for its gate. The root export `@launchwrighthq/ui` has the stack too, with no DOM code.
+
+| Rule | Behavior |
+|---|---|
+| Escape | Closes the newest overlay only (`isTopOverlay`). A dialog over a sheet closes first. |
+| `exclusive` | A `Sheet` with `exclusive` closes every other open overlay before it opens (`dismissOtherOverlays`). |
+| Focus | A modal overlay moves the focus in, keeps Tab inside and gives the focus back on close, unless the focus is already in another open modal panel. |
+| Scroll lock | `Dialog` and `Sheet` call `lockScroll()`. The lock is reference counted, sets `overflow-y: hidden` on the element with `data-lw-scroll-root` (else the root element), and puts the old inline value back on the last release. |
+
+`Sheet` takes `side` (`right` by default, `left` or `bottom`) and `closeLabel`. `Popover` is not
+modal: a pointer press outside or Escape closes it, and Escape gives the focus back to the trigger.
+
+### Toasts
+
+`createToastStore()` holds the toasts of `Toaster`. A toast has a `tone` (`neutral`, `info`, `success`,
+`warning` or `error`; an `error` or `warning` toast is an `alert`), an optional `key` (a new toast with the same key replaces it) and `persistent` (a
+condition: no timer, and the trim to `max` skips it; `clear(key)` removes it). `Toaster` takes
+`placement`: `bottom-end` (default), `bottom`, `top` or `top-end`.
+
+`toastPresets(store, words?)` raises the toasts that every app raises the same way:
+
+| Preset | Toast |
+|---|---|
+| `saved(message?)` | `success`, 5 s |
+| `failed(reason?)` | `error`, until dismissed |
+| `rateLimited(retryAfterSeconds?)` | `error`, key `lw.rate-limited`, gone when the wait ends |
+| `offline()`, `online()` | persistent `error`, key `lw.offline` |
+| `network()`, `reachable()` | persistent `error`, key `lw.network` |
+| `error(err)` | `network` for status 0 or no status, `rateLimited` for 429 (reads `retryAfter`), else `failed` with the message |
+
+`words` replaces the English sentences of `TOAST_WORDS`.
+
+### Stale-bundle reload
+
+`createStaleReload({ key, storage?, navigate?, location?, history?, now? })` is the reload core of
+`reloadOnStaleBundle` (`client`) and `createStaleBundleReload` (`console`). The root export and
+`@launchwrighthq/ui/react` have it. It reads no browser global at module load.
+
+| Call | Behavior |
+|---|---|
+| `reload()` | Once per session: sets the `sessionStorage` flag `key` and loads `staleReloadUrl(location, now())` with `navigate` (default `location.replace`). False when the flag is set. |
+| `available()` | True while a reload is still possible or under way. |
+| `arm({ target?, settledMs?, setTimer?, clearTimer? })` | Removes `b` from the address bar with `history.replaceState`, clears the flag after `settledMs` (default `STALE_SETTLED_MS`, 15 s) unless a reload is under way, and reloads on `vite:preloadError`. It returns the stop call. |
+| `staleReloadUrl(location, now)` | `pathname + search + b=<now> + hash`. An earlier `b` goes, and the other query keys stay as they are. |
+
+A storage that throws a `DOMException` (blocked site data) counts as empty. The flag then lives in
+memory for one document.
+
+### Tokens
+
+`buildTokens({ seed, variant, contrast })` gives `{ source, light, dark }`. Each mode holds the 49
+Material 3 colour roles as hex (`primary`, `on-primary`, `surface-container-high` and more), and
+16 status roles. The
+variants are `TonalSpot`, `Fidelity`, `Content`, `Vibrant`, `Expressive`, `Neutral`,
+`Monochrome`, `Rainbow` and `FruitSalad`. `contrast` runs from 0 (standard) to 1 (highest).
+`neutral` is `tinted` (default) or `grey`. `grey` gives the surface, outline and text roles chroma
+0 and keeps the accent roles of the variant. An unknown value throws `ui.tokens.invalid`.
+
+The status tones are `success`, `warning`, `danger` and `info` (`STATUS_TONES`). Each tone has
+four roles: `<tone>`, `on-<tone>`, `<tone>-container` and `on-<tone>-container`. A tone keeps the
+hue and chroma of its base colour in `STATUS_BASES` in every theme, so green always means success.
+The tones come from the primary roles of a TonalSpot scheme on the theme's neutral palettes, mode
+and contrast level. The contrast check covers the status pairs too.
+
+`buildTokens` runs the WCAG check on the role pairs in `CONTRAST_PAIRS`, in light and in dark. A
+text pair below 4.5:1 or a non-text pair below 3:1 throws `LaunchwrightError` `ui.tokens.contrast`.
+The error names each pair, its mode and its ratio.
+
+### CSS
+
+`renderCss(tokens, scale)` declares `--lw-color-<role>` for each role. Light applies on `:root` and
+under `[data-theme="light"]`. Dark applies under `prefers-color-scheme: dark`, unless `<html>` has
+`data-theme="light"`, and always under `[data-theme="dark"]`. It also declares the radii, the
+fonts, the shadows and the focus ring. `tailwindTheme(tokens)` writes an `@theme inline` block, so
+`bg-primary` and `text-on-surface` follow the mode.
+
+### Themes
+
+A theme is a package. It exports `defineTheme({ name, seed, variant, contrast?, neutral?, scale?,
+fontImports?, components?, mail?, og? })` and `themeProvider(theme)`. Each `fontImports` entry
+becomes one `@import` at the top of the theme CSS, so the font of `scale.font` loads. A theme
+package lists each imported font package as a dependency. The `mail` and `og` layouts come from the
+light roles; the `mail` and `renderer` modules read them. `@launchwrighthq/theme-default`
+(`themes/default/`) is the default theme.
+
+## Config keys
+
+| Key | Type | Meaning |
+|---|---|---|
+| `ui.theme` | string, required | The name of the active theme. A theme provider must register it. |
+
+`uiProvider` binds `THEMES` (the registry) at register and `THEME` (the active theme) at boot. A
+missing `ui.theme`, or a name that no theme provider registers, fails boot with `BootError`. The
+error names the key `ui.theme`.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `lw theme new <name> [--dir DIR] [--seed #rrggbb] [--variant V] [--package NAME]` | Writes a theme package to `themes/<name>`, with its CSS built. |
+| `lw theme build [DIR] [--check]` | Writes `css/theme.css` (variables and kit) and `css/tailwind.css`. `--check` exits 1 while a file differs. |
+| `lw theme brand [DIR] --text TEXT --font FILE [--out OUT] [--check]` | An alias: it calls `runThemeBrand` of `@launchwrighthq/brand/build`, which writes `wordmark.svg`, `wordmark-dark.svg`, `mark.svg`, `favicon.ico`, app icons, maskable icons and `og-base.svg`/`.png` to `DIR/brand`. |
+
+`lw theme brand` needs the `brand` module in the project (`lw add brand`). `ui` does not depend on
+`brand`, because `brand` takes its colour roles from `ui`, so the alias imports the brand module as
+the project resolves it. The brand README describes the files and the check. For the brands of a
+project (`brand/<slug>/`), use `lw brand build` and `lw brand check`.
+
+## Drivers
+
+None.
+
+## Example
+
+```ts
+import { createApp } from '@launchwrighthq/kernel';
+import { THEME, uiProvider } from '@launchwrighthq/ui';
+import { defaultThemeProvider } from '@launchwrighthq/theme-default';
+
+const app = createApp({
+  providers: [uiProvider, defaultThemeProvider],
+  config: { ui: { theme: 'default' } },
+});
+await app.boot();
+const theme = app.get(THEME); // theme.tokens.light.primary, theme.mail, theme.og
+```
+
+```tsx
+// apps/client/src/main.tsx (Solid)
+import '@launchwrighthq/theme-default/theme.css';
+import { Button, Dialog } from '@launchwrighthq/ui/solid';
+```
+
+## Tests
+
+`pnpm --filter @launchwrighthq/ui test` runs two Vitest projects. `node` renders each kit
+component to a string (`solid-js/web` and `react-dom/server`) and checks roles and ARIA
+attributes. `dom` runs the keyboard and overlay tests of Dialog, Sheet, Popover, SearchableSelect,
+ReasonDialog, ConfirmDialog, AlertDialog, QrCode, Tabs and Menu, and the scroll lock tests, in jsdom. The `lw theme brand`
+test uses `fixtures/fonts/NotoSans-Subset.ttf`, a Basic Latin subset of Noto Sans under the
+SIL Open Font License (`OFL.txt`).
+
+## Links
+
+- Reference: [ui](../../docs/site/reference/modules/ui.md).
+- Guide: [UI Kit](../../docs/site/clients-ui/ui-kit.md).

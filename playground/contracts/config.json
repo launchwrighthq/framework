@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "key": "abtests.notes.layout",
+      "module": "abtests",
+      "scope": "tenant",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "weights": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "weights"
+        ],
+        "description": "A/B test notes.layout: The layout of the note list"
+      },
+      "default": {
+        "enabled": false,
+        "weights": {
+          "list": 50,
+          "cards": 50
+        }
+      },
+      "summary": "A/B test notes.layout: The layout of the note list"
+    },
+    {
+      "key": "notes.order",
+      "module": "notes",
+      "scope": "global",
+      "schema": {
+        "type": "string",
+        "enum": [
+          "newest",
+          "title"
+        ],
+        "description": "The sort order of the note list"
+      },
+      "default": "newest",
+      "summary": "The sort order of the note list"
+    },
+    {
+      "key": "notes.page_size",
+      "module": "notes",
+      "scope": "global",
+      "schema": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "description": "Most notes in one list response"
+      },
+      "default": 20,
+      "summary": "Most notes in one list response"
+    },
+    {
+      "key": "notes.pinning",
+      "module": "notes",
+      "scope": "global",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "rollout": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "by": {
+                    "type": "string",
+                    "enum": [
+                      "tenant",
+                      "user"
+                    ]
+                  },
+                  "percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "by",
+                  "percent"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "allow": {
+                    "maxItems": 10000,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [
+                  "allow"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false,
+        "description": "Pinned notes for a tenth of the users"
+      },
+      "default": {
+        "enabled": false,
+        "rollout": {
+          "by": "user",
+          "percent": 10
+        }
+      },
+      "summary": "Pinned notes for a tenth of the users"
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "source": "Bunny Shield API custom WAF rules (GET /shield/waf/custom-rules/{shieldZoneId}, POST /shield/waf/custom-rule; CreateCustomWafRuleRequest, CreateCustomWafRuleModel, WafRuleActionType 1 Block, WafRuleOperatorType 0 BEGINSWITH, WafRuleSeverityType 1 WARNING) from https://api.bunny.net/shield/docs/v1/swagger.json and https://bunny.net/docs/shield/custom-waf-rule.md. Ids are replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/shield/waf/custom-rules/31337?page=1&perPage=1000", "headers": { "accesskey": "test-bunny-key" } },
+        "response": { "status": 200, "body": { "data": [], "page": { "totalCount": 0, "currentPage": 1, "pageSize": 1000, "hasNextPage": false } } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/shield/waf/custom-rule",
+          "body": {
+            "shieldZoneId": 31337,
+            "ruleName": "block admin",
+            "ruleDescription": "{\"action\":\"block\",\"paths\":[\"/admin\"],\"countries\":[],\"ips\":[]}",
+            "ruleConfiguration": {
+              "variableTypes": { "REQUEST_URI": "" },
+              "operatorType": 0,
+              "value": "/admin",
+              "actionType": 1,
+              "severityType": 1,
+              "transformationTypes": [],
+              "chainedRuleConditions": []
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "id": 555,
+            "shieldZoneId": 31337,
+            "ruleName": "block admin",
+            "ruleDescription": "{\"action\":\"block\",\"paths\":[\"/admin\"],\"countries\":[],\"ips\":[]}",
+            "ruleConfiguration": {
+              "actionType": 1,
+              "variableTypes": { "REQUEST_URI": "" },
+              "operatorType": 0,
+              "severityType": 1,
+              "transformationTypes": [],
+              "value": "/admin",
+              "isNegated": null,
+              "isRegexVariable": null,
+              "chainedRuleConditions": []
+            }
+          }
+        }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/shield/waf/custom-rules/31337?page=1&perPage=1000" },
+        "response": {
+          "status": 200,
+          "body": {
+            "data": [
+              {
+                "id": 555,
+                "shieldZoneId": 31337,
+                "ruleName": "block admin",
+                "ruleDescription": "{\"action\":\"block\",\"paths\":[\"/admin\"],\"countries\":[],\"ips\":[]}",
+                "ruleConfiguration": {
+                  "actionType": 1,
+                  "variableTypes": { "REQUEST_URI": "" },
+                  "operatorType": 0,
+                  "severityType": 1,
+                  "transformationTypes": null,
+                  "value": "/admin",
+                  "isNegated": null,
+                  "isRegexVariable": null,
+                  "chainedRuleConditions": null
+                }
+              }
+            ],
+            "page": { "totalCount": 1, "currentPage": 1, "pageSize": 1000, "hasNextPage": false }
+          }
+        }
+      }
+    ]
+  }
+}

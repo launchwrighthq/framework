@@ -1,0 +1,39 @@
+{
+  "id": "evt_1QsubUpdated",
+  "object": "event",
+  "api_version": "2026-10-28.endive",
+  "created": 1794398390,
+  "type": "customer.subscription.updated",
+  "data": {
+    "object": {
+      "id": "sub_1QxyzABC",
+      "object": "subscription",
+      "cancel_at_period_end": false,
+      "status": "active",
+      "items": {
+        "object": "list",
+        "data": [
+          {
+            "id": "si_1",
+            "current_period_end": 1797076800,
+            "price": {
+              "id": "price_1Monthly"
+            }
+          }
+        ]
+      },
+      "metadata": {
+        "order_id": "0190f0f0-0000-7000-8000-00000000a002"
+      }
+    },
+    "previous_attributes": {
+      "items": {
+        "data": [
+          {
+            "current_period_end": 1794398400
+          }
+        ]
+      }
+    }
+  }
+}

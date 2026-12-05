@@ -1,0 +1,12 @@
+{
+  "id": "pay_T3stPaym3nt",
+  "status": "paid",
+  "substatus": "refunded",
+  "currency": "usd",
+  "refunded_amount": {
+    "amount": "9.99",
+    "currency": "usd",
+    "decimals": 2,
+    "display_decimals": 2
+  }
+}

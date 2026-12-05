@@ -1,0 +1,8 @@
+---
+description: A bad fixture.
+service: text.small
+reads:
+  - bad/nope.yaml
+variables: {}
+---
+{% block user %}Hi.{% endblock %}

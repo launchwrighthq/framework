@@ -1,0 +1,76 @@
+{
+  "source": "Cloudflare API v4 custom hostnames, Cloudflare for SaaS (https://developers.cloudflare.com/api/resources/custom_hostnames/), recorded in the envelope shape. Ids and dates are replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames?hostname=shop.customer.test" },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": [], "result_info": { "page": 1, "per_page": 20, "count": 0, "total_count": 0 } } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames",
+          "body": { "hostname": "shop.customer.test", "ssl": { "method": "http", "type": "dv" } }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": { "id": "0d89c70d-ad9f-4843-b99f-6cc0252067e9", "hostname": "shop.customer.test", "status": "pending", "ssl": { "status": "initializing", "method": "http", "type": "dv" }, "created_at": "2026-11-11T10:00:00.000000Z" }
+          }
+        }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames?hostname=shop.customer.test" },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": [
+              { "id": "0d89c70d-ad9f-4843-b99f-6cc0252067e9", "hostname": "shop.customer.test", "status": "pending", "ssl": { "status": "pending_validation", "method": "http", "type": "dv" }, "created_at": "2026-11-11T10:00:00.000000Z" }
+            ],
+            "result_info": { "page": 1, "per_page": 20, "count": 1, "total_count": 1 }
+          }
+        }
+      }
+    ],
+    "status of a hostname after apply says that it exists": [
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames?hostname=shop.customer.test" },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": [] } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames",
+          "body": { "hostname": "shop.customer.test", "ssl": { "method": "http", "type": "dv" } }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": { "id": "0d89c70d-ad9f-4843-b99f-6cc0252067e9", "hostname": "shop.customer.test", "status": "pending", "ssl": { "status": "initializing", "method": "http", "type": "dv" } }
+          }
+        }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames?hostname=shop.customer.test" },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": [{ "id": "0d89c70d-ad9f-4843-b99f-6cc0252067e9", "hostname": "shop.customer.test", "status": "pending", "ssl": { "status": "pending_validation", "method": "http", "type": "dv" } }]
+          }
+        }
+      }
+    ]
+  }
+}

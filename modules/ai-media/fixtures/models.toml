@@ -1,0 +1,37 @@
+# A model table: [<kind>.<role>] with a driver, a model and options for the call.
+
+[stt.default]
+driver = "fake"
+model = "large-v3"
+beam_size = 3
+
+[stt.fast]
+driver = "fake"
+model = "small"
+
+[tts.studio]
+driver = "fake"
+model = "eleven_multilingual_v2"
+languages = ["en", "fr"]
+voice = "studio-voice"
+
+[tts.local-es]
+driver = "fake"
+model = "piper-es"
+languages = ["es"]
+voice = "3"
+
+[tts.any]
+driver = "fake"
+model = "kokoro"
+voice = "af_heart"
+
+[image.default]
+driver = "fake"
+model = "flux1-schnell"
+steps = 4
+lora = "film-grain"
+
+[guard.default]
+driver = "fake"
+model = "omni-moderation-latest"

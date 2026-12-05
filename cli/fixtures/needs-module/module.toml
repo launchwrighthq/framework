@@ -1,0 +1,8 @@
+name = "needs"
+summary = "A fixture module whose command declares the project data it needs"
+requires = ["kernel"]
+languages = ["ts"]
+
+[contributes]
+providers = []
+commands = ["lw needs", "lw needs booted", "lw needs unknown", "lw needs early"]

@@ -1,0 +1,29 @@
+{
+  "name": "@launchwrighthq/brand",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./build": "./src/build/index.mts",
+    "./command": "./src/commands/brand.command.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@launchwrighthq/client": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/ui": "workspace:*",
+    "@resvg/resvg-js": "^2.6.2",
+    "harfbuzzjs": "^1.6.4"
+  },
+  "devDependencies": {
+    "@launchwrighthq/harness": "workspace:*",
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  },
+  "sideEffects": false
+}

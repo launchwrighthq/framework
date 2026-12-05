@@ -1,0 +1,72 @@
+{
+  "name": "@launchwrighthq/qa-adapter",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./testing": "./src/testing/index.mts",
+    "./world": "./src/world/index.mts",
+    "./states": "./src/states/index.mts",
+    "./sink": "./src/sink/index.mts",
+    "./render": "./src/render/index.mts",
+    "./device": "./src/device/index.mts",
+    "./intake": "./src/intake/index.mts",
+    "./routes": "./src/routes.mts",
+    "./ssr": "./src/ssr/index.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/qa-engine": "github:launchwrighthq/qa#v0.4.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/auth": "workspace:*",
+    "@launchwrighthq/client": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/dev": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/storage": "workspace:*",
+    "@launchwrighthq/tunnel": "workspace:*",
+    "@playwright/test": "^1.64.1",
+    "sharp": "^0.35.5"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/auth": { "optional": true },
+    "@launchwrighthq/client": { "optional": true },
+    "@launchwrighthq/db": { "optional": true },
+    "@launchwrighthq/dev": { "optional": true },
+    "@launchwrighthq/http": { "optional": true },
+    "@launchwrighthq/queue": { "optional": true },
+    "@launchwrighthq/storage": { "optional": true },
+    "@launchwrighthq/tunnel": { "optional": true },
+    "@playwright/test": { "optional": true },
+    "sharp": { "optional": true }
+  },
+  "devDependencies": {
+    "@launchwrighthq/auth": "workspace:*",
+    "@launchwrighthq/build": "workspace:*",
+    "@launchwrighthq/client": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/dev": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/storage": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@launchwrighthq/tunnel": "workspace:*",
+    "@playwright/test": "^1.64.1",
+    "@types/node": "^22.19.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "7.18.5",
+    "sharp": "^0.35.5",
+    "smol-toml": "^1.9.1",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0",
+    "vitest": "^5.1.0"
+  }
+}

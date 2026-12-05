@@ -1,0 +1,65 @@
+{
+  "description": "Two Webshare profiles on one API key with two plan_id values. Exit 9001 is in both plans.",
+  "profiles": {
+    "webshare_dc": { "driver": "webshare", "apiKey": "ws-test-key-0123456789", "planId": "10000" },
+    "webshare_re": { "driver": "webshare", "apiKey": "ws-test-key-0123456789", "planId": "10001" }
+  },
+  "routes": [
+    {
+      "method": "GET",
+      "url": "https://proxy.webshare.io/api/v2/proxy/list/?mode=direct&page=1&page_size=100&plan_id=10000",
+      "status": 200,
+      "body": {
+        "count": 3,
+        "next": null,
+        "previous": null,
+        "results": [
+          { "id": "3101", "username": "dcuser1", "password": "dc-pass-one", "proxy_address": "198.51.100.31", "port": 6101, "valid": true, "country_code": "US" },
+          { "id": "3102", "username": "dcuser2", "password": "dc-pass-two", "proxy_address": "198.51.100.32", "port": 6102, "valid": true, "country_code": "DE" },
+          { "id": "9001", "username": "bothuser", "password": "both-pass", "proxy_address": "192.0.2.90", "port": 6190, "valid": true, "country_code": "US" }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "url": "https://proxy.webshare.io/api/v2/proxy/list/?mode=direct&page=1&page_size=100&plan_id=10001",
+      "status": 200,
+      "body": {
+        "count": 3,
+        "next": null,
+        "previous": null,
+        "results": [
+          { "id": "4101", "username": "reuser1", "password": "re-pass-one", "proxy_address": "203.0.113.41", "port": 7101, "valid": true, "country_code": "US" },
+          { "id": "4102", "username": "reuser2", "password": "re-pass-two", "proxy_address": "203.0.113.42", "port": 7102, "valid": true, "country_code": "PL" },
+          { "id": "9001", "username": "bothuser", "password": "both-pass", "proxy_address": "192.0.2.90", "port": 6190, "valid": true, "country_code": "US" }
+        ]
+      }
+    }
+  ],
+  "dropped": {
+    "method": "GET",
+    "url": "https://proxy.webshare.io/api/v2/proxy/list/?mode=direct&page=1&page_size=100&plan_id=10000",
+    "status": 200,
+    "body": {
+      "count": 2,
+      "next": null,
+      "previous": null,
+      "results": [
+        { "id": "3101", "username": "dcuser1", "password": "dc-pass-one", "proxy_address": "198.51.100.31", "port": 6101, "valid": true, "country_code": "US" },
+        { "id": "9001", "username": "bothuser", "password": "both-pass", "proxy_address": "192.0.2.90", "port": 6190, "valid": true, "country_code": "US" }
+      ]
+    }
+  },
+  "empty": {
+    "method": "GET",
+    "url": "https://proxy.webshare.io/api/v2/proxy/list/?mode=direct&page=1&page_size=100&plan_id=10000",
+    "status": 200,
+    "body": { "count": 0, "next": null, "previous": null, "results": [] }
+  },
+  "refused": {
+    "method": "GET",
+    "url": "https://proxy.webshare.io/api/v2/proxy/list/?mode=direct&page=1&page_size=100&plan_id=10001",
+    "status": 401,
+    "body": { "detail": "Invalid token." }
+  }
+}

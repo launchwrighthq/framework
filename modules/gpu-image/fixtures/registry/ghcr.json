@@ -1,0 +1,104 @@
+{
+  "source": "GHCR distribution API answer shapes: a HEAD without a token gets a Bearer challenge, the realm gives a pull token, and a HEAD with the token gives the digest or 404",
+  "routes": [
+    {
+      "method": "HEAD",
+      "url": "https://ghcr.io/v2/acme/app-gpu/manifests/img-0123456789ab-ba9876543210",
+      "bearer": false,
+      "responses": [
+        {
+          "status": 401,
+          "headers": {
+            "www-authenticate": "Bearer realm=\"https://ghcr.io/token\",service=\"ghcr.io\",scope=\"repository:acme/app-gpu:pull\"",
+            "content-type": "application/json"
+          }
+        }
+      ]
+    },
+    {
+      "method": "HEAD",
+      "url": "https://ghcr.io/v2/acme/app-gpu/manifests/img-0123456789ab-ba9876543210",
+      "bearer": true,
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "docker-content-digest": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "content-type": "application/vnd.oci.image.index.v1+json"
+          }
+        }
+      ]
+    },
+    {
+      "method": "HEAD",
+      "url": "https://ghcr.io/v2/acme/app-gpu/manifests/img-0123456789ab-ffffffffffff",
+      "bearer": false,
+      "responses": [
+        {
+          "status": 401,
+          "headers": {
+            "www-authenticate": "Bearer realm=\"https://ghcr.io/token\",service=\"ghcr.io\",scope=\"repository:acme/app-gpu:pull\"",
+            "content-type": "application/json"
+          }
+        }
+      ]
+    },
+    {
+      "method": "HEAD",
+      "url": "https://ghcr.io/v2/acme/app-gpu/manifests/img-0123456789ab-ffffffffffff",
+      "bearer": true,
+      "responses": [
+        {
+          "status": 404,
+          "headers": {
+            "content-type": "application/json"
+          }
+        }
+      ]
+    },
+    {
+      "method": "HEAD",
+      "url": "https://ghcr.io/v2/acme/app-gpu/manifests/base-0123456789ab",
+      "bearer": false,
+      "responses": [
+        {
+          "status": 401,
+          "headers": {
+            "www-authenticate": "Bearer realm=\"https://ghcr.io/token\",service=\"ghcr.io\",scope=\"repository:acme/app-gpu:pull\"",
+            "content-type": "application/json"
+          }
+        }
+      ]
+    },
+    {
+      "method": "HEAD",
+      "url": "https://ghcr.io/v2/acme/app-gpu/manifests/base-0123456789ab",
+      "bearer": true,
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "docker-content-digest": "sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+            "content-type": "application/vnd.oci.image.index.v1+json"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "https://ghcr.io/token",
+      "bearer": false,
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "token": "djE6YWNtZS9hcHAtZ3B1OnRlc3Qtbm90LWEtdG9rZW4="
+          }
+        }
+      ]
+    }
+  ]
+}

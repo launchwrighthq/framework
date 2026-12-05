@@ -1,0 +1,3 @@
+# no-contract
+
+Fixture module.

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# A stub of the terraform CLI for the CliTerraformRunner tests. It logs its arguments, one call per
+# line, to $TF_STUB_LOG, copies a -var-file to $TF_STUB_LOG.vars, and prints what the real CLI
+# prints for the verb. TF_STUB_FAIL=<verb> makes that verb exit 1. TF_STUB_PLAN_EXIT sets the plan
+# exit code (default 2: changes). TF_STUB_HANG=<verb> makes that verb hang.
+set -euo pipefail
+printf '%s\n' "$*" >> "${TF_STUB_LOG:?}"
+verb="$2"
+if [[ "${TF_STUB_HANG:-}" == "$verb" ]]; then
+  exec sleep 60
+fi
+if [[ "${TF_STUB_FAIL:-}" == "$verb" ]]; then
+  echo "Error: stub failure in $verb" >&2
+  exit 1
+fi
+case "$verb" in
+  init) echo "Terraform has been successfully initialized!" ;;
+  plan)
+    for a in "$@"; do
+      if [[ "$a" == -var-file=* ]]; then cp "${a#-var-file=}" "$TF_STUB_LOG.vars"; fi
+    done
+    code="${TF_STUB_PLAN_EXIT:-2}"
+    if [[ "$code" == 2 ]]; then echo "Plan: 0 to add, 1 to change, 0 to destroy."; else echo "No changes. Your infrastructure matches the configuration."; fi
+    exit "$code"
+    ;;
+  apply) echo "Apply complete! Resources: 0 added, 1 changed, 0 destroyed." ;;
+  output) echo '{"ecs_cluster":{"sensitive":false,"type":"string","value":"app"},"database_url":{"sensitive":true,"type":"string","value":"postgres://x"}}' ;;
+esac

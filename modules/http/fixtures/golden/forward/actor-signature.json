@@ -1,0 +1,40 @@
+{
+  "key": "forward-key-of-thirty-two-chars!",
+  "t": 1767225600,
+  "method": "POST",
+  "path": "/api/reports?x=1",
+  "cases": [
+    {
+      "name": "a session actor with a tenant",
+      "actor": { "userId": "u1", "sessionId": "s1", "tenantId": "t1" },
+      "header": "eyJ1c2VySWQiOiJ1MSIsInNlc3Npb25JZCI6InMxIiwidGVuYW50SWQiOiJ0MSJ9",
+      "signature": "t=1767225600,v1=fbc39c72a490d5489aed1aa5b635137b79fb5fb3fc2034090693905fd77ef721"
+    },
+    {
+      "name": "an actor without a session or a tenant",
+      "actor": { "userId": "u1", "sessionId": null, "tenantId": null },
+      "header": "eyJ1c2VySWQiOiJ1MSIsInNlc3Npb25JZCI6bnVsbCwidGVuYW50SWQiOm51bGx9",
+      "signature": "t=1767225600,v1=29dde570b8d7ab2ab6d5a7627a5b5d39025547c6f8b2bc4cf26d995d79fc62e2"
+    }
+  ],
+  "viaCases": [
+    {
+      "name": "a session actor with via",
+      "actor": { "userId": "u1", "sessionId": "s1", "tenantId": "t1", "via": "session" },
+      "header": "eyJ1c2VySWQiOiJ1MSIsInNlc3Npb25JZCI6InMxIiwidGVuYW50SWQiOiJ0MSIsInZpYSI6InNlc3Npb24ifQ",
+      "signature": "t=1767225600,v1=d5c023e034bb7bd72369a68b6d7a8845aacfae74202ff31c597ce04c3b863f9c"
+    },
+    {
+      "name": "an api key actor with scopes",
+      "actor": { "userId": "u1", "sessionId": null, "tenantId": "t1", "via": "api-key", "scopes": ["reports.export", "reports.read"] },
+      "header": "eyJ1c2VySWQiOiJ1MSIsInNlc3Npb25JZCI6bnVsbCwidGVuYW50SWQiOiJ0MSIsInZpYSI6ImFwaS1rZXkiLCJzY29wZXMiOlsicmVwb3J0cy5leHBvcnQiLCJyZXBvcnRzLnJlYWQiXX0",
+      "signature": "t=1767225600,v2=03bea1153d44785c73420a400e78a922998819cc6acb76795481e685674d9d86"
+    },
+    {
+      "name": "an api key actor with no scope",
+      "actor": { "userId": "u2", "sessionId": null, "tenantId": null, "via": "api-key", "scopes": [] },
+      "header": "eyJ1c2VySWQiOiJ1MiIsInNlc3Npb25JZCI6bnVsbCwidGVuYW50SWQiOm51bGwsInZpYSI6ImFwaS1rZXkiLCJzY29wZXMiOltdfQ",
+      "signature": "t=1767225600,v2=4c5456ba1aa5112c03744c63f3ed427020242ab0f8c29cd26e5802f45dfe66c9"
+    }
+  ]
+}

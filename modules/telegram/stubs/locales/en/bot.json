@@ -1,0 +1,13 @@
+{
+  "start": {
+    "welcome": "Welcome to __NAME__.",
+    "help": "Help"
+  },
+  "help": {
+    "start": "/start opens the bot."
+  },
+  "menu": {
+    "start": "Start",
+    "help": "Help"
+  }
+}

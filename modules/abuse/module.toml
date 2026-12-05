@@ -1,0 +1,10 @@
+name = "abuse"
+summary = "Sign-up risk score with pluggable signals, disposable email domains, CaptchaVerifier drivers (Turnstile, hCaptcha), bot detection middleware, data retention jobs"
+requires = ["kernel", "db", "cache", "queue", "http"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers = ["abuseProvider"]
+jobs      = ["abuse.retention"]
+commands  = ["lw abuse disposable update"]

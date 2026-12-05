@@ -1,0 +1,13 @@
+{
+  "kind": "observe.metrics",
+  "specVersion": "1",
+  "cases": [
+    { "name": "a counter sends the sum per name and tags" },
+    { "name": "a counter without a value counts 1" },
+    { "name": "a gauge sends the last value" },
+    { "name": "a histogram sends count, sum, min and max" },
+    { "name": "flush starts a new interval" },
+    { "name": "an empty name or a value that is not finite throws observe.metrics.invalid" },
+    { "name": "a tag with a secret key name is redacted" }
+  ]
+}

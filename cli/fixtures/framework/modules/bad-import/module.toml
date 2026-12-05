@@ -1,0 +1,8 @@
+name = "bad-import"
+summary = "Fixture module bad-import"
+requires = ["kernel", "good"]
+role = "shared"
+languages = ["ts", "py"]
+
+[runtime-only]
+store = "Fixture: the store runs in Python only."

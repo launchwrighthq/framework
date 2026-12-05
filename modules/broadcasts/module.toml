@@ -1,0 +1,17 @@
+name = "broadcasts"
+summary = "Campaigns: one message to an audience on any notify channel, with criteria and a live count, words per locale, templates, a schedule, stop and resume after a restart, an optional A/B test per campaign, stats per campaign and group, console pages and API routes with scopes"
+requires = ["kernel", "db", "http", "queue", "rbac", "auth", "notify", "api"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+console = { requires = ["console"] }
+
+[contributes]
+providers   = ["broadcastsProvider"]
+schema      = "ts/src/schema.mts"
+tables      = ["broadcasts.campaigns", "broadcasts.recipients", "broadcasts.templates"]
+routes      = ["broadcasts.list", "broadcasts.create", "broadcasts.get", "broadcasts.update", "broadcasts.delete", "broadcasts.send", "broadcasts.pause", "broadcasts.resume", "broadcasts.cancel", "broadcasts.stats"]
+jobs        = ["broadcasts.start", "broadcasts.expand", "broadcasts.resume"]
+permissions = ["broadcasts.read", "broadcasts.write", "broadcasts.send", "broadcasts.templates.write"]
+console     = ["broadcasts", "broadcast"]

@@ -1,0 +1,6 @@
+{
+  "subject": "Your sign-in code: {code}",
+  "preheader": "Enter the code to sign in.",
+  "intro": "Your sign-in code is:",
+  "expiry": "It expires in {minutes, plural, one {# minute} other {# minutes}}. If you did not ask for it, ignore this email."
+}

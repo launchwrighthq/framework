@@ -1,0 +1,46 @@
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+*.log
+
+# Machine-local Claude settings and worktrees
+.claude/settings.local.json
+.claude/worktrees/
+/.claude/state/
+
+# Dependencies and build output
+node_modules/
+dist/
+docs/site/.vitepress/dist/
+docs/site/.vitepress/cache/
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.turbo/
+.lw/
+
+# Secrets and state never live here
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.tfstate
+*.tfstate.*
+*.tfvars
+.local/secrets/
+
+# Rendered spec pages (regenerated from Markdown, never tracked)
+docs/specs/dist/
+docs/superpowers/plans/dist/
+
+# Superpowers scratch
+.superpowers/
+
+# The developer's devbox targets and gate password
+/.devbox.env
+# The devbox client writes its run output here, such as the RunPod reports
+/.build/

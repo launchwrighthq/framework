@@ -1,0 +1,12 @@
+{
+  "db.migration": 7321001,
+  "queue.leader": 7321002,
+  "queue.dedupe": 7321003,
+  "queue.key": 7321004,
+  "db.backfill": 7321005,
+  "payments.proof": 7321010,
+  "payments.charge": 7321011,
+  "notify.dedupe": 7321020,
+  "notify.cap": 7321021,
+  "tenancy.domain": 7321100
+}

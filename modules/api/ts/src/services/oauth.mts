@@ -1,0 +1,568 @@
+// OAuth 2.1 for MCP clients: dynamic client registration (RFC 7591), the authorization code with
+// PKCE S256 only, refresh token rotation, and the access token's actor.
+import type { AccountStatusReader, Actor, Logger } from '@launchwrighthq/kernel';
+import { type Db, scopedQuery, tenantScope } from '@launchwrighthq/db';
+import type { SafeFetch } from '@launchwrighthq/http';
+import { LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
+import type { RbacService } from '@launchwrighthq/rbac';
+import { and, desc, eq, inArray, isNull, lt, or } from 'drizzle-orm';
+import type { ApiConfig } from '../config.mts';
+import { apiOauthClients, apiOauthCodes, apiOauthGrants, apiOauthRequests, apiOauthTokens } from '../schema.mts';
+import type { ApiActor } from './actor.mts';
+import { suspended } from './keys.mts';
+import { type ScopeAliases, scopeLeaf, validScope } from './scopes.mts';
+import { randomText, s256, sha256Hex } from './secrets.mts';
+
+/** An OAuth error. `redirect` is set when the client's redirect may carry it (RFC 6749 section 4.1.2.1). */
+export class OAuthError extends LaunchwrightError {
+  constructor(
+    readonly error: string,
+    readonly description: string,
+    readonly redirect?: { uri: string; state?: string | undefined },
+  ) {
+    super(`api.oauth.${error}`, description);
+  }
+}
+
+export interface OAuthClient {
+  clientId: string;
+  name: string;
+  redirectUris: string[];
+  createdAt: Date;
+}
+
+/** The query of `GET /oauth/authorize`. */
+export interface AuthorizeRequest {
+  client_id?: string;
+  redirect_uri?: string;
+  response_type?: string;
+  code_challenge?: string;
+  code_challenge_method?: string;
+  scope?: string;
+  state?: string;
+  resource?: string;
+}
+
+/** A checked authorization request. */
+export interface CheckedRequest {
+  client: OAuthClient;
+  redirectUri: string;
+  codeChallenge: string;
+  /** The asked leaves. Undefined: no scope asked, the token acts with the user's own permissions. */
+  scopes?: string[];
+  state?: string;
+  resource?: string;
+}
+
+export interface TokenSet {
+  access_token: string;
+  token_type: 'Bearer';
+  expires_in: number;
+  refresh_token: string;
+  scope?: string;
+}
+
+/** The body of `POST /oauth/token`. */
+export interface TokenRequest {
+  grant_type?: string;
+  code?: string;
+  redirect_uri?: string;
+  client_id?: string;
+  code_verifier?: string;
+  refresh_token?: string;
+  resource?: string;
+}
+
+/** A grant as the user's list of connected apps shows it. */
+export interface OAuthGrant {
+  id: string;
+  clientId: string;
+  clientName: string;
+  scopes: string[] | null;
+  lastUsedAt: Date | null;
+  createdAt: Date;
+}
+
+/** A stored request as the consent page reads it. */
+export interface StoredRequest {
+  id: string;
+  /** `registered_at`: when the client registered or its metadata document was first read (ISO). */
+  client: { client_id: string; name: string; registered_at: string };
+  redirect_uri: string;
+  scopes: string[] | null;
+  state: string | null;
+  /** The end of the request (ISO): it takes no decision after this time. */
+  expires_at: string;
+}
+
+const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
+const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+/** Schemes that run code, read local bytes or name nothing: never a redirect. */
+const REFUSED_SCHEMES = new Set(['javascript:', 'data:', 'file:', 'vbscript:', 'blob:', 'about:', 'ws:', 'wss:', 'ftp:']);
+const URI_MAX = 2048;
+const METADATA_MAX_BYTES = 64 * 1024;
+const METADATA_TIMEOUT_MS = 3000;
+/** A metadata document is read again after an hour. */
+const METADATA_FRESH_MS = 3_600_000;
+const TOUCH_MS = 60_000;
+
+/**
+ * True for an https redirect, or an http redirect to a loopback host (RFC 8252 section 7.3). With
+ * `native`, also a private-use scheme of a native app such as `cursor://` (RFC 8252 section 7.1),
+ * never `javascript:`, `data:`, `file:` and the like. No fragment.
+ */
+export function validRedirect(uri: string, opts: { native?: boolean } = {}): boolean {
+  if (uri.length > URI_MAX || !URL.canParse(uri)) return false;
+  const url = new URL(uri);
+  if (url.hash !== '') return false;
+  if (url.protocol === 'https:') return true;
+  if (url.protocol === 'http:') return LOOPBACK.has(url.hostname);
+  return opts.native === true && /^[a-z][a-z0-9+.-]*:$/.test(url.protocol) && !REFUSED_SCHEMES.has(url.protocol);
+}
+
+/** True for a client ID metadata document id: an `https` URL with a path and no fragment. */
+export function isMetadataClientId(clientId: string): boolean {
+  if (clientId.length > URI_MAX || !URL.canParse(clientId)) return false;
+  const url = new URL(clientId);
+  return url.protocol === 'https:' && url.pathname !== '/' && url.hash === '';
+}
+
+type OAuthCfg = ApiConfig['oauth'];
+
+/** The options of `OAuthService` beyond the lifetimes. */
+export interface OAuthOptions {
+  aliases?: ScopeAliases;
+  /** Config `api.authorize`. In both modes the user grants only a leaf it holds. */
+  authorize?: 'rbac' | 'scopes';
+  /** The state of user accounts (`ACCOUNTS` of the kernel). Absent: no account check. */
+  accounts?: () => AccountStatusReader | undefined;
+  /** The fetch of metadata documents: the `safeFetch` of `http`. */
+  fetch?: SafeFetch;
+  log?: Logger;
+}
+
+const DEFAULT_CFG: OAuthCfg = {
+  codeTtlSeconds: 600,
+  accessTtlSeconds: 3600,
+  refreshTtlDays: 30,
+  rateLimit: {},
+  nativeRedirects: false,
+  metadataDocuments: false,
+  grants: { enabled: false },
+  storedRequests: false,
+};
+
+/** The OAuth service on the `api_oauth_*` tables. */
+export class OAuthService {
+  constructor(
+    protected readonly db: Db,
+    protected readonly rbac: Pick<RbacService, 'can'>,
+    protected readonly cfg: OAuthCfg = DEFAULT_CFG,
+    protected readonly now: () => Date = () => systemClock.date(),
+    protected readonly opts: OAuthOptions = {},
+  ) {}
+
+  private get aliases(): ScopeAliases {
+    return this.opts.aliases ?? {};
+  }
+
+  /** True when the user holds the leaf of `scope`, under `authorize: 'scopes'` too. */
+  private async mayGrant(actor: Actor, scope: string): Promise<boolean> {
+    return this.rbac.can(actor, scopeLeaf(scope, this.aliases));
+  }
+
+  /** True when the user of a key or token is active. True without an account reader. */
+  private async active(tenantId: string, userId: string): Promise<boolean> {
+    const accounts = this.opts.accounts?.();
+    return accounts === undefined || (await accounts.status(tenantId, userId)) === 'active';
+  }
+
+  /** RFC 7591 registration of a public client. Each redirect must be https or http on a loopback host. */
+  async register(input: { client_name?: unknown; redirect_uris?: unknown; token_endpoint_auth_method?: unknown }): Promise<OAuthClient> {
+    const uris = input.redirect_uris;
+    const native = this.cfg.nativeRedirects;
+    if (!Array.isArray(uris) || uris.length === 0 || uris.length > 10 || !uris.every((u) => typeof u === 'string' && validRedirect(u, { native }))) {
+      throw new OAuthError('invalid_redirect_uri', `redirect_uris must be 1 to 10 https URLs or http URLs on a loopback host${native ? ', or native app schemes' : ''}`);
+    }
+    if (input.token_endpoint_auth_method !== undefined && input.token_endpoint_auth_method !== 'none') {
+      throw new OAuthError('invalid_client_metadata', 'Only public clients: token_endpoint_auth_method must be none');
+    }
+    const name = typeof input.client_name === 'string' && input.client_name.trim() !== '' ? input.client_name.trim().slice(0, 200) : 'MCP client';
+    const [row] = await this.db
+      .insert(apiOauthClients)
+      .values({ clientId: `lwc_${randomText(18)}`, name, redirectUris: uris as string[] })
+      .returning();
+    if (row === undefined) throw new LaunchwrightError('api.oauth.register', 'The client insert returned no row.');
+    return { clientId: row.clientId, name: row.name, redirectUris: row.redirectUris, createdAt: row.createdAt };
+  }
+
+  /**
+   * The client of a `client_id`: a registered row, or, with `oauth.metadataDocuments`, the client
+   * of a metadata document. A document is read at most once an hour, through `safeFetch`, with a
+   * 64 KiB cap and a 3 s timeout. Its `client_id` must be its own URL.
+   */
+  async client(clientId: string): Promise<OAuthClient | undefined> {
+    if (clientId === '' || clientId.length > URI_MAX) return undefined;
+    const [row] = await this.db.select().from(apiOauthClients).where(eq(apiOauthClients.clientId, clientId)).limit(1);
+    const fresh = row !== undefined && (row.metadataUrl === null || this.now().getTime() - (row.fetchedAt?.getTime() ?? 0) < METADATA_FRESH_MS);
+    if (row !== undefined && fresh) return { clientId: row.clientId, name: row.name, redirectUris: row.redirectUris, createdAt: row.createdAt };
+    if (!this.cfg.metadataDocuments || !isMetadataClientId(clientId)) return undefined;
+    const doc = await this.readMetadata(clientId);
+    if (doc === undefined) return undefined;
+    const values = { name: doc.name, redirectUris: doc.redirectUris, fetchedAt: this.now() };
+    const [saved] = await this.db
+      .insert(apiOauthClients)
+      .values({ clientId, metadataUrl: clientId, ...values })
+      .onConflictDoUpdate({ target: apiOauthClients.clientId, set: values })
+      .returning();
+    if (saved === undefined) throw new LaunchwrightError('api.oauth.metadata', 'The metadata client upsert returned no row.');
+    return { clientId, name: saved.name, redirectUris: saved.redirectUris, createdAt: saved.createdAt };
+  }
+
+  /** Reads and checks a metadata document. Undefined, with one log line, on any refusal. */
+  private async readMetadata(url: string): Promise<{ name: string; redirectUris: string[] } | undefined> {
+    const host = new URL(url).host;
+    const refuse = (reason: string): undefined => {
+      this.opts.log?.warn('api.oauth.metadata.refused', { host, reason });
+      return undefined;
+    };
+    if (this.opts.fetch === undefined) return refuse('no fetch');
+    let text: string;
+    try {
+      const res = await this.opts.fetch(url, { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(METADATA_TIMEOUT_MS) });
+      if (!res.ok) return refuse(`HTTP ${res.status}`);
+      text = await cappedText(res, METADATA_MAX_BYTES);
+    } catch (err) {
+      if (err instanceof LaunchwrightError && err.code === 'api.oauth.metadata.size') return refuse('larger than 64 KiB');
+      return refuse(err instanceof Error ? err.name : 'fetch failed');
+    }
+    let doc: unknown;
+    try {
+      doc = JSON.parse(text);
+    } catch (err) {
+      if (err instanceof SyntaxError) return refuse('not JSON');
+      throw err;
+    }
+    const d = (typeof doc === 'object' && doc !== null ? doc : {}) as Record<string, unknown>;
+    const uris = d.redirect_uris;
+    if (d.client_id !== url) return refuse('client_id is not the document URL');
+    if (!Array.isArray(uris) || uris.length === 0 || uris.length > 10 || !uris.every((u) => typeof u === 'string' && validRedirect(u, { native: this.cfg.nativeRedirects }))) {
+      return refuse('redirect_uris are not valid');
+    }
+    const name = typeof d.client_name === 'string' && d.client_name.trim() !== '' ? d.client_name.trim().slice(0, 200) : host;
+    return { name, redirectUris: uris as string[] };
+  }
+
+  /**
+   * Checks an authorization request. An unknown client or a redirect that the client did not
+   * register throws an `OAuthError` without `redirect`: it must not go to the client. Other
+   * faults throw an `OAuthError` with `redirect`.
+   */
+  async check(q: AuthorizeRequest): Promise<CheckedRequest> {
+    const client = q.client_id === undefined ? undefined : await this.client(q.client_id);
+    if (client === undefined) throw new OAuthError('invalid_client', 'Unknown client_id');
+    const redirectUri = q.redirect_uri ?? (client.redirectUris.length === 1 ? client.redirectUris[0] : undefined);
+    if (redirectUri === undefined || !client.redirectUris.includes(redirectUri)) {
+      throw new OAuthError('invalid_redirect_uri', 'redirect_uri is not a registered redirect of this client');
+    }
+    const fail = (error: string, description: string): never => {
+      throw new OAuthError(error, description, { uri: redirectUri, state: q.state });
+    };
+    if (q.response_type !== 'code') fail('unsupported_response_type', 'response_type must be code');
+    if (q.code_challenge_method !== 'S256') fail('invalid_request', 'code_challenge_method must be S256');
+    if (!CHALLENGE.test(q.code_challenge ?? '')) fail('invalid_request', 'code_challenge must be a base64url SHA-256 (43 characters)');
+    const asked = (q.scope ?? '').split(' ').filter((s) => s !== '');
+    if (!asked.every((s) => validScope(s, this.aliases))) fail('invalid_scope', 'Each scope must be a permission leaf');
+    return {
+      client,
+      redirectUri,
+      codeChallenge: q.code_challenge as string,
+      ...(asked.length > 0 ? { scopes: [...new Set(asked)].sort() } : {}),
+      ...(q.state !== undefined ? { state: q.state } : {}),
+      ...(q.resource !== undefined ? { resource: q.resource } : {}),
+    };
+  }
+
+  /**
+   * The user allows the request: a one-time code bound to the PKCE challenge, the client and the
+   * redirect. The user must hold each asked scope (`invalid_scope`). Gives the redirect address.
+   */
+  async approve(actor: Actor, req: CheckedRequest, issuer?: string): Promise<string> {
+    for (const scope of req.scopes ?? []) {
+      if (!(await this.mayGrant(actor, scope))) return redirectWith(req.redirectUri, { error: 'invalid_scope', error_description: `You do not hold ${scope}`, state: req.state, iss: issuer });
+    }
+    const max = this.cfg.grants.enabled ? this.cfg.grants.max : undefined;
+    if (max !== undefined && (await this.activeGrants(actor.tenantId, actor.userId)) >= max) {
+      return redirectWith(req.redirectUri, { error: 'access_denied', error_description: `At most ${max} connected apps`, state: req.state, iss: issuer });
+    }
+    const code = `lwo_c_${randomText(32)}`;
+    await scopedQuery(this.db, apiOauthCodes, tenantScope(actor.tenantId)).insert({
+      clientId: req.client.clientId,
+      userId: actor.userId,
+      codeHash: sha256Hex(code),
+      codeChallenge: req.codeChallenge,
+      redirectUri: req.redirectUri,
+      scopes: req.scopes ?? null,
+      resource: req.resource ?? null,
+      expiresAt: new Date(this.now().getTime() + this.cfg.codeTtlSeconds * 1000),
+    });
+    return redirectWith(req.redirectUri, { code, state: req.state, iss: issuer });
+  }
+
+  /** The user denies the request. Gives the redirect address with `access_denied`. */
+  deny(req: CheckedRequest, issuer?: string): string {
+    return redirectWith(req.redirectUri, { error: 'access_denied', state: req.state, iss: issuer });
+  }
+
+  /** `POST /oauth/token`: the code exchange or the refresh. Throws `OAuthError`. */
+  async token(body: TokenRequest): Promise<TokenSet> {
+    if (body.grant_type === 'authorization_code') return this.exchange(body);
+    if (body.grant_type === 'refresh_token') return this.refresh(body);
+    throw new OAuthError('unsupported_grant_type', 'grant_type must be authorization_code or refresh_token');
+  }
+
+  /**
+   * The actor of a live access token, with `via: 'mcp'` and the granted scopes. Undefined for an
+   * unknown, expired, revoked or refresh token.
+   */
+  async verifyAccessToken(token: string): Promise<ApiActor | undefined> {
+    if (!token.startsWith('lwo_at_')) return undefined;
+    const hash = sha256Hex(token);
+    const [row] = await this.db.select().from(apiOauthTokens).where(eq(apiOauthTokens.hash, hash)).limit(1);
+    if (row === undefined || !safeEqual(row.hash, hash) || row.kind !== 'access' || row.revokedAt !== null || row.expiresAt <= this.now()) return undefined;
+    if (!(await this.active(row.tenantId, row.userId))) throw suspended();
+    if (this.cfg.grants.enabled) await this.touchGrant(row.family);
+    return {
+      id: row.userId,
+      userId: row.userId,
+      tenantId: row.tenantId,
+      via: 'mcp',
+      clientId: row.clientId,
+      ...(row.scopes !== null ? { scopes: row.scopes } : {}),
+    };
+  }
+
+  /** Revokes every token of a family. */
+  async revokeFamily(family: string): Promise<void> {
+    await this.db.update(apiOauthTokens).set({ revokedAt: this.now() }).where(and(eq(apiOauthTokens.family, family), isNull(apiOauthTokens.revokedAt)));
+  }
+
+  private async exchange(body: TokenRequest): Promise<TokenSet> {
+    const invalid = new OAuthError('invalid_grant', 'The code is not valid');
+    if (body.code === undefined || body.client_id === undefined || body.redirect_uri === undefined) {
+      throw new OAuthError('invalid_request', 'code, client_id and redirect_uri are required');
+    }
+    if (body.code_verifier === undefined || !VERIFIER.test(body.code_verifier)) throw new OAuthError('invalid_request', 'code_verifier must be 43 to 128 characters');
+    const hash = sha256Hex(body.code);
+    const [row] = await this.db.select().from(apiOauthCodes).where(eq(apiOauthCodes.codeHash, hash)).limit(1);
+    if (row === undefined) throw invalid;
+    // The first attempt spends the code, right or wrong. A spent code ends its tokens (OAuth 2.1 section 4.1.3).
+    const spent = await this.db
+      .update(apiOauthCodes)
+      .set({ usedAt: this.now() })
+      .where(and(eq(apiOauthCodes.id, row.id), isNull(apiOauthCodes.usedAt)))
+      .returning({ id: apiOauthCodes.id });
+    if (spent.length === 0) {
+      await this.revokeFamily(row.id);
+      throw invalid;
+    }
+    if (row.expiresAt <= this.now()) throw invalid;
+    if (body.resource !== undefined && row.resource !== null && body.resource !== row.resource) throw new OAuthError('invalid_target', 'resource does not match the request');
+    const matches = safeEqual(row.clientId, body.client_id) && safeEqual(row.redirectUri, body.redirect_uri) && safeEqual(s256(body.code_verifier), row.codeChallenge);
+    if (!matches) throw invalid;
+    if (!(await this.active(row.tenantId, row.userId))) throw new OAuthError('invalid_grant', 'The account is blocked or deleted');
+    let family = row.id;
+    if (this.cfg.grants.enabled) {
+      const [grant] = await scopedQuery(this.db, apiOauthGrants, tenantScope(row.tenantId)).insert({
+        clientId: row.clientId,
+        userId: row.userId,
+        scopes: row.scopes,
+        resource: row.resource,
+      });
+      if (grant === undefined) throw new LaunchwrightError('api.oauth.grant', 'The grant insert returned no row.');
+      family = grant.id;
+    }
+    return this.issue(row.tenantId, family, row.clientId, row.userId, row.scopes);
+  }
+
+  private async refresh(body: TokenRequest): Promise<TokenSet> {
+    const invalid = new OAuthError('invalid_grant', 'The refresh token is not valid');
+    if (body.refresh_token === undefined || body.client_id === undefined) throw new OAuthError('invalid_request', 'refresh_token and client_id are required');
+    const hash = sha256Hex(body.refresh_token);
+    const [row] = await this.db.select().from(apiOauthTokens).where(eq(apiOauthTokens.hash, hash)).limit(1);
+    if (row === undefined || row.kind !== 'refresh') throw invalid;
+    const spent = await this.db
+      .update(apiOauthTokens)
+      .set({ usedAt: this.now() })
+      .where(and(eq(apiOauthTokens.id, row.id), isNull(apiOauthTokens.usedAt)))
+      .returning({ id: apiOauthTokens.id });
+    if (spent.length === 0) {
+      // A refresh token used twice: someone has a copy. End the family.
+      await this.revokeFamily(row.family);
+      throw invalid;
+    }
+    if (row.revokedAt !== null || row.expiresAt <= this.now() || !safeEqual(row.clientId, body.client_id)) throw invalid;
+    if (!(await this.active(row.tenantId, row.userId))) throw new OAuthError('invalid_grant', 'The account is blocked or deleted');
+    return this.issue(row.tenantId, row.family, row.clientId, row.userId, row.scopes);
+  }
+
+  // Grants (config `api.oauth.grants`).
+
+  /** The live grants of a user, newest first, with the client name. */
+  async grants(tenantId: string, userId: string): Promise<OAuthGrant[]> {
+    const rows = await this.db
+      .select()
+      .from(apiOauthGrants)
+      .where(scopedQuery(this.db, apiOauthGrants, tenantScope(tenantId)).where(eq(apiOauthGrants.userId, userId), isNull(apiOauthGrants.revokedAt)))
+      .orderBy(desc(apiOauthGrants.createdAt));
+    const ids = [...new Set(rows.map((r) => r.clientId))];
+    const clients = ids.length === 0 ? [] : await this.db.select().from(apiOauthClients).where(inArray(apiOauthClients.clientId, ids));
+    const names = new Map(clients.map((c) => [c.clientId, c.name]));
+    return rows.map((grant) => ({
+      id: grant.id,
+      clientId: grant.clientId,
+      clientName: names.get(grant.clientId) ?? grant.clientId,
+      scopes: grant.scopes,
+      lastUsedAt: grant.lastUsedAt,
+      createdAt: grant.createdAt,
+    }));
+  }
+
+  /** Ends a live grant of the user and every token of it. False when the user has no such grant. */
+  async revokeGrant(tenantId: string, userId: string, grantId: string, reason: string): Promise<boolean> {
+    const rows = await scopedQuery(this.db, apiOauthGrants, tenantScope(tenantId)).update(
+      { revokedAt: this.now(), revokedReason: reason },
+      eq(apiOauthGrants.id, grantId),
+      eq(apiOauthGrants.userId, userId),
+      isNull(apiOauthGrants.revokedAt),
+    );
+    if (rows.length === 0) return false;
+    await this.revokeFamily(grantId);
+    return true;
+  }
+
+  private async activeGrants(tenantId: string, userId: string): Promise<number> {
+    return scopedQuery(this.db, apiOauthGrants, tenantScope(tenantId)).count(eq(apiOauthGrants.userId, userId), isNull(apiOauthGrants.revokedAt));
+  }
+
+  /** Writes `last_used_at` of a grant at most once a minute. */
+  private async touchGrant(grantId: string): Promise<void> {
+    const now = this.now();
+    await this.db
+      .update(apiOauthGrants)
+      .set({ lastUsedAt: now })
+      .where(and(eq(apiOauthGrants.id, grantId), or(isNull(apiOauthGrants.lastUsedAt), lt(apiOauthGrants.lastUsedAt, new Date(now.getTime() - TOUCH_MS)))));
+  }
+
+  // Stored requests (config `api.oauth.storedRequests`).
+
+  /** Stores a checked request. It lives `oauth.codeTtlSeconds`. Gives its id. */
+  async storeRequest(req: CheckedRequest): Promise<string> {
+    const [row] = await this.db
+      .insert(apiOauthRequests)
+      .values({
+        clientId: req.client.clientId,
+        redirectUri: req.redirectUri,
+        codeChallenge: req.codeChallenge,
+        scopes: req.scopes ?? null,
+        state: req.state ?? null,
+        resource: req.resource ?? null,
+        expiresAt: new Date(this.now().getTime() + this.cfg.codeTtlSeconds * 1000),
+      })
+      .returning({ id: apiOauthRequests.id });
+    if (row === undefined) throw new LaunchwrightError('api.oauth.request', 'The request insert returned no row.');
+    return row.id;
+  }
+
+  /** A live, undecided stored request, or undefined. */
+  async storedRequest(id: string): Promise<StoredRequest | undefined> {
+    const loaded = await this.loadRequest(id);
+    if (loaded === undefined || loaded.row.decision !== null) return undefined;
+    const { row, req } = loaded;
+    return {
+      id: row.id,
+      client: { client_id: req.client.clientId, name: req.client.name, registered_at: req.client.createdAt.toISOString() },
+      redirect_uri: req.redirectUri,
+      scopes: req.scopes ?? null,
+      state: req.state ?? null,
+      expires_at: row.expiresAt.toISOString(),
+    };
+  }
+
+  /**
+   * Decides a stored request once. Gives the redirect address. An unknown or expired request
+   * throws `api.oauth.request.missing`; a second decision throws `api.oauth.request.decided`.
+   */
+  async decide(actor: Actor, id: string, decision: 'allow' | 'deny', issuer?: string): Promise<string> {
+    const loaded = await this.loadRequest(id);
+    if (loaded === undefined) throw new LaunchwrightError('api.oauth.request.missing', 'The authorization request is unknown or expired. Start again.');
+    const taken = await this.db
+      .update(apiOauthRequests)
+      .set({ decision, decidedAt: this.now() })
+      .where(and(eq(apiOauthRequests.id, id), isNull(apiOauthRequests.decision)))
+      .returning({ id: apiOauthRequests.id });
+    if (taken.length === 0) throw new LaunchwrightError('api.oauth.request.decided', 'The authorization request is already decided.');
+    return decision === 'allow' ? this.approve(actor, loaded.req, issuer) : this.deny(loaded.req, issuer);
+  }
+
+  private async loadRequest(id: string): Promise<{ row: typeof apiOauthRequests.$inferSelect; req: CheckedRequest } | undefined> {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return undefined;
+    const [row] = await this.db.select().from(apiOauthRequests).where(eq(apiOauthRequests.id, id)).limit(1);
+    if (row === undefined || row.expiresAt <= this.now()) return undefined;
+    const client = await this.client(row.clientId);
+    if (client === undefined || !client.redirectUris.includes(row.redirectUri)) return undefined;
+    const req: CheckedRequest = {
+      client,
+      redirectUri: row.redirectUri,
+      codeChallenge: row.codeChallenge,
+      ...(row.scopes !== null ? { scopes: row.scopes } : {}),
+      ...(row.state !== null ? { state: row.state } : {}),
+      ...(row.resource !== null ? { resource: row.resource } : {}),
+    };
+    return { row, req };
+  }
+
+  private async issue(tenantId: string, family: string, clientId: string, userId: string, scopes: string[] | null): Promise<TokenSet> {
+    const access = `lwo_at_${randomText(32)}`;
+    const refresh = `lwo_rt_${randomText(32)}`;
+    const now = this.now().getTime();
+    await scopedQuery(this.db, apiOauthTokens, tenantScope(tenantId)).insert([
+      { family, clientId, userId, kind: 'access', hash: sha256Hex(access), scopes, expiresAt: new Date(now + this.cfg.accessTtlSeconds * 1000) },
+      { family, clientId, userId, kind: 'refresh', hash: sha256Hex(refresh), scopes, expiresAt: new Date(now + this.cfg.refreshTtlDays * 86_400_000) },
+    ]);
+    return {
+      access_token: access,
+      token_type: 'Bearer',
+      expires_in: this.cfg.accessTtlSeconds,
+      refresh_token: refresh,
+      ...(scopes !== null ? { scope: scopes.join(' ') } : {}),
+    };
+  }
+}
+
+/** The body text of a response, at most `maxBytes`. A longer body throws `api.oauth.metadata.size`. */
+async function cappedText(res: Response, maxBytes: number): Promise<string> {
+  const reader = res.body?.getReader();
+  if (reader === undefined) return '';
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new LaunchwrightError('api.oauth.metadata.size', `The document is larger than ${maxBytes} bytes.`);
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/** The redirect with `extra` added to its query. Undefined values are left out. */
+export function redirectWith(redirectUri: string, extra: Record<string, string | undefined>): string {
+  const url = new URL(redirectUri);
+  for (const [name, value] of Object.entries(extra)) if (value !== undefined) url.searchParams.set(name, value);
+  return url.toString();
+}

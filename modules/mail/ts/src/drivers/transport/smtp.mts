@@ -1,0 +1,93 @@
+import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { createTransport } from 'nodemailer';
+import { bareMessageId, formatAddress, normalizeMessage } from '../../services/message.mts';
+import { type MailMessage, type MailTransport, type SendResult, TRANSPORT_SPEC_VERSION } from './contract.mts';
+
+/** Config of the `smtp` transport (nodemailer). */
+export const smtpConfig = z
+  .object({
+    host: z.string().min(1),
+    port: z.number().int().min(1).max(65535).default(587),
+    /**
+     * `tls`: TLS from the first byte (port 465). `starttls`: plain, then STARTTLS, which must
+     * succeed. `none`: no TLS, for a local catcher such as Mailpit only.
+     * Left out: `tls` on port 465, else `starttls`.
+     */
+    security: z.enum(['tls', 'starttls', 'none']).optional(),
+    user: z.string().min(1).optional(),
+    pass: z.string().min(1).optional(),
+    from: z.string().min(3).optional(),
+    timeoutMs: z.number().int().positive().default(15_000),
+  })
+  .refine((c) => (c.user === undefined) === (c.pass === undefined), { message: 'user and pass go together', path: ['pass'] });
+export type SmtpConfig = z.infer<typeof smtpConfig>;
+
+/** The part of a nodemailer transporter that this driver uses. Tests can pass their own. */
+export interface SmtpSender {
+  sendMail(mail: Record<string, unknown>): Promise<{ messageId?: string; accepted?: unknown[]; rejected?: unknown[] }>;
+}
+
+/**
+ * SMTP through nodemailer. `providerOptions.smtp` merges into the nodemailer message, for example
+ * `{ priority: 'high' }`. The message id is the `Message-ID` header without angle brackets.
+ */
+export class SmtpTransport extends BaseDriver implements MailTransport {
+  readonly config: SmtpConfig;
+  private readonly sender: SmtpSender;
+
+  constructor(cfg: Record<string, unknown>, deps: { sender?: SmtpSender } = {}) {
+    super('smtp', TRANSPORT_SPEC_VERSION, ['attachments', 'headers']);
+    this.config = smtpConfig.parse(cfg);
+    const security = this.config.security ?? (this.config.port === 465 ? 'tls' : 'starttls');
+    this.sender =
+      deps.sender ??
+      createTransport({
+        host: this.config.host,
+        port: this.config.port,
+        secure: security === 'tls',
+        requireTLS: security === 'starttls',
+        ignoreTLS: security === 'none',
+        ...(this.config.user !== undefined ? { auth: { user: this.config.user, pass: this.config.pass } } : {}),
+        connectionTimeout: this.config.timeoutMs,
+        greetingTimeout: this.config.timeoutMs,
+        socketTimeout: this.config.timeoutMs,
+      });
+  }
+
+  async send(message: MailMessage): Promise<SendResult> {
+    const m = normalizeMessage(message, this, this.config.from);
+    const mail: Record<string, unknown> = {
+      from: formatAddress(m.from),
+      to: m.to.map(formatAddress),
+      subject: m.subject,
+      ...(m.cc.length > 0 ? { cc: m.cc.map(formatAddress) } : {}),
+      ...(m.bcc.length > 0 ? { bcc: m.bcc.map(formatAddress) } : {}),
+      ...(m.replyTo ? { replyTo: formatAddress(m.replyTo) } : {}),
+      ...(m.html !== undefined ? { html: m.html } : {}),
+      ...(m.text !== undefined ? { text: m.text } : {}),
+      ...(Object.keys(m.headers).length > 0 ? { headers: m.headers } : {}),
+      ...(m.attachments.length > 0
+        ? { attachments: m.attachments.map((a) => ({ filename: a.filename, content: Buffer.from(a.content), contentType: a.contentType })) }
+        : {}),
+      ...m.providerOptions.smtp,
+    };
+    let info: Awaited<ReturnType<SmtpSender['sendMail']>>;
+    try {
+      info = await this.sender.sendMail(mail);
+    } catch (cause) {
+      const responseCode = (cause as { responseCode?: unknown }).responseCode;
+      const status = typeof responseCode === 'number' ? responseCode : 0;
+      const code = status === 0 ? 'mail.transport.unreachable' : 'mail.transport.rejected';
+      throw new LaunchwrightError(code, `smtp ${this.config.host}:${this.config.port}: ${status === 0 ? 'no answer' : `SMTP ${status}`}`, {
+        cause,
+        context: { driver: this.name, status, retryable: status === 0 || (status >= 400 && status < 500) },
+      });
+    }
+    if (typeof info.messageId !== 'string' || info.messageId === '') {
+      throw new LaunchwrightError('mail.transport.rejected', 'smtp: the server took the message but nodemailer gave no Message-ID', {
+        context: { driver: this.name, retryable: false },
+      });
+    }
+    return { messageId: bareMessageId(info.messageId), driver: this.name };
+  }
+}

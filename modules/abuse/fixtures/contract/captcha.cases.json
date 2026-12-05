@@ -1,0 +1,13 @@
+{
+  "kind": "captcha",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "verify passes a good token with no reason" },
+    { "name": "verify refuses an unknown token as invalid-token" },
+    { "name": "verify refuses a used token as expired-or-duplicate" },
+    { "name": "verify refuses an empty token as missing-token" },
+    { "name": "verify refuses a token over the length limit as invalid-token" },
+    { "name": "verify works without an ip and gives only known reasons" }
+  ]
+}

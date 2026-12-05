@@ -1,0 +1,24 @@
+# Shared cluster settings. This file is a seed. Keep one live copy beside the cluster state:
+#   s3://<prefix>-cluster-tfstate-<account>/cluster/<name>/cluster.tfvars
+# The S3 copy is the single source of truth. Fetch it before each cluster apply.
+#
+# Member projects can live in separate repositories. When each one keeps its own
+# cluster.tfvars, the deploy of one project reverts the resize of another.
+#
+# Pass cluster_name and aws_region with -var.
+
+db_instance_class = "db.t4g.medium" # about 450 max_connections
+db_storage_gb     = 100
+db_engine_version = "16"
+
+# ── Shared ALB (optional; off by default) ─────────────────────────────────────
+# An ALB bills a fixed hourly charge before the first request. For one project, the
+# per-project API Gateway (the apigw edge of modules/fargate) usually costs less. A shared
+# ALB pays off only when several projects each need an ALB edge and share its fixed cost.
+# Uncomment to enable:
+#
+# alb_enabled = true  # provision the shared ALB
+# alb_domain  = ""    # "" → HTTP:80; set an apex/wildcard domain → HTTPS:443 (needs an ISSUED ACM cert) + HTTP→HTTPS redirect
+#
+# For an ALB-ONLY cluster (no shared RDS), also set:
+# db_enabled = false

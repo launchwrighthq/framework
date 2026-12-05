@@ -1,0 +1,118 @@
+# The framework gate. devbox verify runs these steps, and lw-land runs devbox verify before it
+# lands. The format: node_modules/@launchwrighthq/devbox-client/README.md, "The steps of a gate".
+# The project owns this file. tools/tests/guards/repo/devbox-steps.test.mts fails when a module
+# folder with tests has no step here.
+#
+# Each module has one step per language, each in its own folder. The lines name each module,
+# because each= gives every step of modules/*/ts/ the name "ts", and a dir= that a module lacks
+# (two modules have no ts/, most have no py/) refuses the whole file.
+#
+# The gate builds the CLI once. The cli step builds cli/dist through tools/repo/cli-dist.sh, which
+# writes a stamp of the CLI sources. ts:tools and playground run after it and call the same script,
+# which finds the stamp and reuses cli/dist. A step that devbox carries leaves no cli/dist in a new
+# workspace, so there the first of them builds it. after= keeps two builds from writing cli/dist at
+# once.
+#
+# The steps of a module whose module.toml [testing] services name redis share the one Redis of
+# the workspace, and worker <n> of each step flushes database <n - 1>. after= runs them one after
+# another. The devbox-steps guard checks the chain.
+#
+# The pytest steps run `uv run --no-sync`: the setup syncs the one .venv. uv 0.13.8 reinstalls each
+# workspace member on each `uv run`, and a step then imports a package that another step removed.
+#
+# memory= is the peak of the step. The workspace slows every process above its soft limit, so a
+# step that reserves less than it uses slows the whole gate. The playground runs lw test with 4 workers. Its formula
+# sees the whole workspace memory and the whole grant, which other steps share.
+#
+# The playground step sets inputs=*, so devbox never runs it under strace. Its tests start the CLI,
+# pnpm, tsc and vite as child processes, and strace -f stops each file call of each child. Under
+# strace, its tests run past their 60 s limit, and the typecheck runs much slower.
+deps                    -- tools/repo/gate.sh --only deps
+typecheck    memory=3G  -- tools/repo/gate.sh --only typecheck
+ruff                    -- tools/repo/gate.sh --only ruff
+mypy                    -- tools/repo/gate.sh --only mypy
+lint                    -- tools/repo/gate.sh --only lint
+docs                    -- tools/repo/gate.sh --only docs
+targets                 -- tools/repo/gate.sh --only targets
+cli                     -- tools/repo/gate.sh --only cli,module-check,harness
+playground   after=ts:tools memory=9G inputs=* -- sh -c 'LW_TEST_WORKERS=4 tools/repo/gate.sh --only cli,playground'
+ts:cli       runner=vitest memory=2G dir=cli/ -- ../node_modules/.bin/vitest run --config ../vitest.config.mts --project '@launchwrighthq/cli:*'
+ts:tools     after=cli runner=vitest memory=2G dir=tools/ -- ../tools/repo/cli-dist.sh && ../node_modules/.bin/vitest run --config ../vitest.config.mts --project '@launchwrighthq/tools:*'
+ts:theme-default runner=vitest memory=2G dir=themes/default/ -- ../../node_modules/.bin/vitest run --config ../../vitest.config.mts --project '@launchwrighthq/theme-default:*'
+ts:abtests      runner=vitest memory=2G dir=modules/abtests/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/abtests:*'
+ts:abuse        runner=vitest memory=2G dir=modules/abuse/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/abuse:*'
+ts:ai-media     runner=vitest memory=2G dir=modules/ai-media/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/ai-media:*'
+ts:analytics    runner=vitest memory=2G dir=modules/analytics/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/analytics:*'
+ts:api          runner=vitest memory=2G dir=modules/api/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/api:*'
+ts:approvals    runner=vitest memory=2G dir=modules/approvals/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/approvals:*'
+ts:audit        runner=vitest memory=2G dir=modules/audit/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/audit:*'
+ts:auth         runner=vitest memory=2G dir=modules/auth/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/auth:*'
+ts:brand        runner=vitest memory=2G dir=modules/brand/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/brand:*'
+ts:broadcasts   runner=vitest memory=2G dir=modules/broadcasts/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/broadcasts:*'
+ts:build        runner=vitest memory=2G dir=modules/build/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/build:*'
+ts:cache        runner=vitest memory=2G dir=modules/cache/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/cache:*'
+ts:ci           runner=vitest memory=2G dir=modules/ci/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/ci:*'
+ts:client       runner=vitest memory=2G dir=modules/client/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/client:*'
+ts:config       runner=vitest memory=2G dir=modules/config/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/config:*'
+ts:console      runner=vitest memory=2G dir=modules/console/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/console:*'
+ts:db           runner=vitest memory=2G dir=modules/db/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/db:*'
+ts:deploy       runner=vitest memory=2G dir=modules/deploy/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/deploy:*'
+ts:dev          runner=vitest memory=2G dir=modules/dev/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/dev:*'
+ts:edge         runner=vitest memory=2G dir=modules/edge/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/edge:*'
+ts:env          runner=vitest memory=2G dir=modules/env/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/env:*'
+ts:gpu          runner=vitest memory=2G dir=modules/gpu/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/gpu:*'
+ts:harness      runner=vitest memory=2G dir=modules/harness/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/harness:*'
+ts:http         runner=vitest memory=2G dir=modules/http/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/http:*'
+ts:i18n         runner=vitest memory=2G dir=modules/i18n/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/i18n:*'
+ts:kernel       runner=vitest memory=2G dir=modules/kernel/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/kernel:*'
+ts:lab          runner=vitest memory=2G dir=modules/lab/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/lab:*'
+ts:llm          runner=vitest memory=2G dir=modules/llm/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/llm:*'
+ts:lora         runner=vitest memory=2G dir=modules/lora/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/lora:*'
+ts:mail         runner=vitest memory=2G dir=modules/mail/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/mail:*'
+ts:modals       runner=vitest memory=2G dir=modules/modals/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/modals:*'
+ts:monitoring   runner=vitest memory=2G dir=modules/monitoring/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/monitoring:*'
+ts:notify       runner=vitest memory=2G dir=modules/notify/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/notify:*'
+ts:observe      runner=vitest memory=2G dir=modules/observe/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/observe:*'
+ts:ops          runner=vitest memory=2G dir=modules/ops/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/ops:*'
+ts:payments     runner=vitest memory=2G dir=modules/payments/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/payments:*'
+ts:proxy        runner=vitest memory=2G dir=modules/proxy/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/proxy:*'
+ts:qa           runner=vitest memory=2G dir=modules/qa/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/qa-adapter:*'
+ts:queue        after=ts:cache runner=vitest memory=2G dir=modules/queue/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/queue:*'
+ts:ratelimit    after=ts:queue runner=vitest memory=2G dir=modules/ratelimit/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/ratelimit:*'
+ts:rbac         runner=vitest memory=2G dir=modules/rbac/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/rbac:*'
+ts:release      runner=vitest memory=2G dir=modules/release/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/release:*'
+ts:renderer     runner=vitest memory=2G dir=modules/renderer/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/renderer:*'
+ts:secrets      runner=vitest memory=2G dir=modules/secrets/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/secrets:*'
+ts:seo          runner=vitest memory=2G dir=modules/seo/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/seo:*'
+ts:storage      runner=vitest memory=2G dir=modules/storage/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/storage:*'
+ts:telegram     runner=vitest memory=2G dir=modules/telegram/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/telegram:*'
+ts:tenancy      runner=vitest memory=2G dir=modules/tenancy/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/tenancy:*'
+ts:testing      runner=vitest memory=2G dir=modules/testing/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/testing:*'
+ts:tunnel       runner=vitest memory=2G dir=modules/tunnel/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/tunnel:*'
+ts:ui           runner=vitest memory=2G dir=modules/ui/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/ui:*'
+ts:webhooks     runner=vitest memory=2G dir=modules/webhooks/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/webhooks:*'
+py:ai-media     runner=pytest dir=modules/ai-media/py/ -- uv run --no-sync pytest
+py:audit        runner=pytest dir=modules/audit/py/ -- uv run --no-sync pytest
+py:auth         runner=pytest dir=modules/auth/py/ -- uv run --no-sync pytest
+py:cache        after=ts:ratelimit runner=pytest dir=modules/cache/py/ -- uv run --no-sync pytest
+py:config       runner=pytest dir=modules/config/py/ -- uv run --no-sync pytest
+py:db           runner=pytest dir=modules/db/py/ -- uv run --no-sync pytest
+py:env          runner=pytest dir=modules/env/py/ -- uv run --no-sync pytest
+py:gpu          runner=pytest dir=modules/gpu/py/ -- uv run --no-sync pytest
+py:gpu-image    runner=pytest dir=modules/gpu-image/py/ -- uv run --no-sync pytest
+py:http         runner=pytest dir=modules/http/py/ -- uv run --no-sync pytest
+py:i18n         runner=pytest dir=modules/i18n/py/ -- uv run --no-sync pytest
+py:kernel       runner=pytest dir=modules/kernel/py/ -- uv run --no-sync pytest
+py:lab          runner=pytest dir=modules/lab/py/ -- uv run --no-sync pytest
+py:llm          runner=pytest dir=modules/llm/py/ -- uv run --no-sync pytest
+py:lora         runner=pytest dir=modules/lora/py/ -- uv run --no-sync pytest
+py:observe      runner=pytest dir=modules/observe/py/ -- uv run --no-sync pytest
+py:proxy        runner=pytest dir=modules/proxy/py/ -- uv run --no-sync pytest
+py:queue        after=py:cache runner=pytest dir=modules/queue/py/ -- uv run --no-sync pytest
+py:ratelimit    after=py:queue runner=pytest dir=modules/ratelimit/py/ -- uv run --no-sync pytest
+py:rbac         runner=pytest dir=modules/rbac/py/ -- uv run --no-sync pytest
+py:secrets      runner=pytest dir=modules/secrets/py/ -- uv run --no-sync pytest
+py:storage      runner=pytest dir=modules/storage/py/ -- uv run --no-sync pytest
+py:testing      runner=pytest dir=modules/testing/py/ -- uv run --no-sync pytest
+py:webhooks     runner=pytest dir=modules/webhooks/py/ -- uv run --no-sync pytest
+py:weights      runner=pytest dir=modules/weights/py/ -- uv run --no-sync pytest

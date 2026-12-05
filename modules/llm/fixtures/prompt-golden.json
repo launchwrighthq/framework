@@ -1,0 +1,181 @@
+{
+ "renders": [
+  {
+   "name": "demo/greet",
+   "variables": {
+    "name": "Ann",
+    "mood": "happy",
+    "items": [
+     "a",
+     "b"
+    ]
+   },
+   "hash": "de7205c34ea4",
+   "task": "text.small",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You greet Ann.\nBe glad."
+    },
+    {
+     "role": "user",
+     "content": "- a\n- b\nBye, Ann."
+    }
+   ],
+   "schema": null
+  },
+  {
+   "name": "demo/greet",
+   "variables": {
+    "name": "{{ 7 * 7 }}{% if 1 %}",
+    "mood": "flat",
+    "items": []
+   },
+   "hash": "de7205c34ea4",
+   "task": "text.small",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You greet {{ 7 * 7 }}{% if 1 %}.\nBe plain."
+    },
+    {
+     "role": "user",
+     "content": "\nBye, {{ 7 * 7 }}{% if 1 %}."
+    }
+   ],
+   "schema": null
+  },
+  {
+   "name": "demo/remember",
+   "variables": {
+    "name": "Mia",
+    "mode": "ring",
+    "known": [
+     "likes tea",
+     "has a cat"
+    ]
+   },
+   "hash": "fa4021b3feca",
+   "task": "demo.remember",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You keep the memory of Mia.\nIt is a call.\n"
+    },
+    {
+     "role": "user",
+     "content": "Known facts:\n1. likes tea 2. has a cat "
+    }
+   ],
+   "schema": null
+  },
+  {
+   "name": "demo/remember",
+   "variables": {
+    "name": "Mia",
+    "mode": "none",
+    "known": []
+   },
+   "hash": "fa4021b3feca",
+   "task": "demo.remember",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You keep the memory of Mia.\nIt is a chat.\n"
+    },
+    {
+     "role": "user",
+     "content": "Known facts:\n(none)\n"
+    }
+   ],
+   "schema": null
+  },
+  {
+   "name": "demo/answer",
+   "variables": {},
+   "hash": "ae6bb2523580",
+   "task": "demo.answer",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Answer ok."
+    }
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ok"
+    ]
+   }
+  }
+ ],
+ "faults": {
+  "bad/Bad_Name.prompt": [
+   "bad/Bad_Name.prompt: a file is <feature>/<name>, both lowercase words joined by -"
+  ],
+  "bad/call.prompt": [
+   "bad/call.prompt: line 1 calls something other than table(\"<feature>/<name>\")"
+  ],
+  "bad/dynamic-include.prompt": [
+   "bad/dynamic-include.prompt: line 1 includes something other than one named _fragment.prompt"
+  ],
+  "bad/dynamic-table.prompt": [
+   "bad/dynamic-table.prompt: line 1 calls something other than table(\"<feature>/<name>\")"
+  ],
+  "bad/extra-key.prompt": [
+   "bad/extra-key.prompt: the frontmatter may not carry 'version'"
+  ],
+  "bad/filter.prompt": [
+   "bad/filter.prompt: line 1: a filter is outside the format (variables, if, for, include)"
+  ],
+  "bad/macro.prompt": [
+   "bad/macro.prompt: line 1: `macro` is outside the format (variables, if, for, include)",
+   "bad/macro.prompt: line 1 holds text outside a role block"
+  ],
+  "bad/missing-read.prompt": [
+   "bad/missing-read.prompt: reads lists the fragments and tables that code renders into this call, as <feature>/<file>"
+  ],
+  "bad/missing-table.prompt": [
+   "bad/missing-table.prompt: line 1 reads table bad/nope, which does not exist"
+  ],
+  "bad/no-front.prompt": [
+   "bad/no-front.prompt: no YAML frontmatter between two --- lines"
+  ],
+  "bad/no-task.prompt": [
+   "bad/no-task.prompt: a call names its service or its task"
+  ],
+  "bad/notes.txt": [
+   "bad/notes.txt: only .prompt, .yaml and .json files belong in the prompt folder"
+  ],
+  "bad/outside.prompt": [
+   "bad/outside.prompt: line 1 holds text outside a role block"
+  ],
+  "bad/role.prompt": [
+   "bad/role.prompt: a call holds one block per role, each of system, user, at most once"
+  ],
+  "bad/set.prompt": [
+   "bad/set.prompt: line 1: `set` is outside the format (variables, if, for, include)"
+  ],
+  "bad/test.prompt": [
+   "bad/test.prompt: line 1: a test is outside the format (variables, if, for, include)"
+  ],
+  "bad/undeclared.prompt": [
+   "bad/undeclared.prompt: uses 'other', which its frontmatter does not declare"
+  ],
+  "bad/unused.prompt": [
+   "bad/unused.prompt: declares 'name', which no line uses"
+  ],
+  "demo/_tail.prompt": [],
+  "demo/answer.json": [],
+  "demo/answer.prompt": [],
+  "demo/greet.prompt": [],
+  "demo/other.yaml": [],
+  "demo/remember.prompt": [],
+  "demo/words.yaml": []
+ }
+}

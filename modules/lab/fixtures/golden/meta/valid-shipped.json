@@ -1,0 +1,22 @@
+{
+  "title": "Pricing page layout",
+  "type": "ui",
+  "status": "shipped",
+  "question": "Which pricing layout sells the monthly plan?",
+  "variants": [
+    {
+      "id": "current",
+      "name": "Today"
+    },
+    {
+      "id": "a",
+      "name": "Plan cards",
+      "caption": "One card per plan\nBorrows the store layout"
+    }
+  ],
+  "picked": [
+    "a"
+  ],
+  "ref": "abc12345",
+  "spec": "docs/specs/2026-11-24-lab-module-design.md"
+}

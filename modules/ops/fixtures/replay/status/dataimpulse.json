@@ -1,0 +1,101 @@
+{
+  "supplier": "dataimpulse",
+  "source": "DataImpulse GET https://gw.dataimpulse.com:777/api/stats with HTTP basic auth (the plan login and password). The answers are in the shape of the provider's documented answers, with fake values. The low answer has traffic_left under the minTraffic floor. The refused (401) and broken answers follow the webshare fixture.",
+  "config": {
+    "login": "lw-login-sekret",
+    "password": "pw-sekret-0011",
+    "minTraffic": 2
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://gw.dataimpulse.com:777/api/stats",
+          "headers": {
+            "authorization": "Basic bHctbG9naW4tc2VrcmV0OnB3LXNla3JldC0wMDEx"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "total_traffic": 10737418240,
+            "traffic_used": 4294967296,
+            "traffic_left": 6442450944,
+            "used_threads": 0,
+            "login": "lw-login-sekret",
+            "status": "ok",
+            "message": null,
+            "elapsed": "00:00:00.0100000"
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://gw.dataimpulse.com:777/api/stats",
+          "headers": {
+            "authorization": "Basic bHctbG9naW4tc2VrcmV0OnB3LXNla3JldC0wMDEx"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "total_traffic": 10737418240,
+            "traffic_used": 10200547328,
+            "traffic_left": 536870912,
+            "used_threads": 0,
+            "login": "lw-login-sekret",
+            "status": "ok",
+            "message": null,
+            "elapsed": "00:00:00.0100000"
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://gw.dataimpulse.com:777/api/stats",
+          "headers": {
+            "authorization": "Basic bHctbG9naW4tc2VrcmV0OnB3LXNla3JldC0wMDEx"
+          }
+        },
+        "response": {
+          "status": 401,
+          "body": ""
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://gw.dataimpulse.com:777/api/stats",
+          "headers": {
+            "authorization": "Basic bHctbG9naW4tc2VrcmV0OnB3LXNla3JldC0wMDEx"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "login": "lw-login-sekret",
+            "status": "ok"
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "quota": {
+        "used": 4,
+        "limit": 10,
+        "unit": "GB"
+      }
+    }
+  }
+}

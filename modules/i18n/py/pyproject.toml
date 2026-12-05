@@ -1,0 +1,17 @@
+[project]
+name = "launchwright-i18n"
+version = "0.16.2"
+license = "MIT"
+description = "Launchwright i18n: ICU messages, the locale registry, the segment rule and the locale resolver"
+requires-python = ">=3.12"
+dependencies = ["launchwright-kernel", "pydantic>=2.9", "babel>=2.17"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/launchwright"]
+
+[tool.uv.sources]
+launchwright-kernel = { workspace = true }

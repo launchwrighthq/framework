@@ -1,0 +1,84 @@
+{
+  "name": "@launchwrighthq/client",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.mts",
+    "./solid": "./src/solid/index.mts",
+    "./react": "./src/react/index.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/i18n": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/qa-engine": "github:launchwrighthq/qa#v0.4.0",
+    "@launchwrighthq/ui": "workspace:*"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/build": "workspace:*",
+    "@launchwrighthq/config": "workspace:*",
+    "@launchwrighthq/observe": "workspace:*",
+    "@solidjs/router": "^1.0.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router": "^7.0.0",
+    "solid-js": "^1.9.0",
+    "vite": "^8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/build": {
+      "optional": true
+    },
+    "@launchwrighthq/config": {
+      "optional": true
+    },
+    "@launchwrighthq/observe": {
+      "optional": true
+    },
+    "@solidjs/router": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "react-router": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@launchwrighthq/api": "workspace:*",
+    "@launchwrighthq/build": "workspace:*",
+    "@launchwrighthq/config": "workspace:*",
+    "@launchwrighthq/observe": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@solidjs/router": "^1.0.3",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "7.18.5",
+    "solid-js": "~1.9.18",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0",
+    "vite-plugin-solid": "~2.11.15",
+    "vitest": "^5.1.0"
+  }
+}

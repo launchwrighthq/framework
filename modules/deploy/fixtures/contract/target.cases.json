@@ -1,0 +1,14 @@
+{
+  "kind": "deploy.target",
+  "specVersion": "1",
+  "cases": [
+    { "name": "plan of a new release names every node to update and changes nothing" },
+    { "name": "apply moves every node to the release, and status reads the release digest from the running containers" },
+    { "name": "a plan of the running release keeps every node, and its apply changes none" },
+    { "name": "rollback puts every node back on an earlier release" },
+    { "name": "a release without a sha256 digest is refused before anything runs" },
+    { "name": "digest: a pulled digest that differs from the build stops the rollout before the first node changes" },
+    { "name": "rolling: the rollout stops at the first unhealthy node, puts it back, and leaves the rest on the old release" },
+    { "name": "env: a changed release env plans a change, apply writes it, and the stored env digest moves" }
+  ]
+}

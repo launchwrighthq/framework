@@ -1,0 +1,204 @@
+// The settings page: a flag shows as a toggle with rollout editing, every change asks for a reason,
+// and a family key saves a member key in the picked custom scope.
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import Settings, {
+  customScopes,
+  draftSchema,
+  familyParts,
+  flagDraft,
+  flagSummary,
+  memberKey,
+  type SettingField,
+  scopeOptions,
+} from '../../../../src/console/platform/settings.page.tsx';
+import { createMemoryHistory } from '../../../../src/react/index.mts';
+import type { SettingView } from '../../../../src/services/wire.mts';
+import { fakeApi, meOf, WithConsole } from '../../../support/dom.tsx';
+
+afterEach(() => cleanup());
+
+const FLAG: SettingView = {
+  key: 'feed.beta',
+  module: 'feed',
+  type: 'flag',
+  nullable: false,
+  schema: {},
+  default: { enabled: false },
+  effective: { enabled: true, rollout: { by: 'user', percent: 25 } },
+  source: 'global',
+  invalid: false,
+  description: 'The feed beta',
+  scope: 'global',
+  secret: false,
+  bootOnly: false,
+};
+
+function mount(permissions: string[]) {
+  const api = fakeApi([
+    (c) => (c.method === 'GET' && c.path === '/settings' ? { body: [FLAG] } : undefined),
+    (c) => (c.method === 'PUT' && c.path === '/settings/feed.beta' ? { body: { key: 'feed.beta' } } : undefined),
+    (c) => (c.method === 'POST' && c.path === '/settings/feed.beta/reset' ? { body: { key: 'feed.beta', removed: true } } : undefined),
+  ]);
+  render(
+    <WithConsole me={meOf(permissions)} client={api.client} history={createMemoryHistory('/settings')}>
+      <Settings />
+    </WithConsole>,
+  );
+  return api;
+}
+
+const WRITER = ['console.enter', 'console.settings.read', 'console.settings.write'];
+
+describe('flag drafts', () => {
+  it('turns a flag value into a draft and back', () => {
+    expect(flagDraft({ enabled: true, rollout: { by: 'tenant', percent: 10 } })).toEqual({ enabled: true, mode: 'tenant', percent: '10', allow: '' });
+    expect(flagDraft({ enabled: false, rollout: { allow: ['a', 'b'] } })).toEqual({ enabled: false, mode: 'allow', percent: '', allow: 'a, b' });
+    expect(flagDraft(undefined)).toEqual({ enabled: false, mode: 'all', percent: '', allow: '' });
+    const schema = draftSchema(FLAG);
+    const parse = (value: unknown) => schema.safeParse({ value, reason: 'r', scope: 'global' });
+    expect(parse({ enabled: true, mode: 'all', percent: '5', allow: 'x' })).toMatchObject({ success: true, data: { value: { enabled: true } } });
+    expect(parse({ enabled: true, mode: 'allow', percent: '', allow: 'u-1, t-2 u-3' })).toMatchObject({
+      data: { value: { enabled: true, rollout: { allow: ['u-1', 't-2', 'u-3'] } } },
+    });
+    expect(parse({ enabled: true, mode: 'user', percent: '12.5', allow: '' })).toMatchObject({ data: { value: { enabled: true, rollout: { by: 'user', percent: 12.5 } } } });
+    expect(parse({ enabled: true, mode: 'user', percent: '101', allow: '' }).error?.issues[0]).toMatchObject({ path: ['value', 'percent'] });
+    expect(parse({ enabled: true, mode: 'allow', percent: '', allow: ' , ' }).error?.issues[0]).toMatchObject({ path: ['value', 'allow'] });
+    expect(flagSummary(FLAG.effective)).toBe('On for 25 % of the users');
+    expect(flagSummary({ enabled: false, rollout: { by: 'user', percent: 25 } })).toBe('Off for every user');
+  });
+});
+
+describe('Settings page with a flag', () => {
+  it('shows the flag as a toggle with its rollout, asks for a reason, and saves the flag value', async () => {
+    const api = mount(WRITER);
+    const card = (await screen.findByText('The feed beta')).closest('section') as HTMLElement;
+    expect(within(card).getByText('On for 25 % of the users')).toBeTruthy();
+    const toggle = within(card).getByRole('switch', { name: 'On' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect((within(card).getByLabelText('Percent') as HTMLInputElement).value).toBe('25');
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(within(card).getByRole('button', { name: /save/i }));
+    expect(await within(card).findByText('Give the reason for the change')).toBeTruthy();
+    expect(api.calls.filter((c) => c.method === 'PUT')).toEqual([]);
+
+    fireEvent.click(toggle);
+    fireEvent.change(within(card).getByLabelText('Rollout'), { target: { value: 'tenant' } });
+    fireEvent.change(within(card).getByLabelText('Percent'), { target: { value: '150' } });
+    fireEvent.change(within(card).getByLabelText('Reason'), { target: { value: 'wider beta' } });
+    fireEvent.click(within(card).getByRole('button', { name: /save/i }));
+    expect(await within(card).findByText('Give a percent from 0 to 100')).toBeTruthy();
+
+    fireEvent.change(within(card).getByLabelText('Percent'), { target: { value: '40' } });
+    fireEvent.click(within(card).getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(api.calls.filter((c) => c.method === 'PUT')).toHaveLength(1));
+    expect(api.calls.find((c) => c.method === 'PUT')).toMatchObject({
+      path: '/settings/feed.beta',
+      body: { value: { enabled: true, rollout: { by: 'tenant', percent: 40 } }, reason: 'wider beta', scope: 'global' },
+    });
+
+    fireEvent.change(within(card).getByLabelText('Rollout'), { target: { value: 'allow' } });
+    fireEvent.change(within(card).getByLabelText('Ids'), { target: { value: 'tenant-a, user-b' } });
+    fireEvent.change(within(card).getByLabelText('Reason'), { target: { value: 'pilot only' } });
+    fireEvent.click(within(card).getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(api.calls.filter((c) => c.method === 'PUT')).toHaveLength(2));
+    expect(api.calls.filter((c) => c.method === 'PUT')[1]?.body).toEqual({ value: { enabled: true, rollout: { allow: ['tenant-a', 'user-b'] } }, reason: 'pilot only', scope: 'global' });
+  });
+
+  it('asks for a reason before a reset', async () => {
+    const api = mount(WRITER);
+    const card = (await screen.findByText('The feed beta')).closest('section') as HTMLElement;
+    fireEvent.click(within(card).getByRole('button', { name: 'Reset to default' }));
+    expect(await within(card).findByText('Give the reason for the reset')).toBeTruthy();
+    expect(api.calls.filter((c) => c.method === 'POST')).toEqual([]);
+  });
+
+  it('shows the flag read only without the write leaf', async () => {
+    mount(['console.enter', 'console.settings.read']);
+    const card = (await screen.findByText('The feed beta')).closest('section') as HTMLElement;
+    expect((within(card).getByRole('switch', { name: 'On' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(card).queryByLabelText('Reason')).toBeNull();
+  });
+});
+
+const SHARE: SettingField = {
+  key: 'mail.share.{provider}',
+  module: 'mail',
+  type: 'number',
+  nullable: false,
+  schema: { type: 'number' },
+  default: 0.5,
+  effective: 0.5,
+  source: 'default',
+  invalid: false,
+  description: 'The traffic share of one mail provider',
+  scope: 'global',
+  scopes: ['team', 'tenant'],
+  family: 'mail.share.{provider}',
+  secret: false,
+  bootOnly: false,
+};
+
+describe('scope and family helpers', () => {
+  it('lists the custom scopes and the rows that a change can go to', () => {
+    expect(customScopes([SHARE, { ...SHARE, key: 'mail.region', scopes: ['group', 'team'] }, FLAG])).toEqual(['team', 'group']);
+    expect(scopeOptions(SHARE, { scope: 'team', id: 'a1' })).toEqual([
+      { value: 'global', label: 'Every tenant' },
+      { value: 'tenant', label: 'This tenant' },
+      { value: 'team', label: 'This team (a1)' },
+    ]);
+    expect(scopeOptions(SHARE, { scope: 'group', id: 'g1' }).map((o) => o.value)).toEqual(['global', 'tenant']);
+    expect(scopeOptions(FLAG, null)).toEqual([{ value: 'global', label: 'Every tenant' }]);
+  });
+
+  it('builds a member key only from lower case parts', () => {
+    expect(familyParts('llm.{provider}.limit.{model}')).toEqual(['provider', 'model']);
+    expect(memberKey('mail.share.{provider}', { provider: ' resend ' })).toBe('mail.share.resend');
+    expect(memberKey('mail.share.{provider}', { provider: 'Re Send' })).toBeUndefined();
+    expect(memberKey('mail.share.{provider}', {})).toBeUndefined();
+  });
+});
+
+describe('Settings page with a key family and a custom scope', () => {
+  function mountFamily() {
+    const api = fakeApi([
+      (c) => (c.method === 'GET' && c.path === '/settings' ? { body: [SHARE] } : undefined),
+      (c) => (c.method === 'PUT' && c.path === '/settings/mail.share.resend' ? { body: { key: 'mail.share.resend' } } : undefined),
+    ]);
+    render(
+      <WithConsole me={meOf(WRITER)} client={api.client} history={createMemoryHistory('/settings')}>
+        <Settings />
+      </WithConsole>,
+    );
+    return api;
+  }
+
+  it('saves the member key of the key parts in the picked custom scope', async () => {
+    const api = mountFamily();
+    fireEvent.change(await screen.findByLabelText('Scope id'), { target: { value: 'a1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Show values' }));
+    await waitFor(() => expect(api.calls.some((c) => c.method === 'GET' && c.search.get('scope') === 'team' && c.search.get('id') === 'a1')).toBe(true));
+    const card = (await screen.findByText('The traffic share of one mail provider')).closest('section') as HTMLElement;
+    fireEvent.change(within(card).getByLabelText('Key part provider'), { target: { value: 'resend' } });
+    fireEvent.change(within(card).getByLabelText('Value'), { target: { value: '0.8' } });
+    fireEvent.change(within(card).getByLabelText('Reason'), { target: { value: 'pilot' } });
+    fireEvent.change(within(card).getByLabelText('Applies to'), { target: { value: 'team' } });
+    fireEvent.click(within(card).getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(api.calls.filter((c) => c.method === 'PUT')).toHaveLength(1));
+    expect(api.calls.find((c) => c.method === 'PUT')).toMatchObject({
+      path: '/settings/mail.share.resend',
+      body: { value: 0.8, reason: 'pilot', scope: 'team', id: 'a1' },
+    });
+  });
+
+  it('refuses to save a family value without the key parts', async () => {
+    const api = mountFamily();
+    const card = (await screen.findByText('The traffic share of one mail provider')).closest('section') as HTMLElement;
+    fireEvent.change(within(card).getByLabelText('Reason'), { target: { value: 'pilot' } });
+    fireEvent.click(within(card).getByRole('button', { name: /save/i }));
+    expect(await within(card).findByText('Give each key part in lower case letters, digits, "_" or "-"')).toBeTruthy();
+    expect(api.calls.filter((c) => c.method === 'PUT')).toEqual([]);
+  });
+});

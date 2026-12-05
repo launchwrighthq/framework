@@ -1,0 +1,74 @@
+{
+  "source": "Mailgun webhook event-data, in the shape of https://documentation.mailgun.com/docs/mailgun/user-manual/webhooks/webhooks (JSON webhooks). The tests add the signature object.",
+  "delivered": {
+    "id": "Ase7i2zsRYeDXztHGENqRA",
+    "timestamp": 1794387600.123456,
+    "log-level": "info",
+    "event": "delivered",
+    "delivery-status": { "tls": true, "mx-host": "mx.example.com", "code": 250, "description": "", "message": "OK" },
+    "flags": { "is-routed": false, "is-authenticated": true, "is-system-test": false, "is-test-mode": false },
+    "envelope": { "transport": "smtp", "sender": "noreply@mg.example.com", "targets": "ada@example.com" },
+    "message": {
+      "headers": { "to": "ada@example.com", "message-id": "20261111090000.1.4F2A9C3E5B7D1E0F@mg.example.com", "from": "noreply@mg.example.com", "subject": "Welcome" },
+      "attachments": [],
+      "size": 1820
+    },
+    "recipient": "ada@example.com",
+    "recipient-domain": "example.com",
+    "tags": [],
+    "user-variables": { "kind": "welcome" }
+  },
+  "failedPermanent": {
+    "id": "G9Bn5sl1TC6nu79C8C0bwg",
+    "timestamp": 1794387601.5,
+    "log-level": "error",
+    "event": "failed",
+    "severity": "permanent",
+    "reason": "bounce",
+    "delivery-status": { "code": 550, "description": "", "message": "5.1.1 The email account that you tried to reach does not exist." },
+    "message": { "headers": { "message-id": "20261111090000.1.4F2A9C3E5B7D1E0F@mg.example.com" } },
+    "recipient": "nobody@example.com",
+    "user-variables": {}
+  },
+  "failedTemporary": {
+    "id": "Fs7-5t81S2ms-MgAYwpE7A",
+    "timestamp": 1794387602.0,
+    "log-level": "warn",
+    "event": "failed",
+    "severity": "temporary",
+    "reason": "generic",
+    "delivery-status": { "code": 452, "message": "4.2.2 Mailbox full", "retry-seconds": 600 },
+    "message": { "headers": { "message-id": "20261111090000.1.4F2A9C3E5B7D1E0F@mg.example.com" } },
+    "recipient": "full@example.com"
+  },
+  "clicked": {
+    "id": "Ase7i2zsRYeDXztHGENqRB",
+    "timestamp": 1794387700,
+    "event": "clicked",
+    "url": "https://app.example.com/welcome?ref=mail",
+    "ip": "203.0.113.7",
+    "message": { "headers": { "message-id": "20261111090000.1.4F2A9C3E5B7D1E0F@mg.example.com" } },
+    "recipient": "ada@example.com"
+  },
+  "opened": {
+    "id": "Ase7i2zsRYeDXztHGENqRC",
+    "timestamp": 1794387650,
+    "event": "opened",
+    "message": { "headers": { "message-id": "20261111090000.1.4F2A9C3E5B7D1E0F@mg.example.com" } },
+    "recipient": "ada@example.com"
+  },
+  "complained": {
+    "id": "-Agny091SquKnsrW2NEKUA",
+    "timestamp": 1794387800,
+    "event": "complained",
+    "message": { "headers": { "message-id": "20261111090000.1.4F2A9C3E5B7D1E0F@mg.example.com" } },
+    "recipient": "ada@example.com"
+  },
+  "accepted": {
+    "id": "Ase7i2zsRYeDXztHGENqRD",
+    "timestamp": 1794387599,
+    "event": "accepted",
+    "message": { "headers": { "message-id": "20261111090000.1.4F2A9C3E5B7D1E0F@mg.example.com" } },
+    "recipient": "ada@example.com"
+  }
+}

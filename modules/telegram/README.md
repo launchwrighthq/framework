@@ -1,0 +1,399 @@
+# telegram
+
+Role: `ts`.
+
+`@launchwrighthq/telegram` runs Telegram bots in a Launchwright project. It gives a bot engine with
+its own Bot API client, a webhook per bot, polling under a leader lease, feature manifests, one
+access policy, keyboards, a callback codec, wizards and sessions. Submodules add the command menu
+sync, the bot registry, the Mini App `initData` check, Telegram Stars and an MTProto user client.
+Campaigns to many readers are the `broadcasts` module: it sends through the `telegram` channel of
+`notify`, which goes through `TELEGRAM_SENDER` of this module. The module is TS only.
+
+| Entry point | What it gives |
+|---|---|
+| `@launchwrighthq/telegram` | The engine, `telegramProvider`, the tokens, the routes, the tables, `tgCommand` |
+| `./engine` | The engine alone |
+| `./bot-api` | `BotApi`, its options, `TelegramApiError` and the Bot API types. It imports only the kernel. |
+| `./menu` | `MenuSync`, `ProfileSync`, `ReleaseMenuSync` |
+| `./bots` | `BotRegistry`, the token vault drivers, the BotFather checklist |
+| `./miniapp` | `verifyInitData`, `verifyInitDataSignature`, the `startapp` codec. No other import. |
+| `./stars` | `telegramStarsProvider`, `starsFeature`, `sendStarsCheckout` (needs `payments`) |
+| `./mtproto` | `connectUserClient` (needs the npm package `telegram`, GramJS) |
+| `./console` | `telegramConsole`, the wire schemas of the console answers (needs `console` and `api`) |
+| `./testing` | `FakeBotApi`, `serveFakeTelegram`, `makeUpdate`, `signInitDataForTest`, the contract suites |
+
+`telegramProvider` requires `kernel`, `db`, `http`, `queue`, `cache` and `i18n`. It registers its
+permission leaves when `rbac` is present.
+
+When the app has `auth`, `boot()` registers `telegramFoldHook` (`order` 40) in the `db` token
+`ACCOUNT_FOLD_HOOKS`. It never refuses a merge. `rank` gives
+`accounts.identityWeight` to a user with a Telegram identity: a `telegram_users` row that names
+the user. `fold` sets `telegram_users.user_id` from the folded user to the kept user.
+
+## Engine
+
+- **Bot API client.** `BotApi.call(method, params)` reaches any method. Typed methods cover the ones
+  that the module uses. A file parameter (`inputFile(bytes, name, type)`) makes the call multipart.
+- **Errors.** Every failed call is a `TelegramApiError` with one classification: `retry` (`rate_limited`
+  with `afterMs`, `server`, `not_connected`, `maybe_sent`) or `permanent` (`blocked`, `forbidden`, `not_found`, `migrated`,
+  `not_modified`, `bad_request`, `unauthorized`, `conflict`, `too_large`, `unknown`). No error holds
+  the token.
+- **Webhook.** `POST /tg/bots/:botId` (route id `telegram.webhook`). The secret of a bot is hex
+  HMAC-SHA256 of the bot id with `telegram.webhook.secret`, compared with `safeEqual`. The order:
+  the secret (401), the bot (404), the JSON body (400), the update id dedupe through
+  `queue.dedupeInbound` (source `telegram.<botId>`), then 200 at once. The update runs after the
+  answer. A second delivery of one update id answers `{ ok: true, duplicate: true }` and does not
+  run. A failed handler is logged as `telegram.update.failed` with the bot and the update id.
+- **Polling.** `app.get(TELEGRAM).startPolling()` starts a poller for each bot with transport
+  `polling`. Every `polling.rescanMs` it reads the bot list again (`refreshPollers`): a bot added
+  since gets a poller, and a bot that was deactivated or moved to a webhook loses its poller. A poller polls only while it holds the leader lock `telegram.polling:<botId>`. On taking
+  it, the poller deletes the webhook. Updates go through the same dedupe.
+- **Features.** `defineFeature({ name, bots, access, commands, actions, messages, updates,
+  middlewares, help, menu, wizards })`. Add each with `app.get(TELEGRAM_FEATURES).add(feature)`. A
+  menu entry must name a command of the same feature. Two features that claim one command, action
+  or wizard on one bot fail. `bots` selects bots by a stable key: the config name (`brand`) for a
+  config bot, `db:<id>` or `managed:<id>` for a database bot, and `db:*` or `managed:*` for every bot
+  of the kind. A database bot never gets a feature by its name.
+- **Access.** One policy (`TELEGRAM_ACCESS`) decides the gate, the menu and /help. A rule is a role,
+  a list of roles, or `{ roles, permission, chats, test }`. Roles come from `TELEGRAM_ROLES`, by
+  default from config `telegram.access`. The roles of `access.roles` hold on config bots only; a
+  `db` or `managed` bot gives its users `access.defaultRoles`. A command that a user may not run
+  behaves as an unknown command. A tap on an action that a user may not use gets an alert.
+- **Commands for a bot.** `/cmd@name` runs only when `name` is the bot's username. The username
+  comes from config or the row, else from one `getMe` per bot, cached. While it is unknown, a
+  command with `@name` counts as one for another bot.
+- **Router order.** Middlewares of every feature, then `updates[kind]` handlers, then a command, a
+  button tap, a running wizard, and the `messages` handlers by priority.
+- **Callback codec.** A button route is `<ns>:<action>` with arguments. Data of 64 bytes or less goes
+  inline. Longer data goes into the session store under a hash ref (`#` and 22 characters). The
+  codec never truncates. An expired ref answers the tap with "This button is no longer active."
+- **Wizard.** `defineWizard({ id, start, reduce, render, finish, access })`: `reduce` and `render`
+  are pure. `runWizard(def, input, events)` tests a wizard with no I/O. `back` and `cancel` are
+  built in. Every step (a tap or text) passes the rule of the feature and the wizard's `access`;
+  a refused step clears the wizard and gets the denied reply. A wizard button carries
+  `wz:<id>:<signature>:<action>:<args>`, signed with HMAC-SHA256 under a key derived from the bot
+  token and checked with `safeEqual`. A tap runs only on the message that shows the wizard now, and
+  only with an action that the message offers (`back` only when the view shows it). Any other tap
+  gets the expired text.
+- **Sender.** `TELEGRAM_SENDER` waits for a slot per chat (1 msg/s, a group 20 msg/min) and per bot
+  (29 msg/s), then sends. A 429 pauses the chat (or the bot, with `pause: 'bot'`) for `retry_after` and
+  sends the same call again, as often as Telegram asks, so a message is never dropped. A 5xx or a
+  failure before the connection opened (`not_connected`: every error code of the cause chain is
+  one of `ECONNREFUSED`, `ETIMEDOUT`, `EHOSTUNREACH`, `ENETUNREACH`, `EAI_AGAIN`, `ENOTFOUND`,
+  `UND_ERR_CONNECT_TIMEOUT`) is retried 3 times with backoff. Any other network failure (a reset, a
+  timeout abort) is `maybe_sent`: Telegram may have taken the call, so a `send*`, `copy*` or
+  `forward*` call is not sent again, and `deliver()` gives `permanent` with reason `maybe_sent`. `deliver()` gives `{ status: 'ok' | 'retry' |
+  'permanent' }` and never throws a Bot API error, for a `notify` channel driver.
+- **Rate policies.** With the `ratelimit` module, named policies give the slots. The
+  sender reads `RATE_POLICIES` of `http` at each send, so `telegram` does not depend on
+  `ratelimit`. Policy `telegram.send` gives the bot slot with subject `{ bot }`. Policy
+  `telegram.send.chat` gives the chat slot of a private chat and a group with subject
+  `{ bot, chat }`, so key it `by: ['bot', 'chat']`. A slot without a policy of its name comes from
+  the rate gate and `limits`. A paid send keeps `paidPerSec`. The rate gate keeps each 429 pause
+  (`paused(key)`), so a policy never cuts a `retry_after`.
+- **Cards.** `sendCard(sender, api, renderer, chatId, { template, props })` sends a `renderer` card
+  as a photo and saves its `file_id` per bot.
+
+## Driver kinds
+
+| Kind | Drivers | Config |
+|---|---|---|
+| `session` (`telegram.sessions`) | `memory`, `cache` (capability `shared`), `db` (`shared`, `durable`), `fake` | `default`, `drivers`, `ttlMs` |
+| `rate-gate` (`telegram.rateGate`, contract version 2: `take`, `pause`, `paused`) | `memory` (even spacing), `cache` (fixed windows over `incr`, `shared`), `db` (fixed windows in `telegram_state`, `shared`), `fake` | `default`, `drivers` |
+| `vault` (`telegram.vault`) | `config` (read only), `secrets` (`write`), `sealed` (`write`, AES-GCM in `telegram_bots.token_sealed`), `fake` | `default`, `drivers` |
+| `state` (`telegram.state`) | `memory` (lazy expiry, FIFO cap), `db` (`shared`, `durable`, `telegram_state`), `redis` (`shared`, `durable`), `fake` | `default`, `drivers` |
+
+`cache` drivers take `store` (a cache driver name) and `prefix`. `secrets` takes `store` and `key`
+(default `TELEGRAM_BOT_TOKEN_{name}`).
+
+## Config keys
+
+Section `telegram`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `bots.<name>` | none | One bot, by name. The keys below configure it. |
+| `sessions.default`, `sessions.drivers.<name>` | `db` when `db` is bound, else `memory`; `{}` | The session driver (`memory`, `cache` or `db`) and the config of each driver. |
+| `sessions.ttlMs` | 24 hours | The life of a session. |
+| `rateGate.default`, `rateGate.drivers.<name>` | `db` when `db` is bound, else `memory`; `{}` | The rate gate driver (`memory`, `cache` or `db`) and the config of each driver. |
+| `vault.default`, `vault.drivers.<name>` | `config`, `{}` | The token vault driver (`config`, `secrets` or `sealed`) and the config of each driver. |
+| `state.default`, `state.drivers.<name>` | `db` when `db` is bound, else `memory`; `{}` | The state store driver (`memory`, `db` or `redis`) and the config of each driver. It holds the keyed state behind a button and the offers. |
+| `bots.<name>.token` | none | The token. Required with the `config` vault. |
+| `bots.<name>.id` | from the token | The bot id. Required when the token is not in config. |
+| `bots.<name>.transport` | `webhook` | `webhook` or `polling`. |
+| `bots.<name>.manager` | `false` | The bot adopts managed bots from its `managed_bot` updates. |
+| `bots.<name>.checklist` | `{}` | BotFather row key to on or off, for `lw tg checklist`. |
+| `bots.<name>.profile` | `{}` | `name`, `description`, `shortDescription` (a text or `{ key }`), `menuButton`. |
+| `webhook.secret` | none | The master secret, 32 characters or more. Required when a bot uses a webhook. |
+| `webhook.baseUrl`, `webhook.path` | none, `/tg/bots` | The public origin and the route prefix. |
+| `webhook.maxConnections`, `webhook.bodyLimit` | none, `1mb` | `setWebhook` and the route limit. |
+| `webhook.maxInFlight` | `32` | The updates that run at once per process. Over it, the route answers 503 with `Retry-After: 1`. |
+| `polling.timeoutSec`, `.limit`, `.standbyMs`, `.idleMs` | 30, 100, 5000, 500 | The long poll. |
+| `polling.rescanMs` | 30000 | How often the pollers read the bot list again. 0 reads it once. |
+| `apiUrl`, `timeoutMs` | `https://api.telegram.org`, 10000 | The Bot API. |
+| `limits.perBotPerSec`, `.perChatPerSec`, `.perGroupPerMin`, `.paidPerSec`, `.maxServerRetries` | 29, 1, 20, 1000, 3 | The sender. |
+| `callbacks.refTtlMs` | 30 days | The life of a callback ref. |
+| `access.defaultRoles`, `access.roles`, `access.permissions` | `['user']`, `{}`, `{}` | The config roles. |
+| `access.provider` | `config` | `db` binds `DbRoleProvider` and adds `/grant`, `/revoke` and `/roles`. |
+| `access.adminRole`, `access.grantable` | `superadmin`, `[]` | The role that may run the role commands, and the roles that `/grant` may give. |
+| `dbBots.profile` | `{}` | The profile of each `db` and `managed` bot (the shape of `bots.<name>.profile`). |
+| `chats.track` | `false` | `my_chat_member` writes the groups and channels of each bot to `telegram_chats`. |
+| `links.start`, `links.ttlMs` | `false`, 30 min | `/start <token>` spends a one-time link; the life of a token. |
+| `reach.enabled`, `reach.cron`, `reach.batch` | `false`, `* * * * *`, 100 | The reach probe job and the most users per bot in one pass. |
+| `dedupe` | `db` | `db` (`queue_inbound`) or `memory`. |
+| `miniapp.maxAgeSec`, `miniapp.futureSkewSec` | 86400, 60 | The `initData` age limits. |
+| `users.track` | `false` | The runtime writes the user of each private chat to `telegram_users`. |
+| `accounts.identityWeight` | `10` | The keeper weight of a user with a Telegram identity when two users merge. `0` gives none. |
+| `transport.floodCapSec` | `60` | The cap in seconds on a honored flood-wait retry. Past the cap the send rethrows and logs `telegram.transport.flood_capped`. |
+| `maintenance` | `false` | The default of the maintenance switch when the state store holds no flag. |
+
+## Bots added at run time
+
+`BotRegistry.add` and `adopt` run the duties of the new bot (`TELEGRAM_BOT_SYNC`, `BotSync`): the
+webhook (when `webhook.baseUrl` and `webhook.secret` are set and the bot uses a webhook), the
+command menu, and the profile of `dbBots.profile`. A failed duty throws `telegram.bots.sync`; the
+row and the token stay, and `lw tg webhook set` or `lw tg menu sync` can finish the work.
+
+## Roles in the database
+
+With `access.provider: 'db'`, `TELEGRAM_ROLES` is a `DbRoleProvider`. It reads `telegram_roles` on
+every update, with no cache, so a revoke holds on the next update. The roles of `access.roles` stay
+as a seed that no command revokes. The feature `telegram-roles` gives the private commands
+`/grant <user id | @username> <role>`, `/revoke <user id | @username> <role>` and `/roles` to
+`access.adminRole`. A username names a user of the bot users table. `/grant` gives only the roles of
+`access.grantable`, and each change syncs the menu of the bot. Code calls `grant`, `revoke` and
+`list` of the provider directly.
+
+## Version command
+
+The built-in feature `telegram-version` gives `/version` to `access.adminRole`, with both role
+providers. The answer has three lines: `<version> (<release>)` from config
+section `stamp`, `Built: <builtAt>`, and `Environment: <name>`, the environment name of the app.
+For a user without the role, `/version` is an unknown command. The menu of the admin role lists
+`/version` with the i18n key `telegram.menu.version` (English fallback "Version and release"). A
+project feature that has a command `version` replaces the built-in one.
+
+## Menu sync after a deploy
+
+At boot, a process that runs jobs (`app.runs('jobs')`) syncs the menu of every bot once per release
+id of section `stamp`. It waits until every module has booted, so the project features are in the
+menu. It takes the leader lock `telegram.menu.release`; a replica that finds the lock taken skips
+the sync. It runs `MenuSync.sync` for each bot, then writes the key `menu:release:<release id>` in
+the session store. A replica that boots later finds the key and skips. The hash check of
+`MenuSync` still skips each unchanged scope.
+
+- Release `dev` (a local run) syncs nothing at boot. Run `lw tg menu sync` instead.
+- When a bot fails, the key stays absent and the error log line `telegram.menu.release_failed`
+  names the bots. The next boot of the release tries again.
+- More than one replica needs a shared session driver (`cache` or `db`). A deployed environment
+  refuses `memory` with `kernel.driver.local`.
+- `TELEGRAM_RELEASE_MENU.settled()` gives the outcome of the boot: `synced`, `skipped` with reason
+  `dev`, `done` or `busy`, or `failed`. Shutdown waits for it.
+
+## Chats, reach and links
+
+- `telegram_chats` holds the groups and channels of each bot from `my_chat_member` (with
+  `chats.track`). `TELEGRAM_CHATS.bind(botId, chatId, { type, id })` binds a chat to a tenant, an
+  org or a user; `boundTo(tenantId, subject)` gives the bound chats where the bot still is.
+- With `users.track`, the bot users table keeps `username`, `writeAccessAt` and
+  `writeAccessSource` (`message`, `write_access_allowed`, `miniapp`, `member`, `probe`) and
+  `blockedAt`. A private message, a `write_access_allowed` message and a `my_chat_member` `member`
+  set write access; `kicked` sets `blockedAt`. `TELEGRAM_USERS.allowWrite(botId, tgUserId,
+  'miniapp', at)` records the `allows_write_to_pm` of a Mini App.
+- Job `telegram.reach_probe` (leader lock, with `reach.enabled`) sends `sendChatAction` through the
+  sender to the users whose write access is unknown: an answer records `probe`, a 403 records a
+  block.
+- `TELEGRAM_LINKS.mint(userId, botId)` gives `{ token, url, expiresAt }` with
+  `url` `https://t.me/<bot>?start=<token>`. Only the SHA-256 of the token is stored, and a new mint
+  ends the older token of the user. With `links.start`, `/start <token>` in a private chat links the
+  Telegram user to the app user (`telegram_users.user_id`). An expired token, or a Telegram user
+  that another app user holds, gets a refusal; the second keeps the token.
+
+A missing key fails `app.boot()` with `BootError` that names it and the env file, for example
+`telegram.webhook.secret` or `telegram.bots.brand.token`.
+
+## Submodules
+
+- **menu.** A menu holds at most 100 commands, as Telegram allows: the sync keeps the first 100 by
+  priority and logs `telegram.menu.capped` with the dropped ones. `MenuSync.sync(bot)` sets the "/" menu of the default scope in the default language and
+  in each other language of `i18n`, then a chat scope for each privileged user whose menu differs.
+  A hash per scope and language skips an unchanged menu. A chat scope that is no longer needed is
+  deleted. `ProfileSync.sync(bot, profile)` sets the name, the descriptions and the menu button the
+  same way.
+- **bots.** `BotRegistry` holds config bots, `db` bots (`add({ token, name })`) and `managed` bots. A
+  manager bot adopts a bot from its `managed_bot` update: `getManagedBotToken`, a `telegram_bots`
+  row, and the token in the vault. A client is cached until Telegram answers 401.
+  `BOTFATHER_ROWS` is the checklist as data.
+- **Campaign pacing.** The `broadcasts` module sends each campaign row through the `telegram`
+  channel of `notify`, and the channel calls `TELEGRAM_SENDER.deliver` with `pause: 'bot'`. So the
+  29 msg/s of the bot slot and one 429 pause of the whole bot hold for every worker that shares the
+  rate gate driver (`cache` for more than one replica). The blocked set (`TELEGRAM_BLOCKED`,
+  `telegram_blocked`) learns each chat that answers 403 `blocked`.
+- **miniapp.** `verifyInitData(raw, botToken, { maxAgeSec, futureSkewSec })` checks the HMAC form
+  (`HMAC_SHA256("WebAppData", token)` as the key). `verifyInitDataSignature(raw, botId)` checks the
+  Ed25519 form with Telegram's public key. Errors are `telegram.initdata.malformed`, `signature`,
+  `expired`, `future` and `no_user`. `encodeStartApp` and `decodeStartApp` keep a `startapp` value
+  in 512 characters of `A-Z a-z 0-9 _ -`, and throw instead of truncating.
+- **stars.** The `payments` module owns Stars: its `telegram-stars` driver makes invoices (30-day
+  subscriptions included), maps updates and refunds. `telegramStarsProvider` adds a feature that
+  passes the `pre_checkout_query` and payment updates of the engine's own webhook to
+  `PaymentService.apply`. The engine already checked the bot's secret, so there is no second
+  webhook check. The bot that got a pre-checkout query answers it. `sendStarsCheckout` sells as
+  the bot of the update (the `seller` of the payment), and the provider gives the driver the
+  tokens of the registry, so a refund or a cancel goes out as the bot that sold. Do not point a bot that the
+  engine runs at `/payments/webhooks/telegram-stars`.
+- **mtproto.** `connectUserClient({ apiId, apiHash, session })` wraps GramJS. GramJS loads on first
+  use; without the `telegram` npm package the call fails with `telegram.mtproto.missing`.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `lw tg menu sync [bot ...] [--force]` | Syncs the menu and the profile of each bot. One line per scope: `<bot> <scope> <language> set|deleted|unchanged`. |
+| `lw tg webhook set [bot ...] [--drop]` | Sets the webhook of each webhook bot: URL, derived secret, update kinds of its features. |
+| `lw tg webhook info [bot ...]` | Prints the URL, the pending count and the last error. |
+| `lw tg checklist [bot ...]` | Prints the BotFather rows of config. Exit 1 when a row that `getMe` reads is to do. |
+
+No command prints a token or a webhook secret.
+
+## Tables
+
+`telegram_bots`, `telegram_sessions`, `telegram_blocked`, `telegram_users`, `telegram_roles`,
+`telegram_chats` and `telegram_links` (table keys `telegram.bots`, `telegram.sessions`,
+`telegram.blocked`, `telegram.users`,
+`telegram.roles`, `telegram.chats`, `telegram.links`). The update dedupe writes `queue_inbound`.
+
+`telegram_users` is the bot users table: one row per bot and Telegram user of a private chat, with
+the tenant of the bot, the chat id and the locale. The runtime writes it when `users.track` is
+true. `TELEGRAM_USERS.link(botId, tgUserId, userId)` sets the app user id of a row (null unlinks).
+When the `notify` module is installed, notify joins `telegramRecipients` into `RECIPIENTS`: a
+linked app user gets the chat ids of its rows in the tenant of the notification as `telegram`
+addresses. Telegram does not import notify; notify loads telegram as an optional peer.
+
+## Example
+
+```ts
+import { buildHonoApp, entries } from '@launchwrighthq/http';
+import { defineFeature, TELEGRAM_FEATURES, telegramRoutes } from '@launchwrighthq/telegram';
+
+// launchwright.config.ts (part)
+// telegram: { webhook: { secret: env.TELEGRAM_WEBHOOK_SECRET, baseUrl: 'https://api.example.com' },
+//             bots: { brand: { token: env.TELEGRAM_BOT_TOKEN_BRAND } } }
+
+const shop = defineFeature({
+  name: 'shop',
+  commands: {
+    async start(ctx) {
+      await ctx.reply(ctx.t('shop.welcome'), { keyboard: [[{ text: ctx.t('shop.open'), action: 'shop:open', args: ['main'] }]] });
+    },
+  },
+  actions: {
+    async 'shop:open'(ctx) {
+      await ctx.edit(ctx.t('shop.section', { name: ctx.callback?.args[0] }));
+    },
+  },
+  menu: [{ command: 'start', description: 'shop.menu.start', priority: 10 }],
+});
+
+app.get(TELEGRAM_FEATURES).add(shop);
+entries.node(buildHonoApp(app, [telegramRoutes]), 3000);
+```
+
+## Console
+
+`@launchwrighthq/telegram/console` gives the extension `telegramConsole`. It needs the `console`
+and `api` modules. Each read is filtered to the tenant of the actor. A config bot without
+`tenantId` belongs to the default tenant. No answer and no audit row holds a bot token.
+
+| Route id | Method | Path | Leaf |
+|---|---|---|---|
+| `console.telegram.bots.list` | GET | `/v1/console/bots` | `telegram.bots.read` |
+| `console.telegram.bots.get` | GET | `/v1/console/bots/:id` | `telegram.bots.read` |
+| `console.telegram.bots.add` | POST | `/v1/console/bots` | `telegram.bots.write` |
+| `console.telegram.bots.disable` | POST | `/v1/console/bots/:id/disable` | `telegram.bots.write` |
+| `console.telegram.bots.menu-sync` | POST | `/v1/console/bots/:id/menu-sync` | `telegram.bots.write` |
+| `console.telegram.bots.webhook` | POST | `/v1/console/bots/:id/webhook` | `telegram.bots.write` |
+
+- `GET /bots` makes no Telegram call. `GET /bots/:id` reads `getMe` and `getWebhookInfo` and gives
+  the BotFather checklist and the webhook state. When Telegram refuses, `remoteError` tells why.
+- `POST /bots` adds a bot by token (`token`, `name`, `transport`). It needs a token vault with
+  `write`. A bot of config or of another tenant answers 409 `telegram.bots.taken`.
+- `POST /bots/:id/disable` turns a database bot off. A config bot answers 409 `telegram.bots.static`.
+- Lists take `page` and `pageSize` (default 25, at most 200) and give `{ rows, total }`, newest first.
+- A refusal keeps the module code: 400 `telegram.api.unauthorized` (a bad token), 502 for another
+  Bot API failure.
+- Each write writes one audit row, for example action `telegram.bots.disable` with the state
+  before and after.
+
+The provider registers the leaves.
+
+```ts
+consoleRoutes(app, { extensions: [telegramConsole] });
+```
+
+## Tests
+
+```bash
+pnpm --filter @launchwrighthq/telegram test
+pnpm --filter @launchwrighthq/telegram typecheck
+```
+
+No test calls Telegram. Every Bot API call goes to `FakeBotApi`, a fake at the `fetch` level that
+records calls and plays scripted answers (429 with `retry_after`, 403, 5xx, network failures). The
+database tests use PGlite. The contract suites run on every driver of the three kinds. The GramJS
+case runs only when the `telegram` package is installed. `tests/integration/provider.test.mts`
+boots replicas on the test Postgres against `serveFakeTelegram`: `/version` and the menu sync of
+one release across two replicas.
+
+## Fake Telegram server
+
+`FakeBotApi`, `serveFakeTelegram`, the `/__tg` chat page, `makeUpdate` and `TEST_USER` live in the
+public QA library `launchwrighthq/qa`. The package depends on it as
+`@launchwrighthq/qa-engine`, the same pin as module `qa`, and `./testing` re-exports them from the
+library's `./telegram-fake` export with the same names. The fake server throws an error class of the
+library with the same `telegram.fake.*` codes, so match an error by `code`.
+
+`serveFakeTelegram` serves the `FakeBotApi` state over HTTP on loopback, for
+`lw qa telegram`. Set `telegram.apiUrl` to its `url`. It refuses to start when `env` is
+`production` (`telegram.fake.production`) and refuses a host that is not loopback
+(`telegram.fake.host`).
+
+```ts
+import { serveFakeTelegram } from '@launchwrighthq/telegram/testing';
+
+const fake = await serveFakeTelegram({
+  env: 'development',
+  bots: [{ username: 'shop_bot', token }],
+  personas: [{ id: 'owner', telegramId: 5001, firstName: 'Grace' }],
+  webhook: { url: 'http://127.0.0.1:3000/tg/bots/{botId}', secret: webhookMasterSecret },
+});
+// fake.url, fake.api (the shared FakeBotApi), await fake.close()
+```
+
+| Path | What it serves |
+|---|---|
+| `/bot<token>/<method>` | Each method that `FakeBotApi` answers. JSON, form and multipart bodies, and query strings. An unknown token gets 401. `getUpdates` with `timeout` waits for an update (long poll). |
+| `/file/bot<token>/<path>` | A file that a bot uploaded. `getFile` gives its `file_path`. |
+| `/__tg` | The chat page: the bots, one chat per persona, text, photos, inline and reply keyboards, the menu button, invoices. |
+| `/__tg/api/state` | The chat page state: `?bot=<username>&persona=<id>`. |
+| `/__tg/api/send`, `callback`, `webapp`, `pay` | The persona actions, `POST` with `{ bot, persona, ... }`. |
+
+Each persona action makes an update. A bot that called `setWebhook` gets it at its URL with its
+`secret_token`. Else, with the `webhook` option, the update goes to `url` (`{botId}` becomes the bot
+id) with the header that the engine derives from the master `secret`. Else `getUpdates` returns it.
+
+A `web_app` button opens the Mini App URL with `#tgWebAppData=<initData>`, signed with the bot token
+for the persona. An invoice (`sendInvoice`, or a button with a `createInvoiceLink` URL) shows a pay
+button. It sends `pre_checkout_query`; after `answerPreCheckoutQuery` with `ok`, the bot gets a
+`successful_payment` message.
+
+The page marks its parts for Playwright: `data-qa-chat="<bot>:<persona>"`, `data-qa-message`,
+`data-qa-from` (`bot`, `user` or `service`), `data-qa-text`, `data-qa-photo`,
+`data-qa-inline-button`, `data-qa-kind`, `data-qa-reply-button`, `data-qa-menu-button`,
+`data-qa-invoice`, `data-qa-pay`, `data-qa-paid`, `data-qa-notice`, `data-qa-error`, and
+`data-qa-input`. The input has the name `Message`, and the send button has the name `Send`.
+
+## Links
+
+- Reference: [telegram](../../docs/site/reference/modules/telegram.md).
+- Guide: [Telegram](../../docs/site/digging-deeper/telegram.md).

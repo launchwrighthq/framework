@@ -1,0 +1,12 @@
+name = "gpu-image"
+summary = "GPU images: base recipes, family venvs, content-hash tags, image guard, auto pull with a disk floor, quick update by code overlay"
+requires = ["kernel", "storage", "weights"]
+role = "py"
+languages = ["py"]
+
+[contributes]
+providers = ["GpuImageProvider"]
+commands  = ["lw-gpu build", "lw-gpu pull", "lw-gpu update", "lw-gpu prune"]
+
+[testing]
+binaries = ["sh", "printf", "git"]

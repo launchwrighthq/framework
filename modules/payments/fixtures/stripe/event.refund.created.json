@@ -1,0 +1,17 @@
+{
+  "id": "evt_1QrefundA",
+  "object": "event",
+  "api_version": "2026-10-28.endive",
+  "created": 1794398390,
+  "type": "refund.created",
+  "data": {
+    "object": {
+      "id": "re_3QrefXYZ",
+      "object": "refund",
+      "amount": 400,
+      "currency": "usd",
+      "payment_intent": "pi_3QabcDEF",
+      "status": "succeeded"
+    }
+  }
+}

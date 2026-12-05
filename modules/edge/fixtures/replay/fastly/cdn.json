@@ -1,0 +1,303 @@
+{
+  "source": "Fastly API: versions https://www.fastly.com/documentation/reference/api/services/version/, domains https://www.fastly.com/documentation/reference/api/services/domain/, backends https://www.fastly.com/documentation/reference/api/services/backend/. Recorded shapes; ids and dates replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fastly.com/service/SU1Z0isxPaozGVKXdv0eY/version",
+          "headers": {
+            "fastly-key": "test-fastly-token"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "number": 6,
+              "active": false,
+              "locked": false,
+              "deployed": false,
+              "staging": false,
+              "testing": false,
+              "service_id": "SU1Z0isxPaozGVKXdv0eY",
+              "comment": "",
+              "created_at": "2026-11-11T10:00:00Z",
+              "updated_at": "2026-11-11T10:00:00Z",
+              "deleted_at": null
+            },
+            {
+              "number": 7,
+              "active": true,
+              "locked": true,
+              "deployed": true,
+              "staging": false,
+              "testing": false,
+              "service_id": "SU1Z0isxPaozGVKXdv0eY",
+              "comment": "",
+              "created_at": "2026-11-11T10:00:00Z",
+              "updated_at": "2026-11-11T10:00:00Z",
+              "deleted_at": null
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fastly.com/service/SU1Z0isxPaozGVKXdv0eY/version/7/domain"
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "name": "www.other.test",
+              "comment": "",
+              "service_id": "SU1Z0isxPaozGVKXdv0eY",
+              "version": 7,
+              "created_at": "2026-11-11T10:00:00Z",
+              "updated_at": "2026-11-11T10:00:00Z",
+              "deleted_at": null
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fastly.com/service/SU1Z0isxPaozGVKXdv0eY/version/7/backend"
+        },
+        "response": {
+          "status": 200,
+          "body": []
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fastly.com/service/SU1Z0isxPaozGVKXdv0eY/version",
+          "headers": {
+            "fastly-key": "test-fastly-token"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "number": 6,
+              "active": false,
+              "locked": false,
+              "deployed": false,
+              "staging": false,
+              "testing": false,
+              "service_id": "SU1Z0isxPaozGVKXdv0eY",
+              "comment": "",
+              "created_at": "2026-11-11T10:00:00Z",
+              "updated_at": "2026-11-11T10:00:00Z",
+              "deleted_at": null
+            },
+            {
+              "number": 7,
+              "active": true,
+              "locked": true,
+              "deployed": true,
+              "staging": false,
+              "testing": false,
+              "service_id": "SU1Z0isxPaozGVKXdv0eY",
+              "comment": "",
+              "created_at": "2026-11-11T10:00:00Z",
+              "updated_at": "2026-11-11T10:00:00Z",
+              "deleted_at": null
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.fastly.com/service/SU1Z0isxPaozGVKXdv0eY/version/7/clone"
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "number": 8,
+            "active": false,
+            "locked": false,
+            "deployed": false,
+            "staging": false,
+            "testing": false,
+            "service_id": "SU1Z0isxPaozGVKXdv0eY",
+            "comment": "",
+            "created_at": "2026-11-11T10:00:00Z",
+            "updated_at": "2026-11-11T10:00:00Z",
+            "deleted_at": null
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.fastly.com/service/SU1Z0isxPaozGVKXdv0eY/version/8/domain",
+          "headers": {
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "bodyText": "name=cdn.example.test"
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "name": "cdn.example.test",
+            "comment": "",
+            "service_id": "SU1Z0isxPaozGVKXdv0eY",
+            "version": 8,
+            "created_at": "2026-11-11T10:00:00Z",
+            "updated_at": "2026-11-11T10:00:00Z",
+            "deleted_at": null
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.fastly.com/service/SU1Z0isxPaozGVKXdv0eY/version/8/backend",
+          "bodyText": "name=origin_origin_example_test&address=origin.example.test&port=443&use_ssl=true&ssl_cert_hostname=origin.example.test&ssl_sni_hostname=origin.example.test&override_host=origin.example.test"
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "name": "origin_origin_example_test",
+            "address": "origin.example.test",
+            "port": 443,
+            "use_ssl": true,
+            "ssl_cert_hostname": "origin.example.test",
+            "ssl_sni_hostname": "origin.example.test",
+            "override_host": "origin.example.test",
+            "weight": 100,
+            "service_id": "SU1Z0isxPaozGVKXdv0eY",
+            "version": 8,
+            "created_at": "2026-11-11T10:00:00Z",
+            "updated_at": "2026-11-11T10:00:00Z",
+            "deleted_at": null
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.fastly.com/service/SU1Z0isxPaozGVKXdv0eY/version/8/activate"
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "number": 8,
+            "active": true,
+            "locked": true,
+            "deployed": true,
+            "staging": false,
+            "testing": false,
+            "service_id": "SU1Z0isxPaozGVKXdv0eY",
+            "comment": "",
+            "created_at": "2026-11-11T10:00:00Z",
+            "updated_at": "2026-11-11T10:00:00Z",
+            "deleted_at": null
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fastly.com/service/SU1Z0isxPaozGVKXdv0eY/version",
+          "headers": {
+            "fastly-key": "test-fastly-token"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "number": 7,
+              "active": false,
+              "locked": false,
+              "deployed": false,
+              "staging": false,
+              "testing": false,
+              "service_id": "SU1Z0isxPaozGVKXdv0eY",
+              "comment": "",
+              "created_at": "2026-11-11T10:00:00Z",
+              "updated_at": "2026-11-11T10:00:00Z",
+              "deleted_at": null
+            },
+            {
+              "number": 8,
+              "active": true,
+              "locked": true,
+              "deployed": true,
+              "staging": false,
+              "testing": false,
+              "service_id": "SU1Z0isxPaozGVKXdv0eY",
+              "comment": "",
+              "created_at": "2026-11-11T10:00:00Z",
+              "updated_at": "2026-11-11T10:00:00Z",
+              "deleted_at": null
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fastly.com/service/SU1Z0isxPaozGVKXdv0eY/version/8/domain"
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "name": "www.other.test",
+              "comment": "",
+              "service_id": "SU1Z0isxPaozGVKXdv0eY",
+              "version": 8,
+              "created_at": "2026-11-11T10:00:00Z",
+              "updated_at": "2026-11-11T10:00:00Z",
+              "deleted_at": null
+            },
+            {
+              "name": "cdn.example.test",
+              "comment": "",
+              "service_id": "SU1Z0isxPaozGVKXdv0eY",
+              "version": 8,
+              "created_at": "2026-11-11T10:00:00Z",
+              "updated_at": "2026-11-11T10:00:00Z",
+              "deleted_at": null
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fastly.com/service/SU1Z0isxPaozGVKXdv0eY/version/8/backend"
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "name": "origin_origin_example_test",
+              "address": "origin.example.test",
+              "port": 443,
+              "use_ssl": true,
+              "ssl_cert_hostname": "origin.example.test",
+              "ssl_sni_hostname": "origin.example.test",
+              "override_host": "origin.example.test",
+              "weight": 100,
+              "service_id": "SU1Z0isxPaozGVKXdv0eY",
+              "version": 8,
+              "created_at": "2026-11-11T10:00:00Z",
+              "updated_at": "2026-11-11T10:00:00Z",
+              "deleted_at": null
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "title": "Notes summary, round 2: the card",
+  "type": "ui",
+  "status": "open",
+  "question": "Which action under the card makes people open their notes?",
+  "follows": "notes-summary",
+  "variants": [
+    { "id": "a", "name": "One action", "caption": "The card of round 1" },
+    { "id": "c", "name": "Two actions", "caption": "Write and open, side by side" }
+  ],
+  "extend": { "reason": "show the frame size of each device next to the frames", "tab": "Sizes" }
+}

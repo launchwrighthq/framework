@@ -1,0 +1,62 @@
+// The llm config section: the `limits` entry agrees with contracts/llm-routing.schema.json, and
+// the profile schema takes the strings that envProfiles of the kernel gives.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { llmConfig, profileConfig } from '../../src/config.mts';
+
+const CONTRACT = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../../contracts/llm-routing.schema.json', import.meta.url)), 'utf8')) as {
+  $defs: { limits: { minProperties: number; properties: { onInvalid: { enum: string[] } } } };
+};
+
+function limitsAccepted(entry: unknown): boolean {
+  return llmConfig.safeParse({ limits: { classify: entry } }).success;
+}
+
+describe('llmConfig', () => {
+  it('refuses a limits entry with no limit, as the contract does', () => {
+    expect(CONTRACT.$defs.limits.minProperties).toBe(1);
+    expect(limitsAccepted({})).toBe(false);
+  });
+
+  it('accepts a limits entry with one limit', () => {
+    expect(limitsAccepted({ attempts: 0 })).toBe(true);
+    expect(limitsAccepted({ budgetMs: 5000 })).toBe(true);
+  });
+
+  it('accepts onInvalid from the enum of the contract', () => {
+    for (const value of CONTRACT.$defs.limits.properties.onInvalid.enum) expect(limitsAccepted({ onInvalid: value })).toBe(true);
+    expect(limitsAccepted({ onInvalid: 'skip' })).toBe(false);
+  });
+
+  it('refuses a limits entry with an unknown key', () => {
+    expect(limitsAccepted({ budgetMs: 5000, deadlineMs: 1 })).toBe(false);
+  });
+});
+
+describe('profileConfig', () => {
+  it('converts a string of digits and an exact true or false', () => {
+    const p = profileConfig.parse({ driver: 'openai', timeoutMs: '1500', maxTokens: '800', maxInflight: '4', bindsSchema: 'false', alwaysThinks: 'true', noTemperature: 'false' });
+    expect(p).toMatchObject({ timeoutMs: 1500, maxTokens: 800, maxInflight: 4, bindsSchema: false, alwaysThinks: true, noTemperature: false });
+  });
+
+  it('keeps an absent field absent and gives the defaults', () => {
+    const p = profileConfig.parse({ driver: 'openai' });
+    expect(p).toMatchObject({ timeoutMs: 60_000, alwaysThinks: false, noTemperature: false });
+    expect('maxTokens' in p).toBe(false);
+    expect('maxInflight' in p).toBe(false);
+    expect('bindsSchema' in p).toBe(false);
+  });
+
+  it.each([
+    ['timeoutMs', '1.5'],
+    ['maxTokens', ' 800'],
+    ['maxInflight', '0'],
+    ['maxInflight', ''],
+    ['bindsSchema', 'yes'],
+    ['alwaysThinks', 'True'],
+    ['noTemperature', '1'],
+  ])('refuses %s set to %j', (field, value) => {
+    expect(profileConfig.safeParse({ driver: 'openai', [field]: value }).success).toBe(false);
+  });
+});

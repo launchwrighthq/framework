@@ -1,0 +1,60 @@
+{
+  "about": "Gemini :generateContent with the IMAGE modality and Imagen :predict give base64 PNG images",
+  "routes": [
+    {
+      "method": "POST",
+      "url": "https://gemini.test/v1beta/models/gemini-2.5-flash-image:generateContent",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "candidates": [
+              {
+                "content": {
+                  "parts": [
+                    {
+                      "text": "Here is a red square."
+                    },
+                    {
+                      "inlineData": {
+                        "mimeType": "image/png",
+                        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+                      }
+                    }
+                  ],
+                  "role": "model"
+                },
+                "finishReason": "STOP",
+                "index": 0
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 10,
+              "candidatesTokenCount": 1290,
+              "totalTokenCount": 1300
+            },
+            "modelVersion": "gemini-3-flash",
+            "responseId": "fake-response-0001"
+          }
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "url": "https://gemini.test/v1beta/models/imagen-4.0-generate-001:predict",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "predictions": [
+              {
+                "bytesBase64Encoded": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

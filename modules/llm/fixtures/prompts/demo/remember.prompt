@@ -1,0 +1,25 @@
+---
+description: A fixture with a loop, an else branch, a comment and a tuple test.
+task: demo.remember
+variables:
+  name: who keeps the memory
+  known: the facts known so far
+  mode: one of call, ring or none
+---
+{# A comment on its own line goes away with its line. -#}
+{% block system %}
+You keep the memory of {{ name }}.
+  {% if mode in ("call", "ring") %}
+It is a call.
+  {% else %}
+It is a chat.
+  {% endif %}
+{% endblock %}
+{% block user %}
+Known facts:
+{% for fact in known %}
+{{ loop.index }}. {{ fact }} {# the fact as given #}
+{% else %}
+(none)
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,10 @@
+{
+  "kind": "http.forward-auth",
+  "specVersion": "1",
+  "cases": [
+    { "name": "headers sets only headers that the driver owns" },
+    { "name": "headers gives a request without an actor a header" },
+    { "name": "headers gives two actors two values" },
+    { "name": "owned holds lower case header names" }
+  ]
+}

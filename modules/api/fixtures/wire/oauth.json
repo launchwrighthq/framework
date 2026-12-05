@@ -1,0 +1,65 @@
+{
+  "source": "The OAuth wire of a sample MCP server: the flow, the consent read, the decision, the connected apps list and the client metadata documents. The scopes are notes:read and notes:write.",
+  "config": {
+    "baseUrl": "http://localhost:3000",
+    "scopes": { "aliases": { "notes:read": "notes.read", "notes:write": "notes.write" } },
+    "oauth": {
+      "consentUrl": "http://localhost:3001/oauth/consent",
+      "storedRequests": true,
+      "grants": { "enabled": true, "max": 25 },
+      "metadataDocuments": true,
+      "nativeRedirects": true
+    }
+  },
+  "register": {
+    "body": { "client_name": "Claude", "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"], "token_endpoint_auth_method": "none" },
+    "status": 201
+  },
+  "authorize": {
+    "query": {
+      "response_type": "code",
+      "redirect_uri": "https://claude.ai/api/mcp/auth_callback",
+      "code_challenge_method": "S256",
+      "scope": "notes:read notes:write",
+      "state": "st-123",
+      "resource": "http://localhost:3000/mcp"
+    },
+    "status": 302,
+    "consentPrefix": "http://localhost:3001/oauth/consent?request="
+  },
+  "consent": {
+    "client": { "name": "Claude", "redirectHost": "claude.ai" },
+    "ttlSeconds": 600
+  },
+  "decision": {
+    "redirect": "https://claude.ai/api/mcp/auth_callback",
+    "state": "st-123"
+  },
+  "grant": {
+    "client": { "name": "Claude" },
+    "scopes": ["notes:read", "notes:write"],
+    "lastUsedAt": null
+  },
+  "metadataDocuments": {
+    "valid": {
+      "url": "https://assistant.example/oauth/client.json",
+      "document": { "client_id": "https://assistant.example/oauth/client.json", "client_name": "Metadata App", "redirect_uris": ["http://127.0.0.1:33418/callback"] },
+      "name": "Metadata App"
+    },
+    "native": {
+      "url": "https://assistant.example/oauth/native.json",
+      "document": { "client_id": "https://assistant.example/oauth/native.json", "redirect_uris": ["cursor://anysphere.cursor-retrieval/oauth/callback"] },
+      "name": "assistant.example"
+    },
+    "refused": [
+      {
+        "url": "https://assistant.example/oauth/other.json",
+        "document": { "client_id": "https://other.example/client.json", "redirect_uris": ["http://127.0.0.1:33418/callback"] }
+      },
+      {
+        "url": "https://assistant.example/oauth/script.json",
+        "document": { "client_id": "https://assistant.example/oauth/script.json", "redirect_uris": ["javascript:alert(1)"] }
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+name = "kernel"
+summary = "Container, providers, managers, drivers, config, events, logger, health checks"
+requires = []
+role = "shared"
+languages = ["ts", "py"]
+
+[submodules]
+
+[contributes]
+providers = ["kernelProvider"]
+
+[testing]
+binaries = ["git"]

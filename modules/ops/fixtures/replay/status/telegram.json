@@ -1,0 +1,70 @@
+{
+  "supplier": "telegram",
+  "source": "Telegram Bot API answers (https://core.telegram.org/bots/api#making-requests): sendMessage and editMessageText results, and the error bodies of a deleted message, an unchanged text and flood control",
+  "responses": {
+    "sent": {
+      "status": 200,
+      "json": {
+        "ok": true,
+        "result": {
+          "message_id": 101,
+          "from": { "id": 7000000001, "is_bot": true, "first_name": "Status", "username": "example_status_bot" },
+          "chat": { "id": -1001234567890, "title": "Ops", "type": "supergroup" },
+          "date": 1762862400,
+          "text": "Supplier status"
+        }
+      }
+    },
+    "sentAgain": {
+      "status": 200,
+      "json": {
+        "ok": true,
+        "result": {
+          "message_id": 102,
+          "from": { "id": 7000000001, "is_bot": true, "first_name": "Status", "username": "example_status_bot" },
+          "chat": { "id": -1001234567890, "title": "Ops", "type": "supergroup" },
+          "date": 1762862700,
+          "text": "Supplier status"
+        }
+      }
+    },
+    "edited": {
+      "status": 200,
+      "json": {
+        "ok": true,
+        "result": {
+          "message_id": 101,
+          "from": { "id": 7000000001, "is_bot": true, "first_name": "Status", "username": "example_status_bot" },
+          "chat": { "id": -1001234567890, "title": "Ops", "type": "supergroup" },
+          "date": 1762862400,
+          "edit_date": 1762862700,
+          "text": "Supplier status"
+        }
+      }
+    },
+    "gone": {
+      "status": 400,
+      "json": { "ok": false, "error_code": 400, "description": "Bad Request: message to edit not found" }
+    },
+    "notModified": {
+      "status": 400,
+      "json": {
+        "ok": false,
+        "error_code": 400,
+        "description": "Bad Request: message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message"
+      }
+    },
+    "flood": {
+      "status": 429,
+      "json": { "ok": false, "error_code": 429, "description": "Too Many Requests: retry after 3", "parameters": { "retry_after": 3 } }
+    },
+    "floodLong": {
+      "status": 429,
+      "json": { "ok": false, "error_code": 429, "description": "Too Many Requests: retry after 120", "parameters": { "retry_after": 120 } }
+    },
+    "chatNotFound": {
+      "status": 400,
+      "json": { "ok": false, "error_code": 400, "description": "Bad Request: chat not found" }
+    }
+  }
+}

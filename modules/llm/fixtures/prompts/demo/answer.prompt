@@ -1,0 +1,11 @@
+---
+description: A fixture call with a schema.
+task: demo.answer
+schema: demo/answer
+reads:
+  - demo/other.yaml
+variables: {}
+---
+{% block user %}
+Answer ok.
+{% endblock %}

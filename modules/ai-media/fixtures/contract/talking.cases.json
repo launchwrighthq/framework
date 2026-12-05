@@ -1,0 +1,10 @@
+{
+  "kind": "talking",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "animate gives an MP4" },
+    { "name": "refuses empty and missing inputs and a bad size or fps" },
+    { "name": "a prompt needs the capability prompt" }
+  ]
+}

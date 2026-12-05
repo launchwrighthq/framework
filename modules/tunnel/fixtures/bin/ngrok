@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# A stub of ngrok v3 for the tests. With `--log stdout --log-format json` the real tool writes one
+# JSON object per line to stdout. The stub prints those lines and never opens a network connection.
+# STUB_MODE: ok (default), fail (bad authtoken, exit 1), silent (no URL).
+# STUB_ARGS_FILE: append the arguments of each call. STUB_PIDFILE: write the pid of a child.
+set -u
+mode="${STUB_MODE:-ok}"
+[[ -n "${STUB_ARGS_FILE:-}" ]] && printf '%s\n' "$*" >>"$STUB_ARGS_FILE"
+t='"t":"2026-11-11T10:00:00.000000000Z"'
+
+# The child starts, and its pid file is written, before the URL line.
+child() {
+  sleep 300 &
+  [[ -n "${STUB_PIDFILE:-}" ]] && printf '%s\n' "$!" >"$STUB_PIDFILE"
+}
+
+port="${2:-}"
+url=""
+prev=""
+for a in "$@"; do
+  [[ "$prev" == "--url" ]] && url="$a"
+  prev="$a"
+done
+[[ -z "$url" ]] && url="https://1a2b-203-0-113-7-${port}.ngrok-free.app"
+
+echo "{\"lvl\":\"info\",\"msg\":\"no configuration paths supplied\",\"obj\":\"app\",$t}"
+echo "{\"addr\":\"127.0.0.1:4040\",\"lvl\":\"info\",\"msg\":\"starting web service\",\"obj\":\"web\",$t}"
+
+case "$mode" in
+  fail)
+    tok="${NGROK_AUTHTOKEN:-}"
+    echo "{\"err\":\"authentication failed: The authtoken you specified does not look like a proper ngrok tunnel authtoken.\\nYour authtoken: ${tok}\\n\\nERR_NGROK_105\\n\",\"lvl\":\"eror\",\"msg\":\"failed to reconnect session\",\"obj\":\"tunnels.session\",$t}"
+    printf 'ERROR:  authentication failed: The authtoken you specified does not look like a proper ngrok tunnel authtoken.\nERROR:  Your authtoken: %s\nERROR:\nERROR:  ERR_NGROK_105\n' "$tok" >&2
+    exit 1
+    ;;
+  silent)
+    child
+    wait
+    exit 0
+    ;;
+esac
+
+child
+echo "{\"lvl\":\"info\",\"msg\":\"client session established\",\"obj\":\"tunnels.session\",$t}"
+echo "{\"addr\":\"http://localhost:${port}\",\"lvl\":\"info\",\"msg\":\"started tunnel\",\"name\":\"command_line\",\"obj\":\"tunnels\",$t,\"url\":\"${url}\"}"
+wait

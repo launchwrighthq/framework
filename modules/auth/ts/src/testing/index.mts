@@ -1,0 +1,126 @@
+// Test helpers of `auth`: the AuthMethod contract suite (contract.mts), an in-memory challenge
+// store, a method context, and a signer for Mini App `initData`.
+import { createHmac } from 'node:crypto';
+import { HttpError } from '@launchwrighthq/http';
+import { type Clock, safeEqual, systemClock } from '@launchwrighthq/kernel';
+import { initDataCheckString } from '@launchwrighthq/kernel/crypto';
+import {
+  type ChallengeStore,
+  type CodeUse,
+  type Delivery,
+  type LinkUse,
+  type MethodContext,
+  type PasswordStore,
+} from '../drivers/method/contract.mts';
+import { hmacHex } from '../services/crypto.mts';
+
+export { FakeMethod } from '../drivers/method/fake.mts';
+export { FakeSecondFactor } from '../drivers/second-factor/fake.mts';
+export { methodContract, type MethodHarness, methodHarness } from './contract.mts';
+export { type FoldCall, type FoldCase, foldContext, foldTwice, type RecordingFoldHook, recordingFoldHook, type RecordingOptions } from './fold.mts';
+export { secondFactorContract, type SecondFactorHarness, secondFactorHarness } from './second-factor.mts';
+
+/** Challenges and password hashes in memory, with the rules of `DbChallengeStore`. */
+export class MemoryChallengeStore implements ChallengeStore, PasswordStore {
+  constructor(private readonly clock: Clock = systemClock) {}
+
+  readonly links = new Map<string, { tenantId: string; email: string; expiresAt: Date; usedAt: Date | null }>();
+  readonly codes: Array<{ tenantId: string; email: string; codeHash: string; expiresAt: Date; attempts: number; usedAt: Date | null }> = [];
+  readonly passwords = new Map<string, string>();
+
+  async saveLink(tenantId: string, email: string, tokenHash: string, expiresAt: Date): Promise<void> {
+    this.links.set(tokenHash, { tenantId, email, expiresAt, usedAt: null });
+  }
+
+  async useLink(tenantId: string, tokenHash: string, now: Date): Promise<LinkUse> {
+    const row = this.links.get(tokenHash);
+    if (row === undefined || row.tenantId !== tenantId) return { ok: false, reason: 'unknown' };
+    if (row.usedAt !== null) return { ok: false, reason: 'used' };
+    if (row.expiresAt <= now) return { ok: false, reason: 'expired' };
+    row.usedAt = now;
+    return { ok: true, email: row.email };
+  }
+
+  async saveCode(tenantId: string, email: string, codeHash: string, expiresAt: Date): Promise<void> {
+    for (const c of this.codes) if (c.tenantId === tenantId && c.email === email && c.usedAt === null) c.usedAt = this.clock.date();
+    this.codes.push({ tenantId, email, codeHash, expiresAt, attempts: 0, usedAt: null });
+  }
+
+  async useCode(tenantId: string, email: string, codeHash: string, now: Date, maxAttempts: number): Promise<CodeUse> {
+    const c = this.codes.findLast((x) => x.tenantId === tenantId && x.email === email && x.usedAt === null);
+    if (c === undefined) return 'none';
+    if (c.expiresAt <= now) return 'expired';
+    if (c.attempts >= maxAttempts) return 'locked';
+    c.attempts += 1;
+    if (safeEqual(c.codeHash, codeHash)) {
+      c.usedAt = now;
+      return 'ok';
+    }
+    if (c.attempts >= maxAttempts) {
+      c.usedAt = now;
+      return 'locked';
+    }
+    return 'wrong';
+  }
+
+  async hashOf(tenantId: string, email: string): Promise<string | null> {
+    return this.passwords.get(`${tenantId}:${email}`) ?? null;
+  }
+
+  async rehash(tenantId: string, email: string, hash: string): Promise<void> {
+    this.passwords.set(`${tenantId}:${email}`, hash);
+  }
+}
+
+export const TEST_TENANT = '0190f0f0-0000-7000-8000-0000000000aa';
+export const TEST_SECRET = 'test-secret-test-secret-test-secret-00';
+
+/** A method context for tests. Deliveries go into `deliveries`; `limit` counts but never refuses unless `limits` is set. */
+export function testMethodContext(opts: { now?: () => Date; ip?: string; limits?: boolean } = {}): MethodContext & {
+  store: MemoryChallengeStore;
+  deliveries: Delivery[];
+  hits: Map<string, number>;
+} {
+  const store = new MemoryChallengeStore();
+  const deliveries: Delivery[] = [];
+  const hits = new Map<string, number>();
+  const seen = new Set<string>();
+  return {
+    tenantId: TEST_TENANT,
+    ip: opts.ip ?? '203.0.113.7',
+    locale: 'en',
+    origin: 'https://app.example.com',
+    linkUrl: 'https://app.example.com/auth/magic-link/{token}',
+    callbackUrl: 'https://app.example.com/auth/oidc/test/callback',
+    now: opts.now ?? (() => systemClock.date()),
+    challenges: store,
+    passwords: store,
+    store,
+    deliveries,
+    hits,
+    async deliver(d) {
+      deliveries.push(d);
+    },
+    async limit(bucket, rate, key) {
+      const k = `${bucket}:${key}`;
+      const n = (hits.get(k) ?? 0) + 1;
+      hits.set(k, n);
+      const limit = Number(rate.split('/')[0]);
+      if (opts.limits === true && n > limit) throw new HttpError(429, 'auth.rate.limited', 'Too many attempts');
+    },
+    async once(key) {
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    },
+    hmac: (value) => hmacHex(TEST_SECRET, value),
+  };
+}
+
+/** Signs `initData` fields the way Telegram does. For tests only. */
+export function signInitData(fields: Record<string, string>, botToken: string): string {
+  const params = new URLSearchParams(fields);
+  const key = createHmac('sha256', 'WebAppData').update(botToken).digest();
+  params.set('hash', hmacHex(key, initDataCheckString(params)));
+  return params.toString();
+}

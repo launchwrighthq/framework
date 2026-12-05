@@ -1,0 +1,30 @@
+{
+  "id": "evt_1QsubDeleted",
+  "object": "event",
+  "api_version": "2026-10-28.endive",
+  "created": 1794398390,
+  "type": "customer.subscription.deleted",
+  "data": {
+    "object": {
+      "id": "sub_1QxyzABC",
+      "object": "subscription",
+      "cancel_at_period_end": false,
+      "status": "canceled",
+      "items": {
+        "object": "list",
+        "data": [
+          {
+            "id": "si_1",
+            "current_period_end": 1794398000,
+            "price": {
+              "id": "price_1Monthly"
+            }
+          }
+        ]
+      },
+      "metadata": {
+        "order_id": "0190f0f0-0000-7000-8000-00000000a002"
+      }
+    }
+  }
+}

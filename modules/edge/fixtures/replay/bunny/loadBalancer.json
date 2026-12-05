@@ -1,0 +1,80 @@
+{
+  "source": "Bunny CDN Load Balancer API (GET /loadbalancer/{id}, POST /loadbalancer/{id}/origingroup, POST /loadbalancer/{id}/origingroup/{groupId}/origin; LoadBalancerProfileModel, OriginGroupCreateModel, LoadBalancerOriginCreateModel, HealthCheckSettings) from https://core-api-public-docs.b-cdn.net/docs/v3/public.json and https://bunny.net/docs/cdn/load-balancer/origins.md. Ids are replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/loadbalancer/4242", "headers": { "accesskey": "test-bunny-key" } },
+        "response": { "status": 200, "body": { "LoadBalancerId": 4242, "Name": "lw-lb", "OriginGroupLoadBalancingMethod": 0, "StickySessionType": 0, "OriginGroups": [] } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/loadbalancer/4242/origingroup",
+          "body": { "Name": "lw-origins", "Enabled": true, "OriginLoadBalancingMethod": 1, "HealthCheckSettings": { "Enabled": true, "Path": "/health" } }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "Id": 77,
+            "Name": "lw-origins",
+            "Enabled": true,
+            "Weight": 1,
+            "Priority": 0,
+            "OriginLoadBalancingMethod": 1,
+            "Origins": [],
+            "HealthCheckSettings": { "Enabled": true, "Path": "/health" }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/loadbalancer/4242/origingroup/77/origin",
+          "body": { "Name": "a", "Weight": 1, "Enabled": true, "OriginType": 0, "StandardOrigin": { "OriginUrl": "https://203.0.113.11", "VerifySsl": true } }
+        },
+        "response": {
+          "status": 200,
+          "body": { "Id": 701, "Name": "a", "Weight": 1, "Enabled": true, "HealthStatus": 0, "OriginType": 0, "StandardOrigin": { "OriginUrl": "https://203.0.113.11", "HostHeader": null, "VerifySsl": true } }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/loadbalancer/4242/origingroup/77/origin",
+          "body": { "Name": "b", "Weight": 1, "Enabled": true, "OriginType": 0, "StandardOrigin": { "OriginUrl": "https://203.0.113.12", "VerifySsl": true } }
+        },
+        "response": {
+          "status": 200,
+          "body": { "Id": 702, "Name": "b", "Weight": 1, "Enabled": true, "HealthStatus": 0, "OriginType": 0, "StandardOrigin": { "OriginUrl": "https://203.0.113.12", "HostHeader": null, "VerifySsl": true } }
+        }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/loadbalancer/4242" },
+        "response": {
+          "status": 200,
+          "body": {
+            "LoadBalancerId": 4242,
+            "Name": "lw-lb",
+            "OriginGroupLoadBalancingMethod": 0,
+            "StickySessionType": 0,
+            "OriginGroups": [
+              {
+                "Id": 77,
+                "Name": "lw-origins",
+                "Enabled": true,
+                "Weight": 1,
+                "Priority": 0,
+                "OriginLoadBalancingMethod": 1,
+                "Origins": [
+                  { "Id": 702, "Name": "b", "Weight": 1, "Enabled": true, "HealthStatus": 0, "OriginType": 0, "StandardOrigin": { "OriginUrl": "https://203.0.113.12", "VerifySsl": true } },
+                  { "Id": 701, "Name": "a", "Weight": 1, "Enabled": true, "HealthStatus": 0, "OriginType": 0, "StandardOrigin": { "OriginUrl": "https://203.0.113.11", "VerifySsl": true } }
+                ],
+                "HealthCheckSettings": { "Enabled": true, "Path": "/health" }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

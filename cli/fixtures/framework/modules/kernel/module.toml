@@ -1,0 +1,5 @@
+name = "kernel"
+summary = "Fixture module kernel"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]

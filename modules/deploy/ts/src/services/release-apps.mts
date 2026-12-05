@@ -1,0 +1,30 @@
+// The apps that the release targets of an environment deploy, read from the targets file.
+import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { targetsPath } from './deploy-folder.mts';
+import { loadTargets } from './targets.mts';
+
+export interface ReleaseApps {
+  /** `project` of the targets file: the image name prefix. */
+  project: string;
+  /** The apps of each target, by target name: its `apps`, else its `app`. */
+  byTarget: Record<string, string[]>;
+}
+
+/** Every app of `byTarget` once, in target order. */
+export function allApps(apps: ReleaseApps): string[] {
+  return [...new Set(Object.values(apps.byTarget).flat())];
+}
+
+/** The apps of `targets` in the targets file `file` under `root`. Throws `deploy.environments.target`. */
+export async function readReleaseApps(root: string, file: string, targets: readonly string[]): Promise<ReleaseApps> {
+  const parsed = await loadTargets(targetsPath(root, file));
+  const byTarget: Record<string, string[]> = {};
+  for (const name of targets) {
+    const entry = Object.hasOwn(parsed.targets, name) ? parsed.targets[name] : undefined;
+    if (entry === undefined) {
+      throw new LaunchwrightError('deploy.environments.target', `the environment names target ${name}, which ${file} lacks (targets: ${Object.keys(parsed.targets).join(', ') || 'none'})`, { context: { target: name } });
+    }
+    byTarget[name] = entry.apps ?? [entry.app];
+  }
+  return { project: parsed.project, byTarget };
+}

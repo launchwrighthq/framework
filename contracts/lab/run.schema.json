@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/lab/run.schema.json",
+  "title": "The run.json of one run of a data or model experiment",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^\\d{8}-\\d{4}(\\d{2})?-[0-9a-f]{7,40}$"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,40}$"
+    },
+    "startedAt": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$"
+    },
+    "finishedAt": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$"
+    },
+    "variants": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 48,
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "flags": {
+      "type": "object",
+      "properties": {
+        "allowNetwork": {
+          "type": "boolean"
+        },
+        "rent": {
+          "type": "boolean"
+        },
+        "maxUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "concurrency": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "baseline": {
+          "type": "string",
+          "pattern": "^\\d{8}-\\d{4}(\\d{2})?-[0-9a-f]{7,40}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "variants": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 48,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1
+            },
+            "additionalProperties": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          }
+        },
+        "totalUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "baseline": {
+          "type": "object",
+          "properties": {
+            "runId": {
+              "type": "string",
+              "pattern": "^\\d{8}-\\d{4}(\\d{2})?-[0-9a-f]{7,40}$"
+            },
+            "regressed": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "case": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "variant": {
+                    "type": "string",
+                    "maxLength": 48,
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                  }
+                },
+                "required": [
+                  "case",
+                  "variant"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "runId",
+            "regressed"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "variants",
+        "totalUsd"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "id",
+    "commit",
+    "startedAt",
+    "variants",
+    "inputs",
+    "flags",
+    "result"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "20261124-1530-abc12345",
+      "commit": "abc12345",
+      "startedAt": "2026-11-24T15:30:00.000Z",
+      "finishedAt": "2026-11-24T15:32:10.000Z",
+      "variants": [
+        "current",
+        "small"
+      ],
+      "inputs": {
+        "cases.jsonl": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      },
+      "flags": {
+        "allowNetwork": true,
+        "maxUsd": 0.1
+      },
+      "result": {
+        "variants": {
+          "current": {
+            "score": 0.9,
+            "totalUsd": 0.04
+          },
+          "small": {
+            "score": 0.8,
+            "totalUsd": 0.01
+          }
+        },
+        "totalUsd": 0.05
+      }
+    }
+  ]
+}

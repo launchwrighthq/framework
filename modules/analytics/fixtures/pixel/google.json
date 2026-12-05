@@ -1,0 +1,41 @@
+{
+  "source": "GA4 Measurement Protocol, POST /mp/collect. The live endpoint answers 204 with no body for any well-formed request; a bad secret or a server fault gives 4xx or 5xx.",
+  "config": {
+    "measurementId": "G-ABC123XYZ9",
+    "apiSecret": "ga-test-secret-not-real"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://www.google-analytics.com/mp/collect?measurement_id=G-ABC123XYZ9&api_secret=ga-test-secret-not-real",
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "client_id": "lw.6d894aa3ee802549",
+      "user_id": "6d894aa3ee802549d7f340e7c1cf0d1c1cb14cd84f768d92ffaa6785337c4997",
+      "timestamp_micros": 1794391200000000,
+      "ip_override": "203.0.113.7",
+      "user_agent": "Mozilla/5.0 (contract)",
+      "user_data": {
+        "sha256_email_address": ["b7e0d8372a47f54bbefeb251ab9ac1e9e6b2d1983263de10196101be3961ed23"],
+        "sha256_phone_number": ["409483139e442a5779f262ef73d3872fde883e902c78497cd9eb874cd308651b"]
+      },
+      "events": [
+        {
+          "name": "purchase",
+          "params": {
+            "event_id": "evt-contract-0001",
+            "transaction_id": "evt-contract-0001",
+            "value": 9.99,
+            "currency": "EUR",
+            "page_location": "https://app.example.com/checkout"
+          }
+        }
+      ]
+    }
+  },
+  "responses": {
+    "ok": { "status": 204, "body": null },
+    "badRequest": { "status": 400, "body": null },
+    "rateLimited": { "status": 429, "body": null },
+    "serverError": { "status": 503, "body": "<html><body>Service Unavailable</body></html>" }
+  }
+}

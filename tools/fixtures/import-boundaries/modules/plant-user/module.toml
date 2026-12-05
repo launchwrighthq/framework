@@ -1,0 +1,7 @@
+name = "plant-user"
+summary = "Fixture module plant-user"
+requires = ["plant-base"]
+languages = ["py"]
+
+[submodules]
+extra = { requires = ["plant-other"] }

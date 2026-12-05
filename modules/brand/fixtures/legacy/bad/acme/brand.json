@@ -1,0 +1,8 @@
+{
+  "name": "Acme",
+  "title": "Acme Notes",
+  "colors": { "seed": "green" },
+  "icons": { "source": "icon.svg" },
+  "seo": { "description": "Notes by Acme." },
+  "og": { "image": "og.png" }
+}

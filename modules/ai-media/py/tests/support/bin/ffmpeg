@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""A stub ffmpeg for tests.
+
+It checks each ``-i`` input, prints ``-progress pipe:1`` blocks as ffmpeg 7 does, and writes
+the output file (the last argument) as JSON that holds its own argv. It fails like ffmpeg for a
+missing input and for an input whose name holds "broken". Set the output name to hold
+"fail-late" to make it fail after the progress blocks, with a partial output file.
+"""
+
+import json
+import os
+import sys
+
+FULL_DURATION = 12.5125
+
+args = sys.argv[1:]
+inputs = [args[i + 1] for i, arg in enumerate(args[:-1]) if arg == "-i"]
+output = args[-1]
+
+for path in inputs:
+    if not os.path.exists(path):
+        print(f"{path}: No such file or directory", file=sys.stderr)
+        sys.exit(1)
+    if "broken" in os.path.basename(path):
+        print(f"[in#0 @ 0x5581e0c4a8c0] Error opening input: Invalid data found when processing input", file=sys.stderr)
+        print(f"Error opening input file {path}.", file=sys.stderr)
+        sys.exit(1)
+
+total = float(args[args.index("-t") + 1]) if "-t" in args else FULL_DURATION
+
+
+def block(frame, micros, size, speed, state):
+    if micros is None:
+        times = ["out_time_us=N/A", "out_time_ms=N/A", "out_time=N/A"]
+        bitrate = "N/A"
+    else:
+        seconds = micros / 1_000_000
+        hours, rest = divmod(seconds, 3600)
+        minutes, secs = divmod(rest, 60)
+        clock = f"{int(hours):02d}:{int(minutes):02d}:{secs:09.6f}"
+        times = [f"out_time_us={micros}", f"out_time_ms={micros}", f"out_time={clock}"]
+        bitrate = f"{size * 8 / max(seconds, 0.001) / 1000:.1f}kbits/s"
+    lines = [
+        f"frame={frame}",
+        "fps=0.00" if frame == 0 else "fps=239.71",
+        "stream_0_0_q=-1.0" if frame == 0 else "stream_0_0_q=28.0",
+        f"bitrate={bitrate}",
+        f"total_size={size}",
+        *times,
+        "dup_frames=0",
+        "drop_frames=0",
+        f"speed={speed}",
+        f"progress={state}",
+    ]
+    sys.stdout.write("\n".join(lines) + "\n")
+    sys.stdout.flush()
+
+
+if "-progress" in args and args[args.index("-progress") + 1] == "pipe:1":
+    micros = int(total * 1_000_000)
+    block(0, None, 48, "N/A", "continue")
+    block(125, micros // 3, 786480, "7.98x", "continue")
+    block(250, 2 * micros // 3, 1572912, "7.99x", "continue")
+    if "fail-late" in output:
+        with open(output, "w") as part:
+            part.write("partial")
+        print(f"[out#0/mp4 @ 0x55d0] Error writing trailer of {output}: No space left on device", file=sys.stderr)
+        sys.exit(228)
+    block(375, micros, 2359344, "8.01x", "end")
+
+with open(output, "w") as out:
+    json.dump({"argv": args}, out)

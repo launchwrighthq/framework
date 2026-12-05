@@ -1,0 +1,38 @@
+{
+  "name": "@launchwrighthq/root",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.15.1",
+  "engines": {
+    "node": ">=22.22"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r --parallel typecheck",
+    "test": "pnpm -r --parallel test",
+    "lint": "eslint .",
+    "build": "pnpm -r build",
+    "spec": "python3 .claude/agent-harness/bin/ah spec render",
+    "harness": "node --import tsx tools/repo/harness.mts",
+    "lab-contracts": "node --import tsx modules/lab/ts/src/services/contracts.mts",
+    "lw-test": "node --import tsx tools/repo/test.mts",
+    "lw-docs": "node --import tsx tools/docs/main.mts",
+    "lw-release": "node --import tsx tools/repo/release.mts",
+    "lw-publish": "node --import tsx tools/release/publish.mts",
+    "pack:release": "node tools/release/pack.mjs",
+    "test:release": "node --import tsx tools/repo/test.mts tools/tests/integration/release"
+  },
+  "devDependencies": {
+    "@launchwrighthq/devbox-client": "github:launchwrighthq/devbox-client#v4.10.1",
+    "@launchwrighthq/testing": "workspace:*",
+    "@types/node": "^22.19.0",
+    "@vitest/eslint-plugin": "^1.6.28",
+    "eslint": "^10.14.0",
+    "tsup": "8.5.0",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.72.2",
+    "vite": "^8.0.0",
+    "vitest": "^5.1.0"
+  }
+}

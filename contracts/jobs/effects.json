@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/jobs/effects.json",
+  "title": "Effect state",
+  "description": "The state of an effect row in the ledger (table key queue.effects, default name queue_effects), the allowed transitions and the rules of ctx.effect. A from of null means that no row exists yet. A transition that is not in x-transitions is a bug, and the queue module refuses it.",
+  "type": "string",
+  "enum": ["reserved", "submitted", "confirmed", "failed", "uncertain"],
+  "x-states": {
+    "reserved": "A producer wrote the intent in its own transaction. No call ran.",
+    "submitted": "The worker committed the row before the call. The call runs or ran, and its outcome is not saved yet.",
+    "confirmed": "The call succeeded. result holds the saved result, and ctx.effect returns it with no call. Terminal.",
+    "failed": "The provider refused the call, or reconcile found that nothing happened. The next run of the handler calls again.",
+    "uncertain": "The outcome is not known. Reconcile, a call with the same key (policy idempotent) or an operator settles it. Retention never deletes it."
+  },
+  "x-terminal": ["confirmed"],
+  "x-transitions": [
+    { "from": null, "to": "reserved", "by": "producer", "when": "effects.reserve in the transaction of the producer", "sets": "name, key, policy, payload, job_id" },
+    { "from": null, "to": "submitted", "by": "worker", "when": "before the call: one statement that also checks the job lease (x-rules.fencing). It commits before the call starts.", "sets": "name, key, policy, payload, job_id, holder = the lease owner, calls = 1, submitted_at = now()" },
+    { "from": "reserved", "to": "submitted", "by": "worker", "when": "before the call, with the same fencing check", "sets": "job_id, holder = the lease owner, calls = calls + 1, submitted_at = now()" },
+    { "from": "failed", "to": "submitted", "by": "worker", "when": "before the call, with the same fencing check", "sets": "job_id, holder = the lease owner, calls = calls + 1, submitted_at = now(), settled_at = null" },
+    { "from": "submitted", "to": "confirmed", "by": "worker", "when": "the call returns", "sets": "result = the return value of the call, settled_at = now()" },
+    { "from": "submitted", "to": "failed", "by": "worker", "when": "the call fails and classify says refused: nothing happened at the provider", "sets": "last_error, settled_at = now()" },
+    { "from": "submitted", "to": "uncertain", "by": "worker", "when": "the call fails and classify says unclear", "sets": "last_error, next_check_at = now()" },
+    { "from": "submitted", "to": "uncertain", "by": "sweeper", "when": "the job lease expired while the effect was submitted", "sets": "last_error = 'lease expired', next_check_at = now()" },
+    { "from": "submitted", "to": "submitted", "by": "worker", "when": "policy idempotent: the provider removes duplicates by key, so the worker calls again with the same key", "sets": "holder = the lease owner, calls = calls + 1, submitted_at = now()" },
+    { "from": "uncertain", "to": "submitted", "by": "worker", "when": "policy idempotent: the worker calls again with the same key", "sets": "holder = the lease owner, calls = calls + 1, submitted_at = now()" },
+    { "from": "uncertain", "to": "confirmed", "by": "worker", "when": "a late result: the call of a worker that lost its lease returns", "sets": "result = the return value of the call, settled_at = now()" },
+    { "from": "uncertain", "to": "confirmed", "by": "reconciler", "when": "the check answers done", "sets": "result = the result of the check, settled_at = now()" },
+    { "from": "uncertain", "to": "failed", "by": "reconciler", "when": "the check answers not_done", "sets": "settled_at = now()" },
+    { "from": "uncertain", "to": "confirmed", "by": "operator", "when": "the operator decides in the console. An audit row records the actor and the reason.", "sets": "result = the result the operator gives, settled_at = now()" },
+    { "from": "uncertain", "to": "failed", "by": "operator", "when": "the operator decides in the console. An audit row records the actor and the reason.", "sets": "settled_at = now()" }
+  ],
+  "x-rules": {
+    "key": {
+      "rule": "The pair (name, key) is unique for the retention period. The call receives the key, so a provider that takes an idempotency key gets it. A second job with the same pair gets the row of the first one and follows x-rules.start."
+    },
+    "start": {
+      "rule": "At the start of ctx.effect, the worker reads the row of (name, key) and acts as the matching row of actions says.",
+      "actions": [
+        { "row": "confirmed", "policies": ["reconcile", "idempotent", "manual"], "action": "Return the saved result. No call." },
+        { "row": "submitted or uncertain", "policies": ["reconcile", "manual"], "action": "No call. The job leaves running for waiting on the event effect.settled:<effect id>." },
+        { "row": "submitted or uncertain", "policies": ["idempotent"], "action": "Call again with the same key." },
+        { "row": "none, reserved or failed", "policies": ["reconcile", "idempotent", "manual"], "action": "Move to submitted, commit, call." }
+      ]
+    },
+    "fencing": {
+      "rule": "The move to submitted is one statement. It succeeds only while the job row holds state = 'running', lease_owner = this worker and lease_until > now(). A worker that gets zero rows stops with queue.lease.lost before the call."
+    },
+    "lateResult": {
+      "rule": "A worker that returns after its lease expired writes confirmed from submitted or uncertain. It never writes failed from uncertain, because the reconciler may already have acted."
+    },
+    "policies": {
+      "default": "reconcile",
+      "reconcile": "The reconciler runs the check that the project registered for the effect name.",
+      "idempotent": "The job calls again with the same key. Use it only when the provider removes duplicates by key.",
+      "manual": "The effect waits for an operator."
+    },
+    "escalated": {
+      "rule": "The effects that wait for an operator are those in uncertain with next_check_at = null and a policy other than idempotent. The job of an idempotent effect retries by itself."
+    },
+    "classify": {
+      "rule": "options.classify maps an error to refused or unclear. The default treats HTTP 400 to 499 except 408 as refused, and a timeout, a connection error, 408 and 500 to 599 as unclear."
+    },
+    "result": {
+      "maxBytes": 65536,
+      "rule": "The return value of the call must be JSON and at most 64 KB. It becomes the saved result. payload is a summary for reconcile and never holds a secret value. last_error never holds a secret value."
+    },
+    "reconcile": {
+      "reconcileSeconds": 30,
+      "maxChecks": 10,
+      "orphanSeconds": 600,
+      "checkLeaseSeconds": 300,
+      "escalationEvent": "queue.effect.escalated",
+      "escalationPayload": ["id", "name", "key", "job_id", "checks", "reason"],
+      "rule": "A scheduled pass takes the effects in uncertain of policy reconcile whose next_check_at is due and whose name has a check in its process. It claims each one in one statement (FOR UPDATE SKIP LOCKED, next_check_at = now() + checkLeaseSeconds), so a second pass skips it during the check. done moves the effect to confirmed and resumes the job. not_done moves it to failed and resumes the job. unknown, or an error of the check, adds 1 to checks and sets next_check_at with the job backoff. After maxChecks checks the effect escalates. An effect whose next_check_at is older than orphanSeconds escalates too, because no pass of any app or runtime has a check for its name. An escalation sets next_check_at = null and adds 1 to checks; the reconciler emits queue.effect.escalated on the event bus, logs it, and the console lists it for an operator.",
+      "leaderLock": "Each pass runs under the leader lock queue.effects.reconcile:<the first 12 hex digits of the sha256 of the sorted check names, joined by a newline>. The replicas of one app share it. An app or a runtime with other checks runs its own pass."
+    },
+    "quota": {
+      "rule": "options.quota reserves before submitted, commits at confirmed, releases at failed and holds through uncertain. A call again of a submitted or uncertain row (policy idempotent) keeps the hold of the row and reserves no second hold."
+    },
+    "outbox": {
+      "rule": "An outbox listener gets ctx.effect with the key '<event id>:<listener name>'. job_id stays null and holder is 'outbox:<listener name>'. The move to submitted checks the lease of the claimed outbox row: lease_until equals the lease of the claim, lease_until > now(), delivered_at and dead_at are null."
+    },
+    "retention": {
+      "effectsDays": 30,
+      "rule": "The queue retention job deletes confirmed and failed effects with their terminal job after effectsDays. It never deletes an effect in uncertain."
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "keys": [
+    { "name": "DATABASE_URL", "type": "url", "secret": true, "required": true, "summary": "Postgres connection URL", "block": "Database" },
+    { "name": "BOT_DEFAULT_TENANT", "type": "string", "secret": false, "required": false, "summary": "The tenant of a bot without its own", "block": "Bots" },
+    { "name": "BOT_TOKEN_NORTH", "type": "string", "secret": true, "required": false, "summary": "Bot API token of one tenant", "block": "Bots", "family": "BOT_TOKEN_<SLUG>" },
+    { "name": "BOT_TOKEN_SOUTH", "type": "string", "secret": true, "required": false, "summary": "Bot API token of one tenant", "block": "Bots", "family": "BOT_TOKEN_<SLUG>" },
+    {
+      "name": "LLM_OPENAI_API_KEY",
+      "type": "string",
+      "secret": true,
+      "required": false,
+      "apps": ["api"],
+      "summary": "API key of one LLM provider",
+      "block": "LLM providers",
+      "family": "LLM_<NAME>_API_KEY"
+    }
+  ],
+  "environments": {
+    "local": { "BOT_TOKEN_SOUTH": "", "LLM_OPENAI_API_KEY": "" },
+    "production": { "BOT_DEFAULT_TENANT": "north" }
+  },
+  "families": [
+    { "name": "BOT_TOKEN_<SLUG>", "type": "string", "secret": true, "required": false, "summary": "Bot API token of one tenant", "block": "Bots", "members": ["NORTH"] },
+    {
+      "name": "LLM_<NAME>_API_KEY",
+      "type": "string",
+      "secret": true,
+      "required": false,
+      "apps": ["api"],
+      "summary": "API key of one LLM provider",
+      "block": "LLM providers",
+      "members": []
+    }
+  ]
+}

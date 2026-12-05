@@ -1,0 +1,192 @@
+# approvals
+
+Role: `ts`.
+
+`@launchwrighthq/approvals` gives an approval queue to a Launchwright project. A module defines
+a kind of request with a payload schema, a review permission and an `apply` function. A user
+files a request, a reviewer approves or rejects it, and an approval runs `apply` in the same
+transaction as the state change. Spec sections 2.11.4 (`approvals` row) and 2.22 (one guarded
+function per state machine) describe it. The module is TS only.
+
+## What it gives
+
+| Part | Exports |
+|---|---|
+| Kinds | `defineApprovalKind`, `ApprovalKind`, `ApprovalKindDefinition`, `ApplyContext`, `KindRegistry`, `KIND` |
+| Queue | token `APPROVALS`, `Approvals`, `ApprovalService`, `ApprovalDeps`, `ApprovalRequest`, `ApprovalFilter`, `ApprovalState`, `ReviewDecision`, `TRANSITIONS`, `AUDIT_ENTITY` |
+| Table | `requests` (also from `@launchwrighthq/approvals/schema`) |
+| Provider | `approvalsProvider` (requires `db`, `rbac`, `audit`), config schema `approvalsConfig` |
+| Leaves | `approvalsPermissions`: `approvals.read`, `approvals.review` |
+
+`APPROVALS` is the queue and the kind registry together:
+
+| Method | What it does |
+|---|---|
+| `register(kind)` | Adds a kind. Call it in the `register()` of the module that owns the kind. |
+| `kinds()` | Every kind, sorted by name. |
+| `request(kind, payload, actor)` | Checks the payload and stores a `pending` request in `actor.tenantId`. |
+| `review(id, 'approve' \| 'reject', actor, reason?)` | Checks the permissions, then approves or rejects. |
+| `cancel(id, actor)` | Cancels a pending request. Only the requester can cancel. |
+| `get(actor, id)` | One request of `actor.tenantId`, or `undefined`. |
+| `list(actor, filter?)` | Requests of `actor.tenantId`, newest first. Filters: `state`, `kinds`, `requestedBy`, `limit`, `offset`. |
+| `count(actor, filter?)` | The number of requests that `list` gives for the same filter, without `limit` and `offset`. |
+| `pendingCount(actor, kinds?)` | The number of pending requests in `actor.tenantId`, for the console badge. |
+
+## Table `approvals_requests`
+
+Module `approvals`, key `requests`. The table map (`db.tables.approvals.requests`) can rename it.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | uuid | UUID v7. |
+| `tenant_id` | uuid | The tenant of the requester. |
+| `kind` | text | The kind name. |
+| `payload` | jsonb | The JSON form of the payload. |
+| `state` | text | `pending`, `approved`, `rejected` or `cancelled`. |
+| `requested_by` | text | The user id of the requester. |
+| `reviewed_by`, `reason` | text, null | The reviewer and the reason. Null for a cancelled request. |
+| `last_error`, `last_error_at` | text, timestamptz, null | A safe summary of the last failed `apply`. Cleared by an approval. |
+| `created_at`, `updated_at`, `decided_at` | timestamptz | `decided_at` is set when the request leaves `pending`. |
+
+Indexes: `(tenant_id)`, `(tenant_id, state, kind)`, `(tenant_id, created_at)`.
+
+## Rules
+
+- **One guarded transition.** Every state change goes through one function. It updates the row
+  only `WHERE id = <id> AND tenant_id = <tenant> AND state = <from>`. Of two reviewers that race,
+  one wins. The other gets `approvals.transition.conflict` with the current state in the context.
+  `TRANSITIONS` allows `pending` to `approved`, `rejected` or `cancelled`, and nothing else.
+- **Apply in the transaction.** An approval opens a transaction, moves the row to `approved`, then
+  runs `apply(payload, { db, actor, tenantId, request })`. `ctx.db` is that transaction. Write
+  through it, so that a failure rolls back the write and the state change together.
+- **Failed apply.** When `apply` throws, the transaction rolls back and the request stays
+  `pending`. A summary of the error goes to `last_error`, and `review` throws
+  `approvals.apply.failed` with the error as its cause. A later review can try again.
+- **Error summary.** The raw error message can hold a credential, so the module never stores it
+  and never puts it in its own error messages. The summary starts with the `LaunchwrightError`
+  code, or else the error class name, then `: ` and the message. In the message, URL userinfo
+  becomes `***@` and the query and fragment of each URL go away. The summary has at most 300
+  characters. Only `cause` holds the raw error, on the server. The "error could not be stored"
+  path and `approvals.audit.failed` use the same summary.
+- **Payload.** `request` takes the JSON form of the payload and parses it with the kind's schema.
+  The table stores that JSON form. Before `apply`, the schema parses the stored payload again, and
+  `apply` gets the result. So the schema must accept its own JSON input: a `z.date()` field fails,
+  a `z.coerce.date()` field works.
+- **Permissions.** A reviewer needs `approvals.review` and the permission of the kind, in the
+  tenant of the request (`approvals.denied` names the missing leaf). The module that defines a kind
+  registers its leaf with `PERMISSIONS`. Boot fails with `approvals.kind.permission` when no module
+  registers it.
+- **No self-review.** The requester cannot review their own request (`approvals.review.self`),
+  unless `approvals.allowSelfReview` is true. A `system` actor is not checked.
+- **Tenant scope.** Each read and write goes through `scopedQuery` with `actor.tenantId` or the
+  given tenant. A request of another tenant is `approvals.request.not-found`.
+- **Audit.** Each change writes one row through `AUDIT`: action `approvals.request`,
+  `approvals.approve`, `approvals.reject` or `approvals.cancel`, entity `approvals.request`, the
+  request as `before` and `after`, and `meta.kind`. A failed `apply` writes no audit row. The
+  audit write runs after the commit, because `AuditLog.record` writes through its own `Db`. When it
+  fails, the change stays stored and the call throws `approvals.audit.failed`.
+- `request` does not check a permission. The endpoint or the module that files the request does.
+- **Reads.** `get`, `list` and `pendingCount` take the acting `Actor` and read `actor.tenantId`.
+  An actor with `approvals.read` in that tenant sees every request of it. An actor without it
+  sees only the requests they made (`requested_by = actor.userId`) in `get` and `list`.
+  `pendingCount` without `approvals.read` throws `approvals.forbidden`. Without `kinds`,
+  `pendingCount` counts only the registered kinds whose review permission the actor holds, so the
+  badge shows the requests that the actor can act on. Give `kinds` to count other kinds.
+
+Error codes: `approvals.kind.malformed`, `approvals.kind.permission`, `approvals.kind.exists`,
+`approvals.kind.unknown`, `approvals.payload.json`, `approvals.payload.invalid`,
+`approvals.request.insert`, `approvals.request.not-found`, `approvals.forbidden`, `approvals.review.decision`,
+`approvals.review.self`, `approvals.denied`, `approvals.cancel.denied`,
+`approvals.transition.invalid`, `approvals.transition.conflict`, `approvals.apply.failed`,
+`approvals.audit.failed`, `approvals.list.offset`, `approvals.list.state`. A page limit outside 1 to
+`maxLimit` throws `db.page.invalid`.
+
+## Console
+
+`@launchwrighthq/approvals/console` gives the extension `approvalsConsole` and the wire types
+`ApprovalView`, `ApprovalPageView`, `ApprovalCountView` and `ApprovalKindView` (each with its zod
+`...Schema`). The leaves come from `approvalsProvider`, so the extension adds no leaf.
+
+| Route id | Method | Path | Leaf |
+|---|---|---|---|
+| `console.approvals.list` | GET | `/v1/console/approvals` | `approvals.read` |
+| `console.approvals.count` | GET | `/v1/console/approvals/count` | `approvals.read` |
+| `console.approvals.kinds` | GET | `/v1/console/approvals/kinds` | `console.enter` |
+| `console.approvals.get` | GET | `/v1/console/approvals/:id` | `approvals.read` |
+| `console.approvals.review` | POST | `/v1/console/approvals/:id/review` | `approvals.review` |
+
+The list gives `{ rows, total }`, newest first. Its input is `state`, `kind`, `page` and
+`pageSize` (default 25, max 200). The review goes through `review()`, so the reviewer also needs
+the leaf of the kind, and the service writes the audit row. A refusal of the service answers
+with its code: 403 for `approvals.review.self` and `approvals.denied`, 404 for
+`approvals.request.not-found`, 409 for `approvals.transition.conflict`.
+
+```ts
+consoleRoutes(app, { extensions: [approvalsConsole] });
+```
+
+## Config keys
+
+Section `approvals`:
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `maxLimit` | integer | `200` | The largest page that `list` gives. The default page is 50. |
+| `allowSelfReview` | boolean | `false` | True lets a requester review their own request. |
+
+A bad key fails `createApp` with `BootError` that names the key, for example `approvals.maxLimit`.
+Without the `db`, `rbac` or `audit` provider, `createApp` fails with `kernel.provider.missing`.
+
+## Drivers
+
+The module has no driver kind.
+
+## Example
+
+```ts
+import { APPROVALS, defineApprovalKind } from '@launchwrighthq/approvals';
+import { provider, z } from '@launchwrighthq/kernel';
+import { definePermissions, PERMISSIONS } from '@launchwrighthq/rbac';
+
+const sendBroadcast = defineApprovalKind({
+  kind: 'broadcasts.send',
+  schema: z.object({ broadcastId: z.string().uuid() }),
+  permission: 'broadcasts.approve',
+  async apply(payload, ctx) {
+    // Write through ctx.db: it is the transaction of the state change.
+    await ctx.db.update(broadcasts).set({ status: 'queued' }).where(eq(broadcasts.id, payload.broadcastId));
+  },
+});
+
+export default provider({
+  name: 'broadcasts',
+  requires: ['approvals'],
+  register(app) {
+    app.get(PERMISSIONS).register(definePermissions('broadcasts', ['approve']));
+    app.get(APPROVALS).register(sendBroadcast);
+  },
+});
+
+// A user files a request, and a reviewer approves it.
+const approvals = app.get(APPROVALS);
+const req = await approvals.request(sendBroadcast, { broadcastId }, actor);
+await approvals.review(req.id, 'approve', reviewer, 'checked the copy');
+
+// The console badge. The reviewer needs approvals.read.
+const count = await approvals.pendingCount(reviewer);
+```
+
+## Tests
+
+```bash
+pnpm --filter @launchwrighthq/approvals test
+```
+
+The unit tests run on PGlite, with the real `RbacStore` and `AuditService`. PGlite runs one
+transaction at a time, so `ts/tests/integration/services/approvals.test.mts` runs two concurrent
+approvals against the Postgres of `lw test` as well.
+
+## Links
+
+- Reference: [approvals](../../docs/site/reference/modules/approvals.md).
+- Guide: [Approvals](../../docs/site/security/approvals.md).

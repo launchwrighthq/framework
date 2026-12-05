@@ -1,0 +1,18 @@
+{
+  "kind": "mail.transport",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "send gives a message id and the driver name" },
+    { "name": "two sends give two message ids" },
+    { "name": "sends with names, cc, bcc and reply-to" },
+    { "name": "sends html only and text only" },
+    { "name": "refuses a message without recipients or content" },
+    { "name": "refuses a bad address" },
+    { "name": "refuses a line break in the subject or a header" },
+    { "name": "sends extra headers when it has the capability headers" },
+    { "name": "sends attachments when it has the capability attachments" },
+    { "name": "sends tags when it has the capability tags" },
+    { "name": "a repeated idempotency key gives the first message id" }
+  ]
+}

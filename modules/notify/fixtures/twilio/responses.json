@@ -1,0 +1,33 @@
+{
+  "source": "Twilio Messages API answers, in the shape of https://www.twilio.com/docs/messaging/api/message-resource#create-a-message-resource and https://www.twilio.com/docs/api/errors. Sids and numbers are replaced.",
+  "ok": {
+    "status": 201,
+    "body": {
+      "sid": "SM1f0e2d3c4b5a69788796a5b4c3d2e1f0",
+      "account_sid": "AC00000000000000000000000000000000",
+      "to": "+15005550006",
+      "from": "+15005550001",
+      "body": "Contract check",
+      "status": "queued",
+      "num_segments": "1",
+      "direction": "outbound-api",
+      "api_version": "2010-04-01",
+      "uri": "/2010-04-01/Accounts/AC00000000000000000000000000000000/Messages/SM1f0e2d3c4b5a69788796a5b4c3d2e1f0.json"
+    }
+  },
+  "rateLimit": {
+    "status": 429,
+    "headers": { "retry-after": "2" },
+    "body": { "code": 20429, "message": "Too Many Requests", "more_info": "https://www.twilio.com/docs/errors/20429", "status": 429 }
+  },
+  "serverError": { "status": 500, "body": { "code": 20500, "message": "Internal Server Error", "more_info": "https://www.twilio.com/docs/errors/20500", "status": 500 } },
+  "refused": {
+    "status": 400,
+    "body": { "code": 21211, "message": "Invalid 'To' Phone Number: +15005550006", "more_info": "https://www.twilio.com/docs/errors/21211", "status": 400 }
+  },
+  "unsubscribed": {
+    "status": 400,
+    "body": { "code": 21610, "message": "Attempt to send to unsubscribed recipient", "more_info": "https://www.twilio.com/docs/errors/21610", "status": 400 }
+  },
+  "unauthorized": { "status": 401, "body": { "code": 20003, "message": "Authenticate", "more_info": "https://www.twilio.com/docs/errors/20003", "status": 401 } }
+}

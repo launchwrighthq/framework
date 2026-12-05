@@ -1,0 +1,14 @@
+name = "ci"
+summary = "Workflow stubs with a runner choice, the local Actions runner, registry retention, and the verify gate with time budgets that runs lw test on a test target"
+requires = ["kernel", "testing"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers = ["ciProvider"]
+commands  = ["lw ci workflows", "lw ci run", "lw ci prune", "lw ci doctor", "lw verify"]
+stubs     = "stubs"
+stub_values = { __LW_RUNS_ON__ = "ubuntu-24.04", __LW_TEST_SHARDS__ = "4", __LW_TEST_SHARD_LIST__ = "[1, 2, 3, 4]", __LW_APP_MATRIX__ = '[{"name":"api","path":"apps/api"}]' }
+
+[testing]
+binaries = ["bash", "git"]

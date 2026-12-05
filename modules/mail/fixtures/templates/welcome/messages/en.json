@@ -1,0 +1,7 @@
+{
+  "subject": "Welcome, {name}",
+  "preheader": "Your account is ready",
+  "heading": "Hello {name}",
+  "body": "You have {count, plural, one {# new message} other {# new messages}}.",
+  "cta": "Open the app"
+}

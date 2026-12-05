@@ -1,0 +1,50 @@
+{
+  "sets": {
+    "regional": {
+      "locales": ["ar-SA", "bg-BG", "bn-BD", "cs-CZ", "de-DE", "el-GR", "en-US", "es-MX", "fa-IR", "fr-FR", "he-IL", "hi-IN", "id-ID", "it-IT", "ja-JP", "ko-KR", "ms-MY", "pl-PL", "pt-PT", "ro-RO", "ru-RU", "ta-IN", "te-IN", "th-TH", "tl-PH", "tr-TR", "uk-UA", "vi-VN", "zh-CN", "zh-TW"],
+      "legacy": { "zh": "zh-TW" },
+      "defaultLocale": "en-US",
+      "segments": {
+        "ar-SA": "ar", "bg-BG": "bg", "bn-BD": "bn", "cs-CZ": "cs", "de-DE": "de", "el-GR": "el", "en-US": "en", "es-MX": "es", "fa-IR": "fa", "fr-FR": "fr",
+        "he-IL": "he", "hi-IN": "hi", "id-ID": "id", "it-IT": "it", "ja-JP": "ja", "ko-KR": "ko", "ms-MY": "ms", "pl-PL": "pl", "pt-PT": "pt", "ro-RO": "ro",
+        "ru-RU": "ru", "ta-IN": "ta", "te-IN": "te", "th-TH": "th", "tl-PH": "tl", "tr-TR": "tr", "uk-UA": "uk", "vi-VN": "vi", "zh-CN": "zh-cn", "zh-TW": "zh-tw"
+      },
+      "fromSegment": {
+        "ru": "ru-RU", "RU": "ru-RU", "ru-ru": "ru-RU", "Ru-Ru": "ru-RU", "en": "en-US", "zh": "zh-TW", "ZH": "zh-TW", "zh-cn": "zh-CN", "ZH-TW": "zh-TW",
+        "profile": null, "constructor": null, "__proto__": null, "toString": null, "in": null, "en-gb": null, "zh-hk": null
+      },
+      "match": {
+        "fil": "tl-PH", "fil-PH": "tl-PH", "iw-IL": "he-IL", "zh-Hant": "zh-TW", "zh-HK": "zh-TW", "zh": "zh-CN", "zh-Hans-SG": "zh-CN", "pt-BR": "pt-PT",
+        "en_GB": "en-US", "es-419": "es-MX", "DE": "de-DE", "xx": null, "": null
+      }
+    },
+    "bare": {
+      "locales": ["en", "ru", "zh", "zh-TW", "pt"],
+      "legacy": {},
+      "defaultLocale": "en",
+      "segments": { "en": "en", "ru": "ru", "zh": "zh", "zh-TW": "zh-tw", "pt": "pt" },
+      "fromSegment": { "zh": "zh", "zh-tw": "zh-TW", "ZH-TW": "zh-TW", "zh-cn": null, "en": "en", "pt-br": null },
+      "match": { "zh-CN": "zh", "zh-Hant-HK": "zh-TW", "zh-Hant-TW": "zh-TW", "pt-BR": "pt", "en-US": "en", "ru-UA": "ru" }
+    }
+  },
+  "resolve": [
+    { "set": "regional", "path": "/ru/explore", "expected": "ru-RU" },
+    { "set": "regional", "path": "/RU", "expected": "ru-RU" },
+    { "set": "regional", "path": "/zh/articles/1", "expected": "zh-TW" },
+    { "set": "regional", "path": "/de?x=1", "expected": "de-DE" },
+    { "set": "regional", "path": "/profile", "cookie": "theme=dark; lw_locale=de-DE", "expected": "de-DE" },
+    { "set": "regional", "path": "/", "cookie": "fr", "acceptLanguage": "ja", "expected": "fr-FR" },
+    { "set": "regional", "path": "/", "cookie": "lw_locale=xx", "acceptLanguage": "ja;q=0.5, ko;q=0.9", "expected": "ko-KR" },
+    { "set": "regional", "path": "/", "cookie": "other=ru", "acceptLanguage": "it", "expected": "it-IT" },
+    { "set": "regional", "path": "/", "acceptLanguage": "pt-BR,pt;q=0.9,en;q=0.8", "expected": "pt-PT" },
+    { "set": "regional", "path": "/", "acceptLanguage": "fr;q=0, it", "expected": "it-IT" },
+    { "set": "regional", "path": "/", "acceptLanguage": "xx, *;q=0.5", "expected": "en-US" },
+    { "set": "regional", "path": "/", "acceptLanguage": "de;q=abc, es", "expected": "es-MX" },
+    { "set": "regional", "path": "/?lang=ru", "expected": "en-US" },
+    { "set": "regional", "path": "", "expected": "en-US" },
+    { "set": "regional", "path": "/explore", "acceptLanguage": "zh-TW", "expected": "zh-TW" },
+    { "set": "bare", "path": "/zh-TW/x", "expected": "zh-TW" },
+    { "set": "bare", "path": "/", "acceptLanguage": "zh-CN", "expected": "zh" },
+    { "set": "bare", "path": "/", "expected": "en" }
+  ]
+}

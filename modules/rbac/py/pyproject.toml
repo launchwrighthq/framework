@@ -1,0 +1,23 @@
+[project]
+name = "launchwright-rbac"
+version = "0.16.2"
+license = "MIT"
+description = "Launchwright rbac for Python: the read side of roles and permissions over the rbac tables"
+requires-python = ">=3.12"
+dependencies = [
+  "launchwright-kernel",
+  "launchwright-db",
+  "pydantic>=2.9",
+  "sqlalchemy[asyncio]>=2.0.40",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/launchwright"]
+
+[tool.uv.sources]
+launchwright-kernel = { workspace = true }
+launchwright-db = { workspace = true }

@@ -1,0 +1,45 @@
+{
+  "name": "@launchwrighthq/lab",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./app": "./src/app/index.mts",
+    "./ui": "./src/ui/index.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@launchwrighthq/build": "workspace:*",
+    "@launchwrighthq/client": "workspace:*",
+    "@launchwrighthq/dev": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@launchwrighthq/theme-default": "workspace:*",
+    "@launchwrighthq/ui": "workspace:*",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.0.0",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@playwright/test": "^1.64.1"
+  },
+  "peerDependenciesMeta": {
+    "@playwright/test": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1",
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

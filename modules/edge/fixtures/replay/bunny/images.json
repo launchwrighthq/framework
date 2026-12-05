@@ -1,0 +1,19 @@
+{
+  "source": "Bunny core API pull zone Optimizer fields OptimizerEnabled and OptimizerEnableManipulationEngine (GET and POST /pullzone/{id}) from https://core-api-public-docs.b-cdn.net/docs/v3/public.json; query parameters from https://bunny.net/docs/optimizer/dynamic-images/overview.md. Ids are replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/1234567", "headers": { "accesskey": "test-bunny-key" } },
+        "response": { "status": 200, "body": { "Id": 1234567, "Name": "lw-media", "OptimizerEnabled": false, "OptimizerEnableManipulationEngine": false, "OptimizerEnableWebP": true } }
+      },
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/pullzone/1234567", "body": { "OptimizerEnabled": true, "OptimizerEnableManipulationEngine": true } },
+        "response": { "status": 200, "body": { "Id": 1234567, "Name": "lw-media", "OptimizerEnabled": true, "OptimizerEnableManipulationEngine": true, "OptimizerEnableWebP": true } }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/1234567" },
+        "response": { "status": 200, "body": { "Id": 1234567, "Name": "lw-media", "OptimizerEnabled": true, "OptimizerEnableManipulationEngine": true, "OptimizerEnableWebP": true } }
+      }
+    ]
+  }
+}

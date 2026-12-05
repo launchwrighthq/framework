@@ -1,0 +1,488 @@
+[
+  {
+    "text": "Modules",
+    "items": [
+      {
+        "text": "abtests",
+        "link": "/reference/modules/abtests"
+      },
+      {
+        "text": "abuse",
+        "link": "/reference/modules/abuse"
+      },
+      {
+        "text": "ai-media",
+        "link": "/reference/modules/ai-media"
+      },
+      {
+        "text": "analytics",
+        "link": "/reference/modules/analytics"
+      },
+      {
+        "text": "api",
+        "link": "/reference/modules/api"
+      },
+      {
+        "text": "approvals",
+        "link": "/reference/modules/approvals"
+      },
+      {
+        "text": "audit",
+        "link": "/reference/modules/audit"
+      },
+      {
+        "text": "auth",
+        "link": "/reference/modules/auth"
+      },
+      {
+        "text": "brand",
+        "link": "/reference/modules/brand"
+      },
+      {
+        "text": "broadcasts",
+        "link": "/reference/modules/broadcasts"
+      },
+      {
+        "text": "build",
+        "link": "/reference/modules/build"
+      },
+      {
+        "text": "cache",
+        "link": "/reference/modules/cache"
+      },
+      {
+        "text": "ci",
+        "link": "/reference/modules/ci"
+      },
+      {
+        "text": "client",
+        "link": "/reference/modules/client"
+      },
+      {
+        "text": "config",
+        "link": "/reference/modules/config"
+      },
+      {
+        "text": "console",
+        "link": "/reference/modules/console"
+      },
+      {
+        "text": "db",
+        "link": "/reference/modules/db"
+      },
+      {
+        "text": "deploy",
+        "link": "/reference/modules/deploy"
+      },
+      {
+        "text": "dev",
+        "link": "/reference/modules/dev"
+      },
+      {
+        "text": "edge",
+        "link": "/reference/modules/edge"
+      },
+      {
+        "text": "env",
+        "link": "/reference/modules/env"
+      },
+      {
+        "text": "gpu",
+        "link": "/reference/modules/gpu"
+      },
+      {
+        "text": "gpu-image",
+        "link": "/reference/modules/gpu-image"
+      },
+      {
+        "text": "harness",
+        "link": "/reference/modules/harness"
+      },
+      {
+        "text": "http",
+        "link": "/reference/modules/http"
+      },
+      {
+        "text": "i18n",
+        "link": "/reference/modules/i18n"
+      },
+      {
+        "text": "kernel",
+        "link": "/reference/modules/kernel"
+      },
+      {
+        "text": "lab",
+        "link": "/reference/modules/lab"
+      },
+      {
+        "text": "llm",
+        "link": "/reference/modules/llm"
+      },
+      {
+        "text": "lora",
+        "link": "/reference/modules/lora"
+      },
+      {
+        "text": "mail",
+        "link": "/reference/modules/mail"
+      },
+      {
+        "text": "modals",
+        "link": "/reference/modules/modals"
+      },
+      {
+        "text": "monitoring",
+        "link": "/reference/modules/monitoring"
+      },
+      {
+        "text": "notify",
+        "link": "/reference/modules/notify"
+      },
+      {
+        "text": "observe",
+        "link": "/reference/modules/observe"
+      },
+      {
+        "text": "ops",
+        "link": "/reference/modules/ops"
+      },
+      {
+        "text": "payments",
+        "link": "/reference/modules/payments"
+      },
+      {
+        "text": "proxy",
+        "link": "/reference/modules/proxy"
+      },
+      {
+        "text": "qa",
+        "link": "/reference/modules/qa"
+      },
+      {
+        "text": "queue",
+        "link": "/reference/modules/queue"
+      },
+      {
+        "text": "ratelimit",
+        "link": "/reference/modules/ratelimit"
+      },
+      {
+        "text": "rbac",
+        "link": "/reference/modules/rbac"
+      },
+      {
+        "text": "release",
+        "link": "/reference/modules/release"
+      },
+      {
+        "text": "renderer",
+        "link": "/reference/modules/renderer"
+      },
+      {
+        "text": "secrets",
+        "link": "/reference/modules/secrets"
+      },
+      {
+        "text": "seo",
+        "link": "/reference/modules/seo"
+      },
+      {
+        "text": "storage",
+        "link": "/reference/modules/storage"
+      },
+      {
+        "text": "telegram",
+        "link": "/reference/modules/telegram"
+      },
+      {
+        "text": "tenancy",
+        "link": "/reference/modules/tenancy"
+      },
+      {
+        "text": "testing",
+        "link": "/reference/modules/testing"
+      },
+      {
+        "text": "tunnel",
+        "link": "/reference/modules/tunnel"
+      },
+      {
+        "text": "ui",
+        "link": "/reference/modules/ui"
+      },
+      {
+        "text": "webhooks",
+        "link": "/reference/modules/webhooks"
+      },
+      {
+        "text": "weights",
+        "link": "/reference/modules/weights"
+      }
+    ]
+  },
+  {
+    "text": "Driver Kinds",
+    "items": [
+      {
+        "text": "abuse captcha",
+        "link": "/reference/drivers/abuse-captcha"
+      },
+      {
+        "text": "ai-media ffmpeg",
+        "link": "/reference/drivers/ai-media-ffmpeg"
+      },
+      {
+        "text": "ai-media guard",
+        "link": "/reference/drivers/ai-media-guard"
+      },
+      {
+        "text": "ai-media image",
+        "link": "/reference/drivers/ai-media-image"
+      },
+      {
+        "text": "ai-media image-edit",
+        "link": "/reference/drivers/ai-media-image-edit"
+      },
+      {
+        "text": "ai-media likeness",
+        "link": "/reference/drivers/ai-media-likeness"
+      },
+      {
+        "text": "ai-media stt",
+        "link": "/reference/drivers/ai-media-stt"
+      },
+      {
+        "text": "ai-media talking",
+        "link": "/reference/drivers/ai-media-talking"
+      },
+      {
+        "text": "ai-media tts",
+        "link": "/reference/drivers/ai-media-tts"
+      },
+      {
+        "text": "ai-media video",
+        "link": "/reference/drivers/ai-media-video"
+      },
+      {
+        "text": "analytics pixel",
+        "link": "/reference/drivers/analytics-pixel"
+      },
+      {
+        "text": "auth method",
+        "link": "/reference/drivers/auth-method"
+      },
+      {
+        "text": "auth second-factor",
+        "link": "/reference/drivers/auth-second-factor"
+      },
+      {
+        "text": "cache cache",
+        "link": "/reference/drivers/cache-cache"
+      },
+      {
+        "text": "ci registry",
+        "link": "/reference/drivers/ci-registry"
+      },
+      {
+        "text": "deploy server",
+        "link": "/reference/drivers/deploy-server"
+      },
+      {
+        "text": "deploy step",
+        "link": "/reference/drivers/deploy-step"
+      },
+      {
+        "text": "deploy target",
+        "link": "/reference/drivers/deploy-target"
+      },
+      {
+        "text": "edge cdn",
+        "link": "/reference/drivers/edge-cdn"
+      },
+      {
+        "text": "edge compute",
+        "link": "/reference/drivers/edge-compute"
+      },
+      {
+        "text": "edge customHostnames",
+        "link": "/reference/drivers/edge-customHostnames"
+      },
+      {
+        "text": "edge dns",
+        "link": "/reference/drivers/edge-dns"
+      },
+      {
+        "text": "edge images",
+        "link": "/reference/drivers/edge-images"
+      },
+      {
+        "text": "edge kv",
+        "link": "/reference/drivers/edge-kv"
+      },
+      {
+        "text": "edge loadBalancer",
+        "link": "/reference/drivers/edge-loadBalancer"
+      },
+      {
+        "text": "edge objectStore",
+        "link": "/reference/drivers/edge-objectStore"
+      },
+      {
+        "text": "edge purge",
+        "link": "/reference/drivers/edge-purge"
+      },
+      {
+        "text": "edge signedUrl",
+        "link": "/reference/drivers/edge-signedUrl"
+      },
+      {
+        "text": "edge staticSite",
+        "link": "/reference/drivers/edge-staticSite"
+      },
+      {
+        "text": "edge video",
+        "link": "/reference/drivers/edge-video"
+      },
+      {
+        "text": "edge waf",
+        "link": "/reference/drivers/edge-waf"
+      },
+      {
+        "text": "edge zoneConfig",
+        "link": "/reference/drivers/edge-zoneConfig"
+      },
+      {
+        "text": "gpu gpu-provider",
+        "link": "/reference/drivers/gpu-gpu-provider"
+      },
+      {
+        "text": "gpu-image docker",
+        "link": "/reference/drivers/gpu-image-docker"
+      },
+      {
+        "text": "http forward-auth",
+        "link": "/reference/drivers/http-forward-auth"
+      },
+      {
+        "text": "llm chat",
+        "link": "/reference/drivers/llm-chat"
+      },
+      {
+        "text": "lora trainer",
+        "link": "/reference/drivers/lora-trainer"
+      },
+      {
+        "text": "mail transport",
+        "link": "/reference/drivers/mail-transport"
+      },
+      {
+        "text": "monitoring app-metrics",
+        "link": "/reference/drivers/monitoring-app-metrics"
+      },
+      {
+        "text": "monitoring target",
+        "link": "/reference/drivers/monitoring-target"
+      },
+      {
+        "text": "notify channel",
+        "link": "/reference/drivers/notify-channel"
+      },
+      {
+        "text": "observe errors",
+        "link": "/reference/drivers/observe-errors"
+      },
+      {
+        "text": "observe log",
+        "link": "/reference/drivers/observe-log"
+      },
+      {
+        "text": "observe metrics",
+        "link": "/reference/drivers/observe-metrics"
+      },
+      {
+        "text": "ops alerts",
+        "link": "/reference/drivers/ops-alerts"
+      },
+      {
+        "text": "ops cost",
+        "link": "/reference/drivers/ops-cost"
+      },
+      {
+        "text": "ops status",
+        "link": "/reference/drivers/ops-status"
+      },
+      {
+        "text": "payments chain",
+        "link": "/reference/drivers/payments-chain"
+      },
+      {
+        "text": "payments payment",
+        "link": "/reference/drivers/payments-payment"
+      },
+      {
+        "text": "proxy proxy",
+        "link": "/reference/drivers/proxy-proxy"
+      },
+      {
+        "text": "queue queue",
+        "link": "/reference/drivers/queue-queue"
+      },
+      {
+        "text": "ratelimit store",
+        "link": "/reference/drivers/ratelimit-store"
+      },
+      {
+        "text": "renderer motion",
+        "link": "/reference/drivers/renderer-motion"
+      },
+      {
+        "text": "renderer raster",
+        "link": "/reference/drivers/renderer-raster"
+      },
+      {
+        "text": "secrets store",
+        "link": "/reference/drivers/secrets-store"
+      },
+      {
+        "text": "storage storage",
+        "link": "/reference/drivers/storage-storage"
+      },
+      {
+        "text": "telegram rate-gate",
+        "link": "/reference/drivers/telegram-rate-gate"
+      },
+      {
+        "text": "telegram session",
+        "link": "/reference/drivers/telegram-session"
+      },
+      {
+        "text": "telegram state",
+        "link": "/reference/drivers/telegram-state"
+      },
+      {
+        "text": "telegram vault",
+        "link": "/reference/drivers/telegram-vault"
+      },
+      {
+        "text": "tenancy dns",
+        "link": "/reference/drivers/tenancy-dns"
+      },
+      {
+        "text": "tenancy resolver",
+        "link": "/reference/drivers/tenancy-resolver"
+      },
+      {
+        "text": "testing target",
+        "link": "/reference/drivers/testing-target"
+      },
+      {
+        "text": "tunnel tunnel",
+        "link": "/reference/drivers/tunnel-tunnel"
+      }
+    ]
+  },
+  {
+    "text": "CLI Commands",
+    "link": "/reference/cli"
+  }
+]

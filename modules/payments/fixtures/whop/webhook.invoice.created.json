@@ -1,0 +1,9 @@
+{
+  "id": "msg_T3stInv0ic3",
+  "type": "invoice.created",
+  "timestamp": "2026-11-11T11:59:50.000Z",
+  "data": {
+    "id": "inv_T3stInv0ic3",
+    "status": "open"
+  }
+}

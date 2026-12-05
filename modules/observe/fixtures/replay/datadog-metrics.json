@@ -1,0 +1,17 @@
+{
+  "provider": "Datadog metrics API v2, POST https://api.<site>/api/v2/series",
+  "config": { "apiKey": "dd-api-key-0000", "site": "datadoghq.eu", "tags": ["env:test"], "hostname": "api-1", "intervalMs": 0 },
+  "request": {
+    "method": "POST",
+    "url": "https://api.datadoghq.eu/api/v2/series",
+    "headers": { "content-type": "application/json", "DD-API-KEY": "dd-api-key-0000" }
+  },
+  "responses": {
+    "ok": { "status": 202, "headers": { "content-type": "application/json" }, "body": "{\"errors\":[]}" },
+    "refused": {
+      "status": 403,
+      "headers": { "content-type": "application/json" },
+      "body": "{\"errors\":[\"Forbidden\"]}"
+    }
+  }
+}

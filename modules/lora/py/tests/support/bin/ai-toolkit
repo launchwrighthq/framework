@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""A stub of ai-toolkit `run.py` for tests.
+
+Usage: ai-toolkit [--lw-mode MODE] <config.json>
+
+It reads the job, prints what ai-toolkit prints (the job banner, a latent cache bar, then the
+training bar with tqdm carriage returns and `lr: ... loss: ...`), and writes
+`<training_folder>/<name>/<name>.safetensors`. MODE changes the run:
+- `fail`: a traceback after a few steps, exit 1.
+- `no-output`: exit 0 and write no file.
+- `sleep`: sleep 60 s before the first step.
+- `env`: also write the environment names to `<training_folder>/env.json`.
+If LW_STUB_CALLS names a file, the stub appends its argv to it as one JSON line.
+"""
+
+import hashlib
+import json
+import os
+import sys
+import time
+
+args = sys.argv[1:]
+mode = ""
+if args[:1] == ["--lw-mode"]:
+    mode, args = args[1], args[2:]
+config_path = args[-1]
+if os.environ.get("LW_STUB_CALLS"):
+    with open(os.environ["LW_STUB_CALLS"], "a") as calls:
+        calls.write(json.dumps(sys.argv[1:]) + "\n")
+
+with open(config_path) as fh:
+    job = json.load(fh)
+name = job["config"]["name"]
+process = job["config"]["process"][0]
+steps = int(process["train"]["steps"])
+folder = process["training_folder"]
+os.makedirs(folder, exist_ok=True)
+
+if mode == "env":
+    with open(os.path.join(folder, "env.json"), "w") as fh:
+        json.dump(sorted(os.environ), fh)
+
+out = sys.stdout
+out.write("Running 1 job\n")
+out.write(json.dumps(process, indent=4) + "\n")
+out.write("#############################################\n")
+out.write(f"# Running job: {name}\n")
+out.write("#############################################\n\n\nRunning  1 process\n")
+out.write("Loading model\nPreparing Model\nLoading transformer\nQuantizing Transformer\n")
+images = len([f for f in os.listdir(process["datasets"][0]["folder_path"]) if not f.endswith(".txt")])
+out.write(f"Dataset: {process['datasets'][0]['folder_path']}\n  -  Preprocessing image dimensions\n")
+out.write(f"Caching latents to disk:   0%|          | 0/{images} [00:00<?, ?it/s]")
+out.write(f"\rCaching latents to disk: 100%|##########| {images}/{images} [00:00<00:00, 11.94it/s]\n")
+out.flush()
+
+if mode == "sleep":
+    time.sleep(60)
+
+out.write(f"{name}:   0%|          | 0/{steps} [00:00<?, ?it/s]")
+every = max(1, steps // 20)
+loss = 0.4123
+for step in [*range(every, steps, every), steps]:
+    if mode == "fail" and step > steps // 2:
+        out.write("\n")
+        out.flush()
+        sys.stderr.write("Traceback (most recent call last):\n")
+        sys.stderr.write('  File "/app/ai-toolkit/run.py", line 120, in <module>\n')
+        sys.stderr.write("torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB.\n")
+        sys.stderr.flush()
+        sys.exit(1)
+    loss *= 0.93
+    pct = step * 100 // steps
+    bar = ("#" * (pct // 10)).ljust(10)
+    out.write(
+        f"\r{name}: {pct:3d}%|{bar}| {step}/{steps} [00:{step % 60:02d}<00:{(steps - step) % 60:02d},  1.43it/s, lr: 1.0e-04 loss: {loss:.3e}]"
+    )
+    out.flush()
+out.write("\n")
+
+if mode != "no-output":
+    target = os.path.join(folder, name)
+    os.makedirs(target, exist_ok=True)
+    path = os.path.join(target, f"{name}.safetensors")
+    with open(path, "wb") as fh:
+        fh.write(b"LW-STUB-AI-TOOLKIT\n" + hashlib.sha256(json.dumps(job, sort_keys=True).encode()).digest())
+    out.write(f"Saving at step {steps}\nSaved to {path}\n")
+out.flush()

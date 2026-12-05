@@ -1,0 +1,187 @@
+# Launchwright: working on the framework
+
+This repo is `launchwrighthq/framework`: one TypeScript and Python framework for AI products.
+The guide is `docs/site/`, and each module documents itself in `modules/<name>/README.md`. Read
+the README and the guide page of a module before you change it.
+
+The agent harness package (skills, hooks, rules, git hooks and the `ah` engine) lives in its own
+repository, `launchwrighthq/agent-harness` (https://github.com/launchwrighthq/agent-harness). The framework pins one release tag as the
+dev dependency `agent-harness` of `modules/harness/ts` and `modules/env/ts`. The `harness` module
+writes `.agents/harness.toml` from the Launchwright config and runs the installer of the pinned
+package.
+
+## Rules
+
+- **Framework code only.** No product code, product rules or product words.
+- **Module anatomy.** Every module follows the module layout of
+  `docs/site/architecture/modules-manifests.md` exactly. `lw module check` fails on a file outside
+  it.
+- **Drivers.** Every driver kind has `drivers/<kind>/contract.mts` (or `contract.py`), a `fake`
+  driver and a contract suite. Every driver runs the suite.
+- **No environment reads in modules.** Config arrives through the kernel config section.
+- **Errors.** No empty `catch`, no bare `except`. Wrap with `LaunchwrightError` and a cause.
+- **Secrets.** Compare signatures and tokens with `safeEqual` / `safe_equal`. Never log a value.
+- **Provider tests.** Real-provider drivers use recorded HTTP fixtures, never live calls.
+- **Names.** Packages are `@launchwrighthq/<module>`. Python distributions are
+  `launchwright-<module>`, imported as `launchwright.<module>`.
+- **Prose.** Docs and comments use Simplified Technical English. No em dashes.
+- **Docs.** After a change to a module, the CLI or a contract, run `/lw-docs` before you land.
+
+## Gates
+
+`node_modules/.bin/devbox verify` is the land gate: `lw-land` runs it before it lands (the
+`gateCommand` of `tools/repo/framework-config.mts`). It runs the steps of `.devbox/steps` on a
+devbox host: one Vitest step and one pytest step per module, each in its own folder, and the other
+checks through `tools/repo/gate.sh --only <step>`. devbox carries a step whose inputs did not
+change, and gives a test step only the test files that read a changed file. `devbox verify --plan`
+prints that plan and runs nothing. `devbox result` prints the newest record, and
+`devbox result --log <step>` the log of a failed step.
+
+A devbox host is busy only when `node_modules/.bin/devbox status` shows `queued` above 0 on it. A gate that
+waits a few seconds for its grant, or runs long, is not a busy devbox: report the gate's phase
+and time from that view, and never tell the operator the devbox is busy without that number.
+
+devbox gives each step `DEVBOX_WORKERS`, its share of the token grant. `gate.sh` caps each tool
+of a step by it: `pnpm -r --workspace-concurrency`, `GOMAXPROCS` for esbuild, `RAYON_NUM_THREADS`
+for ruff and `LW_TEST_WORKERS` for `lw test` of the playground.
+
+CI runs the same steps: `.github/workflows/gate.yml` calls the shared workflow of the devbox
+client, which makes one job per entry of `devbox ci matrix`, caches the outputs of `DEVBOX_SETUP`,
+and runs `devbox verify --local --step <step> --shard <i>/<n>` in each job with the services in
+Docker.
+
+`tools/repo/gate.sh` runs the full gate on one machine without devbox, and holds the bodies of the
+checks that `.devbox/steps` calls. It exits 0 only when every step passes. `--only <steps>` and
+`--skip <steps>` pick steps, and `--help` lists them.
+
+A red `pnpm lw-test`, `lw verify` and `tools/repo/gate.sh` print one last stdout line,
+`verify: failures {"<step>": {"code": N, "attributable": bool, "failedFiles": [...]}}`, which the
+land command of agent-harness reads.
+
+A new test folder gets its line in `.devbox/steps`. `tools/tests/guards/repo/devbox-steps.test.mts`
+fails when a module, `cli`, `tools` or a theme has tests and no step.
+
+```bash
+node_modules/.bin/devbox verify                   # the land gate, on a devbox host
+node_modules/.bin/devbox verify --plan            # what it would run, and why
+tools/repo/gate.sh                                # the full gate on this machine
+tools/repo/gate.sh --only typecheck,lint          # some steps
+pnpm lw-test <paths | modules>                    # lw test on a selection, on devbox (devbox run)
+pnpm lw-test --all                                # devbox verify through lw test (devbox-ssh)
+pnpm lw-test --all --target local                 # every test, on this machine
+node_modules/.bin/devbox run -- <command>         # one command on devbox, never on this machine
+```
+
+Run tests, typecheck and every other check on devbox, not on a workstation. Parallel agent runs
+overload a workstation. `pnpm lw-test` sends a selection and a full run to devbox (`targets.default` and
+`targets.full` are `devbox-ssh`). Run the other checks through `devbox run`:
+
+```bash
+node_modules/.bin/devbox run -- pnpm -r typecheck
+node_modules/.bin/devbox run -- pnpm lw-docs stale
+```
+
+Pass `--target local` only when devbox is down and the user approves.
+
+`pnpm lw-test` is `lw test` of the framework (`tools/repo/test.mts`). It plans the tests, runs
+Vitest and then pytest, and writes a run record. When the plan has the `integration` tier, it
+starts the test services (Postgres, Redis, RabbitMQ) through the `dev` module. Never run `vitest`
+or `pytest` yourself: the `test-runner-guard` hook refuses them.
+
+In a project, `lw verify` runs the steps of `ci.gate` and then `lw test`. The framework has no
+`launchwright.config.ts`, so `lw verify` does not run here. `tools/repo/gate.sh` does its work.
+
+The steps of `tools/repo/gate.sh`, in order:
+
+| Step | Command | Fails when |
+|---|---|---|
+| `install` | `CI=true pnpm install --frozen-lockfile`, `uv sync --all-packages --frozen`, `pnpm --filter @launchwrighthq/qa-adapter exec playwright install chromium` | A lockfile is stale. |
+| `deps` | `node tools/repo/check-deps.mjs`, `node tools/repo/check-imports.mjs`, then `node --import tsx tools/repo/check-version.mts` | Two workspace packages declare two ranges of one dependency, the workspace has a cycle, a file imports a package that its package does not list, a shipped file imports a dependency whose `@types` package is a dev dependency only, or a module, CLI, theme, tools or docs manifest holds a version other than the root `VERSION`. |
+| `cli` | `tools/repo/cli-dist.sh`: builds `cli/dist`, or reuses it when it matches the CLI sources | The CLI does not build. |
+| `typecheck` | `pnpm -r typecheck` | A package has a type error. |
+| `test` | `node --import tsx tools/repo/test.mts --all --target local` | A TS or Python test fails. |
+| `contracts` | Vitest on `modules/<m>/ts/tests/contract` of each module (the TS suites; the `test` step and the CI job `contracts-py` run the Python suites) | A driver fails its contract suite, or no module has a suite. The output names the module. |
+| `ruff` | `uv run --no-sync ruff check modules playground/apps/ai playground/tests` | A Python file breaks a ruff rule. |
+| `mypy` | `tools/repo/mypy-all.sh` (each module package), then `mypy --strict` on the playground AI app | A Python file has a type error. |
+| `lint` | `tools/repo/lint.sh` (ESLint), ESLint on `playground/apps` and `playground/tests`, then `uv run --no-sync python -m launchwright.testing.services.lint --root <repo> --all`, then `node --import tsx tools/repo/import-contracts.mts` (import-linter) | A TS file breaks a lint rule, a Python test or module source file breaks a rule of the Python check of `lw test lint`, or a Python module imports a module outside its `requires`. |
+| `docs` | `pnpm lw-docs gen --check`, `pnpm lw-docs build`, `ah lint` on the guide pages, `pnpm lw-docs stale` | A reference page differs from the generator, a link is dead, or a guide page breaks the prose rules. |
+| `module-check` | `node cli/dist/main.mjs module check` | A module file sits outside the module layout, or a test sits outside its tier folder. |
+| `harness` | `node --import tsx tools/repo/harness.mts check`, then `lw harness check` in `playground/` | `.agents/harness.toml` differs from what sync writes, or an installed harness file differs from its lockfile hash (`ah check`). |
+| `targets` | `tools/repo/test.mts targets sync --check` | `.devbox/config.env` differs from what `lw test targets sync` writes, or the devbox client is not the pin (see below). |
+| `playground` | `lw check`, `tsc` on `playground/tests`, then `lw test --all --target local` in `playground/` on the `lwVitest` preset | Chromium, `ffmpeg` or `ffprobe` is missing, or a project file, a synthetic check or a playground test fails. |
+
+The `test` step leaves `playground/` out (`testing.exclude` in `tools/repo/framework-config.mts`).
+The playground is a project of its own, and the `playground` step runs its tests.
+
+`check-deps.mjs` keeps one range per dependency, so `instanceof` works across modules. Align on
+the newer range. The root `node_modules` holds no hoisted package, so each package lists every
+dependency that its tests import. The playground and `tools/` are workspace packages too. The
+root `package.json` lists the root tooling only. The tests of `kernel`, `env` and `dev`
+take `fakeClock`, `tmpDir` and `sweep` from `@launchwrighthq/kernel/testing`, because `testing` has
+them as peers.
+`lint.sh <module ...>` lints some modules and skips a Python-only one.
+
+The devbox client is the root devDependency
+`"@launchwrighthq/devbox-client": "github:launchwrighthq/devbox-client#v<version>"`.
+`pnpm install` puts the command at `node_modules/.bin/devbox`. A worktree without it uses the main
+checkout's copy. `tools/repo/framework-config.mts` reads
+`testing.targets.devbox.version` from that line, so the pin is in one place. To move the pin,
+change the tag in `package.json`, run `pnpm install`, then `pnpm lw-test targets sync --check`.
+Run `node_modules/.bin/devbox doctor` first when a devbox run fails.
+
+`playground/` is a project made with `lw new` that enables every module with fake or local
+drivers. Its tests are the synthetic checks of the framework that run locally. A module change that breaks another module, a driver contract or a project file shows there.
+
+The root `VERSION` holds the framework version, and only `pnpm lw-release` moves it.
+`pnpm lw-release [patch|minor|major|X.Y.Z] [--push] [--dry-run]` runs the release service of the
+`release` module with the framework layout. It writes `modules/<scope>/CHANGELOG.md` from the
+commit scope, and the root `CHANGELOG.md` section with the module table. Its verify step is the
+land gate (`node_modules/.bin/devbox verify`). The playground keeps its own `VERSION`. A release
+with a breaking commit needs `docs/upgrading/<version>.md` first, else it fails with
+`release.upgrade.missing`.
+
+A pushed tag publishes through `.github/workflows/publish.yml`. `pnpm lw-publish v<X.Y.Z>
+[--no-gate] [--dry-run]` runs the same publish from a workstation, with no workflow: check out the
+tag first. It runs the land gate, checks that the uv git dependencies of the tag resolve, packs,
+publishes each npm package to GitHub Packages, and makes the GitHub release with the wheels. It
+skips a version that the registry holds. The token is `NODE_AUTH_TOKEN`, else the `gh` login,
+which needs the `write:packages` scope.
+
+## Agent harness
+
+`pnpm harness sync` installs the pinned agent-harness package into this repo with the `testing`
+module manifest.
+`tools/repo/framework-config.mts` holds the config (`baseBranch`, `gateCommand`, `testCommand`).
+Sync writes `.agents/harness.toml`, `.claude/agent-harness/`, `.claude/skills/`,
+`.claude/rules/lw/`, `.codex/hooks.json`, `.agents/skills/`, `.githooks/` and the block below.
+Change a module manifest or the config, never an installed copy. Then run `pnpm harness sync`
+here and `lw harness sync` in `playground/`. A harness change is a release of the harness
+repository first. To move the pin, change the tag in both `package.json` files, run `pnpm install`,
+then both syncs. `pnpm harness check` and
+`pnpm harness selftest` check the install. `python3 .claude/agent-harness/bin/ah config get <key>`
+prints one fact, for example `harness.baseBranch`.
+
+<!-- lw-harness:start -->
+## Harness rules and skills
+
+`ah install` writes this block from the harness manifests. Do not edit it by hand.
+Claude Code loads the rule files by itself. Codex does not load `.claude/rules/` and does not expand
+`@` imports, so read each rule below that covers the files you change before you change them.
+
+| Rule | Covers | File |
+|---|---|---|
+| Anti-slop: Simplified Technical English, banned words and patterns, no em dashes | every file | `.claude/rules/lw/anti-slop.md` |
+| Git workflow: worktrees, landing, no stash | every file | `.claude/rules/lw/git-workflow.md` |
+| Secrets: never read a credential file | every file | `.claude/rules/lw/secrets.md` |
+| Spec format and rendering | `docs/specs/**`, `docs/superpowers/plans/**` | `.claude/rules/lw/spec-format.md` |
+| The report at the end of a task and the levels of done | every file | `.claude/rules/lw/operator-report.md` |
+| Codex: hooks, trust and the skill adapters | every file | `.claude/rules/lw/codex.md` |
+| Instance-agnostic code: correct with two or more replicas | every file | `.claude/rules/lw/instance-agnostic.md` |
+| Code limits: one concern per file, small functions, layer boundaries, the comment budget and error handling | every file | `.claude/rules/lw/code-limits.md` |
+| Core principles: truth over optimism, verify before done, ask before an uncertain change | every file | `.claude/rules/lw/core-principles.md` |
+| Tests: tiers, names, the rules for test content, timeouts and workers, and how to run lw test | `**/tests/**`, `**/testing/**` | `.claude/rules/lw/testing.md` |
+
+Skills: `lw-spec-write`, `lw-spec-audit`, `lw-spec-reconcile`, `lw-goal-spec`, `lw-work-status`, `lw-branch-audit`, `lw-land`, `lw-env`, `lw-deploy-status`, `lw-spec-mockup`, `lw-docs`, `lw-testing`. Claude Code runs one as `/<name>`, Codex as `$<name>`.
+A skill reads project facts from `.agents/harness.toml` and free-text notes from `.claude/adapters/<skill name without lw->/`.
+
+<!-- lw-harness:end -->

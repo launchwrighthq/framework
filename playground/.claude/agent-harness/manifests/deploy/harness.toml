@@ -1,0 +1,15 @@
+[[skill]]
+id = "lw-deploy-compose-ssh"
+dir = "harness/skills/lw-deploy-compose-ssh"
+
+[[skill]]
+id = "lw-deploy-aws"
+dir = "harness/skills/lw-deploy-aws"
+
+[[skill]]
+id = "lw-deploy-digitalocean"
+dir = "harness/skills/lw-deploy-digitalocean"
+
+[[skill]]
+id = "lw-deploy-digitalocean-app"
+dir = "harness/skills/lw-deploy-digitalocean-app"

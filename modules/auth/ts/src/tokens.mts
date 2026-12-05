@@ -1,0 +1,71 @@
+import { type Token, token } from '@launchwrighthq/kernel';
+import { ACCOUNT_FOLD_HOOKS, type Db, USER_DATA, type UserDataHookRegistry } from '@launchwrighthq/db';
+import type { AuthActivity, EventSink } from './services/activity.mts';
+import type { AuthService } from './services/auth.mts';
+import type { DeviceService } from './services/devices.mts';
+import type { FoldHookRegistry } from './services/fold-hooks.mts';
+import type { LinkTokenService } from './services/link-tokens.mts';
+import type { AccountLinker } from './services/linker.mts';
+import type { AccountMerger } from './services/merger.mts';
+import type { AuthMethodManager } from './services/methods.mts';
+import type { SecondFactorManager } from './services/second-factor.mts';
+import type { SessionService } from './services/sessions.mts';
+import type { TotpService } from './services/totp.mts';
+import type { UserDataService } from './services/user-data.mts';
+import type { UserRepository } from './services/users.mts';
+import type { VisitorService } from './services/visitors.mts';
+
+/** The auth service: sign-in, the second factor, impersonation, passwords. */
+export const AUTH = token<AuthService>('auth');
+
+/** The sign-in methods of config `auth.methods`. */
+export const AUTH_METHODS = token<AuthMethodManager>('auth.methods');
+
+/** Sessions: create, verify, list, end. */
+export const SESSIONS = token<SessionService>('auth.sessions');
+
+/** Users and identities. A project extends `UserRepository` and rebinds this token. */
+export const USERS = token<UserRepository>('auth.users');
+
+/** TOTP, recovery codes and trusted browsers. */
+export const TOTP = token<TotpService>('auth.totp');
+
+/** The second-factor drivers of config `auth.secondFactor`. */
+export const AUTH_SECOND_FACTORS = token<SecondFactorManager>('auth.second-factors');
+
+/** Devices: launch reports, list, rename, forget, and the time zone of a user. */
+export const DEVICES = token<DeviceService>('auth.devices');
+
+/** Visitors: the cookie before sign-in, attach at sign-in, the PWA claim. */
+export const VISITORS = token<VisitorService>('auth.visitors');
+
+/** One-time link tokens. */
+export const LINK_TOKENS = token<LinkTokenService>('auth.link-tokens');
+
+/** Plans and claims of a link between two accounts. */
+export const ACCOUNT_LINKER = token<AccountLinker>('auth.linker');
+
+/** The account ledger: merges with fold hooks. */
+export const ACCOUNT_MERGER = token<AccountMerger>('auth.merger');
+
+/**
+ * The fold hooks of the app: the `db` token `ACCOUNT_FOLD_HOOKS`, typed for `Db`. A module
+ * registers its hook in `register()` or `boot()`: `app.get(AUTH_FOLD_HOOKS).register(hook)`. A
+ * module that cannot depend on `auth` (such as `payments` or `telegram`) uses `ACCOUNT_FOLD_HOOKS`.
+ */
+export const AUTH_FOLD_HOOKS = ACCOUNT_FOLD_HOOKS as Token<FoldHookRegistry>;
+
+/** The `auth_events` log and the event sink. */
+export const AUTH_ACTIVITY = token<AuthActivity>('auth.activity');
+
+/** Where the kernel events of `auth` go. The provider binds the queue outbox when the app has it. */
+export const AUTH_EVENT_SINK = token<EventSink>('auth.event-sink');
+
+/**
+ * The user data hooks of the app: the `db` token `USER_DATA`, typed for `Db`. A module registers a
+ * hook for data that the `personal` and soft delete markers cannot reach.
+ */
+export const AUTH_USER_DATA_HOOKS = USER_DATA as Token<UserDataHookRegistry<Db>>;
+
+/** User data export, erasure, restore and the purge after the grace period. */
+export const USER_DATA_SERVICE = token<UserDataService>('auth.user-data-service');

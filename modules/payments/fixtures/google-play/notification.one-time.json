@@ -1,0 +1,11 @@
+{
+  "version": "1.0",
+  "packageName": "com.example.shop",
+  "eventTimeMillis": "1796990001000",
+  "oneTimeProductNotification": {
+    "version": "1.0",
+    "notificationType": 1,
+    "purchaseToken": "tok-product-1",
+    "sku": "credits.pack_100"
+  }
+}

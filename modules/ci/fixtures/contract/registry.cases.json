@@ -1,0 +1,10 @@
+{
+  "kind": "ci.registry",
+  "specVersion": "1",
+  "cases": [
+    { "name": "list gives each manifest of a repository with its digest, tags and update time" },
+    { "name": "remove deletes one manifest, and the next list no longer holds it" },
+    { "name": "a repository that the registry does not know is ci.registry.not-found" },
+    { "name": "live: liveDigests gives the sha256 digests that a deployment pins" }
+  ]
+}

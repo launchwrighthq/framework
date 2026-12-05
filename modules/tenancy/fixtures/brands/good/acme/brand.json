@@ -1,0 +1,9 @@
+{
+  "name": "Acme",
+  "title": "Acme Notes",
+  "colors": { "seed": "#1f6f5c", "variant": "content" },
+  "icons": { "source": "icon.svg", "maskable": "icon.svg" },
+  "manifest": { "shortName": "Acme", "themeColor": "#1f6f5c" },
+  "seo": { "description": "Notes by Acme.", "keywords": ["notes"], "titleTemplate": "%s | Acme" },
+  "og": { "image": "og.png", "alt": "The Acme logo" }
+}

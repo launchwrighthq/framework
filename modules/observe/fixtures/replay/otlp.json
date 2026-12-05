@@ -1,0 +1,17 @@
+{
+  "provider": "OpenTelemetry collector, OTLP/HTTP JSON, POST /v1/metrics",
+  "config": { "endpoint": "http://otel-collector:4318", "serviceName": "api", "headers": { "x-api-key": "otlp-key-0000" }, "intervalMs": 0 },
+  "request": {
+    "method": "POST",
+    "url": "http://otel-collector:4318/v1/metrics",
+    "headers": { "content-type": "application/json", "x-api-key": "otlp-key-0000" }
+  },
+  "responses": {
+    "ok": { "status": 200, "headers": { "content-type": "application/json" }, "body": "{\"partialSuccess\":{}}" },
+    "refused": {
+      "status": 400,
+      "headers": { "content-type": "application/json" },
+      "body": "{\"code\":3,\"message\":\"proto: syntax error (line 1:1): unexpected token\"}"
+    }
+  }
+}

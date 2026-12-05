@@ -1,0 +1,8 @@
+{
+  "name": "@playground/contract",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./api": "./src/api.gen.mts"
+  }
+}

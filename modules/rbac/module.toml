@@ -1,0 +1,15 @@
+name = "rbac"
+summary = "Open permission registry, generated permission types, many roles per user, tenant-scoped roles, grant only what you hold"
+requires = ["kernel", "db"]
+role = "shared"
+languages = ["ts", "py"]
+
+[contributes]
+providers   = ["rbacProvider"]
+schema      = "ts/src/schema.mts"
+tables      = ["rbac.roles", "rbac.role_permissions", "rbac.user_roles"]
+permissions = ["roles.read", "roles.write", "roles.assign"]
+commands    = ["lw rbac types"]
+
+[testing]
+services = ["postgres"]

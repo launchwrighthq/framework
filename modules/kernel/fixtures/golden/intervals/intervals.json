@@ -1,0 +1,13 @@
+{
+  "source": "Newcombe RG. Two-sided confidence intervals for the single proportion (Stat Med 1998;17:857-872), method 3; Interval estimation for the difference between independent proportions (Stat Med 1998;17:873-890), method 10. Values rounded to 4 decimals as published.",
+  "wilson": [
+    { "reached": 81, "exposed": 263, "low": 0.2553, "high": 0.3662 },
+    { "reached": 15, "exposed": 148, "low": 0.0624, "high": 0.1605 },
+    { "reached": 0, "exposed": 10, "low": 0, "high": 0.2775 },
+    { "reached": 1, "exposed": 29, "low": 0.0061, "high": 0.1718 }
+  ],
+  "newcombe": [
+    { "a": { "reached": 48, "exposed": 80 }, "b": { "reached": 56, "exposed": 70 }, "value": 0.2, "low": 0.0524, "high": 0.3339 },
+    { "a": { "reached": 3, "exposed": 10 }, "b": { "reached": 9, "exposed": 10 }, "value": 0.6, "low": 0.1705, "high": 0.809 }
+  ]
+}

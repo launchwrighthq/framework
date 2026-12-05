@@ -1,0 +1,40 @@
+{
+  "source": "rapidmail.work public API answers, in the shapes of its emails endpoints. Ids and addresses are replaced.",
+  "send": { "status": 200, "body": { "id": "em_7Hq2XkP9mR4sT1vW3yZ5" } },
+  "domainNotReady": {
+    "status": 422,
+    "body": { "error": { "code": "domain_not_ready", "message": "The From domain is not one of your domains, its DKIM and SPF records are not found, or it is paused." } }
+  },
+  "sendingLimit": {
+    "status": 429,
+    "body": { "error": { "code": "sending_limit", "message": "The recipients of the last hour or day reached your limit." } }
+  },
+  "emailDetail": {
+    "id": "em_7Hq2XkP9mR4sT1vW3yZ5",
+    "source": "api",
+    "from": "orders@shop.example",
+    "fromDomain": "shop.example",
+    "to": ["jan@example.com"],
+    "subject": "Your order shipped",
+    "tags": [{ "name": "kind", "value": "shipping" }],
+    "scheduledAt": null,
+    "createdAt": "2026-11-10T09:00:00.000Z",
+    "cc": [],
+    "bcc": [],
+    "replyTo": null,
+    "trackOpens": false,
+    "trackClicks": false
+  },
+  "emailQueued": {
+    "status": "queued",
+    "submittedAt": "2026-11-10T09:00:01.000Z",
+    "events": [{ "type": "email.queued", "at": "2026-11-10T09:00:01.000Z", "recipient": "jan@example.com", "reason": null, "url": null }]
+  },
+  "emailAccepted": { "status": "accepted", "submittedAt": null, "events": [] },
+  "emailFailed": {
+    "status": "failed",
+    "submittedAt": null,
+    "events": [{ "type": "email.failed", "at": "2026-11-10T09:00:11.000Z", "recipient": "jan@example.com", "reason": "submission failed", "url": null }]
+  },
+  "emailForbidden": { "status": 403, "body": { "error": { "code": "forbidden", "message": "the key lacks the scope emails:read" } } }
+}

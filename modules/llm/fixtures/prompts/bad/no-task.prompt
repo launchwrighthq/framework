@@ -1,0 +1,6 @@
+---
+description: A bad fixture.
+variables:
+  name: a name
+---
+{% block user %}{{ name }}{% endblock %}

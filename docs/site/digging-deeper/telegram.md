@@ -1,0 +1,768 @@
+---
+title: Telegram
+sources:
+  - modules/telegram/README.md
+  - modules/telegram/module.toml
+  - modules/telegram/env.toml
+  - modules/telegram/ts/src/config.mts
+  - modules/telegram/ts/src/tokens.mts
+  - modules/telegram/ts/src/provider.mts
+  - modules/telegram/ts/src/routes.mts
+  - modules/telegram/ts/src/http/webhook.mts
+  - modules/telegram/ts/src/engine/services/feature.mts
+  - modules/telegram/ts/src/engine/services/context.mts
+  - modules/telegram/ts/src/engine/services/wizard.mts
+  - modules/telegram/ts/src/engine/services/screen.mts
+  - modules/telegram/ts/src/engine/services/navigator.mts
+  - modules/telegram/ts/src/engine/services/sender.mts
+  - modules/telegram/ts/src/engine/services/runtime.mts
+  - modules/telegram/ts/src/engine/services/offer.mts
+  - modules/telegram/ts/src/engine/services/confirm.mts
+  - modules/telegram/ts/src/engine/services/pagination.mts
+  - modules/telegram/ts/src/engine/services/loader.mts
+  - modules/telegram/ts/src/drivers/state/contract.mts
+  - modules/telegram/ts/src/drivers/rate-gate/db.mts
+  - modules/telegram/ts/src/engine/services/bot-api.mts
+  - modules/telegram/ts/src/services/links.mts
+  - modules/telegram/ts/src/services/version.mts
+  - modules/telegram/ts/src/services/whoami.mts
+  - modules/telegram/ts/src/services/ping.mts
+  - modules/telegram/ts/src/services/cancel.mts
+  - modules/telegram/ts/src/services/media.mts
+  - modules/telegram/ts/src/services/locale.mts
+  - modules/telegram/ts/src/services/setlang.mts
+  - modules/telegram/ts/src/services/deeplink.mts
+  - modules/telegram/ts/src/services/alert.mts
+  - modules/telegram/ts/src/services/maintenance.mts
+  - modules/telegram/ts/src/services/admission.mts
+  - modules/telegram/ts/src/services/log-scrub.mts
+  - modules/telegram/ts/src/menu/services/menu-sync.mts
+  - modules/telegram/ts/src/menu/services/release-sync.mts
+  - modules/telegram/ts/src/commands/tg.command.mts
+  - modules/telegram/ts/src/miniapp/services/startapp.mts
+  - modules/telegram/ts/src/testing/index.mts
+  - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
+synced:
+  commit: 5b892b090
+  hash: sha256:6c2ab4c173d2659b1c7537f06387558983f29203c2997231b0d7e2a859da462e
+---
+
+# Telegram
+
+- [Introduction](#introduction)
+- [Adding the Module](#adding-the-module)
+- [Configuration](#configuration)
+  - [Bots and Tokens](#bots-and-tokens)
+  - [Webhook or Polling](#webhook-or-polling)
+- [Defining a Feature](#defining-a-feature)
+  - [Commands and Buttons](#commands-and-buttons)
+  - [Messages, Updates and Middlewares](#messages-updates-and-middlewares)
+  - [Access Rules](#access-rules)
+  - [Sessions](#sessions)
+- [Wizards](#wizards)
+- [The UI Router](#ui-router)
+- [State and Offers](#state-and-offers)
+- [UI Helpers](#ui-helpers)
+  - [Confirm](#confirm)
+  - [Pagination](#pagination)
+  - [Loaders](#loaders)
+- [Sending Messages](#sending-messages)
+- [Media and Files](#media-and-files)
+- [The Command Menu](#the-command-menu)
+- [Ready-made Commands](#ready-made-commands)
+- [Users, Chats and Links](#users-chats-and-links)
+- [Mini Apps](#mini-apps)
+- [Operations](#operations)
+- [Telegram Commands](#telegram-commands)
+- [Testing](#testing)
+- [Reference](#reference)
+
+## Introduction {#introduction}
+
+The `telegram` module runs Telegram bots in your project. It gives you a bot engine with its own
+Bot API client, a webhook route for each bot, polling with a leader lock, features, one access
+policy, keyboards, wizards and sessions. This page builds a bot for the `podcasts` project. The bot
+answers `/start` and `/latest`, runs a short wizard that picks a topic, and sends under the limits
+of Telegram. Campaigns to many readers are the `broadcasts` module, which sends through the
+`telegram` channel of [notifications](notifications.md). The module is TypeScript only.
+
+## Adding the Module {#adding-the-module}
+
+```bash
+lw add telegram
+```
+
+`lw add` also adds the modules that `telegram` requires: `kernel`, `db`, `http`, `queue`, `cache`,
+`i18n`, `rbac` and `secrets`. It writes `modules.telegram` in `launchwright.config.ts` and merges
+the env keys `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` into `env.toml`. It also writes two
+files that your project owns: `apps/api/src/telegram/start.feature.mts` and
+`locales/en/bot.json`.
+
+The submodules `engine`, `menu`, `bots` and `miniapp` are on by default. The submodule `console`
+needs the modules `console` and `api`. The submodule `stars` needs `payments`. The submodule
+`mtproto` needs the npm package `telegram` (GramJS).
+
+## Configuration {#configuration}
+
+The config section is `telegram`. The `podcasts` bot has one webhook bot, and the sender keeps its
+default limits:
+
+```ts
+import { defineConfig } from '@launchwrighthq/kernel';
+
+export default defineConfig({
+  name: 'podcasts',
+  modules: {
+    // ...
+    telegram: {
+      webhook: { secret: process.env['TELEGRAM_WEBHOOK_SECRET'], baseUrl: 'https://api.podcasts.example' },
+      bots: { podcasts: { token: process.env['TELEGRAM_BOT_TOKEN'] } },
+      users: { track: true },
+    },
+  },
+});
+```
+
+A missing key fails `app.boot()` with a `BootError` that names the key and the env file, for
+example `telegram.webhook.secret` or `telegram.bots.podcasts.token`.
+
+### Bots and Tokens {#bots-and-tokens}
+
+`bots.<name>` declares one bot. The name is lower case and starts with a letter. The `token` has
+the form `<bot id>:<secret>`. A bot that keeps its token in a vault other than `config` gives `id`
+instead.
+
+| Key | Default | What it does |
+|---|---|---|
+| `bots.<name>.token` | none | The token. Required with the `config` vault. |
+| `bots.<name>.id` | from the token | The bot id. Required when the token is not in config. |
+| `bots.<name>.transport` | `webhook` | `webhook` or `polling`. |
+| `bots.<name>.manager` | `false` | The bot adopts managed bots from its `managed_bot` updates. |
+| `vault.default` | `config` | The token vault: `config`, `secrets` or `sealed`. |
+
+The `secrets` vault reads the token from the `secrets` module, and `sealed` keeps it encrypted in
+the table `telegram_bots`. The `sealed` vault needs `secrets.sealed` and a sealing key in the
+process. Without them, boot fails with `telegram.config` that names `telegram.vault.default`, and
+the cause carries `secrets.sealed.key`. `BotRegistry` (from `@launchwrighthq/telegram/bots`) also holds bots that
+you add at run time with `add({ token, name })`.
+
+### Webhook or Polling {#webhook-or-polling}
+
+`TELEGRAM` is the runtime of the module. It receives webhook updates, runs the router, sets
+webhooks and starts pollers. Import it with `import { TELEGRAM } from '@launchwrighthq/telegram'`.
+
+A webhook bot receives each update at `POST /tg/bots/:botId` (route id `telegram.webhook`). Mount
+the route in the API app:
+
+```ts
+import { buildHonoApp, entries } from '@launchwrighthq/http';
+import { telegramRoutes } from '@launchwrighthq/telegram';
+
+entries.node(buildHonoApp(app, [telegramRoutes]), 3000);
+```
+
+The route checks the secret header, then the bot, then the JSON body. It dedupes the update id
+through `queue_inbound` and answers 200 at once. The update runs after the answer. A second
+delivery of one update id answers `{ ok: true, duplicate: true }` and does not run.
+
+At most `telegram.webhook.maxInFlight` updates run at once in one process (default 32). Over the
+cap, the route answers 503 with `Retry-After: 1` and `{ ok: false, error: 'busy' }`, before the
+dedupe, so Telegram sends the update again later. A burst of updates then never holds more database
+connections than the cap allows. `app.get(TELEGRAM).inFlight` gives the slots in use.
+
+Run `lw tg webhook set` once per environment so that Telegram knows the URL. A bot with transport
+`polling` needs no public URL. Call `app.get(TELEGRAM).startPolling()` in the process that polls.
+Each poller works only while it holds the leader lock `telegram.polling:<botId>`, so a second
+replica waits as a standby. Telegram refuses two pollers of one token, so use the webhook with
+more than one replica.
+
+## Defining a Feature {#defining-a-feature}
+
+A feature is one unit of bot behavior. `defineFeature` checks the manifest and returns it. You add
+it to the registry of the app:
+
+```ts
+import { defineFeature, TELEGRAM_FEATURES } from '@launchwrighthq/telegram';
+
+export const episodes = defineFeature({
+  name: 'episodes',
+  commands: {
+    async start(ctx) {
+      await ctx.reply('Welcome to Podcasts.', {
+        keyboard: [[{ text: 'Latest episode', action: 'episodes:latest' }]],
+      });
+    },
+    async latest(ctx) {
+      await ctx.reply('Latest: The Daily Build #42');
+    },
+  },
+  actions: {
+    async 'episodes:latest'(ctx) {
+      await ctx.answer();
+      await ctx.reply('Latest: The Daily Build #42');
+    },
+  },
+  menu: [
+    { command: 'start', description: 'bot.menu.start', priority: 10 },
+    { command: 'latest', description: 'bot.menu.latest', priority: 20 },
+  ],
+});
+
+app.get(TELEGRAM_FEATURES).add(episodes);
+```
+
+A menu entry must name a command of the same feature, or `defineFeature` throws. Two features that
+claim one command, action or wizard on one bot fail. The field `bots` limits a feature to some
+bots, by the config name (`podcasts`), by `db:<id>` or `managed:<id>`, or by `db:*` and `managed:*`.
+
+### Commands and Buttons {#commands-and-buttons}
+
+A command name has 1 to 32 characters of `a-z`, `0-9` and `_`. A button route is
+`<namespace>:<action>`, and the key of `actions` is that route. The context `ctx` gives
+`reply`, `edit`, `answer`, `t`, `keyboard`, `help` and `session`. `ctx.t(key)` reads an i18n key in
+the locale of the user. `ctx.edit` changes the message of a button tap, and an edit to the same text
+is not an error.
+
+Callback data of 64 bytes or less goes in the button. Longer data goes into the session store under
+a short hash. The codec never cuts data. A tap on an expired hash answers "This button is no longer
+active."
+
+The router runs in this order: the middlewares of every feature, the handlers of `updates`, a
+command, a button tap, a running wizard, and then the `messages` handlers by `priority`.
+
+### Messages, Updates and Middlewares {#messages-updates-and-middlewares}
+
+A feature has three more hooks. `messages` handles text that is no command. `updates` handles one
+update kind, such as `my_chat_member`. `middlewares` wrap every update. Each `messages` entry has a
+`priority`, and the entries of all features run in ascending order. A handler calls `next()` when
+the message is not for it:
+
+```ts
+const guard = defineFeature({
+  name: 'guard',
+  messages: [
+    {
+      priority: 100,
+      async run(ctx, next) {
+        if (!ctx.message?.text?.startsWith('http')) return next();
+        await ctx.reply('Send the title of an episode, not a link.');
+      },
+    },
+  ],
+  updates: {
+    my_chat_member: async (ctx) => {
+      await ctx.session('topic').clear();
+    },
+  },
+  middlewares: [
+    async (ctx, next) => {
+      ctx.state['startedAt'] = Date.now();
+      await next();
+    },
+  ],
+});
+```
+
+A middleware that does not call `next()` stops the update. `ctx.state` carries values from a
+middleware to the handlers that run after it.
+
+### Access Rules {#access-rules}
+
+One policy decides the gate of a handler, the menu and `/help`. A rule is a role, a list of roles,
+or `{ roles, permission, chats, test }`. Set a rule on a feature, a command, an action or a message
+handler. A command that a user may not run behaves as an unknown command. A tap on a refused action
+shows an alert.
+
+Config bots get their roles from `telegram.access`:
+
+```ts
+telegram: {
+  // ...
+  access: { roles: { admin: [5001] }, defaultRoles: ['user'] },
+},
+```
+
+`access.roles.<name>` lists Telegram user ids. Set `access.provider: 'db'` to keep roles in the
+table `telegram_roles`. Then the private commands `/grant`, `/revoke` and `/roles` work for the role
+in `access.adminRole`, and `/grant` gives only the roles in `access.grantable`.
+
+### Sessions {#sessions}
+
+`ctx.session(kind)` returns a handle with `get`, `set` and `clear`. The value belongs to one bot,
+one chat and one user. A session lives `sessions.ttlMs` (24 hours by default).
+
+```ts
+await ctx.session('topic').set('engineering');
+const topic = await ctx.session('topic').get<string>();
+```
+
+Without `sessions.default`, the driver is `db` when the `db` provider is bound, else `memory`. The
+`db` driver keeps the sessions in the table `telegram_sessions`, so run `lw db migrate` first. The
+`memory` driver forgets sessions when the process stops, and each replica has its own. A deployed
+environment refuses `memory` with `kernel.driver.local`. Use `sessions: { default: 'cache' }` or
+`'db'` there. Both drivers have the capability `shared`.
+
+## Wizards {#wizards}
+
+A wizard is a dialog of several steps. `reduce` and `render` are pure functions of the state. The
+engine stores the state in the session, signs each button and shows the view. This wizard asks
+the topic of a `podcasts` subscription:
+
+```ts
+import { defineWizard } from '@launchwrighthq/telegram';
+
+interface Subscribe {
+  topic?: string;
+}
+
+export const subscribe = defineWizard<Subscribe>({
+  id: 'subscribe',
+  start: () => ({}),
+  reduce(state, event) {
+    if (event.type === 'action' && event.action === 'topic') return { done: { topic: event.args[0] as string } };
+    return { state };
+  },
+  render: () => ({
+    text: 'Which topic?',
+    buttons: [[{ text: 'Engineering', action: 'topic', args: ['engineering'] }, { text: 'Design', action: 'topic', args: ['design'] }]],
+  }),
+  finish: (state) => `You follow ${state.topic}.`,
+});
+```
+
+List the wizard in `wizards: [subscribe]` of a feature. Start it from a handler with
+`ctx.startWizard('subscribe')`. The actions `back` and `cancel` are built in. A wizard button holds
+a signature that the engine checks with `safeEqual`. A tap works only on the message that shows
+the wizard now, and only with an action that this message offers. Any other tap gets the expired
+text.
+
+`runWizard(subscribe, undefined, events)` runs a wizard with no I/O, which makes it easy to test.
+
+## The UI Router {#ui-router}
+
+The router builds a bot from screens, the way a web router builds a site from routes. A route has a
+path with params, a `load` for data, a `view` for the screen, and an `access` guard. The navigator
+keeps a back stack per user in the session, renders one screen in one message, and adds Back and
+Home. `defineRouter` returns a feature, so access, i18n and the menu work as before. This router
+lists the `podcasts` subscriptions and opens one:
+
+```ts
+import { defineRouter, link, redirect, route } from '@launchwrighthq/telegram';
+
+export const panel = defineRouter({
+  name: 'panel',
+  home: 'home',
+  routes: [
+    route('home', {
+      view: () => ({ text: 'Your podcasts.', rows: [[link('Subscriptions', 'subs')]] }),
+    }),
+    route('subs', {
+      load: (ctx) => listSubscriptions(ctx),
+      view: (_ctx, { data }) => ({ text: `You follow ${data.length} topics.`, rows: data.map((s) => [link(s.title, `subs/${s.id}`)]) }),
+    }),
+    route('subs/:id', {
+      load: async (ctx, { params }) => (await findSubscription(ctx, params.id)) ?? redirect('subs'),
+      view: (_ctx, { params }) => ({ text: `Subscription ${params.id}` }),
+    }),
+  ],
+  commands: { start: 'home', subs: 'subs' },
+});
+```
+
+A button from `link(label, path)` moves to that route. The navigator adds a Back button that pops
+to the screen below, and a Home button that returns to `home`, once the user is past the home
+screen. A view sets `fresh: true` to send a new message instead of editing the current one.
+
+`/start` renders the home route, and `/help` lists the visible commands. A `/start <payload>` deep
+link maps to a path, so `t.me/bot?start=subs_42` opens `subs/42`. An unknown payload opens home.
+
+A route with `access` that the actor fails answers the denied alert and renders no body. A `load`
+that returns `redirect(path)` renders that path instead. An unknown path renders the `*` fallback
+route. A route with `prompt: true` sends the next text message to its `onText`.
+
+For a one-screen menu, `command` and `buttons` build a router in one line:
+
+```ts
+import { buttons, command } from '@launchwrighthq/telegram';
+
+export const menu = command('/menu', buttons(['Rotate', 'Disable', 'Delete']));
+```
+
+Each label becomes a link to a child route of its slug, such as `rotate`.
+
+> [!NOTE]
+> Use the router for navigation and a [wizard](#wizards) for input. A wizard that
+> `ctx.startWizard` opens from a screen returns to the screen when it finishes.
+
+## State and Offers {#state-and-offers}
+
+The state store keeps a keyed value behind a button, with an optional lifetime and use count. It is
+the driver kind `telegram.state`, with the drivers `memory`, `db`, `redis` and `fake`. Without
+`state.default`, the driver is `db` when the `db` provider is bound, else `memory`. The `memory`
+driver forgets on restart and each replica keeps its own, so a deployed environment refuses it with
+`kernel.driver.local`. Use `db` (table `telegram_state`) or `redis` there. Both have the capability
+`shared` and `durable`.
+
+```ts
+telegram: {
+  // ...
+  state: { default: 'db' },
+},
+```
+
+An offer is a button whose action and data live in the store, not in the button. `ctx.offer`
+writes the action and the data and returns an id. `offerButton(text, id)` builds the button. A tap
+resolves the data server-side, spends one use, and runs the action with the data in `ctx.offerData`.
+This `podcasts` bot offers a one-time pro plan trial that expires in an hour:
+
+```ts
+import { defineFeature, offerButton } from '@launchwrighthq/telegram';
+
+export const trial = defineFeature({
+  name: 'trial',
+  commands: {
+    async trial(ctx) {
+      const id = await ctx.offer({ action: 'trial:claim', data: { plan: 'pro' }, ttlMs: 60 * 60_000, uses: 1 });
+      await ctx.reply('Claim a pro trial?', { keyboard: [[offerButton('Claim', id)]] });
+    },
+  },
+  actions: {
+    async 'trial:claim'(ctx) {
+      await ctx.answer();
+      const { plan } = ctx.offerData as { plan: string };
+      await ctx.reply(`Claimed the ${plan} trial.`);
+    },
+  },
+});
+```
+
+The button holds only the id, so a long payload never meets the 64-byte callback limit, and a user
+cannot forge the data. A tap after the lifetime, or a second tap past `uses`, answers the expired
+notice and runs no handler. Omit `ttlMs` for an offer that never expires, and `uses` defaults to 1.
+
+## UI Helpers {#ui-helpers}
+
+Three helpers build common screens on the state store. Import each from `@launchwrighthq/telegram`.
+
+### Confirm {#confirm}
+
+`confirm(ctx, { text, onYes, data })` sends a yes and no dialog and stores the data under a token.
+It runs `onYes` only on a yes tap, and the handler reads the data with `takeConfirm`. A no tap, an
+expired token or a second tap runs no handler. `confirmFeature()` ships the same as a drop-in
+feature.
+
+```ts
+import { confirm, takeConfirm } from '@launchwrighthq/telegram';
+
+await confirm(ctx, { text: 'Delete this subscription?', onYes: 'subs:delete', data: { id: 42 } });
+// in the 'subs:delete' action:
+const { data } = await takeConfirm<{ id: number }>(ctx);
+```
+
+### Pagination {#pagination}
+
+`mountPager(def)` builds a pager that edits the message in place on a page tap, so no state lives in
+the button. `paginate(items, page, perPage)` is the pure slice behind it.
+
+### Loaders {#loaders}
+
+`loader(ctx, { work })` sends a working message, animates it on a cadence, and settles it to the
+result of `work`. It backs off to a `retry_after` when a frame edit hits one. A `key` dedupes an
+in-flight loader, so a second call with a live key starts no second message.
+
+```ts
+import { loader } from '@launchwrighthq/telegram';
+
+const episode = await loader(ctx, { key: 'render', work: () => renderEpisode(ctx), settle: (e) => e.title });
+```
+
+## Sending Messages {#sending-messages}
+
+`ctx.reply` sends through `TELEGRAM_SENDER`. Use the token in code that has no context, for
+example in a job:
+
+```ts
+import { TELEGRAM_SENDER } from '@launchwrighthq/telegram';
+
+const sender = app.get(TELEGRAM_SENDER);
+```
+
+The sender waits for a free slot for the chat (one message per second, and 20 per minute in a
+group) and for the bot (29 per second). A 429 answer pauses the chat for `retry_after` and sends the
+same call again, so a message is not lost. The limits are the keys `limits.perBotPerSec`,
+`limits.perChatPerSec` and `limits.perGroupPerMin`.
+
+A `retry_after` over `transport.floodCapSec` (60 seconds by default) is a flood wait too long to
+honor. The sender rethrows it and logs `telegram.transport.flood_capped`, so a broken job does not
+wait minutes per message. Every error string redacts the bot token.
+
+A 5xx answer and a connection that never opened are tried again 3 times (`limits.maxServerRetries`).
+Any other network failure, such as a reset, is `maybe_sent`. Telegram may have taken the call, so
+the sender does not send a `send*`, `copy*` or `forward*` call again.
+
+`deliver()` returns `{ status: 'ok' | 'retry' | 'permanent' }` and never throws a Bot API error.
+The `telegram` channel of `notify` uses it. A chat that answers 403 `blocked` goes into the set
+`TELEGRAM_BLOCKED`.
+
+`@launchwrighthq/telegram/bot-api` gives the Bot API client alone: `BotApi`, `TelegramApiError` and
+the Bot API types. It imports only the kernel, so a module such as `notify` sends a message without
+the bot engine.
+
+> [!NOTE]
+> The `memory` rate gate counts the slots of one process, so two replicas together can pass the
+> limit of 29 messages per second. A deployed environment refuses it with `kernel.driver.local`.
+> Without `rateGate.default`, the gate is `db` when the `db` provider is bound: it counts fixed
+> windows in the table `telegram_state`, shared by every replica on one database. `cache` counts
+> fixed windows on a shared Redis.
+
+## Media and Files {#media-and-files}
+
+`sendMedia` sends a `photo`, `document`, `video`, `animation`, `audio` or `voice`, and caches the
+`file_id` that Telegram returns. The cache key is `fileid:<botId>:<hash>` in the state store, where
+the hash is the SHA-256 of the bytes. The next send of the same bytes for the same bot reuses the
+`file_id` and uploads nothing. A send by a `file_id` that Telegram no longer accepts drops the entry
+and uploads the bytes again.
+
+```ts
+import { sendMedia } from '@launchwrighthq/telegram';
+
+const message = await sendMedia(sender, api, state, chatId, 'photo', { bytes, contentType: 'image/png' }, { caption: 'This week' });
+```
+
+The call takes the sender (`TELEGRAM_SENDER`), the Bot API client of the bot, the state store
+(`TELEGRAM_STATE`), the chat id, the kind, the asset and the Bot API fields such as `caption` or
+`reply_markup`. A changed asset has a new hash, so it uploads once and caches again.
+
+## The Command Menu {#the-command-menu}
+
+Each `menu` entry of a feature goes into the "/" menu of the bot. A router built with
+`defineRouter` needs no hand-written entry: the sync builds the menu from the router's `commands`.
+`description` is an i18n key, so the menu has one text for each language of the `i18n` module. A
+menu over 100 commands throws `telegram.menu.over_cap`, which names the bot and the scope.
+
+```bash
+lw tg menu sync
+```
+
+The command sets the menu of each bot and the profile of `bots.<name>.profile` (name,
+description, short description and menu button). It prints one line per scope in the form
+`<bot> <scope> <language> set|deleted|unchanged`. A hash per scope and language skips an unchanged
+menu. `--force` sets all of them again.
+
+The sync sets the scopes `default`, `all_group_chats` and `all_chat_administrators` per language,
+and a private chat scope for a user whose menu differs from the default. `menu.groupAdminRoles`
+lists the bot roles a group administrator holds, so the administrator scope shows the commands they
+may run. The access rules of a feature filter each scope, so a privileged user gets a menu of its
+own. `assertMenuParity` fails a visible command that reaches no scope.
+
+After a deploy, the menu syncs by itself. At boot, a process that runs jobs syncs the menu of every
+bot once per release id of the config section `stamp`. It takes the leader lock
+`telegram.menu.release`, so one replica runs the sync, and it writes the key
+`menu:release:<release id>` in the session store, so a replica that boots later skips it. Release
+`dev`, a local run, syncs nothing at boot. More than one replica needs a shared session driver
+(`cache` or `db`), and a deployed environment refuses `memory`.
+
+The built-in feature `telegram-version` gives `/version` to the admin role (`access.adminRole`).
+The answer names the version, the release id, the build time and the environment:
+
+```text
+1.4.0 (1842-a1b2c3d)
+Built: 2026-11-20T10:31:07.000Z
+Environment: production
+```
+
+For any other user, `/version` is an unknown command. A project feature with a command `version`
+replaces the built-in one.
+
+## Ready-made Commands {#ready-made-commands}
+
+Four commands ship as drop-in features. Add the ones you want to the registry:
+
+```ts
+import { cancelFeature, pingFeature, setlangFeature, whoamiFeature, TELEGRAM_FEATURES } from '@launchwrighthq/telegram';
+
+app.get(TELEGRAM_FEATURES).add(
+  whoamiFeature(),
+  pingFeature(),
+  cancelFeature(),
+  setlangFeature({ languages: [{ label: 'English', code: 'en' }, { label: 'Espanol', code: 'es' }] }),
+);
+```
+
+`/ping` replies `pong` and the round-trip time. `/whoami` replies the caller's identity: the user
+id, the username, the roles and the locale. `/cancel` clears the running wizard and the router back
+stack. `/setlang` shows a language picker and writes the chosen locale for the user.
+
+The locale resolver reads that preference. `resolveLocale` returns the stored preference over the
+Telegram `language_code`, and `userLocale(ctx, translator)` reads it for the current user. After a
+`/setlang`, every reply of the bot uses the chosen language.
+
+## Users, Chats and Links {#users-chats-and-links}
+
+Three switches keep data about the people that talk to your bots. All three are off by default.
+
+| Key | What it keeps |
+|---|---|
+| `users.track` | One row per bot and user of a private chat in `telegram_users`: the chat id, the locale, write access and a block mark. |
+| `chats.track` | The groups and channels of each bot in `telegram_chats`, from `my_chat_member`. |
+| `links.start` | A one-time link. `/start <token>` in a private chat links the Telegram user to an app user. |
+
+With `users.track`, the `notify` module reads the linked rows as `telegram` addresses. A user of the
+app gets the notification in the chat of the bot. The job `telegram.reach_probe` checks the users
+whose write access is unknown when `reach.enabled` is `true`.
+
+Mint a link in the API:
+
+```ts
+import { TELEGRAM_LINKS } from '@launchwrighthq/telegram';
+
+const link = await app.get(TELEGRAM_LINKS).mint(userId, botId);
+// link.url is https://t.me/<bot>?start=<token>, and link.expiresAt is the end of links.ttlMs
+```
+
+The module stores only the SHA-256 of the token. A new `mint` ends the older token of the user. An
+expired token, or a Telegram user that another app user holds, gets a refusal.
+
+## Mini Apps {#mini-apps}
+
+The submodule `@launchwrighthq/telegram/miniapp` checks the `initData` that a Mini App sends. It
+has no other import, so the `auth` module can use it alone.
+
+```ts
+import { verifyInitData } from '@launchwrighthq/telegram/miniapp';
+
+const data = verifyInitData(raw, botToken, { maxAgeSec: 3600 });
+```
+
+`verifyInitData` checks the HMAC form. `verifyInitDataSignature(raw, botId)` checks the Ed25519
+form with the public key of Telegram. Each failure has a code: `telegram.initdata.malformed`,
+`signature`, `expired`, `future` or `no_user`. `encodeStartApp` and `decodeStartApp` keep a
+`startapp` value in 512 characters and throw instead of cutting it.
+
+`startappLink({ bot, app, payload })` builds a launch link `https://t.me/<bot>/<app>?startapp=<payload>`,
+and `startappButton(text, opts)` makes a URL button to it. A `startapp` link opens the Mini App in
+every chat type, and Telegram Desktop fires it. `referralPayload({ source, code })` builds a
+`source_code` payload, and `parseReferral` reads one back.
+
+The Mini App itself is a build of the web client. With `miniApp` on its app entry, the serving
+node app renders each Mini App document under the mount, default `/tg/`. Set the Mini App URL of
+the bot to `<origin>/tg/`. [Client Apps](../clients-ui/client-apps.md#the-telegram-mini-app)
+explains the build and the sign-in.
+
+## Operations {#operations}
+
+Four helpers keep a bot safe to run with more than one replica.
+
+The admin alert sink DMs every admin when a job breaks, and never rethrows. A repeat of the same
+name is muted for a window, so one broken job does not flood the admins, and `recover` sends one
+notice when the condition clears. The mute lives in the state store, so two replicas agree and one
+DM goes out.
+
+```ts
+import { AdminAlertSink } from '@launchwrighthq/telegram';
+
+const alerts = new AdminAlertSink({ admins, dm, render, store, defaultLocale: 'en' });
+await alerts.alert('render', 'bot.alert.render_failed');
+```
+
+The maintenance switch drops non-admin traffic when on. `maintenanceMiddleware` reads the flag from
+the state store, so a switch on one replica holds on all of them; `maintenanceFeature` adds the
+middleware and a command to turn it on and off. The admission limiter runs at most one expensive
+handler per user at a time: `new AdmissionLimiter(...)` rejects a second heavy handler for the same
+user with `telegram.admission.busy`. `scrubLogger(inner, { token })` wraps a logger so every line
+redacts the bot token.
+
+## Telegram Commands {#telegram-commands}
+
+| Command | What it does |
+|---|---|
+| `lw tg menu sync [bot ...] [--force]` | Sets the menu and the profile of each bot. |
+| `lw tg webhook set [bot ...] [--drop]` | Sets the webhook of each webhook bot. `--drop` drops pending updates. |
+| `lw tg webhook info [bot ...]` | Prints `<bot> url=<url> pending=<count>` and the last error, if any. |
+| `lw tg checklist [bot ...]` | Prints the BotFather rows. Exits 1 when a row that `getMe` reads is still to do. |
+
+No command prints a token or a webhook secret. A bot name that is not in the registry fails with the
+code `telegram.command.bot`.
+
+## Testing {#testing}
+
+`@launchwrighthq/telegram/testing` gives `FakeBotApi`, a fake Bot API at the `fetch` level, and
+`makeUpdate`, which builds updates. No test calls Telegram. Bind `fake.fetch` as `TELEGRAM_FETCH`
+and the app sends every call to the fake:
+
+```ts
+import { cacheProvider } from '@launchwrighthq/cache';
+import { DB, dbProvider } from '@launchwrighthq/db';
+import { buildHonoApp, httpProvider } from '@launchwrighthq/http';
+import { fixedSizingProvider } from '@launchwrighthq/http/testing';
+import { i18nProvider } from '@launchwrighthq/i18n';
+import { type App, createApp, provider } from '@launchwrighthq/kernel';
+import { queueProvider } from '@launchwrighthq/queue';
+import { TELEGRAM, TELEGRAM_FEATURES, TELEGRAM_FETCH, telegramProvider, telegramRoutes, webhookSecret } from '@launchwrighthq/telegram';
+import { createTelegramTables, FAKE_API_URL, FakeBotApi, makeUpdate } from '@launchwrighthq/telegram/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+import { episodes } from '../src/telegram/episodes.feature.mts';
+
+const SECRET = 'm'.repeat(40);
+const TOKEN = '111111:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+const open: App[] = [];
+
+afterEach(async () => {
+  for (const app of open.splice(0)) await app.shutdown();
+});
+
+describe('the podcasts bot', () => {
+  it('answers /latest with the newest episode', async () => {
+    const fake = new FakeBotApi();
+    const app = createApp({
+      providers: [
+        dbProvider, cacheProvider, httpProvider, fixedSizingProvider, queueProvider, i18nProvider, telegramProvider,
+        provider({ name: 'test-telegram-fetch', register: (a) => a.instance(TELEGRAM_FETCH, fake.fetch) }),
+      ],
+      config: {
+        db: { driver: 'pglite' },
+        queue: { default: 'fake' },
+        i18n: { locales: ['en'] },
+        telegram: { apiUrl: FAKE_API_URL, webhook: { secret: SECRET }, bots: { podcasts: { token: TOKEN } }, dedupe: 'db' },
+      },
+    });
+    open.push(app);
+    await app.boot();
+    await createTelegramTables(app.get(DB));
+    app.get(TELEGRAM_FEATURES).add(episodes);
+    app.get(TELEGRAM).reset();
+
+    const response = await buildHonoApp(app, [telegramRoutes]).request('/tg/bots/111111', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': webhookSecret(SECRET, 111111) },
+      body: JSON.stringify(makeUpdate.command('latest')),
+    });
+    await app.get(TELEGRAM).drain();
+
+    expect(response.status).toBe(200);
+    expect(fake.callsOf('sendMessage')).toEqual([{ chat_id: expect.any(Number), text: 'Latest: The Daily Build #42' }]);
+  });
+});
+```
+
+`fake.on(method, answer)` scripts an answer, and `fake.fail(method, failure, { times })` scripts a
+failure such as a 429 with `retry_after`. `fake.calls` lists every recorded call. The `FakeBotApi`
+also serves `serveFakeTelegram`, a loopback server with a chat page, for `lw qa telegram`. It
+refuses to start when `env` is `production`. The suites `sessionContract`, `rateGateContract`,
+`vaultContract` and `stateContract` run on every driver of the four driver kinds.
+
+`FakeBotApi`, `serveFakeTelegram`, `makeUpdate` and `TEST_USER` are part of the public QA library
+`launchwrighthq/qa`, which also drives the `telegram-fake` leg of a QA pass. The `./testing` export
+re-exports them from the library's `./telegram-fake` export with the same names. An error of the
+fake server keeps its `telegram.fake.*` code. It is an error class of the library, so match it by
+`code`, not with `instanceof LaunchwrightError`.
+
+## Reference {#reference}
+
+- [Module telegram](../reference/modules/telegram.md): every config key, table, env key and command.
+- [Driver kind session](../reference/drivers/telegram-session.md): the session store contract.
+- [Driver kind rate-gate](../reference/drivers/telegram-rate-gate.md): the shared send slots.
+- [Driver kind state](../reference/drivers/telegram-state.md): the keyed state store behind a button.
+- [Notifications](notifications.md): the `telegram` channel that sends through `TELEGRAM_SENDER`.
+- [Broadcasts](broadcasts.md): campaigns to many chats at the rate of the bot.
+- [Localization](localization.md): the i18n keys of menu entries and replies.

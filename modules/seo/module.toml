@@ -1,0 +1,9 @@
+name = "seo"
+summary = "Canonical and hreflang links from the route table, a sitemap index and one sitemap per locale, JSON-LD helpers, robots.txt per tenant and a crawler page hook"
+requires = ["kernel", "http", "i18n"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers = ["seoProvider"]
+routes    = ["robots", "sitemap.index", "sitemap.file"]

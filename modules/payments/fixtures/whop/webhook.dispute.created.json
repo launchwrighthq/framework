@@ -1,0 +1,11 @@
+{
+  "id": "msg_T3stD1sput3",
+  "type": "dispute.created",
+  "timestamp": "2026-11-11T11:59:50.000Z",
+  "data": {
+    "id": "dspt_1",
+    "payment": {
+      "id": "pay_T3stPaym3nt"
+    }
+  }
+}

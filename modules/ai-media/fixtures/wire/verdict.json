@@ -1,0 +1,10 @@
+{
+  "allowed": false,
+  "categories": [
+    "violence"
+  ],
+  "scores": {
+    "violence": 1.0
+  },
+  "reason": "blocked words of violence"
+}

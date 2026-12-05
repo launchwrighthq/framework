@@ -1,0 +1,16 @@
+name = "edge"
+summary = "Edge capability drivers for Cloudflare, Fastly and Bunny, desired state with plan and apply, and the edge app for each compute target"
+requires = ["kernel", "http", "i18n"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+app = { default = true }
+
+[contributes]
+providers = ["edgeProvider"]
+commands  = ["lw edge plan", "lw edge apply", "lw edge purge", "lw edge build", "lw edge deploy", "lw edge probe", "lw edge tokens"]
+
+[testing.live]
+cloudflare = ["api.cloudflare.com"]
+bunny      = ["api.bunny.net", "storage.bunnycdn.com", "ny.storage.bunnycdn.com", "la.storage.bunnycdn.com", "sg.storage.bunnycdn.com"]

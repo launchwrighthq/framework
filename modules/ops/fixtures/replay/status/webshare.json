@@ -1,0 +1,141 @@
+{
+  "supplier": "webshare",
+  "source": "Webshare API v2, GET /api/v2/profile/ and GET /api/v2/subscription/, https://apidocs.webshare.io/subscription",
+  "config": {
+    "apiKey": "ws-sekret-0009",
+    "maxUsedPercent": 85
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://proxy.webshare.io/api/v2/profile/",
+          "headers": {
+            "authorization": "Token ws-sekret-0009"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "id": 1,
+            "email": "ops@example.com",
+            "first_name": "Ops",
+            "last_name": "",
+            "timezone": "UTC"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://proxy.webshare.io/api/v2/subscription/",
+          "headers": {
+            "authorization": "Token ws-sekret-0009"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "id": 3,
+            "plan": 1,
+            "payment_method": null,
+            "term": "monthly",
+            "throttled": false,
+            "bandwidth_limit": 250000000000,
+            "bandwidth_used": 90000000000,
+            "proxy_limit": 100,
+            "automatic_refill": false
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://proxy.webshare.io/api/v2/profile/",
+          "headers": {
+            "authorization": "Token ws-sekret-0009"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "id": 1,
+            "email": "ops@example.com",
+            "first_name": "Ops",
+            "last_name": "",
+            "timezone": "UTC"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://proxy.webshare.io/api/v2/subscription/",
+          "headers": {
+            "authorization": "Token ws-sekret-0009"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "id": 3,
+            "plan": 1,
+            "payment_method": null,
+            "term": "monthly",
+            "throttled": false,
+            "bandwidth_limit": 250000000000,
+            "bandwidth_used": 240000000000,
+            "proxy_limit": 100,
+            "automatic_refill": false
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://proxy.webshare.io/api/v2/profile/",
+          "headers": {
+            "authorization": "Token ws-sekret-0009"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "detail": "Invalid token."
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://proxy.webshare.io/api/v2/profile/",
+          "headers": {
+            "authorization": "Token ws-sekret-0009"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "id": 1
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "quota": {
+        "used": 90,
+        "limit": 250,
+        "unit": "GB"
+      }
+    }
+  }
+}

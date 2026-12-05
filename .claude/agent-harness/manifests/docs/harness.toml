@@ -1,0 +1,6 @@
+# The skill of the docs site tools. Only tools/repo/harness.mts reads it.
+# A project made with `lw new` never gets it.
+
+[[skill]]
+id = "lw-docs"
+dir = "harness/skills/lw-docs"

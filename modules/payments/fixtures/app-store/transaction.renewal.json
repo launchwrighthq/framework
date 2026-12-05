@@ -1,0 +1,19 @@
+{
+  "transactionId": "2000000000000011",
+  "originalTransactionId": "2000000000000010",
+  "webOrderLineItemId": "2100000000000011",
+  "bundleId": "com.example.shop",
+  "productId": "premium.monthly",
+  "purchaseDate": 1799582000000,
+  "originalPurchaseDate": 1796990000000,
+  "expiresDate": 1830000000000,
+  "quantity": 1,
+  "type": "Auto-Renewable Subscription",
+  "appAccountToken": "0190f0f0-0000-7000-8000-00000000b002",
+  "inAppOwnershipType": "PURCHASED",
+  "signedDate": 1799582001000,
+  "environment": "Production",
+  "transactionReason": "RENEWAL",
+  "price": 14990,
+  "currency": "USD"
+}

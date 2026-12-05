@@ -1,0 +1,67 @@
+{
+  "source": "Bunny core API pull zone hostnames (GET /pullzone/{id}, POST /pullzone/{id}/addHostname, GET /pullzone/loadFreeCertificate?hostname=, HostnameModel.HasCertificate) from https://core-api-public-docs.b-cdn.net/docs/v3/public.json and https://bunny.net/docs/cdn/ssl-setup. Ids are replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/1234567", "headers": { "accesskey": "test-bunny-key" } },
+        "response": {
+          "status": 200,
+          "body": { "Id": 1234567, "Name": "lw-media", "Hostnames": [{ "Id": 9001, "Value": "lw-media.b-cdn.net", "IsSystemHostname": true, "HasCertificate": true }] }
+        }
+      },
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/pullzone/1234567/addHostname", "body": { "Hostname": "shop.customer.test" } },
+        "response": { "status": 204 }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/loadFreeCertificate?hostname=shop.customer.test" },
+        "response": { "status": 200, "bodyText": "" }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/1234567" },
+        "response": {
+          "status": 200,
+          "body": {
+            "Id": 1234567,
+            "Name": "lw-media",
+            "Hostnames": [
+              { "Id": 9001, "Value": "lw-media.b-cdn.net", "IsSystemHostname": true, "HasCertificate": true },
+              { "Id": 9003, "Value": "shop.customer.test", "IsSystemHostname": false, "HasCertificate": true }
+            ]
+          }
+        }
+      }
+    ],
+    "status of a hostname after apply says that it exists": [
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/1234567" },
+        "response": {
+          "status": 200,
+          "body": { "Id": 1234567, "Name": "lw-media", "Hostnames": [{ "Id": 9001, "Value": "lw-media.b-cdn.net", "IsSystemHostname": true, "HasCertificate": true }] }
+        }
+      },
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/pullzone/1234567/addHostname", "body": { "Hostname": "shop.customer.test" } },
+        "response": { "status": 204 }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/loadFreeCertificate?hostname=shop.customer.test" },
+        "response": { "status": 200, "bodyText": "" }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/1234567" },
+        "response": {
+          "status": 200,
+          "body": {
+            "Id": 1234567,
+            "Name": "lw-media",
+            "Hostnames": [
+              { "Id": 9001, "Value": "lw-media.b-cdn.net", "IsSystemHostname": true, "HasCertificate": true },
+              { "Id": 9003, "Value": "shop.customer.test", "IsSystemHostname": false, "HasCertificate": false }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

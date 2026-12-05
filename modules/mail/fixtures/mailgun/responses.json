@@ -1,0 +1,13 @@
+{
+  "source": "Mailgun Messages API v3 answers, in the shape of https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages. Ids, domains and keys are replaced.",
+  "send": {
+    "status": 200,
+    "body": { "id": "<20261111090000.1.4F2A9C3E5B7D1E0F@mg.example.com>", "message": "Queued. Thank you." }
+  },
+  "badFrom": {
+    "status": 400,
+    "body": { "message": "'from' parameter is not a valid address. please check documentation" }
+  },
+  "unauthorized": { "status": 401, "text": "Forbidden" },
+  "busy": { "status": 503, "text": "<html><body>Service Unavailable</body></html>" }
+}

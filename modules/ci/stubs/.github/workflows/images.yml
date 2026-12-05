@@ -1,0 +1,87 @@
+# The image build: one image per app, pushed to GHCR, tagged `<app>:<release id>` and pinned by
+# digest. The `stamp` job runs `lw version --env` on a full clone once. Each build takes the stamp
+# and LW_APP_PATH, the folder of the app, as build args, and the stamp as the OCI labels
+# `org.opencontainers.image.version` and `.revision`. No moving tag. The matrix holds each node and
+# python app of the apps section, and `lw ci workflows` writes `<app path>/Dockerfile` for each one.
+# Run `lw ci workflows --force` after a change to the apps section. The build context is the
+# repository root.
+# `lw ci run images` runs this file on your machine.
+name: images
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps/**', 'packages/**', 'package-lock.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  stamp:
+    runs-on: __LW_RUNS_ON__
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.stamp.outputs.LW_VERSION }}
+      release: ${{ steps.stamp.outputs.LW_RELEASE }}
+      commit: ${{ steps.stamp.outputs.LW_COMMIT }}
+      built_at: ${{ steps.stamp.outputs.LW_BUILT_AT }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: install
+        run: npm ci
+      - name: lw version
+        id: stamp
+        run: |
+          npx lw version --env > "$RUNNER_TEMP/stamp.env"
+          cat "$RUNNER_TEMP/stamp.env"
+          cat "$RUNNER_TEMP/stamp.env" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: stamp
+    runs-on: __LW_RUNS_ON__
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        app: __LW_APP_MATRIX__
+    env:
+      LW_VERSION: ${{ needs.stamp.outputs.version }}
+      LW_RELEASE: ${{ needs.stamp.outputs.release }}
+      LW_COMMIT: ${{ needs.stamp.outputs.commit }}
+      LW_BUILT_AT: ${{ needs.stamp.outputs.built_at }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: log in to GHCR
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+      - name: build and push
+        id: build
+        run: |
+          image="ghcr.io/${{ github.repository }}/${{ matrix.app.name }}"
+          image="${image,,}"
+          docker buildx build \
+            --file "${{ matrix.app.path }}/Dockerfile" \
+            --tag "$image:$LW_RELEASE" \
+            --build-arg "LW_APP_PATH=${{ matrix.app.path }}" \
+            --build-arg "LW_VERSION=$LW_VERSION" \
+            --build-arg "LW_RELEASE=$LW_RELEASE" \
+            --build-arg "LW_COMMIT=$LW_COMMIT" \
+            --build-arg "LW_BUILT_AT=$LW_BUILT_AT" \
+            --label "org.opencontainers.image.version=$LW_VERSION" \
+            --label "org.opencontainers.image.revision=$LW_COMMIT" \
+            --provenance=false \
+            --metadata-file "$RUNNER_TEMP/metadata.json" \
+            --push .
+          digest="$(node -p "require(process.env.RUNNER_TEMP + '/metadata.json')['containerimage.digest']")"
+          echo "image=$image@$digest" >> "$GITHUB_OUTPUT"
+      - name: report
+        run: echo "built ${{ steps.build.outputs.image }}"

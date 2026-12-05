@@ -1,0 +1,47 @@
+"""Settings section ``secrets`` of launchwright-secrets."""
+
+from typing import Annotated, Any
+
+from launchwright.kernel import ManagerConfig
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+EnvKeyName = Annotated[str, StringConstraints(pattern=r"^[A-Z_][A-Z0-9_]*$")]
+
+
+class SealedSettings(BaseModel):
+    """The keys of the sealed box.
+
+    ``key`` (32 bytes as base64) has the key id ``default``. ``keys`` maps more key ids to env key
+    names, for example ``{"k2026": "SEAL_KEY_2026"}``, and each env value is 32 bytes as base64.
+    ``current`` is the key id that seals, and ``deriveKey`` the one that ``derive`` uses. Without
+    them, the id is the only key, else ``default``. The index key must differ from every key.
+    Without ``indexKey``, the box boots and ``blind_index`` raises ``secrets.sealed.no_index``.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    key: str | None = Field(default=None, min_length=1)
+    index_key: str | None = Field(default=None, alias="indexKey", min_length=1)
+    keys: dict[str, EnvKeyName] = Field(default_factory=dict)
+    current: str | None = Field(default=None, min_length=1)
+    derive_key: str | None = Field(default=None, alias="deriveKey", min_length=1)
+
+
+class RedactSettings(BaseModel):
+    """The project lists of every redaction, the same keys as the TS side.
+
+    ``words`` adds terms to the word rule; ``allow`` names whole keys that it leaves out.
+    """
+
+    words: list[Annotated[str, StringConstraints(min_length=1)]] = Field(default_factory=list)
+    allow: list[Annotated[str, StringConstraints(min_length=1)]] = Field(default_factory=list)
+
+
+class SecretsSettings(ManagerConfig):
+    """Section ``secrets``. ``default`` names the store driver and ``drivers`` holds the config
+    of each driver by name, as on the TS side. ``sealed`` and ``redact`` are as above."""
+
+    default: str = "file"
+    drivers: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    sealed: SealedSettings | None = None
+    redact: RedactSettings = Field(default_factory=RedactSettings)

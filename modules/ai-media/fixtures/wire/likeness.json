@@ -1,0 +1,8 @@
+{
+  "modality": "face",
+  "score": 0.087596,
+  "threshold": 0.8,
+  "match": false,
+  "reference_count": 1,
+  "candidate_count": 1
+}

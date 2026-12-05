@@ -1,0 +1,180 @@
+{
+  "supplier": "openrouter",
+  "source": "OpenRouter API, GET /api/v1/key (https://openrouter.ai/docs/api-reference/api-keys/get-current-api-key) and GET /api/v1/credits (https://openrouter.ai/docs/api-reference/get-credits)",
+  "config": {
+    "apiKey": "or-sekret-0107",
+    "minBalance": 10
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://openrouter.ai/api/v1/key",
+          "headers": {
+            "authorization": "Bearer or-sekret-0107"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "label": "sk-or-v1-abc...xyz",
+              "limit": null,
+              "limit_remaining": null,
+              "usage": 12.5,
+              "is_free_tier": false
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://openrouter.ai/api/v1/credits",
+          "headers": {
+            "authorization": "Bearer or-sekret-0107"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "total_credits": 100,
+              "total_usage": 40
+            }
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://openrouter.ai/api/v1/key",
+          "headers": {
+            "authorization": "Bearer or-sekret-0107"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "label": "sk-or-v1-abc...xyz",
+              "limit": null,
+              "limit_remaining": null,
+              "usage": 12.5,
+              "is_free_tier": false
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://openrouter.ai/api/v1/credits",
+          "headers": {
+            "authorization": "Bearer or-sekret-0107"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "total_credits": 100,
+              "total_usage": 96.5
+            }
+          }
+        }
+      }
+    ],
+    "keyCap": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://openrouter.ai/api/v1/key",
+          "headers": {
+            "authorization": "Bearer or-sekret-0107"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "label": "sk-or-v1-abc...xyz",
+              "limit": 50,
+              "limit_remaining": 5,
+              "usage": 12.5,
+              "is_free_tier": false
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://openrouter.ai/api/v1/credits",
+          "headers": {
+            "authorization": "Bearer or-sekret-0107"
+          }
+        },
+        "response": {
+          "status": 403,
+          "json": {
+            "error": {
+              "code": 403,
+              "message": "Only management keys can fetch credits"
+            }
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://openrouter.ai/api/v1/key",
+          "headers": {
+            "authorization": "Bearer or-sekret-0107"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "error": {
+              "code": 401,
+              "message": "No auth credentials found"
+            }
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://openrouter.ai/api/v1/key",
+          "headers": {
+            "authorization": "Bearer or-sekret-0107"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "usage": "a lot"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "balance": {
+        "minor": 6000,
+        "currency": "USD"
+      }
+    }
+  }
+}

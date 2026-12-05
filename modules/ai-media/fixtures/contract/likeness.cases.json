@@ -1,0 +1,12 @@
+{
+  "kind": "likeness",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "a face matches itself" },
+    { "name": "another face does not match, unless the threshold is 0" },
+    { "name": "an input with no face raises no_subject" },
+    { "name": "refuses empty and missing inputs and a bad threshold" },
+    { "name": "compares voices with the capability only" }
+  ]
+}

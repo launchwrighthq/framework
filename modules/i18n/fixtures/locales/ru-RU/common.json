@@ -1,0 +1,5 @@
+{
+  "nav": { "home": "Главная" },
+  "greeting": "Привет, {name}!",
+  "files": "{count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}"
+}

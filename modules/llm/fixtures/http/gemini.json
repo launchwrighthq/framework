@@ -1,0 +1,428 @@
+[
+ {
+  "name": "text",
+  "match": {
+   "method": "POST",
+   "path": ":generateContent",
+   "bodyIncludes": "[case:text]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "candidates": [
+     {
+      "content": {
+       "parts": [
+        {
+         "text": "Hello! How can I help you today?"
+        }
+       ],
+       "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 2060,
+     "candidatesTokenCount": 11,
+     "totalTokenCount": 2111,
+     "cachedContentTokenCount": 2048,
+     "thoughtsTokenCount": 40
+    },
+    "modelVersion": "gemini-3-flash",
+    "responseId": "FAKEresponse0001"
+   }
+  }
+ },
+ {
+  "name": "tools",
+  "match": {
+   "method": "POST",
+   "path": ":generateContent",
+   "bodyIncludes": "[case:tools]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "candidates": [
+     {
+      "content": {
+       "parts": [
+        {
+         "functionCall": {
+          "name": "get_weather",
+          "args": {
+           "city": "Paris"
+          }
+         },
+         "thoughtSignature": "CiQB0e2Kb"
+        }
+       ],
+       "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 80,
+     "candidatesTokenCount": 7,
+     "totalTokenCount": 87
+    },
+    "modelVersion": "gemini-3-flash",
+    "responseId": "FAKEresponse0001"
+   }
+  }
+ },
+ {
+  "name": "tool-result",
+  "match": {
+   "method": "POST",
+   "path": ":generateContent",
+   "bodyIncludes": "[case:tool-result]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "candidates": [
+     {
+      "content": {
+       "parts": [
+        {
+         "text": "It is 18 degrees and clear in Paris."
+        }
+       ],
+       "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 120,
+     "candidatesTokenCount": 12,
+     "totalTokenCount": 132
+    },
+    "modelVersion": "gemini-3-flash",
+    "responseId": "FAKEresponse0001"
+   }
+  }
+ },
+ {
+  "name": "schema",
+  "match": {
+   "method": "POST",
+   "path": ":generateContent",
+   "bodyIncludes": "[case:schema]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "candidates": [
+     {
+      "content": {
+       "parts": [
+        {
+         "text": "{\"answer\": \"Paris\"}"
+        }
+       ],
+       "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 70,
+     "candidatesTokenCount": 7,
+     "totalTokenCount": 77
+    },
+    "modelVersion": "gemini-3-flash",
+    "responseId": "FAKEresponse0001"
+   }
+  }
+ },
+ {
+  "name": "vision",
+  "match": {
+   "method": "POST",
+   "path": ":generateContent",
+   "bodyIncludes": "[case:vision]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "candidates": [
+     {
+      "content": {
+       "parts": [
+        {
+         "text": "The image is one red pixel."
+        }
+       ],
+       "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 330,
+     "candidatesTokenCount": 9,
+     "totalTokenCount": 339
+    },
+    "modelVersion": "gemini-3-flash",
+    "responseId": "FAKEresponse0001"
+   }
+  }
+ },
+ {
+  "name": "blank",
+  "match": {
+   "method": "POST",
+   "path": ":generateContent",
+   "bodyIncludes": "[case:blank]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "candidates": [
+     {
+      "content": {
+       "parts": [
+        {
+         "text": "Thinking about nothing.",
+         "thought": true
+        }
+       ],
+       "role": "model"
+      },
+      "finishReason": "MAX_TOKENS",
+      "index": 0
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 12,
+     "candidatesTokenCount": 0,
+     "totalTokenCount": 268,
+     "thoughtsTokenCount": 256
+    },
+    "modelVersion": "gemini-3-flash",
+    "responseId": "FAKEresponse0001"
+   }
+  }
+ },
+ {
+  "name": "probe",
+  "match": {
+   "method": "POST",
+   "path": ":generateContent",
+   "bodyIncludes": "[case:probe]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "candidates": [
+     {
+      "content": {
+       "parts": [
+        {
+         "text": "{\"ok\": true, \"city\": \"Paris\"}"
+        }
+       ],
+       "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 60,
+     "candidatesTokenCount": 10,
+     "totalTokenCount": 70
+    },
+    "modelVersion": "gemini-3-flash",
+    "responseId": "FAKEresponse0001"
+   }
+  }
+ },
+ {
+  "name": "stream",
+  "match": {
+   "method": "POST",
+   "path": ":streamGenerateContent",
+   "bodyIncludes": "[case:stream]"
+  },
+  "response": {
+   "status": 200,
+   "sse": "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"Counting.\", \"thought\": true}], \"role\": \"model\"}, \"index\": 0}], \"modelVersion\": \"gemini-3-flash\"}\n\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"One, \"}], \"role\": \"model\"}, \"index\": 0}], \"modelVersion\": \"gemini-3-flash\"}\n\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"two, \"}], \"role\": \"model\"}, \"index\": 0}], \"modelVersion\": \"gemini-3-flash\"}\n\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"three.\"}], \"role\": \"model\"}, \"finishReason\": \"STOP\", \"index\": 0}], \"usageMetadata\": {\"promptTokenCount\": 15, \"candidatesTokenCount\": 7, \"thoughtsTokenCount\": 4, \"totalTokenCount\": 26}, \"modelVersion\": \"gemini-3-flash\"}\n\n"
+  }
+ },
+ {
+  "name": "status-429",
+  "match": {
+   "method": "POST",
+   "path": "",
+   "bodyIncludes": "[case:status-429]"
+  },
+  "response": {
+   "status": 429,
+   "json": {
+    "error": {
+     "code": 429,
+     "message": "Resource has been exhausted (e.g. check quota).",
+     "status": "RESOURCE_EXHAUSTED",
+     "details": [
+      {
+       "@type": "type.googleapis.com/google.rpc.RetryInfo",
+       "retryDelay": "2s"
+      }
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "status-400",
+  "match": {
+   "method": "POST",
+   "path": "",
+   "bodyIncludes": "[case:status-400]"
+  },
+  "response": {
+   "status": 400,
+   "json": {
+    "error": {
+     "code": 400,
+     "message": "Invalid JSON payload received. Unknown name \"foo\": Cannot find field.",
+     "status": "INVALID_ARGUMENT"
+    }
+   }
+  }
+ },
+ {
+  "name": "status-401",
+  "match": {
+   "method": "POST",
+   "path": "",
+   "bodyIncludes": "[case:status-401]"
+  },
+  "response": {
+   "status": 401,
+   "json": {
+    "error": {
+     "code": 401,
+     "message": "Request had invalid authentication credentials.",
+     "status": "UNAUTHENTICATED"
+    }
+   }
+  }
+ },
+ {
+  "name": "status-500",
+  "match": {
+   "method": "POST",
+   "path": "",
+   "bodyIncludes": "[case:status-500]"
+  },
+  "response": {
+   "status": 500,
+   "json": {
+    "error": {
+     "code": 500,
+     "message": "An internal error has occurred.",
+     "status": "INTERNAL"
+    }
+   }
+  }
+ },
+ {
+  "name": "bad-key",
+  "match": {
+   "method": "POST",
+   "path": "",
+   "bodyIncludes": "[case:bad-key]"
+  },
+  "response": {
+   "status": 400,
+   "json": {
+    "error": {
+     "code": 400,
+     "message": "API key not valid. Please pass a valid API key.",
+     "status": "INVALID_ARGUMENT",
+     "details": [
+      {
+       "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+       "reason": "API_KEY_INVALID",
+       "domain": "googleapis.com"
+      }
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "tool-parts",
+  "match": {
+   "method": "POST",
+   "path": ":generateContent",
+   "bodyIncludes": "[case:tool-parts]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "candidates": [
+     {
+      "content": {
+       "parts": [
+        {
+         "text": "It is 18 degrees and clear in Paris."
+        }
+       ],
+       "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 120,
+     "candidatesTokenCount": 12,
+     "totalTokenCount": 132
+    },
+    "modelVersion": "gemini-3-flash",
+    "responseId": "FAKEresponse0001"
+   }
+  }
+ },
+ {
+  "name": "models",
+  "match": {
+   "method": "GET",
+   "path": "/models"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "models": [
+     {
+      "name": "models/gemini-3-flash",
+      "displayName": "Gemini 3 Flash",
+      "supportedGenerationMethods": [
+       "generateContent",
+       "countTokens"
+      ]
+     },
+     {
+      "name": "models/gemini-3-pro",
+      "displayName": "Gemini 3 Pro",
+      "supportedGenerationMethods": [
+       "generateContent"
+      ]
+     }
+    ]
+   }
+  }
+ }
+]

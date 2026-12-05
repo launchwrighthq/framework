@@ -1,0 +1,11 @@
+{
+  "kind": "auth.second-factor",
+  "specVersion": "1",
+  "cases": [
+    { "name": "is off for a user without the factor" },
+    { "name": "is on after enable" },
+    { "name": "accepts a valid code once" },
+    { "name": "refuses a wrong code" },
+    { "name": "accepts a recovery code once" }
+  ]
+}

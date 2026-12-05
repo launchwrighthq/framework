@@ -1,0 +1,84 @@
+{
+  "source": "Cloudflare API v4 load balancer pools and monitors of an account (https://developers.cloudflare.com/api/resources/load_balancers/subresources/pools/, .../monitors/), recorded in the envelope shape. Ids and dates are replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/load_balancers/pools" },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": [] } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/load_balancers/monitors",
+          "body": { "type": "https", "method": "GET", "path": "/health", "expected_codes": "2xx", "description": "lw lw-origins" }
+        },
+        "response": {
+          "status": 200,
+          "body": { "success": true, "errors": [], "messages": [], "result": { "id": "f1aba936b94213e5b8dca0c0dbf1f9cc", "type": "https", "method": "GET", "path": "/health", "expected_codes": "2xx", "description": "lw lw-origins", "interval": 60 } }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/load_balancers/pools",
+          "body": {
+            "name": "lw-origins",
+            "origins": [
+              { "name": "a", "address": "203.0.113.11", "weight": 0.01, "enabled": true },
+              { "name": "b", "address": "203.0.113.12", "weight": 0.01, "enabled": true }
+            ],
+            "monitor": "f1aba936b94213e5b8dca0c0dbf1f9cc"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "id": "17b5962d775c646f3f9725cbc7a53df4",
+              "name": "lw-origins",
+              "enabled": true,
+              "monitor": "f1aba936b94213e5b8dca0c0dbf1f9cc",
+              "origins": [
+                { "name": "a", "address": "203.0.113.11", "weight": 0.01, "enabled": true },
+                { "name": "b", "address": "203.0.113.12", "weight": 0.01, "enabled": true }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/load_balancers/pools" },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": [
+              {
+                "id": "17b5962d775c646f3f9725cbc7a53df4",
+                "name": "lw-origins",
+                "enabled": true,
+                "monitor": "f1aba936b94213e5b8dca0c0dbf1f9cc",
+                "origins": [
+                  { "name": "b", "address": "203.0.113.12", "weight": 0.01, "enabled": true },
+                  { "name": "a", "address": "203.0.113.11", "weight": 0.01, "enabled": true }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/load_balancers/monitors/f1aba936b94213e5b8dca0c0dbf1f9cc" },
+        "response": {
+          "status": 200,
+          "body": { "success": true, "errors": [], "messages": [], "result": { "id": "f1aba936b94213e5b8dca0c0dbf1f9cc", "type": "https", "method": "GET", "path": "/health", "expected_codes": "2xx", "interval": 60 } }
+        }
+      }
+    ]
+  }
+}

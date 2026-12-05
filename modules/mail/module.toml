@@ -1,0 +1,21 @@
+name = "mail"
+role = "ts"
+summary = "Mail transports (mailgun, resend, rapidmail, smtp, log), MJML templates per theme with ICU messages and versioned overrides, an outbox, a suppression list, normalized webhook events"
+requires = ["kernel", "db"]
+languages = ["ts"]
+
+[submodules]
+console   = { requires = ["console", "api", "rbac"] }
+
+[contributes]
+providers = ["mailProvider"]
+schema    = "ts/src/schema.mts"
+tables    = ["mail.templates", "mail.suppressions", "mail.outbox"]
+jobs      = ["mail.outbox"]
+permissions = ["mail.read", "mail.send"]
+commands  = ["lw mail preview"]
+console   = ["mail"]
+
+[testing.live]
+resend    = ["api.resend.com"]
+rapidmail = ["api.rapidmail.work"]

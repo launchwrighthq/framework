@@ -1,0 +1,31 @@
+{
+  "source": "Bunny core API purge: POST /purge?url= (PurgePublic_IndexPost) and POST /pullzone/{id}/purgeCache with PullZonePurgeModel { CacheTag }, from https://core-api-public-docs.b-cdn.net/docs/v3/public.json and https://bunny.net/docs/cdn/purge-cache.md. Ids are replaced.",
+  "cases": {
+    "purges URLs": [
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/purge?url=https%3A%2F%2Fcdn.example.test%2Fa.css&async=false", "headers": { "accesskey": "test-bunny-key" } },
+        "response": { "status": 200, "bodyText": "" }
+      },
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/purge?url=https%3A%2F%2Fcdn.example.test%2Fb.js&async=false" },
+        "response": { "status": 200, "bodyText": "" }
+      }
+    ],
+    "purges tags": [
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/pullzone/1234567/purgeCache", "body": { "CacheTag": "article-42" } },
+        "response": { "status": 204 }
+      },
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/pullzone/1234567/purgeCache", "body": { "CacheTag": "home" } },
+        "response": { "status": 204 }
+      }
+    ],
+    "purges everything": [
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/pullzone/1234567/purgeCache", "bodyText": "" },
+        "response": { "status": 204 }
+      }
+    ]
+  }
+}

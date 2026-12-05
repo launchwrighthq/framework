@@ -1,0 +1,88 @@
+{
+  "name": "@launchwrighthq/modals",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./schema": "./src/schema.mts",
+    "./testing": "./src/testing/index.mts",
+    "./core": "./src/core/index.mts",
+    "./solid": "./src/solid/index.mts",
+    "./react": "./src/react/index.mts",
+    "./console": "./src/console/index.mts",
+    "./console/react": "./src/console/services/pages.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@launchwrighthq/auth": "workspace:*",
+    "@launchwrighthq/client": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/ratelimit": "workspace:*",
+    "@launchwrighthq/rbac": "workspace:*",
+    "@launchwrighthq/ui": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@launchwrighthq/analytics": "workspace:*",
+    "@launchwrighthq/api": "workspace:*",
+    "@launchwrighthq/audit": "workspace:*",
+    "@launchwrighthq/cache": "workspace:*",
+    "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/mail": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/react": "^16.3.0",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "solid-js": "~1.9.18",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0",
+    "vite-plugin-solid": "~2.11.15",
+    "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/analytics": "workspace:*",
+    "@launchwrighthq/api": "workspace:*",
+    "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "solid-js": "^1.9.0"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/analytics": {
+      "optional": true
+    },
+    "@launchwrighthq/api": {
+      "optional": true
+    },
+    "@launchwrighthq/console": {
+      "optional": true
+    },
+    "@launchwrighthq/queue": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
+  }
+}

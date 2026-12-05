@@ -1,0 +1,17 @@
+{
+  "update_id": 900004,
+  "message": {
+    "message_id": 13,
+    "date": 1794398390,
+    "chat": {
+      "id": 7001,
+      "type": "private"
+    },
+    "from": {
+      "id": 7001,
+      "is_bot": false,
+      "first_name": "B"
+    },
+    "text": "/start"
+  }
+}

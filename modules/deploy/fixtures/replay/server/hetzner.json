@@ -1,0 +1,287 @@
+{
+  "provider": "hetzner",
+  "source": "Hetzner Cloud API v1: POST /servers, GET /servers (label_selector), GET and DELETE /servers/{id}. https://docs.hetzner.cloud/reference/cloud#servers",
+  "config": {
+    "token": "hz-sekret-0101"
+  },
+  "existing": "4211",
+  "missing": "999999",
+  "scenarios": {
+    "create": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.hetzner.cloud/v1/servers",
+          "headers": {
+            "authorization": "Bearer hz-sekret-0101",
+            "content-type": "application/json"
+          },
+          "body": "{\"name\":\"app-burst-1\",\"server_type\":\"cx22\",\"location\":\"fsn1\",\"image\":\"ubuntu-24.04\",\"start_after_create\":true,\"labels\":{\"lw-project\":\"app\",\"lw-pool\":\"burst\"}}"
+        },
+        "response": {
+          "status": 201,
+          "json": {
+            "server": {
+              "id": 4211,
+              "name": "app-burst-1",
+              "status": "initializing",
+              "created": "2026-11-11T10:00:00+00:00",
+              "labels": {
+                "lw-project": "app",
+                "lw-pool": "burst"
+              },
+              "locked": false,
+              "server_type": {
+                "id": 104,
+                "name": "cx22",
+                "cores": 2,
+                "memory": 4.0
+              },
+              "datacenter": {
+                "id": 4,
+                "name": "fsn1-dc14",
+                "location": {
+                  "id": 1,
+                  "name": "fsn1"
+                }
+              },
+              "public_net": {
+                "ipv4": {
+                  "ip": "203.0.113.11",
+                  "blocked": false
+                },
+                "ipv6": null
+              }
+            },
+            "action": {
+              "id": 1,
+              "command": "create_server",
+              "status": "running"
+            },
+            "next_actions": [],
+            "root_password": null
+          }
+        }
+      }
+    ],
+    "list": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hetzner.cloud/v1/servers?page=1&per_page=50&label_selector=lw-project%3Dapp%2Clw-pool%3Dburst",
+          "headers": {
+            "authorization": "Bearer hz-sekret-0101"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "servers": [
+              {
+                "id": 4211,
+                "name": "app-burst-1",
+                "status": "running",
+                "created": "2026-11-11T10:00:00+00:00",
+                "labels": {
+                  "lw-project": "app",
+                  "lw-pool": "burst"
+                },
+                "locked": false,
+                "server_type": {
+                  "id": 104,
+                  "name": "cx22",
+                  "cores": 2,
+                  "memory": 4.0
+                },
+                "datacenter": {
+                  "id": 4,
+                  "name": "fsn1-dc14",
+                  "location": {
+                    "id": 1,
+                    "name": "fsn1"
+                  }
+                },
+                "public_net": {
+                  "ipv4": {
+                    "ip": "203.0.113.11",
+                    "blocked": false
+                  },
+                  "ipv6": null
+                }
+              },
+              {
+                "id": 4212,
+                "name": "app-burst-2",
+                "status": "running",
+                "created": "2026-11-11T10:00:00+00:00",
+                "labels": {
+                  "lw-project": "app",
+                  "lw-pool": "burst"
+                },
+                "locked": false,
+                "server_type": {
+                  "id": 104,
+                  "name": "cx22",
+                  "cores": 2,
+                  "memory": 4.0
+                },
+                "datacenter": {
+                  "id": 4,
+                  "name": "fsn1-dc14",
+                  "location": {
+                    "id": 1,
+                    "name": "fsn1"
+                  }
+                },
+                "public_net": {
+                  "ipv4": {
+                    "ip": "203.0.113.12",
+                    "blocked": false
+                  },
+                  "ipv6": null
+                }
+              }
+            ],
+            "meta": {
+              "pagination": {
+                "page": 1,
+                "per_page": 50,
+                "previous_page": null,
+                "next_page": null,
+                "last_page": 1,
+                "total_entries": 2
+              }
+            }
+          }
+        }
+      }
+    ],
+    "status": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hetzner.cloud/v1/servers/4211",
+          "headers": {
+            "authorization": "Bearer hz-sekret-0101"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "server": {
+              "id": 4211,
+              "name": "app-burst-1",
+              "status": "running",
+              "created": "2026-11-11T10:00:00+00:00",
+              "labels": {
+                "lw-project": "app",
+                "lw-pool": "burst"
+              },
+              "locked": false,
+              "server_type": {
+                "id": 104,
+                "name": "cx22",
+                "cores": 2,
+                "memory": 4.0
+              },
+              "datacenter": {
+                "id": 4,
+                "name": "fsn1-dc14",
+                "location": {
+                  "id": 1,
+                  "name": "fsn1"
+                }
+              },
+              "public_net": {
+                "ipv4": {
+                  "ip": "203.0.113.11",
+                  "blocked": false
+                },
+                "ipv6": null
+              }
+            }
+          }
+        }
+      }
+    ],
+    "destroy": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://api.hetzner.cloud/v1/servers/4211",
+          "headers": {
+            "authorization": "Bearer hz-sekret-0101"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "action": {
+              "id": 2,
+              "command": "delete_server",
+              "status": "running"
+            }
+          }
+        }
+      }
+    ],
+    "cancel": [],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hetzner.cloud/v1/servers?page=1&per_page=50"
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "error": {
+              "code": "unauthorized",
+              "message": "unable to authenticate"
+            }
+          }
+        }
+      }
+    ],
+    "missing": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hetzner.cloud/v1/servers/999999",
+          "headers": {
+            "authorization": "Bearer hz-sekret-0101"
+          }
+        },
+        "response": {
+          "status": 404,
+          "json": {
+            "error": {
+              "code": "not_found",
+              "message": "server with ID '999999' not found"
+            }
+          }
+        }
+      }
+    ],
+    "capacity": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.hetzner.cloud/v1/servers",
+          "headers": {
+            "authorization": "Bearer hz-sekret-0101"
+          }
+        },
+        "response": {
+          "status": 422,
+          "json": {
+            "error": {
+              "code": "resource_unavailable",
+              "message": "server type cx22 is unavailable in this location"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

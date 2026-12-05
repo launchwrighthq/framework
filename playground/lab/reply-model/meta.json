@@ -1,0 +1,12 @@
+{
+  "title": "Model for the support reply",
+  "type": "model",
+  "status": "open",
+  "question": "Which prompt gives the right support reply for the notes app?",
+  "variants": [
+    { "id": "current", "name": "Current prompt", "caption": "The shipped prompt of the chat.reply task" },
+    { "id": "short", "name": "Short prompt", "caption": "One sentence, no greeting" }
+  ],
+  "scorer": "exact",
+  "ask": { "kind": "choice", "question": "Which reply is right?" }
+}

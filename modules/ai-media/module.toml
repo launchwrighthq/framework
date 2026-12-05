@@ -1,0 +1,55 @@
+name = "ai-media"
+role = "py"
+summary = "Media and model drivers for Python workers: ffmpeg, speech to text, text to speech, image, image edit, video, talking video, content guard, likeness and served vLLM engines"
+requires = ["kernel"]
+languages = ["ts", "py"]
+
+# The TS dispatch surface: the exported names of ts/src/index.mts.
+[surface]
+ts = [
+  "AI_MEDIA_CONFIG",
+  "AI_MEDIA_KINDS",
+  "AI_MEDIA_SPEC_VERSIONS",
+  "AiMediaCapabilities",
+  "AiMediaConfig",
+  "AiMediaDriverNames",
+  "AiMediaErrorCode",
+  "AiMediaKind",
+  "AudioFormat",
+  "FfmpegDriver",
+  "GuardDriver",
+  "ImageDriver",
+  "ImageEditDriver",
+  "ImageEditParams",
+  "ImageParams",
+  "Likeness",
+  "LikenessDriver",
+  "MediaInfo",
+  "ModelChoice",
+  "Preset",
+  "PresetName",
+  "Progress",
+  "Segment",
+  "StreamInfo",
+  "StreamKind",
+  "SttDriver",
+  "SynthesizeParams",
+  "TalkingDriver",
+  "TalkingParams",
+  "Track",
+  "TranscribeParams",
+  "Transcript",
+  "TtsDriver",
+  "Verdict",
+  "VideoDriver",
+  "VideoParams",
+  "Word",
+  "aiMediaConfig",
+  "aiMediaProvider",
+]
+
+[contributes]
+providers = ["aiMediaProvider"]
+
+[testing]
+binaries = ["ffmpeg", "ffprobe"]

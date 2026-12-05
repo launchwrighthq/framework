@@ -1,0 +1,16 @@
+{
+  "id": "msg_T3stM3mb3rUpd",
+  "type": "membership.updated",
+  "timestamp": "2026-11-11T11:59:50.000Z",
+  "data": {
+    "id": "mem_T3stM3mb3r",
+    "status": "canceled",
+    "cancel_at_period_end": false,
+    "billing_period_days": 30,
+    "current_period_end": "2026-11-11T11:00:00.000Z",
+    "metadata": {
+      "order_id": "0190f0f0-0000-7000-8000-00000000a002"
+    },
+    "variant_id": "plan_Inl1neSub"
+  }
+}

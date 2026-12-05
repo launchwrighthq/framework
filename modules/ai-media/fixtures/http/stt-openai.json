@@ -1,0 +1,124 @@
+{
+  "about": "OpenAI POST /v1/audio/transcriptions, response_format=verbose_json, words",
+  "routes": [
+    {
+      "method": "POST",
+      "url": "https://api.openai.test/v1/audio/transcriptions",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "task": "transcribe",
+            "language": "english",
+            "duration": 4.0,
+            "text": "Hello from the recorded transcriber. This is the second segment.",
+            "segments": [
+              {
+                "id": 0,
+                "seek": 0,
+                "start": 0.0,
+                "end": 2.0,
+                "text": " Hello from the recorded transcriber.",
+                "tokens": [
+                  50364,
+                  2425,
+                  490,
+                  264,
+                  8287,
+                  1145,
+                  1663,
+                  13,
+                  50464
+                ],
+                "temperature": 0.0,
+                "avg_logprob": -0.2183,
+                "compression_ratio": 1.0571,
+                "no_speech_prob": 0.0121
+              },
+              {
+                "id": 1,
+                "seek": 0,
+                "start": 2.3,
+                "end": 3.86,
+                "text": " This is the second segment.",
+                "tokens": [
+                  50479,
+                  639,
+                  307,
+                  264,
+                  1150,
+                  9469,
+                  13,
+                  50557
+                ],
+                "temperature": 0.0,
+                "avg_logprob": -0.1902,
+                "compression_ratio": 1.0571,
+                "no_speech_prob": 0.0121
+              }
+            ],
+            "words": [
+              {
+                "word": "Hello",
+                "start": 0.0,
+                "end": 0.42
+              },
+              {
+                "word": "from",
+                "start": 0.42,
+                "end": 0.66
+              },
+              {
+                "word": "the",
+                "start": 0.66,
+                "end": 0.8
+              },
+              {
+                "word": "recorded",
+                "start": 0.8,
+                "end": 1.32
+              },
+              {
+                "word": "transcriber.",
+                "start": 1.32,
+                "end": 2.0
+              },
+              {
+                "word": "This",
+                "start": 2.3,
+                "end": 2.52
+              },
+              {
+                "word": "is",
+                "start": 2.52,
+                "end": 2.66
+              },
+              {
+                "word": "the",
+                "start": 2.66,
+                "end": 2.78
+              },
+              {
+                "word": "second",
+                "start": 2.78,
+                "end": 3.2
+              },
+              {
+                "word": "segment.",
+                "start": 3.2,
+                "end": 3.86
+              }
+            ],
+            "usage": {
+              "type": "duration",
+              "seconds": 4
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

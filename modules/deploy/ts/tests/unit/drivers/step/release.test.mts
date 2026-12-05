@@ -1,0 +1,151 @@
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { type App, createApp } from '@launchwrighthq/kernel';
+import { tmpDir } from '@launchwrighthq/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+import { commitReleaseId, type ReleaseService, ReleaseStep, type StepImage } from '../../../../src/drivers/step/release.mts';
+import { DEPLOY, type DeployService, deployProvider, FakeTarget } from '../../../../src/index.mts';
+import { stepContext } from '../../../../src/testing/step-contract.mts';
+
+const APPS_FIXTURE = join(import.meta.dirname, '..', '..', '..', '..', '..', 'fixtures', 'apps', 'apps.json');
+const TARGETS = 'project = "acme"\n\n[targets.control]\ndriver = "fake"\nnodes = ["c1"]\n\n[targets.web]\ndriver = "fake"\nnodes = ["w1", "w2"]\n';
+const COMMIT_1 = `1a2b3c4d5e6f${'7'.repeat(28)}`;
+const COMMIT_2 = `9f8e7d6c5b4a${'3'.repeat(28)}`;
+
+/** The images step output of a build whose api image has digest `sha256:<c x 64>`. */
+function images(c: string, action: StepImage['action'] = 'build'): Record<string, unknown> {
+  return { images: { api: { ref: `ghcr.io/acme/acme-api:in-${c.repeat(12)}`, digest: `sha256:${c.repeat(64)}`, action } } };
+}
+
+const apps: App[] = [];
+afterEach(async () => {
+  for (const app of apps.splice(0)) await app.shutdown();
+});
+
+/** A project with targets control and web on the fake driver, and the deploy service over it. Each call of the service lands in `calls`. */
+async function world() {
+  const root = await tmpDir();
+  await mkdir(join(root, 'deploy'));
+  await mkdir(join(root, 'contracts'));
+  await writeFile(join(root, 'deploy', 'targets.toml'), TARGETS);
+  await copyFile(APPS_FIXTURE, join(root, 'contracts', 'apps.json'));
+  const app = createApp({ providers: [deployProvider], config: { deploy: { root } } });
+  await app.boot();
+  apps.push(app);
+  const svc: DeployService = app.get(DEPLOY);
+  const calls: string[] = [];
+  const deploy: ReleaseService = {
+    targetApps: (name) => svc.targetApps(name),
+    plan: (name, input) => (calls.push(`plan ${name}`), svc.plan(name, input)),
+    apply: (name, input) => (calls.push(`apply ${name}`), svc.apply(name, input)),
+    status: (name) => svc.status(name),
+    rollback: (name, to) => (calls.push(`rollback ${name} ${to}`), svc.rollback(name, to)),
+  };
+  const fake = async (name: string): Promise<FakeTarget> => (await svc.target(name)).driver as FakeTarget;
+  const ctx = (over: Parameters<typeof stepContext>[0] = {}) =>
+    stepContext({ root, commit: COMMIT_1, targets: ['control', 'web'], earlier: [{ name: 'images', kind: 'images', state: 'changed', outputs: images('a') }], ...over });
+  return { root, svc, deploy, calls, fake, ctx };
+}
+
+/** Plans and applies one release step, as a run does. */
+async function release(deploy: ReleaseService, ctx: ReturnType<typeof stepContext>) {
+  const step = new ReleaseStep({}, { deploy });
+  const plan = await step.plan(ctx);
+  return { plan, result: plan.state === 'planned' ? await step.apply(plan, ctx) : null };
+}
+
+describe('ReleaseStep', () => {
+  it('plans, applies and reads the status of each target in the environment order', async () => {
+    const w = await world();
+    const { plan, result } = await release(w.deploy, w.ctx());
+    expect(plan).toMatchObject({ state: 'planned', summary: 'release control, web' });
+    expect(w.calls).toEqual(['plan control', 'plan web', 'apply control', 'apply web']);
+    const id = commitReleaseId(COMMIT_1);
+    expect(result?.releases).toEqual({ control: id, web: id });
+  });
+
+  it('pins each app of a target to the ref and digest of the images step', async () => {
+    const w = await world();
+    await release(w.deploy, w.ctx());
+    const web = await w.fake('web');
+    expect([...web.nodes.values()].map((n) => n.digest)).toEqual([`sha256:${'a'.repeat(64)}`, `sha256:${'a'.repeat(64)}`]);
+    expect((await w.svc.status('web')).last).toMatchObject({ id: commitReleaseId(COMMIT_1), image: `ghcr.io/acme/acme-api:in-${'a'.repeat(12)}`, digest: `sha256:${'a'.repeat(64)}`, commit: COMMIT_1 });
+  });
+
+  it('plans each target whose image the images step still builds without a target plan', async () => {
+    const w = await world();
+    const building = { images: { api: { ref: `ghcr.io/acme/acme-api:in-${'b'.repeat(12)}`, digest: '', action: 'build' } } };
+    const ctx = w.ctx({ apply: false, earlier: [{ name: 'images', kind: 'images', state: 'planned', outputs: building }] });
+    const plan = await new ReleaseStep({}, { deploy: w.deploy }).plan(ctx);
+    expect([plan.state, plan.summary, w.calls, ctx.lines]).toEqual([
+      'planned',
+      'release control, web',
+      [],
+      [`control: the release of ${commitReleaseId(COMMIT_1)} waits for the build of api`, `web: the release of ${commitReleaseId(COMMIT_1)} waits for the build of api`],
+    ]);
+  });
+
+  it('plans unchanged when every node runs the images of the run', async () => {
+    const w = await world();
+    await release(w.deploy, w.ctx());
+    const again = await release(w.deploy, w.ctx({ commit: COMMIT_2 }));
+    expect(again).toEqual({ plan: { state: 'unchanged', summary: 'every target runs the release', record: { targets: { control: 'keep', web: 'keep' } } }, result: null });
+  });
+
+  it('fails with deploy.step.release.stopped when a target stops its rollout, and leaves later targets', async () => {
+    const w = await world();
+    (await w.fake('control')).unhealthy.add('c1');
+    const step = new ReleaseStep({}, { deploy: w.deploy });
+    const ctx = w.ctx();
+    await expect(step.apply(await step.plan(ctx), ctx)).rejects.toMatchObject({ code: 'deploy.step.release.stopped' });
+    expect(w.calls).toEqual(['plan control', 'plan web', 'apply control']);
+  });
+
+  it('refuses a run with no images step before it', async () => {
+    const w = await world();
+    await expect(new ReleaseStep({}, { deploy: w.deploy }).plan(w.ctx({ earlier: [] }))).rejects.toMatchObject({ code: 'deploy.step.release.images' });
+  });
+
+  it('refuses a target app that the images step gave no image for', async () => {
+    const w = await world();
+    const ctx = w.ctx({ earlier: [{ name: 'images', kind: 'images', state: 'changed', outputs: { images: {} } }] });
+    await expect(new ReleaseStep({}, { deploy: w.deploy }).plan(ctx)).rejects.toMatchObject({ code: 'deploy.step.release.image', message: 'target control runs app api, and the images step gave no image for it (images: none)' });
+  });
+
+  it('returns each target to the release of the rollback run, in the order that the run gives', async () => {
+    const w = await world();
+    await release(w.deploy, w.ctx());
+    await release(w.deploy, w.ctx({ commit: COMMIT_2, earlier: [{ name: 'images', kind: 'images', state: 'changed', outputs: images('b') }] }));
+    w.calls.length = 0;
+    const first = commitReleaseId(COMMIT_1);
+    const { plan, result } = await release(w.deploy, w.ctx({ earlier: [], targets: ['web', 'control'], rollback: { run: 'r-20261127-1012-a1b2', releases: { control: first, web: first } } }));
+    expect(plan.summary).toBe('roll back web, control');
+    expect(w.calls).toEqual([`rollback web ${first}`, `rollback control ${first}`]);
+    expect(result?.releases).toEqual({ web: first, control: first });
+    expect([...(await w.fake('web')).nodes.values()].map((n) => n.digest)).toEqual([`sha256:${'a'.repeat(64)}`, `sha256:${'a'.repeat(64)}`]);
+  });
+
+  it('returns a target to the recorded images of the run when the checkout has no release log', async () => {
+    const w = await world();
+    const first = await release(w.deploy, w.ctx());
+    await release(w.deploy, w.ctx({ commit: COMMIT_2, earlier: [{ name: 'images', kind: 'images', state: 'changed', outputs: images('b') }] }));
+    // A fresh CI checkout holds no deploy/releases/ folder.
+    await rm(join(w.root, 'deploy', 'releases'), { recursive: true, force: true });
+    w.calls.length = 0;
+    const id = commitReleaseId(COMMIT_1);
+    const inputs = first.result?.record?.inputs as Record<string, { id: string; commit: string; apps: Record<string, { image: string; digest: string }> }>;
+    expect(inputs.web).toEqual({ id, commit: COMMIT_1, apps: { api: { image: `ghcr.io/acme/acme-api:in-${'a'.repeat(12)}`, digest: `sha256:${'a'.repeat(64)}` } } });
+    const { result } = await release(w.deploy, w.ctx({ earlier: [], targets: ['web', 'control'], rollback: { run: 'r-20261127-1012-a1b2', releases: { control: id, web: id }, inputs } }));
+    expect(w.calls).toEqual(['apply web', 'apply control']);
+    expect(result?.releases).toEqual({ web: id, control: id });
+    expect([...(await w.fake('web')).nodes.values()].map((n) => n.digest)).toEqual([`sha256:${'a'.repeat(64)}`, `sha256:${'a'.repeat(64)}`]);
+  });
+
+  it('plans unchanged in a rollback when each target runs the release already', async () => {
+    const w = await world();
+    await release(w.deploy, w.ctx());
+    const first = commitReleaseId(COMMIT_1);
+    const { plan } = await release(w.deploy, w.ctx({ earlier: [], targets: ['web', 'control'], rollback: { run: 'r-20261127-1012-a1b2', releases: { control: first, web: first } } }));
+    expect(plan.state).toBe('unchanged');
+  });
+});

@@ -1,0 +1,46 @@
+# A pipeline with a gate command, Terraform with two roots, images with a live environment tag,
+# migrations, and SSH boxes and edge workers as project steps.
+[environments.production]
+branch = "main"
+targets = ["web"]
+
+[[environments.production.steps]]
+kind = "command"
+name = "gate"
+run = "pnpm lw verify"
+
+[[environments.production.steps]]
+kind = "infra"
+roots = ["infra/terraform/production/data", "infra/terraform/production/app"]
+requires = ["DIGITALOCEAN_TOKEN", "CLOUDFLARE_API_TOKEN"]
+
+[[environments.production.steps]]
+kind = "images"
+registry = "ghcr"
+repository = "ghcr.io/acme"
+
+[[environments.production.steps]]
+kind = "migrate"
+
+[[environments.production.steps]]
+kind = "ssh-boxes"
+name = "boxes"
+requires = ["DEPLOY_SSH_KEY"]
+
+[[environments.production.steps]]
+kind = "release"
+
+[[environments.production.steps]]
+kind = "workers"
+name = "edges"
+requires = ["CLOUDFLARE_API_TOKEN"]
+
+[[environments.production.steps]]
+kind = "verify"
+tag = "live"
+health = ["https://acme.example/healthz"]
+
+[environments.staging]
+branch = "staging"
+extends = "production"
+targets = ["staging"]

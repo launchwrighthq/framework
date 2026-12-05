@@ -1,0 +1,20 @@
+{
+  "id": "msg_T3stR3n3wal",
+  "type": "payment.succeeded",
+  "timestamp": "2026-11-11T11:59:50.000Z",
+  "data": {
+    "id": "pay_T3stR3n3wal",
+    "status": "paid",
+    "billing_reason": "subscription_cycle",
+    "checkout_configuration_id": null,
+    "currency": "usd",
+    "membership_id": "mem_T3stM3mb3r",
+    "metadata": {},
+    "total": {
+      "amount": "15.00",
+      "currency": "usd",
+      "decimals": 2,
+      "display_decimals": 2
+    }
+  }
+}

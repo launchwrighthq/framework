@@ -1,0 +1,261 @@
+{
+  "supplier": "hetzner",
+  "source": "Hetzner Cloud API, GET /v1/servers (server_type.prices per location), https://docs.hetzner.cloud/reference/cloud#servers-list-servers",
+  "config": {
+    "token": "hz-sekret-0003"
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hetzner.cloud/v1/servers?page=1&per_page=50",
+          "headers": {
+            "authorization": "Bearer hz-sekret-0003"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "servers": [
+              {
+                "id": 2905,
+                "name": "app-1",
+                "status": "running",
+                "created": "2026-09-01T08:00:00+00:00",
+                "locked": false,
+                "server_type": {
+                  "name": "cx22",
+                  "cores": 2,
+                  "memory": 4.0,
+                  "disk": 40,
+                  "prices": [
+                    {
+                      "location": "fsn1",
+                      "price_hourly": {
+                        "net": "0.0072000000",
+                        "gross": "0.0072000000"
+                      },
+                      "price_monthly": {
+                        "net": "4.5100000000",
+                        "gross": "4.5100000000"
+                      },
+                      "included_traffic": 21990232555520,
+                      "price_per_tb_traffic": {
+                        "net": "1.0000000000",
+                        "gross": "1.1900000000"
+                      }
+                    },
+                    {
+                      "location": "nbg1",
+                      "price_hourly": {
+                        "net": "0.0072000000",
+                        "gross": "0.0072000000"
+                      },
+                      "price_monthly": {
+                        "net": "4.5100000000",
+                        "gross": "4.5100000000"
+                      },
+                      "included_traffic": 21990232555520,
+                      "price_per_tb_traffic": {
+                        "net": "1.0000000000",
+                        "gross": "1.1900000000"
+                      }
+                    }
+                  ]
+                },
+                "datacenter": {
+                  "name": "nbg1-dc14",
+                  "location": {
+                    "name": "nbg1",
+                    "city": "Falkenstein",
+                    "country": "DE"
+                  }
+                }
+              },
+              {
+                "id": 5320,
+                "name": "worker-1",
+                "status": "running",
+                "created": "2026-10-20T12:00:00+00:00",
+                "locked": false,
+                "server_type": {
+                  "name": "cx32",
+                  "cores": 2,
+                  "memory": 4.0,
+                  "disk": 40,
+                  "prices": [
+                    {
+                      "location": "fsn1",
+                      "price_hourly": {
+                        "net": "0.0104000000",
+                        "gross": "0.0104000000"
+                      },
+                      "price_monthly": {
+                        "net": "6.4900000000",
+                        "gross": "6.4900000000"
+                      },
+                      "included_traffic": 21990232555520,
+                      "price_per_tb_traffic": {
+                        "net": "1.0000000000",
+                        "gross": "1.1900000000"
+                      }
+                    }
+                  ]
+                },
+                "datacenter": {
+                  "name": "fsn1-dc14",
+                  "location": {
+                    "name": "fsn1",
+                    "city": "Falkenstein",
+                    "country": "DE"
+                  }
+                }
+              },
+              {
+                "id": 4410,
+                "name": "later-1",
+                "status": "running",
+                "created": "2026-11-03T00:00:00+00:00",
+                "locked": false,
+                "server_type": {
+                  "name": "cx22",
+                  "cores": 2,
+                  "memory": 4.0,
+                  "disk": 40,
+                  "prices": [
+                    {
+                      "location": "fsn1",
+                      "price_hourly": {
+                        "net": "0.0072000000",
+                        "gross": "0.0072000000"
+                      },
+                      "price_monthly": {
+                        "net": "4.5100000000",
+                        "gross": "4.5100000000"
+                      },
+                      "included_traffic": 21990232555520,
+                      "price_per_tb_traffic": {
+                        "net": "1.0000000000",
+                        "gross": "1.1900000000"
+                      }
+                    },
+                    {
+                      "location": "nbg1",
+                      "price_hourly": {
+                        "net": "0.0072000000",
+                        "gross": "0.0072000000"
+                      },
+                      "price_monthly": {
+                        "net": "4.5100000000",
+                        "gross": "4.5100000000"
+                      },
+                      "included_traffic": 21990232555520,
+                      "price_per_tb_traffic": {
+                        "net": "1.0000000000",
+                        "gross": "1.1900000000"
+                      }
+                    }
+                  ]
+                },
+                "datacenter": {
+                  "name": "fsn1-dc14",
+                  "location": {
+                    "name": "fsn1",
+                    "city": "Falkenstein",
+                    "country": "DE"
+                  }
+                }
+              }
+            ],
+            "meta": {
+              "pagination": {
+                "page": 1,
+                "per_page": 50,
+                "previous_page": null,
+                "next_page": null,
+                "last_page": 1,
+                "total_entries": 3
+              }
+            }
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hetzner.cloud/v1/servers?page=1&per_page=50",
+          "headers": {
+            "authorization": "Bearer hz-sekret-0003"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "error": {
+              "code": "unauthorized",
+              "message": "unable to authenticate"
+            }
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hetzner.cloud/v1/servers?page=1&per_page=50",
+          "headers": {
+            "authorization": "Bearer hz-sekret-0003"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "servers": [
+              {
+                "name": "app-1"
+              }
+            ],
+            "meta": {
+              "pagination": {
+                "page": 1,
+                "per_page": 50,
+                "previous_page": null,
+                "next_page": null,
+                "last_page": 1,
+                "total_entries": 3
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": [
+      {
+        "supplier": "hetzner",
+        "item": "app-1 (cx22, nbg1)",
+        "amount": {
+          "minor": 451,
+          "currency": "EUR"
+        },
+        "period": "2026-10",
+        "basis": "plan"
+      },
+      {
+        "supplier": "hetzner",
+        "item": "worker-1 (cx32, fsn1)",
+        "amount": {
+          "minor": 287,
+          "currency": "EUR"
+        },
+        "period": "2026-10",
+        "basis": "plan"
+      }
+    ]
+  }
+}

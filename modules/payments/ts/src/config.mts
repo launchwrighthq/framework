@@ -1,0 +1,65 @@
+import { z } from '@launchwrighthq/kernel';
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * Config section `payments`.
+ * - `default`: the driver of a checkout that names none.
+ * - `drivers.<name>`: the config of each driver. Only a driver named here or in `default` takes
+ *   checkouts and webhooks.
+ * - `reconcile`: the poller of `needsPolling` drivers (job `payments.reconcile`, leader lock).
+ * - `orderTtlMs`: a pending order expires after this time. A late payment still pays it.
+ * - `webhookBodyLimit`: the largest webhook body.
+ */
+export const paymentsConfig = z.object({
+  default: z.string().min(1).default('fake'),
+  drivers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
+  reconcile: z
+    .object({
+      enabled: z.boolean().default(true),
+      /** A cron in UTC, 5 fields or 6 with seconds first. */
+      cron: z.string().min(1).default('* * * * *'),
+      /** Payments older than this are not polled, and a pending one expires. */
+      maxAgeMs: z.number().int().positive().default(48 * HOUR_MS),
+      /** The most payments that one run reads. */
+      batch: z.number().int().positive().default(100),
+    })
+    .default({ enabled: true, cron: '* * * * *', maxAgeMs: 48 * HOUR_MS, batch: 100 }),
+  orderTtlMs: z.number().int().positive().default(48 * HOUR_MS),
+  /**
+   * `PaymentService.retry`: an open payment of the same method younger than `reuseMs` is given
+   * back instead of a new quote, and an order takes at most `perOrderPerHour` new quotes an hour.
+   */
+  quotes: z
+    .object({
+      reuseMs: z.number().int().min(0).default(25 * 60_000),
+      perOrderPerHour: z.number().int().positive().default(10),
+    })
+    .default({ reuseMs: 25 * 60_000, perOrderPerHour: 10 }),
+  /**
+   * Stored provider events. With `store`, each checked webhook event is a row of `payments_events`.
+   * An event that waits for its payment (a refund or a renewal before the settlement) answers 200,
+   * and job `payments.events.retry` applies it again after `backoffMs` (the last value repeats),
+   * up to `maxAttempts`. Without `store`, such an event answers 409 `payments.not_settled`.
+   */
+  events: z
+    .object({
+      store: z.boolean().default(false),
+      cron: z.string().min(1).default('* * * * *'),
+      maxAttempts: z.number().int().positive().default(12),
+      backoffMs: z.array(z.number().int().positive()).min(1).default([60_000, 300_000, 900_000, 3_600_000]),
+      batch: z.number().int().positive().default(100),
+    })
+    .default({ store: false, cron: '* * * * *', maxAttempts: 12, backoffMs: [60_000, 300_000, 900_000, 3_600_000], batch: 100 }),
+  webhookBodyLimit: z.union([z.number().int().positive(), z.string().min(1)]).default('256kb'),
+  /**
+   * The account fold hook. When two users merge, a user with a settled payment
+   * adds `settledWeight` to its keeper weight. `0` gives no weight.
+   */
+  accounts: z
+    .object({
+      settledWeight: z.number().int().min(0).default(100),
+    })
+    .default({ settledWeight: 100 }),
+});
+export type PaymentsConfig = z.infer<typeof paymentsConfig>;

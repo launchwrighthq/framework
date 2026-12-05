@@ -1,0 +1,45 @@
+{
+  "source": "Cloudflare API v4 Workers static assets: the upload session (https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/assets/subresources/upload/methods/create/), the bucket upload with the session JWT (https://developers.cloudflare.com/api/resources/workers/subresources/assets/subresources/upload/methods/create/) and the script upload with the assets JWT and bindings (https://developers.cloudflare.com/workers/static-assets/direct-upload/). Ids, JWTs and dates are replaced.",
+  "cases": {
+    "deploy uploads the static assets and binds them": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/scripts/lw-edge-acme/assets-upload-session",
+          "headers": { "authorization": "Bearer test-cloudflare-token" },
+          "body": {
+            "manifest": {
+              "/index.html": { "hash": "81f20b8a74d6ef9cdfa6039a9db5e33a", "size": 11 },
+              "/app.css": { "hash": "f78a1c20d726372960baaeb9d0aacb0c", "size": 6 }
+            }
+          }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "jwt": "test-session-jwt", "buckets": [["81f20b8a74d6ef9cdfa6039a9db5e33a"]] } } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/assets/upload?base64=true",
+          "headers": { "authorization": "Bearer test-session-jwt" },
+          "bodyContains": ["name=\"81f20b8a74d6ef9cdfa6039a9db5e33a\"", "PGgxPmhpPC9oMT4=", "text/html; charset=utf-8"]
+        },
+        "response": { "status": 201, "body": { "success": true, "errors": [], "messages": [], "result": { "jwt": "test-completion-jwt" } } }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/scripts/lw-edge-acme",
+          "headers": { "authorization": "Bearer test-cloudflare-token" },
+          "bodyContains": [
+            "\"assets\":{\"jwt\":\"test-completion-jwt\",\"config\":{\"not_found_handling\":\"single-page-application\"}}",
+            "{\"type\":\"plain_text\",\"name\":\"TENANT\",\"text\":\"acme\"}",
+            "{\"type\":\"secret_text\",\"name\":\"ORIGIN_SECRET\",\"text\":\"test-origin-secret\"}",
+            "{\"type\":\"assets\",\"name\":\"ASSETS\"}",
+            "name=\"worker.mjs\""
+          ]
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "id": "lw-edge-acme", "etag": "b1946ac92492d2347c6235b4d2611184", "has_assets": true } } }
+      }
+    ]
+  }
+}

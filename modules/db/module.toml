@@ -1,0 +1,15 @@
+name = "db"
+summary = "Drizzle client (pg, pglite), table(), col, extend(), tenant scope, merged schema, migrations with a lock, generated SQLAlchemy tables"
+requires = ["kernel"]
+role = "shared"
+languages = ["ts", "py"]
+
+[contributes]
+providers = ["dbProvider"]
+commands  = ["lw db schema", "lw db diff", "lw db migrate", "lw db pending", "lw db create", "lw db reset", "lw db seed", "lw db adopt", "lw db import", "lw db tables"]
+tables    = ["db.migrations", "db.upgrades"]
+stubs     = "stubs"
+
+[testing]
+binaries = ["docker", "pg_dump", "uv"]
+services = ["postgres"]

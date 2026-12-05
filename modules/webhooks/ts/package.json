@@ -1,0 +1,46 @@
+{
+  "name": "@launchwrighthq/webhooks",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./schema": "./src/schema.mts",
+    "./testing": "./src/testing/index.mts",
+    "./console": "./src/console/index.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/rbac": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@launchwrighthq/api": "workspace:*",
+    "@launchwrighthq/audit": "workspace:*",
+    "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/api": "workspace:*",
+    "@launchwrighthq/console": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/api": {
+      "optional": true
+    },
+    "@launchwrighthq/console": {
+      "optional": true
+    }
+  }
+}

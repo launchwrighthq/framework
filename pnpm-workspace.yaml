@@ -1,0 +1,19 @@
+packages:
+  - cli
+  - modules/*/ts
+  - themes/*
+  - tools
+  - docs/site
+  - playground
+  - playground/apps/*
+  - playground/packages/*
+
+allowBuilds:
+  esbuild: true
+  msgpackr-extract: false
+  # ssh2 falls back to its pure JS crypto without these native builds.
+  cpu-features: false
+  ssh2: false
+
+minimumReleaseAgeExclude:
+  - '@aws-sdk/core@3.981.0'

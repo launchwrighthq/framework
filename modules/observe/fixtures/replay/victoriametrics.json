@@ -1,0 +1,17 @@
+{
+  "provider": "VictoriaMetrics Prometheus text import, POST /api/v1/import/prometheus",
+  "config": { "url": "http://victoriametrics:8428", "labels": { "job": "api" }, "authorization": "Bearer vm-secret-0000", "intervalMs": 0 },
+  "request": {
+    "method": "POST",
+    "url": "http://victoriametrics:8428/api/v1/import/prometheus",
+    "headers": { "content-type": "text/plain; version=0.0.4", "authorization": "Bearer vm-secret-0000" }
+  },
+  "responses": {
+    "ok": { "status": 204, "headers": {}, "body": "" },
+    "refused": {
+      "status": 400,
+      "headers": { "content-type": "text/plain; charset=utf-8" },
+      "body": "remoteAddr: \"192.0.2.7:51234\"; requestURI: /api/v1/import/prometheus; cannot parse Prometheus text line: \"x\"; cannot find whitespace between metric and value"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "kind": "ops.cost",
+  "specVersion": "1",
+  "cases": [
+    { "name": "lines carry supplier, item, an amount in minor units, the month and a basis" },
+    { "name": "every line states a basis: billed, metered, spread or plan" },
+    { "name": "no line holds the credential" },
+    { "name": "a rejected credential rejects with ops.cost.auth, and the error holds no credential" },
+    { "name": "an unreadable answer rejects with ops.cost.read" }
+  ]
+}

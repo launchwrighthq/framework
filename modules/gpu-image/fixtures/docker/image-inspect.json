@@ -1,0 +1,35 @@
+[
+    {
+        "Id": "sha256:4b1d0c6e3f2a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c",
+        "RepoTags": [
+            "registry.invalid/acme/app-gpu:img-0123456789ab-ba9876543210",
+            "registry.invalid/acme/app-gpu:current"
+        ],
+        "RepoDigests": [
+            "registry.invalid/acme/app-gpu@sha256:9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0"
+        ],
+        "Parent": "",
+        "Comment": "buildkit.dockerfile.v0",
+        "Created": "2026-11-10T08:15:42.918273645Z",
+        "DockerVersion": "",
+        "Author": "",
+        "Config": {
+            "Env": ["PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "PYTHONPATH=/opt/lw/current/src"],
+            "Entrypoint": ["python", "-m", "app.host"],
+            "Labels": {
+                "dev.launchwright.base": "0123456789ab",
+                "dev.launchwright.code": "ba9876543210",
+                "dev.launchwright.target": "gpu",
+                "dev.launchwright.trusted": "false"
+            }
+        },
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 13021847552,
+        "RootFS": {
+            "Type": "layers",
+            "Layers": ["sha256:1111111111111111111111111111111111111111111111111111111111111111"]
+        },
+        "Metadata": {"LastTagTime": "2026-11-10T08:16:01.000000000Z"}
+    }
+]

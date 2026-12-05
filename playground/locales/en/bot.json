@@ -1,0 +1,19 @@
+{
+  "start": {
+    "welcome": "Welcome to the playground bot.",
+    "help": "Help"
+  },
+  "help": {
+    "start": "/start opens the bot."
+  },
+  "trial": {
+    "offer": "Claim a Pro trial?",
+    "claim": "Claim",
+    "claimed": "Claimed the {plan} trial."
+  },
+  "menu": {
+    "start": "Start",
+    "help": "Help",
+    "trial": "Trial"
+  }
+}

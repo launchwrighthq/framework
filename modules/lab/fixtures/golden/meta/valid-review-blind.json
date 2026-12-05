@@ -1,0 +1,21 @@
+{
+  "title": "Voice samples",
+  "type": "review",
+  "status": "open",
+  "question": "Which voice do listeners prefer?",
+  "variants": [
+    {
+      "id": "warm",
+      "name": "Warm"
+    },
+    {
+      "id": "calm",
+      "name": "Calm"
+    }
+  ],
+  "ask": {
+    "kind": "pair",
+    "question": "Which voice is better?",
+    "blind": true
+  }
+}

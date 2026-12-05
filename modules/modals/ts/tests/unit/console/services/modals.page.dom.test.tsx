@@ -1,0 +1,36 @@
+// The "All modals" page: the counts of each modal over the chosen range.
+import { cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import Modals from '../../../../src/console/services/modals.page.tsx';
+import { fakeConsole, WithConsole } from '../../../support/console.tsx';
+
+afterEach(() => cleanup());
+
+const ROW = { modal: 'welcome', shown: 7, primary: 3, secondary: 1, close: 2, left: 1, replaced: 0, none: 0 };
+
+describe('Modals page', () => {
+  it('shows each modal with its shows and outcomes', async () => {
+    const api = fakeConsole({ '/modals': { rows: [ROW] } });
+    render(
+      <WithConsole client={api.client}>
+        <Modals />
+      </WithConsole>,
+    );
+    const row = (await screen.findByRole('rowheader', { name: 'welcome' })).closest('tr') as HTMLElement;
+    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['7', '3', '1', '2', '1', '0', '0']);
+  });
+
+  it('reads the last 7 days at first', async () => {
+    const api = fakeConsole({ '/modals': { rows: [] } });
+    render(
+      <WithConsole client={api.client}>
+        <Modals />
+      </WithConsole>,
+    );
+    await screen.findByText('No modal showed in this range.');
+    const call = api.calls.find((c) => c.path === '/modals');
+    const from = Date.parse(call?.search.get('from') ?? '');
+    const to = Date.parse(call?.search.get('to') ?? '');
+    expect(to - from).toBe(7 * 86_400_000);
+  });
+});

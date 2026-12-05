@@ -1,0 +1,7 @@
+{
+  "name": "@launchwrighthq/bad-import",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": { ".": "./src/index.mts" },
+  "peerDependencies": { "@launchwrighthq/no-fake": "*" }
+}

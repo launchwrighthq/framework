@@ -1,0 +1,20 @@
+# S110 (try, except, pass), S112 (try, except, continue) and BLE001 (a blind `except
+# Exception` with no re-raise) catch a swallowed error.
+# PT and the banned APIs below check the tests.
+target-version = "py312"
+line-length = 100
+
+[lint]
+select = ["E", "F", "I", "B", "UP", "S110", "S112", "BLE001", "SIM", "RUF", "PT", "TID251"]
+
+[lint.flake8-tidy-imports.banned-api]
+"time.sleep".msg = "Use await clock.advance(seconds) from the clock fixture."
+"pytest.skip".msg = "A skip hides a test. Fix the cause or use a strict xfail with a SPEC-ID reason."
+"pytest.mark.skip".msg = "Fix the cause or move the test to the live tier. An expected failure is pytest.mark.xfail(strict=True, reason=\"SPEC-ID: text\")."
+"pytest.mark.skipif".msg = "Fix the cause or move the test to the live tier. An expected failure is pytest.mark.xfail(strict=True, reason=\"SPEC-ID: text\")."
+"random.random".msg = "Use seeded_random() from launchwright.testing."
+
+# The test rules check tests only. `lw test lint` checks direct time in the source.
+[lint.per-file-ignores]
+"apps/*/src/**" = ["PT", "TID251"]
+"packages/*/src/**" = ["PT", "TID251"]

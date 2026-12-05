@@ -1,0 +1,20 @@
+{
+  "title": "Document samples",
+  "type": "review",
+  "status": "open",
+  "question": "Is each sample readable?",
+  "variants": [
+    {
+      "id": "parser",
+      "name": "Parser"
+    }
+  ],
+  "ask": {
+    "kind": "label",
+    "question": "Is this good enough alone?",
+    "labels": [
+      "good",
+      "redo"
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+name = "approvals"
+summary = "Approval queue: a kind registry, tenant-scoped requests, one guarded state transition, apply on approve in the same transaction"
+requires = ["kernel", "db", "rbac", "audit"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+console   = { requires = ["console", "api"] }
+
+[contributes]
+providers   = ["approvalsProvider"]
+schema      = "ts/src/schema.mts"
+tables      = ["approvals.requests"]
+permissions = ["approvals.read", "approvals.review"]
+
+[testing]
+services = ["postgres"]

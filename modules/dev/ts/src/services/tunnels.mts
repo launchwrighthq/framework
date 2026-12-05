@@ -1,0 +1,113 @@
+// Tunnels of a checkout through the `tunnel` module, and the list of open tunnels in
+// `.lw/run/tunnels.json` that `lw tunnel status` and `lw tunnel close` read. An entry counts only
+// when the run registry holds its pid with the same nonce.
+import { join } from 'node:path';
+import { type Clock, createContainer, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { tunnelConfig, TunnelManager } from '@launchwrighthq/tunnel';
+import { readJson, withFileLock, writeAtomic } from './files.mts';
+import { entryPath, processArgs, processStart, sameProcess } from './process.mts';
+import { newNonce, type RunRegistry, type TunnelTool } from './runs.mts';
+
+/**
+ * One open tunnel. `pid` and `start` name the process that holds it: `lw tunnel open` (holder
+ * `tunnel`) or a `lw dev` run (holder `dev`). The tunnel closes when that process ends. `nonce`
+ * and `entry` match the holder's entry in the run registry.
+ */
+export interface TunnelRecord {
+  target: string;
+  port: number;
+  url: string;
+  driver: string;
+  holder: 'tunnel' | 'dev';
+  pid: number;
+  start: number | null;
+  nonce: string;
+  entry: string;
+  openedAt: string;
+}
+
+/**
+ * The tunnel manager of config section `tunnel`. `driver` replaces the default driver; without a
+ * `tunnel` section it is the only driver, with no driver config.
+ */
+export function tunnelManager(config: Record<string, unknown>, driver?: string): TunnelManager {
+  const raw = (config.tunnel ?? (driver ? { default: driver } : undefined)) as Record<string, unknown> | undefined;
+  if (raw === undefined) {
+    throw new LaunchwrightError('dev.tunnel.config', 'The project config has no tunnel section. Add tunnel.default, or pass --tunnel <driver>.');
+  }
+  const parsed = tunnelConfig.safeParse(driver ? { ...raw, default: driver } : raw);
+  if (!parsed.success) {
+    const keys = parsed.error.issues.map((i) => `tunnel.${i.path.map(String).join('.')} ${i.message}`);
+    throw new LaunchwrightError('dev.tunnel.config', `Config section tunnel is invalid: ${keys.join('; ')}`, { context: { keys } });
+  }
+  return new TunnelManager(parsed.data, createContainer());
+}
+
+/** The tool record of `pid`, or undefined when the process is already gone. */
+function toolOf(pid: number, driver: string, url: string): TunnelTool | undefined {
+  const start = processStart(pid);
+  const argv = processArgs(pid);
+  if (start === null || argv === null || argv.length === 0) return undefined;
+  return { pid, start, argv, driver, url };
+}
+
+/** The open tunnels of one checkout. `registry` is the machine-wide run registry that confirms each holder. */
+export class TunnelState {
+  readonly file: string;
+
+  /** `clock` is the time source of `openedAt`. */
+  constructor(
+    readonly root: string,
+    private readonly registry: RunRegistry,
+    private readonly clock: Clock = systemClock,
+  ) {
+    this.file = join(root, '.lw', 'run', 'tunnels.json');
+  }
+
+  private update(fn: (list: TunnelRecord[]) => TunnelRecord[]): Promise<TunnelRecord[]> {
+    return withFileLock(`${this.file}.lock`, async () => {
+      const data = await readJson<{ tunnels: TunnelRecord[] }>(this.file, { tunnels: [] });
+      const live = data.tunnels.filter((t) => sameProcess(t.pid, t.start));
+      const next = fn(live);
+      await writeAtomic(this.file, `${JSON.stringify({ tunnels: next }, null, 2)}\n`, 0o600);
+      return live.filter((t) => !next.includes(t));
+    });
+  }
+
+  /**
+   * Records a tunnel that this process holds, in the registry first and then in the checkout.
+   * `toolPid` is the process of the tunnel tool: the registry keeps its start time and command line,
+   * so `lw tunnel close --orphans` can stop it when this process dies without a teardown.
+   */
+  async add(entry: Omit<TunnelRecord, 'pid' | 'start' | 'nonce' | 'entry' | 'openedAt'>, toolPid?: number): Promise<void> {
+    const record: TunnelRecord = { ...entry, pid: process.pid, start: processStart(process.pid), nonce: newNonce(), entry: entryPath(), openedAt: this.clock.date().toISOString() };
+    const tool = toolPid === undefined ? undefined : toolOf(toolPid, entry.driver, entry.url);
+    await this.registry.putTunnel({
+      nonce: record.nonce,
+      pid: record.pid,
+      start: record.start,
+      entry: record.entry,
+      checkout: this.root,
+      port: record.port,
+      ...(tool ? { tool } : {}),
+    });
+    await this.update((list) => [...list.filter((t) => !(t.pid === record.pid && t.port === record.port)), record]);
+  }
+
+  /** Removes the tunnels that this process holds on `port`, or all of them. */
+  async remove(port?: number): Promise<void> {
+    const removed = await this.update((list) => list.filter((t) => t.pid !== process.pid || (port !== undefined && t.port !== port)));
+    await this.registry.removeTunnels(removed.filter((t) => t.pid === process.pid).map((t) => t.nonce));
+  }
+
+  /** The tunnels whose holder the registry confirms and still runs. Pid, start and entry come from the registry. */
+  async list(): Promise<TunnelRecord[]> {
+    const data = await readJson<{ tunnels: TunnelRecord[] }>(this.file, { tunnels: [] });
+    const out: TunnelRecord[] = [];
+    for (const t of data.tunnels) {
+      const holder = await this.registry.trustedTunnel(t, this.root);
+      if (holder) out.push({ ...t, pid: holder.pid, start: holder.start, entry: holder.entry });
+    }
+    return out;
+  }
+}

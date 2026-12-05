@@ -1,0 +1,549 @@
+{
+  "format": 1,
+  "driver": "digitalocean-app",
+  "recorded": "2026-11-13",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.digitalocean.com/v2/apps/6a1b2c3d-0000-4000-8000-00000000a001",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "app": {
+            "id": "6a1b2c3d-0000-4000-8000-00000000a001",
+            "owner_uuid": "owner-1",
+            "spec": {
+              "name": "app",
+              "region": "fra",
+              "envs": [
+                {
+                  "key": "DATABASE_URL",
+                  "scope": "RUN_TIME",
+                  "type": "SECRET",
+                  "value": "EV[1:redacted]"
+                }
+              ],
+              "services": [
+                {
+                  "name": "api",
+                  "image": {
+                    "registry_type": "GHCR",
+                    "registry": "acme",
+                    "repository": "app",
+                    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  "instance_count": 2,
+                  "instance_size_slug": "apps-s-1vcpu-1gb",
+                  "http_port": 3000,
+                  "health_check": {
+                    "http_path": "/health"
+                  }
+                }
+              ],
+              "workers": [
+                {
+                  "name": "worker",
+                  "image": {
+                    "registry_type": "GHCR",
+                    "registry": "acme",
+                    "repository": "app",
+                    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  "instance_count": 1,
+                  "instance_size_slug": "apps-s-1vcpu-1gb",
+                  "envs": [
+                    {
+                      "key": "ROLE",
+                      "value": "worker",
+                      "scope": "RUN_TIME"
+                    }
+                  ]
+                }
+              ],
+              "jobs": []
+            },
+            "default_ingress": "https://app-x7k2.ondigitalocean.app",
+            "created_at": "2026-10-01T09:00:00Z",
+            "updated_at": "2026-11-13T09:04:00Z",
+            "active_deployment": {
+              "id": "dep-0001",
+              "spec": {
+                "name": "app",
+                "region": "fra",
+                "envs": [
+                  {
+                    "key": "DATABASE_URL",
+                    "scope": "RUN_TIME",
+                    "type": "SECRET",
+                    "value": "EV[1:redacted]"
+                  }
+                ],
+                "services": [
+                  {
+                    "name": "api",
+                    "image": {
+                      "registry_type": "GHCR",
+                      "registry": "acme",
+                      "repository": "app",
+                      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                    },
+                    "instance_count": 2,
+                    "instance_size_slug": "apps-s-1vcpu-1gb",
+                    "http_port": 3000,
+                    "health_check": {
+                      "http_path": "/health"
+                    }
+                  }
+                ],
+                "workers": [
+                  {
+                    "name": "worker",
+                    "image": {
+                      "registry_type": "GHCR",
+                      "registry": "acme",
+                      "repository": "app",
+                      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                    },
+                    "instance_count": 1,
+                    "instance_size_slug": "apps-s-1vcpu-1gb",
+                    "envs": [
+                      {
+                        "key": "ROLE",
+                        "value": "worker",
+                        "scope": "RUN_TIME"
+                      }
+                    ]
+                  }
+                ],
+                "jobs": []
+              },
+              "phase": "ACTIVE",
+              "created_at": "2026-11-13T09:00:00Z",
+              "updated_at": "2026-11-13T09:04:00Z",
+              "progress": {
+                "success_steps": 6,
+                "total_steps": 6
+              },
+              "cause": "app spec updated"
+            },
+            "last_deployment_active_at": "2026-11-13T09:04:00Z",
+            "region": {
+              "slug": "fra"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.digitalocean.com/v2/apps/6a1b2c3d-0000-4000-8000-00000000a001",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "app": {
+            "id": "6a1b2c3d-0000-4000-8000-00000000a001",
+            "owner_uuid": "owner-1",
+            "spec": {
+              "name": "app",
+              "region": "fra",
+              "envs": [
+                {
+                  "key": "DATABASE_URL",
+                  "scope": "RUN_TIME",
+                  "type": "SECRET",
+                  "value": "EV[1:redacted]"
+                }
+              ],
+              "services": [
+                {
+                  "name": "api",
+                  "image": {
+                    "registry_type": "GHCR",
+                    "registry": "acme",
+                    "repository": "app",
+                    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  "instance_count": 2,
+                  "instance_size_slug": "apps-s-1vcpu-1gb",
+                  "http_port": 3000,
+                  "health_check": {
+                    "http_path": "/health"
+                  }
+                }
+              ],
+              "workers": [
+                {
+                  "name": "worker",
+                  "image": {
+                    "registry_type": "GHCR",
+                    "registry": "acme",
+                    "repository": "app",
+                    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  "instance_count": 1,
+                  "instance_size_slug": "apps-s-1vcpu-1gb",
+                  "envs": [
+                    {
+                      "key": "ROLE",
+                      "value": "worker",
+                      "scope": "RUN_TIME"
+                    }
+                  ]
+                }
+              ],
+              "jobs": []
+            },
+            "default_ingress": "https://app-x7k2.ondigitalocean.app",
+            "created_at": "2026-10-01T09:00:00Z",
+            "updated_at": "2026-11-13T09:04:00Z",
+            "active_deployment": {
+              "id": "dep-0001",
+              "spec": {
+                "name": "app",
+                "region": "fra",
+                "envs": [
+                  {
+                    "key": "DATABASE_URL",
+                    "scope": "RUN_TIME",
+                    "type": "SECRET",
+                    "value": "EV[1:redacted]"
+                  }
+                ],
+                "services": [
+                  {
+                    "name": "api",
+                    "image": {
+                      "registry_type": "GHCR",
+                      "registry": "acme",
+                      "repository": "app",
+                      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                    },
+                    "instance_count": 2,
+                    "instance_size_slug": "apps-s-1vcpu-1gb",
+                    "http_port": 3000,
+                    "health_check": {
+                      "http_path": "/health"
+                    }
+                  }
+                ],
+                "workers": [
+                  {
+                    "name": "worker",
+                    "image": {
+                      "registry_type": "GHCR",
+                      "registry": "acme",
+                      "repository": "app",
+                      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                    },
+                    "instance_count": 1,
+                    "instance_size_slug": "apps-s-1vcpu-1gb",
+                    "envs": [
+                      {
+                        "key": "ROLE",
+                        "value": "worker",
+                        "scope": "RUN_TIME"
+                      }
+                    ]
+                  }
+                ],
+                "jobs": []
+              },
+              "phase": "ACTIVE",
+              "created_at": "2026-11-13T09:00:00Z",
+              "updated_at": "2026-11-13T09:04:00Z",
+              "progress": {
+                "success_steps": 6,
+                "total_steps": 6
+              },
+              "cause": "app spec updated"
+            },
+            "last_deployment_active_at": "2026-11-13T09:04:00Z",
+            "region": {
+              "slug": "fra"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PUT",
+        "url": "https://api.digitalocean.com/v2/apps/6a1b2c3d-0000-4000-8000-00000000a001",
+        "headers": {},
+        "body": {
+          "spec": {
+            "name": "app",
+            "region": "fra",
+            "envs": [
+              {
+                "key": "DATABASE_URL",
+                "scope": "RUN_TIME",
+                "type": "SECRET",
+                "value": "EV[1:redacted]"
+              }
+            ],
+            "services": [
+              {
+                "name": "api",
+                "image": {
+                  "registry_type": "GHCR",
+                  "registry": "acme",
+                  "repository": "app",
+                  "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                },
+                "instance_count": 2,
+                "instance_size_slug": "apps-s-1vcpu-1gb",
+                "http_port": 3000,
+                "health_check": {
+                  "http_path": "/health"
+                }
+              }
+            ],
+            "workers": [
+              {
+                "name": "worker",
+                "image": {
+                  "registry_type": "GHCR",
+                  "registry": "acme",
+                  "repository": "app",
+                  "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                },
+                "instance_count": 1,
+                "instance_size_slug": "apps-s-1vcpu-1gb",
+                "envs": [
+                  {
+                    "key": "ROLE",
+                    "value": "worker",
+                    "scope": "RUN_TIME"
+                  }
+                ]
+              }
+            ],
+            "jobs": []
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "app": {
+            "id": "6a1b2c3d-0000-4000-8000-00000000a001",
+            "owner_uuid": "owner-1",
+            "spec": {
+              "name": "app",
+              "region": "fra",
+              "envs": [
+                {
+                  "key": "DATABASE_URL",
+                  "scope": "RUN_TIME",
+                  "type": "SECRET",
+                  "value": "EV[1:redacted]"
+                }
+              ],
+              "services": [
+                {
+                  "name": "api",
+                  "image": {
+                    "registry_type": "GHCR",
+                    "registry": "acme",
+                    "repository": "app",
+                    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  "instance_count": 2,
+                  "instance_size_slug": "apps-s-1vcpu-1gb",
+                  "http_port": 3000,
+                  "health_check": {
+                    "http_path": "/health"
+                  }
+                }
+              ],
+              "workers": [
+                {
+                  "name": "worker",
+                  "image": {
+                    "registry_type": "GHCR",
+                    "registry": "acme",
+                    "repository": "app",
+                    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  "instance_count": 1,
+                  "instance_size_slug": "apps-s-1vcpu-1gb",
+                  "envs": [
+                    {
+                      "key": "ROLE",
+                      "value": "worker",
+                      "scope": "RUN_TIME"
+                    }
+                  ]
+                }
+              ],
+              "jobs": []
+            },
+            "default_ingress": "https://app-x7k2.ondigitalocean.app",
+            "created_at": "2026-10-01T09:00:00Z",
+            "updated_at": "2026-11-13T09:04:00Z",
+            "active_deployment": {
+              "id": "dep-0001",
+              "spec": {
+                "name": "app",
+                "region": "fra",
+                "envs": [
+                  {
+                    "key": "DATABASE_URL",
+                    "scope": "RUN_TIME",
+                    "type": "SECRET",
+                    "value": "EV[1:redacted]"
+                  }
+                ],
+                "services": [
+                  {
+                    "name": "api",
+                    "image": {
+                      "registry_type": "GHCR",
+                      "registry": "acme",
+                      "repository": "app",
+                      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                    },
+                    "instance_count": 2,
+                    "instance_size_slug": "apps-s-1vcpu-1gb",
+                    "http_port": 3000,
+                    "health_check": {
+                      "http_path": "/health"
+                    }
+                  }
+                ],
+                "workers": [
+                  {
+                    "name": "worker",
+                    "image": {
+                      "registry_type": "GHCR",
+                      "registry": "acme",
+                      "repository": "app",
+                      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                    },
+                    "instance_count": 1,
+                    "instance_size_slug": "apps-s-1vcpu-1gb",
+                    "envs": [
+                      {
+                        "key": "ROLE",
+                        "value": "worker",
+                        "scope": "RUN_TIME"
+                      }
+                    ]
+                  }
+                ],
+                "jobs": []
+              },
+              "phase": "ACTIVE",
+              "created_at": "2026-11-13T09:00:00Z",
+              "updated_at": "2026-11-13T09:04:00Z",
+              "progress": {
+                "success_steps": 6,
+                "total_steps": 6
+              },
+              "cause": "app spec updated"
+            },
+            "last_deployment_active_at": "2026-11-13T09:04:00Z",
+            "region": {
+              "slug": "fra"
+            },
+            "pending_deployment": {
+              "id": "dep-0002"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.digitalocean.com/v2/apps/6a1b2c3d-0000-4000-8000-00000000a001/deployments/dep-0002",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "deployment": {
+            "id": "dep-0002",
+            "spec": {
+              "name": "app",
+              "region": "fra",
+              "envs": [
+                {
+                  "key": "DATABASE_URL",
+                  "scope": "RUN_TIME",
+                  "type": "SECRET",
+                  "value": "EV[1:redacted]"
+                }
+              ],
+              "services": [
+                {
+                  "name": "api",
+                  "image": {
+                    "registry_type": "GHCR",
+                    "registry": "acme",
+                    "repository": "app",
+                    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  "instance_count": 2,
+                  "instance_size_slug": "apps-s-1vcpu-1gb",
+                  "http_port": 3000,
+                  "health_check": {
+                    "http_path": "/health"
+                  }
+                }
+              ],
+              "workers": [
+                {
+                  "name": "worker",
+                  "image": {
+                    "registry_type": "GHCR",
+                    "registry": "acme",
+                    "repository": "app",
+                    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  "instance_count": 1,
+                  "instance_size_slug": "apps-s-1vcpu-1gb",
+                  "envs": [
+                    {
+                      "key": "ROLE",
+                      "value": "worker",
+                      "scope": "RUN_TIME"
+                    }
+                  ]
+                }
+              ],
+              "jobs": []
+            },
+            "phase": "ACTIVE",
+            "created_at": "2026-11-13T09:00:00Z",
+            "updated_at": "2026-11-13T09:04:00Z",
+            "progress": {
+              "success_steps": 6,
+              "total_steps": 6
+            },
+            "cause": "app spec updated"
+          }
+        }
+      }
+    }
+  ]
+}

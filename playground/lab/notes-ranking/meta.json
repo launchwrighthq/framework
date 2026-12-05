@@ -1,0 +1,12 @@
+{
+  "title": "Order of the notes list",
+  "type": "data",
+  "status": "open",
+  "question": "Which order puts the notes that people open at the top of the list?",
+  "variants": [
+    { "id": "current", "name": "Newest first", "caption": "The shipped order: the newest note first" },
+    { "id": "opens", "name": "Most opened", "caption": "The note opened most often first" },
+    { "id": "blend", "name": "Blend", "caption": "Opens per day since the note was written\nBorrows the score of a feed" }
+  ],
+  "charts": [{ "kind": "line", "x": "rank", "y": "opens" }]
+}

@@ -1,0 +1,11 @@
+{
+  "kind": "queue.wait",
+  "specVersion": "1",
+  "cases": [
+    { "name": "a suspended job waits until its event resumes it, and the wait costs no attempt" },
+    { "name": "a resume that comes before the suspend makes the job due at once" },
+    { "name": "a wait with an end time ends at that time" },
+    { "name": "suspend needs the lease and an event, else it fails" },
+    { "name": "a waiting job keeps its dedupe key live" }
+  ]
+}

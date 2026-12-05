@@ -1,0 +1,5 @@
+name = "notifications"
+summary = "The mails that events of other modules and of the Python app ask for."
+uses = []
+tables = []
+reads = []

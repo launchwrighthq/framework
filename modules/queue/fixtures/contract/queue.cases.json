@@ -1,0 +1,21 @@
+{
+  "kind": "queue",
+  "specVersion": "1",
+  "cases": [
+    { "name": "enqueue returns an id, and claim returns the job with attempts 1" },
+    { "name": "a system job has no tenant" },
+    { "name": "a claimed job is not claimed again while its lease runs" },
+    { "name": "claim takes only the given kinds and at most limit jobs" },
+    { "name": "complete ends the job, and a second complete fails with queue.job.state" },
+    { "name": "complete, fail and heartbeat with another owner fail with queue.job.state" },
+    { "name": "fail with a retry time makes the job due again with attempts 2 and the last error set" },
+    { "name": "fail without a retry time makes the job dead with the last error" },
+    { "name": "fail with a retry time on the last attempt makes the job dead" },
+    { "name": "a job whose lease ends is claimed again with attempts 2" },
+    { "name": "heartbeat keeps the lease" },
+    { "name": "a job with a run time in the future waits, or the driver refuses it without delay" },
+    { "name": "a higher priority runs first, or the driver refuses a priority without the capability" },
+    { "name": "a dedupe key returns the live job, or the driver refuses it without dedupe" },
+    { "name": "an invalid kind, priority or payload fails with queue.enqueue.invalid" }
+  ]
+}

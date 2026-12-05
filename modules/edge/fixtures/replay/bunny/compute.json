@@ -1,0 +1,98 @@
+{
+  "source": "Bunny Edge Scripting API (GET and POST /compute/script, POST /compute/script/{id}/code, POST /compute/script/{id}/publish) from https://bunny.net/docs/api-reference/scripting/openapi.json, and POST /pullzone/{id}/addHostname from https://core-api-public-docs.b-cdn.net/docs/v3/public.json. Ids, names and dates are replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/compute/script?search=lw-edge&includeLinkedPullzones=true", "headers": { "accesskey": "test-bunny-key" } },
+        "response": { "status": 200, "body": { "Items": [], "CurrentPage": 1, "TotalItems": 0, "HasMoreItems": false } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/compute/script",
+          "body": { "Name": "lw-edge", "ScriptType": 1, "CreateLinkedPullZone": true, "LinkedPullZoneName": "lw-edge" }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "Id": 5001,
+            "Name": "lw-edge",
+            "LastModified": "2026-11-11T10:00:00Z",
+            "ScriptType": 1,
+            "CurrentReleaseId": 0,
+            "Deleted": false,
+            "LinkedPullZones": [{ "Id": 2002, "PullZoneName": "lw-edge", "DefaultHostname": "lw-edge.b-cdn.net" }],
+            "DefaultHostname": "lw-edge.b-cdn.net",
+            "SystemHostname": "lw-edge.bunny.run"
+          }
+        }
+      },
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/pullzone/2002/addHostname", "body": { "Hostname": "app.example.test" } },
+        "response": { "status": 204 }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/compute/script?search=lw-edge&includeLinkedPullzones=true" },
+        "response": {
+          "status": 200,
+          "body": {
+            "Items": [
+              {
+                "Id": 5001,
+                "Name": "lw-edge",
+                "ScriptType": 1,
+                "CurrentReleaseId": 0,
+                "Deleted": false,
+                "LinkedPullZones": [{ "Id": 2002, "PullZoneName": "lw-edge", "DefaultHostname": "lw-edge.b-cdn.net" }]
+              }
+            ],
+            "CurrentPage": 1,
+            "TotalItems": 1,
+            "HasMoreItems": false
+          }
+        }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/pullzone/2002" },
+        "response": {
+          "status": 200,
+          "body": {
+            "Id": 2002,
+            "Name": "lw-edge",
+            "EdgeScriptId": 5001,
+            "Hostnames": [
+              { "Id": 9101, "Value": "lw-edge.b-cdn.net", "IsSystemHostname": true, "HasCertificate": true },
+              { "Id": 9102, "Value": "app.example.test", "IsSystemHostname": false, "HasCertificate": false }
+            ]
+          }
+        }
+      }
+    ],
+    "deploy uploads the bundle and gives its name": [
+      {
+        "request": { "method": "GET", "url": "https://api.bunny.net/compute/script?search=lw-edge&includeLinkedPullzones=true" },
+        "response": {
+          "status": 200,
+          "body": {
+            "Items": [{ "Id": 5001, "Name": "lw-edge", "ScriptType": 1, "CurrentReleaseId": 3, "Deleted": false, "LinkedPullZones": [{ "Id": 2002, "PullZoneName": "lw-edge" }] }],
+            "CurrentPage": 1,
+            "TotalItems": 1,
+            "HasMoreItems": false
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/compute/script/5001/code",
+          "body": { "Code": "export default { fetch() { return new Response(\"ok\"); } };\n" }
+        },
+        "response": { "status": 204 }
+      },
+      {
+        "request": { "method": "POST", "url": "https://api.bunny.net/compute/script/5001/publish", "body": { "Note": "lw edge deploy" } },
+        "response": { "status": 204 }
+      }
+    ]
+  }
+}

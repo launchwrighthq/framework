@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# A stub of the tailscale CLI (1.90) for the tests. It prints what the real tool prints for
+# `status --json`, `serve --bg` and `serve ... off`, and changes nothing.
+# STUB_MODE: ok (default), fail (serve is refused, exit 1), stopped (the backend is stopped),
+# no-https (the control server has no HTTPS certificates: the error on stdout, a blank stderr line, exit 1).
+# STUB_ARGS_FILE: append the arguments of each call.
+set -u
+mode="${STUB_MODE:-ok}"
+[[ -n "${STUB_ARGS_FILE:-}" ]] && printf '%s\n' "$*" >>"$STUB_ARGS_FILE"
+
+case "${1:-}" in
+  status)
+    state=Running
+    dns="devbox.tail1234.ts.net."
+    if [[ "$mode" == "stopped" ]]; then state=Stopped; dns=""; fi
+    cat <<JSON
+{
+  "Version": "1.90.0-t1234abcd",
+  "TUN": true,
+  "BackendState": "${state}",
+  "Self": {
+    "ID": "n1234CNTRL",
+    "HostName": "devbox",
+    "DNSName": "${dns}",
+    "OS": "linux",
+    "TailscaleIPs": ["100.64.0.5", "fd7a:115c:a1e0::5"],
+    "Online": true
+  },
+  "MagicDNSSuffix": "tail1234.ts.net",
+  "CurrentTailnet": { "Name": "example.github", "MagicDNSSuffix": "tail1234.ts.net", "MagicDNSEnabled": true }
+}
+JSON
+    exit 0
+    ;;
+  serve | funnel)
+    last="${*: -1}"
+    if [[ "$last" == "off" ]]; then exit 0; fi
+    if [[ "$mode" == "fail" ]]; then
+      echo "Serve is not enabled on your tailnet." >&2
+      echo "To enable, visit:" >&2
+      echo "         https://login.tailscale.com/f/serve?node=n1234CNTRL" >&2
+      exit 1
+    fi
+    if [[ "$mode" == "no-https" ]]; then
+      echo "error enabling https feature: error 501 Not Implemented"
+      echo "" >&2
+      exit 1
+    fi
+    https=443
+    for a in "$@"; do [[ "$a" == --https=* ]] && https="${a#--https=}"; done
+    suffix=""
+    [[ "$https" != 443 ]] && suffix=":$https"
+    cat <<TXT
+Available within your tailnet:
+
+https://devbox.tail1234.ts.net${suffix}/
+|-- proxy ${last}
+
+Serve started and running in the background.
+To disable the proxy, run: tailscale serve --https=${https} off
+TXT
+    exit 0
+    ;;
+esac
+echo "stub tailscale: unknown command $*" >&2
+exit 2

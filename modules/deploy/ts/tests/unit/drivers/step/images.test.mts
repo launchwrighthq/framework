@@ -1,0 +1,232 @@
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fakeClock, tmpDir } from '@launchwrighthq/testing';
+import { describe, expect, it } from 'vitest';
+import { ImagesStep, type ImagesStepDeps, imagesOutputs } from '../../../../src/drivers/step/images.mts';
+import { dockerRegistry } from '../../../../src/services/registry.mts';
+import { FakeDocker, FakeRegistry, ghcrCredentials } from '../../../../src/testing/fake-registry.mts';
+import { stepContext } from '../../../../src/testing/index.mts';
+import { FakeGitTree, projectFiles } from '../../../support/git-tree.mts';
+
+const ENV = { GHCR_USER: 'Deploy-Bot', GHCR_TOKEN: 'ghcr-token-of-the-bot' };
+const REPO = 'ghcr.io/acme';
+
+function world(settings: Record<string, unknown> = {}, deps: Partial<ImagesStepDeps> = {}) {
+  const git = new FakeGitTree();
+  const registry = new FakeRegistry();
+  const clock = fakeClock('2026-11-27T10:12:00Z');
+  const step = new ImagesStep({ repository: REPO, ...settings }, {
+    git: () => git,
+    registry: registry.opener(),
+    releaseApps: async () => ({ project: 'acme', byTarget: { web: ['api', 'web'] } }),
+    clock,
+    ...deps,
+  });
+  const ctx = (commit: string, env: Record<string, string> = ENV) => stepContext({ commit, env, targets: ['web'] });
+  /** Plans and applies `commit`, and returns the images outputs of the run. */
+  const deploy = async (commit: string, env?: Record<string, string>) => {
+    const c = ctx(commit, env);
+    const plan = await step.plan(c);
+    const result = plan.state === 'planned' ? await step.apply(plan, c) : { outputs: plan.outputs };
+    return { plan: imagesOutputs(plan.outputs), outputs: imagesOutputs(result.outputs), ctx: c };
+  };
+  return { git, registry, step, ctx, deploy, clock };
+}
+
+const actions = (o: ReturnType<typeof imagesOutputs>): Record<string, string> => Object.fromEntries(Object.entries(o?.images ?? {}).map(([app, i]) => [app, i.action]));
+const builds = (calls: readonly string[]): string[] => calls.filter((c) => c.startsWith('build ')).map((c) => c.slice('build '.length));
+
+describe('ImagesStep', () => {
+  it('builds only the app whose folder changed and reuses the digest of the other', async () => {
+    const w = world();
+    const first = w.git.commit(projectFiles());
+    const before = await w.deploy(first);
+    const second = w.git.commit({ 'apps/web/src/main.mts': 'export const page = 2;\n' }, first);
+    const calls = w.registry.calls.length;
+    const after = await w.deploy(second);
+    expect(actions(after.plan)).toEqual({ api: 'reuse', web: 'build' });
+    expect(after.outputs?.images.api).toEqual({ ...before.outputs?.images.api, action: 'reuse' });
+    expect(after.outputs?.images.web?.ref).not.toBe(before.outputs?.images.web?.ref);
+    expect(builds(w.registry.calls.slice(calls))).toEqual([after.outputs?.images.web?.ref]);
+  });
+
+  it('rebuilds each app that depends on a changed workspace package and no other app', async () => {
+    const w = world();
+    const first = w.git.commit(projectFiles());
+    await w.deploy(first);
+    // packages/util reaches api through packages/core, so only the transitive edge links them.
+    const second = w.git.commit({ 'packages/util/index.mts': 'export const util = 2;\n' }, first);
+    const after = await w.deploy(second);
+    expect(actions(after.plan)).toEqual({ api: 'build', web: 'reuse' });
+  });
+
+  it('plans unchanged when the registry holds every tag for every platform', async () => {
+    const w = world();
+    const commit = w.git.commit(projectFiles());
+    await w.deploy(commit);
+    const plan = await w.step.plan(w.ctx(commit));
+    expect(plan.state).toBe('unchanged');
+    expect(plan.record).toEqual({ images: { api: expect.stringMatching(/^reuse in-[0-9a-f]{12}$/), web: expect.stringMatching(/^reuse in-[0-9a-f]{12}$/) } });
+  });
+
+  it('builds a tag that the registry holds for fewer platforms than the step names', async () => {
+    const w = world({ platforms: ['linux/amd64', 'linux/arm64'] });
+    const commit = w.git.commit(projectFiles());
+    const plan = imagesOutputs((await w.step.plan(w.ctx(commit))).outputs);
+    w.registry.seed(plan?.images.api?.ref as string, `sha256:${'a'.repeat(64)}`, ['linux/amd64']);
+    expect(actions(imagesOutputs((await w.step.plan(w.ctx(commit))).outputs))).toEqual({ api: 'build', web: 'build' });
+  });
+
+  it('tags each image by its input hash under the repository and the project', async () => {
+    const w = world();
+    const commit = w.git.commit(projectFiles());
+    const { plan } = await w.deploy(commit);
+    expect(plan?.registry).toBe('ghcr');
+    expect(plan?.images.api?.ref).toMatch(new RegExp(`^${REPO}/acme-api:in-[0-9a-f]{12}$`));
+    expect(plan?.images.api?.digest).toBe('');
+  });
+
+  it('builds from git archive of the deploy commit with the stamp build args', async () => {
+    const w = world();
+    const commit = w.git.commit(projectFiles());
+    await w.deploy(commit);
+    expect(w.git.calls).toContain(`archive --format=tar -o /fake-registry/session-2/source.tar ${commit}`);
+    const api = w.registry.builds.find((b) => b.ref.includes('acme-api')) as (typeof w.registry.builds)[number];
+    expect(api.archive).toBe('/fake-registry/session-2/source.tar');
+    expect(api.dockerfile).toBe('apps/api/Dockerfile');
+    expect(api.buildArgs).toEqual({ LW_APP_PATH: 'apps/api', LW_VERSION: '1.4.0', LW_RELEASE: `1-${commit.slice(0, 7)}`, LW_COMMIT: commit, LW_BUILT_AT: '2026-11-27T10:12:00.000Z' });
+  });
+
+  it('closes each registry session, also after a failed build', async () => {
+    const w = world();
+    w.registry.failBuild = 'acme-web';
+    const commit = w.git.commit(projectFiles());
+    await expect(w.deploy(commit)).rejects.toThrow('the build of');
+    expect(w.registry.sessions.map((s) => s.closed)).toEqual([true, true]);
+  });
+
+  it('requires the keys of its registry', () => {
+    expect(new ImagesStep({ repository: REPO }).requires()).toEqual(['GHCR_USER', 'GHCR_TOKEN']);
+    expect(new ImagesStep({ registry: 'docr', repository: 'registry.digitalocean.com/acme' }).requires()).toEqual(['DIGITALOCEAN_TOKEN']);
+  });
+
+  it('refuses a repository on another host than the registry', () => {
+    expect(() => new ImagesStep({ registry: 'docr', repository: REPO })).toThrow('must start with the host of the registry');
+  });
+
+  it('pushes with the declared keys and leaves the ambient docker login untouched', async () => {
+    const home = await tmpDir();
+    const tmpRoot = await tmpDir();
+    const ambient = join(home, '.docker', 'config.json');
+    await mkdir(join(home, '.docker'));
+    const ambientText = JSON.stringify({ auths: { 'ghcr.io': { auth: Buffer.from('other-account:other-token').toString('base64') } } });
+    await writeFile(ambient, ambientText);
+    const registry = new FakeRegistry();
+    const docker = new FakeDocker(registry, ghcrCredentials(ENV.GHCR_USER, ENV.GHCR_TOKEN));
+    const w = world({}, { registry: dockerRegistry({ runner: docker.run, tmpRoot }) });
+    const commit = w.git.commit(projectFiles());
+    await w.deploy(commit, { ...ENV, HOME: home, PATH: '/usr/bin' });
+    expect(docker.pushes.map((p) => p.user)).toEqual([ENV.GHCR_USER, ENV.GHCR_USER]);
+    expect(await readFile(ambient, 'utf8')).toBe(ambientText);
+    expect(docker.calls.filter((c) => c.command === 'docker').every((c) => c.dockerConfig?.startsWith(`${tmpRoot}/`))).toBe(true);
+    const logins = docker.calls.filter((c) => c.args[0] === 'login');
+    expect(logins.map((c) => c.stdin)).toEqual([ENV.GHCR_TOKEN, ENV.GHCR_TOKEN]);
+    expect(logins.flatMap((c) => c.args)).not.toContain(ENV.GHCR_TOKEN);
+    expect(await readdir(tmpRoot)).toEqual([]);
+  });
+
+  it('removes the temporary docker config after a failed build', async () => {
+    const tmpRoot = await tmpDir();
+    const registry = new FakeRegistry();
+    registry.failBuild = 'acme-api';
+    const docker = new FakeDocker(registry, ghcrCredentials(ENV.GHCR_USER, ENV.GHCR_TOKEN));
+    const w = world({}, { registry: dockerRegistry({ runner: docker.run, tmpRoot }) });
+    const commit = w.git.commit(projectFiles());
+    await expect(w.deploy(commit)).rejects.toMatchObject({ code: 'deploy.images.build' });
+    expect(await readdir(tmpRoot)).toEqual([]);
+  });
+});
+
+describe('ImagesStep with a server-rendered web app', () => {
+  const SSR = { enabled: true, stream: true };
+  const OFF = { enabled: false, stream: true };
+  const PAGE = 'apps/client/src/pages/home.page.tsx';
+  // An index.html that loads its own module script: the app does not use the generated entries.
+  const OWN_ENTRIES = { 'apps/client/index.html': '<div id="app"></div><script type="module" src="/src/main.tsx"></script>\n' };
+  // Web app client, served by api, in the apps contract, and the api Dockerfile of the case. With no index.html, client uses the generated entries.
+  const ssrFiles = (dockerfile: string, client: Record<string, unknown> = { ssr: SSR }, extra: Record<string, string> = {}): Record<string, string> => {
+    const files = projectFiles();
+    const apps = JSON.parse(files['contracts/apps.json'] as string) as { apps: Record<string, unknown> };
+    apps.apps.client = { runtime: 'web', path: 'apps/client', processes: {}, servedBy: 'api', ...client };
+    return { ...files, 'contracts/apps.json': JSON.stringify(apps), [PAGE]: 'export default () => 1;\n', 'apps/api/Dockerfile': dockerfile, ...extra };
+  };
+
+  it('refuses the plan when the serving app Dockerfile builds no server bundle, and offers ssr: false for own entries', async () => {
+    const w = world();
+    const commit = w.git.commit(ssrFiles('FROM node:22\nRUN pnpm install\n', { ssr: SSR }, OWN_ENTRIES));
+    await expect(w.step.plan(w.ctx(commit))).rejects.toMatchObject({
+      code: 'deploy.images.ssr_bundle',
+      message: expect.stringContaining('add RUN lw build client to apps/api/Dockerfile, or set ssr: false on app client'),
+      context: { app: 'api', web: ['client'], file: 'apps/api/Dockerfile' },
+    });
+  });
+
+  it('offers only the lw build line for an app with SSR on and the generated entries', async () => {
+    const w = world();
+    const error = await w.step.plan(w.ctx(w.git.commit(ssrFiles('FROM node:22\n')))).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 'deploy.images.ssr_bundle', message: expect.stringContaining('add RUN lw build client to apps/api/Dockerfile: its pages use the generated entries') });
+    expect((error as Error).message).not.toContain('set ssr: false');
+  });
+
+  it('plans with a lw build line that names the web app or no app, and the client source changes the tag', async () => {
+    for (const line of ['RUN pnpm lw build client --mode production', 'RUN pnpm install && \\\n  node_modules/.bin/lw build']) {
+      const w = world();
+      const first = w.git.commit(ssrFiles(`FROM node:22\n${line}\n`));
+      const before = await w.deploy(first);
+      const after = await w.deploy(w.git.commit({ [PAGE]: 'export default () => 2;\n' }, first));
+      expect(actions(after.plan)).toEqual({ api: 'build', web: 'reuse' });
+      expect(after.outputs?.images.api?.ref).not.toBe(before.outputs?.images.api?.ref);
+    }
+  });
+
+  it('refuses a lw build line of another app and a commented line', async () => {
+    for (const line of ['RUN lw build console', '# RUN lw build client']) {
+      const w = world();
+      await expect(w.step.plan(w.ctx(w.git.commit(ssrFiles(`FROM node:22\n${line}\n`))))).rejects.toMatchObject({ code: 'deploy.images.ssr_bundle' });
+    }
+  });
+
+  it('refuses a web app with SSR off on the generated entries with no bundle line, and offers only the lw build line', async () => {
+    // The server sends the documents of such an app with its fallback, so the boot needs the bundle.
+    const cases: Array<Record<string, string>> = [{}, { 'apps/client/index.html': '<!--ssr-head--><!--ssr-body--><!--ssr-scripts-->\n' }];
+    for (const index of cases) {
+      const w = world();
+      const error = await w.step.plan(w.ctx(w.git.commit(ssrFiles('FROM node:22\n', { ssr: OFF }, index)))).catch((e: unknown) => e);
+      expect(error).toMatchObject({ code: 'deploy.images.ssr_bundle', context: { web: ['client'] }, message: expect.stringContaining('add RUN lw build client to apps/api/Dockerfile: its pages use the generated entries') });
+      expect((error as Error).message).not.toContain('set ssr: false');
+    }
+  });
+
+  it('needs no bundle line and no client input for a web app with SSR off and its own entries', async () => {
+    const w = world();
+    const first = w.git.commit(ssrFiles('FROM node:22\n', { ssr: OFF }, OWN_ENTRIES));
+    await w.deploy(first);
+    const second = w.git.commit({ [PAGE]: 'export default () => 2;\n' }, first);
+    expect((await w.step.plan(w.ctx(second))).state).toBe('unchanged');
+  });
+
+  it('takes the client source as input for a web app with SSR off that the Dockerfile builds', async () => {
+    const w = world();
+    const first = w.git.commit(ssrFiles('FROM node:22\nRUN lw build client\n', { ssr: OFF }));
+    const before = await w.deploy(first);
+    const after = await w.deploy(w.git.commit({ [PAGE]: 'export default () => 2;\n' }, first));
+    expect(actions(after.plan)).toEqual({ api: 'build', web: 'reuse' });
+    expect(after.outputs?.images.api?.ref).not.toBe(before.outputs?.images.api?.ref);
+  });
+
+  it('needs the bundle line for a Mini App with SSR on when the app has SSR off', async () => {
+    const w = world();
+    const client = { ssr: { enabled: false, stream: true }, miniApp: { mount: '/tg/', ssr: SSR } };
+    await expect(w.step.plan(w.ctx(w.git.commit(ssrFiles('FROM node:22\n', client))))).rejects.toMatchObject({ code: 'deploy.images.ssr_bundle' });
+  });
+});

@@ -1,0 +1,19 @@
+{
+  "kind": "cache",
+  "specVersion": "1",
+  "cases": [
+    { "name": "get of a missing key gives a miss" },
+    { "name": "set then get returns the value, or a miss without store" },
+    { "name": "values pass as JSON" },
+    { "name": "get returns a copy" },
+    { "name": "set replaces the value" },
+    { "name": "a value expires after its ttl" },
+    { "name": "set without a ttl removes an earlier expiry" },
+    { "name": "delete removes a key, and a missing key is not an error" },
+    { "name": "delete by prefix removes only the keys with the prefix" },
+    { "name": "incr starts at 0 and adds the step, or gives nothing without store" },
+    { "name": "incr adds to an integer that set stored" },
+    { "name": "incr with a ttl sets the expiry once" },
+    { "name": "invalid values and arguments fail with cache.invalid" }
+  ]
+}

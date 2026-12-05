@@ -1,0 +1,35 @@
+{
+  "ok": true,
+  "result": {
+    "transactions": [
+      {
+        "id": "stxOtherCharge",
+        "amount": 50,
+        "date": 1794398000,
+        "source": {
+          "type": "user",
+          "user": {
+            "id": 7001,
+            "is_bot": false,
+            "first_name": "B"
+          },
+          "invoice_payload": "other-payload"
+        }
+      },
+      {
+        "id": "stxT3stCharg3",
+        "amount": 250,
+        "date": 1794398100,
+        "source": {
+          "type": "user",
+          "user": {
+            "id": 7001,
+            "is_bot": false,
+            "first_name": "B"
+          },
+          "invoice_payload": "0190f0f0-0000-7000-8000-00000000b001"
+        }
+      }
+    ]
+  }
+}

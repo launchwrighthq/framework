@@ -1,0 +1,5 @@
+name = "bad-folder"
+summary = "Fixture module bad-folder"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]

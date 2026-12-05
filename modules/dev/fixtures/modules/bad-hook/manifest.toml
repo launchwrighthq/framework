@@ -1,0 +1,9 @@
+# A fixture module manifest with a fleet hook whose status command has no {config}.
+name = "bad-hook"
+summary = "A fixture module with a bad fleet hook"
+requires = ["kernel"]
+languages = ["ts"]
+
+[contributes.dev_fleet]
+status = "lw-hosts status --json"
+stop = "lw-hosts --config {config} down"

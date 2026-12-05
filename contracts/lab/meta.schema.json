@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/lab/meta.schema.json",
+  "title": "The meta.json of one lab experiment",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "ui",
+        "data",
+        "model",
+        "review"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "open",
+        "picked",
+        "shipped",
+        "dropped"
+      ]
+    },
+    "question": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "variants": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 48,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "caption": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "ask": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "choice",
+            "pair",
+            "label",
+            "rating"
+          ]
+        },
+        "question": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "labels": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "blind": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "question"
+      ],
+      "additionalProperties": false
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*(\\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$"
+    },
+    "follows": {
+      "type": "string",
+      "maxLength": 48,
+      "allOf": [
+        {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        {
+          "pattern": "^(?!(?:.*-)?(?:\\d{4}-\\d{2}-\\d{2}|\\d{8})(?:-|$))"
+        }
+      ]
+    },
+    "picked": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 48,
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      }
+    },
+    "note": {
+      "type": "string"
+    },
+    "ref": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "reason": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "abtest": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "ui": {
+      "type": "object",
+      "properties": {
+        "devices": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "platforms": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "web",
+              "telegram",
+              "pwa"
+            ]
+          }
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "scorer": {
+      "type": "string",
+      "enum": [
+        "exact",
+        "judge",
+        "script"
+      ]
+    },
+    "charts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bar",
+              "line"
+            ]
+          },
+          "x": {
+            "type": "string",
+            "minLength": 1
+          },
+          "y": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "custom": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*(\\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$"
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "page",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "extend": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "tab": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "title",
+    "type",
+    "status",
+    "question"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "title": "Pricing page layout",
+      "type": "ui",
+      "status": "picked",
+      "question": "Which pricing layout sells the monthly plan?",
+      "variants": [
+        {
+          "id": "current",
+          "name": "Today"
+        },
+        {
+          "id": "a",
+          "name": "Plan cards",
+          "caption": "One card per plan"
+        }
+      ],
+      "ask": {
+        "kind": "choice",
+        "question": "Which variant would you ship?"
+      },
+      "picked": [
+        "a"
+      ],
+      "note": "cards, with the button of current"
+    }
+  ]
+}

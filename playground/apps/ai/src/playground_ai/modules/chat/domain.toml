@@ -1,0 +1,5 @@
+name = "chat"
+summary = "The transcripts of voice messages. TS asks for one with the job playground.transcribe, and the module answers with the event chat.transcribed."
+uses = []
+tables = []
+reads = []

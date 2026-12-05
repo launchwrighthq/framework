@@ -1,0 +1,93 @@
+{
+  "valid": [
+    { "chain": "anthropic", "links": [{ "profile": "anthropic", "model": null, "flags": [] }] },
+    { "chain": "anthropic:claude-opus-4-8", "links": [{ "profile": "anthropic", "model": "claude-opus-4-8", "flags": [] }] },
+    { "chain": "anthropic:", "canonical": "anthropic", "links": [{ "profile": "anthropic", "model": null, "flags": [] }] },
+    { "chain": "openrouter:meta/llama-4:nothink", "links": [{ "profile": "openrouter", "model": "meta/llama-4", "flags": ["nothink"] }] },
+    { "chain": "local::json", "links": [{ "profile": "local", "model": null, "flags": ["json"] }] },
+    {
+      "chain": "local::json|anthropic",
+      "links": [
+        { "profile": "local", "model": null, "flags": ["json"] },
+        { "profile": "anthropic", "model": null, "flags": [] }
+      ]
+    },
+    {
+      "chain": "deepseek:deepseek-v4-flash:nothink,json|anthropic:claude-sonnet-5-5|openai::notemp",
+      "links": [
+        { "profile": "deepseek", "model": "deepseek-v4-flash", "flags": ["nothink", "json"] },
+        { "profile": "anthropic", "model": "claude-sonnet-5-5", "flags": [] },
+        { "profile": "openai", "model": null, "flags": ["notemp"] }
+      ]
+    },
+    { "chain": "my_local-2:qwen3.5@q4+k_m", "links": [{ "profile": "my_local-2", "model": "qwen3.5@q4+k_m", "flags": [] }] },
+    { "chain": "local:[llama3.1:8b]:nothink", "links": [{ "profile": "local", "model": "llama3.1:8b", "flags": ["nothink"] }] },
+    { "chain": "openrouter:[deepseek/deepseek-r1:free]", "links": [{ "profile": "openrouter", "model": "deepseek/deepseek-r1:free", "flags": [] }] },
+    { "chain": "local:[qwen3.5]", "canonical": "local:qwen3.5", "links": [{ "profile": "local", "model": "qwen3.5", "flags": [] }] },
+    {
+      "chain": "local:[llama3.1:8b]:nothink,json|anthropic",
+      "links": [
+        { "profile": "local", "model": "llama3.1:8b", "flags": ["nothink", "json"] },
+        { "profile": "anthropic", "model": null, "flags": [] }
+      ]
+    },
+    {
+      "chain": "a|b|c|d|e|f|g|h",
+      "links": [
+        { "profile": "a", "model": null, "flags": [] },
+        { "profile": "b", "model": null, "flags": [] },
+        { "profile": "c", "model": null, "flags": [] },
+        { "profile": "d", "model": null, "flags": [] },
+        { "profile": "e", "model": null, "flags": [] },
+        { "profile": "f", "model": null, "flags": [] },
+        { "profile": "g", "model": null, "flags": [] },
+        { "profile": "h", "model": null, "flags": [] }
+      ]
+    }
+  ],
+  "invalid": [
+    { "chain": "", "reason": "empty" },
+    { "chain": "anthropic | openai", "reason": "space" },
+    { "chain": "Anthropic", "reason": "upper case profile" },
+    { "chain": "1profile", "reason": "profile starts with a digit" },
+    { "chain": "a|b|c|d|e|f|g|h|i", "reason": "nine links" },
+    { "chain": "anthropic:model:flag:extra", "reason": "four parts" },
+    { "chain": "anthropic:model:", "reason": "empty flags" },
+    { "chain": "anthropic:model:NoThink", "reason": "upper case flag" },
+    { "chain": "anthropic:mo del", "reason": "space in model" },
+    { "chain": "anthropic:model$1", "reason": "bad model character" },
+    { "chain": "anthropic|", "reason": "empty link" },
+    { "chain": "|anthropic", "reason": "empty first link" },
+    { "chain": "anthropic:m:a,,b", "reason": "empty flag" },
+    { "chain": "local:[a", "reason": "bracket with no close" },
+    { "chain": "local:[]", "reason": "empty brackets" },
+    { "chain": "local:[a]b", "reason": "text after the closing bracket" },
+    { "chain": "local:[a]b:nothink", "reason": "text between the bracket and the flags" },
+    { "chain": "local:[a]]", "reason": "two closing brackets" },
+    { "chain": "local:[a:b]:", "reason": "empty flags after a bracket model" },
+    { "chain": "local:[a:b]:nothink:x", "reason": "four parts after a bracket model" },
+    { "chain": "local:[a|b]", "reason": "link separator in the brackets" }
+  ],
+  "resolve": {
+    "routing": {
+      "tasks": { "summarize": "anthropic|openai", "text.translate": "deepseek:deepseek-v4-flash:nothink|anthropic" },
+      "overrides": [
+        { "when": { "locale": "hi" }, "tasks": { "text.translate": "gemini" } },
+        { "when": { "tenant": "t-1" }, "tasks": { "summarize": "openai" } },
+        { "when": { "tenant": "t-2", "locale": "de-DE" }, "tasks": { "summarize": "gemini" } }
+      ],
+      "fallback": "anthropic"
+    },
+    "cases": [
+      { "task": "summarize", "context": {}, "source": "task", "chain": "anthropic|openai" },
+      { "task": "summarize", "context": { "tenant": "t-1", "locale": "hi-IN" }, "source": "override", "chain": "openai" },
+      { "task": "text.translate", "context": { "locale": "hi-IN" }, "source": "override", "chain": "gemini" },
+      { "task": "text.translate", "context": { "locale": "hi" }, "source": "override", "chain": "gemini" },
+      { "task": "text.translate", "context": { "locale": "en-US" }, "source": "task", "chain": "deepseek:deepseek-v4-flash:nothink|anthropic" },
+      { "task": "summarize", "context": { "tenant": "t-2", "locale": "de-DE" }, "source": "override", "chain": "gemini" },
+      { "task": "summarize", "context": { "tenant": "t-2", "locale": "fr-FR" }, "source": "task", "chain": "anthropic|openai" },
+      { "task": "classify", "context": {}, "source": "fallback", "chain": "anthropic" },
+      { "task": "summarize", "context": { "tenant": "t-1" }, "request": "gemini:gemini-3-flash", "source": "request", "chain": "gemini:gemini-3-flash" }
+    ]
+  }
+}

@@ -1,0 +1,174 @@
+[
+  {
+    "name": "declares a profile from its driver key",
+    "prefix": "PROXY",
+    "tasks": [],
+    "env": { "PROXY_WEBSHARE_DRIVER": "webshare", "PROXY_WEBSHARE_API_KEY": "k1", "PROXY_WEBSHARE_PLAN_ID": "77", "HOME": "/home/x" },
+    "expect": { "profiles": { "webshare": { "driver": "webshare", "apiKey": "k1", "planId": "77" } }, "tasks": {} }
+  },
+  {
+    "name": "reads nothing without a prefix key",
+    "prefix": "PROXY",
+    "tasks": ["telegram"],
+    "env": { "LLM_OPENAI_DRIVER": "openai", "HTTP_PROXY": "http://h:1" },
+    "expect": { "profiles": {}, "tasks": {} }
+  },
+  {
+    "name": "gives a field key to the longest declared profile name",
+    "prefix": "PROXY",
+    "tasks": [],
+    "env": {
+      "PROXY_WEBSHARE_DRIVER": "webshare",
+      "PROXY_WEBSHARE_DC_DRIVER": "webshare",
+      "PROXY_WEBSHARE_DC_API_KEY": "dc",
+      "PROXY_WEBSHARE_API_KEY": "re"
+    },
+    "expect": {
+      "profiles": { "webshare": { "driver": "webshare", "apiKey": "re" }, "webshare_dc": { "driver": "webshare", "apiKey": "dc" } },
+      "tasks": {}
+    }
+  },
+  {
+    "name": "turns a multi-word field into camel case and keeps a numeric string",
+    "prefix": "LLM",
+    "tasks": [],
+    "env": {
+      "LLM_DEEPSEEK_DRIVER": "openai-compatible",
+      "LLM_DEEPSEEK_BASE_URL": "https://api.deepseek.com",
+      "LLM_DEEPSEEK_DEFAULT_MODEL": "deepseek-v4-flash",
+      "LLM_DEEPSEEK_TIMEOUT_MS": "30000",
+      "LLM_DEEPSEEK_MAX_INFLIGHT": "4"
+    },
+    "expect": {
+      "profiles": {
+        "deepseek": {
+          "driver": "openai-compatible",
+          "baseUrl": "https://api.deepseek.com",
+          "defaultModel": "deepseek-v4-flash",
+          "timeoutMs": "30000",
+          "maxInflight": "4"
+        }
+      },
+      "tasks": {}
+    }
+  },
+  {
+    "name": "writes the env key name for a ref field and never the value",
+    "prefix": "LLM",
+    "tasks": [],
+    "refs": { "API_KEY": "keyRef" },
+    "env": { "LLM_DEEPSEEK_DRIVER": "openai-compatible", "LLM_DEEPSEEK_API_KEY": "sk-secret" },
+    "expect": { "profiles": { "deepseek": { "driver": "openai-compatible", "keyRef": "LLM_DEEPSEEK_API_KEY" } }, "tasks": {} }
+  },
+  {
+    "name": "sets nothing for an empty value",
+    "prefix": "PROXY",
+    "tasks": ["telegram"],
+    "env": {
+      "PROXY_WEBSHARE_DRIVER": "webshare",
+      "PROXY_WEBSHARE_API_KEY": "",
+      "PROXY_OLD_DRIVER": "",
+      "PROXY_GONE_API_KEY": "",
+      "PROXY_TASK_TELEGRAM": "",
+      "PROXY_TASK_UNKNOWN": ""
+    },
+    "expect": { "profiles": { "webshare": { "driver": "webshare" } }, "tasks": {} }
+  },
+  {
+    "name": "maps task names with dots and dashes to their env keys",
+    "prefix": "LLM",
+    "tasks": ["chat.reply", "image-gen", "translate"],
+    "env": {
+      "LLM_ANTHROPIC_DRIVER": "anthropic",
+      "LLM_TASK_CHAT_REPLY": "anthropic",
+      "LLM_TASK_IMAGE_GEN": "anthropic:image",
+      "LLM_TASK_TRANSLATE": "anthropic"
+    },
+    "expect": {
+      "profiles": { "anthropic": { "driver": "anthropic" } },
+      "tasks": { "chat.reply": "anthropic", "image-gen": "anthropic:image", "translate": "anthropic" }
+    }
+  },
+  {
+    "name": "lower-cases the profile names of a chain and keeps the modes",
+    "prefix": "LLM",
+    "tasks": ["chat.reply"],
+    "env": { "LLM_DEEPSEEK_DRIVER": "openai-compatible", "LLM_TASK_CHAT_REPLY": "ANTHROPIC|DeepSeek::NoThink|Local:Model-A" },
+    "expect": {
+      "profiles": { "deepseek": { "driver": "openai-compatible" } },
+      "tasks": { "chat.reply": "anthropic|deepseek::NoThink|local:Model-A" }
+    }
+  },
+  {
+    "name": "reads the fallback chain from the task fallback key",
+    "prefix": "PROXY",
+    "tasks": ["providers"],
+    "env": {
+      "PROXY_WEBSHARE_DC_DRIVER": "webshare",
+      "PROXY_TASK_PROVIDERS": "webshare_dc|WEBSHARE_RE",
+      "PROXY_TASK_FALLBACK": "WEBSHARE_DC"
+    },
+    "expect": {
+      "profiles": { "webshare_dc": { "driver": "webshare" } },
+      "tasks": { "providers": "webshare_dc|webshare_re" },
+      "fallback": "webshare_dc"
+    }
+  },
+  {
+    "name": "refuses two task names that map to one key",
+    "prefix": "LLM",
+    "tasks": ["chat.reply", "chat-reply"],
+    "env": {},
+    "error": { "key": "LLM_TASK_CHAT_REPLY" }
+  },
+  {
+    "name": "refuses a task name that maps to the fallback key",
+    "prefix": "PROXY",
+    "tasks": ["fallback"],
+    "env": {},
+    "error": { "key": "PROXY_TASK_FALLBACK" }
+  },
+  {
+    "name": "refuses a task key with no declared task",
+    "prefix": "PROXY",
+    "tasks": ["telegram"],
+    "env": { "PROXY_TASK_SCRAPER": "webshare" },
+    "error": { "key": "PROXY_TASK_SCRAPER" }
+  },
+  {
+    "name": "refuses a field key with no declared profile",
+    "prefix": "PROXY",
+    "tasks": [],
+    "env": { "PROXY_WEBSHARE_DRIVER": "webshare", "PROXY_DATAIMPULSE_LOGIN": "user" },
+    "error": { "key": "PROXY_DATAIMPULSE_LOGIN" }
+  },
+  {
+    "name": "refuses the reserved profile name task",
+    "prefix": "PROXY",
+    "tasks": [],
+    "env": { "PROXY_TASK_DRIVER": "webshare" },
+    "error": { "key": "PROXY_TASK_DRIVER" }
+  },
+  {
+    "name": "refuses the reserved profile name direct",
+    "prefix": "PROXY",
+    "tasks": [],
+    "env": { "PROXY_DIRECT_DRIVER": "none" },
+    "error": { "key": "PROXY_DIRECT_DRIVER" }
+  },
+  {
+    "name": "refuses a profile name with lower-case letters",
+    "prefix": "PROXY",
+    "tasks": [],
+    "env": { "PROXY_WebShare_DRIVER": "webshare" },
+    "error": { "key": "PROXY_WebShare_DRIVER" }
+  },
+  {
+    "name": "refuses a field that a ref field also sets",
+    "prefix": "LLM",
+    "tasks": [],
+    "refs": { "API_KEY": "keyRef" },
+    "env": { "LLM_A_DRIVER": "openai", "LLM_A_API_KEY": "sk", "LLM_A_KEY_REF": "OTHER" },
+    "error": { "key": "LLM_A_KEY_REF" }
+  }
+]

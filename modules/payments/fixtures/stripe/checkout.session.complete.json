@@ -1,0 +1,18 @@
+{
+  "id": "cs_test_a1B2c3D4e5",
+  "object": "checkout.session",
+  "amount_total": 999,
+  "client_reference_id": "0190f0f0-0000-7000-8000-00000000a001",
+  "currency": "usd",
+  "expires_at": 1794484800,
+  "livemode": false,
+  "metadata": {
+    "order_id": "0190f0f0-0000-7000-8000-00000000a001"
+  },
+  "mode": "payment",
+  "payment_intent": "pi_3QabcDEF",
+  "payment_status": "paid",
+  "status": "complete",
+  "subscription": null,
+  "url": null
+}

@@ -1,0 +1,6 @@
+---
+description: A fixture sign-off.
+variables:
+  name: who is greeted
+---
+Bye, {{ name }}.

@@ -1,0 +1,7 @@
+[project]
+name = "launchwright-bad-import"
+version = "0.1.0"
+dependencies = ["launchwright-kernel"]
+
+[project.optional-dependencies]
+store = ["launchwright-no-fake"]

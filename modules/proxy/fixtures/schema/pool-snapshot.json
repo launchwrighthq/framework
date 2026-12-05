@@ -1,0 +1,392 @@
+{
+  "version": 1,
+  "dialect": "postgresql",
+  "tables": [
+    {
+      "module": "proxy",
+      "key": "assignments",
+      "identifier": "proxy_assignments",
+      "name": "proxy_assignments",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "bigserial",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "exitId",
+          "name": "exit_id",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "task",
+          "name": "task",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "holder",
+          "name": "holder",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "assignedAt",
+          "name": "assigned_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "releasedAt",
+          "name": "released_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "releaseReason",
+          "name": "release_reason",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "task",
+            "holder"
+          ],
+          "unique": true,
+          "where": "released_at is null"
+        },
+        {
+          "name": null,
+          "columns": [
+            "task",
+            "exit_id"
+          ],
+          "unique": false,
+          "where": "released_at is null"
+        },
+        {
+          "name": null,
+          "columns": [
+            "task",
+            "holder",
+            "released_at"
+          ],
+          "unique": false,
+          "desc": [
+            "released_at"
+          ]
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "exit_id"
+          ],
+          "table": "proxy_exits",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      ]
+    },
+    {
+      "module": "proxy",
+      "key": "bans",
+      "identifier": "proxy_bans",
+      "name": "proxy_bans",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "exitId",
+          "name": "exit_id",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "task",
+          "name": "task",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "subject",
+          "name": "subject",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "''"
+        },
+        {
+          "key": "reason",
+          "name": "reason",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "bannedAt",
+          "name": "banned_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [
+        "exit_id",
+        "task",
+        "subject"
+      ],
+      "indexes": [],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "exit_id"
+          ],
+          "table": "proxy_exits",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      ]
+    },
+    {
+      "module": "proxy",
+      "key": "exits",
+      "identifier": "proxy_exits",
+      "name": "proxy_exits",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "profile",
+          "name": "profile",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "driver",
+          "name": "driver",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "plan",
+          "name": "plan",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "externalId",
+          "name": "external_id",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "scheme",
+          "name": "scheme",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "host",
+          "name": "host",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "port",
+          "name": "port",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "exitIp",
+          "name": "exit_ip",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "country",
+          "name": "country",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "username",
+          "name": "username",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "secret",
+          "name": "secret",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "valid",
+          "name": "valid",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "true"
+        },
+        {
+          "key": "expiresAt",
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "revision",
+          "name": "revision",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "1"
+        },
+        {
+          "key": "lastSeenAt",
+          "name": "last_seen_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        },
+        {
+          "key": "updatedAt",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "profile",
+            "external_id"
+          ],
+          "unique": true
+        },
+        {
+          "name": null,
+          "columns": [
+            "profile",
+            "country"
+          ],
+          "unique": false,
+          "where": "valid"
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
+    }
+  ]
+}

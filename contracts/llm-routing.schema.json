@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/llm-routing.schema.json",
+  "title": "LLM routing",
+  "description": "Maps each task to a chain of profiles. The TS and the Python llm module parse the same chain syntax. A chain is one or more links, separated by |. A link is profile[:model][:flags], or profile:[model][:flags] for a model with a colon. The router tries the links in order and goes to the next link on a timeout, a 5xx, an exhausted 429, a refused credential or a malformed answer. An unknown profile fails at boot.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tasks"],
+  "properties": {
+    "tasks": {
+      "description": "The default chain of each task.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/task" },
+      "additionalProperties": { "$ref": "#/$defs/chain" }
+    },
+    "overrides": {
+      "description": "Chains that replace the default chain of a task for one locale or one tenant. The first override that matches wins. A tenant override comes before a locale override when both match.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["when", "tasks"],
+        "properties": {
+          "when": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "locale": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$" },
+              "tenant": { "type": "string", "minLength": 1 }
+            }
+          },
+          "tasks": {
+            "type": "object",
+            "propertyNames": { "$ref": "#/$defs/task" },
+            "additionalProperties": { "$ref": "#/$defs/chain" }
+          }
+        }
+      }
+    },
+    "limits": {
+      "description": "The limits of each task. They apply to every chain of the task: its own chain, an override, the fallback chain and a request chain. A task with no entry has no budget, and uses the timeout of each profile and the retry attempts of the service.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/task" },
+      "additionalProperties": { "$ref": "#/$defs/limits" }
+    }
+  },
+  "$defs": {
+    "task": {
+      "description": "A task name, for example summarize or text.translate.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+    },
+    "limits": {
+      "description": "timeoutMs: the longest time of one attempt on a link. The shorter of it and the profile timeout applies. attempts: the retries after the first attempt on one link; it replaces retry.attempts for the task. budgetMs: the longest time of the whole call, from its start to its answer, across every link, retry, retry wait and wait for a slot of a capped profile. A spent budget ends the chain with llm.budget.spent. onInvalid: stop (the default) ends the call at a malformed request (HTTP 400 or 422) as a caller error; next tries the next link with no retry on the same link. An entry holds at least one of the four keys.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "timeoutMs": { "type": "integer", "minimum": 1 },
+        "attempts": { "type": "integer", "minimum": 0 },
+        "budgetMs": { "type": "integer", "minimum": 1 },
+        "onInvalid": { "enum": ["stop", "next"] }
+      }
+    },
+    "chain": {
+      "description": "1 to 8 links separated by |, with no spaces. profile: lower case name of a configured profile. model: the model id; empty or absent means the default model of the profile. A plain model holds only letters, digits and . _ / @ + -. A model in square brackets holds any character except ], | and white space, so it may hold a colon. flags: comma-separated lower case words, for example nothink or json. Examples: anthropic, anthropic:claude-opus-4-8, openrouter:meta/llama-4:nothink, local::json|anthropic, local:[llama3.1:8b]:nothink.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*(:([A-Za-z0-9._/@+-]*|\\[[^\\]\\s|]+\\])(:[a-z][a-z0-9_]*(,[a-z][a-z0-9_]*)*)?)?(\\|[a-z][a-z0-9_-]*(:([A-Za-z0-9._/@+-]*|\\[[^\\]\\s|]+\\])(:[a-z][a-z0-9_]*(,[a-z][a-z0-9_]*)*)?)?){0,7}$"
+    }
+  },
+  "examples": [
+    {
+      "tasks": {
+        "summarize": "anthropic:claude-opus-4-8|openai::json",
+        "text.translate": "deepseek:deepseek-v4-flash:nothink|anthropic"
+      },
+      "overrides": [{ "when": { "locale": "hi-IN" }, "tasks": { "text.translate": "gemini" } }],
+      "limits": { "classify": { "timeoutMs": 20000, "attempts": 1, "budgetMs": 60000 } }
+    }
+  ]
+}

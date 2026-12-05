@@ -1,0 +1,46 @@
+{
+  "name": "@launchwrighthq/proxy",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./schema": "./src/schema.mts",
+    "./testing": "./src/testing/index.mts"
+  },
+  "launchwright": {
+    "fixtures": ["contract", "geo/country-centroids.json"]
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "fetch-socks": "^1.3.3",
+    "undici": "^8.12.0"
+  },
+  "devDependencies": {
+    "@launchwrighthq/cache": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/cache": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/cache": {
+      "optional": true
+    },
+    "@launchwrighthq/queue": {
+      "optional": true
+    }
+  }
+}

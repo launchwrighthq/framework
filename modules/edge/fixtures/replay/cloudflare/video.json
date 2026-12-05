@@ -1,0 +1,51 @@
+{
+  "source": "Cloudflare API v4 Stream: upload from a URL, video details, delete (https://developers.cloudflare.com/api/resources/stream/), recorded in the envelope shape. Ids and dates are replaced.",
+  "cases": {
+    "upload, get and delete a video": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/stream/copy",
+          "body": { "url": "https://origin.example.test/clip.mp4", "meta": { "name": "clip" } }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "uid": "ea95132c15732412d22c1476fa83f27a",
+              "meta": { "name": "clip" },
+              "readyToStream": false,
+              "status": { "state": "downloading" },
+              "created": "2026-11-11T10:00:00.000000Z"
+            }
+          }
+        }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/stream/ea95132c15732412d22c1476fa83f27a" },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "uid": "ea95132c15732412d22c1476fa83f27a",
+              "meta": { "name": "clip" },
+              "readyToStream": false,
+              "status": { "state": "inprogress", "pctComplete": "40.000000" },
+              "duration": -1
+            }
+          }
+        }
+      },
+      {
+        "request": { "method": "DELETE", "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/stream/ea95132c15732412d22c1476fa83f27a" },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": "" } }
+      }
+    ]
+  }
+}

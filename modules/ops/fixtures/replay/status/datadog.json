@@ -1,0 +1,80 @@
+{
+  "supplier": "datadog",
+  "source": "Datadog API, GET /api/v1/validate, https://docs.datadoghq.com/api/latest/authentication/#validate-api-key",
+  "config": {
+    "apiKey": "dd-sekret-0101",
+    "site": "datadoghq.eu"
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.datadoghq.eu/api/v1/validate",
+          "headers": {
+            "DD-API-KEY": "dd-sekret-0101"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "valid": true
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.datadoghq.eu/api/v1/validate",
+          "headers": {
+            "DD-API-KEY": "dd-sekret-0101"
+          }
+        },
+        "response": {
+          "status": 403,
+          "json": {
+            "errors": [
+              "Forbidden"
+            ]
+          }
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.datadoghq.eu/api/v1/validate",
+          "headers": {
+            "DD-API-KEY": "dd-sekret-0101"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "valid": false
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.datadoghq.eu/api/v1/validate",
+          "headers": {
+            "DD-API-KEY": "dd-sekret-0101"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "status": "ok"
+          }
+        }
+      }
+    ]
+  }
+}

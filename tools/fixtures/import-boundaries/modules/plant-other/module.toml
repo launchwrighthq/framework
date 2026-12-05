@@ -1,0 +1,4 @@
+name = "plant-other"
+summary = "Fixture module plant-other"
+requires = []
+languages = ["py"]

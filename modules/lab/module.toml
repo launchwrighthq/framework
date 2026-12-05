@@ -1,0 +1,49 @@
+name = "lab"
+summary = "Offline experiments in lab/: one Lab app with ui, data, model and review views, answers, runs, shots, lw lab"
+requires = ["kernel", "dev"]
+role = "ts"
+languages = ["ts", "py"]
+
+# `app` is the Lab app, `ui` the live mount of the product's components, and `model` the runs
+# that call `llm`.
+[submodules]
+app   = { default = true, requires = ["ui"] }
+ui    = { default = true, requires = ["client", "ui", "build", "testing"] }
+model = { requires = ["llm"] }
+
+[contributes]
+providers = ["labProvider"]
+commands  = [
+  "lw lab open", "lw lab list", "lw lab new", "lw lab check", "lw lab run", "lw lab stop",
+  "lw lab shot", "lw lab pick", "lw lab ship", "lw lab drop", "lw lab unblind",
+]
+# `lw new` and `lw add ci` write this step into `modules.ci.gate` when the project has `ci`.
+gate      = [{ name = "lab", cmd = "lw lab check" }]
+harness   = ["skills/lw-lab"]
+stubs     = "stubs"
+
+[testing]
+binaries = ["git"]
+
+[surface]
+py = [
+  "ANSWER_INPUT",
+  "ANSWER_KINDS",
+  "ANSWER_RECORD",
+  "DEFAULT_DEVICES",
+  "EXPERIMENT_TYPES",
+  "SLUG_MAX",
+  "SLUG_PATTERN",
+  "STATUSES",
+  "AnswerInput",
+  "AnswerRecord",
+  "DeviceSettings",
+  "LabMeta",
+  "LabProvider",
+  "LabSettings",
+  "RunFlags",
+  "RunRecord",
+  "TaskOutput",
+  "meta_rule_failures",
+  "run_experiment",
+]

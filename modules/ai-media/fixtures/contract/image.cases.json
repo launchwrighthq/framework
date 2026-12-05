@@ -1,0 +1,10 @@
+{
+  "kind": "image",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "generate gives a PNG" },
+    { "name": "refuses a blank prompt and a bad size" },
+    { "name": "the same seed gives the same image" }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "update_id": 900011,
+  "message": {
+    "message_id": 22,
+    "date": 1796990390,
+    "chat": {
+      "id": 7001,
+      "type": "private"
+    },
+    "from": {
+      "id": 7001,
+      "is_bot": false,
+      "first_name": "B"
+    },
+    "successful_payment": {
+      "currency": "XTR",
+      "total_amount": 500,
+      "invoice_payload": "0190f0f0-0000-7000-8000-00000000b001",
+      "telegram_payment_charge_id": "stxSubR3new",
+      "provider_payment_charge_id": "",
+      "subscription_expiration_date": 1799582400,
+      "is_recurring": true,
+      "is_first_recurring": false
+    }
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "supplier": "bunny",
+  "source": "bunny.net API, GET /billing with the AccessKey header, https://docs.bunny.net/reference/billingpublic_index",
+  "config": {
+    "apiKey": "bn-sekret-0007",
+    "minBalance": 20
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.bunny.net/billing",
+          "headers": {
+            "accesskey": "bn-sekret-0007"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "Balance": 312.48,
+            "ThisMonthCharges": 41.07,
+            "BillingRecords": [],
+            "MonthlyChargesStorage": 3.1,
+            "MonthlyChargesEUTraffic": 30.2,
+            "MonthlyChargesUSTraffic": 7.77
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.bunny.net/billing",
+          "headers": {
+            "accesskey": "bn-sekret-0007"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "Balance": 4.9,
+            "ThisMonthCharges": 41.07,
+            "BillingRecords": [],
+            "MonthlyChargesStorage": 3.1,
+            "MonthlyChargesEUTraffic": 30.2,
+            "MonthlyChargesUSTraffic": 7.77
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.bunny.net/billing",
+          "headers": {
+            "accesskey": "bn-sekret-0007"
+          }
+        },
+        "response": {
+          "status": 401,
+          "body": ""
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.bunny.net/billing",
+          "headers": {
+            "accesskey": "bn-sekret-0007"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "ThisMonthCharges": 41.07
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "balance": {
+        "minor": 31248,
+        "currency": "USD"
+      }
+    }
+  }
+}

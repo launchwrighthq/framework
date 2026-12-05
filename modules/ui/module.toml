@@ -1,0 +1,18 @@
+name = "ui"
+summary = "Seed colour token pipeline, theme plugin API, and Solid and React kits on one token set; lw theme brand calls the brand module"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+brand = { default = true }
+solid = { default = true }
+react = {}
+
+[contributes]
+providers = ["uiProvider"]
+commands  = ["lw theme new", "lw theme build", "lw theme brand"]
+# `lw new` and `lw add` write this as the options of `modules.ui`: `theme` has no default.
+stub_config = "{ theme: 'default' }"
+# `lw new` and `lw add` add these packages next to `@launchwrighthq/ui`.
+packages = ["@launchwrighthq/theme-default"]

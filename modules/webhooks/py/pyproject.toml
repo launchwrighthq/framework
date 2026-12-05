@@ -1,0 +1,19 @@
+[project]
+name = "launchwright-webhooks"
+version = "0.16.2"
+license = "MIT"
+description = "Launchwright webhooks for Python: the check of an inbound signature on the raw body, with safe_equal"
+requires-python = ">=3.12"
+dependencies = [
+  "launchwright-kernel",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/launchwright"]
+
+[tool.uv.sources]
+launchwright-kernel = { workspace = true }

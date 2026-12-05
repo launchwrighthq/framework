@@ -1,0 +1,10 @@
+{
+  "kind": "cdn",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names its capability and provider" },
+    { "name": "apply with no changes writes nothing" },
+    { "name": "apply makes the provider state match the desired state" },
+    { "name": "publicUrl gives https on the host with each key segment encoded" }
+  ]
+}

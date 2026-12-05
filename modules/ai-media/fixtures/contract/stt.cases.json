@@ -1,0 +1,11 @@
+{
+  "kind": "stt",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "transcribe gives text, a language and ordered segments" },
+    { "name": "transcribe takes the audio bytes" },
+    { "name": "words=True gives words inside their segments" },
+    { "name": "refuses a missing file and empty bytes" }
+  ]
+}

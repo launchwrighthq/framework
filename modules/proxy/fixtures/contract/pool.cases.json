@@ -1,0 +1,527 @@
+{
+  "kind": "proxy.pool",
+  "specVersion": "1",
+  "description": "The pool, lease, ban and breaker rules of the proxy module as data. The TS and Python suites run every case and must give the same answers. input.rule picks the code under test: closeness, nearest, rank, leaseOptions, pick, leaseBook and breaker run in the contract tier; assign runs the pool with its bans on the test Postgres in the integration tier. A case with steps expects one entry per step that answers, named by the step index. An exit row id is <profile>:<id>, and a gateway session in a ranking is '<profile> session'. Every time is 'now' unless a case sets it; 'at' is in ms after 'now'.",
+  "now": "2026-11-16T12:00:00.000Z",
+  "cases": [
+    {"name": "ranks 198.51.100.20 against 198.51.100.10 as 0", "input": {"rule": "closeness", "previous": "198.51.100.10", "ip": "198.51.100.20"}, "expect": 0},
+    {"name": "ranks 198.51.7.1 against 198.51.100.10 as 1", "input": {"rule": "closeness", "previous": "198.51.100.10", "ip": "198.51.7.1"}, "expect": 1},
+    {"name": "ranks 203.0.113.5 against 198.51.100.10 as 2", "input": {"rule": "closeness", "previous": "198.51.100.10", "ip": "203.0.113.5"}, "expect": 2},
+    {"name": "ranks 2001:db8:1:2:ffff::9 against 2001:db8:1:2::1 as 0", "input": {"rule": "closeness", "previous": "2001:db8:1:2::1", "ip": "2001:db8:1:2:ffff::9"}, "expect": 0},
+    {"name": "ranks 2001:db8:1:7::1 against 2001:db8:1:2::1 as 1", "input": {"rule": "closeness", "previous": "2001:db8:1:2::1", "ip": "2001:db8:1:7::1"}, "expect": 1},
+    {"name": "ranks 2001:db8:9::1 against 2001:db8:1:2::1 as 2", "input": {"rule": "closeness", "previous": "2001:db8:1:2::1", "ip": "2001:db8:9::1"}, "expect": 2},
+    {"name": "ranks 2001:db8::1 against 198.51.100.10 as 2", "input": {"rule": "closeness", "previous": "198.51.100.10", "ip": "2001:db8::1"}, "expect": 2},
+    {"name": "ranks 198.51.100.20 against no previous address as 2", "input": {"rule": "closeness", "previous": null, "ip": "198.51.100.20"}, "expect": 2},
+    {"name": "picks PL over US for a target in UA", "input": {"rule": "nearest", "target": "UA", "served": ["US", "PL"]}, "expect": {"country": "PL", "unknown": []}},
+    {"name": "skips a served country outside the table", "input": {"rule": "nearest", "target": "UA", "served": ["XX", "US"]}, "expect": {"country": "US", "unknown": ["XX"]}},
+    {"name": "gives a tie to the lower ISO code", "input": {"rule": "nearest", "target": "AA", "served": ["CC", "BB"], "centroids": {"AA": {"lat": 0, "lon": 0}, "BB": {"lat": 0, "lon": 10}, "CC": {"lat": 0, "lon": -10}}}, "expect": {"country": "BB", "unknown": []}},
+    {"name": "gives the lowest served code for a target outside the table", "input": {"rule": "nearest", "target": "XX", "served": ["US", "DE"]}, "expect": {"country": "DE", "unknown": ["XX"]}},
+    {"name": "lets a gateway that serves every country win an exact country over the nearest on an earlier profile", "input": {"rule": "rank", "candidates": [{"exit": "dc:pl", "profile": "dc", "country": "PL", "ip": "198.51.100.1", "load": 0}, {"profile": "ipr", "serves": null}], "chain": ["dc", "ipr"], "target": "UA", "strictCountry": false}, "expect": {"country": "UA", "ranked": ["ipr session"]}},
+    {"name": "takes the served countries of a gateway with a country list into the nearest country", "input": {"rule": "rank", "candidates": [{"exit": "dc:us", "profile": "dc", "country": "US", "ip": "198.51.100.1", "load": 0}, {"profile": "ipr", "serves": ["PL", "DE"]}], "chain": ["dc", "ipr"], "target": "UA", "strictCountry": false}, "expect": {"country": "PL", "ranked": ["ipr session"]}},
+    {"name": "prefers an exact country on a later profile over the nearest country on an earlier one", "input": {"rule": "rank", "candidates": [{"exit": "p1:pl", "profile": "p1", "country": "PL", "ip": "198.51.100.1", "load": 0}, {"exit": "p2:ua", "profile": "p2", "country": "UA", "ip": "203.0.113.1", "load": 0}], "chain": ["p1", "p2"], "target": "UA", "strictCountry": false}, "expect": {"country": "UA", "ranked": ["p2:ua"]}},
+    {"name": "keeps only the candidates of the leftmost profile that has one", "input": {"rule": "rank", "candidates": [{"exit": "b:1", "profile": "b", "country": "US", "ip": "203.0.113.1", "load": 0}, {"exit": "a:1", "profile": "a", "country": "US", "ip": "198.51.100.1", "load": 5}], "chain": ["a", "b"], "target": "US", "strictCountry": false}, "expect": {"country": "US", "ranked": ["a:1"]}},
+    {"name": "gives no candidate for a strict country without an exact match", "input": {"rule": "rank", "candidates": [{"exit": "dc:pl", "profile": "dc", "country": "PL", "ip": "198.51.100.1", "load": 0}], "chain": ["dc"], "target": "UA", "strictCountry": true}, "expect": {"country": "UA", "ranked": []}},
+    {"name": "counts a gateway session in each country that it serves", "input": {"rule": "rank", "candidates": [{"profile": "ipr", "serves": ["DE", "FR"]}], "chain": ["ipr"], "target": "DE", "strictCountry": true}, "expect": {"country": "DE", "ranked": ["ipr session"]}},
+    {"name": "counts a gateway session in no country that it does not serve", "input": {"rule": "rank", "candidates": [{"profile": "ipr", "serves": ["DE", "FR"]}], "chain": ["ipr"], "target": "US", "strictCountry": true}, "expect": {"country": "US", "ranked": []}},
+    {"name": "breaks a load tie by the oldest last_seen_at, then by the lower id", "input": {"rule": "rank", "candidates": [{"exit": "dc:c", "profile": "dc", "country": "US", "ip": "203.0.113.3", "load": 1}, {"exit": "dc:b", "profile": "dc", "country": "US", "ip": "203.0.113.2", "load": 1}, {"exit": "dc:z", "profile": "dc", "country": "US", "ip": "203.0.113.9", "load": 1, "lastSeenAt": "2026-11-16T11:59:00.000Z"}], "chain": ["dc"], "target": null, "strictCountry": false}, "expect": {"country": null, "ranked": ["dc:z", "dc:b", "dc:c"]}},
+    {"name": "ranks a lower load first, then the oldest sighting, then the lower id", "input": {"rule": "rank", "candidates": [{"exit": "dc:c", "profile": "dc", "country": "US", "ip": "203.0.113.3", "load": 1}, {"exit": "dc:b", "profile": "dc", "country": "US", "ip": "203.0.113.2", "load": 0}, {"exit": "dc:a", "profile": "dc", "country": "US", "ip": "203.0.113.1", "load": 0}, {"exit": "dc:d", "profile": "dc", "country": "US", "ip": "203.0.113.4", "load": 0, "lastSeenAt": "2026-11-16T11:00:00.000Z"}], "chain": ["dc"], "target": null, "strictCountry": false}, "expect": {"country": null, "ranked": ["dc:d", "dc:a", "dc:b", "dc:c"]}},
+    {"name": "ranks an exit in the /24 of the previous address over a less loaded exit", "input": {"rule": "rank", "candidates": [{"exit": "dc:a", "profile": "dc", "country": "US", "ip": "203.0.113.1", "load": 0}, {"exit": "dc:b", "profile": "dc", "country": "US", "ip": "198.51.100.20", "load": 3}], "chain": ["dc"], "target": null, "strictCountry": false, "previousIp": "198.51.100.10"}, "expect": {"country": null, "ranked": ["dc:b", "dc:a"]}},
+    {"name": "a lease refuses an empty identity", "input": {"rule": "leaseOptions", "identity": ""}, "expect": {"error": "proxy.identity.invalid"}},
+    {"name": "a lease refuses an identity of 201 characters", "input": {"rule": "leaseOptions", "identity": "a", "repeat": 201}, "expect": {"error": "proxy.identity.invalid"}},
+    {"name": "a lease takes an identity of 200 characters", "input": {"rule": "leaseOptions", "identity": "a", "repeat": 200}, "expect": {"country": null}},
+    {"name": "a lease gives the country in upper case", "input": {"rule": "leaseOptions", "identity": "session-1", "country": "de"}, "expect": {"country": "DE"}},
+    {"name": "a lease refuses a country of three letters", "input": {"rule": "leaseOptions", "identity": "session-1", "country": "DEU"}, "expect": {"error": "proxy.country.invalid"}},
+    {"name": "a lease refuses a country with a digit", "input": {"rule": "leaseOptions", "identity": "session-1", "country": "1A"}, "expect": {"error": "proxy.country.invalid"}},
+    {"name": "a sticky pick gives one proxy per identity, the same in both languages", "input": {"rule": "pick", "driver": "fake", "inventory": [{"id": "p1"}, {"id": "p2"}, {"id": "p3"}, {"id": "p4"}, {"id": "p5"}], "identity": "session-1", "sticky": true}, "expect": {"proxy": "p2"}},
+    {"name": "a sticky pick of another identity gives its own proxy", "input": {"rule": "pick", "driver": "fake", "inventory": [{"id": "p1"}, {"id": "p2"}, {"id": "p3"}, {"id": "p4"}, {"id": "p5"}], "identity": "session-2", "sticky": true}, "expect": {"proxy": "p4"}},
+    {"name": "a pick skips excluded proxies", "input": {"rule": "pick", "driver": "fake", "inventory": [{"id": "p1"}, {"id": "p2"}, {"id": "p3"}, {"id": "p4"}, {"id": "p5"}], "identity": "session-1", "sticky": true, "exclude": ["p2"]}, "expect": {"proxy": "p1"}},
+    {"name": "a pick keeps the proxies of the asked country only", "input": {"rule": "pick", "driver": "fake", "inventory": [{"id": "p1", "country": "US"}, {"id": "p2", "country": "DE"}, {"id": "p3", "country": "DE"}, {"id": "p4", "country": "US"}, {"id": "p5", "country": "DE"}], "identity": "session-1", "sticky": true, "country": "de"}, "expect": {"proxy": "p3"}},
+    {"name": "a pick prefers a proxy that no other identity holds", "input": {"rule": "pick", "driver": "fake", "inventory": [{"id": "p1"}, {"id": "p2"}, {"id": "p3"}, {"id": "p4"}, {"id": "p5"}], "identity": "session-1", "sticky": true, "taken": ["p1", "p2", "p3", "p4"]}, "expect": {"proxy": "p5"}},
+    {"name": "a pick takes a held proxy when other identities hold every proxy", "input": {"rule": "pick", "driver": "fake", "inventory": [{"id": "p1"}, {"id": "p2"}, {"id": "p3"}, {"id": "p4"}, {"id": "p5"}], "identity": "session-1", "sticky": true, "taken": ["p1", "p2", "p3", "p4", "p5"]}, "expect": {"proxy": "p2"}},
+    {"name": "a rotating pick of an inventory of one gives that proxy", "input": {"rule": "pick", "driver": "fake", "inventory": [{"id": "p1"}], "identity": "session-1", "sticky": false}, "expect": {"proxy": "p1"}},
+    {"name": "a pick with no proxy left fails TRANSIENT with the driver in the code", "input": {"rule": "pick", "driver": "fake", "inventory": [{"id": "p1", "country": "US"}, {"id": "p2", "country": "DE"}, {"id": "p3", "country": "DE"}, {"id": "p4", "country": "US"}, {"id": "p5", "country": "DE"}], "identity": "session-1", "sticky": true, "country": "FR"}, "expect": {"error": "proxy.fake.exhausted", "scope": "TRANSIENT"}},
+    {
+      "name": "a sticky lease stays held for its identity until it expires",
+      "input": {
+        "rule": "leaseBook",
+        "steps": [
+          {"at": 0, "op": "hold", "lease": {"id": "L1", "identity": "session-1", "sticky": true, "proxy": {"id": "p1"}, "ttlMs": 1000}},
+          {"at": 999, "op": "held", "identity": "session-1"},
+          {"at": 1000, "op": "held", "identity": "session-1"},
+          {"at": 1000, "op": "taken"}
+        ]
+      },
+      "expect": [
+        {"step": 1, "result": "L1"},
+        {"step": 2, "result": null},
+        {"step": 3, "result": []}
+      ]
+    },
+    {
+      "name": "a rotating lease is not held",
+      "input": {
+        "rule": "leaseBook",
+        "steps": [
+          {"at": 0, "op": "hold", "lease": {"id": "L1", "identity": "session-1", "sticky": false, "proxy": {"id": "p1"}}},
+          {"at": 0, "op": "held", "identity": "session-1"}
+        ]
+      },
+      "expect": [
+        {"step": 1, "result": null}
+      ]
+    },
+    {
+      "name": "a held lease is not given for an excluded proxy or another country",
+      "input": {
+        "rule": "leaseBook",
+        "steps": [
+          {"at": 0, "op": "hold", "lease": {"id": "L1", "identity": "session-1", "sticky": true, "proxy": {"id": "p1", "country": "US"}}},
+          {"at": 0, "op": "held", "identity": "session-1", "exclude": ["p1"]},
+          {"at": 0, "op": "held", "identity": "session-1", "country": "de"},
+          {"at": 0, "op": "held", "identity": "session-1", "country": "us"},
+          {"at": 0, "op": "held", "identity": "session-1"}
+        ]
+      },
+      "expect": [
+        {"step": 1, "result": null},
+        {"step": 2, "result": null},
+        {"step": 3, "result": "L1"},
+        {"step": 4, "result": "L1"}
+      ]
+    },
+    {
+      "name": "a drop removes only the lease with the same id",
+      "input": {
+        "rule": "leaseBook",
+        "steps": [
+          {"at": 0, "op": "hold", "lease": {"id": "L1", "identity": "session-1", "sticky": true, "proxy": {"id": "p1"}}},
+          {"at": 0, "op": "drop", "lease": {"id": "L0", "identity": "session-1", "sticky": true, "proxy": {"id": "p1"}}},
+          {"at": 0, "op": "held", "identity": "session-1"},
+          {"at": 0, "op": "drop", "lease": {"id": "L1", "identity": "session-1", "sticky": true, "proxy": {"id": "p1"}}},
+          {"at": 0, "op": "held", "identity": "session-1"}
+        ]
+      },
+      "expect": [
+        {"step": 2, "result": "L1"},
+        {"step": 4, "result": null}
+      ]
+    },
+    {
+      "name": "taken lists the proxies that the other identities hold",
+      "input": {
+        "rule": "leaseBook",
+        "steps": [
+          {"at": 0, "op": "hold", "lease": {"id": "L1", "identity": "session-1", "sticky": true, "proxy": {"id": "p1"}}},
+          {"at": 0, "op": "hold", "lease": {"id": "L2", "identity": "session-2", "sticky": true, "proxy": {"id": "p2"}}},
+          {"at": 0, "op": "taken", "identity": "session-1"},
+          {"at": 0, "op": "taken"}
+        ]
+      },
+      "expect": [
+        {"step": 2, "result": ["p2"]},
+        {"step": 3, "result": ["p1", "p2"]}
+      ]
+    },
+    {
+      "name": "a PROVIDER fault blocks the provider for cooldownMs, then one probe closes it",
+      "input": {
+        "rule": "breaker",
+        "cooldownMs": 60000,
+        "steps": [
+          {"at": 0, "op": "acquire", "provider": "a"},
+          {"at": 0, "op": "report", "provider": "a", "outcome": "PROVIDER"},
+          {"at": 1, "op": "state", "provider": "a"},
+          {"at": 1, "op": "acquire", "provider": "a"},
+          {"at": 1, "op": "acquire", "provider": "b"},
+          {"at": 59999, "op": "acquire", "provider": "a"},
+          {"at": 60000, "op": "state", "provider": "a"},
+          {"at": 60000, "op": "acquire", "provider": "a"},
+          {"at": 60001, "op": "acquire", "provider": "a"},
+          {"at": 60002, "op": "report", "provider": "a", "outcome": "ok"},
+          {"at": 60002, "op": "state", "provider": "a"},
+          {"at": 60002, "op": "acquire", "provider": "a"}
+        ]
+      },
+      "expect": [
+        {"step": 0, "result": "pass"},
+        {"step": 2, "result": "open"},
+        {"step": 3, "result": "blocked"},
+        {"step": 4, "result": "pass"},
+        {"step": 5, "result": "blocked"},
+        {"step": 6, "result": "half-open"},
+        {"step": 7, "result": "probe"},
+        {"step": 8, "result": "blocked"},
+        {"step": 10, "result": "closed"},
+        {"step": 11, "result": "pass"}
+      ]
+    },
+    {
+      "name": "a probe with a PROVIDER fault opens the provider again",
+      "input": {
+        "rule": "breaker",
+        "cooldownMs": 1000,
+        "steps": [
+          {"at": 0, "op": "report", "provider": "a", "outcome": "PROVIDER"},
+          {"at": 1000, "op": "acquire", "provider": "a"},
+          {"at": 1100, "op": "report", "provider": "a", "outcome": "PROVIDER"},
+          {"at": 1100, "op": "state", "provider": "a"},
+          {"at": 2099, "op": "acquire", "provider": "a"},
+          {"at": 2100, "op": "acquire", "provider": "a"}
+        ]
+      },
+      "expect": [
+        {"step": 1, "result": "probe"},
+        {"step": 3, "result": "open"},
+        {"step": 4, "result": "blocked"},
+        {"step": 5, "result": "probe"}
+      ]
+    },
+    {
+      "name": "a probe with a SESSION fault closes the provider",
+      "input": {
+        "rule": "breaker",
+        "cooldownMs": 1000,
+        "steps": [
+          {"at": 0, "op": "report", "provider": "a", "outcome": "PROVIDER"},
+          {"at": 1000, "op": "acquire", "provider": "a"},
+          {"at": 1001, "op": "report", "provider": "a", "outcome": "SESSION"},
+          {"at": 1001, "op": "state", "provider": "a"}
+        ]
+      },
+      "expect": [
+        {"step": 1, "result": "probe"},
+        {"step": 3, "result": "closed"}
+      ]
+    },
+    {
+      "name": "a probe with a TRANSIENT fault frees the probe for the next caller",
+      "input": {
+        "rule": "breaker",
+        "cooldownMs": 1000,
+        "steps": [
+          {"at": 0, "op": "report", "provider": "a", "outcome": "PROVIDER"},
+          {"at": 1000, "op": "acquire", "provider": "a"},
+          {"at": 1001, "op": "acquire", "provider": "a"},
+          {"at": 1002, "op": "report", "provider": "a", "outcome": "TRANSIENT"},
+          {"at": 1002, "op": "state", "provider": "a"},
+          {"at": 1003, "op": "acquire", "provider": "a"}
+        ]
+      },
+      "expect": [
+        {"step": 1, "result": "probe"},
+        {"step": 2, "result": "blocked"},
+        {"step": 4, "result": "half-open"},
+        {"step": 5, "result": "probe"}
+      ]
+    },
+    {
+      "name": "a probe that reports nothing is free again after cooldownMs",
+      "input": {
+        "rule": "breaker",
+        "cooldownMs": 1000,
+        "steps": [
+          {"at": 0, "op": "report", "provider": "a", "outcome": "PROVIDER"},
+          {"at": 1000, "op": "acquire", "provider": "a"},
+          {"at": 1999, "op": "acquire", "provider": "a"},
+          {"at": 2000, "op": "acquire", "provider": "a"}
+        ]
+      },
+      "expect": [
+        {"step": 1, "result": "probe"},
+        {"step": 2, "result": "blocked"},
+        {"step": 3, "result": "probe"}
+      ]
+    },
+    {
+      "name": "an ok or a TRANSIENT outcome does not close an open provider",
+      "input": {
+        "rule": "breaker",
+        "cooldownMs": 1000,
+        "steps": [
+          {"at": 0, "op": "report", "provider": "a", "outcome": "PROVIDER"},
+          {"at": 10, "op": "report", "provider": "a", "outcome": "ok"},
+          {"at": 11, "op": "report", "provider": "a", "outcome": "TRANSIENT"},
+          {"at": 12, "op": "state", "provider": "a"},
+          {"at": 12, "op": "acquire", "provider": "a"}
+        ]
+      },
+      "expect": [
+        {"step": 3, "result": "open"},
+        {"step": 4, "result": "blocked"}
+      ]
+    },
+    {
+      "name": "a TRANSIENT or SESSION outcome leaves a closed provider closed",
+      "input": {
+        "rule": "breaker",
+        "cooldownMs": 1000,
+        "steps": [
+          {"at": 0, "op": "report", "provider": "a", "outcome": "TRANSIENT"},
+          {"at": 0, "op": "report", "provider": "a", "outcome": "SESSION"},
+          {"at": 1, "op": "state", "provider": "a"},
+          {"at": 1, "op": "acquire", "provider": "a"}
+        ]
+      },
+      "expect": [
+        {"step": 2, "result": "closed"},
+        {"step": 3, "result": "pass"}
+      ]
+    },
+    {
+      "name": "gives the next crawl holder the exit with load 2 over the exit with 3 crawl and 10 monitor holders",
+      "input": {
+        "rule": "assign",
+        "profiles": {"dc": {"driver": "fake"}},
+        "tasks": {"crawl": "dc", "monitor": "dc"},
+        "exits": [{"profile": "dc", "id": "a", "country": "US", "ip": "198.51.100.1"}, {"profile": "dc", "id": "b", "country": "US", "ip": "203.0.113.1"}],
+        "assignments": [{"exit": "dc:a", "task": "crawl", "holders": ["cr1", "cr2", "cr3"]}, {"exit": "dc:a", "task": "monitor", "holders": ["mo1", "mo2", "mo3", "mo4", "mo5", "mo6", "mo7", "mo8", "mo9", "mo10"]}, {"exit": "dc:b", "task": "crawl", "holders": ["cr4", "cr5"]}],
+        "steps": [
+          {"load": "crawl"},
+          {"assign": {"holder": "cr6", "task": "crawl"}}
+        ]
+      },
+      "expect": [
+        {"step": 0, "load": {"dc:a": 3, "dc:b": 2}},
+        {"step": 1, "exit": "dc:b"}
+      ]
+    },
+    {
+      "name": "counts the load inside the task only",
+      "input": {
+        "rule": "assign",
+        "profiles": {"dc": {"driver": "fake"}},
+        "tasks": {"crawl": "dc", "monitor": "dc"},
+        "exits": [{"profile": "dc", "id": "a", "country": "US", "ip": "198.51.100.1"}, {"profile": "dc", "id": "b", "country": "US", "ip": "203.0.113.1"}],
+        "assignments": [{"exit": "dc:a", "task": "crawl", "holders": ["cr1"]}, {"exit": "dc:a", "task": "monitor", "holders": ["mo1", "mo2", "mo3", "mo4", "mo5", "mo6", "mo7", "mo8", "mo9", "mo10"]}, {"exit": "dc:b", "task": "crawl", "holders": ["cr2", "cr3"]}],
+        "steps": [
+          {"assign": {"holder": "cr4", "task": "crawl"}}
+        ]
+      },
+      "expect": [
+        {"step": 0, "exit": "dc:a"}
+      ]
+    },
+    {
+      "name": "never puts two holders on one exit with maxPerExit 1",
+      "input": {
+        "rule": "assign",
+        "profiles": {"dc": {"driver": "fake"}},
+        "tasks": {"crawl": {"chain": "dc", "maxPerExit": 1}},
+        "exits": [{"profile": "dc", "id": "a", "country": "US", "ip": "198.51.100.1"}, {"profile": "dc", "id": "b", "country": "US", "ip": "203.0.113.1"}],
+        "steps": [
+          {"assign": {"holder": "h1", "task": "crawl"}},
+          {"assign": {"holder": "h2", "task": "crawl"}},
+          {"assign": {"holder": "h3", "task": "crawl"}},
+          {"assign": {"holder": "h1", "task": "crawl"}}
+        ]
+      },
+      "expect": [
+        {"step": 0, "exit": "dc:a"},
+        {"step": 1, "exit": "dc:b"},
+        {"step": 2, "error": "proxy.unavailable"},
+        {"step": 3, "exit": "dc:a"}
+      ]
+    },
+    {
+      "name": "fails over to the right profile and stays there when the left one has room again",
+      "input": {
+        "rule": "assign",
+        "profiles": {"left": {"driver": "fake"}, "right": {"driver": "fake"}},
+        "tasks": {"monitor": {"chain": "left|right", "maxPerExit": 1}},
+        "defaultCountry": "US",
+        "exits": [{"profile": "left", "id": "a", "country": "US", "ip": "198.51.100.1"}, {"profile": "right", "id": "b", "country": "US", "ip": "203.0.113.1"}],
+        "assignments": [{"exit": "left:a", "task": "monitor", "holders": ["x"]}],
+        "steps": [
+          {"assign": {"holder": "h", "task": "monitor"}},
+          {"release": {"holder": "x", "task": "monitor"}},
+          {"assign": {"holder": "h", "task": "monitor"}},
+          {"assign": {"holder": "h2", "task": "monitor"}}
+        ]
+      },
+      "expect": [
+        {"step": 0, "exit": "right:b"},
+        {"step": 2, "exit": "right:b"},
+        {"step": 3, "exit": "left:a"}
+      ]
+    },
+    {
+      "name": "prefers an exact country on the second profile over the nearest country on the first",
+      "input": {
+        "rule": "assign",
+        "profiles": {"p1": {"driver": "fake"}, "p2": {"driver": "fake"}},
+        "tasks": {"t": "p1|p2"},
+        "exits": [{"profile": "p1", "id": "pl", "country": "PL", "ip": "198.51.100.1"}, {"profile": "p2", "id": "ua", "country": "UA", "ip": "203.0.113.1"}],
+        "steps": [
+          {"assign": {"holder": "h", "task": "t", "country": "UA"}}
+        ]
+      },
+      "expect": [
+        {"step": 0, "exit": "p2:ua"}
+      ]
+    },
+    {
+      "name": "takes the nearest served country unless the task is strict",
+      "input": {
+        "rule": "assign",
+        "profiles": {"p1": {"driver": "fake"}},
+        "tasks": {"near": "p1", "strict": {"chain": "p1", "strictCountry": true}},
+        "exits": [{"profile": "p1", "id": "us", "country": "US", "ip": "198.51.100.1"}, {"profile": "p1", "id": "pl", "country": "PL", "ip": "203.0.113.1"}],
+        "steps": [
+          {"assign": {"holder": "h", "task": "near", "country": "UA"}},
+          {"assign": {"holder": "h2", "task": "strict", "country": "UA"}}
+        ]
+      },
+      "expect": [
+        {"step": 0, "exit": "p1:pl"},
+        {"step": 1, "error": "proxy.unavailable"}
+      ]
+    },
+    {
+      "name": "replaces an invalid exit with the exit in the same /24 over a less loaded exit",
+      "input": {
+        "rule": "assign",
+        "profiles": {"dc": {"driver": "fake"}},
+        "tasks": {"t": "dc"},
+        "exits": [{"profile": "dc", "id": "a", "country": "US", "ip": "198.51.100.10"}, {"profile": "dc", "id": "b", "country": "US", "ip": "198.51.100.20"}, {"profile": "dc", "id": "c", "country": "US", "ip": "203.0.113.5"}, {"profile": "dc", "id": "d", "country": "US", "ip": "198.51.7.1"}],
+        "assignments": [{"exit": "dc:a", "task": "t", "holders": ["h"]}, {"exit": "dc:b", "task": "t", "holders": ["o1", "o2"]}, {"exit": "dc:d", "task": "t", "holders": ["o3"]}],
+        "steps": [
+          {"invalidate": ["dc:a"]},
+          {"assign": {"holder": "h", "task": "t"}},
+          {"history": {"holder": "h", "task": "t"}}
+        ]
+      },
+      "expect": [
+        {"step": 1, "exit": "dc:b"},
+        {"step": 2, "history": ["exit_invalid", null]}
+      ]
+    },
+    {
+      "name": "replaces an invalid exit with the exit in the same /16 when no /24 exit is left",
+      "input": {
+        "rule": "assign",
+        "profiles": {"dc": {"driver": "fake"}},
+        "tasks": {"t": "dc"},
+        "exits": [{"profile": "dc", "id": "a", "country": "US", "ip": "198.51.100.10"}, {"profile": "dc", "id": "c", "country": "US", "ip": "203.0.113.5"}, {"profile": "dc", "id": "d", "country": "US", "ip": "198.51.7.1"}],
+        "assignments": [{"exit": "dc:a", "task": "t", "holders": ["h"]}, {"exit": "dc:d", "task": "t", "holders": ["o1"]}],
+        "steps": [
+          {"invalidate": ["dc:a"]},
+          {"assign": {"holder": "h", "task": "t"}}
+        ]
+      },
+      "expect": [
+        {"step": 1, "exit": "dc:d"}
+      ]
+    },
+    {
+      "name": "keeps a banned exit out of its task and gives it to another task",
+      "input": {
+        "rule": "assign",
+        "profiles": {"dc": {"driver": "fake"}},
+        "tasks": {"providers": "dc", "monitor": "dc"},
+        "exits": [{"profile": "dc", "id": "a", "country": "US", "ip": "198.51.100.1"}],
+        "bans": [{"exit": "dc:a", "task": "providers", "subject": ""}],
+        "steps": [
+          {"assign": {"holder": "h", "task": "providers"}},
+          {"assign": {"holder": "h", "task": "monitor"}}
+        ]
+      },
+      "expect": [
+        {"step": 0, "error": "proxy.unavailable"},
+        {"step": 1, "exit": "dc:a"}
+      ]
+    },
+    {
+      "name": "applies a subject ban only to a request with that subject",
+      "input": {
+        "rule": "assign",
+        "profiles": {"dc": {"driver": "fake"}},
+        "tasks": {"t": "dc"},
+        "exits": [{"profile": "dc", "id": "a", "country": "US", "ip": "198.51.100.1"}, {"profile": "dc", "id": "b", "country": "US", "ip": "203.0.113.1"}],
+        "assignments": [{"exit": "dc:a", "task": "t", "holders": ["h3"]}],
+        "bans": [{"exit": "dc:a", "task": "t", "subject": "svc"}],
+        "steps": [
+          {"assign": {"holder": "h1", "task": "t", "subject": "svc"}},
+          {"assign": {"holder": "h2", "task": "t"}},
+          {"assign": {"holder": "h3", "task": "t", "subject": "svc"}},
+          {"history": {"holder": "h3", "task": "t"}}
+        ]
+      },
+      "expect": [
+        {"step": 0, "exit": "dc:b"},
+        {"step": 1, "exit": "dc:a"},
+        {"step": 2, "exit": "dc:b"},
+        {"step": 3, "history": ["banned", null]}
+      ]
+    },
+    {
+      "name": "mints a new session in the same country when the session of the holder expired",
+      "input": {
+        "rule": "assign",
+        "profiles": {"ipr": {"driver": "iproyal", "username": "iproyal_user", "password": "ipr-secret-pass"}},
+        "tasks": {"t": "ipr"},
+        "exits": [{"profile": "ipr", "id": "iproyal:OLDKEY00", "country": "DE", "host": "geo.iproyal.com", "port": 12321, "expiresAt": "2026-11-16T11:00:00.000Z"}],
+        "assignments": [{"exit": "ipr:iproyal:OLDKEY00", "task": "t", "holders": ["h"]}],
+        "steps": [
+          {"assign": {"holder": "h", "task": "t"}},
+          {"history": {"holder": "h", "task": "t"}}
+        ]
+      },
+      "expect": [
+        {"step": 0, "profile": "ipr", "country": "DE", "notExit": "ipr:iproyal:OLDKEY00", "expires": true},
+        {"step": 1, "history": ["exit_expired", null]}
+      ]
+    },
+    {
+      "name": "moves a holder whose profile left the chain",
+      "input": {
+        "rule": "assign",
+        "profiles": {"a": {"driver": "fake"}, "b": {"driver": "fake"}},
+        "tasks": {"t": "b"},
+        "exits": [{"profile": "a", "id": "x", "country": "US", "ip": "198.51.100.1"}, {"profile": "b", "id": "y", "country": "US", "ip": "203.0.113.1"}],
+        "assignments": [{"exit": "a:x", "task": "t", "holders": ["h"]}],
+        "steps": [
+          {"assign": {"holder": "h", "task": "t"}},
+          {"history": {"holder": "h", "task": "t"}}
+        ]
+      },
+      "expect": [
+        {"step": 0, "exit": "b:y"},
+        {"step": 1, "history": ["chain_changed", null]}
+      ]
+    },
+    {
+      "name": "answers null for direct and throws for an unrouted task",
+      "input": {
+        "rule": "assign",
+        "profiles": {"dc": {"driver": "fake"}},
+        "tasks": {"feed": "direct", "opt": {"chain": "dc", "required": false}},
+        "steps": [
+          {"assign": {"holder": "h", "task": "feed"}},
+          {"assign": {"holder": "h", "task": "opt"}},
+          {"assign": {"holder": "h", "task": "unknown"}}
+        ]
+      },
+      "expect": [
+        {"step": 0, "null": true},
+        {"step": 1, "null": true},
+        {"step": 2, "error": "proxy.task.unrouted"}
+      ]
+    },
+    {
+      "name": "routes a task without an entry through the fallback",
+      "input": {
+        "rule": "assign",
+        "profiles": {"dc": {"driver": "fake"}},
+        "tasks": {},
+        "fallback": "dc",
+        "exits": [{"profile": "dc", "id": "a", "country": "US", "ip": "198.51.100.1"}],
+        "steps": [
+          {"assign": {"holder": "h", "task": "unknown"}}
+        ]
+      },
+      "expect": [
+        {"step": 0, "exit": "dc:a"}
+      ]
+    }
+  ]
+}

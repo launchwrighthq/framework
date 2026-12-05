@@ -1,0 +1,13 @@
+{
+  "notificationType": "DID_CHANGE_RENEWAL_STATUS",
+  "subtype": "AUTO_RENEW_DISABLED",
+  "notificationUUID": "7c2f5b1a-0000-4000-8000-000000000004",
+  "version": "2.0",
+  "signedDate": 1799600000000,
+  "data": {
+    "appAppleId": 1000000001,
+    "bundleId": "com.example.shop",
+    "bundleVersion": "1",
+    "environment": "Production"
+  }
+}

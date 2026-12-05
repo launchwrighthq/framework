@@ -1,0 +1,8 @@
+name = "bad-console"
+summary = "Fixture module bad-console"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+console = ["Users", "ghost"]

@@ -1,0 +1,17 @@
+name = "brand"
+summary = "Brand masters per tenant, the brand.json schema and loader, a deterministic build of every derived asset, the lw brand commands and the lw-brand skill"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+build = { default = true, requires = ["ui", "client"] }
+
+[contributes]
+providers = ["brandProvider"]
+commands  = ["lw brand new", "lw brand build", "lw brand check", "lw brand preview", "lw brand book"]
+# `lw new` and `lw add ci` write these steps into `modules.ci.gate` when the project has `ci`.
+gate      = [{ name = "brand", cmd = "lw brand check" }]
+
+[testing]
+binaries = ["python3"]

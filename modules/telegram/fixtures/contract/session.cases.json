@@ -1,0 +1,11 @@
+{
+  "kind": "session",
+  "specVersion": "1",
+  "cases": [
+    { "name": "a value comes back as a copy" },
+    { "name": "a missing key reads as undefined" },
+    { "name": "set replaces a value and delete removes it" },
+    { "name": "a value expires after its TTL" },
+    { "name": "a TTL that is not a positive integer fails" }
+  ]
+}

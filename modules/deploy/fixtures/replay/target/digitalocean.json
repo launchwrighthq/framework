@@ -1,0 +1,131 @@
+{
+  "provider": "digitalocean",
+  "source": "DigitalOcean API v2: GET /droplets?tag_name=, GET /databases/{id}. https://docs.digitalocean.com/reference/api/digitalocean/",
+  "config": {
+    "token": "dop_v1_sekret0505",
+    "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nsekret\n-----END OPENSSH PRIVATE KEY-----",
+    "database": "00000000-0000-4000-8000-000000000002"
+  },
+  "scenarios": {
+    "fleet": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/droplets?page=1&per_page=200&tag_name=app",
+          "headers": {
+            "authorization": "Bearer dop_v1_sekret0505"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "droplets": [
+              {
+                "id": 3,
+                "name": "app-web-3",
+                "status": "active",
+                "size_slug": "s-2vcpu-4gb",
+                "region": {
+                  "slug": "fra1"
+                },
+                "tags": [
+                  "app"
+                ],
+                "networks": {
+                  "v4": [
+                    {
+                      "ip_address": "203.0.113.43",
+                      "type": "public"
+                    },
+                    {
+                      "ip_address": "10.114.0.13",
+                      "type": "private"
+                    }
+                  ],
+                  "v6": []
+                }
+              },
+              {
+                "id": 1,
+                "name": "app-web-1",
+                "status": "active",
+                "size_slug": "s-2vcpu-4gb",
+                "region": {
+                  "slug": "fra1"
+                },
+                "tags": [
+                  "app"
+                ],
+                "networks": {
+                  "v4": [
+                    {
+                      "ip_address": "203.0.113.41",
+                      "type": "public"
+                    },
+                    {
+                      "ip_address": "10.114.0.11",
+                      "type": "private"
+                    }
+                  ],
+                  "v6": []
+                }
+              },
+              {
+                "id": 2,
+                "name": "app-web-2",
+                "status": "active",
+                "size_slug": "s-2vcpu-4gb",
+                "region": {
+                  "slug": "fra1"
+                },
+                "tags": [
+                  "app"
+                ],
+                "networks": {
+                  "v4": [
+                    {
+                      "ip_address": "203.0.113.42",
+                      "type": "public"
+                    },
+                    {
+                      "ip_address": "10.114.0.12",
+                      "type": "private"
+                    }
+                  ],
+                  "v6": []
+                }
+              }
+            ],
+            "links": {},
+            "meta": {
+              "total": 3
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/databases/00000000-0000-4000-8000-000000000002",
+          "headers": {
+            "authorization": "Bearer dop_v1_sekret0505"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "database": {
+              "id": "00000000-0000-4000-8000-000000000002",
+              "name": "app-pg",
+              "engine": "pg",
+              "version": "17",
+              "status": "online",
+              "region": "fra1",
+              "num_nodes": 1
+            }
+          }
+        }
+      }
+    ]
+  }
+}

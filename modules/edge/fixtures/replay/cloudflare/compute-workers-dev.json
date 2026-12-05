@@ -1,0 +1,64 @@
+{
+  "source": "Cloudflare API v4 Workers script upload (https://developers.cloudflare.com/api/resources/workers/subresources/scripts/methods/update/), the workers.dev route of a script (https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/subdomain/methods/create/) and the account subdomain (https://developers.cloudflare.com/api/resources/workers/subresources/subdomains/methods/get/). Ids, etags and the subdomain are fixture values.",
+  "cases": {
+    "deploy without a zone uploads the script": [
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/scripts/lw-edge",
+          "headers": { "authorization": "Bearer test-cloudflare-token" },
+          "bodyContains": ["name=\"metadata\"", "{\"main_module\":\"worker.mjs\",\"compatibility_date\":\"2026-11-01\"}", "export default {};"]
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "id": "lw-edge", "etag": "ea95132c15732412d22c1476fa83f27a" } } }
+      }
+    ],
+    "deploy turns on the workers.dev route and gives its URL": [
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/scripts/lw-edge",
+          "headers": { "authorization": "Bearer test-cloudflare-token" },
+          "bodyContains": ["name=\"metadata\"", "export default {};"]
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "id": "lw-edge", "etag": "ea95132c15732412d22c1476fa83f27a" } } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/scripts/lw-edge/subdomain",
+          "headers": { "authorization": "Bearer test-cloudflare-token" },
+          "body": { "enabled": true, "previews_enabled": false }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "enabled": true, "previews_enabled": false } } }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/subdomain",
+          "headers": { "authorization": "Bearer test-cloudflare-token" }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "subdomain": "example-team" } } }
+      }
+    ],
+    "deploy turns off the workers.dev route": [
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/scripts/lw-edge",
+          "headers": { "authorization": "Bearer test-cloudflare-token" },
+          "bodyContains": ["name=\"metadata\"", "export default {};"]
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "id": "lw-edge", "etag": "ea95132c15732412d22c1476fa83f27a" } } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/scripts/lw-edge/subdomain",
+          "headers": { "authorization": "Bearer test-cloudflare-token" },
+          "body": { "enabled": false, "previews_enabled": false }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "enabled": false, "previews_enabled": false } } }
+      }
+    ]
+  }
+}

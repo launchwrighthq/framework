@@ -1,0 +1,5 @@
+name: Playground
+about: Playground.
+description: Playground.
+userpic: userpic.png (640 x 640)
+description picture: description.png (640 x 360)

@@ -1,0 +1,254 @@
+{
+  "supplier": "openai",
+  "source": "OpenAI API, GET /v1/models (https://platform.openai.com/docs/api-reference/models/list) and GET /v1/organization/costs (https://platform.openai.com/docs/api-reference/usage/costs)",
+  "now": "2026-11-11T12:00:00.000Z",
+  "config": {
+    "apiKey": "sk-sekret-0106",
+    "adminKey": "sk-admin-sekret-0106",
+    "maxMonthlySpend": 200
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.openai.com/v1/models?limit=1",
+          "headers": {
+            "authorization": "Bearer sk-sekret-0106"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "id": "gpt-4.1-mini",
+                "object": "model",
+                "created": 1744316542,
+                "owned_by": "system"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.openai.com/v1/organization/costs?start_time=1793491200&limit=180",
+          "headers": {
+            "authorization": "Bearer sk-admin-sekret-0106"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "object": "page",
+            "data": [
+              {
+                "object": "bucket",
+                "start_time": 1793491200,
+                "end_time": 1793577600,
+                "results": [
+                  {
+                    "object": "organization.costs.result",
+                    "amount": {
+                      "value": 12.5,
+                      "currency": "usd"
+                    },
+                    "line_item": null,
+                    "project_id": null
+                  }
+                ]
+              },
+              {
+                "object": "bucket",
+                "start_time": 1793577600,
+                "end_time": 1793664000,
+                "results": [
+                  {
+                    "object": "organization.costs.result",
+                    "amount": {
+                      "value": 30.25,
+                      "currency": "usd"
+                    },
+                    "line_item": null,
+                    "project_id": null
+                  }
+                ]
+              }
+            ],
+            "has_more": false,
+            "next_page": null
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.openai.com/v1/models?limit=1",
+          "headers": {
+            "authorization": "Bearer sk-sekret-0106"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "id": "gpt-4.1-mini",
+                "object": "model",
+                "created": 1744316542,
+                "owned_by": "system"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.openai.com/v1/organization/costs?start_time=1793491200&limit=180",
+          "headers": {
+            "authorization": "Bearer sk-admin-sekret-0106"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "object": "page",
+            "data": [
+              {
+                "object": "bucket",
+                "start_time": 1793491200,
+                "end_time": 1793577600,
+                "results": [
+                  {
+                    "object": "organization.costs.result",
+                    "amount": {
+                      "value": 120,
+                      "currency": "usd"
+                    },
+                    "line_item": null,
+                    "project_id": null
+                  }
+                ]
+              },
+              {
+                "object": "bucket",
+                "start_time": 1793577600,
+                "end_time": 1793664000,
+                "results": [
+                  {
+                    "object": "organization.costs.result",
+                    "amount": {
+                      "value": 95.5,
+                      "currency": "usd"
+                    },
+                    "line_item": null,
+                    "project_id": null
+                  }
+                ]
+              }
+            ],
+            "has_more": false,
+            "next_page": null
+          }
+        }
+      }
+    ],
+    "notAdmin": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.openai.com/v1/models?limit=1",
+          "headers": {
+            "authorization": "Bearer sk-sekret-0106"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "id": "gpt-4.1-mini",
+                "object": "model",
+                "created": 1744316542,
+                "owned_by": "system"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.openai.com/v1/organization/costs?start_time=1793491200&limit=180",
+          "headers": {
+            "authorization": "Bearer sk-admin-sekret-0106"
+          }
+        },
+        "response": {
+          "status": 403,
+          "json": {
+            "error": {
+              "message": "You have insufficient permissions for this operation.",
+              "type": "invalid_request_error"
+            }
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.openai.com/v1/models?limit=1",
+          "headers": {
+            "authorization": "Bearer sk-sekret-0106"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "error": {
+              "message": "Incorrect API key provided.",
+              "type": "invalid_request_error",
+              "code": "invalid_api_key"
+            }
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.openai.com/v1/models?limit=1",
+          "headers": {
+            "authorization": "Bearer sk-sekret-0106"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "object": "list"
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "quota": {
+        "used": 42.75,
+        "limit": 200,
+        "unit": "USD"
+      }
+    }
+  }
+}

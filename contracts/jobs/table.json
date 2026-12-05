@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/jobs/table.json",
+  "title": "Job row",
+  "description": "One row of the job table. A TS producer and a Python worker read and write the same rows. x-sql gives the Postgres column. x-table gives the table key in the table map (spec 2.10). x-indexes gives the indexes that the queue module creates.",
+  "x-table": { "module": "queue", "key": "jobs", "defaultName": "queue_jobs" },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "kind",
+    "payload",
+    "state",
+    "priority",
+    "run_at",
+    "attempts",
+    "max_attempts",
+    "lease_owner",
+    "lease_until",
+    "last_error",
+    "dedupe_key",
+    "tenant_id",
+    "created_at",
+    "updated_at",
+    "lease_losses",
+    "cancel_requested_at",
+    "paused_from",
+    "result",
+    "generation",
+    "state_data",
+    "affinity",
+    "notify"
+  ],
+  "properties": {
+    "id": {
+      "description": "Primary key, a UUID v7.",
+      "type": "string",
+      "format": "uuid",
+      "x-sql": { "type": "uuid", "nullable": false, "primaryKey": true }
+    },
+    "kind": {
+      "description": "The job kind, for example mail.send. contracts/jobs/kinds/<kind>.schema.json holds its payload schema.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+      "x-sql": { "type": "text", "nullable": false }
+    },
+    "payload": {
+      "description": "The job input. It must match the payload schema of its kind. It never holds a secret value.",
+      "type": "object",
+      "x-sql": { "type": "jsonb", "nullable": false, "default": "'{}'::jsonb" }
+    },
+    "state": {
+      "description": "One of the states in contracts/jobs/states.json.",
+      "$ref": "states.json",
+      "x-sql": { "type": "text", "nullable": false, "default": "'queued'" }
+    },
+    "priority": {
+      "description": "A higher number runs first. Jobs with the same priority run in run_at order.",
+      "type": "integer",
+      "minimum": -32768,
+      "maximum": 32767,
+      "x-sql": { "type": "smallint", "nullable": false, "default": "0" }
+    },
+    "run_at": {
+      "description": "The earliest time a worker can claim the job.",
+      "type": "string",
+      "format": "date-time",
+      "x-sql": { "type": "timestamptz", "nullable": false, "default": "now()" }
+    },
+    "attempts": {
+      "description": "The number of claims so far. A claim adds 1.",
+      "type": "integer",
+      "minimum": 0,
+      "x-sql": { "type": "integer", "nullable": false, "default": "0" }
+    },
+    "max_attempts": {
+      "description": "When a failed attempt makes attempts equal to this number, the job goes to dead.",
+      "type": "integer",
+      "minimum": 1,
+      "x-sql": { "type": "integer", "nullable": false, "default": "5" }
+    },
+    "lease_owner": {
+      "description": "The worker id that holds the lease. Null when no worker runs the job.",
+      "type": ["string", "null"],
+      "x-sql": { "type": "text", "nullable": true }
+    },
+    "lease_until": {
+      "description": "The lease ends at this time. A heartbeat moves it forward. Null when no worker runs the job.",
+      "type": ["string", "null"],
+      "format": "date-time",
+      "x-sql": { "type": "timestamptz", "nullable": true }
+    },
+    "last_error": {
+      "description": "The error of the last failed attempt: the error class and message, never a secret value.",
+      "type": ["string", "null"],
+      "x-sql": { "type": "text", "nullable": true }
+    },
+    "dedupe_key": {
+      "description": "When set, the table holds at most one job of this kind and key in a state that is not terminal.",
+      "type": ["string", "null"],
+      "x-sql": { "type": "text", "nullable": true }
+    },
+    "tenant_id": {
+      "description": "The tenant of the job. Null for a system job that belongs to no tenant.",
+      "type": ["string", "null"],
+      "format": "uuid",
+      "x-sql": { "type": "uuid", "nullable": true }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "x-sql": { "type": "timestamptz", "nullable": false, "default": "now()" }
+    },
+    "updated_at": {
+      "description": "Every state change sets it.",
+      "type": "string",
+      "format": "date-time",
+      "x-sql": { "type": "timestamptz", "nullable": false, "default": "now()" }
+    },
+    "lease_losses": {
+      "description": "The number of lease losses so far. A sweep of an expired lease adds 1 and gives the attempt back. At maxLeaseLosses of contracts/jobs/states.json the job goes to dead.",
+      "type": "integer",
+      "minimum": 0,
+      "x-sql": { "type": "integer", "nullable": false, "default": "0" }
+    },
+    "cancel_requested_at": {
+      "description": "An operator asked to cancel the running job at this time. The worker sees it at the next heartbeat, and the handler reads ctx.cancel_requested. Null when no cancel is pending.",
+      "type": ["string", "null"],
+      "format": "date-time",
+      "x-sql": { "type": "timestamptz", "nullable": true }
+    },
+    "paused_from": {
+      "description": "The state of the job before an operator paused it. Resume returns the job to this state. Null when the job is not paused.",
+      "enum": ["queued", "failed", "waiting", null],
+      "x-sql": { "type": "text", "nullable": true }
+    },
+    "result": {
+      "description": "The return value of the handler: a JSON value of at most 64 KB. Null until the job succeeds, or when the handler returns nothing.",
+      "x-sql": { "type": "jsonb", "nullable": true }
+    },
+    "generation": {
+      "description": "Grows by 1 each time the job becomes claimable. A wake message carries it, and a worker drops a wake with a lower generation than the row holds.",
+      "type": "integer",
+      "minimum": 0,
+      "x-sql": { "type": "integer", "nullable": false, "default": "0" }
+    },
+    "state_data": {
+      "description": "The handler state that ctx.save_state keeps for the next run of the job: a JSON value of at most 64 KB. Null until a run saves state.",
+      "x-sql": { "type": "jsonb", "nullable": true }
+    },
+    "affinity": {
+      "description": "Only a Python worker with this affinity claims the job. The TS claim skips a job with an affinity. Null: any worker claims the job.",
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 200,
+      "x-sql": { "type": "text", "nullable": true }
+    },
+    "notify": {
+      "description": "The wait event that the job resumes when it moves to succeeded, dead or cancelled, in the transaction of the move. Null: the end of the job resumes no event.",
+      "type": ["string", "null"],
+      "minLength": 1,
+      "x-sql": { "type": "text", "nullable": true }
+    }
+  },
+  "x-indexes": [
+    {
+      "name": "jobs_claim",
+      "columns": ["priority DESC", "run_at"],
+      "where": "state IN ('queued', 'failed')",
+      "purpose": "The claim query: SELECT ... WHERE run_at <= now() ORDER BY priority DESC, run_at FOR UPDATE SKIP LOCKED. A paused job is not in the index, so no worker claims it."
+    },
+    {
+      "name": "jobs_lease",
+      "columns": ["lease_until"],
+      "where": "state = 'running'",
+      "purpose": "The sweeper finds running jobs whose lease ended."
+    },
+    {
+      "name": "jobs_dedupe",
+      "columns": ["kind", "dedupe_key"],
+      "unique": true,
+      "where": "dedupe_key IS NOT NULL AND state IN ('queued', 'running', 'failed', 'waiting', 'paused')",
+      "purpose": "At most one live job per kind and dedupe key."
+    },
+    {
+      "name": "jobs_ended",
+      "columns": ["updated_at"],
+      "where": "state IN ('succeeded', 'dead', 'cancelled')",
+      "purpose": "The retention cleanup deletes ended jobs by their last change."
+    },
+    {
+      "name": "jobs_tenant",
+      "columns": ["tenant_id"],
+      "purpose": "The tenant filter."
+    }
+  ]
+}

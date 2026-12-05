@@ -1,0 +1,9 @@
+{
+  "kind": "deploy.step",
+  "specVersion": "1",
+  "cases": [
+    { "name": "requires names each key in upper snake case" },
+    { "name": "a plan after an apply says unchanged" },
+    { "name": "no log line, plan or result holds a key value" }
+  ]
+}

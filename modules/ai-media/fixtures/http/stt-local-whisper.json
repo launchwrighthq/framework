@@ -1,0 +1,195 @@
+{
+  "about": "a self-hosted Whisper server: verbose_json with the speaker extension",
+  "routes": [
+    {
+      "method": "POST",
+      "url": "http://whisper.test:8000/v1/audio/transcriptions",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "task": "transcribe",
+            "language": "en",
+            "duration": 4.0,
+            "text": "Hello from the recorded transcriber. This is the second segment.",
+            "segments": [
+              {
+                "id": 0,
+                "start": 0.0,
+                "end": 2.0,
+                "text": "Hello from the recorded transcriber.",
+                "avg_logprob": null,
+                "compression_ratio": null,
+                "no_speech_prob": null,
+                "speaker": "SPEAKER_00",
+                "words": [
+                  {
+                    "word": "Hello",
+                    "start": 0.0,
+                    "end": 0.42,
+                    "score": 0.97,
+                    "speaker": "SPEAKER_00"
+                  },
+                  {
+                    "word": "from",
+                    "start": 0.42,
+                    "end": 0.66,
+                    "score": 0.97,
+                    "speaker": "SPEAKER_00"
+                  },
+                  {
+                    "word": "the",
+                    "start": 0.66,
+                    "end": 0.8,
+                    "score": 0.97,
+                    "speaker": "SPEAKER_00"
+                  },
+                  {
+                    "word": "recorded",
+                    "start": 0.8,
+                    "end": 1.32,
+                    "score": 0.97,
+                    "speaker": "SPEAKER_00"
+                  },
+                  {
+                    "word": "transcriber.",
+                    "start": 1.32,
+                    "end": 2.0,
+                    "score": 0.97,
+                    "speaker": "SPEAKER_00"
+                  }
+                ]
+              },
+              {
+                "id": 1,
+                "start": 2.3,
+                "end": 3.86,
+                "text": "This is the second segment.",
+                "avg_logprob": null,
+                "compression_ratio": null,
+                "no_speech_prob": null,
+                "speaker": "SPEAKER_01",
+                "words": [
+                  {
+                    "word": "This",
+                    "start": 2.3,
+                    "end": 2.52,
+                    "score": 0.97,
+                    "speaker": "SPEAKER_01"
+                  },
+                  {
+                    "word": "is",
+                    "start": 2.52,
+                    "end": 2.66,
+                    "score": 0.97,
+                    "speaker": "SPEAKER_01"
+                  },
+                  {
+                    "word": "the",
+                    "start": 2.66,
+                    "end": 2.78,
+                    "score": 0.97,
+                    "speaker": "SPEAKER_01"
+                  },
+                  {
+                    "word": "second",
+                    "start": 2.78,
+                    "end": 3.2,
+                    "score": 0.97,
+                    "speaker": "SPEAKER_01"
+                  },
+                  {
+                    "word": "segment.",
+                    "start": 3.2,
+                    "end": 3.86,
+                    "score": 0.97,
+                    "speaker": "SPEAKER_01"
+                  }
+                ]
+              }
+            ],
+            "words": [
+              {
+                "word": "Hello",
+                "start": 0.0,
+                "end": 0.42,
+                "score": 0.97,
+                "speaker": "SPEAKER_00"
+              },
+              {
+                "word": "from",
+                "start": 0.42,
+                "end": 0.66,
+                "score": 0.97,
+                "speaker": "SPEAKER_00"
+              },
+              {
+                "word": "the",
+                "start": 0.66,
+                "end": 0.8,
+                "score": 0.97,
+                "speaker": "SPEAKER_00"
+              },
+              {
+                "word": "recorded",
+                "start": 0.8,
+                "end": 1.32,
+                "score": 0.97,
+                "speaker": "SPEAKER_00"
+              },
+              {
+                "word": "transcriber.",
+                "start": 1.32,
+                "end": 2.0,
+                "score": 0.97,
+                "speaker": "SPEAKER_00"
+              },
+              {
+                "word": "This",
+                "start": 2.3,
+                "end": 2.52,
+                "score": 0.97,
+                "speaker": "SPEAKER_01"
+              },
+              {
+                "word": "is",
+                "start": 2.52,
+                "end": 2.66,
+                "score": 0.97,
+                "speaker": "SPEAKER_01"
+              },
+              {
+                "word": "the",
+                "start": 2.66,
+                "end": 2.78,
+                "score": 0.97,
+                "speaker": "SPEAKER_01"
+              },
+              {
+                "word": "second",
+                "start": 2.78,
+                "end": 3.2,
+                "score": 0.97,
+                "speaker": "SPEAKER_01"
+              },
+              {
+                "word": "segment.",
+                "start": 3.2,
+                "end": 3.86,
+                "score": 0.97,
+                "speaker": "SPEAKER_01"
+              }
+            ],
+            "speakers": [
+              "SPEAKER_00",
+              "SPEAKER_01"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

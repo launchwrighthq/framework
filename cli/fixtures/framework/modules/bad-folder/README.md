@@ -1,0 +1,3 @@
+# bad-folder
+
+Fixture module.

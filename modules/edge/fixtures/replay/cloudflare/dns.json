@@ -1,0 +1,90 @@
+{
+  "source": "Cloudflare API v4 DNS records (https://developers.cloudflare.com/api/resources/dns/subresources/records/), recorded in the envelope shape. Ids, names and dates are replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/dns_records?type=A&name=www.example.test",
+          "headers": { "authorization": "Bearer test-cloudflare-token" }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": [
+              {
+                "id": "9a7806061c88ada191ed06f989cc3dac",
+                "type": "A",
+                "name": "www.example.test",
+                "content": "203.0.113.99",
+                "proxiable": true,
+                "proxied": false,
+                "ttl": 1,
+                "created_on": "2026-01-02T03:04:05.000000Z",
+                "modified_on": "2026-01-02T03:04:05.000000Z"
+              }
+            ],
+            "result_info": { "page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1 }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/dns_records/9a7806061c88ada191ed06f989cc3dac",
+          "body": { "type": "A", "name": "www.example.test", "content": "203.0.113.10", "ttl": 300, "proxied": false }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "id": "9a7806061c88ada191ed06f989cc3dac",
+              "type": "A",
+              "name": "www.example.test",
+              "content": "203.0.113.10",
+              "proxiable": true,
+              "proxied": false,
+              "ttl": 300,
+              "created_on": "2026-01-02T03:04:05.000000Z",
+              "modified_on": "2026-11-11T10:00:00.000000Z"
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/dns_records?type=A&name=www.example.test"
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": [
+              {
+                "id": "9a7806061c88ada191ed06f989cc3dac",
+                "type": "A",
+                "name": "www.example.test",
+                "content": "203.0.113.10",
+                "proxiable": true,
+                "proxied": false,
+                "ttl": 300,
+                "created_on": "2026-01-02T03:04:05.000000Z",
+                "modified_on": "2026-11-11T10:00:00.000000Z"
+              }
+            ],
+            "result_info": { "page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1 }
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,6 @@
+project = "playground"
+
+[targets.test]
+driver = "fake"
+app = "api"
+nodes = ["test-1"]

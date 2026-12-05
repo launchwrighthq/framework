@@ -1,0 +1,249 @@
+{
+  "supplier": "digitalocean",
+  "source": "DigitalOcean API v2, GET /v2/customers/my/invoices and GET /v2/customers/my/invoices/{uuid}, https://docs.digitalocean.com/reference/api/digitalocean/#tag/Billing",
+  "config": {
+    "token": "do-sekret-0004"
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/customers/my/invoices?per_page=100",
+          "headers": {
+            "authorization": "Bearer do-sekret-0004"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "invoices": [
+              {
+                "invoice_uuid": "00000000-0000-4000-8000-000000000910",
+                "invoice_id": "1000010",
+                "amount": "45.50",
+                "invoice_period": "2026-10",
+                "updated_at": "2026-11-01T00:12:40Z"
+              },
+              {
+                "invoice_uuid": "00000000-0000-4000-8000-000000000909",
+                "invoice_id": "1000009",
+                "amount": "41.00",
+                "invoice_period": "2026-09",
+                "updated_at": "2026-10-01T00:10:02Z"
+              }
+            ],
+            "invoice_preview": {
+              "invoice_uuid": "00000000-0000-4000-8000-000000000911",
+              "invoice_id": "",
+              "amount": "17.20",
+              "invoice_period": "2026-11",
+              "updated_at": "2026-11-11T08:00:00Z"
+            },
+            "links": {
+              "pages": {}
+            },
+            "meta": {
+              "total": 2
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/customers/my/invoices/00000000-0000-4000-8000-000000000910?per_page=100",
+          "headers": {
+            "authorization": "Bearer do-sekret-0004"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "invoice_items": [
+              {
+                "product": "Droplets",
+                "resource_uuid": "",
+                "group_description": "",
+                "description": "",
+                "amount": "24.00",
+                "duration": "744",
+                "duration_unit": "Hours",
+                "start_time": "2026-10-01T00:00:00Z",
+                "end_time": "2026-11-01T00:00:00Z",
+                "project_name": "app",
+                "category": "iaas",
+                "resource_name": "app-1"
+              },
+              {
+                "product": "Droplets",
+                "resource_uuid": "",
+                "group_description": "",
+                "description": "",
+                "amount": "12.00",
+                "duration": "744",
+                "duration_unit": "Hours",
+                "start_time": "2026-10-01T00:00:00Z",
+                "end_time": "2026-11-01T00:00:00Z",
+                "project_name": "app",
+                "category": "iaas",
+                "resource_name": "app-2"
+              },
+              {
+                "product": "Spaces Subscription",
+                "resource_uuid": "",
+                "group_description": "",
+                "description": "Spaces (250 GB storage, 1 TB transfer)",
+                "amount": "5.00",
+                "duration": "744",
+                "duration_unit": "Hours",
+                "start_time": "2026-10-01T00:00:00Z",
+                "end_time": "2026-11-01T00:00:00Z",
+                "project_name": "app",
+                "category": "iaas",
+                "resource_name": ""
+              },
+              {
+                "product": "Droplets",
+                "resource_uuid": "",
+                "group_description": "",
+                "description": "Backups",
+                "amount": "4.50",
+                "duration": "744",
+                "duration_unit": "Hours",
+                "start_time": "2026-10-01T00:00:00Z",
+                "end_time": "2026-11-01T00:00:00Z",
+                "project_name": "app",
+                "category": "iaas",
+                "resource_name": "app-1"
+              }
+            ],
+            "links": {
+              "pages": {}
+            },
+            "meta": {
+              "total": 4
+            }
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/customers/my/invoices?per_page=100",
+          "headers": {
+            "authorization": "Bearer do-sekret-0004"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "id": "Unauthorized",
+            "message": "Unable to authenticate you"
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/customers/my/invoices?per_page=100",
+          "headers": {
+            "authorization": "Bearer do-sekret-0004"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "invoices": [
+              {
+                "invoice_uuid": "00000000-0000-4000-8000-000000000910",
+                "invoice_id": "1000010",
+                "amount": "45.50",
+                "invoice_period": "2026-10",
+                "updated_at": "2026-11-01T00:12:40Z"
+              },
+              {
+                "invoice_uuid": "00000000-0000-4000-8000-000000000909",
+                "invoice_id": "1000009",
+                "amount": "41.00",
+                "invoice_period": "2026-09",
+                "updated_at": "2026-10-01T00:10:02Z"
+              }
+            ],
+            "invoice_preview": {
+              "invoice_uuid": "00000000-0000-4000-8000-000000000911",
+              "invoice_id": "",
+              "amount": "17.20",
+              "invoice_period": "2026-11",
+              "updated_at": "2026-11-11T08:00:00Z"
+            },
+            "links": {
+              "pages": {}
+            },
+            "meta": {
+              "total": 2
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/customers/my/invoices/00000000-0000-4000-8000-000000000910?per_page=100",
+          "headers": {
+            "authorization": "Bearer do-sekret-0004"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "invoice_items": [
+              {
+                "product": "Droplets",
+                "amount": 24
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": [
+      {
+        "supplier": "digitalocean",
+        "item": "Droplets: app-1",
+        "amount": {
+          "minor": 2850,
+          "currency": "USD"
+        },
+        "period": "2026-10",
+        "basis": "billed"
+      },
+      {
+        "supplier": "digitalocean",
+        "item": "Droplets: app-2",
+        "amount": {
+          "minor": 1200,
+          "currency": "USD"
+        },
+        "period": "2026-10",
+        "basis": "billed"
+      },
+      {
+        "supplier": "digitalocean",
+        "item": "Spaces Subscription: Spaces (250 GB storage, 1 TB transfer)",
+        "amount": {
+          "minor": 500,
+          "currency": "USD"
+        },
+        "period": "2026-10",
+        "basis": "billed"
+      }
+    ]
+  }
+}

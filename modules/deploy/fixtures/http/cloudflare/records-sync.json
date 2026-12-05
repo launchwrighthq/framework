@@ -1,0 +1,159 @@
+{
+  "format": 1,
+  "driver": "cloudflare",
+  "recorded": "2026-11-13",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.cloudflare.com/client/v4/zones/zone-1/dns_records?type=A&name=origin.example.com&per_page=100",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "result": [
+            {
+              "id": "r1",
+              "zone_id": "zone-1",
+              "zone_name": "example.com",
+              "name": "origin.example.com",
+              "type": "A",
+              "content": "192.0.2.1",
+              "proxiable": true,
+              "proxied": false,
+              "ttl": 60
+            },
+            {
+              "id": "r9",
+              "zone_id": "zone-1",
+              "zone_name": "example.com",
+              "name": "origin.example.com",
+              "type": "A",
+              "content": "198.51.100.9",
+              "proxiable": true,
+              "proxied": false,
+              "ttl": 60
+            }
+          ],
+          "success": true,
+          "errors": [],
+          "messages": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.cloudflare.com/client/v4/zones/zone-1/dns_records",
+        "headers": {},
+        "body": {
+          "type": "A",
+          "name": "origin.example.com",
+          "content": "192.0.2.2",
+          "ttl": 60,
+          "proxied": false
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "result": {
+            "id": "r2",
+            "zone_id": "zone-1",
+            "zone_name": "example.com",
+            "name": "origin.example.com",
+            "type": "A",
+            "content": "192.0.2.2",
+            "proxiable": true,
+            "proxied": false,
+            "ttl": 60
+          },
+          "success": true,
+          "errors": [],
+          "messages": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.cloudflare.com/client/v4/zones/zone-1/dns_records?type=A&name=origin.example.com&per_page=100",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "result": [
+            {
+              "id": "r1",
+              "zone_id": "zone-1",
+              "zone_name": "example.com",
+              "name": "origin.example.com",
+              "type": "A",
+              "content": "192.0.2.1",
+              "proxiable": true,
+              "proxied": false,
+              "ttl": 60
+            },
+            {
+              "id": "r9",
+              "zone_id": "zone-1",
+              "zone_name": "example.com",
+              "name": "origin.example.com",
+              "type": "A",
+              "content": "198.51.100.9",
+              "proxiable": true,
+              "proxied": false,
+              "ttl": 60
+            },
+            {
+              "id": "r2",
+              "zone_id": "zone-1",
+              "zone_name": "example.com",
+              "name": "origin.example.com",
+              "type": "A",
+              "content": "192.0.2.2",
+              "proxiable": true,
+              "proxied": false,
+              "ttl": 60
+            }
+          ],
+          "success": true,
+          "errors": [],
+          "messages": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "DELETE",
+        "url": "https://api.cloudflare.com/client/v4/zones/zone-1/dns_records/r9",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "result": {
+            "id": "r9"
+          },
+          "success": true,
+          "errors": [],
+          "messages": []
+        }
+      }
+    }
+  ]
+}

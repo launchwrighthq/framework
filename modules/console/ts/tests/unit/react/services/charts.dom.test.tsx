@@ -1,0 +1,146 @@
+// The chart kit in jsdom: frame states, lines and bars, legend toggles, the change badge, the
+// stat strip, the range select with compare and the range poll.
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { type ReactNode, useState } from 'react';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  clearPollCache,
+  Compare,
+  type ConsoleRange,
+  type RangeSpan,
+  RangeSelect,
+  StackedBars,
+  StatStrip,
+  TimeSeries,
+  useRangePoll,
+} from '../../../../src/react/index.mts';
+
+afterEach(() => {
+  cleanup();
+  clearPollCache();
+});
+
+const SERIES = [
+  { key: 'signups', label: 'Sign-ups' },
+  { key: 'paid', label: 'Paid' },
+];
+const ROWS = [
+  { at: '2026-11-11', signups: 4, paid: 1 },
+  { at: '2026-11-12', signups: 8, paid: 2 },
+  { at: '2026-11-13', signups: 6, paid: 3 },
+];
+
+describe('TimeSeries', () => {
+  it('draws one line per series and names the chart for assistive technology', () => {
+    const { container } = render(<TimeSeries rows={ROWS} series={SERIES} label="Sign-ups per day" formatValue={(v) => `${v}`} />);
+    expect(screen.getByRole('img', { name: 'Sign-ups per day' })).toBeTruthy();
+    expect(container.querySelectorAll('g[data-series] > path:not([data-prior])')).toHaveLength(2);
+    expect(container.querySelector('.lw-console-chart-top')?.textContent).toBe('8');
+    expect(container.querySelector('.lw-console-chart-last')?.textContent).toBe('2026-11-13');
+  });
+
+  it('hides a series with its legend button and keeps the last one', () => {
+    const { container } = render(<TimeSeries rows={ROWS} series={SERIES} label="Sign-ups per day" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
+    expect(screen.getByRole('button', { name: 'Paid' }).getAttribute('aria-pressed')).toBe('false');
+    expect([...container.querySelectorAll('g[data-series]')].map((g) => g.getAttribute('data-series'))).toEqual(['signups']);
+    expect((screen.getByRole('button', { name: 'Sign-ups' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('draws the prior period as dashed lines', () => {
+    const prior = ROWS.map((r) => ({ ...r, signups: r.signups - 1 }));
+    const { container } = render(<TimeSeries rows={ROWS} prior={prior} series={SERIES} label="Sign-ups per day" />);
+    expect(container.querySelectorAll('path[data-prior="true"]')).toHaveLength(2);
+  });
+
+  it('says loading while the read is out and no data for an empty range', () => {
+    render(<TimeSeries rows={[]} series={SERIES} label="Revenue" loading />);
+    expect(screen.getByRole('img', { name: 'Revenue: loading' })).toBeTruthy();
+    cleanup();
+    render(<TimeSeries rows={[]} series={SERIES} label="Revenue" />);
+    expect(screen.getByRole('img', { name: 'Revenue: no data in this range' })).toBeTruthy();
+  });
+});
+
+describe('StackedBars', () => {
+  it('draws a segment per series and row with a title per value', () => {
+    const { container } = render(<StackedBars rows={ROWS} series={SERIES} label="Orders" formatTime={(at) => `day ${at}`} />);
+    const rects = [...container.querySelectorAll('rect')];
+    expect(rects).toHaveLength(6);
+    expect(rects[0]?.querySelector('title')?.textContent).toBe('day 2026-11-11: Sign-ups 4');
+  });
+});
+
+describe('Compare', () => {
+  it('shows a signed change with its sentence and marks a bad rise', () => {
+    render(<Compare current={130} prior={100} inverse />);
+    const badge = screen.getByLabelText('+30.0% against the prior period');
+    expect(badge.getAttribute('data-trend')).toBe('up');
+    expect(badge.getAttribute('data-good')).toBe('false');
+  });
+
+  it('shows nothing against a prior of zero', () => {
+    const { container } = render(<Compare current={5} prior={0} />);
+    expect(container.textContent).toBe('');
+  });
+});
+
+describe('StatStrip', () => {
+  it('shows one stat card per cell and skeletons while loading', () => {
+    render(<StatStrip label="Today" cells={[{ key: 'users', label: 'Users', value: '12' }, { key: 'paid', label: 'Paid', value: '3', loading: true }]} />);
+    const strip = screen.getByRole('group', { name: 'Today' });
+    const cards = strip.querySelectorAll('section.lw-stat-card');
+    expect(cards).toHaveLength(2);
+    expect(cards[1]?.getAttribute('aria-busy')).toBe('true');
+    expect(cards[0]?.querySelector('.lw-stat-card__value')?.textContent).toBe('12');
+  });
+});
+
+function RangeHarness(): ReactNode {
+  const [range, setRange] = useState<ConsoleRange>('7d');
+  const [compare, setCompare] = useState(false);
+  return (
+    <>
+      <RangeSelect value={range} onChange={setRange} compare={compare} onCompareChange={setCompare} />
+      <output>{`${range}:${compare}`}</output>
+    </>
+  );
+}
+
+describe('RangeSelect', () => {
+  it('changes the range and turns the compare on, and offers no compare for all', () => {
+    render(<RangeHarness />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Compare with the period before' }));
+    expect(screen.getByRole('status').textContent).toBe('7d:true');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Range' }), { target: { value: 'all' } });
+    expect(screen.getByRole('status').textContent).toBe('all:true');
+    expect((screen.getByRole('checkbox', { name: 'Compare with the period before' }) as HTMLInputElement).disabled).toBe(true);
+  });
+});
+
+describe('useRangePoll', () => {
+  it('reads the span of the range and shows no answer of another range', async () => {
+    const asked: Array<[string, boolean, number | null]> = [];
+    const answers: Array<(value: string) => void> = [];
+    const read = (span: RangeSpan, compare: boolean): Promise<string> => {
+      asked.push([span.range, compare, span.prior === null ? null : span.to - (span.prior.to ?? 0)]);
+      return new Promise((resolve) => answers.push(resolve));
+    };
+    const now = () => Date.parse('2026-11-13T14:00:00Z');
+    function Card({ range }: { range: ConsoleRange }): ReactNode {
+      const poll = useRangePoll(read, range, { compare: true, now });
+      return <p data-testid="card">{poll.loading ? 'loading' : (poll.data ?? 'none')}</p>;
+    }
+    const view = render(<Card range="today" />);
+    await act(async () => answers[0]?.('today figures'));
+    expect(screen.getByTestId('card').textContent).toBe('today figures');
+    view.rerender(<Card range="7d" />);
+    expect(screen.getByTestId('card').textContent).toBe('loading');
+    await act(async () => answers[1]?.('week figures'));
+    await waitFor(() => expect(screen.getByTestId('card').textContent).toBe('week figures'));
+    expect(asked).toEqual([
+      ['today', true, 24 * 3600_000],
+      ['7d', true, 7 * 24 * 3600_000],
+    ]);
+  });
+});

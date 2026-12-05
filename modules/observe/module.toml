@@ -1,0 +1,12 @@
+name = "observe"
+summary = "Log, metrics and error tracker drivers, a log budget, redaction of secret keys, a value scrubber, browser error reporting, a vitals line and log and error tracker commands"
+requires = ["kernel"]
+role = "shared"
+languages = ["ts", "py"]
+
+[submodules]
+browser = {}
+
+[contributes]
+providers = ["observeProvider"]
+commands  = ["lw logs", "lw errors list", "lw errors show", "lw errors smoke", "lw errors dsn"]

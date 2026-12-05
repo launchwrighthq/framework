@@ -1,0 +1,21 @@
+# gitleaks reads this file from the repository root. Tests, fixtures and the testing kits hold
+# fake keys and published example values only. The harness lockfiles hold sha256 file hashes.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake keys of tests and fixtures, and file hashes of the harness lockfiles"
+paths = [
+  '''(^|/)tests/''',
+  '''(^|/)fixtures/''',
+  '''(^|/)src/testing/''',
+  '''(^|/)\.claude/agent-harness/lock\.json$''',
+]
+
+[[allowlists]]
+description = "Example secrets in guide pages"
+regexTarget = "match"
+regexes = [
+  '''podcasts-test-secret-0123456789abcdef-xyz''',
+  '''a-test-secret-that-is-long-enough-1234''',
+]

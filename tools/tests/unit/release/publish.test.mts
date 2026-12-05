@@ -1,0 +1,158 @@
+// The publish of a framework tag from a workstation or the workflow.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpDir } from '@launchwrighthq/testing';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { npmrcText, publish, publishArgs, type PublishOptions, type Run, tagRequirements } from '../../../release/publish.mts';
+
+const TAG = 'v1.2.3';
+const HEAD = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+
+interface Call {
+  cmd: string;
+  args: readonly string[];
+  env: Record<string, string>;
+}
+
+let root: string;
+let calls: Call[];
+let lines: string[];
+/** The answers of the fake programs: the first key that the call line starts with. */
+let answers: Record<string, Run>;
+
+beforeEach(async () => {
+  root = await tmpDir();
+  writeFileSync(join(root, 'VERSION'), '1.2.3\n');
+  for (const [m, name] of [
+    ['queue', 'launchwright-queue'],
+    ['kernel', 'launchwright-kernel'],
+  ]) {
+    mkdirSync(join(root, 'modules', m as string, 'py'), { recursive: true });
+    writeFileSync(join(root, 'modules', m as string, 'py', 'pyproject.toml'), `[project]\nname = "${name}"\n`);
+  }
+  mkdirSync(join(root, 'modules', 'ui', 'ts'), { recursive: true });
+  mkdirSync(join(root, 'dist', 'release', 'tarballs'), { recursive: true });
+  mkdirSync(join(root, 'dist', 'release', 'wheels'), { recursive: true });
+  writeFileSync(join(root, 'dist', 'release', 'tarballs', 'a.tgz'), '');
+  writeFileSync(join(root, 'dist', 'release', 'tarballs', 'b.tgz'), '');
+  writeFileSync(join(root, 'dist', 'release', 'wheels', 'launchwright_kernel-1.2.3-py3-none-any.whl'), '');
+  calls = [];
+  lines = [];
+  answers = {
+    'git rev-parse HEAD': { status: 0, stdout: `${HEAD}\n` },
+    [`git rev-parse ${TAG}^{commit}`]: { status: 0, stdout: `${HEAD}\n` },
+    'git status': { status: 0, stdout: '' },
+    'git ls-remote': { status: 0, stdout: `${HEAD}\trefs/tags/${TAG}\n` },
+    'gh auth token': { status: 0, stdout: 'gh-token-value\n' },
+    [`tar -xzOf ${join(root, 'dist/release/tarballs/a.tgz')}`]: { status: 0, stdout: JSON.stringify({ name: '@launchwrighthq/a', version: '1.2.3' }) },
+    [`tar -xzOf ${join(root, 'dist/release/tarballs/b.tgz')}`]: { status: 0, stdout: JSON.stringify({ name: '@launchwrighthq/b', version: '1.2.3' }) },
+    'npm view @launchwrighthq/a@1.2.3': { status: 1, stdout: '' },
+    'npm view @launchwrighthq/b@1.2.3': { status: 0, stdout: '1.2.3\n' },
+    'gh release view': { status: 1, stdout: '' },
+  };
+});
+
+function options(over: Partial<PublishOptions> = {}): PublishOptions {
+  return {
+    tag: TAG,
+    gate: true,
+    dryRun: false,
+    root,
+    env: {},
+    out: (line) => lines.push(line),
+    run: (cmd, args, opts = {}) => {
+      calls.push({ cmd, args, env: opts.env ?? {} });
+      const line = [cmd, ...args].join(' ');
+      const key = Object.keys(answers).find((k) => line.startsWith(k));
+      return key === undefined ? { status: 0, stdout: '' } : (answers[key] as Run);
+    },
+    ...over,
+  };
+}
+
+const named = (cmd: string, first: string): Call[] => calls.filter((c) => c.cmd === cmd && c.args[0] === first);
+
+describe('publishArgs', () => {
+  it('reads the tag and the two options', () => {
+    expect(publishArgs([TAG])).toEqual({ tag: TAG, gate: true, dryRun: false });
+    expect(publishArgs(['--no-gate', TAG, '--dry-run'])).toEqual({ tag: TAG, gate: false, dryRun: true });
+  });
+
+  it('refuses a missing or malformed tag and an unknown option', () => {
+    expect(() => publishArgs([])).toThrow('usage: pnpm lw-publish');
+    expect(() => publishArgs(['1.2.3'])).toThrow('usage: pnpm lw-publish');
+    expect(() => publishArgs([TAG, '--force'])).toThrow('unknown option --force');
+  });
+});
+
+describe('tagRequirements', () => {
+  it('pins each Python package of the modules to the tag as a uv git dependency, in module order', () => {
+    expect(tagRequirements(root, TAG)).toBe(
+      [
+        `launchwright-kernel @ git+https://github.com/launchwrighthq/framework@${TAG}#subdirectory=modules/kernel/py`,
+        `launchwright-queue @ git+https://github.com/launchwrighthq/framework@${TAG}#subdirectory=modules/queue/py`,
+        '',
+      ].join('\n'),
+    );
+  });
+});
+
+describe('publish', () => {
+  it('runs the gate, publishes each version the registry lacks, and makes the release with the wheels and notes', () => {
+    publish(options());
+    expect(named('sh', '-c')).toHaveLength(1);
+    const published = named('npm', 'publish');
+    expect(published.map((c) => c.args[1])).toEqual([join(root, 'dist/release/tarballs/a.tgz')]);
+    expect(lines).toContain('skip @launchwrighthq/b@1.2.3: the registry holds it');
+    const [release] = named('gh', 'release').filter((c) => c.args[1] === 'create');
+    expect(release?.args).toEqual(expect.arrayContaining([TAG, join(root, 'dist/release/wheels/launchwright_kernel-1.2.3-py3-none-any.whl'), '--notes-file', '--verify-tag']));
+    const notes = calls.find((c) => c.args.some((a) => a.endsWith('tools/release/notes.mts')));
+    expect(notes?.args).toEqual(expect.arrayContaining([TAG, '--out']));
+    expect(lines.at(-1)).toBe(`published ${TAG}`);
+  });
+
+  it('gives the token to npm and gh in the environment and never on the command line', () => {
+    publish(options());
+    const publishCall = named('npm', 'publish')[0];
+    expect(publishCall?.env).toMatchObject({ NODE_AUTH_TOKEN: 'gh-token-value', GH_TOKEN: 'gh-token-value' });
+    expect(calls.flatMap((c) => c.args).some((a) => a.includes('gh-token-value'))).toBe(false);
+    expect(npmrcText()).toBe('@launchwrighthq:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n');
+  });
+
+  it('takes NODE_AUTH_TOKEN of the environment before the gh login', () => {
+    publish(options({ env: { NODE_AUTH_TOKEN: 'env-token' } }));
+    expect(named('gh', 'auth')).toEqual([]);
+    expect(named('npm', 'publish')[0]?.env).toMatchObject({ NODE_AUTH_TOKEN: 'env-token' });
+  });
+
+  it('runs no gate with --no-gate and publishes nothing with --dry-run', () => {
+    publish(options({ gate: false, dryRun: true }));
+    expect(named('sh', '-c')).toEqual([]);
+    expect(named('npm', 'publish')).toEqual([]);
+    expect(named('gh', 'release').filter((c) => c.args[1] === 'create')).toEqual([]);
+    expect(lines).toEqual(expect.arrayContaining(['would publish @launchwrighthq/a@1.2.3', `would create the GitHub release ${TAG} with 1 wheels`, `checked ${TAG}`]));
+  });
+
+  it('keeps an existing GitHub release', () => {
+    answers['gh release view'] = { status: 0, stdout: '' };
+    publish(options());
+    expect(named('gh', 'release').filter((c) => c.args[1] === 'create')).toEqual([]);
+    expect(lines).toContain(`skip the GitHub release: ${TAG} exists`);
+  });
+
+  it('refuses a tag that does not name VERSION, a checkout that is not the tag, and a tag that origin lacks', () => {
+    expect(() => publish(options({ tag: 'v9.9.9' }))).toThrow('tag v9.9.9 does not name VERSION 1.2.3');
+    answers['git rev-parse HEAD'] = { status: 0, stdout: 'ffffffffffffffffffffffffffffffffffffffff\n' };
+    expect(() => publish(options())).toThrow(`the checkout is ffffffff, not ${TAG}`);
+    answers['git rev-parse HEAD'] = { status: 0, stdout: `${HEAD}\n` };
+    answers['git ls-remote'] = { status: 0, stdout: '' };
+    expect(() => publish(options())).toThrow(`origin has no tag ${TAG}`);
+    expect(named('npm', 'publish')).toEqual([]);
+  });
+
+  it('stops at the first step that fails', () => {
+    answers['sh -c'] = { status: 1, stdout: '' };
+    expect(() => publish(options())).toThrow('gate failed');
+    expect(named('npm', 'publish')).toEqual([]);
+  });
+});

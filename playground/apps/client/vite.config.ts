@@ -1,0 +1,20 @@
+// The web client and its Mini App: Solid, rendered on the server from the generated entries.
+// `lw build client` writes dist/client/client and dist/client/server, and the Mini App under
+// dist/client/mini/. The dev server also serves the QA state page `/__states`.
+// A build never has it.
+import { webPreset } from '@launchwrighthq/build';
+import { qaStatesPage } from '@launchwrighthq/client';
+import { defineConfig } from 'vite';
+import { browserNodeStubs } from './vite.node-builtins.ts';
+
+/** The components that `/__states?c=<Component>` mounts, one per state union of the client. */
+export const STATE_COMPONENTS = { NotesSummary: './src/components/notes-summary.tsx' };
+
+export default defineConfig(
+  webPreset({
+    ui: 'solid',
+    overrides: {
+      plugins: [browserNodeStubs(), qaStatesPage({ framework: 'solid', components: STATE_COMPONENTS })],
+    },
+  }),
+);

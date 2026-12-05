@@ -1,0 +1,11 @@
+{
+  "title": "Wording of the reminder messages",
+  "type": "review",
+  "status": "open",
+  "question": "Which wording of the reminder do people prefer?",
+  "variants": [
+    { "id": "current", "name": "Current", "caption": "The shipped wording" },
+    { "id": "plain", "name": "Plain", "caption": "Short sentences, the action first" }
+  ],
+  "ask": { "kind": "pair", "question": "Which reminder is better?", "blind": true }
+}

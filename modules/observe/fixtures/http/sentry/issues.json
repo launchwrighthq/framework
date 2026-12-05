@@ -1,0 +1,92 @@
+{
+  "format": 1,
+  "driver": "sentry",
+  "recorded": "2026-11-13",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://errors.example.com/api/0/projects/acme/api/issues/?query=is%3Aunresolved&limit=20", "headers": {} },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": [
+          {
+            "id": "1042",
+            "title": "TypeError: cannot read properties of undefined (reading 'id')",
+            "culprit": "renderOrder(src/orders/view.mts)",
+            "count": "37",
+            "userCount": 5,
+            "level": "error",
+            "status": "unresolved",
+            "firstSeen": "2027-01-14T10:00:00Z",
+            "lastSeen": "2027-01-15T07:55:00Z",
+            "permalink": "https://errors.example.com/acme/issues/1042/"
+          }
+        ]
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://errors.example.com/api/0/issues/1042/", "headers": {} },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": {
+          "id": "1042",
+          "title": "TypeError: cannot read properties of undefined (reading 'id')",
+          "culprit": "renderOrder(src/orders/view.mts)",
+          "count": "37",
+          "level": "error",
+          "status": "unresolved",
+          "firstSeen": "2027-01-14T10:00:00Z",
+          "lastSeen": "2027-01-15T07:55:00Z"
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://errors.example.com/api/0/issues/1042/events/latest/", "headers": {} },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": {
+          "id": "9f2c0e3b7a514d6c8e1f2a3b4c5d6e7f",
+          "eventID": "9f2c0e3b7a514d6c8e1f2a3b4c5d6e7f",
+          "entries": [
+            { "type": "exception", "data": { "values": [{ "type": "TypeError", "value": "cannot read properties of undefined (reading 'id')" }] } },
+            { "type": "breadcrumbs", "data": { "values": [] } }
+          ],
+          "tags": [
+            { "key": "environment", "value": "production" },
+            { "key": "release", "value": "api@1.2.3" }
+          ]
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://errors.example.com/api/0/issues/9999/", "headers": {} },
+      "response": { "status": 404, "headers": { "content-type": "application/json" }, "body": { "detail": "The requested resource does not exist" } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://errors.example.com/api/0/projects/acme/api/events/0123456789abcdef0123456789abcdef/", "headers": {} },
+      "response": { "status": 404, "headers": { "content-type": "application/json" }, "body": { "detail": "Event not found" } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://errors.example.com/api/0/projects/acme/api/events/0123456789abcdef0123456789abcdef/", "headers": {} },
+      "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": { "eventID": "0123456789abcdef0123456789abcdef" } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://errors.example.com/api/0/projects/acme/api/keys/", "headers": {} },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": [
+          {
+            "id": "c1d2",
+            "name": "Default",
+            "label": "Default",
+            "isActive": true,
+            "dsn": { "public": "https://0123456789abcdef0123456789abcdef@errors.example.com/42", "secret": "https://0123456789abcdef0123456789abcdef:fixture-secret-part@errors.example.com/42" }
+          }
+        ]
+      }
+    }
+  ]
+}

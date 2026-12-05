@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "driver": "example",
+  "recorded": "2026-11-11",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.example.com/v1/refunds",
+        "headers": { "content-type": "application/x-www-form-urlencoded" },
+        "body": "charge=ch_1&amount=500"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": { "id": "re_1", "status": "succeeded" }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.example.com/v1/refunds/re_1", "headers": {} },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": { "id": "re_1", "status": "succeeded", "amount": 500 }
+      }
+    }
+  ]
+}

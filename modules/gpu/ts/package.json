@@ -1,0 +1,26 @@
+{
+  "name": "@launchwrighthq/gpu",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./dev-fleet": "./src/services/dev-fleet.mts",
+    "./schema": "./src/schema.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "smol-toml": "^1.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

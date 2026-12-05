@@ -1,0 +1,215 @@
+# broadcasts
+
+Role: `ts`.
+
+`@launchwrighthq/broadcasts` sends one message to an audience on any `notify` channel. An operator
+writes the words per locale, picks the channels and the audience criteria, and sends now or at a
+later time. The operator can pause and resume a campaign, also after a restart, and reads sent,
+failed, opened and converted counts per campaign and per A/B group. The module is TS
+only.
+It replaces the `broadcast` submodule of `telegram`.
+
+## What it gives
+
+| Import | Runs in | Content |
+|---|---|---|
+| `@launchwrighthq/broadcasts` | server | `broadcastsProvider`, `broadcastsRoutes(app)`, the tables, `CampaignService` (token `BROADCASTS`), `AudienceRegistry` and `defineCriterion` (token `BROADCAST_CRITERIA`), `Templates` (token `BROADCAST_TEMPLATES`), the tokens `BROADCAST_GROUPS` and `BROADCAST_TRANSLATOR`, `broadcastsFoldHook`, the jobs, the endpoints and the wire types |
+| `@launchwrighthq/broadcasts/schema` | server | `campaigns`, `recipients`, `templates`, `broadcastsTables` |
+| `@launchwrighthq/broadcasts/console` | server | `broadcastsConsole`: the endpoints under `/v1/console/broadcasts` |
+| `@launchwrighthq/broadcasts/console/react` | browser | `broadcastsPages` (`/broadcasts` and `/broadcasts/:id`), `Composer`, `StatsDrawer`, `AudienceCount` |
+| `@launchwrighthq/broadcasts/testing` | tests | `makeWords`, `fakeGroups`, `fakeTranslator` |
+
+The provider needs `db`, `queue`, `rbac`, `auth`, `notify` and `api`. `abtests` and `llm` are
+optional.
+
+## Campaign
+
+| State | Next state | Action |
+|---|---|---|
+| `draft` | `scheduled`, `sending`, `cancelled` | `send(tenantId, id, { at? })`, `cancel` |
+| `scheduled` | `sending`, `cancelled` | job `broadcasts.start` when `send_at` comes, `cancel` |
+| `sending` | `paused`, `done`, `cancelled` | `pause`, the last page and no pending row, `cancel` |
+| `paused` | `sending`, `cancelled` | `resume`, `cancel` |
+
+Only a `draft` or a `scheduled` campaign changes (`update`). A change of a `scheduled` campaign
+moves it back to `draft` with no send time, so the changed words and audience go out only after a
+holder of `broadcasts.send` sends them again. Only a `draft` or a `cancelled`
+campaign is deleted (`remove`). Another action gives 409 `broadcasts.campaign.state`. An unknown id
+or a campaign of another tenant gives 404 `broadcasts.campaign.unknown`.
+
+## Sending
+
+A send is a chain of `broadcasts.expand` jobs, one per page of `broadcasts.pageSize` people.
+
+1. The job reads the people after the campaign cursor (`auth_users` in id order) that the
+   criteria give.
+2. It picks the A/B group of each person and the message of their locale.
+3. In one transaction it writes the delivery rows through `notify.campaigns.enqueue`, one row per
+   recipient address in `notify_deliveries` (`source` `broadcast:<id>`, `campaign_id`), the rows of
+   `broadcasts_recipients`, the new cursor and the job of the next page.
+4. A job whose cursor is not the cursor of the campaign writes nothing. A paused campaign writes
+   nothing either. So a second job of one page, or a job after a restart, sends nothing twice. The
+   unique index of `notify_deliveries` on source, user, channel and address is the last guard.
+
+The `notify.deliver` jobs send the rows. A channel driver with `limits.perSecond` gets the rows of
+a page spaced by `1000 / perSecond` ms, and the next page starts after the last row of the page.
+The `telegram` channel gives 29 per second. A campaign row reaches the `telegram` channel with
+`bulk: true`, so a 429 pauses the whole bot in `TELEGRAM_SENDER` (the rate gate of `telegram`).
+
+`pause` holds the pending rows (`notify.campaigns.hold`). `resume` puts them back in the queue and
+queues the page after the cursor. `cancel` ends the pending rows as `failed` with reason
+`broadcasts.cancelled`; the stats count them as `cancelled`. Job `broadcasts.resume` is the repair
+pass: it queues a page job that is overdue by `staleMs` again, puts back the rows whose job a queue
+lost, and marks a campaign `done` after its last page when no row of it is pending.
+
+## Audience
+
+The criteria are a JSON object, for example `{ "locales": ["de"], "lastSeen": { "maxDays": 30 } }`.
+Each criterion gives one SQL condition on `auth_users`, so the live count and each page read one
+predicate. The audience holds the `active` users of the campaign tenant.
+
+| Criterion | Value | Keeps |
+|---|---|---|
+| `locales` | locale tags | a user whose locale or its language is in the list |
+| `channels` | channel names | a user that one of the channels can reach: `in-app` always, `email` with an address, `webpush` and `expo` with a subscription, `telegram` with a Telegram identity |
+| `signupAge` | `{ minDays?, maxDays? }` | a user who signed up between the two ages |
+| `lastSeen` | `{ minDays?, maxDays? }` | a user last seen between the two ages; `minDays` keeps a user never seen |
+| `tenants` | tenant ids | the users of these tenants; only a campaign of the platform tenant (`DEFAULT_TENANT_ID`) may name another tenant (400 `broadcasts.audience.tenant`) |
+| `roles` | role slugs | a user who holds one of the roles |
+
+A product adds its own criterion and the reach of its own channel:
+
+```ts
+app.get(BROADCAST_CRITERIA).register(
+  defineCriterion({ key: 'paid', label: 'Paid once', schema: z.boolean(), where: (v) => sql`${users.id} in (select user_id from orders)` }),
+);
+app.get(BROADCAST_CRITERIA).reach('sms', () => sql`${users.id} in (select user_id from phones)`);
+```
+
+An unknown criterion gives 400 `broadcasts.audience.unknown`, a bad value 400
+`broadcasts.audience.invalid`.
+
+## Words, templates and translation
+
+`words` is `{ fallback, byLocale }`: one message (`title?`, `text`, `html?`, `action?`) per locale.
+A reader gets the message of their locale, then of its language, then of the fallback locale. The
+`action` link must be an `http:` or `https:` URL or a path such as `/a` (`isSafeLink` of `notify`).
+It carries the open mark of the row, so the open beacon of `notify` counts the open.
+
+The notify type of each row is `broadcasts.message`. A reader turns broadcasts off per channel with
+it, and the `email` channel sends its unsubscribe link. With config `broadcasts.conversion`,
+`notify.convert(userId, event)` counts a conversion of the newest row of the reader.
+
+`Templates` keeps the channels and the words under a name, unique per tenant in any case (409
+`broadcasts.template.exists`). With `llm`, `BROADCAST_TRANSLATOR` gives a draft of one message in
+other locales: one chat call of task `broadcasts.translate`. The draft keeps the source link. A
+project can bind its own translator.
+
+## A/B groups
+
+A campaign may name a test (`abtest`) and give words per group (`groupWords`). A group without
+words gets the campaign words. `BROADCAST_GROUPS` gives the group of each person: the provider binds
+it over the `ABTESTS` service of `abtests` when that package and its provider are in the app. The
+group is the one that `groupOf` of `abtests` gives, the same as the launch answer: the split of the
+person's tenant, the group of their first exposure, else the hash. A test that is off gives its
+control group. Without the binding, a campaign that names a test gives 400
+`broadcasts.abtest.unavailable`. An unknown test gives 400 `broadcasts.abtest.unknown`.
+
+## Stats
+
+`stats(tenantId, id)` gives the recipients, the recipients without an address (`unreached`), and
+`sent`, `failed`, `pending`, `cancelled`, `opened` and `converted` for the campaign, per A/B group
+and per channel.
+
+## API routes
+
+`broadcastsRoutes(app)` mounts these routes with `auth: ['session', 'api-key']`. The leaves are
+the scopes of an API key.
+
+| Id | Route | Leaf |
+|---|---|---|
+| `broadcasts.list` | `GET /v1/broadcasts?state&page&pageSize` (`limit` and `offset` are deprecated) | `broadcasts.read` |
+| `broadcasts.create` | `POST /v1/broadcasts` | `broadcasts.write` |
+| `broadcasts.get` | `GET /v1/broadcasts/:id` | `broadcasts.read` |
+| `broadcasts.update` | `PATCH /v1/broadcasts/:id` | `broadcasts.write` |
+| `broadcasts.delete` | `DELETE /v1/broadcasts/:id` | `broadcasts.write` |
+| `broadcasts.send` | `POST /v1/broadcasts/:id/send` with `{ at? }` | `broadcasts.send` |
+| `broadcasts.pause`, `.resume`, `.cancel` | `POST /v1/broadcasts/:id/pause`, `/resume`, `/cancel` | `broadcasts.send` |
+| `broadcasts.stats` | `GET /v1/broadcasts/:id/stats` | `broadcasts.read` |
+
+Each write writes an `audit` row.
+
+## Console
+
+`broadcastsConsole` gives the same campaign endpoints under `/v1/console/broadcasts`, and:
+
+| Endpoint | Leaf | Answer |
+|---|---|---|
+| `GET /broadcasts/options` | `broadcasts.read` | the criteria with the JSON Schema of each value, the channels, the states, and whether translation and A/B groups are on |
+| `POST /broadcasts/audience/count` | `broadcasts.read` | `{ count }`: the live count of `{ criteria }` |
+| `POST /broadcasts/translate` | `broadcasts.write` | `{ drafts }`; 501 `broadcasts.translate.unavailable` without a translator |
+| `GET`, `POST /broadcasts/templates`, `PATCH`, `DELETE /broadcasts/templates/:id` | `broadcasts.read`, `broadcasts.templates.write` | the templates |
+
+`broadcastsPages` holds `/broadcasts` (the campaign list with pause, resume and cancel, and the
+stats drawer) and `/broadcasts/:id` (the composer: words per locale with a translation draft,
+channels, criteria with the live count, A/B words, templates, and the send time; `new` makes a
+campaign). Pass the pages to `ConsoleApp`: `pages={[...genericPages(), ...broadcastsPages]}`.
+
+## Accounts
+
+The provider adds `broadcastsFoldHook` (order 75) to `ACCOUNT_FOLD_HOOKS` of `db`. A merge
+moves the `broadcasts_recipients` rows of the folded user to the kept user and keeps one row per
+campaign. A second run moves nothing.
+
+## Tables
+
+| Table | Content |
+|---|---|
+| `broadcasts_campaigns` | `tenant_id`, `name`, `state`, `channels`, `audience`, `words`, `abtest`, `group_words`, `send_at`, `started_at`, `paused_at`, `finished_at`, `cursor`, `expanded_at`, `next_at`, `recipient_count`, `queued_count`, `last_error`, `created_by` |
+| `broadcasts_recipients` | `campaign_id` (cascade), `tenant_id`, `user_id`, `group_name`, `locale`, `reached`; unique `(campaign_id, user_id)` |
+| `broadcasts_templates` | `tenant_id`, `name`, `name_key` (lower case, unique per tenant), `channels`, `words`, `created_by` |
+
+The delivery rows are in `notify_deliveries` (`campaign_id`). A project runs
+`lw db diff broadcasts` and `lw db migrate`.
+
+## Config keys
+
+Section `broadcasts`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `channels` | `['in-app']` | The notify channels that a campaign may use. Each needs a notify driver. |
+| `pageSize` | `500` | The people per page job. |
+| `pageLeadMs` | `2000` | The next page job runs this long before the last row of the page is due. |
+| `staleMs` | `600000` | The repair pass queues a page job or a row again after this long. |
+| `cron` | `* * * * *` | The schedule of jobs `broadcasts.start` and `broadcasts.resume`. |
+| `conversion` | none | `{ event, withinHours }`: the event that counts as a conversion of a campaign row. |
+| `routes.prefix`, `routes.disable`, `routes.replace` | none | Move, turn off or replace the API routes by id. |
+
+## Product code
+
+Audience criteria, channel reach, link kinds, markup tokens filled per reader and media cards
+stay in the product.
+
+## Tests
+
+```bash
+pnpm --filter @launchwrighthq/broadcasts typecheck
+pnpm lw-test broadcasts
+```
+
+- The Broadcasts check is in `ts/tests/unit/services/campaigns.test.mts`: a
+  paused campaign resumes after a restart (a second app on the same PGlite folder) without a
+  duplicate delivery. The same file checks the pages, the words per locale and per group, the
+  schedule, the cancel and the stats.
+- `ts/tests/unit/services/audience.test.mts` checks each core criterion, a product criterion and
+  the refusals.
+- `ts/tests/unit/services/fold-hook.test.mts` runs the fold hook with `foldTwice` of
+  `@launchwrighthq/db/testing` and in a merge of `auth`.
+- `ts/tests/unit/http/campaigns.test.mts` checks the API routes with API key scopes.
+- `ts/tests/unit/console/` checks the console endpoints and, in jsdom, the two pages.
+
+## Links
+
+- Reference: [broadcasts](../../docs/site/reference/modules/broadcasts.md).
+- Guide: [Broadcasts](../../docs/site/digging-deeper/broadcasts.md).

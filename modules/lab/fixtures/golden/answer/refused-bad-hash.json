@@ -1,0 +1,10 @@
+{
+  "item": "main",
+  "kind": "choice",
+  "value": "a",
+  "person": "ann",
+  "at": "2026-11-24T15:30:00.000Z",
+  "files": {
+    "a.txt": "abc"
+  }
+}

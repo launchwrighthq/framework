@@ -1,0 +1,9 @@
+name = "weights"
+summary = "weights.lock with a sha256 per file, a digest-addressed cache, broker-signed URL fetch with a storage mirror"
+requires = ["kernel", "storage"]
+role = "py"
+languages = ["py"]
+
+[contributes]
+providers = ["WeightsProvider"]
+commands  = ["lw-weights verify", "lw-weights fetch", "lw-weights lock"]

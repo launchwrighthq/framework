@@ -1,0 +1,52 @@
+{
+  "name": "@launchwrighthq/ui",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./brand": "./src/brand/index.mts",
+    "./solid": "./src/solid/index.mts",
+    "./react": "./src/react/index.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@launchwrighthq/kernel": "workspace:*",
+    "@material/material-color-utilities": "~0.3.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "solid-js": "^1.9.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "solid-js": "~1.9.18",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0",
+    "vite-plugin-solid": "~2.11.15",
+    "vitest": "^5.1.0"
+  },
+  "sideEffects": false
+}

@@ -1,0 +1,61 @@
+{
+  "hmacHex": [
+    { "key": "whsec-test-key", "parts": ["body"], "hex": "1eb46686574f7c915caf69a69bb76b4c52d1675f6b13d206ea794b34ffe61093" },
+    { "key": "whsec-test-key", "parts": ["1700000000.", "{\"a\":1}"], "hex": "9a214c6d63b230a79e500518445176f01ae5eb75b3e0769f80d7adc4943415f3" },
+    { "key": "café", "parts": ["naïve"], "hex": "076176da9b71d52ae639242c5411e324be5abddb59775738dda9ad1d7112cdb2" }
+  ],
+  "hmacBase64": [
+    { "keyBase64": "c2VjcmV0LWJ5dGVz", "parts": ["msg_1.1700000000.", "body"], "base64": "wZsCrhPLqs0viOuJENvVJC2LDwSegzxaSi8TFqQg0R0=" }
+  ],
+  "signatureHeader": [
+    { "header": "t=1700000000,v1=abc,v1=DEF,v0=old", "entries": { "t": ["1700000000"], "v1": ["abc", "DEF"], "v0": ["old"] } },
+    {
+      "header": "v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4= v1a,hnO3f9T8Ytu9HwrXslvumlUpqtNVqkhqw/enGzPCXe5BdqzCInXqYXFymVJaA7AZdpXwVLPo3mNl8EM+m7TBAg==",
+      "entries": {
+        "v1": ["K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4="],
+        "v1a": ["hnO3f9T8Ytu9HwrXslvumlUpqtNVqkhqw/enGzPCXe5BdqzCInXqYXFymVJaA7AZdpXwVLPo3mNl8EM+m7TBAg=="]
+      }
+    },
+    { "header": "t=1, v2=ab,,=x,v2=", "entries": { "t": ["1"], "v2": ["ab"] } },
+    { "header": "", "entries": {} }
+  ],
+  "timestamp": {
+    "nowMs": 1700000000000,
+    "toleranceSec": 300,
+    "cases": [
+      { "ts": "1700000100", "seconds": 1700000100 },
+      { "ts": 1699999700, "seconds": 1699999700 },
+      { "ts": "1699999998000", "seconds": 1699999998 },
+      { "ts": "1700000000123", "seconds": 1700000000.123 },
+      { "ts": "1700000301", "code": "kernel.timestamp.skew" },
+      { "ts": "1700000000000000", "code": "kernel.timestamp.skew" },
+      { "ts": "", "code": "kernel.timestamp.invalid" },
+      { "ts": "17e8", "code": "kernel.timestamp.invalid" },
+      { "ts": "-5", "code": "kernel.timestamp.invalid" },
+      { "ts": "1.5", "code": "kernel.timestamp.invalid" },
+      { "ts": "12345678901234567", "code": "kernel.timestamp.invalid" },
+      { "ts": 1.5, "code": "kernel.timestamp.invalid" }
+    ]
+  },
+  "statusSuffix": [
+    { "status": 301, "suffix": "redirect" },
+    { "status": 401, "suffix": "auth" },
+    { "status": 402, "suffix": "billing" },
+    { "status": 403, "suffix": "auth" },
+    { "status": 404, "suffix": "not-found" },
+    { "status": 408, "suffix": "unavailable" },
+    { "status": 409, "suffix": "refused" },
+    { "status": 418, "suffix": "http" },
+    { "status": 422, "suffix": "refused" },
+    { "status": 425, "suffix": "unavailable" },
+    { "status": 429, "suffix": "unavailable" },
+    { "status": 503, "suffix": "unavailable" }
+  ],
+  "retryAfter": [
+    { "value": "3", "nowMs": 0, "ms": 3000 },
+    { "value": null, "nowMs": 0, "ms": null },
+    { "value": "soon", "nowMs": 0, "ms": null },
+    { "value": "Wed, 21 Oct 2015 07:28:00 GMT", "nowMs": 1445412475000, "ms": 5000 },
+    { "value": "Wed, 21 Oct 2015 07:28:00 GMT", "nowMs": 1445412490000, "ms": 0 }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "source": "Discord webhook answers of Execute Webhook with wait=true, in the shape of https://discord.com/developers/docs/resources/webhook#execute-webhook and https://discord.com/developers/docs/topics/rate-limits. Ids are replaced.",
+  "ok": {
+    "status": 200,
+    "body": {
+      "id": "1300000000000000001",
+      "type": 0,
+      "content": "Contract check",
+      "channel_id": "1200000000000000001",
+      "webhook_id": "1100000000000000001",
+      "author": { "id": "1100000000000000001", "username": "Launchwright", "bot": true },
+      "embeds": [],
+      "mentions": [],
+      "timestamp": "2026-11-11T12:00:00.000000+00:00"
+    }
+  },
+  "rateLimit": { "status": 429, "headers": { "retry-after": "1" }, "body": { "message": "You are being rate limited.", "retry_after": 0.512, "global": false } },
+  "serverError": { "status": 502, "body": "" },
+  "refused": { "status": 400, "body": { "message": "Cannot send an empty message", "code": 50006 } },
+  "gone": { "status": 404, "body": { "message": "Unknown Webhook", "code": 10015 } }
+}

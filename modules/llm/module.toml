@@ -1,0 +1,22 @@
+name = "llm"
+role = "shared"
+summary = "LLM chat drivers, profiles, task routing with failover, the usage ledger, prices, prompt files, a concurrency cap, a probe and console endpoints for calls, prices and prompts"
+requires = ["kernel"]
+languages = ["ts", "py"]
+
+# `store` (`@launchwrighthq/llm/store`) holds the tables, the provider and `lw llm`. The root export
+# is the call path with the kernel only.
+[submodules]
+store   = { default = true, requires = ["db", "cache", "secrets"] }
+console = { requires = ["store", "console", "api", "rbac"] }
+
+[contributes]
+providers   = ["llmProvider"]
+schema      = "ts/src/store/schema.mts"
+tables      = ["llm.calls", "llm.prices", "llm.prompts"]
+permissions = ["llm.calls.read", "llm.prices.read", "llm.prices.write", "llm.prompts.read", "llm.prompts.write"]
+commands    = ["lw llm prices", "lw llm probe", "lw llm prompts"]
+stub_config = "envProfiles(process.env, 'LLM', { tasks: [], refs: { API_KEY: 'keyRef' } })"
+
+[testing]
+services = ["postgres"]

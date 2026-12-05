@@ -1,0 +1,1032 @@
+---
+title: Deployment
+sources:
+  - modules/deploy/README.md
+  - modules/deploy/env.toml
+  - modules/deploy/ts/src/config.mts
+  - modules/deploy/ts/src/commands/deploy.command.mts
+  - modules/deploy/ts/src/services/deployer.mts
+  - modules/deploy/ts/src/services/render.mts
+  - modules/deploy/ts/src/services/release-env.mts
+  - modules/deploy/ts/src/services/releases.mts
+  - modules/deploy/ts/src/services/backup.mts
+  - modules/deploy/ts/src/services/compose-host.mts
+  - modules/deploy/ts/src/services/service-list.mts
+  - modules/deploy/ts/src/drivers/target/contract.mts
+  - modules/deploy/ts/src/drivers/target/compose-ssh.mts
+  - modules/deploy/ts/src/drivers/target/digitalocean.mts
+  - modules/deploy/ts/src/drivers/target/fake.mts
+  - modules/deploy/ts/src/testing/index.mts
+  - modules/deploy/ts/src/services/environments.mts
+  - modules/deploy/ts/src/services/deploy-run.mts
+  - modules/deploy/ts/src/services/run-engine.mts
+  - modules/deploy/ts/src/services/run-record.mts
+  - modules/deploy/ts/src/services/git-run-store.mts
+  - modules/deploy/ts/src/services/commit-rule.mts
+  - modules/deploy/ts/src/services/target-keys.mts
+  - modules/deploy/ts/src/services/image-inputs.mts
+  - modules/deploy/ts/src/services/ssr-bundle.mts
+  - modules/deploy/ts/src/drivers/step/*.mts
+  - modules/env/ts/src/services/run-keys.mts
+  - modules/secrets/ts/src/config.mts
+  - modules/secrets/ts/src/drivers/store/aws-ssm.mts
+  - modules/ci/ts/src/services/deploy-workflow.mts
+  - modules/ci/ts/src/services/doctor.mts
+  - cli/src/commands/new.mts
+synced:
+  commit: aae52e47a
+  hash: sha256:3e3ccab2da9d44863abd3bdf0494366df593a213497ddbe92c61d38a5dd14fd3
+---
+
+# Deployment
+
+- [Introduction](#introduction)
+- [Adding the Module](#adding-the-module)
+  - [Picking the Secret Store](#picking-the-secret-store)
+- [Describing the Fleet](#describing-the-fleet)
+  - [Targets](#targets)
+  - [Private Ports, Mounts and Extra Keys](#ports-mounts-extra-keys)
+  - [Servers and Pools](#servers-and-pools)
+  - [The Release Env](#the-release-env)
+- [Giving Credentials](#giving-credentials)
+- [Building the Image](#building-the-image)
+  - [Web Apps in the Image](#web-apps-in-the-image)
+  - [One Image per App](#one-image-per-app)
+  - [Process Copies](#process-copies)
+  - [Preparing a Node](#preparing-a-node)
+- [Planning and Applying a Release](#planning-and-applying)
+  - [Trying the Rollout on the Fake Target](#fake-target)
+  - [How a Rollout Runs](#how-a-rollout-runs)
+- [Checking and Rolling Back](#checking-and-rolling-back)
+- [Deploying an Environment](#deploying-an-environment)
+  - [The Environments File](#the-environments-file)
+  - [Operator Keys](#operator-keys)
+  - [Planning the Run](#planning-the-run)
+  - [Applying From a Laptop](#applying-from-a-laptop)
+  - [The Lock and the Run Log](#lock-and-log)
+- [Deploying From CI](#deploying-from-ci)
+  - [The Repository Secrets](#repository-secrets)
+  - [When a Job Does Not Start](#job-does-not-start)
+- [A Second Environment](#a-second-environment)
+- [Rolling Back a Run](#rolling-back-a-run)
+- [Tenants](#tenants)
+- [Backups](#backups)
+- [Testing](#testing)
+- [Reference](#reference)
+
+## Introduction {#introduction}
+
+The `deploy` module puts a built container image on servers and tells what runs there. A
+deploy target is a set of nodes that run one app in one environment. A release pins the image by
+its digest, so every node runs the same bytes. A rollout checks each node with a health gate and
+stops at the first node that fails. `lw deploy run` runs every step of one environment in order,
+such as the images, the migrations, the release and the checks. This page deploys the `podcasts`
+API to two servers over SSH, first from a laptop, then from CI, then to a second environment.
+
+## Adding the Module {#adding-the-module}
+
+The `podcasts` project of [Installation](installation.md) has no `deploy` module yet. Add it:
+
+```bash
+lw add deploy
+```
+
+`lw add` also adds the `secrets` module, which `deploy` requires, then runs `npm install`. It
+prints these lines before the output of npm:
+
+```text
+added    launchwright-secrets~=0.1.0 to pyproject.toml
+updated  env.toml
+updated  .env.example
+added secrets, deploy
+```
+
+The project has the `harness` module, so run `lw harness sync` too. It installs the deploy
+skills of the module for coding agents.
+
+`lw add` merges the env keys of both modules into `env.toml`. These are `DEPLOY_SSH_KEY`, the API
+tokens of the server providers, and the keys of the secret store drivers. The `podcasts` project deploys
+over SSH to Hetzner servers and keeps its secrets in AWS Systems Manager. So keep
+`DEPLOY_SSH_KEY`, `HETZNER_API_TOKEN` and the three `AWS_*` keys, and remove the `INFISICAL_*`,
+`DIGITALOCEAN_TOKEN` and `CONTABO_*` keys. [Environment](environment.md#removing-unused-keys)
+shows the steps.
+
+### Picking the Secret Store {#picking-the-secret-store}
+
+`lw add` writes `secrets: {}`, and the default store driver of the `secrets` module is `file`.
+That driver needs a `path`, so every `lw deploy` command fails at boot until you pick a store. The
+message starts with:
+
+```text
+lw: Boot failed in module "secrets": key "secrets.drivers.file.path" is missing or invalid for driver "file"
+```
+
+The `podcasts` project uses the `aws-ssm` driver. Each key is a parameter under one path:
+
+```ts
+modules: {
+  // ...
+  secrets: {
+    default: 'aws-ssm',
+    drivers: { 'aws-ssm': { region: 'eu-central-1', path: '/podcasts/production/' } },
+  },
+  deploy: {},
+},
+```
+
+## Describing the Fleet {#describing-the-fleet}
+
+`deploy/targets.toml` describes the fleet: the targets, the servers, the pools, the load balancer
+origins and the secret backend. It holds no credential, so it stays in git. No stub writes this
+file, so create it. The `podcasts` production target runs on two servers:
+
+```toml
+project = "podcasts"
+default = "production"
+
+[secrets]
+backend = "aws-ssm"
+
+[targets.production]
+driver = "compose-ssh"
+env = "production"
+app = "api"
+hosts = ["web-1", "web-2"]
+
+[targets.production.services.web]
+port = 3000
+health = "/status"
+domain = "podcasts.example.com"
+
+[servers.web-1]
+provider = "hetzner"
+id = "52011"
+host = "web-1.tail1234.ts.net"
+
+[servers.web-2]
+provider = "hetzner"
+id = "52012"
+host = "web-2.tail1234.ts.net"
+```
+
+The schema checks every reference: a target host, a target pool, a server pool, an origin pool
+and a weight key. A problem names its key path.
+
+### Targets {#targets}
+
+A target names its driver, its environment, its app and its nodes. `default` names the target of
+a command without a target name.
+
+| Driver | Capabilities | What it does |
+|---|---|---|
+| `compose-ssh` | `rolling`, `digest`, `rollback`, `apps`, `prepare`, `env` | Docker Compose and Caddy on any host over SSH. A tailnet host is a plain SSH host. |
+| `digitalocean` | `rolling`, `digest`, `rollback`, `apps`, `prepare`, `env` | The droplets with one tag, as `compose-ssh` nodes. |
+| `digitalocean-app` | `rollback` | An App Platform app. Apply pins each image component to the build digest. |
+| `aws` | `rollback` (Fargate); `rolling`, `digest`, `rollback` (EC2) | ECS Fargate with the shared ALB, or one EC2 box, through Terraform. |
+| `fake` | `rolling`, `digest`, `rollback` | Nodes in memory with the real rollout. For a first try and for tests. |
+
+A `compose-ssh` or `digitalocean` target reads more keys from `[targets.<name>]`:
+
+| Key | What it does |
+|---|---|
+| `services.<name>` | An app service on the release image: `port`, `health`, `command`, `domain`, `environment`, `app`, `publish`, `volumes`. A service without `port` is a worker: it publishes no port, and the health gate checks that it runs. |
+| `services.<name>.publish` | Private addresses that publish `port` beside `127.0.0.1`. See [Private Ports, Mounts and Extra Keys](#ports-mounts-extra-keys). |
+| `services.<name>.volumes` | Host paths and named volumes that the container mounts, read-only by default. |
+| `apps` | The apps of the `apps` section that the target deploys, one image per app. See [One Image per App](#one-image-per-app). |
+| `processes.<app>` | The processes of an app of `apps` that the target deploys. An app with no entry deploys every process. |
+| `scale.<app>.<process>` | The copy count of a process for this target, `0` to `16`, over the process `count`. The deploy twin of `lw dev --scale`. See [Process Copies](#process-copies). |
+| `extras.<name>` | A product service with its own pinned `image`, such as a message broker. The rollout and the health gate leave it out. |
+| `extraEnv.<extra>` | Keys of the secret store that an extra service gets in its own env file. |
+| `volumes.<name>` | Named volumes of the Compose file, for the extra services and the app services. |
+| `caddy.cloudflareOnly` | Caddy accepts connections from Cloudflare ranges only. Run `lw deploy cloudflare-ips` first: it writes `cloudflare-ips.json` beside the targets file. |
+| `hostEnv` | An env file that the host keeps itself, for example `/etc/app/app.env`. |
+| `requiredKeys` | Env key names that each node must hold before a rollout. |
+| `backup` | The encrypted backup unit. See [Backups](#backups). |
+
+### Private Ports, Mounts and Extra Keys {#ports-mounts-extra-keys}
+
+A service publishes its port on `127.0.0.1` for the health gate. `publish` adds private addresses,
+so a LAN or tailnet client reaches the service with no Caddy and no public domain. Each mount is a
+host path or a named volume of the target. `extraEnv` gives an extra service keys of the secret
+store:
+
+```toml
+[targets.production.services.console]
+port = 8086
+publish = ["100.101.102.103"]
+volumes = [
+  { source = "/srv/podcasts/feeds", target = "/app/feeds" },
+  { source = "media", target = "/app/media", readOnly = false },
+]
+
+[targets.production.volumes.media]
+
+[targets.production.extras.rabbitmq]
+image = "rabbitmq:4.1-management-alpine"
+
+[targets.production.extraEnv.rabbitmq]
+RABBITMQ_DEFAULT_USER = "RABBITMQ_USER"
+RABBITMQ_DEFAULT_PASS = "RABBITMQ_PASSWORD"
+```
+
+| Key | Rules |
+|---|---|
+| `publish` | IPv4 or IPv6 literals. The service needs a `port`. `0.0.0.0`, `::` and a duplicate are refused: Docker writes its own firewall rules, so a public port goes through `domain` and Caddy. Before the pull, a node that does not hold an address stops the rollout with `deploy.target.publish`. |
+| `volumes` | `source` is an absolute host path or a name of `volumes`. `target` is an absolute container path, one mount per target. `readOnly` defaults to `true`. A host path never gets created: before the pull, a node that lacks one stops the rollout with `deploy.target.mount`, which names the node and the paths. |
+| `extraEnv` | Each value comes from the `[secrets]` backend, else from `[environments.<env>]` of `env.toml`, else from the key default. A key with no value throws `deploy.env.missing`. It needs `[secrets] backend`. Each node writes `.env.extra.<extra>` beside `.env` at mode 0600, and the extra reads it after its own `env_file` entries. No value reaches the release log, the plan or `--json`. |
+
+The framework mounts what the host holds and copies no file. Put the files on the node with a
+provisioning step, or use a writable named volume. A writable host path lets the container change
+host files, so keep a mount read-only unless the service writes to it. A LAN address carries the
+traffic as plain HTTP, and a tailnet address carries it inside WireGuard.
+
+### Servers and Pools {#servers-and-pools}
+
+A server is one machine of a provider: `hetzner`, `digitalocean`, `contabo` or `aws`. A pool is a
+group of servers that the autoscaler rents and releases. A pool needs `maxPerHour`, and the
+autoscaler never takes the spend past it:
+
+```toml
+[targets.production]
+pools = ["burst"]
+
+[pools.burst]
+provider = "hetzner"
+locations = ["fsn1", "nbg1"]
+image = "ubuntu-24.04"
+max = 4
+currency = "EUR"
+maxPerHour = 0.05
+hostSuffix = ".tail1234.ts.net"
+[pools.burst.types.cx22]
+vcpu = 2
+perHour = 0.0071
+```
+
+The nodes of a compose target are its `hosts`, the servers of its `pools` and the running rented
+members of its pools. A pool on a monthly provider, such as `contabo`, cannot scale.
+
+### The Release Env {#the-release-env}
+
+A release gets the env keys of its app, as [Environment](environment.md#env-slices) defines them.
+The plain values come from `[environments.<env>]` of `env.toml`. A value in the store of
+`[secrets] backend` wins. The `podcasts` API gets `DATABASE_URL`, `REDIS_URL` and
+`PODCAST_INDEX_KEY`, so send the production values to the store before the first deploy:
+
+```bash
+lw env push --env production
+```
+
+Before the first write, each node must hold every required key of the app, in the release env or
+in its `hostEnv` file. The keys of `requiredKeys` count too. A node that lacks one stops the
+rollout with `deploy.rollout.keys`, and the message names the keys, never a value.
+
+## Giving Credentials {#giving-credentials}
+
+The config section `deploy` holds the credentials of the drivers. `lw deploy`, `lw monitoring` and
+`lw ops` evaluate the project config with the values of the env file of `--env`, under the
+environment of the shell:
+
+| Command | Env file | A key that both set |
+|---|---|---|
+| `lw deploy ...` | `dev.envFiles.local` (default `.env.local`) | The shell value wins. |
+| `lw --env <name> deploy ...` | `dev.envFiles.named` (default `.env.local-<name>`) | The shell value wins. |
+| `lw deploy run <environment>` | `.env.ci`, or the file of `--env-file`, then `LW_CI_SECRETS` | The shell value wins. See [Operator Keys](#operator-keys). |
+
+A missing env file gives no values, and the boot then names the first required key that has none.
+No value reaches the output: a boot error names the key and the env file. Every other command, for
+example `lw verify`, `lw test` and `lw ci`, evaluates the config with the shell environment only,
+so a gate never reads a production key.
+
+`--env production` also makes production the environment of the driver picks. In an environment
+of `kernel.deployedEnvs`, the boot refuses a local driver such as `deploy.server.fake` or
+`ops.alerts.log`. Pick a real driver for that environment, or add the driver to
+`kernel.allowLocalDrivers`. The config reads each key from `process.env`:
+
+```ts
+modules: {
+  // ...
+  deploy: {
+    target: {
+      drivers: {
+        'compose-ssh': { privateKey: process.env['DEPLOY_SSH_KEY'] ?? '' },
+      },
+    },
+    server: {
+      drivers: {
+        hetzner: { token: process.env['HETZNER_API_TOKEN'] ?? '' },
+      },
+    },
+  },
+},
+```
+
+| Key | Default | What it does |
+|---|---|---|
+| `root` | `.` | The project root. The targets file and the tenant folders sit under it. |
+| `file` | `deploy/targets.toml` | The targets file, relative to `root`. The release log (`releases/`) and `cloudflare-ips.json` sit in its folder, so `infra/deploy/targets.toml` gives `infra/deploy/releases/`. |
+| `target.default` | `fake` | The default target driver. |
+| `target.drivers.<driver>` | `{}` | The credentials of a target driver. |
+| `server.default` | `fake` | The default server provider. |
+| `server.drivers.<provider>` | `{}` | The credentials of a server provider. |
+
+The boot builds each listed driver. A missing or bad key fails the boot with a `BootError` that
+names the key, for example `deploy.target.drivers.compose-ssh.privateKey`.
+
+> [!WARNING]
+> `compose-ssh` refuses an unknown host key by default. Give the fingerprint of each node in
+> `hostKeys` (`SHA256:...` by node name or host). `acceptUnknownHostKeys: true` turns the check
+> off, so use it only on a private network.
+
+## Building the Image {#building-the-image}
+
+A target runs `repo@digest`, never a tag alone. The `images` step of `lw deploy run` builds
+`<app path>/Dockerfile` of each app, so the `podcasts` API needs `apps/api/Dockerfile`.
+`lw ci workflows` writes it from the image stub of the runtime, and `lw new` writes it for
+`apps/api`. [Deploying an Environment](#deploying-an-environment) builds and deploys in one
+command. For the single-target commands of this section, build the image, push it, and keep its
+digest:
+
+```bash
+docker buildx build --file apps/api/Dockerfile --tag ghcr.io/acme/podcasts/api:v42 --push .
+docker buildx imagetools inspect ghcr.io/acme/podcasts/api:v42
+```
+
+The second command prints the digest: `sha256:` and 64 hex characters.
+
+### Web Apps in the Image {#web-apps-in-the-image}
+
+A web app with SSR on has no image of its own. The node app of its `servedBy` renders its pages
+and serves its files, so that image carries both bundles of the web app. Add `lw build` to the
+Dockerfile of the node app, after the install step:
+
+```text
+# apps/api/Dockerfile
+RUN npm ci
+RUN npx lw build client
+```
+
+Build the bundle in the image. The server bundle imports the framework packages by a path relative
+to `dist/client/server/`, so a bundle from another machine names files that the image does not
+hold. A boot without the bundle stops with `client.ssr.bundle_missing`. The node app renders the
+documents of a web app with SSR on, and of a web app on the generated entries also with
+`ssr: false`. The `images` step adds the folder of each such web app to the build inputs of the
+node app, and also the folder of each web app that a `lw build` line of the Dockerfile builds. It
+refuses a Dockerfile with no `lw build` line that names the web app, or names no app, with
+`deploy.images.ssr_bundle`. The step reads the web app folder at the deployed commit. Set
+`ssr: false` on a web app with its own module script in `index.html` that the node app must not
+render. A web app on the generated entries always needs the `lw build` line.
+
+### One Image per App {#one-image-per-app}
+
+A target with `apps` deploys one image per app under one release id. Its driver needs the
+capability `apps`, which `compose-ssh` and `digitalocean` declare. The `podcasts` target runs the
+API and the Python worker app `ai`:
+
+```toml
+[targets.production]
+driver = "compose-ssh"
+apps = ["api", "ai"]
+
+[targets.production.services.api]
+port = 3000
+health = "/health"
+```
+
+Each process of each app is one service, named `<app>` for the process named after the app, else
+`<app>-<process>`. The service gets `LW_APP` and `LW_PROCESS`. A node writes the env slice of each
+process to `releases/<id>/.env.<app>.<process>`, so each process reads only the keys of its app.
+A process with its own `apps.<app>.processes.<p>.modules` list gets the module keys of that list
+only. A key whose `apps` list names the app or the process still reaches it. Each service of a `node` app also gets `LW_HTTP_FORWARD_TARGETS`, the addresses of the processes
+with a port, for the [forward routes](../basics/routing.md#forward-routes). The project config
+reads it with `forwardTargets(process.env)` of `@launchwrighthq/http`.
+
+Give one `--app-image` per app. Every tag names the same release id:
+
+```bash
+lw deploy apps production
+lw deploy apply production --app-image api=ghcr.io/acme/podcasts/api:1842-a1b2c3d@sha256:<64 hex> --app-image ai=ghcr.io/acme/podcasts/ai:1842-a1b2c3d@sha256:<64 hex>
+```
+
+`processes` deploys a subset of the processes of an app. The `production` target of `podcasts` runs
+no `ai-broker`:
+
+```toml
+[targets.production]
+apps = ["api", "ai"]
+processes = { ai = ["worker"] }
+```
+
+A left-out process gets no service and no env file, its address is not in
+`LW_HTTP_FORWARD_TARGETS`, and a key that reaches only that process is not required. An app that
+`apps` does not list, or a process that the app does not have, fails with `deploy.target.config`
+at `processes.<app>`. To run other processes on another host, write a second target with its own
+`hosts`.
+
+`lw deploy apps` prints `<app> <folder>` for each image that the target runs, and the process
+subset of an app on standard error, so a build script still reads two fields. One app whose pull
+gives another digest stops the rollout before any node changes, and a rollback deploys every app
+image of the record. A target driver declares the capability `apps` when it runs one image per
+app. A target with `apps` on a driver without that capability fails with `deploy.target.config`.
+
+### Process Copies {#process-copies}
+
+A process with a `count` over 1 in the apps contract runs that many copies on a node, the way
+`lw dev` gives a run that many copies. The target renders the process as services `<service>-1` to
+`<service>-n`, each with `LW_REPLICA` in its environment, `1` to `n`. A worker reads `LW_REPLICA` to
+pick its share of the work. A count of 1 renders one service with no `LW_REPLICA`.
+
+```toml
+[targets.production.scale]
+"ai.worker" = 4
+```
+
+`scale."<app>.<process>"` overrides the count for one target, `0` to `16`. A count of `0` deploys no
+copy of that process, and a lower count than the node ran before leaves copies that the next apply
+stops. A `services.<name>` entry names the base service and applies to every copy. A process with a
+port cannot have a count over 1 on a compose node: scale it across nodes instead.
+
+### Preparing a Node {#preparing-a-node}
+
+A fresh manual node has no Docker. `lw deploy node prepare [target] [--node <name>]` installs a
+pinned Docker Engine and compose plugin from Docker's apt repository, makes the target folder, and
+checks `docker compose version`. Without `--node`, it prepares every fixed host of the target. The
+install runs with `sudo -n`, so the deploy user needs that sudo right. A second run reports
+`unchanged`.
+
+## Planning and Applying a Release {#planning-and-applying}
+
+`lw deploy plan` shows what a rollout does, and changes nothing. `lw deploy apply` runs the
+rollout. The release id is the tag of the image, here `v42`. `--id` overrides it:
+
+```bash
+lw deploy plan production --image ghcr.io/acme/podcasts/api:v42 --digest sha256:<64 hex>
+lw deploy apply production --image ghcr.io/acme/podcasts/api:v42 --digest sha256:<64 hex>
+```
+
+A CI run tags each image with the release id of its stamp, for example `api:1842-a1b2c3d`, so the
+deploy log names the same id as the app. See [Versioning and Releases](../operations/versioning.md).
+
+Each apply and rollback appends one line to `releases/<target>.jsonl` in the folder of `deploy.file`
+(`deploy/releases/` by default): the id, the image,
+the digest, the version, the commit, the time, the status and, for a compose target, the env digest,
+never an env value. The version and
+the commit come from the stamp of the run. A local run with release `dev` records them only when
+its checkout is the commit of the release id, else null. A stamp of another release stops the apply
+with `deploy.release.stamp`. `--json` prints the result as JSON.
+
+> [!NOTE]
+> A compose target (`compose-ssh`, `digitalocean`) plans a change when the release env changed, even
+> when the image digest is the same. So a rotated secret or a new value reaches the containers. The
+> plan and the release record show the env digest, short form, and never a value. A rollback writes
+> the env from the current secret store for the earlier image; it does not restore the earlier env
+> values.
+
+### Trying the Rollout on the Fake Target {#fake-target}
+
+The `fake` driver keeps its nodes in memory and runs the real rollout steps, so a first try needs
+no server. Give the target the driver `fake` and a list of nodes:
+
+```toml
+[targets.production]
+driver = "fake"
+env = "production"
+app = "api"
+nodes = ["web-1", "web-2"]
+```
+
+The plan names each node and the digest change:
+
+```text
+target production (fake): release v42 ghcr.io/acme/podcasts/api:v42 4f1c2a9b7e3d
+  update web-1                    - -> 4f1c2a9b7e3d
+  update web-2                    - -> 4f1c2a9b7e3d
+  note: 2 of 2 nodes to update
+  tenants on: none
+```
+
+With no store that holds the production values, the key check stops the apply before any write.
+The command exits 1 and prints:
+
+```text
+  FAIL web-1                    keys: web-1 lacks DATABASE_URL, PODCAST_INDEX_KEY in the release env and its host env; no node changed
+STOPPED release v42 on production (deploy.rollout.keys)
+  web-1 lacks DATABASE_URL, PODCAST_INDEX_KEY in the release env and its host env; no node changed
+  failed    web-1: lacks DATABASE_URL, PODCAST_INDEX_KEY
+  skipped   web-2
+```
+
+When the store holds the two keys, the apply runs every step on each node and exits 0:
+
+```text
+  ok   web-1                    keys
+  ok   web-2                    keys
+  ok   web-1                    pull
+  ok   web-2                    pull
+  ok   web-1                    digest: sha256:4f1c2a9b7e3d5c8a1f6b0e9d2c7a4b8e5f3a1d6c9b2e7f4a8d1c5b9e3f7a2d6c
+  ok   web-2                    digest: sha256:4f1c2a9b7e3d5c8a1f6b0e9d2c7a4b8e5f3a1d6c9b2e7f4a8d1c5b9e3f7a2d6c
+  ok   web-1                    switch
+  ok   web-1                    health
+  ok   web-1                    verify: sha256:4f1c2a9b7e3d5c8a1f6b0e9d2c7a4b8e5f3a1d6c9b2e7f4a8d1c5b9e3f7a2d6c
+  ok   web-2                    switch
+  ok   web-2                    health
+  ok   web-2                    verify: sha256:4f1c2a9b7e3d5c8a1f6b0e9d2c7a4b8e5f3a1d6c9b2e7f4a8d1c5b9e3f7a2d6c
+applied release v42 on production
+  updated   web-1
+  updated   web-2
+```
+
+Each `lw` run builds a new fake target, so `lw deploy status` on the fake target finds empty
+nodes. Use the fake target for plan and apply, and the [Testing](#testing) section for more.
+
+### How a Rollout Runs {#how-a-rollout-runs}
+
+The lines above follow the four steps of a rolling target:
+
+1. The key check (`keys`). Each node must hold each required key. A node that lacks one stops the
+   rollout before any write, with `deploy.rollout.keys`.
+2. The pull (`pull`). Every node writes the release (`compose.yaml`, `.env` with mode 0600 and
+   `release.json`) and pulls the image. Nothing stops yet.
+3. The digest check (`digest`). Every pulled digest must equal the build digest. One mismatch
+   stops the rollout before the first node changes, with `deploy.rollout.digest`.
+4. One node at a time: the switch (`switch`, which runs `docker compose up -d`), the health gate
+   (`health`) and the running digest check (`verify`). The first node that fails goes back to its
+   earlier release, and the rollout stops with `deploy.rollout.unhealthy`.
+
+The nodes after a failed node keep the release that they ran. While a rollout runs, the
+autoscaler releases no member of the pools of the target.
+
+## Checking and Rolling Back {#checking-and-rolling-back}
+
+`lw deploy status` reads the containers of each node. It exits 0 when every node is healthy and
+runs the last applied digest:
+
+```bash
+lw deploy status production
+```
+
+When the containers and the release log disagree, the containers win, and the command exits 1.
+
+On the `compose-ssh`, `digitalocean` and `fake` targets, the command also reads `GET /version` of
+each node, beside its health path, and prints the release that the node reports. A node that
+reports another release than the last applied record gets the verdict `drift`, and the command
+exits 1. `--json` adds `reports` and `verdict` to each node.
+
+`lw deploy rollback` goes back to the applied release before the last one, or to the release
+that `--to` names:
+
+```bash
+lw deploy rollback production
+lw deploy rollback production --to v41
+```
+
+A rollback runs the same rollout steps and appends a line with `"rollback":true` to the log. After
+a stopped v42, an applied v42, an applied v43 and a rollback, the log of the fake target reads. A
+local run has release `dev`, so the version and the commit are null:
+
+```text
+{"id":"v42","image":"ghcr.io/acme/podcasts/api:v42","digest":"sha256:4f1c2a9b7e3d5c8a1f6b0e9d2c7a4b8e5f3a1d6c9b2e7f4a8d1c5b9e3f7a2d6c","version":null,"commit":null,"at":"2026-11-14T06:59:30.118Z","status":"stopped","rollback":false}
+{"id":"v42","image":"ghcr.io/acme/podcasts/api:v42","digest":"sha256:4f1c2a9b7e3d5c8a1f6b0e9d2c7a4b8e5f3a1d6c9b2e7f4a8d1c5b9e3f7a2d6c","version":null,"commit":null,"at":"2026-11-14T06:59:46.018Z","status":"applied","rollback":false}
+{"id":"v43","image":"ghcr.io/acme/podcasts/api:v43","digest":"sha256:9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b","version":null,"commit":null,"at":"2026-11-14T06:59:46.400Z","status":"applied","rollback":false}
+{"id":"v42","image":"ghcr.io/acme/podcasts/api:v42","digest":"sha256:4f1c2a9b7e3d5c8a1f6b0e9d2c7a4b8e5f3a1d6c9b2e7f4a8d1c5b9e3f7a2d6c","version":null,"commit":null,"at":"2026-11-14T06:59:47.061Z","status":"applied","rollback":true}
+```
+
+## Deploying an Environment {#deploying-an-environment}
+
+`lw deploy run <environment>` runs the steps of one environment in order. It builds the missing
+images, applies the migrations, releases each target and checks the result. The same command runs
+on a laptop and in a CI job, so both deploy the same way.
+
+### The Environments File {#the-environments-file}
+
+`deploy/environments.toml` names the steps and the targets of each environment. `lw new` and
+`lw add deploy` write a first file with a `production` environment and no branch. The `podcasts`
+production environment has no branch yet, so only a laptop deploys it:
+
+```toml
+[environments.production]
+targets = ["production"]
+
+[[environments.production.steps]]
+kind = "network"
+
+[[environments.production.steps]]
+kind = "images"
+repository = "ghcr.io/acme"
+
+[[environments.production.steps]]
+kind = "migrate"
+
+[[environments.production.steps]]
+kind = "release"
+
+[[environments.production.steps]]
+kind = "verify"
+```
+
+`targets` names the targets of `deploy/targets.toml` in release order. Each step has a `kind`, and
+a `name` that defaults to the kind. Two steps of one kind need two names.
+
+| Kind | What it does |
+|---|---|
+| `network` | Joins the tailnet with `TAILSCALE_AUTHKEY`, because the servers of `podcasts` are tailnet hosts. A laptop that is on the tailnet reports `unchanged`. |
+| `infra` | Plans and applies each Terraform root of `roots`, with remote state only. |
+| `images` | Builds and pushes the image of each app whose build inputs changed, and reuses the others. |
+| `migrate` | Runs `lw db pending`, then `lw db migrate`. It refuses a database that holds a migration that the commit lacks. |
+| `prepare` | Installs Docker on each node of a target that has the `prepare` capability, and logs the node in to the registry. |
+| `release` | Plans and applies the release of each target, with the image digests of the `images` step. |
+| `verify` | Checks that every node runs the release digest, and that each `health` URL answers 200. Then it moves the environment tag of each image. |
+| `command` | Runs a shell line of the project. |
+
+The `images` step tags the `podcasts` API image `ghcr.io/acme/podcasts-api:in-<12 hex>`. The hex is
+a hash of the build inputs of the app at the deploy commit: the app folder, the root manifests and
+lockfiles, the workspace packages that the app depends on and `vendor/`. A node app that renders a
+web app also takes the folder of that web app ([Web Apps in the Image](#web-apps-in-the-image)). A tag that the registry
+holds is reused with no build. So a commit that changes only another app rebuilds only that app.
+The README of the `deploy` module lists every setting of each kind.
+
+### Operator Keys {#operator-keys}
+
+The run reads the keys of its steps from `.env.ci` in the project root. This file holds the
+operator keys: the keys that the deploy needs and that no container gets. `.gitignore` keeps it out
+of git. Write the template, then fill `.env.ci` with the same keys:
+
+```bash
+lw env template --write
+```
+
+The command writes `.env.ci.example` from each key of scope `operator` or `both`. `DEPLOY_SSH_KEY`,
+`GHCR_USER`, `GHCR_TOKEN` and `TAILSCALE_AUTHKEY` are `operator` keys. The AWS keys are `both`,
+because the secret store of the release reads them too. A release env that holds an `operator`
+key fails with `deploy.env.operator`. [Environment](environment.md#key-scope) shows the `scope`
+field. The `migrate` step requires `DATABASE_URL`, an `app` key, so add it to `.env.ci` too.
+
+The run takes each key from three sources, and a later source wins:
+
+1. `.env.ci`, or the file of `--env-file <path>`.
+2. `LW_CI_SECRETS`, the JSON of the repository secrets that a CI job passes.
+3. The environment of the shell. The run prints the name of each key that the shell replaced.
+
+`ah env set` keeps a value on one line, so it folds a PEM key such as `DEPLOY_SSH_KEY` with `\n`
+for each line break. The run unfolds a PEM key from each source back to its lines.
+
+The run evaluates `launchwright.config.ts` with these keys, so the `compose-ssh` driver reads
+`DEPLOY_SSH_KEY` from them. Each step and each child process gets them as its env. Every step line,
+output line and record shows a value of the file as `***`.
+
+### Planning the Run {#planning-the-run}
+
+Without `--apply`, the run plans each step and changes nothing:
+
+```bash
+lw deploy run production
+```
+
+Before step 1, the run checks the commit and the keys. A tracked file that differs from `HEAD`
+stops the run with `deploy.run.dirty`, which names the files. A missing key stops it with
+`deploy.run.keys`, which names each key and no value. The command then exits 2.
+
+The run prints one line per step: the name, the state, the duration and a summary. The output lines
+of a step come before its line, indented by two spaces. The plan of the first deploy of `podcasts`
+reads:
+
+```text
+network      unchanged    0.6s on the tailnet
+images       planned      3.4s build api
+  0007_episode_chapters
+migrate      planned      2.9s 1 pending: 0007_episode_chapters
+  production: the release of c-1a2b3c4d5e6f waits for the build of api
+release      planned      0.2s release production
+verify       planned      1.8s check 1 targets and 0 health URLs
+```
+
+The last line of the output is the JSON record of the run. The release id is `c-` and the first 12
+hex of the commit, one id for every target of the run.
+
+An `infra` step that plans a change can make the nodes of a later step, such as the droplet of a
+fresh environment. In a plan, a later step whose plan then fails reads `planned`, and its summary
+starts `waits for step <infra step>:` and keeps the error. With `--apply`, the failure stops the run.
+
+### Applying From a Laptop {#applying-from-a-laptop}
+
+`--apply` runs the apply of each step whose plan is `planned`:
+
+```bash
+lw deploy run production --apply
+```
+
+Without the output lines of the steps, the apply prints:
+
+```text
+network      unchanged    0.5s on the tailnet
+images       changed     84.2s build api
+migrate      changed      3.1s applied 0007_episode_chapters
+release      changed     41.7s released production c-1a2b3c4d5e6f
+verify       changed      2.2s tag production on api
+```
+
+The `verify` step moves the tag `ghcr.io/acme/podcasts-api:production` to the released digest. A
+second apply with no change prints `unchanged` for every step, and `images` says `reuse api`.
+
+The first failed step stops the run. The later steps print `skipped`, standard error names the
+step and its error, and the command exits 1. `--only images,release`, `--skip network` and
+`--from migrate` select steps by name. `--commit <sha>` deploys another commit, and `--json` prints
+only the record on standard output.
+
+> [!NOTE]
+> The machine that runs the deploy needs `git`, and `docker` with `buildx` for the `images` step.
+> The registry login goes to a temporary `DOCKER_CONFIG` folder, so the run never reads or changes
+> `~/.docker`.
+
+### The Lock and the Run Log {#lock-and-log}
+
+An apply run takes the lock of its environment, the ref `refs/lw/deploy/production/lock` on
+origin. A second run of the same environment then stops with `deploy.run.locked`, which names the
+first run, its host and its start time. The lock goes away at the end of the run, also after a
+failed step. A run that was killed leaves its lock. `--break-lock` deletes a lock older than 2
+hours.
+
+Each apply run appends its record to the ref `refs/lw/deploy/production/log` on origin. A laptop
+and every CI runner read the same log. So the deploy needs push rights on origin, and a token with
+read rights only stops the run with `deploy.run.origin` before step 1.
+
+## Deploying From CI {#deploying-from-ci}
+
+A `branch` gives the environment a CI job. The commit rule then also checks that the deploy commit
+is on `origin/<branch>`. `--allow-unpushed` lifts that check for a laptop run. `podcasts` deploys
+production on each push to `main`, on a Ubicloud runner:
+
+```toml
+[environments.production]
+branch = "main"
+runner = "ubicloud-standard-4"
+targets = ["production"]
+```
+
+`runner` is `github` (the default, `ubuntu-24.04`) or a `ubicloud-*` label. Then write the
+workflow:
+
+```bash
+lw ci workflows
+```
+
+`deploy.yml` gets a `gate` job, which runs `lw verify --all`, and one job per environment with a
+branch. The job of `production` runs on a push to `main` or a manual dispatch that names
+`production`:
+
+```yaml
+  production:
+    needs: gate
+    runs-on: ubicloud-standard-4
+    timeout-minutes: 60
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      LW_CI_SECRETS: ${{ toJSON(secrets) }}
+    steps:
+      # checkout, Node, npm ci and uv, as in gate.yml, then tailscale for the network step
+      - name: lw deploy run
+        run: npx lw deploy run production --apply --json > deploy-record.json
+      # upload deploy-record.json as the artifact deploy-record-production, kept 14 days
+```
+
+A failed upload of the record does not fail the job (`continue-on-error`). The run log of the
+environment holds the record too.
+
+A job installs tailscale when its environment has a `network` step, and terraform when it has an
+`infra` step. The YAML holds no key list and no deploy step. A new step or a new key needs no change of the
+workflow. `lw ci workflows --check` exits 1 when the jobs differ from the environments file. The
+workflow has `contents: write`, so the run pushes its lock and log refs.
+
+### The Repository Secrets {#repository-secrets}
+
+The job passes every repository secret to the run as JSON, one secret per key. GitHub masks each
+value in the log. Send the keys of `.env.ci` to the repository secrets with the `github` driver of
+the [secrets](../security/secrets.md) module:
+
+```bash
+lw env push --store github --env ci
+```
+
+With `--env ci`, the command sends every key of the file as one secret. That includes a plain key
+and a key of the form `<KEY>_<ENVIRONMENT>`.
+
+### When a Job Does Not Start {#job-does-not-start}
+
+`lw ci doctor` names the reason that a deploy job cannot start. It reads names and states through
+`gh`, never a value:
+
+```bash
+lw ci doctor
+```
+
+```text
+ok       secrets   the repository secrets hold every key of production
+ok       billing   no billing block in the last 5 runs of deploy.yml
+ok       ubicloud  the Ubicloud GitHub App is installed on acme
+```
+
+The doctor checks the keys that each environment with a branch requires, a billing block in the
+last 5 runs of `deploy.yml`, and the Ubicloud GitHub App for a `ubicloud-*` runner. A `problem`
+line gives exit 1. GitHub starts no job of an account with a billing block, on any runner. The
+`billing` problem line then names the failed run and the laptop command, `lw deploy run <environment>
+--apply`. The laptop run takes the same lock as the CI job, so the two never deploy one environment
+at the same time.
+
+## A Second Environment {#a-second-environment}
+
+`podcasts` adds `staging`, which deploys each push to the branch `staging`. Add a target for it to
+`deploy/targets.toml`:
+
+```toml
+[targets.staging]
+driver = "compose-ssh"
+env = "staging"
+app = "api"
+hosts = ["staging-1"]
+```
+
+Then add the environment. `extends` copies the steps, the targets and the runner of production,
+and the fields of `staging` replace the copied ones. `branch` is never copied:
+
+```toml
+[environments.staging]
+branch = "staging"
+extends = "production"
+targets = ["staging"]
+```
+
+`extends` copies the whole `steps` list. An environment that needs other step settings lists its
+own steps. Run `lw ci workflows` again: `deploy.yml` gets a `staging` job.
+
+A key can differ per environment. For `staging`, the run reads `<KEY>_STAGING` before `<KEY>`, so
+`.env.ci` holds both values:
+
+```bash
+DATABASE_URL=postgres://podcasts@db-1.tail1234.ts.net:5432/podcasts
+DATABASE_URL_STAGING=postgres://podcasts@db-staging.tail1234.ts.net:5432/podcasts
+```
+
+No other environment sees `DATABASE_URL_STAGING`. The name is upper case, with each `-` of the
+environment as `_`. `lw env check` accepts the key, because `DATABASE_URL` is declared and
+`staging` is an environment of the file. The `verify` step of `staging` moves the tag `staging`.
+
+```bash
+lw deploy run staging --apply
+```
+
+## Rolling Back a Run {#rolling-back-a-run}
+
+`--rollback` returns each target of the environment to the release of the last good run:
+
+```bash
+lw deploy run production --rollback
+lw deploy run production --rollback --to r-20260101-1200-0000
+```
+
+The run reads the log of the environment. With no `--to`, it takes the newest `ok` apply run
+before the newest record that released something. A run that released nothing, such as a CI push
+that changed no image, changed no target, so it does not count. It runs only the `release` and `verify` steps, from the last target to
+the first, and takes the lock. It never runs `migrate` or `infra`, because a down migration can
+drop data. The record names the run that it returned to.
+
+The `release` step returns each target with `DeployService.rollback`, which reads
+`deploy/releases/<target>.jsonl`. So run a rollback on a machine that holds the release log of the
+targets.
+
+## Tenants {#tenants}
+
+A tenant is a folder `deploy/tenants/<slug>/<env>/`. It is on in an environment only when
+`lw deploy tenant enable` writes its `active` file. So a commit or a copied folder cannot turn a
+tenant on:
+
+```bash
+lw deploy tenant list --env production
+lw deploy tenant enable north --env production
+lw deploy tenant disable north --env production
+```
+
+`lw deploy plan` lists the tenants that are on, in its `tenants on:` line.
+
+## Backups {#backups}
+
+`lw deploy backup [target]` installs an encrypted backup unit on each node of a compose target: a
+script, a systemd service and a timer. The `podcasts` database gets a nightly dump:
+
+```toml
+[targets.production.backup]
+schedule = "*-*-* 03:30:00"
+keep = 7
+database.urlKey = "DATABASE_URL"
+keyName = "BACKUP_ENCRYPTION_KEY"
+```
+
+Each dump goes through `gpg --symmetric --cipher-algo AES256` before it touches the disk. The
+passphrase is the release env key `keyName`, 32 characters or more. With the four
+`BACKUP_S3_*` keys in the release env, each new copy also goes to an S3 bucket. The deploy user
+needs the sudo right for `systemctl link` and `systemctl enable`.
+
+`lw deploy backup restore <copy> --into <database url>` decrypts a database copy and restores it.
+See [Backup Restore](/operations/backup-restore).
+
+## Testing {#testing}
+
+The `fake` target needs no server and no credential, so a unit test can run a real rollout. This
+test of the `podcasts` API writes a targets file in a temporary folder:
+
+```ts
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { DEPLOY, deployProvider } from '@launchwrighthq/deploy';
+import { type App, createApp } from '@launchwrighthq/kernel';
+import { tmpDir } from '@launchwrighthq/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+
+const DIGEST = `sha256:${'a'.repeat(64)}`;
+
+describe('deploy targets', () => {
+  let app: App | undefined;
+
+  afterEach(async () => {
+    await app?.shutdown();
+  });
+
+  it('applies a release on every node of the target', async () => {
+    const root = await tmpDir();
+    await mkdir(join(root, 'deploy'));
+    await writeFile(
+      join(root, 'deploy', 'targets.toml'),
+      'project = "podcasts"\ndefault = "production"\n[targets.production]\ndriver = "fake"\nnodes = ["web-1", "web-2"]\n',
+    );
+    app = createApp({ providers: [deployProvider], config: { deploy: { root } } });
+    await app.boot();
+
+    const { result } = await app.get(DEPLOY).apply('production', { image: 'ghcr.io/acme/podcasts/api:v42', digest: DIGEST });
+
+    expect(result.status).toBe('applied');
+  });
+});
+```
+
+`lw deploy services [target] [--json]` lists the services of a compose target from the targets
+file and the apps only. It opens no SSH connection, reads no secret, calls no server provider and
+needs no image, so a gate step can check on any machine that the target holds the services of its
+spec:
+
+```bash
+lw deploy services production
+```
+
+```text
+api api.api port=3000 health=/health domain=podcasts.example.com
+ai-worker ai.worker
+rabbitmq extra image=rabbitmq:4.1-management-alpine env=2
+node web-1 host=web-1.tail1234.ts.net port=22
+```
+
+Each field shows only when it is set. A pool prints `pool <name>: members not listed`. `--json`
+gives `{ target, driver, nodes, pools, services, extras }`, with the variable names of each
+`extraEnv` and never a value. A target of another driver exits 2 with `deploy.target.config`.
+
+`@launchwrighthq/deploy/testing` gives more test parts: `targetContract` and `serverContract`
+for a driver of your own, `FakeSshClient` and `FakeDockerHost` for a compose target,
+`FakeTerraform` and `FixedLoadSignal`. Every driver of the module passes its contract suite, and
+the real providers replay recorded HTTP, so no test calls a live service.
+
+A run of an environment takes fakes too. `FakeRegistry` stands in for the registry of the `images`
+and `verify` steps, and `fake` steps replace the steps that reach a host. `runDeployStepContract`
+and `runTargetContract` check a step kind or a target driver of your own. [Write a Deploy
+Step](../operations/deploy-steps.md) shows both.
+
+The `images` step never decides a build from a path filter, so a folder that no image takes ships
+a stale image. The guards test `apps/api/tests/guards/image-coverage.test.mts` of `podcasts` checks
+that each folder under `apps/`, `packages/` and `modules/` is an input of an image or matches an
+`ignore` glob of the step:
+
+```ts
+import { join } from 'node:path';
+import { allApps, checkImageCoverage, ENVIRONMENTS_FILE, execGit, imagesStepConfig, loadEnvironments, pickEnvironment, readReleaseApps } from '@launchwrighthq/deploy';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = join(import.meta.dirname, '../../../..');
+
+describe('checkImageCoverage', () => {
+  it('finds every app and package folder in an image input or an ignore glob', async () => {
+    const environment = pickEnvironment(await loadEnvironments(join(ROOT, ENVIRONMENTS_FILE)), 'production');
+    const images = imagesStepConfig.parse(environment.steps.find((s) => s.kind === 'images')?.settings);
+    const apps = allApps(await readReleaseApps(ROOT, images.targetsFile, environment.targets));
+    const findings = await checkImageCoverage({ git: execGit(ROOT), commit: 'HEAD', apps, inputs: images.inputs, ignore: images.ignore });
+    expect(findings).toEqual([]);
+  });
+});
+```
+
+## Reference {#reference}
+
+- [Module deploy](../reference/modules/deploy.md): the config keys and every `lw deploy` command.
+- [Driver kind target](../reference/drivers/deploy-target.md): the deploy target contract.
+- [Driver kind step](../reference/drivers/deploy-step.md): the deploy step contract.
+- [Write a Deploy Step](../operations/deploy-steps.md): a step kind of your own and its contract suite.
+- [Driver kind server](../reference/drivers/deploy-server.md): the server provider contract.
+- [Module ci](../reference/modules/ci.md): the workflow stubs, `lw ci doctor` and `lw verify`.

@@ -1,0 +1,41 @@
+import { routes } from '@launchwrighthq/http';
+import { describe, expect, it } from 'vitest';
+import { buildCatalogue, endpoint, endpointMarkdown, openApiDocument, z } from '../../../src/index.mts';
+
+const createAlias = endpoint({
+  summary: 'Create an alias',
+  input: z.object({ local: z.string() }),
+  output: z.object({ id: z.string(), address: z.string() }),
+  permission: 'aliases.write',
+  status: 201,
+  examples: [{ title: 'A new alias', input: { local: 'shop' }, output: { id: 'a1', address: 'shop@example.com' } }],
+  errors: [{ status: 409, code: 'address_taken', description: 'The address is taken.' }],
+  handle: ({ input }) => ({ id: 'a1', address: `${input.local}@example.com` }),
+});
+
+const catalogue = buildCatalogue([routes((r) => r.api({ version: 'v1', auth: 'api-key' }, (a) => a.post('/aliases', createAlias)))]);
+const entry = catalogue.entries[0]!;
+
+describe('endpointMarkdown', () => {
+  it('renders the status, the examples and the error table', () => {
+    const md = endpointMarkdown(entry);
+    expect(md).toContain('**Answer** (201)');
+    expect(md).toContain('**Example: A new alias**');
+    expect(md).toContain('"local": "shop"');
+    expect(md).toContain('Answer (201):');
+    expect(md).toContain('| 409 | `address_taken` | The address is taken. |');
+  });
+});
+
+describe('openApiDocument', () => {
+  it('puts the examples on the request and the answer and lists each error', () => {
+    const doc = openApiDocument(catalogue, 'v1', { title: 'API', baseUrl: 'https://api.example.com' }) as {
+      paths: Record<string, Record<string, { requestBody: any; responses: Record<string, any> }>>;
+    };
+    const op = doc.paths['/v1/aliases']!.post!;
+    expect(op.responses['200']).toBeUndefined();
+    expect(op.responses['201'].content['application/json'].examples).toEqual({ 'A new alias': { value: { id: 'a1', address: 'shop@example.com' } } });
+    expect(op.requestBody.content['application/json'].examples).toEqual({ 'A new alias': { value: { local: 'shop' } } });
+    expect(op.responses['409'].description).toBe('`address_taken`: The address is taken.');
+  });
+});

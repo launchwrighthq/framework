@@ -1,0 +1,26 @@
+{
+  "name": "@playground/console",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build --configLoader runner",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@launchwrighthq/abtests": "workspace:*",
+    "@launchwrighthq/broadcasts": "workspace:*",
+    "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/modals": "workspace:*",
+    "@launchwrighthq/theme-default": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@launchwrighthq/build": "workspace:*",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0"
+  }
+}

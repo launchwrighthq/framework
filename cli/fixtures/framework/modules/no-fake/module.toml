@@ -1,0 +1,5 @@
+name = "no-fake"
+summary = "Fixture module no-fake"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]

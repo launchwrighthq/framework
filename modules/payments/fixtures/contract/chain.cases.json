@@ -1,0 +1,10 @@
+{
+  "kind": "chain",
+  "specVersion": "1",
+  "cases": [
+    { "name": "readTransfers gives the ERC-20 transfers of a mined transaction, addresses in lower case" },
+    { "name": "readTransfers gives [] for a reverted transaction" },
+    { "name": "readTransfers gives null for a transaction without a receipt" },
+    { "name": "readTransfers rejects with payments.chain.read for a chain it cannot read" }
+  ]
+}

@@ -1,0 +1,81 @@
+import { createHmac } from 'node:crypto';
+import { HttpError } from '@launchwrighthq/http';
+import { afterEach, describe, expect, it } from 'vitest';
+import { verifyInitData } from '../../../../src/index.mts';
+import { signInitData } from '../../../../src/testing/index.mts';
+import { closeApps, Jar, testApp } from '../../../support/app.mts';
+
+const BOT = '123456:AAE-test-bot-token-abcdefghij';
+const cfg = { botToken: BOT, maxAgeSeconds: 86_400, futureSkewSeconds: 60 };
+const NOW = 1_800_000_000;
+const user = JSON.stringify({ id: 4242, first_name: 'Ada', last_name: 'L', language_code: 'pt-br' });
+
+function code(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (err) {
+    if (err instanceof HttpError) return `${err.status} ${err.code}`;
+    throw err;
+  }
+  return 'passed';
+}
+
+afterEach(closeApps);
+
+describe('verifyInitData', () => {
+  it('uses HMAC_SHA256(key "WebAppData", botToken) as the secret key', () => {
+    const fields = { auth_date: String(NOW), user };
+    const check = Object.entries(fields)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n');
+    const key = createHmac('sha256', 'WebAppData').update(BOT).digest();
+    const hash = createHmac('sha256', key).update(check).digest('hex');
+    const raw = `${new URLSearchParams(fields).toString()}&hash=${hash}`;
+    expect(verifyInitData(raw, cfg, NOW).user).toMatchObject({ id: 4242, firstName: 'Ada', languageCode: 'pt-br' });
+  });
+
+  it('takes auth_date up to 24 hours old and up to 60 seconds ahead', () => {
+    const at = (d: number) => signInitData({ auth_date: String(d), user }, BOT);
+    expect(code(() => verifyInitData(at(NOW - 86_400), cfg, NOW))).toBe('passed');
+    expect(code(() => verifyInitData(at(NOW - 86_401), cfg, NOW))).toBe('401 auth.credentials.invalid');
+    expect(code(() => verifyInitData(at(NOW + 60), cfg, NOW))).toBe('passed');
+    expect(code(() => verifyInitData(at(NOW + 61), cfg, NOW))).toBe('401 auth.credentials.invalid');
+  });
+
+  it('refuses a changed field, a missing hash, a missing user and a bad user id', () => {
+    const good = signInitData({ auth_date: String(NOW), user }, BOT);
+    expect(code(() => verifyInitData(good.replace('4242', '4243'), cfg, NOW))).toBe('401 auth.credentials.invalid');
+    expect(code(() => verifyInitData(`auth_date=${NOW}`, cfg, NOW))).toBe('401 auth.credentials.invalid');
+    expect(code(() => verifyInitData(signInitData({ auth_date: String(NOW) }, BOT), cfg, NOW))).toBe('401 auth.credentials.invalid');
+    expect(code(() => verifyInitData(signInitData({ auth_date: String(NOW), user: '{"id":-1}' }, BOT), cfg, NOW))).toBe('401 auth.credentials.invalid');
+    expect(code(() => verifyInitData(signInitData({ auth_date: String(NOW), user: 'not json' }, BOT), cfg, NOW))).toBe('401 auth.credentials.invalid');
+  });
+});
+
+describe('telegram-initdata bot', () => {
+  it('signs in with the token of the bot of config telegram.bots that the method names', async () => {
+    const t = await testApp({
+      auth: { methods: { default: 'telegram-initdata', drivers: { 'telegram-initdata': { bot: 'brand' } } } },
+      sections: { telegram: { bots: { brand: { token: BOT } } } },
+    });
+    const data = signInitData({ auth_date: String(Math.floor(Date.now() / 1000)), user }, BOT);
+    expect((await new Jar().post(t, '/auth/telegram/initdata', { initData: data })).status).toBe(200);
+  });
+});
+
+describe('telegram.initdata route', () => {
+  it('sets the session cookie for a Mini App and finds the same user again', async () => {
+    const t = await testApp({ auth: { methods: { default: 'telegram-initdata', drivers: { 'telegram-initdata': { botToken: BOT } } } } });
+    const data = signInitData({ auth_date: String(Math.floor(Date.now() / 1000)), user }, BOT);
+    const jar = new Jar();
+    const first = await jar.post(t, '/auth/telegram/initdata', { initData: data });
+    expect(first.status).toBe(200);
+    const body = (await first.json()) as { userId: string; created: boolean };
+    expect(body.created).toBe(true);
+    expect(jar.cookies.has('__Host-lw_session')).toBe(true);
+    const again = (await (await new Jar().post(t, '/auth/telegram/initdata', { initData: data })).json()) as { userId: string; created: boolean };
+    expect(again).toMatchObject({ userId: body.userId, created: false });
+    expect((await new Jar().post(t, '/auth/telegram/initdata', { initData: data.replace('Ada', 'Eve') })).status).toBe(401);
+  });
+});

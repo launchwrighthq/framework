@@ -1,0 +1,19 @@
+name = "console"
+summary = "React operator console: shell, sidebar and routes from page meta and permissions, kit (DataGrid, zod forms, toasts, guards, data hooks), generic pages, tenant console with a bundle guard"
+requires = ["kernel", "db", "http", "ui", "rbac", "api", "audit", "config"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+react     = { default = true }
+vite      = { default = true }
+analytics = { requires = ["analytics"] }
+audit     = { default = true }
+
+[contributes]
+providers   = ["consoleProvider"]
+schema      = "ts/src/schema.mts"
+tables      = ["console.preferences"]
+permissions = ["console.enter","console.settings.read", "console.settings.write", "console.keys.read", "console.keys.write", "console.analytics.read", "console.queue.read", "console.queue.write", "console.queue.system", "audit.read"]
+routes      = ["console.me", "console.preferences.get", "console.preferences.put", "console.roles.list", "console.roles.create", "console.roles.grant", "console.roles.revoke", "console.roles.delete", "console.admins.list", "console.admins.assign", "console.admins.unassign","console.settings.list", "console.settings.set", "console.settings.reset", "console.settings.history", "console.keys.list", "console.keys.create", "console.keys.revoke", "console.audit.list", "console.audit.filters", "console.queue.jobs.list", "console.queue.kinds", "console.queue.jobs.get", "console.queue.jobs.cancel", "console.queue.jobs.pause", "console.queue.jobs.resume", "console.queue.jobs.replay", "console.queue.jobs.release", "console.queue.effects.escalated", "console.queue.effects.decide"]
+console     = ["dashboard", "users", "user", "admins", "roles", "sessions", "settings", "audit", "approvals", "approval", "online", "api-keys", "webhooks", "domains", "tenants", "notifications", "payments", "bots", "llm-calls", "llm-prices", "llm-prompts", "queue"]

@@ -1,0 +1,27 @@
+{
+  "source": "Telegram Bot API answers of sendMessage, in the shape of https://core.telegram.org/bots/api#making-requests and #responseparameters. Ids are replaced.",
+  "ok": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "message_id": 4211,
+        "from": { "id": 7000000001, "is_bot": true, "first_name": "Launchwright", "username": "launchwright_test_bot" },
+        "chat": { "id": 123456789, "first_name": "Ada", "type": "private" },
+        "date": 1762891200,
+        "text": "Contract check"
+      }
+    }
+  },
+  "rateLimit": {
+    "status": 429,
+    "body": { "ok": false, "error_code": 429, "description": "Too Many Requests: retry after 7", "parameters": { "retry_after": 7 } }
+  },
+  "serverError": { "status": 502, "body": { "ok": false, "error_code": 502, "description": "Bad Gateway" } },
+  "refused": {
+    "status": 400,
+    "body": { "ok": false, "error_code": 400, "description": "Bad Request: can't parse entities: Unsupported start tag \"x\" at byte offset 0" }
+  },
+  "blocked": { "status": 403, "body": { "ok": false, "error_code": 403, "description": "Forbidden: bot was blocked by the user" } },
+  "chatNotFound": { "status": 400, "body": { "ok": false, "error_code": 400, "description": "Bad Request: chat not found" } }
+}

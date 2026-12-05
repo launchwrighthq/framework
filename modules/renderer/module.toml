@@ -1,0 +1,13 @@
+name = "renderer"
+summary = "Image templates with a schema, satori, resvg, sharp and ffmpeg engines, a font registry with an ink check, a content hash cache in storage, HTTP and queue delivery"
+requires = ["kernel", "storage", "cache", "queue", "http", "ui"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers = ["rendererProvider"]
+routes    = ["renderer.og"]
+commands  = ["lw renderer preview"]
+
+[testing]
+binaries = ["ffmpeg"]

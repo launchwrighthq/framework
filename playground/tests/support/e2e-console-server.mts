@@ -1,0 +1,73 @@
+// The app server of the playground e2e tier: the booted playground on its own PGlite database and
+// the console app of a Vite dev server, on one origin and the port in `PORT`. `GET /__e2e/sign-in`
+// sets the session cookie of a new operator with `console.enter` and answers its token. A page
+// opens it, because Chromium refuses a `Secure` cookie on an http URL from `addCookies`.
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { join } from 'node:path';
+import { jsonLogger } from '@launchwrighthq/kernel';
+import { createServer as createVite } from 'vite';
+import { PLAYGROUND, signedIn, bootPlayground } from './playground.mts';
+
+/** The paths that the playground API answers. Every other path goes to the console app. */
+const API = /^\/(v1|account|__e2e)\//;
+
+const port = Number(process.env['PORT']);
+if (!Number.isInteger(port) || port <= 0) throw new Error(`PORT must be a port number, not "${process.env['PORT']}"`);
+
+const booted = await bootPlayground({ logger: jsonLogger({ write: () => undefined }) });
+const vite = await createVite({
+  root: join(PLAYGROUND, 'apps/console'),
+  configFile: join(PLAYGROUND, 'apps/console/vite.config.ts'),
+  logLevel: 'silent',
+  appType: 'spa',
+  server: { middlewareMode: true, hmr: false, watch: null },
+});
+
+async function body(req: IncomingMessage): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(chunk as Buffer);
+  return chunks.length === 0 ? undefined : new Uint8Array(Buffer.concat(chunks));
+}
+
+/** One answer of the playground API, written to `res`. */
+async function api(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const path = req.url ?? '/';
+  let answer: Response;
+  if (path === '/__e2e/sign-in' && req.method === 'GET') {
+    const { cookie } = await signedIn(booted.app, ['console.enter']);
+    answer = Response.json({ token: cookie.slice(cookie.indexOf('=') + 1) }, { headers: { 'set-cookie': `${cookie}; Path=/; Secure; HttpOnly; SameSite=Lax` } });
+  } else {
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(name, value);
+    const sent = req.method === 'GET' || req.method === 'HEAD' ? undefined : await body(req);
+    answer = await booted.hono.fetch(new Request(`http://127.0.0.1:${port}${path}`, { method: req.method ?? 'GET', headers, ...(sent ? { body: sent } : {}) }));
+  }
+  const out: Record<string, string | string[]> = {};
+  answer.headers.forEach((value, name) => {
+    if (name !== 'set-cookie') out[name] = value;
+  });
+  const cookies = answer.headers.getSetCookie();
+  if (cookies.length > 0) out['set-cookie'] = cookies;
+  res.writeHead(answer.status, out);
+  res.end(Buffer.from(await answer.arrayBuffer()));
+}
+
+const server = createServer((req, res) => {
+  if (API.test(req.url ?? '/')) {
+    api(req, res).catch((cause: unknown) => {
+      res.writeHead(500, { 'content-type': 'text/plain' });
+      res.end(`e2e server: ${cause instanceof Error ? (cause.stack ?? cause.message) : String(cause)}`);
+    });
+  } else {
+    vite.middlewares(req, res);
+  }
+});
+server.listen(port, '127.0.0.1');
+
+async function stop(): Promise<void> {
+  server.close();
+  await vite.close();
+  await booted.app.shutdown();
+}
+process.once('SIGTERM', () => void stop().then(() => process.exit(0)));
+process.once('SIGINT', () => void stop().then(() => process.exit(0)));

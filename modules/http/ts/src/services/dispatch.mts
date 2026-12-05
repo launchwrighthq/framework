@@ -1,0 +1,137 @@
+// One request of `buildHonoApp`: its container scope, its context, the middleware chains, the
+// error body and the count in the metrics.
+import { type App, type Clock, type Logger, messageOf } from '@launchwrighthq/kernel';
+import type { VitalsSink, VitalsStatus } from '@launchwrighthq/observe';
+import type { Context } from 'hono';
+import { REQUEST } from '../tokens.mts';
+import { type ErrorBodyShaper, errorResponse, type RequestContext, shapeError } from './context.mts';
+import type { LocaleResolver } from './locale.mts';
+import { type HttpMetrics, statusClass } from './metrics.mts';
+import { type Middleware, runChain } from './middleware.mts';
+import { withRelease } from './release.mts';
+import type { RouteEntry } from './routes.mts';
+import type { SecurityHeaders } from './security-headers.mts';
+
+/** The last step of a route: the handler, the page renderer or the forward. */
+export type Final = (ctx: RequestContext) => Promise<Response>;
+
+/** What every request of one Hono app shares. */
+export interface DispatchParts {
+  app: App;
+  log: Logger;
+  clock: Clock;
+  resolver: LocaleResolver;
+  /** The middleware of every request, before the chain of the route. */
+  globalChain: readonly Middleware[];
+  shaper: ErrorBodyShaper | undefined;
+  metrics: HttpMetrics | undefined;
+  vitals: Pick<VitalsSink, 'noteRequest'> | undefined;
+  /** The release id that `x-lw-release` carries. */
+  release: string;
+  /** Adds the security headers of config `http.securityHeaders` to each answer. */
+  security: SecurityHeaders;
+}
+
+/** Answers one request: `label` names the route in the metrics. */
+export type Dispatch = (c: Context, route: RouteEntry | undefined, locale: string | undefined, chain: readonly Middleware[], final: Final, label?: string) => Promise<Response>;
+
+/** The peer address that the runtime entry gives in `env`. */
+function remoteAddress(env: unknown): string | undefined {
+  const e = env as
+    | {
+        lwRemoteAddr?: string;
+        incoming?: { socket?: { remoteAddress?: string } };
+        requestContext?: { http?: { sourceIp?: string }; identity?: { sourceIp?: string } };
+      }
+    | undefined;
+  return e?.lwRemoteAddr ?? e?.incoming?.socket?.remoteAddress ?? e?.requestContext?.http?.sourceIp ?? e?.requestContext?.identity?.sourceIp;
+}
+
+/** The raw request target that the Node entry gives in `env.incoming.url`. */
+function rawTarget(env: unknown): string | undefined {
+  const url = (env as { incoming?: { url?: unknown } } | undefined)?.incoming?.url;
+  return typeof url === 'string' ? url : undefined;
+}
+
+/** The context of one request in `scope`. */
+function requestContext(c: Context, route: RouteEntry | undefined, locale: string | undefined, scope: ReturnType<App['createScope']>, resolver: LocaleResolver): RequestContext {
+  const url = new URL(c.req.url);
+  const remoteAddr = remoteAddress(c.env);
+  const target = rawTarget(c.env);
+  return {
+    req: c.req.raw,
+    url,
+    params: route === undefined ? {} : c.req.param(),
+    query: Object.fromEntries(url.searchParams),
+    locale: locale ?? resolver.resolve(c.req.raw),
+    host: url.host,
+    ...(remoteAddr !== undefined ? { remoteAddr } : {}),
+    ...(target !== undefined ? { target } : {}),
+    ...(typeof c.env === 'object' && c.env !== null ? { env: c.env as Record<string, unknown> } : {}),
+    container: scope,
+    ...(route !== undefined ? { route } : {}),
+    vars: new Map(),
+    get: (t) => scope.get(t),
+  };
+}
+
+/** Counts one answer in the metrics and the vitals line. A failure is logged and never changes the response. */
+function count(parts: DispatchParts, route: string, method: string, status: number, startedAt: number): void {
+  try {
+    parts.metrics?.request({ route, method, status });
+    parts.vitals?.noteRequest(statusClass(status) as VitalsStatus, parts.clock.now() - startedAt);
+  } catch (err) {
+    parts.log.error('http.metrics.failed', { error: messageOf(err), route });
+  }
+}
+
+/** Runs the global chain, then the route chain and `final`. Any error becomes an error answer, shaped by `HTTP_ERROR_BODY`. */
+async function answer(parts: DispatchParts, ctx: RequestContext, chain: readonly Middleware[], final: Final): Promise<Response> {
+  const inner = async (): Promise<Response> => {
+    try {
+      return await runChain(chain, ctx, () => final(ctx));
+    } catch (err) {
+      return errorResponse(err, parts.log, ctx);
+    }
+  };
+  let res: Response;
+  try {
+    res = await runChain(parts.globalChain, ctx, inner);
+  } catch (err) {
+    res = errorResponse(err, parts.log, ctx);
+  }
+  if (parts.shaper === undefined) return res;
+  try {
+    return await shapeError(res, ctx, parts.shaper);
+  } catch (err) {
+    // A broken shaper keeps the default body, so the caller still gets the error code.
+    parts.log.error('http.error_body.failed', { error: messageOf(err), path: ctx.url.pathname });
+    return res;
+  }
+}
+
+/**
+ * The dispatch of one Hono app. Each request gets its own container scope with `REQUEST` bound;
+ * the scope is disposed after the response. Every answer carries `x-lw-release` and the security
+ * headers.
+ */
+export function makeDispatch(parts: DispatchParts): Dispatch {
+  return async (c, route, locale, chain, final, label = route?.path ?? 'unmatched') => {
+    const startedAt = parts.clock.now();
+    const scope = parts.app.createScope();
+    const ctx = requestContext(c, route, locale, scope, parts.resolver);
+    scope.instance(REQUEST, ctx);
+    let res: Response;
+    try {
+      res = await answer(parts, ctx, chain, final);
+    } finally {
+      try {
+        await scope.dispose();
+      } catch (err) {
+        parts.log.error('http.scope.dispose', { error: messageOf(err), path: ctx.url.pathname });
+      }
+    }
+    count(parts, label, ctx.req.method, res.status, startedAt);
+    return withRelease(parts.security(res, route), parts.release);
+  };
+}

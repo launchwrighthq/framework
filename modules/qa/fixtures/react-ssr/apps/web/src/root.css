@@ -1,0 +1,26 @@
+body {
+  margin: 0;
+  font-family: sans-serif;
+  background: #ffffff;
+  color: #1b1b1b;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 24px;
+}
+
+.shell nav {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  background: #e8eef7;
+}
+
+.card {
+  padding: 16px;
+  border: 2px solid #3060a0;
+  border-radius: 8px;
+}

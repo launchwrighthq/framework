@@ -1,0 +1,149 @@
+[
+  {
+    "text": "Prologue",
+    "items": [
+      { "text": "Release Notes", "link": "/prologue/release-notes" },
+      { "text": "Upgrade Guide", "link": "/prologue/upgrade-guide" }
+    ]
+  },
+  {
+    "text": "Getting Started",
+    "items": [
+      { "text": "Installation", "link": "/getting-started/installation" },
+      { "text": "Configuration", "link": "/getting-started/configuration" },
+      { "text": "Directory Structure", "link": "/getting-started/directory-structure" },
+      { "text": "Project Structure", "link": "/getting-started/project-structure" },
+      { "text": "Environment", "link": "/getting-started/environment" },
+      { "text": "The lw CLI", "link": "/getting-started/lw-cli" },
+      { "text": "Deployment", "link": "/getting-started/deployment" }
+    ]
+  },
+  {
+    "text": "Architecture Concepts",
+    "items": [
+      { "text": "Request Lifecycle", "link": "/architecture/request-lifecycle" },
+      { "text": "Kernel and Container", "link": "/architecture/kernel-container" },
+      { "text": "Providers", "link": "/architecture/providers" },
+      { "text": "Modules and Manifests", "link": "/architecture/modules-manifests" },
+      { "text": "Drivers and Contracts", "link": "/architecture/drivers-contracts" },
+      { "text": "TypeScript and Python", "link": "/architecture/typescript-python" }
+    ]
+  },
+  {
+    "text": "The Basics",
+    "items": [
+      { "text": "Routing", "link": "/basics/routing" },
+      { "text": "Guards", "link": "/basics/guards" },
+      { "text": "Requests and Responses", "link": "/basics/requests-responses" },
+      { "text": "Validation", "link": "/basics/validation" },
+      { "text": "Errors", "link": "/basics/errors" },
+      { "text": "Pages and Loaders", "link": "/basics/pages-loaders" },
+      { "text": "API Versions", "link": "/basics/api-versions" },
+      { "text": "Console Pages", "link": "/basics/console-pages" },
+      { "text": "Rate Limiting", "link": "/basics/rate-limiting" },
+      { "text": "Logging and Metrics", "link": "/basics/logging-metrics" }
+    ]
+  },
+  {
+    "text": "Digging Deeper",
+    "items": [
+      { "text": "Events", "link": "/digging-deeper/events" },
+      { "text": "Queues", "link": "/digging-deeper/queues" },
+      { "text": "Scheduling", "link": "/digging-deeper/scheduling" },
+      { "text": "Cache", "link": "/digging-deeper/cache" },
+      { "text": "File Storage", "link": "/digging-deeper/file-storage" },
+      { "text": "Mail", "link": "/digging-deeper/mail" },
+      { "text": "Notifications", "link": "/digging-deeper/notifications" },
+      { "text": "Broadcasts", "link": "/digging-deeper/broadcasts" },
+      { "text": "Modals", "link": "/digging-deeper/modals" },
+      { "text": "Telegram", "link": "/digging-deeper/telegram" },
+      { "text": "Localization", "link": "/digging-deeper/localization" },
+      { "text": "SEO", "link": "/digging-deeper/seo" },
+      { "text": "Rendering", "link": "/digging-deeper/rendering" },
+      { "text": "Dynamic Config", "link": "/digging-deeper/dynamic-config" },
+      { "text": "Webhooks", "link": "/digging-deeper/webhooks" },
+      { "text": "Brand", "link": "/digging-deeper/brand" },
+      { "text": "Tunnels", "link": "/digging-deeper/tunnels" },
+      { "text": "Lab", "link": "/digging-deeper/lab" }
+    ]
+  },
+  {
+    "text": "Security",
+    "items": [
+      { "text": "Authentication", "link": "/security/authentication" },
+      { "text": "Authorization", "link": "/security/authorization" },
+      { "text": "Tenancy", "link": "/security/tenancy" },
+      { "text": "Audit Log", "link": "/security/audit-log" },
+      { "text": "Approvals", "link": "/security/approvals" },
+      { "text": "Abuse Protection", "link": "/security/abuse-protection" },
+      { "text": "Secrets", "link": "/security/secrets" }
+    ]
+  },
+  {
+    "text": "Database",
+    "items": [
+      { "text": "Getting Started", "link": "/database/getting-started" },
+      { "text": "Tables and Tenancy", "link": "/database/tables-tenancy" },
+      { "text": "Migrations", "link": "/database/migrations" },
+      { "text": "Models and Repositories", "link": "/database/models-repositories" },
+      { "text": "Python Access", "link": "/database/python-access" },
+      { "text": "Soft Delete and Erasure", "link": "/database/soft-delete-erasure" }
+    ]
+  },
+  {
+    "text": "Clients and UI",
+    "items": [
+      { "text": "Client Apps", "link": "/clients-ui/client-apps" },
+      { "text": "Builds", "link": "/clients-ui/builds" },
+      { "text": "UI Kit", "link": "/clients-ui/ui-kit" },
+      { "text": "Themes", "link": "/clients-ui/themes" }
+    ]
+  },
+  {
+    "text": "AI",
+    "items": [
+      { "text": "LLM Calls", "link": "/ai/llm-calls" },
+      { "text": "Prompt Files", "link": "/ai/prompt-files" },
+      { "text": "AI Media", "link": "/ai/ai-media" },
+      { "text": "GPU Fleet", "link": "/ai/gpu-fleet" },
+      { "text": "GPU Images", "link": "/ai/gpu-images" },
+      { "text": "Model Weights", "link": "/ai/model-weights" },
+      { "text": "LoRA Training", "link": "/ai/lora-training" },
+      { "text": "Proxies", "link": "/ai/proxies" }
+    ]
+  },
+  {
+    "text": "Payments and Growth",
+    "items": [
+      { "text": "Payments", "link": "/payments-growth/payments" },
+      { "text": "Analytics", "link": "/payments-growth/analytics" },
+      { "text": "A/B Tests", "link": "/payments-growth/ab-tests" }
+    ]
+  },
+  {
+    "text": "Testing",
+    "items": [
+      { "text": "Getting Started", "link": "/testing/getting-started" },
+      { "text": "Test Tiers", "link": "/testing/test-tiers" },
+      { "text": "Fakes", "link": "/testing/fakes" },
+      { "text": "Contract Suites", "link": "/testing/contract-suites" },
+      { "text": "Recorded HTTP", "link": "/testing/recorded-http" },
+      { "text": "QA Runs", "link": "/testing/qa-runs" },
+      { "text": "QA Devices", "link": "/testing/qa-devices" },
+      { "text": "QA Intake", "link": "/testing/qa-intake" }
+    ]
+  },
+  {
+    "text": "Operations",
+    "items": [
+      { "text": "Edge", "link": "/operations/edge" },
+      { "text": "CI", "link": "/operations/ci" },
+      { "text": "Write a Deploy Step", "link": "/operations/deploy-steps" },
+      { "text": "Backup Restore", "link": "/operations/backup-restore" },
+      { "text": "Versioning and Releases", "link": "/operations/versioning" },
+      { "text": "Ops", "link": "/operations/ops" },
+      { "text": "Monitoring", "link": "/operations/monitoring" },
+      { "text": "Dev Services", "link": "/operations/dev-services" }
+    ]
+  }
+]

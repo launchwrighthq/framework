@@ -1,0 +1,61 @@
+import { z } from '@launchwrighthq/kernel';
+
+/**
+ * Config section `webhooks`.
+ * - `maxAttempts`: the attempts of one delivery. After the last failed attempt, the delivery is `failed`.
+ * - `failingAfter`: the consecutive failed attempts after which an endpoint is marked `failing`.
+ * - `timeoutMs`: the longest wait for the answer of one attempt.
+ * - `backoff`: the retry delay when the answer has no `Retry-After`:
+ *   `min(maxMs, baseMs * 2^(attempt - 1)) * random(0.5, 1.0)`.
+ * - `allowHttp`: a development flag. True allows `http:` endpoint URLs. Private hosts stay refused.
+ * - `retentionDays`: the job `webhooks.prune` deletes delivered rows older than this.
+ * - `pruneCron`: the cron of `webhooks.prune`, in UTC.
+ * - `disableOn`: HTTP statuses that turn the endpoint off at once, for example `[410]`.
+ * - `autoDisable`: true turns the endpoint off when a delivery fails its last attempt.
+ * - `signer`: the wire format of each attempt: the header names, the signed content and the body.
+ */
+export const webhookSigner = z
+  .object({
+    /** The signature header, for example `Lw-Signature`. Its value is `t=<unix seconds>,<version>=<hex HMAC>`. */
+    header: z.string().min(1).default('Lw-Signature'),
+    version: z.string().regex(/^v[0-9]+$/).default('v2'),
+    /** What the HMAC covers: `t.id.body` is `<t>.<delivery id>.<body>`, `t.body` is `<t>.<body>`. */
+    content: z.enum(['t.id.body', 't.body']).default('t.id.body'),
+    eventHeader: z.string().min(1).default('Lw-Event'),
+    deliveryHeader: z.string().min(1).default('Lw-Delivery'),
+    userAgent: z.string().min(1).default('Launchwright-Webhooks/1'),
+    /**
+     * The field names of the JSON body, in this order: `id`, `type`, `delivery`, `createdAt`,
+     * `data`. Null leaves a field out. `delivery` holds the delivery id.
+     */
+    envelope: z
+      .object({
+        id: z.string().min(1).nullable().default('id'),
+        type: z.string().min(1).default('type'),
+        delivery: z.string().min(1).nullable().default(null),
+        createdAt: z.string().min(1).nullable().default('created_at'),
+        data: z.string().min(1).default('data'),
+      })
+      .prefault({}),
+  })
+  .prefault({});
+export type WebhookSigner = z.infer<typeof webhookSigner>;
+
+export const webhooksConfig = z.object({
+  maxAttempts: z.number().int().min(1).max(50).default(8),
+  failingAfter: z.number().int().min(1).default(5),
+  timeoutMs: z.number().int().min(100).max(60_000).default(10_000),
+  backoff: z
+    .object({
+      baseMs: z.number().int().positive().default(30_000),
+      maxMs: z.number().int().positive().default(21_600_000),
+    })
+    .prefault({}),
+  allowHttp: z.boolean().default(false),
+  retentionDays: z.number().int().min(1).default(30),
+  pruneCron: z.string().min(1).default('23 * * * *'),
+  disableOn: z.array(z.number().int().min(100).max(599)).default([]),
+  autoDisable: z.boolean().default(false),
+  signer: webhookSigner,
+});
+export type WebhooksConfig = z.infer<typeof webhooksConfig>;

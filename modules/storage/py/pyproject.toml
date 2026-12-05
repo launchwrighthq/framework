@@ -1,0 +1,24 @@
+[project]
+name = "launchwright-storage"
+version = "0.16.2"
+license = "MIT"
+description = "Launchwright storage: object storage drivers, presigned URLs and key templates"
+requires-python = ">=3.12"
+dependencies = ["launchwright-kernel", "pydantic>=2.9", "boto3>=1.40", "httpx>=0.28"]
+
+[dependency-groups]
+dev = ["boto3-stubs[s3]>=1.40"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/launchwright"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"../env.toml" = "launchwright/storage/env.toml"
+"../fixtures/contract" = "launchwright/storage/fixtures/contract"
+
+[tool.uv.sources]
+launchwright-kernel = { workspace = true }

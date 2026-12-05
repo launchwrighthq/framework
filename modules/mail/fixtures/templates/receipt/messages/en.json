@@ -1,0 +1,1 @@
+{ "subject": "Receipt {id}", "line": "Total: {total, number, ::currency/EUR}" }

@@ -1,0 +1,14 @@
+{
+  "name": "modproject",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@launchwrighthq/ci": "0.1.0",
+    "@launchwrighthq/config": "0.1.0",
+    "@launchwrighthq/db": "0.1.0",
+    "@launchwrighthq/dev": "0.1.0",
+    "@launchwrighthq/env": "0.1.0",
+    "@launchwrighthq/kernel": "0.1.0",
+    "@launchwrighthq/testing": "0.1.0"
+  }
+}

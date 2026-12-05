@@ -1,0 +1,13 @@
+<mjml lang="{{ locale }}" dir="{{ dir }}">
+  <mj-head>
+    <mj-title>{{ subject }}</mj-title>
+  </mj-head>
+  <mj-body background-color="#fff0f5">
+    <mj-section>
+      <mj-column>
+        <mj-text css-class="brand-header">Brand mail</mj-text>
+        {{ content }}
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

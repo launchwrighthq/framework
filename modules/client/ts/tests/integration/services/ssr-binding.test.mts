@@ -1,0 +1,208 @@
+import { cp, mkdir, writeFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { buildHonoApp, httpProvider, NODE_MIDDLEWARE, NODE_SERVER_HOOKS, PAGE_RENDERER, routes } from '@launchwrighthq/http';
+import { fixedSizingProvider } from '@launchwrighthq/http/testing';
+import { type App, createApp, jsonLogger, resolveApps } from '@launchwrighthq/kernel';
+import { tmpDir } from '@launchwrighthq/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+import { bindPageRenderers, type BindPageRenderersOptions, type DevServers, type DevSsrHandle, TELEGRAM_SDK_URL, TELEGRAM_THEME_SCRIPT_ID, telegramThemeScript } from '../../../src/index.mts';
+import { payloadOf } from '../../support/fake-adapter.mts';
+
+const BUNDLE = join(dirname(fileURLToPath(import.meta.url)), '../../support/ssr-bundle');
+const SERVER_ENTRY = join(BUNDLE, 'server/entry-server.mjs');
+
+const opened: DevServers[] = [];
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((d) => d.close()));
+});
+
+const TABLE = routes((r) =>
+  r.group({ name: 'site', locales: 'none' }, (g) => {
+    g.page('/', 'home');
+    g.page('/items/:id', 'item');
+  }),
+);
+
+/** `TABLE` and a group with `ssr: true`, which renders on the server in an app with SSR off. */
+const LIVE_TABLE = routes((r) => {
+  r.group({ name: 'site', locales: 'none' }, (g) => g.page('/', 'home'));
+  r.group({ name: 'live', locales: 'none', prefix: '/live', ssr: true }, (g) => g.page('/items/:id', 'item'));
+});
+
+/** A `createDevSsr` whose server entry is the fixture bundle. `started` gets the options of each start. */
+function fakeDevSsr(started: Array<{ root: string }>): BindPageRenderersOptions['createDevSsr'] {
+  return async (o) => {
+    started.push(o);
+    return {
+      middleware: (_req, _res, next) => next(),
+      loadServerEntry: async () => import(pathToFileURL(SERVER_ENTRY).href),
+      template: async () => '<!doctype html><html><head><!--ssr-head--></head><body><!--ssr-body--><!--ssr-scripts--></body></html>',
+      close: async () => undefined,
+    };
+  };
+}
+
+/** A project root with the built bundles of web app `client`. The server entry re-exports the fixture, whose imports are relative. */
+async function builtProject(opts: { mini?: boolean } = {}): Promise<string> {
+  const root = await tmpDir();
+  const parts: Array<[string, string]> = [['client', 'dist/client']];
+  if (opts.mini === true) parts.push(['mini/client', 'dist/client/mini']);
+  for (const [from, to] of parts) {
+    await cp(join(BUNDLE, from), join(root, to, 'client'), { recursive: true });
+    await mkdir(join(root, to, 'server'), { recursive: true });
+    await writeFile(join(root, to, 'server', 'entry-server.mjs'), `export * from '${pathToFileURL(SERVER_ENTRY).href}';\n`);
+  }
+  return root;
+}
+
+async function boot(root: string, opts: { miniApp?: boolean; ssr?: boolean; missingBundle?: 'fail' | 'skip'; dev?: boolean; bind?: Omit<BindPageRenderersOptions, 'root'>; table?: typeof TABLE } = {}) {
+  const lines: Array<Record<string, unknown>> = [];
+  const app: App = createApp({
+    providers: [httpProvider, fixedSizingProvider],
+    config: {
+      apps: resolveApps({ apps: { api: { runtime: 'node' }, client: { runtime: 'web', servedBy: 'api', ...(opts.ssr === undefined ? {} : { ssr: opts.ssr }), ...(opts.miniApp === true ? { miniApp: true } : {}) } } }),
+      client: { ssr: { missingBundle: opts.missingBundle ?? 'fail', miniSdk: true } },
+      ...(opts.dev === true ? { kernel: { dev: true } } : {}),
+    },
+    logger: jsonLogger({ write: (line: string) => lines.push(JSON.parse(line) as Record<string, unknown>) }),
+  });
+  await app.boot();
+  const devServers = await bindPageRenderers(app, { root, ...opts.bind });
+  return { app, lines, devServers, hono: buildHonoApp(app, [opts.table ?? TABLE]) };
+}
+
+describe('bindPageRenderers', () => {
+  it('renders a page route from the built server bundle with the template head', async () => {
+    const { hono } = await boot(await builtProject());
+    const res = await hono.request('/');
+    const html = await res.text();
+    expect(res.status).toBe(200);
+    expect(html).toContain('<meta name="fixture" content="bundle-head">');
+    expect(html).toContain('<div id="app"><p>home at /</p></div>');
+    expect(html.indexOf('<link rel="stylesheet" href="/assets/home-d4.css">')).toBeLessThan(html.indexOf('<div id="app">'));
+    expect(html.indexOf('<link rel="stylesheet" href="/assets/entry-b2.css">')).toBeLessThan(html.indexOf('<div id="app">'));
+    expect(html.match(/src="\/assets\/entry-a1\.js"/g)).toHaveLength(1);
+    expect(payloadOf(html).routes).toEqual([
+      { path: '/', page: 'home', locales: 'none' },
+      { path: '/items/:id', page: 'item', locales: 'none' },
+    ]);
+  });
+
+  it('serves hashed assets for a year and documents with no store', async () => {
+    const { hono } = await boot(await builtProject());
+    expect((await hono.request('/assets/entry-a1.js')).headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect((await hono.request('/robots.txt')).headers.get('cache-control')).toBe('public, max-age=300');
+    const doc = await hono.request('/');
+    expect(doc.headers.get('cache-control')).toBe('private, no-store');
+    expect(doc.headers.get('x-lw-ssr')).toBe('1');
+    expect((await hono.request('/.vite/manifest.json')).status).toBe(404);
+  });
+
+  it('stops the boot when the server bundle is missing and names the path', async () => {
+    const root = await tmpDir();
+    await expect(boot(root)).rejects.toMatchObject({ code: 'client.ssr.bundle_missing', message: expect.stringContaining(join(root, 'dist/client/server/entry-server.mjs')) });
+  });
+
+  it('stops the boot of an SSR-off app on generated entries whose server bundle is missing', async () => {
+    const root = await tmpDir();
+    // An app folder with no index.html uses the generated entries, so its documents come from the bundle.
+    await mkdir(join(root, 'apps/client'), { recursive: true });
+    await expect(boot(root, { ssr: false })).rejects.toMatchObject({ code: 'client.ssr.bundle_missing', message: expect.stringContaining('also with ssr: false') });
+  });
+
+  it('logs a missing bundle at warn and binds no renderer with missingBundle skip', async () => {
+    const { app, lines } = await boot(await tmpDir(), { missingBundle: 'skip' });
+    expect(app.has(PAGE_RENDERER)).toBe(false);
+    expect(lines.find((l) => l.msg === 'client.ssr.bundle_missing')).toMatchObject({ level: 'warn', app: 'client', mini: false });
+  });
+
+  it('renders Mini App documents under the mount from the Mini App bundle', async () => {
+    const { hono } = await boot(await builtProject({ mini: true }), { miniApp: true });
+    const home = await (await hono.request('/tg/')).text();
+    expect(home).toContain('<div id="app"><p>home at /tg/</p></div>');
+    expect(home.slice(home.indexOf('<head>') + '<head>'.length).trimStart().startsWith(`<script src="${TELEGRAM_SDK_URL}"></script><script id="${TELEGRAM_THEME_SCRIPT_ID}">${telegramThemeScript()}</script>`)).toBe(true);
+    const item = await (await hono.request('/tg/items/7')).text();
+    expect(item).toContain('<p>item at /tg/</p>');
+    expect(payloadOf(item)).toMatchObject({ page: 'item', params: { id: '7' }, mini: true, base: '/tg/' });
+    expect((await hono.request('/tg/assets/mini-e5.js')).headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(await (await hono.request('/')).text()).toContain('<p>home at /</p>');
+  });
+
+  it('starts the dev server of Vite with the HTTP server of serveNode and renders through it', async () => {
+    const root = await tmpDir();
+    const started: Array<{ root: string; httpServer?: Server; importExternal?: unknown }> = [];
+    let loads = 0;
+    let closed = 0;
+    const middleware: DevSsrHandle['middleware'] = (_req, _res, next) => next();
+    const createDevSsr = async (o: { root: string; httpServer?: Server; importExternal?: unknown }): Promise<DevSsrHandle> => {
+      started.push(o);
+      return {
+        middleware,
+        loadServerEntry: async () => {
+          loads += 1;
+          return import(pathToFileURL(SERVER_ENTRY).href);
+        },
+        template: async (url) => `<!doctype html><html><head><meta name="dev" content="${url}"><!--ssr-head--></head><body><!--ssr-body--><!--ssr-scripts--></body></html>`,
+        close: async () => void (closed += 1),
+      };
+    };
+    const { app, hono, devServers } = await boot(root, { dev: true, bind: { createDevSsr } });
+    expect(started).toEqual([]);
+    const httpServer = createServer();
+    for (const hook of app.get(NODE_SERVER_HOOKS)) hook(httpServer);
+    expect(started).toEqual([{ root: join(root, 'apps/client'), httpServer, importExternal: expect.any(Function) }]);
+    expect(app.get(NODE_MIDDLEWARE)).toHaveLength(1);
+    const html = await (await hono.request('/?a=1')).text();
+    await hono.request('/');
+    expect(html).toContain('<meta name="dev" content="/?a=1">');
+    expect(html).toContain('<p>home at /</p>');
+    expect(loads).toBe(2);
+    expect(started).toHaveLength(1);
+    await devServers.close();
+    expect(closed).toBe(1);
+  });
+
+  it('starts the dev server with hot updates off for a request that comes before serveNode', async () => {
+    const started: Array<{ httpServer?: Server }> = [];
+    const createDevSsr = async (o: { httpServer?: Server }): Promise<DevSsrHandle> => {
+      started.push(o);
+      return {
+        middleware: (_req, _res, next) => next(),
+        loadServerEntry: async () => import(pathToFileURL(SERVER_ENTRY).href),
+        template: async () => '<!doctype html><html><head><!--ssr-head--></head><body><!--ssr-body--><!--ssr-scripts--></body></html>',
+        close: async () => undefined,
+      };
+    };
+    const { hono, devServers } = await boot(await tmpDir(), { dev: true, bind: { createDevSsr } });
+    opened.push(devServers);
+    expect(await (await hono.request('/')).text()).toContain('<p>home at /</p>');
+    expect(started.map((o) => o.httpServer)).toEqual([undefined]);
+  });
+
+  it('renders a web app with SSR off on the generated entries through the dev server', async () => {
+    // No index.html in the app folder: the generated entries. The fake adapter streams every page, so the payload shows the choice.
+    const root = await tmpDir();
+    await mkdir(join(root, 'apps/client'), { recursive: true });
+    const started: Array<{ root: string }> = [];
+    const { hono, devServers } = await boot(root, { dev: true, ssr: false, table: LIVE_TABLE, bind: { createDevSsr: fakeDevSsr(started) } });
+    opened.push(devServers);
+    const home = await (await hono.request('/')).text();
+    expect(payloadOf(home)).toMatchObject({ page: 'home', ssr: false, content: 'fallback' });
+    const live = await (await hono.request('/live/items/7')).text();
+    expect(payloadOf(live)).toMatchObject({ page: 'item', ssr: true, content: 'page' });
+    expect(started.map((o) => o.root)).toEqual([join(root, 'apps/client')]);
+  });
+
+  it('leaves a web app with SSR off and its own module script to its own dev process', async () => {
+    const root = await tmpDir();
+    await mkdir(join(root, 'apps/client'), { recursive: true });
+    await writeFile(join(root, 'apps/client/index.html'), '<body><div id="app"></div><script type="module" src="/src/main.tsx"></script></body>');
+    const started: Array<{ root: string }> = [];
+    const { app, devServers } = await boot(root, { dev: true, ssr: false, bind: { createDevSsr: fakeDevSsr(started) } });
+    opened.push(devServers);
+    expect(app.has(PAGE_RENDERER)).toBe(false);
+    expect(started).toEqual([]);
+  });
+});

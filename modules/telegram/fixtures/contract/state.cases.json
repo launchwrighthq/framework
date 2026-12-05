@@ -1,0 +1,16 @@
+{
+  "kind": "state",
+  "specVersion": "1",
+  "cases": [
+    { "name": "a value comes back as a copy" },
+    { "name": "a missing key reads as undefined" },
+    { "name": "set replaces a value and delete removes it" },
+    { "name": "a value without a TTL stays until delete" },
+    { "name": "a value expires after its TTL" },
+    { "name": "take reads the value and deletes it" },
+    { "name": "consume spends each use until none is left" },
+    { "name": "consume without a use count never runs out" },
+    { "name": "a bad TTL, a bad use count or an undefined value fails" },
+    { "name": "prune removes the expired entries" }
+  ]
+}

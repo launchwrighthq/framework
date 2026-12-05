@@ -1,0 +1,8 @@
+{
+  "kind": "ops.alerts",
+  "specVersion": "1",
+  "cases": [
+    { "name": "deliver keeps key, severity, message, time and the suppressed count" },
+    { "name": "delivers every severity, in order" }
+  ]
+}

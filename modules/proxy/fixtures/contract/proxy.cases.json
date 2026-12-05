@@ -1,0 +1,18 @@
+{
+  "kind": "proxy",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "inventory lists dialable proxies, or none without the capability" },
+    { "name": "a lease names the identity, the provider and a dialable proxy" },
+    { "name": "a sticky lease gives the same proxy to one identity until release" },
+    { "name": "two identities get different sticky proxies" },
+    { "name": "release ends a lease and a second release is no error" },
+    { "name": "a lease skips excluded proxies" },
+    { "name": "a lease in a country gives a proxy of that country, with the capability" },
+    { "name": "a lease refuses an empty identity and a bad country" },
+    { "name": "a probe of a leased proxy is ok and names the exit" },
+    { "name": "a proxy hides its password in JSON, in inspect and in its redacted URL" },
+    { "name": "rotate keeps the endpoint and changes the exit, with the capability" }
+  ]
+}

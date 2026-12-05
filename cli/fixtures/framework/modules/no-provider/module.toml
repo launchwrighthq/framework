@@ -1,0 +1,5 @@
+name = "no-provider"
+summary = "Fixture module no-provider"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]

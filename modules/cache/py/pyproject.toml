@@ -1,0 +1,30 @@
+[project]
+name = "launchwright-cache"
+version = "0.16.2"
+license = "MIT"
+description = "Launchwright cache: redis, memory and database drivers, wrap with single flight, a miss on an outage"
+requires-python = ">=3.12"
+dependencies = ["launchwright-kernel", "pydantic>=2.9", "psycopg[binary]>=3.3", "redis>=5.2"]
+
+[dependency-groups]
+dev = ["fakeredis>=2.26"]
+
+[project.optional-dependencies]
+testing = ["pytest>=9.0", "pytest-asyncio>=0.24"]
+
+[project.entry-points.pytest11]
+launchwright_cache = "launchwright.cache.testing.fixtures"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/launchwright"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"../env.toml" = "launchwright/cache/env.toml"
+"../fixtures/contract" = "launchwright/cache/fixtures/contract"
+
+[tool.uv.sources]
+launchwright-kernel = { workspace = true }

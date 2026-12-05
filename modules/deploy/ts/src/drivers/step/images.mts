@@ -1,0 +1,172 @@
+import { join } from 'node:path';
+import { BaseDriver, type Clock, LaunchwrightError, NO_VERSION, parseVersion, systemClock, VERSION_FILE, z } from '@launchwrighthq/kernel';
+import { execGit, type GitRunner } from '../../services/commit-rule.mts';
+import { type CommitTree, commitTree } from '../../services/commit-tree.mts';
+import { TARGETS_FILE } from '../../services/deploy-folder.mts';
+import { appInputs, DEFAULT_PLATFORMS, imageApps, treeApps } from '../../services/image-inputs.mts';
+import { REGISTRY_HOSTS, REGISTRY_KEYS, REGISTRY_KINDS, type RegistryKind, type RegistryOpener, dockerRegistry, withRegistry } from '../../services/registry.mts';
+import { allApps, type ReleaseApps, readReleaseApps } from '../../services/release-apps.mts';
+import { failureLine } from '../../services/process-runner.mts';
+import { checkSsrBundle, imageWebApps, renderedWebApps } from '../../services/ssr-bundle.mts';
+import { workspacePackages } from '../../services/workspace-graph.mts';
+import { type DeployStep, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult } from './contract.mts';
+
+const REPOSITORY = /^[a-z0-9.-]+(?::[0-9]+)?(?:\/[a-z0-9._-]+)+$/;
+
+export const imagesStepConfig = z
+  .object({
+    registry: z.enum(REGISTRY_KINDS).default('ghcr'),
+    /** The image name prefix on the registry host, such as `ghcr.io/acme`. */
+    repository: z.string().regex(REPOSITORY, 'must be <registry host>/<namespace> in lower case'),
+    platforms: z.array(z.string().regex(/^[a-z0-9]+\/[a-z0-9]+(?:\/[a-z0-9]+)?$/)).min(1).default([...DEFAULT_PLATFORMS]),
+    /** Extra input globs per app. */
+    inputs: z.record(z.string(), z.array(z.string().min(1))).default({}),
+    /** Folders that no image needs. The coverage check reads it. */
+    ignore: z.array(z.string().min(1)).default([]),
+    targetsFile: z.string().min(1).default(TARGETS_FILE),
+  })
+  .refine((c) => c.repository.startsWith(`${REGISTRY_HOSTS[c.registry]}/`), { path: ['repository'], message: 'must start with the host of the registry: ghcr.io/ for ghcr, registry.digitalocean.com/ for docr' });
+
+export type ImagesSettings = z.infer<typeof imagesStepConfig>;
+
+export type ImageAction = 'reuse' | 'build';
+
+/** One app image of a run. `digest` is empty in a plan that builds. */
+export interface ImageOutput {
+  ref: string;
+  digest: string;
+  action: ImageAction;
+}
+
+/** The outputs of the `images` step. */
+export interface ImagesOutputs {
+  registry: RegistryKind;
+  images: Record<string, ImageOutput>;
+}
+
+export interface ImagesStepDeps {
+  git?: (root: string) => GitRunner;
+  registry?: RegistryOpener;
+  releaseApps?: (ctx: RunContext, targetsFile: string) => Promise<ReleaseApps>;
+  clock?: Clock;
+}
+
+/** The images outputs of an earlier step of a run, or undefined. */
+export function imagesOutputs(outputs: Record<string, unknown> | undefined): ImagesOutputs | undefined {
+  const images = outputs?.images;
+  const registry = outputs?.registry;
+  if (typeof images !== 'object' || images === null || typeof registry !== 'string') return undefined;
+  return { registry: registry as RegistryKind, images: images as Record<string, ImageOutput> };
+}
+
+/**
+ * The `images` step. Each app of the release targets gets the tag of its input hash. A tag that
+ * the registry holds for every platform is reused; a missing one is built from `git archive`.
+ */
+export class ImagesStep extends BaseDriver implements DeployStep {
+  private readonly cfg: ImagesSettings;
+
+  constructor(
+    cfg: Record<string, unknown>,
+    private readonly deps: ImagesStepDeps = {},
+  ) {
+    super('images', STEP_SPEC_VERSION, []);
+    this.cfg = imagesStepConfig.parse(cfg);
+  }
+
+  requires(): string[] {
+    return [...REGISTRY_KEYS[this.cfg.registry]];
+  }
+
+  private gitOf(ctx: RunContext): GitRunner {
+    return (this.deps.git ?? execGit)(ctx.root);
+  }
+
+  private open(): RegistryOpener {
+    return this.deps.registry ?? dockerRegistry();
+  }
+
+  /**
+   * The tag of each app of the release targets, with its folder. The image of a node app that
+   * renders a web app on the server, or builds its bundle, takes the web app folder as input
+   * (`imageWebApps`). For a web app whose documents it renders, its Dockerfile must build the
+   * server bundle (`checkSsrBundle`).
+   */
+  private async wanted(ctx: RunContext, tree: CommitTree): Promise<Array<{ app: string; path: string; ref: string }>> {
+    const release = await (this.deps.releaseApps ?? ((c, f) => readReleaseApps(c.root, f, c.targets)))(ctx, this.cfg.targetsFile);
+    const all = await treeApps(tree);
+    const apps = await imageApps(tree);
+    const packages = await workspacePackages(tree);
+    const out: Array<{ app: string; path: string; ref: string }> = [];
+    for (const app of allApps(release)) {
+      const found = apps.get(app);
+      if (found === undefined) {
+        throw new LaunchwrightError('deploy.images.app', `a release target names app ${app}, which has no image in contracts/apps.json (apps with an image: ${[...apps.keys()].join(', ') || 'none'})`, { context: { app } });
+      }
+      const serves = (await imageWebApps(tree, all, found)).map((w) => w.path);
+      const inputs = await appInputs(tree, packages, { app, path: found.path, platforms: this.cfg.platforms, extra: this.cfg.inputs[app] ?? [], serves });
+      await checkSsrBundle(tree, found, await renderedWebApps(tree, all, app));
+      out.push({ app, path: found.path, ref: `${this.cfg.repository}/${release.project}-${app}:${inputs.tag}` });
+    }
+    return out;
+  }
+
+  async plan(ctx: RunContext): Promise<StepPlan> {
+    const tree = await commitTree(this.gitOf(ctx), ctx.commit);
+    const wanted = await this.wanted(ctx, tree);
+    const images: Record<string, ImageOutput> = {};
+    await withRegistry(this.open(), this.cfg.registry, ctx.env, async ({ registry }) => {
+      for (const w of wanted) {
+        const found = await registry.lookup(w.ref);
+        const complete = found !== null && this.cfg.platforms.every((p) => found.platforms.includes(p));
+        images[w.app] = complete ? { ref: w.ref, digest: found.digest, action: 'reuse' } : { ref: w.ref, digest: '', action: 'build' };
+      }
+    });
+    const builds = Object.values(images).some((i) => i.action === 'build');
+    return { state: builds ? 'planned' : 'unchanged', summary: summaryOf(images), outputs: { registry: this.cfg.registry, images }, record: { images: recordOf(images) } };
+  }
+
+  async apply(plan: StepPlan, ctx: RunContext): Promise<StepResult> {
+    const planned = imagesOutputs(plan.outputs);
+    if (planned === undefined) throw new LaunchwrightError('deploy.images.plan', 'the images apply got a plan with no images');
+    const images = { ...planned.images };
+    const builds = Object.entries(images).filter(([, i]) => i.action === 'build');
+    if (builds.length === 0) return { state: 'unchanged', summary: summaryOf(images), outputs: { ...planned }, record: { images: recordOf(images) } };
+    const git = this.gitOf(ctx);
+    const tree = await commitTree(git, ctx.commit);
+    const apps = await imageApps(tree);
+    const stamp = await stampOf(git, tree, (this.deps.clock ?? systemClock).date());
+    await withRegistry(this.open(), this.cfg.registry, ctx.env, async (session) => {
+      const archive = join(session.dir, 'source.tar');
+      const r = await git.git(['archive', '--format=tar', '-o', archive, ctx.commit]);
+      if (r.code !== 0) throw new LaunchwrightError('deploy.images.archive', `cannot archive commit ${ctx.commit.slice(0, 12)}: ${failureLine(r)}`, { context: { commit: ctx.commit } });
+      for (const [app, image] of builds) {
+        const path = apps.get(app)?.path as string;
+        const tag = image.ref.slice(image.ref.lastIndexOf(':') + 1);
+        ctx.log(`build ${app} ${tag}`);
+        const buildArgs = { LW_APP_PATH: path, ...stamp, LW_COMMIT: ctx.commit };
+        const digest = await session.registry.build({ ref: image.ref, archive, dockerfile: `${path}/Dockerfile`, platforms: this.cfg.platforms, buildArgs }, ctx.log);
+        images[app] = { ...image, digest };
+      }
+    });
+    return { state: 'changed', summary: summaryOf(images), outputs: { registry: planned.registry, images }, record: { images: recordOf(images) } };
+  }
+}
+
+/** The stamp build args of a build at the tree's commit: `VERSION`, `<commit count>-<sha7>` and the build time. */
+async function stampOf(git: GitRunner, tree: CommitTree, now: Date): Promise<Record<string, string>> {
+  const version = tree.files.has(VERSION_FILE) ? parseVersion(await tree.read(VERSION_FILE), VERSION_FILE) : NO_VERSION;
+  const count = await git.git(['rev-list', '--count', tree.commit]);
+  if (count.code !== 0) throw new LaunchwrightError('deploy.images.stamp', `cannot count the commits of ${tree.commit.slice(0, 12)}: ${failureLine(count)}`, { context: { commit: tree.commit } });
+  return { LW_VERSION: version, LW_RELEASE: `${count.stdout.trim()}-${tree.commit.slice(0, 7)}`, LW_BUILT_AT: now.toISOString() };
+}
+
+function recordOf(images: Record<string, ImageOutput>): Record<string, string> {
+  return Object.fromEntries(Object.entries(images).map(([app, i]) => [app, `${i.action} ${i.ref.slice(i.ref.lastIndexOf(':') + 1)}`]));
+}
+
+function summaryOf(images: Record<string, ImageOutput>): string {
+  const of = (a: ImageAction): string[] => Object.entries(images).filter(([, i]) => i.action === a).map(([app]) => app);
+  const parts = [...(of('build').length > 0 ? [`build ${of('build').join(', ')}`] : []), ...(of('reuse').length > 0 ? [`reuse ${of('reuse').join(', ')}`] : [])];
+  return parts.join('; ') || 'no app image';
+}

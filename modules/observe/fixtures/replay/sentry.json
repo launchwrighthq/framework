@@ -1,0 +1,20 @@
+{
+  "provider": "Sentry and GlitchTip envelope endpoint, POST /api/<project id>/envelope/",
+  "config": { "dsn": "https://0123456789abcdef0123456789abcdef@errors.example.com/42", "environment": "test" },
+  "request": {
+    "method": "POST",
+    "url": "https://errors.example.com/api/42/envelope/",
+    "headers": {
+      "content-type": "application/x-sentry-envelope",
+      "x-sentry-auth": "Sentry sentry_version=7, sentry_client=launchwright.observe/<version>, sentry_key=0123456789abcdef0123456789abcdef"
+    }
+  },
+  "responses": {
+    "ok": { "status": 200, "headers": { "content-type": "application/json" }, "body": "{\"id\":\"<event_id>\"}" },
+    "refused": {
+      "status": 429,
+      "headers": { "content-type": "application/json", "retry-after": "60" },
+      "body": "{\"detail\":\"event rejected due to rate limit\"}"
+    }
+  }
+}

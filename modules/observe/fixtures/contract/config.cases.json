@@ -1,0 +1,20 @@
+{
+  "kind": "observe.config",
+  "specVersion": "1",
+  "description": "The config rules of the HTTP log and metrics drivers as data. The TS and the Python contract tests build input.driver (the class name, the same in both runtimes) from input.config and give the key of the first refused field, or null when the config is accepted. input.kind names the test file that runs the case: logs or metrics.",
+  "cases": [
+    { "name": "victorialogs without url names the key url", "input": { "kind": "logs", "driver": "VictoriaLogsDriver", "config": {} }, "expect": { "refusedKey": "url" } },
+    { "name": "datadog logs without apiKey names the key apiKey", "input": { "kind": "logs", "driver": "DatadogLogDriver", "config": {} }, "expect": { "refusedKey": "apiKey" } },
+    { "name": "datadog logs refuse the site attacker.test", "input": { "kind": "logs", "driver": "DatadogLogDriver", "config": { "apiKey": "k", "site": "attacker.test" } }, "expect": { "refusedKey": "site" } },
+    { "name": "datadog logs refuse the site datadoghq.com.attacker.test", "input": { "kind": "logs", "driver": "DatadogLogDriver", "config": { "apiKey": "k", "site": "datadoghq.com.attacker.test" } }, "expect": { "refusedKey": "site" } },
+    { "name": "datadog logs refuse the site evil.example/x?", "input": { "kind": "logs", "driver": "DatadogLogDriver", "config": { "apiKey": "k", "site": "evil.example/x?" } }, "expect": { "refusedKey": "site" } },
+    { "name": "datadog logs take the site datadoghq.eu", "input": { "kind": "logs", "driver": "DatadogLogDriver", "config": { "apiKey": "k", "site": "datadoghq.eu" } }, "expect": { "refusedKey": null } },
+    { "name": "victoriametrics without url names the key url", "input": { "kind": "metrics", "driver": "VictoriaMetricsDriver", "config": {} }, "expect": { "refusedKey": "url" } },
+    { "name": "datadog metrics without apiKey names the key apiKey", "input": { "kind": "metrics", "driver": "DatadogMetricsDriver", "config": {} }, "expect": { "refusedKey": "apiKey" } },
+    { "name": "otlp without endpoint names the key endpoint", "input": { "kind": "metrics", "driver": "OtlpMetricsDriver", "config": {} }, "expect": { "refusedKey": "endpoint" } },
+    { "name": "datadog metrics refuse the site attacker.test", "input": { "kind": "metrics", "driver": "DatadogMetricsDriver", "config": { "apiKey": "k", "site": "attacker.test" } }, "expect": { "refusedKey": "site" } },
+    { "name": "datadog metrics refuse the site datadoghq.com.attacker.test", "input": { "kind": "metrics", "driver": "DatadogMetricsDriver", "config": { "apiKey": "k", "site": "datadoghq.com.attacker.test" } }, "expect": { "refusedKey": "site" } },
+    { "name": "datadog metrics refuse the site evil.example/x?", "input": { "kind": "metrics", "driver": "DatadogMetricsDriver", "config": { "apiKey": "k", "site": "evil.example/x?" } }, "expect": { "refusedKey": "site" } },
+    { "name": "datadog metrics take the site us5.datadoghq.com", "input": { "kind": "metrics", "driver": "DatadogMetricsDriver", "config": { "apiKey": "k", "site": "us5.datadoghq.com", "intervalMs": 0 } }, "expect": { "refusedKey": null } }
+  ]
+}

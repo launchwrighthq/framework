@@ -1,0 +1,18 @@
+name = "http"
+summary = "Route groups, middleware, the Hono app with a request scope, runtime entries, safeFetch and rate limits"
+requires = ["kernel"]
+role = "shared"
+languages = ["ts", "py"]
+
+[contributes]
+providers = ["httpProvider"]
+stubs = "stubs"
+# A new project reads the forward targets that `lw dev` and a deploy target set.
+stub_imports = ["import { forwardTargets } from '@launchwrighthq/http';"]
+stub_config = "{ forward: { targets: forwardTargets(process.env) } }"
+
+[runtime-only]
+forward-auth = "TS only: Node sends the forward routes. A Python app behind one checks the headers of the driver."
+
+[testing]
+services = ["postgres"]

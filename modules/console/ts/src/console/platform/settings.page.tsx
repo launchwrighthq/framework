@@ -1,0 +1,384 @@
+import { Badge, Button, Card, Input, Select, Toggle } from '@launchwrighthq/ui/react';
+import { type ReactNode, useMemo, useState } from 'react';
+import { z, type ZodType } from 'zod';
+import type { SettingView } from '../../services/wire.mts';
+import { useConfirm } from '../../react/services/confirm.tsx';
+import { useConsole } from '../../react/services/context.tsx';
+import { usePoll, useWrite } from '../../react/services/data.mts';
+import { Form, useZodForm, type ZodForm } from '../../react/services/form.tsx';
+import { consolePage } from '../../react/services/page.mts';
+
+export const meta = consolePage({
+  path: '/settings',
+  permission: 'console.settings.read',
+  scope: 'platform',
+  nav: { group: 'settings', label: 'console.nav.settings', icon: 'settings', order: 10 },
+});
+
+interface Draft extends Record<string, unknown> {
+  /** The value as the field holds it: a boolean, or text (numbers and JSON are parsed on save). */
+  value: unknown;
+  reason: string;
+  /** `global`, `tenant`, or the custom scope of the scope pick. */
+  scope: string;
+}
+
+/**
+ * A setting as `GET /settings` gives it: `SettingView` with a custom scope as a possible source,
+ * the scopes of the key besides global and machine, and the family pattern of a family key.
+ */
+export type SettingField = Omit<SettingView, 'source'> & { source: string; scopes?: string[]; family?: string };
+
+/** The custom scope id that the page reads and writes, for example `{ scope: 'team', id: 'a1' }`. */
+export interface ScopePick {
+  scope: string;
+  id: string;
+}
+
+/** The custom scopes of the fields (every scope besides tenant), in the order they first appear. */
+export function customScopes(fields: readonly SettingField[]): string[] {
+  return [...new Set(fields.flatMap((f) => (f.scopes ?? []).filter((s) => s !== 'tenant')))];
+}
+
+/** The rows that a change of `field` can go to: every tenant, this tenant, and the picked custom scope id. */
+export function scopeOptions(field: SettingField, pick: ScopePick | null): Array<{ value: string; label: string }> {
+  const scopes = field.scopes ?? (field.scope === 'tenant' ? ['tenant'] : []);
+  return [
+    { value: 'global', label: 'Every tenant' },
+    ...(scopes.includes('tenant') ? [{ value: 'tenant', label: 'This tenant' }] : []),
+    ...(pick && scopes.includes(pick.scope) ? [{ value: pick.scope, label: `This ${pick.scope} (${pick.id})` }] : []),
+  ];
+}
+
+const FAMILY_PART = /^[a-z0-9][a-z0-9_-]*$/;
+
+/** The `{name}` parts of a family pattern, in key order. */
+export function familyParts(pattern: string): string[] {
+  return [...pattern.matchAll(/\{([a-z][a-z0-9_]*)\}/g)].map((m) => m[1] as string);
+}
+
+/** The member key of a family from the part values. Undefined while a part is empty or not lower case. */
+export function memberKey(pattern: string, parts: Readonly<Record<string, string>>): string | undefined {
+  let ok = true;
+  const key = pattern.replace(/\{([a-z][a-z0-9_]*)\}/g, (_all, name: string) => {
+    const value = (parts[name] ?? '').trim();
+    if (!FAMILY_PART.test(value)) ok = false;
+    return value;
+  });
+  return ok ? key : undefined;
+}
+
+/** How a flag is rolled out: to every actor, a share of the users or tenants, or listed ids. */
+export type FlagMode = 'all' | 'user' | 'tenant' | 'allow';
+
+/** A flag value as the form holds it. The percent and the ids are text until the save. */
+export interface FlagDraft extends Record<string, unknown> {
+  enabled: boolean;
+  mode: FlagMode;
+  percent: string;
+  /** The ids, separated by commas or spaces. */
+  allow: string;
+}
+
+interface FlagValueView {
+  enabled?: unknown;
+  rollout?: { by?: unknown; percent?: unknown; allow?: unknown };
+}
+
+/** The form draft of a flag value `{ enabled, rollout? }`. */
+export function flagDraft(value: unknown): FlagDraft {
+  const v = (typeof value === 'object' && value !== null ? value : {}) as FlagValueView;
+  const enabled = v.enabled === true;
+  const r = v.rollout;
+  if (r && Array.isArray(r.allow)) return { enabled, mode: 'allow', percent: '', allow: r.allow.map(String).join(', ') };
+  if (r && (r.by === 'user' || r.by === 'tenant')) return { enabled, mode: r.by, percent: String(r.percent ?? ''), allow: '' };
+  return { enabled, mode: 'all', percent: '', allow: '' };
+}
+
+/** One line for a flag value, for example "On for 25 % of the users". */
+export function flagSummary(value: unknown): string {
+  const d = flagDraft(value);
+  if (!d.enabled) return 'Off for every user';
+  if (d.mode === 'all') return 'On for every user';
+  if (d.mode === 'allow') return `On for the listed ids only: ${d.allow}`;
+  return `On for ${d.percent} % of the ${d.mode === 'user' ? 'users' : 'tenants'}`;
+}
+
+/** Checks a flag draft and turns it into the flag value that the server stores. */
+const flagDraftSchema = z
+  .object({ enabled: z.boolean(), mode: z.enum(['all', 'user', 'tenant', 'allow']), percent: z.string(), allow: z.string() })
+  .transform((d, ctx) => {
+    if (d.mode === 'all') return { enabled: d.enabled };
+    if (d.mode === 'allow') {
+      const ids = d.allow.split(/[\s,]+/).filter((id) => id !== '');
+      if (ids.length === 0) {
+        ctx.addIssue({ code: 'custom', path: ['allow'], message: 'Give one id or more' });
+        return z.NEVER;
+      }
+      return { enabled: d.enabled, rollout: { allow: ids } };
+    }
+    const percent = Number(d.percent);
+    if (d.percent.trim() === '' || !Number.isFinite(percent) || percent < 0 || percent > 100) {
+      ctx.addIssue({ code: 'custom', path: ['percent'], message: 'Give a percent from 0 to 100' });
+      return z.NEVER;
+    }
+    return { enabled: d.enabled, rollout: { by: d.mode, percent } };
+  });
+
+/** The text of a value in a text field: JSON for arrays, objects and `json`, else the plain text. A flag gives its draft. */
+export function fieldText(field: Pick<SettingView, 'type'>, value: unknown): unknown {
+  if (field.type === 'flag') return flagDraft(value);
+  if (field.type === 'boolean') return value === true;
+  if (value === null || value === undefined) return '';
+  if (field.type === 'array' || field.type === 'object' || field.type === 'json') return JSON.stringify(value, null, 2);
+  return String(value);
+}
+
+/** The zod schema of the form of one key. It turns the field text into the JSON value. */
+export function draftSchema(field: SettingField): ZodType<Draft> {
+  let value: ZodType;
+  switch (field.type) {
+    case 'boolean':
+      value = z.boolean();
+      break;
+    case 'integer':
+      value = z.coerce.number().int('Give a whole number');
+      break;
+    case 'number':
+      value = z.coerce.number('Give a number');
+      break;
+    case 'enum':
+      value = z.string().refine((v) => (field.options ?? []).map(String).includes(v), 'Choose one of the options');
+      break;
+    case 'string':
+      value = z.string();
+      break;
+    case 'flag':
+      value = flagDraftSchema;
+      break;
+    default:
+      value = z.string().transform((text, ctx) => {
+        try {
+          return JSON.parse(text) as unknown;
+        } catch (err) {
+          ctx.addIssue({ code: 'custom', message: `This is not JSON: ${(err as Error).message}` });
+          return z.NEVER;
+        }
+      });
+  }
+  if (field.nullable && field.type !== 'boolean' && field.type !== 'flag') value = z.union([z.literal('').transform(() => null), value]);
+  return z.object({ value, reason: z.string().trim().min(1, 'Give the reason for the change'), scope: z.string().min(1) }) as unknown as ZodType<Draft>;
+}
+
+type DraftForm = ZodForm<Draft>;
+
+/** The input of the value: a flag editor, a toggle, a select, a JSON text area or a text field. */
+function ValueInput({ field, form, writable }: { field: SettingField; form: DraftForm; writable: boolean }): ReactNode {
+  const v = form.values.value;
+  if (field.type === 'flag') {
+    const d = v as FlagDraft;
+    const setFlag = (patch: Partial<FlagDraft>): void => form.set('value', { ...d, ...patch });
+    return (
+      <>
+        <Toggle label="On" checked={d.enabled} disabled={!writable} onChange={(on) => setFlag({ enabled: on })} />
+        <Select
+          label="Rollout"
+          value={d.mode}
+          disabled={!writable}
+          options={[
+            { value: 'all', label: 'Every user' },
+            { value: 'user', label: 'A share of the users' },
+            { value: 'tenant', label: 'A share of the tenants' },
+            { value: 'allow', label: 'Listed user or tenant ids' },
+          ]}
+          onChange={(e) => setFlag({ mode: e.target.value as FlagMode })}
+        />
+        {d.mode === 'user' || d.mode === 'tenant' ? (
+          <Input
+            label="Percent"
+            type="number"
+            value={d.percent}
+            disabled={!writable}
+            error={form.errors['value.percent']}
+            onChange={(e) => setFlag({ percent: e.target.value })}
+          />
+        ) : null}
+        {d.mode === 'allow' ? (
+          <Input label="Ids" value={d.allow} disabled={!writable} error={form.errors['value.allow']} onChange={(e) => setFlag({ allow: e.target.value })} />
+        ) : null}
+      </>
+    );
+  }
+  if (field.type === 'boolean') return <Toggle label="Value" checked={v === true} disabled={!writable} onChange={(on) => form.set('value', on)} />;
+  if (field.type === 'enum') {
+    return (
+      <Select
+        label="Value"
+        value={String(v)}
+        disabled={!writable}
+        options={(field.options ?? []).map((o) => ({ value: String(o), label: String(o) }))}
+        onChange={(e) => form.set('value', e.target.value)}
+      />
+    );
+  }
+  if (field.type === 'array' || field.type === 'object' || field.type === 'json') {
+    return (
+      <label className="lw-console-textarea">
+        Value (JSON)
+        <textarea rows={6} value={String(v)} disabled={!writable} onChange={(e) => form.set('value', e.target.value)} aria-invalid={form.errors.value ? 'true' : undefined} />
+        {form.errors.value ? <span className="lw-console-form-error">{form.errors.value}</span> : null}
+      </label>
+    );
+  }
+  return (
+    <Input
+      label="Value"
+      type={field.type === 'string' ? 'text' : 'number'}
+      value={String(v)}
+      disabled={!writable}
+      error={form.errors.value}
+      onChange={(e) => form.set('value', e.target.value)}
+    />
+  );
+}
+
+/** The badges of a field: its source, flag, scopes, family, restart and an invalid stored value. */
+function FieldBadges({ field }: { field: SettingField }): ReactNode {
+  const scopes = field.scopes ?? (field.scope === 'tenant' ? ['tenant'] : []);
+  return (
+    <p className="lw-console-setting-badges">
+      <Badge>{field.source}</Badge> {field.type === 'flag' ? <Badge tone="secondary">flag</Badge> : null}{' '}
+      {scopes.map((s) => (
+        <Badge key={s} tone="secondary">{`${s} key`}</Badge>
+      ))}{' '}
+      {field.family !== undefined ? <Badge tone="secondary">{field.family === field.key ? 'family' : `member of ${field.family}`}</Badge> : null}{' '}
+      {field.bootOnly ? <Badge tone="warning">restart</Badge> : null} {field.invalid ? <Badge tone="error">stored value invalid</Badge> : null}
+    </p>
+  );
+}
+
+/** One input per `{name}` part of a family pattern. The saved key is the member key that the parts give. */
+function MemberParts({ pattern, parts, error, onChange }: { pattern: string; parts: Record<string, string>; error: string | undefined; onChange: (parts: Record<string, string>) => void }): ReactNode {
+  return (
+    <>
+      {familyParts(pattern).map((name, i, all) => (
+        <Input
+          key={name}
+          label={`Key part ${name}`}
+          value={parts[name] ?? ''}
+          error={i === all.length - 1 ? error : undefined}
+          onChange={(e) => onChange({ ...parts, [name]: e.target.value })}
+        />
+      ))}
+    </>
+  );
+}
+
+function SettingForm({ field, pick, onSaved }: { field: SettingField; pick: ScopePick | null; onSaved: () => void }): ReactNode {
+  const { client, can } = useConsole();
+  const confirm = useConfirm();
+  const schema = useMemo(() => draftSchema(field), [field]);
+  const form = useZodForm<Draft>(schema, { value: fieldText(field, field.effective), reason: '', scope: 'global' });
+  const [parts, setParts] = useState<Record<string, string>>({});
+  const [partError, setPartError] = useState<string | undefined>(undefined);
+  const isFamily = field.family === field.key;
+  const pathOf = (key: string): string => `/settings/${encodeURIComponent(key)}`;
+  const where = (scope: string): Record<string, string> => (pick && scope === pick.scope ? { scope, id: pick.id } : { scope });
+  const save = useWrite((key: string, d: Draft) => client.put(pathOf(key), { ...d, ...where(d.scope) }), {
+    onDone: () => {
+      form.reset({ ...form.values, reason: '' });
+      onSaved();
+    },
+  });
+  const reset = useWrite((reason: string, scope: string) => client.post(`${pathOf(field.key)}/reset`, { reason, ...where(scope) }), { onDone: onSaved });
+  const writable = can('console.settings.write') && !field.secret;
+  const options = scopeOptions(field, pick);
+  const submit = (d: Draft): void => {
+    const key = isFamily ? memberKey(field.key, parts) : field.key;
+    setPartError(key === undefined ? 'Give each key part in lower case letters, digits, "_" or "-"' : undefined);
+    if (key !== undefined) void save.run(key, d);
+  };
+  const titleId = `lw-setting-${field.key}`;
+  return (
+    <section className="lw-console-setting" aria-labelledby={titleId}>
+      <div className="lw-console-setting-info">
+        <h3 id={titleId} className="lw-console-setting-key">
+          {field.key}
+        </h3>
+        <p className="lw-console-setting-text">{field.description}</p>
+        <FieldBadges field={field} />
+        {field.type === 'flag' ? <p className="lw-console-setting-text">{flagSummary(field.effective)}</p> : null}
+      </div>
+      {field.secret ? (
+        <p className="lw-console-setting-edit">[secret]</p>
+      ) : (
+        <div className="lw-console-setting-edit">
+        <Form form={form} busy={save.busy} guard={writable} onSubmit={submit}>
+          {isFamily && writable ? <MemberParts pattern={field.key} parts={parts} error={partError} onChange={setParts} /> : null}
+          <ValueInput field={field} form={form} writable={writable} />
+          {writable ? <Input label="Reason" value={form.values.reason} error={form.errors.reason} onChange={(e) => form.set('reason', e.target.value)} /> : null}
+          {writable && options.length > 1 ? (
+            <Select label="Applies to" value={form.values.scope} options={options} onChange={(e) => form.set('scope', e.target.value)} />
+          ) : null}
+          {writable && !isFamily && field.source !== 'default' ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={async () => {
+                const reason = form.values.reason.trim();
+                if (reason === '') {
+                  form.serverErrors({ reason: ['Give the reason for the reset'] });
+                  return;
+                }
+                if (await confirm({ title: `Reset ${field.key} to its default?`, danger: true })) await reset.run(reason, form.values.scope);
+              }}
+            >
+              Reset to default
+            </Button>
+          ) : null}
+        </Form>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The custom scope id of the reads and writes, for a project with custom scopes. */
+function ScopePicker({ scopes, onPick }: { scopes: string[]; onPick: (pick: ScopePick | null) => void }): ReactNode {
+  const [scope, setScope] = useState(scopes[0] ?? '');
+  const [id, setId] = useState('');
+  return (
+    <Card title="Scope">
+      <Select label="Custom scope" value={scope} options={scopes.map((s) => ({ value: s, label: s }))} onChange={(e) => setScope(e.target.value)} />
+      <Input label="Scope id" value={id} onChange={(e) => setId(e.target.value)} />
+      <Button size="sm" onClick={() => onPick(id.trim() === '' ? null : { scope, id: id.trim() })}>
+        Show values
+      </Button>
+    </Card>
+  );
+}
+
+/** The dynamic config editor. One form per key, family and member key, built from `describe()` of the config module. */
+export default function Settings(): ReactNode {
+  const { client } = useConsole();
+  const [pick, setPick] = useState<ScopePick | null>(null);
+  const poll = usePoll((signal) => client.get<SettingField[]>('/settings', pick ? { scope: pick.scope, id: pick.id } : undefined, signal), null, { key: pick ? `${pick.scope}:${pick.id}` : '' });
+  const scopes = useMemo(() => customScopes(poll.data ?? []), [poll.data]);
+  const modules = useMemo(() => {
+    const out = new Map<string, SettingField[]>();
+    for (const f of poll.data ?? []) out.set(f.module, [...(out.get(f.module) ?? []), f]);
+    return [...out.entries()];
+  }, [poll.data]);
+  return (
+    <>
+      {scopes.length > 0 ? <ScopePicker scopes={scopes} onPick={setPick} /> : null}
+      {modules.map(([module, fields]) => (
+        <Card key={module} title={module} className="lw-console-settings-group">
+          {fields.map((f) => (
+            <SettingForm key={`${f.key}:${JSON.stringify(f.effective)}:${pick?.scope ?? ''}:${pick?.id ?? ''}`} field={f} pick={pick} onSaved={poll.refresh} />
+          ))}
+        </Card>
+      ))}
+    </>
+  );
+}

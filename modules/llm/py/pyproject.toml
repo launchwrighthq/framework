@@ -1,0 +1,36 @@
+[project]
+name = "launchwright-llm"
+version = "0.16.2"
+license = "MIT"
+description = "Launchwright llm for Python: chat drivers, task routing, the usage ledger, prices and prompt files"
+requires-python = ">=3.12"
+dependencies = [
+  "launchwright-kernel",
+  "pydantic>=2.9",
+  "httpx>=0.28",
+  "anthropic>=2.8",
+  "jinja2>=3.1",
+  "pyyaml>=6.0",
+  "psycopg[binary]>=3.3",
+]
+
+[project.optional-dependencies]
+llama-cpp = ["llama-cpp-python>=0.3"]
+
+[dependency-groups]
+dev = ["types-pyyaml>=6.0", "launchwright-cache"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/launchwright"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"../env.toml" = "launchwright/llm/env.toml"
+"../fixtures/contract" = "launchwright/llm/fixtures/contract"
+
+[tool.uv.sources]
+launchwright-kernel = { workspace = true }
+launchwright-cache = { workspace = true }

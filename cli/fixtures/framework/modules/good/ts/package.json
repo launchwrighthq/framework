@@ -1,0 +1,6 @@
+{
+  "name": "@launchwrighthq/good",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": { ".": "./src/index.mts", "./extra": "./src/extra/index.mts" }
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "chat.transcribed",
+  "description": "The Python module chat of apps/ai transcribed one voice message of a user.",
+  "type": "object",
+  "required": ["voice_id", "user_id", "text"],
+  "properties": {
+    "voice_id": { "type": "string", "minLength": 1 },
+    "user_id": { "type": "string", "minLength": 1 },
+    "text": { "type": "string" }
+  },
+  "additionalProperties": false
+}

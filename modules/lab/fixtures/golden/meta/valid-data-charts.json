@@ -1,0 +1,23 @@
+{
+  "title": "Feed ranking",
+  "type": "data",
+  "status": "open",
+  "question": "Which rule ranks the feed better?",
+  "variants": [
+    {
+      "id": "current",
+      "name": "Recency"
+    },
+    {
+      "id": "engagement",
+      "name": "Engagement"
+    }
+  ],
+  "charts": [
+    {
+      "kind": "bar",
+      "x": "variant",
+      "y": "ctr"
+    }
+  ]
+}

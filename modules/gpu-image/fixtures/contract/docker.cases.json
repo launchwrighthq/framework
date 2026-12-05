@@ -1,0 +1,18 @@
+{
+  "kind": "docker",
+  "specVersion": "2",
+  "cases": [
+    { "name": "build gives every tag one image" },
+    { "name": "tag adds a reference and images lists one repository" },
+    { "name": "remove drops one reference" },
+    { "name": "push then pull gives the image back" },
+    { "name": "a missing remote image raises not_found" },
+    { "name": "a bad reference raises ref.invalid" },
+    { "name": "disk_free gives bytes" },
+    { "name": "files lists the files of each layer" },
+    { "name": "run starts a container that ps lists by label" },
+    { "name": "rm removes a container once" },
+    { "name": "each docker host keeps its own containers" },
+    { "name": "logs, version and login answer" }
+  ]
+}

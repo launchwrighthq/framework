@@ -1,0 +1,13 @@
+{
+  "kind": "auth.method",
+  "specVersion": "1",
+  "cases": [
+    { "name": "gives an identity with a provider and a subject for a valid proof" },
+    { "name": "gives the same provider and subject for two proofs of one person" },
+    { "name": "gives different subjects for two people" },
+    { "name": "refuses a forged proof with 401 and an auth code" },
+    { "name": "refuses malformed input with a 4xx HttpError" },
+    { "name": "a single-use proof fails the second time" },
+    { "name": "start works only with the start capability" }
+  ]
+}

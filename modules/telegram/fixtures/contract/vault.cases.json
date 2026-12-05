@@ -1,0 +1,9 @@
+{
+  "kind": "vault",
+  "specVersion": "1",
+  "cases": [
+    { "name": "gives the token of a known bot" },
+    { "name": "gives undefined for an unknown bot" },
+    { "name": "store then get, remove then undefined (capability write)" }
+  ]
+}

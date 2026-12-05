@@ -1,0 +1,78 @@
+"""The daily budget rules for owned, unpriced and silent hosts."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from launchwright.gpu.budget import Budget
+from launchwright.gpu.cost import CostMeter
+from launchwright.gpu.services.store import HostRecord, MemoryFleetStore
+
+from ....support.fleet import Clock
+
+CAP = {"USD": 1_000}
+
+
+def host(
+    n: int,
+    clock: Clock,
+    *,
+    price: int,
+    provider: str = "vast",
+    registered: bool = True,
+) -> HostRecord:
+    start = clock.now - timedelta(hours=2)
+    return HostRecord(
+        id=f"h{n}",
+        label=f"lw-speech-{n}",
+        pool="speech",
+        shape="a100",
+        provider=provider,
+        trust="untrusted",
+        price_minor=price,
+        currency="USD",
+        token_digest="d",
+        services=("speech.transcribe",),
+        created_at=start,
+        state="running",
+        registered_at=start if registered else None,
+    )
+
+
+async def budget(clock: Clock, *hosts: HostRecord) -> Budget:
+    store = MemoryFleetStore()
+    for h in hosts:
+        await store.add_host(h)
+    return Budget(CostMeter(store, clock), CAP, clock, owned=("local-docker",))
+
+
+async def test_bills_an_unpriced_host_at_the_highest_known_price() -> None:
+    clock = Clock()
+    b = await budget(clock, host(1, clock, price=100), host(2, clock, price=0))
+    state = await b.check()
+    assert state.spent == {"USD": 2 * 100 * 2}
+    assert (state.guessed, state.blind, state.stopped) == (1, 0, False)
+
+
+async def test_stops_at_once_for_an_unpriced_host_with_no_known_price() -> None:
+    clock = Clock()
+    b = await budget(clock, host(1, clock, price=0))
+    state = await b.check()
+    assert (state.blind, state.over) == (1, ("USD",))
+    assert "no known price" in state.line()
+
+
+async def test_counts_a_silent_host_from_its_rent_time() -> None:
+    clock = Clock()
+    b = await budget(clock, host(1, clock, price=300, registered=False))
+    state = await b.check()
+    assert state.spent == {"USD": 300 * 2}
+    assert state.silent == 1
+    assert "never registered" in state.line()
+
+
+async def test_costs_nothing_for_a_host_of_an_owned_provider() -> None:
+    clock = Clock()
+    b = await budget(clock, host(1, clock, price=0, provider="local-docker"))
+    state = await b.check()
+    assert (state.spent, state.blind, state.stopped) == ({}, 0, False)

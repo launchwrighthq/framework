@@ -1,0 +1,84 @@
+{
+  "name": "@launchwrighthq/mail",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./schema": "./src/schema.mts",
+    "./testing": "./src/testing/index.mts",
+    "./console": "./src/console/index.mts",
+    "./console/react": "./src/console/services/pages.mts"
+  },
+  "launchwright": {
+    "fixtures": ["contract"]
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@types/html-to-text": "^9.0.4",
+    "@types/mjml": "^5.4.2",
+    "drizzle-orm": "^0.45.4",
+    "html-to-text": "^9.0.5",
+    "intl-messageformat": "^12.1.4",
+    "mjml": "^5.4.1",
+    "nodemailer": "^10.4.0"
+  },
+  "devDependencies": {
+    "@launchwrighthq/api": "workspace:*",
+    "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/rbac": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@launchwrighthq/ui": "workspace:*",
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/react": "^16.3.0",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "smtp-server": "^3.21.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/api": "workspace:*",
+    "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/rbac": "workspace:*",
+    "@launchwrighthq/ui": "workspace:*",
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/api": {
+      "optional": true
+    },
+    "@launchwrighthq/console": {
+      "optional": true
+    },
+    "@launchwrighthq/http": {
+      "optional": true
+    },
+    "@launchwrighthq/queue": {
+      "optional": true
+    },
+    "@launchwrighthq/rbac": {
+      "optional": true
+    },
+    "@launchwrighthq/ui": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  }
+}

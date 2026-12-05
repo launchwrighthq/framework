@@ -1,0 +1,118 @@
+{
+  "supplier": "aws",
+  "source": "AWS Cost Explorer GetCostAndUsage grouped by SERVICE, https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html",
+  "config": {
+    "accessKeyId": "AKIAIOSFODNN7EXAMPLE",
+    "secretAccessKey": "aws-sekret-0010"
+  },
+  "now": "2026-11-11T12:00:00.000Z",
+  "input": {
+    "TimePeriod": {
+      "Start": "2026-10-01",
+      "End": "2026-11-01"
+    },
+    "Granularity": "MONTHLY",
+    "Metrics": [
+      "UnblendedCost"
+    ],
+    "GroupBy": [
+      {
+        "Type": "DIMENSION",
+        "Key": "SERVICE"
+      }
+    ]
+  },
+  "scenarios": {
+    "healthy": {
+      "output": {
+        "GroupDefinitions": [
+          {
+            "Type": "DIMENSION",
+            "Key": "SERVICE"
+          }
+        ],
+        "ResultsByTime": [
+          {
+            "TimePeriod": {
+              "Start": "2026-10-01",
+              "End": "2026-11-01"
+            },
+            "Total": {},
+            "Groups": [
+              {
+                "Keys": [
+                  "Amazon Elastic Compute Cloud - Compute"
+                ],
+                "Metrics": {
+                  "UnblendedCost": {
+                    "Amount": "120.4567",
+                    "Unit": "USD"
+                  }
+                }
+              },
+              {
+                "Keys": [
+                  "Amazon Simple Storage Service"
+                ],
+                "Metrics": {
+                  "UnblendedCost": {
+                    "Amount": "3.2",
+                    "Unit": "USD"
+                  }
+                }
+              },
+              {
+                "Keys": [
+                  "AWS Key Management Service"
+                ],
+                "Metrics": {
+                  "UnblendedCost": {
+                    "Amount": "0.0000001",
+                    "Unit": "USD"
+                  }
+                }
+              }
+            ],
+            "Estimated": false
+          }
+        ]
+      }
+    },
+    "refused": {
+      "error": {
+        "name": "AccessDeniedException",
+        "status": 400,
+        "message": "not authorized to perform: ce:GetCostAndUsage"
+      }
+    },
+    "broken": {
+      "output": {
+        "GroupDefinitions": []
+      }
+    }
+  },
+  "expected": {
+    "healthy": [
+      {
+        "supplier": "aws",
+        "item": "Amazon Elastic Compute Cloud - Compute",
+        "amount": {
+          "minor": 12046,
+          "currency": "USD"
+        },
+        "period": "2026-10",
+        "basis": "billed"
+      },
+      {
+        "supplier": "aws",
+        "item": "Amazon Simple Storage Service",
+        "amount": {
+          "minor": 320,
+          "currency": "USD"
+        },
+        "period": "2026-10",
+        "basis": "billed"
+      }
+    ]
+  }
+}

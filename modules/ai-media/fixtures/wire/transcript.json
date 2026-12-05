@@ -1,0 +1,175 @@
+{
+  "text": "Hello from the fake transcriber. This is the second segment.",
+  "language": "en",
+  "duration": 4.0,
+  "segments": [
+    {
+      "id": 0,
+      "start": 0.0,
+      "end": 2.0,
+      "text": "Hello from the fake transcriber.",
+      "speaker": "SPEAKER_00",
+      "words": [
+        {
+          "text": "Hello",
+          "start": 0.0,
+          "end": 0.4,
+          "probability": 0.99,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "text": "from",
+          "start": 0.4,
+          "end": 0.8,
+          "probability": 0.99,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "text": "the",
+          "start": 0.8,
+          "end": 1.2,
+          "probability": 0.99,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "text": "fake",
+          "start": 1.2,
+          "end": 1.6,
+          "probability": 0.99,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "text": "transcriber.",
+          "start": 1.6,
+          "end": 2.0,
+          "probability": 0.99,
+          "speaker": "SPEAKER_00"
+        }
+      ],
+      "avg_logprob": -0.1,
+      "no_speech_prob": 0.01
+    },
+    {
+      "id": 1,
+      "start": 2.0,
+      "end": 4.0,
+      "text": "This is the second segment.",
+      "speaker": "SPEAKER_01",
+      "words": [
+        {
+          "text": "This",
+          "start": 2.0,
+          "end": 2.4,
+          "probability": 0.99,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "text": "is",
+          "start": 2.4,
+          "end": 2.8,
+          "probability": 0.99,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "text": "the",
+          "start": 2.8,
+          "end": 3.2,
+          "probability": 0.99,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "text": "second",
+          "start": 3.2,
+          "end": 3.6,
+          "probability": 0.99,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "text": "segment.",
+          "start": 3.6,
+          "end": 4.0,
+          "probability": 0.99,
+          "speaker": "SPEAKER_01"
+        }
+      ],
+      "avg_logprob": -0.1,
+      "no_speech_prob": 0.01
+    }
+  ],
+  "words": [
+    {
+      "text": "Hello",
+      "start": 0.0,
+      "end": 0.4,
+      "probability": 0.99,
+      "speaker": "SPEAKER_00"
+    },
+    {
+      "text": "from",
+      "start": 0.4,
+      "end": 0.8,
+      "probability": 0.99,
+      "speaker": "SPEAKER_00"
+    },
+    {
+      "text": "the",
+      "start": 0.8,
+      "end": 1.2,
+      "probability": 0.99,
+      "speaker": "SPEAKER_00"
+    },
+    {
+      "text": "fake",
+      "start": 1.2,
+      "end": 1.6,
+      "probability": 0.99,
+      "speaker": "SPEAKER_00"
+    },
+    {
+      "text": "transcriber.",
+      "start": 1.6,
+      "end": 2.0,
+      "probability": 0.99,
+      "speaker": "SPEAKER_00"
+    },
+    {
+      "text": "This",
+      "start": 2.0,
+      "end": 2.4,
+      "probability": 0.99,
+      "speaker": "SPEAKER_01"
+    },
+    {
+      "text": "is",
+      "start": 2.4,
+      "end": 2.8,
+      "probability": 0.99,
+      "speaker": "SPEAKER_01"
+    },
+    {
+      "text": "the",
+      "start": 2.8,
+      "end": 3.2,
+      "probability": 0.99,
+      "speaker": "SPEAKER_01"
+    },
+    {
+      "text": "second",
+      "start": 3.2,
+      "end": 3.6,
+      "probability": 0.99,
+      "speaker": "SPEAKER_01"
+    },
+    {
+      "text": "segment.",
+      "start": 3.6,
+      "end": 4.0,
+      "probability": 0.99,
+      "speaker": "SPEAKER_01"
+    }
+  ],
+  "speakers": [
+    "SPEAKER_00",
+    "SPEAKER_01"
+  ]
+}

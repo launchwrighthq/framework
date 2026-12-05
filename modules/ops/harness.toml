@@ -1,0 +1,11 @@
+# The ops module's skills. Paths are relative to this folder.
+# `lw harness sync` reads it; modules/harness/README.md gives the format.
+# Supplier facts sit in the project adapters: .claude/adapters/infra-cost/ and .claude/adapters/fleet-billing/.
+
+[[skill]]
+id = "lw-infra-cost"
+dir = "harness/skills/lw-infra-cost"
+
+[[skill]]
+id = "lw-fleet-billing"
+dir = "harness/skills/lw-fleet-billing"

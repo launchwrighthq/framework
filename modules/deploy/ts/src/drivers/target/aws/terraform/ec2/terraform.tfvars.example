@@ -1,0 +1,46 @@
+# EC2 root settings. With the `aws` deploy target, put them in the target `vars`. To run
+# Terraform by hand, copy this file to terraform.tfvars (gitignored) and edit it.
+# The `aws` deploy target passes app_name and aws_region, so they are not set here.
+
+db_engine         = "postgres" # or "aurora" (cluster + writer)
+# db_engine_version = "16"      # postgres major version (uncomment to pin; else AWS default)
+# Size the box for the app's PEAK, not its idle. Measure with a real workload in flight:
+# an idle sample can understate a Node app several times over, and heaps grow over days.
+# 1 GB classes have no swap by default, so an overshoot is an OOM kill, not a slowdown.
+instance_type     = "t3.small"
+root_volume_gb    = 20
+# Graviton: the same 1 GB and 2 vCPU as db.t3.micro at a lower price. RDS hides the CPU
+# architecture, so this is only a class choice. A switch on an EXISTING db is a modify and
+# one reboot, not a dump and restore. First confirm that the class is orderable for your
+# engine version:
+#   aws rds describe-orderable-db-instance-options --engine postgres \
+#     --engine-version <v> --db-instance-class db.t4g.micro
+db_instance_class = "db.t4g.micro"
+db_storage_gb     = 20
+db_name           = "app"
+db_user           = "app"
+# domain: the public domain. Empty → served on http://EIP.
+domain            = ""
+
+# Master password. Leave it unset and Terraform generates one and keeps it in state
+# (the normal case). Set it ONLY to adopt an ALREADY-LIVE database that Terraform did
+# not create. Otherwise the generated password resets the live one. The value is a
+# secret: never commit it.
+# db_password = "…"
+
+# Set false for any stack that holds real data. The final snapshot is the last line
+# of defence if a plan ever replaces the DB.
+# skip_final_snapshot = false
+
+# db_cluster: share ONE RDS instance with other projects instead of running a private one.
+# "" (default) = own RDS. "<name>" = join that cluster with your own DATABASE + ROLE +
+# password. Apply the cluster root first (defaults: db.t4g.medium, 100 GB).
+#
+# A shared instance costs less only past a number of members. Against that, one instance
+# failure stops every member at once, and an engine upgrade is downtime for every member
+# at once. Choose the number of clusters for the blast radius you accept.
+#
+# DO NOT flip this on a LIVE project by hand. It plans a DESTROY of the local RDS, and
+# skip_final_snapshot defaults to true, so by default there is no snapshot and no undo.
+# Move the data first (snapshot → copy → verify → retire, see db_migrating).
+db_cluster        = ""

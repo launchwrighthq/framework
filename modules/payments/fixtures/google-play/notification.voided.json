@@ -1,0 +1,11 @@
+{
+  "version": "1.0",
+  "packageName": "com.example.shop",
+  "eventTimeMillis": "1797000001000",
+  "voidedPurchaseNotification": {
+    "purchaseToken": "tok-product-1",
+    "orderId": "GPA.3300-0000-0000-00001",
+    "productType": 2,
+    "refundType": 1
+  }
+}

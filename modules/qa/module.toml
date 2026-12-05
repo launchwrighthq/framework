@@ -1,0 +1,33 @@
+name = "qa"
+# The standalone QA library keeps the npm name @launchwrighthq/qa, so this adapter publishes as qa-adapter.
+package = "@launchwrighthq/qa-adapter"
+summary = "The adapter of the public QA library launchwrighthq/qa: binds it to the kernel config, db and tunnel, mounts the /__qa routes and runs lw qa"
+requires = ["kernel", "testing", "db", "tunnel"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+world  = { default = true }
+states = { default = true }
+sink   = {}
+render = {}
+device = {}
+intake = {}
+ssr    = { default = true }
+
+[contributes]
+providers = ["qaProvider", "qaDeviceProvider", "qaIntakeProvider"]
+routes    = ["qa.session", "qa.persona", "qa.clock"]
+# The QA library carries the device targets and the issue intake, so `lw qa device` and
+# `lw qa intake` run with module qa alone. `lw qa ssr` is the framework's own extension.
+commands  = [
+  "lw qa changes", "lw qa session", "lw qa sweep", "lw qa report", "lw qa publish", "lw qa gc", "lw qa check",
+  "lw qa world", "lw qa fixture", "lw qa worktree", "lw qa job",
+  "lw qa states", "lw qa paths",
+  "lw qa device", "lw qa telegram", "lw qa intake", "lw qa sink", "lw qa ssr",
+]
+stubs     = "stubs"
+
+[testing]
+binaries = ["git", "chrome-headless-shell", "ffmpeg-linux", "ffprobe", "ffmpeg"]
+services = ["postgres"]

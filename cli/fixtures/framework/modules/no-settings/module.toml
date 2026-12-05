@@ -1,0 +1,5 @@
+name = "no-settings"
+summary = "Fixture module no-settings"
+requires = ["kernel"]
+role = "shared"
+languages = ["ts", "py"]

@@ -1,0 +1,15 @@
+# The CUDA 13 line for CPython 3.12. Check the trio against the index before a first build.
+name = "cu130"
+from = "python:3.12-slim"
+python = "3.12"
+cuda = "13.0"
+index = "https://download.pytorch.org/whl/cu130"
+apt = []
+
+[torch]
+torch = "2.13.0"
+torchvision = "0.28.0"
+torchaudio = "2.11.0"
+
+[check]
+command = """python -c "import sys, torch, torchvision, torchaudio; cuda = torch.version.cuda or 'none'; sys.exit(0 if cuda.startswith('13') else f'torch {torch.__version__} was built for CUDA {cuda}, not 13')\""""

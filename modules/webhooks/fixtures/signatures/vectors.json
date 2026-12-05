@@ -1,0 +1,197 @@
+{
+  "comment": "Shared signature cases. The TS test inbound-vectors.test.mts and the Python test test_vectors.py check each case. Bodies are base64.",
+  "vectors": [
+    {
+      "name": "lw: a signed body with a non-ASCII character",
+      "scheme": "lw",
+      "secret": "lwsec_vector-secret",
+      "body": "eyAidHlwZSI6ICJvcmRlci5wYWlkIiwKICAiZGF0YSI6IHsgImFtb3VudCI6IDEwMDAsICJub3RlIjogImNhZsOpIiB9IH0=",
+      "nowSec": 1800000000,
+      "headers": {
+        "Lw-Signature": "t=1799999990,v2=78ac82b0fddf084594228bdce1f3fb7835927a2b10914f1834204dadc92a1ca0",
+        "Lw-Delivery": "del_1"
+      },
+      "expect": {
+        "ok": true,
+        "id": "del_1",
+        "timestamp": 1799999990,
+        "dedupeKey": "del_1"
+      }
+    },
+    {
+      "name": "lw: two v2 entries, the second one matches",
+      "scheme": "lw",
+      "secret": "lwsec_vector-secret",
+      "body": "eyAidHlwZSI6ICJvcmRlci5wYWlkIiwKICAiZGF0YSI6IHsgImFtb3VudCI6IDEwMDAsICJub3RlIjogImNhZsOpIiB9IH0=",
+      "nowSec": 1800000000,
+      "headers": {
+        "lw-signature": "t=1800000000,v2=0000000000000000000000000000000000000000000000000000000000000000,v2=32779b8c6536ade0281c5ebf0d9e08d8d8337a8078a94b084d8ba37bc1e9055b",
+        "lw-delivery": "del-2"
+      },
+      "expect": {
+        "ok": true,
+        "id": "del-2",
+        "timestamp": 1800000000,
+        "dedupeKey": "del-2"
+      }
+    },
+    {
+      "name": "lw: a replay with another delivery id",
+      "scheme": "lw",
+      "secret": "lwsec_vector-secret",
+      "body": "eyAidHlwZSI6ICJvcmRlci5wYWlkIiwKICAiZGF0YSI6IHsgImFtb3VudCI6IDEwMDAsICJub3RlIjogImNhZsOpIiB9IH0=",
+      "nowSec": 1800000000,
+      "headers": {
+        "lw-signature": "t=1800000000,v2=9ecfc70389ed90b5ea2d42381f684685f67b7dfea426c2b10cccbcbec447de3e",
+        "lw-delivery": "del-4"
+      },
+      "expect": {
+        "ok": false,
+        "code": "webhooks.inbound.signature"
+      }
+    },
+    {
+      "name": "lw: the old v1 scheme",
+      "scheme": "lw",
+      "secret": "lwsec_vector-secret",
+      "body": "eyAidHlwZSI6ICJvcmRlci5wYWlkIiwKICAiZGF0YSI6IHsgImFtb3VudCI6IDEwMDAsICJub3RlIjogImNhZsOpIiB9IH0=",
+      "nowSec": 1800000000,
+      "headers": {
+        "lw-signature": "t=1800000000,v1=847add863645595d4d501df7a1c206d8118769d24e8d477070b6bece596e3575",
+        "lw-delivery": "del-5"
+      },
+      "expect": {
+        "ok": false,
+        "code": "webhooks.inbound.header"
+      }
+    },
+    {
+      "name": "lw: the body changed after the signature",
+      "scheme": "lw",
+      "secret": "lwsec_vector-secret",
+      "body": "eyAidHlwZSI6ICJvcmRlci5wYWlkIiwKICAiZGF0YSI6IHsgImFtb3VudCI6IDEwMDEsICJub3RlIjogImNhZsOpIiB9IH0=",
+      "nowSec": 1800000000,
+      "headers": {
+        "lw-signature": "t=1800000000,v2=c2688fa58e51c622cdf0143dc34018aeccd12781fffb2c7509413b2beb1742de",
+        "lw-delivery": "del-6"
+      },
+      "expect": {
+        "ok": false,
+        "code": "webhooks.inbound.signature"
+      }
+    },
+    {
+      "name": "lw: the timestamp is outside the tolerance",
+      "scheme": "lw",
+      "secret": "lwsec_vector-secret",
+      "body": "eyAidHlwZSI6ICJvcmRlci5wYWlkIiwKICAiZGF0YSI6IHsgImFtb3VudCI6IDEwMDAsICJub3RlIjogImNhZsOpIiB9IH0=",
+      "nowSec": 1800000301,
+      "headers": {
+        "lw-signature": "t=1800000000,v2=11cbb5dbb4c7e2658d1cae4def0e51154d4bbfff45747cf77a15b7d8becc775e",
+        "lw-delivery": "del-7"
+      },
+      "expect": {
+        "ok": false,
+        "code": "webhooks.inbound.timestamp"
+      }
+    },
+    {
+      "name": "lw: the header is missing",
+      "scheme": "lw",
+      "secret": "lwsec_vector-secret",
+      "body": "eyAidHlwZSI6ICJvcmRlci5wYWlkIiwKICAiZGF0YSI6IHsgImFtb3VudCI6IDEwMDAsICJub3RlIjogImNhZsOpIiB9IH0=",
+      "nowSec": 1800000000,
+      "headers": {},
+      "expect": {
+        "ok": false,
+        "code": "webhooks.inbound.header"
+      }
+    },
+    {
+      "name": "hmac: a sha256= prefix and an id header as a label",
+      "scheme": "hmac",
+      "secret": "gh-secret",
+      "body": "eyAidHlwZSI6ICJvcmRlci5wYWlkIiwKICAiZGF0YSI6IHsgImFtb3VudCI6IDEwMDAsICJub3RlIjogImNhZsOpIiB9IH0=",
+      "nowSec": 1800000000,
+      "header": "X-Hub-Signature-256",
+      "idHeader": "X-GitHub-Delivery",
+      "headers": {
+        "X-Hub-Signature-256": "sha256=06bd49275214942f206b768ec41f8a23ef98501ae82c449122ef968833665752",
+        "X-GitHub-Delivery": "gh_1"
+      },
+      "expect": {
+        "ok": true,
+        "id": "gh_1",
+        "timestamp": null,
+        "dedupeKey": "sha256:9a8ec1f91e697954bfc1a8eac2dea57217cba08c761b28ad410026738031aa90"
+      }
+    },
+    {
+      "name": "hmac: a signature of another secret",
+      "scheme": "hmac",
+      "secret": "gh-secret",
+      "body": "eyAidHlwZSI6ICJvcmRlci5wYWlkIiwKICAiZGF0YSI6IHsgImFtb3VudCI6IDEwMDAsICJub3RlIjogImNhZsOpIiB9IH0=",
+      "nowSec": 1800000000,
+      "header": "x-hub-signature-256",
+      "headers": {
+        "x-hub-signature-256": "2a82ec9d818ab186b7e2ed0d9b0935d5286b41bff4f12a29be8cb7c691443fdb"
+      },
+      "expect": {
+        "ok": false,
+        "code": "webhooks.inbound.signature"
+      }
+    },
+    {
+      "name": "standard: webhook-* headers",
+      "scheme": "standard",
+      "secret": "whsec_AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD",
+      "body": "eyAidHlwZSI6ICJvcmRlci5wYWlkIiwKICAiZGF0YSI6IHsgImFtb3VudCI6IDEwMDAsICJub3RlIjogImNhZsOpIiB9IH0=",
+      "nowSec": 1800000000,
+      "headers": {
+        "webhook-id": "msg_1",
+        "webhook-timestamp": "1800000000",
+        "webhook-signature": "v1,J7ot3320U1MvAuxXzdiR7pw1TqA/bO2pgJizMSXDnlk="
+      },
+      "expect": {
+        "ok": true,
+        "id": "msg_1",
+        "timestamp": 1800000000,
+        "dedupeKey": "msg_1"
+      }
+    },
+    {
+      "name": "standard: svix-* headers and two entries",
+      "scheme": "standard",
+      "secret": "whsec_AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD",
+      "body": "eyAidHlwZSI6ICJvcmRlci5wYWlkIiwKICAiZGF0YSI6IHsgImFtb3VudCI6IDEwMDAsICJub3RlIjogImNhZsOpIiB9IH0=",
+      "nowSec": 1800000000,
+      "headers": {
+        "svix-id": "msg_2",
+        "svix-timestamp": "1800000000",
+        "svix-signature": "v1,AAAA v1,OBSxNOEvUrkHKIkp1itDWNXT1gQ8wut8evmXPoLndRo="
+      },
+      "expect": {
+        "ok": true,
+        "id": "msg_2",
+        "timestamp": 1800000000,
+        "dedupeKey": "msg_2"
+      }
+    },
+    {
+      "name": "standard: no v1 entry",
+      "scheme": "standard",
+      "secret": "whsec_AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD",
+      "body": "eyAidHlwZSI6ICJvcmRlci5wYWlkIiwKICAiZGF0YSI6IHsgImFtb3VudCI6IDEwMDAsICJub3RlIjogImNhZsOpIiB9IH0=",
+      "nowSec": 1800000000,
+      "headers": {
+        "webhook-id": "msg_3",
+        "webhook-timestamp": "1800000000",
+        "webhook-signature": "v2,Wev1XmN9WFMKrnJC1GVFToMY+i+AXU7FueitBvHmaCQ="
+      },
+      "expect": {
+        "ok": false,
+        "code": "webhooks.inbound.header"
+      }
+    }
+  ]
+}

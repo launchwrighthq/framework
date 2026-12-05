@@ -1,0 +1,525 @@
+# console
+
+Role: `ts`.
+
+`@launchwrighthq/console` is the operator console of a Launchwright project. It is a React 19 SPA
+with no SSR. The shell builds the sidebar and the route table from the `meta` of each
+page and the leaves of the signed-in operator. A page whose leaf the operator does not hold is in
+neither the sidebar nor the route table. The module also gives the kit (DataGrid,
+zod forms, toasts, confirm dialog, unsaved-changes guard, data hooks), the generic pages, the
+server endpoints of those pages, and a Vite bundle guard for the tenant console. Spec sections
+2.11.7 and 2.26.6 describe it. The module is TS only.
+
+## What it gives
+
+| Import | Runs in | Content |
+|---|---|---|
+| `@launchwrighthq/console` | server | `consoleProvider`, `consoleRoutes(app, { extensions })`, `queueConsole`, `consoleQueuePermissions`, `CONSOLE_QUEUE_WAKE`, `CONSOLE_PREFERENCES`, table `preferences`, the `console.*` leaves, the wire types (`Me`, `RoleView`, `SettingView`, the queue page shapes and more, also `ApprovalView` and the tenancy page shapes) |
+| `@launchwrighthq/console/react` | browser | `ConsoleApp`, the router, the kit, `HeaderItemDef`, `HeaderItems`, `consolePage`, `discoveredPages`, `sectionPages`, `consoleRedirects`, `BulkBar`, `ConsoleSignIn`, `createConsoleSignInClient`, `nextPath`, `signInHref`, `signInFailure`, `defineWidget`, `defineUserTab`, `defineReview`, `genericPages()`, `CONSOLE_CSS` |
+| `@launchwrighthq/console/sign-in` | browser, tests | `createConsoleSignInClient`, `cookieValue` and their types, with no JSX. A package with another JSX setup (Solid) imports the sign-in client from here. |
+| `@launchwrighthq/console/vite` | build | `bundleGuard({ forbid })`, `tenantConsole()`, `PLATFORM_PAGES`, `pageDiscovery()`, `PAGES_MODULE` |
+| `@launchwrighthq/console/analytics` | server | `analyticsConsole`: online users from `presence` of `analytics` |
+| `@launchwrighthq/console/audit` | server | `auditConsole`: the audit log viewer and its filter menus on `AUDIT` of `audit`. It registers the leaf `audit.read`. Schemas `auditRowSchema`, `auditPageSchema`, `auditFiltersSchema`, lists `AUDIT_ORDERS`, `AUDIT_FILTER_FIELDS` |
+| `@launchwrighthq/console/testing` | tests | `bootConsoleTest({ providers, tables, extensions })`: the console routes on PGlite, `call(user, path)`, `grant(userId, leaves)` |
+
+The server submodules need their module (`module.toml` `[submodules]` `requires`). A project
+passes the extensions of the modules it installs to `consoleRoutes`. A `ConsoleExtension` is
+`{ module, permissions?, endpoints(a) }`; `consoleRoutes` registers its `permissions` (leaves that
+only its console endpoints use) in `PERMISSIONS`. A module gives its own extension from
+`@launchwrighthq/<m>/console` (submodule `console`, which requires `console` and `api`).
+
+## Router
+
+The console has its own small router (`createBrowserHistory`, `createMemoryHistory`, `Link`,
+`useNavigate`, `useSearchParams`, `useParams`, `useBlocker`). The console needs one flat route
+table, path params, search params and navigation blockers, and nothing else. With own code the
+route table is a plain array (`buildRouteTable`), so a test reads it directly. Blockers run before
+a link, before `navigate`, and on the browser Back and Forward buttons. A change of the search
+params only never asks.
+
+## Sign-in route
+
+`ConsoleApp` has a sign-in route at `/sign-in`. It calls the routes of `auth`
+under `/auth` of the same origin, and `auth` sets the session cookie:
+
+1. `GET /auth/options` gives the methods. The read also sets the CSRF cookie of `http`. With no
+   `password` method, the route says that password sign-in is off.
+   With `password: { names: true }` (config `auth.methods.drivers.password.nameDomain`), the
+   first field takes a user name too: `type="text"`, label `console.signIn.emailOrName`.
+2. `POST /auth/password` with `{ email, password }`. A user name goes in `email` as typed, and
+   `auth` adds `@<nameDomain>`. An answer with `secondFactor: 'totp'` opens
+   the TOTP step, else the session is open.
+3. `POST /auth/totp/verify` with `{ code }`, or `{ recoveryCode }` after "Use a recovery code".
+4. The route reads `me` again and opens the `next` param, else `/`.
+
+- The signed-out screen has a "Sign in" button. It opens `/sign-in?next=<this page>`
+  (`signInHref`). `nextPath` takes only a path of this console, so `//host` and `https://host`
+  give `/`.
+- A refusal shows one sentence per `auth` code (`signInFailure`): wrong credentials, wrong code,
+  blocked user, method off, rate limit. `auth.challenge.invalid` (an expired second step) goes
+  back to the password step. With user names on, `auth.credentials.invalid` shows
+  `console.signIn.error.credentialsName` and `auth.input.invalid` shows `console.signIn.error.name`.
+- Each write sends the CSRF header from the `__Host-lw_csrf` cookie (double submit).
+- The sign-in route and the signed-out, no-access, failed and loading screens share one frame
+  (`.lw-console-screen`). It shows the brand mark and name over a centred card on the
+  `surface-container-low` ground. The card is 400 px wide, or the screen width less 16 px a side.
+- Prop `signIn` takes `{ path, client }`. `createConsoleSignInClient({ baseUrl, fetch, cookies, csrf })`
+  gives the client: `baseUrl` is config `auth.routes.prefix`. `signIn={false}` turns the route off.
+- A client of the project may leave out `options()` and `signOut()`. The route then calls
+  `methods()`, and the sign-out button uses the default client under `/auth`.
+- The labels are `console.signIn.*` keys. A project `translate` that knows a key wins.
+
+## Header items and sign-out
+
+`ConsoleApp` takes `headerItems`: a list of `HeaderItemDef { id, permission?, component }`. The
+shell renders each item in `.lw-console-tools`, before the tenant switcher, in list order. An
+item with a `permission` leaf shows only when `me.permissions` holds it. Each item has its own
+error boundary: a crash hides that item and writes `console.header.failed` with the id to the
+browser log. Two items with one id throw `console.header.duplicate` at start. Under 1024 px the
+items take a second row under the bar (`.lw-console-header-items`).
+
+```tsx
+<ConsoleApp
+  pages={pages}
+  headerItems={[
+    { id: 'queue', permission: 'console.queue.read', component: QueueChip },
+    { id: 'pause', component: ExecutionPause },
+  ]}
+/>
+```
+
+The header has a sign-out button after the theme switch (icon `log-out`, label
+`console.shell.signOut`). It posts `/auth/sign-out` with the CSRF header through `signOut()` of
+the sign-in client. A 401 answer counts as signed out. Then the shell opens the sign-in route.
+With `signIn={false}`, the shell shows the signed-out screen and calls `onUnauthorized`. A
+failure keeps the page and shows the error toast `console.shell.signOutFailed`.
+
+- `signOut={false}` removes the button, for a project with its own sign-out page.
+- `signOut={{ client }}` gives the client of the button. Default: the client of `signIn`, else
+  `createConsoleSignInClient()`.
+
+## Pages
+
+A page file exports `meta` and a default component:
+
+```tsx
+// apps/console/src/pages/articles.page.tsx
+import { consolePage, EndpointGrid } from '@launchwrighthq/console/react';
+
+export const meta = consolePage({
+  path: '/articles',
+  permission: 'articles.read',
+  nav: { group: 'content', label: 'nav.articles', icon: 'file', order: 10 },
+});
+
+export default function Articles() {
+  return <EndpointGrid id="articles" label="Articles" module="app" path="/articles" rowKey={(r) => r.id} columns={columns} />;
+}
+```
+
+- `path` is `/a/b/:id`. `permission` is a leaf, or null for any operator with `console.enter`.
+- `nav` absent: the page has a route and no sidebar entry (a detail page).
+- `scope` is `both` (default), `platform` or `tenant`. The tenant console leaves out `platform`
+  pages; the platform console leaves out `tenant` pages.
+- `buildRouteTable({ pages, permissions, modules, tenant })` keeps a page when its module is
+  installed, its scope fits and the operator holds its leaf. The sidebar and the routes come from
+  that one list. A later page with the same path replaces an earlier one, so a project page
+  replaces a generic page.
+- `me` is read again every 30 s (`meIntervalMs`), so a revoked leaf removes its page.
+
+### Page discovery
+
+The console build finds the project pages by the `*.page.tsx` suffix, so a new page file needs no
+list entry. Add the `pageDiscovery()` plugin to the Vite config of the console app, then import
+`pages` from the virtual module:
+
+```ts
+// apps/console/vite.config.ts
+import { consolePreset } from '@launchwrighthq/build';
+import { pageDiscovery } from '@launchwrighthq/console/vite';
+import { defineConfig, mergeConfig } from 'vite';
+
+export default defineConfig(mergeConfig(consolePreset({ outDir: 'dist' }), { plugins: [pageDiscovery()] }));
+```
+
+```tsx
+// apps/console/src/main.tsx
+import { pages } from 'virtual:lw-console-pages';
+// ...
+createRoot(root).render(<ConsoleApp pages={[...(await genericPages()), ...pages]} />);
+```
+
+- The plugin reads every file under `src` of the Vite root (`dir`) whose name ends in `.page.tsx`
+  (`suffix`), in nested folders too. It skips `node_modules`.
+- `discoveredPages(files)` turns the files into page entries, sorted by file path, with section
+  tabs and optional tab segments applied. A file with no `meta` or no default component fails the
+  build and names the file. Two files with one path fail the build and name both files.
+- A dev server reloads the page when a page file is added or removed.
+- Declare the virtual module once in `src/vite-env.d.ts`:
+  `declare module 'virtual:lw-console-pages' { export const pages: import('@launchwrighthq/console/react').PageEntry[]; }`.
+
+### Section tabs and tab segments
+
+Pages with one `section` share a tab bar over the page. `tab` gives the label and the place of the
+page in the bar:
+
+```tsx
+export const meta = consolePage({
+  path: '/customers/groups',
+  permission: 'groups.read',
+  section: 'console.section.customers',
+  tab: { label: 'console.tab.groups', order: 20 },
+});
+```
+
+- Give `section` and `tab` together. The bar takes `section` as its accessible name, so a label
+  or an i18n key fits. Tabs go by `order` (default 100), then by label.
+- The bar shows the tabs whose leaf the operator holds. A click on a tab goes to its path, with the
+  params of the current path filled in.
+- A path that ends in `/:name?` is an optional tab segment: `/customers/groups/:id/:tab?` answers
+  `/customers/groups/g1` and `/customers/groups/g1/limits`. `useParams().tab` is absent on the first.
+  The sidebar entry stays on the path without the segment.
+- `sectionPages(entries)` applies both rules to a page list. `discoveredPages` calls it.
+
+### Redirects
+
+`consoleRedirects({ from: to })` maps old paths to new ones, so old bookmarks open the moved pages:
+
+```ts
+const pages = [...generic, ...discovered, ...consoleRedirects({ '/groups/:id': '/customers/groups/:id', '/jobs': '/queue?workers=1' })];
+```
+
+- Each old path becomes a page entry with no leaf, no module and no sidebar entry. It replaces the
+  history entry with the target, so the Back button skips the old path. The target page checks
+  its own leaf.
+- The target fills the params of the old path. The query of the old URL stays, and a key that the
+  target sets wins.
+- `consoleRedirects` throws for a target that does not start with `/`, a target equal to the old
+  path, a target param that the old path lacks, and a target that another redirect moves again.
+- Put the redirects last, so an old path that a page still uses goes to the redirect.
+
+### Generic pages
+
+`genericPages()` gives the pages below. A page registers only when its module is in
+`me.modules`. The pages live in `src/console/`; the endpoints behind them come from the module
+(its `@launchwrighthq/<m>/console` extension) or from the console core.
+
+| Path | Module | Leaf | Scope | Data |
+|---|---|---|---|---|
+| `/` dashboard | `console` | none | both | widgets, layout in `dashboard.layout` |
+| `/users` | `auth` | `users.read` | both | `authConsole` of `@launchwrighthq/auth/console` |
+| `/users/:id` | `auth` | `users.read` | both | `authConsole` (`GET /users/:id`), then the user tabs (see below) |
+| `/sessions` | `auth` | none | both | `authConsole` (own sessions; all of the tenant with `auth.revoke`) |
+| `/admins` | `rbac` | `roles.read` | both | `GET /admins`, `POST /admins/assign`, `/admins/unassign` |
+| `/roles` | `rbac` | `roles.read` | both | `GET /roles`, `POST /roles`, `/roles/:id/grant`, `/roles/:id/revoke`, `/roles/:id/delete` |
+| `/audit` | `audit` | `audit.read` | both | `auditConsole` of `@launchwrighthq/console/audit` (see Audit page) |
+| `/approvals`, `/approvals/:id` | `approvals` | `approvals.read` | both | `approvalsConsole` of `@launchwrighthq/approvals/console` |
+| `/api-keys` | `api` | `console.keys.read` | both | `GET /api-keys`, `POST /api-keys`, `/api-keys/:id/revoke` |
+| `/webhooks` | `webhooks` | `webhooks.read` | both | `webhooksConsole` of `@launchwrighthq/webhooks/console` |
+| `/domains` | `tenancy` | `tenancy.domains` | both | `tenancyConsole` of `@launchwrighthq/tenancy/console` |
+| `/tenants` | `tenancy` | `tenancy.read` | platform | `tenancyConsole` (`GET /tenants`, `POST /tenants`, `/tenants/:id`) |
+| `/notifications` | `notify` | `notify.read` | both | `notifyConsole` of `@launchwrighthq/notify/console` |
+| `/bots` | `telegram` | `telegram.bots.read` | both | `telegramConsole` of `@launchwrighthq/telegram/console` |
+| `/queue` | `queue` | `console.queue.read` | both | `queueConsole` of `@launchwrighthq/console` (see Queue page) |
+| `/settings` | `config` | `console.settings.read` | platform | `GET /settings`, `PUT /settings/:key`, `POST /settings/:key/reset`, `GET /settings/:key/history` |
+| `/online` | `analytics` | `console.analytics.read` | platform | `analyticsConsole` |
+| `/payments` | `payments` | `payments.read` | platform | `paymentsConsole` of `@launchwrighthq/payments/console` |
+| `/llm/calls` | `llm` | `llm.calls.read` | platform | `llmConsole` of `@launchwrighthq/llm/console` (`GET /llm/calls`) |
+| `/llm/prices` | `llm` | `llm.prices.read` | platform | `llmConsole` (`GET /llm/prices`; `POST /llm/prices` with `llm.prices.write` and a reason) |
+| `/llm/prompts` | `llm` | `llm.prompts.read` | platform | `llmConsole` (`GET /llm/prompts`, `/llm/prompts/versions`; `POST /llm/prompts/versions` with `llm.prompts.write` and a reason) |
+
+The user page `/users/:id` shows the account, then one tab per user tab that the operator may
+see. `auth` gives the tabs `devices` (`users.read`, `GET /users/:id/devices`) and `sessions`
+(`auth.revoke`, `GET /sessions?userId=`). Another module adds a tab with
+`defineUserTab({ id, label, module, permission, order, component })`. The project passes the tabs
+to `ConsoleApp` in `userTabs`, for example `modalsUserTabs` of
+`@launchwrighthq/modals/console/react`. A tab shows only when its module is in `me.modules` and
+the operator holds its leaf. Tabs sort by `order` (default 100), and the query `?tab=<id>`
+selects one. The users list links each email to the user page.
+
+A page whose endpoint does not answer yet (`http.not_found`) shows a notice that names the
+module and the endpoint. The approvals page shows the request of each kind with the component of
+`defineReview(kind, Component)`, else the payload as JSON. The settings page builds one zod form
+per key from `describe()` of the config module. A feature flag (type `flag`) shows as a toggle
+with its rollout: every user, a percent of the users or tenants, or listed ids. Every save and
+every reset asks for a reason. Each save writes the `audit` row `console.settings.set`, and each
+reset `console.settings.reset`: entity `config`, the key as the entity id, `{ value }` in force
+before and after, and `meta` `{ reason, scope }` (a reset adds `removed`). A write to a custom
+scope adds `scopeId` to `meta`.
+
+### Audit page
+
+The audit page `/audit` reads `GET /v1/console/audit` by page number, 50 rows a page by default.
+
+| Part | Behavior |
+|---|---|
+| `GET /audit` | Filters `actor`, `action`, `entity`, `entityId`, `from`, `to`, and `q` (a text search, 200 characters at most). `order` is `at`, `-at`, `actor`, `-actor`, `action` or `-action`, default `-at`. `offset` (0 to 100000) or `cursor` picks the page. An `offset` with a `cursor` gives 400 `audit.query.offset`. The answer is `{ rows, nextCursor }`, with no total. |
+| `GET /audit/filters` | `field` (`actor`, `action` or `entity`) and an optional `q`. It answers `{ values }`: the distinct values of the tenant, at most `audit.maxLimit`. |
+| Page | Sortable columns Time, Actor and Action. Select filters Actor, Action and Entity, with the values of `GET /audit/filters` read once per page view and the empty choice `Any` (`console.grid.any`). Entity id stays a text filter. |
+
+A count over `audit_log` reads every row of the tenant, so the page has no total. It offers the
+next page while a page is full.
+
+### Queue page
+
+The queue page `/queue` lists the jobs of the `queue` module by state and kind. A row
+opens the job with its payload, result, attempts, lease losses and effects. Over the jobs, the page
+lists the escalated effects across jobs: `uncertain` with no check planned, because the
+reconciler gave up or the policy is `manual`.
+
+`queueConsole` reads the tables `queue.jobs` and `queue.effects` by SQL, so console does not
+import `queue`. Pass it to `consoleRoutes(app, { extensions: [queueConsole] })`. `me.modules`
+lists `queue` only when `queueConsole` is mounted (`MOUNTED_ONLY_MODULES`), so the page never
+shows without its endpoints.
+
+| Action | Takes | Change (contracts/jobs/states.json) |
+|---|---|---|
+| Cancel | `queued`, `failed`, `waiting`, `paused` | The job goes to `cancelled`. |
+| Cancel | `running` | Sets `cancel_requested_at`. The worker stops the job at its next heartbeat. |
+| Pause | `queued`, `failed`, `waiting` | The job goes to `paused` with `paused_from`. |
+| Resume | `paused` | The job goes back to `paused_from`. A move to `queued` or `failed` adds 1 to `generation`. |
+| Replay | `dead` | The job goes to `queued` with `attempts = 0`, `lease_losses = 0`, no `last_error` and a new `generation`. |
+| Release | `waiting` on `job.held:<id>` | A job that `onLeaseLoss: 'hold'` held goes to `queued` with a new `generation`. |
+| Decide | an `uncertain` effect | The effect goes to `confirmed` (with an optional result of 64 KB at most) or `failed`. Each job that waits on `effect.settled:<id>` goes to `queued` with a new `generation`. A paused one gets `paused_from = 'queued'`. |
+
+- Each action locks its row and writes its audit row in one transaction: `queue.job.<action>`
+  with the state before and after and the optional reason, or `queue.effect.decide` with the
+  required reason.
+- An action on a state that it does not take answers 409 `queue.job.state`. A second decision
+  answers 409 `queue.effect.state`.
+- After the commit, the jobs that became claimable get a wake message `{ id, generation }`
+  through `CONSOLE_QUEUE_WAKE`, when the project binds it. Without it, the claim poll finds them.
+- `console.queue.read` lists the jobs of the operator's tenant. `console.queue.system` adds the
+  system jobs, which have no tenant, and the effects with no job.
+
+### Custom scopes and key families
+
+When a key of the project takes a custom scope of setting `config.scopes` (for example
+`team`), the settings page shows a scope picker. The operator picks the custom scope and types
+an id. The page then reads `GET /settings?scope=<scope>&id=<id>`, and each field gives the value
+in force for that id with the custom scope as its `source`. The "Applies to" select of a form
+offers every tenant, this tenant and the picked custom scope id, when the key takes that scope.
+
+`PUT /settings/:key` and `POST /settings/:key/reset` take `{ scope, id }` in the body. `scope` is
+`global` (the default), `tenant` or a custom scope. `tenant` writes the row of the operator's
+tenant, which comes from the session. A custom scope writes the row of `id`.
+
+`PUT /v1/console/settings/:key` also takes `expected`, for a compare-and-set write. `expected` is
+`{ value }` with the value of the row that the page read, or `null` when the page read no row. When
+the row of the scope holds another value, the request answers 409 `config.conflict` and writes
+nothing. Without `expected`, the write does not compare. `POST /v1/console/settings/:key/reset`
+takes the same `expected`, so a reset never removes a value that another operator just set.
+
+A key family, such as `mail.share.{provider}`, shows as one card with the badge `family`. The
+card has one input per `{name}` part, and a save writes the member key that the parts give, for
+example `mail.share.resend`. A member key with a stored row or a default of its own shows as
+its own card with the badge `member of <family>`. Each field of `GET /settings` carries `scopes` (the scopes besides
+global and machine) and, for a family or a member key, `family` (the family pattern).
+
+The settings endpoints refuse a bad scope or key with these codes:
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `config.scope.invalid` | The scope is not a custom scope of the project, or a custom scope write has no `id`. |
+| 400 | `api.input.invalid` | The body names `machine`. The console writes no machine row. |
+| 400 | `config.family.key` | The key is a family pattern. Write a member key. |
+| 400 | `config.key.unknown` | The key is in no entry and no family of the registry. |
+| 403 | `config.scope.denied` | The key takes no row of that scope. |
+
+## Kit
+
+| Part | Does |
+|---|---|
+| `DataGrid` | Server pages (`offset` with a total, or `cursor`), sort and filters in the URL (`page`, `size`, `sort=-key`, `cursor`, one key per filter; `prefix` for two grids). The column order, the hidden columns and the column widths are saved per operator as preference `grid.<id>` (`{ order, hidden, widths? }`). A column takes `width` and `minWidth`; the operator drags the edge of a header, or types a width in the columns menu (48 to 1200 px), and "Reset the column widths" drops them. A column takes `kind` and `cell` options (see Cell kinds). The grid has four states in `data-state`: `loading` (a skeleton until the first answer), `error` (an alert with "Try again"), `empty` (an empty state, with "Clear filters" when a filter is set) and `ready`. `bulkActions` (`{ id, label, permission?, danger?, confirm?(rows), run(rows) }`) adds a check box per row and one in the header for the rows of the page. The selection holds rows across pages, and a change of the filters, the sort or the page size clears it. The bulk bar shows the count, one button per action whose leaf the operator holds, and "Clear the selection". An action runs once with every selected row, after its confirm dialog when it has one. On success the grid clears the selection and reads again; on a failure the bar shows the error and keeps the selection. An operator who may run no action gets no check boxes. The toolbar holds one compact control per filter: the label stays for assistive technology and is hidden on screen, and a text filter shows it as the placeholder. "Columns" opens the column menu as a popover under the button. The pager shows the row range (`1 to 25 of 240`), the page window of `pageWindow` and chevron buttons; with one page it shows the range only. A row action is a secondary small button, or a danger small button when it destroys. The grid stays the console's own table. |
+| `EndpointGrid` | A DataGrid over one console endpoint. The grid state becomes the query. |
+| `useZodForm`, `Form` | A zod schema checks the form; `serverErrors` shows the field errors of a refused write. A dirty `Form` turns on the leave guard. |
+| `useUnsavedChanges(dirty)` | The leave guard: a confirm dialog before the page changes. |
+| `useConfirm()` | `await confirm({ title, body, danger })`. |
+| `usePoll(load, intervalMs, { key, cacheKey })` | Reads, keeps the last good answer through a failed read, `amend` for a write's answer. `refreshAll()` re-runs every mounted poll. A beat of the interval is skipped while the read before it is out. An answer shows only when it is newer than the one on screen: a read that started before an `amend`, a `refresh` or a new `key` is dropped. `cacheKey` names the read in the poll cache of the tab: a new mount shows the last answer at once, and two polls of one key at one time share one request. `clearPollCache()` empties the cache. |
+| `useWrite(fn, { done, refusals, onDone })` | Busy flag, a toast for the result, a sentence per refusal code, field errors. |
+| `usePreference(key, accept)` | A saved preference of the operator on the server. |
+| `TimeSeries`, `StackedBars`, `Sparkline`, `ChartFrame` | The chart kit: plain SVG on the `--lw-*` variables, no chart library. A chart is `role="img"` with its `label`; it says "loading" while the read is out and "no data" for an empty range, never one for the other. Rows are `{ at, <series key>: number }`; `formatValue` and `formatTime` write the axis and the point titles. The legend buttons hide and show a series (the last one stays). `TimeSeries` draws `prior` rows as dashed lines. Six series colours: `--lw-console-chart-1` to `-6`. Pure geometry: `domainOf`, `linePath`, `stackedBars`. |
+| `Compare`, `changeOf` | The signed change against a prior figure: a percent of the prior size, or with `points` percentage points of two shares. Nothing against a prior of 0 or for a change that rounds to 0. `inverse` marks a rise as bad. |
+| `StatStrip` | A row of `StatCard`s of `@launchwrighthq/ui/react` that wraps on a narrow screen; each cell can carry a `Compare` in its `corner`. |
+| `RangeSelect`, `rangeSpan`, `useRangePoll` | The ranges `today`, `yesterday`, `7d`, `30d`, `90d` and `all` in UTC days, with an optional compare check box (`all` has no prior period). `rangeSpan(range, now)` gives `{ from, to, prior }`. `useRangePoll(read, range, { compare, intervalMs, cacheKey, now })` reads `read(span, compare, signal)` again when the range or the compare flag changes, and its `data` stays undefined until the answer belongs to the range shown. |
+| `FunnelChart`, `funnelShapes`, `shareText` | A conversion funnel of `steps` (`{ key, label, value, prior?, hint? }`): one SVG slot per step, each narrowing from the step before (a nonzero step at least `FUNNEL_MIN_EDGE`, a step of 0 a `FUNNEL_ZERO_EDGE` rule). Under the shape, each step shows its count, its conversion from the step before, its share of the first step and, with `prior`, a `Compare`. A step that counts more than the step before is an alert, never clamped. `shareText` cuts a share to 0 decimals from 10%, 1 from 1% and 2 significant digits below, and a nonzero part never reads `0%`. |
+| `CounterGroup` | A row of counters (`{ key, label, value, prior?, inverse?, points?, format?, hint?, loading? }`) over one `range`. Each counter with a `prior` shows its change, in a sentence that names the prior period of the range (`console.counters.vsPrior.<range>`). `compare={false}` or the range `all` hides the changes. With `onRangeChange` (and `onCompareChange`), a `RangeSelect` drives the range (and the compare). `loading` keeps the labels over skeletons; `error` with `loading` shows the sentence and a retry button. |
+| `defineWidget`, `WidgetBoard` | Widgets with a leaf and a module; the board saves the order and the hidden set. |
+| `defineUserTab`, `visibleUserTabs`, `GENERIC_USER_TABS` | The tabs of the user page, with a leaf and a module. `ConsoleApp` prop `userTabs` adds tabs after `GENERIC_USER_TABS`. |
+| `EnvironmentBadge`, `ReleaseToast`, `useTenantSwitch` | Header parts. The environment badge shows the environment, then the version and the release id of the server stamp (`me.version`, `me.release`). The release banner compares the release that `consolePreset` of `build` stamps into the bundle (`import.meta.env.LW_RELEASE`) with the server release: the last `x-lw-release` answer header, else `me.release`. It shows while the two differ, a rollback too, so a stale bundle that loads after a deploy shows it at once. A `dev` bundle (a dev server or no stamp) shows nothing (`isBundleStale`). The tenant switcher shows when the app gives `tenants` (`{ list, switchTo }`) with two or more tenants. |
+| `ImpersonationBanner` | Shows over every page while `me.actor.impersonatorId` is set. With the `auth` module its button posts `/impersonate/stop`, then reads `me` again. |
+| Shell layout | The sidebar is dark in both modes and shows the brand with a round mark. The header shows the breadcrumb (sidebar group, then page title), the tenant switcher, the environment badge, the refresh button and the theme switch. The page body opens with the page title as `h1`. Under 1024 px the sidebar is a drawer: the menu button of the header opens it, and a link, the scrim or Escape closes it. A table scrolls inside its card, so the page never scrolls sideways. `CONSOLE_CSS` also sets the margin, the ground and the font of `body`, so the console owns the page. A form (`Form`, `.lw-console-form`) lays its fields out in a grid of 240 px columns, and in a card it takes the card width. |
+| `ThemeSwitch` | System, light or dark. It sets `data-theme` on `<html>` (none for system) and keeps the choice in the browser's `localStorage` key `lw-console-theme`. |
+| Page error boundary | A page that throws shows the crash screen in the page frame, with "Try again" and a link to the start page. The sidebar and the header stay. A new path resets the boundary. |
+| `createStaleBundleReload`, `isStaleChunk` | A page whose lazy chunk is gone after a deploy reloads the tab once. Vite's `vite:preloadError` event does the same. The reload loads `<path>?b=<ms>` with `location.replace`, and `arm()` removes `b` from the address bar. A `sessionStorage` flag allows one reload per tab until a document lives 15 s, so a broken deploy cannot loop. It runs on `createStaleReload` of `ui`. The test hook `navigate(url)` replaces the load. |
+
+`createConsoleClient({ baseUrl, fetch, headers, cookies, csrf })` is the HTTP client of every console page.
+Each `POST`, `PUT`, `PATCH` and `DELETE` repeats the `__Host-lw_csrf` cookie in `x-csrf-token`, so
+the double-submit check of `http` passes. `cookies` (default `document.cookie`) and `csrf` (default
+`CONSOLE_CSRF`) change where the token comes from.
+
+`ConsoleApp` props of the shell rules: `onUnauthorized` (called once on the first 401 of any console
+call, after the signed-out screen shows at once; the client tells the app through
+`client.onUnauthorized(listener)`), and `staleBundle` (a `createStaleBundleReload()` instance, or
+`false` to turn the reload off). The prop `release` is removed: `ConsoleApp` throws when it gets it.
+
+### Cell kinds
+
+A `GridColumn` with `kind` renders `row[key]` this way (`formatCell` and `renderCell` give the
+same rules to a page). A blank value shows `-`. `number`, `percent` and `money` align to the end.
+
+| Kind | Cell | `cell` options |
+|---|---|---|
+| `text` | the text; an object as JSON | |
+| `number` | `Intl.NumberFormat`, 0 to 2 decimals | `digits`, `locale` |
+| `percent` | a ratio as a percent (0.25 is 25.0%) | `digits` (default 1) |
+| `money` | a number or a decimal text, with the currency | `currency` (a code or `(row) => code`) |
+| `date`, `datetime` | `Intl.DateTimeFormat`, medium date, short time | `timeZone` (default UTC) |
+| `relative` | `RelativeTime` of the ui kit | `now` |
+| `id` | the first 4 and the last 4 characters (`shortId`, `0190…beef`), the full id as the title | |
+| `copy` | the text and a copy button | |
+| `link` | a router link for a path that starts with `/`, else a new tab | `href(row)` |
+| `status` | a `StatusBadge` | `tone(value)` |
+| `boolean` | "Yes" or "No" (labels `console.cell.yes` and `.no`) | |
+| `json` | JSON in a code element | |
+
+The kit uses the components of `@launchwrighthq/ui/react` and the `--lw-*` variables. Load the
+theme CSS, then `CONSOLE_CSS`.
+
+## Server
+
+`consoleRoutes(app, { extensions })` gives the module routes under `/v1/console`. Call it after
+`app.boot()`. Every endpoint is an `endpoint()` of `api`, so the permission, the input check, the
+audit row and the catalogue entry come from there. A refusal `LaunchwrightError` of a module (for
+example `rbac.role.exists`) becomes 400, 403, 404 or 409 with the same code, by the last part of
+the code (`refusing` of `services/refusals.mts`).
+
+| Id | Route | Leaf |
+|---|---|---|
+| `console.me` | `GET /me` | `console.enter` |
+| `console.preferences.get`, `.put` | `GET`, `PUT /preferences/:key` | `console.enter` |
+| `console.roles.list`, `.create`, `.grant`, `.revoke`, `.delete` | `/roles` | `roles.read`, `roles.write` |
+| `console.admins.list`, `.assign`, `.unassign` | `/admins` | `roles.read`, `roles.assign` |
+| `console.audit.list` (`auditConsole`) | `GET /audit` | `audit.read` |
+| `console.audit.filters` (`auditConsole`) | `GET /audit/filters` | `audit.read` |
+| `console.settings.list`, `.set`, `.reset`, `.history` | `/settings` | `console.settings.read`, `console.settings.write` |
+| `console.keys.list`, `.create`, `.revoke` | `/api-keys` | `console.keys.read`, `console.keys.write` |
+| `console.approvals.*` (`approvalsConsole`) | `/approvals`, `/approvals/count`, `/approvals/:id` (`approvals.read`), `/approvals/kinds` (`console.enter`), `/approvals/:id/review` (`approvals.review`) | see the paths |
+| `console.tenancy.domains.*` (`tenancyConsole`) | `/domains`, `/domains/:id/verify`, `/domains/:id/remove` | `tenancy.domains` |
+| `console.tenancy.tenants.*` (`tenancyConsole`) | `/tenants`, `/tenants/:id` (`tenancy.read`, `tenancy.write`), `/tenants/mine` (`console.enter`, for the tenant switcher) | see the paths |
+| `console.analytics.*` | `/online` | `console.analytics.read` |
+| `console.queue.jobs.list`, `.kinds`, `.jobs.get` (`queueConsole`) | `GET /queue/jobs`, `/queue/kinds`, `/queue/jobs/:id` | `console.queue.read` |
+| `console.queue.jobs.cancel`, `.pause`, `.resume`, `.replay`, `.release` (`queueConsole`) | `POST /queue/jobs/:id/<action>` with `{ reason? }` | `console.queue.write` |
+| `console.queue.effects.escalated` (`queueConsole`) | `GET /queue/effects/escalated` | `console.queue.read` |
+| `console.queue.effects.decide` (`queueConsole`) | `POST /queue/effects/:id/decide` with `{ decision, reason, result? }` | `console.queue.write` |
+| `console.auth.*` (`authConsole`) | `/users`, `/users/:id` (`users.read`), `/sessions`, `/sessions/:id/revoke` (`console.enter`, `auth.revoke` for another user), `/impersonate` (`auth.impersonate`), `/impersonate/stop` | see the paths |
+| `console.webhooks.*` (`webhooksConsole`) | `/webhooks`, `/webhooks/:id`, `/webhooks/:id/delete`, `/webhooks/:id/rotate`, `/webhooks/:id/deliveries`, `/webhooks/deliveries/:id/resend` | `webhooks.read`, `webhooks.write` |
+| `console.notify.*` (`notifyConsole`) | `/notifications/definitions`, `/notifications/preferences`, `/notifications/inbox`, `/notifications/inbox/:id/read`, `/notifications/deliveries` | `notify.read`, `notify.send` |
+| `console.payments.*` (`paymentsConsole`) | `/payments`, `/payments/orders`, `/payments/orders/:id`, `/payments/entitlements` (`payments.read`), `/payments/:id/refund` (`payments.refund`) | see the paths |
+| `console.telegram.*` (`telegramConsole`) | `/bots`, `/bots/:id`, `/bots/:id/disable`, `/bots/:id/menu-sync`, `/bots/:id/webhook` (`telegram.bots.read`, `.write`) | see the paths |
+| `console.llm.*` (`llmConsole`) | `/llm/calls` (`llm.calls.read`), `/llm/prices` (`llm.prices.read`, `llm.prices.write`), `/llm/prompts`, `/llm/prompts/versions` (`llm.prompts.read`, `llm.prompts.write`) | see the paths |
+
+Each module README has the exact table of its extension (section Console).
+
+`GET /settings/:key/history?limit=50` (`console.settings.history`, `console.settings.read`) lists
+the audit rows of one key, newest first: the global, machine and custom scope rows, and the rows
+of the actor's tenant, never the rows of another tenant.
+
+`GET /me` gives `{ actor, permissions, tenant, environment, version, release, modules }`. `version`
+and `release` come from config section `stamp`. `permissions` are
+the leaves of the user in the actor's tenant; the owner and a system actor hold every leaf; a key
+or token with scopes gives the scopes that the user holds. `modules` are the providers that bound
+a token, plus config `console.modules`. A module of `MOUNTED_ONLY_MODULES` (`queue`) is in the list
+only when its extension is mounted.
+
+Leaves of the module: `console.enter`, `console.settings.read`,
+`console.settings.write`, `console.keys.read`, `console.keys.write`, `console.analytics.read`.
+`queueConsole` registers `console.queue.read`, `console.queue.write` and `console.queue.system`.
+
+## Tables
+
+| Key | Default name | Tenant | Content |
+|---|---|---|---|
+| `preferences` | `console_preferences` | yes | `user_id`, `key`, `value` (JSON), `updated_at`; unique on `(tenant_id, user_id, key)` |
+
+## Config keys
+
+Section `console`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `release` | refused | Removed. Boot fails with the key `console.release`: `me` gives the release id of config section `stamp`, and the `http` module sends it in `x-lw-release`. |
+| `environment` | the app env | The name on the environment badge. `production` is red. |
+| `modules` | `[]` | More installed modules, for pages of a module that has no provider yet. |
+| `preferences.maxBytes` | `16384` | The largest saved preference, as JSON. |
+| `routes.prefix`, `routes.disable`, `routes.replace` | none | Moves (the prefix replaces `/v1`), turns off or replaces a route by id. |
+| `routes.auth` | none | The auth methods of the route group, for example `session`. |
+
+A bad key fails `app.boot()` with `BootError` that names the key, for example
+`console.preferences.maxBytes`. The provider requires `db`, `http`, `rbac`, `audit`, `config` and
+`api`.
+
+## Tenant console
+
+The tenant console is the same page tree, built with the tenant flag and the bundle guard:
+
+```ts
+// apps/console/vite.tenant.config.ts
+import { consolePreset } from '@launchwrighthq/build';
+import { tenantConsole } from '@launchwrighthq/console/vite';
+import { defineConfig, mergeConfig } from 'vite';
+
+export default defineConfig(mergeConfig(consolePreset({ outDir: 'dist-tenant' }), tenantConsole({ forbid: [/\/src\/pages\/platform\//] })));
+```
+
+`tenantConsole()` defines `__LW_CONSOLE_TENANT__` as true. The catalogue then skips the dynamic
+import of the platform pages, so the build has no chunk for them. `bundleGuard({ forbid })` fails
+`vite build` when any chunk carries a forbidden module, and names each module and its chunk.
+Render the tenant console with `<ConsoleApp tenant pages={...} />`.
+
+## Drivers
+
+The module has no driver kind.
+
+## Example
+
+```ts
+// apps/api/src/server.mts
+import { approvalsConsole } from '@launchwrighthq/approvals/console';
+import { consoleProvider, consoleRoutes } from '@launchwrighthq/console';
+
+const app = createApp({
+  providers: [dbProvider, httpProvider, rbacProvider, auditProvider, configProvider, apiProvider, approvalsProvider, consoleProvider],
+  config: { db: { url }, console: { routes: { auth: 'session' } } },
+});
+await app.boot();
+entries.node(buildHonoApp(app, [table, consoleRoutes(app, { extensions: [approvalsConsole] })]), 3000);
+```
+
+```tsx
+// apps/console/src/main.tsx
+import '@launchwrighthq/theme-default/theme.css';
+import { CONSOLE_CSS, ConsoleApp, genericPages } from '@launchwrighthq/console/react';
+import { createRoot } from 'react-dom/client';
+import * as articles from './pages/articles.page.tsx';
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: CONSOLE_CSS }));
+void genericPages().then((generic) => {
+  createRoot(document.getElementById('root')!).render(<ConsoleApp pages={[...generic, { page: articles }]} brand="Acme" />);
+});
+```
+
+## Tests
+
+`pnpm --filter @launchwrighthq/console test` runs two Vitest projects. `node` runs the endpoints
+on PGlite with the real `rbac`, `audit`, `config`, `api` and `analytics` providers (the tests of
+the module extensions live in each module, on `@launchwrighthq/console/testing`), and runs real `vite build`s of `fixtures/console-app` (the real page tree) as
+the platform console and as the tenant console, of `fixtures/leaky-app`, which must fail
+the guard, and of `fixtures/discovery-app`, whose page files reach the bundle through
+`pageDiscovery()` with no list of them. `dom` renders the shell with React Testing Library in jsdom for an operator with and
+without leaves, the DataGrid URL state and the kit.
+
+## Links
+
+- Reference: [console](../../docs/site/reference/modules/console.md).
+- Guide: [Console Pages](../../docs/site/basics/console-pages.md).

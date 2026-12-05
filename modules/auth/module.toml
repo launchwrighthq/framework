@@ -1,0 +1,40 @@
+name = "auth"
+summary = "One account across devices: identities, visitors, devices, sessions with place, time zone and end reason, link tokens and handoff, the account ledger with fold hooks, auth events, AuthMethod drivers (magic-link, email-otp, password, telegram-initdata, telegram-oidc, google), a second-factor seam with TOTP, recovery codes, trusted browsers and step-up, password reset, invites, impersonation with banner and audit of the real actor"
+requires = ["kernel", "db", "http", "rbac", "audit", "secrets", "cache"]
+role = "ts"
+languages = ["ts", "py"]
+
+[submodules]
+console   = { requires = ["console", "api"] }
+ui        = { requires = ["ui", "client", "i18n"] }
+
+[contributes]
+providers   = ["authProvider"]
+# `lw new` and `lw add` write this as the options of `modules.auth` in a project without `mail`:
+# a password sign-in with every mail feature off, so the app boots.
+stub_config_without = { mail = "{ methods: { default: 'password' }, passwordReset: false, invites: false }" }
+schema      = "ts/src/schema/index.mts"
+routes      = [
+  "options", "magic-link.request", "magic-link.csrf", "magic-link.consume", "magic-link.confirm", "otp.request", "otp.verify",
+  "password.sign-in", "password.reset.request", "password.reset.confirm", "telegram.initdata", "oidc.start", "oidc.callback",
+  "oidc.id-token", "totp.verify", "devices.seen", "link.peek", "handoff.start", "handoff.claim", "handoff.wait", "visitor.touch",
+  "visitor.claim", "invites.peek", "session.current", "sessions.list", "sessions.revoke", "sessions.revoke-others", "sessions.end-all",
+  "devices.list", "devices.rename", "devices.forget", "timezone.set", "identities.list", "identities.unlink", "link.start", "link.confirm",
+  "accounts.list", "accounts.use", "accounts.sign-out", "activity.list", "password.change", "invites.accept", "sign-out", "totp.enroll",
+  "totp.disable", "totp.recovery-codes", "impersonate.start", "impersonate.stop",
+]
+tables      = [
+  "auth.users", "auth.identities", "auth.visitors", "auth.devices", "auth.sessions", "auth.magic_links", "auth.email_codes", "auth.totp",
+  "auth.recovery_codes", "auth.trusted_browsers", "auth.link_tokens", "auth.merges", "auth.events",
+]
+commands    = ["lw auth user"]
+permissions = ["auth.impersonate", "auth.revoke", "auth.merge", "auth.invite", "auth.identities.write", "users.read", "users.erase"]
+
+[testing]
+services = ["postgres"]
+
+[surface]
+py = [
+  "verify_session",
+  "verify_api_key",
+]

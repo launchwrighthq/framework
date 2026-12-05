@@ -1,0 +1,35 @@
+name = "webhooks"
+summary = "Outbound webhooks with HMAC signatures, SSRF guard, Retry-After, delivery log and resend; inbound raw-body verification and receipt dedupe"
+requires = ["kernel", "db", "queue", "http", "secrets", "rbac"]
+role = "ts"
+languages = ["ts", "py"]
+
+[submodules]
+console   = { requires = ["console", "api"] }
+
+[contributes]
+providers   = ["webhooksProvider"]
+schema      = "ts/src/schema.mts"
+tables      = ["webhooks.endpoints", "webhooks.deliveries"]
+permissions = ["webhooks.read", "webhooks.write"]
+jobs        = ["webhooks.deliver", "webhooks.prune"]
+events      = ["webhooks.endpoint_failing"]
+
+[testing]
+services = ["postgres"]
+
+[surface]
+py = [
+  "DEFAULT_TOLERANCE_SEC",
+  "FunctionVerifier",
+  "InboundVerifier",
+  "Refused",
+  "Verified",
+  "VerifiedInbound",
+  "VerifyFailure",
+  "VerifyOutcome",
+  "hmac_sha256_hex",
+  "lw_signature",
+  "standard_webhooks",
+  "verify_inbound",
+]

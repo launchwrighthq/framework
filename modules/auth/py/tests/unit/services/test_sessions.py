@@ -1,0 +1,94 @@
+"""verify_session without a database: the refusals before a query, and the rules on one row."""
+
+import hashlib
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from typing import Any, cast
+
+import pytest
+from launchwright.auth import verify_session
+from launchwright.kernel import Actor, LaunchwrightError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+TOKEN = "t" * 43
+NOW = datetime(2026, 11, 30, 12, tzinfo=UTC)
+
+
+class OneRow:
+    """An AsyncSession that answers each query with one row and keeps the SQL it got."""
+
+    def __init__(self, row: dict[str, Any] | None) -> None:
+        self.row = None if row is None else SimpleNamespace(**row)
+        self.sql: list[str] = []
+
+    async def execute(self, query: Any) -> Any:
+        compiled = query.compile()
+        self.sql.append(str(compiled))
+        self.params = compiled.params
+        return SimpleNamespace(first=lambda: self.row)
+
+
+def row(**change: Any) -> dict[str, Any]:
+    base = {
+        "user_id": "u1",
+        "tenant_id": "t1",
+        "kind": "user",
+        "impersonator_id": None,
+        "transport": "cookie",
+        "last_seen_at": NOW - timedelta(minutes=5),
+    }
+    return {**base, **change}
+
+
+async def check(db: OneRow, token: str = TOKEN, **options: Any) -> Actor | None:
+    return await verify_session(cast(AsyncSession, db), token, now=NOW, **options)
+
+
+async def test_a_malformed_token_is_refused_before_any_query() -> None:
+    db = OneRow(row())
+    assert await check(db, "short") is None
+    assert await check(db, "x" * 44) is None
+    assert db.sql == []
+
+
+async def test_an_unknown_table_key_is_refused() -> None:
+    with pytest.raises(LaunchwrightError) as caught:
+        await check(OneRow(row()), tables={"logins": "x"})
+    assert caught.value.code == "auth.tables.unknown"
+
+
+async def test_an_idle_ttl_of_zero_is_refused() -> None:
+    with pytest.raises(LaunchwrightError) as caught:
+        await check(OneRow(row()), idle_ms=0)
+    assert caught.value.code == "auth.sessions.idle"
+
+
+async def test_the_query_uses_the_table_map_and_the_token_hash() -> None:
+    db = OneRow(row())
+    tables = {"sessions": "app_sessions", "totp": "app_totp"}
+    actor = await check(db, tables=tables)
+    assert actor == Actor(user_id="u1", tenant_id="t1", via="session")
+    assert "app_sessions" in db.sql[0]
+    assert "auth_users" in db.sql[0]
+    assert hashlib.sha256(TOKEN.encode()).hexdigest() in db.params.values()
+
+
+async def test_the_transport_must_match() -> None:
+    assert await check(OneRow(row(transport="bearer"))) is None
+    assert await check(OneRow(row(transport="bearer")), transport="bearer") is not None
+    assert await check(OneRow(row(transport=None))) is not None
+
+
+async def test_the_idle_ttl_of_the_kind_applies() -> None:
+    idle = row(last_seen_at=NOW - timedelta(minutes=31))
+    assert await check(OneRow(idle)) is not None
+    assert await check(OneRow(idle), idle_ms=30 * 60_000) is None
+    imp = row(kind="impersonation", impersonator_id="admin", last_seen_at=idle["last_seen_at"])
+    assert await check(OneRow(imp)) is None
+    actor = await check(OneRow(imp), impersonation_idle_ms=60 * 60_000)
+    assert actor is not None
+    assert actor.impersonator_id == "admin"
+
+
+async def test_no_row_gives_none() -> None:
+    assert await check(OneRow(None)) is None

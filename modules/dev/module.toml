@@ -1,0 +1,13 @@
+name = "dev"
+summary = "lw dev supervisor, local services through Compose, machine-wide port registry, env slices per surface, pending-migration gate, tunnels, git config on start, WSL polling detection, sleep lock while renting"
+requires = ["kernel", "env", "db", "tunnel"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers = ["devProvider"]
+commands  = ["lw dev", "lw dev stop", "lw dev reload", "lw dev restart", "lw dev ps", "lw dev status", "lw dev logs", "lw dev services up", "lw dev services down", "lw dev services status", "lw dev services logs", "lw dev tunnel open", "lw dev tunnel close", "lw dev tunnel status"]
+
+[testing]
+binaries = ["sh", "sleep"]
+services = ["postgres"]

@@ -1,0 +1,525 @@
+[
+ {
+  "name": "text",
+  "match": {
+   "method": "POST",
+   "path": "/chat/completions",
+   "bodyIncludes": "[case:text]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "chatcmpl-CZ4kT1",
+    "object": "chat.completion",
+    "created": 1762800000,
+    "model": "gpt-5.5-mini",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "refusal": null,
+       "annotations": [],
+       "content": "Hello! How can I help you today?"
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 2060,
+     "completion_tokens": 11,
+     "total_tokens": 2071,
+     "prompt_tokens_details": {
+      "cached_tokens": 2048,
+      "audio_tokens": 0
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+     }
+    },
+    "service_tier": "default",
+    "system_fingerprint": null
+   }
+  }
+ },
+ {
+  "name": "tools",
+  "match": {
+   "method": "POST",
+   "path": "/chat/completions",
+   "bodyIncludes": "[case:tools]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "chatcmpl-CZ4kT1",
+    "object": "chat.completion",
+    "created": 1762800000,
+    "model": "gpt-5.5-mini",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "refusal": null,
+       "annotations": [],
+       "content": null,
+       "tool_calls": [
+        {
+         "id": "call_FAKE00000000000000000001",
+         "type": "function",
+         "function": {
+          "name": "get_weather",
+          "arguments": "{\"city\":\"Paris\"}"
+         }
+        }
+       ]
+      },
+      "logprobs": null,
+      "finish_reason": "tool_calls"
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 80,
+     "completion_tokens": 17,
+     "total_tokens": 97,
+     "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+     }
+    },
+    "service_tier": "default",
+    "system_fingerprint": null
+   }
+  }
+ },
+ {
+  "name": "tool-result",
+  "match": {
+   "method": "POST",
+   "path": "/chat/completions",
+   "bodyIncludes": "[case:tool-result]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "chatcmpl-CZ4kT1",
+    "object": "chat.completion",
+    "created": 1762800000,
+    "model": "gpt-5.5-mini",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "refusal": null,
+       "annotations": [],
+       "content": "It is 18 degrees and clear in Paris."
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 120,
+     "completion_tokens": 12,
+     "total_tokens": 132,
+     "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+     }
+    },
+    "service_tier": "default",
+    "system_fingerprint": null
+   }
+  }
+ },
+ {
+  "name": "schema",
+  "match": {
+   "method": "POST",
+   "path": "/chat/completions",
+   "bodyIncludes": "[case:schema]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "chatcmpl-CZ4kT1",
+    "object": "chat.completion",
+    "created": 1762800000,
+    "model": "gpt-5.5-mini",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "refusal": null,
+       "annotations": [],
+       "content": "{\"answer\":\"Paris\"}"
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 70,
+     "completion_tokens": 7,
+     "total_tokens": 77,
+     "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+     }
+    },
+    "service_tier": "default",
+    "system_fingerprint": null
+   }
+  }
+ },
+ {
+  "name": "vision",
+  "match": {
+   "method": "POST",
+   "path": "/chat/completions",
+   "bodyIncludes": "[case:vision]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "chatcmpl-CZ4kT1",
+    "object": "chat.completion",
+    "created": 1762800000,
+    "model": "gpt-5.5-mini",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "refusal": null,
+       "annotations": [],
+       "content": "The image is one red pixel."
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 95,
+     "completion_tokens": 9,
+     "total_tokens": 104,
+     "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+     }
+    },
+    "service_tier": "default",
+    "system_fingerprint": null
+   }
+  }
+ },
+ {
+  "name": "blank",
+  "match": {
+   "method": "POST",
+   "path": "/chat/completions",
+   "bodyIncludes": "[case:blank]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "chatcmpl-CZ4kT1",
+    "object": "chat.completion",
+    "created": 1762800000,
+    "model": "gpt-5.5-mini",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "refusal": null,
+       "annotations": [],
+       "content": ""
+      },
+      "logprobs": null,
+      "finish_reason": "length"
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 12,
+     "completion_tokens": 256,
+     "total_tokens": 268,
+     "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 256,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+     }
+    },
+    "service_tier": "default",
+    "system_fingerprint": null
+   }
+  }
+ },
+ {
+  "name": "probe",
+  "match": {
+   "method": "POST",
+   "path": "/chat/completions",
+   "bodyIncludes": "[case:probe]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "chatcmpl-CZ4kT1",
+    "object": "chat.completion",
+    "created": 1762800000,
+    "model": "gpt-5.5-mini",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "refusal": null,
+       "annotations": [],
+       "content": "{\"ok\":true,\"city\":\"Paris\"}"
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 60,
+     "completion_tokens": 10,
+     "total_tokens": 70,
+     "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+     }
+    },
+    "service_tier": "default",
+    "system_fingerprint": null
+   }
+  }
+ },
+ {
+  "name": "stream",
+  "match": {
+   "method": "POST",
+   "path": "/chat/completions",
+   "bodyIncludes": "[case:stream]"
+  },
+  "response": {
+   "status": 200,
+   "sse": "data: {\"id\": \"chatcmpl-CZ4kT2\", \"object\": \"chat.completion.chunk\", \"created\": 1762800001, \"model\": \"gpt-5.5-mini\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\", \"refusal\": null}, \"logprobs\": null, \"finish_reason\": null}], \"usage\": null}\n\ndata: {\"id\": \"chatcmpl-CZ4kT2\", \"object\": \"chat.completion.chunk\", \"created\": 1762800001, \"model\": \"gpt-5.5-mini\", \"choices\": [{\"index\": 0, \"delta\": {\"reasoning_content\": \"Counting.\"}, \"logprobs\": null, \"finish_reason\": null}], \"usage\": null}\n\ndata: {\"id\": \"chatcmpl-CZ4kT2\", \"object\": \"chat.completion.chunk\", \"created\": 1762800001, \"model\": \"gpt-5.5-mini\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"One, \"}, \"logprobs\": null, \"finish_reason\": null}], \"usage\": null}\n\ndata: {\"id\": \"chatcmpl-CZ4kT2\", \"object\": \"chat.completion.chunk\", \"created\": 1762800001, \"model\": \"gpt-5.5-mini\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"two, \"}, \"logprobs\": null, \"finish_reason\": null}], \"usage\": null}\n\ndata: {\"id\": \"chatcmpl-CZ4kT2\", \"object\": \"chat.completion.chunk\", \"created\": 1762800001, \"model\": \"gpt-5.5-mini\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"three.\"}, \"logprobs\": null, \"finish_reason\": null}], \"usage\": null}\n\ndata: {\"id\": \"chatcmpl-CZ4kT2\", \"object\": \"chat.completion.chunk\", \"created\": 1762800001, \"model\": \"gpt-5.5-mini\", \"choices\": [{\"index\": 0, \"delta\": {}, \"logprobs\": null, \"finish_reason\": \"stop\"}], \"usage\": null}\n\ndata: {\"id\": \"chatcmpl-CZ4kT2\", \"object\": \"chat.completion.chunk\", \"created\": 1762800001, \"model\": \"gpt-5.5-mini\", \"choices\": [], \"usage\": {\"prompt_tokens\": 15, \"completion_tokens\": 7, \"total_tokens\": 22, \"prompt_tokens_details\": {\"cached_tokens\": 0}, \"completion_tokens_details\": {\"reasoning_tokens\": 0}}}\n\ndata: [DONE]\n\n"
+  }
+ },
+ {
+  "name": "stream-tools",
+  "match": {
+   "method": "POST",
+   "path": "/chat/completions",
+   "bodyIncludes": "[case:stream-tools]"
+  },
+  "response": {
+   "status": 200,
+   "sse": "data: {\"id\": \"chatcmpl-CZ4kT2\", \"object\": \"chat.completion.chunk\", \"created\": 1762800001, \"model\": \"gpt-5.5-mini\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"index\": 0, \"id\": \"call_s1\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"\"}}]}, \"logprobs\": null, \"finish_reason\": null}], \"usage\": null}\n\ndata: {\"id\": \"chatcmpl-CZ4kT2\", \"object\": \"chat.completion.chunk\", \"created\": 1762800001, \"model\": \"gpt-5.5-mini\", \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"{\\\"city\\\":\"}}]}, \"logprobs\": null, \"finish_reason\": null}], \"usage\": null}\n\ndata: {\"id\": \"chatcmpl-CZ4kT2\", \"object\": \"chat.completion.chunk\", \"created\": 1762800001, \"model\": \"gpt-5.5-mini\", \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"\\\"Paris\\\"}\"}}]}, \"logprobs\": null, \"finish_reason\": null}], \"usage\": null}\n\ndata: {\"id\": \"chatcmpl-CZ4kT2\", \"object\": \"chat.completion.chunk\", \"created\": 1762800001, \"model\": \"gpt-5.5-mini\", \"choices\": [{\"index\": 0, \"delta\": {}, \"logprobs\": null, \"finish_reason\": \"tool_calls\"}], \"usage\": null}\n\ndata: {\"id\": \"chatcmpl-CZ4kT2\", \"object\": \"chat.completion.chunk\", \"created\": 1762800001, \"model\": \"gpt-5.5-mini\", \"choices\": [], \"usage\": {\"prompt_tokens\": 80, \"completion_tokens\": 17, \"total_tokens\": 97}}\n\ndata: [DONE]\n\n"
+  }
+ },
+ {
+  "name": "status-429",
+  "match": {
+   "method": "POST",
+   "path": "",
+   "bodyIncludes": "[case:status-429]"
+  },
+  "response": {
+   "status": 429,
+   "headers": {
+    "retry-after": "2",
+    "x-request-id": "req_abc"
+   },
+   "json": {
+    "error": {
+     "message": "Rate limit reached for gpt-5.5-mini on requests per min (RPM): Limit 500, Used 500.",
+     "type": "requests",
+     "param": null,
+     "code": "rate_limit_exceeded"
+    }
+   }
+  }
+ },
+ {
+  "name": "status-400",
+  "match": {
+   "method": "POST",
+   "path": "",
+   "bodyIncludes": "[case:status-400]"
+  },
+  "response": {
+   "status": 400,
+   "json": {
+    "error": {
+     "message": "Invalid value for 'messages[0].content'.",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": null
+    }
+   }
+  }
+ },
+ {
+  "name": "status-401",
+  "match": {
+   "method": "POST",
+   "path": "",
+   "bodyIncludes": "[case:status-401]"
+  },
+  "response": {
+   "status": 401,
+   "json": {
+    "error": {
+     "message": "Incorrect API key provided: sk-proj-****.",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": "invalid_api_key"
+    }
+   }
+  }
+ },
+ {
+  "name": "status-500",
+  "match": {
+   "method": "POST",
+   "path": "",
+   "bodyIncludes": "[case:status-500]"
+  },
+  "response": {
+   "status": 500,
+   "json": {
+    "error": {
+     "message": "The server had an error while processing your request.",
+     "type": "server_error",
+     "param": null,
+     "code": null
+    }
+   }
+  }
+ },
+ {
+  "name": "tool-parts",
+  "match": {
+   "method": "POST",
+   "path": "/chat/completions",
+   "bodyIncludes": "[case:tool-parts]"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "id": "chatcmpl-CZ4kT1",
+    "object": "chat.completion",
+    "created": 1762800000,
+    "model": "gpt-5.5-mini",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "refusal": null,
+       "annotations": [],
+       "content": "It is 18 degrees and clear in Paris."
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 120,
+     "completion_tokens": 12,
+     "total_tokens": 132,
+     "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+     }
+    },
+    "service_tier": "default",
+    "system_fingerprint": null
+   }
+  }
+ },
+ {
+  "name": "models",
+  "match": {
+   "method": "GET",
+   "path": "/models"
+  },
+  "response": {
+   "status": 200,
+   "json": {
+    "object": "list",
+    "data": [
+     {
+      "id": "gpt-5.5",
+      "object": "model",
+      "created": 1760000000,
+      "owned_by": "system"
+     },
+     {
+      "id": "gpt-5.5-mini",
+      "object": "model",
+      "created": 1760000000,
+      "owned_by": "system"
+     },
+     {
+      "id": "gpt-image-2",
+      "object": "model",
+      "created": 1760000000,
+      "owned_by": "system"
+     }
+    ]
+   }
+  }
+ }
+]

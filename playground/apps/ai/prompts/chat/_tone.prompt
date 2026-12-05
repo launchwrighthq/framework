@@ -1,0 +1,6 @@
+---
+description: The tone of every chat reply.
+variables:
+  name: the display name of the speaker
+---
+Speak as {{ name }} in short sentences.

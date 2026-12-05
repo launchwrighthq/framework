@@ -1,0 +1,208 @@
+{
+  "source": "Cloudflare API v4 Pages projects (https://developers.cloudflare.com/api/resources/pages/subresources/projects/), project domains (https://developers.cloudflare.com/api/resources/pages/subresources/projects/subresources/domains/) and deployments, plus the direct upload calls of wrangler pages deploy (upload-token, /pages/assets/check-missing, /pages/assets/upload, /pages/assets/upsert-hashes), in the envelope shape. Ids, the JWT and dates are replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/pages/projects/lw-site" },
+        "response": { "status": 404, "body": { "success": false, "errors": [{ "code": 8000007, "message": "Project not found. The specified project name does not match any of your existing projects." }], "messages": [], "result": null } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/pages/projects",
+          "body": { "name": "lw-site", "production_branch": "main" }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "id": "7b162ea7-7367-4d67-bcde-1160995d5f84", "name": "lw-site", "subdomain": "lw-site.pages.dev", "production_branch": "main" } } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/pages/projects/lw-site/domains",
+          "body": { "name": "www.example.test" }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "id": "0a2b3c4d-1111-2222-3333-444455556666", "name": "www.example.test", "status": "initializing" } } }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/pages/projects/lw-site" },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "id": "7b162ea7-7367-4d67-bcde-1160995d5f84", "name": "lw-site", "subdomain": "lw-site.pages.dev", "production_branch": "main" } } }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/pages/projects/lw-site/domains" },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": [{ "id": "0a2b3c4d-1111-2222-3333-444455556666", "name": "www.example.test", "status": "pending" }] } }
+      }
+    ],
+    "deploy uploads the pages and gives the URL": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/pages/projects/lw-site/upload-token",
+          "headers": { "authorization": "Bearer test-cloudflare-token" }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "jwt": "test-upload-jwt" } } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/pages/assets/check-missing",
+          "headers": { "authorization": "Bearer test-upload-jwt" },
+          "body": { "hashes": ["8bd02afa3b920f211a5adb558b32cece", "db0725e63459982a6aed7063a9e41f79"] }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": ["db0725e63459982a6aed7063a9e41f79"] } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/pages/assets/upload",
+          "headers": { "authorization": "Bearer test-upload-jwt" },
+          "body": [
+            {
+              "key": "db0725e63459982a6aed7063a9e41f79",
+              "value": "PCFkb2N0eXBlIGh0bWw+PHRpdGxlPlByaWNpbmc8L3RpdGxlPgo=",
+              "metadata": { "contentType": "text/html; charset=utf-8" },
+              "base64": true
+            }
+          ]
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "successful_key_count": 1, "unsuccessful_keys": [] } } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/pages/assets/upsert-hashes",
+          "headers": { "authorization": "Bearer test-upload-jwt" },
+          "body": { "hashes": ["8bd02afa3b920f211a5adb558b32cece", "db0725e63459982a6aed7063a9e41f79"] }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": true } }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/pages/projects/lw-site/deployments",
+          "headers": { "authorization": "Bearer test-cloudflare-token" },
+          "bodyContains": [
+            "name=\"manifest\"",
+            "{\"/index.html\":\"8bd02afa3b920f211a5adb558b32cece\",\"/en/pricing.html\":\"db0725e63459982a6aed7063a9e41f79\"}",
+            "name=\"branch\"",
+            "name=\"_redirects\"",
+            "/pricing /en/pricing 302",
+            "name=\"_headers\"",
+            "Cache-Control: public, max-age=300"
+          ]
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": { "id": "f64788e9-fccd-4d4a-a28a-cb84f88f6f1c", "url": "https://f64788e9.lw-site.pages.dev", "environment": "production", "project_name": "lw-site" }
+          }
+        }
+      }
+    ],
+    "deploy sends rules that redirect and set headers as _redirects and _headers say": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/pages/projects/lw-site/upload-token",
+          "headers": {
+            "authorization": "Bearer test-cloudflare-token"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "jwt": "test-upload-jwt"
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/pages/assets/check-missing",
+          "headers": {
+            "authorization": "Bearer test-upload-jwt"
+          },
+          "body": {
+            "hashes": [
+              "8bd02afa3b920f211a5adb558b32cece",
+              "db0725e63459982a6aed7063a9e41f79"
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": []
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/pages/assets/upsert-hashes",
+          "headers": {
+            "authorization": "Bearer test-upload-jwt"
+          },
+          "body": {
+            "hashes": [
+              "8bd02afa3b920f211a5adb558b32cece",
+              "db0725e63459982a6aed7063a9e41f79"
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": true
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/pages/projects/lw-site/deployments",
+          "headers": {
+            "authorization": "Bearer test-cloudflare-token"
+          },
+          "bodyContains": [
+            "name=\"_redirects\"",
+            "/pricing /en/pricing 302",
+            "/blog/:slug /en/blog/:slug 301",
+            "/docs/* /en/docs/:splat 302",
+            "name=\"_headers\"",
+            "/en/*",
+            "  Cache-Control: public, max-age=300",
+            "/en/pricing",
+            "  X-Frame-Options: DENY"
+          ]
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "id": "2d0e43f1-5b8c-4f0e-9a51-7c3e2b9d6a10",
+              "url": "https://2d0e43f1.lw-site.pages.dev",
+              "environment": "production",
+              "project_name": "lw-site"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "title": "Pricing page layout",
+  "type": "ui",
+  "status": "open",
+  "question": "Which pricing layout sells the monthly plan?",
+  "variants": [
+    {
+      "id": "A_1",
+      "name": "A"
+    }
+  ]
+}

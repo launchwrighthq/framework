@@ -1,0 +1,3 @@
+# bad-submodule
+
+Fixture module.

@@ -1,0 +1,22 @@
+{
+  "kind": "storage",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "put then get gives the same bytes for text, bytes and a stream" },
+    { "name": "put replaces an object" },
+    { "name": "get and head give nothing for a missing key" },
+    { "name": "head gives the key, the size and the content type when the driver keeps it" },
+    { "name": "delete removes an object and ignores a missing key" },
+    { "name": "list gives every key under a prefix, nested keys included" },
+    { "name": "delete by prefix deletes only the keys under the prefix and counts them" },
+    { "name": "copy makes a second object and keeps the source" },
+    { "name": "copy with metadata replaces the metadata of the target and keeps the source" },
+    { "name": "copy with a content type sets the type of the target and keeps the source" },
+    { "name": "copy without a checksum gives the same bytes" },
+    { "name": "a key with an equals sign or a leading dot goes through put, get, list and copy" },
+    { "name": "refuses an invalid key" },
+    { "name": "get stream gives the body with the capability stream, and is absent without it" },
+    { "name": "presign gives a URL with the capability and refuses without it" }
+  ]
+}

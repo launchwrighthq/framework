@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# A stub of the docker CLI for the shim tests. It logs its arguments, one call per line, to
+# $DOCKER_STUB_LOG. `buildx version` prints a version. `buildx build` writes the metadata file
+# with the digest in $DOCKER_STUB_DIGEST. DOCKER_STUB_FAIL=build makes the build exit 1.
+set -euo pipefail
+printf '%s\n' "$*" >> "${DOCKER_STUB_LOG:?}"
+if [[ "$1 $2" == "buildx version" ]]; then
+  echo "github.com/docker/buildx v0.29.1 stub"
+  exit 0
+fi
+if [[ "$1 $2" == "buildx build" ]]; then
+  if [[ "${DOCKER_STUB_FAIL:-}" == build ]]; then
+    echo "ERROR: failed to solve: stub failure" >&2
+    exit 1
+  fi
+  metadata=""
+  prev=""
+  for a in "$@"; do
+    if [[ "$prev" == "--metadata-file" ]]; then metadata="$a"; fi
+    prev="$a"
+  done
+  printf '{"containerimage.digest":"%s","containerimage.config.digest":"sha256:%s"}\n' "${DOCKER_STUB_DIGEST:-}" "$(printf 'c%.0s' {1..64})" > "$metadata"
+  echo "#1 building with stub"
+  exit 0
+fi
+echo "docker stub: unknown call $*" >&2
+exit 127

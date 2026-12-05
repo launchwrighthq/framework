@@ -1,0 +1,42 @@
+{
+  "supplier": "aws",
+  "source": "AWS Cost Explorer GetCostAndUsage through @aws-sdk/client-cost-explorer, https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html",
+  "config": { "accessKeyId": "AKIAIOSFODNN7EXAMPLE", "secretAccessKey": "aws-sekret-0010", "monthlyBudget": 500 },
+  "now": "2026-11-11T12:00:00.000Z",
+  "input": {
+    "TimePeriod": { "Start": "2026-11-01", "End": "2026-11-12" },
+    "Granularity": "MONTHLY",
+    "Metrics": ["UnblendedCost"]
+  },
+  "scenarios": {
+    "healthy": {
+      "output": {
+        "GroupDefinitions": [],
+        "ResultsByTime": [
+          {
+            "TimePeriod": { "Start": "2026-11-01", "End": "2026-11-12" },
+            "Total": { "UnblendedCost": { "Amount": "187.4312504", "Unit": "USD" } },
+            "Groups": [],
+            "Estimated": true
+          }
+        ],
+        "DimensionValueAttributes": []
+      }
+    },
+    "low": {
+      "output": {
+        "ResultsByTime": [
+          {
+            "TimePeriod": { "Start": "2026-11-01", "End": "2026-11-12" },
+            "Total": { "UnblendedCost": { "Amount": "512.0901", "Unit": "USD" } },
+            "Groups": [],
+            "Estimated": true
+          }
+        ]
+      }
+    },
+    "refused": { "error": { "name": "AccessDeniedException", "status": 400, "message": "User: arn:aws:iam::123456789012:user/ops is not authorized to perform: ce:GetCostAndUsage" } },
+    "broken": { "output": { "ResultsByTime": [{ "TimePeriod": { "Start": "2026-11-01", "End": "2026-11-12" }, "Groups": [] }] } }
+  },
+  "expected": { "healthy": { "quota": { "used": 187.43, "limit": 500, "unit": "USD" } } }
+}

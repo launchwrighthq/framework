@@ -1,0 +1,21 @@
+---
+description: A fixture greeting.
+service: text.small
+variables:
+  name: who is greeted
+  mood: a key of demo/words
+  items: the words the user turn lists
+---
+{% block system %}
+You greet {{ name }}.
+{{ table("demo/words")[mood] }}
+{% endblock %}
+{% block user %}
+{% for item in items %}
+- {{ item }}{% if not loop.last %}
+
+{% endif %}
+{% endfor %}
+
+{% include "demo/_tail.prompt" %}
+{% endblock %}

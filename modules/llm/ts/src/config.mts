@@ -1,0 +1,126 @@
+import { z } from '@launchwrighthq/kernel';
+
+const providerOptions = z.record(z.string(), z.record(z.string(), z.unknown()));
+
+// `envProfiles` of the kernel gives every field as a string. Only a string of digits becomes a
+// number, and only exactly "true" or "false" becomes a boolean. Any other string fails.
+const count = z.preprocess((v) => (typeof v === 'string' && /^[0-9]+$/.test(v) ? Number(v) : v), z.number().int().positive());
+const flag = z.preprocess((v) => (v === 'true' ? true : v === 'false' ? false : v), z.boolean());
+
+/**
+ * One profile: a driver with its endpoint, key reference and limits.
+ * - `driver`: `anthropic`, `openai`, `openai-compatible`, `gemini`, `fake`, or a driver that a project adds.
+ * - `baseUrl`: the API base URL. Required for `openai-compatible`, except for the profile names
+ *   `deepseek`, `groq` and `openrouter`, which have a known URL.
+ * - `keyRef`: the name of the API key in the key reader of the service: the secrets store, or the
+ *   `keys` option. The key is read per call, never kept.
+ * - `defaultModel`: the chat model when a link names none.
+ * - `bindsSchema`, `alwaysThinks`, `noTemperature`: capability flags (see the README).
+ * - `maxInflight`: the most calls of this profile at once across all processes (needs `cache`).
+ */
+export const profileConfig = z.object({
+  driver: z.string().min(1),
+  baseUrl: z.string().url().optional(),
+  keyRef: z.string().min(1).optional(),
+  defaultModel: z.string().min(1).optional(),
+  timeoutMs: count.default(60_000),
+  maxTokens: count.optional(),
+  bindsSchema: flag.optional(),
+  alwaysThinks: flag.default(false),
+  noTemperature: flag.default(false),
+  maxInflight: count.optional(),
+  providerOptions: providerOptions.optional(),
+});
+export type ProfileConfig = z.infer<typeof profileConfig>;
+
+const chain = z.string();
+const tasks = z.record(z.string(), chain);
+
+/**
+ * Config section `llm`.
+ * - `profiles.<name>`: see `profileConfig`.
+ * - `tasks`, `overrides`: the routing of contracts/llm-routing.schema.json.
+ * - `fallback`: the chain of a task that has no chain of its own.
+ * - `limits.<task>`: the attempt timeout, the retries of one link, the budget of the task, and
+ *   `onInvalid` (`next` sends a 400 or 422 to the next link). `CallOptions.limits` replaces them for one call.
+ * - `retry`: the retries of one link on a 429, a 5xx, a timeout or a network error.
+ * - `concurrency`: how long a call waits for a free slot of a capped profile.
+ * - `hold`: the tasks that throw `llm.capacity.held` on a full profile and try no next link.
+ * - `ledger.enabled`: write one `llm_calls` row per attempt to `LLM_LEDGER`.
+ * - `ledger.retentionDays`: the daily job `llm.ledger.purge` deletes the rows older than this.
+ * - `prices.cacheMs`: how long a price of the table stays in memory.
+ * - `prices.rates`: token rates in USD per million tokens, for a model without a row in the price
+ *   table. A model id takes the rate of its longest listed prefix. `knownRates` comes after them.
+ * - `prompts`: the prompt folder and the override layer.
+ */
+export const llmConfig = z.object({
+  profiles: z.record(z.string(), profileConfig).default({}),
+  tasks: tasks.default({}),
+  overrides: z
+    .array(
+      z.object({
+        when: z.object({ locale: z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).optional(), tenant: z.string().min(1).optional() }),
+        tasks,
+      }),
+    )
+    .default([]),
+  fallback: chain.optional(),
+  limits: z
+    .record(
+      z.string(),
+      z
+        .strictObject({
+          timeoutMs: z.number().int().positive().optional(),
+          attempts: z.number().int().min(0).optional(),
+          budgetMs: z.number().int().positive().optional(),
+          onInvalid: z.enum(['stop', 'next']).optional(),
+        })
+        // `minProperties: 1` of the contract: an entry with no limit is a mistake, not a default.
+        .refine((l) => Object.values(l).some((v) => v !== undefined), { message: 'needs at least one of timeoutMs, attempts, budgetMs, onInvalid' }),
+    )
+    .default({}),
+  retry: z
+    .object({
+      /** Retries after the first attempt on the same link. */
+      attempts: z.number().int().min(0).default(2),
+      baseMs: z.number().int().positive().default(500),
+      /** The longest wait. A `retry-after` above it ends the link at once. */
+      maxMs: z.number().int().positive().default(30_000),
+    })
+    .prefault({}),
+  concurrency: z
+    .object({
+      waitMs: z.number().int().positive().default(30_000),
+      pollMs: z.number().int().positive().default(100),
+    })
+    .prefault({}),
+  hold: z.array(z.string().min(1)).default([]),
+  ledger: z.object({ enabled: z.boolean().default(true), retentionDays: z.number().int().positive().default(90) }).prefault({}),
+  prices: z
+    .object({
+      cacheMs: z.number().int().min(0).default(60_000),
+      rates: z
+        .array(
+          z.strictObject({
+            driver: z.string().min(1),
+            model: z.string().min(1),
+            inputPerMTok: z.number().min(0),
+            outputPerMTok: z.number().min(0),
+          }),
+        )
+        .default([]),
+    })
+    .prefault({}),
+  /**
+   * `dir`: the prompt folder (absolute, or relative to the process folder). Boot checks every file
+   * in it against the format. `overrides`: read `llm_prompts` rows over the files.
+   */
+  prompts: z
+    .object({
+      dir: z.string().min(1).optional(),
+      overrides: z.boolean().default(false),
+      cacheMs: z.number().int().min(0).default(30_000),
+    })
+    .prefault({}),
+});
+export type LlmConfig = z.infer<typeof llmConfig>;

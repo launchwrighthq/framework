@@ -1,0 +1,88 @@
+/**
+ * The config sections of the framework repo. The framework is no project (no
+ * `launchwright.config.ts`), so `tools/repo/test.mts` and `tools/repo/harness.mts` read them here.
+ * `tools/repo/harness.mts` writes the `harness` section to `.agents/harness.toml`.
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/**
+ * The devbox client release that the root devDependency pins: the tag of
+ * `github:launchwrighthq/devbox-client#v<version>` in package.json. A pin moves in that one line.
+ */
+function devboxPin(): string {
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { devDependencies?: Record<string, string> };
+  const tag = /^github:launchwrighthq\/devbox-client#v(\d+\.\d+\.\d+)$/.exec(pkg.devDependencies?.['@launchwrighthq/devbox-client'] ?? '')?.[1];
+  if (tag === undefined) throw new Error('package.json pins @launchwrighthq/devbox-client at no github:launchwrighthq/devbox-client#v<x.y.z> tag.');
+  return tag;
+}
+
+/** The sections that `lw test` reads. */
+export const FRAMEWORK_TEST_CONFIG = {
+  testing: {
+    // The playground is a project of its own: the playground step of tools/repo/gate.sh runs its tests.
+    exclude: ['playground'],
+    // The binaries of the integration tests of cli/ and tools/, which have no module.toml.
+    binaries: ['bash', 'docker', 'git', 'npm', 'pnpm', 'python3', 'tar', 'uv'],
+    // `lw test` with no selection and `--all` run devbox verify, the steps of .devbox/steps. A
+    // selection runs there too, through devbox run. tools/repo/gate.sh passes
+    // `--target local`.
+    targets: {
+      default: 'devbox-ssh',
+      full: 'devbox-ssh',
+      devbox: {
+        version: devboxPin(),
+        command: 'pnpm lw-test',
+        // devbox caps the steps that run at once by tokens only, not by the workspace memory. More
+        // tokens let more vitest steps run at once than the memory holds.
+        wantTokens: 6,
+      },
+      // The official Node image on Debian 12 carries Node 22, git, curl and bash. The provisioning adds
+      // uv 0.11.30 and the corepack shims, so pnpm comes from packageManager. uv sync installs
+      // Python 3.12 from .python-version.
+      'devbox-runpod': {
+        cpus: 16,
+        maxHourly: 1,
+        idleSeconds: 7200,
+        image: 'node:22.23.5-bookworm',
+        provision:
+          'command -v uv >/dev/null || curl -fsSL https://github.com/astral-sh/uv/releases/download/0.11.30/uv-x86_64-unknown-linux-gnu.tar.gz | tar -xz --strip-components=1 -C /usr/local/bin && corepack enable',
+      },
+    },
+  },
+  ci: { base: 'main' },
+};
+
+/**
+ * The `harness` section. `pnpm lw-test` is `lw test` in this repo. The repo has no `lw` binary on
+ * the path, so the env command is the agent-harness engine itself. lw-land runs `devbox verify`,
+ * the steps of .devbox/steps, before it lands. devbox is on no PATH here, so the command names the
+ * client that pnpm install puts in node_modules.
+ */
+export const FRAMEWORK_HARNESS = {
+  baseBranch: 'main',
+  gateCommand: 'node_modules/.bin/devbox verify',
+  land: {
+    // The probe gets the failed test files of a red gate as arguments, in a new worktree of the
+    // merged base. That worktree has no node_modules and no gate record, so the files run in its
+    // devbox workspace, with the red record of the branch worktree (LAND_ROOT).
+    probeCommand:
+      '"$LAND_CHECKOUT/node_modules/.bin/devbox" probe --record --from "$LAND_ROOT" --wait 600',
+    // `devbox result --log` takes one step, so the loop prints the log end of each failed step.
+    explainCommand:
+      'for step in $(node_modules/.bin/devbox result --failed-steps); do echo "== devbox step $step"; node_modules/.bin/devbox result --log "$step" | tail -n 60; done',
+  },
+  testCommand: 'pnpm lw-test',
+  envCommand: 'python3 .claude/agent-harness/bin/ah env',
+  // The sibling repositories that the workspace tools read. They sit beside the folder of this
+  // repo, at any depth.
+  workspace: { repos: ['../../*'] },
+  // The framework keeps its implementation plans apart from its specs.
+  specs: {
+    dirs: ['docs/specs', 'docs/superpowers/plans'],
+    pointerFiles: ['*.md', ':(exclude)docs/research/**'],
+  },
+};

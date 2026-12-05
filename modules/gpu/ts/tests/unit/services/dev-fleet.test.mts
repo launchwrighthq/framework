@@ -1,0 +1,107 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpDir } from '@launchwrighthq/kernel/testing';
+import { describe, expect, it } from 'vitest';
+import { checkBudget, DEV_RESUME_GRACE_SECONDS, type FleetPlanInput, fleetPlanner, type FleetRun, fleetSection, readPlan } from '../../../src/services/dev-fleet.mts';
+
+const PLAN_FILE = `[shapes.small]
+vram-gb = 24
+suppliers = ["runpod"]
+
+[pools.speech]
+shape = "small"
+services = ["speech.transcribe"]
+max = 2
+rent-after-seconds = 30
+`;
+
+const SHAPES = { small: { vramGb: 24, suppliers: ['runpod'] } };
+const POOLS = { speech: { shape: 'small', services: ['speech.transcribe'], max: 2, warm: 1 }, chat: { shape: 'small', services: ['chat.reply'] } };
+const GPU = { budget: { daily: { USD: 500 } }, fleet: { drivers: { runpod: { apiKey: 'k' } } }, plan: { shapes: SHAPES, pools: POOLS } };
+const LOCAL = { name: 'test-box', vramGb: 24, gpuCount: 1, gpuName: 'Example GPU' };
+
+function run(over: Partial<FleetRun>): FleetRun {
+  return { mode: 'serve', rent: {}, environment: 'dev-test-box', codes: {}, ...over };
+}
+
+function input(root: string, over: Partial<FleetPlanInput>): FleetPlanInput {
+  return { root, mode: 'serve', rent: {}, section: GPU, installed: ['gpu'], sectionOf: () => ({}), ...over };
+}
+
+describe('readPlan', () => {
+  it('reads planFile from the project root with the inline plan over it by name', async () => {
+    const root = await tmpDir();
+    await writeFile(join(root, 'fleet.toml'), PLAN_FILE);
+    const plan = await readPlan(root, { planFile: 'fleet.toml', plan: { pools: { chat: POOLS.chat } } });
+    expect(plan).toEqual({
+      shapes: { small: { 'vram-gb': 24, suppliers: ['runpod'] } },
+      pools: { speech: { shape: 'small', services: ['speech.transcribe'], max: 2, 'rent-after-seconds': 30 }, chat: POOLS.chat },
+    });
+  });
+
+  it('fails with dev.fleet.plan when planFile does not exist', async () => {
+    await expect(readPlan(await tmpDir(), { planFile: 'missing.toml' })).rejects.toMatchObject({ code: 'dev.fleet.plan' });
+  });
+});
+
+describe('checkBudget', () => {
+  it('refuses a gpu section without a daily cap', () => {
+    expect(() => checkBudget({ budget: { daily: {} } })).toThrow(expect.objectContaining({ code: 'dev.fleet.budget' }));
+    expect(() => checkBudget(GPU)).not.toThrow();
+  });
+});
+
+describe('fleetSection', () => {
+  const plan = { shapes: SHAPES, pools: POOLS };
+
+  it('sets the environment and the broker URL and keeps the other fleet keys', () => {
+    const out = fleetSection(GPU, plan, run({ brokerUrl: 'http://127.0.0.1:4104' }));
+    expect(out.fleet).toEqual({ drivers: { runpod: { apiKey: 'k' } }, environment: 'dev-test-box', brokerUrl: 'http://127.0.0.1:4104' });
+    expect(out.budget).toEqual(GPU.budget);
+  });
+
+  it('rents nothing in serve mode', () => {
+    const pools = (fleetSection(GPU, plan, run({})).plan as { pools: Record<string, unknown> }).pools;
+    expect(pools).toEqual({ speech: { ...POOLS.speech, min: 0, max: 0, warm: 0 }, chat: { ...POOLS.chat, min: 0, max: 0, warm: 0 } });
+  });
+
+  it('raises max to the rent count and keeps the other pools at zero in rent mode', () => {
+    const pools = (fleetSection(GPU, plan, run({ mode: 'rent', rent: { speech: 3 } })).plan as { pools: Record<string, unknown> }).pools;
+    expect(pools).toEqual({ speech: { ...POOLS.speech, min: 3, max: 3, warm: 0 }, chat: { ...POOLS.chat, min: 0, max: 0, warm: 0 } });
+  });
+
+  it('gives local mode the host of this machine on the host network and only the local supplier', () => {
+    const out = fleetSection(GPU, plan, run({ mode: 'local', localHost: LOCAL }));
+    expect((out.fleet as { drivers: Record<string, unknown> }).drivers['local-docker']).toEqual({ hosts: [{ ...LOCAL, network: 'host' }] });
+    expect((out.plan as { shapes: unknown }).shapes).toEqual({ small: { vramGb: 24, suppliers: ['local-docker'] } });
+    expect((out.plan as { pools: Record<string, { max: number }> }).pools.speech!.max).toBe(POOLS.speech.max);
+  });
+
+  it('sets the code of a pool after a publish', () => {
+    const pools = (fleetSection(GPU, plan, run({ mode: 'local', codes: { speech: 'ba9876543210' } })).plan as { pools: Record<string, { code?: string }> }).pools;
+    expect([pools.speech!.code, pools.chat!.code]).toEqual(['ba9876543210', undefined]);
+  });
+
+  it('sets the resume grace of a suspended laptop and keeps the other placement keys', () => {
+    const out = fleetSection({ ...GPU, placement: { intervalSeconds: 10 } }, plan, run({}));
+    expect(out.placement).toEqual({ intervalSeconds: 10, resumeGraceSeconds: DEV_RESUME_GRACE_SECONDS });
+    expect(DEV_RESUME_GRACE_SECONDS).toBe(900);
+  });
+
+  it('keeps a resume grace that the project sets', () => {
+    const out = fleetSection({ ...GPU, placement: { resumeGraceSeconds: 60 } }, plan, run({}));
+    expect(out.placement).toEqual({ resumeGraceSeconds: 60 });
+  });
+});
+
+describe('fleetPlanner', () => {
+  it('plans section gpu with its broker process and gives the pools of the plan', async () => {
+    const plan = await fleetPlanner.plan(input(await tmpDir(), {}));
+    expect([fleetPlanner.section, fleetPlanner.broker, fleetPlanner.pools(plan)]).toEqual(['gpu', 'broker', ['speech', 'chat']]);
+  });
+
+  it('refuses rent mode without a daily cap before the plan is read', async () => {
+    const root = await tmpDir();
+    await expect(fleetPlanner.plan(input(root, { mode: 'rent', rent: { speech: 1 }, section: { plan: GPU.plan } }))).rejects.toMatchObject({ code: 'dev.fleet.budget' });
+  });
+});

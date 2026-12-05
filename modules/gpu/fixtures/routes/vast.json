@@ -1,0 +1,215 @@
+{
+  "source": "vast.ai REST answer shapes",
+  "routes": [
+    {
+      "method": "POST",
+      "url": "https://console.vast.ai/api/v0/bundles/",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "offers": [
+              {
+                "id": 1001,
+                "dph_total": 1.21,
+                "gpu_ram": 81920,
+                "gpu_name": "A100 PCIE",
+                "reliability": 0.995,
+                "geolocation": "US",
+                "machine_id": 11,
+                "host_id": 501
+              },
+              {
+                "id": 1002,
+                "dph_total": 0.95,
+                "gpu_ram": 81920,
+                "gpu_name": "A100 PCIE",
+                "reliability": 0.99,
+                "geolocation": "DE",
+                "machine_id": 12,
+                "host_id": 502
+              },
+              {
+                "id": 1003,
+                "dph_total": 0.5,
+                "gpu_ram": 40960,
+                "gpu_name": "A100 PCIE",
+                "reliability": 0.99
+              },
+              {
+                "id": 1004,
+                "dph_total": 2.8,
+                "gpu_ram": 81920,
+                "gpu_name": "A100 SXM4",
+                "reliability": 0.999
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "url": "https://console.vast.ai/api/v0/asks/1002/",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "success": true,
+            "new_contract": 7001
+          }
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "url": "https://console.vast.ai/api/v0/asks/1001/",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "success": true,
+            "new_contract": 7001
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "https://console.vast.ai/api/v0/instances/7001/",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "instances": {
+              "id": 7001,
+              "label": "lw-test-test-a100-1",
+              "actual_status": "running",
+              "cur_state": "running",
+              "dph_total": 0.95,
+              "duration": 120.0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "https://console.vast.ai/api/v0/instances/missing-0/",
+      "responses": [
+        {
+          "status": 404,
+          "json": {
+            "error": "no_such_instance",
+            "msg": "Instance not found"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url_prefix": "https://console.vast.ai/api/v1/instances/?limit=25",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "instances": [
+              {
+                "id": 7001,
+                "label": "lw-test-test-a100-1",
+                "actual_status": "running",
+                "cur_state": "running",
+                "dph_total": 0.95,
+                "duration": 120.0
+              },
+              {
+                "id": 7002,
+                "label": "lw-test-test-a100-0",
+                "actual_status": "exited",
+                "dph_total": 0.95
+              },
+              {
+                "id": 7003,
+                "label": "other-app-1",
+                "actual_status": "running",
+                "dph_total": 0.4
+              }
+            ],
+            "next_token": null
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url_prefix": "https://console.vast.ai/api/v1/instances/?limit=1",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "instances": []
+          }
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "url": "https://console.vast.ai/api/v0/instances/7001/",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "success": true
+          }
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "url": "https://console.vast.ai/api/v0/instances/7002/",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "success": true
+          }
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "url": "https://console.vast.ai/api/v0/instances/missing-0/",
+      "responses": [
+        {
+          "status": 404,
+          "json": {
+            "error": "no_such_instance"
+          }
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "url": "https://console.vast.ai/api/v0/instances/request_logs/7001/",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "success": true,
+            "result_url": "https://logs.vast.test/7001.log"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "https://logs.vast.test/7001.log",
+      "responses": [
+        {
+          "status": 200,
+          "text": "model loaded\nbroker registered\n"
+        }
+      ]
+    }
+  ]
+}

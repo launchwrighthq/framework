@@ -1,0 +1,7 @@
+---
+description: A bad fixture.
+service: text.small
+variables:
+  name: a name
+---
+{% block user %}{{ name }} {{ other }}{% endblock %}

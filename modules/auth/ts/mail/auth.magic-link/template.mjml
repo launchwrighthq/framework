@@ -1,0 +1,3 @@
+<mj-text>{{ t.intro }}</mj-text>
+<mj-button href="{{ v.url }}">{{ t.button }}</mj-button>
+<mj-text>{{ t.expiry }}</mj-text>

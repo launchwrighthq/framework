@@ -1,0 +1,40 @@
+name = "lora"
+summary = "LoRA catalog with system and per-tenant rows and review status, trainer drivers (ai-toolkit, musubi-tuner), loaders for diffusers and ComfyUI"
+requires = ["kernel", "db", "rbac", "storage"]
+role = "py"
+languages = ["ts", "py"]
+
+[contributes]
+providers   = ["loraProvider", "LoraProvider"]
+schema      = "ts/src/schema.mts"
+tables      = ["lora.loras"]
+permissions = ["lora.read", "lora.write", "lora.review"]
+
+[testing]
+services = ["postgres"]
+
+[surface]
+ts = [
+  "LoraConfig",
+  "loraConfig",
+  "loraPermissions",
+  "loraProvider",
+  "loras",
+  "LoraDeps",
+  "LoraService",
+  "OWNER_KINDS",
+  "REVIEW_STATUSES",
+  "SLUG",
+  "SYSTEM_OWNER",
+  "SYSTEM_TENANT_ID",
+  "Actor",
+  "LoraCatalog",
+  "LoraDecision",
+  "LoraEntry",
+  "LoraFilter",
+  "LoraOwner",
+  "LoraOwnerKind",
+  "LoraReviewStatus",
+  "RegisterLoraInput",
+  "LORA",
+]

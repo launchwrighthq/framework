@@ -1,0 +1,52 @@
+{
+  "source": "TikTok Events API 2.0, POST /open_api/v1.3/event/track/. TikTok answers 200 and puts the verdict in `code`.",
+  "config": {
+    "pixelCode": "CABCDEFGHIJ1234567890",
+    "accessToken": "tt-test-token-not-real",
+    "names": { "purchase": "CompletePayment" }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/event/track/",
+    "headers": { "content-type": "application/json", "Access-Token": "tt-test-token-not-real" },
+    "body": {
+      "event_source": "web",
+      "event_source_id": "CABCDEFGHIJ1234567890",
+      "data": [
+        {
+          "event": "CompletePayment",
+          "event_time": 1794391200,
+          "event_id": "evt-contract-0001",
+          "user": {
+            "email": "b7e0d8372a47f54bbefeb251ab9ac1e9e6b2d1983263de10196101be3961ed23",
+            "phone": "409483139e442a5779f262ef73d3872fde883e902c78497cd9eb874cd308651b",
+            "external_id": "6d894aa3ee802549d7f340e7c1cf0d1c1cb14cd84f768d92ffaa6785337c4997",
+            "ip": "203.0.113.7",
+            "user_agent": "Mozilla/5.0 (contract)"
+          },
+          "properties": { "value": 9.99, "currency": "EUR" },
+          "page": { "url": "https://app.example.com/checkout" }
+        }
+      ]
+    }
+  },
+  "responses": {
+    "ok": { "status": 200, "body": { "code": 0, "message": "OK", "request_id": "2026111110000001A2B3C4D5E6F7", "data": {} } },
+    "badRequest": {
+      "status": 200,
+      "body": { "code": 40002, "message": "event_source_id: pixel code is invalid", "request_id": "2026111110000001A2B3C4D5E6F8", "data": {} }
+    },
+    "rateLimited": {
+      "status": 200,
+      "body": { "code": 40100, "message": "Too many requests. Please retry in some time.", "request_id": "2026111110000001A2B3C4D5E6F9", "data": {} }
+    },
+    "serverError": {
+      "status": 200,
+      "body": { "code": 50002, "message": "Internal service error", "request_id": "2026111110000001A2B3C4D5E6FA", "data": {} }
+    },
+    "unauthorized": {
+      "status": 401,
+      "body": { "code": 40105, "message": "Access token is incorrect or has been revoked.", "request_id": "2026111110000001A2B3C4D5E6FB", "data": {} }
+    }
+  }
+}

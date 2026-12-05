@@ -1,0 +1,42 @@
+{
+  "source": "Resend webhook bodies, in the shape of https://resend.com/docs/dashboard/webhooks/event-types. The tests sign them with Svix headers.",
+  "delivered": {
+    "type": "email.delivered",
+    "created_at": "2026-11-11T09:00:05.000Z",
+    "data": {
+      "created_at": "2026-11-11T09:00:00.000Z",
+      "email_id": "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794",
+      "from": "Launchwright <noreply@example.com>",
+      "to": ["ada@example.com"],
+      "subject": "Welcome"
+    }
+  },
+  "bounced": {
+    "type": "email.bounced",
+    "created_at": "2026-11-11T09:00:06.000Z",
+    "data": {
+      "created_at": "2026-11-11T09:00:00.000Z",
+      "email_id": "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794",
+      "from": "Launchwright <noreply@example.com>",
+      "to": ["nobody@example.com"],
+      "subject": "Welcome",
+      "bounce": { "message": "The recipient's email address does not exist.", "subType": "General", "type": "Permanent" }
+    }
+  },
+  "clicked": {
+    "type": "email.clicked",
+    "created_at": "2026-11-11T09:02:00.000Z",
+    "data": {
+      "created_at": "2026-11-11T09:00:00.000Z",
+      "email_id": "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794",
+      "to": ["ada@example.com"],
+      "subject": "Welcome",
+      "click": { "ipAddress": "203.0.113.7", "link": "https://app.example.com/welcome", "timestamp": "2026-11-11T09:02:00.000Z", "userAgent": "Mozilla/5.0" }
+    }
+  },
+  "sent": {
+    "type": "email.sent",
+    "created_at": "2026-11-11T09:00:01.000Z",
+    "data": { "email_id": "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794", "to": ["ada@example.com"] }
+  }
+}

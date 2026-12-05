@@ -1,0 +1,585 @@
+{
+  "comment": "Cases for the L1 to L7 layout check. `expected` is the output of the original check_env_layout.py, with the case directory written as <dir>.",
+  "cases": [
+    {
+      "name": "a clean layout passes",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nDATABASE_URL=x\n\n# example-app\nEXAMPLE_API_TOKEN=y\n",
+        ".env.local.example": "# example-app\nEXAMPLE_API_URL=\n",
+        ".env.ci.example": "# Deploy\nDEPLOY_HOST=\nDEPLOY_USER=\n\n# Registry\nREGISTRY_TOKEN=\n",
+        ".env.ci": "# Deploy\nDEPLOY_HOST=h\n\n# Registry\nREGISTRY_TOKEN=t\n",
+        ".env.local.bak": "anything at all\n\n\n",
+        ".env.production.pushed": "not an env file\n\n\n"
+      },
+      "exitCode": 0,
+      "expected": []
+    },
+    {
+      "name": "L1 a header with rule characters",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# \u2500\u2500 Database \u2500\u2500\u2500\u2500\u2500\u2500\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L1 the header title has rule characters",
+        "<dir>/.env.local:1 L4 the header on line 1 is not in the master",
+        "<dir>/.env.local:2 L4 key DATABASE_URL belongs under 'Database' in the master"
+      ]
+    },
+    {
+      "name": "L1 a header with a double dash",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Data -- base\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L1 the header title has rule characters",
+        "<dir>/.env.local:1 L4 the header on line 1 is not in the master",
+        "<dir>/.env.local:2 L4 key DATABASE_URL belongs under 'Database' in the master"
+      ]
+    },
+    {
+      "name": "L1 a header with a lone dash word",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Data - base\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L1 the header title has rule characters",
+        "<dir>/.env.local:1 L4 the header on line 1 is not in the master",
+        "<dir>/.env.local:2 L4 key DATABASE_URL belongs under 'Database' in the master"
+      ]
+    },
+    {
+      "name": "L1 a header with an equals sign",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# A=B\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L1 the header title has rule characters",
+        "<dir>/.env.local:1 L4 the header on line 1 is not in the master",
+        "<dir>/.env.local:2 L4 key DATABASE_URL belongs under 'Database' in the master"
+      ]
+    },
+    {
+      "name": "L1 a header that is too long",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# The export work: where the source files come from\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L1 the header title is not 1 to 3 words",
+        "<dir>/.env.local:1 L4 the header on line 1 is not in the master",
+        "<dir>/.env.local:2 L4 key DATABASE_URL belongs under 'Database' in the master"
+      ]
+    },
+    {
+      "name": "L1 a header with a trailing colon",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database:\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L1 the header title ends in a colon",
+        "<dir>/.env.local:1 L4 the header on line 1 is not in the master",
+        "<dir>/.env.local:2 L4 key DATABASE_URL belongs under 'Database' in the master"
+      ]
+    },
+    {
+      "name": "L1 a header without a space",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "#Database\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L1 a header is `# ` then a title",
+        "<dir>/.env.local:1 L4 the header on line 1 is not in the master",
+        "<dir>/.env.local:2 L4 key DATABASE_URL belongs under 'Database' in the master"
+      ]
+    },
+    {
+      "name": "L1 a header with an empty title",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# \nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L1 the header title is empty",
+        "<dir>/.env.local:1 L4 the header on line 1 is not in the master",
+        "<dir>/.env.local:2 L4 key DATABASE_URL belongs under 'Database' in the master"
+      ]
+    },
+    {
+      "name": "L1 a header with extra spaces",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Data  base\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L1 the header title has extra spaces",
+        "<dir>/.env.local:1 L4 the header on line 1 is not in the master",
+        "<dir>/.env.local:2 L4 key DATABASE_URL belongs under 'Database' in the master"
+      ]
+    },
+    {
+      "name": "L1 a block without a header",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "DATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L1 the block has no header",
+        "<dir>/.env.local:1 L4 key DATABASE_URL belongs under 'Database' in the master"
+      ]
+    },
+    {
+      "name": "L2 an empty line inside a block",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nDATABASE_URL=x\n\nDATABASE_POOL=5\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:3 L2 an empty line inside a block: the next line is not a header",
+        "<dir>/.env.local:4 L4 key DATABASE_POOL belongs under 'Database' in the master"
+      ]
+    },
+    {
+      "name": "L2 double and trailing empty lines",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nDATABASE_URL=x\n\n\n# example-app\nEXAMPLE_API_TOKEN=y\n\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:4 L2 more than one empty line between blocks",
+        "<dir>/.env.local:7 L2 the file ends in an empty line"
+      ]
+    },
+    {
+      "name": "L2 no newline at the end",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nDATABASE_URL=x"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:2 L2 the file does not end in a newline"
+      ]
+    },
+    {
+      "name": "L2 a blank line with whitespace",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nDATABASE_URL=x\n  \n# example-app\nEXAMPLE_API_TOKEN=y\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:3 L2 a blank line holds whitespace",
+        "<dir>/.env.local:4 L3 a comment line in a plain file",
+        "<dir>/.env.local:5 L4 key EXAMPLE_API_TOKEN belongs under 'example-app' in the master"
+      ]
+    },
+    {
+      "name": "L2 the file starts with an empty line",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "\n# Database\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L2 the file starts with an empty line"
+      ]
+    },
+    {
+      "name": "L2 a file of one newline",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L2 the file starts with an empty line"
+      ]
+    },
+    {
+      "name": "L3 a comment line in a plain file",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\n# Where the rows live.\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:2 L3 a comment line in a plain file"
+      ]
+    },
+    {
+      "name": "L3 a block without keys",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\n\n# example-app\nEXAMPLE_API_TOKEN=y\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L3 the block on line 1 has no key line"
+      ]
+    },
+    {
+      "name": "L3 a block without keys in an example file",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local.example": "# Database\n\n# example-app\nEXAMPLE_API_TOKEN=\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local.example:1 L3 the block 'Database' has no key line"
+      ]
+    },
+    {
+      "name": "L3 a line that is not a key line",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nexport DATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L3 the block on line 1 has no key line",
+        "<dir>/.env.local:2 L3 the line is not a header, a comment or a key line"
+      ]
+    },
+    {
+      "name": "L4 a header the master lacks",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Billing\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L4 the header on line 1 is not in the master",
+        "<dir>/.env.local:2 L4 key DATABASE_URL belongs under 'Database' in the master"
+      ]
+    },
+    {
+      "name": "L4 header order and key order",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# example-app\nEXAMPLE_API_TOKEN=y\n\n# Database\nDATABASE_POOL=1\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:4 L4 the header on line 4 is out of the master's order",
+        "<dir>/.env.local:6 L4 key DATABASE_URL is out of the master's key order"
+      ]
+    },
+    {
+      "name": "L4 a key under the wrong header",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nEXAMPLE_API_TOKEN=y\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:2 L4 key EXAMPLE_API_TOKEN belongs under 'example-app' in the master"
+      ]
+    },
+    {
+      "name": "L4 a key the master lacks",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nDATABASE_URL=x\nOTHER_KEY=z\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:3 L4 key OTHER_KEY is not in the master"
+      ]
+    },
+    {
+      "name": "L4 a repeated header",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nDATABASE_URL=x\n\n# Database\nDATABASE_POOL=1\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:4 L4 the header on line 4 is out of the master's order"
+      ]
+    },
+    {
+      "name": "L4 the pair master exception",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.ci.example": "# Deploy\nDEPLOY_HOST=\n",
+        ".env.ci": "# Deploy\nDEPLOY_HOST=h\nDEPLOY_EXTRA=z\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.ci:3 L4 key DEPLOY_EXTRA is not in the master"
+      ]
+    },
+    {
+      "name": "L4 a pair master that shares no key",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.exp.example": "# Lab\nLAB_URL=\n",
+        ".env.exp": "# Lab\nLAB_URL=u\n\n# Database\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.exp:4 L4 the header on line 4 is not in the master",
+        "<dir>/.env.exp:5 L4 key DATABASE_URL is not in the master"
+      ]
+    },
+    {
+      "name": "L4 an example file that shares a key with the master",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.prod.example": "# example-app\nEXAMPLE_API_URL=\n\n# Database\nDATABASE_URL=\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.prod.example:4 L4 the header 'Database' is out of the master's order"
+      ]
+    },
+    {
+      "name": "L4 no master at all",
+      "files": {
+        ".env.local": "# Database\nDATABASE_URL=x\n"
+      },
+      "exitCode": 0,
+      "expected": []
+    },
+    {
+      "name": "L5 a master without the generated block",
+      "files": {
+        ".env.example": "# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.example:3 L5 the generated top block holds a line that is not a comment"
+      ]
+    },
+    {
+      "name": "L5 a master of one key line",
+      "files": {
+        ".env.example": "DATABASE_URL=\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.example:1 L5 the master does not open with a generated `#` block",
+        "<dir>/.env.example:1 L1 the block has no header"
+      ]
+    },
+    {
+      "name": "L5 a master without an empty line",
+      "files": {
+        ".env.example": "# Top\n# Database\nDATABASE_URL=\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.example:3 L5 no empty line follows the generated top block"
+      ]
+    },
+    {
+      "name": "L5 a top block with a key line",
+      "files": {
+        ".env.example": "# Top\nKEY=1\n# More\n\n# Database\nDATABASE_URL=\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.example:2 L5 the generated top block holds a line that is not a comment"
+      ]
+    },
+    {
+      "name": "L6 a two-line key comment",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# One line.\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.example:6 L6 a key comment is not directly above its key line"
+      ]
+    },
+    {
+      "name": "L6 a comment at the end of a block",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\nDATABASE_URL=\n# Trailing.\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.example:7 L6 a key comment is not directly above its key line"
+      ]
+    },
+    {
+      "name": "L7 an inline comment",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nDATABASE_URL=x  # local\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:2 L7 key DATABASE_URL carries an inline comment"
+      ]
+    },
+    {
+      "name": "L7 a tab before the hash",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nDATABASE_URL=x\t#local\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:2 L7 key DATABASE_URL carries an inline comment"
+      ]
+    },
+    {
+      "name": "L7 a hash without whitespace is a value",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nDATABASE_URL=x#local\n"
+      },
+      "exitCode": 0,
+      "expected": []
+    },
+    {
+      "name": "no value is printed",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# s3cr3t-VALUE-9f8e7d\nDATABASE_URL=s3cr3t-VALUE-9f8e7d # s3cr3t-VALUE-9f8e7d\n# OLD_TOKEN=s3cr3t-VALUE-9f8e7d\nexport EXAMPLE_API_TOKEN=s3cr3t-VALUE-9f8e7d\n\n\ns3cr3t-VALUE-9f8e7d\n\n# Admission s3cr3t-VALUE-9f8e7d\nNOT_IN_MASTER=s3cr3t-VALUE-9f8e7d"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L4 the header on line 1 is not in the master",
+        "<dir>/.env.local:2 L7 key DATABASE_URL carries an inline comment",
+        "<dir>/.env.local:2 L4 key DATABASE_URL belongs under 'Database' in the master",
+        "<dir>/.env.local:3 L3 a comment line in a plain file",
+        "<dir>/.env.local:4 L3 the line is not a header, a comment or a key line",
+        "<dir>/.env.local:6 L2 more than one empty line between blocks",
+        "<dir>/.env.local:6 L2 an empty line inside a block: the next line is not a header",
+        "<dir>/.env.local:7 L3 the line is not a header, a comment or a key line",
+        "<dir>/.env.local:7 L3 the block on line 7 has no key line",
+        "<dir>/.env.local:9 L4 the header on line 9 is not in the master",
+        "<dir>/.env.local:10 L2 the file does not end in a newline",
+        "<dir>/.env.local:10 L4 key NOT_IN_MASTER is not in the master"
+      ]
+    },
+    {
+      "name": "an empty file",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": ""
+      },
+      "exitCode": 0,
+      "expected": []
+    },
+    {
+      "name": "CRLF line ends",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\r\nDATABASE_URL=x\r\n"
+      },
+      "exitCode": 0,
+      "expected": []
+    },
+    {
+      "name": "a lone CR line end",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\rDATABASE_URL=x\r"
+      },
+      "exitCode": 0,
+      "expected": []
+    },
+    {
+      "name": "Python whitespace: a file separator before the hash",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nDATABASE_URL=a\u001c#b\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:2 L7 key DATABASE_URL carries an inline comment"
+      ]
+    },
+    {
+      "name": "Python whitespace: a byte order mark before the hash",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nDATABASE_URL=a\ufeff#b\n"
+      },
+      "exitCode": 0,
+      "expected": []
+    },
+    {
+      "name": "Python whitespace: a no-break space in a header",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Data\u00a0base\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:1 L4 the header on line 1 is not in the master",
+        "<dir>/.env.local:2 L4 key DATABASE_URL belongs under 'Database' in the master"
+      ]
+    },
+    {
+      "name": "Python whitespace: an ideographic space as a blank line",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nDATABASE_URL=x\n\u3000\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.local:3 L2 a blank line holds whitespace"
+      ]
+    },
+    {
+      "name": "a line separator inside a value",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.local": "# Database\nDATABASE_URL=a\u2028b\n"
+      },
+      "exitCode": 0,
+      "expected": []
+    },
+    {
+      "name": "the bare .env file",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env": "# example-app\nEXAMPLE_API_URL=x\n\n# Database\nDATABASE_URL=x\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env:4 L4 the header on line 4 is out of the master's order"
+      ]
+    },
+    {
+      "name": "several files sort by path",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.b": "# Database\nDATABASE_URL=x  # c\n",
+        ".env.a": "#Database\nDATABASE_URL=x\n",
+        ".env.A": "# Database\nNOPE=1\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.A:2 L4 key NOPE is not in the master",
+        "<dir>/.env.a:1 L1 a header is `# ` then a title",
+        "<dir>/.env.a:1 L4 the header on line 1 is not in the master",
+        "<dir>/.env.a:2 L4 key DATABASE_URL belongs under 'Database' in the master",
+        "<dir>/.env.b:2 L7 key DATABASE_URL carries an inline comment"
+      ]
+    }
+  ]
+}

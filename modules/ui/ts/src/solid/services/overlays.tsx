@@ -1,0 +1,454 @@
+/** @jsxImportSource solid-js */
+import { createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, type Accessor, type JSX } from 'solid-js';
+import { focusInOtherModal, tabbables, trapTab } from '../../services/focus.mts';
+import { hasOpenOverlay, isTopOverlay, subscribeOverlays, trackOverlay } from '../../services/overlay-stack.mts';
+import { lockScroll } from '../../services/scroll-lock.mts';
+import type { Toast, ToastStore } from '../../services/toasts.mts';
+import { cx, useKitClass } from './context.tsx';
+import { Button, Textarea } from './controls.tsx';
+
+/** True while any overlay of either kit is open. It updates on each open and close. */
+export function createHasOpenOverlay(): Accessor<boolean> {
+  const [open, setOpen] = createSignal(false);
+  onMount(() => {
+    setOpen(hasOpenOverlay());
+    onCleanup(subscribeOverlays(() => setOpen(hasOpenOverlay())));
+  });
+  return open;
+}
+
+interface LayerOptions {
+  /** Keeps Tab inside the panel. */
+  modal: boolean;
+  exclusive?: () => boolean;
+  /** Stops the page scroller while open. */
+  lock?: boolean;
+  /** Moves the focus into the panel on open and gives it back on close. */
+  focus?: boolean;
+}
+
+/**
+ * The open and close work of an overlay: it records the overlay in the overlay stack, locks the
+ * page scroller, moves the focus in and gives it back on close. It returns the Escape and Tab
+ * handler of the panel. Escape closes the newest overlay only.
+ */
+function createLayer(open: Accessor<boolean>, onClose: () => void, panel: () => HTMLElement | undefined, opts: LayerOptions) {
+  const dismiss = (): void => onClose();
+  let returnTo: HTMLElement | null = null;
+  let own: HTMLElement | null = null;
+  let untrack: (() => void) | undefined;
+  let release: (() => void) | undefined;
+  const stop = (): void => {
+    if (!untrack) return;
+    untrack();
+    untrack = undefined;
+    release?.();
+    release = undefined;
+    if (opts.focus && !focusInOtherModal(document, own)) returnTo?.focus();
+    returnTo = null;
+    own = null;
+  };
+  createEffect(
+    on(open, (isOpen) => {
+      if (!isOpen) {
+        stop();
+        return;
+      }
+      if (untrack) return;
+      returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      own = panel() ?? null;
+      untrack = trackOverlay(dismiss, { exclusive: opts.exclusive?.() ?? false });
+      if (opts.lock) release = lockScroll();
+      if (opts.focus && own) (tabbables(own)[0] ?? own).focus();
+    }),
+  );
+  onCleanup(stop);
+
+  return (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+      if (!isTopOverlay(dismiss)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss();
+    } else {
+      const el = panel();
+      if (opts.modal && el && trapTab(event, el)) event.preventDefault();
+    }
+  };
+}
+
+export interface DialogProps {
+  open: boolean;
+  /** Called on Escape and on a click on the backdrop. The parent sets `open` to false. */
+  onClose: () => void;
+  title: JSX.Element;
+  description?: JSX.Element;
+  class?: string;
+  children?: JSX.Element;
+  /** `alertdialog` for a dialog that interrupts to ask for an answer. Default `dialog`. */
+  role?: 'dialog' | 'alertdialog';
+}
+
+/**
+ * A modal dialog: `role="dialog"`, `aria-modal`, labelled by its title. On open the focus moves to
+ * the first focusable element inside, Tab stays inside, Escape closes, and on close the focus goes
+ * back to the element that had it before. While open it is in the overlay stack and the page does
+ * not scroll.
+ */
+export function Dialog(props: DialogProps): JSX.Element {
+  const k = useKitClass('dialog');
+  const id = createUniqueId();
+  let panel: HTMLDivElement | undefined;
+  const onKeyDown = createLayer(() => props.open, () => props.onClose(), () => panel, { modal: true, lock: true, focus: true });
+
+  return (
+    <Show when={props.open}>
+      <div class={k('backdrop')} onClick={(event) => event.target === event.currentTarget && props.onClose()}>
+        <div
+          ref={panel}
+          role={props.role ?? 'dialog'}
+          aria-modal="true"
+          aria-labelledby={`${id}-title`}
+          aria-describedby={props.description ? `${id}-description` : undefined}
+          tabIndex={-1}
+          class={cx(k('root'), props.class)}
+          onKeyDown={onKeyDown}
+        >
+          <h2 id={`${id}-title`} class={k('title')}>
+            {props.title}
+          </h2>
+          <Show when={props.description}>
+            <p id={`${id}-description`} class={k('description')}>
+              {props.description}
+            </p>
+          </Show>
+          <div class={k('body')}>{props.children}</div>
+        </div>
+      </div>
+    </Show>
+  );
+}
+
+export type SheetSide = 'bottom' | 'right' | 'left';
+
+export interface SheetProps extends DialogProps {
+  /** The edge the sheet comes from. Default `right`. */
+  side?: SheetSide;
+  /** Closes every other open overlay before the sheet opens. */
+  exclusive?: boolean;
+  /** The label of the close button. */
+  closeLabel?: string;
+}
+
+/**
+ * A modal panel on one edge of the screen, with a scrim. It has the keyboard rules of `Dialog`,
+ * a close button, the overlay stack record and the scroll lock.
+ */
+export function Sheet(props: SheetProps): JSX.Element {
+  const k = useKitClass('sheet');
+  const id = createUniqueId();
+  let panel: HTMLDivElement | undefined;
+  const onKeyDown = createLayer(() => props.open, () => props.onClose(), () => panel, {
+    modal: true,
+    lock: true,
+    focus: true,
+    exclusive: () => props.exclusive ?? false,
+  });
+  const side = () => props.side ?? 'right';
+
+  return (
+    <Show when={props.open}>
+      <div class={k('backdrop')} onClick={(event) => event.target === event.currentTarget && props.onClose()}>
+        <div
+          ref={panel}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={`${id}-title`}
+          aria-describedby={props.description ? `${id}-description` : undefined}
+          tabIndex={-1}
+          data-side={side()}
+          class={cx(k('root', side()), props.class)}
+          onKeyDown={onKeyDown}
+        >
+          <div class={k('header')}>
+            <h2 id={`${id}-title`} class={k('title')}>
+              {props.title}
+            </h2>
+            <button type="button" class={k('close')} aria-label={props.closeLabel ?? 'Close'} onClick={() => props.onClose()}>
+              ×
+            </button>
+          </div>
+          <Show when={props.description}>
+            <p id={`${id}-description`} class={k('description')}>
+              {props.description}
+            </p>
+          </Show>
+          <div class={k('body')}>{props.children}</div>
+        </div>
+      </div>
+    </Show>
+  );
+}
+
+export interface PopoverProps {
+  /** The text of the trigger button. */
+  label: JSX.Element;
+  /** The panel content. A function gets the close call. */
+  children: JSX.Element | ((close: () => void) => JSX.Element);
+  /** The name of the panel for assistive technology. */
+  title?: string;
+  /** The state when the parent owns it. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  class?: string;
+  triggerClass?: string;
+}
+
+/**
+ * A non-modal panel under a trigger button. A click outside or Escape closes it, and Escape gives
+ * the focus back to the trigger. While open it is in the overlay stack.
+ */
+export function Popover(props: PopoverProps): JSX.Element {
+  const k = useKitClass('popover');
+  const id = createUniqueId();
+  const [own, setOwn] = createSignal(false);
+  const shown = () => props.open ?? own();
+  let root: HTMLSpanElement | undefined;
+  let panel: HTMLDivElement | undefined;
+  let trigger: HTMLButtonElement | undefined;
+  const set = (next: boolean): void => {
+    setOwn(next);
+    props.onOpenChange?.(next);
+  };
+  const close = (): void => set(false);
+  const onKeyDown = createLayer(
+    shown,
+    () => {
+      close();
+      trigger?.focus();
+    },
+    () => panel,
+    { modal: false },
+  );
+
+  createEffect(() => {
+    if (!shown()) return;
+    const outside = (event: Event): void => {
+      if (root && event.target instanceof Node && !root.contains(event.target)) close();
+    };
+    document.addEventListener('pointerdown', outside);
+    onCleanup(() => document.removeEventListener('pointerdown', outside));
+  });
+
+  const content = (): JSX.Element => {
+    const children = props.children;
+    return typeof children === 'function' ? (children as (close: () => void) => JSX.Element)(close) : children;
+  };
+
+  return (
+    <span ref={root} class={cx(k('root'), props.class)} onKeyDown={onKeyDown}>
+      <button
+        ref={trigger}
+        type="button"
+        class={cx(k('trigger'), props.triggerClass)}
+        aria-expanded={shown() ? 'true' : 'false'}
+        aria-controls={`${id}-panel`}
+        aria-haspopup="dialog"
+        onClick={() => set(!shown())}
+      >
+        {props.label}
+      </button>
+      <div ref={panel} id={`${id}-panel`} role="dialog" aria-label={props.title} tabIndex={-1} class={k('panel')} hidden={!shown()}>
+        <Show when={shown()}>{content()}</Show>
+      </div>
+    </span>
+  );
+}
+
+export interface ReasonDialogProps {
+  open: boolean;
+  onClose: () => void;
+  title: JSX.Element;
+  description?: JSX.Element;
+  /** The label of the reason field. */
+  reasonLabel: string;
+  confirmLabel: string;
+  cancelLabel?: string;
+  /** A destructive action: the confirm button is red. */
+  danger?: boolean;
+  /** Fewest characters after trim. Default 1. */
+  minLength?: number;
+  maxLength?: number;
+  /** Gets the trimmed reason. The dialog shows busy until the promise settles. It handles its own errors. */
+  onConfirm: (reason: string) => void | Promise<void>;
+}
+
+/** A dialog that asks for the reason of an audited write. The confirm button waits for a reason. */
+export function ReasonDialog(props: ReasonDialogProps): JSX.Element {
+  const k = useKitClass('reason');
+  const fieldId = createUniqueId();
+  const [reason, setReason] = createSignal('');
+  const [busy, setBusy] = createSignal(false);
+  const ready = () => reason().trim().length >= (props.minLength ?? 1) && !busy();
+
+  createEffect(
+    on(
+      () => props.open,
+      (open) => {
+        if (open) setReason('');
+      },
+    ),
+  );
+
+  const submit = async (event: SubmitEvent): Promise<void> => {
+    event.preventDefault();
+    if (!ready()) return;
+    setBusy(true);
+    try {
+      await props.onConfirm(reason().trim());
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={props.open} onClose={props.onClose} title={props.title} description={props.description}>
+      <form class={k('root')} onSubmit={(event) => void submit(event)}>
+        <Textarea id={fieldId} label={props.reasonLabel} value={reason()} required maxLength={props.maxLength} onInput={(event) => setReason(event.currentTarget.value)} />
+        <div class={k('actions')}>
+          <Button variant="ghost" onClick={() => props.onClose()}>
+            {props.cancelLabel ?? 'Cancel'}
+          </Button>
+          <Button type="submit" variant={props.danger ? 'danger' : 'primary'} disabled={!ready()} loading={busy()}>
+            {props.confirmLabel}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+export type ToastPlacement = 'top' | 'top-end' | 'bottom' | 'bottom-end';
+
+export interface ToasterProps {
+  store: ToastStore;
+  /** The name of the toast region for assistive technology. */
+  label?: string;
+  /** The label of each dismiss button. */
+  dismissLabel?: string;
+  /** Where the region sits. Default `bottom-end`. */
+  placement?: ToastPlacement;
+}
+
+/** The toast region. An `error` or `warning` toast is an `alert`, another one a polite `status`. */
+export function Toaster(props: ToasterProps): JSX.Element {
+  const k = useKitClass('toast');
+  const [toasts, setToasts] = createSignal<readonly Toast[]>(props.store.list());
+  onMount(() => {
+    setToasts(props.store.list());
+    onCleanup(props.store.subscribe(() => setToasts(props.store.list())));
+  });
+  const placement = () => (props.placement && props.placement !== 'bottom-end' ? props.placement : null);
+  return (
+    <section class={k('region', placement())} aria-label={props.label ?? 'Notifications'}>
+      <For each={toasts()}>
+        {(toast) => (
+          <div class={k('root', toast.tone, toast.persistent && 'persistent')} role={toast.tone === 'error' || toast.tone === 'warning' ? 'alert' : 'status'} data-key={toast.key ?? undefined}>
+            <span class={k('message')}>{toast.message}</span>
+            <button type="button" class={k('close')} aria-label={props.dismissLabel ?? 'Dismiss'} onClick={() => props.store.dismiss(toast.id)}>
+              ×
+            </button>
+          </div>
+        )}
+      </For>
+    </section>
+  );
+}
+
+/** The props a Tooltip gives its trigger. Spread them on the focusable element. */
+export interface TooltipTriggerProps {
+  'aria-describedby': string;
+  onFocus: () => void;
+  onBlur: () => void;
+  onMouseEnter: () => void;
+  onMouseLeave: () => void;
+  onKeyDown: (event: KeyboardEvent) => void;
+}
+
+export interface TooltipProps {
+  content: string;
+  /** Renders the trigger with the props that link it to the tooltip. */
+  children: (trigger: TooltipTriggerProps) => JSX.Element;
+  class?: string;
+  /** Shows the tooltip only when this returns true at the moment it would open. */
+  when?: () => boolean;
+}
+
+/** A tooltip (`role="tooltip"`) that describes its trigger. It shows on hover and focus; Escape hides it. */
+export function Tooltip(props: TooltipProps): JSX.Element {
+  const k = useKitClass('tooltip');
+  const id = createUniqueId();
+  const [open, setOpen] = createSignal(false);
+  const show = () => setOpen(props.when ? props.when() : true);
+  const trigger: TooltipTriggerProps = {
+    'aria-describedby': id,
+    onFocus: show,
+    onBlur: () => setOpen(false),
+    onMouseEnter: show,
+    onMouseLeave: () => setOpen(false),
+    onKeyDown: (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    },
+  };
+  return (
+    <span class={cx(k('root'), props.class)}>
+      {props.children(trigger)}
+      <span id={id} role="tooltip" class={k('bubble')} hidden={!open()}>
+        {props.content}
+      </span>
+    </span>
+  );
+}
+
+export interface InfoTooltipProps {
+  /** The explanation. It is the tooltip and the accessible description of the button. */
+  text: string;
+  /** The accessible name of the button. Default "More information". */
+  label?: string;
+  class?: string;
+}
+
+/** A small "i" button that explains a label in a tooltip. */
+export function InfoTooltip(props: InfoTooltipProps): JSX.Element {
+  const k = useKitClass('info-tooltip');
+  return (
+    <Tooltip content={props.text}>
+      {(trigger) => (
+        <button type="button" {...trigger} class={cx(k('root'), props.class)} aria-label={props.label ?? 'More information'}>
+          i
+        </button>
+      )}
+    </Tooltip>
+  );
+}
+
+export interface OverflowTextProps {
+  text: string;
+  class?: string;
+}
+
+/** One line of text that ends with an ellipsis when cut. The full text shows in a tooltip only when it is cut. */
+export function OverflowText(props: OverflowTextProps): JSX.Element {
+  const k = useKitClass('overflow-text');
+  let span: HTMLSpanElement | undefined;
+  const cut = (): boolean => span !== undefined && span.scrollWidth > span.clientWidth;
+  return (
+    <Tooltip content={props.text} when={cut}>
+      {(trigger) => (
+        <span ref={span} {...trigger} tabIndex={0} class={cx(k('root'), props.class)}>
+          {props.text}
+        </span>
+      )}
+    </Tooltip>
+  );
+}

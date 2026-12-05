@@ -1,0 +1,12 @@
+[
+  { "id": "n01", "title": "Weekly plan", "words": 220, "createdAt": "2026-11-20", "opens": 31 },
+  { "id": "n02", "title": "Reading list", "words": 140, "createdAt": "2026-09-02", "opens": 58 },
+  { "id": "n03", "title": "Trip packing", "words": 95, "createdAt": "2026-11-22", "opens": 4 },
+  { "id": "n04", "title": "Meeting notes, design review", "words": 610, "createdAt": "2026-11-18", "opens": 12 },
+  { "id": "n05", "title": "Recipes to try", "words": 330, "createdAt": "2026-06-14", "opens": 44 },
+  { "id": "n06", "title": "Gift ideas", "words": 60, "createdAt": "2026-11-23", "opens": 2 },
+  { "id": "n07", "title": "Workout log", "words": 480, "createdAt": "2026-10-01", "opens": 73 },
+  { "id": "n08", "title": "Book quotes", "words": 270, "createdAt": "2026-08-19", "opens": 9 },
+  { "id": "n09", "title": "Questions for the doctor", "words": 75, "createdAt": "2026-11-21", "opens": 6 },
+  { "id": "n10", "title": "Budget for December", "words": 190, "createdAt": "2026-11-15", "opens": 22 }
+]

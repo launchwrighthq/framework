@@ -1,0 +1,39 @@
+// The Drizzle database of a Db, built with a dialect that names the tables under the Db's map.
+import type { PGlite } from '@electric-sql/pglite';
+import { NodePgDatabase, NodePgDriver } from 'drizzle-orm/node-postgres';
+import { PgDialect, type PgDatabase, type PgQueryResultHKT } from 'drizzle-orm/pg-core';
+import { PgliteDatabase, PgliteDriver } from 'drizzle-orm/pglite';
+import type pg from 'pg';
+
+export type AnyOrm = PgDatabase<PgQueryResultHKT, Record<string, never>>;
+
+/**
+ * The dialect of a Db. Drizzle quotes every identifier through `escapeName`, a table name in a
+ * `from`, a join, a column reference and `sql.identifier()` too. So this dialect gives a renamed
+ * table its name under the map. Drizzle passes `escapeName` unbound: the method reads `renames`
+ * from the closure, never `this`.
+ */
+export function mapDialect(renames: ReadonlyMap<string, string>): PgDialect {
+  if (renames.size === 0) return new PgDialect();
+  class MapDialect extends PgDialect {
+    override escapeName(name: string): string {
+      return super.escapeName(renames.get(name) ?? name);
+    }
+  }
+  return new MapDialect();
+}
+
+/**
+ * A Drizzle database over node-postgres with `dialect`, built as `drizzle()` builds it.
+ * `$client` keeps the shape of `drizzle()` for code that has not moved to `db.listen()` and `db.reserve()`.
+ */
+export function pgOrm(client: pg.Pool | pg.PoolClient | pg.Client, dialect: PgDialect): AnyOrm {
+  const orm = new NodePgDatabase(dialect, new NodePgDriver(client, dialect).createSession(undefined), undefined);
+  return Object.assign(orm, { $client: client }) as unknown as AnyOrm;
+}
+
+/** A Drizzle database over PGlite with `dialect`, built as `drizzle()` builds it. */
+export function pgliteOrm(client: PGlite, dialect: PgDialect): AnyOrm {
+  const orm = new PgliteDatabase(dialect, new PgliteDriver(client, dialect).createSession(undefined), undefined);
+  return Object.assign(orm, { $client: client }) as unknown as AnyOrm;
+}

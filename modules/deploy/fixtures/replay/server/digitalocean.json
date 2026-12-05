@@ -1,0 +1,261 @@
+{
+  "provider": "digitalocean",
+  "source": "DigitalOcean API v2: POST /droplets, GET /droplets?tag_name=, GET and DELETE /droplets/{id}. https://docs.digitalocean.com/reference/api/digitalocean/#tag/Droplets",
+  "config": {
+    "token": "dop_v1_sekret0202"
+  },
+  "spec": {
+    "name": "app-burst-1",
+    "type": "s-2vcpu-4gb",
+    "location": "fra1",
+    "image": "ubuntu-24-04-x64",
+    "labels": {
+      "lw-project": "app",
+      "lw-pool": "burst"
+    }
+  },
+  "existing": "530001",
+  "missing": "999999",
+  "scenarios": {
+    "create": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.digitalocean.com/v2/droplets",
+          "headers": {
+            "authorization": "Bearer dop_v1_sekret0202",
+            "content-type": "application/json"
+          },
+          "body": "{\"name\":\"app-burst-1\",\"region\":\"fra1\",\"size\":\"s-2vcpu-4gb\",\"image\":\"ubuntu-24-04-x64\",\"tags\":[\"lw-project:app\",\"lw-pool:burst\"]}"
+        },
+        "response": {
+          "status": 202,
+          "json": {
+            "droplet": {
+              "id": 530001,
+              "name": "app-burst-1",
+              "memory": 4096,
+              "vcpus": 2,
+              "disk": 80,
+              "status": "new",
+              "created_at": "2026-11-11T10:00:00Z",
+              "size_slug": "s-2vcpu-4gb",
+              "region": {
+                "slug": "fra1",
+                "name": "Frankfurt 1"
+              },
+              "tags": [
+                "lw-project:app",
+                "lw-pool:burst"
+              ],
+              "networks": {
+                "v4": [],
+                "v6": []
+              }
+            },
+            "links": {
+              "actions": [
+                {
+                  "id": 1,
+                  "rel": "create",
+                  "href": "https://api.digitalocean.com/v2/actions/1"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "list": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/droplets?page=1&per_page=200&tag_name=lw-project%3Aapp",
+          "headers": {
+            "authorization": "Bearer dop_v1_sekret0202"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "droplets": [
+              {
+                "id": 530001,
+                "name": "app-burst-1",
+                "memory": 4096,
+                "vcpus": 2,
+                "disk": 80,
+                "status": "active",
+                "created_at": "2026-11-11T10:00:00Z",
+                "size_slug": "s-2vcpu-4gb",
+                "region": {
+                  "slug": "fra1",
+                  "name": "Frankfurt 1"
+                },
+                "tags": [
+                  "lw-project:app",
+                  "lw-pool:burst"
+                ],
+                "networks": {
+                  "v4": [
+                    {
+                      "ip_address": "203.0.113.21",
+                      "netmask": "255.255.240.0",
+                      "gateway": "203.0.113.1",
+                      "type": "public"
+                    },
+                    {
+                      "ip_address": "10.114.0.5",
+                      "netmask": "255.255.240.0",
+                      "gateway": "10.114.0.1",
+                      "type": "private"
+                    }
+                  ],
+                  "v6": []
+                }
+              },
+              {
+                "id": 530002,
+                "name": "app-other-1",
+                "memory": 4096,
+                "vcpus": 2,
+                "disk": 80,
+                "status": "active",
+                "created_at": "2026-11-11T10:00:00Z",
+                "size_slug": "s-2vcpu-4gb",
+                "region": {
+                  "slug": "fra1",
+                  "name": "Frankfurt 1"
+                },
+                "tags": [
+                  "lw-project:app",
+                  "lw-pool:base"
+                ],
+                "networks": {
+                  "v4": [
+                    {
+                      "ip_address": "203.0.113.22",
+                      "netmask": "255.255.240.0",
+                      "gateway": "203.0.113.1",
+                      "type": "public"
+                    },
+                    {
+                      "ip_address": "10.114.0.5",
+                      "netmask": "255.255.240.0",
+                      "gateway": "10.114.0.1",
+                      "type": "private"
+                    }
+                  ],
+                  "v6": []
+                }
+              }
+            ],
+            "links": {},
+            "meta": {
+              "total": 2
+            }
+          }
+        }
+      }
+    ],
+    "status": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/droplets/530001",
+          "headers": {
+            "authorization": "Bearer dop_v1_sekret0202"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "droplet": {
+              "id": 530001,
+              "name": "app-burst-1",
+              "memory": 4096,
+              "vcpus": 2,
+              "disk": 80,
+              "status": "active",
+              "created_at": "2026-11-11T10:00:00Z",
+              "size_slug": "s-2vcpu-4gb",
+              "region": {
+                "slug": "fra1",
+                "name": "Frankfurt 1"
+              },
+              "tags": [
+                "lw-project:app",
+                "lw-pool:burst"
+              ],
+              "networks": {
+                "v4": [
+                  {
+                    "ip_address": "203.0.113.21",
+                    "netmask": "255.255.240.0",
+                    "gateway": "203.0.113.1",
+                    "type": "public"
+                  },
+                  {
+                    "ip_address": "10.114.0.5",
+                    "netmask": "255.255.240.0",
+                    "gateway": "10.114.0.1",
+                    "type": "private"
+                  }
+                ],
+                "v6": []
+              }
+            }
+          }
+        }
+      }
+    ],
+    "destroy": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://api.digitalocean.com/v2/droplets/530001",
+          "headers": {
+            "authorization": "Bearer dop_v1_sekret0202"
+          }
+        },
+        "response": {
+          "status": 204
+        }
+      }
+    ],
+    "cancel": [],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/droplets?page=1&per_page=200"
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "id": "Unauthorized",
+            "message": "Unable to authenticate you"
+          }
+        }
+      }
+    ],
+    "missing": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/droplets/999999",
+          "headers": {
+            "authorization": "Bearer dop_v1_sekret0202"
+          }
+        },
+        "response": {
+          "status": 404,
+          "json": {
+            "id": "not_found",
+            "message": "The resource you were accessing could not be found."
+          }
+        }
+      }
+    ]
+  }
+}

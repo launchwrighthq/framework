@@ -1,0 +1,53 @@
+{
+  "about": "vLLM OpenAI-compatible server: GET /health while it loads (503), then 200, and GET /v1/models with the served model name",
+  "source": "Hand-written, not recorded. The shapes follow the vLLM OpenAI-compatible server: GET /health answers 200 with an empty body once the model is loaded, and GET /v1/models lists the served model name as the id.",
+  "routes": [
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8000/health",
+      "responses": [
+        {
+          "status": 503,
+          "headers": {
+            "content-type": "text/plain"
+          },
+          "text": ""
+        },
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "text/plain"
+          },
+          "text": ""
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8000/v1/models",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "id": "chat",
+                "object": "model",
+                "created": 1763251200,
+                "owned_by": "vllm",
+                "root": "Qwen/Qwen3-8B",
+                "parent": null,
+                "max_model_len": 32768,
+                "permission": []
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

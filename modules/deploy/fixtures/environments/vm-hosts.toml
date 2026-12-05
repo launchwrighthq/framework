@@ -1,0 +1,37 @@
+# A pipeline with VMs, a Postgres host and host files as project steps, then the built-in image,
+# node, migration, release and verify steps.
+[environments.production]
+branch = "main"
+runner = "ubicloud-standard-4"
+targets = ["control", "workers"]
+
+[[environments.production.steps]]
+kind = "vm"
+name = "vms"
+requires = ["VM_API_TOKEN"]
+
+[[environments.production.steps]]
+kind = "postgres-host"
+name = "postgres"
+
+[[environments.production.steps]]
+kind = "host-files"
+name = "host-files"
+
+[[environments.production.steps]]
+kind = "images"
+registry = "ghcr"
+repository = "ghcr.io/acme"
+
+[[environments.production.steps]]
+kind = "prepare"
+
+[[environments.production.steps]]
+kind = "migrate"
+
+[[environments.production.steps]]
+kind = "release"
+
+[[environments.production.steps]]
+kind = "verify"
+health = ["https://acme.example/healthz"]

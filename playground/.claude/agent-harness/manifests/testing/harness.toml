@@ -1,0 +1,124 @@
+# The rule, skill and hooks of the testing module (testing spec 2.15). `lw harness sync` reads it;
+# the format is in modules/harness/README.md.
+
+[[rule]]
+id = "testing"
+summary = "Tests: tiers, names, the rules for test content, timeouts and workers, and how to run lw test"
+file = "assets/rules/testing.md"
+paths = ["**/tests/**", "**/testing/**"]
+
+[[skill]]
+id = "lw-testing"
+dir = "assets/skills/lw-testing"
+
+[[hook]]
+id = "test-runner-guard"
+summary = "Refuse a raw vitest or pytest run and name the lw test command for the same paths"
+events = ["PreToolUse"]
+matcher = "Bash"
+script = "assets/hooks/test-runner-guard.mjs"
+
+[[hook.fixture]]
+tool = "Bash"
+command = "uv run pytest modules/queue"
+expect = "deny"
+contains = "Run `lw test queue` instead."
+
+[[hook.fixture]]
+tool = "Bash"
+command = "npx vitest run x"
+expect = "deny"
+contains = "Run `lw test x` instead."
+
+[[hook.fixture]]
+tool = "Bash"
+command = "CI=1 python3 -m pytest -q modules/queue/py/tests/unit/test_lease.py::test_renews"
+expect = "deny"
+contains = "Run `lw test modules/queue/py/tests/unit/test_lease.py` instead."
+
+[[hook.fixture]]
+tool = "Bash"
+command = "pnpm -F @launchwrighthq/cache exec vitest run"
+expect = "deny"
+contains = "`pnpm exec vitest` runs tests"
+
+[[hook.fixture]]
+tool = "Bash"
+command = "uv run --directory modules/queue/py pytest tests/unit"
+expect = "deny"
+contains = "Run `lw test tests/unit` instead."
+
+[[hook.fixture]]
+tool = "Bash"
+command = "uv --directory modules/queue/py run pytest"
+expect = "deny"
+contains = "`uv run pytest` runs tests"
+
+[[hook.fixture]]
+tool = "Bash"
+command = "timeout -s KILL 60 vitest run"
+expect = "deny"
+contains = "`vitest` runs tests"
+
+[[hook.fixture]]
+tool = "Bash"
+command = "git ls-files | xargs -n 1 pytest"
+expect = "deny"
+contains = "`pytest` runs tests"
+
+[[hook.fixture]]
+tool = "Bash"
+command = "if true; then pytest modules/db; fi"
+expect = "deny"
+contains = "Run `lw test db` instead."
+
+[[hook.fixture]]
+tool = "Bash"
+command = "lw test queue"
+expect = "silent"
+
+[[hook.fixture]]
+tool = "Bash"
+command = "grep -rn vitest modules"
+expect = "silent"
+
+[[hook.fixture]]
+tool = "Bash"
+command = "command -v pytest"
+expect = "silent"
+
+[[hook.fixture]]
+tool = "Bash"
+command = "git commit -F - <<'EOF'\nfix(queue): renew the lease\n\nuv run pytest modules/queue failed before the fix.\nEOF"
+expect = "silent"
+
+[[hook.fixture]]
+tool = "Bash"
+command = "cat > notes <<'EOF'\npytest is slow\nEOF"
+expect = "silent"
+
+[[hook.fixture]]
+tool = "Bash"
+command = "cat > notes <<'EOF'\npytest is slow\nEOF\npytest x"
+expect = "deny"
+contains = "Run `lw test x` instead."
+
+[[hook]]
+id = "test-lint"
+summary = "Run lw test lint on a test file after an edit and send the findings back"
+events = ["PostToolUse"]
+matcher = "Write|Edit|MultiEdit"
+script = "assets/hooks/test-lint.mjs"
+timeout = 60
+
+[[hook.fixture]]
+tool = "Edit"
+file = "tests/unit/lw-selftest-lint.test.mts"
+content = "import { expect, it } from 'vitest';\n\nit('works', () => {\n  expect(1).toBe(1);\n});\n"
+expect = "block"
+contains = "lw-test/title"
+
+[[hook.fixture]]
+tool = "Edit"
+file = "README.md"
+expect = "silent"

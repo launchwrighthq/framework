@@ -1,0 +1,34 @@
+{
+  "name": "@launchwrighthq/deploy",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./testing": "./src/testing/index.mts"
+  },
+  "launchwright": {
+    "fixtures": ["contract"]
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@aws-sdk/client-ec2": "~3.1165.0",
+    "@aws-sdk/client-ecs": "~3.1165.0",
+    "@launchwrighthq/env": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*",
+    "@types/ssh2": "^1.15.5",
+    "smol-toml": "^1.9.1",
+    "ssh2": "^1.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "@launchwrighthq/testing": "workspace:*",
+    "pg": "^8.23.1",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

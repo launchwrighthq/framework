@@ -1,0 +1,13 @@
+{
+  "kind": "pixel",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "send gives an ok result with the driver name and the event id" },
+    { "name": "prepare sends the event id for dedupe" },
+    { "name": "prepare never sends a plain email, phone or external id" },
+    { "name": "prepare hashes the email trimmed and lower case when the driver sends user data" },
+    { "name": "prepare gives one POST request" },
+    { "name": "send and prepare refuse an invalid event" }
+  ]
+}

@@ -1,0 +1,215 @@
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openDb } from '@launchwrighthq/db';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ROTATE_PLAN, SealedBox, secretsCommand } from '../../../src/index.mts';
+import { LEGACY_KEY, sealIvTagBody, sealNonceBodyTag } from '../../support/legacy.mts';
+
+const SEALED = { key: Buffer.alloc(32, 1).toString('base64'), indexKey: Buffer.alloc(32, 2).toString('base64') };
+const box = new SealedBox(SEALED);
+let dir: string;
+let dataDir: string;
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'lw-secrets-'));
+  dataDir = join(dir, 'pglite');
+});
+afterAll(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+async function query<T>(text: ReturnType<typeof sql>): Promise<T[]> {
+  const db = openDb({ driver: 'pglite', dataDir });
+  try {
+    return ((await db.execute(text)) as unknown as { rows: T[] }).rows;
+  } finally {
+    await db.close();
+  }
+}
+
+const K2026 = Buffer.alloc(32, 5).toString('base64');
+
+async function lw(args: string[], sealed: Record<string, unknown> = SEALED) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const config = {
+    db: { driver: 'pglite', dataDir },
+    secrets: {
+      sealed,
+      legacy: {
+        'legacy-a': { layout: 'iv-tag-body', key: LEGACY_KEY.toString('hex'), keyEncoding: 'hex' },
+        'legacy-b': { layout: 'nonce-body-tag', key: LEGACY_KEY.toString('base64') },
+      },
+    },
+  };
+  const code = await secretsCommand.run(args, { out: (l) => out.push(l), err: (l) => err.push(l), config, processEnv: { LW_TEST_K2026: K2026 } });
+  return { code, out, err };
+}
+
+describe('lw secrets reseal', () => {
+  it('seals each foreign value of a column again and prints ids and counts only', async () => {
+    const legacyValue = sealNonceBodyTag('fixture-api-token');
+    await query(sql`create table integrations (id integer primary key, api_token text)`);
+    await query(sql`insert into integrations values (1, ${legacyValue}), (2, null)`);
+    const r = await lw(['reseal', '--table', 'integrations', '--column', 'api_token', '--from', 'legacy-b', '--aad', 'integrations.api_token:{id}']);
+    expect(r).toEqual({ code: 0, out: ['resealed integrations.api_token id 1', 'resealed 1 values of integrations.api_token, 0 already sealed, 1 empty, 0 failed'], err: [] });
+    const [row] = await query<{ api_token: string }>(sql`select api_token from integrations where id = 1`);
+    expect(box.open(row!.api_token, 'integrations.api_token:1')).toBe('fixture-api-token');
+    expect(JSON.stringify(r)).not.toContain('fixture-api-token');
+    const again = await lw(['reseal', '--table', 'integrations', '--column', 'api_token', '--from', 'legacy-b', '--aad', 'integrations.api_token:{id}']);
+    expect(again.out).toEqual(['resealed 0 values of integrations.api_token, 1 already sealed, 1 empty, 0 failed']);
+  });
+
+  it('exits 1 and names each row that fails', async () => {
+    await query(sql`create table services (id text primary key, token text)`);
+    await query(sql`insert into services values ('s1', ${sealIvTagBody('x', Buffer.alloc(32, 9))})`);
+    const r = await lw(['reseal', '--table', 'services', '--column', 'token', '--from', 'legacy-a', '--aad', 'services.token:{id}', '--dry-run']);
+    expect(r.code).toBe(1);
+    expect(r.err).toEqual(['failed services.token id s1: secrets.legacy.open']);
+  });
+
+  it('skips a value that the current key id sealed, and seals an older key id again', async () => {
+    const keyed = { ...SEALED, keys: { k2026: 'LW_TEST_K2026' }, current: 'k2026' };
+    await query(sql`create table tenants (id integer primary key, smtp_password text)`);
+    await query(sql`insert into tenants values (1, ${box.seal('pw-1', 'tenants.smtp_password:1')})`);
+    const args = ['reseal', '--table', 'tenants', '--column', 'smtp_password', '--from', 'legacy-b', '--aad', 'tenants.smtp_password:{id}'];
+    expect((await lw(args, keyed)).out).toEqual(['resealed tenants.smtp_password id 1', 'resealed 1 values of tenants.smtp_password, 0 already sealed, 0 empty, 0 failed']);
+    const [row] = await query<{ smtp_password: string }>(sql`select smtp_password from tenants where id = 1`);
+    expect(row!.smtp_password).toMatch(/^v2\.k2026\./);
+    expect((await lw(args, keyed)).out).toEqual(['resealed 0 values of tenants.smtp_password, 1 already sealed, 0 empty, 0 failed']);
+  });
+
+  it('refuses a column name that is not a SQL name', async () => {
+    const r = await lw(['reseal', '--table', 'services; drop table services', '--column', 'token', '--from', 'legacy-a', '--aad', 'x:{id}']);
+    expect(r.code).toBe(2);
+    expect(r.err[0]).toBe('--table must be a lower-case SQL name (schema.table allowed), not services; drop table services');
+  });
+});
+
+describe('lw secrets reseal --plan', () => {
+  const SLICE = { PATH: '/bin', LW_TEST_K2026: K2026 };
+  const config = { db: { url: 'postgresql://localhost/app' }, secrets: { default: 'fake', sealed: { ...SEALED, keys: { k2026: 'LW_TEST_K2026' } } } };
+
+  async function lwPlan(args: string[], appEnv: ((app: string) => Promise<NodeJS.ProcessEnv>) | null = async () => SLICE, extra: { envFile?: string } = {}) {
+    const out: string[] = [];
+    const err: string[] = [];
+    const runs: Array<{ args: string[]; cwd: string; env: NodeJS.ProcessEnv; file: unknown }> = [];
+    await mkdir(join(dir, 'contracts'), { recursive: true });
+    await writeFile(join(dir, 'contracts', 'apps.json'), JSON.stringify({ apps: { worker: { runtime: 'python', path: 'apps/worker' } } }));
+    const spawn = async (_cmd: string, a: string[], opts: { cwd: string; env: NodeJS.ProcessEnv }) => {
+      const path = a[a.indexOf('--config') + 1]!;
+      runs.push({ args: a, cwd: opts.cwd, env: opts.env, file: { mode: (await stat(path)).mode & 0o777, json: JSON.parse(await readFile(path, 'utf8')) } });
+      return 0;
+    };
+    const code = await secretsCommand.run(args, { out: (l) => out.push(l), err: (l) => err.push(l), cwd: dir, spawn, config, ...(appEnv ? { appEnv } : {}), ...extra });
+    return { code, out, err, runs };
+  }
+
+  it('runs the console script in the folder of the app with its env slice and a private config file', async () => {
+    const r = await lwPlan(['reseal', '--plan', ROTATE_PLAN, '--columns', 'app.sealed:RESEAL_PLAN', '--app', 'worker', '--dry-run']);
+    expect(r.code).toBe(0);
+    expect(r.runs).toEqual([
+      {
+        args: ['run', '--no-sync', 'lw-secrets-reseal', '--config', expect.stringMatching(/config\.json$/), '--plan', ROTATE_PLAN, '--columns', 'app.sealed:RESEAL_PLAN', '--dry-run'],
+        cwd: join(dir, 'apps', 'worker'),
+        env: SLICE,
+        file: { mode: 0o600, json: { db: config.db, secrets: { sealed: config.secrets.sealed } } },
+      },
+    ]);
+  });
+
+  it('syncs the venv of the app before the run only with --sync', async () => {
+    const r = await lwPlan(['reseal', '--plan', 'app.sealed:RESEAL_PLAN', '--app', 'worker', '--sync']);
+    expect(r.code).toBe(0);
+    expect(r.runs.map((run) => run.args.slice(0, 2))).toEqual([['run', 'lw-secrets-reseal']]);
+  });
+
+  it('asks the CLI for the env slice of the named app', async () => {
+    const asked: string[] = [];
+    await lwPlan(['reseal', '--plan', 'app.sealed:RESEAL_PLAN', '--app', 'worker'], async (app) => {
+      asked.push(app);
+      return SLICE;
+    });
+    expect(asked).toEqual(['worker']);
+  });
+
+  it('runs in the folder of the app with the env slice of the process for --app app.process', async () => {
+    const asked: string[] = [];
+    const r = await lwPlan(['reseal', '--plan', 'app.sealed:RESEAL_PLAN', '--app', 'worker.jobs'], async (app) => {
+      asked.push(app);
+      return SLICE;
+    });
+    expect(r.code).toBe(0);
+    expect([asked, r.runs.map((run) => run.cwd)]).toEqual([['worker.jobs'], [join(dir, 'apps', 'worker')]]);
+  });
+
+  it('refuses a plan run when the CLI gives no env slice', async () => {
+    const r = await lwPlan(['reseal', '--plan', 'app.sealed:RESEAL_PLAN', '--app', 'worker'], null);
+    expect(r.code).toBe(1);
+    expect(r.runs).toEqual([]);
+    expect(r.err[0]).toMatch(/^secrets\.reseal\.env: /);
+  });
+
+  it('refuses a plan without an app, a column flag and a bad plan reference', async () => {
+    const usage = (message: string) => ({ code: 2, first: message });
+    const first = async (args: string[]) => {
+      const r = await lwPlan(['reseal', ...args]);
+      expect(r.runs).toEqual([]);
+      return { code: r.code, first: r.err[0] };
+    };
+    expect(await first(['--plan', ROTATE_PLAN])).toEqual(usage('--app must name a Python app of the apps section, or APP.PROCESS'));
+    expect(await first(['--plan', ROTATE_PLAN, '--app', 'worker', '--table', 't'])).toEqual(usage('--plan does not take --table'));
+    expect(await first(['--plan', 'app.sealed', '--app', 'worker'])).toEqual(usage(`--plan must be MODULE:ATTR, for example ${ROTATE_PLAN}`));
+    expect(await first(['--plan', ROTATE_PLAN, '--app', 'worker'])).toEqual(usage(`${ROTATE_PLAN} needs --columns MODULE:ATTR, the plan of the sealed columns`));
+    expect(await first(['--plan', ROTATE_PLAN, '--app', 'worker', '--columns', 'app.sealed'])).toEqual(usage('--columns must be MODULE:ATTR, the plan of the sealed columns'));
+  });
+
+  it('passes --batch-size to the console script of the plan', async () => {
+    const r = await lwPlan(['reseal', '--plan', 'app.sealed:RESEAL_PLAN', '--app', 'worker', '--batch-size', '200']);
+    expect(r.code).toBe(0);
+    expect(r.runs.map((run) => run.args.slice(-2))).toEqual([['--batch-size', '200']]);
+  });
+
+  it('refuses a batch size below one and a batch size without a plan', async () => {
+    const bad = await lwPlan(['reseal', '--plan', 'app.sealed:RESEAL_PLAN', '--app', 'worker', '--batch-size', '0']);
+    const alone = await lwPlan(['reseal', '--table', 't', '--column', 'c', '--batch-size', '10']);
+    expect([bad.code, bad.err[0], bad.runs]).toEqual([2, '--batch-size must be an integer of 1 or more, not 0', []]);
+    expect([alone.code, alone.err[0]]).toEqual([2, '--batch-size goes with --plan; the column form reads every row at once']);
+  });
+
+  it('passes the env file of the run to the console script', async () => {
+    const r = await lwPlan(['reseal', '--plan', 'app.sealed:RESEAL_PLAN', '--app', 'worker'], undefined, { envFile: '.env.local' });
+    expect(r.code).toBe(0);
+    expect(r.runs.map((run) => run.args.slice(-2))).toEqual([['--env-file', '.env.local']]);
+  });
+
+  it('names the env key that the env slice of the app lacks and runs nothing', async () => {
+    const r = await lwPlan(['reseal', '--plan', 'app.sealed:RESEAL_PLAN', '--app', 'worker'], async () => ({ PATH: '/bin' }));
+    expect([r.code, r.err, r.runs]).toEqual([
+      1,
+      [
+        'secrets.sealed.key: secrets.sealed.keys.k2026: the env key LW_TEST_K2026 is missing from the env slice of --app worker. Name an app or process that env.toml gives LW_TEST_K2026, or set LW_TEST_K2026 in the env file.',
+      ],
+      [],
+    ]);
+  });
+
+  it('names a malformed env key in the env slice of the app without its value', async () => {
+    const short = Buffer.alloc(12, 7).toString('base64');
+    const r = await lwPlan(['reseal', '--plan', 'app.sealed:RESEAL_PLAN', '--app', 'worker'], async () => ({ LW_TEST_K2026: short }));
+    expect([r.code, r.err, r.runs]).toEqual([
+      1,
+      ['secrets.sealed.key: secrets.sealed.keys.k2026: the env key LW_TEST_K2026 in the env slice of --app worker is malformed: the env key LW_TEST_K2026 must be 32 bytes (base64), it is 12'],
+      [],
+    ]);
+    expect(r.err.join('')).not.toContain(short);
+  });
+
+  it('exits 1 for an app that is not a Python app', async () => {
+    const r = await lwPlan(['reseal', '--plan', 'app.sealed:RESEAL_PLAN', '--app', 'admin']);
+    expect(r.code).toBe(1);
+    expect(r.err[0]).toMatch(/^secrets\.reseal\.app: no app admin in /);
+  });
+});

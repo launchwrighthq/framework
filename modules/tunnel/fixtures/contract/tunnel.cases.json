@@ -1,0 +1,14 @@
+{
+  "kind": "tunnel",
+  "specVersion": "2",
+  "cases": [
+    { "name": "open gives an https URL and status lists the tunnel" },
+    { "name": "close drops the tunnel from status, and a second close does nothing" },
+    { "name": "two tunnels to two ports have two URLs" },
+    { "name": "open rejects a port outside 1 to 65535 with tunnel.port.invalid" },
+    { "name": "a hostname gives that URL, or tunnel.hostname.unsupported without the capability" },
+    { "name": "open resolves only after the URL answers over HTTPS, and tells the readiness result" },
+    { "name": "closed resolves after close and after closeAll" },
+    { "name": "closeAll closes every tunnel" }
+  ]
+}

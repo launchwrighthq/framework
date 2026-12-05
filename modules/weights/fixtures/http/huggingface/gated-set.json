@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "driver": "weights.token-source",
+  "recorded": "2026-11-21",
+  "source": "Hand-written in the recorded format, not recorded: no test calls huggingface.co. The shapes follow the Hugging Face resolve endpoint: a HEAD of an LFS file of a gated repository answers 302 to a signed CDN URL, and a HEAD of a small file answers 307 to a relative resolve-cache path that answers 200.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "HEAD",
+        "url": "https://huggingface.co/org/gated/resolve/0123456789abcdef0123456789abcdef01234567/model.bin"
+      },
+      "response": {
+        "status": 302,
+        "headers": {
+          "location": "https://cdn-lfs.hf.co/repos/7a/1f/8787aa86e6cb0ba447cc12999b1782f16d883838fb0b4d37f6e5dc6627c0f01e?Expires=1763760000&Signature=sig-fake-cdn&Key-Pair-Id=KFAKE",
+          "x-linked-size": "54"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://cdn-lfs.hf.co/repos/7a/1f/8787aa86e6cb0ba447cc12999b1782f16d883838fb0b4d37f6e5dc6627c0f01e?Expires=1763760000&Signature=sig-fake-cdn&Key-Pair-Id=KFAKE"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "gated model bytes\ngated model bytes\ngated model bytes\n"
+      }
+    },
+    {
+      "request": {
+        "method": "HEAD",
+        "url": "https://huggingface.co/org/gated/resolve/0123456789abcdef0123456789abcdef01234567/config.json"
+      },
+      "response": {
+        "status": 307,
+        "headers": {
+          "location": "/api/resolve-cache/models/org/gated/0123456789abcdef0123456789abcdef01234567/config.json?etag=e-fake"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "HEAD",
+        "url": "https://huggingface.co/api/resolve-cache/models/org/gated/0123456789abcdef0123456789abcdef01234567/config.json?etag=e-fake"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "content-length": "23"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://huggingface.co/api/resolve-cache/models/org/gated/0123456789abcdef0123456789abcdef01234567/config.json?etag=e-fake"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"model_type\": \"gated\"}"
+      }
+    }
+  ]
+}

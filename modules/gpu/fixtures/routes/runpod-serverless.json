@@ -1,0 +1,563 @@
+{
+  "source": "RunPod REST v2 (api.runpod.io/v2 openapi.json) and GraphQL serverless answer shapes",
+  "routes": [
+    {
+      "method": "POST",
+      "url": "https://api.runpod.io/graphql",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "data": {
+              "gpuTypes": [
+                {
+                  "id": "NVIDIA A100 80GB PCIe",
+                  "memoryInGb": 80,
+                  "lowestPrice": {
+                    "uninterruptablePrice": 1.64,
+                    "stockStatus": "High"
+                  }
+                },
+                {
+                  "id": "NVIDIA A100-SXM4-80GB",
+                  "memoryInGb": 80,
+                  "lowestPrice": {
+                    "uninterruptablePrice": 1.89,
+                    "stockStatus": "Low"
+                  }
+                },
+                {
+                  "id": "NVIDIA RTX A4000",
+                  "memoryInGb": 16,
+                  "lowestPrice": {
+                    "uninterruptablePrice": 0.17,
+                    "stockStatus": "High"
+                  }
+                },
+                {
+                  "id": "NVIDIA H100 80GB HBM3",
+                  "memoryInGb": 80,
+                  "lowestPrice": {
+                    "uninterruptablePrice": 2.99,
+                    "stockStatus": "High"
+                  }
+                },
+                {
+                  "id": "NVIDIA L40S",
+                  "lowestPrice": {
+                    "uninterruptablePrice": 0.86,
+                    "stockStatus": "High"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "https://api.runpod.io/v2/catalog/gpus",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "gpus": [
+              {
+                "id": "NVIDIA A100 80GB PCIe",
+                "name": "A100 PCIe",
+                "pool": "AMPERE_80",
+                "manufacturer": "NVIDIA",
+                "memory": 80,
+                "secure": true,
+                "community": true,
+                "price": {
+                  "secure": 1.64,
+                  "community": 1.19,
+                  "serverless": 2.72
+                },
+                "maxCount": {
+                  "secure": 8,
+                  "community": 8
+                }
+              },
+              {
+                "id": "NVIDIA A100-SXM4-80GB",
+                "name": "A100 SXM",
+                "pool": "AMPERE_80",
+                "manufacturer": "NVIDIA",
+                "memory": 80,
+                "secure": true,
+                "community": true,
+                "price": {
+                  "secure": 1.89,
+                  "community": 1.39,
+                  "serverless": 2.72
+                },
+                "maxCount": {
+                  "secure": 8,
+                  "community": 8
+                }
+              },
+              {
+                "id": "NVIDIA A100-SXM4-40GB",
+                "name": "A100 SXM 40GB",
+                "pool": null,
+                "manufacturer": "NVIDIA",
+                "memory": 40,
+                "secure": true,
+                "community": true,
+                "price": {
+                  "secure": 1.19,
+                  "community": 0.79
+                },
+                "maxCount": {
+                  "secure": 8,
+                  "community": 8
+                }
+              },
+              {
+                "id": "NVIDIA RTX A4000",
+                "name": "RTX A4000",
+                "pool": "AMPERE_16",
+                "manufacturer": "NVIDIA",
+                "memory": 16,
+                "secure": true,
+                "community": true,
+                "price": {
+                  "secure": 0.17,
+                  "community": 0.09,
+                  "serverless": 0.58
+                },
+                "maxCount": {
+                  "secure": 8,
+                  "community": 8
+                }
+              },
+              {
+                "id": "NVIDIA H100 80GB HBM3",
+                "name": "H100 SXM",
+                "pool": "ADA_80_PRO",
+                "manufacturer": "NVIDIA",
+                "memory": 80,
+                "secure": true,
+                "community": true,
+                "price": {
+                  "secure": 2.99,
+                  "community": 2.69,
+                  "serverless": 4.18
+                },
+                "maxCount": {
+                  "secure": 8,
+                  "community": 8
+                }
+              },
+              {
+                "id": "NVIDIA L40S",
+                "name": "L40S",
+                "pool": "ADA_48_PRO",
+                "manufacturer": "NVIDIA",
+                "memory": 48,
+                "secure": true,
+                "community": true,
+                "price": {
+                  "secure": 0.86,
+                  "community": 0.79,
+                  "serverless": 1.9
+                },
+                "maxCount": {
+                  "secure": 8,
+                  "community": 8
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "url": "https://api.runpod.io/v2/serverless",
+      "responses": [
+        {
+          "status": 201,
+          "json": {
+            "id": "ep-abc",
+            "name": "lw-test-test-a100-1",
+            "type": "QUEUE",
+            "image": "ghcr.io/example/gpu",
+            "disk": 60,
+            "env": {},
+            "ports": [],
+            "registry": null,
+            "gpu": {
+              "pools": [
+                "AMPERE_80"
+              ],
+              "count": 1,
+              "allowedCudaVersions": [],
+              "minCudaVersion": null,
+              "excludedTypes": [
+                "NVIDIA A100-SXM4-80GB"
+              ]
+            },
+            "workers": {
+              "min": 0,
+              "max": 1,
+              "idleTimeout": 5,
+              "initTimeout": null
+            },
+            "scaling": {
+              "type": "QUEUE_DELAY",
+              "queueDelay": 4
+            },
+            "dataCenterIds": [],
+            "networkVolumes": [],
+            "mounts": {
+              "network": [],
+              "global": []
+            },
+            "timeout": 600000,
+            "flashboot": "FLASHBOOT",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "requestUrls": {
+              "run": "https://api.runpod.io/v2/ep-abc/run",
+              "runSync": "https://api.runpod.io/v2/ep-abc/runsync",
+              "status": "https://api.runpod.io/v2/ep-abc/status",
+              "stream": "https://api.runpod.io/v2/ep-abc/stream",
+              "cancel": "https://api.runpod.io/v2/ep-abc/cancel",
+              "retry": "https://api.runpod.io/v2/ep-abc/retry",
+              "purgeQueue": "https://api.runpod.io/v2/ep-abc/purge-queue",
+              "health": "https://api.runpod.io/v2/ep-abc/health"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url_prefix": "https://api.runpod.io/v2/serverless?",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "endpoints": [
+              {
+                "id": "ep-abc",
+                "name": "lw-test-test-a100-1",
+                "type": "QUEUE",
+                "image": "ghcr.io/example/gpu",
+                "disk": 60,
+                "env": {},
+                "ports": [],
+                "registry": null,
+                "gpu": {
+                  "pools": [
+                    "AMPERE_80"
+                  ],
+                  "count": 1,
+                  "allowedCudaVersions": [],
+                  "minCudaVersion": null,
+                  "excludedTypes": [
+                    "NVIDIA A100-SXM4-80GB"
+                  ]
+                },
+                "workers": {
+                  "min": 0,
+                  "max": 1,
+                  "idleTimeout": 5,
+                  "initTimeout": null
+                },
+                "scaling": {
+                  "type": "QUEUE_DELAY",
+                  "queueDelay": 4
+                },
+                "dataCenterIds": [],
+                "networkVolumes": [],
+                "mounts": {
+                  "network": [],
+                  "global": []
+                },
+                "timeout": 600000,
+                "flashboot": "FLASHBOOT",
+                "createdAt": "2026-01-01T00:00:00Z",
+                "requestUrls": {
+                  "run": "https://api.runpod.io/v2/ep-abc/run",
+                  "runSync": "https://api.runpod.io/v2/ep-abc/runsync",
+                  "status": "https://api.runpod.io/v2/ep-abc/status",
+                  "stream": "https://api.runpod.io/v2/ep-abc/stream",
+                  "cancel": "https://api.runpod.io/v2/ep-abc/cancel",
+                  "retry": "https://api.runpod.io/v2/ep-abc/retry",
+                  "purgeQueue": "https://api.runpod.io/v2/ep-abc/purge-queue",
+                  "health": "https://api.runpod.io/v2/ep-abc/health"
+                }
+              },
+              {
+                "id": "ep-other",
+                "name": "other-app",
+                "type": "QUEUE",
+                "image": "ghcr.io/example/gpu",
+                "disk": 60,
+                "env": {},
+                "ports": [],
+                "registry": null,
+                "gpu": {
+                  "pools": [
+                    "AMPERE_16"
+                  ],
+                  "count": 1,
+                  "allowedCudaVersions": [],
+                  "minCudaVersion": null
+                },
+                "workers": {
+                  "min": 0,
+                  "max": 1,
+                  "idleTimeout": 5,
+                  "initTimeout": null
+                },
+                "scaling": {
+                  "type": "QUEUE_DELAY",
+                  "queueDelay": 4
+                },
+                "dataCenterIds": [],
+                "networkVolumes": [],
+                "mounts": {
+                  "network": [],
+                  "global": []
+                },
+                "timeout": 600000,
+                "flashboot": "FLASHBOOT",
+                "createdAt": "2026-01-01T00:00:00Z",
+                "requestUrls": {
+                  "run": "https://api.runpod.io/v2/ep-other/run",
+                  "runSync": "https://api.runpod.io/v2/ep-other/runsync",
+                  "status": "https://api.runpod.io/v2/ep-other/status",
+                  "stream": "https://api.runpod.io/v2/ep-other/stream",
+                  "cancel": "https://api.runpod.io/v2/ep-other/cancel",
+                  "retry": "https://api.runpod.io/v2/ep-other/retry",
+                  "purgeQueue": "https://api.runpod.io/v2/ep-other/purge-queue",
+                  "health": "https://api.runpod.io/v2/ep-other/health"
+                }
+              }
+            ],
+            "pagination": {
+              "hasNextPage": false,
+              "nextCursor": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "https://api.runpod.io/v2/serverless",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "endpoints": [
+              {
+                "id": "ep-abc",
+                "name": "lw-test-test-a100-1",
+                "type": "QUEUE",
+                "image": "ghcr.io/example/gpu",
+                "disk": 60,
+                "env": {},
+                "ports": [],
+                "registry": null,
+                "gpu": {
+                  "pools": [
+                    "AMPERE_80"
+                  ],
+                  "count": 1,
+                  "allowedCudaVersions": [],
+                  "minCudaVersion": null,
+                  "excludedTypes": [
+                    "NVIDIA A100-SXM4-80GB"
+                  ]
+                },
+                "workers": {
+                  "min": 0,
+                  "max": 1,
+                  "idleTimeout": 5,
+                  "initTimeout": null
+                },
+                "scaling": {
+                  "type": "QUEUE_DELAY",
+                  "queueDelay": 4
+                },
+                "dataCenterIds": [],
+                "networkVolumes": [],
+                "mounts": {
+                  "network": [],
+                  "global": []
+                },
+                "timeout": 600000,
+                "flashboot": "FLASHBOOT",
+                "createdAt": "2026-01-01T00:00:00Z",
+                "requestUrls": {
+                  "run": "https://api.runpod.io/v2/ep-abc/run",
+                  "runSync": "https://api.runpod.io/v2/ep-abc/runsync",
+                  "status": "https://api.runpod.io/v2/ep-abc/status",
+                  "stream": "https://api.runpod.io/v2/ep-abc/stream",
+                  "cancel": "https://api.runpod.io/v2/ep-abc/cancel",
+                  "retry": "https://api.runpod.io/v2/ep-abc/retry",
+                  "purgeQueue": "https://api.runpod.io/v2/ep-abc/purge-queue",
+                  "health": "https://api.runpod.io/v2/ep-abc/health"
+                }
+              },
+              {
+                "id": "ep-other",
+                "name": "other-app",
+                "type": "QUEUE",
+                "image": "ghcr.io/example/gpu",
+                "disk": 60,
+                "env": {},
+                "ports": [],
+                "registry": null,
+                "gpu": {
+                  "pools": [
+                    "AMPERE_16"
+                  ],
+                  "count": 1,
+                  "allowedCudaVersions": [],
+                  "minCudaVersion": null
+                },
+                "workers": {
+                  "min": 0,
+                  "max": 1,
+                  "idleTimeout": 5,
+                  "initTimeout": null
+                },
+                "scaling": {
+                  "type": "QUEUE_DELAY",
+                  "queueDelay": 4
+                },
+                "dataCenterIds": [],
+                "networkVolumes": [],
+                "mounts": {
+                  "network": [],
+                  "global": []
+                },
+                "timeout": 600000,
+                "flashboot": "FLASHBOOT",
+                "createdAt": "2026-01-01T00:00:00Z",
+                "requestUrls": {
+                  "run": "https://api.runpod.io/v2/ep-other/run",
+                  "runSync": "https://api.runpod.io/v2/ep-other/runsync",
+                  "status": "https://api.runpod.io/v2/ep-other/status",
+                  "stream": "https://api.runpod.io/v2/ep-other/stream",
+                  "cancel": "https://api.runpod.io/v2/ep-other/cancel",
+                  "retry": "https://api.runpod.io/v2/ep-other/retry",
+                  "purgeQueue": "https://api.runpod.io/v2/ep-other/purge-queue",
+                  "health": "https://api.runpod.io/v2/ep-other/health"
+                }
+              }
+            ],
+            "pagination": {
+              "hasNextPage": false,
+              "nextCursor": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "https://api.runpod.io/v2/serverless/ep-abc",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "ep-abc",
+            "name": "lw-test-test-a100-1",
+            "type": "QUEUE",
+            "image": "ghcr.io/example/gpu",
+            "disk": 60,
+            "env": {},
+            "ports": [],
+            "registry": null,
+            "gpu": {
+              "pools": [
+                "AMPERE_80"
+              ],
+              "count": 1,
+              "allowedCudaVersions": [],
+              "minCudaVersion": null,
+              "excludedTypes": [
+                "NVIDIA A100-SXM4-80GB"
+              ]
+            },
+            "workers": {
+              "min": 0,
+              "max": 1,
+              "idleTimeout": 5,
+              "initTimeout": null
+            },
+            "scaling": {
+              "type": "QUEUE_DELAY",
+              "queueDelay": 4
+            },
+            "dataCenterIds": [],
+            "networkVolumes": [],
+            "mounts": {
+              "network": [],
+              "global": []
+            },
+            "timeout": 600000,
+            "flashboot": "FLASHBOOT",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "requestUrls": {
+              "run": "https://api.runpod.io/v2/ep-abc/run",
+              "runSync": "https://api.runpod.io/v2/ep-abc/runsync",
+              "status": "https://api.runpod.io/v2/ep-abc/status",
+              "stream": "https://api.runpod.io/v2/ep-abc/stream",
+              "cancel": "https://api.runpod.io/v2/ep-abc/cancel",
+              "retry": "https://api.runpod.io/v2/ep-abc/retry",
+              "purgeQueue": "https://api.runpod.io/v2/ep-abc/purge-queue",
+              "health": "https://api.runpod.io/v2/ep-abc/health"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "https://api.runpod.io/v2/serverless/missing-0",
+      "responses": [
+        {
+          "status": 404,
+          "json": {
+            "title": "Not Found",
+            "status": 404,
+            "detail": "endpoint not found"
+          }
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "url": "https://api.runpod.io/v2/serverless/ep-abc",
+      "responses": [
+        {
+          "status": 204,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "url": "https://api.runpod.io/v2/serverless/missing-0",
+      "responses": [
+        {
+          "status": 404,
+          "json": {
+            "title": "Not Found",
+            "status": 404,
+            "detail": "endpoint not found"
+          }
+        }
+      ]
+    }
+  ]
+}

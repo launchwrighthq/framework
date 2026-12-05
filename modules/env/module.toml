@@ -1,0 +1,9 @@
+name = "env"
+summary = "env.toml registry with key families, env templates per environment, the L1 to L7 layout check, env slices per app, and env file questions that never print a value"
+requires = ["kernel"]
+role = "shared"
+languages = ["ts", "py"]
+
+[contributes]
+providers = ["envProvider"]
+commands  = ["lw env check", "lw env template", "lw env keys", "lw env get", "lw env set", "lw env slice", "lw env diff", "lw env push", "lw env pull", "lw env where", "lw env status", "lw env copy", "lw env rename", "lw env unset", "lw env move", "lw env merge", "lw env layout", "lw env init"]

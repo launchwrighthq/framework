@@ -1,0 +1,59 @@
+{
+  "source": "Bunny Stream API (POST /library/{libraryId}/videos/fetch with FetchVideoRequest, answered with StatusModel; GET /library/{libraryId}/videos; GET and DELETE /library/{libraryId}/videos/{videoId}; VideoModelStatus 1 Uploaded, 3 Transcoding) from https://video.bunnycdn.com/openapi/bunnynet-video-api.public.json. Ids and dates are replaced.",
+  "cases": {
+    "upload, get and delete a video": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://video.bunnycdn.com/library/112233/videos/fetch",
+          "headers": { "accesskey": "test-video-key", "content-type": "application/json" },
+          "body": { "url": "https://origin.example.test/clip.mp4", "title": "clip" }
+        },
+        "response": { "status": 200, "body": { "success": true, "message": "OK", "statusCode": 200 } }
+      },
+      {
+        "request": { "method": "GET", "url": "https://video.bunnycdn.com/library/112233/videos?page=1&itemsPerPage=1&search=clip&orderBy=date" },
+        "response": {
+          "status": 200,
+          "body": {
+            "totalItems": 1,
+            "currentPage": 1,
+            "itemsPerPage": 1,
+            "items": [
+              {
+                "videoLibraryId": 112233,
+                "guid": "00000000-0000-4000-8000-000000000001",
+                "title": "clip",
+                "dateUploaded": "2026-11-11T10:00:00Z",
+                "status": 1,
+                "encodeProgress": 0,
+                "length": 0,
+                "isPublic": false
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": { "method": "GET", "url": "https://video.bunnycdn.com/library/112233/videos/00000000-0000-4000-8000-000000000001" },
+        "response": {
+          "status": 200,
+          "body": {
+            "videoLibraryId": 112233,
+            "guid": "00000000-0000-4000-8000-000000000001",
+            "title": "clip",
+            "dateUploaded": "2026-11-11T10:00:00Z",
+            "status": 3,
+            "encodeProgress": 40,
+            "length": 12,
+            "isPublic": false
+          }
+        }
+      },
+      {
+        "request": { "method": "DELETE", "url": "https://video.bunnycdn.com/library/112233/videos/00000000-0000-4000-8000-000000000001" },
+        "response": { "status": 200, "body": { "success": true, "message": "OK", "statusCode": 200 } }
+      }
+    ]
+  }
+}

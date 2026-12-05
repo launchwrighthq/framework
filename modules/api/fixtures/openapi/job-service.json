@@ -1,0 +1,61 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Job service", "version": "0.1.0" },
+  "paths": {
+    "/jobs": {
+      "post": {
+        "operationId": "create_job",
+        "summary": "Queue a job",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JobRequest" } } } },
+        "responses": {
+          "202": { "description": "Accepted", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JobAccepted" } } } },
+          "422": { "description": "Validation Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HTTPValidationError" } } } }
+        }
+      },
+      "get": {
+        "operationId": "list_jobs",
+        "parameters": [
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "default": 20 } },
+          { "name": "kind", "in": "query", "required": false, "schema": { "anyOf": [{ "$ref": "#/components/schemas/JobKind" }, { "type": "null" }] } }
+        ],
+        "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Job" } } } } } }
+      }
+    },
+    "/jobs/{job_id}": {
+      "get": {
+        "operationId": "get_job",
+        "parameters": [{ "name": "job_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Job" }, "example": { "id": "j1", "kind": "render", "state": "done", "progress": 1, "error": null } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "JobKind": { "type": "string", "enum": ["render", "transcode"] },
+      "JobRequest": {
+        "type": "object",
+        "properties": { "kind": { "$ref": "#/components/schemas/JobKind" }, "input": { "type": "object", "additionalProperties": { "type": "string" } } },
+        "required": ["kind", "input"]
+      },
+      "JobAccepted": { "type": "object", "properties": { "id": { "type": "string" }, "queued": { "type": "boolean", "default": true } }, "required": ["id", "queued"] },
+      "Job": {
+        "type": "object",
+        "description": "One job and its state.",
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "$ref": "#/components/schemas/JobKind" },
+          "state": { "type": "string", "enum": ["queued", "running", "done", "failed"] },
+          "progress": { "type": "number" },
+          "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+        },
+        "required": ["id", "kind", "state", "progress"]
+      },
+      "HTTPValidationError": { "type": "object", "properties": { "detail": { "type": "array", "items": { "type": "object" } } } }
+    }
+  }
+}

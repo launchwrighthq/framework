@@ -1,0 +1,13 @@
+{
+  "name": "@playground/db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./schema/*": "./src/schema/*.mts",
+    "./extend/*": "./src/extend/*.mts"
+  },
+  "dependencies": {
+    "@launchwrighthq/auth": "workspace:*",
+    "@launchwrighthq/db": "workspace:*"
+  }
+}

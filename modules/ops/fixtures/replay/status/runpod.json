@@ -1,0 +1,103 @@
+{
+  "supplier": "runpod",
+  "source": "RunPod GraphQL API, query myself { clientBalance currentSpendPerHr }, https://docs.runpod.io/sdks/graphql/manage-pods",
+  "config": {
+    "apiKey": "rp-sekret-0001",
+    "minBalance": 25,
+    "minRunwayHours": 48
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.runpod.io/graphql?api_key=rp-sekret-0001",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"query\":\"query { myself { clientBalance currentSpendPerHr } }\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "myself": {
+                "clientBalance": 182.4567,
+                "currentSpendPerHr": 1.2
+              }
+            }
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.runpod.io/graphql?api_key=rp-sekret-0001",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"query\":\"query { myself { clientBalance currentSpendPerHr } }\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "myself": {
+                "clientBalance": 80.0,
+                "currentSpendPerHr": 20.0
+              }
+            }
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.runpod.io/graphql?api_key=rp-sekret-0001",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"query\":\"query { myself { clientBalance currentSpendPerHr } }\"}"
+        },
+        "response": {
+          "status": 401,
+          "body": "Unauthorized"
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.runpod.io/graphql?api_key=rp-sekret-0001",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"query\":\"query { myself { clientBalance currentSpendPerHr } }\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "myself": {
+                "clientBalance": "lots"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "balance": {
+        "minor": 18246,
+        "currency": "USD"
+      }
+    }
+  }
+}

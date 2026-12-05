@@ -1,0 +1,13 @@
+{
+  "kind": "observe.errors",
+  "specVersion": "1",
+  "cases": [
+    { "name": "capture returns a 32 hex event id, and the sent event has it" },
+    { "name": "the sent event carries the release id of the stamp" },
+    { "name": "the exception chain lists the oldest cause first and the thrown error last" },
+    { "name": "a thrown value that is not an Error becomes type Error with the value as text" },
+    { "name": "the level is error by default, and the context gives level, tags, user and extra" },
+    { "name": "redacts secret keys in extra, tags and request headers before it sends" },
+    { "name": "a LaunchwrightError adds the tag error.code and its context as extra.errorContext" }
+  ]
+}

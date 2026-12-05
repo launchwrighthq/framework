@@ -1,0 +1,535 @@
+---
+title: GPU Images
+sources:
+  - modules/gpu-image/README.md
+  - modules/gpu-image/module.toml
+  - modules/gpu-image/py/src/launchwright/gpu_image/settings.py
+  - modules/gpu-image/py/src/launchwright/gpu_image/commands/gpu_command.py
+  - modules/gpu-image/py/src/launchwright/gpu_image/services/images.py
+  - modules/gpu-image/py/src/launchwright/gpu_image/services/broker.py
+  - modules/gpu-image/py/src/launchwright/gpu_image/services/recipes.py
+  - modules/gpu-image/py/src/launchwright/gpu_image/services/scripts.py
+  - modules/gpu-image/py/src/launchwright/gpu_image/services/tags.py
+  - modules/gpu-image/py/src/launchwright/gpu_image/services/guard.py
+  - modules/gpu-image/py/src/launchwright/gpu_image/services/running.py
+  - modules/gpu-image/py/src/launchwright/gpu_image/services/versions.py
+  - modules/gpu-image/py/src/launchwright/gpu_image/services/bases/cu128.toml
+  - modules/gpu-image/py/src/launchwright/gpu_image/__init__.py
+  - modules/gpu-image/py/src/launchwright/gpu_image/drivers/docker/fake.py
+  - modules/gpu-image/py/src/launchwright/gpu_image/drivers/docker/cli.py
+  - modules/gpu-image/py/src/launchwright/gpu_image/testing/__init__.py
+  - modules/gpu-image/py/src/launchwright/gpu_image/testing/containers.py
+  - cli/src/commands/python.mts
+synced:
+  commit: 19f20591c
+  hash: sha256:64f8f87f3569f7f3098c7679427a6247dd99b444b8a1876ab2116f45256fe826
+---
+
+# GPU Images
+
+- [Introduction](#introduction)
+- [Adding the Module](#adding-the-module)
+- [Writing Recipes](#writing-recipes)
+  - [Base Lines](#base-lines)
+  - [Families](#families)
+  - [Family Scripts](#family-scripts)
+  - [Builders](#builders)
+  - [Targets](#targets)
+- [Building an Image](#building-an-image)
+  - [How a Tag Is Made](#how-a-tag-is-made)
+- [The Image Guard](#the-image-guard)
+- [Pulling on a Host](#pulling-on-a-host)
+- [Updating Code Without a Rebuild](#updating-code)
+  - [A Host Without a Store Key](#host-without-a-store-key)
+  - [The Code Watch of lw dev](#code-watch-of-lw-dev)
+- [Reading the Running Code](#running-code)
+  - [Service Versions](#service-versions)
+  - [Resolving an Image Digest](#resolving-an-image-digest)
+- [Pruning Old Tags](#pruning-old-tags)
+- [Configuration](#configuration)
+- [Testing](#testing)
+- [Reference](#reference)
+
+## Introduction {#introduction}
+
+The `gpu-image` module builds the Docker images that your GPU machines run. The recipes are data:
+a base line with the CUDA and torch versions, and a family for each set of Python packages. Each
+image gets a tag in two halves. The base half changes when a lock changes, and the code half
+changes when your code changes. A guard refuses an image that holds weights, an env file or, for
+an untrusted machine, your source files. A host can take a code change in seconds, without a new
+image. This page builds the image of the `podcasts` speech pool, which [GPU Fleet](gpu-fleet.md)
+rents.
+
+## Adding the Module {#adding-the-module}
+
+The module is Python only. `lw add gpu-image` lists the module in `launchwright.config.ts` with an
+empty section, `'gpu-image': {}`, and adds `launchwright-gpu-image` to `pyproject.toml`. It also adds
+the `storage` module, which holds the code overlays. The TypeScript side has no schema for the
+section, and `lw gpu` does not pass it on. The settings live in a TOML file, `lw.toml`, which
+[Configuration](#configuration) shows. Every Docker call goes through the `docker` driver kind, and
+the `cli` driver runs the `docker` binary.
+
+The kind has image calls (`build`, `push`, `pull`, `tag`, `images`, `remove`, `inspect`,
+`disk_free`, `compressed_size`, `files`) and container calls (`run`, `ps`, `rm`, `logs`, `version`,
+`login`). Each container call takes `host`, a `DOCKER_HOST` value. The `local-docker` provider of
+[GPU Fleet](gpu-fleet.md) uses the container calls.
+
+Each call of the `cli` driver has a time limit: 120 seconds for a container call, 300 seconds for a
+local image call, and 4 hours for a build, a push or a pull. A call past its limit is killed and
+raises `gpu-image.docker.timeout`. A `docker` binary that does not start raises
+`gpu-image.docker.missing`.
+
+The commands are `lw-gpu build`, `lw-gpu pull`, `lw-gpu update` and `lw-gpu prune`. In a project,
+`lw gpu` runs `uv run lw-gpu` with the arguments that you give and the project env. Unlike
+`lw fleet`, it writes no config file. Pass `--config` with a TOML file that holds a `[gpu-image]`
+table and, for overlays, a `[storage]` table.
+
+## Writing Recipes {#writing-recipes}
+
+The recipes live in the folder `gpu/` of the project:
+
+```text
+gpu/bases/<name>.toml        a base line; the module ships cu128 and cu130
+gpu/families/<name>.toml     a family venv at /opt/svc/<name>
+gpu/families/<name>.txt      the exact pins of the family
+gpu/families/<name>.sh       the build script of a family (optional)
+gpu/builders/<name>.toml     a builder stage on an image pinned by digest (optional)
+gpu/images.toml              one [target.<name>] table for each image
+```
+
+### Base Lines {#base-lines}
+
+A base line is `python:3.12-slim`, the torch packages from one PyTorch index, the CUDA libraries
+on the loader path, and a check command. The module ships `cu128` and `cu130`. The `podcasts`
+project uses `cu128` as it is. A file `gpu/bases/cu128.toml` in the project replaces the shipped
+one. The build fails when the torch wheel was built for another CUDA line. There is no
+`nvidia/cuda` image.
+
+### Families {#families}
+
+A family is one venv, made with `--system-site-packages`, so it shares the torch of its base line.
+The speech family of `podcasts` is two files. The lock holds exact pins:
+
+```text
+faster-whisper==1.2.1
+```
+
+The family file names the lock and a check that runs in the venv at build time:
+
+```toml
+lock = "speech.txt"
+check = "import faster_whisper"
+```
+
+Every line of a lock must be an exact pin (`==` or `name @ url`). The options `-r`, `-c` and `-e`
+are refused, because the tag does not cover what they name. A family can also set `base` (the line
+it needs) and `apt`.
+
+### Family Scripts {#family-scripts}
+
+Some families do not fit in a lock: a git checkout of a pinned commit, a wheel from a URL with a
+hash, or a wheel that a builder compiles. Such a family runs a build script. A family needs a
+`lock`, a `script`, or both:
+
+```toml
+# gpu/families/comfyui.toml
+script = "comfyui.sh"                 # relative to this file; runs as: comfyui.sh /opt/svc/comfyui
+files = ["infra/gpu/nodes.txt"]       # extra inputs, relative to the project root
+uses = ["flash-attn"]                 # builder outputs, mounted read-only
+check = "import torch, flash_attn_2_cuda"
+apt = ["git", "build-essential"]
+```
+
+The stage copies the script and the `files` to `/build/families/<name>/`, makes the venv with
+`lw_venv`, installs the lock when there is one, then runs the script with bash and the venv path.
+The output of each builder in `uses` is mounted at `/build/uses/<builder>` for that run only, so no
+layer keeps it. `files` and `uses` need a script.
+
+The script can call four shell functions:
+
+| Function | What it does |
+|---|---|
+| `lw_venv <dir>` | Makes a venv with `--system-site-packages` over the base torch. Its `pip.conf` holds the torch pins as a constraint, so no install replaces torch. |
+| `lw_pin <url> <commit> <dest>` | Checks out one commit of a git repository with no history. A tag, a branch or a short hash is refused with exit 2. |
+| `lw_no_torch <requirements>` | Deletes the `torch`, `torchvision` and `torchaudio` lines of a requirements file. |
+| `lw_same_torch <venv>` | Fails when the venv imports another torch version than the base line. |
+
+```bash
+# gpu/families/comfyui.sh
+venv=$1
+lw_pin https://github.com/comfyanonymous/ComfyUI "<40-hex commit>" "$venv/app"
+lw_no_torch "$venv/app/requirements.txt"
+"$venv/bin/pip" install --no-cache-dir -r "$venv/app/requirements.txt"
+"$venv/bin/pip" install --no-cache-dir /build/uses/flash-attn/*.whl
+lw_same_torch "$venv"
+```
+
+The tag covers the bytes of the script and of each file, not the bytes that the script fetches.
+Pin each install to a version, a hash or a commit. `lw_pin` enforces it for git.
+
+### Builders {#builders}
+
+A builder is a stage `bld-<name>` that runs a script on its own image and writes its output, for
+example a wheel that compiles on a CUDA devel image:
+
+```toml
+# gpu/builders/flash-attn.toml
+from = "nvidia/cuda:12.8.1-devel-ubuntu24.04@sha256:<64 hex>"
+script = "flash-attn.sh"              # relative to this file; runs as: flash-attn.sh /out
+files = ["infra/gpu/torch-cu128.txt"]
+apt = ["python3.12-venv", "python3.12-dev"]
+output = "/out"                       # the default
+```
+
+`from` must carry `@sha256:<64 hex>`, else the load fails with `gpu-image.recipe.invalid`. The
+stage gets the same shell functions as a family script. A target renders the stage of a builder
+only when one of its families names it in `uses`. BuildKit caches the stage while its text and its
+inputs stay the same, so a long compile runs once.
+
+### Targets {#targets}
+
+A target is one image, described in `gpu/images.toml`:
+
+```toml
+[target.gpu]
+base = "cu128"
+families = ["speech"]
+trusted = false
+pythonpath = ["src"]
+entrypoint = ["python", "-m", "app.host"]
+apt = ["ffmpeg"]
+env = { HF_HUB_OFFLINE = "1" }
+```
+
+`trusted = false` marks an image for a machine that you do not own. Such an image holds bytecode
+and no `.py` file of the project. `pythonpath` lists the code paths under `/opt/lw/current`. A
+target can set `repository`. The default is `<gpu-image.repository>-<target>`.
+
+`env` sets variables of the image in the `deps` stage. A value is data in the image, so it is never
+a secret. A name must match `^[A-Z][A-Z0-9_]{0,63}$` and must not start with `LW_`. A value that
+holds a connection string fails with `gpu-image.recipe.invalid`.
+
+## Building an Image {#building-an-image}
+
+`lw-gpu build` renders the Dockerfile of each target, builds it, runs the guard and, with
+`--push`, pushes two tags. The configuration of `podcasts` has `repository` set to
+`ghcr.io/podcasts/app`:
+
+```bash
+lw gpu --config lw.toml build gpu --push
+```
+
+```text
+guard ghcr.io/podcasts/app-gpu:img-c2e8577ceabb-9205dd4c24e1 (untrusted): clean, 1 files read
+pushed gpu ghcr.io/podcasts/app-gpu:base-c2e8577ceabb ghcr.io/podcasts/app-gpu:img-c2e8577ceabb-9205dd4c24e1
+```
+
+The command writes the Dockerfile to `.lw/gpu-image/gpu.Dockerfile`. It has these stages:
+
+| Stage | Holds | Tag |
+|---|---|---|
+| `bld-<name>` | One builder that a family uses. | |
+| `system` | The base line and the apt packages. With a script family, also `/build/lw/family.sh` and the torch pins. | |
+| `fam-<name>` | One family venv. | |
+| `deps` | The venvs, `/opt/lw/image.json` (`target`, `base`), `PYTHONPATH`, labels and the entrypoint. | `base-<B>` |
+| `code` | The code paths. An untrusted target gets bytecode and no `.py`. | |
+| `image` | `deps` plus the release `/opt/lw/releases/<C>`, `/opt/lw/current`, and `/opt/lw/image.json` with `code` and `release`. | `img-<B>-<C>` |
+
+No image keeps the `code` stage, so no layer of the image holds the sources of an untrusted target.
+
+The `image` stage takes the build arg `LW_RELEASE` (default `dev`), and `lw-gpu build` passes the
+release id of the kernel stamp. The release id is data in the image and never a tag, because a
+content hash rebuilds an image only when its inputs change.
+
+### How a Tag Is Made {#how-a-tag-is-made}
+
+`B` is the first 12 hex digits of a sha256 over the base manifest: the rendered `deps` stages, the
+sha256 of each family lock, and the inputs of each script. A family script adds a
+`script <sha256> <path>` line and a `file <sha256> <x|-> <path>` line for each of its files. A
+builder that a family uses adds `builder <sha256 of the stage> <name>` and the same script and file
+lines. A target with no script family has the same `B` as before. `C` is the same over the code
+manifest: one line for each file of
+the code paths, with the sha256 of its bytes and its executable bit. Change a line of
+`src/app/host.py` and rebuild. Only the code half moves:
+
+```text
+guard ghcr.io/podcasts/app-gpu:img-c2e8577ceabb-00e5e23a3a64 (untrusted): clean, 1 files read
+built gpu ghcr.io/podcasts/app-gpu:base-c2e8577ceabb ghcr.io/podcasts/app-gpu:img-c2e8577ceabb-00e5e23a3a64
+```
+
+A lock, script or builder edit moves `B` only. File times and TOML comments move neither half. The walk skips
+`__pycache__`, `*.pyc`, `.git`, `.venv`, `node_modules` and tool caches. A `.env*` file in a code
+path fails with `gpu-image.code.env_file`, and a symlink out of the project fails with
+`gpu-image.code.link`.
+
+## The Image Guard {#the-image-guard}
+
+`lw-gpu build` reads every file of every layer of the built image and refuses the image before
+any push. A file that a later layer deletes still counts.
+
+| Reason | Files |
+|---|---|
+| `env_file` | A name that starts with `.env`, in any image. |
+| `weights_dir` | Anything under `/weights`. |
+| `weights_file` | `.safetensors`, `.gguf`, `.ggml`, `.ckpt` and `.pt` at any size, except a small data file of an installed package. `.bin`, `.pth`, `.onnx`, `.h5`, `.msgpack` and `.npz` above `guard.thresholdBytes`. |
+| `python_source` | In an untrusted image only: `.py` under `guard.sourceRoots` (default `/opt/lw/`) or in a `site-packages` folder of `guard.appPackages`. |
+
+A refused build exits with 1 and writes `error gpu-image.guard.refused` to the error stream. The
+report has one line for each finding. Third-party sources stay allowed, because triton compiles
+kernels from Python source. Weights belong in [Model Weights](model-weights.md), not in an image.
+
+> [!NOTE]
+> `guard.allow` takes absolute path globs that the guard accepts, for a file that you checked.
+
+## Pulling on a Host {#pulling-on-a-host}
+
+`lw-gpu pull <target>` hashes the tree of the host and pulls the image that matches. It takes an
+exclusive lock on `lockFile`, so a second pull exits with `gpu-image.pull.busy`. Then:
+
+1. When the local Docker has `img-<B>-<C>`, it is done.
+2. Otherwise it reads the compressed size of `img-<B>-<C>` in the registry. When the registry has
+   no image of this code, it reads `base-<B>`. With neither, it fails with `gpu-image.pull.missing`.
+3. It needs `diskFloor` (default 2.5) times the compressed size free on the Docker root. Below
+   that, it removes older `img-*` and `base-*` tags once. Still below: `gpu-image.pull.disk`.
+4. It pulls, tags the image `<repository>:<localTag>`, and prunes older tags.
+
+With `base-<B>`, the code comes from an overlay or a mounted checkout, and the command says so.
+
+## Updating Code Without a Rebuild {#updating-code}
+
+A code-only change does not need a new image. `lw-gpu update <target>` packs the code tree into a
+tar.gz and puts it in the storage at `<prefix>/<target>/<B>/<C>.tar.gz`, with a pointer file beside
+it:
+
+```bash
+lw gpu --config lw.toml update gpu
+```
+
+```text
+published gpu c2e8577ceabb/9205dd4c24e1 483 bytes gpu-overlays/gpu/c2e8577ceabb/9205dd4c24e1.tar.gz
+```
+
+> [!WARNING]
+> An untrusted target needs `overlay.bytecode = true`. Without it, `update` refuses with
+> `gpu-image.overlay.untrusted`, because the overlay would carry `.py` files to a machine that you
+> do not own. A host with another Python version refuses a bytecode overlay.
+
+On the host, `lw-gpu update --host` reads `/opt/lw/image.json` and the pointer, then installs the
+release:
+
+1. It downloads the tarball and checks its size and sha256. A difference installs nothing.
+2. It extracts the tarball into `releases/.<C>.partial`, checks the manifest, and renames the
+   folder to `releases/<C>`.
+3. It points `previous` at the old release and `current` at the new one, with a symlink that it
+   renames over the old one.
+4. It calls the restart hook (`--restart CMD`). A hook that runs longer than 300 seconds is killed
+   and counts as a failure.
+5. It runs the health check (`--health CMD`, in the release folder) until it exits 0 or
+   `host.healthSeconds` pass. A late check is killed and counts as a failed run. On a pass, the release stays. On a failure, `current` points back at
+   the previous release, the hook restarts again, and the code gets one failure. Code with 2
+   failures is refused on that host.
+
+The exit code is 1 after a rollback. The `lw-gpu-agent` of [GPU Fleet](gpu-fleet.md) needs no
+restart hook: it sees `current` move and restarts its replicas on the new release.
+
+### A Host Without a Store Key {#host-without-a-store-key}
+
+A rented untrusted host has no storage credential, and a TOML file reads no env value. Give its
+config a `[gpu-image.broker]` table with the broker URL and the host token, and no `[storage]`
+table:
+
+```toml
+[gpu-image]
+repository = "ghcr.io/podcasts/app"
+
+[gpu-image.broker]
+url = "https://broker.podcasts.example.com"
+token = "lwb.<host id>.<secret>"   # the LW_BROKER_TOKEN of this host
+```
+
+`lw-gpu update --host --code <C>` then asks the broker (`GET /v1/overlay`) for a presigned URL of
+overlay `<C>`, and downloads the tarball with it. The store gets no broker token. `--code`
+defaults to `LW_TARGET_CODE`, which the `lw-gpu-agent` sets for its `updateCommand`. The broker
+refuses a code that is not the target code of the host, and the command exits 1 with
+`gpu-image.overlay.code`. A code with no published overlay, or a broker older than 0.9.0, gives
+404, and the command exits 1 with `gpu-image.overlay.missing`. The steps after the download are the steps above. A config with a
+`[storage]` table reads the store, as before.
+
+### The Code Watch of lw dev {#code-watch-of-lw-dev}
+
+A `lw dev` run in fleet mode `local` or `rent` runs `update` for you. It watches the `code` paths
+and the `recipes` folder of each target that a pool of the run uses. A pool uses a target when
+its image is in the repository of the target. After 10 seconds with no further change, it hashes
+both trees:
+
+| Change | Action |
+|---|---|
+| The code paths | Publishes the overlay of the target. The hosts of the run take it at their next beat. |
+| The recipe folder | Prints `base changed for <target>: run lw gpu build <target>; hosts keep the old base`, and publishes nothing. |
+
+The watch never rents or releases a host. Turn it off with `dev.fleet.watch: false`.
+[Dev Services](../operations/dev-services.md#gpu-code-watch) describes the fleet modes of a run.
+
+## Reading the Running Code {#running-code}
+
+`running_code()` gives `{ target, base, code, release }` of the host. Each field comes from the
+overlay that `current` points at, then from `/opt/lw/image.json`, then `dev`. The release follows
+the code: an overlay with no release gives `dev`. Every module that needs the running code calls
+this reader:
+
+```python
+from launchwright.gpu_image import running_code
+
+code = running_code("/opt/lw")
+print(code.as_dict())
+```
+
+The `gpu` host agent sends it to the broker on register and on each beat, so the fleet knows the
+code of each host. See [GPU Fleet](gpu-fleet.md).
+
+### Service Versions {#service-versions}
+
+A service of `gpu/images.toml` gets a version from its contract, its weights and its code:
+
+```toml
+[service."podcasts.transcribe"]
+contract = 3
+weights = ["whisper"]
+paths = ["src/podcasts/transcribe"]
+```
+
+`GpuImages.service_version("podcasts.transcribe")` gives `<contract>-<weights12>-<code12>`. Move
+`contract` on a breaking change of the inputs or outputs. `weights12` is 12 hex of the sha256 of
+the named weight sets of `weights.lock` (config `weightsLock`). `code12` is 12 hex of the code
+manifest of `paths`. A changed weight set moves `weights12` only, and a changed file of the paths
+moves `code12` only. Store the version with each output, so an output names what made it.
+
+### Resolving an Image Digest {#resolving-an-image-digest}
+
+`resolve_image` finds the image that a new machine runs. It asks the registry for
+`img-<base>-<code>`, else `base-<base>`, and gives a `ResolvedImage` whose `ref` is
+`<repository>@<digest>`. It gives `None` when neither tag exists:
+
+```python
+from launchwright.gpu_image import HttpRegistry, resolve_image
+
+registry = HttpRegistry(username, password)
+image = resolve_image(registry, "ghcr.io/podcasts/app-gpu", "c2e8577ceabb", "9205dd4c24e1")
+```
+
+`HttpRegistry` reads the manifest digest over the OCI distribution API. It takes a pull token from
+a `Bearer` challenge, and sends the login only to an `https` token URL. A registry that does not
+answer raises `gpu-image.registry.unreachable`. Any other refusal raises
+`gpu-image.registry.refused`, with `ref` and `status` and never the login. The `gpu` fleet uses
+this reader with `gpu.images.resolve`. `FakeRegistry` of `launchwright.gpu_image.testing` serves
+the tests.
+
+## Pruning Old Tags {#pruning-old-tags}
+
+`lw-gpu prune` drops older `img-*` and `base-*` tags of each target. It keeps the newest `keep`
+tags of each kind (default 1) and skips a tag that a container uses.
+
+```bash
+lw gpu --config lw.toml prune
+```
+
+## Configuration {#configuration}
+
+The settings of `lw-gpu` come from `lw.toml`. The file holds a `gpu-image` table and, for overlays,
+a `storage` table. Only `repository` is required. This is the file of `podcasts`, with a local
+folder as storage for the overlays:
+
+```toml
+[storage]
+default = "local"
+
+[storage.drivers.local]
+root = ".lw/storage"
+
+[gpu-image]
+repository = "ghcr.io/podcasts/app"
+code = ["src"]
+diskFloor = 2.5
+keep = 1
+
+[gpu-image.overlay]
+bytecode = true
+
+[gpu-image.host]
+root = "/opt/lw"
+healthSeconds = 180
+```
+
+`root` is the build context (default `.`). `recipes` is the recipe folder (default `gpu`). `out` is
+where Dockerfiles go (default `.lw/gpu-image`). `docker.default` is the docker driver (default
+`cli`). `localTag` is the tag that a pulled image also gets (default `current`). A bad key makes
+`lw-gpu` stop with an error that names the key, for example `gpu-image.repository`. The empty
+`'gpu-image': {}` entry of `launchwright.config.ts` only marks the module as installed.
+`broker.url` and `broker.token` serve a host with no store key
+([A Host Without a Store Key](#host-without-a-store-key)). The token is a secret, and the settings
+never print it.
+
+## Testing {#testing}
+
+The `fake` docker driver, `FakeDockerClient`, keeps local images, one registry and the containers of
+each docker host in memory. `runs` records each `run` call as a `FakeRun` (`host`, `spec`), and
+`set_state(container_id, state)` gives a container a state such as `exited`. Its
+`build_files` argument says which files the "built" image holds, so a test can feed the guard. The
+tests below build the `speech` target and check a push and a refusal:
+
+```python
+from pathlib import Path
+
+import pytest
+from launchwright.gpu_image import FakeDockerClient, GpuImages, GpuImageSettings, ImageFile
+from launchwright.kernel import LaunchwrightError
+from launchwright.storage import StorageManager
+
+
+def write_project(root: Path) -> None:
+    families = root / "gpu" / "families"
+    families.mkdir(parents=True)
+    (families / "speech.toml").write_text('lock = "speech.txt"\ncheck = "import faster_whisper"\n')
+    (families / "speech.txt").write_text("faster-whisper==1.2.1\n")
+    (root / "gpu" / "images.toml").write_text('[target.gpu]\nbase = "cu128"\nfamilies = ["speech"]\npythonpath = ["src"]\n')
+    (root / "src" / "app").mkdir(parents=True)
+    (root / "src" / "app" / "__init__.py").write_text("")
+
+
+def images(root: Path, docker: FakeDockerClient) -> GpuImages:
+    settings = GpuImageSettings.model_validate({"repository": "ghcr.io/podcasts/app", "root": str(root)})
+    return GpuImages(settings, docker, StorageManager({"default": "fake"}))
+
+
+def test_a_clean_image_is_built_and_pushed(tmp_path: Path) -> None:
+    write_project(tmp_path)
+    docker = FakeDockerClient(build_files=lambda request: [ImageFile("l0", "etc/os-release", 10)])
+
+    result = images(tmp_path, docker).build(["gpu"], push=True)[0]
+
+    assert result.report.ok
+    assert set(docker.registry) == {result.tags.base_ref, result.tags.image_ref}
+
+
+def test_an_image_with_an_env_file_is_refused(tmp_path: Path) -> None:
+    write_project(tmp_path)
+    docker = FakeDockerClient(build_files=lambda request: [ImageFile("l0", "app/.env", 10)])
+
+    with pytest.raises(LaunchwrightError) as refused:
+        images(tmp_path, docker).build(["gpu"], push=True)
+
+    assert refused.value.code == "gpu-image.guard.refused"
+    assert docker.registry == {}
+```
+
+`launchwright.gpu_image.testing` has `DOCKER_CONTRACT`, the contract suite for a docker driver of
+your own, and `DockerEmulator`, a `docker` CLI emulator that runs the `cli` driver without Docker.
+Its container part, `EmulatedContainers`, answers the container calls for each `DOCKER_HOST`.
+No test calls Docker.
+
+## Reference {#reference}
+
+- [Module gpu-image](../reference/modules/gpu-image.md): the config keys and the commands.
+- [Driver kind docker](../reference/drivers/gpu-image-docker.md): the Docker driver contract.
+- [GPU Fleet](gpu-fleet.md): the pools that rent machines to run these images.
+- [Model Weights](model-weights.md): how weights reach a host that the image does not hold.

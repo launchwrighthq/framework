@@ -1,0 +1,123 @@
+{
+  "supplier": "elevenlabs",
+  "source": "ElevenLabs API, GET /v1/user/subscription, https://elevenlabs.io/docs/api-reference/user/subscription/get",
+  "config": {
+    "apiKey": "el-sekret-0103",
+    "maxUsedPercent": 85
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.elevenlabs.io/v1/user/subscription",
+          "headers": {
+            "xi-api-key": "el-sekret-0103"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "tier": "creator",
+            "status": "active",
+            "character_count": 10000,
+            "character_limit": 100000,
+            "currency": "usd",
+            "next_character_count_reset_unix": 1764547200
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.elevenlabs.io/v1/user/subscription",
+          "headers": {
+            "xi-api-key": "el-sekret-0103"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "tier": "creator",
+            "status": "active",
+            "character_count": 90000,
+            "character_limit": 100000,
+            "currency": "usd",
+            "next_character_count_reset_unix": 1764547200
+          }
+        }
+      }
+    ],
+    "unpaid": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.elevenlabs.io/v1/user/subscription",
+          "headers": {
+            "xi-api-key": "el-sekret-0103"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "tier": "creator",
+            "status": "past_due",
+            "character_count": 10000,
+            "character_limit": 100000,
+            "currency": "usd",
+            "next_character_count_reset_unix": 1764547200
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.elevenlabs.io/v1/user/subscription",
+          "headers": {
+            "xi-api-key": "el-sekret-0103"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "detail": {
+              "status": "invalid_api_key",
+              "message": "Invalid API key"
+            }
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.elevenlabs.io/v1/user/subscription",
+          "headers": {
+            "xi-api-key": "el-sekret-0103"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "tier": "creator",
+            "character_count": "many"
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "quota": {
+        "used": 10000,
+        "limit": 100000,
+        "unit": "characters"
+      }
+    }
+  }
+}

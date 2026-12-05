@@ -1,0 +1,5 @@
+name = "notes"
+summary = "The notes of a tenant: the notes table, its dynamic config keys, its permission leaves and the transcript notes."
+uses = []
+tables = ["notes"]
+reads = []

@@ -1,0 +1,8 @@
+{
+  "name": "Default",
+  "title": "Default",
+  "colors": { "seed": "#3355aa" },
+  "icons": { "source": "icon.svg" },
+  "seo": { "description": "The default tenant." },
+  "og": { "image": "icon.svg" }
+}

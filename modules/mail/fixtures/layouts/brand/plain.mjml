@@ -1,0 +1,10 @@
+<mjml lang="{{ locale }}">
+  <mj-body>
+    <mj-section>
+      <mj-column>
+        <mj-text css-class="brand-plain">{{ subject }}</mj-text>
+        {{ content }}
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

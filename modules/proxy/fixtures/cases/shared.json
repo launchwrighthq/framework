@@ -1,0 +1,152 @@
+{
+  "endpoints": [
+    {
+      "fields": { "id": "p1", "profile": "x", "driver": "fake", "scheme": "http", "host": "198.51.100.1", "port": 8080, "username": "user", "password": "s3cret" },
+      "url": "http://user:s3cret@198.51.100.1:8080",
+      "redacted": "http://user:***@198.51.100.1:8080"
+    },
+    {
+      "fields": { "id": "p2", "profile": "x", "driver": "fake", "scheme": "socks5", "host": "gw.example.com", "port": 1080, "username": "login__cr.us;sessttl.120", "password": "p@ss:w/rd" },
+      "url": "socks5://login__cr.us%3Bsessttl.120:p%40ss%3Aw%2Frd@gw.example.com:1080",
+      "redacted": "socks5://login__cr.us%3Bsessttl.120:***@gw.example.com:1080"
+    },
+    {
+      "fields": { "id": "p3", "profile": "x", "driver": "fake", "scheme": "https", "host": "2001:db8::1", "port": 443 },
+      "url": "https://[2001:db8::1]:443",
+      "redacted": "https://[2001:db8::1]:443"
+    }
+  ],
+  "redact": [
+    { "in": "http://user:secret@198.51.100.1:8080", "out": "http://user:***@198.51.100.1:8080" },
+    { "in": "connect to socks5://a:b@h:1 failed", "out": "connect to socks5://a:***@h:1 failed" },
+    { "in": "two http://u:p1@a:1 and https://v:p2@b:2", "out": "two http://u:***@a:1 and https://v:***@b:2" },
+    { "in": "http://user@198.51.100.1:8080", "out": "http://user@198.51.100.1:8080" },
+    { "in": "no url here", "out": "no url here" }
+  ],
+  "scrub": [
+    { "in": "auth failed for pass-123456", "secrets": ["pass-123456"], "out": "auth failed for ***" },
+    { "in": "encoded p%40ss%3Aword and p@ss:word", "secrets": ["p@ss:word"], "out": "encoded *** and ***" },
+    { "in": "short ab stays", "secrets": ["ab"], "out": "short ab stays" }
+  ],
+  "classify": [
+    { "name": "an exit without an expectation is ok", "observation": { "kind": "exit", "ip": "192.0.2.7" }, "refused": "SESSION", "expect": { "ok": true, "exitIp": "192.0.2.7" } },
+    { "name": "the expected exit is ok", "observation": { "kind": "exit", "ip": "198.51.100.11" }, "refused": "SESSION", "expectedExit": "198.51.100.11", "expect": { "ok": true, "exitIp": "198.51.100.11" } },
+    { "name": "another exit is SESSION", "observation": { "kind": "exit", "ip": "198.51.100.99" }, "refused": "SESSION", "expectedExit": "198.51.100.11", "expect": { "ok": false, "fault": "SESSION", "exitIp": "198.51.100.99" } },
+    { "name": "407 from the proxy is PROVIDER", "observation": { "kind": "status", "status": 407, "via": "proxy" }, "refused": "SESSION", "expect": { "ok": false, "fault": "PROVIDER" } },
+    { "name": "407 from the origin is PROVIDER", "observation": { "kind": "status", "status": 407, "via": "origin" }, "refused": "SESSION", "expect": { "ok": false, "fault": "PROVIDER" } },
+    { "name": "402 from the proxy is PROVIDER", "observation": { "kind": "status", "status": 402, "via": "proxy" }, "refused": "SESSION", "expect": { "ok": false, "fault": "PROVIDER" } },
+    { "name": "403 from the proxy is PROVIDER", "observation": { "kind": "status", "status": 403, "via": "proxy" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "PROVIDER" } },
+    { "name": "403 from the origin is TRANSIENT", "observation": { "kind": "status", "status": 403, "via": "origin" }, "refused": "SESSION", "expect": { "ok": false, "fault": "TRANSIENT" } },
+    { "name": "429 from the proxy is TRANSIENT", "observation": { "kind": "status", "status": 429, "via": "proxy" }, "refused": "SESSION", "expect": { "ok": false, "fault": "TRANSIENT" } },
+    { "name": "502 from the proxy is TRANSIENT", "observation": { "kind": "status", "status": 502, "via": "proxy" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "TRANSIENT" } },
+    { "name": "404 from the proxy is SESSION", "observation": { "kind": "status", "status": 404, "via": "proxy" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "SESSION" } },
+    { "name": "a refused inventory proxy is SESSION", "observation": { "kind": "refused" }, "refused": "SESSION", "expect": { "ok": false, "fault": "SESSION" } },
+    { "name": "a refused gateway is PROVIDER", "observation": { "kind": "refused" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "PROVIDER" } },
+    { "name": "a timeout is TRANSIENT", "observation": { "kind": "timeout" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "TRANSIENT" } },
+    { "name": "an answer without an address is TRANSIENT", "observation": { "kind": "invalid" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "TRANSIENT" } },
+    { "name": "another error is TRANSIENT", "observation": { "kind": "error" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "TRANSIENT" } },
+    { "name": "a PROVIDER fault token is PROVIDER", "observation": { "kind": "fault", "fault": "PROVIDER", "token": "TRAFFIC_EXHAUSTED" }, "refused": "SESSION", "expect": { "ok": false, "fault": "PROVIDER" } },
+    { "name": "a SESSION fault token is SESSION", "observation": { "kind": "fault", "fault": "SESSION", "token": "EXIT_GONE" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "SESSION" } }
+  ],
+  "probe": [
+    {
+      "name": "two origins that give one address pass",
+      "answers": [{ "status": 200, "body": { "ip": "192.0.2.7" } }, { "status": 200, "text": "fl=12f\nip=192.0.2.7\nts=1763716800.1\nloc=DE\n" }],
+      "expect": { "ok": true, "exitIp": "192.0.2.7", "country": "DE" }
+    },
+    {
+      "name": "two origins that give two addresses are SESSION",
+      "answers": [{ "status": 200, "body": { "ip": "192.0.2.7" } }, { "status": 200, "text": "ip=192.0.2.8\nloc=DE" }],
+      "expect": { "ok": false, "fault": "SESSION", "reason": "origins disagree: 192.0.2.7, 192.0.2.8" }
+    },
+    {
+      "name": "the first failed answer ends the probe",
+      "answers": [{ "status": 503, "text": "busy" }, { "status": 200, "body": { "ip": "192.0.2.7" } }],
+      "calls": 1,
+      "expect": { "ok": false, "fault": "TRANSIENT", "reason": "origin status 503" }
+    },
+    {
+      "name": "the first answer that names a country gives the country",
+      "answers": [{ "status": 200, "body": { "ip": "192.0.2.7" } }, { "status": 200, "body": { "ip": "192.0.2.7", "country": "fr" } }, { "status": 200, "text": "ip=192.0.2.7\nloc=DE" }],
+      "expect": { "ok": true, "exitIp": "192.0.2.7", "country": "FR" }
+    },
+    {
+      "name": "an IPv6 exit with probeIpv4 is SESSION",
+      "ipv4": true,
+      "answers": [{ "status": 200, "body": { "ip": "2001:db8::7" } }],
+      "expect": { "ok": false, "fault": "SESSION", "exitIp": "2001:db8::7", "reason": "exit 2001:db8::7 is not IPv4" }
+    },
+    {
+      "name": "an IPv6 exit without probeIpv4 passes",
+      "answers": [{ "status": 200, "body": { "ip": "2001:db8::7" } }],
+      "expect": { "ok": true, "exitIp": "2001:db8::7" }
+    },
+    {
+      "name": "an IPv4 exit with probeIpv4 passes",
+      "ipv4": true,
+      "answers": [{ "status": 200, "text": "192.0.2.7" }],
+      "expect": { "ok": true, "exitIp": "192.0.2.7" }
+    },
+    {
+      "name": "a loc= text answer gives the country",
+      "answers": [{ "status": 200, "text": "fl=12f\nh=1.1.1.1\nip=192.0.2.7\nloc=DE\ntls=TLSv1.3\n" }],
+      "expect": { "ok": true, "exitIp": "192.0.2.7", "country": "DE" }
+    },
+    {
+      "name": "loc=XX and loc=T1 give no country",
+      "answers": [{ "status": 200, "text": "ip=192.0.2.7\nloc=XX" }, { "status": 200, "text": "ip=192.0.2.7\nloc=T1" }],
+      "expect": { "ok": true, "exitIp": "192.0.2.7" }
+    },
+    {
+      "name": "a text answer without an address is TRANSIENT",
+      "answers": [{ "status": 200, "text": "fl=12f\nloc=DE" }],
+      "expect": { "ok": false, "fault": "TRANSIENT", "reason": "no exit address in the answer" }
+    },
+    {
+      "name": "a PROVIDER token in the body of a non-2xx answer is PROVIDER",
+      "tokens": { "PROVIDER": ["TRAFFIC_EXHAUSTED"] },
+      "answers": [{ "status": 403, "text": "403 TRAFFIC_EXHAUSTED" }],
+      "expect": { "ok": false, "fault": "PROVIDER", "reason": "fault token TRAFFIC_EXHAUSTED" }
+    },
+    {
+      "name": "a SESSION token in the text of a proxy error is SESSION",
+      "tokens": { "SESSION": ["EXIT_GONE"] },
+      "answers": [{ "error": "502 EXIT_GONE" }],
+      "expect": { "ok": false, "fault": "SESSION", "reason": "fault token EXIT_GONE" }
+    },
+    {
+      "name": "PROVIDER tokens are checked before SESSION tokens",
+      "tokens": { "PROVIDER": ["TRAFFIC_EXHAUSTED"], "SESSION": ["EXIT_GONE"] },
+      "answers": [{ "error": "502 EXIT_GONE TRAFFIC_EXHAUSTED" }],
+      "expect": { "ok": false, "fault": "PROVIDER", "reason": "fault token TRAFFIC_EXHAUSTED" }
+    },
+    {
+      "name": "a token inside a longer word does not count",
+      "tokens": { "PROVIDER": ["TRAFFIC_EXHAUSTED"] },
+      "answers": [{ "status": 403, "text": "NO_TRAFFIC_EXHAUSTED_YET" }],
+      "expect": { "ok": false, "fault": "TRANSIENT", "reason": "origin status 403" }
+    },
+    {
+      "name": "a token in the body of a 2xx answer does not count",
+      "tokens": { "PROVIDER": ["TRAFFIC_EXHAUSTED"] },
+      "answers": [{ "status": 200, "body": { "ip": "192.0.2.7", "note": "TRAFFIC_EXHAUSTED" } }],
+      "expect": { "ok": true, "exitIp": "192.0.2.7" }
+    },
+    {
+      "name": "the expected exit holds for each origin",
+      "expectedExit": "192.0.2.7",
+      "answers": [{ "status": 200, "body": { "ip": "192.0.2.7" } }, { "status": 200, "text": "ip=192.0.2.9" }],
+      "expect": { "ok": false, "fault": "SESSION", "exitIp": "192.0.2.9", "reason": "exit 192.0.2.9 is not 192.0.2.7" }
+    }
+  ],
+  "dialIpv4": {
+    "nonGlobal": ["0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/4", "240.0.0.0/4"],
+    "picks": [
+      { "name": "the first global address in answer order", "answers": ["10.0.0.1", "203.0.113.7", "198.51.100.4"], "expect": "203.0.113.7" },
+      { "name": "every non-global range is skipped", "answers": ["0.1.2.3", "10.9.9.9", "100.64.0.1", "100.127.255.254", "127.0.0.1", "169.254.1.1", "172.16.0.1", "172.31.255.1", "192.168.1.1", "224.0.0.251", "239.255.255.250", "240.0.0.1", "255.255.255.255", "192.0.2.10"], "expect": "192.0.2.10" },
+      { "name": "an address beside a range is global", "answers": ["100.128.0.1", "172.32.0.1"], "expect": "100.128.0.1" },
+      { "name": "only non-global addresses give no pick", "answers": ["10.0.0.1", "192.168.0.2"], "expect": null },
+      { "name": "an IPv6 or a malformed answer is skipped", "answers": ["2001:db8::1", "300.1.1.1", "not-an-ip"], "expect": null }
+    ]
+  }
+}

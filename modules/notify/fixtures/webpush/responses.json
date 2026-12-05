@@ -1,0 +1,16 @@
+{
+  "source": "Push service answers (RFC 8030 section 5, Mozilla autopush error bodies, FCM web push statuses). Locations are replaced.",
+  "ok": { "status": 201, "headers": { "location": "https://fcm.googleapis.com/fcm/send/0:1762891200000000%abcdef" }, "body": "" },
+  "rateLimit": { "status": 429, "headers": { "retry-after": "30" }, "body": "" },
+  "serverError": { "status": 503, "body": "" },
+  "refused": {
+    "status": 400,
+    "body": { "code": 400, "errno": 110, "error": "Bad Request", "message": "Invalid Token", "more_info": "http://autopush.readthedocs.io/en/latest/http.html#error-codes" }
+  },
+  "gone": {
+    "status": 410,
+    "body": { "code": 410, "errno": 106, "error": "Gone", "message": "Request did not validate subscription has expired", "more_info": "http://autopush.readthedocs.io/en/latest/http.html#error-codes" }
+  },
+  "notFound": { "status": 404, "body": "" },
+  "tooLarge": { "status": 413, "body": { "code": 413, "errno": 104, "error": "Request Entity Too Large", "message": "Data payload too large" } }
+}

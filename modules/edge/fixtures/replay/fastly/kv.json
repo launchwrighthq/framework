@@ -1,0 +1,119 @@
+{
+  "source": "Fastly KV Store API https://www.fastly.com/documentation/reference/api/services/resources/kv-store/ and items https://www.fastly.com/documentation/reference/api/services/resources/kv-store-item/. Recorded shapes; ids replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fastly.com/resources/stores/kv?name=lw-edge-kv",
+          "headers": {
+            "fastly-key": "test-fastly-token"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "data": [],
+            "meta": {
+              "limit": 1000,
+              "next_cursor": ""
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.fastly.com/resources/stores/kv",
+          "body": {
+            "name": "lw-edge-kv"
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "id": "7Qmz8ckuDbLpsfTwBx3Vv4",
+            "name": "lw-edge-kv",
+            "created_at": "2026-11-11T10:00:00Z",
+            "updated_at": "2026-11-11T10:00:00Z"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fastly.com/resources/stores/kv?name=lw-edge-kv"
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "data": [
+              {
+                "id": "7Qmz8ckuDbLpsfTwBx3Vv4",
+                "name": "lw-edge-kv",
+                "created_at": "2026-11-11T10:00:00Z",
+                "updated_at": "2026-11-11T10:00:00Z"
+              }
+            ],
+            "meta": {
+              "limit": 1000,
+              "next_cursor": ""
+            }
+          }
+        }
+      }
+    ],
+    "put then get gives the value, and delete removes it": [
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.fastly.com/resources/stores/kv/7Qmz8ckuDbLpsfTwBx3Vv4/keys/greeting",
+          "headers": {
+            "time_to_live_sec": "120",
+            "content-type": "application/octet-stream"
+          },
+          "bodyText": "hello"
+        },
+        "response": {
+          "status": 200,
+          "bodyText": ""
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fastly.com/resources/stores/kv/7Qmz8ckuDbLpsfTwBx3Vv4/keys/greeting"
+        },
+        "response": {
+          "status": 200,
+          "bodyText": "hello",
+          "headers": {
+            "content-type": "application/octet-stream"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://api.fastly.com/resources/stores/kv/7Qmz8ckuDbLpsfTwBx3Vv4/keys/greeting?force=true"
+        },
+        "response": {
+          "status": 204
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fastly.com/resources/stores/kv/7Qmz8ckuDbLpsfTwBx3Vv4/keys/greeting"
+        },
+        "response": {
+          "status": 404,
+          "body": {
+            "title": "Not Found",
+            "status": 404
+          }
+        }
+      }
+    ]
+  }
+}

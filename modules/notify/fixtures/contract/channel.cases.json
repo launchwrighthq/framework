@@ -1,0 +1,15 @@
+{
+  "kind": "notify.channel",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "a send that the provider takes gives ok" },
+    { "name": "a full message (title, text, html, action, data) gives ok" },
+    { "name": "a rate limit gives a retry with a wait of 0 or more, or null" },
+    { "name": "a server error gives a retry" },
+    { "name": "a refusal gives a permanent result" },
+    { "name": "no answer gives a retry and does not throw" },
+    { "name": "a bad address throws notify.channel.address before any request" },
+    { "name": "a failure reason holds neither the address nor the text" }
+  ]
+}

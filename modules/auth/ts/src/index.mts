@@ -1,0 +1,136 @@
+// The public API of @launchwrighthq/auth.
+export { type AuthConfig, authConfig } from './config.mts';
+export {
+  type AuthMethod,
+  type ChallengeStore,
+  type CodeUse,
+  type Delivery,
+  type LinkUse,
+  type MethodCapability,
+  type MethodContext,
+  METHOD_SPEC_VERSION,
+  type PasswordStore,
+  type StartResult,
+  type VerifiedIdentity,
+} from './drivers/method/contract.mts';
+export { EmailOtpMethod, emailOtpConfig } from './drivers/method/email-otp.mts';
+export { FakeMethod, fakeMethodConfig } from './drivers/method/fake.mts';
+export { GoogleMethod, googleConfig } from './drivers/method/google.mts';
+export { MagicLinkMethod, magicLinkConfig } from './drivers/method/magic-link.mts';
+export { hashPassword, isLegacyHash, PasswordMethod, passwordConfig, scryptParams, verifyPassword } from './drivers/method/password.mts';
+export {
+  TelegramInitDataMethod,
+  telegramInitDataConfig,
+  type TelegramMiniApp,
+  telegramMiniApp,
+  verifyInitData,
+  type VerifiedInitData,
+  verifyWithTelegram,
+} from './drivers/method/telegram-initdata.mts';
+export { TelegramOidcMethod, telegramOidcConfig } from './drivers/method/telegram-oidc.mts';
+export { endImpersonation, impersonationCookies, ORIGIN_COOKIE, OIDC_COOKIE, SECOND_FACTOR_COOKIE, signInRequest, TRUSTED_COOKIE } from './http/handlers.mts';
+export { authIdentityPermissions, authPermissions } from './permissions.mts';
+export { AUTH_MAIL_TEMPLATES, authProvider } from './provider.mts';
+export { authRoutes, authRouteTable } from './routes.mts';
+export {
+  authTables,
+  devices,
+  emailCodes,
+  events,
+  type FirstTouch,
+  identities,
+  linkTokens,
+  magicLinks,
+  type MergePlan,
+  merges,
+  type Place,
+  recoveryCodes,
+  sessions,
+  totp,
+  trustedBrowsers,
+  users,
+  visitors,
+} from './schema/index.mts';
+export {
+  AuthService,
+  IMPERSONATE_PERMISSION,
+  type SecondFactorNeeded,
+  type SecondFactorProof,
+  type SignedIn,
+  type SignInOutcome,
+  type SignInRequest,
+} from './services/auth.mts';
+export { DbChallengeStore } from './services/challenges.mts';
+export { attachSession, permissionGuard, requestTenant, sessionActorOf, sessionGuard } from './services/guard.mts';
+export { AuthMethodManager } from './services/methods.mts';
+export { OidcMethod, oidcBaseConfig, pkceChallenge } from './services/oidc.mts';
+export { codeAt, matchTotp, newRecoveryCode, normalRecoveryCode, otpauthUri, stepAt } from './services/otp.mts';
+export { decodeHeaderText, type DeviceForm, deviceOf, type EdgeHeaders, parseUserAgent, placeOf, type PlaceOptions, type UserAgentFacts, validTimezone } from './services/place.mts';
+export { type AuthRecipient, type AuthRecipientResolver, authRecipients } from './services/recipients.mts';
+export {
+  type EndedSession,
+  type EndReason,
+  type NewSession,
+  REVOKE_PERMISSION,
+  type SessionActor,
+  type SessionInfo,
+  type SessionKind,
+  type SessionPageQuery,
+  SessionService,
+  type SessionSettings,
+  type Transport,
+  type VerifyOptions,
+} from './services/sessions.mts';
+export { AuthActivity, type AuthEventInput, type AuthEventKind, type AuthEventRow, type EventSink } from './services/activity.mts';
+export { type DeviceOwner, type DeviceReport, deviceReport, type DeviceRow, DeviceService, type DeviceSettings, type Surface, SURFACES } from './services/devices.mts';
+export {
+  type AccountFoldHook,
+  type AdoptVisitorContext,
+  type FoldContext,
+  FoldHookRegistry,
+  type ForgetDeviceContext,
+  type MergeOrigin,
+  type RankQuery,
+  rbacFoldHook,
+  type RefuseQuery,
+} from './services/fold-hooks.mts';
+export { LINK_TOKEN_KINDS, type LinkTokenKind, type LinkTokenRow, LinkTokenService, type NewLinkToken } from './services/link-tokens.mts';
+export { AccountLinker, type LinkOutcome, type LinkPlan, linkRefused } from './services/linker.mts';
+export { AccountMerger, CORE_STEP, type MergeDecision, type MergeInput, type MergeRow } from './services/merger.mts';
+export { type PurgeReport, purgeAuth } from './services/purge.mts';
+export { type EraseReport, type UserDataDeps, UserDataService, type UserExport } from './services/user-data.mts';
+export { auditUserDataHook, authUserDataHook, ERASED, erasedActor } from './services/user-data-hooks.mts';
+export { bearerToken, clientFacts, DEVICE_HEADER, edgeTrusted, REMEMBER_HEADER, requestPlace, SURFACE_HEADER, TIMEZONE_HEADER, TRANSPORT_HEADER } from './services/request.mts';
+export { requireStepUp, SecondFactorManager, STEP_UP_HEADER, STEP_UP_REQUIRED_HEADER, type StepUpOptions } from './services/second-factor.mts';
+export { type VisitorRow, VisitorService, type VisitorSettings } from './services/visitors.mts';
+export {
+  SECOND_FACTOR_SPEC_VERSION,
+  type SecondFactorCapability,
+  type SecondFactorDriver,
+  type SecondFactorProof as SecondFactorDriverProof,
+  type SecondFactorResult,
+} from './drivers/second-factor/contract.mts';
+export { FakeSecondFactor } from './drivers/second-factor/fake.mts';
+export { TotpSecondFactor } from './drivers/second-factor/totp.mts';
+export * from './events.mts';
+export { ACCOUNTS_COOKIE } from './services/acting-account.mts';
+export { type Enrollment, TotpService } from './services/totp.mts';
+export { type Identity, type Resolution, type User, type UserPageQuery, UserRepository } from './services/users.mts';
+export {
+  ACCOUNT_LINKER,
+  ACCOUNT_MERGER,
+  AUTH,
+  AUTH_ACTIVITY,
+  AUTH_EVENT_SINK,
+  AUTH_FOLD_HOOKS,
+  AUTH_METHODS,
+  AUTH_SECOND_FACTORS,
+  AUTH_USER_DATA_HOOKS,
+  DEVICES,
+  LINK_TOKENS,
+  SESSIONS,
+  TOTP,
+  USER_DATA_SERVICE,
+  USERS,
+  VISITORS,
+} from './tokens.mts';

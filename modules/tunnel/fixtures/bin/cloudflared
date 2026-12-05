@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# A stub of cloudflared for the tests. It prints the log lines of the real tool (cloudflared
+# 2025.x writes its log to stderr) and never opens a network connection.
+# STUB_MODE: ok (default), fail (30 lines on stderr, exit 1), silent (no URL), apierror.
+# STUB_ARGS_FILE: append the arguments of each call. STUB_PIDFILE: write the pid of a child.
+# STUB_SECRET: printed on stderr in fail mode, so a test can check the redaction.
+set -u
+mode="${STUB_MODE:-ok}"
+[[ -n "${STUB_ARGS_FILE:-}" ]] && printf '%s\n' "$*" >>"$STUB_ARGS_FILE"
+log() { printf '2026-11-11T10:00:00Z %s %s\n' "$1" "$2" >&2; }
+
+# A child in the same process group, as the real tool has. close() must stop it too. The stub
+# starts it and writes its pid before the URL line, so a caller that saw the URL finds the pid.
+child() {
+  sleep 300 &
+  [[ -n "${STUB_PIDFILE:-}" ]] && printf '%s\n' "$!" >"$STUB_PIDFILE"
+}
+
+port=""
+prev=""
+for a in "$@"; do
+  [[ "$prev" == "--url" ]] && port="${a##*:}"
+  prev="$a"
+done
+
+case "$mode" in
+  fail)
+    for i in $(seq 1 30); do log ERR "stub failure line $i"; done
+    log ERR "token in output ${STUB_SECRET:-none}"
+    exit 1
+    ;;
+  silent)
+    child
+    log INF "Requesting new quick Tunnel on trycloudflare.com..."
+    wait
+    exit 0
+    ;;
+  apierror)
+    log INF "Requesting new quick Tunnel on trycloudflare.com..."
+    printf 'failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": dial tcp: lookup api.trycloudflare.com: no such host\n' >&2
+    exit 1
+    ;;
+esac
+
+child
+log INF "Thank you for trying Cloudflare Tunnel. Doing so, without a Cloudflare account, is a quick way to experiment and try it out. If you intend to use Tunnels in production you should use a pre-created named tunnel by following: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/"
+log INF "Requesting new quick Tunnel on trycloudflare.com..."
+log INF "+--------------------------------------------------------------------------------------------+"
+log INF "|  Your quick Tunnel has been created! Visit it at (it may take some time to be reachable):  |"
+log INF "|  https://quiet-river-${port}.trycloudflare.com                                              |"
+log INF "+--------------------------------------------------------------------------------------------+"
+log INF "Version 2025.10.0"
+wait

@@ -1,0 +1,14 @@
+{
+  "kind": "deploy.server",
+  "specVersion": "1",
+  "cases": [
+    { "name": "billing and capabilities agree: hourly has destroy, monthly has cancel" },
+    { "name": "create returns the new server with its id, name, type and labels" },
+    { "name": "list with labels returns only servers that carry every label" },
+    { "name": "status reads one server by id" },
+    { "name": "destroy ends an hourly server; a monthly provider refuses destroy and names cancel" },
+    { "name": "cancel ends a monthly contract and returns its end date" },
+    { "name": "a rejected credential rejects with deploy.server.auth, and the error holds no credential" },
+    { "name": "status of an unknown id rejects with deploy.server.not-found" }
+  ]
+}

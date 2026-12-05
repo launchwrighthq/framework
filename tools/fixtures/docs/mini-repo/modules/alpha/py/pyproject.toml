@@ -1,0 +1,5 @@
+[project]
+name = "launchwright-alpha"
+
+[project.scripts]
+lw-alpha = "launchwright.alpha.commands:main"

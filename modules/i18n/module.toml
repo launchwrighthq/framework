@@ -1,0 +1,12 @@
+name = "i18n"
+summary = "ICU messages in lazy namespaces, the locale registry, the locale segment rule, the request locale resolver, translation drift hashes and the LLM translation job"
+requires = ["kernel"]
+role = "shared"
+languages = ["ts", "py"]
+
+[contributes]
+providers = ["i18nProvider"]
+commands  = ["lw i18n segments", "lw i18n hashes", "lw i18n check", "lw i18n translate"]
+jobs      = ["i18n.translate"]
+# `lw new` and `lw add` write this as the options of `modules.i18n`: `locales` has no default.
+stub_config = "{ locales: ['en'] }"

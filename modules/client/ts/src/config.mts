@@ -1,0 +1,85 @@
+import { z } from '@launchwrighthq/kernel';
+
+/** The `auth` route that takes Telegram `initData` (route id `telegram.initdata`). */
+export const TELEGRAM_AUTH_PATH = '/auth/telegram/initdata';
+/** The query parameter that carries a session carry-over token into an installed PWA. */
+export const CLAIM_PARAM = 'lw_claim';
+
+const path = z.string().regex(/^\/[^\s?#]*$/, 'must be a path that starts with "/", with no query and no fragment');
+
+const RELEASE_REFUSED = 'is removed: the release id comes from config section stamp (LW_RELEASE), and the http module sends x-lw-release';
+
+/**
+ * Config section `client`. The server reads it; the page renderer puts the public part into each
+ * page, so client code reads the same values.
+ */
+export const clientConfig = z
+  .object({
+    /** Refused: the release id comes from config section `stamp`. */
+    release: z.never({ error: RELEASE_REFUSED }).optional(),
+    telegram: z
+      .object({
+        /** The route that exchanges `initData` for a session cookie. */
+        authPath: path.default(TELEGRAM_AUTH_PATH),
+      })
+      .strict()
+      .default({ authPath: TELEGRAM_AUTH_PATH }),
+    push: z
+      .object({
+        /** The `notify` route that stores a Web Push subscription. */
+        subscribePath: path.optional(),
+        /** The VAPID public key, base64url. It is public: the browser needs it to subscribe. */
+        vapidPublicKey: z
+          .string()
+          .regex(/^[A-Za-z0-9_-]+$/, 'must be base64url')
+          .optional(),
+      })
+      .strict()
+      .default({}),
+    pwa: z
+      .object({
+        /** The route that spends a session carry-over token. */
+        claimPath: path.optional(),
+        /** The query parameter of the token in the manifest `start_url`. */
+        claimParam: z
+          .string()
+          .regex(/^[a-z0-9_]+$/, 'must be lower case letters, digits or "_"')
+          .default(CLAIM_PARAM),
+      })
+      .strict()
+      .default({ claimParam: CLAIM_PARAM }),
+    ssr: z
+      .object({
+        /** A web app with SSR on and no server bundle: `fail` stops the boot, `skip` logs and serves no pages of it. */
+        missingBundle: z.enum(['fail', 'skip']).default('fail'),
+        /** False leaves the Telegram SDK script out of a Mini App document. */
+        miniSdk: z.boolean().default(true),
+      })
+      .strict()
+      .default({ missingBundle: 'fail', miniSdk: true }),
+  })
+  .strict();
+export type ClientConfig = z.infer<typeof clientConfig>;
+
+/** The public client settings that each rendered page carries. No value here is a secret. */
+export interface ClientSettings {
+  /** The release id of the server stamp. The release watch compares it with the bundle release. */
+  release?: string;
+  telegramAuthPath: string;
+  pushSubscribePath?: string;
+  vapidPublicKey?: string;
+  claimPath?: string;
+  claimParam: string;
+}
+
+/** The client settings of a config section and the release id of the server stamp. */
+export function settingsOf(cfg: ClientConfig, release: string): ClientSettings {
+  return {
+    release,
+    telegramAuthPath: cfg.telegram.authPath,
+    ...(cfg.push.subscribePath !== undefined ? { pushSubscribePath: cfg.push.subscribePath } : {}),
+    ...(cfg.push.vapidPublicKey !== undefined ? { vapidPublicKey: cfg.push.vapidPublicKey } : {}),
+    ...(cfg.pwa.claimPath !== undefined ? { claimPath: cfg.pwa.claimPath } : {}),
+    claimParam: cfg.pwa.claimParam,
+  };
+}

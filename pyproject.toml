@@ -1,0 +1,20 @@
+[project]
+name = "launchwright-workspace"
+version = "0.16.2"
+requires-python = ">=3.12"
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["modules/*/py", "playground/apps/ai"]
+
+[tool.uv.sources]
+launchwright-testing = { workspace = true }
+
+[dependency-groups]
+dev = ["launchwright-testing", "pytest>=9.0", "pytest-asyncio>=0.24", "ruff>=0.14", "mypy>=1.20", "import-linter>=2.3"]
+
+[tool.pytest.ini_options]
+testpaths = ["modules"]
+lw_strict = true

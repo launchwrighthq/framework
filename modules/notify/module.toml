@@ -1,0 +1,23 @@
+name = "notify"
+summary = "Notification catalog, channel drivers (telegram, email, webpush, expo, sms, slack, discord, in-app, log), preferences, quiet windows, digests, dedupe, delivery through the outbox and the queue"
+requires = ["kernel", "db", "http", "i18n", "mail", "queue", "rbac"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+console   = { requires = ["console", "api"] }
+ui        = { requires = ["ui"] }
+
+[contributes]
+providers   = ["notifyProvider"]
+schema      = "ts/src/schema.mts"
+tables      = ["notify.preferences", "notify.quiet_windows", "notify.subscriptions", "notify.deliveries", "notify.digest_items", "notify.inbox", "notify.mutes"]
+jobs        = ["notify.route", "notify.deliver", "notify.digest_hourly", "notify.digest_daily", "notify.retention"]
+routes      = [
+  "notifications.opened", "notifications.push.visitor", "notifications.inbox.list", "notifications.inbox.unread", "notifications.stream",
+  "notifications.inbox.read", "notifications.inbox.delete", "notifications.preferences.get", "notifications.preferences.put",
+  "notifications.quiet.get", "notifications.quiet.put", "notifications.quiet.delete", "notifications.push.add", "notifications.push.remove",
+  "notifications.devices.list", "notifications.mutes.list", "notifications.mutes.add", "notifications.mutes.delete", "unsubscribe.show",
+  "unsubscribe.confirm",
+]
+permissions = ["notify.read", "notify.send"]

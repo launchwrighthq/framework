@@ -1,0 +1,172 @@
+{
+  "supplier": "runpod",
+  "source": "RunPod REST API v2, GET /v2/billing/pods and GET /v2/billing/serverless, https://docs.runpod.io/api-reference-v2/billing/get-pod-billing-history",
+  "config": {
+    "apiKey": "rp-sekret-0001"
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.runpod.io/v2/billing/pods?bucketSize=month&startTime=2026-10-01T00:00:00Z&endTime=2026-11-01T00:00:00Z",
+          "headers": {
+            "authorization": "Bearer rp-sekret-0001"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "records": [
+              {
+                "startTime": "2026-10-01T00:00:00Z",
+                "endTime": "2026-11-01T00:00:00Z",
+                "totalAmount": 41.2311,
+                "gpuAmount": 38.9311,
+                "cpuAmount": 0,
+                "diskAmount": 2.3,
+                "podId": "podfake000001"
+              },
+              {
+                "startTime": "2026-10-01T00:00:00Z",
+                "endTime": "2026-11-01T00:00:00Z",
+                "totalAmount": 3.5,
+                "gpuAmount": 3.2,
+                "cpuAmount": 0,
+                "diskAmount": 0.3,
+                "podId": "podfake000002"
+              }
+            ],
+            "metadata": {
+              "query": {
+                "startTime": "2026-10-01T00:00:00Z",
+                "endTime": "2026-11-01T00:00:00Z",
+                "bucketSize": "month"
+              },
+              "recordCount": 2,
+              "uniquePodCount": 2,
+              "totals": {
+                "totalAmount": 44.7311,
+                "gpuAmount": 42.1311,
+                "cpuAmount": 0,
+                "diskAmount": 2.6
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.runpod.io/v2/billing/serverless?bucketSize=month&startTime=2026-10-01T00:00:00Z&endTime=2026-11-01T00:00:00Z",
+          "headers": {
+            "authorization": "Bearer rp-sekret-0001"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "records": [
+              {
+                "startTime": "2026-10-01T00:00:00Z",
+                "endTime": "2026-11-01T00:00:00Z",
+                "totalAmount": 9.87,
+                "gpuAmount": 9.5,
+                "cpuAmount": 0,
+                "diskAmount": 0,
+                "feeAmount": 0.37,
+                "serverlessId": "epfake000001"
+              }
+            ],
+            "metadata": {
+              "query": {
+                "startTime": "2026-10-01T00:00:00Z",
+                "endTime": "2026-11-01T00:00:00Z",
+                "bucketSize": "month"
+              },
+              "recordCount": 1,
+              "uniqueServerlessCount": 1,
+              "totals": {
+                "totalAmount": 9.87,
+                "gpuAmount": 9.5,
+                "cpuAmount": 0,
+                "diskAmount": 0,
+                "feeAmount": 0.37
+              }
+            }
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.runpod.io/v2/billing/pods?bucketSize=month&startTime=2026-10-01T00:00:00Z&endTime=2026-11-01T00:00:00Z",
+          "headers": {
+            "authorization": "Bearer rp-sekret-0001"
+          }
+        },
+        "response": {
+          "status": 401,
+          "body": ""
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.runpod.io/v2/billing/pods?bucketSize=month&startTime=2026-10-01T00:00:00Z&endTime=2026-11-01T00:00:00Z",
+          "headers": {
+            "authorization": "Bearer rp-sekret-0001"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": [
+            {
+              "amount": 41.2311,
+              "podId": "podfake000001",
+              "time": "2026-10-01T00:00:00Z"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": [
+      {
+        "supplier": "runpod",
+        "item": "pod podfake000001",
+        "amount": {
+          "minor": 4123,
+          "currency": "USD"
+        },
+        "period": "2026-10",
+        "basis": "billed"
+      },
+      {
+        "supplier": "runpod",
+        "item": "pod podfake000002",
+        "amount": {
+          "minor": 350,
+          "currency": "USD"
+        },
+        "period": "2026-10",
+        "basis": "billed"
+      },
+      {
+        "supplier": "runpod",
+        "item": "endpoint epfake000001",
+        "amount": {
+          "minor": 987,
+          "currency": "USD"
+        },
+        "period": "2026-10",
+        "basis": "billed"
+      }
+    ]
+  }
+}

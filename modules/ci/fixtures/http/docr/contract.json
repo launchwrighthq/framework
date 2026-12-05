@@ -1,0 +1,316 @@
+{
+  "format": 1,
+  "driver": "docr",
+  "recorded": "2026-11-13",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.digitalocean.com/v2/registry/acme/repositories/app/digests?per_page=100&page=1",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "manifests": [
+            {
+              "registry_name": "acme",
+              "repository": "app",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "compressed_size_bytes": 54000000,
+              "size_bytes": 54000000,
+              "updated_at": "2026-11-12T10:00:00Z",
+              "tags": [
+                "1111111111111111111111111111111111111111",
+                "production"
+              ],
+              "blobs": [
+                {
+                  "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                  "compressed_size_bytes": 50000000
+                },
+                {
+                  "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                  "compressed_size_bytes": 4000000
+                }
+              ]
+            },
+            {
+              "registry_name": "acme",
+              "repository": "app",
+              "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "compressed_size_bytes": 53000000,
+              "size_bytes": 53000000,
+              "updated_at": "2026-10-01T10:00:00Z",
+              "tags": [
+                "2222222222222222222222222222222222222222"
+              ],
+              "blobs": [
+                {
+                  "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                  "compressed_size_bytes": 50000000
+                },
+                {
+                  "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+                  "compressed_size_bytes": 3000000
+                }
+              ]
+            },
+            {
+              "registry_name": "acme",
+              "repository": "app",
+              "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "compressed_size_bytes": 52000000,
+              "size_bytes": 52000000,
+              "updated_at": "2026-09-01T10:00:00Z",
+              "tags": [
+                "3333333333333333333333333333333333333333"
+              ],
+              "blobs": [
+                {
+                  "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                  "compressed_size_bytes": 50000000
+                },
+                {
+                  "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+                  "compressed_size_bytes": 2000000
+                }
+              ]
+            },
+            {
+              "registry_name": "acme",
+              "repository": "app",
+              "digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "compressed_size_bytes": 51000000,
+              "size_bytes": 51000000,
+              "updated_at": "2026-08-01T10:00:00Z",
+              "tags": [],
+              "blobs": [
+                {
+                  "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                  "compressed_size_bytes": 50000000
+                },
+                {
+                  "digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+                  "compressed_size_bytes": 1000000
+                }
+              ]
+            }
+          ],
+          "links": {},
+          "meta": {
+            "total": 4
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "DELETE",
+        "url": "https://api.digitalocean.com/v2/registry/acme/repositories/app/digests/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "headers": {}
+      },
+      "response": {
+        "status": 204,
+        "headers": {}
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.digitalocean.com/v2/registry/acme/repositories/app/digests?per_page=100&page=1",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "manifests": [
+            {
+              "registry_name": "acme",
+              "repository": "app",
+              "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "compressed_size_bytes": 53000000,
+              "size_bytes": 53000000,
+              "updated_at": "2026-10-01T10:00:00Z",
+              "tags": [
+                "2222222222222222222222222222222222222222"
+              ],
+              "blobs": [
+                {
+                  "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                  "compressed_size_bytes": 50000000
+                },
+                {
+                  "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+                  "compressed_size_bytes": 3000000
+                }
+              ]
+            },
+            {
+              "registry_name": "acme",
+              "repository": "app",
+              "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "compressed_size_bytes": 52000000,
+              "size_bytes": 52000000,
+              "updated_at": "2026-09-01T10:00:00Z",
+              "tags": [
+                "3333333333333333333333333333333333333333"
+              ],
+              "blobs": [
+                {
+                  "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                  "compressed_size_bytes": 50000000
+                },
+                {
+                  "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+                  "compressed_size_bytes": 2000000
+                }
+              ]
+            },
+            {
+              "registry_name": "acme",
+              "repository": "app",
+              "digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "compressed_size_bytes": 51000000,
+              "size_bytes": 51000000,
+              "updated_at": "2026-08-01T10:00:00Z",
+              "tags": [],
+              "blobs": [
+                {
+                  "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                  "compressed_size_bytes": 50000000
+                },
+                {
+                  "digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+                  "compressed_size_bytes": 1000000
+                }
+              ]
+            }
+          ],
+          "links": {},
+          "meta": {
+            "total": 3
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.digitalocean.com/v2/registry/acme/repositories/nope/digests?per_page=100&page=1",
+        "headers": {}
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "id": "not_found",
+          "message": "repository not found"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.digitalocean.com/v2/apps?per_page=100&page=1",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "apps": [
+            {
+              "id": "id-prod",
+              "spec": {
+                "name": "prod",
+                "services": [
+                  {
+                    "name": "api",
+                    "image": {
+                      "registry_type": "DOCR",
+                      "registry": "acme",
+                      "repository": "app",
+                      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    }
+                  }
+                ],
+                "workers": [],
+                "jobs": []
+              },
+              "active_deployment": {
+                "id": "dep-1",
+                "phase": "ACTIVE",
+                "spec": {
+                  "name": "prod",
+                  "services": [
+                    {
+                      "name": "api",
+                      "image": {
+                        "registry_type": "DOCR",
+                        "registry": "acme",
+                        "repository": "app",
+                        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "id-staging",
+              "spec": {
+                "name": "staging",
+                "services": [
+                  {
+                    "name": "api",
+                    "image": {
+                      "registry_type": "DOCR",
+                      "registry": "acme",
+                      "repository": "app",
+                      "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                    }
+                  }
+                ],
+                "workers": [],
+                "jobs": []
+              },
+              "active_deployment": {
+                "id": "dep-1",
+                "phase": "ACTIVE",
+                "spec": {
+                  "name": "staging",
+                  "services": [
+                    {
+                      "name": "api",
+                      "image": {
+                        "registry_type": "DOCR",
+                        "registry": "acme",
+                        "repository": "app",
+                        "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "links": {},
+          "meta": {
+            "total": 2
+          }
+        }
+      }
+    }
+  ]
+}

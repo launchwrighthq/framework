@@ -1,0 +1,272 @@
+{
+  "apps": {
+    "api": {
+      "runtime": "node",
+      "path": "apps/api",
+      "modules": [
+        "db",
+        "cache",
+        "queue",
+        "storage",
+        "http",
+        "abuse",
+        "ai-media",
+        "analytics",
+        "rbac",
+        "secrets",
+        "audit",
+        "api",
+        "approvals",
+        "mail",
+        "auth",
+        "build",
+        "ci",
+        "i18n",
+        "ui",
+        "client",
+        "config",
+        "console",
+        "env",
+        "deploy",
+        "tunnel",
+        "dev",
+        "edge",
+        "gpu",
+        "harness",
+        "llm",
+        "lora",
+        "monitoring",
+        "notify",
+        "observe",
+        "ops",
+        "payments",
+        "proxy",
+        "qa",
+        "renderer",
+        "seo",
+        "tenancy",
+        "webhooks",
+        "telegram",
+        "ratelimit",
+        "brand",
+        "testing",
+        "modals",
+        "abtests",
+        "broadcasts",
+        "lab"
+      ],
+      "processes": {
+        "api": {
+          "command": "node --import tsx src/main.mts",
+          "port": true,
+          "lanes": [],
+          "count": 1
+        }
+      }
+    },
+    "client": {
+      "runtime": "web",
+      "path": "apps/client",
+      "modules": [],
+      "processes": {
+        "client": {
+          "command": "vite --configLoader runner",
+          "port": true,
+          "lanes": [],
+          "count": 1
+        }
+      },
+      "servedBy": "api",
+      "ssr": {
+        "enabled": true,
+        "stream": true
+      },
+      "miniApp": {
+        "mount": "/tg/",
+        "ssr": {
+          "enabled": true,
+          "stream": true
+        }
+      }
+    },
+    "console": {
+      "runtime": "web",
+      "path": "apps/console",
+      "modules": [],
+      "processes": {
+        "console": {
+          "command": "vite --configLoader runner",
+          "port": true,
+          "lanes": [],
+          "count": 1
+        }
+      },
+      "servedBy": "api",
+      "ssr": {
+        "enabled": false,
+        "stream": true
+      }
+    },
+    "ai": {
+      "runtime": "python",
+      "path": "apps/ai",
+      "modules": [
+        "db",
+        "cache",
+        "queue",
+        "storage",
+        "http",
+        "ai-media",
+        "rbac",
+        "secrets",
+        "audit",
+        "auth",
+        "i18n",
+        "config",
+        "env",
+        "gpu",
+        "gpu-image",
+        "llm",
+        "lora",
+        "observe",
+        "proxy",
+        "webhooks",
+        "weights",
+        "ratelimit",
+        "testing",
+        "lab"
+      ],
+      "processes": {
+        "ai": {
+          "command": "python -m ai",
+          "port": false,
+          "lanes": [],
+          "count": 1
+        }
+      }
+    }
+  },
+  "sections": {
+    "db": {
+      "driver": "pglite"
+    },
+    "cache": {},
+    "queue": {},
+    "storage": {
+      "drivers": {
+        "local": {
+          "root": ".lw/storage"
+        }
+      }
+    },
+    "http": {
+      "forward": {
+        "targets": {}
+      }
+    },
+    "ai-media": {},
+    "rbac": {},
+    "secrets": {
+      "drivers": {
+        "fake": {}
+      },
+      "sealed": {
+        "key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "indexKey": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="
+      }
+    },
+    "audit": {},
+    "auth": {
+      "secret": "playground-test-secret-0123456789abcdef",
+      "methods": {
+        "default": "email-otp",
+        "drivers": {
+          "email-otp": {},
+          "magic-link": {},
+          "telegram-initdata": {
+            "bot": "brand"
+          }
+        }
+      },
+      "redirects": {
+        "secondFactor": "/two-factor"
+      },
+      "routes": {
+        "prefix": "/account/auth",
+        "disable": [
+          "password.sign-in"
+        ],
+        "replace": {}
+      }
+    },
+    "i18n": {
+      "locales": [
+        "en",
+        "ru",
+        "pt-BR"
+      ],
+      "defaultLocale": "en"
+    },
+    "config": {},
+    "env": {},
+    "gpu": {},
+    "gpu-image": {},
+    "llm": {
+      "profiles": {
+        "fake": {
+          "driver": "fake",
+          "defaultModel": "fake-1"
+        }
+      },
+      "tasks": {
+        "chat.reply": "fake",
+        "i18n.translate": "fake"
+      },
+      "prompts": {
+        "dir": "apps/ai/prompts"
+      }
+    },
+    "lora": {},
+    "observe": {},
+    "proxy": {
+      "profiles": {
+        "fake": {
+          "driver": "fake"
+        }
+      },
+      "tasks": {
+        "demo": "fake"
+      }
+    },
+    "webhooks": {},
+    "weights": {},
+    "ratelimit": {
+      "store": "memory",
+      "policies": {
+        "notes.write": {
+          "limit": 30,
+          "window": "1m",
+          "by": [
+            "user"
+          ]
+        }
+      }
+    },
+    "testing": {
+      "binaries": [
+        "bash",
+        "chrome-headless-shell",
+        "docker",
+        "ffmpeg",
+        "ffmpeg-linux",
+        "ffprobe",
+        "git",
+        "npm",
+        "python3",
+        "tar",
+        "uv"
+      ]
+    },
+    "lab": {}
+  }
+}

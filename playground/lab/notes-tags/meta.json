@@ -1,0 +1,11 @@
+{
+  "title": "Tags for new notes",
+  "type": "data",
+  "status": "open",
+  "question": "Which rule tags more notes without a wrong tag?",
+  "variants": [
+    { "id": "current", "name": "First word", "caption": "The shipped rule: the first word of the title is the tag" },
+    { "id": "keywords", "name": "Keyword table", "caption": "A short table of words per tag" }
+  ],
+  "charts": [{ "kind": "bar", "x": "id", "y": "tagCount" }]
+}

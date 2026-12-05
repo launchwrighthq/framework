@@ -1,0 +1,4 @@
+# rsync patterns for files that must not reach the devbox workspace.
+# lw test targets sync wrote this file once. The project owns it now.
+/.lw/
+/.claude/state/

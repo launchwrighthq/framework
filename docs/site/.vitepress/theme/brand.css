@@ -1,0 +1,20 @@
+/*
+ * The brand colors of the docs site: the primary roles of themes/default/css/theme.css, light
+ * from `:root`, dark from `[data-theme="dark"]`. VitePress sets `.dark` on `html` in dark mode.
+ * Copy new values here after `pnpm --filter @launchwrighthq/theme-default build`.
+ */
+:root {
+  --vp-c-brand-1: #1a40c2; /* --lw-color-primary */
+  --vp-c-brand-2: #0736ba; /* --lw-color-on-primary-fixed-variant */
+  --vp-c-brand-3: #1a40c2; /* --lw-color-primary */
+  --vp-c-brand-soft: #dde1ff; /* --lw-color-primary-fixed */
+  --vp-button-brand-text: #ffffff; /* --lw-color-on-primary */
+}
+
+.dark {
+  --vp-c-brand-1: #b8c3ff; /* --lw-color-primary */
+  --vp-c-brand-2: #dde1ff; /* --lw-color-primary-fixed */
+  --vp-c-brand-3: #3b5bdb; /* --lw-color-primary-container */
+  --vp-c-brand-soft: #3b5bdb66; /* --lw-color-primary-container, 40% */
+  --vp-button-brand-text: #e2e5ff; /* --lw-color-on-primary-container */
+}

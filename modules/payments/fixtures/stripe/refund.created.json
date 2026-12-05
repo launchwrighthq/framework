@@ -1,0 +1,11 @@
+{
+  "id": "re_3QrefXYZ",
+  "object": "refund",
+  "amount": 999,
+  "currency": "usd",
+  "payment_intent": "pi_3QabcDEF",
+  "status": "succeeded",
+  "metadata": {
+    "provider_ref": "cs_test_a1B2c3D4e5"
+  }
+}

@@ -1,0 +1,15 @@
+name = "tenancy"
+summary = "Tenants, tenant resolution per request, brand.json per tenant, custom domains with DNS TXT verification, per-tenant key prefixes"
+requires = ["kernel", "db", "rbac", "brand"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+console   = { requires = ["console", "api"] }
+
+[contributes]
+providers   = ["tenancyProvider"]
+schema      = "ts/src/schema.mts"
+tables      = ["tenancy.tenants", "tenancy.domains"]
+permissions = ["tenancy.read", "tenancy.write", "tenancy.domains"]
+jobs        = ["tenancy.domains.recheck"]

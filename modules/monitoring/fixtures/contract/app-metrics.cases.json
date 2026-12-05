@@ -1,0 +1,10 @@
+{
+  "kind": "monitoring.app-metrics",
+  "specVersion": "1",
+  "cases": [
+    { "name": "serviceLabel is a PromQL label name" },
+    { "name": "counterFunction is increase or sum_over_time" },
+    { "name": "storedName gives a series name for each kind, also for a name with dashes" },
+    { "name": "storedName gives two metrics of one kind two names" }
+  ]
+}

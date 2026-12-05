@@ -1,0 +1,14 @@
+{
+  "id": "evt_1QcustomerA",
+  "object": "event",
+  "api_version": "2026-10-28.endive",
+  "created": 1794398390,
+  "type": "customer.created",
+  "data": {
+    "object": {
+      "id": "cus_Q1",
+      "object": "customer",
+      "email": "buyer@example.com"
+    }
+  }
+}

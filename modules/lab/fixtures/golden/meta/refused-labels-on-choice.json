@@ -1,0 +1,24 @@
+{
+  "title": "Pricing page layout",
+  "type": "ui",
+  "status": "open",
+  "question": "Which pricing layout sells the monthly plan?",
+  "variants": [
+    {
+      "id": "current",
+      "name": "Today"
+    },
+    {
+      "id": "a",
+      "name": "Plan cards",
+      "caption": "One card per plan\nBorrows the store layout"
+    }
+  ],
+  "ask": {
+    "kind": "choice",
+    "question": "Which?",
+    "labels": [
+      "good"
+    ]
+  }
+}

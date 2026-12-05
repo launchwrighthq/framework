@@ -1,0 +1,50 @@
+{
+  "source": "Fastly Object Storage S3 API https://www.fastly.com/documentation/guides/platform/object-storage/working-with-object-storage/ (HeadBucket, CreateBucket, SigV4 with the Object Storage region). Recorded shapes; keys are test values.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": {
+          "method": "HEAD",
+          "url": "https://us-east-1.object.fastlystorage.app/lw-media",
+          "headers": {
+            "authorization": "AWS4-HMAC-SHA256 Credential=FOSAKIDEXAMPLE0001/20261111/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=e098edb26ee5c103d45a68d4ed30cb4ce14e9c77d1bf5f6efda387b8cab845ca",
+            "x-amz-date": "20261111T100000Z",
+            "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        "response": {
+          "status": 404
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://us-east-1.object.fastlystorage.app/lw-media",
+          "headers": {
+            "authorization": "AWS4-HMAC-SHA256 Credential=FOSAKIDEXAMPLE0001/20261111/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0938f2e205f2f0bfacfbf2976a23d2858b362dcab3c512dece2cfd624a0b0f2e",
+            "x-amz-date": "20261111T100000Z",
+            "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        "response": {
+          "status": 200,
+          "bodyText": ""
+        }
+      },
+      {
+        "request": {
+          "method": "HEAD",
+          "url": "https://us-east-1.object.fastlystorage.app/lw-media",
+          "headers": {
+            "authorization": "AWS4-HMAC-SHA256 Credential=FOSAKIDEXAMPLE0001/20261111/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=e098edb26ee5c103d45a68d4ed30cb4ce14e9c77d1bf5f6efda387b8cab845ca",
+            "x-amz-date": "20261111T100000Z",
+            "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        "response": {
+          "status": 200
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+name = "ops"
+role = "ts"
+summary = "Supplier balance and health probes, a cost report with a basis per number, an alert relay, and a Telegram status app"
+requires = ["kernel", "db"]
+languages = ["ts"]
+
+[submodules]
+status = { requires = ["db", "queue", "secrets", "http"] }
+
+[contributes]
+providers = ["opsProvider", "opsStatusProvider"]
+schema    = "ts/src/schema.mts"
+tables    = ["ops.status_message", "ops.alert_log"]
+commands  = ["lw ops status", "lw ops cost"]
+harness   = ["skills/lw-infra-cost", "skills/lw-fleet-billing"]

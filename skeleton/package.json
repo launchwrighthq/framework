@@ -1,0 +1,32 @@
+{
+  "name": "__NAME__",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.22"
+  },
+  "scripts": {
+    "check": "lw check",
+    "dev": "lw dev",
+    "lint": "eslint .",
+    "test": "lw test",
+    "verify": "lw verify"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@launchwrighthq/cli": "__LW_RANGE__",
+    "@launchwrighthq/testing": "__LW_RANGE__",
+    "@playwright/test": "^1.64.1",
+    "@types/node": "^22.19.0",
+    "@vitest/eslint-plugin": "^1.6.28",
+    "eslint": "^10.14.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.72.2",
+    "vitest": "^5.1.0"
+  }
+}

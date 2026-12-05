@@ -1,0 +1,104 @@
+{
+  "supplier": "mailgun",
+  "source": "Mailgun API, GET /v3/domains (EU host), https://documentation.mailgun.com/docs/mailgun/api-reference/openapi-final/tag/Domains/",
+  "config": {
+    "apiKey": "mg-sekret-0008",
+    "region": "eu"
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.eu.mailgun.net/v3/domains?limit=100",
+          "headers": {
+            "authorization": "Basic YXBpOm1nLXNla3JldC0wMDA4"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "total_count": 2,
+            "items": [
+              {
+                "name": "mail.example.com",
+                "state": "active",
+                "type": "custom",
+                "created_at": "Tue, 03 Feb 2026 10:00:00 GMT"
+              },
+              {
+                "name": "news.example.com",
+                "state": "unverified",
+                "type": "custom",
+                "created_at": "Wed, 04 Feb 2026 10:00:00 GMT"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.eu.mailgun.net/v3/domains?limit=100",
+          "headers": {
+            "authorization": "Basic YXBpOm1nLXNla3JldC0wMDA4"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "total_count": 2,
+            "items": [
+              {
+                "name": "mail.example.com",
+                "state": "active",
+                "type": "custom",
+                "created_at": "Tue, 03 Feb 2026 10:00:00 GMT"
+              },
+              {
+                "name": "news.example.com",
+                "state": "disabled",
+                "type": "custom",
+                "created_at": "Wed, 04 Feb 2026 10:00:00 GMT"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.eu.mailgun.net/v3/domains?limit=100",
+          "headers": {
+            "authorization": "Basic YXBpOm1nLXNla3JldC0wMDA4"
+          }
+        },
+        "response": {
+          "status": 401,
+          "body": "Forbidden"
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.eu.mailgun.net/v3/domains?limit=100",
+          "headers": {
+            "authorization": "Basic YXBpOm1nLXNla3JldC0wMDA4"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "total_count": 2
+          }
+        }
+      }
+    ]
+  }
+}

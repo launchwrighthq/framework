@@ -1,0 +1,268 @@
+"""One request to a provider API, as ``providerRequest`` of the TS kernel ``fetch.mts``.
+
+The caller passes the send function, so the kernel needs no HTTP client. ``urllib_send`` is a
+send function on ``urllib`` that follows no redirect. An ``httpx`` client fits in one line:
+``lambda url, init: client.request(init.method, url, headers=init.headers, content=init.body,
+timeout=init.timeout_s, follow_redirects=False)``.
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from email.utils import parsedate_to_datetime
+from typing import Any, Literal, Protocol
+from urllib.parse import urlsplit
+
+from ..clock import Clock, SystemClock
+from ..errors import LaunchwrightError
+from .http import no_redirect_opener
+
+_TRANSIENT = frozenset({408, 425, 429})
+"""The statuses that map to ``<area>.unavailable``, besides every 5xx."""
+
+
+def safe_url(url: str) -> str:
+    """The origin and the path of ``url``. The user, the password, the query and the fragment
+    can hold a token or a signature, so they never appear."""
+    parts = urlsplit(url)
+    if not parts.scheme or not parts.hostname:
+        return "(not a URL)"
+    host = parts.netloc.rpartition("@")[2]
+    return f"{parts.scheme}://{host}{parts.path or '/'}"
+
+
+def retry_after_ms(value: str | None, now_ms: float) -> int | None:
+    """``Retry-After`` in milliseconds: delay seconds or an HTTP date. None when absent or bad."""
+    if value is None:
+        return None
+    text = value.strip()
+    if text.isascii() and text.isdigit():
+        return int(text) * 1000
+    try:
+        at = parsedate_to_datetime(text)
+    except (TypeError, ValueError):
+        return None
+    return max(0, int(at.timestamp() * 1000 - now_ms))
+
+
+def status_suffix(status: int) -> str:
+    """The default code suffix of a status outside 2xx: ``redirect`` (3xx), ``auth`` (401, 403),
+    ``billing`` (402), ``not-found`` (404), ``refused`` (409, 422), ``unavailable`` (408, 425,
+    429, 5xx), else ``http``."""
+    if 300 <= status < 400:
+        return "redirect"
+    if status in (401, 403):
+        return "auth"
+    if status == 402:
+        return "billing"
+    if status == 404:
+        return "not-found"
+    if status in (409, 422):
+        return "refused"
+    if status in _TRANSIENT or status >= 500:
+        return "unavailable"
+    return "http"
+
+
+@dataclass(frozen=True)
+class ProviderCall:
+    """The request. ``json`` (not None) is sent as JSON; else ``body`` is sent as it is."""
+
+    url: str
+    method: str = "GET"
+    headers: Mapping[str, str] = field(default_factory=dict)
+    body: str | bytes | None = None
+    json: Any = None
+
+
+@dataclass(frozen=True)
+class ProviderFetchInit:
+    """What a send function gets besides the URL. It must not follow a redirect."""
+
+    method: str
+    headers: dict[str, str]
+    body: bytes | None
+    timeout_s: float | None
+
+
+class ProviderAnswer(Protocol):
+    """The answer of a send function. ``httpx.Response`` has this shape."""
+
+    @property
+    def status_code(self) -> int: ...
+    @property
+    def headers(self) -> Mapping[str, str]: ...
+    @property
+    def text(self) -> str: ...
+
+
+type ProviderSend = Callable[[str, ProviderFetchInit], ProviderAnswer]
+type ProviderSendAsync = Callable[[str, ProviderFetchInit], Awaitable[ProviderAnswer]]
+
+
+@dataclass(frozen=True)
+class ProviderResponse:
+    status: int
+    headers: Mapping[str, str]
+    body: Any
+
+
+@dataclass(frozen=True)
+class ProviderOptions:
+    """``area`` is the code prefix, such as ``deploy.server``. ``supplier`` starts the message.
+    ``allow`` lists statuses outside 2xx that return. ``classify`` replaces ``status_suffix``."""
+
+    area: str
+    supplier: str
+    what: str | None = None
+    allow: Sequence[int] = ()
+    expect: Literal["json", "text"] = "json"
+    accept: str = "application/json"
+    timeout_ms: int | None = None
+    clock: Clock | None = None
+    classify: Callable[[int], str] | None = None
+
+
+@dataclass(frozen=True)
+class _UrllibAnswer:
+    status_code: int
+    headers: Mapping[str, str]
+    text: str
+
+
+def urllib_send(url: str, init: ProviderFetchInit) -> ProviderAnswer:
+    """A send function on ``urllib`` that follows no redirect. A non-2xx answer returns."""
+    request = urllib.request.Request(url, data=init.body, headers=init.headers, method=init.method)
+    try:
+        with no_redirect_opener().open(request, timeout=init.timeout_s) as res:
+            text = res.read().decode("utf-8", errors="replace")
+            return _UrllibAnswer(res.status, dict(res.headers.items()), text)
+    except urllib.error.HTTPError as error:
+        text = error.read().decode("utf-8", errors="replace")
+        return _UrllibAnswer(error.code, dict(error.headers.items()), text)
+
+
+def _init(call: ProviderCall, o: ProviderOptions) -> ProviderFetchInit:
+    headers = {"accept": o.accept}
+    body = call.body.encode("utf-8") if isinstance(call.body, str) else call.body
+    if call.json is not None:
+        headers["content-type"] = "application/json"
+        body = json.dumps(call.json, separators=(",", ":")).encode("utf-8")
+    headers.update(call.headers)
+    timeout = o.timeout_ms / 1000 if o.timeout_ms is not None else None
+    return ProviderFetchInit(call.method, headers, body, timeout)
+
+
+def _context(call: ProviderCall, o: ProviderOptions) -> dict[str, Any]:
+    host = urlsplit(call.url).netloc.rpartition("@")[2] or "(not a URL)"
+    return {"supplier": o.supplier, "host": host, **({"what": o.what} if o.what else {})}
+
+
+def _unreachable(o: ProviderOptions, context: dict[str, Any]) -> LaunchwrightError:
+    on = f" on {o.what}" if o.what else ""
+    return LaunchwrightError(
+        f"{o.area}.unavailable",
+        f"{o.supplier}: request to {context['host']} failed{on}",
+        context=context,
+    )
+
+
+def _header(headers: Mapping[str, str], name: str) -> str | None:
+    return next((v for k, v in headers.items() if k.lower() == name), None)
+
+
+def _provider_message(text: str) -> str | None:
+    """The provider's own error text from a JSON error body, cut to 200 characters."""
+    try:
+        body = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(body, dict):
+        return None
+    err = body.get("error")
+    msg = err if isinstance(err, str) else None
+    if msg is None:
+        nested = err.get("message") if isinstance(err, dict) else None
+        msg = nested if nested is not None else body.get("message")
+        if msg is None and isinstance(body.get("errors"), list):
+            msg = json.dumps(body["errors"], separators=(",", ":"))
+    return msg[:200] if isinstance(msg, str) else None
+
+
+def _status_error(
+    o: ProviderOptions, answer: ProviderAnswer, context: dict[str, Any]
+) -> LaunchwrightError:
+    status = answer.status_code
+    suffix = (o.classify or status_suffix)(status)
+    detail = _provider_message(answer.text)
+    now_ms = (o.clock or SystemClock()).timestamp() * 1000
+    wait = (
+        retry_after_ms(_header(answer.headers, "retry-after"), now_ms)
+        if suffix == "unavailable"
+        else None
+    )
+    on = f" on {o.what}" if o.what else ""
+    shown = f": {detail}" if suffix == "refused" and detail else ""
+    extra = {
+        "status": status,
+        **({"detail": detail} if detail else {}),
+        **({"retry_after_ms": wait} if wait is not None else {}),
+    }
+    return LaunchwrightError(
+        f"{o.area}.{suffix}",
+        f"{o.supplier}: {context['host']} answered {status}{on}{shown}",
+        context={**context, **extra},
+    )
+
+
+def _read(o: ProviderOptions, answer: ProviderAnswer, context: dict[str, Any]) -> ProviderResponse:
+    status = answer.status_code
+    if not (200 <= status < 300 or status in o.allow):
+        raise _status_error(o, answer, context)
+    text = answer.text
+    if o.expect == "text":
+        return ProviderResponse(status, answer.headers, text)
+    if text.strip() == "":
+        return ProviderResponse(status, answer.headers, None)
+    try:
+        return ProviderResponse(status, answer.headers, json.loads(text))
+    except ValueError as error:
+        raise LaunchwrightError(
+            f"{o.area}.read",
+            f"{o.supplier}: {context['host']} answered {status} with a body that is not JSON",
+            context={**context, "status": status},
+        ) from error
+
+
+def provider_request(
+    send: ProviderSend, call: ProviderCall, o: ProviderOptions
+) -> ProviderResponse:
+    """Send one request to a provider API through ``send``, which follows no redirect.
+
+    Errors are ``LaunchwrightError`` ``<area>.<suffix>`` (see ``status_suffix``),
+    ``<area>.unavailable`` for no answer and ``<area>.read`` for a body that is not JSON. A
+    message and the context hold the supplier, the host and the status, never the URL, a header
+    or the body.
+    """
+    context = _context(call, o)
+    try:
+        answer = send(call.url, _init(call, o))
+    except Exception as error:
+        raise _unreachable(o, context) from error
+    return _read(o, answer, context)
+
+
+async def provider_request_async(
+    send: ProviderSendAsync, call: ProviderCall, o: ProviderOptions
+) -> ProviderResponse:
+    """``provider_request`` with an async send function, such as ``httpx.AsyncClient``."""
+    context = _context(call, o)
+    try:
+        answer = await send(call.url, _init(call, o))
+    except Exception as error:
+        raise _unreachable(o, context) from error
+    return _read(o, answer, context)

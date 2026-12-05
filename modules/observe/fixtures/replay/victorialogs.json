@@ -1,0 +1,13 @@
+{
+  "provider": "VictoriaLogs JSON line ingest API, POST /insert/jsonline",
+  "config": { "url": "http://victorialogs:9428", "service": "api", "authorization": "Bearer vl-secret", "flushMs": 0 },
+  "request": {
+    "method": "POST",
+    "url": "http://victorialogs:9428/insert/jsonline?_stream_fields=service&_msg_field=_msg&_time_field=_time",
+    "headers": { "content-type": "application/stream+json", "authorization": "Bearer vl-secret" }
+  },
+  "responses": {
+    "ok": { "status": 200, "headers": {}, "body": "" },
+    "refused": { "status": 400, "headers": { "content-type": "text/plain" }, "body": "cannot parse JSON line: unexpected end of JSON input" }
+  }
+}

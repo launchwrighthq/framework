@@ -1,0 +1,11 @@
+{
+  "kind": "rate-gate",
+  "specVersion": "2",
+  "cases": [
+    { "name": "gives at most limit slots per window, and every slot in the end" },
+    { "name": "keys do not share slots" },
+    { "name": "a pause blocks the key until its end, then slots come again" },
+    { "name": "a shorter pause does not cut an earlier longer one" },
+    { "name": "paused gives the rest of a pause and takes no slot" }
+  ]
+}

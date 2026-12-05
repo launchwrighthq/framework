@@ -1,0 +1,7 @@
+{
+  "id": "bps_1Q",
+  "object": "billing_portal.session",
+  "customer": "cus_Q1",
+  "return_url": "https://app.example.com/account",
+  "url": "https://billing.stripe.com/p/session/test_YWNjdF8x"
+}

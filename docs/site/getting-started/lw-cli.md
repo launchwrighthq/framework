@@ -1,0 +1,359 @@
+---
+title: The lw CLI
+sources:
+  - cli/README.md
+  - cli/src/main.mts
+  - cli/src/shim.mts
+  - cli/src/project.mts
+  - cli/src/commands/modules.mts
+  - cli/src/command-needs.mts
+  - cli/src/loader.mts
+  - cli/src/commands/make.mts
+  - cli/src/services/ssr-check.mts
+  - cli/src/services/ssr-rules.mts
+  - modules/build/ts/src/commands/build.command.mts
+  - cli/src/commands/python.mts
+  - cli/src/commands/completion.mts
+  - modules/harness/README.md
+synced:
+  commit: 5b892b090
+  hash: sha256:afdb147ab5e312d341dc48532e295d453846ebbe37666f62a7353d31e3ec5f36
+---
+
+# The lw CLI
+
+- [Introduction](#introduction)
+- [Running Commands](#running-commands)
+  - [The Project Copy](#the-project-copy)
+  - [Picking an Environment](#picking-an-environment)
+  - [Exit Codes](#exit-codes)
+- [Built-in Commands](#built-in-commands)
+  - [The SSR Rules](#ssr-rules)
+- [Module Commands](#module-commands)
+- [Python Commands](#python-commands)
+- [Writing Project Commands](#writing-project-commands)
+  - [Commands of an App](#commands-of-an-app)
+- [Linking a Framework Checkout](#linking-a-framework-checkout)
+- [The Agent Harness](#the-agent-harness)
+- [Shell Completion](#shell-completion)
+- [Reference](#reference)
+
+## Introduction {#introduction}
+
+`lw` is the only command line of Launchwright. It creates projects, adds modules, checks the
+layout and runs the apps. It also runs every task of a module, such as `lw db migrate`. A module adds its commands when you install it, and a project adds its own commands
+in one folder. This page shows how `lw` finds a command, and adds the project command
+`lw import-feed` to the `podcasts` project.
+
+## Running Commands {#running-commands}
+
+`lw --help` lists every command that the current folder has. Outside a project, it lists the
+built-in commands only. Inside a project, it adds the commands of the installed modules and of
+the project:
+
+```bash
+lw --help
+lw db --help
+lw env --help
+```
+
+### The Project Copy {#the-project-copy}
+
+`lw` walks up from the current folder to the first `launchwright.config.ts`. That folder is the
+project root. The walk stops at the top folder of the git checkout. So in a git worktree, `lw`
+uses the config of the worktree, never the config of the main checkout.
+
+Each project pins its own `@launchwrighthq/cli` in `devDependencies`. The global `lw` runs that
+pinned copy from the `node_modules` of the project. So two projects on two framework versions
+work on one machine. The global copy keeps `lw doctor`, `lw completion`, `lw module`, `lw help`
+and `lw --version` for itself, because these commands run no project code. Set `LW_NO_LOCAL=1`
+to run every command with the global copy.
+
+In a framework checkout, such as its `playground/`, the pinned copy is a link into the pnpm
+workspace. Then `lw` runs the source entry `src/bin.mts` of the CLI with the tsx loader, in place of
+`dist/main.mjs`. So a `git pull` without a build never runs a stale CLI. A published install has no
+`src/` folder, so it runs the build.
+
+### Picking an Environment {#picking-an-environment}
+
+A command that loads the project config applies the driver picks of one environment. The default
+is `local`. Put `--env <name>` before the command word, or set `LW_ENV`:
+
+```bash
+lw --env production db pending
+LW_ENV=production lw db pending
+```
+
+A project can name another variable with `env.selector` of the config, for example `APP_ENV`. Then
+`lw` reads `--env`, then `APP_ENV`, then `LW_ENV`, then `local`.
+
+`lw db`, `lw config`, `lw contract` and `lw secrets` also read the env file of the environment
+(`dev.envFiles`).
+When the `pg` section `db` has no `url`, they take `DATABASE_URL` from that file, so the shell needs
+no `DATABASE_URL`.
+
+`lw deploy`, `lw monitoring` and `lw ops` evaluate `launchwright.config.ts` again with the values of
+that env file under the shell environment, so a shell value wins. A config that reads
+`process.env` then sees the keys of the env file, and so does each project file that the config
+imports. A missing file gives no values. Every other command, such as `lw verify` and `lw test`,
+keeps a config that reads the shell only. `lw deploy run <environment>` evaluates the config with
+its own key set: `.env.ci` or `--env-file`, then `LW_CI_SECRETS`, then the shell. See
+[Deployment](deployment.md#operator-keys).
+
+[Configuration](configuration.md#drivers-per-environment) explains the driver picks.
+
+### Exit Codes {#exit-codes}
+
+A command exits 0 on success. A failed check, such as a finding of `lw check` or a stopped
+rollout of `lw deploy apply`, exits 1. A usage error, such as an unknown flag or a missing
+argument, exits 2 and prints the usage of the command. The reference page of each module lists
+the exit codes of its commands.
+
+## Built-in Commands {#built-in-commands}
+
+`lw` carries these commands in every project:
+
+| Command | What it does |
+|---|---|
+| `lw new <name>` | Creates a project. See [Installation](installation.md#creating-a-project). |
+| `lw add <module>`, `lw remove <module>` | Adds or removes a module with its config entry, package and stubs. `--app <name>` adds the module to one app of the `apps` section. |
+| `lw add app <name> --runtime node\|python\|web` | Adds an app: its folder, its entry in the `apps` section and its workspace entry. See [Directory Structure](directory-structure.md#the-apps-section). |
+| `lw install` | Runs the package install, then `uv sync --all-packages` when the project has a `pyproject.toml`, with `--locked` when `uv.lock` exists. Link mode and the restore after it sync without `--locked`. With `LW_FRAMEWORK_DIR`, it links a framework checkout. See [Linking a Framework Checkout](#linking-a-framework-checkout). |
+| `lw check [--baseline]` | Checks the project layout, the domain module rules, the `apps` section and `contracts/apps.json`, the lanes of `queue.lanes` and the version copies. It applies the two rules of [The SSR Rules](#ssr-rules). It warns about a listed module whose required modules the project does not list (`modules.requires`). `--baseline` writes `domains-baseline.json` with the current domain findings, so that `lw check` accepts them. See [Directory Structure](directory-structure.md#checking-the-layout) and [Project Structure](project-structure.md#adopting-modules). |
+| `lw apps contract [--check]` | Writes `contracts/apps.json` from the `apps` section and, with a Python app and an `env.toml`, the module sections and the overlay of each environment of `environments`. The Python env loader reads the file. Each app gets the modules that its modules require, and the command prints one `added` line per such app. `--check` writes nothing and exits 1 with the first difference. See [Environment](environment.md#using-the-values-in-code). |
+| `lw version [--env\|--json]` | Prints the stamp of the checkout: version, release id, commit and build time. See [Versioning and Releases](../operations/versioning.md). |
+| `lw release [patch\|minor\|major\|<X.Y.Z>] [--push] [--dry-run]` | Moves `VERSION`, writes the copies and the changelog, commits and tags. |
+| `lw make:domain <name> [--host <app or package>] [--no-table]` | Writes a domain module: `domain.toml`, the entry file and `services/`. `--no-table` writes `tables = []` and no schema file, for an area that owns no table. See [Project Structure](project-structure.md#kinds-and-generators). |
+| `lw make:endpoint`, `make:page`, `make:job`, `make:command`, `make:table`, `make:feature` | Writes one file in its folder. `--domain <name>` on `make:endpoint`, `make:job`, `make:command` and `make:feature` writes into that domain module. See [Directory Structure](directory-structure.md#making-files). |
+| `lw make:test`, `lw make:contract`, `lw make:fixture` | Writes a test at its mirror path, a contract suite, or an empty recorded HTTP file. |
+| `lw upgrade [--to vX.Y.Z]` | Bumps every `@launchwrighthq/*` package and runs the codemods and backfills. See the [Upgrade Guide](../prologue/upgrade-guide.md). |
+| `lw doctor` | Prints the tool versions and checks the machine and the project. |
+| `lw dev`, `lw dev stop\|reload\|restart\|ps\|status\|logs\|services\|tunnel` | The one entry of the dev loop, from the `dev` module, which `lw` carries. See [Dev Services](../operations/dev-services.md). |
+| `lw completion install\|print <shell>` | Shell completion. See [Shell Completion](#shell-completion). |
+
+`lw dev ps` also runs outside a project. It lists every `lw dev` run on the machine, with its
+ports. The old names `lw ps`, `lw stop`, `lw services` and `lw tunnel` still run, but `lw --help`
+and shell completion leave them out.
+
+### The SSR Rules {#ssr-rules}
+
+A server renders the pages of many readers in one process. `lw check` reads each file that a page
+or `src/root.tsx` of a server-rendered web app imports, and applies two rules:
+
+| Rule | It refuses |
+|---|---|
+| `ssr.module-state` | `createSignal`, `createStore`, `createRoot`, `createResource`, or a mutable `Map` or `Set` at module scope. |
+| `ssr.browser-global` | `window`, `document`, `localStorage`, `sessionStorage`, `navigator`, `matchMedia` or `location` at module scope, or in a component body outside `onMount`, an effect or an event handler. |
+
+Keep state per reader in `requestState`
+([Client Apps](../clients-ui/client-apps.md#state-per-request)), and read the browser after mount.
+A line that must stay carries a comment on that line or the line above it:
+
+```ts
+// lw-allow ssr.module-state: a constant cache of the static episode genres
+const genres = new Map<string, string>();
+```
+
+The reason is required. `lw check` prints each allowance. A web app with `ssr: false` and no
+server-rendered Mini App is not checked.
+
+## Module Commands {#module-commands}
+
+An installed module adds its commands to `lw`. In the `podcasts` project of
+[Installation](installation.md#creating-a-project), `lw --help` lists these module commands:
+
+```text
+  ci [args...]                        module ci: lw ci workflows|run|prune
+  verify [args...]                    module ci: lw verify
+  db [args...]                        module db: lw db
+  env [args...]                       module env: lw env
+  harness [args...]                   module harness: lw harness
+  test [args...]                      module testing: lw test
+```
+
+The `http`, `queue`, `cache` and `tunnel` modules add no command. `lw add deploy` in
+[Deployment](deployment.md#adding-the-module) adds `lw deploy`. The `build` module adds
+`lw build [app]`, which builds the client and server bundles of the web apps
+([Builds](../clients-ui/builds.md#lw-build)). The `qa` module adds `lw qa`, with `lw qa ssr` for the
+parity check of server-rendered pages ([QA Runs](../testing/qa-runs.md)). Run a module command like a
+built-in one:
+
+```bash
+lw db pending
+lw env check
+lw verify
+```
+
+`lw` finds the commands in four steps:
+
+1. It reads `package.json` of the project. Each `@launchwrighthq/*` dependency with a
+   `module.toml` is an installed module.
+2. Each entry of `[contributes] commands` in `module.toml`, such as `"lw db migrate"`, registers
+   its first word (`db`). Every later word and option goes to the module command as it is.
+3. A run loads `launchwright.config.ts` and imports the command files of the module.
+4. The command gets the project root, the output streams and the config sections, with the driver
+   picks of the environment. It gets more only when its command spec declares it. `app: 'boot'`
+   gives a booted app of the module, and `app: 'register'` an app that only registers, so it opens
+   no database connection. `withModules` adds modules to that app, and `optionalModules` adds each
+   one that the project has. `needs` names project data, such as `needs: ['schemaSources']`, and
+   `subcommands` changes these fields for one subcommand. For example, `lw deploy static` boots
+   `edge` too, and also `storage` when the project has it, so chunk retention
+   ([Keeping Old Chunks](../operations/edge.md#keeping-old-chunks)) archives through the `storage`
+   driver of the environment. An unknown need fails with a message that names it.
+5. The provider names of `[contributes] providers` come from the package root or a default
+   submodule. A module with an opt-in submodule, such as `@launchwrighthq/ops/status`, leaves out
+   a name that neither exports, and the project adds that provider itself. Without an opt-in
+   submodule, such a name fails the command.
+
+A command of a module that the project does not have is unknown. Add the module with
+`lw add <module>` to get its commands.
+
+## Python Commands {#python-commands}
+
+Three modules have their commands on the Python side. `lw` runs each one through `uv run` in the
+project root:
+
+| Command | Runs | Module |
+|---|---|---|
+| `lw gpu ...` | `uv run lw-gpu ...` | `gpu-image` |
+| `lw gpu weights ...` | `uv run lw-weights ...` | `weights` |
+| `lw fleet up\|rent\|release\|down\|status\|shapes` | `uv run lw-fleet --config <file> ...` | `gpu` |
+
+The script gets the values of the local env file of the `dev` module (`dev.envFiles.local`,
+default `.env.local`). `lw fleet` writes the `gpu`, `queue`, `storage`, `db` and `stamp` sections
+of the project config to a temporary file. Only you can read the file, and `lw fleet` deletes it after
+the run. Without uv on `PATH`, the command fails and names the uv install page.
+
+## Writing Project Commands {#writing-project-commands}
+
+A project command is a file in `src/commands/` of the first `node` app of the `apps` section,
+`apps/api/src/commands/` by default. The `commands/` folder of each domain module of that app, and
+of each TS package (`packages/<pkg>/src/modules/<name>/commands/`), holds project commands too.
+The `podcasts` project imports the
+episodes of one feed with `lw import-feed <url>`. Make the file:
+
+```bash
+lw make:command import-feed
+```
+
+Then fill in `run`. It gets the arguments after the command word, and it returns the exit code:
+
+```ts
+/** `lw import-feed <url>`: imports the episodes of one podcast feed. */
+export default {
+  name: 'import-feed',
+  summary: 'Import the episodes of one podcast feed',
+  async run(args: string[], opts: { cwd: string; out: (line: string) => void; err: (line: string) => void; config: Record<string, unknown> }): Promise<number> {
+    const [url] = args;
+    if (url === undefined) {
+      opts.err('usage: lw import-feed <url>');
+      return 2;
+    }
+    opts.out(`importing ${url}`);
+    return 0;
+  },
+};
+```
+
+`opts.cwd` is the project root, and `opts.config` holds the config sections of the project. Run
+the command like any other:
+
+```bash
+lw import-feed https://example.com/feed.xml
+lw import-feed
+```
+
+```text
+importing https://example.com/feed.xml
+usage: lw import-feed <url>
+```
+
+The first run exits 0 and the second exits 2. `lw --help` lists the command as
+`project command (apps/api/src/commands/import-feed.command.mts)`.
+
+A command with no `app`, `needs`, `withModules`, `optionalModules` or `subcommands` gets the
+config only, as above. A command that declares one of them gets its needs as a
+[module command](#module-commands) does. The CLI also boots an app with the project providers,
+unless the command declares `app: 'none'`.
+
+> [!WARNING]
+> A project command never replaces a built-in command: `lw` ignores a project file with the word
+> of a built-in command. Two project commands with one word, or a project command with the word
+> of a module command, fail every `lw` call with `command.name.clash`. The message names both
+> files.
+
+### Commands of an App {#commands-of-an-app}
+
+`cli.commands` of the config maps command words to a command of one app. The `podcasts` project
+runs a maintenance script of its Python app `ai`:
+
+```ts
+cli: { commands: { 'podcasts reindex': { app: 'ai', command: 'podcasts-reindex', summary: 'Rebuild the search index' } } },
+```
+
+`lw podcasts reindex --full` runs `uv run podcasts-reindex --full` in the folder of the `python` app,
+with the project env. For a `node` app, it runs `npm exec --no -- <command>`. A `web` app runs no
+command. A name is lower case words with one space between them, and no name starts another. `lw`
+loads the config again when it changed, so a new entry runs at once.
+
+## Linking a Framework Checkout {#linking-a-framework-checkout}
+
+Link mode lets a project in development use the packages of a framework checkout before a release.
+Install and build the checkout first, then link it:
+
+```bash
+LW_FRAMEWORK_DIR=../framework lw install
+```
+
+`lw install` saves the current uv sources in `.lw/link.json`, points each `launchwright-*` source
+at the checkout as an editable path, and links each `node_modules/@launchwrighthq/<name>` to its
+checkout folder. `lw install` with no `LW_FRAMEWORK_DIR` writes the saved sources back, installs
+the pinned versions and deletes the file.
+
+`lw check` prints a line when the project is linked, and fails with `link.release-branch` when the
+linked project is on its release branch, `release.base` of the config (default `main`).
+
+## The Agent Harness {#the-agent-harness}
+
+The `harness` module installs the hooks, skills and rules of the agent harness into a project.
+Coding agents, such as Claude Code and Codex, read them. The `lw harness` commands keep the
+installed files in line with the config and the installed modules:
+
+| Command | What it does |
+|---|---|
+| `lw harness sync` | Writes `.agents/harness.toml` from the config, then installs the harness content of each installed module. A second run with no change changes nothing. |
+| `lw harness check` | Exits 1 when `.agents/harness.toml` differs from what sync writes, or when an installed file differs from its lockfile hash. |
+| `lw harness lint <path ...>` | Finds the banned words, the fillers and the em dashes in Markdown, in code comments and in Python docstrings. |
+| `lw harness lint --changed` | Runs every lint rule on the lines that are new since the base branch. It also finds spec references in comments: row and decision IDs, spec sections, dates and "ported from". A comment `lw-gap <ID>: <removal condition>` passes. |
+| `lw harness lint --refs <path ...>` | Lists the spec references in the comments of the named files, on every line. |
+| `lw harness selftest` | Runs each hook fixture for Claude Code and through the Codex adapter. |
+| `lw harness comments [path ...]` | Prints one line per comment budget finding. Exits 1 on a finding. |
+
+`lw new` runs `lw harness sync` when you pick `harness`. Run it again after `lw add`, `lw remove`
+or a change of the `harness` section. The commands need `python3` 3.11 or newer.
+
+## Shell Completion {#shell-completion}
+
+`lw` completes commands, module subcommands, surfaces and environment names in bash, zsh and fish.
+Install the script once per shell:
+
+```bash
+lw completion install bash
+```
+
+| Shell | Install path | Next step |
+|---|---|---|
+| bash | `~/.local/share/bash-completion/completions/lw` | bash-completion 2 loads it in a new shell. |
+| zsh | `~/.zfunc/_lw` | Add `fpath=(~/.zfunc $fpath); autoload -Uz compinit; compinit` to `~/.zshrc` before other completion setup. |
+| fish | `~/.config/fish/completions/lw.fish` | fish loads it in a new shell. |
+
+`lw completion print <shell>` prints the script instead. A Tab press never runs project code. It
+reads the module manifests and `env.toml` as data. The surface names come from
+`.lw/complete.json`, which `lw` writes each time it loads the project config. So `lw dev <Tab>`
+lists the surfaces after the first `lw` command that loads the config.
+
+## Reference {#reference}
+
+- [CLI commands](../reference/cli.md): every command of `lw`, grouped by module.
+- [Module harness](../reference/modules/harness.md): the `harness` section and its commands.
+- [Module dev](../reference/modules/dev.md): `lw dev` and its subcommands.

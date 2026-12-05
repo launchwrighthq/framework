@@ -1,0 +1,46 @@
+{
+  "source": "Bunny Storage API responses, recorded in the shape of https://docs.bunny.net/reference/storage-api. Ids and dates are replaced.",
+  "put": { "status": 201, "body": { "HttpCode": 201, "Message": "File uploaded." } },
+  "delete": { "status": 200, "body": { "HttpCode": 200, "Message": "File deleted successfuly." } },
+  "notFound": { "status": 404, "body": { "HttpCode": 404, "Message": "Object Not Found" } },
+  "unauthorized": { "status": 401, "body": { "HttpCode": 401, "Message": "Unauthorized" } },
+  "list": {
+    "status": 200,
+    "body": [
+      {
+        "Guid": "00000000-0000-4000-8000-000000000001",
+        "StorageZoneName": "lw-test",
+        "Path": "/lw-test/t1/media/",
+        "ObjectName": "42",
+        "Length": 0,
+        "LastChanged": "2026-01-02T03:04:05.123",
+        "ServerId": 0,
+        "ArrayNumber": 0,
+        "IsDirectory": true,
+        "UserId": "00000000-0000-4000-8000-000000000099",
+        "ContentType": "",
+        "DateCreated": "2026-01-02T03:04:05.123",
+        "StorageZoneId": 123456,
+        "Checksum": null,
+        "ReplicatedZones": null
+      },
+      {
+        "Guid": "00000000-0000-4000-8000-000000000002",
+        "StorageZoneName": "lw-test",
+        "Path": "/lw-test/t1/media/",
+        "ObjectName": "cover.jpg",
+        "Length": 10,
+        "LastChanged": "2026-01-02T03:04:06.000",
+        "ServerId": 47,
+        "ArrayNumber": 3,
+        "IsDirectory": false,
+        "UserId": "00000000-0000-4000-8000-000000000099",
+        "ContentType": "",
+        "DateCreated": "2026-01-02T03:04:06.000",
+        "StorageZoneId": 123456,
+        "Checksum": "0111DBC398B94EACDA6759809C050530868EE7E313B3381C2F95CE8B55331C50",
+        "ReplicatedZones": "UK,NY"
+      }
+    ]
+  }
+}

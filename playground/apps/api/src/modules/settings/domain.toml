@@ -1,0 +1,5 @@
+name = "settings"
+summary = "The dynamic config registry of the playground and its typed accessors."
+uses = ["notes"]
+tables = []
+reads = []

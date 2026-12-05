@@ -1,0 +1,85 @@
+{
+  "supplier": "iproyal",
+  "source": "IPRoyal GET https://apid.iproyal.com/v1/reseller/balance with the header X-Access-Token (the account API token). The answers are in the shape of the provider's documented answers, with fake values. The healthy answer is 200 with a bare JSON number, the balance in USD. The low answer is -2.5, under the minBalance 0 of this config. The refused answer is the 401 that the endpoint gives to Authorization: Bearer in place of X-Access-Token, with message as its only field. The broken answer follows the webshare fixture.",
+  "config": {
+    "apiKey": "ipr-sekret-0012",
+    "minBalance": 0
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://apid.iproyal.com/v1/reseller/balance",
+          "headers": {
+            "x-access-token": "ipr-sekret-0012"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": 12.5
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://apid.iproyal.com/v1/reseller/balance",
+          "headers": {
+            "x-access-token": "ipr-sekret-0012"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": -2.5
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://apid.iproyal.com/v1/reseller/balance",
+          "headers": {
+            "x-access-token": "ipr-sekret-0012"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "error": {
+              "code": "unauthenticated",
+              "message": "Unauthenticated"
+            }
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://apid.iproyal.com/v1/reseller/balance",
+          "headers": {
+            "x-access-token": "ipr-sekret-0012"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "balance": "0"
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "balance": {
+        "minor": 1250,
+        "currency": "USD"
+      }
+    }
+  }
+}

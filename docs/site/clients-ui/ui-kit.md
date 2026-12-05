@@ -1,0 +1,411 @@
+---
+title: UI Kit
+sources:
+  - modules/ui/README.md
+  - modules/ui/module.toml
+  - modules/ui/ts/src/config.mts
+  - modules/ui/ts/src/provider.mts
+  - modules/ui/ts/src/index.mts
+  - modules/ui/ts/src/solid/index.mts
+  - modules/ui/ts/src/react/index.mts
+  - modules/ui/ts/src/services/classes.mts
+  - modules/ui/ts/src/services/toasts.mts
+  - modules/ui/ts/src/services/overlay-stack.mts
+  - modules/ui/ts/src/services/scroll-lock.mts
+  - modules/ui/ts/src/services/qr.mts
+  - modules/ui/ts/src/services/stale-reload.mts
+  - modules/ui/ts/src/services/kit-rules.mts
+  - modules/ui/ts/src/services/kit-css.mts
+  - modules/ui/ts/src/solid/services/context.tsx
+  - modules/ui/ts/src/solid/services/controls.tsx
+  - modules/ui/ts/src/solid/services/inputs.tsx
+  - modules/ui/ts/src/solid/services/overlays.tsx
+  - modules/ui/ts/src/solid/services/dialogs.tsx
+  - modules/ui/ts/src/solid/services/content.tsx
+  - modules/ui/ts/src/solid/services/display.tsx
+  - modules/ui/ts/src/solid/services/navigation.tsx
+  - modules/ui/ts/src/solid/services/wayfinding.tsx
+  - modules/ui/ts/src/solid/services/qr.tsx
+synced:
+  commit: 19f20591c
+  hash: sha256:e19418794739704c46da1dbf073e29be319dce45d09c7b1e439e21557361f2bc
+---
+
+# UI Kit
+
+- [Introduction](#introduction)
+- [Setting Up the Kit](#setting-up-the-kit)
+  - [Choosing a Kit](#choosing-a-kit)
+  - [Loading the Styles](#loading-the-styles)
+- [Controls](#controls)
+  - [Buttons and Inputs](#buttons-and-inputs)
+  - [Choice Controls](#choice-controls)
+- [Dialogs and Overlays](#dialogs-and-overlays)
+  - [Confirming an Action](#confirming-an-action)
+  - [Asking for a Reason](#asking-for-a-reason)
+  - [Sheets and Popovers](#sheets-and-popovers)
+  - [Overlay Rules](#overlay-rules)
+- [Toasts](#toasts)
+  - [The Toast Store](#the-toast-store)
+  - [Toast Presets](#toast-presets)
+- [Content Components](#content-components)
+  - [Server Facts](#server-facts)
+  - [Status Tones](#status-tones)
+  - [QR Codes](#qr-codes)
+- [Navigation Components](#navigation-components)
+- [Styling the Components](#styling-the-components)
+- [Testing](#testing)
+- [Reference](#reference)
+
+## Introduction {#introduction}
+
+The `ui` module gives two component kits, one for Solid and one for React. Both read the same
+`--lw-*` CSS variables that the theme of the project writes, so one theme styles both. The
+components have the same names and props in both kits. Solid takes `class` and React takes
+`className`. Each component has the keyboard, focus and ARIA rules of its kind built in. This page
+builds one screen of the `podcasts` admin: an episode page with a delete button, a confirm dialog
+and a toast. [Themes](themes.md) explains where the colours come from.
+
+## Setting Up the Kit {#setting-up-the-kit}
+
+A project needs three things: the theme name in the config, the theme provider and the theme CSS
+in each app. `lw new` writes the first two for the `default` theme. The `ui` section holds the
+name of the active theme:
+
+```ts
+// launchwright.config.ts
+modules: {
+  // ...
+  ui: { theme: 'default' },
+},
+```
+
+The boot fails with a `BootError` that names the key `ui.theme` when the key is missing. When no
+theme provider registers the name, the error code is `ui.theme.unknown`.
+
+### Choosing a Kit {#choosing-a-kit}
+
+Import the components from `@launchwrighthq/ui/solid` or `@launchwrighthq/ui/react`. Compile the
+Solid kit with `vite-plugin-solid`, which the `webPreset` of [Builds](builds.md) adds. The React
+kit needs React 19. The two kits also export `createToastStore`, so a browser bundle takes the
+toast store from the kit and does not import the kernel.
+
+`@launchwrighthq/ui` and `@launchwrighthq/ui/react` also export `createStaleReload`. It is the
+cache-busting reload after a deploy that the client and the console share.
+[Stale Bundles](client-apps.md#stale-bundles) explains it.
+
+### Loading the Styles {#loading-the-styles}
+
+The kit has no styles of its own. Import the theme CSS once in each app. It holds the `--lw-*`
+variables and the kit classes. With Tailwind 4, also import the map of colours:
+
+```tsx
+// apps/client/src/main.tsx
+import '@launchwrighthq/theme-default/theme.css';
+import '@launchwrighthq/theme-default/tailwind.css';
+```
+
+## Controls {#controls}
+
+### Buttons and Inputs {#buttons-and-inputs}
+
+`Button` takes `variant` (`primary`, `secondary`, `ghost` or `danger`), `size` (`sm`, `md` or `lg`)
+and `loading`. A `primary` button fills with the primary role. A `secondary` button is a surface
+with a grey outline, and a `ghost` button has no fill until hover. Buttons and fields use the `sm`
+radius. A loading button is `aria-busy` and blocks clicks. `Input`, `Textarea` and `Select`
+take a `label`, and `Input` and `Textarea` also take a `hint` and an `error`. An `error` sets
+`aria-invalid` and is announced. `Checkbox` and `Toggle` are the other basic controls. `Field`
+puts a label, a hint and an error around any control that is not an `Input`:
+
+::: code-group
+
+```tsx [Solid]
+import { Button, Input } from '@launchwrighthq/ui/solid';
+
+export function RenameEpisode(props: { error?: string; save: () => void }) {
+  return (
+    <form onSubmit={(event) => { event.preventDefault(); props.save(); }}>
+      <Input label="Title" hint="Shown in the feed." error={props.error} />
+      <Button type="submit" variant="primary">Save</Button>
+    </form>
+  );
+}
+```
+
+```tsx [React]
+import { Button, Input } from '@launchwrighthq/ui/react';
+
+export function RenameEpisode(props: { error?: string; save: () => void }) {
+  return (
+    <form onSubmit={(event) => { event.preventDefault(); props.save(); }}>
+      <Input label="Title" hint="Shown in the feed." error={props.error} />
+      <Button type="submit" variant="primary">Save</Button>
+    </form>
+  );
+}
+```
+
+:::
+
+### Choice Controls {#choice-controls}
+
+| Component | What it is |
+|---|---|
+| `SearchableSelect` | A combobox that filters by every word, without case and accents. |
+| `MultiSelect` | Check boxes in a popover. |
+| `ToggleGroup` | Buttons with `aria-pressed`. |
+| `RadioGroup` | Native radios in a `fieldset`. |
+| `CodeInput` | One field for a one-time code. |
+
+The filter rule of `SearchableSelect` is also a function, `filterOptions`, so a list outside the
+kit can match in the same way.
+
+## Dialogs and Overlays {#dialogs-and-overlays}
+
+`Dialog` is the base. It takes `open`, `onClose`, `title` and an optional `description`, and it has
+`role="dialog"` with `aria-modal`. The parent owns `open`. `onClose` runs on Escape and on a click
+on the backdrop, and the parent sets `open` to false.
+
+### Confirming an Action {#confirming-an-action}
+
+`ConfirmDialog` is a `Dialog` with `role="alertdialog"`. It has Cancel and a confirm button. The
+focus starts on Cancel. With `danger`, the confirm button is red. The confirm button shows busy
+until the promise of `onConfirm` settles, and the parent closes the dialog. This is the episode
+screen of `podcasts`. It deletes an episode and raises the `saved` toast:
+
+```tsx
+// apps/console/src/pages/episode.page.tsx
+import { createSignal } from 'solid-js';
+import { Button, ConfirmDialog, PageHeader, Toaster, createToastStore, toastPresets } from '@launchwrighthq/ui/solid';
+
+const toasts = createToastStore();
+const presets = toastPresets(toasts);
+
+export function EpisodeScreen(props: { title: string; remove: () => Promise<void> }) {
+  const [asking, setAsking] = createSignal(false);
+  return (
+    <>
+      <PageHeader
+        title={props.title}
+        actions={<Button variant="danger" onClick={() => setAsking(true)}>Delete</Button>}
+      />
+      <ConfirmDialog
+        open={asking()}
+        onClose={() => setAsking(false)}
+        title="Delete this episode?"
+        description="Listeners lose the episode."
+        confirmLabel="Delete"
+        danger
+        onConfirm={async () => {
+          await props.remove();
+          setAsking(false);
+          presets.saved('Episode deleted.');
+        }}
+      />
+      <Toaster store={toasts} label="Notices" />
+    </>
+  );
+}
+```
+
+`AlertDialog` has one button. It calls `onClose`, and `okLabel` (default `OK`) names it.
+
+### Asking for a Reason {#asking-for-a-reason}
+
+`ReasonDialog` asks for the reason of an audited write, for example a refund or a ban. The confirm
+button stays off until the reason has `minLength` characters (default 1). `onConfirm` gets the
+trimmed text. The dialog handles no error itself: your function does:
+
+```tsx
+import { ReasonDialog } from '@launchwrighthq/ui/solid';
+
+<ReasonDialog
+  open={asking()}
+  onClose={() => setAsking(false)}
+  title="Unpublish this episode?"
+  reasonLabel="Reason"
+  confirmLabel="Unpublish"
+  minLength={10}
+  onConfirm={(reason) => unpublish(reason)}
+/>;
+```
+
+### Sheets and Popovers {#sheets-and-popovers}
+
+`Sheet` is a modal panel on one edge. `side` is `right` (default), `left` or `bottom`, and
+`closeLabel` names the close button. `Popover` is not modal: a pointer press outside or Escape
+closes it, and Escape gives the focus back to the trigger. `Tooltip`, `InfoTooltip` and
+`OverflowText` are the small overlays.
+
+### Overlay Rules {#overlay-rules}
+
+`Dialog`, `Sheet` and `Popover` record themselves in one overlay stack while they are open:
+
+| Rule | Behavior |
+|---|---|
+| Escape | Closes the newest overlay only (`isTopOverlay`). A dialog over a sheet closes first. |
+| `exclusive` | A `Sheet` with `exclusive` closes every other open overlay before it opens (`dismissOtherOverlays`). |
+| Focus | A modal overlay moves the focus in, keeps Tab inside and gives the focus back on close, unless the focus is already in another open modal panel. |
+| Scroll lock | `Dialog` and `Sheet` call `lockScroll()`. The lock is reference counted and sets `overflow-y: hidden` on the element with `data-lw-scroll-root`, else on the root element. The last release puts the old inline value back. |
+
+Other code reads the stack with `hasOpenOverlay()`, `openOverlayCount()` and
+`subscribeOverlays(listener)`. In React, `useHasOpenOverlay()` gives the same fact, and in Solid
+`createHasOpenOverlay()`. The modal arbiter of the `modals` module reads the stack for its gate,
+see [Modals](../digging-deeper/modals.md). The root export `@launchwrighthq/ui` has the stack too,
+with no DOM code.
+
+## Toasts {#toasts}
+
+### The Toast Store {#the-toast-store}
+
+`createToastStore()` holds the toasts that `Toaster` shows. A toast has a `tone` (`neutral`,
+`info`, `success`, `warning` or `error`). An `error` or `warning` toast is announced as an alert.
+Three more fields give control:
+
+- `key`: a new toast with the same key replaces the old one, so one condition shows once.
+- `persistent`: the toast is a condition. It has no timer, and the trim to `max` (default 3) skips
+  it. `clear(key)` removes it.
+- `timeoutMs`: the milliseconds before the toast goes. The default is 5000, and 0 (until dismissed)
+  for an `error`.
+
+`Toaster` takes the `store`, a `label` for assistive technology, a `dismissLabel` and a
+`placement`: `bottom-end` (default), `bottom`, `top` or `top-end`.
+
+### Toast Presets {#toast-presets}
+
+`toastPresets(store, words?)` raises the toasts that every app raises the same way. `words`
+replaces the English sentences of `TOAST_WORDS`, for example with a translation:
+
+| Preset | Toast |
+|---|---|
+| `saved(message?)` | `success`, 5 s |
+| `failed(reason?)` | `error`, until dismissed |
+| `rateLimited(retryAfterSeconds?)` | `error`, key `lw.rate-limited`, gone when the wait ends |
+| `offline()`, `online()` | persistent `error`, key `lw.offline` |
+| `network()`, `reachable()` | persistent `error`, key `lw.network` |
+| `error(err)` | `network` for status 0 or no status, `rateLimited` for 429 (reads `retryAfter`), else `failed` with the message |
+
+[Client Apps](client-apps.md#error-toasts) joins these presets to the API client with `apiToasts`.
+
+## Content Components {#content-components}
+
+| Component | Use |
+|---|---|
+| `Card`, `PageHeader`, `EmptyState`, `StatCard` | The structure of a page. `StatCard` takes `icon`, a glyph in a tinted tile on its right, and `loading`, which shows a skeleton and sets `aria-busy`. |
+| `Timeline`, `Alert`, `StatusBadge`, `Badge` | State and history. |
+| `Avatar`, `Skeleton`, `TableSkeleton`, `Spinner` | People and loading states. |
+| `RelativeTime`, `CodePanel`, `CopyButton`, `QrCode` | Values: a time, code, a copy action and a code to scan. |
+
+`RelativeTime` takes `now`, `tickMs` (default 30 s, 0 is off) and `locale`. `Timeline` takes
+`locale` too. The default `now` is the request time of the page until mount, then `Date.now`.
+Both format with the locale and the time zone of the nearest `FactsProvider`, so the server render
+and the hydration write the same text.
+
+### Server Facts {#server-facts}
+
+Both kits have `FactsProvider`. It holds the server facts of a page: the request time, the time
+zone, the viewport and the locale. Its hooks are `useNow`, `useTimeZone`, `useViewport`,
+`useLocale` and `useMounted`. Until mount they give the server facts, and after mount the live
+browser values. The client adapters export the same names and wrap each page in the provider.
+`browserTimeZone`, `viewportOfWidth`, `VIEWPORT_FROM`, `watchViewport` and `writeFact` are the
+live helpers of the root export, with no UI library. [Client Apps](client-apps.md#server-facts)
+lists the source of each fact.
+
+The kit CSS spaces the blocks of a container. A `Tabs` panel puts 20 px between its children, and
+a `Card` body puts 16 px, so a block of yours needs no margin of its own. A single `Select` hides
+the arrow of the browser and draws a chevron in the text colour, the same in light and dark.
+
+### Status Tones {#status-tones}
+
+`StatusBadge`, `Alert` and `Timeline` take a `StatusTone`: `neutral`, `info`, `success`, `warning`
+or `error`. `Badge` takes those tones and also `primary`, `secondary` and `tertiary`. The kit CSS
+colours each tone with the status roles of the theme. The `error` tone and the `danger` button use
+the `danger` roles.
+
+### QR Codes {#qr-codes}
+
+`QrCode` draws `value` as one SVG image (`role="img"`, `aria-label` from `label`). The modules are
+dark on a white square with a four-module quiet zone, so a scanner reads it in both colour modes.
+`size` is in CSS pixels (default 192) and `level` is `L`, `M`, `Q` or `H` (default `M`). The
+`podcasts` admin shows a link to the feed that a phone app scans:
+
+```tsx
+import { QrCode } from '@launchwrighthq/ui/solid';
+
+<QrCode value="https://podcasts.example/feed.xml" label="Feed address" size={160} />;
+```
+
+`qrShape(text, level)` gives the `viewBox` and the path, for code that draws the image itself.
+
+## Navigation Components {#navigation-components}
+
+`Tabs` takes `items` (`{ id, label, content, disabled? }`), a `label` for the tab list, and either
+`value` (the parent owns the selection) or `defaultValue`. The arrow keys, Home and End move the
+focus and select the tab, and only the selected tab is in the Tab order. `Menu` is a menu button.
+`Breadcrumb`, `Pager` and `Stepper` show where the reader is. `pageWindow` is the rule that
+`Pager` uses to choose the page numbers.
+
+## Styling the Components {#styling-the-components}
+
+Each component has class names from `kitClass`: `lw-<component>` for the root and
+`lw-<component>__<part>` for another part. `KIT_CSS` styles these classes, and the theme CSS
+includes it. A theme adds classes with a `components` map. The kit reads the map of the nearest
+`KitProvider`:
+
+::: code-group
+
+```tsx [Solid]
+import { KitProvider } from '@launchwrighthq/ui/solid';
+
+<KitProvider components={{ button: { root: 'rounded-full' } }}>
+  <App />
+</KitProvider>;
+```
+
+```tsx [React]
+import { KitProvider } from '@launchwrighthq/ui/react';
+
+<KitProvider components={{ button: { root: 'rounded-full' } }}>
+  <App />
+</KitProvider>;
+```
+
+:::
+
+The override classes come after the kit classes. `KIT_PARTS` lists the parts of each component.
+`useKitClass` and `cx` build the classes of your own components in the same way.
+
+## Testing {#testing}
+
+The toast store has no UI and no DOM, so a plain unit test covers it. This test checks that two
+network failures show one toast, and that a response clears it:
+
+```ts
+// apps/client/tests/unit/toasts.test.mts
+import { createToastStore, toastPresets } from '@launchwrighthq/ui';
+import { describe, expect, it } from 'vitest';
+
+describe('the network toast', () => {
+  it('shows one toast for two failures and clears it on a response', () => {
+    const store = createToastStore();
+    const presets = toastPresets(store);
+
+    presets.network();
+    presets.network();
+    expect(store.list()).toHaveLength(1);
+
+    presets.reachable();
+    expect(store.list()).toHaveLength(0);
+  });
+});
+```
+
+The tests of the module render each component to a string in a `node` project and check roles and
+ARIA attributes. A `dom` project runs the keyboard, overlay and scroll lock tests in jsdom.
+
+## Reference {#reference}
+
+- [Module ui](../reference/modules/ui.md): the exports, the components and the config key.
+- [Themes](themes.md): the tokens and CSS that the components read.
+- [Client Apps](client-apps.md): the apps that use the kit.
+- [Modals](../digging-deeper/modals.md): the arbiter that reads the overlay stack.

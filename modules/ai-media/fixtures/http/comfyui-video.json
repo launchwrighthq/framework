@@ -1,0 +1,142 @@
+{
+  "about": "ComfyUI with VHS_VideoCombine output and an /upload/image first frame",
+  "routes": [
+    {
+      "method": "POST",
+      "url": "http://comfy-video.test:8188/upload/image",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "name": "lw-first-frame.png",
+            "subfolder": "",
+            "type": "input"
+          }
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "url": "http://comfy-video.test:8188/prompt",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "prompt_id": "b1e0f6a2-8c34-4d5f-a1b2-c3d4e5f60718",
+            "number": 7,
+            "node_errors": {}
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "http://comfy-video.test:8188/history/b1e0f6a2-8c34-4d5f-a1b2-c3d4e5f60718",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {}
+        },
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "b1e0f6a2-8c34-4d5f-a1b2-c3d4e5f60718": {
+              "prompt": [
+                3,
+                "b1e0f6a2-8c34-4d5f-a1b2-c3d4e5f60718",
+                {},
+                {
+                  "client_id": "recorded"
+                },
+                [
+                  "58"
+                ]
+              ],
+              "outputs": {
+                "58": {
+                  "gifs": [
+                    {
+                      "filename": "lw_00001.mp4",
+                      "subfolder": "",
+                      "type": "output",
+                      "format": "video/h264-mp4",
+                      "frame_rate": 16.0,
+                      "workflow": "lw_00001.png",
+                      "fullpath": "/comfy/output/lw_00001.mp4"
+                    }
+                  ]
+                }
+              },
+              "status": {
+                "status_str": "success",
+                "completed": true,
+                "messages": [
+                  [
+                    "execution_start",
+                    {
+                      "prompt_id": "b1e0f6a2-8c34-4d5f-a1b2-c3d4e5f60718",
+                      "timestamp": 1762851200000
+                    }
+                  ],
+                  [
+                    "execution_cached",
+                    {
+                      "nodes": [],
+                      "prompt_id": "b1e0f6a2-8c34-4d5f-a1b2-c3d4e5f60718",
+                      "timestamp": 1762851200001
+                    }
+                  ],
+                  [
+                    "execution_success",
+                    {
+                      "prompt_id": "b1e0f6a2-8c34-4d5f-a1b2-c3d4e5f60718",
+                      "timestamp": 1762851203412
+                    }
+                  ]
+                ]
+              },
+              "meta": {
+                "58": {
+                  "node_id": "58",
+                  "display_node": "58"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "http://comfy-video.test:8188/view",
+      "match": {
+        "params": {
+          "filename": "lw_00001.mp4",
+          "subfolder": "",
+          "type": "output"
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "video/mp4"
+          },
+          "base64": "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAAEhtZGF0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+        }
+      ]
+    }
+  ]
+}

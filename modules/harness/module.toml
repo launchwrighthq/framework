@@ -1,0 +1,12 @@
+name = "harness"
+summary = "Agent harness consumer: writes .agents/harness.toml from the Launchwright config and installs the agent-harness package with the harness manifests of the installed modules"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers = ["harnessProvider"]
+commands  = ["lw harness sync", "lw harness check", "lw harness lint", "lw harness selftest", "lw harness comments"]
+
+[testing]
+binaries = ["bash", "git", "python3", "sleep"]

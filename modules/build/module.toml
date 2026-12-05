@@ -1,0 +1,9 @@
+name = "build"
+summary = "Vite presets per app type, generated SSR entries, lw build, the dev SSR server, HTML minifier, document budgets, browser floor and hidden source maps"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers = ["buildProvider"]
+commands  = ["lw build"]

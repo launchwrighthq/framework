@@ -1,0 +1,65 @@
+{
+  "about": "OpenAI POST /v1/images/generations and /v1/images/edits give base64 PNG images",
+  "routes": [
+    {
+      "method": "POST",
+      "url": "https://api.openai.test/v1/images/generations",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "created": 1762800000,
+            "background": "opaque",
+            "output_format": "png",
+            "quality": "medium",
+            "size": "1024x1024",
+            "data": [
+              {
+                "b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+              }
+            ],
+            "usage": {
+              "input_tokens": 12,
+              "output_tokens": 1056,
+              "total_tokens": 1068,
+              "input_tokens_details": {
+                "text_tokens": 12,
+                "image_tokens": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "url": "https://api.openai.test/v1/images/edits",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "created": 1762800000,
+            "background": "opaque",
+            "output_format": "png",
+            "quality": "medium",
+            "size": "1024x1024",
+            "data": [
+              {
+                "b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+              }
+            ],
+            "usage": {
+              "input_tokens": 12,
+              "output_tokens": 1056,
+              "total_tokens": 1068,
+              "input_tokens_details": {
+                "text_tokens": 12,
+                "image_tokens": 0
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

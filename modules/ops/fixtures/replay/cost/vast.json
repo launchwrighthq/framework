@@ -1,0 +1,164 @@
+{
+  "supplier": "vast",
+  "source": "vast.ai API v0, GET /api/v0/charges/?format=tree (the route of vastai show invoices-v1 --charges), https://docs.vast.ai/cli/commands",
+  "config": {
+    "apiKey": "vast-sekret-0002",
+    "labelPrefix": "app-"
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.vast.ai/api/v0/charges/?select_filters=%7B%22day%22%3A%7B%22gte%22%3A1790812800%2C%22lt%22%3A1793491200%7D%7D&format=tree&limit=100",
+          "headers": {
+            "authorization": "Bearer vast-sekret-0002"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "results": [
+              {
+                "type": "instance",
+                "amount": 28.5,
+                "start": 1790985600,
+                "end": 1791504000,
+                "metadata": {
+                  "label": "app-gpu-1",
+                  "instance_id": 1201
+                },
+                "items": [
+                  {
+                    "type": "gpu",
+                    "amount": 25.5,
+                    "start": 1790985600,
+                    "end": 1791504000
+                  },
+                  {
+                    "type": "disk",
+                    "amount": 2.25,
+                    "start": 1790985600,
+                    "end": 1791504000
+                  },
+                  {
+                    "type": "bwd",
+                    "amount": 0.75,
+                    "start": 1790985600,
+                    "end": 1791504000
+                  }
+                ]
+              },
+              {
+                "type": "instance",
+                "amount": 6.0,
+                "start": 1791763200,
+                "end": 1791849600,
+                "metadata": {
+                  "label": "app-gpu-1",
+                  "instance_id": 1288
+                },
+                "items": [
+                  {
+                    "type": "gpu",
+                    "amount": 6.0,
+                    "start": 1791763200,
+                    "end": 1791849600
+                  }
+                ]
+              },
+              {
+                "type": "instance",
+                "amount": 140.0,
+                "start": 1790899200,
+                "end": 1791072000,
+                "metadata": {
+                  "label": "other-train-1",
+                  "instance_id": 1302
+                },
+                "items": [
+                  {
+                    "type": "gpu",
+                    "amount": 140.0,
+                    "start": 1790899200,
+                    "end": 1791072000
+                  }
+                ]
+              }
+            ],
+            "next_token": null
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.vast.ai/api/v0/charges/?select_filters=%7B%22day%22%3A%7B%22gte%22%3A1790812800%2C%22lt%22%3A1793491200%7D%7D&format=tree&limit=100",
+          "headers": {
+            "authorization": "Bearer vast-sekret-0002"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "success": false,
+            "error": "invalid_user_key"
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.vast.ai/api/v0/charges/?select_filters=%7B%22day%22%3A%7B%22gte%22%3A1790812800%2C%22lt%22%3A1793491200%7D%7D&format=tree&limit=100",
+          "headers": {
+            "authorization": "Bearer vast-sekret-0002"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "results": "none"
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": [
+      {
+        "supplier": "vast",
+        "item": "app-gpu-1 gpu",
+        "amount": {
+          "minor": 3150,
+          "currency": "USD"
+        },
+        "period": "2026-10",
+        "basis": "billed"
+      },
+      {
+        "supplier": "vast",
+        "item": "app-gpu-1 disk",
+        "amount": {
+          "minor": 225,
+          "currency": "USD"
+        },
+        "period": "2026-10",
+        "basis": "billed"
+      },
+      {
+        "supplier": "vast",
+        "item": "app-gpu-1 download",
+        "amount": {
+          "minor": 75,
+          "currency": "USD"
+        },
+        "period": "2026-10",
+        "basis": "billed"
+      }
+    ]
+  }
+}

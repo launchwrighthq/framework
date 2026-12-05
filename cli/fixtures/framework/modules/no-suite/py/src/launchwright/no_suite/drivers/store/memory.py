@@ -1,0 +1,5 @@
+"""Fixture."""
+
+
+class MemoryStore:
+    """Fixture."""

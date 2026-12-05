@@ -1,0 +1,11 @@
+{
+  "kind": "guard",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "allows a harmless text with the capability only" },
+    { "name": "blocks a violent text and names the category, with text only" },
+    { "name": "refuses an empty text, or an empty image without text" },
+    { "name": "checks an image with the capability only" }
+  ]
+}

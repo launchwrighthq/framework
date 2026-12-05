@@ -1,0 +1,54 @@
+{
+  "project": "acme-monitoring",
+  "bind": "127.0.0.1",
+  "disk": { "total": "80GiB" },
+  "victoriametrics": {
+    "hostname": "metrics.example.com",
+    "retention": "90d",
+    "diskBudget": "20GiB",
+    "scrape": [{ "job": "api", "targets": ["api.internal:9464"] }]
+  },
+  "vmalert": { "hostname": "alerts.example.com" },
+  "alertmanager": {
+    "hostname": "alertmanager.example.com",
+    "receivers": [
+      { "name": "ops", "telegram": { "botToken": { "secret": "MONITORING_TELEGRAM_TOKEN" }, "chatId": -1001234567890 } },
+      {
+        "name": "mail",
+        "email": {
+          "to": ["oncall@example.com"],
+          "from": "alerts@example.com",
+          "smarthost": "smtp.example.com:587",
+          "username": "alerts@example.com",
+          "password": { "secret": "MONITORING_SMTP_PASSWORD" }
+        }
+      },
+      { "name": "hook", "webhook": { "url": { "secret": "MONITORING_WEBHOOK_URL" } } }
+    ],
+    "defaultReceiver": "ops",
+    "routes": [
+      { "matchers": ["severity=\"critical\""], "receiver": "mail", "continue": true },
+      { "matchers": ["alertname=~\"Queue.*\""], "receiver": "hook" }
+    ]
+  },
+  "victorialogs": { "hostname": "logs.example.com", "retention": "30d", "diskBudget": "30GiB" },
+  "glitchtip": {
+    "enabled": true,
+    "hostname": "errors.example.com",
+    "secretKey": { "secret": "GLITCHTIP_SECRET_KEY" },
+    "postgres": { "mode": "bundled", "password": { "secret": "GLITCHTIP_DB_PASSWORD" } },
+    "redis": { "mode": "bundled" },
+    "emailUrl": { "secret": "GLITCHTIP_EMAIL_URL" },
+    "fromEmail": "errors@example.com"
+  },
+  "grafana": { "enabled": true, "hostname": "grafana.example.com", "adminPassword": { "secret": "GRAFANA_ADMIN_PASSWORD" } },
+  "blackbox": { "urls": ["https://app.example.com/health"] },
+  "proxy": {
+    "mode": "bundled",
+    "email": "acme@example.com",
+    "users": [
+      { "name": "ops", "passwordHash": { "secret": "MONITORING_OPS_HASH" }, "access": "all" },
+      { "name": "api", "passwordHash": { "secret": "MONITORING_API_HASH" }, "access": "write" }
+    ]
+  }
+}

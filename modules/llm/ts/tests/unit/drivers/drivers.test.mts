@@ -1,0 +1,218 @@
+// What each real driver sends and how it reads what is not in the contract suite.
+import { fileURLToPath } from 'node:url';
+import { redirectTrap } from '@launchwrighthq/kernel/testing';
+import { describe, expect, it } from 'vitest';
+import {
+  AnthropicChatDriver,
+  buildAnthropicParams,
+  buildGeminiBody,
+  type ChatCall,
+  type ChatEvent,
+  type DriverProfile,
+  GeminiChatDriver,
+  LlmError,
+  OpenAiChatDriver,
+  OpenAiCompatibleChatDriver,
+} from '../../../src/index.mts';
+import { loadExchanges, replay } from '../../../src/testing/index.mts';
+
+const http = (name: string) => loadExchanges(fileURLToPath(new URL(`../../../../fixtures/http/${name}.json`, import.meta.url)));
+const base: DriverProfile = { name: 'p', timeoutMs: 5_000, bindsSchema: true, alwaysThinks: false, noTemperature: false };
+const call = (text: string, extra: Partial<ChatCall> = {}): ChatCall => ({ model: 'm', apiKey: 'sk-secret', messages: [{ role: 'user', content: text }], ...extra });
+
+async function collect(events: AsyncIterable<ChatEvent>): Promise<ChatEvent[]> {
+  const out: ChatEvent[] = [];
+  for await (const e of events) out.push(e);
+  return out;
+}
+
+async function failure(p: Promise<unknown>): Promise<LlmError> {
+  const err = await p.then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(LlmError);
+  return err as LlmError;
+}
+
+describe('anthropic', () => {
+  it('builds the Messages body: cache breakpoints, thinking, effort, schema and providerOptions last', () => {
+    const p = buildAnthropicParams(
+      call('', {
+        system: 'Be brief.',
+        systemCache: '1h',
+        messages: [{ role: 'user', content: [{ type: 'text', text: 'Doc.', cache: '5m' }] }],
+        tools: [{ name: 't', description: 'd', parameters: { type: 'object' } }],
+        toolChoice: 'required',
+        thinking: 'off',
+        effort: 'low',
+        temperature: 0.3,
+        schema: { schema: { type: 'object' } },
+        schemaMode: 'bind',
+        providerOptions: { anthropic: { metadata: { user_id: 'u1' } }, openai: { ignored: true } },
+      }),
+      { ...base, maxTokens: 1000 },
+    );
+    expect(p).toMatchObject({
+      model: 'm',
+      max_tokens: 1000,
+      system: [{ type: 'text', text: 'Be brief.', cache_control: { type: 'ephemeral', ttl: '1h' } }],
+      messages: [{ role: 'user', content: [{ type: 'text', text: 'Doc.', cache_control: { type: 'ephemeral' } }] }],
+      tool_choice: { type: 'any' },
+      thinking: { type: 'disabled' },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: { type: 'object' } } },
+      metadata: { user_id: 'u1' },
+    });
+    expect(p).not.toHaveProperty('temperature');
+    expect(p).not.toHaveProperty('ignored');
+  });
+
+  it('never disables thinking or forces a tool on a profile that always thinks', () => {
+    const p = buildAnthropicParams(call('x', { thinking: 'off', tools: [{ name: 't', description: 'd', parameters: {} }], toolChoice: 'required' }), { ...base, alwaysThinks: true });
+    expect(p).not.toHaveProperty('thinking');
+    expect(p['tool_choice']).toEqual({ type: 'auto' });
+  });
+
+  it('refuses more than four cache breakpoints as a caller error', () => {
+    const parts = Array.from({ length: 4 }, (_, i) => ({ type: 'text' as const, text: `p${i}`, cache: '5m' as const }));
+    expect(() => buildAnthropicParams(call('', { messages: [{ role: 'user', content: parts }], systemCache: '5m', system: 's' }), base)).toThrow(
+      expect.objectContaining({ kind: 'invalid_request' }),
+    );
+  });
+
+  it('sends the key in the authorization header (SDK 1.x), maps a billing error to failover and reports a refusal', async () => {
+    const r = replay(http('anthropic'));
+    const d = new AnthropicChatDriver({ ...base, fetch: r.fetch });
+    expect((await failure(d.chat(call('[case:billing]')))).kind).toBe('billing');
+    expect((await d.chat(call('[case:refusal]'))).stopReason).toBe('refusal');
+    expect(r.requests[0]?.headers['authorization']).toBe('Bearer sk-secret');
+    expect(r.requests[0]?.url).not.toContain('sk-secret');
+  });
+
+  it('reads usage with cache and thinking tokens, and streams tool calls', async () => {
+    const d = new AnthropicChatDriver({ ...base, fetch: replay(http('anthropic')).fetch });
+    expect((await d.chat(call('[case:text]'))).usage).toEqual({ inputTokens: 14, outputTokens: 11, cacheReadTokens: 2048, cacheWriteTokens: 0, thinkingTokens: 0 });
+    const events = await collect(d.stream(call('[case:stream-tools]', { tools: [{ name: 'get_weather', description: 'd', parameters: {} }] })));
+    expect(events.filter((e) => e.type === 'tool-call')).toEqual([{ type: 'tool-call', call: { id: 'toolu_01FAKE000000000000000001', name: 'get_weather', arguments: { city: 'Paris' } } }]);
+    const streamed = await collect(d.stream(call('[case:stream]')));
+    expect(streamed.filter((e) => e.type === 'thinking')).toEqual([{ type: 'thinking', delta: 'Counting.' }]);
+    const finish = streamed.at(-1);
+    expect(finish).toMatchObject({ type: 'finish', result: { usage: { inputTokens: 15, outputTokens: 19, thinkingTokens: 6 } } });
+  });
+
+  it('refuses a call without a key', async () => {
+    const d = new AnthropicChatDriver({ ...base, fetch: replay([]).fetch });
+    expect((await failure(d.chat({ model: 'm', messages: [{ role: 'user', content: 'x' }] }))).kind).toBe('config');
+  });
+
+  it('refuses a redirect and sends the key to no other host', async () => {
+    const trap = await redirectTrap();
+    await failure(new AnthropicChatDriver({ ...base, baseUrl: trap.origin }).chat(call('x')));
+    expect(trap.reached).toEqual([]);
+  });
+});
+
+describe('openai', () => {
+  it('builds the Chat Completions body with max_completion_tokens, a strict schema and providerOptions', () => {
+    const d = new OpenAiChatDriver({ ...base, noTemperature: true });
+    const body = d.buildBody(call('x', { schema: { name: 'answer', schema: { type: 'object' } }, schemaMode: 'bind', temperature: 1, effort: 'high', providerOptions: { openai: { seed: 3, api: 'chat' } } }));
+    expect(body).toMatchObject({
+      max_completion_tokens: 4096,
+      response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: { type: 'object' }, strict: true } },
+      reasoning_effort: 'high',
+      seed: 3,
+    });
+    expect(body).not.toHaveProperty('temperature');
+    expect(body).not.toHaveProperty('api');
+  });
+
+  it('asks for JSON in the prompt when the profile does not bind the schema', () => {
+    const body = new OpenAiChatDriver(base).buildBody(call('x', { schema: { schema: { type: 'object' } }, schemaMode: 'prompt' }));
+    expect(body['response_format']).toEqual({ type: 'json_object' });
+    expect((body['messages'] as Array<{ role: string; content: string }>)[0]?.content).toContain('It must match this JSON schema');
+  });
+
+  it('reads cached tokens out of the input, and streams tool calls', async () => {
+    const r = replay(http('openai'));
+    const d = new OpenAiChatDriver({ ...base, fetch: r.fetch });
+    expect((await d.chat(call('[case:text]'))).usage).toEqual({ inputTokens: 12, cacheReadTokens: 2048, outputTokens: 11, thinkingTokens: 0 });
+    expect(r.requests[0]?.headers['authorization']).toBe('Bearer sk-secret');
+    const events = await collect(d.stream(call('[case:stream-tools]')));
+    expect(events.find((e) => e.type === 'tool-call')).toEqual({ type: 'tool-call', call: { id: 'call_s1', name: 'get_weather', arguments: { city: 'Paris' } } });
+    expect(r.requests.at(-1)?.json).toMatchObject({ stream: true, stream_options: { include_usage: true } });
+  });
+
+  it('uses the Responses API when providerOptions.openai.api is responses', async () => {
+    const r = replay(http('openai-responses'));
+    const d = new OpenAiChatDriver({ ...base, fetch: r.fetch });
+    const res = await d.chat(call('[case:text]', { system: 'Be brief.', effort: 'low', providerOptions: { openai: { api: 'responses', store: false } } }));
+    expect(res.usage).toMatchObject({ inputTokens: 14, outputTokens: 30, thinkingTokens: 20 });
+    expect(r.requests[0]?.url).toBe('https://api.openai.com/v1/responses');
+    expect(r.requests[0]?.json).toMatchObject({ instructions: 'Be brief.', reasoning: { effort: 'low' }, store: false });
+    expect(r.requests[0]?.json).not.toHaveProperty('api');
+  });
+
+  it('refuses a redirect and sends the bearer key to no other host', async () => {
+    const trap = await redirectTrap();
+    const err = await failure(new OpenAiChatDriver({ ...base, baseUrl: trap.origin }).chat(call('x')));
+    expect(err.status).toBe(302);
+    expect(trap.reached).toEqual([]);
+  });
+});
+
+describe('openai-compatible', () => {
+  it('needs a base URL, sends max_tokens, and switches thinking per host', () => {
+    expect(() => new OpenAiCompatibleChatDriver(base)).toThrow(/needs baseUrl/);
+    const deepseek = new OpenAiCompatibleChatDriver({ ...base, baseUrl: 'https://api.deepseek.com' });
+    expect(deepseek.buildBody(call('x', { thinking: 'off', providerOptions: { openai: { api: 'responses' } } }))).toMatchObject({ max_tokens: 4096, thinking: { type: 'disabled' } });
+    const router = new OpenAiCompatibleChatDriver({ ...base, baseUrl: 'https://openrouter.ai/api/v1' });
+    expect(router.buildBody(call('x', { effort: 'max' }))).toMatchObject({ reasoning: { effort: 'high' } });
+    const vllm = new OpenAiCompatibleChatDriver({ ...base, baseUrl: 'http://127.0.0.1:8000/v1' });
+    const body = vllm.buildBody(call('x', { thinking: 'off', providerOptions: { 'openai-compatible': { chat_template_kwargs: { enable_thinking: false } } } }));
+    expect(body).toMatchObject({ chat_template_kwargs: { enable_thinking: false } });
+    expect(body).not.toHaveProperty('thinking');
+  });
+
+  it('streams the reasoning text of a deepseek host as thinking', async () => {
+    const d = new OpenAiCompatibleChatDriver({ ...base, baseUrl: 'https://api.deepseek.com', fetch: replay(http('openai')).fetch });
+    const events = await collect(d.stream(call('[case:stream]')));
+    expect(events.filter((e) => e.type === 'thinking')).toEqual([{ type: 'thinking', delta: 'Counting.' }]);
+  });
+});
+
+describe('gemini', () => {
+  it('builds the generateContent body with a bound schema, thinking and full JSON schema tool parameters', () => {
+    const body = buildGeminiBody(
+      call('x', {
+        system: 'Be brief.',
+        schema: { schema: { type: 'object' } },
+        schemaMode: 'bind',
+        thinking: 'off',
+        tools: [{ name: 't', description: 'd', parameters: { type: 'object', additionalProperties: false } }],
+        toolChoice: 'required',
+        providerOptions: { gemini: { safetySettings: [] } },
+      }),
+      base,
+    );
+    expect(body).toMatchObject({
+      systemInstruction: { parts: [{ text: 'Be brief.' }] },
+      generationConfig: { maxOutputTokens: 4096, responseMimeType: 'application/json', responseJsonSchema: { type: 'object' }, thinkingConfig: { thinkingBudget: 0 } },
+      tools: [{ functionDeclarations: [{ name: 't', description: 'd', parametersJsonSchema: { type: 'object', additionalProperties: false } }] }],
+      toolConfig: { functionCallingConfig: { mode: 'ANY' } },
+      safetySettings: [],
+    });
+  });
+
+  it('sends the key in a header, never in the URL, and reads a 400 for a bad key as auth', async () => {
+    const r = replay(http('gemini'));
+    const d = new GeminiChatDriver({ ...base, fetch: r.fetch });
+    expect((await failure(d.chat(call('[case:bad-key]')))).kind).toBe('auth');
+    expect(r.requests[0]?.headers['x-goog-api-key']).toBe('sk-secret');
+    expect(r.requests[0]?.url).toBe('https://generativelanguage.googleapis.com/v1beta/models/m:generateContent');
+  });
+
+  it('adds thought tokens to the output tokens and leaves cached tokens out of the input', async () => {
+    const d = new GeminiChatDriver({ ...base, fetch: replay(http('gemini')).fetch });
+    expect((await d.chat(call('[case:text]'))).usage).toEqual({ inputTokens: 12, cacheReadTokens: 2048, outputTokens: 51, thinkingTokens: 40 });
+  });
+});

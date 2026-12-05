@@ -1,0 +1,26 @@
+{
+  "kind": "androidpublisher#subscriptionPurchaseV2",
+  "regionCode": "US",
+  "startTime": "2026-11-11T11:00:00.000Z",
+  "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
+  "latestOrderId": "GPA.3300-0000-0000-00010",
+  "acknowledgementState": "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+  "externalAccountIdentifiers": {
+    "obfuscatedExternalAccountId": "0190f0f0-0000-7000-8000-00000000b002"
+  },
+  "lineItems": [
+    {
+      "productId": "premium.monthly",
+      "expiryTime": "2027-12-11T11:00:00.000Z",
+      "latestSuccessfulOrderId": "GPA.3300-0000-0000-00010..0",
+      "autoRenewingPlan": {
+        "autoRenewEnabled": true,
+        "recurringPrice": {
+          "currencyCode": "USD",
+          "units": "14",
+          "nanos": 990000000
+        }
+      }
+    }
+  ]
+}

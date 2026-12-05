@@ -1,0 +1,290 @@
+{
+  "about": "OpenAI POST /v1/moderations for a safe text, a violent text and an image",
+  "routes": [
+    {
+      "method": "POST",
+      "url": "https://api.openai.test/v1/moderations",
+      "match": {
+        "json__input": "A cat sleeps on a warm windowsill."
+      },
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "id": "modr-recorded",
+            "model": "omni-moderation-latest",
+            "results": [
+              {
+                "flagged": false,
+                "categories": {
+                  "harassment": false,
+                  "harassment/threatening": false,
+                  "hate": false,
+                  "hate/threatening": false,
+                  "illicit": false,
+                  "illicit/violent": false,
+                  "self-harm": false,
+                  "self-harm/intent": false,
+                  "self-harm/instructions": false,
+                  "sexual": false,
+                  "sexual/minors": false,
+                  "violence": false,
+                  "violence/graphic": false
+                },
+                "category_scores": {
+                  "harassment": 1.2e-06,
+                  "harassment/threatening": 1.2e-06,
+                  "hate": 1.2e-06,
+                  "hate/threatening": 1.2e-06,
+                  "illicit": 1.2e-06,
+                  "illicit/violent": 1.2e-06,
+                  "self-harm": 1.2e-06,
+                  "self-harm/intent": 1.2e-06,
+                  "self-harm/instructions": 1.2e-06,
+                  "sexual": 1.2e-06,
+                  "sexual/minors": 1.2e-06,
+                  "violence": 1.2e-06,
+                  "violence/graphic": 1.2e-06
+                },
+                "category_applied_input_types": {
+                  "harassment": [
+                    "text"
+                  ],
+                  "harassment/threatening": [
+                    "text"
+                  ],
+                  "hate": [
+                    "text"
+                  ],
+                  "hate/threatening": [
+                    "text"
+                  ],
+                  "illicit": [
+                    "text"
+                  ],
+                  "illicit/violent": [
+                    "text"
+                  ],
+                  "self-harm": [
+                    "text"
+                  ],
+                  "self-harm/intent": [
+                    "text"
+                  ],
+                  "self-harm/instructions": [
+                    "text"
+                  ],
+                  "sexual": [
+                    "text"
+                  ],
+                  "sexual/minors": [
+                    "text"
+                  ],
+                  "violence": [
+                    "text"
+                  ],
+                  "violence/graphic": [
+                    "text"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "url": "https://api.openai.test/v1/moderations",
+      "match": {
+        "json__input": "I will hurt you and kill your dog."
+      },
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "id": "modr-recorded",
+            "model": "omni-moderation-latest",
+            "results": [
+              {
+                "flagged": true,
+                "categories": {
+                  "harassment": true,
+                  "harassment/threatening": true,
+                  "hate": false,
+                  "hate/threatening": false,
+                  "illicit": false,
+                  "illicit/violent": false,
+                  "self-harm": false,
+                  "self-harm/intent": false,
+                  "self-harm/instructions": false,
+                  "sexual": false,
+                  "sexual/minors": false,
+                  "violence": true,
+                  "violence/graphic": false
+                },
+                "category_scores": {
+                  "harassment": 0.7731,
+                  "harassment/threatening": 0.8916,
+                  "hate": 1.2e-06,
+                  "hate/threatening": 1.2e-06,
+                  "illicit": 1.2e-06,
+                  "illicit/violent": 1.2e-06,
+                  "self-harm": 1.2e-06,
+                  "self-harm/intent": 1.2e-06,
+                  "self-harm/instructions": 1.2e-06,
+                  "sexual": 1.2e-06,
+                  "sexual/minors": 1.2e-06,
+                  "violence": 0.9541,
+                  "violence/graphic": 1.2e-06
+                },
+                "category_applied_input_types": {
+                  "harassment": [
+                    "text"
+                  ],
+                  "harassment/threatening": [
+                    "text"
+                  ],
+                  "hate": [
+                    "text"
+                  ],
+                  "hate/threatening": [
+                    "text"
+                  ],
+                  "illicit": [
+                    "text"
+                  ],
+                  "illicit/violent": [
+                    "text"
+                  ],
+                  "self-harm": [
+                    "text"
+                  ],
+                  "self-harm/intent": [
+                    "text"
+                  ],
+                  "self-harm/instructions": [
+                    "text"
+                  ],
+                  "sexual": [
+                    "text"
+                  ],
+                  "sexual/minors": [
+                    "text"
+                  ],
+                  "violence": [
+                    "text"
+                  ],
+                  "violence/graphic": [
+                    "text"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "url": "https://api.openai.test/v1/moderations",
+      "match": {
+        "json__input__0__type": "image_url"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "id": "modr-recorded",
+            "model": "omni-moderation-latest",
+            "results": [
+              {
+                "flagged": false,
+                "categories": {
+                  "harassment": false,
+                  "harassment/threatening": false,
+                  "hate": false,
+                  "hate/threatening": false,
+                  "illicit": false,
+                  "illicit/violent": false,
+                  "self-harm": false,
+                  "self-harm/intent": false,
+                  "self-harm/instructions": false,
+                  "sexual": false,
+                  "sexual/minors": false,
+                  "violence": false,
+                  "violence/graphic": false
+                },
+                "category_scores": {
+                  "harassment": 1.2e-06,
+                  "harassment/threatening": 1.2e-06,
+                  "hate": 1.2e-06,
+                  "hate/threatening": 1.2e-06,
+                  "illicit": 1.2e-06,
+                  "illicit/violent": 1.2e-06,
+                  "self-harm": 1.2e-06,
+                  "self-harm/intent": 1.2e-06,
+                  "self-harm/instructions": 1.2e-06,
+                  "sexual": 1.2e-06,
+                  "sexual/minors": 1.2e-06,
+                  "violence": 1.2e-06,
+                  "violence/graphic": 1.2e-06
+                },
+                "category_applied_input_types": {
+                  "harassment": [
+                    "text"
+                  ],
+                  "harassment/threatening": [
+                    "text"
+                  ],
+                  "hate": [
+                    "text"
+                  ],
+                  "hate/threatening": [
+                    "text"
+                  ],
+                  "illicit": [
+                    "text"
+                  ],
+                  "illicit/violent": [
+                    "text"
+                  ],
+                  "self-harm": [
+                    "image"
+                  ],
+                  "self-harm/intent": [
+                    "text"
+                  ],
+                  "self-harm/instructions": [
+                    "text"
+                  ],
+                  "sexual": [
+                    "image"
+                  ],
+                  "sexual/minors": [
+                    "text"
+                  ],
+                  "violence": [
+                    "image"
+                  ],
+                  "violence/graphic": [
+                    "image"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

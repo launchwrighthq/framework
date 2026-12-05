@@ -1,0 +1,23 @@
+{
+  "transactionId": "2000000000000020",
+  "originalTransactionId": "2000000000000020",
+  "bundleId": "com.example.shop",
+  "productId": "premium.monthly",
+  "subscriptionGroupIdentifier": "21000001",
+  "purchaseDate": 1796990000000,
+  "originalPurchaseDate": 1796990000000,
+  "expiresDate": 1830000000000,
+  "quantity": 1,
+  "type": "Auto-Renewable Subscription",
+  "appAccountToken": "0190f0f0-0000-7000-8000-00000000b004",
+  "inAppOwnershipType": "PURCHASED",
+  "signedDate": 1796990001000,
+  "environment": "Production",
+  "transactionReason": "PURCHASE",
+  "storefront": "DEU",
+  "offerType": 1,
+  "offerDiscountType": "FREE_TRIAL",
+  "offerPeriod": "P1W",
+  "price": 0,
+  "currency": "EUR"
+}

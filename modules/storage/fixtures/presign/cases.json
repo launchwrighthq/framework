@@ -1,0 +1,104 @@
+{
+  "now": "2026-01-02T03:04:05Z",
+  "credentials": {
+    "accessKeyId": "AKIDEXAMPLE",
+    "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+  },
+  "localSigningKey": "local-signing-key-for-tests-only-0123456789",
+  "s3": [
+    {
+      "name": "R2 path style GET",
+      "config": {
+        "bucket": "media",
+        "region": "auto",
+        "endpoint": "https://acc.r2.cloudflarestorage.com",
+        "forcePathStyle": true
+      },
+      "key": "t1/media/42/poster.g3.jpg",
+      "method": "GET",
+      "expiresIn": 900,
+      "url": "https://acc.r2.cloudflarestorage.com/media/t1/media/42/poster.g3.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDEXAMPLE%2F20260102%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=900&X-Amz-Signature=e9b14ad6fa1b4ab76600033698340f68cb84b706c64179796da11e64976b552c&X-Amz-SignedHeaders=host"
+    },
+    {
+      "name": "R2 path style PUT with a content type",
+      "config": {
+        "bucket": "media",
+        "region": "auto",
+        "endpoint": "https://acc.r2.cloudflarestorage.com",
+        "forcePathStyle": true
+      },
+      "key": "t1/media/42/source.mp4",
+      "method": "PUT",
+      "expiresIn": 900,
+      "contentType": "video/mp4",
+      "url": "https://acc.r2.cloudflarestorage.com/media/t1/media/42/source.mp4?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDEXAMPLE%2F20260102%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=900&X-Amz-Signature=73094ff1341f69f49d7be89894c2ea45fe75d6139246e1c6a94dd59e2a641266&X-Amz-SignedHeaders=content-type%3Bhost"
+    },
+    {
+      "name": "Garage path style PUT without a content type",
+      "config": {
+        "bucket": "files",
+        "region": "garage",
+        "endpoint": "http://127.0.0.1:3900",
+        "forcePathStyle": true
+      },
+      "key": "acme/docs/7/report.pdf",
+      "method": "PUT",
+      "expiresIn": 300,
+      "url": "http://127.0.0.1:3900/files/acme/docs/7/report.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDEXAMPLE%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-Signature=e2fe12a3625bd58299fbdda9ecedea1d52dc805976d3f8e342d4c989016b8f2c&X-Amz-SignedHeaders=host"
+    },
+    {
+      "name": "AWS virtual-hosted GET in eu-central-1",
+      "config": {
+        "bucket": "media",
+        "region": "eu-central-1"
+      },
+      "key": "t1/media/42/poster.g3.jpg",
+      "method": "GET",
+      "expiresIn": 3600,
+      "url": "https://media.s3.eu-central-1.amazonaws.com/t1/media/42/poster.g3.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDEXAMPLE%2F20260102%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=3600&X-Amz-Signature=8c2bcc8b47c850b0957a38b8daea75d71099d28123a3236a5f3544ae61347a20&X-Amz-SignedHeaders=host"
+    },
+    {
+      "name": "AWS virtual-hosted PUT in us-east-1 with a content type",
+      "config": {
+        "bucket": "media",
+        "region": "us-east-1"
+      },
+      "key": "t1/media/42/poster.g4.jpg",
+      "method": "PUT",
+      "expiresIn": 600,
+      "contentType": "image/jpeg",
+      "url": "https://media.s3.us-east-1.amazonaws.com/t1/media/42/poster.g4.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDEXAMPLE%2F20260102%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=600&X-Amz-Signature=c44c0ad398773b64cf2d9dc84444d3c7747f86dd13233f036aa03fc6e53011b3&X-Amz-SignedHeaders=content-type%3Bhost"
+    },
+    {
+      "name": "Hetzner virtual-hosted GET",
+      "config": {
+        "bucket": "media",
+        "region": "fsn1",
+        "endpoint": "https://fsn1.your-objectstorage.com"
+      },
+      "key": "public/logo.svg",
+      "method": "GET",
+      "expiresIn": 60,
+      "url": "https://media.fsn1.your-objectstorage.com/public/logo.svg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDEXAMPLE%2F20260102%2Ffsn1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=60&X-Amz-Signature=88e64dee76447b372d595e1d4b3c8b68144e08d830ddc27f02b67cf1cce561fe&X-Amz-SignedHeaders=host"
+    }
+  ],
+  "local": [
+    {
+      "name": "GET",
+      "baseUrl": "http://localhost:3000/_storage",
+      "key": "t1/media/42/poster.g3.jpg",
+      "method": "GET",
+      "expiresIn": 900,
+      "url": "http://localhost:3000/_storage/t1/media/42/poster.g3.jpg?X-Lw-Expires=1767323945&X-Lw-Method=GET&X-Lw-Signature=c6ef089b4dfaed5d756f47792567af5b3cd48bf4e8d2ff0459e5fcb73bd8441a"
+    },
+    {
+      "name": "PUT with a content type and a trailing slash in baseUrl",
+      "baseUrl": "http://localhost:3000/_storage/",
+      "key": "t1/media/42/source.mp4",
+      "method": "PUT",
+      "expiresIn": 300,
+      "contentType": "image/svg+xml",
+      "url": "http://localhost:3000/_storage/t1/media/42/source.mp4?X-Lw-Content-Type=image%2Fsvg%2Bxml&X-Lw-Expires=1767323345&X-Lw-Method=PUT&X-Lw-Signature=636a73fbda07750ede261a698483783c3f070559f4be7b7228ef7c93667292b4"
+    }
+  ]
+}

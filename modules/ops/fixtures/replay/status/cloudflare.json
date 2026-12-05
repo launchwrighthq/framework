@@ -1,0 +1,189 @@
+{
+  "supplier": "cloudflare",
+  "source": "Cloudflare API v4, GET /user/tokens/verify and GET /accounts/{id}/subscriptions, https://developers.cloudflare.com/api/resources/accounts/subresources/subscriptions/",
+  "config": {
+    "token": "cf-sekret-0006",
+    "accountId": "023e105f4ecef8ad9ca31a8372d0c353"
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+          "headers": {
+            "authorization": "Bearer cf-sekret-0006"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "success": true,
+            "errors": [],
+            "messages": [
+              {
+                "code": 10000,
+                "message": "This API Token is valid and active"
+              }
+            ],
+            "result": {
+              "id": "ed17574386854bf78a67040be0a770b0",
+              "status": "active"
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/accounts/023e105f4ecef8ad9ca31a8372d0c353/subscriptions",
+          "headers": {
+            "authorization": "Bearer cf-sekret-0006"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": [
+              {
+                "id": "506e3185e9c882d175a2d0cb0093d9f2",
+                "state": "Paid",
+                "rate_plan": {
+                  "id": "workers_paid"
+                },
+                "frequency": "monthly",
+                "price": 5,
+                "currency": "USD"
+              },
+              {
+                "id": "e7d4c1b8a2f94e1c9a6b3d2f1e0c9b8a",
+                "state": "Paid",
+                "rate_plan": {
+                  "id": "pro"
+                },
+                "frequency": "monthly",
+                "price": 25,
+                "currency": "USD"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+          "headers": {
+            "authorization": "Bearer cf-sekret-0006"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "success": true,
+            "errors": [],
+            "messages": [
+              {
+                "code": 10000,
+                "message": "This API Token is valid and active"
+              }
+            ],
+            "result": {
+              "id": "ed17574386854bf78a67040be0a770b0",
+              "status": "active"
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/accounts/023e105f4ecef8ad9ca31a8372d0c353/subscriptions",
+          "headers": {
+            "authorization": "Bearer cf-sekret-0006"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": [
+              {
+                "id": "506e3185e9c882d175a2d0cb0093d9f2",
+                "state": "Paid",
+                "rate_plan": {
+                  "id": "workers_paid"
+                },
+                "frequency": "monthly",
+                "price": 5,
+                "currency": "USD"
+              },
+              {
+                "id": "e7d4c1b8a2f94e1c9a6b3d2f1e0c9b8a",
+                "state": "AwaitingPayment",
+                "rate_plan": {
+                  "id": "pro"
+                },
+                "frequency": "monthly",
+                "price": 25,
+                "currency": "USD"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+          "headers": {
+            "authorization": "Bearer cf-sekret-0006"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "success": false,
+            "errors": [
+              {
+                "code": 1000,
+                "message": "Invalid API Token"
+              }
+            ],
+            "messages": [],
+            "result": null
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+          "headers": {
+            "authorization": "Bearer cf-sekret-0006"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "success": true,
+            "result": {
+              "id": "ed17"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

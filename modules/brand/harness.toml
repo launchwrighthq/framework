@@ -1,0 +1,6 @@
+# The brand module's skill (spec 2.21, 2.33). Paths are relative to this folder.
+# `lw harness sync` reads it; modules/harness/README.md gives the format.
+
+[[skill]]
+id = "lw-brand"
+dir = "harness/skills/lw-brand"

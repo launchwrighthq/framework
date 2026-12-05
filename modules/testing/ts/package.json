@@ -1,0 +1,97 @@
+{
+  "name": "@launchwrighthq/testing",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./vitest": {
+      "types": "./src/vitest/index.mts",
+      "default": "./src/services/vitest-entry.mjs"
+    },
+    "./eslint": {
+      "types": "./src/eslint/index.mts",
+      "default": "./src/services/eslint-entry.mjs"
+    },
+    "./playwright": {
+      "types": "./src/playwright/index.mts",
+      "default": "./src/services/playwright-entry.mjs"
+    },
+    "./playwright/test": "./src/playwright/services/fixtures.mts",
+    "./commands": "./src/commands/index.mts",
+    "./make": "./src/commands/make-test.command.mts",
+    "./anatomy": "./src/services/anatomy.mts",
+    "./testing": "./src/testing/contract.mts"
+  },
+  "launchwright": {
+    "fixtures": ["contract"]
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@launchwrighthq/kernel": "workspace:*",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
+    "smol-toml": "^1.9.1",
+    "tsx": "^4.23.15"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/dev": "workspace:*",
+    "@playwright/test": "^1.64.1",
+    "@solidjs/router": ">=0.9.0 <2",
+    "@solidjs/testing-library": "^0.8.0",
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/react": "^16.3.0",
+    "@vitest/eslint-plugin": "^1.6.28",
+    "eslint": "^10.14.0",
+    "vitest": "^5.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@vitest/eslint-plugin": {
+      "optional": true
+    },
+    "eslint": {
+      "optional": true
+    },
+    "@launchwrighthq/db": {
+      "optional": true
+    },
+    "@launchwrighthq/dev": {
+      "optional": true
+    },
+    "@playwright/test": {
+      "optional": true
+    },
+    "@solidjs/router": {
+      "optional": true
+    },
+    "@solidjs/testing-library": {
+      "optional": true
+    },
+    "@testing-library/dom": {
+      "optional": true
+    },
+    "@testing-library/react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/dev": "workspace:*",
+    "@playwright/test": "^1.64.1",
+    "@solidjs/testing-library": "^0.8.10",
+    "@testing-library/dom": "^10.4.0",
+    "@types/node": "^22.19.0",
+    "@vitest/eslint-plugin": "^1.6.28",
+    "eslint": "^10.14.0",
+    "jsdom": "^31.0.0",
+    "solid-js": "~1.9.18",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0",
+    "vite-plugin-solid": "~2.11.15",
+    "vitest": "^5.1.0"
+  }
+}

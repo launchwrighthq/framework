@@ -1,0 +1,7 @@
+---
+description: A bad fixture.
+service: text.small
+version: 2
+variables: {}
+---
+{% block user %}x{% endblock %}

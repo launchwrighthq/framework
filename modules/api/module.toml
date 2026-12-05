@@ -1,0 +1,12 @@
+name = "api"
+summary = "API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per version, llms.txt, versioning, API keys, idempotency keys, per-caller rate buckets, an MCP server with OAuth 2.1 and a typed client"
+requires = ["kernel", "db", "http", "rbac", "audit"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers = ["apiProvider"]
+schema    = "ts/src/schema.mts"
+tables    = ["api.keys", "api.idempotency", "api.oauth_clients", "api.oauth_codes", "api.oauth_tokens", "api.oauth_grants", "api.oauth_requests"]
+routes    = ["openapi", "docs", "docs.endpoint", "llms", "mcp", "mcp.stream", "oauth.register", "oauth.authorize", "oauth.approve", "oauth.token", "oauth.metadata", "oauth.resource", "oauth.request", "oauth.decide", "oauth.grants", "oauth.grants.revoke"]
+commands  = ["lw contract", "lw api import"]

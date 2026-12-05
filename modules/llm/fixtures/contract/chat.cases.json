@@ -1,0 +1,37 @@
+{
+  "kind": "chat",
+  "specVersion": "2",
+  "description": "The case names of the chat suite. A case with input and expect is data: the suite sends a call with the marker [case:status-<status>] and compares the LlmError it gets, in both runtimes.",
+  "cases": [
+    { "name": "a text answer has text, usage and the model" },
+    { "name": "a required tool gives a tool call with parsed arguments" },
+    { "name": "a tool result goes back and the model answers" },
+    { "name": "a tool result with an image and an error flag goes back, or fails as unsupported" },
+    { "name": "a schema answer is JSON that matches the schema" },
+    { "name": "an image part is accepted" },
+    { "name": "a stream yields text deltas and ends with finish" },
+    { "name": "a blank answer comes back as empty text, not an error" },
+    {
+      "name": "HTTP 429 fails with LlmError of kind rate_limit",
+      "input": { "status": 429 },
+      "expect": { "kind": "rate_limit", "status": 429, "retryAfterMs": 2000, "keyInMessage": false }
+    },
+    {
+      "name": "HTTP 400 fails with LlmError of kind invalid_request",
+      "input": { "status": 400 },
+      "expect": { "kind": "invalid_request", "status": 400, "keyInMessage": false }
+    },
+    {
+      "name": "HTTP 401 fails with LlmError of kind auth",
+      "input": { "status": 401 },
+      "expect": { "kind": "auth", "status": 401, "keyInMessage": false }
+    },
+    {
+      "name": "HTTP 500 fails with LlmError of kind server",
+      "input": { "status": 500 },
+      "expect": { "kind": "server", "status": 500, "keyInMessage": false }
+    },
+    { "name": "a stream error before the first delta fails with LlmError" },
+    { "name": "the model list gives model ids" }
+  ]
+}

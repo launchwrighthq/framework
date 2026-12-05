@@ -1,0 +1,23 @@
+{
+  "kind": "payment",
+  "specVersion": "1",
+  "cases": [
+    { "name": "capabilities are known names, and a driver has a checkout kind" },
+    { "name": "listMethods gives at least one method with an id" },
+    { "name": "createCheckout gives the checkout kind of the capabilities and the provider ref" },
+    { "name": "verifyWebhook accepts the signed success, and names the provider ref" },
+    { "name": "verifyWebhook refuses a request without the check headers" },
+    { "name": "verifyWebhook refuses a body signed by a key that the driver does not trust, when the signature is in the body" },
+    { "name": "verifyWebhook refuses a body with one changed byte, when the provider signs the body" },
+    { "name": "verifyWebhook refuses the same JSON serialised again (not the raw bytes), when the provider signs the body" },
+    { "name": "verifyWebhook refuses a timestamp outside the tolerance" },
+    { "name": "verifyWebhook gives null for a signed event that the driver does not read" },
+    { "name": "fetchStatus names the provider ref and a known status" },
+    { "name": "refund resolves for a driver with refunds" },
+    { "name": "createSubscription gives a redirect, and cancelSubscription resolves, for a driver with subscriptions" },
+    { "name": "createCheckout with ui embed gives the widget parameters, for a driver with embeddedCheckout" },
+    { "name": "verifyPurchase gives a succeeded event for the provider ref, for a driver with storePurchase" },
+    { "name": "verifyPurchase refuses a purchase that the store does not hold" },
+    { "name": "createSubscription refuses a period outside the declared limit" }
+  ]
+}

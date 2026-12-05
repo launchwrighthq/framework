@@ -1,0 +1,20 @@
+# The deploy environments of __NAME__. `lw deploy run <environment>` plans the steps of one
+# environment in order, and `--apply` runs them. production has no branch, so only an operator
+# deploys it. Set `branch = "main"` and run `lw ci workflows` to deploy it on each push.
+[environments.production]
+runner = "github"
+targets = ["production"]
+
+[[environments.production.steps]]
+kind = "images"
+registry = "ghcr"
+repository = "ghcr.io/__NAME__"
+
+[[environments.production.steps]]
+kind = "migrate"
+
+[[environments.production.steps]]
+kind = "release"
+
+[[environments.production.steps]]
+kind = "verify"

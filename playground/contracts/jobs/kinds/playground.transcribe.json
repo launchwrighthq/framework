@@ -1,0 +1,13 @@
+{
+  "kind": "playground.transcribe",
+  "owner": "ai",
+  "payload": {
+    "type": "object",
+    "required": ["voice_id", "user_id"],
+    "properties": {
+      "voice_id": { "type": "string", "minLength": 1 },
+      "user_id": { "type": "string", "minLength": 1 }
+    },
+    "additionalProperties": false
+  }
+}

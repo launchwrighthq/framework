@@ -1,0 +1,43 @@
+{
+  "source": "Cloudflare Turnstile siteverify, POST https://challenges.cloudflare.com/turnstile/v0/siteverify, form fields secret, response, remoteip. Bodies as the API documents them (developers.cloudflare.com/turnstile/get-started/server-side-validation). The secret is a Cloudflare test secret.",
+  "config": {
+    "secret": "1x0000000000000000000000000000000AA",
+    "hostnames": ["app.example.com"],
+    "action": "signup"
+  },
+  "url": "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+  "tokens": {
+    "lw-contract-pass.0000000000000000": "ok",
+    "lw-contract-fail.0000000000000000": "invalidToken",
+    "lw-contract-spent.000000000000000": "duplicate"
+  },
+  "responses": {
+    "ok": {
+      "status": 200,
+      "body": {
+        "success": true,
+        "challenge_ts": "2026-11-11T10:00:00.000Z",
+        "hostname": "app.example.com",
+        "error-codes": [],
+        "action": "signup",
+        "cdata": "",
+        "metadata": { "ephemeral_id": "x:0000000000000001" }
+      }
+    },
+    "otherHost": {
+      "status": 200,
+      "body": { "success": true, "challenge_ts": "2026-11-11T10:00:00.000Z", "hostname": "evil.example.net", "error-codes": [], "action": "signup", "cdata": "" }
+    },
+    "otherAction": {
+      "status": 200,
+      "body": { "success": true, "challenge_ts": "2026-11-11T10:00:00.000Z", "hostname": "app.example.com", "error-codes": [], "action": "login", "cdata": "" }
+    },
+    "invalidToken": { "status": 200, "body": { "success": false, "error-codes": ["invalid-input-response"], "messages": [] } },
+    "duplicate": { "status": 200, "body": { "success": false, "error-codes": ["timeout-or-duplicate"], "messages": [] } },
+    "badSecret": { "status": 200, "body": { "success": false, "error-codes": ["invalid-input-secret"], "messages": [] } },
+    "internalError": { "status": 200, "body": { "success": false, "error-codes": ["internal-error"], "messages": [] } },
+    "badRequest": { "status": 400, "body": { "success": false, "error-codes": ["bad-request"], "messages": [] } },
+    "serverError": { "status": 503, "body": "<html><body>Service Unavailable</body></html>" },
+    "notJson": { "status": 200, "body": "<html><body>captive portal</body></html>" }
+  }
+}

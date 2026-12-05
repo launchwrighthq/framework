@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "driver": "victorialogs",
+  "recorded": "2026-11-13",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "http://victorialogs:9428/select/logsql/query?query=error&start=2027-01-15T07%3A00%3A00.000Z&end=2027-01-15T08%3A00%3A00.000Z&limit=50",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/stream+json" },
+        "body": "{\"_msg\":\"job failed\",\"_stream\":\"{service=\\\"api\\\"}\",\"_time\":\"2027-01-15T07:10:00Z\",\"level\":\"error\",\"service\":\"api\",\"job\":\"export\"}\n{\"_msg\":\"render error\",\"_stream\":\"{service=\\\"api\\\"}\",\"_time\":\"2027-01-15T07:40:00Z\",\"level\":\"warn\",\"service\":\"api\",\"route\":\"/v1/a\"}\n"
+      }
+    }
+  ]
+}

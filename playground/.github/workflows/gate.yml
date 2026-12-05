@@ -1,0 +1,148 @@
+# The gate on each push to main and each pull request:
+# - verify: `lw verify --no-test` runs the steps of ci.gate. A pull request runs the steps that its
+#   changed files touch. A push to main runs every step.
+# - test: `lw test` in 4 shards. Each shard keeps its output and its record file
+#   `.lw/test-runs/remote/record.json` in the artifact `lw-test-record-<shard>`.
+# - test-count: the planned files of the shard records must add up to `lw test --list --count`. It
+#   uploads the shard records and `count.txt` as the artifact `lw-test-record`.
+# The actions test target starts this workflow with the input `lw_test_args`, a JSON list of
+# `lw test` arguments. Without it, the tests run with `--all`. The runner consumes each log line
+# that starts with `::`, so the target reads the records from the artifact `lw-test-record`. The
+# target also sends `lw_dispatch_id`: the run name holds it, so the target finds its own run, and
+# the concurrency group holds it, so two dispatches on one branch never cancel each other.
+# The jobs stop after 45 minutes, so a step past its 30-minute budget reports hung itself.
+# `lw ci run gate` runs this file on your machine.
+name: gate
+run-name: ${{ inputs.lw_dispatch_id && format('gate lw test {0}', inputs.lw_dispatch_id) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      lw_test_args:
+        description: The lw test arguments, a JSON list
+        required: false
+        default: '["--all"]'
+      lw_dispatch_id:
+        description: The id of one actions target dispatch. The run name holds it.
+        required: false
+        default: ''
+
+concurrency:
+  group: gate-${{ github.event_name }}-${{ github.ref }}-${{ inputs.lw_dispatch_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: install
+        run: npm ci
+      - name: verify
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: |
+          if [ -n "$BASE" ]; then npx lw verify --no-test --base "$BASE"; else npx lw verify --no-test --all; fi
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: install
+        run: npm ci
+      - uses: astral-sh/setup-uv@v6
+      - name: install python
+        run: if [ -f uv.lock ]; then uv sync --all-packages --frozen; fi
+      - name: lw test
+        env:
+          LW_TEST_INPUT: ${{ inputs.lw_test_args || '["--all"]' }}
+          LW_TEST_SHARD: ${{ matrix.shard }}/4
+        run: |
+          set -o pipefail
+          mkdir -p lw-test-record
+          LW_TEST_ARGS="$(node -e 'console.log(JSON.stringify([...JSON.parse(process.env.LW_TEST_INPUT), "--shard", process.env.LW_TEST_SHARD]))')"
+          export LW_TEST_ARGS
+          npx lw test --args-from-env | tee lw-test-record/output.txt
+      # --args-from-env writes the record file on every exit. .lw is a hidden folder, and
+      # upload-artifact leaves out hidden files, so the record goes beside the output.
+      - name: copy the record
+        if: always()
+        run: cp .lw/test-runs/remote/record.json lw-test-record/record.json
+      - name: keep the record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lw-test-record-${{ matrix.shard }}
+          path: lw-test-record
+          if-no-files-found: error
+
+  test-count:
+    needs: test
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: install
+        run: npm ci
+      - uses: astral-sh/setup-uv@v6
+      - name: install python
+        run: if [ -f uv.lock ]; then uv sync --all-packages --frozen; fi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lw-test-record-*
+          path: lw-test-records
+      - name: compare the shard counts with lw test --list --count
+        env:
+          LW_TEST_INPUT: ${{ inputs.lw_test_args || '["--all"]' }}
+        run: |
+          LW_TEST_ARGS="$(node -e 'console.log(JSON.stringify([...JSON.parse(process.env.LW_TEST_INPUT), "--list", "--count"]))')"
+          export LW_TEST_ARGS
+          total=$(npx lw test --args-from-env | sed -n 1p)
+          mkdir -p lw-test-records
+          echo "$total" > lw-test-records/count.txt
+          sum=$(node -e '
+            const fs = require("node:fs");
+            let sum = 0;
+            for (const file of process.argv.slice(1)) {
+              if (!fs.existsSync(file)) { console.error(file + ": no lw test record file"); process.exit(1); }
+              sum += JSON.parse(fs.readFileSync(file, "utf8")).plan.files.length;
+            }
+            console.log(sum);
+          ' lw-test-records/*/record.json)
+          echo "the shards ran $sum planned files; lw test --list --count gives $total"
+          test "$sum" -eq "$total"
+      # The actions test target downloads this artifact with gh run download -n lw-test-record.
+      - name: keep the records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lw-test-record
+          path: lw-test-records
+          if-no-files-found: error

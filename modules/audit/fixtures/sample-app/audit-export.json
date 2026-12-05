@@ -1,0 +1,59 @@
+{
+  "source": "The console audit log of a sample app: its rows, the cells of its CSV export and the answers of its cell guard.",
+  "rows": [
+    {
+      "operator": "owner@example.invalid",
+      "action": "project.archive",
+      "target": "project:old",
+      "reason": "Closed by \"two\" owners",
+      "ip": "192.0.2.7",
+      "createdAt": "2026-10-01T10:00:00.000Z"
+    },
+    {
+      "operator": "system",
+      "action": "project.pause",
+      "target": "project:full",
+      "reason": "Quota reached",
+      "detail": "{\"state\":{\"from\":\"live\",\"to\":\"paused\"}}",
+      "createdAt": "2026-10-05T10:00:00.000Z"
+    },
+    {
+      "operator": "owner@example.invalid",
+      "action": "user.suspend",
+      "target": "user:x",
+      "reason": "=HYPERLINK(\"http://bad.example\")",
+      "ip": "192.0.2.7",
+      "createdAt": "2026-10-10T10:00:00.000Z"
+    }
+  ],
+  "csv": {
+    "header": ["created_at", "operator", "action", "target", "reason", "detail", "ip"],
+    "exports": [
+      {
+        "action": "user.suspend",
+        "line": "2026-10-10T10:00:00.000Z,owner@example.invalid,user.suspend,user:x,\"'=HYPERLINK(\"\"http://bad.example\"\")\",,192.0.2.7",
+        "cells": ["2026-10-10T10:00:00.000Z", "owner@example.invalid", "user.suspend", "user:x", "\"'=HYPERLINK(\"\"http://bad.example\"\")\"", "", "192.0.2.7"]
+      },
+      {
+        "action": "project.pause",
+        "line": "2026-10-05T10:00:00.000Z,system,project.pause,project:full,Quota reached,\"{\"\"state\"\":{\"\"from\"\":\"\"live\"\",\"\"to\"\":\"\"paused\"\"}}\",",
+        "cells": ["2026-10-05T10:00:00.000Z", "system", "project.pause", "project:full", "Quota reached", "\"{\"\"state\"\":{\"\"from\"\":\"\"live\"\",\"\"to\"\":\"\"paused\"\"}}\"", ""]
+      }
+    ],
+    "exportRow": { "action": "audit.export", "target": "audit:csv", "ip": "127.0.0.1", "detail": { "action": "user.suspend", "sort": "createdAt", "dir": "desc", "rows": 1 } }
+  },
+  "csvCell": [
+    { "value": null, "cell": "" },
+    { "value": "plain", "cell": "plain" },
+    { "value": "a,b", "cell": "\"a,b\"" },
+    { "value": "line\nbreak", "cell": "\"line\nbreak\"" },
+    { "value": "say \"hi\"", "cell": "\"say \"\"hi\"\"\"" },
+    { "value": "=1", "cell": "'=1" },
+    { "value": "+1", "cell": "'+1" },
+    { "value": "-1", "cell": "'-1" },
+    { "value": "@1", "cell": "'@1" },
+    { "value": "\t1", "cell": "'\t1" },
+    { "value": "\r1", "cell": "\"'\r1\"" },
+    { "value": "=1,2", "cell": "\"'=1,2\"" }
+  ]
+}

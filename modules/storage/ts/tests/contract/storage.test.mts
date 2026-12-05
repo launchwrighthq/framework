@@ -1,0 +1,35 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runContract } from '@launchwrighthq/kernel/testing';
+import { S3StorageDriver } from '../../src/drivers/storage/s3.mts';
+import { BunnyStorageDriver, LocalStorageDriver } from '../../src/index.mts';
+import { FakeStorageDriver, storageContract } from '../../src/testing/index.mts';
+import { emulateBunny, emulateS3 } from '../support/emulators.mts';
+
+const CREDENTIALS = { accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY' };
+
+runContract(storageContract, () => new FakeStorageDriver());
+
+runContract(
+  storageContract,
+  () =>
+    new LocalStorageDriver({
+      root: mkdtempSync(join(tmpdir(), 'lw-storage-')),
+      baseUrl: 'http://localhost:3000/_storage',
+      signingKey: 'local-signing-key-for-tests-only-0123456789',
+    }),
+);
+
+// Without baseUrl and signingKey the local driver has no presign capability.
+runContract(storageContract, () => new LocalStorageDriver({ root: mkdtempSync(join(tmpdir(), 'lw-storage-')) }));
+
+runContract(storageContract, () => {
+  emulateS3(2);
+  return new S3StorageDriver({ bucket: 'media', region: 'auto', endpoint: 'https://acc.r2.cloudflarestorage.com', forcePathStyle: true, ...CREDENTIALS });
+});
+
+runContract(storageContract, () => {
+  const bunny = emulateBunny({ zone: 'lw-test', accessKey: 'zone-password' });
+  return new BunnyStorageDriver({ zone: 'lw-test', accessKey: 'zone-password' }, { fetch: bunny.fetch });
+});

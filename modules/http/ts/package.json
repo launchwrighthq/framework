@@ -1,0 +1,40 @@
+{
+  "name": "@launchwrighthq/http",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./testing": "./src/testing/index.mts"
+  },
+  "launchwright": {
+    "fixtures": ["contract"]
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@hono/aws-lambda": "^1.0.1",
+    "@hono/node-server": "~2.1.6",
+    "@launchwrighthq/kernel": "workspace:*",
+    "hono": "~4.13.17",
+    "undici": "^8.12.0"
+  },
+  "devDependencies": {
+    "@launchwrighthq/observe": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  },
+  "sideEffects": false,
+  "peerDependencies": {
+    "@launchwrighthq/observe": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/observe": {
+      "optional": true
+    }
+  }
+}

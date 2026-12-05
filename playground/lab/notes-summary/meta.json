@@ -1,0 +1,13 @@
+{
+  "title": "Notes summary on the home screen",
+  "type": "ui",
+  "status": "open",
+  "question": "Which notes summary do we build for the home screen?",
+  "variants": [
+    { "id": "current", "name": "Current", "caption": "The shipped summary" },
+    { "id": "a", "name": "Card", "caption": "A card with the count and one action\nBorrows the heading of the profile page" },
+    { "id": "b", "name": "Banner", "caption": "One line with the count, under the page title" }
+  ],
+  "ask": { "kind": "choice", "question": "Which variant would you ship?" },
+  "ui": { "devices": ["phone", "desktop"], "states": ["empty", "many"] }
+}

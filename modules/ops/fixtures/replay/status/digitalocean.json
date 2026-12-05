@@ -1,0 +1,141 @@
+{
+  "supplier": "digitalocean",
+  "source": "DigitalOcean API v2, GET /v2/account and GET /v2/customers/my/balance, https://docs.digitalocean.com/reference/api/digitalocean/#tag/Billing",
+  "config": {
+    "token": "do-sekret-0004",
+    "minBalance": 25
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/account",
+          "headers": {
+            "authorization": "Bearer do-sekret-0004"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "account": {
+              "droplet_limit": 25,
+              "email": "ops@example.com",
+              "uuid": "b6fr89dbf6d9156cace5f3c78dc9851d957381ef",
+              "email_verified": true,
+              "status": "active",
+              "status_message": ""
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/customers/my/balance",
+          "headers": {
+            "authorization": "Bearer do-sekret-0004"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "month_to_date_balance": "-420.50",
+            "account_balance": "-500.00",
+            "month_to_date_usage": "79.50",
+            "generated_at": "2026-11-11T09:00:00Z"
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/account",
+          "headers": {
+            "authorization": "Bearer do-sekret-0004"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "account": {
+              "droplet_limit": 25,
+              "email": "ops@example.com",
+              "uuid": "b6fr89dbf6d9156cace5f3c78dc9851d957381ef",
+              "email_verified": true,
+              "status": "locked",
+              "status_message": "Your account has been locked for non-payment."
+            }
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/account",
+          "headers": {
+            "authorization": "Bearer do-sekret-0004"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "id": "Unauthorized",
+            "message": "Unable to authenticate you"
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/account",
+          "headers": {
+            "authorization": "Bearer do-sekret-0004"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "account": {
+              "droplet_limit": 25,
+              "email": "ops@example.com",
+              "uuid": "b6fr89dbf6d9156cace5f3c78dc9851d957381ef",
+              "email_verified": true,
+              "status": "active",
+              "status_message": ""
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/customers/my/balance",
+          "headers": {
+            "authorization": "Bearer do-sekret-0004"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "month_to_date_balance": null
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "balance": {
+        "minor": 42050,
+        "currency": "USD"
+      }
+    }
+  }
+}

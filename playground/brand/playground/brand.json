@@ -1,0 +1,19 @@
+{
+  "seo": {
+    "description": "Playground."
+  },
+  "name": "Playground",
+  "title": "Launchwright Playground",
+  "colors": {
+    "seed": "#1f6f5c",
+    "variant": "tonal-spot"
+  },
+  "fonts": [
+    {
+      "family": "Noto Sans",
+      "role": "display",
+      "file": "fonts/NotoSans-Subset.ttf",
+      "licence": "fonts/OFL.txt"
+    }
+  ]
+}

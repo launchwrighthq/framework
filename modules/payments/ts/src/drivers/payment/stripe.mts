@@ -1,0 +1,279 @@
+// Stripe over its REST API with `fetch`: Checkout Sessions, Subscriptions, Refunds, the Billing
+// portal. The webhook check: `Stripe-Signature: t=<t>,v1=<hex>` is HMAC-SHA256 of `<t>.<raw body>`
+// with the `whsec_` secret, within the tolerance (docs.stripe.com/webhooks/signature).
+import { BaseDriver, LaunchwrightError, systemClock, z } from '@launchwrighthq/kernel';
+import { money } from '../../services/money.mts';
+import { type DriverDeps, expectAnswer, type FetchFn, formEncode, requestJson } from '../../services/provider-http.mts';
+import { hexMatches, requireFresh, timedSignatures } from '../../services/signatures.mts';
+import {
+  type CheckoutInput,
+  header,
+  type PayMethod,
+  PAYMENT_SPEC_VERSION,
+  type PaymentDriver,
+  type PaymentEvent,
+  type PaymentEventStatus,
+  type PaymentLimits,
+  parseJsonBody,
+  type RedirectCheckout,
+  type RefundRequest,
+  type RefundResult,
+  signatureError,
+  type SubscriptionInput,
+  type SubscriptionUpdate,
+  type WebhookHeaders,
+} from './contract.mts';
+
+export const stripePaymentConfig = z.object({
+  /** The secret API key, `sk_live_` or `sk_test_`. */
+  secretKey: z.string().min(1),
+  /** The webhook endpoint secret, `whsec_`. */
+  webhookSecret: z.string().min(1),
+  /** The pinned API version, sent as `Stripe-Version`. */
+  apiVersion: z.string().min(1).default('2026-10-28.endive'),
+  apiUrl: z.url().default('https://api.stripe.com'),
+  toleranceSec: z.number().int().positive().default(300),
+  timeoutMs: z.number().int().positive().default(15_000),
+  /** The methods that `listMethods` gives. Stripe Checkout picks the real ones per buyer. */
+  methods: z
+    .array(z.object({ id: z.string().min(1), label: z.string().min(1) }))
+    .default([{ id: 'card', label: 'Card' }]),
+});
+export type StripePaymentConfig = z.infer<typeof stripePaymentConfig>;
+
+type Json = Record<string, any>;
+
+const SUBSCRIPTION_STATES: Record<string, SubscriptionUpdate['state']> = {
+  active: 'active',
+  trialing: 'trialing',
+  past_due: 'past_due',
+  unpaid: 'past_due',
+  canceled: 'canceled',
+  incomplete_expired: 'canceled',
+};
+
+function str(v: unknown): string | undefined {
+  return typeof v === 'string' && v !== '' ? v : undefined;
+}
+
+function at(seconds: unknown): Date | undefined {
+  return typeof seconds === 'number' ? new Date(seconds * 1000) : undefined;
+}
+
+/** The id of an expandable field: the string itself, or `id` of the expanded object. */
+function idOf(v: unknown): string | undefined {
+  return str(v) ?? (typeof v === 'object' && v !== null ? str((v as Json).id) : undefined);
+}
+
+export class StripePaymentDriver extends BaseDriver implements PaymentDriver {
+  readonly limits: PaymentLimits = {};
+  private readonly cfg: StripePaymentConfig;
+  private readonly fetchFn: FetchFn;
+  private readonly now: () => Date;
+
+  constructor(cfg: Record<string, unknown>, deps: DriverDeps = {}) {
+    super('stripe', PAYMENT_SPEC_VERSION, ['hostedCheckout', 'subscriptions', 'refunds', 'webhooks']);
+    this.cfg = stripePaymentConfig.parse(cfg);
+    this.fetchFn = deps.fetch ?? ((input, init) => fetch(input, init));
+    const clock = deps.clock ?? systemClock;
+    this.now = () => clock.date();
+  }
+
+  async listMethods(): Promise<PayMethod[]> {
+    return this.cfg.methods.map((m) => ({ id: m.id, label: m.label, kind: 'card' as const }));
+  }
+
+  async createCheckout(input: CheckoutInput): Promise<RedirectCheckout> {
+    const session = await this.call('POST', '/v1/checkout/sessions', 'checkout.create', {
+      mode: 'payment',
+      ...this.sessionFields(input),
+      payment_intent_data: { metadata: { order_id: input.orderId } },
+    }, input.idempotencyKey);
+    return this.redirectOf(session);
+  }
+
+  async createSubscription(input: SubscriptionInput): Promise<RedirectCheckout> {
+    const session = await this.call('POST', '/v1/checkout/sessions', 'subscription.create', {
+      mode: 'subscription',
+      ...this.sessionFields(input, { interval: 'day', interval_count: input.periodDays }),
+      subscription_data: { metadata: { order_id: input.orderId } },
+    }, input.idempotencyKey);
+    return this.redirectOf(session);
+  }
+
+  async cancelSubscription(ref: string, atPeriodEnd: boolean): Promise<void> {
+    const path = `/v1/subscriptions/${encodeURIComponent(ref)}`;
+    if (atPeriodEnd) await this.call('POST', path, 'subscription.cancel', { cancel_at_period_end: true });
+    else await this.call('DELETE', path, 'subscription.cancel');
+  }
+
+  async customerPortalUrl(customerRef: string, returnUrl: string): Promise<string> {
+    const portal = await this.call('POST', '/v1/billing_portal/sessions', 'portal.create', { customer: customerRef, return_url: returnUrl });
+    const url = str(portal.url);
+    expectAnswer(url !== undefined, this.name, 'portal.create', 'url');
+    return url as string;
+  }
+
+  async refund(input: RefundRequest): Promise<RefundResult> {
+    let intent = input.chargeRef ?? undefined;
+    if (!intent) {
+      const session = await this.session(input.providerRef);
+      intent = idOf(session.payment_intent);
+    }
+    if (!intent) {
+      throw new LaunchwrightError('payments.refund.unpaid', `Stripe session ${input.providerRef} has no payment intent to refund.`, { context: { driver: this.name } });
+    }
+    const refund = await this.call(
+      'POST',
+      '/v1/refunds',
+      'refund.create',
+      { payment_intent: intent, ...(input.amount ? { amount: input.amount.minor.toString() } : {}), metadata: { provider_ref: input.providerRef } },
+      input.idempotencyKey,
+    );
+    const ref = str(refund.id);
+    const amount = typeof refund.amount === 'number' && str(refund.currency) ? money(refund.currency, refund.amount) : undefined;
+    return { status: refund.status === 'succeeded' ? 'succeeded' : 'pending', ...(ref ? { ref } : {}), ...(amount ? { amount } : {}) };
+  }
+
+  async verifyWebhook(raw: Uint8Array, headers: WebhookHeaders): Promise<PaymentEvent | null> {
+    const value = header(headers, 'stripe-signature');
+    if (value === '') throw signatureError(this.name, 'header Stripe-Signature is missing');
+    const { t, v1 } = timedSignatures(value);
+    if (!/^\d+$/.test(t) || v1.length === 0) throw signatureError(this.name, 'header Stripe-Signature has no t or v1');
+    if (!v1.some((sig) => hexMatches(this.cfg.webhookSecret, [`${t}.`, raw], sig))) throw signatureError(this.name, 'no v1 signature matches the body');
+    requireFresh(this.name, t, this.now(), this.cfg.toleranceSec, 'the timestamp is outside the tolerance');
+    const event = parseJsonBody(this.name, raw);
+    return this.mapEvent(event);
+  }
+
+  async fetchStatus(providerRef: string): Promise<PaymentEvent> {
+    const session = await this.session(providerRef);
+    return { ...this.sessionEvent(session, this.sessionStatus(session)), raw: session };
+  }
+
+  /** A Stripe event in one shape, or null for an event type this driver does not read. */
+  mapEvent(event: Json): PaymentEvent | null {
+    const object = (event.data?.object ?? {}) as Json;
+    const base = { eventId: str(event.id) as string, occurredAt: at(event.created) ?? this.now(), raw: event };
+    switch (event.type) {
+      case 'checkout.session.completed':
+        return { ...this.sessionEvent(object, this.sessionStatus(object)), ...base };
+      case 'checkout.session.async_payment_succeeded':
+        return { ...this.sessionEvent(object, 'succeeded'), ...base };
+      case 'checkout.session.async_payment_failed':
+        return { ...this.sessionEvent(object, 'failed'), ...base };
+      case 'checkout.session.expired':
+        return { ...this.sessionEvent(object, 'expired'), ...base };
+      case 'refund.created':
+      case 'refund.updated': {
+        if (object.status !== 'succeeded') return null;
+        const chargeRef = idOf(object.payment_intent);
+        const ref = str(object.id);
+        if (!ref || typeof object.amount !== 'number' || !str(object.currency)) return null;
+        return { ...base, status: 'refunded', ...(chargeRef ? { chargeRef } : {}), refund: { ref, amount: money(object.currency, object.amount) } };
+      }
+      case 'customer.subscription.created':
+      case 'customer.subscription.updated':
+      case 'customer.subscription.deleted': {
+        const subscription = this.subscriptionOf(object, event.type === 'customer.subscription.deleted');
+        if (!subscription) return null;
+        const orderId = str(object.metadata?.order_id);
+        return { ...base, subscription, ...(orderId ? { orderId } : {}) };
+      }
+      default:
+        return null;
+    }
+  }
+
+  private sessionStatus(session: Json): PaymentEventStatus {
+    if (session.status === 'expired') return 'expired';
+    if (session.status === 'complete') return session.payment_status === 'unpaid' ? 'confirming' : 'succeeded';
+    return 'pending';
+  }
+
+  private sessionEvent(session: Json, status: PaymentEventStatus): Omit<PaymentEvent, 'raw'> {
+    const providerRef = str(session.id);
+    const chargeRef = idOf(session.payment_intent);
+    const orderId = str(session.metadata?.order_id) ?? str(session.client_reference_id);
+    const amount = typeof session.amount_total === 'number' && str(session.currency) ? money(session.currency, session.amount_total) : undefined;
+    const subscriptionRef = idOf(session.subscription);
+    return {
+      ...(providerRef ? { providerRef } : {}),
+      ...(chargeRef ? { chargeRef } : {}),
+      ...(orderId ? { orderId } : {}),
+      status,
+      ...(amount ? { amount } : {}),
+      ...(subscriptionRef && status === 'succeeded' ? { subscription: { ref: subscriptionRef, state: 'active' as const } } : {}),
+      occurredAt: this.now(),
+    };
+  }
+
+  /** In API versions since 2025-03-31 the period sits on the subscription item. Both places are read. */
+  private subscriptionOf(sub: Json, deleted: boolean): SubscriptionUpdate | undefined {
+    const ref = str(sub.id);
+    const state = deleted ? 'canceled' : SUBSCRIPTION_STATES[String(sub.status)];
+    if (!ref || !state) return undefined;
+    const item = (sub.items?.data?.[0] ?? {}) as Json;
+    const periodEnd = at(item.current_period_end) ?? at(sub.current_period_end);
+    const planRef = idOf(item.price);
+    return {
+      ref,
+      state,
+      ...(periodEnd ? { periodEnd } : {}),
+      ...(planRef ? { planRef } : {}),
+      ...(typeof sub.cancel_at_period_end === 'boolean' ? { cancelAtPeriodEnd: sub.cancel_at_period_end } : {}),
+    };
+  }
+
+  private sessionFields(input: CheckoutInput, recurring?: { interval: string; interval_count: number }): Json {
+    const lineItem = input.planRef
+      ? { price: input.planRef, quantity: 1 }
+      : {
+          quantity: 1,
+          price_data: {
+            currency: input.amount.currency.toLowerCase(),
+            unit_amount: input.amount.minor.toString(),
+            product_data: { name: input.title, ...(input.description ? { description: input.description } : {}) },
+            ...(recurring ? { recurring } : {}),
+          },
+        };
+    return {
+      line_items: [lineItem],
+      client_reference_id: input.orderId,
+      metadata: { ...input.metadata, order_id: input.orderId },
+      ...(input.returnUrls ? { success_url: input.returnUrls.success, cancel_url: input.returnUrls.cancel } : {}),
+      ...(input.customer.id ? { customer: input.customer.id } : input.customer.email ? { customer_email: input.customer.email } : {}),
+      ...(input.customer.locale ? { locale: input.customer.locale } : {}),
+    };
+  }
+
+  private redirectOf(session: Json): RedirectCheckout {
+    const providerRef = str(session.id);
+    const url = str(session.url);
+    expectAnswer(providerRef !== undefined && url !== undefined, this.name, 'checkout.create', 'id or url');
+    const expiresAt = at(session.expires_at);
+    return { kind: 'redirect', providerRef: providerRef as string, url: url as string, ...(expiresAt ? { expiresAt } : {}) };
+  }
+
+  private session(id: string): Promise<Json> {
+    return this.call('GET', `/v1/checkout/sessions/${encodeURIComponent(id)}`, 'checkout.read');
+  }
+
+  private call(method: 'GET' | 'POST' | 'DELETE', path: string, operation: string, body?: Json, idempotencyKey?: string): Promise<Json> {
+    return requestJson<Json>(this.fetchFn, {
+      driver: this.name,
+      operation,
+      method,
+      url: `${this.cfg.apiUrl}${path}`,
+      headers: {
+        authorization: `Bearer ${this.cfg.secretKey}`,
+        'stripe-version': this.cfg.apiVersion,
+        ...(body ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
+        ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}),
+      },
+      ...(body ? { body: formEncode(body) } : {}),
+      timeoutMs: this.cfg.timeoutMs,
+    });
+  }
+}
+

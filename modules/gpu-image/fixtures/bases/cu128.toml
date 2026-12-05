@@ -1,0 +1,17 @@
+# The CUDA 12.8 line. CUDA comes from the torch wheels, not from an nvidia/cuda image.
+# The trio is the one PyTorch released together: torchvision 0.26.0 requires torch ==2.11.0.
+name = "cu128"
+from = "python:3.12-slim"
+python = "3.12"
+cuda = "12.8"
+index = "https://download.pytorch.org/whl/cu128"
+apt = []
+
+[torch]
+torch = "2.11.1"
+torchvision = "0.26.0"
+torchaudio = "2.11.0"
+
+[check]
+# The build fails unless the wheel was built for this CUDA line. A build runner has no card.
+command = """python -c "import sys, torch, torchvision, torchaudio; cuda = torch.version.cuda or 'none'; sys.exit(0 if cuda.startswith('12.8') else f'torch {torch.__version__} was built for CUDA {cuda}, not 12.8')\""""

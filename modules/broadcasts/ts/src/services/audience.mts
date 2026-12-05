@@ -1,0 +1,223 @@
+// The audience of a campaign. A criterion turns its value into one SQL
+// condition on the `auth_users` row, so the live count and each page of the
+// send read one predicate. The framework gives the core criteria; a product registers its own.
+import { identities, users } from '@launchwrighthq/auth/schema';
+import { type Db, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import { HttpError } from '@launchwrighthq/http';
+import { LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { subscriptions } from '@launchwrighthq/notify/schema';
+import { roles, userRoles } from '@launchwrighthq/rbac/schema';
+import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+
+/** The criteria of an audience: criterion key to value. An empty object is every active user of the tenant. */
+export interface AudienceSpec {
+  criteria: Record<string, unknown>;
+}
+
+export const audienceSchema = z.object({ criteria: z.record(z.string(), z.unknown()).default({}) });
+
+/** What a criterion gets besides its value. */
+export interface CriterionContext {
+  /** The tenant of the campaign. */
+  tenantId: string;
+  now: Date;
+  /** The reach condition of a channel (core criterion `channels`). */
+  reach(channel: string): SQL;
+}
+
+/**
+ * One criterion. `where` gives a condition on the `auth_users` table (`users` of
+ * `@launchwrighthq/auth/schema`), for example an EXISTS over a product table.
+ */
+export interface Criterion<V = unknown> {
+  key: string;
+  /** One line for the console. */
+  label: string;
+  schema: z.ZodType<V>;
+  where(value: V, ctx: CriterionContext): SQL;
+}
+
+const KEY = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$/;
+
+/** Checks a criterion and gives it back. Throws `broadcasts.criterion.invalid` for a bad key. */
+export function defineCriterion<V>(c: Criterion<V>): Criterion<V> {
+  if (!KEY.test(c.key)) throw new LaunchwrightError('broadcasts.criterion.invalid', `Criterion key "${c.key}" is not a camel case name.`, { context: { key: c.key } });
+  return c;
+}
+
+/** Gives a reach condition of one channel on the `auth_users` row. */
+export type ReachCondition = () => SQL;
+
+const DAY = 86_400_000;
+
+const days = z.number().int().min(0).max(36_500);
+const span = z
+  .object({ minDays: days.optional(), maxDays: days.optional() })
+  .refine((v) => v.minDays !== undefined || v.maxDays !== undefined, { message: 'needs minDays or maxDays' });
+
+const ago = (now: Date, n: number): Date => new Date(now.getTime() - n * DAY);
+
+/** The core criteria: locale, channel reach, sign-up age, last seen, tenant and role. */
+export const CORE_CRITERIA: readonly Criterion<never>[] = [
+  defineCriterion({
+    key: 'locales',
+    label: 'Locale is one of',
+    schema: z.array(z.string().min(2).max(35)).min(1),
+    where: (v) => or(inArray(users.locale, v), inArray(sql`split_part(${users.locale}, '-', 1)`, v)) as SQL,
+  }),
+  defineCriterion({
+    key: 'channels',
+    label: 'Can be reached on one of the channels',
+    schema: z.array(z.string().min(1)).min(1),
+    where: (v, ctx) => or(...v.map((c) => ctx.reach(c))) as SQL,
+  }),
+  defineCriterion({
+    key: 'signupAge',
+    label: 'Signed up between minDays and maxDays ago',
+    schema: span,
+    where: (v, ctx) => and(v.minDays === undefined ? undefined : lt(users.createdAt, ago(ctx.now, v.minDays)), v.maxDays === undefined ? undefined : gte(users.createdAt, ago(ctx.now, v.maxDays))) as SQL,
+  }),
+  defineCriterion({
+    key: 'lastSeen',
+    label: 'Last seen between minDays and maxDays ago',
+    schema: span,
+    where: (v, ctx) =>
+      and(
+        v.minDays === undefined ? undefined : or(isNull(users.lastSeenAt), lt(users.lastSeenAt, ago(ctx.now, v.minDays))),
+        v.maxDays === undefined ? undefined : and(isNotNull(users.lastSeenAt), gte(users.lastSeenAt, ago(ctx.now, v.maxDays))),
+      ) as SQL,
+  }),
+  defineCriterion({
+    key: 'tenants',
+    label: 'Belongs to one of the tenants',
+    schema: z.array(z.uuid()).min(1),
+    where: (v) => inArray(users.tenantId, v),
+  }),
+  defineCriterion({
+    key: 'roles',
+    label: 'Holds one of the roles',
+    schema: z.array(z.string().min(1)).min(1),
+    where: (v) =>
+      sql`exists (select 1 from ${userRoles} join ${roles} on ${roles.id} = ${userRoles.roleId} where ${userRoles.userId} = ${users.id}::text and ${inArray(roles.slug, v)} and (${userRoles.tenantId} is null or ${userRoles.tenantId} = ${users.tenantId}))`,
+  }),
+] as unknown as readonly Criterion<never>[];
+
+/** The reach of the framework channels: in-app always, email with an address, push with a subscription, telegram with an identity. */
+const CORE_REACH: Record<string, ReachCondition> = {
+  'in-app': () => sql`true`,
+  email: () => isNotNull(users.email),
+  webpush: () => sql`exists (select 1 from ${subscriptions} where ${subscriptions.userId} = ${users.id}::text and ${subscriptions.channel} = 'webpush')`,
+  expo: () => sql`exists (select 1 from ${subscriptions} where ${subscriptions.userId} = ${users.id}::text and ${subscriptions.channel} = 'expo')`,
+  telegram: () => sql`exists (select 1 from ${identities} where ${identities.userId} = ${users.id} and ${identities.provider} = 'telegram')`,
+};
+
+/** A criterion as the console lists it. */
+export interface CriterionView {
+  key: string;
+  label: string;
+  /** The JSON Schema of the value. */
+  schema: unknown;
+}
+
+/** One person of a page. */
+export interface AudienceMember {
+  userId: string;
+  locale: string;
+}
+
+/**
+ * The criteria registry of the app (token `BROADCAST_CRITERIA`). A product adds a criterion with
+ * `register(defineCriterion(...))` and the reach of its own channel with `reach(channel, condition)`.
+ */
+export class AudienceRegistry {
+  private readonly criteria = new Map<string, Criterion<never>>();
+  private readonly reaches = new Map<string, ReachCondition>(Object.entries(CORE_REACH));
+
+  constructor() {
+    for (const c of CORE_CRITERIA) this.criteria.set(c.key, c);
+  }
+
+  /** Adds a criterion. A second criterion with a known key throws `broadcasts.criterion.exists`. */
+  register<V>(criterion: Criterion<V>): this {
+    defineCriterion(criterion);
+    if (this.criteria.has(criterion.key)) {
+      throw new LaunchwrightError('broadcasts.criterion.exists', `A criterion "${criterion.key}" is registered already.`, { context: { key: criterion.key } });
+    }
+    this.criteria.set(criterion.key, criterion as unknown as Criterion<never>);
+    return this;
+  }
+
+  /** Sets the reach condition of a channel for criterion `channels`. */
+  reach(channel: string, condition: ReachCondition): this {
+    this.reaches.set(channel, condition);
+    return this;
+  }
+
+  list(): CriterionView[] {
+    return [...this.criteria.values()].map((c) => ({ key: c.key, label: c.label, schema: z.toJSONSchema(c.schema, { unrepresentable: 'any' }) }));
+  }
+
+  /**
+   * Checks the criteria of `spec` for a campaign of `tenantId`. An unknown key throws
+   * `broadcasts.audience.unknown`, a bad value `broadcasts.audience.invalid`. Criterion `tenants`
+   * other than the own tenant needs a campaign of the platform tenant (`DEFAULT_TENANT_ID`):
+   * else `broadcasts.audience.tenant`. Gives the parsed spec.
+   */
+  check(spec: AudienceSpec, tenantId: string): AudienceSpec {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(spec.criteria)) {
+      const c = this.criteria.get(key);
+      if (c === undefined) throw new HttpError(400, 'broadcasts.audience.unknown', `No audience criterion "${key}" is registered.`, { context: { key } });
+      const parsed = c.schema.safeParse(value);
+      if (!parsed.success) throw new HttpError(400, 'broadcasts.audience.invalid', `The value of criterion "${key}" is not valid: ${parsed.error.message}`, { cause: parsed.error, context: { key } });
+      out[key] = parsed.data;
+    }
+    const tenants = out.tenants as string[] | undefined;
+    if (tenants !== undefined && tenantId !== DEFAULT_TENANT_ID && tenants.some((t) => t !== tenantId)) {
+      throw new HttpError(400, 'broadcasts.audience.tenant', 'Only a campaign of the platform tenant may reach another tenant.', { context: { tenantId } });
+    }
+    const channels = out.channels as string[] | undefined;
+    for (const channel of channels ?? []) {
+      if (!this.reaches.has(channel)) throw new HttpError(400, 'broadcasts.audience.invalid', `Channel "${channel}" has no reach condition. Register one with reach(channel, condition).`, { context: { key: 'channels' } });
+    }
+    return { criteria: out };
+  }
+
+  /** The condition of the whole audience: active users of the tenant (or of `tenants`), and every criterion. */
+  where(spec: AudienceSpec, tenantId: string, now: Date): SQL {
+    const checked = this.check(spec, tenantId);
+    const ctx: CriterionContext = {
+      tenantId,
+      now,
+      reach: (channel) => {
+        const r = this.reaches.get(channel);
+        if (r === undefined) throw new HttpError(400, 'broadcasts.audience.invalid', `Channel "${channel}" has no reach condition.`, { context: { key: 'channels' } });
+        return r();
+      },
+    };
+    const parts: SQL[] = [eq(users.status, 'active')];
+    if (checked.criteria.tenants === undefined) parts.push(eq(users.tenantId, tenantId));
+    for (const [key, value] of Object.entries(checked.criteria)) {
+      parts.push((this.criteria.get(key) as Criterion<unknown>).where(value, ctx));
+    }
+    return and(...parts) as SQL;
+  }
+
+  /** The number of people in the audience now. The composer shows it as the live count. */
+  async count(db: Db, spec: AudienceSpec, tenantId: string, now: Date): Promise<number> {
+    const [row] = await db.select({ n: count() }).from(users).where(this.where(spec, tenantId, now));
+    return Number(row?.n ?? 0);
+  }
+
+  /** The people after user id `after` (null: from the start), in user id order, at most `limit`. */
+  async page(db: Db, spec: AudienceSpec, tenantId: string, after: string | null, limit: number, now: Date): Promise<AudienceMember[]> {
+    const where = this.where(spec, tenantId, now);
+    const rows = await db
+      .select({ userId: users.id, locale: users.locale })
+      .from(users)
+      .where(after === null ? where : and(where, gt(users.id, after)))
+      .orderBy(asc(users.id))
+      .limit(limit);
+    return rows.map((r) => ({ userId: r.userId, locale: r.locale }));
+  }
+}

@@ -1,0 +1,177 @@
+{
+  "about": "ComfyUI talking video: /upload/image of the portrait and the audio clip, /prompt, /history (running, then done), /view of the SaveVideo file",
+  "source": "Hand-written, not recorded. The shapes follow the routes of ComfyUI server.py: POST /upload/image with overwrite=true answers the name of the uploaded file, so each upload route matches its file name and answers that name. POST /prompt answers prompt_id, GET /history/{prompt_id} is empty until the run ends, GET /view gives the file.",
+  "routes": [
+    {
+      "method": "POST",
+      "url": "http://comfy-talk.test:8188/upload/image",
+      "match": {
+        "content__contains": "filename=\"lw-portrait.png\""
+      },
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "name": "lw-portrait.png",
+            "subfolder": "",
+            "type": "input"
+          }
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "url": "http://comfy-talk.test:8188/upload/image",
+      "match": {
+        "content__contains": "filename=\"lw-speech.wav\""
+      },
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "name": "lw-speech.wav",
+            "subfolder": "",
+            "type": "input"
+          }
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "url": "http://comfy-talk.test:8188/upload/image",
+      "match": {
+        "content__contains": "filename=\"lw-speech.mp3\""
+      },
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "name": "lw-speech.mp3",
+            "subfolder": "",
+            "type": "input"
+          }
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "url": "http://comfy-talk.test:8188/prompt",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "prompt_id": "8a4d6e10-3b2c-47f9-9e5d-1c0b2a3f4e56",
+            "number": 5,
+            "node_errors": {}
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "http://comfy-talk.test:8188/history/8a4d6e10-3b2c-47f9-9e5d-1c0b2a3f4e56",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {}
+        },
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "json": {
+            "8a4d6e10-3b2c-47f9-9e5d-1c0b2a3f4e56": {
+              "prompt": [
+                5,
+                "8a4d6e10-3b2c-47f9-9e5d-1c0b2a3f4e56",
+                {},
+                {
+                  "client_id": "recorded"
+                },
+                [
+                  "83"
+                ]
+              ],
+              "outputs": {
+                "83": {
+                  "images": [
+                    {
+                      "filename": "lw_00001_.mp4",
+                      "subfolder": "",
+                      "type": "output"
+                    }
+                  ],
+                  "animated": [
+                    true
+                  ]
+                }
+              },
+              "status": {
+                "status_str": "success",
+                "completed": true,
+                "messages": [
+                  [
+                    "execution_start",
+                    {
+                      "prompt_id": "8a4d6e10-3b2c-47f9-9e5d-1c0b2a3f4e56",
+                      "timestamp": 1763251200000
+                    }
+                  ],
+                  [
+                    "execution_success",
+                    {
+                      "prompt_id": "8a4d6e10-3b2c-47f9-9e5d-1c0b2a3f4e56",
+                      "timestamp": 1763251207311
+                    }
+                  ]
+                ]
+              },
+              "meta": {
+                "83": {
+                  "node_id": "83",
+                  "display_node": "83"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "url": "http://comfy-talk.test:8188/view",
+      "match": {
+        "params": {
+          "filename": "lw_00001_.mp4",
+          "subfolder": "",
+          "type": "output"
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "video/mp4"
+          },
+          "base64": "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAAEhtZGF0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+        }
+      ]
+    }
+  ]
+}

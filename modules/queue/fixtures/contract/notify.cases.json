@@ -1,0 +1,13 @@
+{
+  "kind": "queue.notify",
+  "specVersion": "1",
+  "cases": [
+    { "name": "a job with notify resumes the waiter of its event when it succeeds" },
+    { "name": "a job with notify resumes the waiter of its event when it goes dead" },
+    { "name": "a job with notify resumes the waiter when the lease sweep makes it dead" },
+    { "name": "an operator cancel of a queued job with notify resumes the waiter" },
+    { "name": "a job that ends before the wait keeps its event for the wait" },
+    { "name": "a failed job with an attempt left does not resume its event" },
+    { "name": "a notify event that is not 1 to 200 characters fails with queue.event.invalid" }
+  ]
+}

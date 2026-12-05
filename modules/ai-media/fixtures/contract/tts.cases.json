@@ -1,0 +1,10 @@
+{
+  "kind": "tts",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "synthesize gives audio bytes" },
+    { "name": "refuses a blank text, a blank voice and an odd format" },
+    { "name": "clone_voice gives a voice that synthesize takes" }
+  ]
+}

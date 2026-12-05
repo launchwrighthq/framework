@@ -1,0 +1,8 @@
+{
+  "name": "@launchwrighthq/backfill-demo",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts"
+  }
+}

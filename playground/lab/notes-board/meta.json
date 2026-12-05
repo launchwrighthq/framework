@@ -1,0 +1,12 @@
+{
+  "title": "Board layout of the notes",
+  "type": "ui",
+  "status": "open",
+  "question": "Do people want the notes as a board of columns?",
+  "variants": [
+    { "id": "list", "name": "List", "caption": "One column, the newest note first" },
+    { "id": "board", "name": "Board", "caption": "Three columns: to do, doing, done" }
+  ],
+  "ask": { "kind": "choice", "question": "Which layout would you use every day?" },
+  "custom": { "page": "index.html", "reason": "a hand-made page from before the Lab app, kept as it is" }
+}

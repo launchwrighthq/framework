@@ -1,0 +1,18 @@
+{
+  "title": "Playground issue pass",
+  "generated": "2026-11-12T00:00:00Z",
+  "issues": ["tg-playground-qa-2"],
+  "shots": [
+    {
+      "id": "profile.issue",
+      "screen": "profile",
+      "state": "issue",
+      "source": ["issue:tg-playground-qa-2"],
+      "legs": ["desktop"],
+      "route": "/profile",
+      "fixture": { "arm": [], "persona": "member" },
+      "settle": { "selector": "role=heading[name=\"Profile\"]" },
+      "expect": "The account page opens for the member, as the reporter's screenshot shows it"
+    }
+  ]
+}

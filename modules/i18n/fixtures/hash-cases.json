@@ -1,0 +1,10 @@
+{
+  "": "811c9dc5",
+  "a": "e40c292c",
+  "foobar": "bf9cf968",
+  "Hello, {name}!": "7db4cbdd",
+  "Привет, мир": "c6fdf639",
+  "日本語のテキスト": "a12d849c",
+  "Emoji 😀 and 👍🏽": "3fa3b80c",
+  "{count, plural, one {# file} other {# files}}": "818eb70d"
+}

@@ -1,0 +1,26 @@
+{
+  "product": "A shared shopping list that a household fills during the week and takes to the shop.",
+  "audience": "Two to five people who share a kitchen, on the phone, in the shop aisle with one free hand.",
+  "competitors": ["a notes app", "a paper list on the fridge", "a group chat"],
+  "mustMean": ["calm", "shared", "quick"],
+  "mustNotMean": ["chore", "budget pressure", "a social network"],
+  "name": "Fieldnote",
+  "nameOpen": false,
+  "title": "Fieldnote: one list for the house",
+  "positioning": "For households that shop together, Fieldnote is the one list everybody adds to, and the only one that sorts itself by the aisles of your shop.",
+  "voice": {
+    "traits": [
+      { "trait": "Calm", "means": "Short sentences that state what happened.", "notThat": "Exclamation marks, alarms or urgency." },
+      { "trait": "Shared", "means": "We say who did what, by name.", "notThat": "Blame, or counting who did less." },
+      { "trait": "Quick", "means": "The action first, in the fewest words.", "notThat": "Cryptic short forms." }
+    ],
+    "weSay": ["Sam added milk.", "The list is empty. Add the first item.", "Saved."],
+    "weAvoid": ["Woohoo! Sam just crushed it with milk!!", "Nothing here yet... why not get started on your journey?", "Your changes have been successfully saved to the cloud."]
+  },
+  "palette": { "seed": "#2f5d8a", "variant": "tonal-spot" },
+  "type": { "display": "Noto Sans", "text": "Noto Sans", "why": "One open family keeps the list readable at arm's length and draws every Latin language of the markets." },
+  "logo": { "direction": "A monogram tile: the first letter on a rounded square, like a label on a jar.", "why": "It reads at 16 px and in one colour." },
+  "copy": { "tagline": "One list for the house.", "splashTitle": "Your list" },
+  "seo": { "description": "Fieldnote is a shared shopping list for a household, sorted by the aisles of your shop.", "keywords": ["shopping list", "shared list"] },
+  "social": { "telegram": "https://t.me/fieldnote_example" }
+}

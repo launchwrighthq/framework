@@ -1,0 +1,14 @@
+name = "deploy"
+summary = "Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), server providers, a rollout with a digest check and a health gate, tenant folders and an autoscaler with a spend cap"
+requires = ["kernel", "secrets", "env"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers = ["deployProvider"]
+commands  = ["lw deploy plan", "lw deploy apply", "lw deploy status", "lw deploy rollback", "lw deploy apps", "lw deploy services", "lw deploy tenant", "lw deploy backup", "lw deploy cloudflare-ips", "lw deploy static", "lw deploy run"]
+harness   = ["skills/lw-deploy-compose-ssh", "skills/lw-deploy-aws", "skills/lw-deploy-digitalocean", "skills/lw-deploy-digitalocean-app"]
+
+[testing]
+binaries = ["bash", "docker", "git", "gpg", "pg_dump", "pg_restore", "psql", "sleep"]
+services = ["postgres"]

@@ -1,0 +1,5 @@
+# A fixture module manifest without a [dev] table. Module echo requires it.
+name = "base"
+summary = "A fixture module that echo requires"
+requires = ["kernel"]
+languages = ["ts"]

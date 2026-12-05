@@ -1,0 +1,64 @@
+{
+  "config": { "url": "http://mobile-proxy.test:8080", "token": "mobile-control-token" },
+  "routes": [
+    {
+      "method": "GET",
+      "url": "http://mobile-proxy.test:8080/pick?identity=session-1&sticky=1",
+      "status": 200,
+      "body": { "id": "mobile:modem-1", "scheme": "http", "host": "192.0.2.5", "port": 8001, "username": "modem1", "password": "mpass-one", "country": "US", "exitIp": "203.0.113.50" }
+    },
+    {
+      "method": "GET",
+      "url": "http://mobile-proxy.test:8080/pick?identity=session-1&sticky=0",
+      "status": 200,
+      "body": { "id": "mobile:modem-1", "scheme": "http", "host": "192.0.2.5", "port": 8001, "username": "modem1", "password": "mpass-one", "country": "US", "exitIp": "203.0.113.50" }
+    },
+    {
+      "method": "GET",
+      "url": "http://mobile-proxy.test:8080/pick?identity=session-2&sticky=1",
+      "status": 200,
+      "body": { "id": "mobile:modem-2", "scheme": "socks5", "host": "192.0.2.5", "port": 8002, "username": "modem2", "password": "mpass-two", "country": "DE", "exitIp": "203.0.113.60" }
+    },
+    {
+      "method": "GET",
+      "url": "http://mobile-proxy.test:8080/pick?identity=session-3&sticky=1",
+      "status": 200,
+      "body": { "id": "mobile:modem-1", "scheme": "http", "host": "192.0.2.5", "port": 8001, "username": "modem1", "password": "mpass-one", "country": "US", "exitIp": "203.0.113.50" }
+    },
+    {
+      "method": "GET",
+      "url": "http://mobile-proxy.test:8080/pick?identity=session-3&sticky=1&exclude=mobile%3Amodem-1",
+      "status": 200,
+      "body": { "id": "mobile:modem-2", "scheme": "socks5", "host": "192.0.2.5", "port": 8002, "username": "modem2", "password": "mpass-two", "country": "DE", "exitIp": "203.0.113.60" }
+    },
+    {
+      "method": "GET",
+      "url": "http://mobile-proxy.test:8080/pick?identity=session-4&sticky=1&country=DE",
+      "status": 200,
+      "body": { "id": "mobile:modem-2", "scheme": "socks5", "host": "192.0.2.5", "port": 8002, "username": "modem2", "password": "mpass-two", "country": "DE", "exitIp": "203.0.113.60" }
+    },
+    {
+      "method": "GET",
+      "url": "http://mobile-proxy.test:8080/status?id=mobile%3Amodem-1",
+      "status": 200,
+      "body": { "id": "mobile:modem-1", "state": "up", "exitIp": "203.0.113.50" }
+    },
+    {
+      "method": "GET",
+      "url": "http://mobile-proxy.test:8080/status?id=mobile%3Amodem-2",
+      "status": 200,
+      "body": { "id": "mobile:modem-2", "state": "rotating" }
+    },
+    {
+      "method": "POST",
+      "url": "http://mobile-proxy.test:8080/rotate",
+      "status": 200,
+      "body": { "id": "mobile:modem-1", "scheme": "http", "host": "192.0.2.5", "port": 8001, "username": "modem1", "password": "mpass-one", "country": "US", "exitIp": "203.0.113.51" }
+    }
+  ],
+  "errors": {
+    "down": { "status": 200, "body": { "id": "mobile:modem-1", "state": "down" } },
+    "unauthorized": { "status": 401, "body": { "error": "bad token" } },
+    "none": { "status": 503, "body": { "error": "no modem is up" } }
+  }
+}

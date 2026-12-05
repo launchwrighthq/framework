@@ -1,0 +1,123 @@
+import { forwardTargets } from '@launchwrighthq/http';
+import { defineConfig, envProfiles } from '@launchwrighthq/kernel';
+import { requestMagicLink } from './apps/api/src/http/magic-link.mts';
+
+/** The test bot of the fake Bot API. Auth checks Mini App `initData` with the same token. */
+export const BOT_TOKEN = '424242:PlaygroundTestTokenAAAAAAAAAAAAAAAA';
+
+/** The fake A/B proof key of the gate, the `test` value of `ABTESTS_SECRET` in env.toml. Env `ABTESTS_SECRET` wins. */
+const ABTESTS_TEST_SECRET = 'playground-test-abtests-secret-0123456789abcdef';
+
+/** The fake unsubscribe link key of the gate, the `test` value of `NOTIFY_UNSUBSCRIBE_SECRET` in env.toml. Env `NOTIFY_UNSUBSCRIBE_SECRET` wins. */
+const NOTIFY_UNSUBSCRIBE_TEST_SECRET = 'playground-test-unsubscribe-secret-0123456789abcdef';
+
+/** The fake llm profile and its tasks, as env keys. Env keys of the same name win. */
+const LLM_TEST_ENV = { LLM_FAKE_DRIVER: 'fake', LLM_FAKE_DEFAULT_MODEL: 'fake-1', LLM_TASK_CHAT_REPLY: 'fake', LLM_TASK_I18N_TRANSLATE: 'fake' };
+
+/** The fake proxy profile and the task `demo`, as env keys. Env keys of the same name win. */
+const PROXY_TEST_ENV = { PROXY_FAKE_DRIVER: 'fake', PROXY_TASK_DEMO: 'fake' };
+
+/**
+ * The playground: every merged module, with fake or local drivers, so its gate needs no
+ * credentials and no network. The test secrets below are fixed test values, not real secrets.
+ */
+export default defineConfig({
+  name: 'playground',
+  modules: {
+    db: { driver: 'pglite' },
+    cache: {},
+    queue: {},
+    storage: { drivers: { local: { root: '.lw/storage' } } },
+    http: { forward: { targets: forwardTargets(process.env) } },
+    abuse: {},
+    'ai-media': {},
+    analytics: {},
+    rbac: {},
+    secrets: {
+      drivers: { fake: {} },
+      sealed: { key: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=', indexKey: 'AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=' },
+    },
+    audit: {},
+    api: { title: 'Playground API', versions: { v0: { status: 'retired', replacement: 'v1' } } },
+    approvals: {},
+    mail: { from: 'Playground <noreply@playground.test>', drivers: { fake: {}, log: {} } },
+    auth: {
+      secret: 'playground-test-secret-0123456789abcdef',
+      methods: { default: 'email-otp', drivers: { 'email-otp': {}, 'magic-link': {}, 'telegram-initdata': { bot: 'brand' } } },
+      redirects: { secondFactor: '/two-factor' },
+      // Moves the prefix, turns off a route and replaces a handler.
+      routes: { prefix: '/account/auth', disable: ['password.sign-in'], replace: { 'magic-link.request': requestMagicLink } },
+    },
+    build: {},
+    ci: { gate: [{ name: 'brand', cmd: 'lw brand check' }, { name: 'lab', cmd: 'lw lab check' }] },
+    i18n: { locales: ['en', 'ru', 'pt-BR'], defaultLocale: 'en' },
+    ui: { theme: 'default' },
+    // The Mini App signs in through the auth route under `auth.routes.prefix`.
+    client: { telegram: { authPath: '/account/auth/telegram/initdata' } },
+    config: {},
+    console: { routes: { auth: 'session' } },
+    env: {},
+    deploy: {},
+    tunnel: { default: 'fake' },
+    dev: {},
+    edge: {},
+    gpu: {},
+    'gpu-image': {},
+    harness: {},
+    llm: {
+      ...envProfiles({ ...LLM_TEST_ENV, ...process.env }, 'LLM', { tasks: ['chat.reply', 'i18n.translate'], refs: { API_KEY: 'keyRef' } }),
+      prompts: { dir: 'apps/ai/prompts' },
+    },
+    lora: {},
+    monitoring: {},
+    notify: {
+      unsubscribe: { secret: process.env['NOTIFY_UNSUBSCRIBE_SECRET'] ?? NOTIFY_UNSUBSCRIBE_TEST_SECRET, baseUrl: 'https://playground.test' },
+    },
+    observe: {},
+    ops: {},
+    payments: { default: 'fake' },
+    proxy: envProfiles({ ...PROXY_TEST_ENV, ...process.env }, 'PROXY', { tasks: ['demo'] }),
+    // qa.routes stays off here: the QA world turns it on for the QA API only.
+    qa: {
+      database: 'playground_qa',
+      sessionRoute: '/account/auth/session',
+      miniappSessionRoute: '/account/auth/telegram/initdata',
+      buildDirs: ['dist/client/client', 'dist/client/mini/client'],
+      extensions: ['./qa/extensions/hello.mts'],
+      // App boot does not load qa.extensions, so only `lw qa` may see a device of an extension kind.
+      device: process.env['PLAYGROUND_QA_HELLO_DEVICE'] === '1' ? { devices: { 'hello-phone': { rig: 'local', kind: 'hello-phone' } } } : {},
+    },
+    renderer: {},
+    seo: {},
+    tenancy: { resolve: { order: ['host', 'single'], drivers: { host: { baseDomains: ['playground.test'] } } } },
+    webhooks: {},
+    weights: {},
+    telegram: {
+      apiUrl: 'https://bot-api.test',
+      webhook: { secret: 'playground-test-webhook-secret-0123456789', baseUrl: 'https://playground.test' },
+      bots: { brand: { token: BOT_TOKEN } },
+      state: { default: 'memory', drivers: {} },
+    },
+    ratelimit: { store: 'memory', policies: { 'notes.write': { limit: 30, window: '1m', by: ['user'] } } },
+    brand: {},
+    // The binaries of the integration tests of the playground: the gate, the monitoring stack, the
+    // new projects, the QA pass in Chromium and its video measure.
+    testing: { binaries: ['bash', 'chrome-headless-shell', 'docker', 'ffmpeg', 'ffmpeg-linux', 'ffprobe', 'git', 'npm', 'python3', 'tar', 'uv'] },
+    modals: {},
+    abtests: { secret: process.env['ABTESTS_SECRET'] ?? ABTESTS_TEST_SECRET },
+    broadcasts: {},
+    lab: {},
+  },
+  apps: {
+    api: { runtime: 'node', path: 'apps/api' },
+    client: { runtime: 'web', path: 'apps/client', servedBy: 'api', miniApp: { mount: '/tg/' } },
+    console: { runtime: 'web', path: 'apps/console', servedBy: 'api', ssr: false },
+    ai: { runtime: 'python', path: 'apps/ai' },
+  },
+  drivers: {
+    local: { queue: 'postgres', cache: 'memory', storage: 'local', mail: 'fake', secrets: 'fake' },
+    production: { queue: 'postgres', cache: 'memory', storage: 'local', mail: 'fake', secrets: 'fake' },
+  },
+  tables: { audit: { log: 'audit_events' } },
+  locales: { default: 'en', supported: ['en', 'ru', 'pt-BR'] },
+});

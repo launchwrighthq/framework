@@ -1,0 +1,9 @@
+{
+  "name": "lw-qa-fixture-react-ssr-web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

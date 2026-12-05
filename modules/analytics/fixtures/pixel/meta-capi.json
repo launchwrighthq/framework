@@ -1,0 +1,58 @@
+{
+  "source": "Meta Conversions API, POST /{api-version}/{pixel-id}/events. Answer shapes from the Graph API reference.",
+  "config": {
+    "pixelId": "123456789012345",
+    "accessToken": "EAAB-test-token-not-real",
+    "apiVersion": "v21.0",
+    "names": { "purchase": "Purchase" }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v21.0/123456789012345/events",
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "data": [
+        {
+          "event_name": "Purchase",
+          "event_time": 1794391200,
+          "event_id": "evt-contract-0001",
+          "action_source": "website",
+          "event_source_url": "https://app.example.com/checkout",
+          "user_data": {
+            "em": ["b7e0d8372a47f54bbefeb251ab9ac1e9e6b2d1983263de10196101be3961ed23"],
+            "ph": ["866efdd832d43955a37e432c7ee8be5592962e5bad212fc2ad8b3719b7edbbfb"],
+            "external_id": ["6d894aa3ee802549d7f340e7c1cf0d1c1cb14cd84f768d92ffaa6785337c4997"],
+            "client_ip_address": "203.0.113.7",
+            "client_user_agent": "Mozilla/5.0 (contract)"
+          },
+          "custom_data": { "value": 9.99, "currency": "EUR" }
+        }
+      ],
+      "access_token": "EAAB-test-token-not-real"
+    }
+  },
+  "responses": {
+    "ok": { "status": 200, "body": { "events_received": 1, "messages": [], "fbtrace_id": "AbCdEfGhIjKlMnOpQrStUv" } },
+    "badRequest": {
+      "status": 400,
+      "body": {
+        "error": {
+          "message": "Invalid parameter",
+          "type": "OAuthException",
+          "code": 100,
+          "error_subcode": 2804003,
+          "error_user_title": "Event Time Too Old",
+          "fbtrace_id": "AbCdEfGhIjKlMnOpQrStUw"
+        }
+      }
+    },
+    "rateLimited": {
+      "status": 429,
+      "body": { "error": { "message": "(#80004) There have been too many calls to this ad-account.", "type": "OAuthException", "code": 80004 } }
+    },
+    "serverError": {
+      "status": 500,
+      "body": { "error": { "message": "An unknown error occurred", "type": "OAuthException", "code": 1, "is_transient": true } }
+    }
+  }
+}

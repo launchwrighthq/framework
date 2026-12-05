@@ -1,0 +1,138 @@
+{
+  "supplier": "deepseek",
+  "source": "DeepSeek API, GET /user/balance, https://api-docs.deepseek.com/api/get-user-balance",
+  "config": {
+    "apiKey": "ds-sekret-0102",
+    "minBalance": 10
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.deepseek.com/user/balance",
+          "headers": {
+            "authorization": "Bearer ds-sekret-0102"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "is_available": true,
+            "balance_infos": [
+              {
+                "currency": "USD",
+                "total_balance": "150.00",
+                "granted_balance": "0.00",
+                "topped_up_balance": "150.00"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.deepseek.com/user/balance",
+          "headers": {
+            "authorization": "Bearer ds-sekret-0102"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "is_available": true,
+            "balance_infos": [
+              {
+                "currency": "USD",
+                "total_balance": "4.20",
+                "granted_balance": "0.00",
+                "topped_up_balance": "4.20"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "unavailable": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.deepseek.com/user/balance",
+          "headers": {
+            "authorization": "Bearer ds-sekret-0102"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "is_available": false,
+            "balance_infos": [
+              {
+                "currency": "USD",
+                "total_balance": "150.00",
+                "granted_balance": "0.00",
+                "topped_up_balance": "150.00"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.deepseek.com/user/balance",
+          "headers": {
+            "authorization": "Bearer ds-sekret-0102"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "error": {
+              "message": "Authentication Fails",
+              "type": "authentication_error"
+            }
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.deepseek.com/user/balance",
+          "headers": {
+            "authorization": "Bearer ds-sekret-0102"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "is_available": true,
+            "balance_infos": [
+              {
+                "currency": "USD",
+                "total_balance": "lots",
+                "granted_balance": "0.00",
+                "topped_up_balance": "lots"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "balance": {
+        "minor": 15000,
+        "currency": "USD"
+      }
+    }
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "supplier": "vast",
+  "source": "vast.ai API v0, GET /api/v0/users/current/, https://docs.vast.ai/api-reference/accounts/show-user",
+  "config": {
+    "apiKey": "vast-sekret-0002",
+    "minBalance": 25
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.vast.ai/api/v0/users/current/",
+          "headers": {
+            "authorization": "Bearer vast-sekret-0002"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "id": 41001,
+            "username": "ops",
+            "email": "ops@example.com",
+            "credit": 63.2,
+            "balance": 0,
+            "has_billing": true
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.vast.ai/api/v0/users/current/",
+          "headers": {
+            "authorization": "Bearer vast-sekret-0002"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "id": 41001,
+            "username": "ops",
+            "email": "ops@example.com",
+            "credit": 7.5,
+            "balance": 0,
+            "has_billing": true
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.vast.ai/api/v0/users/current/",
+          "headers": {
+            "authorization": "Bearer vast-sekret-0002"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "success": false,
+            "error": "invalid_user_key",
+            "msg": "Invalid user key."
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.vast.ai/api/v0/users/current/",
+          "headers": {
+            "authorization": "Bearer vast-sekret-0002"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": "<html>maintenance</html>"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "balance": {
+        "minor": 6320,
+        "currency": "USD"
+      }
+    }
+  }
+}

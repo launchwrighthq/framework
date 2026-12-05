@@ -1,0 +1,73 @@
+{
+  "source": "Cloudflare API v4 rulesets, entry point of the phase http_request_firewall_custom (https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/), recorded in the envelope shape. A zone without custom rules answers 404 with code 10003. Ids are replaced.",
+  "cases": {
+    "apply makes the provider state match the desired state": [
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/rulesets/phases/http_request_firewall_custom/entrypoint" },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "id": "2f2feab2026849078ba485f918791bdc",
+              "kind": "zone",
+              "phase": "http_request_firewall_custom",
+              "rules": [{ "id": "3a03d665bac047339bb530ecb439a90d", "description": "hand rule", "expression": "(cf.client.bot)", "action": "skip", "enabled": true }]
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/rulesets/phases/http_request_firewall_custom/entrypoint",
+          "body": {
+            "rules": [
+              { "id": "3a03d665bac047339bb530ecb439a90d", "description": "hand rule", "expression": "(cf.client.bot)", "action": "skip", "enabled": true },
+              { "description": "block admin", "expression": "(starts_with(http.request.uri.path, \"/admin\"))", "action": "block", "enabled": true }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "id": "2f2feab2026849078ba485f918791bdc",
+              "kind": "zone",
+              "phase": "http_request_firewall_custom",
+              "rules": [
+                { "id": "3a03d665bac047339bb530ecb439a90d", "description": "hand rule", "expression": "(cf.client.bot)", "action": "skip", "enabled": true },
+                { "id": "6f7c1a1c0e2a4bd0a1b2c3d4e5f60718", "description": "block admin", "expression": "(starts_with(http.request.uri.path, \"/admin\"))", "action": "block", "enabled": true }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "request": { "method": "GET", "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/rulesets/phases/http_request_firewall_custom/entrypoint" },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "id": "2f2feab2026849078ba485f918791bdc",
+              "kind": "zone",
+              "phase": "http_request_firewall_custom",
+              "rules": [
+                { "id": "3a03d665bac047339bb530ecb439a90d", "description": "hand rule", "expression": "(cf.client.bot)", "action": "skip", "enabled": true },
+                { "id": "6f7c1a1c0e2a4bd0a1b2c3d4e5f60718", "description": "block admin", "expression": "(starts_with(http.request.uri.path, \"/admin\"))", "action": "block", "enabled": true }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

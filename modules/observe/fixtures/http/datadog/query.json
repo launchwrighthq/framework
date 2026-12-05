@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "driver": "datadog",
+  "recorded": "2026-11-13",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.datadoghq.eu/api/v2/logs/events/search",
+        "headers": { "content-type": "application/json" },
+        "body": {
+          "filter": { "query": "status:error service:api", "from": "2027-01-15T07:00:00.000Z", "to": "2027-01-15T08:00:00.000Z" },
+          "sort": "-timestamp",
+          "page": { "limit": 50 }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": {
+          "data": [
+            {
+              "id": "AQAAAY1",
+              "type": "log",
+              "attributes": {
+                "timestamp": "2027-01-15T07:40:00.000Z",
+                "status": "error",
+                "message": "payment webhook failed",
+                "service": "api",
+                "host": "web-1",
+                "attributes": { "route": "/v1/webhooks/stripe", "status_code": 500 }
+              }
+            }
+          ],
+          "links": {},
+          "meta": { "status": "done", "page": {} }
+        }
+      }
+    }
+  ]
+}

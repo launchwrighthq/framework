@@ -1,0 +1,13 @@
+name = "queue"
+summary = "Queue drivers (postgres, bullmq, rabbitmq, sqs, fake), jobs with lease, heartbeat, retry and dead letter, scheduler, leader lock, outbox, inbound dedupe"
+requires = ["kernel", "db"]
+role = "shared"
+languages = ["ts", "py"]
+
+[contributes]
+providers = ["queueProvider"]
+schema    = "ts/src/schema.mts"
+tables    = ["queue.jobs", "queue.effects", "queue.pauses", "queue.outbox", "queue.outbox_deliveries", "queue.inbound", "queue.schedules"]
+
+[testing]
+services = ["postgres", "redis", "rabbitmq"]

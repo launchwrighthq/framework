@@ -1,0 +1,268 @@
+/** @jsxImportSource react */
+// The React twin of ../solid/kit.tsx: the same cases under the same names.
+import { useState, type ReactNode } from 'react';
+import { createToastStore } from '../../../src/services/toasts.mts';
+import {
+  Alert,
+  AlertDialog,
+  Avatar,
+  Badge,
+  Breadcrumb,
+  Button,
+  Card,
+  Checkbox,
+  CodeInput,
+  CodePanel,
+  ConfirmDialog,
+  CopyButton,
+  Dialog,
+  EmptyState,
+  InfoTooltip,
+  Input,
+  KitProvider,
+  Menu,
+  MultiSelect,
+  OverflowText,
+  PageHeader,
+  Pager,
+  Popover,
+  QrCode,
+  RadioGroup,
+  ReasonDialog,
+  RelativeTime,
+  SearchableSelect,
+  Select,
+  Sheet,
+  Skeleton,
+  Spinner,
+  StatCard,
+  StatusBadge,
+  Stepper,
+  TableSkeleton,
+  Tabs,
+  Textarea,
+  Timeline,
+  Toaster,
+  Toggle,
+  ToggleGroup,
+  Tooltip,
+} from '../../../src/react/index.mts';
+import { CASE_DATA, log } from '../cases.mts';
+
+function ToasterCase(): ReactNode {
+  const [store] = useState(() => {
+    const s = createToastStore({ setTimer: () => 0, clearTimer: () => undefined });
+    s.push({ message: 'Saved' });
+    s.push({ message: 'Upload failed', tone: 'error' });
+    s.push({ message: 'Quota almost used', tone: 'warning' });
+    return s;
+  });
+  return <Toaster store={store} />;
+}
+
+function DialogHarness(): ReactNode {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button id="opener" onClick={() => setOpen(true)}>
+        Open
+      </button>
+      <Dialog open={open} title="Rename" onClose={() => setOpen(false)}>
+        <button id="first">One</button>
+        <button id="last">Two</button>
+      </Dialog>
+    </div>
+  );
+}
+
+function SheetHarness(): ReactNode {
+  const [sheet, setSheet] = useState(false);
+  const [dialog, setDialog] = useState(false);
+  const [other, setOther] = useState(false);
+  return (
+    <div>
+      <button id="opener" onClick={() => setSheet(true)}>
+        Open
+      </button>
+      <Sheet open={sheet} title="Details" onClose={() => setSheet(false)}>
+        <button id="nested" onClick={() => setDialog(true)}>
+          Nested
+        </button>
+        <button id="swap" onClick={() => setOther(true)}>
+          Swap
+        </button>
+        <Dialog open={dialog} title="Confirm" onClose={() => setDialog(false)}>
+          <button>Inner</button>
+        </Dialog>
+      </Sheet>
+      <Sheet open={other} exclusive title="Other" onClose={() => setOther(false)}>
+        <button>Other body</button>
+      </Sheet>
+    </div>
+  );
+}
+
+function SearchHarness(): ReactNode {
+  const [value, setValue] = useState<string | null>('zrh');
+  return (
+    <div>
+      <SearchableSelect id="city" label="City" options={CASE_DATA.cities} value={value} onChange={setValue} emptyText="No city" />
+      <output id="chosen">{value}</output>
+    </div>
+  );
+}
+
+function MultiSelectCase(): ReactNode {
+  const [value, setValue] = useState<string[]>(['free']);
+  return <MultiSelect label="Plans" options={CASE_DATA.plans} value={value} onChange={setValue} />;
+}
+
+function ReasonHarness(): ReactNode {
+  const [open, setOpen] = useState(true);
+  return (
+    <ReasonDialog
+      open={open}
+      onClose={() => setOpen(false)}
+      title="Block user"
+      reasonLabel="Reason"
+      confirmLabel="Block"
+      danger
+      onConfirm={(reason) => {
+        log.push(reason);
+        setOpen(false);
+      }}
+    />
+  );
+}
+
+function ConfirmHarness(): ReactNode {
+  const [open, setOpen] = useState(true);
+  return (
+    <ConfirmDialog
+      open={open}
+      onClose={() => {
+        log.push('cancel');
+        setOpen(false);
+      }}
+      title="Delete key"
+      description="Apps that use it stop working"
+      confirmLabel="Delete"
+      danger
+      onConfirm={() => {
+        log.push('confirm');
+        setOpen(false);
+      }}
+    />
+  );
+}
+
+function AlertHarness(): ReactNode {
+  const [open, setOpen] = useState(true);
+  return (
+    <AlertDialog
+      open={open}
+      onClose={() => {
+        log.push('ok');
+        setOpen(false);
+      }}
+      title="Key copied"
+    >
+      <p>Store it now</p>
+    </AlertDialog>
+  );
+}
+
+export const cases: Record<string, () => ReactNode> = {
+  copyInRow: () => (
+    <div id="row" onClick={() => log.push('row')}>
+      <CopyButton text="lw_key" copy={async (text) => void log.push(`copy ${text}`)} />
+    </div>
+  ),
+  confirmHarness: () => <ConfirmHarness />,
+  alertHarness: () => <AlertHarness />,
+  qr: () => <QrCode value={CASE_DATA.qr} label="Scan to sign in" size={160} />,
+  sheet: () => (
+    <Sheet open side="bottom" title="Filters" description="Narrow the list" closeLabel="Close filters" onClose={() => undefined}>
+      <p>Body</p>
+    </Sheet>
+  ),
+  sheetHarness: () => <SheetHarness />,
+  popover: () => (
+    <Popover label="Filters" title="Filter panel">
+      <button id="inside">Apply</button>
+    </Popover>
+  ),
+  textarea: () => <Textarea id="note" label="Note" hint="Plain text" error="Too long" />,
+  searchHarness: () => <SearchHarness />,
+  multiSelect: () => <MultiSelectCase />,
+  toggleGroup: () => <ToggleGroup label="View" items={CASE_DATA.views} value="week" onChange={() => undefined} />,
+  radioGroup: () => <RadioGroup legend="Plan" name="plan" items={CASE_DATA.plans} value="pro" onChange={() => undefined} />,
+  codeInput: () => <CodeInput id="otp" label="Code" length={4} value="12" onChange={() => undefined} />,
+  copyButton: () => <CopyButton text="lw_key" label="Copy key" copy={() => Promise.resolve()} />,
+  reasonHarness: () => <ReasonHarness />,
+  pageHeader: () => (
+    <PageHeader
+      title="Users"
+      description="Everyone who signed up"
+      breadcrumb={<Breadcrumb items={[{ label: 'Home', href: '/' }, { label: 'Users' }]} />}
+      actions={<Button>Invite</Button>}
+    />
+  ),
+  emptyState: () => <EmptyState title="No users" description="Nobody matches the filters" actions={<Button>Clear filters</Button>} />,
+  timeline: () => <Timeline label="History" events={CASE_DATA.events} formatTime={(at) => at.toISOString().slice(11, 16)} />,
+  statCard: () => <StatCard label="Revenue" value="1,200" hint="Last 7 days" corner={<span>+4%</span>} icon={<svg data-glyph="revenue" />} />,
+  statCardLoading: () => <StatCard label="Revenue" value="1,200" loading />,
+  statusBadge: () => <StatusBadge tone="success">Active</StatusBadge>,
+  alert: () => (
+    <Alert tone="warning" title="Quota" action={<Button>Upgrade</Button>}>
+      90% used
+    </Alert>
+  ),
+  relativeTime: () => <RelativeTime at={CASE_DATA.at} now={() => CASE_DATA.now} tickMs={0} locale="en" />,
+  codePanel: () => <CodePanel label="curl" code="curl -X POST /v1/users" />,
+  tableSkeleton: () => <TableSkeleton rows={2} columns={3} />,
+  spinner: () => <Spinner label="Saving" />,
+  pager: () => <Pager label="Pages" page={5} pages={10} onChange={() => undefined} />,
+  stepper: () => <Stepper label="Setup" steps={['Account', 'Plan', 'Pay']} current={1} />,
+  infoTooltip: () => <InfoTooltip text="Counted in UTC" />,
+  overflowText: () => <OverflowText text="A long name" />,
+  cardActions: () => (
+    <Card title="Usage" description="This month" actions={<Button>Export</Button>}>
+      <p>42 calls</p>
+    </Card>
+  ),
+  button: () => (
+    <Button variant="danger" size="sm" loading>
+      Save
+    </Button>
+  ),
+  input: () => <Input id="email" type="email" label="Email" hint="We never share it" error="Required" />,
+  select: () => <Select id="plan" label="Plan" placeholder="Pick one" options={CASE_DATA.plans} defaultValue="" />,
+  checkbox: () => <Checkbox label="Accept" defaultChecked />,
+  toggle: () => <Toggle label="Wi-Fi" defaultChecked />,
+  dialog: () => (
+    <Dialog open title="Delete file" description="This cannot be undone" onClose={() => undefined}>
+      <Button>Cancel</Button>
+    </Dialog>
+  ),
+  closedDialog: () => <Dialog open={false} title="Hidden" onClose={() => undefined} />,
+  toast: () => <ToasterCase />,
+  tooltip: () => <Tooltip content="Copy link">{(trigger) => <button {...trigger}>Copy</button>}</Tooltip>,
+  tabs: () => <Tabs label="Settings" items={CASE_DATA.tabs.map((t) => ({ ...t, content: () => <p>{t.label} panel</p> }))} />,
+  menu: () => <Menu label="Actions" items={CASE_DATA.menu.map((m) => ({ ...m, onSelect: () => log.push(m.id) }))} />,
+  badge: () => <Badge tone="error">3</Badge>,
+  avatarInitials: () => <Avatar name="Ada Lovelace" />,
+  avatarImage: () => <Avatar name="Ada Lovelace" src="/ada.png" size="lg" />,
+  skeleton: () => <Skeleton width="120px" shape="circle" />,
+  card: () => (
+    <Card title="Usage">
+      <p>42 calls</p>
+    </Card>
+  ),
+  themed: () => (
+    <KitProvider components={{ button: { root: 'brand-button' } }}>
+      <Button>Go</Button>
+    </KitProvider>
+  ),
+  dialogHarness: () => <DialogHarness />,
+};

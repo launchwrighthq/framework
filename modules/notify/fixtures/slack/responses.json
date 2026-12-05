@@ -1,0 +1,9 @@
+{
+  "source": "Slack incoming webhook answers, in the shape of https://api.slack.com/messaging/webhooks#handling_errors. The body is text.",
+  "ok": { "status": 200, "body": "ok" },
+  "rateLimit": { "status": 429, "headers": { "retry-after": "30" }, "body": "rate_limited" },
+  "serverError": { "status": 500, "body": "internal_error" },
+  "refused": { "status": 400, "body": "invalid_payload" },
+  "gone": { "status": 404, "body": "no_service" },
+  "archived": { "status": 410, "body": "channel_is_archived" }
+}

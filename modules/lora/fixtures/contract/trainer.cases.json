@@ -1,0 +1,12 @@
+{
+  "kind": "lora.trainer",
+  "specVersion": "1",
+  "cases": [
+    { "name": "train gives the LoRA file and its sha256 and reports progress to the total" },
+    { "name": "write_config writes a JSON or TOML file under the work dir" },
+    { "name": "an empty dataset raises lora.job.invalid" },
+    { "name": "a bad step count raises lora.job.invalid" },
+    { "name": "an unknown base raises lora.base.unknown" },
+    { "name": "the same job gives the same config" }
+  ]
+}

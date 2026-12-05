@@ -1,0 +1,352 @@
+// The shell with the real generic pages, for an operator with and without leaves. A page whose
+// permission the operator lacks is in neither the sidebar nor the route table.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  buildRouteTable,
+  ConsoleApp,
+  consolePage,
+  createMemoryHistory,
+  createStaleBundleReload,
+  environmentTone,
+  genericPages,
+  type PageEntry,
+  refreshAll,
+  resolveRoute,
+  useConsole,
+  usePoll,
+} from '../../../../src/react/index.mts';
+import { fakeApi, meOf, MODULES, preferenceRoutes, type Route, T1 } from '../../../support/dom.tsx';
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
+
+const ROLES = {
+  rows: [{ id: 'r-1', slug: 'editor', label: 'Editor', tenantId: null, permissions: ['roles.read'], owner: false }],
+  catalogue: ['console.enter', 'roles.read', 'roles.write'],
+};
+
+const FULL = ['console.enter', 'roles.read', 'roles.write', 'audit.read', 'console.settings.read', 'console.analytics.read'];
+const NO_ROLES = ['console.enter', 'audit.read'];
+
+function routes(permissions: string[], extra: Partial<Parameters<typeof meOf>[1]> = {}, release = 'r1'): Route[] {
+  return [
+    (c) => (c.path === '/me' ? { body: meOf(permissions, extra), headers: { 'x-lw-release': release } } : undefined),
+    (c) => (c.path === '/roles' ? { body: ROLES, headers: { 'x-lw-release': release } } : undefined),
+    (c) => (c.path === '/audit' ? { body: { rows: [], nextCursor: null } } : undefined),
+    preferenceRoutes,
+  ];
+}
+
+async function mount(permissions: string[], path: string, opts: { tenant?: boolean; modules?: string[]; pages?: PageEntry[] } = {}) {
+  const generic = await genericPages();
+  const api = fakeApi(routes(permissions, opts.modules ? { modules: opts.modules } : {}));
+  const history = createMemoryHistory(path);
+  render(<ConsoleApp pages={[...generic, ...(opts.pages ?? [])]} client={api.client} history={history} tenant={opts.tenant ?? false} />);
+  const nav = await screen.findByRole('navigation', { name: 'Console navigation' });
+  return { nav, history, api };
+}
+
+const linkNames = (nav: HTMLElement): string[] => within(nav).queryAllByRole('link').map((a) => a.textContent ?? '');
+
+describe('ConsoleApp shell', () => {
+  it('shows the pages of the held leaves in the sidebar and opens one', async () => {
+    const { nav } = await mount(FULL, '/roles');
+    const links = linkNames(nav);
+    expect(links).toEqual(expect.arrayContaining(['Dashboard', 'Admins', 'Roles and permissions', 'Audit log', 'Settings', 'Online users']));
+    expect(links).not.toContain('API keys');
+    expect(links).not.toContain('Approvals');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Roles and permissions' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Editor' })).toBeTruthy();
+    expect(within(nav).getByRole('link', { name: 'Roles and permissions' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('leaves a page out of the sidebar and the route table without its leaf', async () => {
+    const { nav, api } = await mount(NO_ROLES, '/roles');
+    expect(linkNames(nav)).not.toContain('Roles and permissions');
+    expect(linkNames(nav)).not.toContain('Admins');
+    expect(linkNames(nav)).toContain('Audit log');
+    expect(await screen.findByTestId('console-not-found')).toBeTruthy();
+    expect(api.calls.some((c) => c.path === '/roles')).toBe(false);
+  });
+
+  it('builds the same table without a route for the missing leaf', async () => {
+    const pages = await genericPages();
+    const table = buildRouteTable({ pages, permissions: NO_ROLES, modules: MODULES, tenant: false });
+    const paths = table.routes.map((r) => r.path);
+    expect(paths).not.toContain('/roles');
+    expect(paths).not.toContain('/admins');
+    expect(paths).toContain('/audit');
+    expect(resolveRoute(table, '/roles')).toBeNull();
+    expect(table.nav.flatMap((g) => g.items.map((i) => i.path))).not.toContain('/roles');
+    const full = buildRouteTable({ pages, permissions: FULL, modules: MODULES, tenant: false });
+    expect(full.routes.map((r) => r.path)).toContain('/roles');
+  });
+
+  it('registers a generic page only when its module is installed', async () => {
+    const pages = await genericPages();
+    const without = buildRouteTable({ pages, permissions: ['console.enter', 'approvals.read'], modules: MODULES, tenant: false });
+    expect(without.routes.map((r) => r.path)).not.toContain('/approvals');
+    const withIt = buildRouteTable({ pages, permissions: ['console.enter', 'approvals.read'], modules: [...MODULES, 'approvals'], tenant: false });
+    expect(withIt.routes.map((r) => r.path)).toEqual(expect.arrayContaining(['/approvals', '/approvals/:id']));
+    expect(resolveRoute(withIt, '/approvals/abc')?.params).toEqual({ id: 'abc' });
+  });
+
+  it('leaves platform pages out of the tenant console', async () => {
+    const { nav } = await mount(FULL, '/settings', { tenant: true });
+    expect(linkNames(nav)).not.toContain('Settings');
+    expect(linkNames(nav)).toContain('Roles and permissions');
+    expect(await screen.findByTestId('console-not-found')).toBeTruthy();
+  });
+
+  it('lets a project page replace a generic page with the same path', async () => {
+    const own: PageEntry = { page: { meta: consolePage({ path: '/audit', permission: null, nav: { group: 'operations', label: 'Our audit' } }), default: () => <p>own audit</p> } };
+    const { nav } = await mount(NO_ROLES, '/audit', { pages: [own] });
+    expect(linkNames(nav)).toContain('Our audit');
+    expect(linkNames(nav)).not.toContain('Audit log');
+    expect(await screen.findByText('own audit')).toBeTruthy();
+  });
+
+  it('navigates with the sidebar and shows the environment badge', async () => {
+    const { nav, history } = await mount(FULL, '/');
+    fireEvent.click(within(nav).getByRole('link', { name: 'Audit log' }));
+    await waitFor(() => expect(history.location().pathname).toBe('/audit'));
+    expect(await screen.findByRole('table', { name: 'Audit log' })).toBeTruthy();
+    expect(screen.getByText('production').getAttribute('data-environment')).toBe('production');
+    expect(screen.getByText('1.4.0 (r1)').getAttribute('data-release')).toBe('r1');
+  });
+
+  it('shows the sidebar group and the page title in the breadcrumb', async () => {
+    await mount(FULL, '/roles');
+    const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
+    expect(crumbs.textContent).toBe('AccessRoles and permissions');
+  });
+
+  it('opens the drawer with the menu button and closes it on navigation', async () => {
+    const { nav, history } = await mount(FULL, '/');
+    const menu = screen.getByRole('button', { name: 'Open the menu' });
+    const shell = menu.closest('.lw-console');
+    fireEvent.click(menu);
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    expect(shell?.getAttribute('data-nav')).toBe('open');
+    fireEvent.click(within(nav).getByRole('link', { name: 'Audit log' }));
+    await waitFor(() => expect(history.location().pathname).toBe('/audit'));
+    await waitFor(() => expect(shell?.getAttribute('data-nav')).toBe('closed'));
+  });
+
+  it('sets the dark theme on the root element and stores the choice', async () => {
+    await mount(FULL, '/');
+    fireEvent.click(screen.getByRole('button', { name: 'Dark theme' }));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(window.localStorage.getItem('lw-console-theme')).toBe('dark');
+    fireEvent.click(screen.getByRole('button', { name: 'Use the system theme' }));
+    expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
+    expect(window.localStorage.getItem('lw-console-theme')).toBeNull();
+  });
+
+  it('shows the no-access screen on 403 and the signed-out screen on 401', async () => {
+    const forbidden = fakeApi([(c) => (c.path === '/me' ? { status: 403, body: { error: { code: 'api.permission.denied', message: 'no' } } } : undefined)]);
+    render(<ConsoleApp pages={[]} client={forbidden.client} history={createMemoryHistory('/')} />);
+    expect(await screen.findByTestId('console-no-access')).toBeTruthy();
+    cleanup();
+    const out = fakeApi([(c) => (c.path === '/me' ? { status: 401, body: { error: { code: 'api.auth.required', message: 'no' } } } : undefined)]);
+    render(<ConsoleApp pages={[]} client={out.client} history={createMemoryHistory('/')} />);
+    expect(await screen.findByTestId('console-signed-out')).toBeTruthy();
+  });
+
+  it('draws the no-access and failed screens in the screen frame with the brand', async () => {
+    const forbidden = fakeApi([(c) => (c.path === '/me' ? { status: 403, body: { error: { code: 'api.permission.denied', message: 'no' } } } : undefined)]);
+    render(<ConsoleApp pages={[]} client={forbidden.client} history={createMemoryHistory('/')} brand="Podcasts" />);
+    const denied = await screen.findByTestId('console-no-access');
+    expect(denied.classList.contains('lw-console-screen')).toBe(true);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('No console access');
+    expect(denied.textContent).toContain('Podcasts');
+    cleanup();
+    const broken = fakeApi([(c) => (c.path === '/me' ? { status: 500, body: { error: { code: 'http.500', message: 'boom' } } } : undefined)]);
+    render(<ConsoleApp pages={[]} client={broken.client} history={createMemoryHistory('/')} />);
+    const failed = await screen.findByTestId('console-failed');
+    expect(within(failed).getByRole('alert').textContent).toContain('The console could not load: boom');
+    expect(within(failed).getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('shows the release banner when an answer brings a new release', async () => {
+    vi.stubEnv('LW_RELEASE', 'r1');
+    const generic = await genericPages();
+    let release = 'r1';
+    const api = fakeApi([
+      (c) => (c.path === '/me' ? { body: meOf(FULL), headers: { 'x-lw-release': release } } : undefined),
+      (c) => (c.path === '/roles' ? { body: ROLES, headers: { 'x-lw-release': release } } : undefined),
+      preferenceRoutes,
+    ]);
+    const history = createMemoryHistory('/admins');
+    render(<ConsoleApp pages={generic} client={api.client} history={history} />);
+    await screen.findByRole('navigation', { name: 'Console navigation' });
+    expect(screen.queryByText('A new version of the console is out.')).toBeNull();
+    release = 'r2';
+    await act(async () => {
+      await history.navigate('/roles');
+    });
+    expect(await screen.findByText('A new version of the console is out.')).toBeTruthy();
+  });
+});
+
+describe('ConsoleApp release banner against the bundle stamp', () => {
+  async function mountRelease(bundle: string, server: string): Promise<void> {
+    vi.stubEnv('LW_RELEASE', bundle);
+    const api = fakeApi([(c) => (c.path === '/me' ? { body: meOf(FULL, { release: server }), headers: { 'x-lw-release': server } } : undefined), preferenceRoutes]);
+    render(<ConsoleApp pages={[ownPage('/', () => <p>home</p>)]} client={api.client} history={createMemoryHistory('/')} />);
+    await screen.findByText('home');
+  }
+
+  it('shows the banner at once when a stale bundle loads after a deploy', async () => {
+    await mountRelease('1841-aaaaaaa', '1842-bbbbbbb');
+    expect(screen.getByText('A new version of the console is out.').closest('[data-release]')?.getAttribute('data-release')).toBe('1842-bbbbbbb');
+  });
+
+  it('shows the banner after a rollback to an older release', async () => {
+    await mountRelease('1842-bbbbbbb', '1841-aaaaaaa');
+    expect(screen.getByText('A new version of the console is out.')).toBeTruthy();
+  });
+
+  it('shows nothing for a dev bundle', async () => {
+    await mountRelease('', '1842-bbbbbbb');
+    expect(screen.queryByText('A new version of the console is out.')).toBeNull();
+  });
+
+  it('refuses the removed release prop', () => {
+    const props = { pages: [], release: 'r1' } as unknown as Parameters<typeof ConsoleApp>[0];
+    expect(() => ConsoleApp(props)).toThrow('the release prop is removed');
+  });
+});
+
+function ownPage(path: string, component: () => ReactNode, nav = true): PageEntry {
+  return { page: { meta: consolePage({ path, permission: null, ...(nav ? { nav: { group: 'overview', label: `page ${path}` } } : {}) }), default: component } };
+}
+
+describe('ConsoleApp session end, impersonation and page errors', () => {
+  it('shows the signed-out screen at once when a page read answers 401', async () => {
+    const ended: string[] = [];
+    const api = fakeApi([
+      (c) => (c.path === '/me' ? { body: meOf(FULL) } : undefined),
+      (c) => (c.path === '/roles' ? { status: 401, body: { error: { code: 'api.auth.required', message: 'no' } } } : undefined),
+      preferenceRoutes,
+    ]);
+    render(<ConsoleApp pages={await genericPages()} client={api.client} history={createMemoryHistory('/roles')} onUnauthorized={() => ended.push('end')} />);
+    expect(await screen.findByTestId('console-signed-out')).toBeTruthy();
+    expect(api.calls.filter((c) => c.path === '/me')).toHaveLength(1);
+    expect(ended).toEqual(['end']);
+  });
+
+  it('shows no answer of the previous tenant after a tenant switch', async () => {
+    const T2 = '0190f0f0-0000-7000-8000-000000000002';
+    let tenant = T1;
+    const api = fakeApi([
+      (c) => (c.path === '/me' ? { body: meOf(FULL, { tenant: { id: tenant } }) } : undefined),
+      (c) => (c.path === '/stats' && tenant === T1 ? { body: { text: 'stats of one' } } : undefined),
+      preferenceRoutes,
+    ]);
+    const Stats = (): ReactNode => {
+      const { client } = useConsole();
+      const poll = usePoll((signal) => client.get<{ text: string }>('/stats', undefined, signal), null, { cacheKey: 'stats' });
+      return <p data-testid="stats">{poll.data?.text ?? 'none'}</p>;
+    };
+    const tenants = {
+      list: async () => [
+        { id: T1, name: 'One' },
+        { id: T2, name: 'Two' },
+      ],
+      switchTo: (id: string) => {
+        tenant = id;
+        refreshAll();
+      },
+    };
+    render(<ConsoleApp pages={[ownPage('/', Stats)]} client={api.client} history={createMemoryHistory('/')} tenants={tenants} />);
+    await waitFor(() => expect(screen.getByTestId('stats').textContent).toBe('stats of one'));
+    const select = await screen.findByLabelText<HTMLSelectElement>('Tenant');
+    fireEvent.change(select, { target: { value: T2 } });
+    await waitFor(() => expect(screen.getByLabelText<HTMLSelectElement>('Tenant').value).toBe(T2));
+    await waitFor(() => expect(api.calls.filter((c) => c.path === '/stats')).toHaveLength(3));
+    expect(screen.getByTestId('stats').textContent).toBe('none');
+  });
+
+  it('shows the impersonation banner and stops the impersonation', async () => {
+    let impersonating = true;
+    const api = fakeApi([
+      (c) =>
+        c.path === '/me'
+          ? { body: meOf(FULL, { actor: { userId: 'u-target', tenantId: T1, via: 'session', impersonatorId: impersonating ? 'u-operator' : null } }) }
+          : undefined,
+      (c) => {
+        if (c.path !== '/impersonate/stop') return undefined;
+        impersonating = false;
+        return { body: { restored: true } };
+      },
+      preferenceRoutes,
+    ]);
+    render(<ConsoleApp pages={[ownPage('/', () => <p>home</p>)]} client={api.client} history={createMemoryHistory('/')} />);
+    const banner = await screen.findByTestId('console-impersonation');
+    expect(banner.getAttribute('role')).toBe('alert');
+    expect(banner.textContent).toContain('You act as user u-target.');
+    fireEvent.click(within(banner).getByRole('button', { name: 'Stop acting as this user' }));
+    await waitFor(() => expect(screen.queryByTestId('console-impersonation')).toBeNull());
+    expect(api.calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual(['/impersonate/stop']);
+  });
+
+  it('shows the crash screen in the page frame and keeps the shell', async () => {
+    const api = fakeApi([(c) => (c.path === '/me' ? { body: meOf(FULL) } : undefined), preferenceRoutes]);
+    const history = createMemoryHistory('/broken');
+    const Broken = (): ReactNode => {
+      throw new Error('cannot read rows');
+    };
+    render(
+      <ConsoleApp
+        pages={[ownPage('/broken', Broken), ownPage('/', () => <p>home</p>)]}
+        client={api.client}
+        history={history}
+        staleBundle={false}
+      />,
+    );
+    const crash = await screen.findByTestId('console-crash');
+    expect(crash.textContent).toContain('cannot read rows');
+    const nav = screen.getByRole('navigation', { name: 'Console navigation' });
+    fireEvent.click(within(nav).getByRole('link', { name: 'page /' }));
+    expect(await screen.findByText('home')).toBeTruthy();
+    expect(screen.queryByTestId('console-crash')).toBeNull();
+  });
+
+  it('reloads the tab once when the lazy chunk of a page is gone', async () => {
+    const reloads: string[] = [];
+    const staleBundle = createStaleBundleReload({
+      storage: memoryStorage(),
+      navigate: () => void reloads.push('reload'),
+      location: { pathname: '/old', search: '', hash: '' },
+    });
+    const api = fakeApi([(c) => (c.path === '/me' ? { body: meOf(FULL) } : undefined), preferenceRoutes]);
+    const Missing = (): ReactNode => {
+      throw new TypeError('Failed to fetch dynamically imported module: /assets/roles-3f2a.js');
+    };
+    render(<ConsoleApp pages={[ownPage('/old', Missing)]} client={api.client} history={createMemoryHistory('/old')} staleBundle={staleBundle} />);
+    expect(await screen.findByTestId('console-reloading')).toBeTruthy();
+    expect(reloads).toEqual(['reload']);
+  });
+});
+
+function memoryStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
+  const items = new Map<string, string>();
+  return {
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => void items.set(key, value),
+    removeItem: (key) => void items.delete(key),
+  };
+}
+
+describe('environmentTone', () => {
+  it('marks staging as a warning and production as an error', () => {
+    expect(environmentTone('staging')).toBe('warning');
+    expect(environmentTone('production')).toBe('error');
+    expect(environmentTone('development')).toBe('neutral');
+  });
+});

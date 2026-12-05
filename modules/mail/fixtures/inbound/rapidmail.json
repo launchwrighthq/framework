@@ -1,0 +1,53 @@
+{
+  "source": "rapidmail.work webhook endpoint bodies, in the shape of the rapidmail SendingWebhookEvent. The tests sign them with Rapidmail-Signature.",
+  "secret": "whsec_lwTestSecretForRapidmailWebhooks0123456789ab",
+  "delivered": {
+    "event": "email.delivered",
+    "delivery": "wd_3Jk8LmN2pQ4rS6tU8vW0",
+    "at": "2026-11-11T09:00:04.000Z",
+    "email": {
+      "id": "em_7Hq2XkP9mR4sT1vW3yZ5",
+      "from": "orders@example.com",
+      "to": ["jan@example.com"],
+      "subject": "Your order shipped",
+      "tags": [{ "name": "kind", "value": "shipping" }],
+      "recipient": "jan@example.com",
+      "status": "delivered",
+      "reason": null,
+      "url": null
+    }
+  },
+  "bounced": {
+    "event": "email.bounced",
+    "delivery": "wd_3Jk8LmN2pQ4rS6tU8vW1",
+    "at": "2026-11-11T09:00:05.000Z",
+    "email": {
+      "id": "em_7Hq2XkP9mR4sT1vW3yZ5",
+      "from": "orders@example.com",
+      "to": ["jan@example.com"],
+      "subject": "Your order shipped",
+      "tags": [],
+      "recipient": "jan@example.com",
+      "status": "bounced",
+      "reason": "550 5.1.1 user unknown",
+      "url": null
+    }
+  },
+  "clicked": {
+    "event": "email.clicked",
+    "delivery": "wd_3Jk8LmN2pQ4rS6tU8vW2",
+    "at": "2026-11-11T09:10:00.000Z",
+    "email": {
+      "id": "em_7Hq2XkP9mR4sT1vW3yZ5",
+      "from": "orders@example.com",
+      "to": ["jan@example.com"],
+      "subject": "Your order shipped",
+      "tags": [],
+      "recipient": "jan@example.com",
+      "status": "delivered",
+      "reason": null,
+      "url": "https://example.com/orders/42"
+    }
+  },
+  "ping": { "event": "ping", "delivery": "wd_3Jk8LmN2pQ4rS6tU8vW3", "at": "2026-11-11T09:00:00.000Z" }
+}

@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""A stub of `python -m musubi_tuner.<module>` for tests.
+
+Usage: musubi-tuner [--lw-mode MODE] musubi_tuner.<module> <args>
+
+A cache module prints a cache bar. A `*_train_network` module prints the `steps:` bar with
+tqdm carriage returns and `avr_loss=...`, and writes `<output_dir>/<output_name>.safetensors`.
+MODE changes the run:
+- `fail-cache`: a cache module exits 1.
+- `fail`: the training module exits 1 after a few steps.
+- `no-output`: the training module writes no file.
+If LW_STUB_CALLS names a file, the stub appends its argv to it as one JSON line.
+"""
+
+import hashlib
+import json
+import os
+import sys
+
+args = sys.argv[1:]
+mode = ""
+if args[:1] == ["--lw-mode"]:
+    mode, args = args[1], args[2:]
+module, rest = args[0], args[1:]
+if os.environ.get("LW_STUB_CALLS"):
+    with open(os.environ["LW_STUB_CALLS"], "a") as calls:
+        calls.write(json.dumps(args) + "\n")
+
+
+def flag(name):
+    return rest[rest.index(name) + 1]
+
+
+out = sys.stdout
+log = module.removeprefix("musubi_tuner.")
+if "cache" in module:
+    out.write(f"INFO:musubi_tuner.{log}:Load dataset config from {flag('--dataset_config')}\n")
+    out.write("INFO:musubi_tuner.dataset.image_video_dataset:glob images in dataset\n")
+    if mode == "fail-cache":
+        sys.stderr.write("FileNotFoundError: [Errno 2] No such file or directory: 'vae.safetensors'\n")
+        sys.exit(1)
+    out.write("0it [00:00, ?it/s]\r2it [00:00,  9.80it/s]\n")
+    out.write(" 50%|#####     | 1/2 [00:00<00:00,  9.80it/s]\r100%|##########| 2/2 [00:00<00:00, 10.02it/s]\n")
+    sys.exit(0)
+
+steps = int(flag("--max_train_steps"))
+out_dir = flag("--output_dir")
+name = flag("--output_name")
+out.write(f"INFO:musubi_tuner.{log}:preparing accelerator\n")
+out.write(f"INFO:musubi_tuner.{log}:DiT precision: torch.bfloat16\n")
+out.write(f"INFO:musubi_tuner.{log}:running training / 学習開始\n")
+out.write(f"INFO:musubi_tuner.{log}:  num train items: 2\n")
+out.write(f"steps:   0%|          | 0/{steps} [00:00<?, ?it/s]\n")
+out.write("\nepoch 1/20\n")
+every = max(1, steps // 20)
+loss = 0.0912
+for step in [*range(every, steps, every), steps]:
+    if mode == "fail" and step > steps // 2:
+        out.write("\n")
+        out.flush()
+        sys.stderr.write("RuntimeError: CUDA error: an illegal memory access was encountered\n")
+        sys.exit(1)
+    loss *= 0.97
+    pct = step * 100 // steps
+    bar = ("#" * (pct // 10)).ljust(10)
+    out.write(f"\rsteps: {pct:3d}%|{bar}| {step}/{steps} [00:{step % 60:02d}<00:{(steps - step) % 60:02d},  2.00it/s, avr_loss={loss:.4f}]")
+    out.flush()
+out.write("\n")
+if mode != "no-output":
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, f"{name}.safetensors")
+    with open(path, "wb") as fh:
+        fh.write(b"LW-STUB-MUSUBI\n" + hashlib.sha256(json.dumps(args).encode()).digest())
+    out.write(f"INFO:musubi_tuner.{log}:saving checkpoint: {path}\n")
+out.write(f"INFO:musubi_tuner.{log}:model saved.\n")

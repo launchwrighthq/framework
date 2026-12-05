@@ -1,0 +1,303 @@
+{
+  "provider": "contabo",
+  "source": "Contabo API v1: POST /compute/instances, GET /compute/instances, GET /compute/instances/{id}, POST /compute/instances/{id}/cancel. https://api.contabo.com/",
+  "config": {
+    "clientId": "INT-00000001",
+    "clientSecret": "ct-sekret-0303",
+    "username": "ops@example.com",
+    "password": "ct-sekret-pw"
+  },
+  "spec": {
+    "name": "app-base-1",
+    "type": "V45",
+    "location": "EU",
+    "image": "00000000-0000-4000-8000-000000000001",
+    "labels": {
+      "lw-project": "app",
+      "lw-pool": "burst"
+    }
+  },
+  "existing": "202611",
+  "missing": "999999",
+  "scenarios": {
+    "create": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token",
+          "headers": {
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "body": "client_id=INT-00000001&client_secret=ct-sekret-0303&username=ops%40example.com&password=ct-sekret-pw&grant_type=password"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "access_token": "eyJ-token-0303",
+            "expires_in": 300,
+            "token_type": "Bearer"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.contabo.com/v1/compute/instances",
+          "headers": {
+            "authorization": "Bearer eyJ-token-0303",
+            "x-request-id": "*",
+            "content-type": "application/json"
+          },
+          "body": "{\"imageId\":\"00000000-0000-4000-8000-000000000001\",\"productId\":\"V45\",\"region\":\"EU\",\"displayName\":\"app-base-1\",\"period\":1}"
+        },
+        "response": {
+          "status": 201,
+          "json": {
+            "data": [
+              {
+                "tenantId": "DE",
+                "customerId": "54321",
+                "instanceId": 202611,
+                "createdDate": "2026-11-11T10:00:00.000Z",
+                "imageId": "00000000-0000-4000-8000-000000000001",
+                "productId": "V45",
+                "region": "EU",
+                "osType": "Linux",
+                "status": "provisioning",
+                "sshKeys": []
+              }
+            ],
+            "_links": {
+              "self": "/v1/compute/instances"
+            }
+          }
+        }
+      }
+    ],
+    "list": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token",
+          "headers": {
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "body": "client_id=INT-00000001&client_secret=ct-sekret-0303&username=ops%40example.com&password=ct-sekret-pw&grant_type=password"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "access_token": "eyJ-token-0303",
+            "expires_in": 300,
+            "token_type": "Bearer"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.contabo.com/v1/compute/instances?page=1&size=100",
+          "headers": {
+            "authorization": "Bearer eyJ-token-0303",
+            "x-request-id": "*"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "_pagination": {
+              "size": 100,
+              "totalElements": 1,
+              "totalPages": 1,
+              "page": 1
+            },
+            "data": [
+              {
+                "tenantId": "DE",
+                "customerId": "54321",
+                "instanceId": 202611,
+                "name": "vmi202611",
+                "displayName": "app-base-1",
+                "status": "running",
+                "productId": "V45",
+                "region": "EU",
+                "createdDate": "2026-10-01T09:00:00.000Z",
+                "cancelDate": null,
+                "ipConfig": {
+                  "v4": {
+                    "ip": "198.51.100.111",
+                    "netmaskCidr": 20,
+                    "gateway": "198.51.100.1"
+                  },
+                  "v6": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "status": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token",
+          "headers": {
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "body": "client_id=INT-00000001&client_secret=ct-sekret-0303&username=ops%40example.com&password=ct-sekret-pw&grant_type=password"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "access_token": "eyJ-token-0303",
+            "expires_in": 300,
+            "token_type": "Bearer"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.contabo.com/v1/compute/instances/202611",
+          "headers": {
+            "authorization": "Bearer eyJ-token-0303",
+            "x-request-id": "*"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": [
+              {
+                "tenantId": "DE",
+                "customerId": "54321",
+                "instanceId": 202611,
+                "name": "vmi202611",
+                "displayName": "app-base-1",
+                "status": "running",
+                "productId": "V45",
+                "region": "EU",
+                "createdDate": "2026-10-01T09:00:00.000Z",
+                "cancelDate": null,
+                "ipConfig": {
+                  "v4": {
+                    "ip": "198.51.100.111",
+                    "netmaskCidr": 20,
+                    "gateway": "198.51.100.1"
+                  },
+                  "v6": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "destroy": [],
+    "cancel": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token",
+          "headers": {
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "body": "client_id=INT-00000001&client_secret=ct-sekret-0303&username=ops%40example.com&password=ct-sekret-pw&grant_type=password"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "access_token": "eyJ-token-0303",
+            "expires_in": 300,
+            "token_type": "Bearer"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.contabo.com/v1/compute/instances/202611/cancel",
+          "headers": {
+            "authorization": "Bearer eyJ-token-0303",
+            "x-request-id": "*",
+            "content-type": "application/json"
+          },
+          "body": "{}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": [
+              {
+                "tenantId": "DE",
+                "customerId": "54321",
+                "instanceId": 202611,
+                "cancelDate": "2026-12-01"
+              }
+            ],
+            "_links": {
+              "self": "/v1/compute/instances/202611/cancel"
+            }
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token",
+          "headers": {
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "body": "client_id=INT-00000001&client_secret=ct-sekret-0303&username=ops%40example.com&password=ct-sekret-pw&grant_type=password"
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "error": "invalid_grant",
+            "error_description": "Invalid user credentials"
+          }
+        }
+      }
+    ],
+    "missing": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token",
+          "headers": {
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "body": "client_id=INT-00000001&client_secret=ct-sekret-0303&username=ops%40example.com&password=ct-sekret-pw&grant_type=password"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "access_token": "eyJ-token-0303",
+            "expires_in": 300,
+            "token_type": "Bearer"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.contabo.com/v1/compute/instances/999999",
+          "headers": {
+            "authorization": "Bearer eyJ-token-0303",
+            "x-request-id": "*"
+          }
+        },
+        "response": {
+          "status": 404,
+          "json": {
+            "statusCode": 404,
+            "message": "Entry Instances not found by instanceId 999999"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "@launchwrighthq/theme-default",
+  "version": "0.16.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./theme.css": "./css/theme.css",
+    "./tailwind.css": "./css/tailwind.css"
+  },
+  "scripts": {
+    "build": "tsx scripts/build.mts",
+    "check": "tsx scripts/build.mts --check",
+    "test": "node --import tsx ../../tools/repo/test.mts .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@launchwrighthq/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@launchwrighthq/kernel": "workspace:*",
+    "@types/node": "^22.19.0",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

@@ -1,0 +1,13 @@
+name = "cache"
+summary = "Cache drivers (redis, memory, database, none, fake), wrap with single flight, a miss on an outage, a sweeper of expired rows"
+requires = ["kernel", "db"]
+role = "shared"
+languages = ["ts", "py"]
+
+[contributes]
+providers = ["cacheProvider"]
+schema    = "ts/src/schema.mts"
+tables    = ["cache.entries"]
+
+[testing]
+services = ["postgres", "redis"]

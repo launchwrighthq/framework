@@ -1,0 +1,112 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { tmpDir } from '@launchwrighthq/testing';
+import { describe, expect, it } from 'vitest';
+import { loadEnvironments, parseEnvironments, pickEnvironment } from '../../../src/index.mts';
+
+const TWO = `
+[environments.production]
+branch = "main"
+runner = "ubicloud-standard-4"
+targets = ["control", "web"]
+
+[[environments.production.steps]]
+kind = "images"
+registry = "ghcr"
+
+[[environments.production.steps]]
+kind = "release"
+
+[environments.staging]
+branch = "staging"
+extends = "production"
+targets = ["staging"]
+`;
+
+function codeOf(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof LaunchwrightError) return `${e.code}: ${e.message}`;
+    throw e;
+  }
+  return 'no error';
+}
+
+describe('parseEnvironments', () => {
+  it('copies the steps and runner of the base environment and keeps its own targets and branch', () => {
+    const file = parseEnvironments(TWO);
+    expect(file.environments.staging).toEqual({
+      name: 'staging',
+      branch: 'staging',
+      runner: 'ubicloud-standard-4',
+      targets: ['staging'],
+      steps: [
+        { kind: 'images', name: 'images', settings: { registry: 'ghcr' } },
+        { kind: 'release', name: 'release', settings: {} },
+      ],
+    });
+    expect(file.environments.production?.targets).toEqual(['control', 'web']);
+  });
+
+  it('never copies the branch of the base environment', () => {
+    const file = parseEnvironments(`${TWO}\n[environments.preview]\nextends = "production"\n`);
+    expect(file.environments.preview?.branch).toBeUndefined();
+  });
+
+  it('defaults the step name to its kind and the runner to github', () => {
+    const file = parseEnvironments('[environments.dev]\n[[environments.dev.steps]]\nkind = "command"\nname = "seed"\nrun = "pnpm seed"\n');
+    expect(file.environments.dev).toEqual({ name: 'dev', runner: 'github', targets: [], steps: [{ kind: 'command', name: 'seed', settings: { run: 'pnpm seed' } }] });
+  });
+
+  it('refuses two steps of one name and names the environment and the field', () => {
+    const text = '[environments.production]\n[[environments.production.steps]]\nkind = "command"\n[[environments.production.steps]]\nkind = "command"\n';
+    expect(codeOf(() => parseEnvironments(text, 'deploy/environments.toml'))).toBe(
+      'deploy.environments.invalid: deploy/environments.toml: environments.production.steps.1.name: step name command is taken; give each step of one kind its own name',
+    );
+  });
+
+  it('refuses an unknown field and names it', () => {
+    expect(codeOf(() => parseEnvironments('[environments.production]\nbrnch = "main"\n', 'env.toml'))).toMatch(/^deploy\.environments\.invalid: env\.toml: environments\.production(\.brnch)?: /);
+  });
+
+  it('refuses a runner that is neither github nor a ubicloud label', () => {
+    expect(codeOf(() => parseEnvironments('[environments.production]\nrunner = "self-hosted"\n[[environments.production.steps]]\nkind = "verify"\n', 'f.toml'))).toBe(
+      'deploy.environments.invalid: f.toml: environments.production.runner: must be github or a ubicloud-* label',
+    );
+  });
+
+  it('refuses an extends cycle and names the chain', () => {
+    const text = '[environments.a]\nextends = "b"\n[environments.b]\nextends = "a"\n';
+    expect(codeOf(() => parseEnvironments(text, 'f.toml'))).toBe('deploy.environments.invalid: f.toml: environments.b.extends: forms a cycle: a -> b -> a');
+  });
+
+  it('refuses an extends of an unknown environment', () => {
+    expect(codeOf(() => parseEnvironments('[environments.a]\nextends = "prod"\n', 'f.toml'))).toBe('deploy.environments.invalid: f.toml: environments.a.extends: names prod, which is not an environment (known: a)');
+  });
+
+  it('refuses an environment without steps', () => {
+    expect(codeOf(() => parseEnvironments('[environments.a]\nbranch = "main"\n', 'f.toml'))).toBe('deploy.environments.invalid: f.toml: environments.a.steps: the environment has no step');
+  });
+});
+
+describe('pickEnvironment', () => {
+  it('names the known environments for an unknown name', () => {
+    expect(codeOf(() => pickEnvironment(parseEnvironments(TWO, 'f.toml'), 'prod'))).toBe('deploy.environments.unknown: f.toml has no environment prod (known: production, staging)');
+  });
+});
+
+describe('loadEnvironments', () => {
+  it('reads the file from disk', async () => {
+    const dir = await tmpDir();
+    await mkdir(join(dir, 'deploy'));
+    await writeFile(join(dir, 'deploy', 'environments.toml'), TWO);
+    expect(Object.keys((await loadEnvironments(join(dir, 'deploy', 'environments.toml'))).environments)).toEqual(['production', 'staging']);
+  });
+
+  it('names the path of a missing file', async () => {
+    const path = join(await tmpDir(), 'environments.toml');
+    await expect(loadEnvironments(path)).rejects.toMatchObject({ code: 'deploy.environments.missing', context: { file: path } });
+  });
+});

@@ -1,0 +1,18 @@
+{
+  "transactionId": "2000000000000001",
+  "originalTransactionId": "2000000000000001",
+  "bundleId": "com.example.shop",
+  "productId": "credits.pack_100",
+  "purchaseDate": 1796990000000,
+  "originalPurchaseDate": 1796990000000,
+  "quantity": 1,
+  "type": "Consumable",
+  "appAccountToken": "0190f0f0-0000-7000-8000-00000000b001",
+  "inAppOwnershipType": "PURCHASED",
+  "signedDate": 1796990001000,
+  "environment": "Production",
+  "transactionReason": "PURCHASE",
+  "storefront": "USA",
+  "price": 9990,
+  "currency": "USD"
+}

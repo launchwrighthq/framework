@@ -1,0 +1,29 @@
+{
+  "source": "hCaptcha siteverify, POST https://api.hcaptcha.com/siteverify, form fields secret, response, remoteip, sitekey. Bodies as the API documents them (docs.hcaptcha.com, Verify the User Response Server Side). The secret and site key are the hCaptcha test keys.",
+  "config": {
+    "secret": "0x0000000000000000000000000000000000000000",
+    "sitekey": "10000000-ffff-ffff-ffff-000000000001",
+    "hostnames": ["app.example.com"]
+  },
+  "url": "https://api.hcaptcha.com/siteverify",
+  "tokens": {
+    "lw-contract-pass.0000000000000000": "ok",
+    "lw-contract-fail.0000000000000000": "invalidToken",
+    "lw-contract-spent.000000000000000": "alreadySeen"
+  },
+  "responses": {
+    "ok": {
+      "status": 200,
+      "body": { "success": true, "challenge_ts": "2026-11-11T10:00:00Z", "hostname": "app.example.com", "credit": false }
+    },
+    "otherHost": {
+      "status": 200,
+      "body": { "success": true, "challenge_ts": "2026-11-11T10:00:00Z", "hostname": "evil.example.net", "credit": false }
+    },
+    "invalidToken": { "status": 200, "body": { "success": false, "error-codes": ["invalid-input-response"] } },
+    "alreadySeen": { "status": 200, "body": { "success": false, "error-codes": ["already-seen-response"] } },
+    "expired": { "status": 200, "body": { "success": false, "error-codes": ["expired-input-response"] } },
+    "mismatch": { "status": 200, "body": { "success": false, "error-codes": ["sitekey-secret-mismatch"] } },
+    "serverError": { "status": 502, "body": "<html><body>Bad Gateway</body></html>" }
+  }
+}
