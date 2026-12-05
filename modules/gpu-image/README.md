@@ -145,13 +145,13 @@ connection string raises `gpu-image.recipe.invalid`.
 A pool that rents a source image and a bytecode image names both in one target:
 
 ```toml
-[target.gpu-chat]
+[target.gpu-pool]
 base = "cu128"
-families = ["agent", "vllm"]
+families = ["speech", "vision"]
 
-[target.gpu-chat.variants]
-trusted = "ghcr.io/acme/app-gpu/gpu-chat"
-untrusted = "ghcr.io/acme/app-gpu/gpu-chat-vast"
+[target.gpu-pool.variants]
+trusted = "ghcr.io/acme/app-gpu/gpu-pool"
+untrusted = "ghcr.io/acme/app-gpu/gpu-pool-rented"
 ```
 
 | Case | Behavior |
@@ -462,9 +462,9 @@ The CLI:
 
 ```bash
 lw-gpu --config lw.toml build --push             # every target: render, build, guard, push
-lw-gpu --config lw.toml build gpu-chat --variant untrusted --release 1842-a1b2c3d \
-  --cache-from type=registry,ref=ghcr.io/acme/app-gpu/cache:gpu-chat \
-  --cache-to type=registry,ref=ghcr.io/acme/app-gpu/cache:gpu-chat,mode=max
+lw-gpu --config lw.toml build gpu-pool --variant untrusted --release 1842-a1b2c3d \
+  --cache-from type=registry,ref=ghcr.io/acme/app-gpu/cache:gpu-pool \
+  --cache-to type=registry,ref=ghcr.io/acme/app-gpu/cache:gpu-pool,mode=max
 lw-gpu --config lw.toml pull gpu                 # auto pull of this tree
 lw-gpu --config lw.toml update gpu               # publish the code overlay
 lw-gpu --config lw.toml update --host --restart "supervisorctl restart app" --health "curl -fsS localhost:8000/health"

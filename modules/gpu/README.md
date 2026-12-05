@@ -268,7 +268,7 @@ With `images.resolve`, `pool_image` then rents `img-<B>-<C>`, else `base-<B>`, b
 ```python
 from launchwright.gpu.placement import load_plan, plan_with_images
 
-plan = plan_with_images(load_plan("fleet.toml"), gpu_images, targets={"chat": "gpu-chat"})
+plan = plan_with_images(load_plan("fleet.toml"), gpu_images, targets={"chat": "gpu-pool"})
 ```
 
 `Shape.order` sets the rent order. `listed` (default) takes the suppliers in order and asks the

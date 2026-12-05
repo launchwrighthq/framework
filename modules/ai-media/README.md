@@ -212,9 +212,9 @@ is a child of one replica process, so each replica supervises its own.
 ```python
 server = ComfyServer({
     "command": ["python", "main.py", "--listen", "127.0.0.1", "--port", "8188"],
-    "cwd": "/opt/svc/comfyui/ComfyUI",
-    "withholdEnv": ["LW_BROKER_TOKEN", "HF_TOKEN", "AWS_*"],
-    "logFile": "/var/log/genlab/comfyui.log",
+    "cwd": "/opt/comfyui",
+    "withholdEnv": ["LW_BROKER_TOKEN", "AWS_*"],
+    "logFile": "/var/log/podcasts/comfyui.log",
     "restart": {"maxRestarts": 5},
     "watchSeconds": 10,
 })

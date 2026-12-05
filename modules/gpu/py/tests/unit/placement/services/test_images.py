@@ -8,18 +8,18 @@ from launchwright.gpu.placement import FleetPlan, PoolVariant, parse_plan, plan_
 from launchwright.gpu_image import FakeDockerClient, GpuImages, GpuImageSettings
 
 REPOSITORY = "registry.invalid/acme/app"
-TRUSTED = "registry.invalid/acme/gpu-chat"
-UNTRUSTED = "registry.invalid/acme/gpu-chat-vast"
+TRUSTED = "registry.invalid/acme/gpu-pool"
+UNTRUSTED = "registry.invalid/acme/gpu-pool-rented"
 IMAGES = f"""
 [target.speech]
 base = "cu128"
 families = ["speech"]
 
-[target.gpu-chat]
+[target.gpu-pool]
 base = "cu128"
 families = ["speech"]
 
-[target.gpu-chat.variants]
+[target.gpu-pool.variants]
 trusted = "{TRUSTED}"
 untrusted = "{UNTRUSTED}"
 """
@@ -60,9 +60,9 @@ def test_a_pool_of_a_target_with_variants_names_both_repositories_and_one_pair_o
     tmp_path: Path,
 ) -> None:
     gpu = images(tmp_path)
-    tags = gpu.tags("gpu-chat", variant="trusted")
-    assert gpu.tags("gpu-chat", variant="untrusted").base == tags.base
-    pool = plan_with_images(plan("gpu-chat"), gpu).pools["gpu-chat"]
+    tags = gpu.tags("gpu-pool", variant="trusted")
+    assert gpu.tags("gpu-pool", variant="untrusted").base == tags.base
+    pool = plan_with_images(plan("gpu-pool"), gpu).pools["gpu-pool"]
     assert (pool.image, pool.base, pool.code) == (TRUSTED, tags.base, tags.code)
     assert pool.untrusted == PoolVariant(image=UNTRUSTED)
     rented = pool.variant("untrusted")
@@ -72,7 +72,7 @@ def test_a_pool_of_a_target_with_variants_names_both_repositories_and_one_pair_o
 def test_targets_maps_a_pool_to_a_target_of_another_name(tmp_path: Path) -> None:
     gpu = images(tmp_path)
     given = plan("chat", "speech")
-    pools = plan_with_images(given, gpu, targets={"chat": "gpu-chat"}).pools
+    pools = plan_with_images(given, gpu, targets={"chat": "gpu-pool"}).pools
     assert pools["chat"].image == TRUSTED
     assert pools["speech"].image == f"{REPOSITORY}-speech"
 
