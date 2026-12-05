@@ -106,6 +106,11 @@ edit moves no digest. `lw-weights lock` writes `meta` with sorted keys, and keep
 set that it locks again. A `weights` package older than 0.9.0 refuses a lock with `meta`, so update
 the package on every host before you add the table.
 
+`strip_meta(lock)` returns the lock with no `meta`, and `with_meta(lock, source)` returns it with
+the `meta` of the same sets in `source`. `with_meta` raises `weights.lock.meta_mismatch` when
+`source` holds a set that the lock lacks, or a set with another digest. A GPU image bakes the lock
+without `meta`, see [GPU Images](gpu-images.md#weights-lock-in-the-base).
+
 ## Fetching Weights {#fetching-weights}
 
 `lw-weights fetch` makes every file of a set present and verified. With no set name, it fetches

@@ -12,6 +12,8 @@ from launchwright.weights import (
     lock,
     lock_folder,
     parse_lock,
+    strip_meta,
+    with_meta,
 )
 
 A = b"alpha weights"
@@ -259,3 +261,40 @@ def test_lock_command_keeps_the_meta_of_an_existing_set(tmp_path: Path) -> None:
     relocked = lock(lock_path, folder, name="whisper", source="hf:org/whisper@1")
     assert relocked.meta == parse_lock(META_LOCK).get("whisper").meta
     assert load_lock(lock_path).get("whisper").meta == relocked.meta
+
+
+def test_strip_meta_drops_every_meta_and_keeps_each_digest() -> None:
+    parsed = parse_lock(META_LOCK)
+    stripped = strip_meta(parsed)
+    assert [found.meta for found in stripped.sets.values()] == [{}, {}]
+    assert {n: s.digest for n, s in stripped.sets.items()} == {
+        n: s.digest for n, s in parsed.sets.items()
+    }
+    assert "meta" not in dump_lock(stripped)
+    assert dump_lock(stripped) == dump_lock(parse_lock(LOCK))
+    assert parsed.get("whisper").meta["role"] == "pick"
+
+
+def test_with_meta_copies_the_meta_of_the_set_of_the_same_name() -> None:
+    source = parse_lock(META_LOCK)
+    joined = with_meta(strip_meta(source), source)
+    assert joined.get("whisper").meta == source.get("whisper").meta
+    assert joined.get("tiny").meta == {}
+    assert dump_lock(joined) == dump_lock(source)
+    # A set that the source lacks keeps its own meta.
+    only_whisper = WeightsLock({"whisper": source.get("whisper")})
+    assert with_meta(strip_meta(source), only_whisper).get("tiny").meta == {}
+
+
+def test_with_meta_refuses_another_digest_and_an_unknown_set() -> None:
+    source = parse_lock(META_LOCK)
+    edited = parse_lock(LOCK.replace(SHA_A, SHA_B))
+    with pytest.raises(LaunchwrightError) as info:
+        with_meta(edited, source)
+    assert info.value.code == "weights.lock.meta_mismatch"
+    assert info.value.context == {"unknown": [], "changed": ["whisper"]}
+    smaller = WeightsLock({"tiny": source.get("tiny")})
+    with pytest.raises(LaunchwrightError) as info:
+        with_meta(smaller, source)
+    assert info.value.code == "weights.lock.meta_mismatch"
+    assert info.value.context == {"unknown": ["whisper"], "changed": []}

@@ -25,7 +25,7 @@ import os
 import re
 import tomllib
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -99,6 +99,38 @@ class WeightsLock:
     def with_set(self, weight_set: WeightSet) -> WeightsLock:
         """A copy of the lock where ``weight_set`` adds or replaces the set of its name."""
         return WeightsLock({**self.sets, weight_set.name: weight_set})
+
+
+def strip_meta(lock: WeightsLock) -> WeightsLock:
+    """The lock with an empty ``meta`` on each set. Every digest stays."""
+    return WeightsLock({name: replace(found, meta={}) for name, found in lock.sets.items()})
+
+
+def with_meta(lock: WeightsLock, source: WeightsLock) -> WeightsLock:
+    """``lock`` where each set takes the ``meta`` of the set of the same name in ``source``.
+
+    A set that ``source`` lacks keeps its own ``meta``. Raise ``weights.lock.meta_mismatch`` when
+    ``source`` holds a set that ``lock`` lacks, or a set with another digest.
+    """
+    unknown = sorted(set(source.sets) - set(lock.sets))
+    changed = sorted(
+        name
+        for name, found in source.sets.items()
+        if name in lock.sets and found.digest != lock.sets[name].digest
+    )
+    if unknown or changed:
+        problems = [f"set {name} is not in the lock" for name in unknown]
+        problems += [f"set {name} has another digest" for name in changed]
+        raise LaunchwrightError(
+            "weights.lock.meta_mismatch",
+            f"the meta source does not fit the lock: {'; '.join(problems)}",
+            context={"unknown": unknown, "changed": changed},
+        )
+    sets = {
+        name: replace(found, meta=dict(source.sets[name].meta)) if name in source.sets else found
+        for name, found in lock.sets.items()
+    }
+    return WeightsLock(sets)
 
 
 def set_digest(weight_set: WeightSet) -> str:

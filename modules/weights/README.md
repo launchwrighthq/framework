@@ -18,6 +18,7 @@ There is no TS side.
 | Name | What it does |
 |---|---|
 | `parse_lock`, `load_lock`, `dump_lock`, `write_lock` | Read and write `weights.lock`. A bad lock raises `weights.lock.invalid` with every problem. |
+| `strip_meta(lock)`, `with_meta(lock, source)` | The lock with no `meta`, and the lock with the `meta` of `source`. `with_meta` raises `weights.lock.meta_mismatch` when `source` holds a set that the lock lacks, or a set with another digest. |
 | `lock_folder(folder, name=, source=)` | Hashes every file under a folder into one `WeightSet`. |
 | `WeightCache` | The digest-addressed cache: `check`, `land`, `materialize`, a flock per blob. |
 | `Weights` | `fetch_file`, `ensure` (every file of a set, then the set folder) and `verify`. |

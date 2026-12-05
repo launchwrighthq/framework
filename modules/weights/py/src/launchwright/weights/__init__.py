@@ -32,6 +32,8 @@ from launchwright.weights.services.lock import (
     lock_folder,
     parse_lock,
     set_digest,
+    strip_meta,
+    with_meta,
     write_lock,
 )
 from launchwright.weights.services.mirror import Mirror
@@ -88,11 +90,13 @@ __all__ = [
     "set_digest",
     "source_token",
     "source_url",
+    "strip_meta",
     "token_source",
     "url_signer",
     "url_sources",
     "verify",
     "verify_weight_url",
     "weight_url_message",
+    "with_meta",
     "write_lock",
 ]
