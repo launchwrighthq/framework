@@ -110,6 +110,10 @@
       "ts": "defaultLocaleResolver",
       "reason": "ts-helper"
     },
+    "documentCsp": {
+      "ts": "documentCsp",
+      "reason": "ts-app"
+    },
     "encodeActor": {
       "ts": "encodeActor",
       "reason": "ts-helper"
@@ -553,6 +557,10 @@
     "versionRoutes": {
       "ts": "versionRoutes",
       "reason": "ts-helper"
+    },
+    "WEB_DOCUMENT_HEADERS": {
+      "ts": "WEB_DOCUMENT_HEADERS",
+      "reason": "ts-token"
     },
     "withFrameAncestors": {
       "ts": "withFrameAncestors",

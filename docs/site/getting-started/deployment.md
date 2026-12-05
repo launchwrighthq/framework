@@ -384,7 +384,11 @@ A node app that renders the documents of none of its web apps serves the build o
 app, such as a console with `ssr: false` and its own module script in `index.html`. It mounts `dist/<app>/client`, else `<app path>/dist`, at `/`. A
 file under `assets/` gets `cache-control: public, max-age=31536000, immutable`. A navigation that
 no route answers gets `index.html` with `cache-control: no-store`, and a path under `/api` keeps
-its 404. The image must hold that build. The `images` step adds the folder of the web app to the
+its 404. When the node app binds `WEB_DOCUMENT_HEADERS` of `@launchwrighthq/http`, the document
+also carries the headers of that function, for example
+`app.instance(WEB_DOCUMENT_HEADERS, (html) => ({ 'content-security-policy': documentCsp(html) }))`.
+`documentCsp` names the sha256 hash of each inline script of the document. A file answer gets none
+of these headers. The image must hold that build. The `images` step adds the folder of the web app to the
 build inputs of the node app. It refuses a Dockerfile with no `lw build` line for the app and no
 `COPY` of `<app path>/dist` or `dist/<app>`, with `deploy.images.web_build`:
 

@@ -10,6 +10,7 @@ import type { ModuleRouteTable, RouteEntry } from './services/routes.mts';
 import type { HttpClient } from './services/client.mts';
 import type { Sizing } from './services/sizing.mts';
 import type { ForwardAuthManager } from './services/forward-auth.mts';
+import type { DocumentHeaders } from './services/static-files.mts';
 
 /** The context of the current request. `buildHonoApp` binds it in each request scope. */
 export const REQUEST = token<RequestContext>('http.request');
@@ -122,3 +123,11 @@ export const HTTP_METRICS = token<HttpMetrics>('http.metrics');
  * the `observe` vitals line when that line is on. Without a binding, `buildHonoApp` notes nothing.
  */
 export const HTTP_VITALS = token<Pick<VitalsSink, 'noteRequest'>>('http.vitals');
+
+/**
+ * The headers of the document of a mounted web build, such as its `Content-Security-Policy`. A node
+ * app binds it, and the mount of the build of a client-rendered web app gives it to `staticFiles`
+ * as `fallback.headers`. Without a binding, the document gets `Cache-Control: no-store` and the
+ * security headers of config `http.securityHeaders`.
+ */
+export const WEB_DOCUMENT_HEADERS = token<DocumentHeaders>('http.webDocumentHeaders');

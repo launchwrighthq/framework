@@ -74,6 +74,9 @@ node app renders the documents of none of its web apps, the boot binding mounts 
 `http`. The build is `dist/<app>/client` of `lw build`, else `<app path>/dist` of a plain Vite
 build. A file gets its cache header, and a navigation that no route answers gets `index.html`
 with `Cache-Control: no-store`. A path under `/api` and a path of a route never get the document.
+When the node app binds `WEB_DOCUMENT_HEADERS` of `http`, the document answer also carries the
+headers of that function, such as a `Content-Security-Policy` from `documentCsp`. A file answer
+carries none of them. The binding is read on each request.
 With no build, the binding logs `client.web_build.missing` and mounts nothing. A dev process mounts
 nothing, because Vite serves the app there.
 

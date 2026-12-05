@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import { cp, mkdir, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildHonoApp, httpProvider, NODE_MIDDLEWARE, NODE_SERVER_HOOKS, PAGE_RENDERER, routes } from '@launchwrighthq/http';
+import { buildHonoApp, documentCsp, httpProvider, NODE_MIDDLEWARE, NODE_SERVER_HOOKS, PAGE_RENDERER, routes, WEB_DOCUMENT_HEADERS } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { type App, createApp, jsonLogger, resolveApps } from '@launchwrighthq/kernel';
 import { tmpDir } from '@launchwrighthq/testing';
@@ -253,6 +254,27 @@ describe('bindPageRenderers with a client-rendered web app', () => {
       404,
       'pong',
     ]);
+  });
+
+  it('sends the headers of a bound WEB_DOCUMENT_HEADERS with the document, and with no file', async () => {
+    const root = await consoleProject('dist/console/client');
+    const inline = "document.documentElement.dataset.theme = 'dark';";
+    await writeFile(join(root, 'dist/console/client/index.html'), `<!doctype html><script>${inline}</script><div id="console"></div>`);
+    const { app, hono } = await bootConsole(root);
+    const plain = await hono.request('/accounts/7', { headers: HTML });
+    // Bound after the boot binding ran, as a project provider that boots later does.
+    app.instance(WEB_DOCUMENT_HEADERS, (html) => ({ 'content-security-policy': documentCsp(html, { media: ['https://media.example.com'] }) }));
+    const [deep, asset, miss] = [await hono.request('/accounts/7', { headers: HTML }), await hono.request('/assets/console-c3.js'), await hono.request('/api/nope', { headers: HTML })];
+    const hash = `'sha256-${createHash('sha256').update(inline, 'utf8').digest('base64')}'`;
+    // Without the binding, and for a file, the policy is the one of config `http.securityHeaders`.
+    const config = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'";
+    expect([plain.headers.get('cache-control'), plain.headers.get('content-security-policy')]).toEqual(['no-store', config]);
+    expect([deep.status, deep.headers.get('cache-control'), deep.headers.get('content-security-policy')]).toEqual([
+      200,
+      'no-store',
+      `default-src 'self'; script-src 'self' ${hash}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: https://media.example.com; connect-src 'self'; frame-ancestors 'none'`,
+    ]);
+    expect([asset.status, asset.headers.get('content-security-policy'), miss.status, miss.headers.get('content-security-policy')]).toEqual([200, config, 404, config]);
   });
 
   it('serves the dist folder of a web app with its own module script when lw build wrote no bundle', async () => {

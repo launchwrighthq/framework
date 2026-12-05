@@ -15,11 +15,16 @@ export interface StaticFilesOptions {
   fallback?: StaticFallback;
 }
 
+/** Gives more headers of a document answer from the text of the document, such as a policy with the hash of each inline script. */
+export type DocumentHeaders = (html: string) => Record<string, string>;
+
 export interface StaticFallback {
   /** The document under `dir`. Default `index.html`. */
   file?: string;
   /** URL path prefixes that never get the document. Default `['/api']`. */
   except?: readonly string[];
+  /** More headers of each answer that sends the document. `Content-Type`, `Content-Length` and `Cache-Control: no-store` stay. Default: none. */
+  headers?: DocumentHeaders;
 }
 
 const IMMUTABLE = 'public, max-age=31536000, immutable';
@@ -107,6 +112,23 @@ async function fileResponse(file: string, method: string, headers: Record<string
   return new Response(new Uint8Array(await readFile(file)), { status: 200, headers });
 }
 
+/**
+ * The document answer: `no-store`, and the headers that `more` gives for the text of the document.
+ * Undefined when the path holds no file.
+ */
+async function documentResponse(file: string, method: string, more: DocumentHeaders | undefined): Promise<Response | undefined> {
+  const fixed = { 'content-type': TYPES.html as string, 'cache-control': 'no-store' };
+  if (more === undefined) {
+    const length = await fileSize(file);
+    return length === undefined ? undefined : fileResponse(file, method, { ...fixed, 'content-length': String(length) });
+  }
+  if ((await fileSize(file)) === undefined) return undefined;
+  const { readFile } = await import('node:fs/promises');
+  const bytes = new Uint8Array(await readFile(file));
+  const extra = Object.fromEntries(Object.entries(more(new TextDecoder().decode(bytes))).map(([name, value]) => [name.toLowerCase(), value]));
+  return new Response(method === 'HEAD' ? null : bytes, { status: 200, headers: { ...extra, ...fixed, 'content-length': String(bytes.byteLength) } });
+}
+
 /** True for a path at or under one of `prefixes`, such as `/api` and `/api/users` for `/api`. */
 function underAny(pathname: string, prefixes: readonly string[]): boolean {
   return prefixes.some((p) => {
@@ -129,7 +151,8 @@ function acceptsHtml(req: Request): boolean {
  * With `fallback`, a request under `prefix` that accepts `text/html` and that no route answers
  * gets the document with `Cache-Control: no-store` in place of the 404 answer. A path that a
  * route owns keeps the answer of the route, a forward route too, and a path under
- * `fallback.except` keeps its 404. The document is read on each request.
+ * `fallback.except` keeps its 404. The document is read on each request. `fallback.headers` adds
+ * headers to the document answer only, never to a file answer.
  */
 export function staticFiles(opts: StaticFilesOptions): Middleware {
   const root = opts.dir.replace(/\/+$/, '');
@@ -151,8 +174,6 @@ export function staticFiles(opts: StaticFilesOptions): Middleware {
     if (document === undefined || !navigation(ctx.url.pathname, ctx.req)) return next();
     const res = await next();
     if (res.status !== 404 || ctx.route !== undefined) return res;
-    const length = await fileSize(document);
-    if (length === undefined) return res;
-    return fileResponse(document, method, { 'content-type': TYPES.html as string, 'content-length': String(length), 'cache-control': 'no-store' });
+    return (await documentResponse(document, method, opts.fallback?.headers)) ?? res;
   };
 }

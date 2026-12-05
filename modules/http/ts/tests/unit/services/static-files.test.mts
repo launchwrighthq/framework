@@ -126,6 +126,38 @@ describe('staticFiles with a fallback document', () => {
     expect([res.status, res.headers.get('cache-control'), res.headers.get('content-length'), await res.text()]).toEqual([200, 'no-store', String('<!doctype html>'.length), '']);
   });
 
+  it('adds the headers of fallback.headers to the document answer only, and no-store stays', async () => {
+    const seen: string[] = [];
+    const headers = (html: string): Record<string, string> => {
+      seen.push(html);
+      return { 'Content-Security-Policy': "default-src 'self'", 'X-Frame-Options': 'DENY', 'Cache-Control': 'public, max-age=60', 'Content-Type': 'text/plain' };
+    };
+    const hono = await server({ fallback: { headers } });
+    const [deep, head, file, asset, miss] = [
+      await hono.request('/accounts/7', { headers: HTML }),
+      await hono.request('/', { method: 'HEAD', headers: HTML }),
+      await hono.request('/favicon.svg', { headers: HTML }),
+      await hono.request('/assets/entry-a1b2.js'),
+      await hono.request('/api/nope', { headers: HTML }),
+    ];
+    const facts = (res: Response): Array<string | null> => ['content-security-policy', 'x-frame-options', 'cache-control', 'content-type'].map((name) => res.headers.get(name));
+    expect([deep.status, ...facts(deep), await deep.text()]).toEqual([200, "default-src 'self'", 'DENY', 'no-store', 'text/html; charset=utf-8', '<!doctype html>']);
+    expect([head.status, ...facts(head), head.headers.get('content-length'), await head.text()]).toEqual([200, "default-src 'self'", 'DENY', 'no-store', 'text/html; charset=utf-8', String('<!doctype html>'.length), '']);
+    // Another answer keeps the policy of config `http.securityHeaders`.
+    const config = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'";
+    expect([file, asset, miss].map((res) => [res.status, res.headers.get('content-security-policy'), res.headers.get('x-frame-options')])).toEqual([
+      [200, config, 'SAMEORIGIN'],
+      [200, config, 'SAMEORIGIN'],
+      [404, config, 'SAMEORIGIN'],
+    ]);
+    expect(seen).toEqual(['<!doctype html>', '<!doctype html>']);
+  });
+
+  it('keeps the 404 answer when the build holds no document, with fallback.headers too', async () => {
+    const res = await (await server({ dir: join(root, 'no-build'), fallback: { headers: () => ({ 'x-document': 'yes' }) } })).request('/accounts/7', { headers: HTML });
+    expect([res.status, res.headers.get('x-document')]).toEqual([404, null]);
+  });
+
   it('keeps the 404 answer when the build holds no document', async () => {
     const res = await (await server({ dir: join(root, 'no-build') })).request('/accounts/7', { headers: HTML });
     expect(res.status).toBe(404);

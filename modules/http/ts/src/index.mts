@@ -26,6 +26,7 @@ export {
   HTTP_METRICS,
   HTTP_VITALS,
   HTTP_ERROR_BODY,
+  WEB_DOCUMENT_HEADERS,
 } from './tokens.mts';
 export { type Cidr, type IpAddress, BLOCKED_RANGES, formatIp, inCidr, isBlockedAddress, parseCidr, parseIp, unmapIp } from './services/address.mts';
 export { type AdmissionClass, Admission, defaultAdmissionClasses } from './services/admission.mts';
@@ -37,7 +38,8 @@ export { type ClusterLike, type ClusterOptions, type NodeServeOptions, type Node
 export { CRAWLER_UA, isCrawler } from './services/crawler.mts';
 export { type PageRouteInfo, pageRoutesOf } from './services/page-routes.mts';
 export { inProcessFetch } from './services/serve-role.mts';
-export { type StaticFallback, type StaticFilesOptions, staticFiles } from './services/static-files.mts';
+export { type DocumentHeaders, type StaticFallback, type StaticFilesOptions, staticFiles } from './services/static-files.mts';
+export { type DocumentCspSources, documentCsp } from './services/document-csp.mts';
 export { type Sizing, type SizingSource, hostSource, readSizing } from './services/sizing.mts';
 export { type ClientIpOptions, clientIp, expandTrustedProxies, ORIGIN_VERIFIED, TRUSTED_PROXY_PRESETS } from './services/client-ip.mts';
 export { type OriginAuthOptions, originAuth } from './services/origin.mts';

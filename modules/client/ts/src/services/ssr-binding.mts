@@ -7,7 +7,7 @@ import type { Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { csrf, HTTP_MIDDLEWARE, type HttpConfig, type Middleware, NODE_MIDDLEWARE, NODE_SERVER_HOOKS, type NodeMiddleware, PAGE_RENDERER, type PageRenderer, type PageRouteInfo, pageRoutesOf, type RequestContext, type RouteEntry, securityHeadersConfig, staticFiles, withFrameAncestors } from '@launchwrighthq/http';
+import { csrf, HTTP_MIDDLEWARE, type HttpConfig, type Middleware, NODE_MIDDLEWARE, NODE_SERVER_HOOKS, type NodeMiddleware, PAGE_RENDERER, type PageRenderer, type PageRouteInfo, pageRoutesOf, type RequestContext, type RouteEntry, securityHeadersConfig, staticFiles, WEB_DOCUMENT_HEADERS, withFrameAncestors } from '@launchwrighthq/http';
 import { fileLoader, type I18nConfig } from '@launchwrighthq/i18n';
 import { type App, APP, CONFIG, LaunchwrightError, LOGGER, messageOf, optionalPeer, projectRoot, rendersDocuments, type ResolvedApp, RUNNING_APP, type ResolvedSsr, SERVER_ENTRY_FILE, servedWebApps, ssrOutDirs, storeApps } from '@launchwrighthq/kernel';
 import type { ClientConfig } from '../config.mts';
@@ -245,8 +245,8 @@ const VITE_OUT_DIR = 'dist';
  * `index.html` for a navigation that no route answers. It mounts nothing when the server renders
  * the documents of a served app or of its Mini App (`rendersDocuments`), because that app owns `/`
  * and its 404 answer. The `images` step of `lw deploy` takes the same decision. The build is the
- * `client` folder of `lw build`, else `<web app>/dist`. A dev process mounts nothing: Vite serves
- * the app there.
+ * `client` folder of `lw build`, else `<web app>/dist`. The document gets the headers of a bound
+ * `WEB_DOCUMENT_HEADERS`. A dev process mounts nothing: Vite serves the app there.
  */
 function mountClientBuild(b: BindContext, served: readonly ResolvedApp[], rendered: readonly Target[]): void {
   const renders = (w: ResolvedApp): boolean => rendersDocuments(b.root, w, w.ssr) || (w.miniApp !== undefined && rendersDocuments(b.root, w, w.miniApp.ssr));
@@ -259,7 +259,9 @@ function mountClientBuild(b: BindContext, served: readonly ResolvedApp[], render
     b.app.get(LOGGER).info('client.web_build.missing', { app: web.name, dirs });
     return;
   }
-  b.httpMiddleware.push(staticFiles({ dir, exclude: BUNDLE_EXCLUDE, fallback: {} }));
+  // Read per request: a project may bind the token after this provider boots.
+  const headers = (html: string): Record<string, string> => (b.app.has(WEB_DOCUMENT_HEADERS) ? b.app.get(WEB_DOCUMENT_HEADERS)(html) : {});
+  b.httpMiddleware.push(staticFiles({ dir, exclude: BUNDLE_EXCLUDE, fallback: { headers } }));
 }
 
 /** One `PAGE_RENDERER` for the served web apps: the route's `app`, else the first served app, picks the renderer. */
