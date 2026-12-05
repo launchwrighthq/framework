@@ -36,8 +36,8 @@ sources:
   - modules/kernel/ts/src/services/env-grammar.mts
   - modules/kernel/ts/src/services/args.mts
 synced:
-  commit: "550405648"
-  hash: sha256:7b234c116cd424bba0928e26e810a5594d75a7a49cafd06a035dfe46ba0146b0
+  commit: 8f2125f3e
+  hash: sha256:cce8f5e515bf7ed1aa09fc3500602f851aea2438991940c558ce6816f1512125
 ---
 
 # LLM Calls
@@ -61,6 +61,7 @@ synced:
   - [Who a Call Is For](#who-a-call-is-for)
 - [Retry and Failover](#retry-and-failover)
   - [Task Limits](#task-limits)
+  - [Default Effort per Task](#default-effort)
 - [Capping Concurrent Calls](#capping-concurrent-calls)
   - [Hold Mode](#hold-mode)
 - [The Ledger and Prices](#the-ledger-and-prices)
@@ -507,7 +508,8 @@ for await (const event of llm.stream('summarize', { messages })) {
 ```
 
 A stream fails over only until the first text or tool-call event. After that, a failure ends the
-stream with the error.
+stream with the error. A stream that stopped at `max_tokens` after its text therefore ends with the
+`truncated` error (see [Retry and Failover](#retry-and-failover)).
 
 ### Images, Speech and Transcripts {#images-speech-transcripts}
 
@@ -534,6 +536,7 @@ A driver never retries. The service decides from the kind of the failure:
 | HTTP 400 or 422 | Stops. The error has the code `llm.request.invalid`, unless the body has an auth or billing marker (see the note below). With `onInvalid: 'next'` (see [Task Limits](#task-limits)), goes to the next link with no retry. |
 | HTTP 401, 402, 403, 404, a billing error | Goes to the next link. |
 | A blank answer, a refusal, an answer that is not JSON for a schema | Goes to the next link. |
+| An answer that stopped at `max_tokens` (kind `truncated`) | Goes to the next link with no retry. With `onTruncated: 'accept'` (see [Task Limits](#task-limits)), the answer goes on to the other checks. |
 | A text answer with no tool call to a request with `toolChoice: 'required'` (kind `rejected`) | Goes to the next link with no retry. |
 | An answer that `accept` rejects (kind `rejected`) | Goes to the next link with no retry. |
 | No key in the store, no model, a full concurrency cap | Goes to the next link. A task in `hold` stops on a full cap (see [Hold Mode](#hold-mode)). |
@@ -543,6 +546,11 @@ A driver can send `toolChoice: 'required'` as `auto` to a model that refuses a f
 [Profiles](#profiles)). The default answer check then fails a text answer with no tool call, for
 every driver. The error has the kind `rejected`, the code `llm.rejected` and the message "The
 request requires a tool call, and the answer has none." An empty answer stays `blank`.
+
+An answer with `stopReason` `max_tokens` is cut off. The service fails it before the other checks,
+for every driver, in `chat` and in `stream`. The error has the kind `truncated`, the code
+`llm.truncated` and the message "The answer stopped at the max_tokens limit." An empty cut-off
+answer is `truncated`, not `blank`.
 
 The wait before a retry is the `retry-after` header of the provider. Without it, the wait is
 `min(maxMs, baseMs * 2^(n-1))` times a random factor from 0.5 to 1. A `retry-after` above
@@ -600,7 +608,7 @@ defaults are `defaultFailover`, `defaultAnswerCheck` and `defaultChainWalk`. See
 
 `limits.<task>` caps the time and the retries of one task. It applies to every chain of the task:
 its own chain, an override, the fallback chain and a request chain. An entry holds at least one of
-the four limits, and `limits: { summarize: {} }` fails boot:
+the five limits, and `limits: { summarize: {} }` fails boot:
 
 ```ts
 llm: {
@@ -615,6 +623,7 @@ llm: {
 | `attempts` | Replaces `retry.attempts` for the task. `0` goes to the next link after the first failure. |
 | `budgetMs` | Caps one call across every link, retry and wait, from the start of the call. Each attempt and each wait gets at most the time that is left. A spent budget, or a retry wait that reaches its end, stops the call with `llm.budget.spent` (kind `timeout`), and no other link runs. The message names each failed attempt, and the `cause` is the last error. |
 | `onInvalid` | `stop` (the default) ends the call at a 400 or 422 with `llm.request.invalid`. `next` sends it to the next link with no retry on the same link. Each link keeps its ledger row with the status 400. An error that the service raises before any link, such as an unknown profile in a request chain, still stops. |
+| `onTruncated` | `fail` (the default) fails an answer that stopped at `max_tokens` with the kind `truncated`, and the next link runs. `accept` sends the answer to the other checks, so the call returns it. An empty answer then fails as `blank`. Python: `on_truncated`. |
 
 `CallOptions.limits` (Python `CallOptions(limits=TaskLimits(...))`) replaces the task limits for one
 call. Each field that it sets replaces the field of `limits.<task>`, and an unset field keeps the
@@ -626,7 +635,8 @@ await llm.chat('summarize', { messages }, { chain: row.chain, limits: { budgetMs
 ```
 
 A call limit takes the checks of the config: `timeoutMs` and `budgetMs` are integers above 0,
-`attempts` is an integer of 0 or more, and `onInvalid` is `stop` or `next`. A bad value throws
+`attempts` is an integer of 0 or more, `onInvalid` is `stop` or `next`, and `onTruncated` is `fail`
+or `accept`. A bad value throws
 `llm.request.invalid` before the first link, with no ledger row. `maxTokens` stays a field of the
 request, and `retry.baseMs` and `retry.maxMs` stay boot config.
 
@@ -634,6 +644,25 @@ The clock of the limits is `CLOCK` in TypeScript and `LlmManager(clock=...)` in 
 moves it with a fake clock. In Python, the clock is the only source of time: it also gives the
 start and the latency of each ledger row. The retry wait calls `clock.sleep` unless you pass
 `sleep=`, so a test with a fake clock and no `sleep` advances the clock to end the wait.
+
+### Default Effort per Task {#default-effort}
+
+`effort.<task>` gives a task its default `effort`: `low`, `medium`, `high`, `xhigh` or `max`. The
+map is empty by default. A project moves a task to another level in config, with no code change:
+
+```ts
+llm: {
+  tasks: { summarize: 'anthropic:claude-opus-5-5|openai' },
+  effort: { summarize: 'high' },
+}
+```
+
+A call of the task sends that effort to every link when the request sets no `effort`, in `chat` and
+in `stream`. A request `effort` wins. A task with no entry sends no effort, so the provider default
+applies. A level outside the five fails config load and names `llm.effort.<task>`. Python reads the
+same map as `LlmSettings.effort`.
+On the `openai` driver an effort wins over `thinking: 'off'`, so a `nothink` link of a task with
+an entry thinks at that level.
 
 ## Capping Concurrent Calls {#capping-concurrent-calls}
 
@@ -705,7 +734,7 @@ Each driver checks a provider answer against a zod shape before it reads a field
 wrong shape, such as `choices` that is not a list, fails as `malformed` and names the path of the
 first bad field.
 
-A failure that comes after an answer (`refusal`, `blank`, `malformed` or `rejected`) keeps the token
+A failure that comes after an answer (`refusal`, `blank`, `malformed`, `rejected` or `truncated`) keeps the token
 counts and the cost of that answer in its row, so a rejected answer shows what it cost. The cost
 comes from the same prices as an answer that passes.
 
@@ -720,17 +749,26 @@ without a rate in any of them gives a null `cost_usd`, never 0. A bot without `/
 cost from the last two.
 
 A rate of `prices.rates` can carry `cacheReadPerMTok` and `cacheWritePerMTok`. Without them, the
-cache tokens bill at the input rate. `knownRates` is dated `KNOWN_RATES_DATE` (2026-11-03). Its
-newest Anthropic rows come from the Anthropic price list of that date, in USD per million tokens:
+cache tokens bill at the input rate. `knownRates` is dated `KNOWN_RATES_DATE` (2026-12-05). Its
+`anthropic` rows come from the Claude API model reference of that date, and each has both cache
+rates. A cache read costs 0.1 times the input rate and a 5-minute cache write 1.25 times, except
+where the reference lists a cache-read price. A model id takes the row of its longest listed
+prefix, so `claude-fable-5-1` and `claude-mythos-5-1` have rows of their own. In USD per million
+tokens:
 
 | Model | Input | Output | Cache read | Cache write (5 min) |
 |---|---|---|---|---|
 | `claude-opus-5-5` | 4 | 20 | 0.20 | 5 |
-| `claude-opus-5` | 5 | 25 | input rate | input rate |
-| `claude-sonnet-5-5` | 2 | 10 | 0.10 | input rate |
-| `claude-haiku-5-5` | 0.10 | 0.50 | input rate | input rate |
-| `claude-fable-5-2` | 8 | 40 | 0.20 | input rate |
-| `claude-mythos-5-2` | 8 | 40 | 0.20 | input rate |
+| `claude-opus-5` | 5 | 25 | 0.50 | 6.25 |
+| `claude-sonnet-5-5` | 2 | 10 | 0.10 | 2.50 |
+| `claude-sonnet-5` | 2 | 10 | 0.20 | 2.50 |
+| `claude-haiku-5-5` | 0.10 | 0.50 | 0.01 | 0.125 |
+| `claude-fable-5-2`, `claude-mythos-5-2` | 8 | 40 | 0.20 | 10 |
+| `claude-fable-5-1`, `claude-mythos-5-1` | 10 | 50 | 0.25 | 12.50 |
+| `claude-fable-5`, `claude-mythos-5` | 10 | 50 | 1 | 12.50 |
+| `claude-opus-4-8`, `claude-opus-4-7`, `claude-opus-4-6` | 5 | 25 | 0.50 | 6.25 |
+| `claude-sonnet-4-6` | 3 | 15 | 0.30 | 3.75 |
+| `claude-haiku-4-5` | 1 | 5 | 0.10 | 1.25 |
 
 Set a rate of the table with `lw`:
 
@@ -754,14 +792,15 @@ database sink.
 
 A link names its model, so the `podcasts` project moves `summarize` to a newer Claude model with
 one line of config. The newer model can answer the same request in another way. The module sets no
-new default for it: `effort`, `maxTokens`, `timeoutMs` and the retry counts stay what you set.
+new default for it: `effort`, `maxTokens`, `timeoutMs` and the retry counts stay what you set in
+the request or in config.
 Measure the task in the ledger before and after the move, and change a value only where a
 measurement asks for it.
 
 | What changes | What to do |
 |---|---|
-| Claude Opus 5.5 runs at effort `medium` when the request sets no `effort`. Claude Opus 4.8 and Claude Opus 5 run at `high`. | Set `effort` per call, and compare the levels per task on cost and on the answers. |
-| Thinking tokens count toward `max_tokens`. A model that thinks more can stop before its answer ends. | Count the rows with `stop_reason = 'max_tokens'` per task (first query below). Raise `maxTokens` where the share grows. |
+| Claude Opus 5.5 runs at effort `medium` when the request sets no `effort`. Claude Opus 4.8 and Claude Opus 5 run at `high`. | Set the level of a task in `llm.effort` (see [Default Effort per Task](#default-effort)), or set `effort` per call. Compare the levels per task on cost and on the answers. |
+| Thinking tokens count toward `max_tokens`. A model that thinks more can stop before its answer ends. The cut-off answer fails with the kind `truncated`, and the next link runs. | Count the rows with `stop_reason = 'max_tokens'` per task (first query below). Raise `maxTokens` where the share grows. |
 | `timeoutMs` of the profile (60 s by default) covers one HTTP request. A long answer with no stream can pass it. | Read `latency_ms` per task (second query below). Use `stream` for a long answer, or raise `timeoutMs`. |
 | The text that Claude Opus 5.5 writes between tool calls comes back in thinking blocks with empty text. | Set `providerOptions.anthropic.thinking.display` to `updates` or `summarized`. Add `type: 'adaptive'` to the same object (see [Options per Profile](#options-per-profile)). |
 | A refusal fails the attempt with the kind `refusal`, and the next link runs. | Give a task with one link a second link. Without one, a refusal ends the call. |

@@ -41,15 +41,17 @@ LLM chat drivers, profiles, task routing with failover, the usage ledger, prices
 |---|---|---|---|
 | `concurrency.pollMs` | `integer` | `100` | How long a call waits for a free slot of a capped profile. |
 | `concurrency.waitMs` | `integer` | `30000` | How long a call waits for a free slot of a capped profile. |
+| `effort.<name>` | `low \| medium \| high \| xhigh \| max` | `{}` | The `effort` of a call of the task when the request sets none (see Default effort per task). |
 | `fallback` | `string` | optional | The chain of a task that has no chain. |
 | `hold` | `array` | `[]` | The tasks that end with `llm.capacity.held` on a full profile and try no next link (see Hold mode). |
 | `ledger.countCap` | `integer` | `10000` | The most rows that the total of a console ledger page counts. A larger total is an estimate. TS only. |
 | `ledger.enabled` | `boolean` | `true` | One `llm_calls` row per attempt. |
 | `ledger.retentionDays` | `integer` | `90` | The daily job `llm.ledger.purge` deletes the rows older than this. |
-| `limits.<name>` | `object` | `{}` | The limits of one task (see Task limits). An entry holds at least one of the four keys below. |
+| `limits.<name>` | `object` | `{}` | The limits of one task (see Task limits). An entry holds at least one of the five keys below. |
 | `limits.<task>.attempts` |  |  | The retries after the first attempt on one link, for the task. |
 | `limits.<task>.budgetMs` |  |  | The longest time of one call of the task, across every link, retry and wait. |
 | `limits.<task>.onInvalid` |  |  | `next` sends a 400 or 422 of a link to the next link, with no retry. |
+| `limits.<task>.onTruncated` |  |  | `fail` fails an answer that stopped at `max_tokens` with kind `truncated`. `accept` keeps it. |
 | `limits.<task>.timeoutMs` |  |  | The longest time of one attempt of the task. The shorter of it and the profile `timeoutMs` applies. |
 | `overrides` | `array` | `[]` | `{ when: { tenant?, locale? }, tasks }`: chains for one tenant or locale. |
 | `prices.cacheMs` | `integer` | `60000` | How long a price of the table stays in memory. |

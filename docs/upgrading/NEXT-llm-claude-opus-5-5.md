@@ -15,6 +15,15 @@ models accept. The ledger also records why each call stopped.
   migration. The playground migration is `0020_llm_calls_stop_reason.sql`.
 - A project chat driver can set `native` on its `ChatResult`. A driver that sets nothing keeps
   the old replay.
+- An answer that stops at `max_tokens` now fails with kind `truncated` (code `llm.truncated`), and
+  the next link runs with no retry. Before, the call returned the partial answer. Set
+  `limits.<task>.onTruncated: 'accept'` (Python `on_truncated`) to keep the old behavior for a task.
+- The new config map `llm.effort` gives a task its default `effort` (`low`, `medium`, `high`,
+  `xhigh` or `max`). A request `effort` wins. A level outside the five fails config load.
+- The built-in Anthropic rates (`knownRates`) changed. `claude-sonnet-5` now bills $2 / $10 per
+  million tokens instead of $3 / $15. Every `anthropic` row now has a cache-read and a cache-write
+  rate, so cache tokens no longer bill at the input rate. `cost_usd` of new rows changes for a
+  project without its own `llm.prices.rates` or `llm_prices` row.
 
 ## Check
 
