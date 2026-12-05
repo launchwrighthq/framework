@@ -14,3 +14,14 @@ export class UsageError extends LaunchwrightError {}
 export function describeFailure(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
+
+export function causeText(err: unknown): string {
+  return `cause: ${(err as Error).message}`;
+}
+
+export interface Paged<T> {
+  rows: T[];
+  total: number;
+}
+
+export const sigv4 = (secret: string): string => secret;

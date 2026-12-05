@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 from typing import Any
 
 from launchwright.kernel import BaseDriver
@@ -33,6 +33,7 @@ from .contract import (
     ThinkingDelta,
     ToolCall,
     ToolCallEvent,
+    ToolDef,
     UserMessage,
     clamp_max_tokens,
     split_tool_images,
@@ -138,6 +139,61 @@ def _args(raw: str | None, driver: str) -> dict[str, Any]:
         ) from exc
 
 
+def add_tool_deltas(acc: dict[int, dict[str, str]], delta: Mapping[str, Any]) -> None:
+    """Add the tool call parts of one stream delta to ``acc``, by the index of each call."""
+    for tc in delta.get("tool_calls") or []:
+        cur = acc.setdefault(tc.get("index", 0), {"id": "", "name": "", "args": ""})
+        cur["id"] = tc.get("id") or cur["id"]
+        fn = tc.get("function") or {}
+        cur["name"] = fn.get("name") or cur["name"]
+        cur["args"] += fn.get("arguments") or ""
+
+
+def stream_end(
+    acc: dict[int, dict[str, str]],
+    driver: str,
+    text: str,
+    finish: Any,
+    usage: Any,
+    model: str,
+    rid: Any,
+) -> Iterator[ChatEvent]:
+    """The last events of a Chat Completions stream: one ``ToolCallEvent`` per tool call that
+    ``add_tool_deltas`` collected (in index order, without a nameless one), then ``Finish``."""
+    calls = [
+        ToolCall(t["id"], t["name"], _args(t["args"], driver))
+        for _, t in sorted(acc.items())
+        if t["name"]
+    ]
+    for tc in calls:
+        yield ToolCallEvent(tc)
+    yield Finish(
+        ChatResult(
+            text.strip(),
+            calls,
+            stop_of_finish(finish),
+            completions_usage(usage),
+            model,
+            {driver: {"id": rid}},
+        )
+    )
+
+
+def completions_tools(tools: Sequence[ToolDef]) -> list[dict[str, Any]]:
+    """The ``tools`` of a Chat Completions body: one function entry per tool."""
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": t.name,
+                "description": t.description,
+                "parameters": dict(t.parameters),
+            },
+        }
+        for t in tools
+    ]
+
+
 def stop_of_finish(finish: str | None) -> StopReason:
     if finish in ("tool_calls", "function_call"):
         return "tool_use"
@@ -221,17 +277,7 @@ class OpenAiChatDriver(BaseDriver):
         if call.temperature is not None and not self.profile.no_temperature:
             body["temperature"] = call.temperature
         if call.tools:
-            body["tools"] = [
-                {
-                    "type": "function",
-                    "function": {
-                        "name": t.name,
-                        "description": t.description,
-                        "parameters": dict(t.parameters),
-                    },
-                }
-                for t in call.tools
-            ]
+            body["tools"] = completions_tools(call.tools)
             if call.tool_choice:
                 body["tool_choice"] = call.tool_choice
         if call.schema is not None:
@@ -398,30 +444,10 @@ class OpenAiChatDriver(BaseDriver):
                 thought = delta.get("reasoning_content") or delta.get("reasoning")
                 if isinstance(thought, str) and thought:
                     yield ThinkingDelta(thought)
-                for tc in delta.get("tool_calls") or []:
-                    cur = acc.setdefault(tc.get("index", 0), {"id": "", "name": "", "args": ""})
-                    cur["id"] = tc.get("id") or cur["id"]
-                    fn = tc.get("function") or {}
-                    cur["name"] = fn.get("name") or cur["name"]
-                    cur["args"] += fn.get("arguments") or ""
+                add_tool_deltas(acc, delta)
                 finish = choice.get("finish_reason") or finish
-        calls = [
-            ToolCall(t["id"], t["name"], _args(t["args"], self.name))
-            for _, t in sorted(acc.items())
-            if t["name"]
-        ]
-        for tc in calls:
-            yield ToolCallEvent(tc)
-        yield Finish(
-            ChatResult(
-                text.strip(),
-                calls,
-                stop_of_finish(finish),
-                completions_usage(usage),
-                model,
-                {self.name: {"id": rid}},
-            )
-        )
+        for event in stream_end(acc, self.name, text, finish, usage, model, rid):
+            yield event
 
     async def _stream_responses(self, call: ChatCall) -> AsyncIterator[ChatEvent]:
         body = {**self.build_responses_body(call), "stream": True}

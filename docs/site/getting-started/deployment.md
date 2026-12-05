@@ -185,6 +185,9 @@ a command without a target name.
 | `aws` | `rollback` (Fargate); `rolling`, `digest`, `rollback` (EC2) | ECS Fargate with the shared ALB, or one EC2 box, through Terraform. |
 | `fake` | `rolling`, `digest`, `rollback` | Nodes in memory with the real rollout. For a first try and for tests. |
 
+The `aws` target and the `aws` server provider load the AWS SDK on their first call. Import the
+classes from `@launchwrighthq/deploy/aws` when you build one by hand.
+
 A `compose-ssh` or `digitalocean` target reads more keys from `[targets.<name>]`:
 
 | Key | What it does |

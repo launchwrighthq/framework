@@ -1,9 +1,10 @@
 """Settings section ``http`` of launchwright-http. Keys take snake or camel case."""
 
 import ipaddress
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from launchwright.kernel import SectionModel
+from pydantic import ConfigDict, Field, SecretStr, field_validator
 from pydantic.alias_generators import to_camel
 
 TRUSTED_PROXY_PRESETS: dict[str, tuple[str, ...]] = {
@@ -44,7 +45,7 @@ FORWARD_KEY_MIN = 32
 """The shortest ``http.forward.key``, in characters. TS ``FORWARD_KEY_MIN`` has the same value."""
 
 
-class ForwardSettings(BaseModel):
+class ForwardSettings(SectionModel):
     """Section ``http.forward``: the HMAC key of the actor signature and the forward targets.
 
     ``key`` is the same string on the Node app and the Python app. Its UTF-8 bytes key the
@@ -53,12 +54,13 @@ class ForwardSettings(BaseModel):
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    ts_keys = frozenset({"auth", "drivers"})
 
     key: Annotated[SecretStr, Field(min_length=FORWARD_KEY_MIN)] | None = None
     targets: dict[str, str] = {}
 
 
-class HealthSettings(BaseModel):
+class HealthSettings(SectionModel):
     """Section ``http.health``: the health route ``GET <path>``, the same keys as the TS section.
 
     ``cache_ms`` keeps the check results, so a flood of calls runs the checks once per window.
@@ -71,7 +73,17 @@ class HealthSettings(BaseModel):
     cache_ms: int = Field(default=1_000, ge=0, le=60_000)
 
 
-class HttpSettings(BaseModel):
+class TraceSettings(SectionModel):
+    """Section ``http.trace``, the same key as the TS section. ``accept`` says whose
+    ``traceparent`` and ``x-request-id`` a request continues: ``proxy`` (a peer in
+    ``trusted_proxies``), ``always`` or ``never``."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    accept: Literal["proxy", "always", "never"] = "proxy"
+
+
+class HttpSettings(SectionModel):
     """``trusted_proxies``: addresses, CIDR ranges or presets (``cloudflare``) of proxies.
 
     ``forward``: the forward route settings. None: ``current_actor``, ``require`` and
@@ -79,10 +91,29 @@ class HttpSettings(BaseModel):
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    ts_keys = frozenset(
+        {
+            "admission",
+            "bodyLimit",
+            "client",
+            "cors",
+            "csrf",
+            "forwardedHost",
+            "origin",
+            "routes",
+            "securityHeaders",
+            "server",
+            "storage",
+            "strictPath",
+            "timeoutMs",
+            "version",
+        }
+    )
 
     trusted_proxies: list[str] = []
     forward: ForwardSettings | None = None
     health: HealthSettings = HealthSettings()
+    trace: TraceSettings = TraceSettings()
 
     @field_validator("trusted_proxies")
     @classmethod

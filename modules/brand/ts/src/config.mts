@@ -15,12 +15,12 @@ const target = z.union([z.literal(false), z.string().min(1)]);
  *   without `{slug}` holds one brand (the default one); a folder with `{slug}` holds each brand.
  * - `docs`: the brand book folder `<docs>/<slug>.md`.
  */
-export const brandConfig = z.object({
+export const brandConfig = z.strictObject({
   dir: z.string().min(1).default('brand'),
   default: z.string().min(1).optional(),
   publicPath: z.string().startsWith('/').default('/'),
   outputs: z
-    .object({
+    .strictObject({
       /** Favicons, app and maskable icons, the web manifest and the runtime brand.json. */
       web: target.default('{app:client}/public'),
       /** `brand-splash.css` and the splash art. */

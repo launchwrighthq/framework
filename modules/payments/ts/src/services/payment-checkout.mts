@@ -1,4 +1,4 @@
-// The checkout layer of `PaymentService`: a new order and payment, the driver's checkout, and
+// The checkout part of `PaymentService`: a new order and payment, the driver's checkout, and
 // another payment attempt on an open order.
 import { scopedQuery, tenantScope } from '@launchwrighthq/db';
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
@@ -7,12 +7,14 @@ import { type CheckoutInput, type CheckoutResult, checkLimits, type PaymentDrive
 import { type OrderRow, orders, type PaymentRow, payments, type StoredCheckout } from '../schema.mts';
 import { checkFeature, checkSubject } from './entitlements.mts';
 import { type Money, money } from './money.mts';
+import type { PaymentLookups } from './payment-lookups.mts';
 import { DEFAULT_QUOTES, HOUR_MS, PAYABLE, storedOf, UUID } from './payment-rules.mts';
 import type { CheckoutRequest, CheckoutStarted, RetryOptions, RetryStarted, SubscribeRequest } from './payment-types.mts';
-import { PaymentWebhooks } from './payment-webhooks.mts';
 import { transition } from './transition.mts';
 
-export abstract class PaymentCheckout extends PaymentWebhooks {
+export class PaymentCheckout {
+  constructor(private readonly base: PaymentLookups) {}
+
   /** Creates an order and a payment, then the driver's checkout. The price is copied onto the order. */
   async checkout(req: CheckoutRequest): Promise<CheckoutStarted> {
     const { driver, name, amount } = this.prepare(req);
@@ -46,10 +48,10 @@ export abstract class PaymentCheckout extends PaymentWebhooks {
    */
   async retry(orderId: string, method: string | undefined, opts: RetryOptions = {}): Promise<RetryStarted> {
     if (!UUID.test(orderId)) throw new LaunchwrightError('payments.not-found', `Order ${orderId} does not exist.`, { context: { orderId } });
-    const quotes = this.cfg.quotes ?? DEFAULT_QUOTES;
-    const now = this.now();
-    const claimed = await this.deps.db.transaction(async (tx) => {
-      const order = await this.lockOrder(tx, orderId);
+    const quotes = this.base.cfg.quotes ?? DEFAULT_QUOTES;
+    const now = this.base.now();
+    const claimed = await this.base.deps.db.transaction(async (tx) => {
+      const order = await this.base.lockOrder(tx, orderId);
       if (!order) throw new LaunchwrightError('payments.not-found', `Order ${orderId} does not exist.`, { context: { orderId } });
       if (!PAYABLE.has(order.state)) {
         throw new LaunchwrightError('payments.order.not_payable', `Order ${orderId} is ${order.state}. Only a pending or expired order takes another payment.`, {
@@ -80,11 +82,11 @@ export abstract class PaymentCheckout extends PaymentWebhooks {
     });
     if (claimed.reused) return { ...claimed, checkout: claimed.payment.checkout as StoredCheckout };
     const { order, payment } = claimed;
-    const driver = this.driver(order.driver);
+    const driver = this.base.driver(order.driver);
     if (opts.ui === 'embed' && !driver.supports('embeddedCheckout')) {
       throw new LaunchwrightError('payments.capability', `Driver "${order.driver}" has no embedded checkout.`, { context: { driver: order.driver } });
     }
-    const seller = (await this.paymentsOf(order.tenantId, order.id)).find((row) => row.seller !== null)?.seller ?? null;
+    const seller = (await this.base.paymentsOf(order.tenantId, order.id)).find((row) => row.seller !== null)?.seller ?? null;
     const input: CheckoutInput = {
       orderId: order.id,
       idempotencyKey: payment.id,
@@ -103,9 +105,9 @@ export abstract class PaymentCheckout extends PaymentWebhooks {
     return { order, payment: started.payment, checkout: storedOf(started.result), reused: false };
   }
 
-  protected prepare(req: CheckoutRequest): { driver: PaymentDriver; name: string; amount: Money } {
-    const name = req.driver ?? this.deps.drivers.configured()[0] ?? '';
-    const driver = this.driver(name);
+  prepare(req: CheckoutRequest): { driver: PaymentDriver; name: string; amount: Money } {
+    const name = req.driver ?? this.base.deps.drivers.configured()[0] ?? '';
+    const driver = this.base.driver(name);
     checkSubject(req.subject);
     if (typeof req.title !== 'string' || req.title.trim() === '') {
       throw new LaunchwrightError('payments.title.invalid', 'A checkout needs a title.', { context: { driver: name } });
@@ -125,7 +127,7 @@ export abstract class PaymentCheckout extends PaymentWebhooks {
     return { driver, name, amount: money(req.price.currency, req.price.minor) };
   }
 
-  protected async start(
+  async start(
     driver: PaymentDriver,
     name: string,
     req: CheckoutRequest,
@@ -134,7 +136,7 @@ export abstract class PaymentCheckout extends PaymentWebhooks {
     periodDays: number | null,
     call: (input: CheckoutInput) => Promise<CheckoutResult>,
   ): Promise<CheckoutStarted> {
-    const { order, payment: created } = await this.deps.db.transaction(async (tx) => {
+    const { order, payment: created } = await this.base.deps.db.transaction(async (tx) => {
       const [o] = await scopedQuery(tx, orders, tenantScope(req.subject.tenantId)).insert({
         subjectType: req.subject.type,
         subjectId: req.subject.id,
@@ -156,7 +158,7 @@ export abstract class PaymentCheckout extends PaymentWebhooks {
         currency: amount.currency,
         method: req.method ?? null,
         seller: req.seller ?? null,
-        createdAt: this.now(),
+        createdAt: this.base.now(),
       });
       if (!p) throw new LaunchwrightError('payments.payment.insert', 'The insert of a payment returned no row.');
       return { order: o, payment: p };
@@ -180,7 +182,7 @@ export abstract class PaymentCheckout extends PaymentWebhooks {
   }
 
   /** Calls the driver for one created payment, then moves it to `pending` with the stored checkout. */
-  protected async startPayment(
+  async startPayment(
     driver: PaymentDriver,
     name: string,
     order: OrderRow,
@@ -192,7 +194,7 @@ export abstract class PaymentCheckout extends PaymentWebhooks {
     try {
       result = await call(input);
     } catch (cause) {
-      await transition(this.deps.db, 'payment', payment, 'created', 'failed', { lastError: messageOf(cause).slice(0, 300) });
+      await transition(this.base.deps.db, 'payment', payment, 'created', 'failed', { lastError: messageOf(cause).slice(0, 300) });
       throw new LaunchwrightError('payments.checkout.failed', `Driver "${name}" could not start the checkout of order ${order.id}: ${messageOf(cause)}`, {
         cause,
         context: { driver: name, orderId: order.id, paymentId: payment.id },
@@ -201,7 +203,7 @@ export abstract class PaymentCheckout extends PaymentWebhooks {
     if (result.kind === 'store' && !driver.supports('storePurchase')) {
       throw new LaunchwrightError('payments.capability', `Driver "${name}" gave a store checkout without storePurchase.`, { context: { driver: name } });
     }
-    const started = await transition(this.deps.db, 'payment', payment, 'created', 'pending', { providerRef: result.providerRef, checkout: storedOf(result), expiresAt: result.kind === 'store' ? null : (result.expiresAt ?? null) });
+    const started = await transition(this.base.deps.db, 'payment', payment, 'created', 'pending', { providerRef: result.providerRef, checkout: storedOf(result), expiresAt: result.kind === 'store' ? null : (result.expiresAt ?? null) });
     return { payment: started, result };
   }
 }

@@ -4,14 +4,21 @@
 # STUB_MODE: ok (default), fail (serve is refused, exit 1), stopped (the backend is stopped),
 # no-https (the control server has no HTTPS certificates: the error on stdout, a blank stderr line, exit 1).
 # STUB_ARGS_FILE: append the arguments of each call.
+# A leading `--socket <dir>/<instance>/tailscaled.sock` names the host `<instance>-devbox`.
 set -u
 mode="${STUB_MODE:-ok}"
 [[ -n "${STUB_ARGS_FILE:-}" ]] && printf '%s\n' "$*" >>"$STUB_ARGS_FILE"
+host=devbox
+if [[ "${1:-}" == "--socket" ]]; then
+  instance="$(basename "$(dirname "$2")")"
+  host="${instance}-devbox"
+  shift 2
+fi
 
 case "${1:-}" in
   status)
     state=Running
-    dns="devbox.tail1234.ts.net."
+    dns="${host}.tail1234.ts.net."
     if [[ "$mode" == "stopped" ]]; then state=Stopped; dns=""; fi
     cat <<JSON
 {
@@ -20,7 +27,7 @@ case "${1:-}" in
   "BackendState": "${state}",
   "Self": {
     "ID": "n1234CNTRL",
-    "HostName": "devbox",
+    "HostName": "${host}",
     "DNSName": "${dns}",
     "OS": "linux",
     "TailscaleIPs": ["100.64.0.5", "fd7a:115c:a1e0::5"],
@@ -53,7 +60,7 @@ JSON
     cat <<TXT
 Available within your tailnet:
 
-https://devbox.tail1234.ts.net${suffix}/
+https://${host}.tail1234.ts.net${suffix}/
 |-- proxy ${last}
 
 Serve started and running in the background.

@@ -1,6 +1,6 @@
 import { ACCOUNT_FOLD_HOOKS, type Db } from '@launchwrighthq/db';
 import { DB } from '@launchwrighthq/db';
-import { type App, CLOCK, CONFIG, LOGGER, optionalPeer, provider, type Token } from '@launchwrighthq/kernel';
+import { type App, CLOCK, CONFIG, EVENTS, LOGGER, optionalPeer, provider, type Token } from '@launchwrighthq/kernel';
 import { NOTIFY } from '@launchwrighthq/notify';
 import { QUEUE, schedule } from '@launchwrighthq/queue';
 import { PERMISSIONS } from '@launchwrighthq/rbac';
@@ -67,6 +67,7 @@ export const broadcastsProvider = provider({
             );
           },
           clock: c.get(CLOCK),
+          events: c.get(EVENTS),
           ...(c.has(LOGGER) ? { log: c.get(LOGGER) } : {}),
         }),
     );

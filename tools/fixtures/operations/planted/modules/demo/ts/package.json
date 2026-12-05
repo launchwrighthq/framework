@@ -1,0 +1,4 @@
+{
+  "name": "@launchwrighthq/demo",
+  "exports": { ".": "./src/index.mts" }
+}

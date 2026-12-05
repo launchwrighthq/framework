@@ -9,8 +9,9 @@ from launchwright.config import (
     check_section,
     load_section_schemas,
     section_drift,
+    strict_drift,
 )
-from launchwright.kernel import LaunchwrightError
+from launchwright.kernel import LaunchwrightError, SectionModel
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
@@ -54,6 +55,24 @@ def test_names_the_python_only_keys_of_the_config_settings() -> None:
     names = [line.split(":", 1)[0] for line in section_drift(SECTION, ConfigSettings)]
     assert "machineId" in names
     assert "refreshMs" not in names
+
+
+class StrictNarrow(SectionModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    ts_keys = frozenset({"pythonKeys", "gone"})
+
+    channel: str = "lw_config"
+
+
+def test_names_a_ts_key_that_a_strict_model_refuses_and_a_stale_ts_key() -> None:
+    assert strict_drift(SECTION, StrictNarrow) == [
+        "gone: in ts_keys, and the TS section has no such key",
+        "refreshMs: TS declares it, and Python neither reads nor ignores it",
+    ]
+
+
+def test_finds_no_strict_drift_in_a_model_that_keeps_unknown_keys() -> None:
+    assert strict_drift(SECTION, Narrow) == []
 
 
 def test_checks_a_raw_section_against_the_ts_schema() -> None:

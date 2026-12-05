@@ -53,7 +53,11 @@ def session_options(session: DbSessionSettings | None) -> list[str]:
 
 
 def _connect(
-    url: str, schema: str, session: DbSessionSettings | None, options: dict[str, Any]
+    url: str,
+    schema: str,
+    session: DbSessionSettings | None,
+    options: dict[str, Any],
+    connect_timeout_ms: int | None = None,
 ) -> tuple[sa.URL, dict[str, Any]]:
     """The URL and the engine options with one ``connect_args`` ``options`` string.
 
@@ -61,9 +65,13 @@ def _connect(
     the string. The order is: the URL, the session settings, the ``connect_args`` of the caller,
     then ``search_path`` for a ``schema`` other than ``public``. A later ``-c`` wins. The
     ``application_name`` of ``session`` wins over the URL, and the one of the caller over both.
+    ``connect_timeout_ms`` goes as ``connect_timeout`` in whole seconds, rounded up, unless the
+    caller gives one.
     """
     target = sa.make_url(async_url(url))
     connect_args = dict(options.pop("connect_args", {}))
+    if connect_timeout_ms is not None:
+        connect_args.setdefault("connect_timeout", -(-connect_timeout_ms // 1000))
     if session is not None and session.application_name is not None:
         connect_args.setdefault("application_name", session.application_name)
     added = session_options(session)
@@ -82,19 +90,24 @@ def _connect(
 
 
 def create_engine(
-    url: str, schema: str = "public", session: DbSessionSettings | None = None, **options: Any
+    url: str,
+    schema: str = "public",
+    session: DbSessionSettings | None = None,
+    connect_timeout_ms: int | None = None,
+    **options: Any,
 ) -> AsyncEngine:
     """An async engine for a Postgres URL. ``options`` go to ``create_async_engine``.
 
     A ``schema`` other than ``public`` becomes the only ``search_path`` of each connection.
-    ``session`` gives the ``db.session`` settings of each connection.
+    ``session`` gives the ``db.session`` settings of each connection, and ``connect_timeout_ms``
+    the ``db.pool.connectTimeoutMs`` bound of each new connection.
     """
-    target, merged = _connect(url, schema, session, options)
+    target, merged = _connect(url, schema, session, options, connect_timeout_ms)
     return create_async_engine(target, **merged)
 
 
 def create_sync_engine(settings: DbSettings, **options: Any) -> sa.Engine:
-    """A sync engine with the URL, schema, session settings, echo and pool size of ``settings``.
+    """A sync engine with the URL, schema, session, connect bound, echo and pool size of settings.
 
     ``options`` go to ``sqlalchemy.create_engine`` and win over the settings. With a
     ``poolclass`` in ``options``, the pool size of the settings does not apply.
@@ -103,7 +116,11 @@ def create_sync_engine(settings: DbSettings, **options: Any) -> sa.Engine:
     if "poolclass" not in options:
         base["pool_size"] = settings.pool_size
     target, merged = _connect(
-        settings.url, settings.db_schema, settings.session, {**base, **options}
+        settings.url,
+        settings.db_schema,
+        settings.session,
+        {**base, **options},
+        settings.pool.connect_timeout_ms,
     )
     return sa.create_engine(target, **merged)
 

@@ -10,7 +10,7 @@ interface StreamWire {
   status?: { state?: string };
 }
 
-const config = z.looseObject({
+export const config = z.looseObject({
   /** The playback host: `customer-<code>.cloudflarestream.com` of the account. */
   streamHost: z.string().min(1).default('videodelivery.net'),
 });

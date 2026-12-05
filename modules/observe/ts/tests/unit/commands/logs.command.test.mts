@@ -1,7 +1,7 @@
 import { type App, DEV_RELEASE, NO_VERSION } from '@launchwrighthq/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LOGS, logsCommand, sinceTime } from '../../../src/index.mts';
-import { observeApp, runCommand } from '../../support/app.mts';
+import { observeApp, runCliCommand } from '../../support/app.mts';
 
 let app: App | undefined;
 afterEach(async () => {
@@ -17,7 +17,7 @@ describe('lw logs', () => {
     await d.write({ level: 'error', msg: 'job failed', time: new Date('2027-01-15T07:50:00Z'), fields: { job: 'export' } });
     await d.write({ level: 'info', msg: 'job done', time: new Date('2027-01-15T07:55:00Z') });
     await d.write({ level: 'error', msg: 'job failed', time: new Date('2027-01-15T07:00:00Z') });
-    const r = await runCommand(logsCommand, ['job', '--since', '15m'], app);
+    const r = await runCliCommand(logsCommand, ['job', '--since', '15m'], app);
     const stamp = JSON.stringify({ version: NO_VERSION, release: DEV_RELEASE });
     expect(r).toEqual({
       code: 0,
@@ -29,7 +29,7 @@ describe('lw logs', () => {
   it('refuses a driver that cannot read lines back', async () => {
     const booted = await observeApp();
     app = booted.app;
-    const r = await runCommand(logsCommand, ['--driver', 'stdout'], app);
+    const r = await runCliCommand(logsCommand, ['--driver', 'stdout'], app);
     expect(r.code).toBe(2);
     expect(r.err[0]).toBe('the log driver stdout cannot read lines back; use victorialogs or datadog');
   });

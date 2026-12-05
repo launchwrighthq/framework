@@ -5,7 +5,7 @@ import { fromMinor } from '../../services/money.mts';
 import { midnight, type Period } from '../../services/period.mts';
 import { COST_SPEC_VERSION, type CostLine, type CostSource } from './contract.mts';
 
-export const gpuCostConfig = z.object({
+export const gpuCostConfig = z.strictObject({
   /** The gpu providers to report (`runpod`, `vast`, `local-docker`, ...). All when not set. */
   providers: z.array(z.string().min(1)).min(1).optional(),
 });

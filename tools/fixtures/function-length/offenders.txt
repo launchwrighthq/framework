@@ -1,0 +1,19 @@
+# The functions over 100 lines that still exist, as `<path>:<line> <name> <length>`. The list only
+# shrinks: split the function, then delete the line. tools/repo/function-length.mts reads it.
+modules/abtests/ts/src/client/services/store.mts:77 createAbtests 122
+modules/api/ts/src/services/endpoint.mts:274 endpoint 103
+modules/auth/ts/src/provider.mts:85 register 101
+modules/auth/ts/src/ui/services/react/sign-in.tsx:15 SignIn 115
+modules/auth/ts/src/ui/services/solid/account.tsx:43 Devices 104
+modules/auth/ts/src/ui/services/solid/sign-in.tsx:15 SignIn 115
+modules/config/ts/src/commands/config.command.mts:217 run 108
+modules/deploy/ts/src/services/rollout.mts:67 rollout 111
+modules/deploy/ts/src/testing/contract.mts:49 targetContract 122
+modules/deploy/ts/src/testing/fake-ssh.mts:70 FakeDockerHost.exec 108
+modules/edge/ts/src/app/services/edge-app.mts:117 createEdgeApp 108
+modules/modals/ts/src/core/services/arbiter.mts:417 slotHolder 114
+modules/observe/py/src/launchwright/observe/testing/contract.py:52 log_contract 107
+modules/observe/py/src/launchwright/observe/testing/contract.py:170 metrics_contract 114
+modules/observe/py/src/launchwright/observe/testing/contract.py:297 errors_contract 138
+modules/queue/ts/src/services/leader.mts:44 leader 118
+modules/testing/ts/src/commands/test.command.mts:341 runTests 109

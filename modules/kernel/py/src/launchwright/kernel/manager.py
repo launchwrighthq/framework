@@ -96,8 +96,9 @@ class Manager[D: Driver]:
             ) from e
         except ValidationError as e:
             errors = validation_errors(prefix, e)
+            unknown = any(i["type"] == "extra_forbidden" for i in e.errors(include_input=False))
             raise BootError(
-                "kernel.driver.config",
+                "config.key.unknown" if unknown else "kernel.driver.config",
                 f"{self.kind} driver '{name}' has invalid config: {errors[0]['msg']}",
                 module=self.kind,
                 key=errors[0]["key"],

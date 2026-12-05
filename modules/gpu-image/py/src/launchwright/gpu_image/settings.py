@@ -9,12 +9,12 @@ from launchwright.gpu_image.services.guard import DEFAULT_SOURCE_ROOTS, DEFAULT_
 from launchwright.gpu_image.services.overlay import DEFAULT_HEALTH_SECONDS
 from launchwright.gpu_image.services.pull import DEFAULT_FLOOR
 from launchwright.gpu_image.services.recipes import relative_path
-from launchwright.kernel import LaunchwrightError
-from launchwright.storage import assert_prefix
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from launchwright.kernel import LaunchwrightError, SectionModel
+from launchwright.storage import config_prefix
+from pydantic import ConfigDict, Field, field_validator
 
 
-class DockerSettings(BaseModel):
+class DockerSettings(SectionModel):
     """The docker driver: ``default`` names it, ``drivers.<name>`` holds its config."""
 
     model_config = ConfigDict(extra="forbid")
@@ -23,7 +23,7 @@ class DockerSettings(BaseModel):
     drivers: dict[str, dict[str, Any]] = {}
 
 
-class GuardSettings(BaseModel):
+class GuardSettings(SectionModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     #: ``.bin``, ``.pth``, ``.onnx`` and similar files above this size are weights.
@@ -41,7 +41,7 @@ class GuardSettings(BaseModel):
         return [item.lstrip("/") for item in value]
 
 
-class OverlaySettings(BaseModel):
+class OverlaySettings(SectionModel):
     """Where overlays go: a storage driver and a key prefix."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
@@ -55,15 +55,10 @@ class OverlaySettings(BaseModel):
     @field_validator("prefix")
     @classmethod
     def _prefix(cls, value: str) -> str:
-        body = value.rstrip("/")
-        try:
-            assert_prefix(f"{body}/", non_empty=True)
-        except LaunchwrightError as error:
-            raise ValueError(f"'{value}' is not a valid storage key prefix") from error
-        return body
+        return config_prefix(value)
 
 
-class HostSettings(BaseModel):
+class HostSettings(SectionModel):
     """The release folders on a GPU host."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
@@ -72,7 +67,7 @@ class HostSettings(BaseModel):
     health_seconds: float = Field(default=DEFAULT_HEALTH_SECONDS, alias="healthSeconds", gt=0)
 
 
-class HostBrokerSettings(BaseModel):
+class HostBrokerSettings(SectionModel):
     """The gpu broker of a host with no ``[storage]`` table. ``update --host`` asks it for a
     presigned URL of the overlay. ``token`` is the host token, a secret."""
 
@@ -82,7 +77,7 @@ class HostBrokerSettings(BaseModel):
     token: str = Field(min_length=1, repr=False)
 
 
-class GpuImageSettings(BaseModel):
+class GpuImageSettings(SectionModel):
     """The recipes, the repository, the pull rules, the guard and the overlay of a project."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)

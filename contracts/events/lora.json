@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/lora.json",
+  "title": "lora events",
+  "description": "The events of the lora module. LoraService emits each one through the kernel event bus after the change. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "lora.lora_registered",
+        "lora.lora_reviewed"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/lora.lora_registered"
+    },
+    {
+      "$ref": "#/$defs/lora.lora_reviewed"
+    }
+  ],
+  "$defs": {
+    "lora.lora_registered": {
+      "title": "loraRegistered",
+      "description": "A new LoRA version entered the catalog as pending.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "lora.lora_registered"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "loraId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "ownerKind": {
+              "enum": [
+                "system",
+                "tenant",
+                "user"
+              ]
+            },
+            "ownerId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "reviewStatus": {
+              "enum": [
+                "pending",
+                "approved",
+                "rejected"
+              ]
+            }
+          },
+          "required": [
+            "loraId",
+            "tenantId",
+            "ownerKind",
+            "ownerId",
+            "name",
+            "version",
+            "reviewStatus"
+          ]
+        }
+      }
+    },
+    "lora.lora_reviewed": {
+      "title": "loraReviewed",
+      "description": "A review set a LoRA to approved or rejected.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "lora.lora_reviewed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "loraId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "ownerKind": {
+              "enum": [
+                "system",
+                "tenant",
+                "user"
+              ]
+            },
+            "ownerId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "reviewStatus": {
+              "enum": [
+                "pending",
+                "approved",
+                "rejected"
+              ]
+            }
+          },
+          "required": [
+            "loraId",
+            "tenantId",
+            "ownerKind",
+            "ownerId",
+            "name",
+            "version",
+            "reviewStatus"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "lora.lora_registered",
+      "payload": {
+        "loraId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "ownerKind": "tenant",
+        "ownerId": "0193a5f4-0000-7000-8000-000000000001",
+        "name": "poster-style",
+        "version": 1,
+        "reviewStatus": "pending"
+      }
+    },
+    {
+      "name": "lora.lora_reviewed",
+      "payload": {
+        "loraId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "ownerKind": "tenant",
+        "ownerId": "0193a5f4-0000-7000-8000-000000000001",
+        "name": "poster-style",
+        "version": 1,
+        "reviewStatus": "approved"
+      }
+    }
+  ]
+}

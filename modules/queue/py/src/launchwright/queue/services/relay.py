@@ -32,16 +32,17 @@ async def run_relay(
     *,
     connect: ConnectOne | None = None,
     stopped: Callable[[], bool] | None = None,
+    max_batches: int = MAX_BATCHES,
 ) -> int:
     """Deliver batches under leader lock ``queue.outbox`` until a batch is empty, at most
-    ``MAX_BATCHES``. ``stopped`` (a function) ends the run early when it returns True. Return
-    the rows taken, or 0 when another relay holds the lock."""
+    ``max_batches`` (config ``queue.outbox.relayMaxBatches``). ``stopped`` (a function) ends the run
+    early when it returns True. Return the rows taken, or 0 when another relay holds the lock."""
     lock = LeaderLock(OUTBOX_LOCK, outbox.url, connect=connect)
     if not await lock.acquire():
         return 0
     taken = 0
     try:
-        for _ in range(MAX_BATCHES):
+        for _ in range(max_batches):
             if stopped is not None and stopped():
                 break
             rows = await outbox.relay()
@@ -54,16 +55,26 @@ async def run_relay(
 
 
 def relay_job(
-    outbox: Outbox, *, sync: bool = False, connect: ConnectOne | None = None
+    outbox: Outbox,
+    *,
+    sync: bool = False,
+    connect: ConnectOne | None = None,
+    max_batches: int = MAX_BATCHES,
 ) -> JobDef:
     """The ``queue.outbox_relay`` job with ``max_attempts`` 1, as in TS. ``sync=True`` gives the
-    ``def`` form for the ``SyncWorker``. A run stops early after a lost lease or a cancel."""
+    ``def`` form for the ``SyncWorker``. A run stops early after a lost lease or a cancel.
+    ``max_batches`` takes ``settings.outbox.relay_max_batches``."""
 
     async def handle(_payload: Any, ctx: JobContext) -> None:
-        await run_relay(outbox, connect=connect, stopped=lambda: _stopped(ctx))
+        await run_relay(
+            outbox, connect=connect, stopped=lambda: _stopped(ctx), max_batches=max_batches
+        )
 
     def handle_sync(_payload: Any, ctx: SyncJobContext) -> None:
-        ctx.runner.run(run_relay(outbox, connect=connect, stopped=lambda: _stopped(ctx)))
+        run = run_relay(
+            outbox, connect=connect, stopped=lambda: _stopped(ctx), max_batches=max_batches
+        )
+        ctx.runner.run(run)
 
     return JobDef(OUTBOX_RELAY, handle_sync if sync else handle, max_attempts=1)
 

@@ -1,0 +1,166 @@
+{
+  "module": "testing",
+  "scope": "shared",
+  "operations": {
+    "assert_golden": {
+      "py": "assert_golden",
+      "reason": "py-helper"
+    },
+    "binaryProbe": {
+      "ts": "binaryProbe",
+      "reason": "ts-helper"
+    },
+    "CAPABILITIES_ENV": {
+      "ts": "CAPABILITIES_ENV",
+      "reason": "ts-helper"
+    },
+    "CAPABILITY_PROBES": {
+      "ts": "CAPABILITY_PROBES",
+      "reason": "ts-helper"
+    },
+    "CapabilityCheck": {
+      "ts": "CapabilityCheck",
+      "py": "CapabilityCheck"
+    },
+    "cgroup2Delegated": {
+      "ts": "cgroup2Delegated",
+      "reason": "ts-helper"
+    },
+    "checkCapabilities": {
+      "ts": "checkCapabilities",
+      "py": "check_capabilities"
+    },
+    "declaredNeeds": {
+      "ts": "declaredNeeds",
+      "reason": "ts-helper"
+    },
+    "expectGolden": {
+      "ts": "expectGolden",
+      "reason": "ts-helper"
+    },
+    "fakeClock": {
+      "ts": "fakeClock",
+      "py": "FakeClock"
+    },
+    "fakeProbe": {
+      "ts": "fakeProbe",
+      "py": "fake_probe"
+    },
+    "fakeTimers": {
+      "ts": "fakeTimers",
+      "reason": "ts-helper"
+    },
+    "HttpRecording": {
+      "ts": "HttpRecording",
+      "py": "HttpRecording"
+    },
+    "live": {
+      "ts": "live",
+      "py": "live"
+    },
+    "LIVE_ENV_FILE": {
+      "ts": "LIVE_ENV_FILE",
+      "reason": "ts-helper"
+    },
+    "liveEnv": {
+      "ts": "liveEnv",
+      "reason": "ts-helper"
+    },
+    "liveRecorder": {
+      "ts": "liveRecorder",
+      "reason": "ts-helper"
+    },
+    "needs": {
+      "ts": "needs",
+      "reason": "ts-helper"
+    },
+    "readRecording": {
+      "ts": "readRecording",
+      "reason": "ts-helper"
+    },
+    "recorded_http": {
+      "py": "recorded_http",
+      "reason": "py-helper"
+    },
+    "recordedFetch": {
+      "ts": "recordedFetch",
+      "reason": "ts-helper"
+    },
+    "RecordedTransport": {
+      "py": "RecordedTransport",
+      "reason": "py-helper"
+    },
+    "recordExchanges": {
+      "ts": "recordExchanges",
+      "reason": "ts-helper"
+    },
+    "redactRecording": {
+      "ts": "redactRecording",
+      "reason": "ts-helper"
+    },
+    "runSeed": {
+      "ts": "runSeed",
+      "reason": "ts-helper"
+    },
+    "secretsFromEnvToml": {
+      "ts": "secretsFromEnvToml",
+      "reason": "ts-helper"
+    },
+    "seededRandom": {
+      "ts": "seededRandom",
+      "py": "seeded_random"
+    },
+    "sweep": {
+      "ts": "sweep",
+      "py": "sweep"
+    },
+    "testImageService": {
+      "ts": "testImageService",
+      "reason": "ts-helper"
+    },
+    "TESTING_CONFIG": {
+      "ts": "TESTING_CONFIG",
+      "py": "TestingSettings"
+    },
+    "TESTING_TARGET": {
+      "ts": "TESTING_TARGET",
+      "reason": "ts-token"
+    },
+    "testingConfig": {
+      "ts": "testingConfig",
+      "reason": "ts-config-schema"
+    },
+    "testingProvider": {
+      "ts": "testingProvider",
+      "py": "TestingProvider"
+    },
+    "tierOf": {
+      "ts": "tierOf",
+      "reason": "ts-helper"
+    },
+    "TIERS": {
+      "ts": "TIERS",
+      "py": "TIERS"
+    },
+    "tmpDir": {
+      "ts": "tmpDir",
+      "reason": "ts-helper"
+    },
+    "withEnv": {
+      "ts": "withEnv",
+      "reason": "ts-helper"
+    },
+    "workerCount": {
+      "ts": "workerCount",
+      "py": "worker_count"
+    },
+    "WorkerReport": {
+      "ts": "WorkerReport",
+      "py": "WorkerReport"
+    },
+    "writeRecording": {
+      "ts": "writeRecording",
+      "reason": "ts-helper"
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import type { z } from 'zod';
 import { type Clock, systemClock } from './clock.mts';
 import { LaunchwrightError } from './errors.mts';
 
@@ -37,42 +38,50 @@ export function retryAfterMs(value: string | null, nowMs: number): number | unde
   return Number.isNaN(at) ? undefined : Math.max(0, at - nowMs);
 }
 
+/** A request body as `fetch` takes it. A fetch that sends text only takes `ProviderFetch<string>`. */
+export type ProviderBody = RequestInit['body'];
+
 /** The init that `providerRequest` gives a fetch. Tests pass a fetch that replays recorded HTTP. */
-export interface ProviderFetchInit {
+export interface ProviderFetchInit<B extends ProviderBody = ProviderBody> {
   method: string;
   headers: Record<string, string>;
-  body?: string;
+  body?: B;
   redirect: 'manual';
   signal?: AbortSignal;
 }
 
-export type ProviderFetch = (url: string, init: ProviderFetchInit) => Promise<Response>;
+export type ProviderFetch<B extends ProviderBody = ProviderBody> = (url: string, init: ProviderFetchInit<B>) => Promise<Response>;
 
-export interface ProviderCall {
+export interface ProviderCall<B extends ProviderBody = ProviderBody> {
   method?: string;
   url: string;
   headers?: Record<string, string>;
   /** A body as sent. Give `body` or `json`, not both. */
-  body?: string;
+  body?: B;
   /** A value to send as JSON, with `content-type: application/json`. */
   json?: unknown;
 }
 
-export interface ProviderRequestOptions {
+export interface ProviderRequestOptions<B extends ProviderBody = ProviderBody> {
   /** The error code prefix, for example `deploy.server` or `ops.cost`. Codes are `<area>.<suffix>`. */
   area: string;
   /** The provider or driver name that the message starts with. */
   supplier: string;
-  req: ProviderCall;
+  req: ProviderCall<B>;
   /** What the call asks for, for the message: `create server`. */
   what?: string;
   /** Statuses outside 2xx that return instead of throwing. */
   allow?: readonly number[];
-  /** `json` (default) parses the body, null for an empty body. `text` returns the body as text. */
-  expect?: 'json' | 'text';
+  /**
+   * `json` (default) parses the body, null for an empty body. `text` returns the body as text.
+   * `stream` returns the unread body stream of a status that passes, for server-sent events.
+   */
+  expect?: 'json' | 'text' | 'stream';
   /** The `accept` header. Default `application/json`. */
   accept?: string;
   timeoutMs?: number;
+  /** The abort signal of the caller. With `timeoutMs`, the first of the two aborts the call. */
+  signal?: AbortSignal;
   /** The clock of an HTTP date in `Retry-After`. Default `systemClock`. */
   clock?: Clock;
   /** The code suffix of a status. Default `statusSuffix`. */
@@ -116,16 +125,23 @@ function providerMessage(text: string): string | undefined {
   return typeof msg === 'string' ? msg.slice(0, 200) : undefined;
 }
 
+function signalOf(o: ProviderRequestOptions): AbortSignal | undefined {
+  if (o.timeoutMs === undefined) return o.signal;
+  const timeout = AbortSignal.timeout(o.timeoutMs);
+  return o.signal ? AbortSignal.any([o.signal, timeout]) : timeout;
+}
+
 function initOf(o: ProviderRequestOptions): ProviderFetchInit {
   const { req } = o;
   const json = req.json !== undefined;
   const body = json ? JSON.stringify(req.json) : req.body;
+  const signal = signalOf(o);
   return {
     method: req.method ?? 'GET',
     headers: { accept: o.accept ?? 'application/json', ...(json ? { 'content-type': 'application/json' } : {}), ...req.headers },
     ...(body !== undefined ? { body } : {}),
     redirect: 'manual',
-    ...(o.timeoutMs !== undefined ? { signal: AbortSignal.timeout(o.timeoutMs) } : {}),
+    ...(signal !== undefined ? { signal } : {}),
   };
 }
 
@@ -148,17 +164,21 @@ function statusError(o: ProviderRequestOptions, res: Response, text: string, con
  * `<area>.unavailable` for no answer and `<area>.read` for a body that is not JSON. A message and
  * the context hold the supplier, the host and the status, never the URL, a header or the body.
  */
-export async function providerRequest(fetchFn: ProviderFetch, o: ProviderRequestOptions): Promise<ProviderResponse> {
+export function providerRequest(fetchFn: ProviderFetch<string>, o: ProviderRequestOptions<string | undefined>): Promise<ProviderResponse>;
+export function providerRequest(fetchFn: ProviderFetch, o: ProviderRequestOptions): Promise<ProviderResponse>;
+export async function providerRequest(fetchFn: ProviderFetch<string> | ProviderFetch, o: ProviderRequestOptions): Promise<ProviderResponse> {
   const host = URL.canParse(o.req.url) ? new URL(o.req.url).host : '(not a URL)';
   const context: Record<string, unknown> = { supplier: o.supplier, host, ...(o.what ? { what: o.what } : {}) };
   let res: Response;
   try {
-    res = await fetchFn(o.req.url, initOf(o));
+    // A text fetch comes with a text body (first overload), and a JSON body is text too.
+    res = await (fetchFn as ProviderFetch)(o.req.url, initOf(o));
   } catch (cause) {
     throw new LaunchwrightError(`${o.area}.unavailable`, `${o.supplier}: request to ${host} failed${o.what ? ` on ${o.what}` : ''}`, { cause, context });
   }
-  const text = await res.text();
   const passes = (res.status >= 200 && res.status < 300) || o.allow?.includes(res.status) === true;
+  if (passes && o.expect === 'stream') return { status: res.status, headers: res.headers, body: res.body };
+  const text = await res.text();
   if (!passes) throw statusError(o, res, text, context);
   if (o.expect === 'text') return { status: res.status, headers: res.headers, body: text };
   if (text.trim() === '') return { status: res.status, headers: res.headers, body: null };
@@ -167,4 +187,26 @@ export async function providerRequest(fetchFn: ProviderFetch, o: ProviderRequest
   } catch (cause) {
     throw new LaunchwrightError(`${o.area}.read`, `${o.supplier}: ${host} answered ${res.status} with a body that is not JSON`, { cause, context: { ...context, status: res.status } });
   }
+}
+
+/** What `readProviderBody` names in an error: the code prefix, the supplier and what the body answers. */
+export interface ProviderBodyFacts {
+  area: string;
+  supplier: string;
+  what: string;
+}
+
+/**
+ * Parses a provider body with a zod schema. A body that does not match throws `<area>.read` that
+ * names the supplier, what was read and the path of the first field that failed. The message and
+ * the context hold no value from the body.
+ */
+export function readProviderBody<T>(schema: z.ZodType<T>, body: unknown, facts: ProviderBodyFacts): T {
+  const parsed = schema.safeParse(body);
+  if (parsed.success) return parsed.data;
+  const field = parsed.error.issues[0]?.path.map(String).join('.') || '(root)';
+  throw new LaunchwrightError(`${facts.area}.read`, `${facts.supplier}: unreadable ${facts.what} body (at ${field})`, {
+    cause: parsed.error,
+    context: { supplier: facts.supplier, field },
+  });
 }

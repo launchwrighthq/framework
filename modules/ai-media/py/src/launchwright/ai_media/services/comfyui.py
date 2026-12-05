@@ -148,6 +148,23 @@ class ComfyClient:
     def bound(self, name: str) -> bool:
         return name in self.config.bindings
 
+    def prompt_values(self, text: str, params: Any, optional: tuple[str, ...]) -> dict[str, Any]:
+        """The values of one run: the prompt, the shared generation params, ``params.extra``, and
+        each name of ``optional`` that the graph binds."""
+        values: dict[str, Any] = {
+            "prompt": text,
+            "negative_prompt": params.negative_prompt,
+            "seed": params.seed,
+            "steps": params.steps,
+            "guidance": params.guidance,
+            "model": params.model,
+            **params.extra,
+        }
+        for name in optional:
+            if self.bound(name):
+                values[name] = getattr(params, name)
+        return values
+
     def stage_model(self, path: str | os.PathLike[str], folder: str) -> str:
         """Place the model file ``path`` in ``<modelsRoot>/<folder>/lw/`` and give the name that
         a loader input of the graph takes, such as ``lw/<sha256 12>-style.safetensors`` for the

@@ -1,10 +1,11 @@
 {
   "name": "@launchwrighthq/llm",
-  "version": "0.16.2",
+  "version": "0.17.0",
   "license": "MIT",
   "type": "module",
   "exports": {
     ".": "./src/index.mts",
+    "./anthropic": "./src/drivers/chat/anthropic.mts",
     "./store": "./src/store/index.mts",
     "./schema": "./src/store/schema.mts",
     "./console": "./src/console/index.mts",
@@ -16,7 +17,7 @@
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",

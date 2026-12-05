@@ -1,0 +1,894 @@
+{
+  "module": "queue",
+  "scope": "shared",
+  "operations": {
+    "Affinity": {
+      "py": "Affinity",
+      "reason": "py-type"
+    },
+    "Backoff": {
+      "py": "Backoff",
+      "reason": "py-type"
+    },
+    "backoffMs": {
+      "ts": "backoffMs",
+      "py": "backoff_ms"
+    },
+    "BackoffSettings": {
+      "py": "BackoffSettings",
+      "reason": "py-settings"
+    },
+    "Beat": {
+      "py": "Beat",
+      "reason": "py-type"
+    },
+    "BeforeClaim": {
+      "py": "BeforeClaim",
+      "reason": "py-type"
+    },
+    "bindOutbox": {
+      "ts": "bindOutbox",
+      "reason": "ts-helper"
+    },
+    "build_enqueue": {
+      "py": "build_enqueue",
+      "reason": "py-helper"
+    },
+    "build_import_effect": {
+      "py": "build_import_effect",
+      "reason": "py-helper"
+    },
+    "build_reserve_effect": {
+      "py": "build_reserve_effect",
+      "reason": "py-helper"
+    },
+    "build_resume": {
+      "py": "build_resume",
+      "reason": "py-helper"
+    },
+    "build_write_outbox": {
+      "py": "build_write_outbox",
+      "reason": "py-helper"
+    },
+    "bullMqQueueConfig": {
+      "ts": "bullMqQueueConfig",
+      "reason": "ts-config-schema"
+    },
+    "BullMqQueueDriver": {
+      "ts": "BullMqQueueDriver",
+      "reason": "ts-helper"
+    },
+    "cancelled": {
+      "ts": "cancelled",
+      "reason": "ts-helper"
+    },
+    "CancellingQueueDriver": {
+      "py": "CancellingQueueDriver",
+      "reason": "py-helper"
+    },
+    "CancelOutcome": {
+      "ts": "CancelOutcome",
+      "py": "CancelOutcome"
+    },
+    "check_fail_source": {
+      "py": "check_fail_source",
+      "reason": "py-helper"
+    },
+    "CHECK_LEASE_MS": {
+      "ts": "CHECK_LEASE_MS",
+      "py": "CHECK_LEASE_MS"
+    },
+    "checkEnqueue": {
+      "ts": "checkEnqueue",
+      "reason": "ts-helper"
+    },
+    "checkEvent": {
+      "ts": "checkEvent",
+      "reason": "ts-helper"
+    },
+    "checkPolicy": {
+      "ts": "checkPolicy",
+      "reason": "ts-helper"
+    },
+    "ClaimedJob": {
+      "ts": "ClaimedJob",
+      "py": "ClaimedJob"
+    },
+    "Cron": {
+      "py": "Cron",
+      "reason": "py-type"
+    },
+    "DEAD_LETTER": {
+      "py": "DEAD_LETTER",
+      "reason": "py-helper"
+    },
+    "DeadJob": {
+      "ts": "DeadJob",
+      "py": "DeadJob"
+    },
+    "decodeWake": {
+      "ts": "decodeWake",
+      "reason": "ts-helper"
+    },
+    "DEDUPE": {
+      "py": "DEDUPE",
+      "reason": "py-helper"
+    },
+    "DEDUPE_LOCK": {
+      "ts": "DEDUPE_LOCK",
+      "py": "DEDUPE_LOCK"
+    },
+    "dedupeInbound": {
+      "ts": "dedupeInbound",
+      "reason": "ts-helper"
+    },
+    "DEFAULT_BACKOFF": {
+      "ts": "DEFAULT_BACKOFF",
+      "py": "DEFAULT_BACKOFF"
+    },
+    "DEFAULT_LANE": {
+      "ts": "DEFAULT_LANE",
+      "py": "DEFAULT_LANE"
+    },
+    "DEFAULT_LEASE_LOSS": {
+      "ts": "DEFAULT_LEASE_LOSS",
+      "py": "DEFAULT_LEASE_LOSS"
+    },
+    "DEFAULT_MAX_ATTEMPTS": {
+      "ts": "DEFAULT_MAX_ATTEMPTS",
+      "py": "DEFAULT_MAX_ATTEMPTS"
+    },
+    "defaultClassify": {
+      "ts": "defaultClassify",
+      "py": "default_classify"
+    },
+    "DeferredSqsQueueDriver": {
+      "ts": "DeferredSqsQueueDriver",
+      "reason": "ts-helper"
+    },
+    "DELAY": {
+      "py": "DELAY",
+      "reason": "py-helper"
+    },
+    "Delivery": {
+      "py": "Delivery",
+      "reason": "py-type"
+    },
+    "DISPATCH_EVENT": {
+      "ts": "DISPATCH_EVENT",
+      "reason": "ts-config-schema"
+    },
+    "Done": {
+      "py": "Done",
+      "reason": "py-type"
+    },
+    "Effect": {
+      "ts": "Effect",
+      "py": "Effect"
+    },
+    "EFFECT_ESCALATED": {
+      "ts": "EFFECT_ESCALATED",
+      "reason": "ts-helper"
+    },
+    "EFFECT_POLICIES": {
+      "ts": "EFFECT_POLICIES",
+      "reason": "ts-helper"
+    },
+    "effect_store": {
+      "py": "effect_store",
+      "reason": "py-helper"
+    },
+    "EffectBegun": {
+      "py": "EffectBegun",
+      "reason": "py-type"
+    },
+    "effectEscalated": {
+      "ts": "effectEscalated",
+      "reason": "ts-helper"
+    },
+    "EffectLedger": {
+      "ts": "EffectLedger",
+      "py": "EffectLedger"
+    },
+    "effectOf": {
+      "ts": "effectOf",
+      "reason": "ts-helper"
+    },
+    "EffectOptions": {
+      "ts": "EffectOptions",
+      "py": "EffectOptions"
+    },
+    "EffectPage": {
+      "py": "EffectPage",
+      "reason": "py-type"
+    },
+    "EffectQuota": {
+      "ts": "EffectQuota",
+      "py": "EffectQuota"
+    },
+    "effectResultText": {
+      "ts": "effectResultText",
+      "reason": "ts-helper"
+    },
+    "effects": {
+      "ts": "effects",
+      "reason": "ts-table"
+    },
+    "EffectSettings": {
+      "py": "EffectSettings",
+      "reason": "py-settings"
+    },
+    "EffectStore": {
+      "ts": "EffectStore",
+      "py": "EffectStore"
+    },
+    "enqueue": {
+      "py": "enqueue",
+      "reason": "py-helper"
+    },
+    "enqueue_sync": {
+      "py": "enqueue_sync",
+      "reason": "py-sync"
+    },
+    "Enqueued": {
+      "py": "Enqueued",
+      "reason": "py-type"
+    },
+    "enqueueTrace": {
+      "ts": "enqueueTrace",
+      "reason": "ts-helper"
+    },
+    "errorText": {
+      "ts": "errorText",
+      "py": "error_text"
+    },
+    "ESCALATED": {
+      "py": "ESCALATED",
+      "reason": "py-helper"
+    },
+    "escalatedEvent": {
+      "ts": "escalatedEvent",
+      "reason": "ts-helper"
+    },
+    "EventEnvelope": {
+      "ts": "EventEnvelope",
+      "py": "EventEnvelope"
+    },
+    "EXACTLY_ONCE_WINDOW": {
+      "py": "EXACTLY_ONCE_WINDOW",
+      "reason": "py-helper"
+    },
+    "FakeEffectStore": {
+      "ts": "FakeEffectStore",
+      "py": "FakeEffectStore"
+    },
+    "FakeJob": {
+      "ts": "FakeJob",
+      "py": "FakeJob"
+    },
+    "FakeQueueDriver": {
+      "ts": "FakeQueueDriver",
+      "py": "FakeQueueDriver"
+    },
+    "GaugeSink": {
+      "ts": "GaugeSink",
+      "py": "GaugeSink"
+    },
+    "import_effect": {
+      "py": "import_effect",
+      "reason": "py-helper"
+    },
+    "import_effect_sync": {
+      "py": "import_effect_sync",
+      "reason": "py-sync"
+    },
+    "ImportedEffect": {
+      "py": "ImportedEffect",
+      "reason": "py-type"
+    },
+    "inbound": {
+      "ts": "inbound",
+      "reason": "ts-table"
+    },
+    "InboundPruningDriver": {
+      "py": "InboundPruningDriver",
+      "reason": "py-type"
+    },
+    "IntervalOutcome": {
+      "ts": "IntervalOutcome",
+      "py": "IntervalOutcome"
+    },
+    "IntervalRunner": {
+      "ts": "IntervalRunner",
+      "py": "IntervalRunner"
+    },
+    "INTERVALS": {
+      "ts": "INTERVALS",
+      "reason": "ts-token"
+    },
+    "isJobKind": {
+      "ts": "isJobKind",
+      "py": "is_job_kind"
+    },
+    "isPermanent": {
+      "ts": "isPermanent",
+      "py": "is_permanent"
+    },
+    "isRemoteJob": {
+      "ts": "isRemoteJob",
+      "reason": "ts-config-schema"
+    },
+    "job": {
+      "ts": "job",
+      "py": "job"
+    },
+    "JobContext": {
+      "ts": "JobContext",
+      "py": "JobContext"
+    },
+    "JobControls": {
+      "py": "JobControls",
+      "reason": "py-helper"
+    },
+    "JobDef": {
+      "ts": "JobDef",
+      "py": "JobDef"
+    },
+    "jobOf": {
+      "ts": "jobOf",
+      "reason": "ts-helper"
+    },
+    "jobs": {
+      "ts": "jobs",
+      "reason": "ts-table"
+    },
+    "JobTable": {
+      "py": "JobTable",
+      "reason": "py-type"
+    },
+    "KEY_LOCK": {
+      "ts": "KEY_LOCK",
+      "reason": "ts-helper"
+    },
+    "KindContract": {
+      "ts": "KindContract",
+      "py": "KindContract"
+    },
+    "KindContracts": {
+      "ts": "KindContracts",
+      "py": "KindContracts"
+    },
+    "kindMatches": {
+      "ts": "kindMatches",
+      "reason": "ts-helper"
+    },
+    "KindPause": {
+      "ts": "KindPause",
+      "py": "KindPause"
+    },
+    "KINDS_DIR": {
+      "ts": "KINDS_DIR",
+      "py": "KINDS_DIR"
+    },
+    "KindsSettings": {
+      "py": "KindsSettings",
+      "reason": "py-settings"
+    },
+    "KindStats": {
+      "ts": "KindStats",
+      "py": "KindStats"
+    },
+    "laneArguments": {
+      "ts": "laneArguments",
+      "reason": "ts-helper"
+    },
+    "laneClashes": {
+      "ts": "laneClashes",
+      "reason": "ts-helper"
+    },
+    "LanePattern": {
+      "py": "LanePattern",
+      "reason": "py-type"
+    },
+    "LaneRoutes": {
+      "py": "LaneRoutes",
+      "reason": "py-type"
+    },
+    "Lanes": {
+      "ts": "Lanes",
+      "py": "Lanes"
+    },
+    "lanesFlag": {
+      "ts": "lanesFlag",
+      "py": "lanes_flag"
+    },
+    "leader": {
+      "ts": "leader",
+      "reason": "ts-helper"
+    },
+    "LEADER_LOCK": {
+      "ts": "LEADER_LOCK",
+      "py": "LeaderLock"
+    },
+    "LEADER_LOCK (py)": {
+      "ts": "LEADER_LOCK",
+      "py": "LEADER_LOCK"
+    },
+    "LeaseLossPolicy": {
+      "ts": "LeaseLossPolicy",
+      "py": "LeaseLossPolicy"
+    },
+    "leaseLost": {
+      "ts": "leaseLost",
+      "reason": "ts-helper"
+    },
+    "LeaseLostHook": {
+      "ts": "LeaseLostHook",
+      "py": "LeaseLostHook"
+    },
+    "leasePolicies": {
+      "ts": "leasePolicies",
+      "reason": "ts-helper"
+    },
+    "LedgerDriver": {
+      "py": "LedgerDriver",
+      "reason": "py-type"
+    },
+    "LostLease": {
+      "ts": "LostLease",
+      "py": "LostLease"
+    },
+    "MAX_BATCHES": {
+      "py": "MAX_BATCHES",
+      "reason": "py-helper"
+    },
+    "MAX_EFFECT_RESULT_BYTES": {
+      "ts": "MAX_EFFECT_RESULT_BYTES",
+      "reason": "ts-helper"
+    },
+    "MAX_RESULT_BYTES": {
+      "ts": "MAX_RESULT_BYTES",
+      "py": "MAX_RESULT_BYTES"
+    },
+    "METRICS_LOCK": {
+      "ts": "METRICS_LOCK",
+      "py": "METRICS_LOCK"
+    },
+    "MetricsSettings": {
+      "py": "MetricsSettings",
+      "reason": "py-settings"
+    },
+    "nextRun": {
+      "ts": "nextRun",
+      "py": "next_run"
+    },
+    "NotDone": {
+      "py": "NotDone",
+      "reason": "py-type"
+    },
+    "NOTIFY": {
+      "py": "NOTIFY",
+      "reason": "py-helper"
+    },
+    "OnIdle": {
+      "py": "OnIdle",
+      "reason": "py-type"
+    },
+    "ORPHAN_MS": {
+      "ts": "ORPHAN_MS",
+      "reason": "ts-helper"
+    },
+    "ORPHAN_SECONDS": {
+      "py": "ORPHAN_SECONDS",
+      "reason": "py-helper"
+    },
+    "outbox": {
+      "ts": "outbox",
+      "reason": "ts-helper"
+    },
+    "Outbox": {
+      "ts": "Outbox",
+      "reason": "ts-helper"
+    },
+    "OUTBOX": {
+      "ts": "OUTBOX",
+      "py": "Outbox"
+    },
+    "OUTBOX_LOCK": {
+      "ts": "OUTBOX_LOCK",
+      "py": "OUTBOX_LOCK"
+    },
+    "OUTBOX_RELAY": {
+      "py": "OUTBOX_RELAY",
+      "reason": "py-helper"
+    },
+    "outboxContext": {
+      "ts": "outboxContext",
+      "py": "OutboxContext"
+    },
+    "outboxDeliveries": {
+      "ts": "outboxDeliveries",
+      "reason": "ts-table"
+    },
+    "outboxEffectKey": {
+      "ts": "outboxEffectKey",
+      "py": "outbox_effect_key"
+    },
+    "OutboxEffectStore": {
+      "ts": "OutboxEffectStore",
+      "py": "OutboxEffectStore"
+    },
+    "OutboxEvent": {
+      "ts": "OutboxEvent",
+      "py": "OutboxEvent"
+    },
+    "outboxEvents": {
+      "ts": "outboxEvents",
+      "reason": "ts-table"
+    },
+    "outboxRelayJob": {
+      "ts": "outboxRelayJob",
+      "reason": "ts-helper"
+    },
+    "OutboxSettings": {
+      "py": "OutboxSettings",
+      "reason": "py-settings"
+    },
+    "parse_cron": {
+      "py": "parse_cron",
+      "reason": "py-helper"
+    },
+    "parsePayload": {
+      "ts": "parsePayload",
+      "reason": "ts-helper"
+    },
+    "patternsOverlap": {
+      "ts": "patternsOverlap",
+      "reason": "ts-helper"
+    },
+    "pauses": {
+      "ts": "pauses",
+      "reason": "ts-table"
+    },
+    "PermanentJobError": {
+      "ts": "PermanentJobError",
+      "py": "PermanentJobError"
+    },
+    "PikaWake": {
+      "py": "PikaWake",
+      "reason": "py-helper"
+    },
+    "PostgresConfig": {
+      "py": "PostgresConfig",
+      "reason": "py-helper"
+    },
+    "PostgresEffectStore": {
+      "ts": "PostgresEffectStore",
+      "py": "PostgresEffectStore"
+    },
+    "postgresQueueConfig": {
+      "ts": "postgresQueueConfig",
+      "reason": "ts-config-schema"
+    },
+    "PostgresQueueDriver": {
+      "ts": "PostgresQueueDriver",
+      "py": "PostgresQueueDriver"
+    },
+    "PRIORITY": {
+      "py": "PRIORITY",
+      "reason": "py-helper"
+    },
+    "processLanes": {
+      "ts": "processLanes",
+      "py": "process_lanes"
+    },
+    "Pruned": {
+      "py": "Pruned",
+      "reason": "py-type"
+    },
+    "pruneInbound": {
+      "ts": "pruneInbound",
+      "reason": "ts-helper"
+    },
+    "PruningDriver": {
+      "py": "PruningDriver",
+      "reason": "py-type"
+    },
+    "QUEUE": {
+      "ts": "QUEUE",
+      "reason": "ts-token"
+    },
+    "QUEUE_GAUGES": {
+      "ts": "QUEUE_GAUGES",
+      "py": "QUEUE_GAUGES"
+    },
+    "QUEUE_SPEC_VERSION": {
+      "ts": "QUEUE_SPEC_VERSION",
+      "py": "QUEUE_SPEC_VERSION"
+    },
+    "queueConfig": {
+      "ts": "queueConfig",
+      "py": "queue_settings"
+    },
+    "QueueDriver": {
+      "ts": "QueueDriver",
+      "py": "QueueDriver"
+    },
+    "QueueManager": {
+      "ts": "QueueManager",
+      "py": "QueueManager"
+    },
+    "QueueMetrics": {
+      "ts": "QueueMetrics",
+      "py": "QueueMetrics"
+    },
+    "queueProvider": {
+      "ts": "queueProvider",
+      "py": "QueueProvider"
+    },
+    "QueueSettings": {
+      "ts": "queueConfig",
+      "py": "QueueSettings"
+    },
+    "queueTables": {
+      "ts": "queueTables",
+      "reason": "ts-table"
+    },
+    "QueueWorker": {
+      "ts": "QueueWorker",
+      "reason": "ts-helper"
+    },
+    "QUOTA_HOLD_KEY": {
+      "ts": "QUOTA_HOLD_KEY",
+      "reason": "ts-helper"
+    },
+    "QuotaHold": {
+      "py": "QuotaHold",
+      "reason": "py-type"
+    },
+    "QuotaItem": {
+      "py": "QuotaItem",
+      "reason": "py-type"
+    },
+    "QuotaRefused": {
+      "py": "QuotaRefused",
+      "reason": "py-type"
+    },
+    "RabbitMqConfig": {
+      "py": "RabbitMqConfig",
+      "reason": "py-helper"
+    },
+    "rabbitMqQueueConfig": {
+      "ts": "rabbitMqQueueConfig",
+      "reason": "ts-config-schema"
+    },
+    "RabbitMqQueueDriver": {
+      "ts": "RabbitMqQueueDriver",
+      "py": "RabbitMqQueueDriver"
+    },
+    "RECONCILE_TASK": {
+      "ts": "RECONCILE_TASK",
+      "py": "RECONCILE_TASK"
+    },
+    "Reconciled": {
+      "ts": "Reconciled",
+      "py": "Reconciled"
+    },
+    "reconcileLock": {
+      "ts": "reconcileLock",
+      "py": "reconcile_lock"
+    },
+    "Reconciler": {
+      "ts": "Reconciler",
+      "py": "reconciler"
+    },
+    "Reconciler (py)": {
+      "ts": "Reconciler",
+      "py": "Reconciler"
+    },
+    "ReconcilerDef": {
+      "py": "ReconcilerDef",
+      "reason": "py-type"
+    },
+    "registeredJobs": {
+      "ts": "registeredJobs",
+      "reason": "ts-helper"
+    },
+    "registeredSchedules": {
+      "ts": "registeredSchedules",
+      "reason": "ts-helper"
+    },
+    "registerJob": {
+      "ts": "registerJob",
+      "reason": "ts-helper"
+    },
+    "relay_job": {
+      "py": "relay_job",
+      "reason": "py-helper"
+    },
+    "remoteJob": {
+      "ts": "remoteJob",
+      "py": "remote_job"
+    },
+    "RemoteJob": {
+      "ts": "remoteJob",
+      "py": "RemoteJob"
+    },
+    "reserve_effect_sync": {
+      "py": "reserve_effect_sync",
+      "reason": "py-sync"
+    },
+    "reserveEffect": {
+      "ts": "reserveEffect",
+      "py": "reserve_effect"
+    },
+    "resultJson": {
+      "ts": "resultJson",
+      "reason": "ts-helper"
+    },
+    "resume": {
+      "py": "resume",
+      "reason": "py-helper"
+    },
+    "RESUME_SOURCE": {
+      "ts": "RESUME_SOURCE",
+      "reason": "ts-helper"
+    },
+    "resume_sync": {
+      "py": "resume_sync",
+      "reason": "py-sync"
+    },
+    "resumeEvent": {
+      "ts": "resumeEvent",
+      "reason": "ts-helper"
+    },
+    "RETENTION": {
+      "py": "RETENTION",
+      "reason": "py-type"
+    },
+    "retentionJob": {
+      "ts": "retentionJob",
+      "py": "retention_job"
+    },
+    "RetentionSettings": {
+      "py": "RetentionSettings",
+      "reason": "py-settings"
+    },
+    "run_relay": {
+      "py": "run_relay",
+      "reason": "py-helper"
+    },
+    "run_retention": {
+      "py": "run_retention",
+      "reason": "py-helper"
+    },
+    "schedule": {
+      "ts": "schedule",
+      "reason": "ts-helper"
+    },
+    "schedule_metrics": {
+      "py": "schedule_metrics",
+      "reason": "py-helper"
+    },
+    "schedule_relay": {
+      "py": "schedule_relay",
+      "reason": "py-helper"
+    },
+    "schedule_retention": {
+      "py": "schedule_retention",
+      "reason": "py-helper"
+    },
+    "Scheduler": {
+      "ts": "Scheduler",
+      "py": "Scheduler"
+    },
+    "schedules": {
+      "ts": "schedules",
+      "reason": "ts-table"
+    },
+    "settledEvent": {
+      "ts": "settledEvent",
+      "py": "settled_event"
+    },
+    "slot_key": {
+      "py": "slot_key",
+      "reason": "py-helper"
+    },
+    "SQS_MAX_DELAY_MS": {
+      "ts": "SQS_MAX_DELAY_MS",
+      "reason": "ts-helper"
+    },
+    "sqsQueueConfig": {
+      "ts": "sqsQueueConfig",
+      "reason": "ts-config-schema"
+    },
+    "standaloneContext": {
+      "ts": "standaloneContext",
+      "reason": "ts-helper"
+    },
+    "StatefulQueueDriver": {
+      "py": "StatefulQueueDriver",
+      "reason": "py-helper"
+    },
+    "statusOf": {
+      "ts": "statusOf",
+      "reason": "ts-helper"
+    },
+    "stepBackoffMs": {
+      "ts": "stepBackoffMs",
+      "reason": "ts-helper"
+    },
+    "SyncJobContext": {
+      "py": "SyncJobContext",
+      "reason": "py-sync"
+    },
+    "SyncWorker": {
+      "py": "SyncWorker",
+      "reason": "py-sync"
+    },
+    "SyncWorkerOptions": {
+      "py": "SyncWorkerOptions",
+      "reason": "py-sync"
+    },
+    "Unknown": {
+      "py": "Unknown",
+      "reason": "py-type"
+    },
+    "unschedule": {
+      "ts": "unschedule",
+      "reason": "ts-helper"
+    },
+    "uuid7": {
+      "py": "uuid7",
+      "reason": "py-helper"
+    },
+    "WAIT": {
+      "py": "WAIT",
+      "reason": "py-helper"
+    },
+    "WaitFor": {
+      "ts": "WaitFor",
+      "py": "WaitFor"
+    },
+    "WaitingQueueDriver": {
+      "py": "WaitingQueueDriver",
+      "reason": "py-helper"
+    },
+    "Wake": {
+      "ts": "Wake",
+      "py": "Wake"
+    },
+    "WakeChannel": {
+      "ts": "WakeChannel",
+      "py": "WakeChannel"
+    },
+    "WakeHook": {
+      "py": "WakeHook",
+      "reason": "py-type"
+    },
+    "withKeyLock": {
+      "ts": "withKeyLock",
+      "reason": "ts-helper"
+    },
+    "Worker": {
+      "ts": "Worker",
+      "py": "Worker"
+    },
+    "WorkerOptions": {
+      "ts": "WorkerOptions",
+      "py": "WorkerOptions"
+    },
+    "WorkerSettings": {
+      "py": "WorkerSettings",
+      "reason": "py-settings"
+    },
+    "write_outbox_sync": {
+      "py": "write_outbox_sync",
+      "reason": "py-sync"
+    },
+    "writeOutbox": {
+      "ts": "writeOutbox",
+      "py": "write_outbox"
+    }
+  }
+}

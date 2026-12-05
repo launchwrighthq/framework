@@ -14,7 +14,7 @@ import { type DeployStep, type RunContext, STEP_SPEC_VERSION, type StepPlan, typ
 const REPOSITORY = /^[a-z0-9.-]+(?::[0-9]+)?(?:\/[a-z0-9._-]+)+$/;
 
 export const imagesStepConfig = z
-  .object({
+  .strictObject({
     registry: z.enum(REGISTRY_KINDS).default('ghcr'),
     /** The image name prefix on the registry host, such as `ghcr.io/acme`. */
     repository: z.string().regex(REPOSITORY, 'must be <registry host>/<namespace> in lower case'),

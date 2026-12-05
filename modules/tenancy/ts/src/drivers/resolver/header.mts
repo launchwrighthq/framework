@@ -2,7 +2,7 @@ import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { TENANT_SLUG, UUID } from '../../services/names.mts';
 import { RESOLVER_SPEC_VERSION, type ResolveInput, type TenantHint, type TenantResolver } from './contract.mts';
 
-const headerConfig = z.object({
+export const headerConfig = z.strictObject({
   /** The header that names the tenant: a tenant id or a slug. */
   name: z
     .string()

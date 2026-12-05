@@ -390,20 +390,20 @@ drop a repeat by the event id. [Events](../digging-deeper/events.md#delivery-and
 describes delivery:
 
 ```ts
-import { PAYMENT_SETTLED } from '@launchwrighthq/payments';
+import { paymentSettled } from '@launchwrighthq/payments';
 import { outbox } from '@launchwrighthq/queue';
 
-outbox.on(PAYMENT_SETTLED, async (event) => {
+outbox.on(paymentSettled, async (event) => {
   await sendProWelcome(event.payload.subject.id, event.payload.orderId);
 }, { name: 'podcasts.pro-welcome' });
 ```
 
 | Event | Export | When |
 |---|---|---|
-| `payments.settled` | `PAYMENT_SETTLED` | A payment succeeds. The payload has `renewal`, `trial` and `duplicate` flags. |
-| `payments.refunded` | `PAYMENT_REFUNDED` | A payment is refunded. `full` is true for a whole refund. |
-| `payments.subscription_updated` | `SUBSCRIPTION_UPDATED` | A subscription changes state or period. |
-| `payments.disputed` | `PAYMENT_DISPUTED` | A dispute opens, is won or is lost. |
+| `payments.settled` | `paymentSettled` | A payment succeeds. The payload has `renewal`, `trial` and `duplicate` flags. |
+| `payments.refunded` | `paymentRefunded` | A payment is refunded. `full` is true for a whole refund. |
+| `payments.subscription_updated` | `subscriptionUpdated` | A subscription changes state or period. |
+| `payments.disputed` | `paymentDisputed` | A dispute opens, is won or is lost. |
 
 ## Refunds and Disputes {#refunds-and-disputes}
 
@@ -484,7 +484,7 @@ import { auditLog, auditProvider } from '@launchwrighthq/audit';
 import { DB, dbProvider } from '@launchwrighthq/db';
 import { createTables } from '@launchwrighthq/db/testing';
 import { type App, createApp } from '@launchwrighthq/kernel';
-import { ENTITLEMENTS, type FakePaymentDriver, PAYMENT_DRIVERS, PAYMENT_SETTLED, PAYMENTS, paymentsProvider } from '@launchwrighthq/payments';
+import { ENTITLEMENTS, type FakePaymentDriver, PAYMENT_DRIVERS, PAYMENTS, paymentSettled, paymentsProvider } from '@launchwrighthq/payments';
 import { settlementTables } from '@launchwrighthq/payments/testing';
 import { outbox, outboxDeliveries, queueProvider } from '@launchwrighthq/queue';
 import { rbacProvider } from '@launchwrighthq/rbac';
@@ -531,7 +531,7 @@ describe('podcasts pro plan', () => {
 
   it('grants pro once when the provider repeats a webhook', async () => {
     const seen: string[] = [];
-    outbox.on(PAYMENT_SETTLED, async (event) => {
+    outbox.on(paymentSettled, async (event) => {
       seen.push(event.payload.orderId);
     }, { name: 'podcasts.pro-welcome' });
     const { order, paid } = await buyPro();
@@ -565,6 +565,9 @@ reads, and `fake.setProof(ref, proof)` sets what the crypto proof reads.
 `@launchwrighthq/payments/testing` also gives `paymentContract(kit)` and `chainContract`. A driver
 of your own runs them with `runContract`. Every driver of the module passes the suite, and the
 real providers replay recorded HTTP fixtures, so no test calls a live provider.
+
+`PaymentEvents.apply` takes an optional `{ tx }` and then applies the event in the transaction of
+the caller. See [Joining a Transaction](../architecture/kernel-container.md#joining-a-transaction).
 
 ## Reference {#reference}
 

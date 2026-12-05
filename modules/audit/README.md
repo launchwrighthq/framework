@@ -127,16 +127,11 @@ Section `audit`:
 | `allow` | TS, Python | `[]` | Keys that the word rule never redacts, such as `sort_key`. They add to `secrets.redact.allow`, and the words of `secrets.redact.words` apply to audit rows too. A key of `redact` stays secret. |
 | `maxLimit` | TS, Python | `200` | The largest page that `query` gives. |
 | `exportMax` | TS, Python | `10000` | The most rows that `exportCsv` and `export_csv` write. |
+| `table` | Python | `audit_log` | The physical table name of a Python writer. Set it when `db.tables` renames `audit.log`. TS accepts the key and does not use it. |
 
 Breaking in 0.4.0: redaction matches whole words of a key, not a substring. A key such as
 `monkey` or `keyboard` is no longer redacted. To keep a value of such a key redacted, add the key
 to `audit.redact`.
-
-The Python side reads one more key. The TS schema does not declare it.
-
-| Python key | Default | Meaning |
-|---|---|---|
-| `table` | `audit_log` | The physical table name. Set it when `db.tables` renames `audit.log`. |
 
 A bad key fails `app.boot()` with `BootError` that names the key, for example `audit.maxLimit`,
 and the env file. Without the `db` provider, boot fails with `kernel.provider.missing`.

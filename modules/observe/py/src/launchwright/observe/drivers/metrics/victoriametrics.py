@@ -5,23 +5,25 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
+from launchwright.kernel import SectionModel
 from launchwright.observe.drivers.metrics.contract import Tags
 from launchwright.observe.services.aggregate import BufferedMetricsDriver, Series
 from launchwright.observe.services.http import Transport, post, urllib_transport
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field
+from pydantic import AnyHttpUrl, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 
-class VictoriaMetricsSettings(BaseModel):
+class VictoriaMetricsSettings(SectionModel):
     """Config of the ``victoriametrics`` driver. It takes the TS key names."""
 
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+    ts_keys: ClassVar[frozenset[str]] = frozenset({"timeoutMs"})
 
     url: AnyHttpUrl
     """The base URL, for example ``http://victoriametrics:8428``, or a vminsert prefix."""
-    labels: dict[str, str] = {}
+    labels: dict[str, str] = Field(default_factory=dict)
     """Labels on every series. Give each process its own ``instance``."""
     authorization: str | None = Field(default=None, min_length=1)
     interval_ms: int = Field(default=60_000, ge=0)

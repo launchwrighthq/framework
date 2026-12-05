@@ -3,6 +3,7 @@ export { z } from '@launchwrighthq/kernel';
 export { apiCommand, type ApiCommandOptions } from './commands/api.command.mts';
 export { type AppsSections, collectCatalogue, contractCommand, type ContractCommandOptions, contractFiles, DEFAULT_CLIENT_FILE, OPENAPI_DIR, PYTHON_CLIENT, PYTHON_TABLES, SNAPSHOT_FILE } from './commands/contract.command.mts';
 export { type ApiConfig, apiConfig, type VersionConfig, versionConfig } from './config.mts';
+export * from './events.mts';
 export { apiProvider } from './provider.mts';
 export { apiRoutes } from './routes.mts';
 export { apiIdempotency, apiKeys, apiOauthClients, apiOauthCodes, apiOauthGrants, apiOauthRequests, apiOauthTokens, apiTables } from './schema.mts';
@@ -11,7 +12,8 @@ export { bodyShape, type ErrorBodyShape, errorFields, errorResponse, errorsMappe
 export { type ScopeAliases, scopeLeaf, scopesAllow, validScope } from './services/scopes.mts';
 export { type ApiActor, actorScopes, callerKey, rbacActor } from './services/actor.mts';
 export { buildCatalogue, type Catalogue, type CatalogueEntry, pathParams } from './services/catalogue.mts';
-export { camel, clientName, renderClient, tsType } from './services/client.mts';
+export { camel, clientName, renderClient } from './services/client.mts';
+export { tsType } from '@launchwrighthq/kernel/text';
 export { renderPythonClient, snake } from './services/python-client.mts';
 export { type DocsOptions, type DocsPage, docsPages, endpointMarkdown, llmsTxt, typeText, versionMarkdown } from './services/docs.mts';
 export {

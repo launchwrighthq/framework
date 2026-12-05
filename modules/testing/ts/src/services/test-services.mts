@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { ComposeRunner, PortRegistry, portsFile, TestImage, TestServiceKind, TestServices } from '@launchwrighthq/dev';
-import { LaunchwrightError, optionalPeer, SERVICE_KINDS } from '@launchwrighthq/kernel';
+import { LaunchwrightError, messageOf, optionalPeer, SERVICE_KINDS } from '@launchwrighthq/kernel';
 import pg from 'pg';
 import { parse as parseToml } from 'smol-toml';
 import type { TestImageService } from '../config.mts';
@@ -187,7 +187,7 @@ export async function startServices(services: TestServices, kinds: readonly Test
     if (code === 'dev.services.failed') {
       throw new LaunchwrightError(
         'testing.services',
-        `The test services (${[...kinds, ...images.map((i) => i.name)].join(', ')}) did not start in 30 s.\n${(cause as Error).message}\nRun lw test services status, fix the service, then run lw test services up.`,
+        `The test services (${[...kinds, ...images.map((i) => i.name)].join(', ')}) did not start in 30 s.\n${messageOf(cause)}\nRun lw test services status, fix the service, then run lw test services up.`,
         { cause },
       );
     }
@@ -308,7 +308,7 @@ async function readServerVersion(url: string): Promise<number> {
     const r = await client.query<{ server_version_num: string }>('SHOW server_version_num');
     return Number(r.rows[0]?.server_version_num);
   } catch (cause) {
-    throw new LaunchwrightError('testing.services', `cannot read the version of the test Postgres: ${(cause as Error).message}`, { cause });
+    throw new LaunchwrightError('testing.services', `cannot read the version of the test Postgres: ${messageOf(cause)}`, { cause });
   } finally {
     await client.end();
   }

@@ -6,7 +6,7 @@ import { SendQueue } from '../../services/send-queue.mts';
 import { type DriverStamp, type StampOption, stampOf } from '../../services/stamp.mts';
 import { type ErrorContext, ERRORS_SPEC_VERSION, type ErrorTracker, type IssueDetail, type IssueSummary, type ProjectKey } from './contract.mts';
 
-export const sentryConfig = z.object({
+export const sentryConfig = z.strictObject({
   /** The project DSN of Sentry or GlitchTip: `https://<public key>@<host>/<project id>`. */
   dsn: z.string().min(1),
   environment: z.string().min(1).optional(),

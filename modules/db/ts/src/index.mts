@@ -1,5 +1,6 @@
 // The public API of @launchwrighthq/db.
-export { createDb, type Db, type DbDriver, type DbOptions, logPoolErrors, openDb, type PoolSettings, type ReservedConnection, type SessionSettings, type SslSettings } from './services/client.mts';
+export { createDb, type Db, type DbDriver, type DbOptions, logPoolErrors, openDb, type PoolSettings, type ReservedConnection, type SessionSettings, type SslSettings, type WriteOptions } from './services/client.mts';
+export { withTx } from './services/executor.mts';
 export { anyChanged, isSqlState, likeContains, likeEscape, type PgError, pgError, setChanges, SQLSTATE } from './services/sql.mts';
 export { col, now, type ReferenceAction, type RequiredColumn, uuidv7 } from './services/columns.mts';
 export { personal, type PersonalColumn, type PersonalOptions, type PersonalWipe } from './services/personal.mts';
@@ -23,9 +24,9 @@ export { check, foreignKey, index, primaryKey, unique, uniqueIndex } from 'drizz
 export { sql } from 'drizzle-orm';
 export { runSeeds, type Seed, type SeedContext, seedNames } from './services/seed.mts';
 export { appliedBackfills, BACKFILL_LOCK, backfillsTable, runBackfill } from './services/backfill.mts';
-export { DELETE_CHUNK, deleteInChunks } from './services/chunked-delete.mts';
+export { DELETE_CHUNK, deleteInChunks, runInChunks } from './services/chunked-delete.mts';
 export { checkLockClasses, LOCK_CLASSES, type LockClasses, lockClass, readLockClasses } from './services/lock-classes.mts';
-export { PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX, type Pageable, type PageLimits, type PageQuery, paged, pageInput, pageWindow } from './services/page.mts';
+export { decodeCursor, encodeCursor, PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX, type Pageable, type Paged, type PageLimits, type PageQuery, paged, pageInput, pageWindow } from './services/page.mts';
 export { checkSchemaName, DEFAULT_SCHEMA, defaultTableName, getTableMap, LW_TABLE, SCHEMA_NAME, setTableMap, type TableIdentity, type TableMap, tableIdentifier, tableName } from './services/names.mts';
 export { CHANNEL_NAME, type Unlisten } from './services/listen.mts';
 export {

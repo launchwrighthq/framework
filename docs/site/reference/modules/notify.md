@@ -26,7 +26,7 @@ Notification catalog, channel drivers (telegram, email, webpush, expo, sms, slac
 | Channels | `Channel`, `ChannelResult`, `Rendered`, `ChannelMessage`, `ChannelManager`; drivers `TelegramChannel`, `EmailChannel`, `WebPushChannel`, `ExpoChannel`, `SmsChannel`, `SlackChannel`, `DiscordChannel`, `InAppChannel`, `LogChannel`, `FakeChannel` |
 | Recipients | token `RECIPIENTS`, `RecipientResolver`, `RecipientProfile`, `combineResolvers`, `noAddresses` |
 | Jobs | `notify.route` (`routeJob`), `notify.deliver` (`deliverJob`), `notify.digest_hourly`, `notify.digest_daily`, `notify.retention` (`retentionJob`) |
-| Event | `addressGone` (`notify.address_gone`), written to the outbox |
+| Events | `addressGone` (`notify.address_gone`), written to the outbox in the transaction of the send. `preferenceChanged`, `quietWindowChanged`, `muteSaved`, `muteRemoved`, `subscriptionSaved` and `subscriptionRemoved`, emitted through the kernel event bus after the change. A remove or a reset emits only when a row went. `contracts/events/notify.json` lists them. No payload holds a delivery address. |
 | Tables | `notify_preferences`, `notify_quiet_windows`, `notify_subscriptions`, `notify_deliveries`, `notify_digest_items`, `notify_inbox`, `notify_mutes`; also `@launchwrighthq/notify/schema` |
 | Permissions | `notify.read`, `notify.send` |
 | Provider | `notifyProvider`, config schema `notifyConfig` |
@@ -44,6 +44,7 @@ Notification catalog, channel drivers (telegram, email, webpush, expo, sms, slac
 | `budget.channels.<name>` | `object` | `{}` | `{ limit, windowMs }` for one channel. |
 | `budget.limit` | `integer` | optional | The send budget per user and channel. |
 | `budget.windowMs` | `integer` | optional | The send budget per user and channel. |
+| `campaigns.releaseChunk` | `integer` | `1000` | The rows of one release transaction of a held campaign. |
 | `cap.maxPerDay` | `integer` | `2` | The cap across automatic types, per user. |
 | `cap.minGapHours` | `number` | `4` | The cap across automatic types, per user. |
 | `dedupeWindowMs` | `integer` | `86400000` | The dedupe window. 0 turns dedupe off. |

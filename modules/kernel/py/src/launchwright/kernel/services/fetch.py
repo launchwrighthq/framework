@@ -1,9 +1,9 @@
 """One request to a provider API, as ``providerRequest`` of the TS kernel ``fetch.mts``.
 
 The caller passes the send function, so the kernel needs no HTTP client. ``urllib_send`` is a
-send function on ``urllib`` that follows no redirect. An ``httpx`` client fits in one line:
-``lambda url, init: client.request(init.method, url, headers=init.headers, content=init.body,
-timeout=init.timeout_s, follow_redirects=False)``.
+send function on ``urllib`` that follows no redirect. ``client_send(client)`` is one on an
+``httpx.AsyncClient``, or any client with the same ``request`` method. ``provider_stream`` opens
+a streamed answer, such as server-sent events, through ``client_stream(client)``.
 """
 
 from __future__ import annotations
@@ -11,7 +11,8 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
 from email.utils import parsedate_to_datetime
 from typing import Any, Literal, Protocol
@@ -104,6 +105,84 @@ type ProviderSend = Callable[[str, ProviderFetchInit], ProviderAnswer]
 type ProviderSendAsync = Callable[[str, ProviderFetchInit], Awaitable[ProviderAnswer]]
 
 
+class RequestClient(Protocol):
+    """The ``request`` method of ``httpx.AsyncClient`` that ``client_send`` calls."""
+
+    async def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str],
+        content: bytes | None,
+        timeout: float | None,
+        follow_redirects: bool,
+    ) -> ProviderAnswer: ...
+
+
+def client_send(client: RequestClient) -> ProviderSendAsync:
+    """A send function over ``client``, such as an ``httpx.AsyncClient``. It follows no redirect."""
+
+    async def send(url: str, init: ProviderFetchInit) -> ProviderAnswer:
+        return await client.request(
+            init.method,
+            url,
+            headers=init.headers,
+            content=init.body,
+            timeout=init.timeout_s,
+            follow_redirects=False,
+        )
+
+    return send
+
+
+class StreamAnswer(Protocol):
+    """The streamed answer of a stream function. ``httpx.Response`` has this shape."""
+
+    @property
+    def status_code(self) -> int: ...
+    @property
+    def headers(self) -> Mapping[str, str]: ...
+    async def aread(self) -> bytes: ...
+    def aiter_lines(self) -> AsyncIterator[str]: ...
+
+
+type ProviderStreamSend = Callable[
+    [str, ProviderFetchInit], AbstractAsyncContextManager[StreamAnswer]
+]
+
+
+class StreamClient(Protocol):
+    """The ``stream`` method of ``httpx.AsyncClient`` that ``client_stream`` calls."""
+
+    def stream(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str],
+        content: bytes | None,
+        timeout: float | None,
+        follow_redirects: bool,
+    ) -> AbstractAsyncContextManager[StreamAnswer]: ...
+
+
+def client_stream(client: StreamClient) -> ProviderStreamSend:
+    """A stream function over ``client``, such as an ``httpx.AsyncClient``. No redirect."""
+
+    def open_stream(url: str, init: ProviderFetchInit) -> AbstractAsyncContextManager[StreamAnswer]:
+        return client.stream(
+            init.method,
+            url,
+            headers=init.headers,
+            content=init.body,
+            timeout=init.timeout_s,
+            follow_redirects=False,
+        )
+
+    return open_stream
+
+
 @dataclass(frozen=True)
 class ProviderResponse:
     status: int
@@ -128,7 +207,7 @@ class ProviderOptions:
 
 
 @dataclass(frozen=True)
-class _UrllibAnswer:
+class _TextAnswer:
     status_code: int
     headers: Mapping[str, str]
     text: str
@@ -140,10 +219,10 @@ def urllib_send(url: str, init: ProviderFetchInit) -> ProviderAnswer:
     try:
         with no_redirect_opener().open(request, timeout=init.timeout_s) as res:
             text = res.read().decode("utf-8", errors="replace")
-            return _UrllibAnswer(res.status, dict(res.headers.items()), text)
+            return _TextAnswer(res.status, dict(res.headers.items()), text)
     except urllib.error.HTTPError as error:
         text = error.read().decode("utf-8", errors="replace")
-        return _UrllibAnswer(error.code, dict(error.headers.items()), text)
+        return _TextAnswer(error.code, dict(error.headers.items()), text)
 
 
 def _init(call: ProviderCall, o: ProviderOptions) -> ProviderFetchInit:
@@ -266,3 +345,27 @@ async def provider_request_async(
     except Exception as error:
         raise _unreachable(o, context) from error
     return _read(o, answer, context)
+
+
+@asynccontextmanager
+async def provider_stream(
+    send: ProviderStreamSend, call: ProviderCall, o: ProviderOptions
+) -> AsyncIterator[StreamAnswer]:
+    """Open one streamed request to a provider API through ``send``, which follows no redirect.
+
+    A status that passes (2xx or ``allow``) gives the unread answer; the stream closes when the
+    block ends. Any other status reads the body and raises as ``provider_request``. ``expect``
+    does not apply.
+    """
+    context = _context(call, o)
+    async with AsyncExitStack() as stack:
+        try:
+            answer = await stack.enter_async_context(send(call.url, _init(call, o)))
+            status = answer.status_code
+            passes = 200 <= status < 300 or status in o.allow
+            text = "" if passes else (await answer.aread()).decode("utf-8", errors="replace")
+        except Exception as error:
+            raise _unreachable(o, context) from error
+        if not passes:
+            raise _status_error(o, _TextAnswer(status, answer.headers, text), context)
+        yield answer

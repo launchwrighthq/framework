@@ -1,6 +1,6 @@
 // `lw logs`: read the shipped log lines with the same driver that the app writes to.
-import { CLOCK, type Clock, LaunchwrightError } from '@launchwrighthq/kernel';
-import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { CLOCK, type Clock } from '@launchwrighthq/kernel';
+import { parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel/args';
 import type { LogEntry } from '../drivers/log/contract.mts';
 import type { LogManager } from '../services/managers.mts';
 import { LOGS } from '../tokens.mts';
@@ -65,18 +65,7 @@ export const logsCommand = {
   summary: 'Read the shipped log lines through the log driver of the project',
   app: 'boot' as const,
   async run(args: string[], opts: LogsCommandOptions): Promise<number> {
-    try {
-      return await run(args, opts);
-    } catch (error) {
-      if (error instanceof UsageError) {
-        opts.err(error.message);
-        for (const line of USAGE) opts.err(line);
-        return 2;
-      }
-      if (!(error instanceof LaunchwrightError)) throw error;
-      opts.err(`${error.code}: ${error.message}`);
-      return 1;
-    }
+    return runCommand(() => run(args, opts), { err: opts.err, lines: USAGE });
   },
 };
 

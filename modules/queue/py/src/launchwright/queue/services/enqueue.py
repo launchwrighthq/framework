@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Any
 
 from launchwright.db import lock_class
-from launchwright.kernel import BaseDriver, LaunchwrightError
+from launchwright.kernel import BaseDriver, LaunchwrightError, trace_carrier
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 from sqlalchemy.orm import Session
@@ -66,12 +66,14 @@ def build_enqueue(
     id: str | None = None,
     affinity: str | None = None,
     notify: str | None = None,
+    trace: dict[str, str] | None = None,
 ) -> list[Executable]:
     """The statements that add one job. The last one returns ``id``, ``generation``, ``due``
     and ``inserted``. With a dedupe key, a live job of the kind with that key is returned and
     nothing is added. ``id`` is a caller job id (a UUID): a job of the kind with that id is
     returned and nothing is added. ``affinity`` limits the claim to a worker of that affinity.
-    ``notify`` is the wait event that the end of the job resumes. No I/O."""
+    ``notify`` is the wait event that the end of the job resumes. ``trace`` is the trace
+    that the worker continues, by default the current trace (``trace_carrier``). No I/O."""
     check_enqueue(
         _ROWS,
         kind,
@@ -85,10 +87,10 @@ def build_enqueue(
     )
     insert = text(
         f'WITH ins AS (INSERT INTO "{table}" (id, kind, payload, tenant_id, priority, run_at,'
-        " max_attempts, dedupe_key, affinity, notify) VALUES (CAST(:id AS uuid), :kind,"
+        " max_attempts, dedupe_key, affinity, notify, trace) VALUES (CAST(:id AS uuid), :kind,"
         " CAST(:payload AS jsonb), CAST(:tenant_id AS uuid), :priority,"
         " coalesce(CAST(:run_at AS timestamptz), now()), :max_attempts, :dedupe_key, :affinity,"
-        " :notify)"
+        " :notify, CAST(:trace AS jsonb))"
         " ON CONFLICT DO NOTHING RETURNING id, generation, run_at <= now() AS due)"
         " SELECT id, generation, due, true AS inserted FROM ins"
         f' UNION ALL (SELECT id, generation, false, false FROM "{table}"'
@@ -99,6 +101,7 @@ def build_enqueue(
         id=check_job_id(id),
         affinity=check_affinity(affinity),
         notify=notify,
+        trace=trace_json(trace),
         kind=kind,
         payload=json.dumps(payload),
         tenant_id=tenant_id,
@@ -115,6 +118,12 @@ def build_enqueue(
         key=f"{kind}:{dedupe_key}",
     )
     return [lock, insert]
+
+
+def trace_json(trace: dict[str, str] | None = None) -> str | None:
+    """The ``trace`` column value as JSON text: ``trace``, else the current trace, else None."""
+    found = trace if trace is not None else trace_carrier()
+    return None if found is None else json.dumps(found)
 
 
 def enqueued(row: Row | None) -> Enqueued:

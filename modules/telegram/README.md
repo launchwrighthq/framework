@@ -30,6 +30,10 @@ When the app has `auth`, `boot()` registers `telegramFoldHook` (`order` 40) in t
 `accounts.identityWeight` to a user with a Telegram identity: a `telegram_users` row that names
 the user. `fold` sets `telegram_users.user_id` from the folded user to the kept user.
 
+Events: `chatBlocked`, `chatUnblocked`, `botRoleGranted` and `botRoleRevoked`
+(`contracts/events/telegram.json`). `DbBlockedSet` and `DbRoleProvider` emit each one through the
+kernel event bus after the change, and only when a row changed.
+
 ## Engine
 
 - **Bot API client.** `BotApi.call(method, params)` reaches any method. Typed methods cover the ones

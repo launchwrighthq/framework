@@ -197,8 +197,11 @@ engine = create_engine(database_url, schema="podcasts", pool_size=5)
 ```
 
 `session` takes a `DbSessionSettings` with the TS keys of `db.session`: `statementTimeoutMs`,
-`lockTimeoutMs`, `idleInTransactionTimeoutMs` and `applicationName`. A key that is not set keeps
-the server default. The engine joins the timeouts into one `options` string of `-c` settings: the
+`lockTimeoutMs`, `idleInTransactionTimeoutMs` and `applicationName`, with the TS defaults: a
+statement stops after 30,000 ms, and an idle transaction ends its session after 60,000 ms. Set 0 to
+turn a timeout off. `lockTimeoutMs` has no default and keeps the server value.
+`DbSettings.pool.connect_timeout_ms` (key `db.pool.connectTimeoutMs`, default 5,000) goes to each
+connection as `connect_timeout` in whole seconds. The engine joins the timeouts into one `options` string of `-c` settings: the
 `options` of the URL, the session settings, the `options` of the caller, then `search_path`. A later
 `-c` wins. `applicationName` goes as the connection parameter `application_name`, as in the TS
 client.

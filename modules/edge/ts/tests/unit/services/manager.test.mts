@@ -5,12 +5,12 @@ import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import {
   builtinDrivers,
+  builtinOptionKeys,
   CAPABILITIES,
   type Capability,
   EdgeManager,
   edgeConfig,
   PROVIDERS,
-  STACK_OPTION_KEYS,
   SUPPORT,
 } from '../../../src/index.mts';
 import { FakeKvDriver, FakeStaticSiteDriver, readReplayFile, replayFetch } from '../../../src/testing/index.mts';
@@ -112,8 +112,8 @@ describe('EdgeManager', () => {
     const m = manager({ providers: { bunny: { apiKey: 'k', pullZoneId: 1 }, cloudflare: { apiToken: 't' } } });
     expect(m.capability('purge', 'bunny', { pullZoneId: 2 }).provider).toBe('bunny');
     expect(m.capability('purge', 'cloudflare', { zoneId: 'z' }).provider).toBe('cloudflare');
-    expect(STACK_OPTION_KEYS.bunny).toContain('dnsZoneId');
-    for (const keys of Object.values(STACK_OPTION_KEYS)) {
+    expect(builtinOptionKeys().bunny).toContain('dnsZoneId');
+    for (const keys of Object.values(builtinOptionKeys())) {
       for (const secret of ['apiKey', 'apiToken', 'apiBase', 'videoBase', 'securityKey', 'signingKey', 'videoApiKey']) expect(keys).not.toContain(secret);
     }
   });

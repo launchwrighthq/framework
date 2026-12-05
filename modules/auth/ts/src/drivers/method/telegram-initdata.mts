@@ -9,7 +9,7 @@ import { type AuthMethod, METHOD_SPEC_VERSION, type MethodContext, type StartRes
  * Config of the `telegram-initdata` method. Instead of `botToken`, the driver entry may name a bot
  * of config `telegram.bots` with `bot`; the method manager then reads its token.
  */
-export const telegramInitDataConfig = z.object({
+export const telegramInitDataConfig = z.strictObject({
   /** The token of the bot that opens the Mini App. */
   botToken: z.string().regex(/^\d+:[A-Za-z0-9_-]{20,}$/, 'must be a bot token "<id>:<secret>"'),
   /** The oldest `auth_date` that passes. 24 hours. */

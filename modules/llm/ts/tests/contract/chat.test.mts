@@ -1,7 +1,8 @@
 // Every chat driver runs the chat contract: the fake in memory, the real drivers against the
 // recorded HTTP files in fixtures/http/. No test calls a live service.
 import { runContract } from '@launchwrighthq/kernel/testing';
-import { AnthropicChatDriver, FakeChatDriver, GeminiChatDriver, OpenAiChatDriver, OpenAiCompatibleChatDriver } from '../../src/index.mts';
+import { AnthropicChatDriver } from '../../src/drivers/chat/anthropic.mts';
+import { FakeChatDriver, GeminiChatDriver, OpenAiChatDriver, OpenAiCompatibleChatDriver } from '../../src/index.mts';
 import { chatContract } from '../../src/testing/index.mts';
 import { profile } from '../support/recorded.mts';
 

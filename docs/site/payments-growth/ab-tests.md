@@ -489,6 +489,10 @@ describe('home.hero results', () => {
 The test closes the app in `afterEach`. Fix the clock with `fakeClock` of
 `@launchwrighthq/testing` when a test depends on proof expiry or on a goal window.
 
+`AbtestService.recordExposure`, `recordAction` and `prune` take an optional `{ tx }` and then run in
+the transaction of the caller. See [Joining a
+Transaction](../architecture/kernel-container.md#joining-a-transaction).
+
 ## Reference {#reference}
 
 - [Module abtests](../reference/modules/abtests.md): the config keys, the env key and the table.

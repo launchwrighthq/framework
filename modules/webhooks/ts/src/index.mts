@@ -1,7 +1,7 @@
 // The public API of @launchwrighthq/webhooks.
 export { dedupeInbound } from '@launchwrighthq/queue';
 export { type WebhooksConfig, webhooksConfig, type WebhookSigner, webhookSigner } from './config.mts';
-export { type EndpointFailingPayload, endpointFailing } from './events.mts';
+export { type EndpointChangedPayload, endpointCreated, endpointDeleted, endpointFailing, type EndpointFailingPayload, endpointUpdated, secretRotated } from './events.mts';
 export { DELIVER_JOB, deliverJob } from './jobs/deliver.job.mts';
 export { PRUNE_JOB, pruneJob } from './jobs/prune.job.mts';
 export { webhooksPermissions } from './permissions.mts';

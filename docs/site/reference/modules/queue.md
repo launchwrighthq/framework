@@ -19,14 +19,14 @@ Queue drivers (postgres, bullmq, rabbitmq, sqs, fake), jobs with lease, heartbea
 
 | Part | Exports |
 |---|---|
-| Manager | `QueueManager`, token `QUEUE`: `dispatch`, `worker`, `register`, `checkJobs`, `driver`, `reconciler`, `useQuota`, `quotaHook`, `onEscalated`, `decideEffect`, `lanes`, `workerLanes`, `checkNames`, `reconcilePass` |
+| Manager | `QueueManager`, token `QUEUE`: `dispatch`, `dispatchMany`, `worker`, `register`, `checkJobs`, `driver`, `reconciler`, `useQuota`, `quotaHook`, `onEscalated`, `decideEffect`, `lanes`, `workerLanes`, `checkNames`, `reconcilePass` |
 | Jobs | `job`, `JobDef`, `JobContext`, `PermanentJobError`, `backoffMs`, `registeredJobs`, `leasePolicies`, `standaloneContext` |
 | Kind contracts | `remoteJob`, `RemoteJob`, `isRemoteJob`, `KindContracts`, `KindContract`, `KINDS_DIR`; `QueueManager.kinds`, `kindsRoot`, `checkKinds` |
 | Effects | `EffectOptions`, `EffectQuota`, `Effect`, `EffectStore`, `PostgresEffectStore`, `FakeEffectStore`, `reserveEffect`, `defaultClassify`, `settledEvent`, `Reconciler`, `reconcileLock`, `EFFECT_ESCALATED`, `effectEscalated`, `EffectEscalatedEvent` |
 | Wait and resume | `WaitFor`, `resumeEvent(db, event)`, driver `suspend` and `resume` |
 | Lanes | `Lanes`, `lanesFlag(argv)`, `processLanes(apps, app, process)`, `laneClashes(lanes)`, `patternsOverlap(a, b)`, `laneArguments`, `decodeWake` |
 | Worker | `QueueWorker`, `Worker`: `start`, `stop`, `runOnce`, `maintain` |
-| Drivers | `QueueDriver`, `PostgresQueueDriver`, `BullMqQueueDriver`, `RabbitMqQueueDriver`, `SqsQueueDriver`, `FakeQueueDriver` |
+| Drivers | `QueueDriver`, `PostgresQueueDriver`, `BullMqQueueDriver`, `RabbitMqQueueDriver`, `FakeQueueDriver`; `SqsQueueDriver` from `@launchwrighthq/queue/sqs` |
 | Schedules | `schedule`, `unschedule`, `Scheduler`, `nextRun` |
 | Leader lock | `leader(name, db)`, `LEADER_LOCK` (lock class `queue.leader`) |
 | Key lock | `withKeyLock(db, key, waitMs, fn, opts?)`, `KEY_LOCK` (lock class `queue.key`), `KeyLockOptions` |
@@ -48,6 +48,7 @@ Queue drivers (postgres, bullmq, rabbitmq, sqs, fake), jobs with lease, heartbea
 | `defaultLane` | `string` | `"default"` | Kind patterns per lane (spec 2.6.1). |
 | `drivers.<name>` | `object` | `{}` | The config of each driver (see Drivers). |
 | `effects.batch` | `integer` | `100` | The reconcile pass (spec 2.3.4). |
+| `effects.checkLeaseMs` | `integer` | `300000` | How long one check holds an effect before another pass may take it again. |
 | `effects.maxChecks` | `integer` | `10` | The reconcile pass (spec 2.3.4). |
 | `effects.orphanSeconds` | `integer` | `600` | An effect whose check no pass took for this long escalates: no app has a check for its name. |
 | `effects.reconcileSeconds` | `integer` | `30` | The reconcile pass (spec 2.3.4). |
@@ -62,6 +63,7 @@ Queue drivers (postgres, bullmq, rabbitmq, sqs, fake), jobs with lease, heartbea
 | `outbox.maxAttempts` | `integer` | `10` | Rows per relay call; failed deliveries before `dead_at`. |
 | `outbox.relay` | `boolean` | `true` | Schedules `queue.outbox_relay` on `outbox.relayCron`. Python reads it in `schedule_relay`. |
 | `outbox.relayCron` | `string` | `"*/5 * * * * *"` | Every 5 s (a cron with a seconds field). |
+| `outbox.relayMaxBatches` | `integer` | `50` | The most batches of one relay run, so a busy outbox does not hold the lock for ever. Python passes it as `max_batches` of `relay_job`. |
 | `outbox.transport` | `boolean` | `true` | `app.events.emit()` writes an outbox row, and the relay runs the `app.events.on` handlers. |
 | `retention.cron` | `string` | `"17 * * * *"` | The hourly retention job. Python reads the `retention` keys too (Python retention, below). |
 | `retention.effectsDays` | `integer` | `30` | The age at which a `confirmed` or `failed` effect of a terminal job goes. An `uncertain` effect never goes. |
@@ -111,4 +113,5 @@ Queue drivers (postgres, bullmq, rabbitmq, sqs, fake), jobs with lease, heartbea
 - [Events](/digging-deeper/events)
 - [Project Structure](/getting-started/project-structure)
 - [Queues](/digging-deeper/queues)
+- [Request IDs and Tracing](/basics/tracing)
 - [Scheduling](/digging-deeper/scheduling)

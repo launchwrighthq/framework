@@ -4,7 +4,7 @@ import { formatAddress, normalizeMessage } from '../../services/message.mts';
 import { type MailMessage, type MailTransport, type SendResult, TRANSPORT_SPEC_VERSION, TRANSPORT_CAPABILITIES } from './contract.mts';
 
 /** Config of the `log` transport. */
-export const logTransportConfig = z.object({
+export const logTransportConfig = z.strictObject({
   from: z.string().min(3).optional(),
   /** Also log the text part (not the HTML). Off by default, because a body can hold a sign-in link. */
   body: z.boolean().default(false),

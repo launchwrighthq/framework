@@ -2,9 +2,8 @@
 import { fileURLToPath } from 'node:url';
 import { redirectTrap } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
+import { AnthropicChatDriver, buildAnthropicParams } from '../../../src/drivers/chat/anthropic.mts';
 import {
-  AnthropicChatDriver,
-  buildAnthropicParams,
   buildGeminiBody,
   type ChatCall,
   type ChatEvent,

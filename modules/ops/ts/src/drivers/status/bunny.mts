@@ -4,7 +4,7 @@ import { formatMoney, money } from '../../services/money.mts';
 import { balanceReading } from '../../services/reading.mts';
 import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './contract.mts';
 
-export const bunnyStatusConfig = z.object({
+export const bunnyStatusConfig = z.strictObject({
   /** The account API key (header `AccessKey`). */
   apiKey: z.string().min(1),
   minBalance: z.number().default(20),

@@ -14,7 +14,7 @@ const value = z.union([z.string().min(1), z.literal(false)]);
  * scripts and styles to the project.
  */
 export const securityHeadersConfig = z
-  .object({
+  .strictObject({
     contentSecurityPolicy: value.default("frame-ancestors 'self'; object-src 'none'; base-uri 'self'"),
     strictTransportSecurity: value.default('max-age=31536000; includeSubDomains'),
     contentTypeOptions: z.union([z.literal('nosniff'), z.literal(false)]).default('nosniff'),
@@ -35,6 +35,22 @@ function fixedHeaders(cfg: SecurityHeadersConfig, deployed: boolean): Record<str
   if (cfg.referrerPolicy !== false) out['referrer-policy'] = cfg.referrerPolicy;
   if (cfg.frameOptions !== false) out['x-frame-options'] = cfg.frameOptions;
   return out;
+}
+
+/**
+ * Policy `policy` with `sources` added to its `frame-ancestors` directive, or a policy of that
+ * directive alone when `policy` is `false`. A document that another site frames, such as a Telegram
+ * Mini App inside Telegram Web, sends it: browsers ignore `X-Frame-Options` when the policy names
+ * `frame-ancestors`.
+ */
+export function withFrameAncestors(policy: string | false, sources: readonly string[]): string {
+  const directives = policy === false ? [] : policy.split(';').map((d) => d.trim()).filter((d) => d !== '');
+  const at = directives.findIndex((d) => /^frame-ancestors(\s|$)/i.test(d));
+  const current = at === -1 ? ["'self'"] : (directives[at] ?? '').split(/\s+/).slice(1).filter((s) => s !== "'none'");
+  const merged = `frame-ancestors ${[...new Set([...current, ...sources])].join(' ')}`;
+  if (at === -1) directives.unshift(merged);
+  else directives[at] = merged;
+  return directives.join('; ');
 }
 
 /** The security headers of config `cfg`. A header that the response holds already stays as it is. */

@@ -2,7 +2,7 @@ import { z } from '@launchwrighthq/kernel';
 
 const driverMap = z.record(z.string(), z.record(z.string(), z.unknown())).default({});
 
-const budget = z.object({
+const budget = z.strictObject({
   /** The most sends to one user on one channel in one window. */
   limit: z.number().int().min(1),
   windowMs: z.number().int().min(1000),
@@ -13,7 +13,7 @@ const budget = z.object({
  * name is the driver name. Boot builds every configured channel and every channel that a
  * definition names, so a missing key fails boot with the key named.
  */
-export const notifyConfig = z.object({
+export const notifyConfig = z.strictObject({
   /** The channel of `driver()` without a name. The service always names the channel. */
   default: z.string().min(1).default('log'),
   drivers: driverMap,
@@ -35,15 +35,21 @@ export const notifyConfig = z.object({
    */
   leaseMs: z.number().int().min(1000).default(300_000),
   /** The retry delay when the channel names none: `min(maxMs, baseMs * 2^(attempts - 1)) * random(0.5, 1.0)`. */
-  backoff: z.object({ baseMs: z.number().int().min(1), maxMs: z.number().int().min(1) }).prefault({ baseMs: 5_000, maxMs: 3_600_000 }),
+  backoff: z.strictObject({ baseMs: z.number().int().min(1), maxMs: z.number().int().min(1) }).prefault({ baseMs: 5_000, maxMs: 3_600_000 }),
+  campaigns: z
+    .strictObject({
+      /** The rows of one release transaction of a held campaign. */
+      releaseChunk: z.number().int().min(1).default(1_000),
+    })
+    .prefault({}),
   quiet: z
-    .object({
+    .strictObject({
       /** Channels that send inside a quiet window. The in-app feed makes no sound. */
       exempt: z.array(z.string()).default(['in-app', 'log']),
     })
     .prefault({}),
   digest: z
-    .object({
+    .strictObject({
       /** Register the two sweeper schedules. Turn off to run the sweepers some other way. */
       enabled: z.boolean().default(true),
       /** The cron (UTC) of `notify.digest_hourly`. It sends each hourly group whose first item is from an earlier hour. */
@@ -58,7 +64,7 @@ export const notifyConfig = z.object({
     .prefault({}),
   /** The cap across automatic types, per user. A type opts out with `cap: false`. */
   cap: z
-    .object({
+    .strictObject({
       /** The most automatic notifications in any 24 hours. */
       maxPerDay: z.number().int().min(1).default(2),
       /** The least time between two automatic notifications. */
@@ -67,15 +73,15 @@ export const notifyConfig = z.object({
     .prefault({}),
   /** The send window of automatic types, in the reader's time zone. An end before the start spans midnight. */
   sendWindow: z
-    .object({
+    .strictObject({
       startHour: z.number().int().min(0).max(23).default(9),
       endHour: z.number().int().min(0).max(24).default(23),
     })
     .prefault({}),
   /** The open tracking of links. `track(url)` adds `<param>=<mark>`. */
-  openTracking: z.object({ param: z.string().regex(/^[a-z_][a-z0-9_]{0,31}$/).default('lw_n') }).prefault({}),
+  openTracking: z.strictObject({ param: z.string().regex(/^[a-z_][a-z0-9_]{0,31}$/).default('lw_n') }).prefault({}),
   unsubscribe: z
-    .object({
+    .strictObject({
       /** The HMAC key of the unsubscribe token, 32 characters or more. Absent: no type carries an unsubscribe link, and a type with `email` and `unsubscribe` fails boot. */
       secret: z.string().min(32).optional(),
       /** The origin of the link, for example `https://app.example.com`. */
@@ -85,7 +91,7 @@ export const notifyConfig = z.object({
     })
     .prefault({}),
   retention: z
-    .object({
+    .strictObject({
       /** Register the schedule of job `notify.retention`. */
       enabled: z.boolean().default(true),
       cron: z.string().min(1).default('23 3 * * *'),
@@ -96,12 +102,12 @@ export const notifyConfig = z.object({
     })
     .prefault({}),
   /** The SSE stream of the inbox: a read every `pollMs`; the stream closes after `maxMs` and the client opens it again. */
-  stream: z.object({ pollMs: z.number().int().min(250).default(5_000), maxMs: z.number().int().min(1_000).default(300_000) }).prefault({}),
+  stream: z.strictObject({ pollMs: z.number().int().min(250).default(5_000), maxMs: z.number().int().min(1_000).default(300_000) }).prefault({}),
   alerts: z
-    .object({
+    .strictObject({
       /** On `auth.device_new`, send type `auth.new-device`. Needs the `auth` module. */
       newDevice: z
-        .object({
+        .strictObject({
           enabled: z.boolean().default(true),
           channels: z.array(z.string().min(1)).min(1).default(['in-app']),
         })
@@ -109,7 +115,7 @@ export const notifyConfig = z.object({
     })
     .prefault({}),
   routes: z
-    .object({
+    .strictObject({
       /** Route ids to turn off, for example `notifications.stream`. */
       disable: z.array(z.string()).default([]),
     })

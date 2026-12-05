@@ -3,7 +3,7 @@ import { type Clock, LaunchwrightError, type Logger, systemClock, z } from '@lau
 import type { Channel, GetMessage } from 'amqplib';
 import { DEFAULT_LANE, kindMatches, Lanes } from '../../services/lanes.mts';
 import { type ClaimedJob, type EnqueueInput, errorText, type Wake } from './contract.mts';
-import { PostgresQueueDriver } from './postgres.mts';
+import { PostgresQueueDriver, pythonTableKeys } from './postgres.mts';
 
 /**
  * Config of the `rabbitmq` driver.
@@ -13,7 +13,7 @@ import { PostgresQueueDriver } from './postgres.mts';
  * - `deliveryLimit`: a message delivered more often goes to the dead-letter queue. Default 5.
  * - `pollOnly`: kind patterns, without a payload rule, whose jobs get no wake message. A worker claims them by poll. Default `[]`.
  */
-export const rabbitMqQueueConfig = z.object({
+export const rabbitMqQueueConfig = z.strictObject({
   url: z.string().min(1),
   project: z
     .string()
@@ -23,6 +23,9 @@ export const rabbitMqQueueConfig = z.object({
   defaultLane: z.string().min(1).default(DEFAULT_LANE),
   deliveryLimit: z.number().int().positive().default(5),
   pollOnly: z.array(z.string().min(1)).default([]),
+  /** The database URL of the Python driver. */
+  dbUrl: z.string().min(1).optional(),
+  ...pythonTableKeys,
 });
 export type RabbitMqQueueConfig = z.infer<typeof rabbitMqQueueConfig>;
 
@@ -135,6 +138,17 @@ export class RabbitMqQueueDriver extends PostgresQueueDriver {
     // A new row has generation 0. A dedupe hit holds its own generation, so this wake is stale there and dropped.
     if (due && j.tx === undefined) await this.publish({ kind: j.kind, id, generation: 0 });
     return id;
+  }
+
+  override async enqueueMany(list: readonly EnqueueInput[], tx?: Db): Promise<string[]> {
+    const ids = await super.enqueueMany(list, tx);
+    if (tx !== undefined) return ids;
+    const now = (this.clock ?? systemClock).now();
+    for (const [i, j] of list.entries()) {
+      const id = ids[i];
+      if (id !== undefined && (j.runAt === undefined || j.runAt.getTime() <= now)) await this.publish({ kind: j.kind, id, generation: 0 });
+    }
+    return ids;
   }
 
   /** The next message of `queues`, polling every 100 ms until `timeoutMs` passes. One pass at least. */

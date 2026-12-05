@@ -13,6 +13,9 @@ import { FastlyWafDriver } from '../drivers/waf/fastly.mts';
 import { FastlyZoneConfigDriver } from '../drivers/zoneConfig/fastly.mts';
 import type { ProviderDrivers } from './registry.mts';
 
+/** The driver keys that the `options` of a stack file may set for Fastly. */
+export const fastlyOptionKeys = ['serviceId', 'storeId', 'workspaceId', 'objectStorageRegion', 'certificateAuthority'] as const;
+
 export const fastlyDrivers: ProviderDrivers = {
   cdn: (cfg, deps) => new FastlyCdnDriver(cfg, deps),
   signedUrl: (cfg, deps) => new FastlySignedUrlDriver(cfg, deps),

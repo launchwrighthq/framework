@@ -1,14 +1,13 @@
 // An app with db (PGlite), queue (postgres driver), secrets, rbac and webhooks, and a fake outside world.
 import { type Db, DB, dbProvider } from '@launchwrighthq/db';
-import { createTables } from '@launchwrighthq/db/testing';
+import { snapshotDb, snapshotDbProvider } from '@launchwrighthq/db/testing';
 import { type App, createApp, jsonLogger, provider } from '@launchwrighthq/kernel';
-import { jobs, QUEUE, queueProvider } from '@launchwrighthq/queue';
-import { createQueueTables } from '@launchwrighthq/queue/testing';
+import { jobs, QUEUE, queueProvider, queueTables } from '@launchwrighthq/queue';
 import { type Actor, RBAC, rbacProvider, RbacStore, rolePermissions, roles, userRoles } from '@launchwrighthq/rbac';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { eq, sql } from 'drizzle-orm';
 import { deliveries, WEBHOOKS, WEBHOOKS_IO, type WebhookIo, webhooksProvider, type WebhookService } from '../../src/index.mts';
-import { createWebhookTables, recordingFetch } from '../../src/testing/index.mts';
+import { recordingFetch, webhooksTables } from '../../src/testing/index.mts';
 
 export const TENANT_A = '0190f0f0-0000-7000-8000-00000000000a';
 export const TENANT_B = '0190f0f0-0000-7000-8000-00000000000b';
@@ -47,8 +46,9 @@ export async function world(fetch: WebhookIo['fetch'], webhooks: Record<string, 
   };
   const log: string[] = [];
   const testIo = provider({ name: 'webhooks-test-io', requires: ['webhooks'], register: (app) => app.singleton(WEBHOOKS_IO, () => io) });
+  const snapshot = await snapshotDb({ tables: [...queueTables, roles, rolePermissions, userRoles, ...webhooksTables] });
   const app = createApp({
-    providers: [dbProvider, queueProvider, secretsProvider, rbacProvider, webhooksProvider, testIo],
+    providers: [dbProvider, snapshotDbProvider(snapshot), queueProvider, secretsProvider, rbacProvider, webhooksProvider, testIo],
     config: {
       db: { driver: 'pglite' },
       queue: { default: 'postgres', outbox: { relay: false, transport: false }, retention: { enabled: false } },
@@ -59,9 +59,6 @@ export async function world(fetch: WebhookIo['fetch'], webhooks: Record<string, 
   });
   await app.boot();
   const db = app.get(DB);
-  await createQueueTables(db);
-  await createTables(db, [roles, rolePermissions, userRoles]);
-  await createWebhookTables(db);
   const worker = app.get(QUEUE).worker({ concurrency: 4, scheduler: false });
   return {
     app,

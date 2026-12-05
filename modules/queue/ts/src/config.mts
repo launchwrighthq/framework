@@ -19,11 +19,11 @@ import { z } from '@launchwrighthq/kernel';
  *   (default: the nearest folder with `launchwright.config.ts`). `app` is the app of this process,
  *   whose worker must handle the kinds that the app owns.
  */
-export const queueConfig = z.object({
+export const queueConfig = z.strictObject({
   default: z.string().default('postgres'),
   drivers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   worker: z
-    .object({
+    .strictObject({
       concurrency: z.number().int().positive().default(4),
       pollMs: z.number().int().positive().default(1_000),
       leaseMs: z.number().int().positive().default(30_000),
@@ -36,7 +36,7 @@ export const queueConfig = z.object({
     })
     .prefault({}),
   backoff: z
-    .object({
+    .strictObject({
       baseMs: z.number().int().positive().default(5_000),
       maxMs: z.number().int().positive().default(3_600_000),
     })
@@ -45,17 +45,19 @@ export const queueConfig = z.object({
   lanes: z.record(z.string().min(1), z.array(z.string().min(1))).default({}),
   defaultLane: z.string().min(1).default('default'),
   effects: z
-    .object({
+    .strictObject({
       reconcileSeconds: z.number().int().positive().default(30),
       maxChecks: z.number().int().positive().default(10),
       /** An effect whose check no pass took for this long escalates: no app has a check for its name. */
       orphanSeconds: z.number().int().positive().default(600),
       batch: z.number().int().positive().default(100),
+      /** How long one check holds an effect before another pass may take it again. */
+      checkLeaseMs: z.number().int().positive().default(300_000),
     })
     .prefault({}),
-  scheduler: z.object({ enabled: z.boolean().default(true) }).prefault({}),
+  scheduler: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}),
   outbox: z
-    .object({
+    .strictObject({
       transport: z.boolean().default(true),
       relay: z.boolean().default(true),
       /** A cron with a seconds field: every 5 s by default. */
@@ -64,10 +66,12 @@ export const queueConfig = z.object({
       maxAttempts: z.number().int().positive().default(10),
       /** The lease of a claimed relay batch. An unmarked row is delivered again after it. */
       leaseMs: z.number().int().positive().default(60_000),
+      /** The most batches of one relay run, so a busy outbox does not hold the lock for ever. */
+      relayMaxBatches: z.number().int().positive().default(50),
     })
     .prefault({}),
   retention: z
-    .object({
+    .strictObject({
       enabled: z.boolean().default(true),
       cron: z.string().default('17 * * * *'),
       jobsMs: z.number().int().positive().default(7 * 86_400_000),
@@ -77,13 +81,13 @@ export const queueConfig = z.object({
     })
     .prefault({}),
   metrics: z
-    .object({
+    .strictObject({
       enabled: z.boolean().default(true),
       intervalMs: z.number().int().positive().default(30_000),
     })
     .prefault({}),
   kinds: z
-    .object({
+    .strictObject({
       root: z.string().min(1).optional(),
       app: z.string().min(1).optional(),
     })

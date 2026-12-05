@@ -7,7 +7,7 @@
 import { and, desc, eq, inArray, isNull, ne, or, type SQL } from 'drizzle-orm';
 import { type Db, type PageQuery, paged } from '@launchwrighthq/db';
 import { type Clock, LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kernel';
-import { AUTH_ACCOUNT_MERGED } from '../events.mts';
+import { accountMerged } from '../events.mts';
 import { devices, identities, linkTokens, type MergePlan, merges, recoveryCodes, sessions, totp, trustedBrowsers, users, visitors } from '../schema/index.mts';
 import type { AuthActivity } from './activity.mts';
 import { authError } from './errors.mts';
@@ -217,7 +217,7 @@ export class AccountMerger {
     if (intoUser?.email === null && fromUser?.email != null) await tx.update(users).set({ email: fromUser.email }).where(eq(users.id, into));
 
     await this.deps.activity.record(tx, { tenantId, kind: 'merged', at: now, userId: into, detail: { mergeId: row.id, origin: row.origin } });
-    await this.deps.activity.emit(tx, AUTH_ACCOUNT_MERGED, { fromUserId: from, intoUserId: into, mergeId: row.id }, tenantId);
+    await this.deps.activity.emit(tx, accountMerged, { fromUserId: from, intoUserId: into, mergeId: row.id }, tenantId);
     await tx.update(merges).set({ state: 'done', finishedAt: now }).where(eq(merges.id, row.id));
   }
 

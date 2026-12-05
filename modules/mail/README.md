@@ -17,6 +17,7 @@ checks provider webhooks. Spec sections 1.6, 2.11.5 and 2.17 describe it.
 | Templates | `MailRenderer`, `FileTemplates`, `TemplateVersions`, table `mailTemplates` (`mail_templates`) |
 | Webhooks | `MailInbound` with `verify(driver, rawBody, headers)` and `extend()`; `NormalizedEvent` |
 | Command | `lw mail preview <template>` (`commands/mail.command.mts`) |
+| Events | `addressSuppressed`, `addressUnsuppressed`, `templatePublished`, `templateToggled` (`contracts/events/mail.json`). `MailSuppressions` and `TemplateVersions` emit each one through the kernel event bus after the change. An `add` that changes no row emits nothing. |
 | Provider | `mailProvider`, config schema `mailConfig` |
 | Testing | `@launchwrighthq/mail/testing`: `transportContract`, `FakeTransport` |
 

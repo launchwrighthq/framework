@@ -19,6 +19,7 @@ A single-tenant project does not need this module. The `db` module gives the def
 | Resolvers | `HostTenantResolver`, `HeaderTenantResolver`, `PathTenantResolver`, `SingleTenantResolver`, `FakeTenantResolver` |
 | Brands | `brandSchema`, `Brand`, `BrandLoader`, `BRAND_VARIANTS`, token `BRANDS` |
 | Custom domains | `DomainService`, `verificationRecord`, `recheckDomains`, `RECHECK_DOMAINS_JOB`, token `TENANT_DOMAINS` |
+| Events | `tenantCreated`, `tenantUpdated`, `domainAdded`, `domainRemoved`, `domainStateChanged` (`contracts/events/tenancy.json`). `TenantService` and `DomainService` emit each one after the change commits. |
 | DNS | `DnsLookup` kind, `DnsManager`, `DohDnsLookup`, `AuthoritativeDnsLookup`, `FakeDnsLookup`, token `TENANCY_DNS` |
 | Keys | `tenantKey`, `tenantKeyPrefix`, `parseTenantKey` |
 | Provider | `tenancyProvider`, config schema `tenancyConfig` |

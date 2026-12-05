@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { redirectTrap } from '@launchwrighthq/kernel/testing';
 import { InfisicalSecretsDriver } from '../../../../src/index.mts';
-import { INFISICAL, StubCloud } from '../../../support/stub-cloud.mts';
+import { INFISICAL, INFISICAL_ACCESS_TOKEN, StubCloud } from '../../../support/stub-cloud.mts';
 
 const cloud = new StubCloud();
 beforeAll(() => cloud.start());
@@ -14,7 +14,7 @@ describe('InfisicalSecretsDriver', () => {
     const d = new InfisicalSecretsDriver({ siteUrl: cloud.url, ...INFISICAL });
     await Promise.all([d.get('KEY_A'), d.get('KEY_B'), d.list('')]);
     expect(cloud.calls('/api/v1/auth/universal-auth/login')).toHaveLength(1);
-    for (const call of cloud.calls('/api/v3/')) expect(call.headers.authorization).toBe(`Bearer ${INFISICAL.accessToken}`);
+    for (const call of cloud.calls('/api/v3/')) expect(call.headers.authorization).toBe(`Bearer ${INFISICAL_ACCESS_TOKEN}`);
   });
 
   it('logs in again when the token is about to expire', async () => {

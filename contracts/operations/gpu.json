@@ -1,0 +1,30 @@
+{
+  "module": "gpu",
+  "scope": "surface",
+  "operations": {
+    "gpuConfig": {
+      "ts": "gpuConfig",
+      "py": "GpuSettings"
+    },
+    "gpuCostLedger": {
+      "ts": "gpuCostLedger",
+      "reason": "ts-surface"
+    },
+    "gpuHosts": {
+      "ts": "gpuHosts",
+      "reason": "ts-surface"
+    },
+    "gpuMachineStrikes": {
+      "ts": "gpuMachineStrikes",
+      "reason": "ts-surface"
+    },
+    "gpuProvider": {
+      "ts": "gpuProvider",
+      "py": "GpuProvider"
+    },
+    "gpuTables": {
+      "ts": "gpuTables",
+      "py": "gpu_tables"
+    }
+  }
+}

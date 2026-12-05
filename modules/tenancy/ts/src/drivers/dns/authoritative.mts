@@ -8,7 +8,7 @@ import { DOH_URL, DohDnsLookup } from './doh.mts';
 /** Asks `servers` (IP addresses) one question over plain DNS. Gives `[]` for a missing name or record. */
 export type DirectQuery = (servers: readonly string[], name: string, type: DnsRecordType, timeoutMs: number) => Promise<string[]>;
 
-const authoritativeConfig = z.object({
+export const authoritativeConfig = z.strictObject({
   /** The DoH JSON endpoint that finds the name servers and answers when they cannot. */
   url: z.url().default(DOH_URL),
   /** The time limit of one DoH lookup and of one direct question. */

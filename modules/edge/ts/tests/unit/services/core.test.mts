@@ -29,7 +29,7 @@ describe('the signed URL token', () => {
     const twice = await signUrl(once, KEY, 3_000);
     expect(new URL(twice).searchParams.getAll('lw_sig')).toHaveLength(1);
     expect(new URL(twice).searchParams.get('lw_exp')).toBe('3000');
-    await expect(signUrl('https://cdn.example.test/a', KEY, 1.5)).rejects.toThrow(RangeError);
+    await expect(signUrl('https://cdn.example.test/a', KEY, 1.5)).rejects.toMatchObject({ code: 'edge.signed_url.expires' });
   });
 });
 

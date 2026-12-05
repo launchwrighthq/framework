@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-llm"
-version = "0.16.2"
+version = "0.17.0"
 license = "MIT"
 description = "Launchwright llm for Python: chat drivers, task routing, the usage ledger, prices and prompt files"
 requires-python = ">=3.12"
@@ -18,7 +18,7 @@ dependencies = [
 llama-cpp = ["llama-cpp-python>=0.3"]
 
 [dependency-groups]
-dev = ["types-pyyaml>=6.0", "launchwright-cache"]
+dev = ["types-pyyaml>=6.0", "launchwright-cache", "launchwright-queue"]
 
 [build-system]
 requires = ["hatchling"]
@@ -34,3 +34,4 @@ packages = ["src/launchwright"]
 [tool.uv.sources]
 launchwright-kernel = { workspace = true }
 launchwright-cache = { workspace = true }
+launchwright-queue = { workspace = true }

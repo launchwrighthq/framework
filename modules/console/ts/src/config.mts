@@ -17,16 +17,16 @@ const RELEASE_REFUSED = 'is removed: the release id comes from config section st
  *   route group, for example `session`.
  */
 export const consoleConfig = z
-  .object({
+  .strictObject({
     release: z.never({ error: RELEASE_REFUSED }).optional(),
     environment: z.string().min(1).max(40).optional(),
     modules: z.array(z.string().regex(MODULE_NAME, 'A module name is lower case words joined by "-"')).default([]),
     preferences: z
-      .object({ maxBytes: z.number().int().min(256).max(1_048_576).default(16_384) })
+      .strictObject({ maxBytes: z.number().int().min(256).max(1_048_576).default(16_384) })
       .strict()
       .default({ maxBytes: 16_384 }),
     routes: z
-      .object({
+      .strictObject({
         prefix: z.string().optional(),
         disable: z.array(z.string()).optional(),
         replace: z.record(z.string(), z.unknown()).optional(),

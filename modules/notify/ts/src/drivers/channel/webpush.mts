@@ -10,8 +10,8 @@ const base64url = (bytes: number, what: string) =>
     .refine((v) => Buffer.from(v, 'base64url').length === bytes, `${what} decodes to ${bytes} bytes`);
 
 /** Config of the `webpush` channel (RFC 8030, encryption RFC 8291, VAPID RFC 8292). */
-export const webPushChannelConfig = z.object({
-  vapid: z.object({
+export const webPushChannelConfig = z.strictObject({
+  vapid: z.strictObject({
     /** A `mailto:` or `https:` URL that the push service can contact. */
     subject: z.string().regex(/^(mailto:|https:\/\/)/, 'the VAPID subject is a mailto: or https: URL'),
     /** The public key, as `web-push generate-vapid-keys` gives it. */

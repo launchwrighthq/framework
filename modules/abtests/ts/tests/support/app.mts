@@ -5,8 +5,8 @@ import { auditLog, auditProvider } from '@launchwrighthq/audit';
 import { authProvider, authRoutes, authTables, SESSIONS, USERS } from '@launchwrighthq/auth';
 import { cacheProvider } from '@launchwrighthq/cache';
 import { CONFIG_REGISTRY, configProvider, configTables } from '@launchwrighthq/config';
-import { type AnyLwTable, DB, DEFAULT_TENANT_ID, dbProvider } from '@launchwrighthq/db';
-import { createTables } from '@launchwrighthq/db/testing';
+import { type AnyLwTable, DEFAULT_TENANT_ID, dbProvider } from '@launchwrighthq/db';
+import { snapshotDb, snapshotDbProvider } from '@launchwrighthq/db/testing';
 import { buildHonoApp, HTTP_SIZING, MemoryRateStore, RATE_STORE, type RouteTable } from '@launchwrighthq/http';
 import { FIXED_SIZING } from '@launchwrighthq/http/testing';
 import { type App, CLOCK, type Clock, createApp, type Provider, provider } from '@launchwrighthq/kernel';
@@ -60,12 +60,10 @@ export async function testApp(opts: TestAppOptions = {}): Promise<TestApp> {
       app.instance(ABTEST_CATALOG, tests);
       app.instance(CONFIG_REGISTRY, tests.registry);
     },
-    async boot(app) {
-      await createTables(app.get(DB), [...authTables, roles, rolePermissions, userRoles, auditLog, ...configTables, ...abtestsTables, ...(opts.tables ?? [])]);
-    },
   });
+  const db = await snapshotDb({ tables: [...authTables, roles, rolePermissions, userRoles, auditLog, ...configTables, ...abtestsTables, ...(opts.tables ?? [])] });
   const app = createApp({
-    providers: [dbProvider, project, rbacProvider, auditProvider, secretsProvider, mailProvider, cacheProvider, authProvider, configProvider, abtestsProvider, ...(opts.providers ?? [])],
+    providers: [dbProvider, snapshotDbProvider(db), project, rbacProvider, auditProvider, secretsProvider, mailProvider, cacheProvider, authProvider, configProvider, abtestsProvider, ...(opts.providers ?? [])],
     config: {
       db: { driver: 'pglite', defaultTenant: true },
       secrets: { default: 'fake', sealed: { key: randomBytes(32).toString('base64'), indexKey: randomBytes(32).toString('base64') } },

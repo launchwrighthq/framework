@@ -13,12 +13,12 @@ const routeHandler = z.custom<unknown>(
  * `http` holds the limits of the `/_lw/storage` routes of the submodule `http`, and moves,
  * turns off or replaces them by route id (`storage.get`, `storage.put`).
  */
-export const storageConfig = z.object({
+export const storageConfig = z.strictObject({
   default: z.string().min(1).default('local'),
   drivers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   templates: keyTemplatesSchema.default({}),
   http: z
-    .object({
+    .strictObject({
       /** A byte count or a size such as `5gb`. */
       bodyLimit: z.union([z.number().int().positive(), z.string().min(1)]).default('5gb'),
       timeoutMs: z.number().int().positive().default(3_600_000),

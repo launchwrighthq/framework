@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
-import { type ExecResult, type RemoteUmask, shq, type SshClient, type SshHost, type SshSession, writeRemote } from '@launchwrighthq/deploy';
+import { type ExecResult, type RemoteUmask, shq, type SshClient, sshCredentials, type SshHost, type SshSession, writeRemote } from '@launchwrighthq/deploy';
 import { checkPaths, ENV_FILE, envFileText, scrub } from '../../services/bundle.mts';
 import { MANIFEST } from '../../services/files.mts';
 import { type ApplyResult, type StackBundle, type StackTarget, TARGET_SPEC_VERSION } from './contract.mts';
@@ -8,9 +8,10 @@ import { type ApplyResult, type StackBundle, type StackTarget, TARGET_SPEC_VERSI
 /**
  * The `compose-ssh` stack target config. The SSH keys (`privateKey`, `passphrase`, `hostKeys`,
  * `acceptUnknownHostKeys`, `readyTimeoutMs`) sit in the same driver config, and the `deploy`
- * module's `sshCredentials` schema reads them.
+ * module's `sshCredentials` schema checks them. This schema only accepts them.
  */
-export const composeSshTargetConfig = z.object({
+export const composeSshTargetConfig = z.strictObject({
+  ...sshCredentials.partial().shape,
   /** The SSH host, for example a tailnet name such as `ops-1.tail1234.ts.net`. */
   host: z.string().min(1),
   port: z.number().int().positive().default(22),

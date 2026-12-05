@@ -5,3 +5,6 @@ extend = "skeleton/ruff.toml"
 # Module source is checked by the AST check of `lw test lint` against tests-baseline.json.
 [lint.extend-per-file-ignores]
 "modules/*/py/src/**" = ["PT", "TID251"]
+# A settings model subclasses the kernel SectionModel, a pydantic model that ruff does not see
+# across modules. Pydantic copies each mutable default per instance.
+"modules/*/py/src/**/settings.py" = ["RUF012"]

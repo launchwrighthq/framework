@@ -1,0 +1,450 @@
+{
+  "module": "proxy",
+  "scope": "shared",
+  "operations": {
+    "apiJson": {
+      "ts": "apiJson",
+      "py": "api_json"
+    },
+    "apiStatusScope": {
+      "ts": "apiStatusScope",
+      "py": "api_status_scope"
+    },
+    "Assignment": {
+      "ts": "Assignment",
+      "py": "Assignment"
+    },
+    "Attempt": {
+      "ts": "Attempt",
+      "py": "Attempt"
+    },
+    "BreakerCache": {
+      "ts": "BreakerCache",
+      "py": "BreakerCache"
+    },
+    "BreakerState": {
+      "ts": "BreakerState",
+      "py": "BreakerState"
+    },
+    "BreakerStore": {
+      "ts": "BreakerStore",
+      "py": "BreakerStore"
+    },
+    "CacheBreakerStore": {
+      "ts": "CacheBreakerStore",
+      "py": "CacheBreakerStore"
+    },
+    "Candidate": {
+      "ts": "Candidate",
+      "py": "Candidate"
+    },
+    "CAPABILITIES": {
+      "py": "CAPABILITIES",
+      "reason": "py-helper"
+    },
+    "centroids": {
+      "ts": "centroids",
+      "py": "centroids"
+    },
+    "chainLinks": {
+      "ts": "chainLinks",
+      "reason": "ts-helper"
+    },
+    "CircuitBreaker": {
+      "ts": "CircuitBreaker",
+      "py": "CircuitBreaker"
+    },
+    "ClaimContext": {
+      "ts": "ClaimContext",
+      "py": "ClaimContext"
+    },
+    "ClaimFilter": {
+      "ts": "ClaimFilter",
+      "py": "ClaimFilter"
+    },
+    "classifyProbe": {
+      "ts": "classifyProbe",
+      "py": "classify_probe"
+    },
+    "closeness": {
+      "ts": "closeness",
+      "py": "closeness"
+    },
+    "DATAIMPULSE_FAULT_TOKENS": {
+      "ts": "DATAIMPULSE_FAULT_TOKENS",
+      "py": "DATAIMPULSE_FAULT_TOKENS"
+    },
+    "dataimpulseConfig": {
+      "ts": "dataimpulseConfig",
+      "py": "DataImpulseConfig"
+    },
+    "DataImpulseProxyProvider": {
+      "ts": "DataImpulseProxyProvider",
+      "py": "DataImpulseProxyProvider"
+    },
+    "DEFAULT_PROBE_TIMEOUT_MS": {
+      "ts": "DEFAULT_PROBE_TIMEOUT_MS",
+      "py": "DEFAULT_PROBE_TIMEOUT_MS"
+    },
+    "DEFAULT_PROBE_URL": {
+      "ts": "DEFAULT_PROBE_URL",
+      "py": "DEFAULT_PROBE_URL"
+    },
+    "defaultClaimFilter": {
+      "ts": "defaultClaimFilter",
+      "py": "default_claim_filter"
+    },
+    "defaultProbeFetch": {
+      "ts": "defaultProbeFetch",
+      "py": "default_probe_fetch"
+    },
+    "DeferredBreakerStore": {
+      "py": "DeferredBreakerStore",
+      "reason": "py-helper"
+    },
+    "dialAddress": {
+      "ts": "dialAddress",
+      "py": "dial_address"
+    },
+    "DialResolve": {
+      "ts": "DialResolve",
+      "py": "DialResolve"
+    },
+    "DIRECT": {
+      "ts": "DIRECT",
+      "reason": "ts-helper"
+    },
+    "distanceKm": {
+      "ts": "distanceKm",
+      "reason": "ts-helper"
+    },
+    "exitIdOf": {
+      "ts": "exitIdOf",
+      "py": "exit_id_of"
+    },
+    "fakeConfig": {
+      "ts": "fakeConfig",
+      "py": "FakeConfig"
+    },
+    "FakeProxyProvider": {
+      "ts": "FakeProxyProvider",
+      "py": "FakeProxyProvider"
+    },
+    "FAULT_SCOPES": {
+      "ts": "FAULT_SCOPES",
+      "py": "FAULT_SCOPES"
+    },
+    "faultOf": {
+      "ts": "faultOf",
+      "py": "fault_of"
+    },
+    "FaultScope": {
+      "ts": "FaultScope",
+      "py": "FaultScope"
+    },
+    "faultToken": {
+      "ts": "faultToken",
+      "py": "fault_token"
+    },
+    "FaultTokens": {
+      "ts": "FaultTokens",
+      "py": "FaultTokens"
+    },
+    "GatewayConfig": {
+      "py": "GatewayConfig",
+      "reason": "py-helper"
+    },
+    "GatewayProxyProvider": {
+      "ts": "GatewayProxyProvider",
+      "py": "GatewayProxyProvider"
+    },
+    "GatewaySession": {
+      "ts": "GatewaySession",
+      "py": "GatewaySession"
+    },
+    "IPROYAL_PARAMETERS": {
+      "ts": "IPROYAL_PARAMETERS",
+      "py": "IPROYAL_PARAMETERS"
+    },
+    "iproyalConfig": {
+      "ts": "iproyalConfig",
+      "py": "IpRoyalConfig"
+    },
+    "IpRoyalProxyProvider": {
+      "ts": "IpRoyalProxyProvider",
+      "py": "IpRoyalProxyProvider"
+    },
+    "Lease": {
+      "ts": "Lease",
+      "py": "Lease"
+    },
+    "LeaseBook": {
+      "ts": "LeaseBook",
+      "py": "LeaseBook"
+    },
+    "LoadRow": {
+      "py": "LoadRow",
+      "reason": "py-type"
+    },
+    "MASK": {
+      "ts": "MASK",
+      "py": "MASK"
+    },
+    "MemoryBreakerStore": {
+      "ts": "MemoryBreakerStore",
+      "py": "MemoryBreakerStore"
+    },
+    "missingCapability": {
+      "ts": "missingCapability",
+      "py": "missing_capability"
+    },
+    "mobileConfig": {
+      "ts": "mobileConfig",
+      "py": "MobileConfig"
+    },
+    "mobileEndpoint": {
+      "ts": "mobileEndpoint",
+      "py": "MobileEndpoint"
+    },
+    "MobileProxyProvider": {
+      "ts": "MobileProxyProvider",
+      "py": "MobileProxyProvider"
+    },
+    "mobileStatus": {
+      "ts": "mobileStatus",
+      "py": "MobileStatus"
+    },
+    "nearestCountry": {
+      "ts": "nearestCountry",
+      "py": "nearest_country"
+    },
+    "NearestResult": {
+      "ts": "NearestResult",
+      "py": "NearestResult"
+    },
+    "NON_GLOBAL_IPV4": {
+      "ts": "NON_GLOBAL_IPV4",
+      "py": "NON_GLOBAL_IPV4"
+    },
+    "Observation": {
+      "py": "Observation",
+      "reason": "py-type"
+    },
+    "observeError": {
+      "ts": "observeError",
+      "py": "observe_error"
+    },
+    "observeResponse": {
+      "ts": "observeResponse",
+      "py": "observe_response"
+    },
+    "Outcome": {
+      "ts": "Outcome",
+      "py": "Outcome"
+    },
+    "outcomeOf": {
+      "ts": "outcomeOf",
+      "py": "outcome_of"
+    },
+    "Passage": {
+      "ts": "Passage",
+      "py": "Passage"
+    },
+    "pickDialIpv4": {
+      "ts": "pickDialIpv4",
+      "py": "pick_dial_ipv4"
+    },
+    "pickProxy": {
+      "ts": "pickProxy",
+      "py": "pick_proxy"
+    },
+    "ProbeConfig": {
+      "ts": "ProbeConfig",
+      "py": "ProbeConfig"
+    },
+    "ProbeFetch": {
+      "ts": "ProbeFetch",
+      "py": "ProbeFetch"
+    },
+    "probeKeys": {
+      "ts": "probeKeys",
+      "reason": "ts-helper"
+    },
+    "ProbeResult": {
+      "ts": "ProbeResult",
+      "py": "ProbeResult"
+    },
+    "probeSettings": {
+      "ts": "probeSettings",
+      "py": "ProbeSettings"
+    },
+    "probeThrough": {
+      "ts": "probeThrough",
+      "py": "probe_through"
+    },
+    "ProfileConfig": {
+      "ts": "ProfileConfig",
+      "py": "ProfileSettings"
+    },
+    "ProfileFactory": {
+      "ts": "ProfileFactory",
+      "py": "ProfileFactory"
+    },
+    "ProfileStatus": {
+      "ts": "ProfileStatus",
+      "py": "ProfileStatus"
+    },
+    "PROXY": {
+      "ts": "PROXY",
+      "py": "Proxy"
+    },
+    "PROXY_CAPABILITIES": {
+      "ts": "PROXY_CAPABILITIES",
+      "reason": "ts-helper"
+    },
+    "PROXY_CLAIM_FILTER": {
+      "ts": "PROXY_CLAIM_FILTER",
+      "reason": "ts-token"
+    },
+    "PROXY_SCHEMES": {
+      "ts": "PROXY_SCHEMES",
+      "py": "PROXY_SCHEMES"
+    },
+    "PROXY_SPEC_VERSION": {
+      "ts": "PROXY_SPEC_VERSION",
+      "py": "PROXY_SPEC_VERSION"
+    },
+    "proxyAgent": {
+      "ts": "proxyAgent",
+      "reason": "ts-helper"
+    },
+    "proxyAssignments": {
+      "ts": "proxyAssignments",
+      "reason": "ts-table"
+    },
+    "proxyBans": {
+      "ts": "proxyBans",
+      "reason": "ts-table"
+    },
+    "proxyCommand": {
+      "ts": "proxyCommand",
+      "reason": "ts-cli"
+    },
+    "proxyConfig": {
+      "ts": "proxyConfig",
+      "py": "ProxySettings"
+    },
+    "ProxyEndpoint": {
+      "ts": "ProxyEndpoint",
+      "reason": "ts-helper"
+    },
+    "proxyExits": {
+      "ts": "proxyExits",
+      "reason": "ts-table"
+    },
+    "ProxyFault": {
+      "ts": "ProxyFault",
+      "py": "ProxyFault"
+    },
+    "ProxyModuleProvider": {
+      "py": "ProxyModuleProvider",
+      "reason": "py-helper"
+    },
+    "ProxyPool": {
+      "ts": "ProxyPool",
+      "py": "ProxyPool"
+    },
+    "ProxyProfiles": {
+      "ts": "ProxyProfiles",
+      "py": "ProxyProfiles"
+    },
+    "proxyProvider": {
+      "ts": "proxyProvider",
+      "py": "ProxyProvider"
+    },
+    "ProxyScheme": {
+      "ts": "ProxyScheme",
+      "py": "ProxyScheme"
+    },
+    "proxyTables": {
+      "ts": "proxyTables",
+      "py": "proxy_tables"
+    },
+    "ProxyTables": {
+      "ts": "proxyTables",
+      "py": "ProxyTables"
+    },
+    "rankCandidates": {
+      "ts": "rankCandidates",
+      "py": "rank_candidates"
+    },
+    "Ranking": {
+      "ts": "Ranking",
+      "py": "Ranking"
+    },
+    "redactUrl": {
+      "ts": "redactUrl",
+      "py": "redact_url"
+    },
+    "ReleaseReason": {
+      "ts": "ReleaseReason",
+      "py": "ReleaseReason"
+    },
+    "Replacement": {
+      "ts": "Replacement",
+      "py": "Replacement"
+    },
+    "scrub": {
+      "ts": "scrub",
+      "py": "scrub"
+    },
+    "secretAad": {
+      "ts": "secretAad",
+      "py": "secret_aad"
+    },
+    "SecretBox": {
+      "ts": "SecretBox",
+      "py": "SecretBox"
+    },
+    "SyncResult": {
+      "ts": "SyncResult",
+      "py": "SyncResult"
+    },
+    "systemResolve": {
+      "ts": "systemResolve",
+      "py": "system_resolve"
+    },
+    "tables_from_settings": {
+      "py": "tables_from_settings",
+      "reason": "py-helper"
+    },
+    "TaskConfig": {
+      "ts": "TaskConfig",
+      "py": "TaskSettings"
+    },
+    "taskRoute": {
+      "ts": "taskRoute",
+      "py": "task_route"
+    },
+    "TaskRoute": {
+      "ts": "taskRoute",
+      "py": "TaskRoute"
+    },
+    "TokenScope": {
+      "py": "TokenScope",
+      "reason": "py-type"
+    },
+    "Trip": {
+      "ts": "Trip",
+      "py": "Trip"
+    },
+    "webshareConfig": {
+      "ts": "webshareConfig",
+      "py": "WebshareConfig"
+    },
+    "WebshareProxyProvider": {
+      "ts": "WebshareProxyProvider",
+      "py": "WebshareProxyProvider"
+    }
+  }
+}

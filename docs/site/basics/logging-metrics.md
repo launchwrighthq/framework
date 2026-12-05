@@ -162,11 +162,15 @@ observe: { logs: { level: 'debug' } },
 ### Redaction {#redaction}
 
 `redact(value)` returns a deep copy where the value of each secret key is `[redacted]`. A key is
-secret when one of its words is `password`, `secret`, `token` or `authorization`. So `apiToken`,
+secret when the words of one term of `REDACT_TERMS` are words of the key in a row. So `apiToken`,
 `client_secret`, `X-Auth-Token` and `Authorization` are secret. `inputTokens` is not. The logger
-redacts the fields of each line, and the metrics drivers redact the tags. The kernel logger has its
-own terms, and the last word of a term may take an `s` there, so it hides `inputTokens` (see
-[The Core Tokens](../architecture/kernel-container.md#the-core-tokens)):
+redacts the fields of each line, and the metrics drivers redact the tags. The word rule is
+`keyMatcher` of `@launchwrighthq/kernel/redact`, a subpath that a browser bundle can import. The
+terms of the default rule are the value of the token `OBSERVE_REDACT_WORDS`, which
+`observeProvider` binds to `REDACT_TERMS`. A project provider binds its own list to change them, as
+[Policy Tokens](../architecture/kernel-container.md#policy-tokens) shows. The kernel logger uses
+the same rule with its own terms, and there the last word of a term may take an `s`, so it hides
+`inputTokens` (see [The Core Tokens](../architecture/kernel-container.md#the-core-tokens)):
 
 ```ts
 log.info('episode published', { episodeId: 'e1', apiToken: 'secret-value' });

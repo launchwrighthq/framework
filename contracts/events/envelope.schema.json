@@ -48,6 +48,24 @@
     "payload": {
       "description": "The event data. It never holds a secret value.",
       "type": "object"
+    },
+    "trace": {
+      "description": "The trace of the writer. A listener runs inside a child span of it. Absent for an event written outside a trace.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["traceparent"],
+      "properties": {
+        "traceparent": {
+          "description": "The W3C traceparent of the writer: version, trace id, span id and flags.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
+        },
+        "request_id": {
+          "description": "The id of the request that wrote the event (x-request-id).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:/+=@-]{1,128}$"
+        }
+      }
     }
   },
   "examples": [

@@ -1,13 +1,11 @@
 import { join } from 'node:path';
 import { runContract } from '@launchwrighthq/kernel/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CaddyTailscaleTunnelDriver, CloudflaredTunnelDriver, NgrokTunnelDriver, TailscaleTunnelDriver, type TunnelDriver } from '../../../../src/index.mts';
+import { CloudflaredTunnelDriver, NgrokTunnelDriver, TailscaleTunnelDriver, type TunnelDriver } from '../../../../src/index.mts';
 import { readinessStub, type ReadinessStub, type ReadinessStubOptions, tunnelContract } from '../../../../src/testing/index.mts';
-import { CADDY, recordedCaddy } from '../../../support/caddy.mts';
 import { BIN, ended, rejection } from '../../../support/stubs.mts';
 
-// Each real driver runs the contract against a stub binary from fixtures/bin, and
-// caddy-tailscale also against the recorded Caddy admin API of fixtures/caddy. A stub is a child
+// Each real driver runs the contract against a stub binary from fixtures/bin. A stub is a child
 // process, so these runs are integration tests. tests/contract/tunnel.test.mts runs the fake driver. The readiness
 // check runs against the recorded DoH answer and a loopback stub: the first DoH query of a name is
 // NXDOMAIN and the first request of a host gets 530, so each driver must retry before open() resolves.
@@ -19,14 +17,6 @@ const DRIVERS: Array<[string, Make]> = [
   ['cloudflared', (stub, cfg = {}) => new CloudflaredTunnelDriver({ binary: join(BIN, 'cloudflared'), timeoutMs: 5000, ...cfg }, { readiness: stub.deps })],
   ['ngrok', (stub, cfg = {}) => new NgrokTunnelDriver({ binary: join(BIN, 'ngrok'), timeoutMs: 5000, ...cfg }, { readiness: stub.deps })],
   ['tailscale', (stub, cfg = {}) => new TailscaleTunnelDriver({ binary: join(BIN, 'tailscale'), timeoutMs: 5000, ...cfg }, { readiness: stub.deps })],
-  [
-    'caddy-tailscale',
-    (stub, cfg = {}) =>
-      new CaddyTailscaleTunnelDriver(
-        { binary: join(BIN, 'tailscale'), admin: CADDY.admin, server: CADDY.server, domain: 'dev.example.test', prefix: 'devbox', ...cfg },
-        { fetch: recordedCaddy().fetch, readiness: stub.deps },
-      ),
-  ],
 ];
 
 for (const [name, make] of DRIVERS) {

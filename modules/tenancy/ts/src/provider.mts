@@ -1,6 +1,6 @@
 import { DB } from '@launchwrighthq/db';
 import type { Middleware } from '@launchwrighthq/http';
-import { type App, BootError, CLOCK, CONFIG, LaunchwrightError, messageOf, optionalPeer, provider } from '@launchwrighthq/kernel';
+import { type App, BootError, CLOCK, CONFIG, EVENTS, LaunchwrightError, messageOf, optionalPeer, provider } from '@launchwrighthq/kernel';
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import { type TenancyConfig, tenancyConfig } from './config.mts';
 import { RECHECK_DOMAINS_JOB, recheckDomainsJob } from './jobs/recheck-domains.mts';
@@ -80,7 +80,7 @@ export const tenancyProvider = provider({
     const clear = () => cache.clear();
     app.singleton(TENANCY_DNS, (c) => new DnsManager(cfg.dns, c));
     app.singleton(TENANT_RESOLVERS, (c) => new ResolverManager(cfg.resolve, c));
-    app.singleton(TENANTS, (c) => new TenantService(c.get(DB), c.get(RBAC), clear));
+    app.singleton(TENANTS, (c) => new TenantService(c.get(DB), c.get(RBAC), clear, c.get(EVENTS)));
     app.singleton(
       TENANT_DOMAINS,
       (c) =>
@@ -88,7 +88,7 @@ export const tenancyProvider = provider({
           c.get(DB),
           c.get(RBAC),
           () => c.get(TENANCY_DNS).driver(),
-          { ...cfg.domains, reserved: [...cfg.domains.reserved, ...hostBases(cfg)], now: () => c.get(CLOCK).date() },
+          { ...cfg.domains, reserved: [...cfg.domains.reserved, ...hostBases(cfg)], now: () => c.get(CLOCK).date(), events: c.get(EVENTS) },
           clear,
         ),
     );

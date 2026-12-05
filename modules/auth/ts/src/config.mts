@@ -8,6 +8,9 @@ const handler = z.custom<Handler>(
 
 const ms = z.number().int().positive();
 
+const OIDC_COOKIE_SECONDS = 600;
+const LINK_CSRF_SECONDS = 3600;
+
 /** The default life of each link token kind. */
 const LINK_TTL_DEFAULTS = {
   connect: 10 * 60_000,
@@ -25,16 +28,16 @@ const LINK_TTL_DEFAULTS = {
  *   second-factor cookie and the OIDC cookie, and keys the email-code HMAC.
  * - `methods`: the sign-in methods. Only a method in `drivers` (or `default`) can be used.
  */
-export const authConfig = z.object({
+export const authConfig = z.strictObject({
   secret: z.string().min(32, 'must have 32 or more characters'),
   methods: z
-    .object({
+    .strictObject({
       default: z.string().default('magic-link'),
       drivers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
     })
     .default({ default: 'magic-link', drivers: {} }),
   sessions: z
-    .object({
+    .strictObject({
       cookie: z.string().default('__Host-lw_session'),
       /** A session ends when it is not used for this long. 7 days. */
       idleMs: ms.default(7 * 86_400_000),
@@ -47,19 +50,19 @@ export const authConfig = z.object({
     })
     .default({ cookie: '__Host-lw_session', idleMs: 7 * 86_400_000, absoluteMs: 30 * 86_400_000, touchMs: 60_000, shortMs: 86_400_000 }),
   identities: z
-    .object({
+    .strictObject({
       /** True: a user holds at most one identity of each provider. A second one is refused with 409 `auth.identity.provider`. */
       onePerProvider: z.boolean().default(true),
     })
     .default({ onePerProvider: true }),
   devices: z
-    .object({
+    .strictObject({
       /** A device report writes `last_seen_at` at most once per this time. 1 day. */
       touchMs: ms.default(86_400_000),
     })
     .default({ touchMs: 86_400_000 }),
   visitors: z
-    .object({
+    .strictObject({
       cookie: z.string().default('__Host-lw_visitor'),
       /** The life of the visitor cookie. 365 days. */
       cookieMs: ms.default(365 * 86_400_000),
@@ -70,10 +73,10 @@ export const authConfig = z.object({
     })
     .default({ cookie: '__Host-lw_visitor', cookieMs: 365 * 86_400_000, retentionDays: 30, claimMs: 7 * 86_400_000 }),
   linkTokens: z
-    .object({
+    .strictObject({
       /** The life of each token kind, in milliseconds. */
       ttl: z
-        .object({
+        .strictObject({
           connect: ms.default(10 * 60_000),
           'web-login': ms.default(10 * 60_000),
           'pwa-claim': ms.default(7 * 86_400_000),
@@ -87,7 +90,7 @@ export const authConfig = z.object({
     .default({ ttl: LINK_TTL_DEFAULTS }),
   /** The URL of each handoff target, with `{token}` where the token goes. `web` and `pwa` default to the origin. */
   handoff: z
-    .object({
+    .strictObject({
       web: z.string().optional(),
       pwa: z.string().optional(),
       /** For example `https://t.me/my_bot/app?startapp=link_{token}`. */
@@ -97,7 +100,7 @@ export const authConfig = z.object({
     })
     .default({}),
   accounts: z
-    .object({
+    .strictObject({
       /** The signed-in accounts of one browser. 1 turns multi-account off. */
       maxPerDevice: z.number().int().min(1).max(10).default(1),
       header: z
@@ -112,7 +115,7 @@ export const authConfig = z.object({
    * came through an address of `http.trustedProxies`. `country` falls back to `countryHeader`.
    */
   edge: z
-    .object({
+    .strictObject({
       country: z.string().optional(),
       city: z.string().optional(),
       region: z.string().optional(),
@@ -120,13 +123,13 @@ export const authConfig = z.object({
     })
     .default({}),
   timezone: z
-    .object({
+    .strictObject({
       /** The zone of a user with no setting, no client report and no edge value. */
       default: z.string().default('UTC'),
     })
     .default({ default: 'UTC' }),
   events: z
-    .object({
+    .strictObject({
       /** `auth_events` rows are purged after this many days. */
       retentionDays: z.number().int().positive().default(90),
     })
@@ -136,7 +139,7 @@ export const authConfig = z.object({
    * `totp` (built in) or a project driver added with `extend(name, factory)`.
    */
   secondFactor: z
-    .object({
+    .strictObject({
       default: z.string().default('totp'),
       drivers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
       /** How long a passed step-up holds for the session. 5 minutes. 0 asks each time. */
@@ -147,7 +150,7 @@ export const authConfig = z.object({
   invites: z
     .union([
       z.literal(false),
-      z.object({
+      z.strictObject({
         /** The page of the invite link, with `{token}`. Default `<origin>/invite?token={token}`. */
         url: z.string().optional(),
       }),
@@ -157,7 +160,7 @@ export const authConfig = z.object({
   passwordReset: z
     .union([
       z.literal(false),
-      z.object({
+      z.strictObject({
         /** The page of the reset link, with `{token}`. Default `<origin>/reset-password?token={token}`. */
         url: z.string().optional(),
         /** Reset requests per email address. */
@@ -166,7 +169,7 @@ export const authConfig = z.object({
     ])
     .default({ perEmail: '3/15m' }),
   limits: z
-    .object({
+    .strictObject({
       /**
        * True: a sign-in attempt is refused with 503 `auth.rate.unavailable` while the rate store
        * (the `ratelimit` store, else the cache) is down. False lets the attempt pass.
@@ -175,7 +178,7 @@ export const authConfig = z.object({
     })
     .default({ failClosed: false }),
   impersonation: z
-    .object({
+    .strictObject({
       /** 30 minutes. */
       idleMs: ms.default(30 * 60_000),
       /** 8 hours. */
@@ -183,7 +186,7 @@ export const authConfig = z.object({
     })
     .default({ idleMs: 30 * 60_000, absoluteMs: 8 * 3_600_000 }),
   totp: z
-    .object({
+    .strictObject({
       /** The issuer that an authenticator app shows. */
       issuer: z.string().min(1).default('Launchwright'),
       /** How long a trusted browser skips the second factor. 30 days. */
@@ -205,13 +208,17 @@ export const authConfig = z.object({
   baseUrl: z.string().url().optional(),
   /** A header of a trusted proxy that holds the country code, for example `cf-ipcountry`. */
   countryHeader: z.string().optional(),
+  /** The life of the signed OIDC state cookie, from the start route to the callback. */
+  oidcCookieSeconds: z.number().int().positive().default(OIDC_COOKIE_SECONDS),
+  /** The life of the CSRF cookie of the magic-link confirm page. */
+  linkCsrfSeconds: z.number().int().positive().default(LINK_CSRF_SECONDS),
   /** Where the browser goes after a sign-in from a link or an OIDC callback, and for the second factor. */
   redirects: z
-    .object({ afterSignIn: z.string().default('/'), secondFactor: z.string().default('/?auth=totp') })
+    .strictObject({ afterSignIn: z.string().default('/'), secondFactor: z.string().default('/?auth=totp') })
     .default({ afterSignIn: '/', secondFactor: '/?auth=totp' }),
   /** Mail templates of `mail` for the two messages. Without one, a built-in plain message goes out. */
   mail: z
-    .object({
+    .strictObject({
       magicLinkTemplate: z.string().optional(),
       emailOtpTemplate: z.string().optional(),
       /** Vars `url`, `minutes`. */
@@ -222,7 +229,7 @@ export const authConfig = z.object({
     .default({}),
   /** Moves the prefix, turns off routes, replaces handlers by route id. */
   routes: z
-    .object({
+    .strictObject({
       prefix: z.string().optional(),
       disable: z.array(z.string()).default([]),
       replace: z.record(z.string(), handler).default({}),

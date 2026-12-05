@@ -27,6 +27,7 @@ Proxy profiles (webshare, dataimpulse, iproyal, mobile) and task chains, one exi
 | `proxyAgent(assignment)` | The undici dispatcher of an assignment, a lease or an endpoint. |
 | `ProxyEndpoint` | One proxy. `url()` has the password, and `redactedUrl()` has `***`. |
 | `nearestCountry`, `closeness`, `rankCandidates`, `taskRoute` | The pure steps of the allocator. |
+| `PROXY_CLAIM_FILTER`, `ClaimFilter`, `defaultClaimFilter` | Which listed exits a holder may claim. The provider binds the default, which keeps `maxPerExit`. |
 | `redactUrl`, `scrub` | Remove passwords from a text. |
 | `proxyContract` (`./testing`) | The contract suite. A project driver runs it too. |
 

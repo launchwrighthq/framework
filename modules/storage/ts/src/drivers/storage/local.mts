@@ -19,7 +19,7 @@ import {
 
 /** Config of the `local` driver. */
 export const localConfig = z
-  .object({
+  .strictObject({
     /** The folder that holds the objects. */
     root: z.string().min(1).default('.lw/storage'),
     /** The URL where the `http` module serves the folder, for example `http://localhost:3000/_storage`. */

@@ -8,14 +8,14 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, ClassVar
 
 import psycopg
 from launchwright.cache.drivers.cache.contract import CACHE_SPEC_VERSION, SHARED, STORE
 from launchwright.cache.services.codec import check_by, check_ttl, decode, encode
-from launchwright.kernel import BaseDriver, LaunchwrightError, libpq_url
+from launchwright.kernel import BaseDriver, LaunchwrightError, SectionModel, libpq_url
 from psycopg import errors, sql
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 type Connect = Callable[[], Awaitable[psycopg.AsyncConnection[Any]]]
@@ -23,14 +23,15 @@ type Connect = Callable[[], Awaitable[psycopg.AsyncConnection[Any]]]
 _EXPIRED = "{t}.expires_at is not null and {t}.expires_at <= now()"
 
 
-class DatabaseConfig(BaseModel):
+class DatabaseConfig(SectionModel):
     """Config of the ``database`` driver: ``cache.drivers.database``. Keys take snake or camel case.
 
     ``url`` is the Postgres URL. ``CacheProvider`` takes ``db.url`` when it is absent, and the
     table map name of ``cache.entries`` from ``db.tables``.
     """
 
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+    ts_keys: ClassVar[frozenset[str]] = frozenset({"sweepCron"})
 
     url: str = Field(min_length=1)
     table: str = Field(default="cache_entries", pattern=r"^[a-z_][a-z0-9_]{0,62}$")

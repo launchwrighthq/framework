@@ -3,7 +3,7 @@
 import { DB, type Db, dbProvider } from '@launchwrighthq/db';
 import { createTables } from '@launchwrighthq/db/testing';
 import { type App, createApp, provider, z } from '@launchwrighthq/kernel';
-import { QUEUE, type QueueManager, queueProvider, type Worker } from '@launchwrighthq/queue';
+import { jobs, QUEUE, queueProvider, type Worker } from '@launchwrighthq/queue';
 import { createQueueTables } from '@launchwrighthq/queue/testing';
 import { rbacProvider, rolePermissions, roles, userRoles } from '@launchwrighthq/rbac';
 import { eq } from 'drizzle-orm';
@@ -41,7 +41,7 @@ afterEach(async () => {
   current = undefined;
 });
 
-async function setup(perSecond?: number): Promise<Harness> {
+async function setup(perSecond?: number, notify: Record<string, unknown> = {}): Promise<Harness> {
   const tg = new FakeChannel({ capabilities: ['html', 'action'], ...(perSecond === undefined ? {} : { perSecond }) }, 'telegram');
   const resolver = new FakeRecipientResolver([
     { userId: 'u1', locale: 'de', addresses: { telegram: ['1001'] } },
@@ -67,7 +67,7 @@ async function setup(perSecond?: number): Promise<Harness> {
     config: {
       db: { driver: 'pglite' },
       queue: { default: 'postgres', outbox: { relay: false }, retention: { enabled: false }, scheduler: { enabled: false } },
-      notify: { digest: { enabled: false } },
+      notify: { digest: { enabled: false }, ...notify },
     },
   });
   current = app;
@@ -175,6 +175,15 @@ describe('CampaignDeliveries.hold and release', () => {
     expect(await h.notify.campaigns.hasPending(CAMPAIGN)).toBe(false);
   });
 
+  it('releases a held campaign in chunks of notify.campaigns.releaseChunk', async () => {
+    const h = await setup(undefined, { campaigns: { releaseChunk: 1 } });
+    await h.notify.campaigns.enqueue(page(['u1', 'u2']));
+    await h.notify.campaigns.hold(CAMPAIGN);
+    const transactions = vi.spyOn(h.db, 'transaction');
+    expect(await h.notify.campaigns.release(CAMPAIGN)).toBe(2);
+    expect(transactions).toHaveBeenCalledTimes(2);
+  });
+
   it('holds 10,000 rows with one statement and releases them in 10 chunks', async () => {
     const h = await setup();
     const rows = Array.from({ length: 10_000 }, (_, i) => ({
@@ -191,20 +200,6 @@ describe('CampaignDeliveries.hold and release', () => {
       campaignId: CAMPAIGN,
     }));
     for (let i = 0; i < rows.length; i += RELEASE_CHUNK) await h.db.insert(deliveries).values(rows.slice(i, i + RELEASE_CHUNK));
-    // The queue enqueues one job per call, so a counting queue keeps 10,000 job inserts out of the run.
-    const queue = current!.get(QUEUE);
-    let dispatched = 0;
-    const dispatch = async () => String((dispatched += 1));
-    current!.instance(
-      QUEUE,
-      new Proxy(queue, {
-        get: (target: QueueManager, key) => {
-          if (key === 'dispatch') return dispatch;
-          const value: unknown = Reflect.get(target, key);
-          return typeof value === 'function' ? value.bind(target) : value;
-        },
-      }),
-    );
     const log = recordStatements(h.db);
     expect(await h.notify.campaigns.hold(CAMPAIGN)).toBe(10_000);
     expect(log.statements.filter((s) => /^update/i.test(s))).toHaveLength(1);
@@ -213,7 +208,8 @@ describe('CampaignDeliveries.hold and release', () => {
     expect(await h.notify.campaigns.release(CAMPAIGN)).toBe(10_000);
     expect(transactions).toHaveBeenCalledTimes(10_000 / RELEASE_CHUNK);
     expect(log.statements.filter((s) => /^update "notify_deliveries"/i.test(s))).toHaveLength(10_000 / RELEASE_CHUNK);
-    expect(dispatched).toBe(10_000);
+    expect(log.statements.filter((s) => /^insert into "queue_jobs"/i.test(s))).toHaveLength(10_000 / RELEASE_CHUNK);
+    expect(await h.db.$count(jobs, eq(jobs.kind, 'notify.deliver'))).toBe(10_000);
     expect(await h.notify.campaigns.hasPending(CAMPAIGN)).toBe(true);
     expect((await rowsOf(h.db)).filter((r) => r.availableAt.getTime() === HELD_UNTIL.getTime())).toEqual([]);
   });

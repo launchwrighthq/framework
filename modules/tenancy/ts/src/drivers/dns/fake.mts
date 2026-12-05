@@ -1,7 +1,7 @@
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { DNS_RECORD_TYPES, DNS_SPEC_VERSION, type DnsLookup, type DnsRecordType, dnsName, recordText } from './contract.mts';
 
-const fakeConfig = z.object({
+export const fakeConfig = z.strictObject({
   /** TXT values by name. A name that is not here and not in `typed` does not exist. */
   records: z.record(z.string(), z.array(z.string())).default({}),
   /** Records of any type by name, then by type: `{ 'example.test': { MX: ['10 mail.example.test'] } }`. */

@@ -1,5 +1,5 @@
 // Idempotency keys: one stored response per caller and key, for 24 hours by default.
-import { type Db, DEFAULT_TENANT_ID, scopedQuery, tenantScope } from '@launchwrighthq/db';
+import { type Db, DEFAULT_TENANT_ID, scopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { HttpError, type RequestContext } from '@launchwrighthq/http';
 import { LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
 import { eq, lte } from 'drizzle-orm';
@@ -32,7 +32,8 @@ export class IdempotencyStore {
    * Claims the key, or gives the stored response. The same key with another request hash: 422
    * `api.idempotency.mismatch`. A first request that still runs: 409 `api.idempotency.running`.
    */
-  async begin(s: IdempotencyStart): Promise<IdempotencyBegin> {
+  async begin(s: IdempotencyStart, opts: WriteOptions = {}): Promise<IdempotencyBegin> {
+    if (opts.tx) return withTx(this, opts.tx).begin(s);
     if (!KEY.test(s.key)) throw new HttpError(400, 'api.idempotency.key', 'Idempotency-Key must be 1 to 255 visible ASCII characters');
     const q = scopedQuery(this.db, apiIdempotency, tenantScope(s.tenantId));
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -66,17 +67,20 @@ export class IdempotencyStore {
   }
 
   /** Stores the response of a claimed key. */
-  async complete(tenantId: string, id: string, status: number, value: unknown): Promise<void> {
+  async complete(tenantId: string, id: string, status: number, value: unknown, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).complete(tenantId, id, status, value);
     await scopedQuery(this.db, apiIdempotency, tenantScope(tenantId)).update({ status, body: { value: value ?? null } }, eq(apiIdempotency.id, id));
   }
 
   /** Frees a claimed key after a failure, so the client can retry with the same key. */
-  async abandon(tenantId: string, id: string): Promise<void> {
+  async abandon(tenantId: string, id: string, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).abandon(tenantId, id);
     await scopedQuery(this.db, apiIdempotency, tenantScope(tenantId)).delete(eq(apiIdempotency.id, id));
   }
 
   /** Deletes the expired rows of every tenant. Returns the count. */
-  async prune(): Promise<number> {
+  async prune(opts: WriteOptions = {}): Promise<number> {
+    if (opts.tx) return withTx(this, opts.tx).prune();
     const rows = await this.db.delete(apiIdempotency).where(lte(apiIdempotency.expiresAt, this.now())).returning({ id: apiIdempotency.id });
     return rows.length;
   }

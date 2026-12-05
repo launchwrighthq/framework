@@ -39,7 +39,7 @@ describe('prepareFleet', () => {
   it.each([
     ['dev.fleet.shared', { fleet: 'local' as const }, true, CONFIG],
     ['dev.fleet.shared', { rent: { speech: 1 } }, true, CONFIG],
-    ['dev.fleet.budget', { rent: { speech: 1 } }, false, { modules: { gpu: { plan: GPU.plan } } }],
+    ['gpu.fleet.budget', { rent: { speech: 1 } }, false, { modules: { gpu: { plan: GPU.plan } } }],
     ['dev.fleet.pool', { rent: { vision: 1 } }, false, CONFIG],
     ['dev.fleet.gpu', { fleet: 'local' as const }, false, CONFIG],
   ])('refuses the run with %s before anything starts', async (code, opts, remote, config) => {

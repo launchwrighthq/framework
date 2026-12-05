@@ -4,7 +4,7 @@ import { base64, formatAddress, normalizeMessage } from '../../services/message.
 import { type MailMessage, type MailTransport, type SendResult, TRANSPORT_SPEC_VERSION } from './contract.mts';
 
 /** Config of the `resend` transport (Resend `POST /emails`). */
-export const resendConfig = z.object({
+export const resendConfig = z.strictObject({
   /** The API key, `re_...`. It goes only into the bearer header. */
   apiKey: z.string().min(1),
   endpoint: z.url().default('https://api.resend.com'),

@@ -17,7 +17,7 @@ export interface CommandOptions {
 }
 
 /** Runs `cmd` with `args` (no shell). Gives the exit code and the captured output. */
-export function runCommand(cmd: string, args: string[], opts: CommandOptions): Promise<RunnerResult> {
+export function runShortCommand(cmd: string, args: string[], opts: CommandOptions): Promise<RunnerResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { cwd: opts.cwd, stdio: opts.capture ? ['ignore', 'pipe', 'pipe'] : 'inherit', timeout: opts.timeoutMs === 'none' ? undefined : opts.timeoutMs });
     let stdout = '';

@@ -1,9 +1,10 @@
 import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import type { Db } from '@launchwrighthq/db';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type EventBus, LaunchwrightError } from '@launchwrighthq/kernel';
 import { readTextOrNull } from '@launchwrighthq/kernel/fs';
 import { and, desc, eq, isNull, or, sql } from 'drizzle-orm';
+import { templatePublished, templateToggled } from '../events.mts';
 import { mailTemplates, type TemplateMessages } from '../schema.mts';
 
 /** A template id: lower case letters, digits, `.`, `_` and `-`, for example `auth.magic-link`. */
@@ -146,7 +147,16 @@ export class FileTemplates {
 
 /** The versioned overrides in table `mail_templates`. */
 export class TemplateVersions {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    /** The bus that gets the events of `events.mts` after each change. */
+    private readonly events?: () => Pick<EventBus, 'emit'> | undefined,
+  ) {}
+
+  private async emitted(row: TemplateVersion, toggled: boolean): Promise<void> {
+    const payload = { templateId: row.templateId, tenantId: row.tenantId, version: row.version, active: row.active };
+    await this.events?.()?.emit(toggled ? templateToggled : templatePublished, payload);
+  }
 
   /** The newest active override: the tenant row first, then the row for every tenant. Null when none. */
   async current(templateId: string, tenantId?: string): Promise<TemplateVersion | null> {
@@ -168,11 +178,12 @@ export class TemplateVersions {
   async publish(
     templateId: string,
     parts: { layout?: string | null; body?: string | null; text?: string | null; messages?: TemplateMessages },
-    opts: { tenantId?: string; createdBy?: string } = {},
+    opts: { tenantId?: string; createdBy?: string } & WriteOptions = {},
   ): Promise<TemplateVersion> {
+    if (opts.tx) return withTx(this, opts.tx).publish(templateId, parts, { ...opts, tx: undefined });
     assertTemplateId(templateId);
     const t = mailTemplates;
-    return this.db.transaction(async (tx) => {
+    const published = await this.db.transaction(async (tx) => {
       // One writer per template and tenant at a time, so two publishes never take one version.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`mail.templates:${templateId}:${opts.tenantId ?? '*'}`}))`);
       const tenant = opts.tenantId ? eq(t.tenantId, opts.tenantId) : isNull(t.tenantId);
@@ -196,6 +207,8 @@ export class TemplateVersions {
       if (!row) throw new LaunchwrightError('mail.template.publish', `Publish of ${templateId} stored no row.`);
       return row;
     });
+    await this.emitted(published, false);
+    return published;
   }
 
   /** Every version of a template id and tenant, newest first. */
@@ -209,17 +222,19 @@ export class TemplateVersions {
   }
 
   /** Turns one version on or off. An inactive row does not override. Throws `mail.template.version` for a missing version. */
-  async setActive(templateId: string, version: number, active: boolean, tenantId?: string): Promise<void> {
+  async setActive(templateId: string, version: number, active: boolean, tenantId?: string, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).setActive(templateId, version, active, tenantId);
     const t = mailTemplates;
     const rows = await this.db
       .update(t)
       .set({ active })
       .where(and(eq(t.templateId, templateId), eq(t.version, version), tenantId ? eq(t.tenantId, tenantId) : isNull(t.tenantId)))
-      .returning({ id: t.id });
-    if (rows.length === 0) {
+      .returning();
+    if (rows[0] === undefined) {
       throw new LaunchwrightError('mail.template.version', `Template ${templateId} has no version ${version}.`, {
         context: { templateId, version },
       });
     }
+    await this.emitted(rows[0], true);
   }
 }

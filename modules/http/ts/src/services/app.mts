@@ -40,6 +40,7 @@ import { recordPageRoutes } from './page-routes.mts';
 import { bindServedApp } from './serve-role.mts';
 import { readSizing } from './sizing.mts';
 import { securityHeaders } from './security-headers.mts';
+import { requestTrace } from './trace.mts';
 import { withRelease } from './release.mts';
 
 /** The `http` config section, or the defaults when the app has no `http` provider. */
@@ -203,6 +204,7 @@ function readParts(app: App): Parts {
     shaper: app.has(HTTP_ERROR_BODY) ? app.get(HTTP_ERROR_BODY) : undefined,
     release: app.config.section<Stamp>('stamp').release,
     security: securityHeaders(cfg.securityHeaders, app.deployed),
+    trace: requestTrace(cfg.trace, cfg.trustedProxies),
     globalChain: globalChain(app, cfg),
     locales: resolver.supported.map((locale) => ({ locale, segment: resolver.segment(locale) })),
   };

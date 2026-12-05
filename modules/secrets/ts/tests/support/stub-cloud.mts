@@ -24,10 +24,10 @@ export const IMDS_ROLE = 'fixture-instance-role';
 export const IMDS_REGION = 'eu-central-1';
 export const ECS_RELATIVE_URI = '/v2/credentials/fixture-task';
 export const ECS_AUTH_TOKEN = 'fixture-ecs-auth-token';
+export const INFISICAL_ACCESS_TOKEN = 'fixture-infisical-access-token';
 export const INFISICAL = {
   clientId: 'fixture-client-id',
   clientSecret: 'fixture-client-secret',
-  accessToken: 'fixture-infisical-access-token',
   projectId: 'fixture-project',
   environment: 'prod',
   secretPath: '/',
@@ -182,9 +182,9 @@ export class StubCloud {
       if (body.clientId !== INFISICAL.clientId || body.clientSecret !== INFISICAL.clientSecret) {
         return json(401, { statusCode: 401, message: 'Invalid credentials', error: 'UnauthorizedError' });
       }
-      return json(200, { accessToken: INFISICAL.accessToken, expiresIn: this.infisicalExpiresIn, accessTokenMaxTTL: 2592000, tokenType: 'Bearer' });
+      return json(200, { accessToken: INFISICAL_ACCESS_TOKEN, expiresIn: this.infisicalExpiresIn, accessTokenMaxTTL: 2592000, tokenType: 'Bearer' });
     }
-    if (rec.headers.authorization !== `Bearer ${INFISICAL.accessToken}`) return json(401, { statusCode: 401, message: 'Token missing', error: 'UnauthorizedError' });
+    if (rec.headers.authorization !== `Bearer ${INFISICAL_ACCESS_TOKEN}`) return json(401, { statusCode: 401, message: 'Token missing', error: 'UnauthorizedError' });
     if (this.infisicalRedirect !== undefined) {
       res.writeHead(302, { location: `${this.infisicalRedirect}${rec.path}` }).end();
       return;

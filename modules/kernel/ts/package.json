@@ -1,6 +1,6 @@
 {
   "name": "@launchwrighthq/kernel",
-  "version": "0.16.2",
+  "version": "0.17.0",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -10,12 +10,13 @@
     "./errors": "./src/services/errors.mts",
     "./fetch": "./src/services/fetch.mts",
     "./fs": "./src/services/fs.mts",
+    "./redact": "./src/services/redact.mts",
     "./testing": "./src/testing/index.mts",
     "./text": "./src/services/text.mts"
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "smol-toml": "^1.9.1",

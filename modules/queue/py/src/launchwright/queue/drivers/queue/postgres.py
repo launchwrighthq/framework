@@ -7,22 +7,22 @@ queue with no adapter. Each state change is one guarded UPDATE that names the st
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from contextlib import asynccontextmanager
+from collections.abc import Awaitable, Callable, Mapping
+from contextlib import AbstractAsyncContextManager
 from datetime import datetime
 from typing import Any
 
 import psycopg
-from launchwright.kernel import BaseDriver, LaunchwrightError, libpq_url
+from launchwright.kernel import BaseDriver, SectionModel
 from psycopg import sql
-from psycopg.rows import DictRow, dict_row
-from pydantic import BaseModel, ConfigDict, Field
+from psycopg.rows import DictRow
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from ...services import controls
 from ...services.cleanup import delete_in_chunks
 from ...services.controls import CancelOutcome, KindPause, check_pattern
-from ...services.effect_store import PostgresEffectStore
+from ...services.effect_store import PostgresEffectStore, queue_connection
 from ...services.enqueue import DEDUPE_LOCK, Enqueued, build_enqueue, enqueued
 from ...services.lanes import LaneRoutes, Lanes
 from ...services.resume import RESUME_SOURCE, build_resume, event_lock
@@ -56,7 +56,7 @@ __all__ = ["DEDUPE_LOCK", "RESUME_SOURCE", "Connect", "PostgresConfig", "Postgre
 
 _COLUMNS = (
     "id, kind, payload, tenant_id, priority, run_at, attempts, max_attempts, last_error,"
-    " dedupe_key, lease_losses, generation, state_data, affinity"
+    " dedupe_key, lease_losses, generation, state_data, affinity, trace"
 )
 
 # A job with an affinity goes only to a claim whose list holds it. With routes, the first payload
@@ -80,7 +80,7 @@ type Connect = Callable[[], Awaitable[psycopg.AsyncConnection[DictRow]]]
 _TABLE = r"^[a-z_][a-z0-9_]{0,62}$"
 
 
-class PostgresConfig(BaseModel):
+class PostgresConfig(SectionModel):
     """Config of the ``postgres`` driver.
 
     ``url`` is the Postgres URL; the provider takes ``db.url`` when it is absent. ``table`` is the
@@ -90,7 +90,7 @@ class PostgresConfig(BaseModel):
     ``queue.pauses``: the claim skips a kind that one of its patterns matches.
     """
 
-    model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(extra="forbid", alias_generator=to_camel, populate_by_name=True)
 
     url: str = Field(min_length=1)
     table: str = Field(default="queue_jobs", pattern=_TABLE)
@@ -116,6 +116,7 @@ def _claimed(row: Mapping[str, Any]) -> ClaimedJob:
         generation=row["generation"],
         state_data=row["state_data"],
         affinity=row["affinity"],
+        trace=row["trace"],
     )
 
 
@@ -244,24 +245,9 @@ class PostgresQueueDriver(BaseDriver):
         """The effect ledger in table ``effects_table``, on the connections of the driver."""
         return PostgresEffectStore(self.config, self._connect)
 
-    @asynccontextmanager
-    async def _conn(self) -> AsyncIterator[psycopg.AsyncConnection[DictRow]]:
+    def _conn(self) -> AbstractAsyncContextManager[psycopg.AsyncConnection[DictRow]]:
         """One connection per call. Pass ``connect`` (for example a pool) to reuse connections."""
-        if self._connect is not None:
-            conn = await self._connect()
-        else:
-            try:
-                conn = await psycopg.AsyncConnection.connect(
-                    libpq_url(self.config.url), autocommit=True, row_factory=dict_row
-                )
-            except psycopg.OperationalError as error:
-                raise LaunchwrightError(
-                    "queue.postgres.connect",
-                    "cannot connect to the queue database",
-                    context={"key": "url"},
-                ) from error
-        async with conn:
-            yield conn
+        return queue_connection(self.config.url, self._connect)
 
     def _q(self, text: str) -> sql.Composed:
         return sql.SQL(text).format(

@@ -1,0 +1,58 @@
+{
+  "module": "lora",
+  "scope": "surface",
+  "operations": {
+    "LORA": {
+      "ts": "LORA",
+      "reason": "ts-surface"
+    },
+    "loraConfig": {
+      "ts": "loraConfig",
+      "py": "LoraSettings"
+    },
+    "loraPermissions": {
+      "ts": "loraPermissions",
+      "reason": "ts-surface"
+    },
+    "loraProvider": {
+      "ts": "loraProvider",
+      "py": "LoraProvider"
+    },
+    "loraRegistered": {
+      "ts": "loraRegistered",
+      "reason": "ts-event"
+    },
+    "loraReviewed": {
+      "ts": "loraReviewed",
+      "reason": "ts-event"
+    },
+    "loras": {
+      "ts": "loras",
+      "reason": "ts-surface"
+    },
+    "LoraService": {
+      "ts": "LoraService",
+      "reason": "ts-surface"
+    },
+    "OWNER_KINDS": {
+      "ts": "OWNER_KINDS",
+      "py": "OWNER_KINDS"
+    },
+    "REVIEW_STATUSES": {
+      "ts": "REVIEW_STATUSES",
+      "py": "REVIEW_STATUSES"
+    },
+    "SLUG": {
+      "ts": "SLUG",
+      "reason": "ts-surface"
+    },
+    "SYSTEM_OWNER": {
+      "ts": "SYSTEM_OWNER",
+      "py": "SYSTEM_OWNER"
+    },
+    "SYSTEM_TENANT_ID": {
+      "ts": "SYSTEM_TENANT_ID",
+      "py": "SYSTEM_TENANT_ID"
+    }
+  }
+}

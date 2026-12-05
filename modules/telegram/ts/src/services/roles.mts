@@ -2,12 +2,13 @@
 // `telegram_roles` on every update, with no cache, so a revoke holds on the next update and two
 // replicas agree. The config roles (`telegram.access.roles`) stay as a seed that no command can
 // revoke. The `telegram-roles` feature gives `/grant`, `/revoke` and `/roles` to the admin role.
-import { DEFAULT_TENANT_ID, type Db } from '@launchwrighthq/db';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { type Db, DEFAULT_TENANT_ID, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type EventBus, LaunchwrightError } from '@launchwrighthq/kernel';
 import { and, asc, eq } from 'drizzle-orm';
 import type { ActorGrants, PrivilegedUser, RoleProvider } from '../engine/services/access.mts';
 import type { TgContext } from '../engine/services/context.mts';
 import { defineFeature, type FeatureDef } from '../engine/services/feature.mts';
+import { botRoleGranted, botRoleRevoked } from '../events.mts';
 import { roles } from '../schema.mts';
 import type { BotUserStore } from './users.mts';
 
@@ -31,6 +32,8 @@ export class DbRoleProvider implements RoleProvider {
     private readonly db: () => Db,
     private readonly cfg: DbRolesInput,
     private readonly tenantOf: TenantOf,
+    /** The bus that gets the events of `events.mts` after each change. */
+    private readonly events: () => Pick<EventBus, 'emit'> | undefined = () => undefined,
   ) {}
 
   async resolve(botId: number, userId: number | undefined): Promise<ActorGrants> {
@@ -56,19 +59,23 @@ export class DbRoleProvider implements RoleProvider {
   }
 
   /** Gives `role` to a Telegram user in a tenant. A second grant changes nothing. */
-  async grant(tenantId: string, tgUserId: number, role: string, grantedBy: number | null): Promise<boolean> {
+  async grant(tenantId: string, tgUserId: number, role: string, grantedBy: number | null, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).grant(tenantId, tgUserId, role, grantedBy);
     checkRole(role);
     const added = await this.db().insert(roles).values({ tenantId, tgUserId, role, grantedBy }).onConflictDoNothing().returning({ id: roles.id });
+    if (added.length > 0) await this.events()?.emit(botRoleGranted, { tenantId, tgUserId, role, grantedBy });
     return added.length > 0;
   }
 
   /** Takes `role` from a Telegram user. A config role stays. False when the user did not hold the row. */
-  async revoke(tenantId: string, tgUserId: number, role: string): Promise<boolean> {
+  async revoke(tenantId: string, tgUserId: number, role: string, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).revoke(tenantId, tgUserId, role);
     checkRole(role);
     const gone = await this.db()
       .delete(roles)
       .where(and(eq(roles.tenantId, tenantId), eq(roles.tgUserId, tgUserId), eq(roles.role, role)))
       .returning({ id: roles.id });
+    if (gone.length > 0) await this.events()?.emit(botRoleRevoked, { tenantId, tgUserId, role });
     return gone.length > 0;
   }
 

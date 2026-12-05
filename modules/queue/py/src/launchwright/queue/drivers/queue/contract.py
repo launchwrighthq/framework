@@ -75,6 +75,9 @@ class ClaimedJob:
     """The handler state that an earlier run saved with ``ctx.save_state``, or None."""
     affinity: str | None = None
     """Only a worker with this affinity claims the job. None: any worker."""
+    trace: Mapping[str, str] | None = None
+    """The trace of the producer (``traceparent`` and ``request_id``), which the worker
+    continues. None: the run starts a new trace."""
 
 
 @dataclass(frozen=True)

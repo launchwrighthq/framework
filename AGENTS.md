@@ -19,6 +19,9 @@ package.
 - **Drivers.** Every driver kind has `drivers/<kind>/contract.mts` (or `contract.py`), a `fake`
   driver and a contract suite. Every driver runs the suite.
 - **No environment reads in modules.** Config arrives through the kernel config section.
+- **Executors.** A service method that writes takes `{ tx }` (TS) or `conn=` (Python). A Python
+  file that connects takes an injected `connect`. `tools/tests/guards/repo/direct-connect.test.mts`
+  checks the connects.
 - **Errors.** No empty `catch`, no bare `except`. Wrap with `LaunchwrightError` and a cause.
 - **Secrets.** Compare signatures and tokens with `safeEqual` / `safe_equal`. Never log a value.
 - **Provider tests.** Real-provider drivers use recorded HTTP fixtures, never live calls.
@@ -61,6 +64,11 @@ land command of agent-harness reads.
 A new test folder gets its line in `.devbox/steps`. `tools/tests/guards/repo/devbox-steps.test.mts`
 fails when a module, `cli`, `tools` or a theme has tests and no step.
 
+A new public export of a shared module or a surface needs an entry in
+`contracts/operations/<module>.json` (`tools/tests/guards/repo/operations.test.mts`). A provider
+driver calls HTTP through `providerRequest` or `provider_request` only
+(`tools/tests/guards/repo/provider-http.test.mts`).
+
 ```bash
 node_modules/.bin/devbox verify                   # the land gate, on a devbox host
 node_modules/.bin/devbox verify --plan            # what it would run, and why
@@ -77,7 +85,7 @@ overload a workstation. `pnpm lw-test` sends a selection and a full run to devbo
 `targets.full` are `devbox-ssh`). Run the other checks through `devbox run`:
 
 ```bash
-node_modules/.bin/devbox run -- pnpm -r typecheck
+node_modules/.bin/devbox run -- pnpm typecheck
 node_modules/.bin/devbox run -- pnpm lw-docs stale
 ```
 
@@ -98,7 +106,7 @@ The steps of `tools/repo/gate.sh`, in order:
 | `install` | `CI=true pnpm install --frozen-lockfile`, `uv sync --all-packages --frozen`, `pnpm --filter @launchwrighthq/qa-adapter exec playwright install chromium` | A lockfile is stale. |
 | `deps` | `node tools/repo/check-deps.mjs`, `node tools/repo/check-imports.mjs`, then `node --import tsx tools/repo/check-version.mts` | Two workspace packages declare two ranges of one dependency, the workspace has a cycle, a file imports a package that its package does not list, a shipped file imports a dependency whose `@types` package is a dev dependency only, or a module, CLI, theme, tools or docs manifest holds a version other than the root `VERSION`. |
 | `cli` | `tools/repo/cli-dist.sh`: builds `cli/dist`, or reuses it when it matches the CLI sources | The CLI does not build. |
-| `typecheck` | `pnpm -r typecheck` | A package has a type error. |
+| `typecheck` | `tsc -b` at the root (the project references of each package), then `typecheck` of each playground app | A package has a type error. |
 | `test` | `node --import tsx tools/repo/test.mts --all --target local` | A TS or Python test fails. |
 | `contracts` | Vitest on `modules/<m>/ts/tests/contract` of each module (the TS suites; the `test` step and the CI job `contracts-py` run the Python suites) | A driver fails its contract suite, or no module has a suite. The output names the module. |
 | `ruff` | `uv run --no-sync ruff check modules playground/apps/ai playground/tests` | A Python file breaks a ruff rule. |
@@ -113,6 +121,14 @@ The steps of `tools/repo/gate.sh`, in order:
 The `test` step leaves `playground/` out (`testing.exclude` in `tools/repo/framework-config.mts`).
 The playground is a project of its own, and the `playground` step runs its tests.
 
+The root `tsconfig.json` references every package. Each package tsconfig sets `references` to the
+workspace packages that its `package.json` lists, and `tsconfig.base.json` sets `composite` with
+declarations in `<package>/node_modules/.tsbuild`. `tsc -b` checks each package once and reads the
+declarations of its references. A new workspace dependency gets its line in `references`:
+`tools/tests/guards/repo/ts-references.test.mts` fails without it. A provider driver with a heavy
+SDK exports from a subpath, and `tools/tests/guards/repo/driver-subpaths.test.mts` fails when the
+`.` export of a module loads an AWS or Anthropic SDK file.
+
 `check-deps.mjs` keeps one range per dependency, so `instanceof` works across modules. Align on
 the newer range. The root `node_modules` holds no hoisted package, so each package lists every
 dependency that its tests import. The playground and `tools/` are workspace packages too. The
@@ -120,6 +136,14 @@ root `package.json` lists the root tooling only. The tests of `kernel`, `env` an
 take `fakeClock`, `tmpDir` and `sweep` from `@launchwrighthq/kernel/testing`, because `testing` has
 them as peers.
 `lint.sh <module ...>` lints some modules and skips a Python-only one.
+
+The structure guards of `tools/tests/guards/repo/` each keep an allow list under `tools/fixtures/`
+that only shrinks. `function-length` fails a function over 100 lines. `class-size` fails a service
+class over 300 lines and a chain of more than 2 abstract classes. `error-types` fails a plain
+`throw new Error` in server code and a `gpu` code without `gpu.`. `py-duplicates` fails 8 body
+lines that two Python files share. `shared-helpers` fails a second definition of a shared helper.
+The lint rule `lw/no-boolean-switch` fails a boolean parameter of an exported method beyond
+`tools/fixtures/boolean-switches/allowed.txt`.
 
 The devbox client is the root devDependency
 `"@launchwrighthq/devbox-client": "github:launchwrighthq/devbox-client#v<version>"`.

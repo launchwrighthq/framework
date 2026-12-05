@@ -81,6 +81,7 @@ Route groups, middleware, the Hono app with a request scope, runtime entries, sa
 | `storage` | `custom` | optional | Moved to `storage.http`. A value fails at boot. |
 | `strictPath` | `boolean` | `false` | Refuses an ambiguous request path with 400 `http.path.ambiguous`. |
 | `timeoutMs` | `integer` | `30000` | The longest time for a response of a route without its own `timeout`. |
+| `trace.accept` | `proxy \| always \| never` | `"proxy"` | Whose `traceparent` and `x-request-id` a request continues: `proxy` (a peer in `trustedProxies`), `always` or `never`. See "Request id and trace". |
 | `trustedProxies` | `array` | `[]` | Addresses, CIDR ranges or presets of trusted proxies. `clientIp` reads `X-Forwarded-For` from the right through them only. The preset `cloudflare` gives the published Cloudflare ranges (`TRUSTED_PROXY_PRESETS`). |
 | `version.enabled` | `boolean` | `true` | The route `GET /version`. |
 
@@ -103,6 +104,7 @@ Route groups, middleware, the Hono app with a request scope, runtime entries, sa
 - [Pages and Loaders](/basics/pages-loaders)
 - [Providers](/architecture/providers)
 - [Rate Limiting](/basics/rate-limiting)
+- [Request IDs and Tracing](/basics/tracing)
 - [Request Lifecycle](/architecture/request-lifecycle)
 - [Requests and Responses](/basics/requests-responses)
 - [Routing](/basics/routing)

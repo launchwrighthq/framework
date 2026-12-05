@@ -43,7 +43,7 @@ const windowSchema = z.union([z.string(), z.number()]).superRefine((v, ctx) => {
 });
 
 const policyObject = z
-  .object({
+  .strictObject({
     /** Takes per window. For a token bucket: the refill per window. */
     limit: z.number().int().positive(),
     /** The window, for example `1m`. */
@@ -73,7 +73,7 @@ const policyObject = z
      * `maxLimit` is `limit` and `minWindow` is `window`.
      */
     dynamic: z
-      .object({
+      .strictObject({
         limit: z.string().min(1).optional(),
         window: z.string().min(1).optional(),
         minLimit: z.number().int().positive().default(1),
@@ -119,9 +119,9 @@ const policyName = z.string().regex(/^[a-z0-9][a-z0-9._-]*$/, 'must be lower cas
  * `parent` names a quota that each reserve also holds in. `holdSeconds`: the sweep releases a
  * hold with no commit or release after this time.
  */
-const quotaSchema = z.object({
+const quotaSchema = z.strictObject({
   window: z.literal('day'),
-  limit: z.union([z.number().int().nonnegative(), z.object({ config: z.string().min(1) })]),
+  limit: z.union([z.number().int().nonnegative(), z.strictObject({ config: z.string().min(1) })]),
   parent: policyName.optional(),
   holdSeconds: z.number().int().positive().default(3_600),
 });
@@ -138,14 +138,14 @@ export type QuotaConfig = z.infer<typeof quotaSchema>;
  * - `sweep`: the cron and the batch of the `ratelimit.sweep` job of the `database` store and the
  *   quotas. `quotaDays`: the days a past quota window and its settled holds stay.
  */
-export const ratelimitConfig = z.object({
+export const ratelimitConfig = z.strictObject({
   store: z.string().min(1).optional(),
   drivers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   policies: z.record(policyName, policySchema).default({}),
   quotas: z.record(policyName, quotaSchema).default({}),
   logIntervalMs: z.number().int().positive().default(60_000),
   sweep: z
-    .object({
+    .strictObject({
       enabled: z.boolean().default(true),
       cron: z.string().min(1).default('*/10 * * * *'),
       batch: z.number().int().positive().default(1_000),

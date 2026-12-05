@@ -1,11 +1,12 @@
 // The final step of a forward route: it sends the request to the app process and
 // streams the answer back. The route chain ran the session, origin and rate-limit checks before it.
-import { type Clock, LaunchwrightError, type Logger, messageOf } from '@launchwrighthq/kernel';
+import { type Clock, currentTrace, formatTraceparent, LaunchwrightError, type Logger, messageOf } from '@launchwrighthq/kernel';
 import type { HttpConfig } from '../config.mts';
 import type { ForwardAuthDriver } from '../drivers/forward-auth/contract.mts';
 import { HttpError, type RequestContext } from './context.mts';
 import type { ForwardAuthManager } from './forward-auth.mts';
 import type { RouteEntry } from './routes.mts';
+import { REQUEST_ID_HEADER, TRACEPARENT_HEADER } from './trace.mts';
 
 /** The headers that belong to one connection. A proxy never passes them on (RFC 9110 7.6.1). */
 const HOP_HEADERS = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
@@ -34,7 +35,18 @@ function upstreamHeaders(ctx: RequestContext, actor: Record<string, string>, own
   headers.set('x-forwarded-host', ctx.host ?? ctx.url.host);
   headers.set('x-forwarded-proto', ctx.url.protocol.slice(0, -1));
   for (const [name, value] of Object.entries(actor)) headers.set(name, value);
+  setTraceHeaders(headers);
   return headers;
+}
+
+/** Replaces the trace headers of the client with the trace of this request, so the app process continues it. */
+function setTraceHeaders(headers: Headers): void {
+  headers.delete(TRACEPARENT_HEADER);
+  headers.delete(REQUEST_ID_HEADER);
+  const trace = currentTrace();
+  if (trace === undefined) return;
+  headers.set(TRACEPARENT_HEADER, formatTraceparent(trace));
+  if (trace.requestId !== undefined) headers.set(REQUEST_ID_HEADER, trace.requestId);
 }
 
 /** The answer for the client: the status, the body stream and each header except the hop headers. */

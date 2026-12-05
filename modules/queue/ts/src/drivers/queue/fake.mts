@@ -8,6 +8,7 @@ import {
   type DeadJob,
   DEFAULT_LEASE_LOSS,
   type EnqueueInput,
+  enqueueTrace,
   type JobState,
   type KindStats,
   type LeaseLossPolicy,
@@ -64,6 +65,7 @@ export class FakeQueueDriver extends BaseDriver implements QueueDriver {
       }
     }
     const id = uuidv7();
+    const trace = enqueueTrace(j);
     this.jobs.set(id, {
       id,
       kind: j.kind,
@@ -85,6 +87,7 @@ export class FakeQueueDriver extends BaseDriver implements QueueDriver {
       pausedFrom: null,
       result: null,
       notify: j.notify ?? null,
+      ...(trace !== null ? { trace } : {}),
     });
     return id;
   }
@@ -119,6 +122,7 @@ export class FakeQueueDriver extends BaseDriver implements QueueDriver {
       dedupeKey: j.dedupeKey,
       leaseLosses: j.leaseLosses,
       generation: j.generation,
+      ...(j.trace ? { trace: j.trace } : {}),
     };
   }
 

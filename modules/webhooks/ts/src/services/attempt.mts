@@ -17,6 +17,8 @@ export interface AttemptRequest {
   event: string;
   deliveryId: string;
   timeoutMs: number;
+  /** The longest `Retry-After` wait. Absent: `RETRY_AFTER_CAP_MS`. */
+  retryAfterCapMs?: number;
   /** The wire format. Absent: `Lw-Signature` v2 and the `Lw-*` headers. */
   signer?: Omit<WebhookSigner, 'envelope'>;
 }
@@ -42,10 +44,10 @@ export function outcomeOf(status: number): AttemptOutcome['kind'] {
 
 /**
  * The wait that a `Retry-After` header asks for, in milliseconds: delta seconds or an HTTP date
- * (RFC 9110 10.2.3). A wait above 24 hours is cut to 24 hours. Undefined when the header is
- * absent, unreadable, or not in the future.
+ * (RFC 9110 10.2.3). A wait above `capMs` is cut to it. Undefined when the header is absent,
+ * unreadable, or not in the future.
  */
-export function parseRetryAfter(header: string | null, nowMs: number): number | undefined {
+export function parseRetryAfter(header: string | null, nowMs: number, capMs = RETRY_AFTER_CAP_MS): number | undefined {
   if (header === null) return undefined;
   const value = header.trim();
   let ms: number;
@@ -53,7 +55,7 @@ export function parseRetryAfter(header: string | null, nowMs: number): number | 
   else if (/[a-z]/i.test(value)) ms = Date.parse(value) - nowMs;
   else return undefined;
   if (!Number.isFinite(ms) || ms <= 0) return undefined;
-  return Math.min(ms, RETRY_AFTER_CAP_MS);
+  return Math.min(ms, capMs);
 }
 
 /** Each error in the cause chain, the first one included. */
@@ -132,6 +134,6 @@ export async function attemptDelivery(fetch: SafeFetch, req: AttemptRequest, now
   const location = res.status >= 300 && res.status < 400 ? '; an endpoint must not redirect' : '';
   const error = `HTTP ${res.status} from ${host}${location}`;
   if (kind === 'permanent') return { kind, status: res.status, error, durationMs };
-  const retryAfterMs = parseRetryAfter(res.headers.get('retry-after'), nowMs());
+  const retryAfterMs = parseRetryAfter(res.headers.get('retry-after'), nowMs(), req.retryAfterCapMs);
   return { kind, status: res.status, error, durationMs, ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) };
 }

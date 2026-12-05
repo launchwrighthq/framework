@@ -1276,6 +1276,7 @@ queue_jobs = sa.Table(
     sa.Column('state_data', postgresql.JSONB(), nullable=True),
     sa.Column('affinity', sa.Text(), nullable=True),
     sa.Column('notify', sa.Text(), nullable=True),
+    sa.Column('trace', postgresql.JSONB(), nullable=True),
     sa.Index('queue_jobs_tenant_id_index', 'tenant_id', unique=False),
     sa.Index('queue_jobs_state_priority_run_at_index', 'state', 'priority', 'run_at', unique=False),
     sa.Index('queue_jobs_state_lease_until_index', 'state', 'lease_until', unique=False),
@@ -1303,6 +1304,7 @@ queue_outbox = sa.Table(
     sa.Column('delivered_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('dead_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('ordering_key', sa.Text(), nullable=True),
+    sa.Column('trace', postgresql.JSONB(), nullable=True),
     sa.Index('queue_outbox_tenant_id_index', 'tenant_id', unique=False),
     sa.Index('queue_outbox_delivered_at_available_at_index', 'delivered_at', 'available_at', unique=False),
 )

@@ -130,7 +130,8 @@ names the key, for example `ai-media.stt.drivers.openai-compatible.baseUrl`.
 ### The Model Table {#the-model-table}
 
 A role is one entry of the model table, written as `[<kind>.<role>]` with a `driver`, a `model` and
-options. The table lives in `models.toml`. The `podcasts` table has a default transcriber, a
+the options of the driver call in `extra`. Any other key of a role fails boot. The table lives in
+`models.toml`. The `podcasts` table has a default transcriber, a
 narrator voice for English and German, a default image model and a default guard:
 
 ```toml
@@ -142,20 +143,20 @@ model = "large-v3"
 driver = "elevenlabs"
 model = "eleven_multilingual_v2"
 languages = ["en", "de"]
-voice = "21m00Tcm4TlvDq8ikWAM"
+extra = { voice = "21m00Tcm4TlvDq8ikWAM" }
 
 [tts.kokoro]
 driver = "openai-compatible"
 model = "kokoro"
-voice = "af_heart"
+extra = { voice = "af_heart" }
 
 [image.default]
 driver = "comfyui"
-steps = 4
+extra = { steps = 4 }
 
 [video.default]
 driver = "comfyui"
-steps = 20
+extra = { steps = 20 }
 
 [guard.default]
 driver = "openai-compatible"

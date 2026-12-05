@@ -2,7 +2,10 @@ import { BaseDriver, type Clock, LaunchwrightError, systemClock, z } from '@laun
 import { isRedirect } from '@launchwrighthq/kernel/fetch';
 import { STORE_SPEC_VERSION, type SecretsDriver } from './contract.mts';
 
-const infisicalConfig = z.object({
+/** The default of `refreshMs`. */
+const REFRESH_MS = 60_000;
+
+export const infisicalConfig = z.strictObject({
   /** The Infisical instance. */
   siteUrl: z.url().default('https://app.infisical.com'),
   /** A machine identity with Universal Auth. */
@@ -14,15 +17,14 @@ const infisicalConfig = z.object({
   environment: z.string().min(1),
   secretPath: z.string().startsWith('/').default('/'),
   timeoutMs: z.number().int().min(1).default(10_000),
+  /** The time before the token expires at which the driver logs in again. */
+  refreshMs: z.number().int().min(0).default(REFRESH_MS),
 });
 
 interface RawSecret {
   secretKey?: string;
   secretValue?: string;
 }
-
-/** The time before expiry at which the driver logs in again. */
-const REFRESH_MS = 60_000;
 
 /**
  * Infisical, through its REST API with a Universal Auth machine identity. It reads and writes
@@ -90,7 +92,7 @@ export class InfisicalSecretsDriver extends BaseDriver implements SecretsDriver 
   }
 
   private async accessToken(): Promise<string> {
-    if (this.token && this.token.expiresAt - this.clock.now() > REFRESH_MS) return this.token.value;
+    if (this.token && this.token.expiresAt - this.clock.now() > this.c.refreshMs) return this.token.value;
     this.login ??= this.doLogin().finally(() => {
       this.login = undefined;
     });

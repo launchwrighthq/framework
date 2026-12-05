@@ -1,0 +1,238 @@
+{
+  "module": "storage",
+  "scope": "shared",
+  "operations": {
+    "assertKey": {
+      "ts": "assertKey",
+      "py": "assert_key"
+    },
+    "assertPrefix": {
+      "ts": "assertPrefix",
+      "py": "assert_prefix"
+    },
+    "bunnyConfig": {
+      "ts": "bunnyConfig",
+      "py": "BunnyConfig"
+    },
+    "bunnyHost": {
+      "ts": "bunnyHost",
+      "py": "bunny_host"
+    },
+    "BunnyStorageDriver": {
+      "ts": "BunnyStorageDriver",
+      "py": "BunnyStorageDriver"
+    },
+    "CheckedPut": {
+      "py": "CheckedPut",
+      "reason": "py-type"
+    },
+    "checkPresign": {
+      "ts": "checkPresign",
+      "py": "check_presign"
+    },
+    "ChecksumStorageDriver": {
+      "py": "ChecksumStorageDriver",
+      "reason": "py-helper"
+    },
+    "config_prefix": {
+      "py": "config_prefix",
+      "reason": "A pydantic field check of a config key prefix for the settings classes of Python modules. It wraps assert_prefix, the twin of assertPrefix."
+    },
+    "DEFAULT_MAX_TTL": {
+      "ts": "DEFAULT_MAX_TTL",
+      "reason": "ts-helper"
+    },
+    "DEFAULT_STORAGE_TIMEOUT_MS": {
+      "ts": "DEFAULT_STORAGE_TIMEOUT_MS",
+      "reason": "ts-helper"
+    },
+    "DeferredS3StorageDriver": {
+      "ts": "DeferredS3StorageDriver",
+      "reason": "ts-helper"
+    },
+    "FakeStorageDriver": {
+      "ts": "FakeStorageDriver",
+      "py": "FakeStorageDriver"
+    },
+    "KEY_PATTERN": {
+      "ts": "KEY_PATTERN",
+      "reason": "ts-helper"
+    },
+    "KEY_VARIABLES": {
+      "ts": "KEY_VARIABLES",
+      "reason": "ts-helper"
+    },
+    "KeyTemplate": {
+      "ts": "KeyTemplate",
+      "py": "KeyTemplate"
+    },
+    "keyTemplateSchema": {
+      "ts": "keyTemplateSchema",
+      "reason": "ts-config-schema"
+    },
+    "keyTemplatesSchema": {
+      "ts": "keyTemplatesSchema",
+      "reason": "ts-config-schema"
+    },
+    "LOCAL_PARAMS": {
+      "ts": "LOCAL_PARAMS",
+      "reason": "ts-helper"
+    },
+    "localConfig": {
+      "ts": "localConfig",
+      "py": "LocalConfig"
+    },
+    "LocalGrant": {
+      "ts": "LocalGrant",
+      "py": "LocalGrant"
+    },
+    "localPresignedUrl": {
+      "ts": "localPresignedUrl",
+      "py": "local_presigned_url"
+    },
+    "localSignature": {
+      "ts": "localSignature",
+      "py": "local_signature"
+    },
+    "LocalStorageDriver": {
+      "ts": "LocalStorageDriver",
+      "py": "LocalStorageDriver"
+    },
+    "MAX_EXPIRES_IN": {
+      "ts": "MAX_EXPIRES_IN",
+      "reason": "ts-helper"
+    },
+    "MAX_PARTS": {
+      "py": "MAX_PARTS",
+      "reason": "py-helper"
+    },
+    "MIN_PART_SIZE": {
+      "ts": "MIN_PART_SIZE",
+      "py": "MIN_PART_SIZE"
+    },
+    "MultipartStorageDriver": {
+      "py": "MultipartStorageDriver",
+      "reason": "py-helper"
+    },
+    "object_sha256": {
+      "py": "object_sha256",
+      "reason": "py-helper"
+    },
+    "ObjectInfo": {
+      "ts": "ObjectInfo",
+      "py": "ObjectInfo"
+    },
+    "ObjectStream": {
+      "py": "ObjectStream",
+      "reason": "py-helper"
+    },
+    "open_stream": {
+      "py": "open_stream",
+      "reason": "py-helper"
+    },
+    "parseS3Config": {
+      "ts": "parseS3Config",
+      "reason": "ts-config-schema"
+    },
+    "PresignedRequest": {
+      "ts": "PresignedRequest",
+      "py": "PresignedRequest"
+    },
+    "PresignRequest": {
+      "ts": "PresignRequest",
+      "py": "PresignRequest"
+    },
+    "PresignRule": {
+      "ts": "PresignRule",
+      "py": "PresignRule"
+    },
+    "readAll": {
+      "ts": "readAll",
+      "reason": "ts-helper"
+    },
+    "readText": {
+      "ts": "readText",
+      "reason": "ts-helper"
+    },
+    "S3_CAPABILITIES": {
+      "ts": "S3_CAPABILITIES",
+      "reason": "ts-helper"
+    },
+    "s3_client_for": {
+      "py": "s3_client_for",
+      "reason": "py-helper"
+    },
+    "s3Config": {
+      "ts": "s3Config",
+      "py": "S3Config"
+    },
+    "S3StorageDriver": {
+      "py": "S3StorageDriver",
+      "reason": "py-helper"
+    },
+    "STORAGE": {
+      "ts": "STORAGE",
+      "reason": "ts-token"
+    },
+    "STORAGE_SPEC_VERSION": {
+      "ts": "STORAGE_SPEC_VERSION",
+      "py": "STORAGE_SPEC_VERSION"
+    },
+    "StorageBody": {
+      "ts": "StorageBody",
+      "py": "StorageBody"
+    },
+    "storageConfig": {
+      "ts": "storageConfig",
+      "py": "StorageSettings"
+    },
+    "StorageDriver": {
+      "ts": "StorageDriver",
+      "py": "StorageDriver"
+    },
+    "storageKey": {
+      "ts": "storageKey",
+      "py": "storage_key"
+    },
+    "StorageManager": {
+      "ts": "StorageManager",
+      "py": "StorageManager"
+    },
+    "storageProvider": {
+      "ts": "storageProvider",
+      "py": "StorageProvider"
+    },
+    "STREAM_CHUNK": {
+      "py": "STREAM_CHUNK",
+      "reason": "py-type"
+    },
+    "StreamingStorageDriver": {
+      "py": "StreamingStorageDriver",
+      "reason": "py-helper"
+    },
+    "TEMPLATE_NAME_PATTERN": {
+      "ts": "TEMPLATE_NAME_PATTERN",
+      "reason": "ts-helper"
+    },
+    "TEMPLATE_PATTERN": {
+      "ts": "TEMPLATE_PATTERN",
+      "reason": "ts-helper"
+    },
+    "toBytes": {
+      "ts": "toBytes",
+      "reason": "ts-helper"
+    },
+    "toReadable": {
+      "ts": "toReadable",
+      "reason": "ts-helper"
+    },
+    "verifyLocalSignature": {
+      "ts": "verifyLocalSignature",
+      "py": "verify_local_signature"
+    },
+    "withGeneration": {
+      "ts": "withGeneration",
+      "py": "with_generation"
+    }
+  }
+}

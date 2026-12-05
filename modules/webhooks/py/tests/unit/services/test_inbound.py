@@ -3,12 +3,15 @@ import hashlib
 import hmac
 import json
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
 import pytest
 from launchwright.kernel import LaunchwrightError
 from launchwright.testing import FakeClock
 from launchwright.webhooks import (
     FunctionVerifier,
+    Refused,
     Verified,
     VerifiedInbound,
     hmac_sha256_hex,
@@ -174,3 +177,39 @@ def test_a_project_verifier() -> None:
     out = verify_inbound(b"{}", {"X-Id": "a1"}, verifier)
     assert isinstance(out, VerifiedInbound)
     assert (out.id, out.dedupe_key) == ("a1", None)
+
+
+DRIFT = Path(__file__).parents[6] / "contracts" / "drift" / "standard-webhooks.json"
+VECTORS: dict[str, Any] = json.loads(DRIFT.read_text(encoding="utf-8"))
+MESSAGE: dict[str, Any] = VECTORS["message"]
+
+
+def verify_vector(secret: str, ts: str, signature: str) -> Verified | Refused:
+    verifier = standard_webhooks(secret, MESSAGE["toleranceSec"])
+    headers = {"webhook-id": MESSAGE["id"], "webhook-timestamp": ts, "webhook-signature": signature}
+    return verifier.verify(MESSAGE["body"].encode(), headers, MESSAGE["nowSec"])
+
+
+def test_gives_each_signed_timestamp_the_outcome_that_ts_gives() -> None:
+    cases = VECTORS["timestamps"]
+    outcomes = [verify_vector(MESSAGE["secret"], c["ts"], c["signature"]) for c in cases]
+    got = [
+        {"timestamp": o.timestamp} if isinstance(o, Verified) else {"reason": o.reason}
+        for o in outcomes
+    ]
+    want = [
+        {"reason": c["reason"]} if "reason" in c else {"timestamp": c["timestamp"]} for c in cases
+    ]
+    assert got == want
+
+
+def test_accepts_or_refuses_each_whsec_secret_as_ts_does() -> None:
+    def outcome(secret: str) -> bool | str:
+        try:
+            out = verify_vector(secret, str(MESSAGE["nowSec"]), VECTORS["secretSignature"])
+        except LaunchwrightError as error:
+            return error.code
+        return isinstance(out, Verified)
+
+    cases = VECTORS["secrets"]
+    assert [outcome(c["secret"]) for c in cases] == [c.get("code", True) for c in cases]

@@ -1,5 +1,5 @@
 // The in-app feed that the `in-app` channel writes.
-import { type Db, paged } from '@launchwrighthq/db';
+import { type Db, paged, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import { and, asc, count, desc, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm';
 import { inbox } from '../schema.mts';
@@ -69,7 +69,8 @@ export class Inbox {
   }
 
   /** Marks items read: the listed ids, or every unread item. Returns the count. `at` defaults to the clock time. */
-  async markRead(userId: string, ids?: string[], at: Date = this.clock().date()): Promise<number> {
+  async markRead(userId: string, ids?: string[], at: Date = this.clock().date(), opts: WriteOptions = {}): Promise<number> {
+    if (opts.tx) return withTx(this, opts.tx).markRead(userId, ids, at);
     if (ids !== undefined && ids.length === 0) return 0;
     const rows = await this.db()
       .update(inbox)
@@ -80,7 +81,8 @@ export class Inbox {
   }
 
   /** Deletes one item of the user. Returns true when it existed. */
-  async remove(userId: string, id: string): Promise<boolean> {
+  async remove(userId: string, id: string, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).remove(userId, id);
     const rows = await this.db()
       .delete(inbox)
       .where(and(eq(inbox.userId, userId), eq(inbox.id, id)))

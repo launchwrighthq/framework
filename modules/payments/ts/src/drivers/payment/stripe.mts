@@ -6,6 +6,7 @@ import { money } from '../../services/money.mts';
 import { type DriverDeps, expectAnswer, type FetchFn, formEncode, requestJson } from '../../services/provider-http.mts';
 import { hexMatches, requireFresh, timedSignatures } from '../../services/signatures.mts';
 import {
+  type CancelOptions,
   type CheckoutInput,
   header,
   type PayMethod,
@@ -24,7 +25,7 @@ import {
   type WebhookHeaders,
 } from './contract.mts';
 
-export const stripePaymentConfig = z.object({
+export const stripePaymentConfig = z.strictObject({
   /** The secret API key, `sk_live_` or `sk_test_`. */
   secretKey: z.string().min(1),
   /** The webhook endpoint secret, `whsec_`. */
@@ -36,7 +37,7 @@ export const stripePaymentConfig = z.object({
   timeoutMs: z.number().int().positive().default(15_000),
   /** The methods that `listMethods` gives. Stripe Checkout picks the real ones per buyer. */
   methods: z
-    .array(z.object({ id: z.string().min(1), label: z.string().min(1) }))
+    .array(z.strictObject({ id: z.string().min(1), label: z.string().min(1) }))
     .default([{ id: 'card', label: 'Card' }]),
 });
 export type StripePaymentConfig = z.infer<typeof stripePaymentConfig>;
@@ -74,7 +75,7 @@ export class StripePaymentDriver extends BaseDriver implements PaymentDriver {
   constructor(cfg: Record<string, unknown>, deps: DriverDeps = {}) {
     super('stripe', PAYMENT_SPEC_VERSION, ['hostedCheckout', 'subscriptions', 'refunds', 'webhooks']);
     this.cfg = stripePaymentConfig.parse(cfg);
-    this.fetchFn = deps.fetch ?? ((input, init) => fetch(input, init));
+    this.fetchFn = deps.fetch ?? globalThis.fetch;
     const clock = deps.clock ?? systemClock;
     this.now = () => clock.date();
   }
@@ -101,7 +102,7 @@ export class StripePaymentDriver extends BaseDriver implements PaymentDriver {
     return this.redirectOf(session);
   }
 
-  async cancelSubscription(ref: string, atPeriodEnd: boolean): Promise<void> {
+  async cancelSubscription(ref: string, { atPeriodEnd }: CancelOptions): Promise<void> {
     const path = `/v1/subscriptions/${encodeURIComponent(ref)}`;
     if (atPeriodEnd) await this.call('POST', path, 'subscription.cancel', { cancel_at_period_end: true });
     else await this.call('DELETE', path, 'subscription.cancel');

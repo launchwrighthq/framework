@@ -28,7 +28,7 @@ class Transport extends BaseDriver {
 
 class KeyedTransport extends Transport {
   constructor(cfg: Record<string, unknown>) {
-    const parsed = z.object({ apiKey: z.string() }).parse(cfg);
+    const parsed = z.strictObject({ apiKey: z.string() }).parse(cfg);
     super('keyed', parsed, ['templates']);
   }
 }
@@ -104,6 +104,12 @@ describe('Manager', () => {
   it('checkDrivers() passes when every configured driver has the capabilities', () => {
     const m = new StrictMailManager(cfg({ drivers: { log: {} } }), createContainer());
     expect(() => m.checkDrivers()).not.toThrow();
+  });
+
+  it('checkDrivers() fails with config.key.unknown that names a driver key the driver lacks', () => {
+    const m = new MailManager(cfg({ default: 'keyed', drivers: { keyed: { apiKey: 'k', apiKye: 'k' } } }), createContainer());
+    expect(() => m.checkDrivers()).toThrowError(/mail\.drivers\.keyed\.apiKye/);
+    expect(() => m.checkDrivers()).toThrowError(expect.objectContaining({ code: 'config.key.unknown' }));
   });
 
   it('checkDrivers() fails on an unknown default driver', () => {

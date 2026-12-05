@@ -4,7 +4,7 @@ import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { camel } from '@launchwrighthq/kernel/text';
 import type { ImportedColumn, ImportedSchema, ImportedTable, UnsupportedObject } from './importer.mts';
 import { DEFAULT_SCHEMA, sqlCase } from './names.mts';
-import { canonicalType, tsType } from './sql-types.mts';
+import { canonicalType, sqlTsType } from './sql-types.mts';
 
 export interface GroupFile {
   group: string;
@@ -66,7 +66,7 @@ function builderCall(type: string, sqlName: string, key: string, enums: Enums): 
   const name = sqlCase(key) === sqlName ? '' : `, ${lit(sqlName)}`;
   const base = type.replace(/(\[\])+$/, '');
   const values = enums.get(base);
-  if (values === undefined) return `col.sql<${tsType(type)}>(${lit(type)}${name})`;
+  if (values === undefined) return `col.sql<${sqlTsType(type)}>(${lit(type)}${name})`;
   const union = values.length > 0 ? values.map(lit).join(' | ') : 'string';
   const ts = type === base ? union : `(${union})${type.slice(base.length)}`;
   return `col.enum<${ts}>(${lit(type)}, [${values.map(lit).join(', ')}]${name})`;

@@ -1,8 +1,17 @@
 {
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
     "resolveJsonModule": true
   },
-  "include": ["src/**/*.mts", "src/**/*.json", "tests/**/*.mts"]
+  "include": ["src/**/*.mts", "src/**/*.json", "tests/**/*.mts"],
+  "references": [
+    { "path": "../../cache/ts" },
+    { "path": "../../db/ts" },
+    { "path": "../../http/ts" },
+    { "path": "../../kernel/ts" },
+    { "path": "../../llm/ts" },
+    { "path": "../../queue/ts" },
+    { "path": "../../secrets/ts" },
+    { "path": "../../testing/ts" }
+  ]
 }

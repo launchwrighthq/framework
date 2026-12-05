@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { tmpDir } from '../../../src/testing/index.mts';
 import { describe, expect, it } from 'vitest';
 import { resolveImport } from '../../../src/index.mts';
+import { importSource } from '../../../src/services/import-source.mts';
 
 async function put(dir: string, file: string, text = ''): Promise<void> {
   await mkdir(join(dir, file, '..'), { recursive: true });
@@ -62,5 +63,18 @@ describe('resolveImport', () => {
     for (const [specifier, reason] of cases) {
       expect(() => resolveImport(specifier, root)).toThrow(expect.objectContaining({ code: 'kernel.resolve.failed', context: { specifier, root }, message: `Cannot resolve ${specifier} from ${root}: ${reason}.` }));
     }
+  });
+});
+
+describe('importSource', () => {
+  it('imports a file relative to the folder and gives its exports', async () => {
+    const root = await realpath(await tmpDir());
+    await put(root, 'src/routes.mjs', 'export const answer = 42;\n');
+    expect(await importSource('./src/routes.mjs', root, { code: 'demo.import', what: 'route source' })).toMatchObject({ answer: 42 });
+  });
+
+  it('throws the given code for a package that does not resolve', async () => {
+    const root = await realpath(await tmpDir());
+    await expect(importSource('@demo/absent', root, { code: 'demo.import', what: 'route source' })).rejects.toMatchObject({ code: 'demo.import', context: { source: '@demo/absent' } });
   });
 });

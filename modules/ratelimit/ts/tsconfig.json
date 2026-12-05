@@ -1,10 +1,22 @@
 {
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "jsx": "preserve",
     "jsxImportSource": "react"
   },
-  "include": ["src/**/*.mts", "src/**/*.tsx", "tests/**/*.mts", "tests/**/*.tsx"]
+  "include": ["src/**/*.mts", "src/**/*.tsx", "tests/**/*.mts", "tests/**/*.tsx"],
+  "references": [
+    { "path": "../../api/ts" },
+    { "path": "../../cache/ts" },
+    { "path": "../../config/ts" },
+    { "path": "../../console/ts" },
+    { "path": "../../db/ts" },
+    { "path": "../../http/ts" },
+    { "path": "../../kernel/ts" },
+    { "path": "../../queue/ts" },
+    { "path": "../../rbac/ts" },
+    { "path": "../../testing/ts" },
+    { "path": "../../ui/ts" }
+  ]
 }

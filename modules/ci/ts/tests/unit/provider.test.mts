@@ -22,8 +22,9 @@ describe('ciProvider', () => {
     await app.shutdown();
   });
 
-  it('keeps no remote key: test targets replace ci.remote', () => {
-    expect(ciConfig.parse({ remote: { default: 'devbox' } })).not.toHaveProperty('remote');
+  it('refuses the removed remote key: test targets replace ci.remote', () => {
+    const issues = ciConfig.safeParse({ remote: { default: 'devbox' } }).error?.issues ?? [];
+    expect(issues).toMatchObject([{ code: 'unrecognized_keys', keys: ['remote'] }]);
   });
 
   it('runs one gate step at a time by default', () => {

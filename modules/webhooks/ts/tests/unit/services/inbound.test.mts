@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { createQueueTestDb } from '@launchwrighthq/queue/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -244,5 +245,44 @@ describe('receiveInbound', () => {
     const db = track(await createQueueTestDb());
     const unsigned = { name: 'id-only', verify: () => ({ ok: true as const, id: 'evt_1' }) };
     await expect(receiveInbound(db, 'custom', enc('x'), {}, unsigned)).rejects.toThrow(expect.objectContaining({ code: 'webhooks.inbound.id' }));
+  });
+});
+
+interface StandardVectors {
+  message: { id: string; body: string; nowSec: number; toleranceSec: number; secret: string };
+  timestamps: { ts: string; signature: string; timestamp?: number; reason?: string }[];
+  secrets: { secret: string; ok?: true; code?: string }[];
+  secretSignature: string;
+}
+
+/** The vectors that the Python `standard_webhooks` reads too. */
+const VECTORS = JSON.parse(readFileSync(new URL('../../../../../../contracts/drift/standard-webhooks.json', import.meta.url), 'utf8')) as StandardVectors;
+
+describe('standardWebhooks drift vectors', () => {
+  const { message } = VECTORS;
+  const verifyAt = (secret: string, ts: string, signature: string) =>
+    standardWebhooks(secret, message.toleranceSec).verify({
+      body: enc(message.body),
+      headers: new Headers({ 'webhook-id': message.id, 'webhook-timestamp': ts, 'webhook-signature': signature }),
+      nowSec: message.nowSec,
+    });
+
+  it('gives each signed timestamp the outcome that Python gives', () => {
+    const outcomes = VECTORS.timestamps.map((c) => {
+      const out = verifyAt(message.secret, c.ts, c.signature);
+      return out.ok ? { timestamp: out.timestamp } : { reason: out.reason };
+    });
+    expect(outcomes).toEqual(VECTORS.timestamps.map((c) => (c.reason === undefined ? { timestamp: c.timestamp } : { reason: c.reason })));
+  });
+
+  it('accepts or refuses each whsec_ secret as Python does', () => {
+    const outcomes = VECTORS.secrets.map((c) => {
+      try {
+        return verifyAt(c.secret, String(message.nowSec), VECTORS.secretSignature).ok;
+      } catch (error) {
+        return (error as LaunchwrightError).code;
+      }
+    });
+    expect(outcomes).toEqual(VECTORS.secrets.map((c) => c.code ?? true));
   });
 });

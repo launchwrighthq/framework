@@ -17,6 +17,7 @@ from launchwright.proxy.services.assignment_store import (
     ReleaseReason,
 )
 from launchwright.proxy.services.breaker import BreakerState, CircuitBreaker, Passage
+from launchwright.proxy.services.claim import ClaimContext, ClaimFilter, default_claim_filter
 from launchwright.proxy.services.exit_rows import ExitRow, SecretBox, endpoint_of, values_of
 from launchwright.proxy.services.exit_store import ExitStore
 from launchwright.proxy.services.profiles import ProxyProfiles
@@ -95,6 +96,7 @@ class Allocator:
         box: SecretBox,
         clock: Clock,
         log: logging.Logger,
+        claim_filter: ClaimFilter = default_claim_filter,
     ) -> None:
         self._store = store
         self._exits = exits
@@ -103,6 +105,7 @@ class Allocator:
         self._box = box
         self._clock = clock
         self._log = log
+        self._claim_filter = claim_filter
 
     async def assign(
         self, route: TaskRoute, holder: str, *, country: str | None, subject: str | None
@@ -198,13 +201,13 @@ class Allocator:
         return None
 
     async def _candidates(self, run: _Run) -> list[Candidate]:
-        """Step 4: the exits of the inventory profiles under ``max_per_exit``, and one session
-        per gateway profile."""
+        """Step 4: the exits of the inventory profiles that pass the claim filter, and one
+        session per gateway profile."""
         route = run.route
         inventory = [p for p in route.chain if self._profiles.is_inventory(p)]
         rows = await self._store.candidates(route.task, inventory, run.subject, run.now)
-        cap = route.max_per_exit
-        out = [
+        ctx = ClaimContext(route, run.holder, run.subject, run.now)
+        listed = [
             Candidate(
                 exit_id=r.exit.id,
                 profile=r.exit.profile,
@@ -214,8 +217,8 @@ class Allocator:
                 last_seen_at=r.exit.last_seen_at,
             )
             for r in rows
-            if cap is None or r.load < cap
         ]
+        out = [c for c in listed if self._claim_filter(c, ctx)]
         for p in route.chain:
             if p in inventory:
                 continue

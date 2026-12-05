@@ -28,7 +28,7 @@ const image = (dflt: string) => z.string().refine(isPinned, 'an image with a fix
  * key, never the value. `lw monitoring up` reads the value and gives it to the deploy target.
  */
 export const secretRef = z
-  .object({ secret: z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_./-]*$/, 'a secrets key such as MONITORING_TELEGRAM_TOKEN') })
+  .strictObject({ secret: z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_./-]*$/, 'a secrets key such as MONITORING_TELEGRAM_TOKEN') })
   .strict();
 export type SecretRef = z.infer<typeof secretRef>;
 
@@ -58,7 +58,7 @@ const component = (img: string, mem: string, enabled: boolean) => ({
   cpus: z.number().positive().optional(),
 });
 
-const scrapeJob = z.object({
+const scrapeJob = z.strictObject({
   job: name,
   /** `host:port` pairs on the compose network or reachable from the box. */
   targets: z.array(z.string().regex(/^[^\s/:]+:\d+$/, 'a host:port pair')).min(1),
@@ -66,7 +66,7 @@ const scrapeJob = z.object({
   metricsPath: z.string().startsWith('/').default('/metrics'),
 });
 
-const telegram = z.object({
+const telegram = z.strictObject({
   /** The bot token. Alertmanager reads it from a file that compose mounts. */
   botToken: secretRef,
   chatId: z.number().int(),
@@ -75,7 +75,7 @@ const telegram = z.object({
   sendResolved: z.boolean().default(true),
 });
 
-const email = z.object({
+const email = z.strictObject({
   to: z.array(z.email()).min(1),
   from: z.email(),
   /** `host:port` of the SMTP server. */
@@ -86,7 +86,7 @@ const email = z.object({
   sendResolved: z.boolean().default(true),
 });
 
-const webhook = z.object({
+const webhook = z.strictObject({
   /** A plain URL, or a secrets key when the URL holds a token. */
   url: z.union([z.url(), secretRef]),
   /** The most alerts in one message. 0 sends all. */
@@ -95,11 +95,11 @@ const webhook = z.object({
 });
 
 const receiver = z
-  .object({ name, telegram: telegram.optional(), email: email.optional(), webhook: webhook.optional() })
+  .strictObject({ name, telegram: telegram.optional(), email: email.optional(), webhook: webhook.optional() })
   .refine((r) => r.telegram !== undefined || r.email !== undefined || r.webhook !== undefined, 'a receiver needs telegram, email or webhook');
 export type ReceiverConfig = z.infer<typeof receiver>;
 
-const route = z.object({
+const route = z.strictObject({
   /** Alertmanager matchers, for example `severity="critical"`. */
   matchers: z.array(z.string().min(1)).min(1),
   receiver: name,
@@ -108,16 +108,16 @@ const route = z.object({
 });
 
 const postgres = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('bundled'), image: image(DEFAULT_IMAGES.postgres), memory: memory.default('512m'), password: secretRef }),
-  z.object({ mode: z.literal('external'), url: secretRef }),
+  z.strictObject({ mode: z.literal('bundled'), image: image(DEFAULT_IMAGES.postgres), memory: memory.default('512m'), password: secretRef }),
+  z.strictObject({ mode: z.literal('external'), url: secretRef }),
 ]);
 const redis = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('none') }),
-  z.object({ mode: z.literal('bundled'), image: image(DEFAULT_IMAGES.valkey), memory: memory.default('128m') }),
-  z.object({ mode: z.literal('external'), url: secretRef }),
+  z.strictObject({ mode: z.literal('none') }),
+  z.strictObject({ mode: z.literal('bundled'), image: image(DEFAULT_IMAGES.valkey), memory: memory.default('128m') }),
+  z.strictObject({ mode: z.literal('external'), url: secretRef }),
 ]);
 
-const user = z.object({
+const user = z.strictObject({
   name: z.string().regex(/^[A-Za-z0-9_.-]+$/, 'a user name: letters, digits, ".", "-" and "_"'),
   /** The secrets key that holds the bcrypt hash of the password (`caddy hash-password`). */
   passwordHash: secretRef,
@@ -125,7 +125,7 @@ const user = z.object({
   access: z.enum(['read', 'write', 'all']).default('read'),
 });
 
-const ruleSettings = z.object({
+const ruleSettings = z.strictObject({
   /** Error log lines per service in 5 minutes that fire `HighErrorLogRate`. */
   errorLogsPer5m: z.number().int().positive().default(50),
   /** The share of 5xx answers in 10 minutes that fires `HighHttpErrorRate`. */
@@ -148,16 +148,16 @@ const driverMap = z.record(z.string(), z.record(z.string(), z.unknown())).prefau
  * a site in the Caddyfile. Every password, token and URL with a credential is a `secretRef`.
  */
 export const monitoringConfig = z
-  .object({
+  .strictObject({
     /** The compose project name. */
     project: name.default('monitoring'),
     /** Where `lw monitoring render` writes the files, relative to the project root. */
     outDir: z.string().min(1).default('deploy/monitoring'),
     /** The address every component publishes its port on. Keep it a loopback or tailnet address. */
     bind: z.string().min(1).default('127.0.0.1'),
-    disk: z.object({ total: byteSize.optional() }).prefault({}),
+    disk: z.strictObject({ total: byteSize.optional() }).prefault({}),
     victoriametrics: z
-      .object({
+      .strictObject({
         ...component(DEFAULT_IMAGES.victoriametrics, '1024m', true),
         hostname: hostname.optional(),
         retention: duration.default('90d'),
@@ -168,7 +168,7 @@ export const monitoringConfig = z
       })
       .prefault({}),
     vmalert: z
-      .object({
+      .strictObject({
         ...component(DEFAULT_IMAGES.vmalert, '128m', true),
         hostname: hostname.optional(),
         evaluationInterval: duration.default('1m'),
@@ -176,7 +176,7 @@ export const monitoringConfig = z
       })
       .prefault({}),
     alertmanager: z
-      .object({
+      .strictObject({
         ...component(DEFAULT_IMAGES.alertmanager, '128m', true),
         hostname: hostname.optional(),
         retention: duration.default('120h'),
@@ -191,7 +191,7 @@ export const monitoringConfig = z
       })
       .prefault({}),
     victorialogs: z
-      .object({
+      .strictObject({
         ...component(DEFAULT_IMAGES.victorialogs, '1024m', true),
         hostname: hostname.optional(),
         retention: duration.default('30d'),
@@ -199,7 +199,7 @@ export const monitoringConfig = z
       })
       .prefault({}),
     glitchtip: z
-      .object({
+      .strictObject({
         ...component(DEFAULT_IMAGES.glitchtip, '1024m', false),
         /** The public name that the proxy serves. GlitchTip builds its links and DSNs from it. */
         hostname: hostname.optional(),
@@ -224,7 +224,7 @@ export const monitoringConfig = z
       })
       .prefault({}),
     grafana: z
-      .object({
+      .strictObject({
         ...component(DEFAULT_IMAGES.grafana, '256m', false),
         hostname: hostname.optional(),
         /** Required when enabled. */
@@ -232,7 +232,7 @@ export const monitoringConfig = z
       })
       .prefault({}),
     blackbox: z
-      .object({
+      .strictObject({
         ...component(DEFAULT_IMAGES.blackbox, '64m', true),
         /** Extra HTTPS URLs to probe for an answer and a certificate, besides the stack's own hostnames. */
         urls: z.array(z.url().startsWith('https://')).default([]),
@@ -240,7 +240,7 @@ export const monitoringConfig = z
       })
       .prefault({}),
     proxy: z
-      .object({
+      .strictObject({
         /** `bundled`: a Caddy service in the stack. `external`: a Caddyfile snippet for the target's Caddy. `none`: no proxy. */
         mode: z.enum(['bundled', 'external', 'none']).default('bundled'),
         image: image(DEFAULT_IMAGES.caddy),
@@ -251,7 +251,7 @@ export const monitoringConfig = z
       })
       .prefault({}),
     status: z
-      .object({
+      .strictObject({
         /** The host that `lw monitoring status` calls for a component without a hostname. Default: `bind`. */
         host: z.string().min(1).optional(),
         timeoutMs: z.number().int().positive().default(5000),
@@ -263,23 +263,23 @@ export const monitoringConfig = z
      * counters, read with `increase`) and `otlp` (DELTA counters, read with `sum_over_time`). A
      * project adds a driver with `extend()` on `MONITORING_METRICS`.
      */
-    metrics: z.object({ driver: z.string().regex(/^[a-z][a-z0-9-]*$/, 'must be a driver name such as victoriametrics').default('victoriametrics') }).prefault({}),
+    metrics: z.strictObject({ driver: z.string().regex(/^[a-z][a-z0-9-]*$/, 'must be a driver name such as victoriametrics').default('victoriametrics') }).prefault({}),
     /** The deploy targets that `lw monitoring up` hands the files to. */
-    targets: z.object({ default: z.string().min(1).optional(), drivers: driverMap }).prefault({}),
+    targets: z.strictObject({ default: z.string().min(1).optional(), drivers: driverMap }).prefault({}),
     /**
      * The node agent: a compose fragment for each app node (node-exporter, vmagent, Fluent Bit).
      * `lw monitoring render` writes it to `<outDir>/node-agent/` when it is enabled.
      */
     nodeAgent: z
-      .object({
+      .strictObject({
         enabled: z.boolean().default(false),
-        nodeExporter: z.object({ image: image(DEFAULT_IMAGES.nodeExporter), memory: memory.default('64m') }).prefault({}),
-        vmagent: z.object({ image: image(DEFAULT_IMAGES.vmagent), memory: memory.default('128m') }).prefault({}),
-        fluentBit: z.object({ enabled: z.boolean().default(true), image: image(DEFAULT_IMAGES.fluentBit), memory: memory.default('64m') }).prefault({}),
+        nodeExporter: z.strictObject({ image: image(DEFAULT_IMAGES.nodeExporter), memory: memory.default('64m') }).prefault({}),
+        vmagent: z.strictObject({ image: image(DEFAULT_IMAGES.vmagent), memory: memory.default('128m') }).prefault({}),
+        fluentBit: z.strictObject({ enabled: z.boolean().default(true), image: image(DEFAULT_IMAGES.fluentBit), memory: memory.default('64m') }).prefault({}),
         /** The VictoriaMetrics write URL. Default `https://<victoriametrics.hostname>/api/v1/write`. */
-        remoteWrite: z.object({ url: z.url().optional() }).prefault({}),
+        remoteWrite: z.strictObject({ url: z.url().optional() }).prefault({}),
         /** The VictoriaLogs JSON lines URL. Default `https://<victorialogs.hostname>/insert/jsonline`. */
-        logs: z.object({ url: z.url().optional() }).prefault({}),
+        logs: z.strictObject({ url: z.url().optional() }).prefault({}),
         /** The `write` user of the proxy, and the password that the agent sends with it. */
         user: z.string().min(1).optional(),
         password: secretRef.optional(),

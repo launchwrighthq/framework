@@ -1,5 +1,5 @@
 import { type DriverFactory, LaunchwrightError, Manager, messageOf } from '@launchwrighthq/kernel';
-import { AwsServerProvider } from '../drivers/server/aws.mts';
+import { DeferredAwsServerProvider } from './aws-server-deferred.mts';
 import { ContaboServerProvider } from '../drivers/server/contabo.mts';
 import type { ServerProvider } from '../drivers/server/contract.mts';
 import { DigitaloceanServerProvider } from '../drivers/server/digitalocean.mts';
@@ -15,7 +15,7 @@ import { deployPrepareService, PrepareStep } from '../drivers/step/prepare.mts';
 import { ReleaseStep } from '../drivers/step/release.mts';
 import { VerifyStep } from '../drivers/step/verify.mts';
 import { HetznerServerProvider } from '../drivers/server/hetzner.mts';
-import { AwsTarget } from '../drivers/target/aws.mts';
+import { DeferredAwsTarget } from './aws-target-deferred.mts';
 import { ComposeSshTarget } from '../drivers/target/compose-ssh.mts';
 import type { DeployTarget } from '../drivers/target/contract.mts';
 import { DigitaloceanTarget } from '../drivers/target/digitalocean.mts';
@@ -34,7 +34,7 @@ export class TargetManager extends Manager<DeployTarget> {
   protected readonly kind = 'deploy.target';
   protected readonly drivers: Record<string, DriverFactory<DeployTarget>> = {
     'compose-ssh': (cfg: Cfg) => new ComposeSshTarget(cfg),
-    aws: (cfg: Cfg) => new AwsTarget(cfg),
+    aws: (cfg: Cfg) => new DeferredAwsTarget(cfg),
     digitalocean: (cfg: Cfg) => new DigitaloceanTarget(cfg),
     'digitalocean-app': (cfg: Cfg) => new DigitaloceanAppTarget(cfg),
     fake: (cfg: Cfg) => new FakeTarget(cfg),
@@ -87,7 +87,7 @@ export class ServerManager extends Manager<ServerProvider> {
     hetzner: (cfg: Cfg) => new HetznerServerProvider(cfg),
     digitalocean: (cfg: Cfg) => new DigitaloceanServerProvider(cfg),
     contabo: (cfg: Cfg) => new ContaboServerProvider(cfg),
-    aws: (cfg: Cfg) => new AwsServerProvider(cfg),
+    aws: (cfg: Cfg) => new DeferredAwsServerProvider(cfg),
     fake: (cfg: Cfg) => new FakeServerProvider(cfg),
   };
 

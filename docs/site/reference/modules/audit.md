@@ -37,12 +37,7 @@ Append-only audit log: one row per mutation with the actor, the impersonator, th
 | `exportMax` | `integer` | `10000` | The most rows that `exportCsv` and `export_csv` write. |
 | `maxLimit` | `integer` | `200` | The largest page that `query` gives. |
 | `redact` | `array` | `[]` | More object keys to redact. A key is also secret when one of its whole words is `password`, `secret`, `token`, `key` or `authorization`, or the plural. |
-
-### Python keys {#python-keys}
-
-| Python key | Default | Meaning |
-|---|---|---|
-| `table` | `audit_log` | The physical table name. Set it when `db.tables` renames `audit.log`. |
+| `table` | `string` | optional | The physical table name of a Python writer. Set it when `db.tables` renames `audit.log`. TS accepts the key and does not use it. |
 
 ## Tables {#tables}
 

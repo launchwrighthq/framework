@@ -13,7 +13,10 @@ from launchwright.kernel import (
     LaunchwrightError,
     Provider,
     Settings,
+    current_trace,
     make_container,
+    start_trace,
+    use_trace,
 )
 from launchwright.queue import (
     Backoff,
@@ -445,3 +448,20 @@ def test_takes_a_keyword_field_over_the_field_of_the_options() -> None:
 def test_refuses_a_keyword_that_names_no_option_field() -> None:
     with pytest.raises(TypeError):
         Worker(FakeQueueDriver(), [], WorkerOptions(), concurrence=2)
+
+
+async def test_runs_a_job_inside_the_trace_of_its_producer(clock: FakeClock) -> None:
+    driver = FakeQueueDriver(clock)
+    seen: list[tuple[str, str | None]] = []
+    producer = start_trace("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", "req-9")
+
+    @job("py.traced", payload=Echo)
+    async def traced(p: Echo, ctx: JobContext) -> None:
+        found = current_trace()
+        assert found is not None
+        seen.append((found.trace_id, found.request_id))
+
+    with use_trace(producer):
+        await driver.enqueue("py.traced", {"text": "x", "n": 1}, tenant_id=None)
+    assert await Worker(driver, [traced], WorkerOptions(clock=clock)).run_once() == 1
+    assert seen == [(producer.trace_id, "req-9")]

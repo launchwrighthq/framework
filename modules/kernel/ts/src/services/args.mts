@@ -1,6 +1,8 @@
 import { parseArgs } from 'node:util';
 import { LaunchwrightError } from './errors.mts';
 
+export { childLines, type OutputStream } from './child-lines.mts';
+
 /** A wrong command line. A command prints the message and its usage, then exits 2. */
 export class UsageError extends LaunchwrightError {
   constructor(message: string, opts?: { cause?: unknown; context?: Record<string, unknown> }) {
@@ -105,4 +107,37 @@ export function parseCommandArgs<V extends string = never, S extends string = ne
     lists[name] = Array.isArray(value) ? value : [];
   }
   return { positionals: parsed.positionals.map(unmark), values, switches, lists };
+}
+
+/** How `runCommand` reports a failure. */
+export interface CommandUsage {
+  /** Writes one line to stderr. */
+  err(line: string): void;
+  /** The usage lines that follow the message of a `UsageError`. */
+  lines?: readonly string[];
+  /** The text before each message, such as `lw db: `. */
+  prefix?: string;
+  /** The line of a `LaunchwrightError`. The default is `<prefix><code>: <message>`. */
+  format?(error: LaunchwrightError): string;
+}
+
+/**
+ * Runs a command and maps its failure to an exit code: a `UsageError` prints the message and the
+ * usage lines and gives 2, another `LaunchwrightError` prints one line and gives 1. Any other
+ * error goes up.
+ */
+export async function runCommand(run: () => number | Promise<number>, usage: CommandUsage): Promise<number> {
+  const prefix = usage.prefix ?? '';
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof UsageError) {
+      usage.err(`${prefix}${error.message}`);
+      for (const line of usage.lines ?? []) usage.err(line);
+      return 2;
+    }
+    if (!(error instanceof LaunchwrightError)) throw error;
+    usage.err(usage.format ? usage.format(error) : `${prefix}${error.code}: ${error.message}`);
+    return 1;
+  }
 }

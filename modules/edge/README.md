@@ -322,7 +322,7 @@ Keep secrets in the env file of the project. A desired state file holds ids only
 `deploy/edge/<stack>.toml` holds one table per capability: `provider`, the settings of the
 capability and optional `options` (driver keys for this stack, such as a zone id).
 
-`options` may set only the keys of `STACK_OPTION_KEYS` for the provider. Any other key throws
+`options` may set only the keys of `builtinOptionKeys()` for the provider. Any other key throws
 `edge.options.forbidden`, which names the key. Credentials and endpoints (`apiBase`, `videoBase`)
 come only from config section `edge`. A provider that `extend` adds takes the keys of its fourth
 argument.

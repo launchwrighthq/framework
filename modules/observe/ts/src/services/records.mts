@@ -29,4 +29,6 @@ export const batchConfig = {
   batchSize: z.number().int().positive().default(100),
   /** Milliseconds after the first buffered record before a timed send. 0 turns the timer off. */
   flushMs: z.number().int().nonnegative().default(1000),
+  /** Python only: the most lines that wait for a send. A line past it is dropped and counted. */
+  maxLines: z.number().int().positive().default(10_000),
 };

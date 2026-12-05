@@ -3,7 +3,7 @@ import { type Answer, byStatus, type Fetch, isAnswer, providerFetch, safeCode, s
 import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
 
 /** Config of the `slack` channel (incoming webhook). */
-export const slackChannelConfig = z.object({
+export const slackChannelConfig = z.strictObject({
   /** The webhook of address `default`. The URL holds a secret: it never goes into a log. */
   webhookUrl: z.url().refine((u) => u.startsWith('https://'), 'the webhook URL is https').optional(),
   timeoutMs: z.number().int().positive().default(10_000),

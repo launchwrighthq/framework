@@ -1,5 +1,5 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { isRedirect } from '@launchwrighthq/kernel/fetch';
+import { providerRequest, type ProviderResponse } from '@launchwrighthq/kernel/fetch';
 
 /** The fetch that HTTP drivers use. Tests pass a stub that answers from recorded fixtures. */
 export type Fetch = typeof fetch;
@@ -24,11 +24,14 @@ export interface HttpAnswer {
 
 const CODE = /^[a-z0-9_.-]{1,64}$/i;
 
+/** The 3xx, 4xx and 5xx statuses. `providerRequest` returns them, so the rules below read each one. */
+const NOT_OK: readonly number[] = Array.from({ length: 300 }, (_, i) => 300 + i);
+
 /**
  * The error code of a provider answer, or `unknown`. Only a short code goes into a message, so free
  * text of a body (which can hold an address or a key) never reaches a log.
  */
-export function errorCode(body: unknown): string {
+export function providerErrorCode(body: unknown): string {
   if (typeof body !== 'object' || body === null) return 'unknown';
   const b = body as { error?: unknown; name?: unknown; code?: unknown };
   const nested = typeof b.error === 'object' && b.error !== null ? (b.error as { code?: unknown }).code : undefined;
@@ -53,25 +56,34 @@ function pathOf(url: string): string {
  */
 export async function request(fetchFn: Fetch, call: HttpCall, accept: number[] = []): Promise<HttpAnswer> {
   const path = pathOf(call.url);
-  let res: Response;
-  let text: string;
+  let res: ProviderResponse;
   try {
-    res = await fetchFn(call.url, {
-      method: call.method,
-      ...(call.headers ? { headers: call.headers } : {}),
-      ...(call.body !== undefined ? { body: call.body } : {}),
-      redirect: 'manual',
-      signal: AbortSignal.timeout(call.timeoutMs),
+    res = await providerRequest(fetchFn, {
+      area: call.area,
+      supplier: call.driver,
+      req: { method: call.method, url: call.url, ...(call.headers ? { headers: call.headers } : {}), ...(call.body !== undefined ? { body: call.body } : {}) },
+      allow: NOT_OK,
+      expect: 'text',
+      accept: '*/*',
+      timeoutMs: call.timeoutMs,
     });
-    text = await res.text();
   } catch (cause) {
-    const reason = (cause as Error)?.name === 'TimeoutError' ? `no answer in ${call.timeoutMs} ms` : 'no answer';
+    // A browser fetch gives a manual redirect as an opaque answer with status 0.
+    if (cause instanceof LaunchwrightError && cause.code === `${call.area}.redirect`) {
+      throw new LaunchwrightError(`${call.area}.rejected`, `${call.driver} ${call.method} ${path}: a redirect, which is not followed`, {
+        cause,
+        context: { driver: call.driver, method: call.method, path, status: 0, code: 'redirect', retryable: false },
+      });
+    }
+    const origin = cause instanceof LaunchwrightError && cause.cause !== undefined ? cause.cause : cause;
+    const reason = (origin as Error)?.name === 'TimeoutError' ? `no answer in ${call.timeoutMs} ms` : 'no answer';
     throw new LaunchwrightError(`${call.area}.unreachable`, `${call.driver} ${call.method} ${path}: ${reason}`, {
       cause,
       context: { driver: call.driver, method: call.method, path, status: 0, retryable: true },
     });
   }
-  if (isRedirect(res)) {
+  const text = res.body as string;
+  if (res.status >= 300 && res.status < 400) {
     throw new LaunchwrightError(`${call.area}.rejected`, `${call.driver} ${call.method} ${path}: HTTP ${res.status} redirect, which is not followed`, {
       context: { driver: call.driver, method: call.method, path, status: res.status, code: 'redirect', retryable: false },
     });
@@ -81,7 +93,7 @@ export async function request(fetchFn: Fetch, call: HttpCall, accept: number[] =
     try {
       json = JSON.parse(text);
     } catch (cause) {
-      if (res.ok && !accept.includes(res.status)) {
+      if (res.status < 300 && !accept.includes(res.status)) {
         throw new LaunchwrightError(`${call.area}.rejected`, `${call.driver} ${call.method} ${path}: the answer is not JSON`, {
           cause,
           context: { driver: call.driver, method: call.method, path, status: res.status, retryable: false },
@@ -90,7 +102,7 @@ export async function request(fetchFn: Fetch, call: HttpCall, accept: number[] =
     }
   }
   if (res.status >= 400 && !accept.includes(res.status)) {
-    const code = errorCode(json);
+    const code = providerErrorCode(json);
     throw new LaunchwrightError(`${call.area}.rejected`, `${call.driver} ${call.method} ${path}: HTTP ${res.status} ${code}`, {
       context: {
         driver: call.driver,

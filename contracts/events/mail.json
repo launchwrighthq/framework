@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/mail.json",
+  "title": "mail events",
+  "description": "The events of the mail module. MailSuppressions and TemplateVersions emit each one through the kernel event bus after the change. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "mail.address_suppressed",
+        "mail.address_unsuppressed",
+        "mail.template_published",
+        "mail.template_toggled"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/mail.address_suppressed"
+    },
+    {
+      "$ref": "#/$defs/mail.address_unsuppressed"
+    },
+    {
+      "$ref": "#/$defs/mail.template_published"
+    },
+    {
+      "$ref": "#/$defs/mail.template_toggled"
+    }
+  ],
+  "$defs": {
+    "mail.address_suppressed": {
+      "title": "addressSuppressed",
+      "description": "An address joined the suppression list, or its reason unsubscribe became a reason that blocks every message.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "mail.address_suppressed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "address": {
+              "type": "string"
+            },
+            "reason": {
+              "enum": [
+                "bounce",
+                "complaint",
+                "unsubscribe",
+                "manual"
+              ]
+            },
+            "source": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "address",
+            "reason",
+            "source"
+          ]
+        }
+      }
+    },
+    "mail.address_unsuppressed": {
+      "title": "addressUnsuppressed",
+      "description": "An address left the suppression list.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "mail.address_unsuppressed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "address": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "address"
+          ]
+        }
+      }
+    },
+    "mail.template_published": {
+      "title": "templatePublished",
+      "description": "A new version of a template override was stored. It is active.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "mail.template_published"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "templateId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "active": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "templateId",
+            "tenantId",
+            "version",
+            "active"
+          ]
+        }
+      }
+    },
+    "mail.template_toggled": {
+      "title": "templateToggled",
+      "description": "One version of a template override was turned on or off.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "mail.template_toggled"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "templateId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "active": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "templateId",
+            "tenantId",
+            "version",
+            "active"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "mail.address_suppressed",
+      "payload": {
+        "address": "ada@example.com",
+        "reason": "bounce",
+        "source": "rapidmail:e1"
+      }
+    },
+    {
+      "name": "mail.address_unsuppressed",
+      "payload": {
+        "address": "ada@example.com"
+      }
+    },
+    {
+      "name": "mail.template_published",
+      "payload": {
+        "templateId": "welcome",
+        "tenantId": null,
+        "version": 2,
+        "active": true
+      }
+    },
+    {
+      "name": "mail.template_toggled",
+      "payload": {
+        "templateId": "welcome",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "version": 2,
+        "active": false
+      }
+    }
+  ]
+}

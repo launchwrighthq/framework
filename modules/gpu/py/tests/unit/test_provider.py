@@ -227,6 +227,28 @@ async def test_another_queue_driver_gives_static_loads_and_one_warning(
     await container.close()
 
 
+class ProjectLoads(dishka.Provider):
+    """A project load source in place of the job table counts."""
+
+    scope = Scope.APP
+
+    @provide
+    def loads(self) -> LoadSource:
+        return StaticLoads({"speech.transcribe": ServiceLoad(2, 1, 30)})
+
+
+async def test_a_project_load_source_replaces_the_default() -> None:
+    container = make_container(
+        [QueueProvider(), StorageProvider(), GpuModuleProvider(), ProjectLoads()],
+        {**BASE, "gpu": {"store": "memory"}},
+    )
+    runner = await container.get(PlacementRunner)
+    assert await runner.loads.loads(["speech.transcribe"]) == {
+        "speech.transcribe": ServiceLoad(2, 1, 30)
+    }
+    await container.close()
+
+
 TRANSCRIBE = "speech.transcribe"
 COPY_RULES = {"floorMb": 2048, "idleUnloadSeconds": 300, "cheapLoadSeconds": 30}
 

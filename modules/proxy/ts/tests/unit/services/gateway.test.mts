@@ -36,7 +36,7 @@ describe('probe settings of a gateway profile', () => {
     const asked: string[] = [];
     const urls = [PROBE.url, PROBE.trace];
     const d = new IpRoyalProxyProvider({ ...GATEWAY.iproyal, probeUrls: urls }, { probeFetch: origins(asked) });
-    const result = await d.probe((await d.lease('session-1', true)).proxy);
+    const result = await d.probe((await d.lease('session-1', { sticky: true })).proxy);
     expect(result).toEqual({ ok: true, exitIp: PROBE.gatewayExit, country: 'US' });
     expect(asked).toEqual(urls);
   });
@@ -45,7 +45,7 @@ describe('probe settings of a gateway profile', () => {
     const asked: string[] = [];
     const urls = [PROBE.trace];
     const d = new WebshareProxyProvider({ ...WEBSHARE.config, probeUrls: urls }, { fetch: recorded(WEBSHARE.routes).fetch, probeFetch: origins(asked) });
-    await d.probe((await d.lease('session-1', true)).proxy);
+    await d.probe((await d.lease('session-1', { sticky: true })).proxy);
     expect(asked).toEqual(urls);
   });
 
@@ -62,13 +62,13 @@ describe('probe settings of a gateway profile', () => {
         throw new TypeError('fetch failed', { cause: new Error(GATEWAY.faults.trafficExhausted) });
       },
     });
-    const result = await d.probe((await d.lease('session-1', true)).proxy);
+    const result = await d.probe((await d.lease('session-1', { sticky: true })).proxy);
     expect(result).toEqual({ ok: false, fault: 'PROVIDER', reason: 'fault token TRAFFIC_EXHAUSTED' });
   });
 
   it('reads probeIpv4 from the text of an env key', async () => {
     const d = new IpRoyalProxyProvider({ ...GATEWAY.iproyal, probeIpv4: 'true' }, { probeFetch: async () => respond({ status: 200, body: { ip: '2001:db8::7' } }) });
-    const result = await d.probe((await d.lease('session-1', true)).proxy);
+    const result = await d.probe((await d.lease('session-1', { sticky: true })).proxy);
     expect(result).toEqual({ ok: false, fault: 'SESSION', exitIp: '2001:db8::7', reason: 'exit 2001:db8::7 is not IPv4' });
   });
 });
@@ -76,23 +76,23 @@ describe('probe settings of a gateway profile', () => {
 describe('the IPv4 dial address of a gateway lease', () => {
   it('holds the first global address of the gateway with dialIpv4', async () => {
     const d = new DataImpulseProxyProvider({ ...GATEWAY.dataimpulse, dialIpv4: true }, { resolve: resolving(DIAL.answers) });
-    const lease = await d.lease('session-1', true);
+    const lease = await d.lease('session-1', { sticky: true });
     expect(lease.proxy.host).toBe(DIAL.global);
     expect(lease.proxy.id).toMatch(/^dataimpulse:\d+$/);
   });
 
   it('holds the gateway host without dialIpv4', async () => {
     const d = new DataImpulseProxyProvider(GATEWAY.dataimpulse, { resolve: resolving(DIAL.answers) });
-    expect((await d.lease('session-1', true)).proxy.host).toBe('gw.dataimpulse.com');
+    expect((await d.lease('session-1', { sticky: true })).proxy.host).toBe('gw.dataimpulse.com');
   });
 
   it('keeps the dial address of a held lease', async () => {
     const answers = [...DIAL.answers];
     const d = new IpRoyalProxyProvider({ ...GATEWAY.iproyal, dialIpv4: 'true' }, { resolve: async () => [...answers] });
-    const first = await d.lease('session-1', true);
+    const first = await d.lease('session-1', { sticky: true });
     answers.unshift('198.51.100.9');
-    expect((await d.lease('session-1', true)).proxy.host).toBe(first.proxy.host);
-    expect((await d.lease('session-2', true)).proxy.host).toBe('198.51.100.9');
+    expect((await d.lease('session-1', { sticky: true })).proxy.host).toBe(first.proxy.host);
+    expect((await d.lease('session-2', { sticky: true })).proxy.host).toBe('198.51.100.9');
   });
 
   it('raises PROVIDER for only non-global addresses and TRANSIENT for no answer', async () => {
@@ -103,7 +103,7 @@ describe('the IPv4 dial address of a gateway lease', () => {
     ];
     for (const [answers, scope] of cases) {
       const d = new IpRoyalProxyProvider({ ...GATEWAY.iproyal, dialIpv4: true }, { resolve: resolving(answers) });
-      await expect(d.lease('session-1', false)).rejects.toMatchObject({ code: 'proxy.gateway.resolve', scope });
+      await expect(d.lease('session-1', { sticky: false })).rejects.toMatchObject({ code: 'proxy.gateway.resolve', scope });
     }
   });
 
@@ -121,7 +121,7 @@ describe('dataimpulse driver', () => {
     new DataImpulseProxyProvider({ ...GATEWAY.dataimpulse, ...cfg }, { probeFetch: recordedProbe, now: () => NOW });
 
   it('a sticky lease takes a sticky port with sessttl and the country in the user name', async () => {
-    const lease = await make().lease('session-1', true, { country: 'us' });
+    const lease = await make().lease('session-1', { sticky: true, country: 'us' });
     expect(lease.proxy.fields()).toMatchObject({
       host: 'gw.dataimpulse.com',
       scheme: 'http',
@@ -137,19 +137,19 @@ describe('dataimpulse driver', () => {
 
   it('a rotating lease uses the rotating port and no session', async () => {
     const rotating = { scheme: 'socks5', port: ROTATING_PORT };
-    const lease = await make(rotating).lease('session-1', false);
+    const lease = await make(rotating).lease('session-1', { sticky: false });
     expect(lease.proxy.fields()).toMatchObject({ ...rotating, username: 'di_login' });
     expect(lease.expiresAt).toBeUndefined();
   });
 
   it('gives each identity its own sticky port and throws when every port is held', async () => {
     const d = make({ stickyPorts: { from: 10000, to: 10001 } });
-    const a = await d.lease('session-1', true);
-    const b = await d.lease('session-2', true);
+    const a = await d.lease('session-1', { sticky: true });
+    const b = await d.lease('session-2', { sticky: true });
     expect(new Set([a.proxy.port, b.proxy.port])).toEqual(new Set([10000, 10001]));
-    await expect(d.lease('session-3', true)).rejects.toMatchObject({ code: 'proxy.dataimpulse.exhausted', scope: 'TRANSIENT' });
+    await expect(d.lease('session-3', { sticky: true })).rejects.toMatchObject({ code: 'proxy.dataimpulse.exhausted', scope: 'TRANSIENT' });
     await d.release(a);
-    expect((await d.lease('session-3', true)).proxy.port).toBe(a.proxy.port);
+    expect((await d.lease('session-3', { sticky: true })).proxy.port).toBe(a.proxy.port);
   });
 
   it('refuses a login with "__" and a missing password', () => {
@@ -163,7 +163,7 @@ describe('dataimpulse driver', () => {
         throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
       },
     });
-    const lease = await d.lease('session-1', true);
+    const lease = await d.lease('session-1', { sticky: true });
     expect(await d.probe(lease.proxy)).toEqual({ ok: false, fault: 'PROVIDER', reason: 'connection refused' });
   });
 });
@@ -172,7 +172,7 @@ describe('iproyal driver', () => {
   const make = (cfg: Record<string, unknown> = {}) => new IpRoyalProxyProvider({ ...GATEWAY.iproyal, ...cfg }, { probeFetch: recordedProbe });
 
   it('a sticky lease puts country, session and lifetime in the password', async () => {
-    const lease = await make().lease('session-1', true, { country: 'DE' });
+    const lease = await make().lease('session-1', { sticky: true, country: 'DE' });
     expect(lease.proxy.host).toBe('geo.iproyal.com');
     expect(lease.proxy.port).toBe(12321);
     expect(lease.proxy.username).toBe('iproyal_user');
@@ -181,8 +181,8 @@ describe('iproyal driver', () => {
   });
 
   it('a rotating lease has only the country', async () => {
-    expect((await make().lease('session-1', false, { country: 'us' })).proxy.password).toBe('ipr-secret-pass_country-us');
-    expect((await make().lease('session-1', false)).proxy.password).toBe('ipr-secret-pass');
+    expect((await make().lease('session-1', { sticky: false, country: 'us' })).proxy.password).toBe('ipr-secret-pass_country-us');
+    expect((await make().lease('session-1', { sticky: false })).proxy.password).toBe('ipr-secret-pass');
   });
 
   it('refuses a base password with session parameters', () => {
@@ -201,7 +201,7 @@ describe('iproyal driver', () => {
           throw err;
         },
       });
-      expect((await d.probe((await d.lease('session-1', true)).proxy)).fault).toBe(scope);
+      expect((await d.probe((await d.lease('session-1', { sticky: true })).proxy)).fault).toBe(scope);
     }
   });
 });

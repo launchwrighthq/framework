@@ -26,6 +26,7 @@ from .contract import (
     RegistryAuth,
     Shape,
     quote_of,
+    reap_dead_machines,
     under_cap,
 )
 
@@ -177,10 +178,7 @@ class FakeGpuProvider(BaseDriver):
             self.destroyed.append(machine_id)
 
     def reap_dead(self, label_prefix: str) -> builtins.list[Machine]:
-        dead = [m for m in self.list(label_prefix) if m.state == "dead"]
-        for machine in dead:
-            self.destroy(machine.id)
-        return dead
+        return reap_dead_machines(self, label_prefix)
 
     def logs(self, machine_id: str, tail: int = 100) -> str:
         held = self.machines.get(machine_id)

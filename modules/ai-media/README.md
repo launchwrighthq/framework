@@ -18,7 +18,7 @@ served engine starts vLLM and gives `llm` an OpenAI-compatible endpoint.
 | Served engine | `ServedEngine` | One `vllm serve` process: `start`, `stop`, `ready`, `command`, `base_url` and `llm_profile` |
 | ComfyUI server | `ComfyServer`, `ComfyServerSettings` | One ComfyUI process: `start` waits for 200 on `readyPath`, `stop`, `ready`, `base_url` |
 | Provider | `AiMediaProvider` | Binds `AiMedia` at APP scope. Boot builds each configured driver and each driver that the model table names |
-| Model table | `ModelTable`, `ModelChoice` | `[<kind>.<role>]` entries with `driver`, `model` and options |
+| Model table | `ModelTable`, `ModelChoice` | `[<kind>.<role>]` entries with `driver`, `model` and the options in `extra` |
 | tts registry | `TtsRegistry` | Engines keyed `(language, engine)`. `fr-FR` matches an engine for `fr` |
 | ffmpeg progress | `ProgressParser` | Reads the `-progress pipe:1` stream |
 | Contract suites | `launchwright.ai_media.testing` | `FFMPEG_CONTRACT`, `STT_CONTRACT`, `tts_contract(voice)`, `IMAGE_CONTRACT`, `IMAGE_EDIT_CONTRACT`, `VIDEO_CONTRACT`, `TALKING_CONTRACT`, `GUARD_CONTRACT`, `LIKENESS_CONTRACT` |
@@ -165,7 +165,7 @@ Section `ai-media`. Python and TS read the same keys.
 |---|---|
 | `<kind>.default` | The default driver of a kind (`ffmpeg`, `stt`, `tts`, `image`, `image_edit`, `video`, `talking`, `guard`, `likeness`). Without it, the kind takes the driver of the `default` role of the model table. A kind with neither is off |
 | `<kind>.drivers.<name>` | The config of one driver (keys below) |
-| `models.<kind>.<role>` | A role of the model table, inline: `driver`, `model`, `languages` (tts) and options |
+| `models.<kind>.<role>` | A role of the model table, inline: `driver`, `model`, `languages` (tts) and `extra`, the options of the driver call. Any other key fails boot with `config.key.unknown` |
 | `modelsFile` | A TOML file with the same shape as `models`. An inline role replaces a file role of the same name |
 | `served.<name>` | One served engine (keys below) |
 
@@ -205,11 +205,11 @@ model = "large-v3"
 driver = "elevenlabs"
 model = "eleven_multilingual_v2"
 languages = ["en", "fr"]
-voice = "21m00Tcm4TlvDq8ikWAM"
+extra = { voice = "21m00Tcm4TlvDq8ikWAM" }
 
 [image.default]
 driver = "comfyui"
-steps = 4
+extra = { steps = 4 }
 ```
 
 ```python

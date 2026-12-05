@@ -1,7 +1,11 @@
 {
   "extends": "../../../tsconfig.base.json",
-  "compilerOptions": {
-    "noEmit": true
-  },
-  "include": ["src/**/*.mts", "tests/**/*.mts"]
+  "include": ["src/**/*.mts", "tests/**/*.mts"],
+  "references": [
+    { "path": "../../audit/ts" },
+    { "path": "../../db/ts" },
+    { "path": "../../http/ts" },
+    { "path": "../../kernel/ts" },
+    { "path": "../../rbac/ts" }
+  ]
 }

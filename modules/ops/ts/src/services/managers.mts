@@ -4,7 +4,7 @@ import type { StatusAccount } from '../config.mts';
 import type { AlertSink } from '../drivers/alerts/contract.mts';
 import { FakeAlertSink } from '../drivers/alerts/fake.mts';
 import { LogAlertSink } from '../drivers/alerts/log.mts';
-import { AwsCostSource } from '../drivers/cost/aws.mts';
+import { DeferredAwsCostSource } from './aws-cost-deferred.mts';
 import { ContaboCostSource } from '../drivers/cost/contabo.mts';
 import type { CostSource } from '../drivers/cost/contract.mts';
 import { DigitaloceanCostSource } from '../drivers/cost/digitalocean.mts';
@@ -14,7 +14,7 @@ import { HetznerCostSource } from '../drivers/cost/hetzner.mts';
 import { RunpodCostSource } from '../drivers/cost/runpod.mts';
 import { StaticCostSource } from '../drivers/cost/static.mts';
 import { VastCostSource } from '../drivers/cost/vast.mts';
-import { AwsStatusProbe } from '../drivers/status/aws.mts';
+import { DeferredAwsStatusProbe } from './aws-status-deferred.mts';
 import { BunnyStatusProbe } from '../drivers/status/bunny.mts';
 import { CloudflareStatusProbe } from '../drivers/status/cloudflare.mts';
 import { ContaboStatusProbe } from '../drivers/status/contabo.mts';
@@ -81,7 +81,7 @@ export class StatusManager extends Manager<StatusProbe> {
     hetzner: (cfg: Cfg) => new HetznerStatusProbe(cfg),
     digitalocean: (cfg: Cfg) => new DigitaloceanStatusProbe(cfg),
     contabo: (cfg: Cfg) => new ContaboStatusProbe(cfg),
-    aws: (cfg: Cfg) => new AwsStatusProbe(cfg),
+    aws: (cfg: Cfg) => new DeferredAwsStatusProbe(cfg),
     cloudflare: (cfg: Cfg) => new CloudflareStatusProbe(cfg),
     bunny: (cfg: Cfg) => new BunnyStatusProbe(cfg),
     mailgun: (cfg: Cfg) => new MailgunStatusProbe(cfg),
@@ -126,7 +126,7 @@ export function accountName(a: Pick<StatusAccount, 'driver' | 'label'>): string 
 export class CostManager extends Manager<CostSource> {
   protected readonly kind = 'ops.cost';
   protected readonly drivers = {
-    aws: (cfg: Cfg) => new AwsCostSource(cfg),
+    aws: (cfg: Cfg) => new DeferredAwsCostSource(cfg),
     digitalocean: (cfg: Cfg) => new DigitaloceanCostSource(cfg),
     hetzner: (cfg: Cfg) => new HetznerCostSource(cfg),
     contabo: (cfg: Cfg) => new ContaboCostSource(cfg),

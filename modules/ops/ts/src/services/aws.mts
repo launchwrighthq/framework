@@ -3,16 +3,10 @@ import {
   type GetCostAndUsageCommand,
   type GetCostAndUsageCommandOutput,
 } from '@aws-sdk/client-cost-explorer';
-import { LaunchwrightError, z } from '@launchwrighthq/kernel';
-import { awsKeys, bothKeys, classifyAwsError } from '@launchwrighthq/secrets';
+import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { classifyAwsError } from '@launchwrighthq/secrets';
+import type { AwsCostConfig } from './aws-config.mts';
 import type { Area } from './http.mts';
-
-/**
- * The AWS keys that the probe and the cost source share. Without `accessKeyId`, the SDK uses its
- * default credential chain (environment, profile, instance role). Cost Explorer lives in us-east-1.
- */
-export const awsCostConfig = awsKeys.extend({ region: z.string().min(1).default('us-east-1') }).superRefine(bothKeys);
-export type AwsCostConfig = z.infer<typeof awsCostConfig>;
 
 /** The part of the Cost Explorer client that ops uses. Tests pass a stub. */
 export interface CostExplorerLike {

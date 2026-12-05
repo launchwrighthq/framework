@@ -75,6 +75,7 @@ class DbProvider(Provider):
             settings.url,
             schema=settings.db_schema,
             session=settings.session,
+            connect_timeout_ms=settings.pool.connect_timeout_ms,
             echo=settings.echo,
             pool_size=settings.pool_size,
         )

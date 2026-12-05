@@ -40,18 +40,7 @@ class ComfyUiVideoDriver(BaseDriver):
         p = params or VideoParams()
         check_size("video", p.width, p.height)
         check_frames(p.frames, p.fps)
-        values: dict[str, Any] = {
-            "prompt": text,
-            "negative_prompt": p.negative_prompt,
-            "seed": p.seed,
-            "steps": p.steps,
-            "guidance": p.guidance,
-            "model": p.model,
-            **p.extra,
-        }
-        for name in ("width", "height", "frames", "fps"):
-            if self.comfy.bound(name):
-                values[name] = getattr(p, name)
+        values = self.comfy.prompt_values(text, p, ("width", "height", "frames", "fps"))
         if p.image is not None:
             if not self.supports("imageToVideo"):
                 raise capability_missing("video", self.name, "imageToVideo")

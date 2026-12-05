@@ -1,6 +1,6 @@
 // Saved console preferences per tenant and user: DataGrid column layouts, the dashboard layout.
 import { and, eq } from 'drizzle-orm';
-import { type Db, scopedQuery, tenantScope } from '@launchwrighthq/db';
+import { type Db, scopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { preferences } from '../schema.mts';
 
@@ -17,9 +17,9 @@ export interface PreferenceService {
   /** The stored value, or null when the user saved none. */
   get(owner: PreferenceOwner, key: string): Promise<unknown>;
   /** Stores the value. Throws `console.preference.key` and `console.preference.size`. */
-  put(owner: PreferenceOwner, key: string, value: unknown): Promise<void>;
+  put(owner: PreferenceOwner, key: string, value: unknown, opts?: WriteOptions): Promise<void>;
   /** Deletes the value. True when a row was there. */
-  remove(owner: PreferenceOwner, key: string): Promise<boolean>;
+  remove(owner: PreferenceOwner, key: string, opts?: WriteOptions): Promise<boolean>;
 }
 
 function checkKey(key: string): void {
@@ -44,7 +44,8 @@ export class PreferenceStore implements PreferenceService {
     return row === undefined ? null : row.value;
   }
 
-  async put(owner: PreferenceOwner, key: string, value: unknown): Promise<void> {
+  async put(owner: PreferenceOwner, key: string, value: unknown, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).put(owner, key, value);
     checkKey(key);
     const bytes = new TextEncoder().encode(JSON.stringify(value ?? null)).length;
     if (bytes > this.maxBytes) {
@@ -59,7 +60,8 @@ export class PreferenceStore implements PreferenceService {
       .onConflictDoUpdate({ target: [preferences.tenantId, preferences.userId, preferences.key], set: { value: row.value, updatedAt: this.clock.date() } });
   }
 
-  async remove(owner: PreferenceOwner, key: string): Promise<boolean> {
+  async remove(owner: PreferenceOwner, key: string, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).remove(owner, key);
     checkKey(key);
     const rows = await scopedQuery(this.db, preferences, tenantScope(owner.tenantId)).delete(and(eq(preferences.userId, owner.userId), eq(preferences.key, key)));
     return rows.length > 0;

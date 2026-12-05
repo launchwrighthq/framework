@@ -117,7 +117,17 @@ step_deps() {
 # that run the built CLI after it reuse that one build.
 step_cli() { "$root/tools/repo/cli-dist.sh" --root "$root"; }
 
-step_typecheck() { (cd "$root" && pnpm -r ${pnpm_cap[@]+"${pnpm_cap[@]}"} typecheck); }
+# tsc -b builds each framework package once from the project references of the root tsconfig.json,
+# then the playground apps, which are not in the build, check their own types. Each part prints
+# its seconds.
+step_typecheck() {
+  local start=$SECONDS
+  (cd "$root" && node_modules/.bin/tsc -b) || return 1
+  echo "typecheck: tsc -b took $((SECONDS - start)) s"
+  start=$SECONDS
+  (cd "$root" && pnpm -r ${pnpm_cap[@]+"${pnpm_cap[@]}"} --filter './playground/apps/*' typecheck) || return 1
+  echo "typecheck: the playground apps took $((SECONDS - start)) s"
+}
 
 # lw test --all: one plan of every test file, Vitest then pytest, with the test services of the
 # integration tier. The repo has no lw binary on the path, so tools/repo/test.mts runs the command.

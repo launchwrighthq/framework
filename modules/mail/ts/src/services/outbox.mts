@@ -2,8 +2,8 @@
 // rows with `SKIP LOCKED`, runs the `build(row)` hook of the row's kind at send time, and sends. A
 // failed send waits for the next step of the backoff (1, 5, 15 and 60 minutes, then the last step
 // again) until `maxAttempts`, then the row is `failed`. The console sends a row again.
-import { type Db, paged, uuidv7 } from '@launchwrighthq/db';
-import { type Clock, LaunchwrightError } from '@launchwrighthq/kernel';
+import { type Db, paged, uuidv7, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type Clock, errorCode, LaunchwrightError } from '@launchwrighthq/kernel';
 import { and, count, desc, eq, inArray, isNull, lte, or, type SQL, sql } from 'drizzle-orm';
 import type { MailMessage, SendResult } from '../drivers/transport/contract.mts';
 import { mailOutbox, type OutboxState } from '../schema.mts';
@@ -66,12 +66,10 @@ export function retryable(err: unknown): boolean {
   return err.context.retryable !== false;
 }
 
-function codeOf(err: unknown): string {
-  if (err instanceof LaunchwrightError) {
-    const provider = typeof err.context.code === 'string' ? `:${err.context.code}` : '';
-    return `${err.code}${provider}`;
-  }
-  return err instanceof Error ? err.name : 'error';
+/** The code of an error with the provider code of its context, such as `mail.send.rejected:550`. */
+function lastErrorOf(err: unknown): string {
+  const provider = err instanceof LaunchwrightError && typeof err.context.code === 'string' ? `:${err.context.code}` : '';
+  return `${errorCode(err)}${provider}`;
 }
 
 /**
@@ -183,7 +181,7 @@ export class MailOutbox {
       const final = !retryable(err) || attempts >= maxAttempts;
       await this.db()
         .update(mailOutbox)
-        .set(final ? { state: 'failed', attempts, lastError: codeOf(err) } : { attempts, lastError: codeOf(err), availableAt: new Date(now.getTime() + wait) })
+        .set(final ? { state: 'failed', attempts, lastError: lastErrorOf(err) } : { attempts, lastError: lastErrorOf(err), availableAt: new Date(now.getTime() + wait) })
         .where(and(eq(mailOutbox.id, row.id), eq(mailOutbox.state, 'pending')));
       return final ? 'failed' : 'retried';
     }
@@ -193,7 +191,8 @@ export class MailOutbox {
    * Puts a row back to `pending` with no failed sends, due now, in a new generation: the console
    * "send again". Gives the row, or undefined for an unknown id or a row outside `scope`.
    */
-  async resend(id: string, opts: { scope?: OutboxScope; now?: Date } = {}): Promise<OutboxRow | undefined> {
+  async resend(id: string, opts: { scope?: OutboxScope; now?: Date } & WriteOptions = {}): Promise<OutboxRow | undefined> {
+    if (opts.tx) return withTx(this, opts.tx).resend(id, { ...opts, tx: undefined });
     const [row] = await this.db()
       .update(mailOutbox)
       .set({ state: 'pending', attempts: 0, generation: sql`${mailOutbox.generation} + 1`, lastError: null, availableAt: opts.now ?? this.clock.date() })

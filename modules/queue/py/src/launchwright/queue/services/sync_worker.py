@@ -18,7 +18,14 @@ from types import FrameType
 from typing import Any
 
 import psycopg
-from launchwright.kernel import Clock, LaunchwrightError, SyncRunner, SystemClock
+from launchwright.kernel import (
+    Clock,
+    LaunchwrightError,
+    SyncRunner,
+    SystemClock,
+    trace_from_carrier,
+    use_trace,
+)
 
 from ..drivers.queue.contract import (
     ClaimAffinity,
@@ -27,7 +34,7 @@ from ..drivers.queue.contract import (
     QueueDriver,
     error_text,
 )
-from .affinity import Affinity, WorkerAffinity
+from .affinity import Affinity, WorkerAffinity, wait_claim
 from .context import SyncJobContext
 from .effect_store import EffectStore
 from .effects import EffectQuota
@@ -39,6 +46,7 @@ from .worker import (
     guarded_hook,
     make_ledger,
     state_saver,
+    unknown_job,
     worker_owner,
 )
 
@@ -224,15 +232,7 @@ class SyncWorker:
             if not ready or wait_job is None:
                 self._stopping.wait(self.poll_ms / 1000)
             else:
-                call = wait_job(
-                    self.lanes,
-                    list(self.jobs),
-                    self.owner,
-                    self.lease_ms,
-                    self.poll_ms / 1000,
-                    affinity=affinity,
-                    routes=self.routes,
-                )
+                call = wait_claim(wait_job, self, affinity)
                 found = self.runner.run(call)
                 if isinstance(found, ClaimedJob):
                     self._run_claimed(found)
@@ -268,6 +268,11 @@ class SyncWorker:
         )
 
     def _execute(self, j: ClaimedJob) -> None:
+        """Run one job inside the trace of its producer, else inside a new trace."""
+        with use_trace(trace_from_carrier(j.trace)):
+            self._execute_in(j)
+
+    def _execute_in(self, j: ClaimedJob) -> None:
         ctx = self._context(j)
         done = threading.Event()
         beat = self._start_heartbeat(j, ctx, done)
@@ -276,9 +281,7 @@ class SyncWorker:
         result: Any = None
         try:
             if definition is None:
-                raise LaunchwrightError(
-                    "queue.job.unknown", f"no handler for job kind '{j.kind}' in this worker"
-                )
+                raise unknown_job(j.kind)
             result = definition.handle(definition.parse(j.payload), ctx)
         except Exception as error:  # noqa: BLE001 - every handler error is recorded on the job
             failure = error

@@ -54,7 +54,8 @@ describe('@launchwrighthq/queue', () => {
   it('loads the SQS SDK on the first call of the sqs driver', async () => {
     const sent: unknown[] = [];
     const client = { send: async (command: unknown) => void sent.push(command), destroy: () => undefined };
-    const driver = new entry.SqsQueueDriver({ queueUrl: 'https://sqs.eu-west-1.amazonaws.com/1/q', region: 'eu-west-1' }, client as never);
+    const { SqsQueueDriver } = await import('../../src/drivers/queue/sqs.mts');
+    const driver = new SqsQueueDriver({ queueUrl: 'https://sqs.eu-west-1.amazonaws.com/1/q', region: 'eu-west-1' }, client as never);
     const from = seen.length;
     await driver.enqueue({ kind: 'index.lazy', payload: {}, tenantId: null });
     expect(sent).toHaveLength(1);

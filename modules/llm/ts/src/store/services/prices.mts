@@ -1,8 +1,9 @@
 // The price table `llm_prices`: read for the cost of each ledger row, edited with `lw llm prices`.
-import type { Db } from '@launchwrighthq/db';
-import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import type { Db, WriteOptions } from '@launchwrighthq/db';
+import { type EventBus, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { and, asc, desc, eq, inArray, lte } from 'drizzle-orm';
 import { type Price, PRICE_KEYS } from '../../services/prices.mts';
+import { priceSet } from '../events.mts';
 import { llmPrices } from '../schema.mts';
 
 type PriceRow = typeof llmPrices.$inferSelect;
@@ -19,7 +20,8 @@ export class PriceBook {
 
   constructor(
     private readonly db: Db,
-    private readonly opts: { cacheMs?: number; now?: () => number } = {},
+    /** `events`: the bus that gets the events of `../events.mts` after each change. */
+    private readonly opts: { cacheMs?: number; now?: () => number; events?: Pick<EventBus, 'emit'> } = {},
   ) {}
 
   private now(): number {
@@ -50,8 +52,8 @@ export class PriceBook {
     return due.find((r) => r.model === model) ?? due.find((r) => r.model === '*');
   }
 
-  /** Adds a rate. A rate of the same driver, model and `effectiveFrom` is replaced. */
-  async set(price: Omit<Price, 'effectiveFrom'> & { effectiveFrom?: Date }): Promise<Price> {
+  /** Adds a rate. A rate of the same driver, model and `effectiveFrom` is replaced. With `opts.tx`, the row joins the caller's transaction. */
+  async set(price: Omit<Price, 'effectiveFrom'> & { effectiveFrom?: Date }, opts: WriteOptions = {}): Promise<Price> {
     if (!price.driver || !price.model) throw new LaunchwrightError('llm.price.invalid', 'A price needs a driver and a model.');
     const values: Record<string, unknown> = { driver: price.driver, model: price.model, effectiveFrom: price.effectiveFrom ?? new Date(this.now()), source: price.source ?? '' };
     for (const k of PRICE_KEYS) {
@@ -61,13 +63,15 @@ export class PriceBook {
       }
       values[k] = v === undefined || v === null ? null : v.toFixed(6);
     }
-    const [row] = await this.db
+    const [row] = await (opts.tx ?? this.db)
       .insert(llmPrices)
       .values(values as typeof llmPrices.$inferInsert)
       .onConflictDoUpdate({ target: [llmPrices.driver, llmPrices.model, llmPrices.effectiveFrom], set: Object.fromEntries(Object.entries(values).filter(([k]) => !['driver', 'model', 'effectiveFrom'].includes(k))) })
       .returning();
     this.cache.clear();
-    return fromRow(row as PriceRow);
+    const stored = fromRow(row as PriceRow);
+    await this.opts.events?.emit(priceSet, { driver: stored.driver, model: stored.model, effectiveFrom: stored.effectiveFrom.toISOString() });
+    return stored;
   }
 
   /** Every rate, by driver, model and date. `at`: only the rates in force at that time. */

@@ -8,15 +8,15 @@ from typing import Any
 from launchwright.cache.drivers.cache.contract import CACHE_SPEC_VERSION, STORE
 from launchwright.cache.services.clock import system_ms
 from launchwright.cache.services.codec import check_by, check_ttl, decode, encode, integer_of
-from launchwright.kernel import BaseDriver
-from pydantic import BaseModel, ConfigDict, Field
+from launchwright.kernel import BaseDriver, SectionModel
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 
-class MemoryConfig(BaseModel):
+class MemoryConfig(SectionModel):
     """Config of the ``memory`` driver: ``cache.drivers.memory``."""
 
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     max_entries: int = Field(default=10_000, gt=0)
     """The most entries the driver keeps. A set beyond it removes the least recently used one."""

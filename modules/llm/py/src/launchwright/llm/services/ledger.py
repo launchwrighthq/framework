@@ -7,11 +7,13 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import Protocol
+from typing import Any, Protocol
 
 import psycopg
 from launchwright.kernel import LaunchwrightError, libpq_url
 from psycopg import sql
+
+from .connection import Connect, open_connection
 
 _TABLE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
@@ -76,13 +78,21 @@ def table_name(name: str, key: str = "llm.calls") -> str:
 
 class PostgresLedger:
     """Writes each row to ``llm_calls`` (or the table map name) with psycopg. ``id`` takes the
-    SQL default. ``url`` takes the libpq form or the SQLAlchemy form ``postgresql+psycopg://``."""
+    SQL default. ``url`` takes the libpq form or the SQLAlchemy form ``postgresql+psycopg://``.
+    Pass ``connect`` (for example a pool) to reuse connections."""
 
-    def __init__(self, url: str, table: str = "llm_calls") -> None:
+    def __init__(
+        self, url: str, table: str = "llm_calls", *, connect: Connect | None = None
+    ) -> None:
         self.url = libpq_url(url)
         self.table = table_name(table)
+        self._connect = connect
 
-    async def record(self, row: LedgerRow) -> None:
+    async def record(
+        self, row: LedgerRow, *, conn: psycopg.AsyncConnection[Any] | None = None
+    ) -> None:
+        """Write ``row``. With ``conn``, the row joins the open transaction of the caller, and
+        a rollback there removes it. Without it, the row commits on its own connection."""
         values = dataclasses.asdict(row)
         columns = list(values)
         query = sql.SQL("INSERT INTO {t} ({c}) VALUES ({v})").format(
@@ -90,5 +100,9 @@ class PostgresLedger:
             c=sql.SQL(", ").join(sql.Identifier(c) for c in columns),
             v=sql.SQL(", ").join(sql.Placeholder() for _ in columns),
         )
-        async with await psycopg.AsyncConnection.connect(self.url, autocommit=True) as conn:
-            await conn.execute(query, [values[c] for c in columns])
+        params = [values[c] for c in columns]
+        if conn is not None:
+            await conn.execute(query, params)
+            return
+        async with await open_connection(self._connect, self.url, autocommit=True) as own:
+            await own.execute(query, params)

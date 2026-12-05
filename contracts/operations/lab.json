@@ -1,0 +1,82 @@
+{
+  "module": "lab",
+  "scope": "surface",
+  "operations": {
+    "ANSWER_KINDS": {
+      "ts": "ANSWER_KINDS",
+      "py": "ANSWER_KINDS"
+    },
+    "answerInput": {
+      "ts": "answerInput",
+      "py": "ANSWER_INPUT"
+    },
+    "AnswerInput": {
+      "py": "AnswerInput",
+      "reason": "py-surface"
+    },
+    "answerRecord": {
+      "ts": "answerRecord",
+      "py": "ANSWER_RECORD"
+    },
+    "AnswerRecord": {
+      "py": "AnswerRecord",
+      "reason": "py-surface"
+    },
+    "DEFAULT_DEVICES": {
+      "ts": "DEFAULT_DEVICES",
+      "py": "DEFAULT_DEVICES"
+    },
+    "DeviceSettings": {
+      "py": "DeviceSettings",
+      "reason": "py-surface"
+    },
+    "EXPERIMENT_TYPES": {
+      "ts": "EXPERIMENT_TYPES",
+      "py": "EXPERIMENT_TYPES"
+    },
+    "LAB_CONFIG": {
+      "ts": "LAB_CONFIG",
+      "py": "LabSettings"
+    },
+    "labMeta": {
+      "ts": "labMeta",
+      "py": "LabMeta"
+    },
+    "labProvider": {
+      "ts": "labProvider",
+      "py": "LabProvider"
+    },
+    "metaRuleFailures": {
+      "ts": "metaRuleFailures",
+      "py": "meta_rule_failures"
+    },
+    "run_experiment": {
+      "py": "run_experiment",
+      "reason": "py-surface"
+    },
+    "RunFlags": {
+      "py": "RunFlags",
+      "reason": "py-surface"
+    },
+    "runRecord": {
+      "ts": "runRecord",
+      "py": "RunRecord"
+    },
+    "SLUG_MAX": {
+      "ts": "SLUG_MAX",
+      "py": "SLUG_MAX"
+    },
+    "SLUG_PATTERN": {
+      "py": "SLUG_PATTERN",
+      "reason": "py-surface"
+    },
+    "STATUSES": {
+      "ts": "STATUSES",
+      "py": "STATUSES"
+    },
+    "TaskOutput": {
+      "py": "TaskOutput",
+      "reason": "py-surface"
+    }
+  }
+}

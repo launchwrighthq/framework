@@ -3,7 +3,7 @@ import { isResult, judge, precheck, siteverify } from '../../services/siteverify
 import { CAPTCHA_SPEC_VERSION, type CaptchaReason, type CaptchaResult, type CaptchaVerifier } from './contract.mts';
 
 /** Config of the `hcaptcha` verifier. */
-export const hcaptchaConfig = z.object({
+export const hcaptchaConfig = z.strictObject({
   /** The secret key of the account. */
   secret: z.string().min(1),
   /** The site key of the widget. When set, hCaptcha refuses a token of another site. */

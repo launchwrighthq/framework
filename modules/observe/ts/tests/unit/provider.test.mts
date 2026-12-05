@@ -1,6 +1,6 @@
-import { BootError, createApp, DEV_RELEASE, NO_VERSION } from '@launchwrighthq/kernel';
+import { BootError, createApp, DEV_RELEASE, NO_VERSION, provider } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { ERRORS, type FakeErrorTracker, type FakeLogDriver, type FakeMetricsDriver, LOGS, METRICS, observeProvider } from '../../src/index.mts';
+import { ERRORS, type FakeErrorTracker, type FakeLogDriver, type FakeMetricsDriver, LOGS, METRICS, OBSERVE_REDACT_WORDS, observeProvider, REDACT_TERMS, redact } from '../../src/index.mts';
 
 async function bootError(config: Record<string, unknown>): Promise<BootError> {
   const app = createApp({ providers: [observeProvider], config: { observe: config }, env: 'production' });
@@ -88,5 +88,15 @@ describe('observeProvider', () => {
     m.gauge('g', 3);
     await app.shutdown();
     expect(m.series.map((s) => s.name)).toEqual(['g']);
+  });
+
+  it('redacts by the words that a project binds to OBSERVE_REDACT_WORDS', async () => {
+    const project = provider({ name: 'app', requires: ['observe'], register: (a) => a.instance(OBSERVE_REDACT_WORDS, [...REDACT_TERMS, 'iban']) });
+    const app = createApp({ providers: [observeProvider, project], config: {} });
+    await app.boot();
+    expect(redact({ iban: 'DE89', password: 'p', name: 'Ada' })).toEqual({ iban: '[redacted]', password: '[redacted]', name: 'Ada' });
+    await app.shutdown();
+    // Shutdown gives the default rule its built-in terms back.
+    expect(redact({ iban: 'DE89' })).toEqual({ iban: 'DE89' });
   });
 });

@@ -15,6 +15,9 @@ import { CloudflareZoneConfigDriver } from '../drivers/zoneConfig/cloudflare.mts
 import { CloudflareStaticSiteDriver } from '../drivers/staticSite/cloudflare.mts';
 import type { ProviderDrivers } from './registry.mts';
 
+/** The driver keys that the `options` of a stack file may set for Cloudflare. */
+export const cloudflareOptionKeys = ['zoneId', 'accountId', 'namespaceId'] as const;
+
 export const cloudflareDrivers: ProviderDrivers = {
   cdn: (cfg, deps) => new CloudflareCdnDriver(cfg, deps),
   signedUrl: (cfg, deps) => new CloudflareSignedUrlDriver(cfg, deps),

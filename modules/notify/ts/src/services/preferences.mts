@@ -1,7 +1,8 @@
 // Preferences per tenant, user, type and channel, and the quiet window of each user.
 import { type Db, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
-import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { type Clock, type EventBus, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { and, eq, inArray } from 'drizzle-orm';
+import { preferenceChanged, quietWindowChanged } from '../events.mts';
 import { type DeliveryMode, preferences, quietWindows } from '../schema.mts';
 import { isMode, type NotificationCatalog } from './catalog.mts';
 import { isTimezone, minutesOf, type QuietWindow } from './time.mts';
@@ -33,6 +34,8 @@ export class Preferences {
     private readonly db: () => Db,
     private readonly catalog: NotificationCatalog,
     private readonly clock: () => Clock = () => systemClock,
+    /** The bus that gets the events of `events.mts` after each change. */
+    private readonly events: () => Pick<EventBus, 'emit'> | undefined = () => undefined,
   ) {}
 
   /**
@@ -51,15 +54,18 @@ export class Preferences {
       .insert(preferences)
       .values({ tenantId: preferenceTenant(tenantId), userId, type, channel, mode })
       .onConflictDoUpdate({ target: [preferences.tenantId, preferences.userId, preferences.type, preferences.channel], set: { mode, updatedAt: this.clock().date() } });
+    await this.events()?.emit(preferenceChanged, { userId, tenantId: preferenceTenant(tenantId), type, channel, mode });
   }
 
   /** Deletes the row of one cell in one tenant, so the default applies again. */
   async reset(userId: string, tenantId: string | null, type: string, channel: string): Promise<void> {
-    await this.db()
+    const gone = await this.db()
       .delete(preferences)
       .where(
         and(eq(preferences.tenantId, preferenceTenant(tenantId)), eq(preferences.userId, userId), eq(preferences.type, type), eq(preferences.channel, channel)),
-      );
+      )
+      .returning({ id: preferences.id });
+    if (gone.length > 0) await this.events()?.emit(preferenceChanged, { userId, tenantId: preferenceTenant(tenantId), type, channel, mode: null });
   }
 
   /** The matrix of every registered type and channel for one user in one tenant, for a settings screen. */
@@ -103,6 +109,8 @@ export class QuietWindows {
   constructor(
     private readonly db: () => Db,
     private readonly clock: () => Clock = () => systemClock,
+    /** The bus that gets the events of `events.mts` after each change. */
+    private readonly events: () => Pick<EventBus, 'emit'> | undefined = () => undefined,
   ) {}
 
   /**
@@ -119,6 +127,7 @@ export class QuietWindows {
       .insert(quietWindows)
       .values({ userId, timezone: w.timezone, start: w.start, end: w.end })
       .onConflictDoUpdate({ target: quietWindows.userId, set: { timezone: w.timezone, start: w.start, end: w.end, updatedAt: this.clock().date() } });
+    await this.events()?.emit(quietWindowChanged, { userId, window: { timezone: w.timezone, start: w.start, end: w.end } });
   }
 
   async get(userId: string): Promise<QuietWindow | null> {
@@ -127,7 +136,8 @@ export class QuietWindows {
   }
 
   async clear(userId: string): Promise<void> {
-    await this.db().delete(quietWindows).where(eq(quietWindows.userId, userId));
+    const gone = await this.db().delete(quietWindows).where(eq(quietWindows.userId, userId)).returning({ userId: quietWindows.userId });
+    if (gone.length > 0) await this.events()?.emit(quietWindowChanged, { userId, window: null });
   }
 
   /** The windows of some users, by user id. */

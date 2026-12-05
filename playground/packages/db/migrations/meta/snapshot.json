@@ -9171,6 +9171,15 @@
           "primaryKey": false,
           "unique": false,
           "default": null
+        },
+        {
+          "key": "trace",
+          "name": "trace",
+          "type": "jsonb",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
         }
       ],
       "primaryKey": [],
@@ -9380,6 +9389,15 @@
           "key": "orderingKey",
           "name": "ordering_key",
           "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "trace",
+          "name": "trace",
+          "type": "jsonb",
           "notNull": false,
           "primaryKey": false,
           "unique": false,

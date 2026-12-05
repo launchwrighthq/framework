@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from launchwright.kernel import SectionModel
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 #: The driver kinds of ai-media, in boot order.
@@ -13,7 +14,7 @@ KINDS = ("ffmpeg", "stt", "tts", "image", "image_edit", "video", "talking", "gua
 MODEL_KINDS = ("stt", "tts", "image", "image_edit", "video", "talking", "guard")
 
 
-class KindSettings(BaseModel):
+class KindSettings(SectionModel):
     """One driver kind: the default driver and the config of each driver.
 
     Without ``default`` the kind takes the driver of the ``default`` role of the model table.
@@ -26,20 +27,22 @@ class KindSettings(BaseModel):
     drivers: dict[str, dict[str, Any]] = {}
 
 
-class ModelEntry(BaseModel):
+class ModelEntry(SectionModel):
     """One role of the model table: a driver, a model and options for the driver call.
 
-    ``languages`` limits a ``tts`` role to some languages. Every other key is an option.
+    ``languages`` limits a ``tts`` role to some languages. ``extra`` holds the options of the
+    driver call and passes through as it is.
     """
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="forbid")
 
     driver: str = Field(min_length=1)
     model: str | None = Field(default=None, min_length=1)
     languages: list[str] = []
+    extra: dict[str, Any] = {}
 
 
-class ModelsSettings(BaseModel):
+class ModelsSettings(SectionModel):
     """The model table: ``[<kind>.<role>]`` entries, for example ``[stt.default]``."""
 
     model_config = ConfigDict(extra="forbid")
@@ -53,7 +56,7 @@ class ModelsSettings(BaseModel):
     guard: dict[str, ModelEntry] = {}
 
 
-class ServedSettings(BaseModel):
+class ServedSettings(SectionModel):
     """One served engine: a ``vllm serve`` process with an OpenAI-compatible API.
 
     ``model`` is a Hugging Face id or a local folder. ``args`` goes to ``vllm serve`` after the
@@ -76,7 +79,7 @@ class ServedSettings(BaseModel):
     poll_seconds: float = Field(default=2.0, ge=0)
 
 
-class AiMediaSettings(BaseModel):
+class AiMediaSettings(SectionModel):
     """The section ``ai-media``: one entry per driver kind, the model table and the served
     engines by name.
 

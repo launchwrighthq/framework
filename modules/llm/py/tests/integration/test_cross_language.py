@@ -24,6 +24,8 @@ from launchwright.llm import (
     UserMessage,
     build_manager,
 )
+from launchwright.queue import OutboxEvent, write_outbox
+from launchwright.queue.testing import outbox_table_sql
 from psycopg import sql
 
 # lw test gives the integration tier its test Postgres; module.toml [testing] services names it.
@@ -156,3 +158,43 @@ async def test_the_llm_tables_take_the_sqlalchemy_form_of_the_url() -> None:
         }
     finally:
         _drop(suffix)
+
+
+def _row(task: str) -> LedgerRow:
+    return LedgerRow(
+        started_at=datetime.now(UTC),
+        task=task,
+        modality="chat",
+        profile="primary",
+        driver="fake",
+        model="fake-small",
+        chain_position=0,
+        attempt=1,
+        status="ok",
+        latency_ms=5,
+    )
+
+
+async def test_a_rollback_of_the_caller_removes_the_ledger_row_and_the_outbox_row() -> None:
+    suffix = uuid.uuid4().hex[:12]
+    tables = _ts(suffix, "create")
+    outbox = f"lwl_x_outbox_{suffix}"
+    with psycopg.connect(URL, autocommit=True) as conn:
+        for statement in outbox_table_sql(outbox):
+            conn.execute(statement.encode())
+    ledger = PostgresLedger(URL, tables["calls"])
+    try:
+        async with await psycopg.AsyncConnection.connect(URL) as conn:
+            await ledger.record(_row("rolled-back"), conn=conn)
+            await write_outbox(conn, OutboxEvent("notes.note_created", {"id": 1}), table=outbox)
+            await conn.rollback()
+            await ledger.record(_row("committed"), conn=conn)
+            await conn.commit()
+        assert [r["task"] for r in _ts(suffix, "read")] == ["committed"]
+        with psycopg.connect(URL) as conn:
+            count = conn.execute(sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(outbox)))
+            assert count.fetchone() == (0,)
+    finally:
+        _drop(suffix)
+        with psycopg.connect(URL, autocommit=True) as conn:
+            conn.execute(f'DROP TABLE IF EXISTS "{outbox}", "{outbox}_deliveries"'.encode())

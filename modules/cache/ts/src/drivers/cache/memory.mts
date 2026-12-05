@@ -3,7 +3,7 @@ import { checkBy, checkTtl, decode, encode, integerOf } from '../../services/cod
 import { CACHE_SPEC_VERSION, type CacheDriver } from './contract.mts';
 
 /** Config of the `memory` driver: `cache.drivers.memory`. */
-export const memoryConfig = z.object({
+export const memoryConfig = z.strictObject({
   /** The most entries the driver keeps. A set beyond it removes the least recently used entry. */
   maxEntries: z.number().int().positive().default(10_000),
 });

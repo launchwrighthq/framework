@@ -16,6 +16,13 @@ export interface TunnelOpenOptions {
   hostname?: string;
   /** A label for the tunnel. `status()` gives it back. */
   name?: string;
+  /**
+   * The dev tailnet instance of the tunnel (`tailscale` only): a user-space `tailscaled` with its
+   * socket at `<root>/<instance>/tailscaled.sock`. The other drivers ignore it.
+   */
+  instance?: string;
+  /** The `tailscaled` socket of the tunnel (`tailscale` only). It wins over the path of `instance`. */
+  socket?: string;
 }
 
 /** What the readiness check found: the pinned address, the HTTP status and the number of attempts. */
@@ -55,8 +62,8 @@ export interface TunnelDriver extends Driver {
    * Opens a tunnel to `http://127.0.0.1:<port>` and resolves with its public URL. A tool driver
    * resolves only after the URL answers over HTTPS (the readiness check).
    * Rejects with LaunchwrightError: `tunnel.port.invalid`, `tunnel.hostname.unsupported`,
-   * `tunnel.binary.missing`, `tunnel.exited`, `tunnel.timeout`, `tunnel.command.failed` or
-   * `tunnel.not-ready`.
+   * `tunnel.binary.missing`, `tunnel.exited`, `tunnel.timeout`, `tunnel.command.failed`,
+   * `tunnel.not-ready` or `tunnel.tailscale.socket`.
    */
   open(port: number, opts?: TunnelOpenOptions): Promise<Tunnel>;
   /** The tunnels of this driver that are open now. A tool that exits drops its tunnel and resolves its `closed`. */

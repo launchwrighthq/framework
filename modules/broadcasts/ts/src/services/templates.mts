@@ -1,6 +1,6 @@
 // Saved templates. A template holds channels and words that the composer
 // copies into a new campaign. The name is unique per tenant, case folded.
-import type { Db } from '@launchwrighthq/db';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { HttpError } from '@launchwrighthq/http';
 import { and, asc, eq } from 'drizzle-orm';
 import { type TemplateRow, templates } from '../schema.mts';
@@ -33,7 +33,8 @@ export class Templates {
   }
 
   /** Saves a new template. A name that the tenant uses (any case) throws `broadcasts.template.exists`. */
-  async create(tenantId: string, input: TemplateInput): Promise<TemplateRow> {
+  async create(tenantId: string, input: TemplateInput, opts: WriteOptions = {}): Promise<TemplateRow> {
+    if (opts.tx) return withTx(this, opts.tx).create(tenantId, input);
     const [row] = await this.db()
       .insert(templates)
       .values({ tenantId, name: input.name.trim(), nameKey: keyOf(input.name), channels: input.channels, words: input.words, createdBy: input.createdBy ?? null })
@@ -44,7 +45,8 @@ export class Templates {
   }
 
   /** Changes a template. Throws `broadcasts.template.unknown` and `broadcasts.template.exists`. */
-  async update(tenantId: string, id: string, patch: Partial<Omit<TemplateInput, 'createdBy'>>): Promise<TemplateRow> {
+  async update(tenantId: string, id: string, patch: Partial<Omit<TemplateInput, 'createdBy'>>, opts: WriteOptions = {}): Promise<TemplateRow> {
+    if (opts.tx) return withTx(this, opts.tx).update(tenantId, id, patch);
     await this.get(tenantId, id);
     if (patch.name !== undefined) {
       const [taken] = await this.db()
@@ -65,7 +67,8 @@ export class Templates {
     return row as TemplateRow;
   }
 
-  async remove(tenantId: string, id: string): Promise<void> {
+  async remove(tenantId: string, id: string, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).remove(tenantId, id);
     await this.get(tenantId, id);
     await this.db()
       .delete(templates)

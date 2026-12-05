@@ -79,11 +79,7 @@ export const apiKeySchema = z.object({
 });
 export type ApiKeyView = z.infer<typeof apiKeySchema>;
 
-/** A list with the count of every matching row, for server pagination. */
-export interface Paged<T> {
-  rows: T[];
-  total: number;
-}
+export type { Paged } from '@launchwrighthq/db';
 
 // The shapes of the pages whose endpoints come from a module above console (`approvals`,
 // `tenancy`). Console defines them, so console needs no dependency on those modules.

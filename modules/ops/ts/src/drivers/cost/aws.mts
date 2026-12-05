@@ -1,12 +1,11 @@
 import { GetCostAndUsageCommand } from '@aws-sdk/client-cost-explorer';
 import { BaseDriver, LaunchwrightError, type z } from '@launchwrighthq/kernel';
-import { type AwsOptions, awsCostConfig, type CostExplorerLike, costExplorer, sendCost } from '../../services/aws.mts';
+import { type AwsOptions, type CostExplorerLike, costExplorer, sendCost } from '../../services/aws.mts';
+import { awsCostSourceConfig } from '../../services/aws-config.mts';
 import { mergeLines } from '../../services/lines.mts';
 import { money } from '../../services/money.mts';
 import type { Period } from '../../services/period.mts';
 import { COST_SPEC_VERSION, type CostLine, type CostSource } from './contract.mts';
-
-export const awsCostSourceConfig = awsCostConfig;
 
 /**
  * AWS: Cost Explorer `GetCostAndUsage`, unblended cost by service, basis `billed`. Cost Explorer

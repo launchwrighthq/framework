@@ -14,7 +14,8 @@ from launchwright.http.services.errors import HttpError
 from launchwright.http.services.health import HealthMiddleware
 from launchwright.http.services.metrics import CounterSink, RequestMetricsMiddleware
 from launchwright.http.services.rate_register import check_rate_register
-from launchwright.http.settings import HttpSettings, expand_trusted_proxies
+from launchwright.http.services.trace import TraceMiddleware, trusted_networks
+from launchwright.http.settings import HttpSettings
 from launchwright.kernel import BootContext, Stamp, optional_import
 from starlette.types import ASGIApp, Message, Receive, Send
 from starlette.types import Scope as AsgiScope
@@ -77,10 +78,7 @@ class RequestScopeMiddleware:
             settings = self.settings
             if settings is None:
                 settings = await self.container.get(HttpSettings)
-            self.trusted = [
-                ipaddress.ip_network(p, strict=False)
-                for p in expand_trusted_proxies(settings.trusted_proxies)
-            ]
+            self.trusted = trusted_networks(settings)
         return self.trusted
 
     async def __call__(self, scope: AsgiScope, receive: Receive, send: Send) -> None:
@@ -157,7 +155,8 @@ def create_app(
     ``version=True`` adds ``GET /version``, which answers the stamp. When ``launchwright.observe``
     imports and the container gives its ``MetricsManager``, each request counts as
     ``http.requests`` on the default metrics driver. ``GET <http.health.path>`` answers the
-    checks of the kernel ``HealthRegistry`` unless ``http.health.enabled`` is false. When the app
+    checks of the kernel ``HealthRegistry`` unless ``http.health.enabled`` is false. Each request
+    runs inside its trace (``TraceMiddleware``), and each answer gets ``x-request-id``. When the app
     starts, the rate register check refuses an inline ``rate_limit`` that counts in process
     memory in a deployed environment, with ``kernel.driver.local``.
     """
@@ -166,6 +165,7 @@ def create_app(
     fastapi.add_middleware(RequestScopeMiddleware, container=container, settings=settings)
     fastapi.add_middleware(RequestMetricsMiddleware, source=lambda: observe_sink(container))
     fastapi.add_middleware(HealthMiddleware, container=container, settings=settings)
+    fastapi.add_middleware(TraceMiddleware, container=container, settings=settings)
     fastapi.add_exception_handler(HttpError, http_error_answer)
     fastapi.router.lifespan_context = _checked_lifespan(container, fastapi.router.lifespan_context)
     if version:

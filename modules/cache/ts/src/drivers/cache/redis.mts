@@ -4,7 +4,7 @@ import { checkBy, checkTtl, decode, encode } from '../../services/codec.mts';
 import { CACHE_SPEC_VERSION, type CacheDriver } from './contract.mts';
 
 /** Config of the `redis` driver: `cache.drivers.redis`. */
-export const redisConfig = z.object({
+export const redisConfig = z.strictObject({
   /** The connection URL, for example `redis://127.0.0.1:6379/0`. Required. */
   url: z.string().min(1),
   /** A prefix for every key, so that apps can share one Redis. */

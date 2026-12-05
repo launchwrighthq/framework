@@ -1,6 +1,6 @@
 {
   "name": "@launchwrighthq/api",
-  "version": "0.16.2",
+  "version": "0.17.0",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "@launchwrighthq/audit": "workspace:*",

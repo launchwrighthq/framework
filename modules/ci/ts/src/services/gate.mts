@@ -1,7 +1,7 @@
 // `lw verify`: the gate steps from config `ci.gate`, with test impact and a time budget
 // per step. A step that the changed files do not touch is skipped, and a step over its budget
 // fails. Up to `parallel` steps run at one time; a step with `after` waits for those steps.
-import { type Clock, systemClock } from '@launchwrighthq/kernel';
+import { type Clock, messageOf, systemClock } from '@launchwrighthq/kernel';
 import { GATE_RESULT_PREFIX } from '@launchwrighthq/testing/commands';
 import type { GateStep } from '../config.mts';
 import { changedFiles, touches } from './impact.mts';
@@ -133,7 +133,7 @@ async function impact(opts: GateOptions): Promise<string[] | null> {
     changed = await changedFiles(opts.root, opts.base);
     opts.out(`verify: ${changed.length} changed files since ${opts.base}`);
   } catch (err) {
-    opts.out(`verify: every step, because the changed files are unknown: ${(err as Error).message}`);
+    opts.out(`verify: every step, because the changed files are unknown: ${messageOf(err)}`);
   }
   return changed;
 }
@@ -146,7 +146,7 @@ async function carriedSteps(opts: GateOptions): Promise<Set<string>> {
   try {
     since = await changedSince(opts.root, record);
   } catch (err) {
-    opts.out(`verify: --retry-failed carries nothing, because the files changed since ${record.commit.slice(0, 12)} are unknown: ${(err as Error).message}`);
+    opts.out(`verify: --retry-failed carries nothing, because the files changed since ${record.commit.slice(0, 12)} are unknown: ${messageOf(err)}`);
   }
   if (since === null) return new Set();
   const carried = opts.steps.filter((s) => record.steps[s.name]?.passed === true && record.steps[s.name]?.cmd === s.cmd && (since.length === 0 || !touches(s, since)));
@@ -212,7 +212,7 @@ async function saveRecord(opts: GateOptions, steps: StepReport[]): Promise<void>
   try {
     snap = await snapshot(opts.root);
   } catch (err) {
-    opts.out(`verify: no record of this run, because git cannot name the commit: ${(err as Error).message}`);
+    opts.out(`verify: no record of this run, because git cannot name the commit: ${messageOf(err)}`);
     return;
   }
   const before = opts.retryFailed ?? (await readRecord(opts.root));

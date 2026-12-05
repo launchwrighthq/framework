@@ -8,20 +8,10 @@ import {
   TerminateInstancesCommand,
   type TerminateInstancesCommandOutput,
 } from '@aws-sdk/client-ec2';
-import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
-import { awsCredentials, bothKeys, clientOptions, type SdkClient, sendAws } from '../../services/aws.mts';
+import { BaseDriver, LaunchwrightError, type z } from '@launchwrighthq/kernel';
+import { clientOptions, type SdkClient, sendAws } from '../../services/aws.mts';
+import { awsServerConfig } from '../../services/aws-server-config.mts';
 import { hasLabels, SERVER_SPEC_VERSION, type Server, type ServerProvider, type ServerSpec, type ServerState } from './contract.mts';
-
-export const awsServerConfig = awsCredentials
-  .extend({
-    /** Security groups of every new instance. */
-    securityGroupIds: z.array(z.string().min(1)).default([]),
-    /** The subnet of a new instance when the spec location is a region or an availability zone. */
-    subnetId: z.string().min(1).optional(),
-    /** An instance profile name for every new instance. */
-    instanceProfile: z.string().min(1).optional(),
-  })
-  .superRefine(bothKeys);
 
 export type Ec2Command = RunInstancesCommand | DescribeInstancesCommand | TerminateInstancesCommand;
 export type Ec2Output = RunInstancesCommandOutput | DescribeInstancesCommandOutput | TerminateInstancesCommandOutput;

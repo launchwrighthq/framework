@@ -1,7 +1,7 @@
-// Each shared helper has one definition, in the kernel. A function outside modules/kernel with a
-// listed name, or module source that inlines the body of messageOf or message_of, fails here. A
-// copy that only shares a name gets a name that says what it does. EXEMPT lists the public
-// delegates that keep a listed name.
+// Each shared helper has one definition, in the kernel or in its HOME file. A function outside
+// modules/kernel with a listed name, or module source that inlines the body of messageOf or
+// message_of (also as `(err as Error).message`), fails here. A copy that only shares a name gets a
+// name that says what it does. EXEMPT lists the public delegates that keep a listed name.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -11,8 +11,19 @@ const TS_NAMES = [
   'messageOf', 'optionalPeer', 'escapeHtml', 'camel', 'pascal', 'snake', 'kebab', 'compareVersions', 'shq',
   'readTextOrNull', 'readTextOrNullSync', 'readJsonOrNull', 'readTomlOrNull', 'pathKind', 'pathKindSync', 'sha256', 'hashFile',
   'retryAfterMs', 'safeUrl', 'parseCommandArgs', 'safeEqual', 'hmacHex', 'hmacBase64', 'parseSignatureHeader', 'checkTimestamp',
+  'sigv4', 'amzDate', 'signingKey', 'keyWords', 'keyMatcher', 'redactValue', 'runCommand', 'tsType', 'errorCode', 'childLines', 'importSource',
+  'encodeCursor', 'decodeCursor', 'deleteInChunks', 'runInChunks',
 ];
 const TS_CLASSES = ['UsageError'];
+const TS_TYPES = ['Paged'];
+/** The one file outside modules/kernel that holds a shared name. */
+const HOME: Record<string, string> = {
+  Paged: 'modules/db/ts/src/services/page.mts',
+  encodeCursor: 'modules/db/ts/src/services/page.mts',
+  decodeCursor: 'modules/db/ts/src/services/page.mts',
+  deleteInChunks: 'modules/db/ts/src/services/chunked-delete.mts',
+  runInChunks: 'modules/db/ts/src/services/chunked-delete.mts',
+};
 const PY_NAMES = [
   'message_of', 'optional_import', '_optional', 'escape_html', 'hash_file', 'uuid7', 'uuidv7', 'safe_equal',
   'provider_request', 'provider_request_async', 'retry_after_ms', 'safe_url', 'status_suffix', 'hmac_hex', 'hmac_base64',
@@ -23,9 +34,12 @@ const alt = (names: string[]): string => names.join('|');
 const TS_FUNCTION = new RegExp(`(?:^|[^\\w$.])function\\s*\\*?\\s*(${alt(TS_NAMES)})\\s*[<(]`, 'gm');
 const TS_ARROW = new RegExp(`\\b(?:const|let|var)\\s+(${alt(TS_NAMES)})\\s*(?::(?:[^=]|=>)*)?=(?!>)\\s*(?:async\\b\\s*)?(?:function\\b|\\(|<|[A-Za-z_$][\\w$]*\\s*=>)`, 'gm');
 const TS_CLASS = new RegExp(`\\bclass\\s+(${alt(TS_CLASSES)})\\b`, 'gm');
+const TS_TYPE = new RegExp(`\\b(?:interface|type)\\s+(${alt(TS_TYPES)})\\b(?=\\s*[<={])`, 'gm');
 const PY_DEF = new RegExp(`^[ \\t]*(?:async\\s+)?def\\s+(${alt(PY_NAMES)})\\s*\\(`, 'gm');
 /** The bodies of messageOf and message_of. */
 const TS_BODY = /instanceof\s+Error\s*\?\s*([\w$]+(?:\.[\w$]+)*)\.message\s*:\s*String\(\s*\1\s*\)/g;
+/** The cast form of the same read: `(err as Error).message`. */
+const TS_CAST = /\(\s*[\w$.]+\s+as\s+Error\s*\)\.message/g;
 const PY_BODY = /str\((\w+)\)\s+or\s+type\(\1\)\.__name__/g;
 
 /** One allowed definition: the file, the name or `body`, how many, and why. */
@@ -86,8 +100,8 @@ function sharedHelperCopies(root: string): Copy[] {
     const found = file.endsWith('.py')
       ? [...matches(text, PY_DEF, (m) => m[1] ?? ''), ...(isSource(file) ? matches(text, PY_BODY, () => 'body') : [])]
       : [
-          ...[TS_FUNCTION, TS_ARROW, TS_CLASS].flatMap((p) => matches(text, p, (m) => m[1] ?? '')),
-          ...(isSource(file) ? matches(text, TS_BODY, () => 'body') : []),
+          ...[TS_FUNCTION, TS_ARROW, TS_CLASS, TS_TYPE].flatMap((p) => matches(text, p, (m) => m[1] ?? '')).filter((f) => HOME[f.name] !== file),
+          ...(isSource(file) ? [...matches(text, TS_BODY, () => 'body'), ...matches(text, TS_CAST, () => 'body')] : []),
         ];
     out.push(...found.sort((a, b) => a.line - b.line).map((f) => ({ file, ...f })));
   }
@@ -131,6 +145,9 @@ describe('shared helpers', () => {
       'modules/demo/ts/src/services/copy.mts:10 compareVersions',
       'modules/demo/ts/src/services/copy.mts:12 UsageError',
       'modules/demo/ts/src/services/copy.mts:15 body',
+      'modules/demo/ts/src/services/copy.mts:19 body',
+      'modules/demo/ts/src/services/copy.mts:22 Paged',
+      'modules/demo/ts/src/services/copy.mts:27 sigv4',
     ]);
   });
 });

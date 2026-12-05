@@ -22,7 +22,14 @@ from datetime import datetime, timedelta
 from typing import Any, Literal, cast
 
 import psycopg
-from launchwright.kernel import Clock, LaunchwrightError, SystemClock, libpq_url
+from launchwright.kernel import (
+    Clock,
+    LaunchwrightError,
+    SystemClock,
+    libpq_url,
+    trace_from_carrier,
+    use_trace,
+)
 from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 from sqlalchemy.sql.expression import Executable
@@ -31,6 +38,7 @@ from ..drivers.queue.contract import error_text, uuid7
 from ..drivers.queue.postgres import PostgresConfig
 from .cleanup import delete_in_chunks
 from .effects import EffectQuota
+from .enqueue import trace_json
 from .job import DEFAULT_BACKOFF, Backoff, backoff_ms, is_permanent
 from .outbox_effects import OutboxContext, OutboxEffectStore, outbox_ledger
 from .runner import run_async, run_psycopg, run_sync, text
@@ -72,6 +80,9 @@ class EventEnvelope:
     tenant_id: str | None
     actor: dict[str, Any]
     payload: dict[str, Any]
+    trace: dict[str, str] | None = None
+    """The trace of the writer (``traceparent`` and ``request_id``). None for an event
+    written outside a trace."""
 
 
 type OutboxHandler = (
@@ -116,6 +127,7 @@ def _row(event: OutboxEvent, *, bus: bool = False) -> dict[str, Any]:
         "actor": json.dumps(dict(event.actor)),
         "payload": json.dumps(dict(event.payload)),
         "ordering_key": event.ordering_key,
+        "trace": trace_json(),
     }
 
 
@@ -140,9 +152,10 @@ def _insert(event: OutboxEvent, table: str, *, bus: bool = False) -> list[Execut
     _check_table(table)
     return [
         text(
-            f'INSERT INTO "{table}" (id, name, version, tenant_id, actor, payload, ordering_key)'
-            " VALUES (CAST(:id AS uuid), :name, :version, CAST(:tenant_id AS uuid),"
-            " CAST(:actor AS jsonb), CAST(:payload AS jsonb), :ordering_key) RETURNING id",
+            f'INSERT INTO "{table}" (id, name, version, tenant_id, actor, payload, ordering_key,'
+            " trace) VALUES (CAST(:id AS uuid), :name, :version, CAST(:tenant_id AS uuid),"
+            " CAST(:actor AS jsonb), CAST(:payload AS jsonb), :ordering_key,"
+            " CAST(:trace AS jsonb)) RETURNING id",
             **_row(event, bus=bus),
         )
     ]
@@ -151,12 +164,14 @@ def _insert(event: OutboxEvent, table: str, *, bus: bool = False) -> list[Execut
 async def write_outbox(conn: Any, event: OutboxEvent, *, table: str = "queue_outbox") -> str:
     """Write one event row in the open transaction of ``conn``: a psycopg ``AsyncConnection``,
     or a SQLAlchemy ``AsyncConnection`` or ``AsyncSession``. Return the event id."""
-    statements = build_write_outbox(event, table=table)
+    return _event_id(await _run_in(conn, build_write_outbox(event, table=table)))
+
+
+async def _run_in(conn: Any, statements: list[Executable]) -> dict[str, Any] | None:
+    """Run ``statements`` in the open transaction of a psycopg or SQLAlchemy ``conn``."""
     if isinstance(conn, psycopg.AsyncConnection):
-        row = await run_psycopg(conn, statements)
-    else:
-        row = await run_async(conn, statements)
-    return _event_id(row)
+        return await run_psycopg(conn, statements)
+    return await run_async(conn, statements)
 
 
 def write_outbox_sync(conn: Any, event: OutboxEvent, *, table: str = "queue_outbox") -> str:
@@ -290,13 +305,18 @@ class Outbox:
     def _q(self, text: str) -> sql.Composed:
         return sql.SQL(text).format(t=sql.Identifier(self.table), d=sql.Identifier(self.deliveries))
 
-    async def publish(self, name: str, payload: Any) -> None:
-        """The kernel event bus transport: ``events.set_transport(outbox.publish)``. The row
-        commits on its own as a system event. Raise ``queue.event.reserved`` for a name that
+    async def publish(self, name: str, payload: Any, *, conn: Any = None) -> None:
+        """The kernel event bus transport: ``events.set_transport(outbox.publish)``. Without
+        ``conn``, the row commits on its own as a system event. With ``conn`` (a psycopg
+        ``AsyncConnection``, or a SQLAlchemy ``AsyncConnection`` or ``AsyncSession``), the row
+        joins the open transaction of the caller. Raise ``queue.event.reserved`` for a name that
         starts with ``queue.``, except ``queue.effect.escalated``, which the reconciler emits."""
-        event = OutboxEvent(name, payload)
-        async with self._conn() as conn:
-            _event_id(await run_psycopg(conn, _insert(event, self.table, bus=True)))
+        statements = _insert(OutboxEvent(name, payload), self.table, bus=True)
+        if conn is not None:
+            _event_id(await _run_in(conn, statements))
+            return
+        async with self._conn() as own:
+            _event_id(await run_psycopg(own, statements))
 
     async def relay(self) -> int:
         """Deliver one batch of due rows. Return the number of rows taken."""
@@ -315,7 +335,7 @@ class Outbox:
             " now() + %(lease)s * interval '1 millisecond')"
             " WHERE id IN (SELECT id FROM picked)"
             " RETURNING id, name, version, occurred_at, tenant_id, actor, payload, attempts,"
-            " lease_until"
+            " lease_until, trace"
         )
         deadline = self._clock.timestamp() + self._lease_ms / 1000
         async with self._conn() as conn:
@@ -332,6 +352,13 @@ class Outbox:
     async def _deliver(
         self, conn: psycopg.AsyncConnection[DictRow], row: Mapping[str, Any]
     ) -> tuple[str | None, bool]:
+        """Run the listeners of one row inside the trace of its writer."""
+        with use_trace(trace_from_carrier(row["trace"])):
+            return await self._deliver_in(conn, row)
+
+    async def _deliver_in(
+        self, conn: psycopg.AsyncConnection[DictRow], row: Mapping[str, Any]
+    ) -> tuple[str | None, bool]:
         envelope = EventEnvelope(
             id=str(row["id"]),
             name=row["name"],
@@ -340,6 +367,7 @@ class Outbox:
             tenant_id=None if row["tenant_id"] is None else str(row["tenant_id"]),
             actor=dict(row["actor"]),
             payload=dict(row["payload"]),
+            trace=row["trace"],
         )
         errors: list[str] = []
         permanent = True

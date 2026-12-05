@@ -243,6 +243,11 @@ its own headers in the same way. A player page that a partner site frames allows
 r.get('/embed/player', embedPlayer, { csp: "frame-ancestors 'self' https://partner.example" });
 ```
 
+A Mini App document under its mount sends the configured policy with `https://web.telegram.org`
+added to `frame-ancestors`, because Telegram Web shows a Mini App in a frame. Browsers ignore
+`X-Frame-Options` when the policy names `frame-ancestors`. `withFrameAncestors(policy, sources)`
+of `@launchwrighthq/http` gives the same policy for another framed document.
+
 ## Locale Prefixes {#locale-prefixes}
 
 `locales: 'prefix'` adds the segment of each supported locale to every path of the group. The

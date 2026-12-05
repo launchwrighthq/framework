@@ -17,6 +17,7 @@ result event. ai-media writes its calls to the same `llm_calls` table, so the co
 |---|---|---|
 | TS, call path | `@launchwrighthq/llm` | `import { LLM, LlmManager, llmEnvConfig } from '@launchwrighthq/llm'` |
 | TS, store | `@launchwrighthq/llm/store` | `import { llmProvider } from '@launchwrighthq/llm/store'` |
+| TS, the anthropic driver class | `@launchwrighthq/llm/anthropic` | `import { AnthropicChatDriver } from '@launchwrighthq/llm/anthropic'` |
 | Python | `launchwright-llm` | `from launchwright.llm import LlmManager, LlmProvider` |
 
 ## Root and store
@@ -52,14 +53,16 @@ build and `tsc` load them. The other subpaths ship `.mts` source for `tsx`.
 |---|---|---|
 | Service | `LlmManager`, token `LLM`, `llmManagerOf`, `checkLlm`: `chat`, `stream`, `prompt`, `run`, `extend`, `checkDrivers` | `LlmManager`: the same methods, `check_drivers` |
 | Driver kind | `ChatDriver` (spec version `2`) | the same |
+| Policies | tokens `LLM_FAILOVER`, `LLM_ANSWER_CHECK`, `LLM_CHAIN_WALK` with the defaults `defaultFailover`, `defaultAnswerCheck`, `defaultChainWalk`; `LlmDeps.policies` | |
 | Routing | `parseChain`, `formatChain`, `resolveChain`, `checkRouting`, `normalizeChain`, `FLAG_ALIASES` | `parse_chain`, `format_chain`, `resolve_chain`, `check_routing` |
 | Env grammar | `llmEnvConfig`, `envKeys`, `LLM_PRESETS` | |
-| Ledger | `MemoryLedger`, token `LLM_LEDGER`; `DbLedger` from `/store` | `PostgresLedger`, `MemoryLedger`, `build_ledger` |
+| Ledger | `MemoryLedger`, token `LLM_LEDGER`; `DbLedger` from `/store`, whose `record` and `purge` take `{ tx }` | `PostgresLedger` (`connect=`, and `record(row, conn=)` joins the transaction of the caller), `MemoryLedger`, `build_ledger` |
 | Prices | `costOf`, `staticPrices`, `knownRates`; `PriceBook` and token `LLM_PRICES` from `/store` | `PostgresPrices`, `cost_of` |
 | Prompts | `PromptLibrary`, `PromptCall`; `PromptOverrides` and token `LLM_PROMPT_OVERRIDES` from `/store` | `Library`, `Call`, `PostgresPromptOverrides` |
 | Cap | `ConcurrencyCap` | `ConcurrencyCap` |
 | Provider | `llmProvider` from `/store` | `LlmProvider` |
 | Jobs | `llm.ledger.purge` from `/store`, daily at 03:29 when the app has the `queue` module: the `llm_calls` rows older than `ledger.retentionDays` | |
+| Events | `promptPublished`, `priceSet` from `/store` (`contracts/events/llm.json`): `PromptOverrides.put` and `PriceBook.set` emit them after the change | |
 | Tables | `llmCalls`, `llmPrices`, `llmPrompts` from `/store` (also `@launchwrighthq/llm/schema`) | written and read with psycopg |
 | Command | `llmCommand` from `/store`: `lw llm prices`, `lw llm probe`, `lw llm prompts` | |
 | Testing | `@launchwrighthq/llm/testing`: `chatContract`, `replay`, `loadExchanges`, `promptFileTests`, `MemoryLedger`, `FakeChatDriver`. `@launchwrighthq/llm/store/testing`: `createLlmTables`, `createLlmTestDb` | `launchwright.llm.testing`: `CHAT_CONTRACT`, `replay`, `prompt_file_tests` |
@@ -403,7 +406,8 @@ You summarize news. {% include "news/_tone.prompt" %}
   prints differently in Jinja2 and nunjucks.
 - `llm_prompts` is an optional override layer (`prompts.overrides: true`): the newest row of a path
   replaces the file, and the hash covers the override text. `PromptOverrides.put` checks the new text
-  against the format first. Python reads the overrides and does not write them.
+  against the format first, and emits `llm.prompt_published` after the insert. Python reads the
+  overrides and does not write them.
 - `fixtures/prompts` and `fixtures/prompt-golden.json` hold both languages to one render
   and one list of faults. `promptFileTests(dir)` (TS) and `prompt_file_tests(dir)` (Python) give a
   project the format test of its own folder; `lw llm prompts check` runs the same check.

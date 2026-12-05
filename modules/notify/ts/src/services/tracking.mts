@@ -1,5 +1,5 @@
 // The opens and the conversions of sent deliveries, and the rates per type for the console.
-import type { Db } from '@launchwrighthq/db';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import { deliveries } from '../schema.mts';
 import { DIGEST_TYPE, type NotificationCatalog } from './catalog.mts';
@@ -27,7 +27,8 @@ export class DeliveryTracking {
   ) {}
 
   /** Records the open of the delivery with `mark`, once. Gives false for an unknown mark or a second open. */
-  async opened(mark: string, at: Date): Promise<boolean> {
+  async opened(mark: string, at: Date, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).opened(mark, at);
     const rows = await this.db()
       .update(deliveries)
       .set({ openedAt: at })
@@ -37,7 +38,8 @@ export class DeliveryTracking {
   }
 
   /** Marks the in-app deliveries of read inbox items opened. The inbox row id is the delivery id. */
-  async openedInbox(userId: string, ids: string[], at: Date): Promise<void> {
+  async openedInbox(userId: string, ids: string[], at: Date, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).openedInbox(userId, ids, at);
     if (ids.length === 0) return;
     await this.db()
       .update(deliveries)
@@ -50,7 +52,8 @@ export class DeliveryTracking {
    * sent within the type's `withinHours`, and not yet converted, gets `converted_at`. Gives true
    * when a delivery took it.
    */
-  async convert(userId: string, event: string, at: Date): Promise<boolean> {
+  async convert(userId: string, event: string, at: Date, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).convert(userId, event, at);
     const hours = Math.max(0, ...this.catalog.all().filter((d) => d.conversion?.event === event).map((d) => d.conversion?.withinHours ?? 24));
     if (hours === 0) return false;
     const candidates = await this.db()

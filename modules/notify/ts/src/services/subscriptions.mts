@@ -1,8 +1,9 @@
 // Device addresses of the subscription channels (webpush, expo).
-import type { Db } from '@launchwrighthq/db';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type EventBus, LaunchwrightError } from '@launchwrighthq/kernel';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { pushSubscription, type PushSubscriptionJson } from '../drivers/channel/webpush.mts';
+import { type SubscriptionPayload, subscriptionRemoved, subscriptionSaved } from '../events.mts';
 import { subscriptions } from '../schema.mts';
 
 export interface Subscription {
@@ -75,7 +76,15 @@ export interface SubscribeOptions {
  * row never changes: a match in another tenant is `taken` too.
  */
 export class Subscriptions {
-  constructor(private readonly db: () => Db) {}
+  constructor(
+    private readonly db: () => Db,
+    /** The bus that gets the events of `events.mts` after each change. */
+    private readonly events: () => Pick<EventBus, 'emit'> | undefined = () => undefined,
+  ) {}
+
+  private async removed(rows: Row[]): Promise<void> {
+    for (const row of rows) await this.events()?.emit(subscriptionRemoved, payloadOf(row));
+  }
 
   /**
    * Adds or moves a device. `webpush` takes the browser `PushSubscription` (object or JSON); `expo`
@@ -95,7 +104,8 @@ export class Subscriptions {
    * `notify.subscription.invalid` for a bad address and `notify.subscription.taken` for an address
    * of another owner.
    */
-  async subscribeAs(owner: SubscriptionOwner, channel: string, device: string | PushSubscriptionJson, opts: SubscribeOptions = {}): Promise<Subscription> {
+  async subscribeAs(owner: SubscriptionOwner, channel: string, device: string | PushSubscriptionJson, opts: SubscribeOptions & WriteOptions = {}): Promise<Subscription> {
+    if (opts.tx) return withTx(this, opts.tx).subscribeAs(owner, channel, device, { ...opts, tx: undefined });
     let address: string;
     let keys: Record<string, string> | null = null;
     if (channel === 'webpush') {
@@ -139,6 +149,7 @@ export class Subscriptions {
     if (row === undefined) {
       throw new LaunchwrightError('notify.subscription.taken', `This ${channel} address belongs to another user.`, { context: { channel } });
     }
+    await this.events()?.emit(subscriptionSaved, payloadOf(row));
     return toSubscription(row);
   }
 
@@ -146,12 +157,14 @@ export class Subscriptions {
    * Deletes a device of `owner` by its delivery address or its row key. A row of another owner
    * stays. Returns true when a row went.
    */
-  async unsubscribeOwned(owner: SubscriptionOwner, channel: string, address: string): Promise<boolean> {
+  async unsubscribeOwned(owner: SubscriptionOwner, channel: string, address: string, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).unsubscribeOwned(owner, channel, address);
     const mine = 'userId' in owner ? eq(subscriptions.userId, owner.userId) : eq(subscriptions.visitorId, owner.visitorId);
     const gone = await this.db()
       .delete(subscriptions)
       .where(and(eq(subscriptions.channel, channel), eq(subscriptions.address, subscriptionKey(channel, address)), mine))
-      .returning({ id: subscriptions.id });
+      .returning();
+    await this.removed(gone);
     return gone.length > 0;
   }
 
@@ -160,7 +173,8 @@ export class Subscriptions {
     const gone = await db
       .delete(subscriptions)
       .where(and(eq(subscriptions.channel, channel), eq(subscriptions.address, subscriptionKey(channel, address))))
-      .returning({ id: subscriptions.id });
+      .returning();
+    await this.removed(gone);
     return gone.length > 0;
   }
 
@@ -172,7 +186,8 @@ export class Subscriptions {
     const gone = await db
       .delete(subscriptions)
       .where(and(eq(subscriptions.userId, userId), eq(subscriptions.deviceId, deviceId)))
-      .returning({ id: subscriptions.id });
+      .returning();
+    await this.removed(gone);
     return gone.length;
   }
 
@@ -200,12 +215,17 @@ export class Subscriptions {
   }
 
   /** Stamps `last_sent_at` after a send that worked. */
-  async touch(channel: string, address: string, at: Date): Promise<void> {
+  async touch(channel: string, address: string, at: Date, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).touch(channel, address, at);
     await this.db()
       .update(subscriptions)
       .set({ lastSentAt: at })
       .where(and(eq(subscriptions.channel, channel), eq(subscriptions.address, subscriptionKey(channel, address))));
   }
+}
+
+function payloadOf(r: Row): SubscriptionPayload {
+  return { subscriptionId: r.id, userId: r.userId, visitorId: r.visitorId, tenantId: r.tenantId, channel: r.channel };
 }
 
 function toSubscription(r: Row): Subscription {

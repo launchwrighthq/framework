@@ -5,7 +5,7 @@ import { DB } from '@launchwrighthq/db';
 import { fakeClock } from '@launchwrighthq/testing';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AUTH_EVENT_SINK, AUTH_FOLD_HOOKS, AUTH_VISITOR_ATTACHED, devices, type EventSink, FoldHookRegistry, rbacFoldHook, USERS, VISITORS } from '../../../src/index.mts';
+import { AUTH_EVENT_SINK, AUTH_FOLD_HOOKS, devices, type EventSink, FoldHookRegistry, rbacFoldHook, USERS, visitorAttached, VISITORS } from '../../../src/index.mts';
 import { type RecordingFoldHook, recordingFoldHook } from '../../../src/testing/index.mts';
 import { Jar, lastLinkToken, TENANT, type TestApp, testApp } from '../../support/app.mts';
 
@@ -50,7 +50,7 @@ describe('VisitorService', () => {
     const user = await t.app.get(USERS).findByEmail(TENANT, 'ada@example.com');
     expect(records.get(user?.id ?? '')).toEqual(['group:b', 'modal:welcome']);
     expect(groups.calls.filter((c) => c.step === 'adoptVisitor')).toEqual([{ step: 'adoptVisitor', visitorId: touched.visitorId, userId: user?.id }]);
-    expect(sent.filter((e) => e.name === AUTH_VISITOR_ATTACHED.name).map((e) => e.payload)).toEqual([{ visitorId: touched.visitorId, userId: user?.id }]);
+    expect(sent.filter((e) => e.name === visitorAttached.name).map((e) => e.payload)).toEqual([{ visitorId: touched.visitorId, userId: user?.id }]);
   });
 
   it('moves the device of a visitor to the user who signs in', async () => {

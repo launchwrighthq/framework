@@ -1,7 +1,12 @@
 {
   "extends": "../../../tsconfig.base.json",
-  "compilerOptions": {
-    "noEmit": true
-  },
-  "include": ["src/**/*.mts", "tests/**/*.mts"]
+  "include": ["src/**/*.mts", "tests/**/*.mts"],
+  "references": [
+    { "path": "../../cache/ts" },
+    { "path": "../../db/ts" },
+    { "path": "../../kernel/ts" },
+    { "path": "../../queue/ts" },
+    { "path": "../../secrets/ts" },
+    { "path": "../../testing/ts" }
+  ]
 }

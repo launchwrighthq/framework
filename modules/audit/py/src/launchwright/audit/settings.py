@@ -1,9 +1,10 @@
 """Settings section ``audit`` of launchwright-audit."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from launchwright.kernel import SectionModel
+from pydantic import ConfigDict, Field
 
 
-class AuditSettings(BaseModel):
+class AuditSettings(SectionModel):
     """Section ``audit``, the same keys as the TS side, and ``table``.
 
     ``table`` is the physical name of the audit table. Set it when ``db.tables`` renames

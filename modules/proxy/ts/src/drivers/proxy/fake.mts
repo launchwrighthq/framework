@@ -3,7 +3,7 @@ import { checkLeaseOptions, LeaseBook, pickProxy } from '../../services/leases.m
 import { numeric } from '../../services/numeric.mts';
 import {
   type Lease,
-  type LeaseOptions,
+  type LeaseRequest,
   type ProbeResult,
   PROXY_SPEC_VERSION,
   ProxyEndpoint,
@@ -69,14 +69,15 @@ export class FakeProxyProvider extends BaseDriver implements ProxyProvider {
     return [...this.proxies];
   }
 
-  async lease(identity: string, sticky: boolean, opts: LeaseOptions = {}): Promise<Lease> {
+  async lease(identity: string, opts: LeaseRequest): Promise<Lease> {
+    const { sticky } = opts;
     this.calls.push(`lease ${identity}`);
     checkLeaseOptions(identity, opts);
     if (this.leaseFault) throw this.leaseFault;
     const held = sticky ? this.book.held(identity, opts) : undefined;
     if (held) return held;
-    const proxy = pickProxy(this.name, this.proxies, identity, sticky, { ...opts, taken: this.book.takenBy(identity) });
-    return this.book.hold(this.book.make(identity, sticky, proxy));
+    const proxy = pickProxy(this.name, this.proxies, identity, { ...opts, taken: this.book.takenBy(identity) });
+    return this.book.hold(this.book.make(identity, proxy, { sticky }));
   }
 
   async release(lease: Lease): Promise<void> {

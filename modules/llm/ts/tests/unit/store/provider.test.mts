@@ -86,6 +86,8 @@ describe('llmProvider', () => {
     const llm = a.get(LLM);
     const before = await llm.prompt('demo/greet', { name: 'Ann', mood: 'flat', items: [] });
     const store = a.get(LLM_PROMPT_OVERRIDES);
+    const published: unknown[] = [];
+    a.events.on({ name: 'llm.prompt_published' }, (payload) => void published.push(payload));
     const lib = await llm.library();
     const tail = lib.text('demo/_tail.prompt').replace('Bye', 'Ciao');
     await store.put(lib, 'demo/_tail.prompt', tail);
@@ -94,6 +96,7 @@ describe('llmProvider', () => {
     expect(after.hash).not.toBe(before.hash);
     expect(after.messages.at(-1)?.content).toBe('\nCiao, Ann.');
     expect((await store.list()).map((o) => [o.path, o.version])).toEqual([['demo/_tail.prompt', 1]]);
+    expect(published).toEqual([{ path: 'demo/_tail.prompt', version: 1 }]);
     await a.shutdown();
   });
 });

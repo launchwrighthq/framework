@@ -8,6 +8,7 @@ import { BaseDriver, LaunchwrightError, safeEqual, systemClock, z } from '@launc
 import { money } from '../../services/money.mts';
 import { type DriverDeps, type FetchFn, requestJson } from '../../services/provider-http.mts';
 import {
+  type CancelOptions,
   type CheckoutInput,
   header,
   type PayMethod,
@@ -31,7 +32,7 @@ export const STARS_SUBSCRIPTION_PERIOD_SEC = 2_592_000;
 /** The largest price of one Stars subscription period. */
 export const STARS_MAX_SUBSCRIPTION = 10_000n;
 
-export const telegramStarsConfig = z.object({
+export const telegramStarsConfig = z.strictObject({
   /** The token of the bot that sells when a checkout names no seller. Stars go to that bot. */
   botToken: z.string().min(1).optional(),
   /** The `secret_token` of `setWebhook`. */
@@ -81,7 +82,7 @@ export class TelegramStarsPaymentDriver extends BaseDriver implements PaymentDri
   constructor(cfg: Record<string, unknown>, deps: DriverDeps = {}) {
     super('telegram-stars', PAYMENT_SPEC_VERSION, ['hostedCheckout', 'subscriptions', 'refunds', 'webhooks']);
     this.cfg = telegramStarsConfig.parse(cfg);
-    this.fetchFn = deps.fetch ?? ((input, init) => fetch(input, init));
+    this.fetchFn = deps.fetch ?? globalThis.fetch;
     const clock = deps.clock ?? systemClock;
     this.now = () => clock.date();
   }
@@ -105,7 +106,7 @@ export class TelegramStarsPaymentDriver extends BaseDriver implements PaymentDri
   }
 
   /** Stars stop the next charge only: the paid period runs to its end. */
-  async cancelSubscription(ref: string, atPeriodEnd: boolean, seller?: string | null): Promise<void> {
+  async cancelSubscription(ref: string, { atPeriodEnd, seller }: CancelOptions): Promise<void> {
     if (!atPeriodEnd) {
       throw new LaunchwrightError('payments.capability', 'A Stars subscription can only stop at the end of its period.', { context: { driver: this.name } });
     }

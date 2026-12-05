@@ -4,7 +4,7 @@ import type { Db } from '@launchwrighthq/db';
 import type { HttpError } from '@launchwrighthq/http';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import type { VerifiedIdentity } from '../drivers/method/contract.mts';
-import { AUTH_IDENTITY_LINKED } from '../events.mts';
+import { identityLinked } from '../events.mts';
 import type { AuthActivity } from './activity.mts';
 import { authError } from './errors.mts';
 import type { MergeOrigin } from './fold-hooks.mts';
@@ -63,7 +63,7 @@ export class AccountLinker {
       const now = (this.deps.clock ?? systemClock).date();
       await this.db.transaction(async (tx) => {
         await this.deps.activity.record(tx, { tenantId, kind: 'identity.linked', at: now, userId, detail: { provider: identity.provider } });
-        await this.deps.activity.emit(tx, AUTH_IDENTITY_LINKED, { userId, provider: identity.provider }, tenantId);
+        await this.deps.activity.emit(tx, identityLinked, { userId, provider: identity.provider }, tenantId);
       });
       return { action: 'linked', userId };
     }

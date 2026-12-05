@@ -1,11 +1,14 @@
 /** @jsxImportSource solid-js */
 import { createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, type Accessor, type JSX } from 'solid-js';
-import { focusInOtherModal, tabbables, trapTab } from '../../services/focus.mts';
-import { hasOpenOverlay, isTopOverlay, subscribeOverlays, trackOverlay } from '../../services/overlay-stack.mts';
+import { focusInOtherModal, tabbables } from '../../services/focus.mts';
+import { applyKey } from '../../services/machines/machine.mts';
+import { DisclosureMachine, overlayKey, TooltipMachine } from '../../services/machines/overlay.mts';
+import { hasOpenOverlay, subscribeOverlays, trackOverlay } from '../../services/overlay-stack.mts';
 import { lockScroll } from '../../services/scroll-lock.mts';
 import type { Toast, ToastStore } from '../../services/toasts.mts';
 import { cx, useKitClass } from './context.tsx';
 import { Button, Textarea } from './controls.tsx';
+import { bindKitMachine } from './machine.mts';
 
 /** True while any overlay of either kit is open. It updates on each open and close. */
 export function createHasOpenOverlay(): Accessor<boolean> {
@@ -64,17 +67,7 @@ function createLayer(open: Accessor<boolean>, onClose: () => void, panel: () => 
   );
   onCleanup(stop);
 
-  return (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') {
-      if (!isTopOverlay(dismiss)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      dismiss();
-    } else {
-      const el = panel();
-      if (opts.modal && el && trapTab(event, el)) event.preventDefault();
-    }
-  };
+  return (event: KeyboardEvent): void => applyKey(event, overlayKey(event, dismiss, panel(), { modal: opts.modal }));
 }
 
 export interface DialogProps {
@@ -211,16 +204,16 @@ export interface PopoverProps {
 export function Popover(props: PopoverProps): JSX.Element {
   const k = useKitClass('popover');
   const id = createUniqueId();
-  const [own, setOwn] = createSignal(false);
-  const shown = () => props.open ?? own();
+  const m = new DisclosureMachine(() => props);
+  const state = bindKitMachine(m);
+  const shown = () => {
+    state();
+    return m.shown();
+  };
+  const { close } = m;
   let root: HTMLSpanElement | undefined;
   let panel: HTMLDivElement | undefined;
   let trigger: HTMLButtonElement | undefined;
-  const set = (next: boolean): void => {
-    setOwn(next);
-    props.onOpenChange?.(next);
-  };
-  const close = (): void => set(false);
   const onKeyDown = createLayer(
     shown,
     () => {
@@ -254,7 +247,7 @@ export function Popover(props: PopoverProps): JSX.Element {
         aria-expanded={shown() ? 'true' : 'false'}
         aria-controls={`${id}-panel`}
         aria-haspopup="dialog"
-        onClick={() => set(!shown())}
+        onClick={() => m.toggle()}
       >
         {props.label}
       </button>
@@ -388,17 +381,16 @@ export interface TooltipProps {
 export function Tooltip(props: TooltipProps): JSX.Element {
   const k = useKitClass('tooltip');
   const id = createUniqueId();
-  const [open, setOpen] = createSignal(false);
-  const show = () => setOpen(props.when ? props.when() : true);
+  const m = new TooltipMachine(() => props.when);
+  const state = bindKitMachine(m);
+  const open = () => state().open;
   const trigger: TooltipTriggerProps = {
     'aria-describedby': id,
-    onFocus: show,
-    onBlur: () => setOpen(false),
-    onMouseEnter: show,
-    onMouseLeave: () => setOpen(false),
-    onKeyDown: (event) => {
-      if (event.key === 'Escape') setOpen(false);
-    },
+    onFocus: m.show,
+    onBlur: m.hide,
+    onMouseEnter: m.show,
+    onMouseLeave: m.hide,
+    onKeyDown: (event) => applyKey(event, m.key(event.key)),
   };
   return (
     <span class={cx(k('root'), props.class)}>

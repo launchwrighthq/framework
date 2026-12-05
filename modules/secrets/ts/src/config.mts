@@ -3,7 +3,7 @@ import { LEGACY_KEY_ENCODINGS, LEGACY_LAYOUTS } from './services/legacy-box.mts'
 import { ENV_KEY_PATTERN, KEY_ID_PATTERN } from './services/sealed-keys.mts';
 
 /** One legacy reader: the layout of the foreign values and the key that sealed them. */
-export const legacyReaderConfig = z.object({
+export const legacyReaderConfig = z.strictObject({
   layout: z.enum(LEGACY_LAYOUTS),
   /** The 32-byte key, as `keyEncoding` text. */
   key: z.string().min(1),
@@ -17,7 +17,7 @@ const keyId = z.string().regex(KEY_ID_PATTERN);
  * The project lists of every redaction: `secrets.redact`, the kernel logger, the observe
  * drivers and audit. `words` adds terms to the word rule; `allow` names whole keys that it leaves out.
  */
-export const redactListsConfig = z.object({
+export const redactListsConfig = z.strictObject({
   words: z.array(z.string().min(1)).default([]),
   allow: z.array(z.string().min(1)).default([]),
 });
@@ -28,11 +28,11 @@ export const redactListsConfig = z.object({
  * `legacy` names the readers of foreign sealed values for `lw secrets reseal`. `redact` holds the
  * project lists of every redaction (`redactListsConfig`).
  */
-export const secretsConfig = z.object({
+export const secretsConfig = z.strictObject({
   default: z.string().min(1).default('file'),
   drivers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   sealed: z
-    .object({
+    .strictObject({
       /** 32 bytes as base64: the AES-256-GCM key with the key id `default`. */
       key: z.string().min(1).optional(),
       /** Key id to env key name, for example `{ k2026: 'SEAL_KEY_2026' }`. Each env value is 32 bytes as base64. */

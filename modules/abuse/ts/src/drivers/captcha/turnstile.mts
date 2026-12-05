@@ -3,7 +3,7 @@ import { isResult, judge, precheck, siteverify } from '../../services/siteverify
 import { CAPTCHA_SPEC_VERSION, type CaptchaReason, type CaptchaResult, type CaptchaVerifier } from './contract.mts';
 
 /** Config of the `turnstile` verifier (Cloudflare Turnstile). */
-export const turnstileConfig = z.object({
+export const turnstileConfig = z.strictObject({
   /** The secret key of the widget. */
   secret: z.string().min(1),
   /** The hostnames that a token may come from, lower case. Empty: no check. */

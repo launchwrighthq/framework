@@ -10,10 +10,8 @@ one ledger row, failures included; a failed answer keeps its tokens and cost.
 
 from __future__ import annotations
 
-import json
 import logging
 import random
-import re
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
@@ -46,9 +44,10 @@ from ..drivers.chat.contract import (
 )
 from ..settings import LlmSettings
 from .concurrency import ConcurrencyCap, Slot
-from .errors import LlmError, as_llm_error, error_summary, fails_over, retries_same
+from .errors import LlmError, as_llm_error, error_summary
 from .ledger import LedgerRow, LedgerSink
 from .limits import CallBudget, LinkFailure, TaskLimits, call_limits, failure_lines, within
+from .policies import AnswerCheckInput, ChainWalkInput, FailoverInput, LlmPolicies
 from .prices import Price, cost_of
 from .profiles import DriverFactories, Profile, build_profile, builtin_drivers
 from .prompt_store import PostgresPromptOverrides
@@ -229,22 +228,6 @@ def _steps_of(run: _Run) -> _Steps:
     return steps
 
 
-def parse_json_answer(text: str, *, driver: str, profile: str, model: str) -> Any:
-    """Parses a JSON answer; a code fence around it is removed. Raises ``malformed``."""
-    fenced = re.fullmatch(r"```(?:json)?\s*\n(.*?)\n```\s*", text.strip(), re.DOTALL)
-    body = fenced[1] if fenced else text
-    try:
-        return json.loads(body)
-    except ValueError as exc:
-        raise LlmError(
-            "malformed",
-            f"The answer is not JSON: {text[:200]}",
-            driver=driver,
-            profile=profile,
-            model=model,
-        ) from exc
-
-
 class LlmManager:
     """The llm service of Python. ``keys`` reads an API key by its reference (the Python secrets
     module has no store drivers, so the app passes the resolver). ``clock`` is the only source of
@@ -268,6 +251,7 @@ class LlmManager:
         rand: Callable[[], float] | None = None,
         clock: Clock | None = None,
         env_file: str = ".env",
+        policies: LlmPolicies | None = None,
     ) -> None:
         self.settings = (
             settings
@@ -300,6 +284,7 @@ class LlmManager:
         self._clock: Clock = clock or SystemClock()
         self._sleep = sleep or self._clock.sleep
         self.env_file = env_file
+        self.policies = policies or LlmPolicies()
         self._factories = builtin_drivers()
         self._built: dict[str, dict[str, Any]] = {}
 
@@ -437,21 +422,13 @@ class LlmManager:
                 )
         return links, source
 
-    def _decide(self, err: LlmError, attempt: int, limits: TaskLimits) -> tuple[str, float]:
-        if err.kind == "invalid_request" and limits.on_invalid == "next":
-            return "next", 0
-        if not fails_over(err.kind):
-            return "stop", 0
+    def _backoff_ms(self, attempt: int, retry_after_ms: int | None) -> float:
+        """The provider wait when given, else the exponential backoff with jitter."""
+        if retry_after_ms is not None:
+            return retry_after_ms
         r = self.settings.retry
-        retries = r.attempts if limits.attempts is None else limits.attempts
-        if retries_same(err.kind) and attempt <= retries:
-            if err.retry_after_ms is not None and err.retry_after_ms > r.max_ms:
-                return "next", 0
-            if err.retry_after_ms is not None:
-                return "retry", err.retry_after_ms
-            base = min(r.max_ms, r.base_ms * 2 ** (attempt - 1))
-            return "retry", round(base * (0.5 + self._rand() * 0.5))
-        return "next", 0
+        base: float = min(r.max_ms, r.base_ms * 2 ** (attempt - 1))
+        return round(base * (0.5 + self._rand() * 0.5))
 
     def _limits(self, task: str, opts: CallOptions) -> tuple[TaskLimits, CallBudget]:
         """The limits of a call (the task limits, with the call limits over them) and a budget
@@ -474,7 +451,9 @@ class LlmManager:
     ) -> float | None:
         """The wait in ms before a retry of the same link, or None for the next link. Raises the
         error of a stop, and ``llm.budget.spent`` when the budget is spent or ends in the wait."""
-        action, wait = self._decide(err, attempt, limits)
+        action, wait = self.policies.failover(
+            FailoverInput(err, attempt, limits, self.settings.retry, self._backoff_ms)
+        )
         if action == "stop":
             raise err
         if budget.spent() or (action == "retry" and budget.outlasts(wait)):
@@ -665,7 +644,10 @@ class LlmManager:
         ends the call with that error. ``check`` runs on each outcome; its failure keeps the usage
         of the outcome in the ledger row."""
         limits, budget = self._limits(base.task, base.opts)
-        links, source = self._chain(base.task, base.opts)
+        chain, source = self._chain(base.task, base.opts)
+        links = self.policies.chain_walk(
+            ChainWalkInput(base.task, source, chain, base.opts.tenant, base.opts.locale)
+        )
         failures: list[LinkFailure] = []
         for position, link in enumerate(links):
             p, model, driver, err = self._prepare(link, streaming)
@@ -792,29 +774,12 @@ class LlmManager:
     def _check_chat(
         self, value: tuple[ChatResult, ChatCall], a: _Attempt, accept: Accept | None
     ) -> tuple[ChatResult, Any]:
-        """Checks a chat answer: a refusal, a blank answer and a schema answer that is not JSON
-        fail, and then ``accept`` decides. Gives the answer and its parsed JSON."""
+        """Checks a chat answer with the answer check policy (by default a refusal, a blank
+        answer and a schema answer that is not JSON fail), and then ``accept`` decides. Gives the
+        answer and its parsed JSON."""
         result, call = value
         driver, profile, model = a.profile.driver, a.profile.name, a.model
-        if result.stop_reason == "refusal":
-            raise LlmError(
-                "refusal",
-                f"The model refused the request: {result.text[:200]}",
-                driver=driver,
-                profile=profile,
-                model=model,
-            )
-        if not result.text and not result.tool_calls:
-            raise LlmError(
-                "blank",
-                "The model gave a blank answer.",
-                driver=driver,
-                profile=profile,
-                model=model,
-            )
-        parsed = None
-        if call.schema is not None and not result.tool_calls:
-            parsed = parse_json_answer(result.text, driver=driver, profile=profile, model=model)
+        parsed = self.policies.answer_check(AnswerCheckInput(result, call, driver, profile, model))
         if accept is not None:
             try:
                 reason = accept(result, parsed)

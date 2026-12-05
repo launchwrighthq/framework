@@ -1,6 +1,6 @@
 // One request of `buildHonoApp`: its container scope, its context, the middleware chains, the
 // error body and the count in the metrics.
-import { type App, type Clock, type Logger, messageOf } from '@launchwrighthq/kernel';
+import { type App, type Clock, type Logger, messageOf, runWithTrace } from '@launchwrighthq/kernel';
 import type { VitalsSink, VitalsStatus } from '@launchwrighthq/observe';
 import type { Context } from 'hono';
 import { REQUEST } from '../tokens.mts';
@@ -11,6 +11,7 @@ import { type Middleware, runChain } from './middleware.mts';
 import { withRelease } from './release.mts';
 import type { RouteEntry } from './routes.mts';
 import type { SecurityHeaders } from './security-headers.mts';
+import { type RequestTrace, withRequestId } from './trace.mts';
 
 /** The last step of a route: the handler, the page renderer or the forward. */
 export type Final = (ctx: RequestContext) => Promise<Response>;
@@ -30,6 +31,8 @@ export interface DispatchParts {
   release: string;
   /** Adds the security headers of config `http.securityHeaders` to each answer. */
   security: SecurityHeaders;
+  /** The trace of each request, from config `http.trace`. */
+  trace: RequestTrace;
 }
 
 /** Answers one request: `label` names the route in the metrics. */
@@ -112,26 +115,34 @@ async function answer(parts: DispatchParts, ctx: RequestContext, chain: readonly
 
 /**
  * The dispatch of one Hono app. Each request gets its own container scope with `REQUEST` bound;
- * the scope is disposed after the response. Every answer carries `x-lw-release` and the security
- * headers.
+ * the scope is disposed after the response. Each request runs inside its trace, so its log lines
+ * carry `requestId` and `traceId`. Every answer carries `x-lw-release`, `x-request-id` and the
+ * security headers.
  */
 export function makeDispatch(parts: DispatchParts): Dispatch {
   return async (c, route, locale, chain, final, label = route?.path ?? 'unmatched') => {
-    const startedAt = parts.clock.now();
     const scope = parts.app.createScope();
     const ctx = requestContext(c, route, locale, scope, parts.resolver);
+    const trace = parts.trace(ctx.req.headers, ctx.remoteAddr);
     scope.instance(REQUEST, ctx);
-    let res: Response;
-    try {
-      res = await answer(parts, ctx, chain, final);
-    } finally {
-      try {
-        await scope.dispose();
-      } catch (err) {
-        parts.log.error('http.scope.dispose', { error: messageOf(err), path: ctx.url.pathname });
-      }
-    }
-    count(parts, label, ctx.req.method, res.status, startedAt);
-    return withRelease(parts.security(res, route), parts.release);
+    const res = await runWithTrace(trace, () => dispatchIn(parts, ctx, chain, final, label));
+    return withRequestId(withRelease(parts.security(res, route), parts.release), trace.requestId);
   };
+}
+
+/** Answers the request, disposes its scope and counts the answer. */
+async function dispatchIn(parts: DispatchParts, ctx: RequestContext, chain: readonly Middleware[], final: Final, label: string): Promise<Response> {
+  const startedAt = parts.clock.now();
+  let res: Response;
+  try {
+    res = await answer(parts, ctx, chain, final);
+  } finally {
+    try {
+      await ctx.container.dispose();
+    } catch (err) {
+      parts.log.error('http.scope.dispose', { error: messageOf(err), path: ctx.url.pathname });
+    }
+  }
+  count(parts, label, ctx.req.method, res.status, startedAt);
+  return res;
 }

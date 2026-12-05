@@ -9,7 +9,7 @@ export { observeConfig, type ObserveConfig } from './config.mts';
 export { observeProvider } from './provider.mts';
 export { type ErrorsCommandOptions, errorsCommand } from './commands/errors.command.mts';
 export { logsCommand, type LogsCommandOptions, sinceTime } from './commands/logs.command.mts';
-export { ERRORS, LOGS, METRICS, VITALS, VITALS_SINK } from './tokens.mts';
+export { ERRORS, LOGS, METRICS, OBSERVE_REDACT_WORDS, VITALS, VITALS_SINK } from './tokens.mts';
 export {
   type ConnectionRole,
   type DurationWindow,
@@ -29,7 +29,7 @@ export { DEFAULT_MAX_PENDING_BATCHES, DEFAULT_SEND_LIMITS, type SendLimits, Send
 
 export { logBudget, type LogBudgetOptions } from './services/budget.mts';
 export { driverLogger } from './services/logger.mts';
-export { REDACT_TERMS, REDACTED, redact, redactText, secretKeyTest } from './services/redact.mts';
+export { REDACT_TERMS, REDACTED, redact, redactText, secretKeyTest, useRedactTerms } from './services/redact.mts';
 export { cutUrl, cutUrlsIn, DROPPED_KEYS, SCRUBBED, scrubString, scrubValue } from './services/scrub.mts';
 export type { LogLine } from './services/records.mts';
 export { type DriverStamp, type StampOption, stampOf } from './services/stamp.mts';

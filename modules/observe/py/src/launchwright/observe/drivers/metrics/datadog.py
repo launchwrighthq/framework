@@ -4,28 +4,30 @@ from __future__ import annotations
 
 import json
 import math
-from typing import Any
+from typing import Any, ClassVar
 
+from launchwright.kernel import SectionModel
 from launchwright.observe.drivers.metrics.contract import Tags
 from launchwright.observe.services.aggregate import BufferedMetricsDriver, Series
 from launchwright.observe.services.datadog import DatadogSite
 from launchwright.observe.services.http import Transport, post, urllib_transport
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 COUNT, RATE, GAUGE = 1, 2, 3
 """The metric intake types of the Datadog API v2."""
 
 
-class DatadogMetricsSettings(BaseModel):
+class DatadogMetricsSettings(SectionModel):
     """Config of the ``datadog`` metrics driver. It takes the TS key names (``apiKey``)."""
 
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+    ts_keys: ClassVar[frozenset[str]] = frozenset({"timeoutMs"})
 
     api_key: str = Field(min_length=1)
     """The Datadog API key. It goes in the ``DD-API-KEY`` header and never into a log."""
     site: DatadogSite = "datadoghq.com"
-    tags: list[str] = []
+    tags: list[str] = Field(default_factory=list)
     hostname: str | None = Field(default=None, min_length=1)
     interval_ms: int = Field(default=60_000, ge=0)
     """The ``interval`` of a count series, and the interval of the flush timer of

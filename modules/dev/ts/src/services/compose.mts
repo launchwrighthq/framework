@@ -1,12 +1,11 @@
 // Local services through Docker Compose: `.lw/compose.yml` from the picked drivers, and
 // `docker compose` through a runner that tests replace.
-import { createHmac } from 'node:crypto';
 import { join } from 'node:path';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
-import { sha256 } from '@launchwrighthq/kernel/fs';
+import { amzDate, EMPTY_SHA256, sigv4 } from '@launchwrighthq/kernel/crypto';
 import { shq } from '@launchwrighthq/kernel/text';
 import { type DevConfig, isServiceKind, type ServiceConfig, SERVICE_KINDS, type ServiceKind } from '../config.mts';
-import { runCommand } from './short-command.mts';
+import { runShortCommand } from './short-command.mts';
 import { writeAtomic } from './files.mts';
 import { envRefs, type ImageKeys, imageService, imageServiceYaml, volumeNames, withComposeEnv } from './image-services.mts';
 import type { ModuleDev } from './module-dev.mts';
@@ -40,6 +39,8 @@ export interface ComposeService {
   shmSize?: string;
   /** MinIO: the buckets that `up` creates. */
   buckets?: string[];
+  /** Compose service keys from `extra`, written as they are. */
+  extra?: Record<string, unknown>;
 }
 
 /**
@@ -92,7 +93,7 @@ export function pickServices(config: Record<string, unknown>, dev: DevConfig, mo
       migrate: cfg?.migrate ?? false,
       optional: cfg?.optional ?? false,
       source: cfg === undefined ? 'built-in' : `dev.services.${kind}`,
-      ...pick(cfg, ['user', 'password', 'database', 'vhost', 'volume', 'shmSize', 'buckets']),
+      ...pick(cfg, ['user', 'password', 'database', 'vhost', 'volume', 'shmSize', 'buckets', 'extra']),
     };
   });
   const add = (name: string, cfg: ServiceConfig, source: string): void => {
@@ -156,27 +157,14 @@ export function serviceEnv(project: string, services: ComposeService[]): Record<
   return env;
 }
 
-/** The SHA-256 of an empty body: the payload hash of a bucket PUT. */
-const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 /** The region of the SigV4 scope. MinIO answers in `us-east-1` unless it is set otherwise. */
 const BUCKET_REGION = 'us-east-1';
 
 /** The SigV4 headers of `PUT /<bucket>` with an empty body: it signs `host`, `x-amz-content-sha256` and `x-amz-date`. */
 function bucketPutHeaders(host: string, bucket: string, user: string, secret: string, at: Date): Record<string, string> {
-  const amzDate = `${at.toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`;
-  const day = amzDate.slice(0, 8);
-  const scope = `${day}/${BUCKET_REGION}/s3/aws4_request`;
-  const signed = 'host;x-amz-content-sha256;x-amz-date';
-  const headers = `host:${host}\nx-amz-content-sha256:${EMPTY_SHA256}\nx-amz-date:${amzDate}\n`;
-  const request = ['PUT', `/${bucket}`, '', headers, signed, EMPTY_SHA256].join('\n');
-  const toSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(request)].join('\n');
-  const key = [day, BUCKET_REGION, 's3', 'aws4_request'].reduce<Buffer | string>((k, part) => createHmac('sha256', k).update(part).digest(), `AWS4${secret}`);
-  const signature = createHmac('sha256', key).update(toSign).digest('hex');
-  return {
-    'x-amz-content-sha256': EMPTY_SHA256,
-    'x-amz-date': amzDate,
-    authorization: `AWS4-HMAC-SHA256 Credential=${user}/${scope}, SignedHeaders=${signed}, Signature=${signature}`,
-  };
+  const headers = { 'x-amz-content-sha256': EMPTY_SHA256, 'x-amz-date': amzDate(at) };
+  const creds = { accessKeyId: user, secretAccessKey: secret, region: BUCKET_REGION, service: 's3' };
+  return { ...headers, authorization: sigv4(creds, { method: 'PUT', path: `/${bucket}`, headers: { host, ...headers }, payloadHash: EMPTY_SHA256 }) };
 }
 
 /** How `createBuckets` sends a request and reads the time. Tests replace both. */
@@ -272,6 +260,18 @@ function serviceYaml(project: string, s: ComposeService): string[] {
   return lines;
 }
 
+/** The lines of a service with its `extra` keys appended. Throws `dev.services.extra` for a key that lw writes. */
+function withExtra(s: ComposeService, lines: string[]): string[] {
+  const extra = Object.entries(s.extra ?? {});
+  const taken = extra.map(([key]) => key).filter((key) => lines.some((l) => l.startsWith(`    ${key}:`)));
+  if (taken.length > 0) {
+    throw new LaunchwrightError('dev.services.extra', `The extra keys ${taken.join(', ')} of service ${s.name} are keys that lw writes. Use the service keys of dev.services instead.`, {
+      context: { service: s.name, keys: taken },
+    });
+  }
+  return [...lines, ...extra.map(([key, value]) => `    ${key}: ${JSON.stringify(value)}`)];
+}
+
 /**
  * The text of `.lw/compose.yml`. The local user and password `lw`, `MINIO_LOCAL` and a configured
  * user and password are dev values for a service on 127.0.0.1, not secrets. The compose project
@@ -279,7 +279,7 @@ function serviceYaml(project: string, s: ComposeService): string[] {
  */
 export function renderCompose(project: string, services: ComposeService[]): string {
   const lines = ['# Written by lw services. Do not edit: change dev.services in launchwright.config.ts.', `name: ${project}`, 'services:'];
-  for (const s of services) lines.push(...serviceYaml(project, s));
+  for (const s of services) lines.push(...withExtra(s, serviceYaml(project, s)));
   const volumes = services.flatMap((s) => (s.kind === 'image' ? volumeNames(s) : [serviceSettings(project, s).volume]));
   if (volumes.length > 0) lines.push('volumes:', ...volumes.map((v) => `  ${v}:`));
   return `${lines.join('\n')}\n`;
@@ -302,7 +302,7 @@ export const COMPOSE_TIMEOUT_MS = 900_000;
 
 /** The real runner: `docker compose`. */
 export const dockerCompose: ComposeRunner = (args, opts) =>
-  runCommand('docker', ['compose', ...args], {
+  runShortCommand('docker', ['compose', ...args], {
     cwd: opts.cwd,
     capture: opts.capture,
     timeoutMs: opts.follow === true ? 'none' : COMPOSE_TIMEOUT_MS,

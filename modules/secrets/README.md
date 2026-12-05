@@ -9,6 +9,7 @@ logs or prints a value. An error names the key, never the value.
 | Side | Package | Import |
 |---|---|---|
 | TS | `@launchwrighthq/secrets` | `import { SECRETS, SEALED_BOX, redact } from '@launchwrighthq/secrets'` |
+| TS, the AWS stores | `@launchwrighthq/secrets/aws` | `import { AwsSsmDriver, AwsSecretsManagerDriver } from '@launchwrighthq/secrets/aws'` |
 | Python | `launchwright-secrets` | `from launchwright.secrets import SealedBox, SecretsManager, redact` |
 
 The Python side gives `SealedBox`, `redact`, `SecretsProvider` and the read side of the store:
@@ -36,7 +37,7 @@ The Python side gives `SealedBox`, `redact`, `SecretsProvider` and the read side
 | `instance` | the ones of `store` | `store` (`aws-secrets-manager` or `aws-ssm`), `source` (`auto`, `imds`, `ecs`), `region`, `ecsRelativeUri`, `ecsFullUri`, `ecsAuthToken`, `imdsEndpoint`, `ecsEndpoint`, `timeoutMs`, and the keys of the store |
 | `aws-secrets-manager` | `write`, `list` | `region`, `prefix`, `kmsKeyId`, `endpoint`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `maxAttempts` |
 | `aws-ssm` | `write`, `list` | `region`, `path`, `kmsKeyId`, `endpoint`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `maxAttempts` |
-| `infisical` | `write`, `list` | `clientId`, `clientSecret`, `projectId`, `environment`, `secretPath` (default `/`), `siteUrl`, `timeoutMs` |
+| `infisical` | `write`, `list` | `clientId`, `clientSecret`, `projectId`, `environment`, `secretPath` (default `/`), `siteUrl`, `timeoutMs`, `refreshMs` (default `60000`, the time before expiry at which it logs in again) |
 | `github` | `write`, `list`, `writeOnly` | `owner`, `repo`, `environment` (none: repository secrets), `token`, `apiUrl` (default `https://api.github.com`) |
 | `fake` | `write`, `list` | `values`: the start values |
 

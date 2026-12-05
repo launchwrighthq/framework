@@ -27,15 +27,20 @@ from .contract import (
     ChatCall,
     ChatEvent,
     ChatResult,
-    Finish,
     TextDelta,
     ToolCall,
-    ToolCallEvent,
     clamp_max_tokens,
     refuse_tool_images,
     system_with_schema,
 )
-from .openai import _args, completions_usage, stop_of_finish, to_completions_messages
+from .openai import (
+    add_tool_deltas,
+    completions_tools,
+    completions_usage,
+    stop_of_finish,
+    stream_end,
+    to_completions_messages,
+)
 
 
 def llama_cpp_available() -> bool:
@@ -85,17 +90,7 @@ class LlamaCppChatDriver(BaseDriver):
         if call.temperature is not None and not self.profile.no_temperature:
             kwargs["temperature"] = call.temperature
         if call.tools:
-            kwargs["tools"] = [
-                {
-                    "type": "function",
-                    "function": {
-                        "name": t.name,
-                        "description": t.description,
-                        "parameters": dict(t.parameters),
-                    },
-                }
-                for t in call.tools
-            ]
+            kwargs["tools"] = completions_tools(call.tools)
         if call.schema is not None:
             kwargs["response_format"] = {"type": "json_object", "schema": dict(call.schema.schema)}
         return dict(without_omit({**kwargs, **opts})), load
@@ -216,32 +211,12 @@ class LlamaCppChatDriver(BaseDriver):
                 if isinstance(delta.get("content"), str) and delta["content"]:
                     text += delta["content"]
                     yield TextDelta(delta["content"])
-                for tc in delta.get("tool_calls") or []:
-                    cur = acc.setdefault(tc.get("index", 0), {"id": "", "name": "", "args": ""})
-                    cur["id"] = tc.get("id") or cur["id"]
-                    fn = tc.get("function") or {}
-                    cur["name"] = fn.get("name") or cur["name"]
-                    cur["args"] += fn.get("arguments") or ""
+                add_tool_deltas(acc, delta)
                 finish = choice.get("finish_reason") or finish
         finally:
             stop.set()
-        calls = [
-            ToolCall(t["id"], t["name"], _args(t["args"], "llama-cpp"))
-            for _, t in sorted(acc.items())
-            if t["name"]
-        ]
-        for tc in calls:
-            yield ToolCallEvent(tc)
-        yield Finish(
-            ChatResult(
-                text.strip(),
-                calls,
-                stop_of_finish(finish),
-                completions_usage(usage),
-                call.model,
-                {"llama-cpp": {"id": rid}},
-            )
-        )
+        for event in stream_end(acc, "llama-cpp", text, finish, usage, call.model, rid):
+            yield event
 
     async def list_models(self, *, api_key: str | None = None) -> list[str]:
         return sorted(self._models)

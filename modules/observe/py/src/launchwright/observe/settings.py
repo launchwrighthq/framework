@@ -2,13 +2,14 @@
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from launchwright.kernel import SectionModel
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 type Level = Literal["debug", "info", "warn", "error"]
 
 
-class LogBudgetSettings(BaseModel):
+class LogBudgetSettings(SectionModel):
     """At most ``per_key`` lines per message in each window of ``window_ms``."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -17,7 +18,7 @@ class LogBudgetSettings(BaseModel):
     window_ms: int = Field(gt=0)
 
 
-class LogSettings(BaseModel):
+class LogSettings(SectionModel):
     """The log drivers. ``setup`` applies ``level``, ``levels`` (logger name to level) and
     ``budget`` to the stdlib bridge."""
 
@@ -28,22 +29,24 @@ class LogSettings(BaseModel):
     budget: LogBudgetSettings | None = None
 
 
-class MetricsSettings(BaseModel):
+class MetricsSettings(SectionModel):
     """The metrics drivers."""
 
     default: str = "none"
     drivers: dict[str, dict[str, Any]] = {}
 
 
-class ErrorSettings(BaseModel):
+class ErrorSettings(SectionModel):
     """The error trackers."""
 
     default: str = "none"
     drivers: dict[str, dict[str, Any]] = {}
 
 
-class ObserveSettings(BaseModel):
+class ObserveSettings(SectionModel):
     """One driver set per kind."""
+
+    ts_keys = frozenset({"maxPendingBatches", "vitals"})
 
     logs: LogSettings = LogSettings()
     metrics: MetricsSettings = MetricsSettings()

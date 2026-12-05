@@ -3,7 +3,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { type Container, createApp, LaunchwrightError, optionalPeer } from '@launchwrighthq/kernel';
-import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel/args';
 import { i18nProvider } from '../provider.mts';
 import { checkCatalogs } from '../services/check.mts';
 import { type CatalogSet, readCatalogs, readManifest } from '../services/files.mts';
@@ -174,21 +174,10 @@ export const i18nCommand = {
     const [sub, ...rest] = args;
     const handlers: Record<string, (flags: Record<string, string>, opts: I18nCommandOptions) => Promise<number>> = { segments, hashes, check, translate };
     const handler = sub !== undefined && Object.hasOwn(handlers, sub) ? handlers[sub] : undefined;
-    try {
+    return runCommand(async () => {
       if (!handler) throw new UsageError(sub === undefined ? 'no subcommand' : `unknown subcommand ${sub}`);
       return await handler(parseFlags(sub!, rest), opts);
-    } catch (error) {
-      if (error instanceof UsageError) {
-        opts.err(`lw i18n: ${error.message}`);
-        for (const line of USAGE) opts.err(line);
-        return 2;
-      }
-      if (error instanceof LaunchwrightError) {
-        opts.err(`lw i18n: ${error.message}`);
-        return 1;
-      }
-      throw error;
-    }
+    }, { err: opts.err, lines: USAGE, prefix: 'lw i18n: ', format: (e) => `lw i18n: ${e.message}` });
   },
 };
 

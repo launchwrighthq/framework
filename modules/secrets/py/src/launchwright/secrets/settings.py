@@ -2,13 +2,13 @@
 
 from typing import Annotated, Any
 
-from launchwright.kernel import ManagerConfig
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from launchwright.kernel import ManagerConfig, SectionModel
+from pydantic import ConfigDict, Field, StringConstraints
 
 EnvKeyName = Annotated[str, StringConstraints(pattern=r"^[A-Z_][A-Z0-9_]*$")]
 
 
-class SealedSettings(BaseModel):
+class SealedSettings(SectionModel):
     """The keys of the sealed box.
 
     ``key`` (32 bytes as base64) has the key id ``default``. ``keys`` maps more key ids to env key
@@ -27,7 +27,7 @@ class SealedSettings(BaseModel):
     derive_key: str | None = Field(default=None, alias="deriveKey", min_length=1)
 
 
-class RedactSettings(BaseModel):
+class RedactSettings(SectionModel):
     """The project lists of every redaction, the same keys as the TS side.
 
     ``words`` adds terms to the word rule; ``allow`` names whole keys that it leaves out.
@@ -37,9 +37,11 @@ class RedactSettings(BaseModel):
     allow: list[Annotated[str, StringConstraints(min_length=1)]] = Field(default_factory=list)
 
 
-class SecretsSettings(ManagerConfig):
+class SecretsSettings(ManagerConfig, SectionModel):
     """Section ``secrets``. ``default`` names the store driver and ``drivers`` holds the config
     of each driver by name, as on the TS side. ``sealed`` and ``redact`` are as above."""
+
+    ts_keys = frozenset({"legacy"})
 
     default: str = "file"
     drivers: dict[str, dict[str, Any]] = Field(default_factory=dict)

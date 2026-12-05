@@ -4,6 +4,39 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.17.0 (2026-12-04)
+
+### Features
+- events: emit registered events from mail, notify, telegram, lora and llm state changes
+- events: emit a registered event after each state change
+
+### Fixes
+- repo: write the upgrade notes of the release
+- playground: record the two new llm_calls indexes in the db contract
+
+### Other changes
+- repo: type check with project references, move heavy SDK drivers to subpaths, and load test schemas from a snapshot
+
+| Module | Version | Changelog |
+|---|---|---|
+| `build` | 0.17.0 | [CHANGELOG.md](modules/build/CHANGELOG.md) |
+| `client` | 0.17.0 | [CHANGELOG.md](modules/client/CHANGELOG.md) |
+| `console` | 0.17.0 | [CHANGELOG.md](modules/console/CHANGELOG.md) |
+| `db` | 0.17.0 | [CHANGELOG.md](modules/db/CHANGELOG.md) |
+| `deploy` | 0.17.0 | [CHANGELOG.md](modules/deploy/CHANGELOG.md) |
+| `dev` | 0.17.0 | [CHANGELOG.md](modules/dev/CHANGELOG.md) |
+| `http` | 0.17.0 | [CHANGELOG.md](modules/http/CHANGELOG.md) |
+| `kernel` | 0.17.0 | [CHANGELOG.md](modules/kernel/CHANGELOG.md) |
+| `llm` | 0.17.0 | [CHANGELOG.md](modules/llm/CHANGELOG.md) |
+| `observe` | 0.17.0 | [CHANGELOG.md](modules/observe/CHANGELOG.md) |
+| `payments` | 0.17.0 | [CHANGELOG.md](modules/payments/CHANGELOG.md) |
+| `qa` | 0.17.0 | [CHANGELOG.md](modules/qa/CHANGELOG.md) |
+| `queue` | 0.17.0 | [CHANGELOG.md](modules/queue/CHANGELOG.md) |
+| `rbac` | 0.17.0 | [CHANGELOG.md](modules/rbac/CHANGELOG.md) |
+| `secrets` | 0.17.0 | [CHANGELOG.md](modules/secrets/CHANGELOG.md) |
+| `tunnel` | 0.17.0 | [CHANGELOG.md](modules/tunnel/CHANGELOG.md) |
+| `ui` | 0.17.0 | [CHANGELOG.md](modules/ui/CHANGELOG.md) |
+
 ## 0.16.2 (2026-12-02)
 
 The first public release. Earlier versions were not published.

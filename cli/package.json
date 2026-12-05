@@ -1,6 +1,6 @@
 {
   "name": "@launchwrighthq/cli",
-  "version": "0.16.2",
+  "version": "0.17.0",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -12,7 +12,7 @@
   "scripts": {
     "build": "rm -rf dist && esbuild main=src/bin.mts --bundle --splitting --platform=node --format=esm --target=node22 --outdir=dist --out-extension:.js=.mjs --chunk-names=chunks/[name]-[hash] --external:tsx --external:@launchwrighthq/db --banner:js=\"#!/usr/bin/env node\" && node scripts/catalogue.mjs",
     "test": "node --import tsx ../tools/repo/test.mts .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "@bomb.sh/tab": "^0.0.22",

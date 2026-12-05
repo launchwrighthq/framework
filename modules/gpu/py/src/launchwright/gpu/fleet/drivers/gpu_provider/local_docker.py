@@ -36,6 +36,7 @@ from .contract import (
     RegistryAuth,
     Shape,
     quote_of,
+    reap_dead_machines,
     under_cap,
 )
 from .runpod import RegistryLogin
@@ -211,10 +212,7 @@ class LocalDockerGpuProvider(BaseDriver):
             self.docker.rm(split[1], host=split[0].docker_host)
 
     def reap_dead(self, label_prefix: str) -> builtins.list[Machine]:
-        dead = [m for m in self.list(label_prefix) if m.state == "dead"]
-        for machine in dead:
-            self.destroy(machine.id)
-        return dead
+        return reap_dead_machines(self, label_prefix)
 
     def logs(self, machine_id: str, tail: int = 100) -> str:
         split = self._split(machine_id)

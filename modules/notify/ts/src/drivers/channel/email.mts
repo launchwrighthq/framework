@@ -4,19 +4,21 @@ import { badAddress } from '../../services/http.mts';
 import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
 
 /** Config of the `email` channel. */
-export const emailChannelConfig = z.object({
+const SUBJECT_MAX = 120;
+
+export const emailChannelConfig = z.strictObject({
   /** The `mail` transport. Default: the default transport of config section `mail`. */
   transport: z.string().min(1).optional(),
   /** The From address. Default: the `from` of the transport or of section `mail`. */
   from: z.string().min(3).optional(),
   /** The theme of a template message. Default: `mail.templates.theme`. */
   theme: z.string().min(1).optional(),
+  /** The longest subject. A longer first line is cut and ends with an ellipsis. */
+  subjectMax: z.number().int().min(2).default(SUBJECT_MAX),
 });
 export type EmailChannelConfig = z.infer<typeof emailChannelConfig>;
 
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
-const SUBJECT_MAX = 120;
-
 /**
  * Sends through the `mail` module. A message with `template` renders that mail template in the
  * recipient locale, with the template vars. Another message goes as `title` (the subject), `text`
@@ -57,7 +59,7 @@ export class EmailChannel extends BaseDriver implements Channel {
           ...(this.config.theme ? { theme: this.config.theme } : {}),
           ...(recipient.tenantId ? { tenantId: recipient.tenantId } : {}),
         }
-      : { ...common, ...partsOf(message) };
+      : { ...common, ...partsOf(message, this.config.subjectMax) };
     try {
       const sent = await mail.send(out, this.config.transport);
       return { ok: true, id: sent.messageId };
@@ -70,8 +72,8 @@ export class EmailChannel extends BaseDriver implements Channel {
   }
 }
 
-function partsOf(m: ChannelMessage): Pick<MailMessage, 'subject' | 'text' | 'html'> {
-  const subject = subjectOf(m);
+function partsOf(m: ChannelMessage, subjectMax: number): Pick<MailMessage, 'subject' | 'text' | 'html'> {
+  const subject = subjectOf(m, subjectMax);
   const text = m.action ? `${m.text}\n\n${m.action.label}: ${m.action.url}` : m.text;
   const link = m.action ? `<p><a href="${escapeHtml(m.action.url)}">${escapeHtml(m.action.label)}</a></p>` : '';
   const html = m.html !== undefined ? `${m.html}${link}` : m.action ? `<p>${escapeHtml(m.text).replaceAll('\n', '<br>')}</p>${link}` : undefined;
@@ -79,8 +81,8 @@ function partsOf(m: ChannelMessage): Pick<MailMessage, 'subject' | 'text' | 'htm
 }
 
 /** The title, or the first line of the text, cut to 120 characters. */
-function subjectOf(m: ChannelMessage): string {
+function subjectOf(m: ChannelMessage, max: number): string {
   const line = (m.title ?? m.text.split('\n')[0] ?? '').trim();
   const subject = line === '' ? m.type : line;
-  return subject.length > SUBJECT_MAX ? `${subject.slice(0, SUBJECT_MAX - 1)}…` : subject;
+  return subject.length > max ? `${subject.slice(0, max - 1)}…` : subject;
 }

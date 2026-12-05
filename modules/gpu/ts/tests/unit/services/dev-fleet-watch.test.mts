@@ -58,9 +58,9 @@ describe('publishOverlay', () => {
     expect(calls).toEqual([['lw-gpu', '--config', '/c.toml', 'update', 'gpu']]);
   });
 
-  it('fails with dev.fleet.publish when the update fails', async () => {
+  it('fails with gpu.fleet.publish when the update fails', async () => {
     const { run } = recorder({ code: 2, stdout: '', stderr: 'error gpu-image.config.invalid: cannot read config\n' });
-    await expect(publishOverlay(run, '/c.toml', 'gpu')).rejects.toMatchObject({ code: 'dev.fleet.publish' });
+    await expect(publishOverlay(run, '/c.toml', 'gpu')).rejects.toMatchObject({ code: 'gpu.fleet.publish' });
   });
 });
 

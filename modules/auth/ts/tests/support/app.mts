@@ -2,8 +2,8 @@
 import { randomBytes } from 'node:crypto';
 import { auditLog, auditProvider } from '@launchwrighthq/audit';
 import { cacheProvider } from '@launchwrighthq/cache';
-import { DB, DEFAULT_TENANT_ID, dbProvider } from '@launchwrighthq/db';
-import { createTables } from '@launchwrighthq/db/testing';
+import { DEFAULT_TENANT_ID, dbProvider } from '@launchwrighthq/db';
+import { snapshotDb, snapshotDbProvider } from '@launchwrighthq/db/testing';
 import { buildHonoApp, HTTP_SIZING, type RouteTable } from '@launchwrighthq/http';
 import { FIXED_SIZING } from '@launchwrighthq/http/testing';
 import { type App, CLOCK, type Clock, createApp, type Provider } from '@launchwrighthq/kernel';
@@ -42,8 +42,9 @@ export async function testApp(
   } = {},
 ): Promise<TestApp> {
   const withMail = opts.mail !== false;
+  const db = await snapshotDb({ tables: [...authTables, ...(withMail ? mailTables : []), roles, rolePermissions, userRoles, auditLog] });
   const app = createApp({
-    providers: [dbProvider, rbacProvider, auditProvider, secretsProvider, ...(withMail ? [mailProvider] : []), cacheProvider, authProvider, ...(opts.providers ?? [])],
+    providers: [dbProvider, snapshotDbProvider(db), rbacProvider, auditProvider, secretsProvider, ...(withMail ? [mailProvider] : []), cacheProvider, authProvider, ...(opts.providers ?? [])],
     config: {
       db: { driver: 'pglite', defaultTenant: true },
       secrets: { default: 'fake', sealed: { key: randomBytes(32).toString('base64'), indexKey: randomBytes(32).toString('base64') } },
@@ -63,7 +64,6 @@ export async function testApp(
   opts.register?.(app);
   app.instance(HTTP_SIZING, FIXED_SIZING);
   await app.boot();
-  await createTables(app.get(DB), [...authTables, ...(withMail ? mailTables : []), roles, rolePermissions, userRoles, auditLog]);
   const hono = buildHonoApp(app, [authRoutes(app), ...(opts.tables ?? [])]);
   let closed = false;
   const t: TestApp = {

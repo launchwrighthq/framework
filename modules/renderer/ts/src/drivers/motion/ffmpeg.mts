@@ -6,7 +6,7 @@ import { type ProcessRunner, spawnRunner } from '../../services/process.mts';
 import { checkMotionInput, MOTION_SPEC_VERSION, type MotionDriver, type MotionFormat, type MotionInput } from './contract.mts';
 
 /** Config `renderer.motion.drivers.ffmpeg`. */
-export const ffmpegConfig = z.object({
+export const ffmpegConfig = z.strictObject({
   /** The program: a name on the PATH or an absolute path. */
   binary: z.string().min(1).default('ffmpeg'),
   /** The longest run. A slower run is killed. */

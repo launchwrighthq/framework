@@ -109,9 +109,9 @@ describe('stripe', () => {
     const driver = stripeDriver(http);
     expect(await driver.refund({ providerRef: 'cs_test_a1B2c3D4e5', chargeRef: 'pi_3QabcDEF', amount: money('USD', 400), idempotencyKey: 'refund:x' })).toMatchObject({ status: 'succeeded', ref: 're_3QrefXYZ' });
     expect(formOf(http.calls[0])).toMatchObject({ payment_intent: 'pi_3QabcDEF', amount: '400' });
-    await driver.cancelSubscription('sub_1QxyzABC', true);
+    await driver.cancelSubscription('sub_1QxyzABC', { atPeriodEnd: true });
     expect(formOf(http.calls[1])).toEqual({ cancel_at_period_end: 'true' });
-    await driver.cancelSubscription('sub_1QxyzABC', false);
+    await driver.cancelSubscription('sub_1QxyzABC', { atPeriodEnd: false });
     expect(http.calls[2]?.method).toBe('DELETE');
     expect(await driver.customerPortalUrl('cus_Q1', 'https://app.example.com/account')).toBe('https://billing.stripe.com/p/session/test_YWNjdF8x');
   });
@@ -225,7 +225,7 @@ describe('whop', () => {
     expect(http.calls[1]?.url).toBe('https://api.whop.com/api/v1/payments?account_id=biz_T3stAcc0unt&variant_id=plan_Inl1neVar&first=10');
     expect(await driver.refund({ providerRef: 'ch_T3stC0nf1g', chargeRef: 'pay_T3stPaym3nt', amount: money('USD', 400), idempotencyKey: 'r' })).toMatchObject({ status: 'pending' });
     expect(jsonOf(http.calls[2])).toEqual({ partial_amount: 4 });
-    await driver.cancelSubscription('mem_T3stM3mb3r', true);
+    await driver.cancelSubscription('mem_T3stM3mb3r', { atPeriodEnd: true });
     expect(jsonOf(http.calls[3])).toEqual({ cancel_at_period_end: true });
     expect(await driver.customerPortalUrl('mem_T3stM3mb3r')).toContain('mem_T3stM3mb3r');
   });
@@ -324,7 +324,7 @@ describe('telegram-stars', () => {
     driver.sellerTokens = async (botId) => (botId === '654321' ? seller : '');
     await driver.createCheckout({ ...telegramKit.checkout, seller: '654321' });
     await driver.refund({ providerRef: PAYMENT, chargeRef: '7001:stxT3stCharg3', seller: '654321', idempotencyKey: 'refund:1' });
-    await driver.cancelSubscription('7001:stxSubF1rst', true, '654321');
+    await driver.cancelSubscription('7001:stxSubF1rst', { atPeriodEnd: true, seller: '654321' });
     expect(http.calls.map((c) => c.url.split('/').at(-1))).toEqual(['createInvoiceLink', 'refundStarPayment', 'editUserStarSubscription']);
   });
 
@@ -397,10 +397,10 @@ describe('telegram-stars', () => {
     const driver = telegramDriver(http);
     await driver.refund({ providerRef: PAYMENT, chargeRef: '7001:stxT3stCharg3', idempotencyKey: 'r' });
     expect(jsonOf(http.calls[0])).toEqual({ user_id: 7001, telegram_payment_charge_id: 'stxT3stCharg3' });
-    await driver.cancelSubscription('7001:stxSubF1rst', true);
+    await driver.cancelSubscription('7001:stxSubF1rst', { atPeriodEnd: true });
     expect(jsonOf(http.calls[1])).toEqual({ user_id: 7001, telegram_payment_charge_id: 'stxSubF1rst', is_canceled: true });
     expect((await failure(driver.refund({ providerRef: PAYMENT, chargeRef: '7001:x', amount: money('XTR', 1), idempotencyKey: 'r' }))).code).toBe('payments.capability');
-    expect((await failure(driver.cancelSubscription('7001:stxSubF1rst', false))).code).toBe('payments.capability');
+    expect((await failure(driver.cancelSubscription('7001:stxSubF1rst', { atPeriodEnd: false }))).code).toBe('payments.capability');
   });
 
   it('never puts the bot token in an error', async () => {

@@ -1,7 +1,7 @@
 // Devices: the upsert from a launch report, the time zone rule, and the device name
 // (browser, system, form).
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
-import type { Db } from '@launchwrighthq/db';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock, z } from '@launchwrighthq/kernel';
 import { devices, type Place, sessions, trustedBrowsers, users } from '../schema/index.mts';
 import { authError } from './errors.mts';
@@ -160,7 +160,8 @@ export class DeviceService {
   }
 
   /** Sets the label of a device of the user. An empty name clears it. */
-  async rename(tenantId: string, userId: string, id: string, name: string): Promise<DeviceRow> {
+  async rename(tenantId: string, userId: string, id: string, name: string, opts: WriteOptions = {}): Promise<DeviceRow> {
+    if (opts.tx) return withTx(this, opts.tx).rename(tenantId, userId, id, name);
     await this.get(tenantId, userId, id);
     const label = name.trim();
     const [row] = await this.db
@@ -175,7 +176,8 @@ export class DeviceService {
    * Forgets a device of the user in one transaction: `endSessions` ends its sessions, its trusted
    * browsers are revoked, and each `forgetDevice` hook runs.
    */
-  async forget(tenantId: string, userId: string, id: string, endSessions: ForgetSessions): Promise<void> {
+  async forget(tenantId: string, userId: string, id: string, endSessions: ForgetSessions, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).forget(tenantId, userId, id, endSessions);
     await this.get(tenantId, userId, id);
     const now = this.clock.date();
     await this.db.transaction(async (tx) => {

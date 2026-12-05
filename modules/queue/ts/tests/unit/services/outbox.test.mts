@@ -1,4 +1,5 @@
 import type { Db } from '@launchwrighthq/db';
+import { currentTrace, runWithTrace, startTrace } from '@launchwrighthq/kernel';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { dedupeInbound, EFFECT_ESCALATED, leader, Outbox, outboxDeliveries, outboxEvents, writeOutbox } from '../../../src/index.mts';
@@ -21,6 +22,17 @@ describe('outbox', () => {
     await expect(writeOutbox(db, { name: 'Billing.Paid', payload: {}, tenantId: null })).rejects.toMatchObject({ code: 'queue.outbox.name' });
     await expect(writeOutbox(db, { name: 'a.b.c', payload: {}, tenantId: null })).rejects.toMatchObject({ code: 'queue.outbox.name' });
     await db.delete(outboxEvents);
+  });
+
+  it('writes the trace of the writer and runs the listener inside it', async () => {
+    const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+    const box = new Outbox(db);
+    const got: Array<[string | undefined, string | undefined]> = [];
+    box.on('shop.order_traced', (e) => void got.push([e.trace?.request_id, currentTrace()?.traceId]));
+    const writer = startTrace({ parent: `00-${traceId}-00f067aa0ba902b7-01`, requestId: 'req-8' });
+    await runWithTrace(writer, () => writeOutbox(db, { name: 'shop.order_traced', payload: {}, tenantId: null }));
+    await box.relay();
+    expect(got).toEqual([['req-8', traceId]]);
   });
 
   it('retries a failing listener with backoff, then marks the row dead after maxAttempts', async () => {

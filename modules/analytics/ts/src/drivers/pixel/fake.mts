@@ -3,7 +3,7 @@ import { checkEvent, compact, hashed, networkName, normalEmail, phoneDigits, sta
 import { type AdPixelDriver, PIXEL_SPEC_VERSION, type PixelEvent, type PixelRequest, type PixelResult } from './contract.mts';
 
 /** Config of the `fake` driver. */
-export const fakePixelConfig = z.object({
+export const fakePixelConfig = z.strictObject({
   names: z.record(z.string(), z.string().min(1)).default({}),
   /** HTTP statuses by event id, for tests of failures. Other event ids give 200. */
   statuses: z.record(z.string(), z.number().int().min(100).max(599)).default({}),

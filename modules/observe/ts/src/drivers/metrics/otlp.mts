@@ -7,7 +7,7 @@ import type { Tags } from './contract.mts';
 /** The default explicit bucket bounds of the OpenTelemetry SDKs. */
 export const OTEL_DEFAULT_BOUNDS = [0, 5, 10, 25, 50, 75, 100, 250, 500, 750, 1000, 2500, 5000, 7500, 10000];
 
-export const otlpConfig = z.object({
+export const otlpConfig = z.strictObject({
   /** The OTLP/HTTP base URL, for example `http://otel-collector:4318`. `/v1/metrics` is added. */
   endpoint: z.url(),
   /** The `service.name` resource attribute. */

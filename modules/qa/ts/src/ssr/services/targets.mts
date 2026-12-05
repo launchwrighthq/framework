@@ -36,7 +36,7 @@ export function hasParams(path: string): boolean {
 }
 
 /** The page routes of web app `app`: its own groups, and the groups that name no app when it is the default app. */
-export function routesOfApp(routes: readonly PageRoute[], app: string, isDefault: boolean): PageRoute[] {
+export function routesOfApp(routes: readonly PageRoute[], app: string, { isDefault }: { isDefault: boolean }): PageRoute[] {
   return routes.filter((r) => r.app === app || (r.app === undefined && isDefault));
 }
 

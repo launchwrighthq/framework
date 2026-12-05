@@ -11,10 +11,12 @@ import { z } from '@launchwrighthq/kernel';
  * - `maxLimit`: the largest page that `query` gives.
  * - `exportMax`: the most rows that `exportCsv` writes. More rows throw `audit.export.too-large`.
  */
-export const auditConfig = z.object({
+export const auditConfig = z.strictObject({
   redact: z.array(z.string().min(1)).default([]),
   allow: z.array(z.string().min(1)).default([]),
   maxLimit: z.number().int().min(1).default(200),
   exportMax: z.number().int().min(1).default(10_000),
+  /** Python only: the physical audit table of a Python writer when `db.tables` renames it. */
+  table: z.string().min(1).optional(),
 });
 export type AuditConfig = z.infer<typeof auditConfig>;

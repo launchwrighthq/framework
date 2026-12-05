@@ -39,14 +39,14 @@ describe('readPlan', () => {
     });
   });
 
-  it('fails with dev.fleet.plan when planFile does not exist', async () => {
-    await expect(readPlan(await tmpDir(), { planFile: 'missing.toml' })).rejects.toMatchObject({ code: 'dev.fleet.plan' });
+  it('fails with gpu.fleet.plan when planFile does not exist', async () => {
+    await expect(readPlan(await tmpDir(), { planFile: 'missing.toml' })).rejects.toMatchObject({ code: 'gpu.fleet.plan' });
   });
 });
 
 describe('checkBudget', () => {
   it('refuses a gpu section without a daily cap', () => {
-    expect(() => checkBudget({ budget: { daily: {} } })).toThrow(expect.objectContaining({ code: 'dev.fleet.budget' }));
+    expect(() => checkBudget({ budget: { daily: {} } })).toThrow(expect.objectContaining({ code: 'gpu.fleet.budget' }));
     expect(() => checkBudget(GPU)).not.toThrow();
   });
 });
@@ -102,6 +102,6 @@ describe('fleetPlanner', () => {
 
   it('refuses rent mode without a daily cap before the plan is read', async () => {
     const root = await tmpDir();
-    await expect(fleetPlanner.plan(input(root, { mode: 'rent', rent: { speech: 1 }, section: { plan: GPU.plan } }))).rejects.toMatchObject({ code: 'dev.fleet.budget' });
+    await expect(fleetPlanner.plan(input(root, { mode: 'rent', rent: { speech: 1 }, section: { plan: GPU.plan } }))).rejects.toMatchObject({ code: 'gpu.fleet.budget' });
   });
 });

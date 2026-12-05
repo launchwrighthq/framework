@@ -239,6 +239,14 @@ class CredentialedProvider(GpuProvider, Protocol):
     def revoke_credential(self, label: str) -> None: ...
 
 
+def reap_dead_machines(provider: GpuProvider, label_prefix: str) -> builtins.list[Machine]:
+    """Destroy the machines of ``label_prefix`` that ``provider`` lists as dead. Return them."""
+    dead = [m for m in provider.list(label_prefix) if m.state == "dead"]
+    for machine in dead:
+        provider.destroy(machine.id)
+    return dead
+
+
 def price_minor(per_hour: float) -> int:
     """A provider price per hour in major units as minor units, rounded up (never under)."""
     return math.ceil(round(per_hour * 100, 6))

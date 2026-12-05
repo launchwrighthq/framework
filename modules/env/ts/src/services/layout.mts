@@ -4,6 +4,7 @@
 // holds a value, so the check is safe on a live file.
 import type { Stats } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
+import { LaunchwrightError } from '@launchwrighthq/kernel';
 
 export type LayoutRule = 'L1' | 'L2' | 'L3' | 'L4' | 'L5' | 'L6' | 'L7';
 
@@ -54,7 +55,7 @@ async function statIfExists(path: string): Promise<Stats | undefined> {
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP') return undefined;
-    throw new Error(`lw env check: cannot read ${path}`, { cause: error });
+    throw new LaunchwrightError('env.layout.read', `lw env check: cannot read ${path}`, { cause: error, context: { path } });
   }
 }
 /** Python `os.path.join(directory, name)` for a plain name. */

@@ -12,12 +12,35 @@ export interface ManagerConfig {
   drivers: Record<string, Record<string, unknown>>;
 }
 
+interface KeyIssue {
+  code?: string;
+  path?: PropertyKey[];
+  keys?: string[];
+}
+
+/** The zod issues of the first error in the cause chain of `err` that has any. */
+function issuesOf(err: unknown): KeyIssue[] {
+  for (let e: unknown = err, depth = 0; e && depth < 5; e = (e as { cause?: unknown }).cause, depth++) {
+    const issues = (e as { issues?: KeyIssue[] }).issues;
+    if (Array.isArray(issues)) return issues;
+  }
+  return [];
+}
+
+/** The path of a zod issue, with the first unknown key of an `unrecognized_keys` issue at its end. */
+function issueKey(issue: KeyIssue): string {
+  const path = (issue.path ?? []).map(String);
+  return (issue.code === 'unrecognized_keys' && issue.keys?.[0] !== undefined ? [...path, issue.keys[0]] : path).join('.');
+}
+
 /** The key inside a driver config that an error names: from a zod error or from `context.key`. */
 function keyOf(err: unknown): string | undefined {
   for (let e: unknown = err, depth = 0; e && depth < 5; e = (e as { cause?: unknown }).cause, depth++) {
     if (e instanceof LaunchwrightError && typeof e.context.key === 'string') return e.context.key;
-    const issues = (e as { issues?: Array<{ path?: PropertyKey[] }> }).issues;
-    if (Array.isArray(issues) && issues[0]?.path) return issues[0].path.map(String).join('.');
+    const issues = (e as { issues?: KeyIssue[] }).issues;
+    if (!Array.isArray(issues)) continue;
+    const issue = issues.find((i) => i.code === 'unrecognized_keys') ?? issues[0];
+    if (issue?.path) return issueKey(issue);
   }
   return undefined;
 }
@@ -100,13 +123,16 @@ export abstract class Manager<D extends Driver> {
         d = this.driver(n);
       } catch (err) {
         const key = keyOf(err);
+        const unknown = issuesOf(err).some((i) => i.code === 'unrecognized_keys');
         throw bootError(
-          'kernel.driver.config',
+          unknown ? 'config.key.unknown' : 'kernel.driver.config',
           {
             module: this.kind,
             key: key ? `${where}.${key}` : where,
             envFile,
-            reason: `is missing or invalid for driver "${n}" (${messageOf(err)})`,
+            reason: unknown
+              ? `is not a key of driver "${source}". Remove it or fix its name (${messageOf(err)})`
+              : `is missing or invalid for driver "${n}" (${messageOf(err)})`,
           },
           { cause: err },
         );

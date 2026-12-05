@@ -347,6 +347,11 @@ describe('the editor role', () => {
 });
 ```
 
+Each method of `RbacStore` that writes (`grant`, `revoke`, `assign`, `unassign`, `createRole`,
+`deleteRole` and `ensureOwnerRole`) takes an optional `{ tx }`. With it, the method and its
+permission reads run in the transaction of the caller. See [Joining a
+Transaction](../architecture/kernel-container.md#joining-a-transaction).
+
 ## Reference {#reference}
 
 - [Module rbac](../reference/modules/rbac.md): the config key, tables and leaves.

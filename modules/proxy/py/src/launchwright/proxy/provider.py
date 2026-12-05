@@ -19,6 +19,7 @@ from launchwright.proxy.services.breaker import (
     CacheBreakerStore,
     DeferredBreakerStore,
 )
+from launchwright.proxy.services.claim import ClaimFilter, default_claim_filter
 from launchwright.proxy.services.pool import ProxyPool
 from launchwright.proxy.services.profiles import ProxyProfiles
 from launchwright.proxy.settings import ProxySettings
@@ -53,7 +54,8 @@ class ProxyModuleProvider(Provider):
     The name is not ``ProxyProvider``: that is the driver kind. Boot builds every profile, so a
     bad field fails boot with its key. When ``launchwright-cache`` is installed and provided, the
     breaker state lives in the cache, under the keys that TS uses. Python never migrates the
-    tables and has no ``proxy.sync`` schedule: the TS side owns both.
+    tables and has no ``proxy.sync`` schedule: the TS side owns both. ``ClaimFilter`` is
+    ``default_claim_filter``; a project provider after this one in the list provides its own.
     """
 
     name = "proxy"
@@ -82,6 +84,10 @@ class ProxyModuleProvider(Provider):
         ProxyProfiles(section.profiles, SystemClock().now).check(settings.env_file)
 
     @provide
+    def claim_filter(self) -> ClaimFilter:
+        return default_claim_filter
+
+    @provide
     async def pool(
         self,
         section: ProxySettings,
@@ -91,6 +97,7 @@ class ProxyModuleProvider(Provider):
         clock: Clock,
         logger: logging.Logger,
         container: AsyncContainer,
+        claim_filter: ClaimFilter,
     ) -> AsyncIterator[ProxyPool]:
         db = settings.get("db") or {}
         pool = ProxyPool(
@@ -101,6 +108,7 @@ class ProxyModuleProvider(Provider):
             clock=clock,
             logger=logger.getChild("proxy"),
             breaker_store=_cache_breaker_store(container),
+            claim_filter=claim_filter,
         )
         yield pool
         await pool.aclose()

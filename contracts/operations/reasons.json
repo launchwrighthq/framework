@@ -1,0 +1,15 @@
+{
+  "ts-token": "A container token of the TS kernel. Python binds its services through the provider class and has no tokens.",
+  "ts-config-schema": "A zod schema of a config section or a value. Python checks the same section through its pydantic settings class.",
+  "ts-table": "A Drizzle table definition. Python reads the same table through SQLAlchemy Core or SQL, from the generated tables.py.",
+  "ts-cli": "A part of a lw command or a build step. The lw CLI and the build run in TS only.",
+  "ts-app": "A part of the TS app runtime: the Hono app, the console, the bot or the UI. Python apps get this through their own framework.",
+  "ts-helper": "A helper that the TS modules and apps of the framework import. No Python code needs it: a Python caller sends a job or an event.",
+  "py-settings": "A pydantic settings class of a config section. TS checks the same section through its zod schema.",
+  "py-sync": "A sync variant for Python workers and scripts that run sync code. TS I/O is async only.",
+  "py-type": "A Python class that carries a value. TS declares the same shape as an interface or a type, which is not an operation.",
+  "py-helper": "A helper that the Python modules and workers of the framework import. No TS code needs it: a TS caller sends a job or an event.",
+  "ts-surface": "A part of the TS surface of a Python module: the config, the schema, the tokens or the provider that the TS app mounts. The work itself runs in Python.",
+  "py-surface": "A part of the Python surface of a TS module, which only Python code calls.",
+  "ts-event": "An event definition of the TS event bus. A Python listener reads the same event from the queue outbox by its name in contracts/events."
+}

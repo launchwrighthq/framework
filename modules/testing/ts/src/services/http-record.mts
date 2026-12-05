@@ -151,11 +151,11 @@ function strings(value: unknown): string[] {
   return [];
 }
 
-function redactValue(value: unknown, secrets: Secret[]): unknown {
+function redactSecrets(value: unknown, secrets: Secret[]): unknown {
   if (typeof value === 'string') return redactText(value, secrets);
-  if (Array.isArray(value)) return value.map((v) => redactValue(v, secrets));
+  if (Array.isArray(value)) return value.map((v) => redactSecrets(v, secrets));
   if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactValue(v, secrets)]));
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactSecrets(v, secrets)]));
   }
   return value;
 }
@@ -166,7 +166,7 @@ function redactHeaders(headers: Record<string, string>, secrets: Secret[]): Reco
 
 /** Replaces each secret value in the URLs, the kept headers and the bodies with `<redacted:KEY>`. */
 export function redactRecording(recording: HttpRecording, secrets: Secret[]): HttpRecording {
-  const redact = <B,>(b: B): B => (b === undefined ? b : (redactValue(b, secrets) as B));
+  const redact = <B,>(b: B): B => (b === undefined ? b : (redactSecrets(b, secrets) as B));
   return {
     ...recording,
     exchanges: recording.exchanges.map((e) => ({

@@ -1,6 +1,7 @@
 // `lw config types`: the TS source of typed accessors for every key of a registry, so code reads
 // `cfg.feed.mode()` with the type of `feed.mode`.
 import { z } from '@launchwrighthq/kernel';
+import { tsType } from '@launchwrighthq/kernel/text';
 import type { ConfigEntry, ConfigRegistry } from './registry.mts';
 
 type JsonSchema = Record<string, unknown>;
@@ -10,49 +11,6 @@ const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const prop = (name: string): string => (IDENTIFIER.test(name) ? name : JSON.stringify(name));
 
 const doc = (text: string, indent: string): string => (text ? `${indent}/** ${text.replace(/\*\//g, '* /')} */\n` : '');
-
-const wrap = (t: string): string => (/[|&]/.test(t) && !t.startsWith('{') ? `(${t})` : t);
-
-/** The TS type of a JSON Schema that zod exports. Anything it does not know is `unknown`. */
-function tsType(s: JsonSchema | boolean | undefined, indent: string): string {
-  if (s === undefined || s === true) return 'unknown';
-  if (s === false) return 'never';
-  if (s.const !== undefined) return JSON.stringify(s.const);
-  if (Array.isArray(s.enum)) return s.enum.map((v) => JSON.stringify(v)).join(' | ') || 'never';
-  const union = (s.anyOf ?? s.oneOf) as JsonSchema[] | undefined;
-  if (Array.isArray(union)) return union.map((v) => wrap(tsType(v, indent))).join(' | ') || 'never';
-  if (Array.isArray(s.allOf)) return (s.allOf as JsonSchema[]).map((v) => wrap(tsType(v, indent))).join(' & ') || 'unknown';
-  if (Array.isArray(s.type)) return s.type.map((t) => wrap(tsType({ ...s, type: t }, indent))).join(' | ');
-  switch (s.type) {
-    case 'string':
-      return 'string';
-    case 'number':
-    case 'integer':
-      return 'number';
-    case 'boolean':
-      return 'boolean';
-    case 'null':
-      return 'null';
-    case 'array':
-      if (Array.isArray(s.prefixItems)) return `[${(s.prefixItems as JsonSchema[]).map((v) => tsType(v, indent)).join(', ')}]`;
-      return `Array<${tsType(s.items as JsonSchema | undefined, indent)}>`;
-    case 'object':
-      return objectType(s, indent);
-    default:
-      return s.properties !== undefined ? objectType(s, indent) : 'unknown';
-  }
-}
-
-function objectType(s: JsonSchema, indent: string): string {
-  const props = (s.properties ?? {}) as Record<string, JsonSchema>;
-  const required = new Set((s.required ?? []) as string[]);
-  const inner = `${indent}  `;
-  const lines = Object.entries(props).map(([name, p]) => `${inner}${prop(name)}${required.has(name) ? '' : '?'}: ${tsType(p, inner)};`);
-  const extra = s.additionalProperties as JsonSchema | boolean | undefined;
-  if (extra !== undefined && extra !== false) lines.push(`${inner}[key: string]: ${extra === true ? 'unknown' : tsType(extra, inner)};`);
-  if (lines.length === 0) return extra === false ? 'Record<string, never>' : 'Record<string, unknown>';
-  return `{\n${lines.join('\n')}\n${indent}}`;
-}
 
 /** The TS type of the value that `get` gives for `entry`: the zod output type. */
 function valueType(entry: ConfigEntry, indent: string): string {

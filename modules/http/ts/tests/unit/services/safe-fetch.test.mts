@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { gzipSync } from 'node:zlib';
@@ -246,5 +247,24 @@ describe('safeFetch: connection and redirects', () => {
     const safeFetch = createSafeFetch({ lookup: fakeLookup({ 'public.test': ['127.0.0.1'] }), isBlocked, ports: [port] });
     const res = await safeFetch(`http://public.test:${port}/loop`, { redirect: 'manual' });
     expect(res.status).toBe(302);
+  });
+});
+
+interface SafeFetchVectors {
+  defaults: { timeoutMs: number; maxBytes: number; ports: number[] };
+  stall: { timeoutMs: number; code: string };
+}
+
+/** The vectors that the Python `safe_fetch` reads too. */
+const VECTORS = JSON.parse(readFileSync(new URL('../../../../../../contracts/drift/safe-fetch.json', import.meta.url), 'utf8')) as SafeFetchVectors;
+
+describe('safeFetch drift vectors', () => {
+  it('has the deadline, the body cap and the ports that Python has', () => {
+    expect({ timeoutMs: SAFE_FETCH_DEFAULTS.timeoutMs, maxBytes: SAFE_FETCH_DEFAULTS.maxBytes, ports: [...SAFE_FETCH_DEFAULTS.ports] }).toEqual(VECTORS.defaults);
+  });
+
+  it('ends a fetch whose lookup never answers with the code that Python gives', async () => {
+    const safeFetch = createSafeFetch({ lookup: () => new Promise(() => undefined) });
+    await expect(safeFetch('https://stall.test/', { timeoutMs: VECTORS.stall.timeoutMs })).rejects.toThrow(expect.objectContaining({ code: VECTORS.stall.code }));
   });
 });

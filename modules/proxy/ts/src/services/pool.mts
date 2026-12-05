@@ -7,6 +7,7 @@ import { type FaultScope, missingCapability, type ProbeResult, ProxyFault } from
 import { Allocator, type AssignRequest, type Assignment, assignmentOf } from './allocator.mts';
 import { AssignmentStore } from './assignment-store.mts';
 import { type BreakerState, type BreakerStore, CircuitBreaker, outcomeOf } from './breaker.mts';
+import { type ClaimFilter, defaultClaimFilter } from './claim.mts';
 import { endpointOf, type SecretBox } from './exit-rows.mts';
 import { ExitStore } from './exit-store.mts';
 import { ProxyProfiles } from './profiles.mts';
@@ -24,6 +25,8 @@ export interface ProxyPoolDeps {
   log?: Logger | undefined;
   breakerStore?: BreakerStore;
   container?: Container;
+  /** Which listed exits a holder may claim. Default `defaultClaimFilter`. */
+  claimFilter?: ClaimFilter;
 }
 
 /** The counts of one profile for `lw proxy status`. No address and no secret. */
@@ -68,7 +71,7 @@ export class ProxyPool {
     this.assignments = new AssignmentStore(deps.db);
     this.exits = new ExitStore(deps.db);
     const shared = { profiles: this.profiles, breaker: this.breaker, box: deps.box, clock: this.clock, log: this.log };
-    this.allocator = new Allocator({ ...shared, store: this.assignments, exits: this.exits });
+    this.allocator = new Allocator({ ...shared, store: this.assignments, exits: this.exits, claimFilter: deps.claimFilter ?? defaultClaimFilter });
     this.syncer = new ExitSync({ ...shared, exits: this.exits });
   }
 
@@ -224,7 +227,7 @@ export class ProxyPool {
   async probeProfile(profile: string): Promise<ProbeResult> {
     const driver = this.profiles.get(profile);
     if (!driver.supports('inventory')) {
-      const lease = await driver.lease(`probe:${profile}`, true);
+      const lease = await driver.lease(`probe:${profile}`, { sticky: true });
       try {
         const result = await driver.probe(lease.proxy);
         await this.breaker.report(profile, outcomeOf(result));

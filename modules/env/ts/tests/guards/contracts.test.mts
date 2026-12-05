@@ -19,11 +19,13 @@ const { parse } = requireFromPackage('smol-toml') as { parse: (text: string) => 
 
 const CONTRACTS = join(import.meta.dirname, '../../../../../contracts');
 const ANNOTATIONS = ['x-table', 'x-sql', 'x-indexes', 'x-states', 'x-terminal', 'x-transitions', 'x-rules'];
+/** Folders of data that is not a JSON Schema: the operations lists and the drift vectors. */
+const DATA_FOLDERS = new Set(['operations', 'drift']);
 
 function jsonFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);
-    if (entry.isDirectory()) return jsonFiles(path);
+    if (entry.isDirectory()) return directory === CONTRACTS && DATA_FOLDERS.has(entry.name) ? [] : jsonFiles(path);
     return entry.name.endsWith('.json') ? [path] : [];
   });
 }
@@ -55,7 +57,22 @@ describe('contracts/', () => {
     expect(schemas.map((item) => item.name).sort()).toEqual([
       'config.schema.json',
       'env.schema.json',
+      'events/api.json',
+      'events/approvals.json',
+      'events/auth.json',
+      'events/broadcasts.json',
+      'events/config.json',
       'events/envelope.schema.json',
+      'events/llm.json',
+      'events/lora.json',
+      'events/mail.json',
+      'events/notify.json',
+      'events/payments.json',
+      'events/queue.json',
+      'events/rbac.json',
+      'events/telegram.json',
+      'events/tenancy.json',
+      'events/webhooks.json',
       'jobs/effects.json',
       'jobs/states.json',
       'jobs/table.json',
@@ -93,7 +110,7 @@ describe('contracts/', () => {
     const columns = [
       'id', 'kind', 'payload', 'state', 'priority', 'run_at', 'attempts', 'max_attempts', 'lease_owner',
       'lease_until', 'last_error', 'dedupe_key', 'tenant_id', 'created_at', 'updated_at', 'lease_losses',
-      'cancel_requested_at', 'paused_from', 'result', 'generation', 'state_data', 'affinity', 'notify',
+      'cancel_requested_at', 'paused_from', 'result', 'generation', 'state_data', 'affinity', 'notify', 'trace',
     ];
     expect(Object.keys(table.properties)).toEqual(columns);
     expect(table.required).toEqual(columns);
@@ -102,7 +119,7 @@ describe('contracts/', () => {
       id: '0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0e', kind: 'mail.send', payload: { to: 'u1' }, state: 'queued',
       priority: 0, run_at: '2026-11-11T12:00:00Z', attempts: 0, max_attempts: 5, lease_owner: null, lease_until: null,
       last_error: null, dedupe_key: null, tenant_id: null, created_at: '2026-11-11T12:00:00Z', updated_at: '2026-11-11T12:00:00Z',
-      lease_losses: 0, cancel_requested_at: null, paused_from: null, result: null, generation: 0, state_data: null, affinity: null, notify: null,
+      lease_losses: 0, cancel_requested_at: null, paused_from: null, result: null, generation: 0, state_data: null, affinity: null, notify: null, trace: null,
     };
     expect(validate('jobs/table.json', row), ajv.errorsText()).toBe(true);
     expect(validate('jobs/table.json', { ...row, state: 'paused', paused_from: 'failed' }), ajv.errorsText()).toBe(true);

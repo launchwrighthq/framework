@@ -6,7 +6,7 @@ import { rateSpec } from '../../services/rate.mts';
 import { type AuthMethod, METHOD_SPEC_VERSION, type MethodContext, type StartResult, type VerifiedIdentity } from './contract.mts';
 
 /** The scrypt cost of new hashes. A stored hash keeps its own cost, so a change applies to new passwords. */
-export const scryptParams = z.object({
+export const scryptParams = z.strictObject({
   /** CPU and memory cost, a power of two. */
   N: z
     .number()

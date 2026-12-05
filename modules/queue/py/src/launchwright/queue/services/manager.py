@@ -287,6 +287,7 @@ class QueueManager(Manager[QueueDriver]):
             max_checks=self.settings.effects.max_checks,
             every_s=self.settings.effects.reconcile_seconds,
             orphan_s=self.settings.effects.orphan_seconds,
+            check_lease_ms=self.settings.effects.check_lease_ms,
             backoff=Backoff(b.base_ms, b.max_ms),
             events=events,
             clock=self._driver_clock(),

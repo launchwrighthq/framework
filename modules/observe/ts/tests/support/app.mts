@@ -12,7 +12,7 @@ export async function observeApp(start = '2027-01-15T08:00:00Z'): Promise<{ app:
 }
 
 /** Runs a command spec and keeps its output lines. */
-export async function runCommand(
+export async function runCliCommand(
   command: { run(args: string[], opts: never): Promise<number> },
   args: string[],
   app: App,

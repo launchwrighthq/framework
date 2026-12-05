@@ -6,7 +6,7 @@
 // `lw_exp` is the end of validity in Unix seconds. The token covers the path and the expiry; other
 // query parameters are not signed. The code uses WebCrypto, so it runs on Node and on every edge
 // runtime. The check compares with `safeEqual` of the kernel.
-import { safeEqual, systemClock } from '@launchwrighthq/kernel';
+import { LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
 
 /** The query parameters of the token. */
 export const SIGNED_URL_PARAMS = { expires: 'lw_exp', signature: 'lw_sig' } as const;
@@ -60,10 +60,10 @@ export function canonicalPath(path: string): string | undefined {
 
 /** `url` with `lw_exp` and `lw_sig` set. An old token in `url` is replaced. The token covers the canonical path. */
 export async function signUrl(url: string, key: string, expiresAt: number): Promise<string> {
-  if (!Number.isInteger(expiresAt) || expiresAt <= 0) throw new RangeError('expiresAt must be a positive whole number of Unix seconds');
+  if (!Number.isInteger(expiresAt) || expiresAt <= 0) throw new LaunchwrightError('edge.signed_url.expires', 'expiresAt must be a positive whole number of Unix seconds', { context: { expiresAt } });
   const u = new URL(url);
   const path = canonicalPath(u.pathname);
-  if (path === undefined) throw new RangeError(`The path "${u.pathname}" has no canonical form`);
+  if (path === undefined) throw new LaunchwrightError('edge.signed_url.path', `The path "${u.pathname}" has no canonical form`, { context: { path: u.pathname } });
   u.pathname = path;
   u.searchParams.delete(SIGNED_URL_PARAMS.signature);
   u.searchParams.set(SIGNED_URL_PARAMS.expires, String(expiresAt));

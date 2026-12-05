@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
 import { isServiceKind, SERVICE_KINDS, type ServiceKind, z } from '@launchwrighthq/kernel';
+import { INSTANCE_NAME } from '@launchwrighthq/tunnel';
 
 /** A surface, service or project name: lower case, digits, `-` and `_`. */
 const NAME = /^[a-z][a-z0-9_-]*$/;
@@ -34,13 +35,14 @@ export const TUNNEL_MODES = ['always', 'required', 'never'] as const;
 export type TunnelMode = (typeof TUNNEL_MODES)[number];
 
 const port = z.number().int().min(1).max(65535);
+const tunnelInstance = z.string().regex(INSTANCE_NAME, 'must be a dev tailnet instance name: a-z, 0-9 and -, 1 to 30 characters');
 /** The most copies of one surface. */
 export const MAX_REPLICAS = 16;
 const count = z.number().int().min(1).max(MAX_REPLICAS);
 const record = <T extends z.ZodType>(key: RegExp, value: T) => z.record(z.string().regex(key), value);
 
 /** One process that `lw dev` runs, keyed by the surface name. */
-export const surfaceConfig = z.object({
+export const surfaceConfig = z.strictObject({
   /** The shell command. `{port}` and `{envFile}` are replaced before it starts. */
   cmd: z.string().min(1),
   /** The folder the command runs in, relative to the project root. */
@@ -52,6 +54,8 @@ export const surfaceConfig = z.object({
   tunnel: z.enum(TUNNEL_MODES).default('never'),
   /** The tunnel driver of this surface. It overrides `tunnel.default` and `--tunnel <driver>`. */
   tunnelDriver: z.string().min(1).optional(),
+  /** The dev tailnet instance of the surface tunnel: `lw dev` passes it to `open()` on each open (`tailscale` only). */
+  tunnelInstance: tunnelInstance.optional(),
   /** A Telegram webhook surface: its tunnel URL must use port 443, 80, 88 or 8443. */
   webhook: z.boolean().default(false),
   /** An optional surface starts only when it is named (`lw dev <name>` or `--with <name>`). */
@@ -70,7 +74,7 @@ export type SurfaceConfig = z.infer<typeof surfaceConfig>;
  * or module process (`<module>.<name>`). A key given here replaces the key of the
  * process, so no key has a default.
  */
-export const processSurfaceConfig = z.object({
+export const processSurfaceConfig = z.strictObject({
   /** The folder the process runs in, relative to the project root. Default: the app folder, or the root for a module process. */
   cwd: z
     .string()
@@ -80,6 +84,7 @@ export const processSurfaceConfig = z.object({
   port: port.optional(),
   tunnel: z.enum(TUNNEL_MODES).optional(),
   tunnelDriver: z.string().min(1).optional(),
+  tunnelInstance: tunnelInstance.optional(),
   webhook: z.boolean().optional(),
   optional: z.boolean().optional(),
   foreground: z.boolean().optional(),
@@ -94,7 +99,7 @@ export type ProcessSurfaceConfig = z.infer<typeof processSurfaceConfig>;
  * `vhost`, `volume` and `shmSize`, and minio takes `buckets`. Any other name needs `image`, and
  * takes `ports`, `env`, `containerEnv`, `volumes`, `health`, `when` and `optional`.
  */
-export const serviceConfig = z.object({
+export const serviceConfig = z.strictObject({
   /** The compose service name of a built-in kind. Default: the kind. */
   compose: z.string().regex(NAME).optional(),
   when: z.string().regex(WHEN, 'must be "always" or "<KEY> is loopback"').default('always'),
@@ -127,9 +132,11 @@ export const serviceConfig = z.object({
   /** Named volumes by container path. `services down` keeps them. */
   volumes: record(NAME, z.string().regex(/^\//, 'must be an absolute container path')).optional(),
   /** A shell command in the container. `up` waits until it succeeds. */
-  health: z.object({ cmd: z.string().min(1) }).strict().optional(),
+  health: z.strictObject({ cmd: z.string().min(1) }).strict().optional(),
   /** An optional service starts only when `--with` or `--only` names it. */
   optional: z.boolean().default(false),
+  /** Compose service keys that `.lw/compose.yml` takes as they are, such as `ulimits`. A key that lw writes itself is refused. */
+  extra: z.record(z.string().regex(/^[a-z][a-z0-9_]*$/, 'must be a compose service key'), z.unknown()).optional(),
 });
 export type ServiceConfig = z.infer<typeof serviceConfig>;
 
@@ -152,7 +159,7 @@ export const PROCESS_TUNNEL_MODES = [...TUNNEL_MODES, 'fleet'] as const;
 
 /** One process of the `[dev]` table of a module manifest. It runs as the surface `<module>.<name>`. */
 export const moduleProcessConfig = z
-  .object({
+  .strictObject({
     runtime: z.enum(['node', 'python']),
     /** A shell command. `{port}`, `{envFile}` and `{config}` are replaced. A `python` command runs with `uv run --no-sync`. */
     command: z.string().min(1),
@@ -182,7 +189,7 @@ export type ModuleProcessConfig = z.infer<typeof moduleProcessConfig>;
  *   the run (`FleetPlanner`).
  */
 export const moduleFleetHook = z
-  .object({
+  .strictObject({
     status: z.string().regex(/\{config\}/, 'must hold {config}'),
     stop: z.string().regex(/\{config\}/, 'must hold {config}'),
     drain: z.string().regex(NAME).optional(),
@@ -193,7 +200,7 @@ export type ModuleFleetHook = z.infer<typeof moduleFleetHook>;
 
 /** The `[dev]` table of a module manifest: `[dev.processes.<name>]` and `[dev.services.<name>]`. */
 export const moduleDevTable = z
-  .object({
+  .strictObject({
     processes: record(NAME, moduleProcessConfig).default({}),
     services: servicesConfig.default({}),
   })
@@ -201,7 +208,7 @@ export const moduleDevTable = z
 export type ModuleDevTable = z.infer<typeof moduleDevTable>;
 
 /** One command of `dev.before`: it runs after the services and the database steps, before the surfaces. */
-export const beforeConfig = z.object({
+export const beforeConfig = z.strictObject({
   name: z.string().regex(NAME),
   cmd: z.string().min(1),
   /** The folder of the command, relative to the project root. Default: the root. */
@@ -215,7 +222,7 @@ const nameList = z.array(z.string().min(1)).min(1);
 
 /** The flags of a plain `lw dev`. A flag on the command line replaces its default; positional names replace `only`. */
 export const devDefaults = z
-  .object({
+  .strictObject({
     with: nameList.optional(),
     without: nameList.optional(),
     only: nameList.optional(),
@@ -239,10 +246,10 @@ export type DevDefaults = z.infer<typeof devDefaults>;
  * - `before`, `failFast`: the commands before the surfaces, and the stop of a crash loop.
  * - `groups`, `defaults`: named lists of surfaces, and the flags of a plain `lw dev`.
  */
-export const devConfig = z.object({
+export const devConfig = z.strictObject({
   project: z.string().regex(NAME).optional(),
   envFiles: z
-    .object({
+    .strictObject({
       local: z.string().min(1).default('.env.local'),
       named: z.string().includes('{name}').default('.env.local-{name}'),
     })
@@ -258,7 +265,7 @@ export const devConfig = z.object({
     .record(z.string().regex(GIT_KEY, 'must be a git config key such as core.hooksPath'), z.union([z.string(), z.boolean(), z.number()]).transform(String))
     .default({}),
   /** `polling`: `auto` polls for file changes only under WSL with the checkout on a Windows drive; `on` and `off` force it. */
-  watch: z.object({ polling: z.enum(['auto', 'on', 'off']).default('auto') }).prefault({}),
+  watch: z.strictObject({ polling: z.enum(['auto', 'on', 'off']).default('auto') }).prefault({}),
   /** Keep the machine awake while a surface rents machines (it has written its `LW_RENT_MARK` file). */
   sleepLock: z.boolean().default(true),
   /**
@@ -275,7 +282,7 @@ export const devConfig = z.object({
    * count of each pool in `rent` mode. `watch: false` turns the code watch of the fleet planner off.
    */
   fleet: z
-    .object({
+    .strictObject({
       mode: z.enum(FLEET_MODES).optional(),
       rent: z.record(z.string().regex(POOL_NAME), z.number().int()).optional(),
       watch: z.boolean().default(true),
@@ -284,7 +291,7 @@ export const devConfig = z.object({
   /** Commands that run in order after the services and before the surfaces. A failure stops the run. */
   before: z.array(beforeConfig).default([]),
   /** Stop the run with `dev.surface.crashloop` when one surface exits `crashes` times within `withinMs`. Default: off. */
-  failFast: z.object({ crashes: z.number().int().min(1), withinMs: z.number().int().positive() }).optional(),
+  failFast: z.strictObject({ crashes: z.number().int().min(1), withinMs: z.number().int().positive() }).optional(),
   /** Named lists of surfaces, apps and app processes. A group name stands for its members wherever a run takes a name. */
   groups: z.record(z.string().regex(NAME), nameList).default({}),
   defaults: devDefaults.default({}),

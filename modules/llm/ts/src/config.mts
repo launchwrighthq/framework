@@ -18,7 +18,7 @@ const flag = z.preprocess((v) => (v === 'true' ? true : v === 'false' ? false : 
  * - `bindsSchema`, `alwaysThinks`, `noTemperature`: capability flags (see the README).
  * - `maxInflight`: the most calls of this profile at once across all processes (needs `cache`).
  */
-export const profileConfig = z.object({
+export const profileConfig = z.strictObject({
   driver: z.string().min(1),
   baseUrl: z.string().url().optional(),
   keyRef: z.string().min(1).optional(),
@@ -53,13 +53,13 @@ const tasks = z.record(z.string(), chain);
  *   table. A model id takes the rate of its longest listed prefix. `knownRates` comes after them.
  * - `prompts`: the prompt folder and the override layer.
  */
-export const llmConfig = z.object({
+export const llmConfig = z.strictObject({
   profiles: z.record(z.string(), profileConfig).default({}),
   tasks: tasks.default({}),
   overrides: z
     .array(
-      z.object({
-        when: z.object({ locale: z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).optional(), tenant: z.string().min(1).optional() }),
+      z.strictObject({
+        when: z.strictObject({ locale: z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).optional(), tenant: z.string().min(1).optional() }),
         tasks,
       }),
     )
@@ -80,7 +80,7 @@ export const llmConfig = z.object({
     )
     .default({}),
   retry: z
-    .object({
+    .strictObject({
       /** Retries after the first attempt on the same link. */
       attempts: z.number().int().min(0).default(2),
       baseMs: z.number().int().positive().default(500),
@@ -89,15 +89,15 @@ export const llmConfig = z.object({
     })
     .prefault({}),
   concurrency: z
-    .object({
+    .strictObject({
       waitMs: z.number().int().positive().default(30_000),
       pollMs: z.number().int().positive().default(100),
     })
     .prefault({}),
   hold: z.array(z.string().min(1)).default([]),
-  ledger: z.object({ enabled: z.boolean().default(true), retentionDays: z.number().int().positive().default(90) }).prefault({}),
+  ledger: z.strictObject({ enabled: z.boolean().default(true), retentionDays: z.number().int().positive().default(90) }).prefault({}),
   prices: z
-    .object({
+    .strictObject({
       cacheMs: z.number().int().min(0).default(60_000),
       rates: z
         .array(
@@ -116,7 +116,7 @@ export const llmConfig = z.object({
    * in it against the format. `overrides`: read `llm_prompts` rows over the files.
    */
   prompts: z
-    .object({
+    .strictObject({
       dir: z.string().min(1).optional(),
       overrides: z.boolean().default(false),
       cacheMs: z.number().int().min(0).default(30_000),

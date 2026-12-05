@@ -1,4 +1,4 @@
-// No function of module or CLI source exceeds 150 lines.
+// No function of module or CLI source exceeds 100 lines.
 // tools/fixtures/function-length/offenders.txt lists the functions that still do, until they are split.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,10 +16,10 @@ const treeComparison = (): ReturnType<typeof compareAllowList> =>
 describe('longFunctions', () => {
   it('finds each planted function over the limit and passes one at the limit', () => {
     expect(longFunctions(PLANTED).map(formatEntry)).toEqual([
-      'cli/src/long.mts:2 cliLongest 151',
-      'modules/demo/py/src/launchwright/demo/services/long.py:5 Demo.longest 151',
-      'modules/demo/ts/src/services/long.mts:2 longest 151',
-      'modules/demo/ts/src/services/long.mts:305 arrow 152',
+      'cli/src/long.mts:2 cliLongest 101',
+      'modules/demo/py/src/launchwright/demo/services/long.py:5 Demo.longest 101',
+      'modules/demo/ts/src/services/long.mts:2 longest 101',
+      'modules/demo/ts/src/services/long.mts:205 arrow 102',
     ]);
   });
 
@@ -34,7 +34,7 @@ describe('longFunctions', () => {
   });
 
   it('reports a listed function at the limit as a stale entry', () => {
-    const atLimit = parseAllowList('modules/demo/ts/src/services/long.mts:154 atLimit 150\n');
-    expect(compareAllowList(longFunctions(PLANTED), atLimit).stale.map(formatEntry)).toEqual(['modules/demo/ts/src/services/long.mts:154 atLimit 150']);
+    const atLimit = parseAllowList('modules/demo/ts/src/services/long.mts:104 atLimit 100\n');
+    expect(compareAllowList(longFunctions(PLANTED), atLimit).stale.map(formatEntry)).toEqual(['modules/demo/ts/src/services/long.mts:104 atLimit 100']);
   });
 });

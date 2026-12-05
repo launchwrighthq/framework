@@ -1,8 +1,20 @@
 {
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
     "lib": ["ES2023", "DOM"]
   },
-  "include": ["src/**/*.mts", "tests/**/*.mts"]
+  "include": ["src/**/*.mts", "tests/**/*.mts"],
+  "references": [
+    { "path": "../../auth/ts" },
+    { "path": "../../build/ts" },
+    { "path": "../../client/ts" },
+    { "path": "../../db/ts" },
+    { "path": "../../dev/ts" },
+    { "path": "../../http/ts" },
+    { "path": "../../kernel/ts" },
+    { "path": "../../queue/ts" },
+    { "path": "../../storage/ts" },
+    { "path": "../../testing/ts" },
+    { "path": "../../tunnel/ts" }
+  ]
 }

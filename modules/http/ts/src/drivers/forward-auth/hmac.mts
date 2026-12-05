@@ -3,7 +3,7 @@ import { ACTOR_HEADER, ACTOR_SIG_HEADER, actorHeaders, FORWARD_KEY_MIN } from '.
 import { FORWARD_AUTH_SPEC_VERSION, type ForwardAuthDriver, type ForwardRequest } from './contract.mts';
 
 /** The config of the `hmac` driver. The `http` provider fills `key` from `http.forward.key`. */
-export const hmacForwardConfig = z.object({ key: z.string().min(FORWARD_KEY_MIN).optional() });
+export const hmacForwardConfig = z.strictObject({ key: z.string().min(FORWARD_KEY_MIN).optional() });
 
 /**
  * The signed actor header: `x-lw-actor` holds the actor and `x-lw-actor-sig` an HMAC-SHA256 of the

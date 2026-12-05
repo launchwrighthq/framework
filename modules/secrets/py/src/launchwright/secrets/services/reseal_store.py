@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
@@ -17,13 +17,15 @@ from .reseal import ResealColumn, ResealRows, Row
 DEFAULT_BATCH_SIZE = 1000
 _CURSOR = "lw_reseal_rows"
 
+type Connect = Callable[[], psycopg.Connection[Any]]
+
 
 def _table(name: str) -> sql.Identifier:
     return sql.Identifier(*name.split("."))
 
 
 class PostgresRows:
-    def __init__(self, conn: psycopg.Connection[dict[str, Any]], table: str, batch: int) -> None:
+    def __init__(self, conn: psycopg.Connection[Any], table: str, batch: int) -> None:
         self._conn = conn
         self._table = table
         self._batch = batch
@@ -41,7 +43,7 @@ class PostgresRows:
             sql.SQL("*") if columns is None else sql.SQL(", ").join(map(sql.Identifier, columns))
         )
         query = sql.SQL("select {} from {} for update").format(names, _table(self._table))
-        with self._conn.cursor(name=_CURSOR) as cursor:
+        with self._conn.cursor(name=_CURSOR, row_factory=dict_row) as cursor:
             cursor.execute(query)
             while batch := cursor.fetchmany(size):
                 yield list(batch)
@@ -70,11 +72,17 @@ class PostgresRows:
 class PostgresResealStore:
     """Opens one connection per table. ``schema`` becomes the ``search_path``, as in ``db``.
 
-    ``batch_size`` is the number of rows of each fetch of the server-side cursor.
+    ``batch_size`` is the number of rows of each fetch of the server-side cursor. ``connect``
+    replaces the connection of ``url`` and ``schema``: it gives a new connection on each call.
     """
 
     def __init__(
-        self, url: str, schema: str = "public", *, batch_size: int = DEFAULT_BATCH_SIZE
+        self,
+        url: str,
+        schema: str = "public",
+        *,
+        batch_size: int = DEFAULT_BATCH_SIZE,
+        connect: Connect | None = None,
     ) -> None:
         if batch_size < 1:
             raise LaunchwrightError(
@@ -83,12 +91,18 @@ class PostgresResealStore:
         options = {} if schema == "public" else {"options": f"-c search_path={schema}"}
         self._conninfo = make_conninfo(libpq_url(url), **options)
         self._batch_size = batch_size
+        self._connect = connect
+
+    def _open(self) -> psycopg.Connection[Any]:
+        if self._connect is not None:
+            return self._connect()
+        return psycopg.connect(self._conninfo)
 
     @contextmanager
     def transaction(self, table: str, *, commit: bool) -> Iterator[ResealRows]:
         # The psycopg block commits at its end and rolls back on an error.
         try:
-            with psycopg.connect(self._conninfo, row_factory=dict_row) as conn:
+            with self._open() as conn:
                 yield PostgresRows(conn, table, self._batch_size)
                 if not commit:
                     conn.rollback()

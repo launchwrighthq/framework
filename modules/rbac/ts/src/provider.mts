@@ -1,5 +1,5 @@
 import { DB } from '@launchwrighthq/db';
-import { type App, CONFIG, optionalPeer, provider, type Token } from '@launchwrighthq/kernel';
+import { type App, CONFIG, EVENTS, optionalPeer, provider, type Token } from '@launchwrighthq/kernel';
 import { type RbacConfig, rbacConfig } from './config.mts';
 import { rbacPermissions } from './permissions.mts';
 import { type RbacAuditSink, RbacStore } from './services/rbac.mts';
@@ -44,7 +44,7 @@ export const rbacProvider = provider({
       }
       return registry;
     });
-    app.singleton(RBAC, (c) => new RbacStore(c.get(DB), c.get(PERMISSIONS), { audit: () => auditOf(app) }));
+    app.singleton(RBAC, (c) => new RbacStore(c.get(DB), c.get(PERMISSIONS), { audit: () => auditOf(app), events: c.get(EVENTS) }));
   },
   async boot(app) {
     const t = await auditToken();

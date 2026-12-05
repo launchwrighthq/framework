@@ -1,9 +1,10 @@
 // The suppression list of `mail`. Every send checks it. A bounce, a complaint or an operator
 // blocks every message to an address. An unsubscribe blocks only bulk mail, that is a message with
 // an `unsubscribe` link.
-import { type Db, paged } from '@launchwrighthq/db';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { type Db, paged, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type EventBus, LaunchwrightError } from '@launchwrighthq/kernel';
 import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { addressSuppressed, addressUnsuppressed } from '../events.mts';
 import { mailSuppressions, type SuppressionReason } from '../schema.mts';
 import type { NormalizedEvent } from './inbound.mts';
 
@@ -16,7 +17,11 @@ const BLOCKS_ALL = new Set<string>(['bounce', 'complaint', 'manual']);
 
 /** The rows of `mail_suppressions`. Addresses are kept and compared in lower case. */
 export class MailSuppressions {
-  constructor(private readonly db: () => Db) {}
+  constructor(
+    private readonly db: () => Db,
+    /** The bus that gets the events of `events.mts` after each change. */
+    private readonly events?: () => Pick<EventBus, 'emit'> | undefined,
+  ) {}
 
   /**
    * Adds an address. A second add keeps one row. A reason that blocks every message replaces the
@@ -26,22 +31,28 @@ export class MailSuppressions {
     if (!REASONS.includes(reason)) {
       throw new LaunchwrightError('mail.suppression.reason', `"${String(reason)}" is not bounce, complaint, unsubscribe or manual.`, { context: { reason } });
     }
-    await (opts.tx ?? this.db())
+    // The update runs only when the reason changes, so a row comes back only for a change.
+    const [row] = await (opts.tx ?? this.db())
       .insert(mailSuppressions)
       .values({ address: address.trim().toLowerCase(), reason, source: opts.source ?? null })
       .onConflictDoUpdate({
         target: mailSuppressions.address,
-        set: { reason: sql`case when ${mailSuppressions.reason} = 'unsubscribe' then excluded.reason else ${mailSuppressions.reason} end` },
-      });
+        set: { reason: sql`excluded.reason` },
+        setWhere: sql`${mailSuppressions.reason} = 'unsubscribe' and excluded.reason <> 'unsubscribe'`,
+      })
+      .returning({ address: mailSuppressions.address, reason: mailSuppressions.reason, source: mailSuppressions.source });
+    if (row) await this.events?.()?.emit(addressSuppressed, { address: row.address, reason: row.reason as SuppressionReason, source: row.source });
   }
 
   /** Removes an address. Returns true when a row went. */
-  async remove(address: string): Promise<boolean> {
-    const gone = await this.db()
+  async remove(address: string, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).remove(address);
+    const [gone] = await this.db()
       .delete(mailSuppressions)
       .where(eq(mailSuppressions.address, address.trim().toLowerCase()))
-      .returning({ id: mailSuppressions.id });
-    return gone.length > 0;
+      .returning({ address: mailSuppressions.address });
+    if (gone) await this.events?.()?.emit(addressUnsuppressed, { address: gone.address });
+    return gone !== undefined;
   }
 
   /** The row of an address, or undefined. */

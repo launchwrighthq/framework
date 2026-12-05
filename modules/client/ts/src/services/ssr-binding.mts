@@ -6,7 +6,7 @@ import type { Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { csrf, HTTP_MIDDLEWARE, type HttpConfig, type Middleware, NODE_MIDDLEWARE, NODE_SERVER_HOOKS, type NodeMiddleware, PAGE_RENDERER, type PageRenderer, type PageRouteInfo, pageRoutesOf, type RequestContext, type RouteEntry, staticFiles } from '@launchwrighthq/http';
+import { csrf, HTTP_MIDDLEWARE, type HttpConfig, type Middleware, NODE_MIDDLEWARE, NODE_SERVER_HOOKS, type NodeMiddleware, PAGE_RENDERER, type PageRenderer, type PageRouteInfo, pageRoutesOf, type RequestContext, type RouteEntry, securityHeadersConfig, staticFiles, withFrameAncestors } from '@launchwrighthq/http';
 import { fileLoader, type I18nConfig } from '@launchwrighthq/i18n';
 import { type App, APP, CONFIG, LaunchwrightError, LOGGER, messageOf, optionalPeer, projectRoot, rendersDocuments, type ResolvedApp, RUNNING_APP, type ResolvedSsr, SERVER_ENTRY_FILE, servedWebApps, ssrOutDirs, storeApps } from '@launchwrighthq/kernel';
 import type { ClientConfig } from '../config.mts';
@@ -72,6 +72,8 @@ interface BindContext {
 
 const BUNDLE_EXCLUDE = ['index.html', '.vite/manifest.json', '.vite/ssr-manifest.json'];
 const DEFAULT_PAYLOAD_KB = 64;
+/** Telegram Web (`/k/` and `/a/`) runs a Mini App in an iframe of this origin. */
+const TELEGRAM_FRAME_ANCESTORS = ['https://web.telegram.org'];
 
 /** Config `build.budget.payloadKb`, or 64 when the app has no `build` section. */
 function payloadKbOf(app: App): number {
@@ -96,7 +98,7 @@ function i18nOf(app: App, root: string): PageI18nOptions | undefined {
 }
 
 /** The page routes of web app `name`: its own groups, and the groups with no app when it is the first served app. */
-export function clientRoutesOf(routes: readonly PageRouteInfo[], name: string, isDefault: boolean): ClientRoute[] {
+export function clientRoutesOf(routes: readonly PageRouteInfo[], name: string, { isDefault }: { isDefault: boolean }): ClientRoute[] {
   return routes
     .filter((r) => r.app === name || (r.app === undefined && isDefault))
     .map((r) => ({ path: r.path, page: r.page, locales: r.locales, ...(r.ssr === undefined ? {} : { ssr: r.ssr }) }));
@@ -206,8 +208,9 @@ function miniRoute(routes: readonly ClientRoute[], base: string, pathname: strin
  * Answers a GET under the Mini App mount whose rest of the path matches a page route, with the
  * Mini App renderer. Any other request goes on. With config `http.csrf` `true`, the document gets
  * the CSRF cookie as a page route does, so the first write after the `initData` exchange passes.
+ * The document sends policy `csp`, which lets Telegram Web frame it.
  */
-function miniDocuments(target: Target, routes: (ctx: RequestContext) => readonly ClientRoute[], csrfCookie: Middleware | undefined): Middleware {
+function miniDocuments(target: Target, routes: (ctx: RequestContext) => readonly ClientRoute[], csrfCookie: Middleware | undefined, csp: string): Middleware {
   return async (ctx, next) => {
     if ((ctx.req.method !== 'GET' && ctx.req.method !== 'HEAD') || !ctx.url.pathname.startsWith(target.base)) return next();
     const found = miniRoute(routes(ctx), target.base, ctx.url.pathname);
@@ -227,7 +230,9 @@ function miniDocuments(target: Target, routes: (ctx: RequestContext) => readonly
     ctx.params = found.params;
     const pageCtx = Object.create(ctx, { route: { value: route } }) as RequestContext;
     const render = (): Promise<Response> => target.renderer.render(found.route.page, pageCtx);
-    return csrfCookie === undefined ? render() : csrfCookie(pageCtx, render);
+    const res = await (csrfCookie === undefined ? render() : csrfCookie(pageCtx, render));
+    if (!res.headers.has('content-security-policy')) res.headers.set('content-security-policy', csp);
+    return res;
   };
 }
 
@@ -280,7 +285,7 @@ export async function bindPageRenderers(app: App, opts: BindPageRenderersOptions
   const minis: Array<{ target: Target; routes: (ctx: RequestContext) => readonly ClientRoute[] }> = [];
   for (const web of servedWebApps(storeApps(app.get(CONFIG)), running.name)) {
     // Read per request: the route tables exist once `buildHonoApp` ran, after boot.
-    const routes = (ctx: RequestContext): ClientRoute[] => clientRoutesOf(pageRoutesOf(ctx.get(APP)), web.name, (targets[0]?.name ?? web.name) === web.name);
+    const routes = (ctx: RequestContext): ClientRoute[] => clientRoutesOf(pageRoutesOf(ctx.get(APP)), web.name, { isDefault: (targets[0]?.name ?? web.name) === web.name });
     const shared = { appName: web.name, dev: running.dev, payloadKb: b.payloadKb, routes, ...(i18n === undefined ? {} : { i18n }) };
     const target = await make(b, web, false, web.ssr ?? { enabled: true, stream: true }, { ...shared, base: '/' });
     if (target !== undefined) targets.push(target);
@@ -289,8 +294,10 @@ export async function bindPageRenderers(app: App, opts: BindPageRenderersOptions
     if (mini !== undefined) minis.push({ target: mini, routes });
   }
   if (targets.length > 0) app.instance(PAGE_RENDERER, compositeRenderer(targets));
-  const csrfCookie = app.get(CONFIG).section<HttpConfig>('http').csrf === true ? csrf() : undefined;
-  b.httpMiddleware.push(...minis.map((m) => miniDocuments(m.target, m.routes, csrfCookie)));
+  const http = app.get(CONFIG).section<HttpConfig>('http');
+  const csrfCookie = http.csrf === true ? csrf() : undefined;
+  const csp = withFrameAncestors((http.securityHeaders ?? securityHeadersConfig.parse({})).contentSecurityPolicy, TELEGRAM_FRAME_ANCESTORS);
+  b.httpMiddleware.push(...minis.map((m) => miniDocuments(m.target, m.routes, csrfCookie, csp)));
   if (b.httpMiddleware.length > 0) app.instance(HTTP_MIDDLEWARE, [...(app.has(HTTP_MIDDLEWARE) ? app.get(HTTP_MIDDLEWARE) : []), ...b.httpMiddleware]);
   if (b.nodeMiddleware.length > 0) app.instance(NODE_MIDDLEWARE, [...(app.has(NODE_MIDDLEWARE) ? app.get(NODE_MIDDLEWARE) : []), ...b.nodeMiddleware]);
   if (b.serverHooks.length > 0) app.instance(NODE_SERVER_HOOKS, [...(app.has(NODE_SERVER_HOOKS) ? app.get(NODE_SERVER_HOOKS) : []), ...b.serverHooks]);

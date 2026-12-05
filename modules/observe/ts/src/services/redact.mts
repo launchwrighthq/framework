@@ -1,5 +1,6 @@
-// The browser bundle imports this file, so it imports no kernel code. `index.mts` passes the
-// kernel lists of `secrets.redact` to `followRedactLists`.
+// The browser bundle imports this file, so it imports only the browser-safe `kernel/redact`.
+// `index.mts` passes the kernel lists of `secrets.redact` to `followRedactLists`.
+import { keyMatcher, REDACTED, redactValue } from '@launchwrighthq/kernel/redact';
 
 /** The project lists of `secrets.redact`: the shape of `RedactLists` of the kernel. */
 export interface ProjectRedactLists {
@@ -22,77 +23,37 @@ export const REDACT_TERMS: readonly string[] = [
   'access key', 'secret key', 'client key',
 ];
 
-/** The value that replaces a redacted value. */
-export const REDACTED = '[redacted]';
-
-/** Splits `apiToken`, `client_secret` or `X-Auth-Token` into lower-case words. */
-function words(key: string): string[] {
-  return key
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
-}
+export { REDACTED } from '@launchwrighthq/kernel/redact';
 
 /**
  * Returns a test for secret keys. A key is secret when the words of one term are words of the
  * key in a row. So `apiToken`, `client_secret`, `x-api-key` and `Authorization` match, and
- * `inputTokens` and `cacheKey` do not. A key of `allow` (whole key, any case) never matches.
- * The kernel logger (`keyMatcher`) also matches the last word of a term with `s`, so it hides
- * `inputTokens`, and it has other terms.
+ * `inputTokens` and `cacheKey` do not: observe matches no plural, unlike the kernel logger. A key
+ * of `allow` (whole key, any case) never matches.
  */
 export function secretKeyTest(terms: readonly string[] = REDACT_TERMS, allow: readonly string[] = []): (key: string) => boolean {
-  const patterns = terms.map(words).filter((p) => p.length > 0);
-  const allowed = new Set(allow.map((k) => k.toLowerCase()));
-  return (key) => {
-    if (allowed.has(key.toLowerCase())) return false;
-    const ws = words(key);
-    // A term such as `api key` matches `apiKey`, `api_key` and `X-Api-Key`.
-    return patterns.some((p) => ws.some((_, i) => p.every((part, j) => ws[i + j] === part)));
-  };
+  return keyMatcher(terms, { allow, plural: false });
 }
 
-let projectTest: { from: ProjectRedactLists; test: (key: string) => boolean } | undefined;
+let baseTerms: readonly string[] = REDACT_TERMS;
 
-/** `REDACT_TERMS` plus `secrets.redact.words`, without the keys of `secrets.redact.allow`. */
+/**
+ * Sets the terms that the default rule takes in place of `REDACT_TERMS`. `observeProvider` passes
+ * the value of `OBSERVE_REDACT_WORDS` at boot, and its shutdown passes `REDACT_TERMS` back.
+ */
+export function useRedactTerms(terms: readonly string[]): void {
+  baseTerms = terms;
+}
+
+let projectTest: { from: ProjectRedactLists; terms: readonly string[]; test: (key: string) => boolean } | undefined;
+
+/** The terms of `useRedactTerms` plus `secrets.redact.words`, without the keys of `secrets.redact.allow`. */
 function isSecretDefault(key: string): boolean {
   const lists = projectLists();
-  if (projectTest?.from !== lists) projectTest = { from: lists, test: secretKeyTest([...REDACT_TERMS, ...lists.words], lists.allow) };
+  if (projectTest?.from !== lists || projectTest.terms !== baseTerms) {
+    projectTest = { from: lists, terms: baseTerms, test: secretKeyTest([...baseTerms, ...lists.words], lists.allow) };
+  }
   return projectTest.test(key);
-}
-
-function clean(value: unknown, isSecret: (key: string) => boolean, seen: WeakSet<object>): unknown {
-  if (typeof value === 'bigint') return value.toString();
-  if (typeof value !== 'object' || value === null) return value;
-  if (value instanceof Date) return value.toISOString();
-  if (seen.has(value)) return '[circular]';
-  seen.add(value);
-  try {
-    return copy(value, isSecret, seen);
-  } finally {
-    // `seen` holds the current path only, so an object that appears twice side by side is kept.
-    seen.delete(value);
-  }
-}
-
-function copy(value: object, isSecret: (key: string) => boolean, seen: WeakSet<object>): unknown {
-  if (Array.isArray(value)) return value.map((v) => clean(v, isSecret, seen));
-  const source: Record<string, unknown> =
-    value instanceof Error
-      ? {
-          ...value,
-          name: value.name,
-          message: value.message,
-          stack: value.stack,
-          ...(value.cause !== undefined ? { cause: value.cause } : {}),
-        }
-      : (value as Record<string, unknown>);
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(source)) {
-    out[k] = isSecret(k) ? REDACTED : clean(v, isSecret, seen);
-  }
-  return out;
 }
 
 /**
@@ -102,7 +63,7 @@ function copy(value: object, isSecret: (key: string) => boolean, seen: WeakSet<o
  * `terms`, the rule takes `REDACT_TERMS` and the project lists of `secrets.redact`.
  */
 export function redact<T>(value: T, terms?: readonly string[]): T {
-  return clean(value, terms ? secretKeyTest(terms) : isSecretDefault, new WeakSet()) as T;
+  return redactValue(value, terms ? secretKeyTest(terms) : isSecretDefault);
 }
 
 // `key=value` or `key: value` in text. The key starts a word and may stand in quotes. The value is

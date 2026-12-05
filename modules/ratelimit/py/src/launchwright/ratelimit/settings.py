@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 from typing import Annotated, Literal, Self
 
-from launchwright.kernel import LaunchwrightError
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from launchwright.kernel import LaunchwrightError, SectionModel
+from pydantic import ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
 UNITS = {
@@ -47,7 +47,7 @@ def default_on_store_error(name: str) -> Literal["allow", "deny"]:
     return "deny" if name.startswith("auth.") else "allow"
 
 
-class PolicySettings(BaseModel):
+class PolicySettings(SectionModel):
     """One policy. A text such as ``5/min`` is a fixed window keyed by ``ip``."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
@@ -100,7 +100,7 @@ def parse_policy(value: object) -> object:
     return {"limit": int(m.group(1)), "window": int(m.group(2) or 1) * unit, "by": ["ip"]}
 
 
-class ConfigLimit(BaseModel):
+class ConfigLimit(SectionModel):
     """A limit in dynamic config. A ``{name}`` part of the key comes from the item ``vars``."""
 
     model_config = ConfigDict(extra="forbid")
@@ -108,7 +108,7 @@ class ConfigLimit(BaseModel):
     config: str = Field(min_length=1)
 
 
-class QuotaSettings(BaseModel):
+class QuotaSettings(SectionModel):
     """One quota: ``limit`` per local day of a subject, under an optional ``parent``.
 
     The ``ratelimit.sweep`` job expires a hold after ``hold_seconds``.
@@ -139,7 +139,7 @@ def _check_quotas(quotas: dict[str, QuotaSettings]) -> None:
             parent = quotas[parent].parent
 
 
-class SweepSettings(BaseModel):
+class SweepSettings(SectionModel):
     """The ``ratelimit.sweep`` job. ``quota_days``: the days a past window and its holds stay."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
@@ -150,7 +150,7 @@ class SweepSettings(BaseModel):
     quota_days: int = Field(default=30, gt=0)
 
 
-class RatelimitSettings(BaseModel):
+class RatelimitSettings(SectionModel):
     """``store`` names the default store: ``database`` when the ``db`` provider is bound, else
     ``memory`` (``store_default``). A deployed env refuses ``memory``. ``policies.<name>`` holds the
     named policies."""

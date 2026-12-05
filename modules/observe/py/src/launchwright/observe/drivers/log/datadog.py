@@ -3,36 +3,32 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, ClassVar
 
-from launchwright.kernel import BaseDriver, Stamp
-from launchwright.observe.drivers.log.contract import (
-    SPEC_VERSION,
-    LogLine,
-    LogRecord,
-    driver_stamp,
-    to_line,
-)
-from launchwright.observe.services.batch import DEFAULT_MAX_LINES, LineBatch
+from launchwright.kernel import SectionModel, Stamp
+from launchwright.observe.drivers.log.contract import LogLine
+from launchwright.observe.services.batch import DEFAULT_MAX_LINES
+from launchwright.observe.services.batch_driver import BatchLogDriver
 from launchwright.observe.services.datadog import DatadogSite
-from launchwright.observe.services.http import SyncTransport, post_sync, urllib_sync_transport
-from pydantic import BaseModel, ConfigDict, Field
+from launchwright.observe.services.http import SyncTransport, post_sync
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 _RESERVED = frozenset({"message", "status", "service", "ddsource", "ddtags", "hostname", "date"})
 
 
-class DatadogLogSettings(BaseModel):
+class DatadogLogSettings(SectionModel):
     """Config of the ``datadog`` log driver. It takes the TS key names (``apiKey``)."""
 
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+    ts_keys: ClassVar[frozenset[str]] = frozenset({"appKey"})
 
     api_key: str = Field(min_length=1)
     """The Datadog API key. It goes in the ``DD-API-KEY`` header and never into a log."""
     site: DatadogSite = "datadoghq.com"
     service: str = Field(default="app", min_length=1)
     source: str = Field(default="launchwright", min_length=1)
-    tags: list[str] = []
+    tags: list[str] = Field(default_factory=list)
     hostname: str | None = Field(default=None, min_length=1)
     batch_size: int = Field(default=100, gt=0, le=1000)
     """The logs intake accepts at most 1000 entries per request."""
@@ -43,7 +39,7 @@ class DatadogLogSettings(BaseModel):
     """The lines that wait for a send. A full queue drops the oldest line."""
 
 
-class DatadogLogDriver(BaseDriver):
+class DatadogLogDriver(BatchLogDriver):
     """Sends lines to the Datadog logs intake (``POST https://http-intake.logs.<site>/api/v2/logs``).
 
     Each entry holds ``message``, ``status``, ``date``, ``service``, ``ddsource``, ``ddtags``,
@@ -58,33 +54,8 @@ class DatadogLogDriver(BaseDriver):
         transport: SyncTransport | None = None,
         stamp: Stamp | None = None,
     ) -> None:
-        super().__init__("datadog", SPEC_VERSION, ["batch"])
-        self._stamp = driver_stamp(stamp)
         self.settings = DatadogLogSettings.model_validate(cfg)
-        self._transport = transport or urllib_sync_transport(self.settings.timeout_ms / 1000)
-        self._batch = LineBatch(
-            self._send,
-            self.settings.batch_size,
-            self.settings.flush_ms,
-            driver="datadog",
-            max_lines=self.settings.max_lines,
-        )
-
-    def write(self, record: LogRecord) -> None:
-        self._batch.push(to_line(record, self._stamp))
-
-    def flush(self) -> None:
-        self._batch.flush()
-
-    @property
-    def dropped_lines(self) -> int:
-        """The lines that a full queue dropped."""
-        return self._batch.dropped
-
-    @property
-    def pending_lines(self) -> int:
-        """The lines that wait for a send."""
-        return self._batch.pending
+        super().__init__("datadog", self.settings, transport=transport, stamp=stamp)
 
     def _send(self, lines: list[LogLine]) -> None:
         s = self.settings

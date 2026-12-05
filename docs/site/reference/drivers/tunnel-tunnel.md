@@ -30,7 +30,6 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 
 | Driver | Language | What it does |
 |---|---|---|
-| `caddy-tailscale` | TS | A route on a shared Caddy server that this machine reaches over the tailnet. |
 | `cloudflared` | TS | A Cloudflare quick tunnel through the `cloudflared` binary. |
 | `fake` | TS | A tunnel driver for tests. |
 | `ngrok` | TS | ngrok through the `ngrok` binary: `ngrok http <port> --log stdout --log-format json`. |

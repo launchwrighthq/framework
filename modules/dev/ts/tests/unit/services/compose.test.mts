@@ -133,6 +133,25 @@ describe('renderCompose with an image service', () => {
   });
 });
 
+describe('renderCompose with extra keys', () => {
+  it('writes the extra keys of a service as they are', () => {
+    const dev = parseDevConfig({ dev: { services: { postgres: { extra: { ulimits: { nofile: 65536 }, command: ['postgres', '-c', 'fsync=off'] } } } } });
+    const text = renderCompose('p', pickServices({}, dev));
+    expect(text).toContain('    ulimits: {"nofile":65536}\n    command: ["postgres","-c","fsync=off"]\n');
+  });
+
+  it('refuses an extra key that lw writes itself', () => {
+    const dev = parseDevConfig({ dev: { services: { box: { image: 'box:1', ports: { http: 80 }, extra: { ports: ['1:1'] } } } } });
+    expect(() => renderCompose('p', pickServices({}, dev))).toThrow(expect.objectContaining({ code: 'dev.services.extra', context: { service: 'box', keys: ['ports'] } }));
+  });
+
+  it('refuses an unknown service key and names the closest known key', () => {
+    expect(() => parseDevConfig({ dev: { services: { postgres: { shmsize: '1g' } } } })).toThrow(
+      expect.objectContaining({ code: 'config.key.unknown', context: expect.objectContaining({ key: 'dev.services.postgres.shmsize', closest: 'dev.services.postgres.shmSize' }) }),
+    );
+  });
+});
+
 describe('configured service keys', () => {
   const dev = parseDevConfig({
     dev: {

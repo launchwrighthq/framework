@@ -6,11 +6,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-import psycopg
 from launchwright.kernel import Clock, SystemClock, libpq_url
 from psycopg import sql
 from psycopg.rows import dict_row
 
+from .connection import Connect, open_connection
 from .ledger import table_name
 from .types import Usage
 
@@ -79,7 +79,8 @@ def cost_of(
 
 class PostgresPrices:
     """Reads ``llm_prices`` with psycopg. Rows stay in memory for ``cache_ms``. ``url`` takes the
-    libpq form or the SQLAlchemy form ``postgresql+psycopg://``."""
+    libpq form or the SQLAlchemy form ``postgresql+psycopg://``. Pass ``connect`` (for example a
+    pool) to reuse connections."""
 
     def __init__(
         self,
@@ -87,7 +88,10 @@ class PostgresPrices:
         table: str = "llm_prices",
         cache_ms: int = 60_000,
         clock: Clock | None = None,
+        *,
+        connect: Connect | None = None,
     ) -> None:
+        self._connect = connect
         self.url = libpq_url(url)
         self.table = table_name(table, "llm.prices")
         self.cache_ms = cache_ms
@@ -107,10 +111,11 @@ class PostgresPrices:
                 rates=sql.SQL(", ").join(sql.Identifier(r) for r in _RATES),
                 t=sql.Identifier(self.table),
             )
-            async with await psycopg.AsyncConnection.connect(
-                self.url, row_factory=dict_row
-            ) as conn:
-                rows = await (await conn.execute(query, (driver, model))).fetchall()
+            async with (
+                await open_connection(self._connect, self.url) as conn,
+                conn.cursor(row_factory=dict_row) as cur,
+            ):
+                rows = await (await cur.execute(query, (driver, model))).fetchall()
             hit = (now, [Price(**r) for r in rows])
             self._cache[key] = hit
         due = [p for p in hit[1] if p.effective_from <= at]

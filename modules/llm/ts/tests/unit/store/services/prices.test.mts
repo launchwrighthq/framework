@@ -1,6 +1,7 @@
 // The price table `llm_prices`.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@launchwrighthq/db';
+import type { EventBus } from '@launchwrighthq/kernel';
 import { PriceBook } from '../../../../src/store/index.mts';
 import { createLlmTestDb } from '../../../../src/store/testing/index.mts';
 
@@ -33,6 +34,14 @@ describe('PriceBook', () => {
     await book.set({ driver: 'openai', model: 'gpt-5.5', inputUsdPerMtok: 1, effectiveFrom: new Date('2026-12-01T00:00:00Z') });
     expect((await book.list()).map((p) => p.inputUsdPerMtok)).toEqual([1, 1.25]);
     expect((await book.list({ at: new Date('2026-11-11T00:00:00Z') })).map((p) => [p.inputUsdPerMtok, p.outputUsdPerMtok])).toEqual([[1.25, 10]]);
+  });
+
+  it('emits llm.price_set after each stored rate', async () => {
+    const seen: Array<[string, unknown]> = [];
+    const events: Pick<EventBus, 'emit'> = { emit: async (e, payload) => void seen.push([e.name, payload]) };
+    const book = new PriceBook(db, { cacheMs: 0, events });
+    await book.set({ driver: 'openai', model: 'gpt-5.5', inputUsdPerMtok: 2, effectiveFrom: new Date('2026-01-01T00:00:00Z') });
+    expect(seen).toEqual([['llm.price_set', { driver: 'openai', model: 'gpt-5.5', effectiveFrom: '2026-01-01T00:00:00.000Z' }]]);
   });
 
   it('refuses a negative rate', async () => {

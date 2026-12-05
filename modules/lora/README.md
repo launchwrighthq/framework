@@ -19,6 +19,7 @@ system LoRAs that every tenant reads, and LoRAs of one tenant or one user. A new
 | Table | `loras` (`lora.loras`, physical name `lora_loras`) | `lora_table(name)` |
 | Catalog | `LoraService`: `register`, `review`, `list`, `get`; token `LORA` | `LoraCatalog`: `register`, `list`, `get`, `usable` |
 | Permissions | `loraPermissions`: `lora.read`, `lora.write`, `lora.review` | none |
+| Events | `loraRegistered`, `loraReviewed` (`contracts/events/lora.json`), emitted after the change | none |
 | Trainers | none | `TrainerManager`, `AiToolkitTrainer`, `MusubiTunerTrainer`, `FakeTrainer` |
 | Train and register | none | `LoraTraining.train` |
 | Dataset builder | none | `build_dataset`, `check_dataset`, `DatasetImage`, `Dataset` |
@@ -206,12 +207,13 @@ Section `lora`. TS reads `maxLimit`. Python reads every key.
 | Key | Default | Meaning |
 |---|---|---|
 | `maxLimit` | `200` | The largest page of `list`. |
+| `table` | `lora_loras` | Python only: the physical table name. Set it when `db.tables.lora.loras` renames the table. |
+| `trainer`, `storage`, `bases` | none | Python only. The TS schema accepts them, and the Python settings check their keys (below). |
 
-Python reads the keys below. The TS schema does not declare them.
+Python reads the keys below. The TS schema accepts them and does not check them.
 
 | Python key | Default | Meaning |
 |---|---|---|
-| `table` | `lora_loras` | The physical table name for Python. Set it when `db.tables.lora.loras` renames the table. |
 | `trainer.default` | `fake` | The trainer that `TrainerManager.driver()` gives. |
 | `trainer.drivers.<name>.command` | `["python", "run.py"]` (ai-toolkit), `["python", "-m"]` (musubi-tuner) | The argv prefix. The program is a path or a name on `PATH`. A missing program fails boot. |
 | `trainer.drivers.<name>.cwd` | none | The trainer checkout. |

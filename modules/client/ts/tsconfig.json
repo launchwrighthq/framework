@@ -1,10 +1,20 @@
 {
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "jsx": "preserve",
     "jsxImportSource": "solid-js"
   },
-  "include": ["src/**/*.mts", "tests/**/*.mts", "tests/**/*.tsx"]
+  "include": ["src/**/*.mts", "tests/**/*.mts", "tests/**/*.tsx"],
+  "references": [
+    { "path": "../../api/ts" },
+    { "path": "../../build/ts" },
+    { "path": "../../config/ts" },
+    { "path": "../../http/ts" },
+    { "path": "../../i18n/ts" },
+    { "path": "../../kernel/ts" },
+    { "path": "../../observe/ts" },
+    { "path": "../../testing/ts" },
+    { "path": "../../ui/ts" }
+  ]
 }

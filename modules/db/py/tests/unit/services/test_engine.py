@@ -3,13 +3,20 @@ import types
 
 import pytest
 import sqlalchemy as sa
-from launchwright.db import DbSettings, create_sync_engine, import_session_class, sync_sessionmaker
+from launchwright.db import (
+    DbSessionSettings,
+    DbSettings,
+    create_sync_engine,
+    import_session_class,
+    sync_sessionmaker,
+)
 from launchwright.db.services.engine import session_options
 from launchwright.kernel import LaunchwrightError
 from sqlalchemy import orm
 from sqlalchemy.pool import NullPool, QueuePool
 
 URL = "postgresql://lw:lw@127.0.0.1:1/lw_test"
+DEFAULT_OPTIONS = "-c statement_timeout=30000 -c idle_in_transaction_session_timeout=60000"
 
 
 def test_builds_a_sync_psycopg_engine_from_the_settings() -> None:
@@ -88,10 +95,14 @@ def test_moves_the_url_options_into_one_options_string_with_the_session_settings
     assert "options" not in engine.url.query
     params = connect_params(engine)
     assert (params["options"], params["application_name"]) == (
-        "-c work_mem=5MB -c statement_timeout=4321 -c lock_timeout=99 -c search_path=run_a",
+        "-c work_mem=5MB -c statement_timeout=4321 -c idle_in_transaction_session_timeout=60000"
+        " -c lock_timeout=99 -c search_path=run_a",
         "lw-test",
     )
-    assert session_options(settings.session) == ["-c statement_timeout=4321"]
+    assert session_options(settings.session) == [
+        "-c statement_timeout=4321",
+        "-c idle_in_transaction_session_timeout=60000",
+    ]
 
 
 def test_keeps_the_application_name_of_the_caller() -> None:
@@ -102,10 +113,24 @@ def test_keeps_the_application_name_of_the_caller() -> None:
         settings, poolclass=NullPool, connect_args={"application_name": "caller"}
     )
     params = connect_params(engine)
-    assert (params["application_name"], "options" in params) == ("caller", False)
+    assert (params["application_name"], params["options"]) == ("caller", DEFAULT_OPTIONS)
 
 
 def test_keeps_the_url_untouched_without_session_settings_or_schema() -> None:
     url = "postgresql://lw:lw@127.0.0.1:1/lw_test?options=-c%20work_mem%3D5MB"
-    engine = create_sync_engine(DbSettings(url=url))
+    session = DbSessionSettings(statement_timeout_ms=None, idle_in_transaction_timeout_ms=None)
+    engine = create_sync_engine(DbSettings(url=url, session=session))
     assert engine.url.query["options"] == "-c work_mem=5MB"
+
+
+def test_sends_the_timeout_defaults_of_the_ts_pool_with_no_db_settings() -> None:
+    # The TS client uses the same numbers: PG_TIMEOUT_DEFAULTS of modules/db/ts/src/config.mts.
+    engine = create_sync_engine(DbSettings(url=URL), poolclass=NullPool)
+    params = connect_params(engine)
+    assert (params["options"], params["connect_timeout"]) == (DEFAULT_OPTIONS, 5)
+
+
+def test_rounds_the_connect_timeout_up_to_whole_seconds() -> None:
+    settings = DbSettings.model_validate({"url": URL, "pool": {"connectTimeoutMs": 2500}})
+    engine = create_sync_engine(settings, poolclass=NullPool)
+    assert connect_params(engine)["connect_timeout"] == 3

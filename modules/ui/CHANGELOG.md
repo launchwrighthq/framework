@@ -4,6 +4,15 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.17.0 (2026-12-04)
+
+### Features
+- share the kit state machines, load raster fonts once, align Python db timeouts, and enqueue campaign jobs in bulk
+
+### Fixes
+- read the browser time without the kernel clock in the facts hooks
+- keep the label of a fixed-height kit control on one line
+
 ## 0.16.2 (2026-12-02)
 
 The first public release. Earlier versions were not published.

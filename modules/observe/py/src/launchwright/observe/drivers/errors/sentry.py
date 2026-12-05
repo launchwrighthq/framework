@@ -5,15 +5,15 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, ClassVar
 from urllib.parse import unquote, urlsplit
 
-from launchwright.kernel import BaseDriver, Stamp, SystemClock, dev_stamp
+from launchwright.kernel import BaseDriver, SectionModel, Stamp, SystemClock, dev_stamp
 from launchwright.observe.drivers.errors.contract import SPEC_VERSION, ErrorContext
 from launchwright.observe.services.exception import build_event
 from launchwright.observe.services.http import Transport, post, urllib_transport
 from launchwright.observe.services.package import PACKAGE_VERSION
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import ConfigDict, field_validator
 from pydantic.alias_generators import to_camel
 
 SENTRY_CLIENT = f"launchwright.observe/{PACKAGE_VERSION}"
@@ -44,13 +44,16 @@ def parse_dsn(dsn: str) -> Dsn:
     )
 
 
-class SentrySettings(BaseModel):
+class SentrySettings(SectionModel):
     """Config of the ``sentry`` driver. It takes the TS key names too (``serverName``).
 
     ``release`` is removed: the driver sends the release of the stamp, so a value is refused.
     """
 
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+    ts_keys: ClassVar[frozenset[str]] = frozenset(
+        {"apiToken", "organization", "project", "apiUrl", "timeoutMs"}
+    )
 
     dsn: str
     environment: str | None = None

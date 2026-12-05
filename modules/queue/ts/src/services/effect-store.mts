@@ -1,8 +1,8 @@
 // The storage of the effect ledger and its Postgres form.
-import { type Db, uuidv7 } from '@launchwrighthq/db';
+import { type Db, uuidv7, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type SQL, sql } from 'drizzle-orm';
 import { effects, jobs } from '../schema.mts';
-import { deleteInChunks, settledEffects } from './cleanup.mts';
+import { runCleanup, settledEffects } from './cleanup.mts';
 import { checkPolicy, type Effect, type EffectPolicy, type EffectState } from './effects.mts';
 import { rowsOf, stamp, states } from './sql.mts';
 
@@ -181,8 +181,9 @@ export class PostgresEffectStore implements EffectStore {
     return this.many(sql`select * from ${effects} where state = 'uncertain' and next_check_at is null and policy <> 'idempotent' order by created_at limit ${limit}`);
   }
 
-  async prune(before: Date): Promise<number> {
-    return deleteInChunks(this.db, settledEffects(before));
+  async prune(before: Date, opts: WriteOptions = {}): Promise<number> {
+    if (opts.tx) return withTx(this, opts.tx).prune(before);
+    return runCleanup(this.db, settledEffects(before));
   }
 }
 

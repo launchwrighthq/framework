@@ -9,12 +9,12 @@ const keyTemplate = z
   });
 
 const manager = (fallback: string) =>
-  z.object({
+  z.strictObject({
     default: z.string().default(fallback),
     drivers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   });
 
-const fontEntry = z.object({
+const fontEntry = z.strictObject({
   family: z.string().min(1),
   /** A TTF or OTF file. A relative path starts at the working directory. */
   path: z.string().min(1),
@@ -24,7 +24,7 @@ const fontEntry = z.object({
 });
 
 /** Config section `renderer`. */
-export const rendererConfig = z.object({
+export const rendererConfig = z.strictObject({
   /** The locale of a render that names none. */
   defaultLocale: z.string().min(2).default('en'),
   /** The origin of `url()`, for example `https://example.com`. Without it `url()` gives a path. */
@@ -39,7 +39,7 @@ export const rendererConfig = z.object({
   /** The storage driver. Default: the default driver of `storage`. */
   storageDriver: z.string().optional(),
   keys: z
-    .object({
+    .strictObject({
       /** Where rendered images go. `{module}` is the template id; `{id}` is `<hash>.<ext>`. */
       image: keyTemplate.default('renderer/{module}/{id}'),
       /** Where the props of `url()` go. `{id}` is `<hash>.json`. */
@@ -51,7 +51,7 @@ export const rendererConfig = z.object({
   /** The `Cache-Control` header of the og route and of each stored image. */
   cacheControl: z.string().min(1).default('public, max-age=31536000, immutable'),
   quality: z
-    .object({
+    .strictObject({
       jpeg: z.number().int().min(1).max(100).default(86),
       webp: z.number().int().min(1).max(100).default(85),
     })

@@ -27,6 +27,7 @@ The module requires `db` and `secrets`, and `queue` when an inventory profile ex
 | `proxyAgent(assignment)` | The undici dispatcher of an assignment, a lease or an endpoint. |
 | `ProxyEndpoint` | One proxy. `url()` has the password, and `redactedUrl()` has `***`. |
 | `nearestCountry`, `closeness`, `rankCandidates`, `taskRoute` | The pure steps of the allocator. |
+| `PROXY_CLAIM_FILTER`, `ClaimFilter`, `defaultClaimFilter` | Which listed exits a holder may claim. The provider binds the default, which keeps `maxPerExit`. |
 | `redactUrl`, `scrub` | Remove passwords from a text. |
 | `proxyContract` (`./testing`) | The contract suite. A project driver runs it too. |
 
@@ -89,7 +90,7 @@ proxy: {
 
 | Driver | Fields |
 |---|---|
-| `webshare` | `apiKey` (required, secret), `planId`, `countries`, `scheme` (`http`), `pageSize` (`100`), `inventoryTtlMs` (`300000`), `timeoutMs`, and the probe fields |
+| `webshare` | `apiKey` (required, secret), `planId`, `countries`, `scheme` (`http`), `pageSize` (`100`), `inventoryTtlMs` (`300000`), `timeoutMs`, `maxPages` (`100`), and the probe fields |
 | `dataimpulse` | `login`, `password` (required, secret), `host`, `port` (`823`), `stickyPorts` (`{ from: 10000, to: 20000 }`), `countries`, `scheme`, `sessionTtlMinutes` (`120`), `dialIpv4` (`false`), and the probe fields |
 | `iproyal` | `username`, `password` (required, secret, no session parameters), `host`, `port` (`12321`), `countries`, `scheme`, `sessionTtlMinutes` (`120`), `dialIpv4` (`false`), and the probe fields |
 | `mobile` | `url` (required), `token` (secret), `timeoutMs` |
@@ -241,7 +242,7 @@ environment then fails boot with `kernel.driver.local`. The `kernel.allowLocalDr
 
 ## The driver kind
 
-A `ProxyProvider` has `profile`, `inventory()`, `lease(identity, sticky, { country, exclude })`,
+A `ProxyProvider` has `profile`, `inventory()`, `lease(identity, { sticky, country, exclude })`,
 `release(lease)` and `probe(proxy)`, and optional `plan`, `countries`, `invalidate()`, `rotate()`
 and `replace()`. Every method is async on both sides. The pool calls `lease` only to mint a
 session of a gateway or mobile profile.

@@ -4,7 +4,7 @@ import { formatMoney, money, toMajor } from '../../services/money.mts';
 import { short } from '../../services/reading.mts';
 import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './contract.mts';
 
-export const runpodStatusConfig = z.object({
+export const runpodStatusConfig = z.strictObject({
   apiKey: z.string().min(1),
   /** USD below which the account needs a person. */
   minBalance: z.number().default(25),

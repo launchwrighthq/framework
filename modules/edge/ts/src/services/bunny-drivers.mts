@@ -14,6 +14,9 @@ import { BunnyZoneConfigDriver } from '../drivers/zoneConfig/bunny.mts';
 import { BunnyStaticSiteDriver } from '../drivers/staticSite/bunny.mts';
 import type { ProviderDrivers } from './registry.mts';
 
+/** The driver keys that the `options` of a stack file may set for Bunny. */
+export const bunnyOptionKeys = ['pullZoneId', 'dnsZoneId', 'loadBalancerId', 'shieldZoneId', 'videoLibraryId', 'storageRegion'] as const;
+
 export const bunnyDrivers: ProviderDrivers = {
   cdn: (cfg, deps) => new BunnyCdnDriver(cfg, deps),
   signedUrl: (cfg, deps) => new BunnySignedUrlDriver(cfg, deps),

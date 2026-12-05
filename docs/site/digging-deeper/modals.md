@@ -394,6 +394,10 @@ The harness also gives `overlays.open()` to open an overlay by hand, and `fakeRe
 PGlite in the module, with the rows per user and visitor, the two orders of the events and the
 rate limit.
 
+`ModalEvents.recordShown`, `recordClosed` and `prune` take an optional `{ tx }` and then run in the
+transaction of the caller. See [Joining a
+Transaction](../architecture/kernel-container.md#joining-a-transaction).
+
 ## Reference {#reference}
 
 - [Module modals](../reference/modules/modals.md): every config key, export and table.

@@ -233,7 +233,7 @@ export function buildDist(module, { entries, tsDir, target, root = ROOT }) {
   ].join('\n');
   // The tsconfig sits outside the module, so it names the type roots that `types` reads.
   const typeRoots = [join(tsDir, 'node_modules', '@types'), join(root, 'node_modules', '@types')].filter((dir) => existsSync(dir));
-  const compilerOptions = { noEmit: false, declaration: true, emitDeclarationOnly: true, declarationMap: false, sourceMap: false, noCheck: true, rootDir: tsDir, outDir: join(types, 'out'), typeRoots };
+  const compilerOptions = { noEmit: false, composite: false, declaration: true, emitDeclarationOnly: true, declarationMap: false, sourceMap: false, noCheck: true, rootDir: tsDir, outDir: join(types, 'out'), typeRoots };
   mkdirSync(types, { recursive: true });
   writeFileSync(join(types, 'tsconfig.json'), JSON.stringify({ extends: join(tsDir, 'tsconfig.json'), compilerOptions, include: [], files: entries.map(({ source }) => join(tsDir, source)) }));
   writeFileSync(config, text);

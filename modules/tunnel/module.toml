@@ -1,5 +1,5 @@
 name = "tunnel"
-summary = "Public tunnels to a local port: cloudflared, ngrok, tailscale and caddy-tailscale drivers"
+summary = "Tunnels to a local port: cloudflared, ngrok and tailscale drivers"
 requires = ["kernel"]
 role = "ts"
 languages = ["ts"]

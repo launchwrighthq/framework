@@ -40,3 +40,9 @@ export function envFileFor(env: string | undefined): string {
 export function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
+
+/** A short code of any thrown value: the code of a `LaunchwrightError`, else the error name, else `error`. Never a message. */
+export function errorCode(err: unknown): string {
+  if (err instanceof LaunchwrightError) return err.code;
+  return err instanceof Error ? err.name : 'error';
+}

@@ -1,7 +1,7 @@
 // The render of a delivery row: one type or a digest, the open mark of tracked links and the
 // unsubscribe link.
 import type { Messages, MessageValues } from '@launchwrighthq/i18n';
-import { LaunchwrightError, type Logger, z } from '@launchwrighthq/kernel';
+import { errorCode, LaunchwrightError, type Logger, z } from '@launchwrighthq/kernel';
 import type { NotifyConfig } from '../config.mts';
 import type { ChannelMessage, Rendered } from '../drivers/channel/contract.mts';
 import { DIGEST_TYPE, type NotificationCatalog, type RenderContext } from './catalog.mts';
@@ -39,12 +39,6 @@ const rendered = z.object({
   data: z.record(z.string(), z.unknown()).optional(),
   providerOptions: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
 });
-
-/** A short code for an error, for `last_error`. Never the message of a provider. */
-export function codeOf(err: unknown): string {
-  if (err instanceof LaunchwrightError) return err.code;
-  return err instanceof Error ? err.name : 'error';
-}
 
 export interface RendererDeps {
   settings: NotifyConfig;
@@ -127,7 +121,7 @@ export class MessageRenderer {
       try {
         entries.push({ type: item.type, rendered: await this.renderOne(item.type, item.payload, base), at: new Date(item.at) });
       } catch (err) {
-        this.deps.log()?.warn('notify.digest.item_failed', { type: item.type, channel: row.channel, delivery: row.id, error: codeOf(err) });
+        this.deps.log()?.warn('notify.digest.item_failed', { type: item.type, channel: row.channel, delivery: row.id, error: errorCode(err) });
       }
     }
     if (entries.length === 0) throw new LaunchwrightError('notify.digest.empty', 'No item of the digest could be rendered.', { context: { delivery: row.id } });

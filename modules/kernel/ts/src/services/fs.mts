@@ -4,6 +4,8 @@ import { readFile, stat } from 'node:fs/promises';
 import { parse as parseToml } from 'smol-toml';
 import { LaunchwrightError } from './errors.mts';
 
+export { type ImportSourceError, importSource } from './import-source.mts';
+
 /** The error codes of a path that does not exist: no entry, or a part of the path that is a file. */
 const MISSING: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR']);
 

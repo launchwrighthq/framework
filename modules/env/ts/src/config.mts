@@ -10,14 +10,14 @@ const storeValue = z.union([z.string(), z.boolean(), z.array(z.string())]);
 const storeKind = z.string().min(1);
 
 /** One secret store of the agent-harness engine. The engine owns the kind names and the keys of each kind. */
-export const envStore = z.object({ kind: storeKind }).catchall(storeValue);
+export const envStore = z.strictObject({ kind: storeKind }).catchall(storeValue);
 export type EnvStore = z.infer<typeof envStore>;
 
 /** One entry of `stores`: a store with a name. */
-export const envNamedStore = z.object({ name: z.string().min(1), kind: storeKind }).catchall(storeValue);
+export const envNamedStore = z.strictObject({ name: z.string().min(1), kind: storeKind }).catchall(storeValue);
 export type EnvNamedStore = z.infer<typeof envNamedStore>;
 
-export const envConfig = z.object({
+export const envConfig = z.strictObject({
   files: z.array(z.string()).default(['env.toml']),
   selector: z
     .string()

@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/telegram.json",
+  "title": "telegram events",
+  "description": "The events of the telegram module. DbBlockedSet and DbRoleProvider emit each one through the kernel event bus after the change, and only when a row changed. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "telegram.chat_blocked",
+        "telegram.chat_unblocked",
+        "telegram.bot_role_granted",
+        "telegram.bot_role_revoked"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/telegram.chat_blocked"
+    },
+    {
+      "$ref": "#/$defs/telegram.chat_unblocked"
+    },
+    {
+      "$ref": "#/$defs/telegram.bot_role_granted"
+    },
+    {
+      "$ref": "#/$defs/telegram.bot_role_revoked"
+    }
+  ],
+  "$defs": {
+    "telegram.chat_blocked": {
+      "title": "chatBlocked",
+      "description": "A send got 403 blocked: the chat no longer gets messages of the bot.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "telegram.chat_blocked"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "botId": {
+              "type": "integer"
+            },
+            "chatId": {
+              "type": "integer"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "botId",
+            "chatId",
+            "reason"
+          ]
+        }
+      }
+    },
+    "telegram.chat_unblocked": {
+      "title": "chatUnblocked",
+      "description": "A user who blocked the bot started it again.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "telegram.chat_unblocked"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "botId": {
+              "type": "integer"
+            },
+            "chatId": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "botId",
+            "chatId"
+          ]
+        }
+      }
+    },
+    "telegram.bot_role_granted": {
+      "title": "botRoleGranted",
+      "description": "A Telegram user got a bot role in a tenant.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "telegram.bot_role_granted"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "tenantId": {
+              "type": "string"
+            },
+            "tgUserId": {
+              "type": "integer"
+            },
+            "role": {
+              "type": "string"
+            },
+            "grantedBy": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "tenantId",
+            "tgUserId",
+            "role",
+            "grantedBy"
+          ]
+        }
+      }
+    },
+    "telegram.bot_role_revoked": {
+      "title": "botRoleRevoked",
+      "description": "A Telegram user lost a bot role in a tenant.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "telegram.bot_role_revoked"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "tenantId": {
+              "type": "string"
+            },
+            "tgUserId": {
+              "type": "integer"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "tenantId",
+            "tgUserId",
+            "role"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "telegram.chat_blocked",
+      "payload": {
+        "botId": 7000000001,
+        "chatId": 100200300,
+        "reason": "blocked"
+      }
+    },
+    {
+      "name": "telegram.chat_unblocked",
+      "payload": {
+        "botId": 7000000001,
+        "chatId": 100200300
+      }
+    },
+    {
+      "name": "telegram.bot_role_granted",
+      "payload": {
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "tgUserId": 100200300,
+        "role": "operator",
+        "grantedBy": 100200301
+      }
+    },
+    {
+      "name": "telegram.bot_role_revoked",
+      "payload": {
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "tgUserId": 100200300,
+        "role": "operator"
+      }
+    }
+  ]
+}

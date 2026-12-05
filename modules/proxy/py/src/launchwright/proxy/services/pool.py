@@ -24,6 +24,7 @@ from launchwright.proxy.services.breaker import (
     CircuitBreaker,
     outcome_of,
 )
+from launchwright.proxy.services.claim import ClaimFilter, default_claim_filter
 from launchwright.proxy.services.exit_rows import SecretBox, endpoint_of
 from launchwright.proxy.services.exit_store import ExitStore
 from launchwright.proxy.services.profiles import ProxyProfiles
@@ -63,7 +64,7 @@ class ProxyPool:
     """The exit pool. ``assign()`` gives a holder one exit per task, ``report()`` and
     ``ban()`` keep a refused exit out of its task, ``sync()`` writes the lists of the
     inventory profiles. The circuit breaker is per profile, key ``proxy:breaker:<profile>``
-    in a shared cache."""
+    in a shared cache. ``claim_filter`` decides which listed exits a holder may claim."""
 
     def __init__(
         self,
@@ -75,6 +76,7 @@ class ProxyPool:
         clock: Clock | None = None,
         logger: logging.Logger | None = None,
         breaker_store: BreakerStore | None = None,
+        claim_filter: ClaimFilter = default_claim_filter,
     ) -> None:
         self.settings = settings
         self._box = box
@@ -95,6 +97,7 @@ class ProxyPool:
             box=box,
             clock=self._clock,
             log=self._log,
+            claim_filter=claim_filter,
         )
         self._syncer = ExitSync(
             profiles=self.profiles,

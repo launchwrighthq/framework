@@ -289,6 +289,10 @@ describe('the version gate', () => {
 });
 ```
 
+The writes of `ApiKeyService` (`create`, `createFor`, `revoke`, `rotate`), `OAuthService` and
+`IdempotencyStore` take an optional `{ tx }` and then run in the transaction of the caller. See
+[Joining a Transaction](../architecture/kernel-container.md#joining-a-transaction).
+
 ## Reference {#reference}
 
 - [Module api](../reference/modules/api.md): config keys `versions`, `title` and `baseUrl`, and

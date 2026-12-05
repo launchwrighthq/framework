@@ -2,11 +2,30 @@
 
 from typing import ClassVar
 
-from pydantic import BaseModel
+from launchwright.kernel import SectionModel
 
 
-class TestingSettings(BaseModel):
+class TestingSettings(SectionModel):
     """The run seed and a worker count override. ``None`` lets the runner decide."""
+
+    ts_keys = frozenset(
+        {
+            "binaries",
+            "buckets",
+            "exclude",
+            "names",
+            "passEnv",
+            "placement",
+            "rules",
+            "services",
+            "skeletons",
+            "targets",
+            "tiers",
+            "timeouts",
+            "workerCaps",
+            "workerFormula",
+        }
+    )
 
     __test__: ClassVar[bool] = False
 

@@ -508,6 +508,9 @@ describe('GET /v1/console/episodes', () => {
 `providers` takes the providers of your domain, here the one that binds `EPISODES`. The test
 boots the `db`, `http`, `rbac`, `audit`, `config`, `api` and `console` providers itself.
 
+`PreferenceStore.put` and `remove` take an optional `{ tx }` and then run in the transaction of the
+caller. See [Joining a Transaction](../architecture/kernel-container.md#joining-a-transaction).
+
 ## Reference {#reference}
 
 - [Module console](../reference/modules/console.md): the exports, the generic pages, the kit, the

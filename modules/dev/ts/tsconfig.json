@@ -1,7 +1,11 @@
 {
   "extends": "../../../tsconfig.base.json",
-  "compilerOptions": {
-    "noEmit": true
-  },
-  "include": ["src/**/*.mts", "tests/**/*.mts"]
+  "include": ["src/**/*.mts", "tests/**/*.mts"],
+  "references": [
+    { "path": "../../db/ts" },
+    { "path": "../../env/ts" },
+    { "path": "../../gpu/ts" },
+    { "path": "../../kernel/ts" },
+    { "path": "../../tunnel/ts" }
+  ]
 }

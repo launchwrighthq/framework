@@ -2,7 +2,7 @@
 // status rules are the same for every provider.
 import { safeFetch } from '@launchwrighthq/http';
 import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
-import { retryAfterMs as retryAfterHeader } from '@launchwrighthq/kernel/fetch';
+import { providerRequest, type ProviderResponse, retryAfterMs as retryAfterHeader } from '@launchwrighthq/kernel/fetch';
 import type { ChannelResult } from '../drivers/channel/contract.mts';
 
 /** The fetch that HTTP drivers use. Tests pass a stub that answers from recorded fixtures. */
@@ -31,21 +31,28 @@ export interface Answer {
   json: unknown;
 }
 
+/** The 3xx, 4xx and 5xx statuses. `providerRequest` returns them, and `byStatus` reads each one. */
+const NOT_OK: readonly number[] = Array.from({ length: 300 }, (_, i) => 300 + i);
+
 /** The answer, or a `ChannelResult` for a request that got no answer. */
 export async function send(fetchFn: Fetch, call: Call): Promise<Answer | ChannelResult> {
-  let res: Response;
-  let text: string;
+  let res: ProviderResponse;
   try {
-    res = await fetchFn(call.url, {
-      method: call.method,
-      ...(call.headers ? { headers: call.headers } : {}),
-      ...(call.body !== undefined ? { body: call.body } : {}),
-      signal: AbortSignal.timeout(call.timeoutMs),
+    res = await providerRequest(fetchFn, {
+      area: 'notify.channel',
+      supplier: 'notify',
+      req: { method: call.method, url: call.url, ...(call.headers ? { headers: call.headers } : {}), ...(call.body !== undefined ? { body: call.body } : {}) },
+      allow: NOT_OK,
+      expect: 'text',
+      accept: '*/*',
+      timeoutMs: call.timeoutMs,
     });
-    text = await res.text();
   } catch (cause) {
-    return noAnswer(cause, call.timeoutMs);
+    // A browser fetch gives a manual redirect as an opaque answer with no status.
+    if (cause instanceof LaunchwrightError && cause.code === 'notify.channel.redirect') return { permanent: 'redirect not followed' };
+    return noAnswer(cause instanceof LaunchwrightError && cause.cause !== undefined ? cause.cause : cause, call.timeoutMs);
   }
+  const text = res.body as string;
   let json: unknown;
   if (text !== '') {
     try {

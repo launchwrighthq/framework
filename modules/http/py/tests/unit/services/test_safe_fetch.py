@@ -1,9 +1,17 @@
 import asyncio
 import gzip
+import json
 from collections.abc import AsyncIterator, Awaitable, Callable
+from pathlib import Path
+from typing import Any
 
 import pytest
 from launchwright.http import IpAddress, is_blocked_address, parse_ip, safe_fetch
+from launchwright.http.services.safe_fetch import (
+    DEFAULT_MAX_BYTES,
+    DEFAULT_PORTS,
+    DEFAULT_TIMEOUT_MS,
+)
 from launchwright.kernel import LaunchwrightError
 from launchwright.testing import sweep
 
@@ -304,3 +312,28 @@ async def test_returns_the_decoded_body_without_its_encoding(
     )
     assert "content-encoding" not in res.headers
     assert len(res.content) == BOMB_BYTES
+
+
+DRIFT = Path(__file__).parents[6] / "contracts" / "drift" / "safe-fetch.json"
+VECTORS: dict[str, Any] = json.loads(DRIFT.read_text(encoding="utf-8"))
+
+
+def test_has_the_deadline_the_body_cap_and_the_ports_that_ts_has() -> None:
+    defaults = {
+        "timeoutMs": DEFAULT_TIMEOUT_MS,
+        "maxBytes": DEFAULT_MAX_BYTES,
+        "ports": list(DEFAULT_PORTS),
+    }
+    assert defaults == VECTORS["defaults"]
+
+
+async def test_ends_a_fetch_whose_lookup_never_answers_with_the_code_that_ts_gives() -> None:
+    async def stalled(host: str) -> list[str]:
+        await asyncio.Event().wait()
+        return []
+
+    with pytest.raises(LaunchwrightError) as caught:
+        await safe_fetch(
+            "https://stall.test/", lookup=stalled, timeout_ms=VECTORS["stall"]["timeoutMs"]
+        )
+    assert caught.value.code == VECTORS["stall"]["code"]

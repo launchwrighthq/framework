@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/queue.json",
+  "title": "queue events",
+  "description": "The events of the queue module. Only the queue module writes a name in the reserved queue namespace. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "queue.effect.escalated",
+        "queue.dispatch"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/queue.effect.escalated"
+    },
+    {
+      "$ref": "#/$defs/queue.dispatch"
+    }
+  ],
+  "$defs": {
+    "queue.effect.escalated": {
+      "title": "effectEscalated",
+      "description": "An effect waits for an operator. The event bus carries it with the keys of the Python queue.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "queue.effect.escalated"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string"
+            },
+            "job_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "checks": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "key",
+            "job_id",
+            "checks",
+            "reason"
+          ]
+        }
+      }
+    },
+    "queue.dispatch": {
+      "title": "dispatch",
+      "description": "An internal row: the relay enqueues the job that the payload names, for a driver that cannot enqueue in the transaction of the caller. A listener never subscribes to it.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "queue.dispatch"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string"
+            },
+            "payload": {},
+            "maxAttempts": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "runAt": {
+              "type": "string"
+            },
+            "priority": {
+              "type": "integer"
+            },
+            "dedupeKey": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "payload",
+            "maxAttempts"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "queue.effect.escalated",
+      "payload": {
+        "id": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "name": "mail.send",
+        "key": "welcome:u1",
+        "job_id": null,
+        "checks": 5,
+        "reason": "no reconcile check"
+      }
+    },
+    {
+      "name": "queue.dispatch",
+      "payload": {
+        "kind": "mail.send",
+        "payload": {
+          "to": "u1"
+        },
+        "maxAttempts": 5
+      }
+    }
+  ]
+}

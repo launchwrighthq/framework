@@ -26,7 +26,7 @@ import {
 
 export const APP_STORE_API_URLS = ['https://api.storekit.itunes.apple.com', 'https://api.storekit-sandbox.itunes.apple.com'] as const;
 
-export const appStorePaymentConfig = z.object({
+export const appStorePaymentConfig = z.strictObject({
   /** The App Store Connect API key: issuer id, key id and the `.p8` PEM. */
   issuerId: z.string().min(1),
   keyId: z.string().min(1),
@@ -74,7 +74,7 @@ export class AppStorePaymentDriver extends BaseDriver implements PaymentDriver {
   constructor(cfg: Record<string, unknown>, deps: DriverDeps = {}) {
     super('app-store', PAYMENT_SPEC_VERSION, ['storePurchase', 'subscriptions', 'webhooks']);
     this.cfg = appStorePaymentConfig.parse(cfg);
-    this.fetchFn = deps.fetch ?? ((input, init) => fetch(input, init));
+    this.fetchFn = deps.fetch ?? globalThis.fetch;
     const clock = deps.clock ?? systemClock;
     this.now = () => clock.date();
   }

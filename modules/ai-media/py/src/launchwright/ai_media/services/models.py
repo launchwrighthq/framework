@@ -61,7 +61,7 @@ class ModelTable:
                         driver=entry.driver,
                         model=entry.model,
                         languages=tuple(entry.languages),
-                        options=dict(entry.model_extra or {}),
+                        options=dict(entry.extra),
                     )
                 )
         return table

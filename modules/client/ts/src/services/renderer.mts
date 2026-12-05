@@ -350,6 +350,32 @@ function requestPayload<C>(opts: PageRendererOptions<C>, page: string, ctx: Requ
   };
 }
 
+/** The assets of a page: the `assets` option, else the files of the build manifest. */
+function documentAssets<C>(opts: PageRendererOptions<C>, page: string, template: DocumentTemplate): DocumentAssets {
+  if (opts.assets !== undefined) return typeof opts.assets === 'function' ? opts.assets(page) : opts.assets;
+  if (opts.manifest === undefined) return {};
+  const pageKey = opts.pageFiles?.[page];
+  return pageAssets(opts.manifest, { ...(pageKey === undefined ? {} : { pageKey }), base: opts.base ?? '/', maxPreloads: opts.maxPreloads ?? DEFAULT_MAX_PRELOADS, template: template.source });
+}
+
+/** The template around the body marker, with the head, the assets and the scripts of the page. */
+function fillDocument<C>(adapter: StreamAdapter<C>, opts: PageRendererOptions<C>, dirOf: (locale: string) => string, r: RenderRequest<C>, withAdapterScript: boolean): FilledTemplate {
+  const { ctx, nonce } = r;
+  const assets = documentAssets(opts, r.page, r.template);
+  const theme = r.payload.facts.theme;
+  return fillTemplate(r.template, {
+    htmlAttrs: { lang: ctx.locale, dir: dirOf(ctx.locale), ...(theme === undefined ? {} : { 'data-theme': theme }) },
+    headStart: headStart(opts, ctx, r.template, nonce),
+    head: [
+      headHtml(r.tags, nonce),
+      ...(assets.styles ?? []).map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}">`),
+      ...(assets.preloads ?? []).map((href) => `<link rel="modulepreload" href="${escapeHtml(href)}">`),
+      withAdapterScript ? (adapter.headHtml?.(nonce === undefined ? {} : { nonce }) ?? '') : '',
+    ].join(''),
+    scripts: (assets.scripts ?? []).map((src) => `<script type="module" src="${escapeHtml(src)}"${nonceAttr(nonce)}></script>`).join(''),
+  });
+}
+
 /**
  * The page renderer of one UI library. Bind it as `PAGE_RENDERER` of `http`.
  *
@@ -367,37 +393,13 @@ export function createPageRenderer<C, Api = any>(adapter: StreamAdapter<C>, opts
   const errorPage = opts.errorPage ?? ((status: number) => defaultErrorPage(status));
   const ssr = opts.ssr ?? DEFAULT_SSR;
   const fallback = ssr.fallback ?? (opts.dev === true ? 'error' : 'shell');
-  const base = opts.base ?? '/';
   const fixed: DocumentTemplate | undefined = typeof opts.template === 'function' ? undefined : splitTemplate(opts.template ?? FRAMEWORK_TEMPLATE);
   const payloadLimit = (opts.payloadKb ?? DEFAULT_PAYLOAD_KB) * 1024;
 
   const templateOf = async (ctx: RequestContext): Promise<DocumentTemplate> =>
     fixed ?? splitTemplate(await (opts.template as (url: string) => Promise<string>)(`${ctx.url.pathname}${ctx.url.search}`));
 
-  const assetsOf = (page: string, template: DocumentTemplate): DocumentAssets => {
-    if (opts.assets !== undefined) return typeof opts.assets === 'function' ? opts.assets(page) : opts.assets;
-    if (opts.manifest === undefined) return {};
-    const pageKey = opts.pageFiles?.[page];
-    return pageAssets(opts.manifest, { ...(pageKey === undefined ? {} : { pageKey }), base, maxPreloads: opts.maxPreloads ?? DEFAULT_MAX_PRELOADS, template: template.source });
-  };
-
-  /** The template around the body marker, with the head, the assets and the scripts of the page. */
-  const fill = (r: RenderRequest<C>, withAdapterScript: boolean): FilledTemplate => {
-    const { ctx, nonce } = r;
-    const assets = assetsOf(r.page, r.template);
-    const theme = r.payload.facts.theme;
-    return fillTemplate(r.template, {
-      htmlAttrs: { lang: ctx.locale, dir: dirOf(ctx.locale), ...(theme === undefined ? {} : { 'data-theme': theme }) },
-      headStart: headStart(opts, ctx, r.template, nonce),
-      head: [
-        headHtml(r.tags, nonce),
-        ...(assets.styles ?? []).map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}">`),
-        ...(assets.preloads ?? []).map((href) => `<link rel="modulepreload" href="${escapeHtml(href)}">`),
-        withAdapterScript ? (adapter.headHtml?.(nonce === undefined ? {} : { nonce }) ?? '') : '',
-      ].join(''),
-      scripts: (assets.scripts ?? []).map((src) => `<script type="module" src="${escapeHtml(src)}"${nonceAttr(nonce)}></script>`).join(''),
-    });
-  };
+  const fill = (r: RenderRequest<C>, withAdapterScript: boolean): FilledTemplate => fillDocument(adapter, opts, dirOf, r, withAdapterScript);
 
   /** The document after a render error: the client-rendered shell, the stack page in dev, or the 500 page. */
   const failedRender = (r: RenderRequest<C>, err: unknown): Response | Promise<Response> => {

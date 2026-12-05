@@ -44,6 +44,7 @@ synced:
   - [Delays and Priority](#delays-and-priority)
   - [Unique Jobs](#unique-jobs)
   - [Dispatching in a Transaction](#dispatching-in-a-transaction)
+  - [Dispatching Many Jobs](#dispatching-many-jobs)
 - [Retries and Backoff](#retries-and-backoff)
 - [Effects That Never Repeat](#effects-that-never-repeat)
   - [Reconcile Checks](#reconcile-checks)
@@ -135,6 +136,10 @@ the `queue_jobs` table of your database and needs no other service.
 | `bullmq` | `url` of a Redis | `delay`, `priority`, `deadLetter`, `dedupe` |
 | `sqs` | `queueUrl`, `region` | `delay` (15 minutes at most), `deadLetter` with a dead letter queue |
 | `fake` | nothing | `delay`, `priority`, `deadLetter`, `dedupe` |
+
+The `sqs` driver of the manager checks its config at boot and loads the SQS driver and the AWS SDK
+on its first call. A project on another driver loads no AWS SDK types. Import the driver class
+from `@launchwrighthq/queue/sqs` when you build one by hand.
 
 A job or a dispatch option that needs a capability the driver lacks fails at once with
 `queue.capability`. To switch to BullMQ, set the default and give the driver its key:
@@ -274,6 +279,24 @@ passes its schema. A row that fails the check
 gets `dead_at`, and no job is enqueued. So the relay process must import every job that it can
 enqueue.
 
+### Dispatching Many Jobs {#dispatching-many-jobs}
+
+`dispatchMany(def, items, { tx })` dispatches many jobs of one kind and returns their ids in the
+order of `items`. Each item holds the `payload` and the options of `dispatch`, without `tx`. Every
+payload passes the schema check before the first job is written. The `postgres` and `rabbitmq`
+drivers write the jobs with one multi-row insert per 1,000 jobs, in `tx` when you pass it. A
+dedupe key of a live job gives the id of that job. Another driver gets one `dispatch` per job:
+
+```ts
+await db.transaction(async (tx) => {
+  await queue.dispatchMany(
+    transcodeEpisode,
+    episodes.map((e) => ({ payload: { episodeId: e.id }, tenantId: e.tenantId })),
+    { tx },
+  );
+});
+```
+
 ## Retries and Backoff {#retries-and-backoff}
 
 A handler that throws is retried. The retry time is:
@@ -375,15 +398,17 @@ app.get(QUEUE).reconciler('feed.publish', async (effect) => {
 });
 ```
 
-The pass runs every `effects.reconcileSeconds` (30) under the leader lock
-`reconcileLock(names)`, one lock per set of check names. A pass takes only the due effects whose
+The pass runs every `effects.reconcileSeconds` (30, a whole number of seconds in both runtimes)
+under the leader lock `reconcileLock(names)`, one lock per set of check names. A pass takes only the due effects whose
 name has a check in its process, so a Node app and a Python app with other checks share one
 table. `done` confirms the effect and `not_done` fails it, and both resume the job. A confirmed
 effect returns its saved result, and a failed one calls once more. `unknown` checks again after
 the job backoff.
 
 After `effects.maxChecks` (10) checks, the effect escalates. An effect whose check no pass took for
-`effects.orphanSeconds` (600) escalates too, because no app has a check for its name. The pass logs
+`effects.orphanSeconds` (600) escalates too, because no app has a check for its name. A check
+holds its effect for `effects.checkLeaseMs` (300000, 5 minutes), and then another pass may take it
+again. The pass logs
 `queue.effect.escalated`, calls each `QUEUE.onEscalated` handler, and emits `effectEscalated` on
 the event bus. An operator then decides it on the
 [queue page of the console](../basics/console-pages.md#the-queue-page).
@@ -992,6 +1017,9 @@ Postgres fixes `now()` at the start of the outer transaction. A job that is due 
 claimable, but a delayed job never becomes due and a lease never ends. A test of a delay or a
 lease expiry uses the `sync_committed_db` fixture. Run a bound worker with `run_once()`. Wake
 messages, `LISTEN`, the leader lock and `SyncWorker.run()` are not bound.
+
+`Outbox.prune` and `PostgresEffectStore.prune` take an optional `{ tx }`, as `dispatch` does. See
+[Joining a Transaction](../architecture/kernel-container.md#joining-a-transaction).
 
 ## Reference {#reference}
 

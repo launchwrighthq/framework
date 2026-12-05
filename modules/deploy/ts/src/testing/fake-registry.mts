@@ -1,3 +1,4 @@
+import { messageOf } from '@launchwrighthq/kernel';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -176,7 +177,7 @@ export class FakeDocker {
     try {
       digest = await this.registry.build({ ref, archive: '', dockerfile: a[a.indexOf('--file') + 1] as string, platforms, buildArgs }, line);
     } catch (err) {
-      return { code: 1, stdout: '', stderr: `ERROR: ${(err as Error).message}` };
+      return { code: 1, stdout: '', stderr: `ERROR: ${messageOf(err)}` };
     }
     this.pushes.push({ ref, user });
     await writeFile(a[a.indexOf('--metadata-file') + 1] as string, JSON.stringify({ 'containerimage.digest': digest }));

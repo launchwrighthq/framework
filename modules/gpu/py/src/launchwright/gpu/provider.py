@@ -18,7 +18,7 @@ from launchwright.kernel import (
     Settings,
     current_boot,
 )
-from launchwright.queue import QueueManager, queue_settings
+from launchwright.queue import QueueManager
 from launchwright.storage import StorageManager
 
 from .broker.services.broker import Broker
@@ -256,9 +256,8 @@ class GpuModuleProvider(Provider):
         return GpuCalls(broker.queue, broker.objects)
 
     @provide
-    def loads(self, root: Settings, clock: Clock) -> LoadSource:
-        queue = queue_settings(root)
-        return queue_loads(queue.default, queue.drivers, clock)
+    def loads(self, queue: QueueManager, clock: Clock) -> LoadSource:
+        return queue_loads(queue.driver(), clock)
 
     @provide
     def copy_hosts(self) -> CopyHostsBinding:

@@ -1,11 +1,12 @@
 // API keys with scopes. The table keeps the SHA-256 of a key, never the key.
 import type { AccountStatusReader, Actor } from '@launchwrighthq/kernel';
-import { type Db, scopedQuery, TENANT_SCOPE, tenantScope } from '@launchwrighthq/db';
+import { type Db, scopedQuery, TENANT_SCOPE, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type GuardResult, HttpError, type Middleware, type RouteEntry } from '@launchwrighthq/http';
-import { LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
+import { type EventBus, LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
 import type { RbacService } from '@launchwrighthq/rbac';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import type { ApiConfig } from '../config.mts';
+import { keyCreated, type KeyChangedPayload, keyRevoked, keyRotated } from '../events.mts';
 import { apiKeys } from '../schema.mts';
 import { API_KEYS } from '../tokens.mts';
 import type { ApiActor } from './actor.mts';
@@ -86,9 +87,13 @@ export interface ApiKeyOptions {
   authorize?: 'rbac' | 'scopes';
   /** The state of user accounts (`ACCOUNTS` of the kernel). Absent: no account check. */
   accounts?: () => AccountStatusReader | undefined;
+  /** The bus that gets the key events of `events.mts` after each change commits. */
+  events?: Pick<EventBus, 'emit'>;
 }
 
 type Row = typeof apiKeys.$inferSelect;
+
+const keyPayload = (row: Row): KeyChangedPayload => ({ keyId: row.id, tenantId: row.tenantId, userId: row.userId, prefix: row.prefix, scopes: row.scopes });
 
 function toRecord(row: Row): ApiKeyRecord {
   return {
@@ -129,7 +134,8 @@ export class ApiKeyService {
    * A scope that is not a leaf or an alias throws `api.key.scope`; a scope whose leaf the actor does
    * not hold throws `api.key.not-held`, under `authorize: 'scopes'` too.
    */
-  async create(actor: Actor, input: NewApiKey): Promise<{ key: string; record: ApiKeyRecord }> {
+  async create(actor: Actor, input: NewApiKey, opts: WriteOptions = {}): Promise<{ key: string; record: ApiKeyRecord }> {
+    if (opts.tx) return withTx(this, opts.tx).create(actor, input);
     const scopes = this.checkedScopes(input);
     await this.requireHeld(actor, scopes);
     return this.insert(actor, input.name, scopes, input.expiresAt ?? null);
@@ -167,7 +173,9 @@ export class ApiKeyService {
         .values(tenantScope(actor.tenantId).stamp({ userId: actor.userId, name, prefix: lookup, hash: sha256Hex(key), scopes, expiresAt, parentKeyId }))
         .onConflictDoNothing({ target: apiKeys.prefix })
         .returning();
-      if (row !== undefined) return { key, record: toRecord(row) };
+      if (row === undefined) continue;
+      await this.opts.events?.emit(keyCreated, keyPayload(row));
+      return { key, record: toRecord(row) };
     }
     throw new LaunchwrightError('api.key.create', 'No free API key lookup part after 5 attempts.');
   }
@@ -201,23 +209,29 @@ export class ApiKeyService {
   }
 
   /** Revokes a key of the tenant. Returns false when the tenant has no live key with this id. */
-  async revoke(tenantId: string, id: string): Promise<boolean> {
-    const rows = await scopedQuery(this.db, apiKeys, tenantScope(tenantId)).update({ revokedAt: this.now() }, and(eq(apiKeys.id, id), isNull(apiKeys.revokedAt)));
-    return rows.length > 0;
+  async revoke(tenantId: string, id: string, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).revoke(tenantId, id);
+    const [row] = await scopedQuery(this.db, apiKeys, tenantScope(tenantId)).update({ revokedAt: this.now() }, and(eq(apiKeys.id, id), isNull(apiKeys.revokedAt)));
+    if (row === undefined) return false;
+    await this.opts.events?.emit(keyRevoked, keyPayload(row));
+    return true;
   }
 
   /**
    * A new secret on the same row: the name, the scopes and the lookup part stay, and the old key
    * stops at once. Gives the new key once. Undefined when the tenant has no live key with this id.
    */
-  async rotate(tenantId: string, id: string, opts: { expiresBy?: Date | null } = {}): Promise<{ key: string; record: ApiKeyRecord } | undefined> {
+  async rotate(tenantId: string, id: string, opts: { expiresBy?: Date | null } & WriteOptions = {}): Promise<{ key: string; record: ApiKeyRecord } | undefined> {
+    if (opts.tx) return withTx(this, opts.tx).rotate(tenantId, id, { ...opts, tx: undefined });
     const scoped = scopedQuery(this.db, apiKeys, tenantScope(tenantId));
     const found = await scoped.first(eq(apiKeys.id, id), isNull(apiKeys.revokedAt));
     if (found === undefined) return undefined;
     const key = this.format.withSecret(found.prefix);
     const expiresAt = opts.expiresBy === undefined ? found.expiresAt : earlier(found.expiresAt, opts.expiresBy);
     const [row] = await scoped.update({ hash: sha256Hex(key), expiresAt }, eq(apiKeys.id, id), isNull(apiKeys.revokedAt));
-    return row === undefined ? undefined : { key, record: toRecord(row) };
+    if (row === undefined) return undefined;
+    await this.opts.events?.emit(keyRotated, keyPayload(row));
+    return { key, record: toRecord(row) };
   }
 
   // Key management by a key. A key may manage only keys of its own user that are no stronger
@@ -236,7 +250,8 @@ export class ApiKeyService {
    * expiry by default, and a later `expiresAt` gives 400 `api.key.expiry`. Under
    * `authorize: 'scopes'` the caller key bounds the new key; else the user must also hold each leaf.
    */
-  async createFor(caller: ApiActor, input: NewApiKey): Promise<{ key: string; record: ApiKeyRecord }> {
+  async createFor(caller: ApiActor, input: NewApiKey, opts: WriteOptions = {}): Promise<{ key: string; record: ApiKeyRecord }> {
+    if (opts.tx) return withTx(this, opts.tx).createFor(caller, input);
     const keyId = requireKeyCaller(caller);
     const held = caller.scopes ?? [];
     const missing = [...new Set(input.scopes.filter((s) => !scopesAllow(held, scopeLeaf(s, this.aliases), this.aliases)))];

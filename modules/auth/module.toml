@@ -35,6 +35,7 @@ services = ["postgres"]
 
 [surface]
 py = [
+  "ApiKeyFormat",
   "verify_session",
   "verify_api_key",
 ]

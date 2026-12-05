@@ -1,5 +1,5 @@
-import { LaunchwrightError, type z } from '@launchwrighthq/kernel';
-import { providerRequest } from '@launchwrighthq/kernel/fetch';
+import type { z } from '@launchwrighthq/kernel';
+import { providerRequest, readProviderBody } from '@launchwrighthq/kernel/fetch';
 
 /** The part of `fetch` that the drivers use. Tests pass a fetch that replays recorded fixtures. */
 export type FetchLike = (
@@ -50,13 +50,5 @@ export async function requestJson(
  * that names the provider and the first field. The message holds no value from the body.
  */
 export function readBody<T>(schema: z.ZodType<T>, body: unknown, area: Area, provider: string, what: string): T {
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    const path = parsed.error.issues[0]?.path.map(String).join('.') || '(root)';
-    throw new LaunchwrightError(`deploy.${area}.read`, `${provider}: unreadable ${what} body (at ${path})`, {
-      cause: parsed.error,
-      context: { provider, field: path },
-    });
-  }
-  return parsed.data;
+  return readProviderBody(schema, body, { area: `deploy.${area}`, supplier: provider, what });
 }

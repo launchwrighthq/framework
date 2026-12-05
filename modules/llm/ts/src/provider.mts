@@ -5,7 +5,9 @@ import { isAbsolute, resolve } from 'node:path';
 import { BootError, CLOCK, CONFIG, type Container, LOGGER } from '@launchwrighthq/kernel';
 import type { LlmConfig } from './config.mts';
 import { type LlmDeps, LlmManager } from './services/manager.mts';
+import { defaultAnswerCheck, defaultChainWalk, defaultFailover } from './services/policies.mts';
 import { PromptLibrary } from './services/prompts.mts';
+import { LLM_ANSWER_CHECK, LLM_CHAIN_WALK, LLM_FAILOVER } from './tokens.mts';
 
 function promptDir(cfg: LlmConfig): string | undefined {
   const dir = cfg.prompts.dir;
@@ -14,7 +16,9 @@ function promptDir(cfg: LlmConfig): string | undefined {
 
 /**
  * The service over config section `llm`, with the logger, the clock, the env file and the prompt
- * folder of `c`. `deps` adds the rest, such as `ledger`, `keys` or `prices`, and wins over these.
+ * folder of `c`, and the policies bound to `LLM_FAILOVER`, `LLM_ANSWER_CHECK` and `LLM_CHAIN_WALK`
+ * (each default when unbound). `deps` adds the rest, such as `ledger`, `keys` or `prices`, and wins
+ * over these.
  */
 export function llmManagerOf(c: Container, deps: LlmDeps = {}): LlmManager {
   const cfg = c.get(CONFIG).section<LlmConfig>('llm');
@@ -27,6 +31,7 @@ export function llmManagerOf(c: Container, deps: LlmDeps = {}): LlmManager {
     sleep: (ms) => clock.sleep(ms),
     clock,
     envFile: c.get(CONFIG).envFile,
+    policies: { failover: c.getOr(LLM_FAILOVER, defaultFailover), answerCheck: c.getOr(LLM_ANSWER_CHECK, defaultAnswerCheck), chainWalk: c.getOr(LLM_CHAIN_WALK, defaultChainWalk) },
     ...deps,
   });
 }

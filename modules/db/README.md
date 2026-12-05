@@ -13,6 +13,8 @@ tables with SQLAlchemy. Spec sections 2.6, 2.10, 2.22 and 2.25 describe it.
 |---|---|
 | Client | `createDb`, `openDb`, `Db`, `PoolSettings`, `SessionSettings`, `SslSettings`, `logPoolErrors`, token `DB`, token `TABLE_MAP` |
 | SQL helpers | `anyChanged`, `setChanges`, `pgError`, `isSqlState`, `SQLSTATE`, `likeEscape`, `likeContains` |
+| Paging | `pageWindow`, `paged`, `pageInput`, `PageQuery`, `PageLimits`, `Paged<T>` (`rows`, `total`), and the keyset cursor `encodeCursor(parts)` and `decodeCursor(text)` (throws `db.page.cursor`) |
+| Chunked delete | `deleteInChunks(db, table, key, where, { chunk })` and `runInChunks(step, { chunk })`: at most `chunk` rows (default `DELETE_CHUNK`, 1,000) per statement |
 | Tables | `table`, `extend`, `col`, `now`, `RuntimeDefault`, `JsonNull`, `LwTable`, `AnyLwTable`, `metaOf`, `isLwTable`, `ExtraItem`, and for the extra config `check`, `index`, `unique`, `uniqueIndex`, `foreignKey`, `primaryKey`, `sql` |
 | Table map | `tableName`, `tableIdentifier`, `TableMap`, and the deprecated no-ops `setTableMap` and `getTableMap` |
 | Lock registry | `LOCK_CLASSES`, `lockClass`, `checkLockClasses`, `readLockClasses` (`fixtures/lock-classes.json`) |
@@ -42,15 +44,16 @@ Section `db`:
 | `migrations` | string | none | The migration folder. When set, boot fails while a migration is pending. |
 | `defaultTenant` | boolean | `false` | True for a single-tenant project. Each scope then gets `DEFAULT_TENANT_ID`. |
 | `schema` | string | `public` | The Postgres schema of the tables: the only `search_path` of each connection (TS and Python). `migrate()` creates it. Lower case letters, digits and `_`. |
+| `echo`, `pool_size` | boolean, integer | `false`, `5` | Python only: the SQL echo and the pool size of the Python engines. |
 | `pool.max` | integer | node-postgres (10) | The most connections of the `pg` pool. |
 | `pool.min` | integer | node-postgres (0) | The connections that the pool keeps open. Not above `pool.max`. |
 | `pool.idleTimeoutMs` | integer | node-postgres (10000) | An idle connection closes after this time. |
-| `pool.connectTimeoutMs` | integer | none | A new connection that does not open in this time fails. |
+| `pool.connectTimeoutMs` | integer | `5000` | A new connection, or the wait for a free one, that takes longer fails with `db.pool.timeout`. Python sends it as the `connect_timeout` of each connection, in whole seconds. |
 | `pool.keepAlive` | boolean | `false` | TCP keep-alive on each connection, so a dead peer is found. |
 | `pool.keepAliveDelayMs` | integer | `0` | The idle time before the first keep-alive probe. |
-| `session.statementTimeoutMs` | integer | server | `statement_timeout` of each connection. A longer statement fails with SQLSTATE 57014. |
+| `session.statementTimeoutMs` | integer | `30000` | `statement_timeout` of each connection (TS and Python). A longer statement fails with SQLSTATE 57014. 0 turns it off. |
 | `session.lockTimeoutMs` | integer | server | `lock_timeout` of each connection. A longer lock wait fails with SQLSTATE 55P03. |
-| `session.idleInTransactionTimeoutMs` | integer | server | `idle_in_transaction_session_timeout`: a transaction left open longer ends its session. |
+| `session.idleInTransactionTimeoutMs` | integer | `60000` | `idle_in_transaction_session_timeout` (TS and Python): a transaction left open longer ends its session. 0 turns it off. |
 | `session.applicationName` | string | none | `application_name`, which `pg_stat_activity` shows. |
 | `ssl.verify` | boolean | `true` | With `ssl` set: check the server certificate. |
 | `ssl.ca` | string | none | A PEM certificate authority for the check. |
@@ -516,8 +519,9 @@ generate_tables_py("contracts/db/snapshot.json", "src/app_ai/tables.py")
   BREAKING: such a process now stops at start. Fix the `db` section, or remove the bad key, before
   you deploy the release.
 - `DbSettings.session` (`DbSessionSettings`) holds the TS keys `statementTimeoutMs`,
-  `lockTimeoutMs`, `idleInTransactionTimeoutMs` and `applicationName`, with the same server
-  defaults. Both engines join the three timeouts into one `connect_args` `options` string of `-c`
+  `lockTimeoutMs`, `idleInTransactionTimeoutMs` and `applicationName`, with the TS defaults:
+  30,000 ms and 60,000 ms for the two timeouts. `DbSettings.pool` (`DbPoolSettings`) holds
+  `connectTimeoutMs`, default 5,000, which goes as the `connect_timeout` of each connection. Both engines join the three timeouts into one `connect_args` `options` string of `-c`
   settings, in this order: the `options` of the URL, the session settings, the `connect_args`
   `options` of the caller, then `search_path`. A later `-c` wins, and no `options` value is lost.
   `applicationName` goes as the connection parameter `application_name`, as in the TS client: it

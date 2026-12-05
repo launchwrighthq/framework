@@ -5,7 +5,7 @@ import { money } from '../../services/money.mts';
 import type { Period } from '../../services/period.mts';
 import { COST_SPEC_VERSION, type CostLine, type CostSource } from './contract.mts';
 
-export const digitaloceanCostConfig = z.object({
+export const digitaloceanCostConfig = z.strictObject({
   /** A read-scoped personal access token. */
   token: z.string().min(1),
   url: z.url().default('https://api.digitalocean.com/v2'),

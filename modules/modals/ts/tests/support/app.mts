@@ -4,8 +4,8 @@ import { randomBytes } from 'node:crypto';
 import { auditLog, auditProvider } from '@launchwrighthq/audit';
 import { authProvider, authTables, SESSIONS, USERS, VISITORS } from '@launchwrighthq/auth';
 import { cacheProvider } from '@launchwrighthq/cache';
-import { type AnyLwTable, DB, DEFAULT_TENANT_ID, dbProvider } from '@launchwrighthq/db';
-import { createTables } from '@launchwrighthq/db/testing';
+import { type AnyLwTable, DEFAULT_TENANT_ID, dbProvider } from '@launchwrighthq/db';
+import { snapshotDb, snapshotDbProvider } from '@launchwrighthq/db/testing';
 import { buildHonoApp, HTTP_SIZING } from '@launchwrighthq/http';
 import { FIXED_SIZING } from '@launchwrighthq/http/testing';
 import { type App, CLOCK, type Clock, createApp, type Provider } from '@launchwrighthq/kernel';
@@ -43,8 +43,9 @@ export interface TestAppOptions {
 
 /** A booted app with the tables of auth, rbac, audit, ratelimit and modals. */
 export async function testApp(opts: TestAppOptions = {}): Promise<TestApp> {
+  const db = await snapshotDb({ tables: [...authTables, roles, rolePermissions, userRoles, auditLog, ...ratelimitTables, ...modalsTables, ...(opts.tables ?? [])] });
   const app = createApp({
-    providers: [dbProvider, rbacProvider, auditProvider, secretsProvider, mailProvider, cacheProvider, authProvider, ratelimitProvider, ...(opts.providers ?? []), modalsProvider],
+    providers: [dbProvider, snapshotDbProvider(db), rbacProvider, auditProvider, secretsProvider, mailProvider, cacheProvider, authProvider, ratelimitProvider, ...(opts.providers ?? []), modalsProvider],
     config: {
       db: { driver: 'pglite', defaultTenant: true },
       secrets: { default: 'fake', sealed: { key: randomBytes(32).toString('base64'), indexKey: randomBytes(32).toString('base64') } },
@@ -60,7 +61,6 @@ export async function testApp(opts: TestAppOptions = {}): Promise<TestApp> {
   opts.register?.(app);
   app.instance(HTTP_SIZING, FIXED_SIZING);
   await app.boot();
-  await createTables(app.get(DB), [...authTables, roles, rolePermissions, userRoles, auditLog, ...ratelimitTables, ...modalsTables, ...(opts.tables ?? [])]);
   const hono = buildHonoApp(app, [modalsRoutes(app)]);
   return {
     app,

@@ -1,3 +1,4 @@
+import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { BucketState, Step, StepResult } from '../../services/algorithm.mts';
 import type { StoredBucket } from './contract.mts';
 import { MemoryRateStoreDriver } from './memory.mts';
@@ -47,6 +48,6 @@ export class FakeRateStoreDriver extends MemoryRateStoreDriver {
 
   private record(op: FakeRateCall['op'], key: string): void {
     this.calls.push({ op, key });
-    if (this.down) throw new Error('fake rate store is down');
+    if (this.down) throw new LaunchwrightError('ratelimit.store.down', 'fake rate store is down');
   }
 }

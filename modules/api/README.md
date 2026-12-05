@@ -29,6 +29,7 @@ The module is TS only. Python reads API keys later through the `auth` module.
 | Idempotency | `IdempotencyStore`, `withIdempotency`, token `IDEMPOTENCY` |
 | MCP | `McpServer`, `toolOf`, `mcpEntries`, `MCP_PROTOCOL_VERSIONS` |
 | OAuth | `OAuthService`, `OAuthError`, `validRedirect`, `isMetadataClientId`, token `OAUTH` |
+| Events | `keyCreated`, `keyRevoked`, `keyRotated`, `clientRegistered`, `grantCreated`, `grantRevoked` (`contracts/events/api.json`). The services emit each one after the change commits. No payload holds a key, a token or a hash. |
 | Import | `renderImport`, `sampleOf`, `pascal`, `apiCommand` |
 | Client | `renderClient`, `clientName`, `tsType` |
 | Routes | `apiRoutes(app, catalogue)` |
@@ -210,11 +211,11 @@ in two places:
 
 1. A seed for the users that exist. It runs as the system actor: it creates the role, grants the
    leaves and assigns the role to each user.
-2. A handler of the `auth` event `AUTH_USER_CREATED` (outbox name `auth.user_created`) for each new
+2. A handler of the `auth` event `userCreated` (outbox name `auth.user_created`) for each new
    user. `assign` writes no second row, so a second delivery of the event is safe.
 
 ```ts
-import { AUTH_USER_CREATED } from '@launchwrighthq/auth';
+import { userCreated } from '@launchwrighthq/auth';
 import { RBAC } from '@launchwrighthq/rbac';
 
 // The seed. `apiLeaves` lists the leaves that the keys and the tokens of the project name.
@@ -225,7 +226,7 @@ await rbac.grant(system, member.id, apiLeaves);
 for (const userId of existingUserIds) await rbac.assign(system, userId, member.id, tenantId);
 
 // In boot() of an app provider: each new user gets the role.
-app.events.on(AUTH_USER_CREATED, async ({ userId, tenantId }) => {
+app.events.on(userCreated, async ({ userId, tenantId }) => {
   await app.get(RBAC).assign({ userId: 'system', tenantId, via: 'system' }, userId, memberRoleId, tenantId);
 });
 ```
@@ -403,8 +404,12 @@ Section `api`:
 | `scopes.aliases` | `{}` | A wire scope name and the leaf it names. |
 | `badBearer` | none | A rate or a policy for failed bearers per client address. |
 | `mcp.name`, `mcp.instructions` | `launchwright`, none | The server info of `initialize`. Its `version` is `version` of config section `stamp`. |
+| `mcp.batchMax` | `100` | The most messages of one JSON-RPC batch. A larger batch gets 400. |
 | `mcp.version` | refused | Removed. Boot fails with the key `api.mcp.version`: the MCP server names the version of config section `stamp`. |
 | `oauth.codeTtlSeconds`, `oauth.accessTtlSeconds`, `oauth.refreshTtlDays` | `600`, `3600`, `30` | Lifetimes. |
+| `oauth.metadataMaxBytes`, `oauth.metadataTimeoutMs`, `oauth.metadataFreshMs` | `65536`, `3000`, `3600000` | The read of a client ID metadata document: the largest body, the timeout, and the time before a new read. |
+| `oauth.uriMax` | `2048` | The longest redirect URI and client ID URL, in characters. |
+| `oauth.grants.touchMs` | `60000` | The shortest time between two `last_used_at` writes of a grant. |
 | `oauth.consentUrl`, `oauth.consentAuth` | none | The consent page and the auth method of the decision route. |
 | `oauth.rateLimit.register`, `oauth.rateLimit.token` | none | Rates per client address. |
 | `oauth.nativeRedirects`, `oauth.metadataDocuments`, `oauth.storedRequests` | `false` | See OAuth options. |

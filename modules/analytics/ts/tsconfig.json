@@ -1,8 +1,14 @@
 {
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"]
   },
-  "include": ["src/**/*.mts", "tests/**/*.mts", "tests/**/*.tsx"]
+  "include": ["src/**/*.mts", "tests/**/*.mts", "tests/**/*.tsx"],
+  "references": [
+    { "path": "../../cache/ts" },
+    { "path": "../../db/ts" },
+    { "path": "../../kernel/ts" },
+    { "path": "../../queue/ts" },
+    { "path": "../../testing/ts" }
+  ]
 }

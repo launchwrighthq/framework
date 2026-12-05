@@ -1,7 +1,7 @@
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { type Billing, hasLabels, SERVER_SPEC_VERSION, type Server, type ServerProvider, type ServerSpec } from './contract.mts';
 
-export const fakeServerConfig = z.object({
+export const fakeServerConfig = z.strictObject({
   /** `hourly` gives `destroy`. `monthly` gives `cancel` and refuses destroy, as Contabo does. */
   billing: z.enum(['hourly', 'monthly']).default('hourly'),
   /** When true, every call rejects as a refused credential. */

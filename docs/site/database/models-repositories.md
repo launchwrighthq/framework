@@ -120,6 +120,23 @@ A page below 1 or a page size outside the limit throws `db.page.invalid`. `limit
 schema. The framework lists take the same `page` and `pageSize`, for example
 `UserRepository.page(tenantId, { q, page, pageSize })` of `auth`.
 
+A list that also gives the count of every match returns `Paged<T>`: `{ rows, total }`. A keyset
+list that pages after the last row passes a cursor. `encodeCursor(parts)` gives the cursor text of
+the key parts of that row, and `decodeCursor(text)` gives the parts back. A text that is not a
+cursor throws `db.page.cursor`.
+
+```ts
+import { decodeCursor, encodeCursor, type Paged } from '@launchwrighthq/db';
+
+const next = encodeCursor([last.createdAt.toISOString(), last.id]);
+const [createdAt, id] = decodeCursor(next);
+```
+
+A purge deletes in chunks, so no statement holds its locks for the whole table.
+`deleteInChunks(db, table, key, where, { chunk })` deletes at most `chunk` rows (default 1,000) per
+statement until a statement deletes fewer. `runInChunks(step, { chunk })` runs the same loop with a
+step of your own, such as a raw SQL delete that returns its row count.
+
 ## Writing a Repository {#writing-a-repository}
 
 A repository takes the `Db` and the `TenantScope` in its constructor. The `scope` makes each method

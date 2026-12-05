@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { devStamp, LaunchwrightError, STAMP_VARS, type Stamp, stampConfig } from '@launchwrighthq/kernel';
-import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel/args';
 import { edgeConfig } from '../config.mts';
 import type { ComputeBundle, Deployment } from '../drivers/compute/contract.mts';
 import type { PurgeTarget } from '../drivers/purge/contract.mts';
@@ -375,24 +375,13 @@ export const edgeCommand = {
   async run(args: string[], opts: EdgeCommandOptions): Promise<number> {
     const [sub, ...rest] = args;
     const handlers: Record<string, (flags: Flags, opts: EdgeCommandOptions) => Promise<number>> = { plan, apply, purge, build, deploy };
-    try {
+    return runCommand(async () => {
       if (sub === 'tokens') return await tokens(rest, opts);
       if (sub === 'probe') return await probe(rest, opts);
       const handler = sub !== undefined && Object.hasOwn(handlers, sub) ? handlers[sub] : undefined;
       if (sub === undefined || handler === undefined) throw new UsageError(sub === undefined ? 'no subcommand' : `unknown subcommand ${sub}`);
       return await handler(parseFlags(sub, rest), opts);
-    } catch (error) {
-      if (error instanceof UsageError) {
-        opts.err(`lw edge: ${error.message}`);
-        for (const line of USAGE) opts.err(line);
-        return 2;
-      }
-      if (error instanceof LaunchwrightError) {
-        opts.err(`lw edge: ${error.message}`);
-        return 1;
-      }
-      throw error;
-    }
+    }, { err: opts.err, lines: USAGE, prefix: 'lw edge: ', format: (e) => `lw edge: ${e.message}` });
   },
 };
 

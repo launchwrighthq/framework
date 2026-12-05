@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import { join } from 'node:path';
 import { threadId } from 'node:worker_threads';
 import { PGlite } from '@electric-sql/pglite';
-import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { LaunchwrightError, type Provider, provider, systemClock } from '@launchwrighthq/kernel';
 import { sha256 } from '@launchwrighthq/kernel/fs';
 import pg from 'pg';
 import { afterAll, afterEach, beforeEach, expect } from 'vitest';
@@ -13,6 +13,7 @@ import { type Db, pgClientDb, pgliteDb } from '../services/client.mts';
 import { installedPgliteVersion, memoryPglite } from '../services/memory-pglite.mts';
 import { checkTableMap, type TableMap } from '../services/names.mts';
 import { cleanBeforeRollback } from './committed.mts';
+import { DB } from '../tokens.mts';
 import { applySchema, rawFs, schemaHash, type SchemaSource, sourceDatabase, checkoutRoot } from './template.mts';
 
 /** The version of the installed PGlite: a new version builds a new snapshot. */
@@ -101,6 +102,39 @@ export async function pgliteSnapshot(source: SchemaSource, cacheDir: string = sn
   });
 }
 
+/** The data folder of each snapshot file that this process read, so a second load reads no file. */
+const snapshotBlobs = new Map<string, Blob>();
+
+/**
+ * A PGlite Db that starts from the snapshot of `source`: the first call per schema builds it, and
+ * each call loads its data folder. A test app binds it with `snapshotDbProvider`, in place of
+ * `createTables` after boot. Close it after the test, or let the app shutdown close it.
+ */
+export async function snapshotDb(source: SchemaSource, cacheDir: string = snapshotDir()): Promise<Db> {
+  const { file } = await pgliteSnapshot(source, cacheDir);
+  let blob = snapshotBlobs.get(file);
+  if (blob === undefined) {
+    blob = new Blob([fs.readFileSync(file)]);
+    snapshotBlobs.set(file, blob);
+  }
+  return pgliteDb(new PGlite({ loadDataDir: blob }));
+}
+
+/**
+ * Binds `db` as `DB` after the `db` module registers, so a test app runs on a snapshot database.
+ * Put it after `dbProvider` in the providers: register runs at boot, so a bare `app.instance`
+ * before boot loses to the binding of the `db` module.
+ */
+export function snapshotDbProvider(db: Db): Provider {
+  return provider({
+    name: 'db-snapshot',
+    requires: ['db'],
+    register(app) {
+      app.instance(DB, db);
+    },
+  });
+}
+
 const ROLLBACK = Symbol('rollback');
 
 /** Opens a transaction on `db` that stays open until `rollback()`, which always rolls it back. */
@@ -158,8 +192,7 @@ async function baseDb(opts: TestDbOptions): Promise<Db> {
     await cleanBeforeRollback(db, url);
     return db;
   }
-  const { file } = await pgliteSnapshot(opts, opts.cacheDir);
-  return pgliteDb(new PGlite({ loadDataDir: new Blob([fs.readFileSync(file)]) }));
+  return snapshotDb(opts, opts.cacheDir);
 }
 
 /**

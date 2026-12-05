@@ -16,7 +16,7 @@ export const dataimpulseConfig = z
     port: numeric(z.number().int().min(1).max(65535).default(823)),
     /** The sticky ports: one port is one sticky session. */
     stickyPorts: z
-      .object({ from: z.number().int().min(1).max(65535), to: z.number().int().min(1).max(65535) })
+      .strictObject({ from: z.number().int().min(1).max(65535), to: z.number().int().min(1).max(65535) })
       .refine((r) => r.from <= r.to, 'stickyPorts.from must not be above stickyPorts.to')
       .default({ from: 10000, to: 20000 }),
     ...gatewayKeys,

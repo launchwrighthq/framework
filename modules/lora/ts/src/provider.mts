@@ -1,5 +1,5 @@
 import { DB } from '@launchwrighthq/db';
-import { CLOCK, CONFIG, provider } from '@launchwrighthq/kernel';
+import { CLOCK, CONFIG, EVENTS, provider } from '@launchwrighthq/kernel';
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import { type LoraConfig, loraConfig } from './config.mts';
 import { loraPermissions } from './permissions.mts';
@@ -27,6 +27,9 @@ export const loraProvider = provider({
             },
             get clock() {
               return c.get(CLOCK);
+            },
+            get events() {
+              return c.getOr(EVENTS, undefined);
             },
           },
           cfg,

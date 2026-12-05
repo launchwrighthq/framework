@@ -1,3 +1,5 @@
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
+
 /**
  * Finds the locale of a request. The `i18n` module binds its own resolver as `LOCALE_RESOLVER`.
  * The path segment of a `locales: 'prefix'` route wins over `resolve()`.
@@ -62,7 +64,7 @@ export function acceptedLanguages(header: string | null): string[] {
 
 /** A resolver over a list of locales: cookie, then `Accept-Language` (exact tag, then language), then the default. */
 export function createLocaleResolver(opts: LocaleResolverOptions): LocaleResolver {
-  if (opts.supported.length === 0) throw new TypeError('createLocaleResolver needs at least one supported locale');
+  if (opts.supported.length === 0) throw new LaunchwrightError('http.locale.none', 'createLocaleResolver needs at least one supported locale');
   const supported = [...opts.supported];
   const fallback = opts.default ?? supported[0]!;
   const cookie = opts.cookie ?? 'lw_locale';

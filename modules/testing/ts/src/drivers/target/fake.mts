@@ -4,9 +4,9 @@ import { encodeRecordLine } from '../../services/report.mts';
 import { type ExecResult, TARGET_CAPABILITIES, TARGET_SPEC_VERSION, type TargetResult, type TargetRunOptions, type TestTarget } from './contract.mts';
 import { isRecordLine, named, resultOf } from './record-line.mts';
 
-const infraResult = z.object({ code: z.string().min(1), message: z.string().min(1) });
+const infraResult = z.strictObject({ code: z.string().min(1), message: z.string().min(1) });
 
-export const fakeTargetConfig = z.object({
+export const fakeTargetConfig = z.strictObject({
   /** The exit code of every run. */
   code: z.number().int().min(0).default(0),
   /** The lines every run prints. */

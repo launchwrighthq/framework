@@ -113,6 +113,7 @@ Section `cache`. Python takes the same keys in camel case or snake case.
 | `cache.drivers.memory.maxEntries` | `10000` | The most entries. A set beyond it removes the least recently used one. |
 | `cache.drivers.database.tenant` | `""` | The tenant space of every row that the driver writes. |
 | `cache.drivers.database.sweepBatch` | `1000` | The most rows that one delete statement of the sweeper removes. |
+| `cache.drivers.database.url`, `cache.drivers.database.table` | `db.url`, the table map | Python only: the Postgres URL and the table name. TS reads `DB` and the table map. |
 | `cache.drivers.database.sweepCron` | `*/5 * * * *` | The cron (UTC) of job `cache.sweep`. A bad cron fails boot with this key. |
 | `cache.drivers.database.url`, `.table` | `db.url`, the table map name | Python only. The TS driver uses `DB`. |
 

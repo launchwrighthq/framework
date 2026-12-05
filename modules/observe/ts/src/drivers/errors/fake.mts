@@ -3,7 +3,7 @@ import { buildEvent, type ErrorEvent } from '../../services/exception.mts';
 import { type StampOption, stampOf } from '../../services/stamp.mts';
 import { type ErrorContext, ERRORS_SPEC_VERSION, type ErrorTracker, type IssueDetail, type IssueSummary, type ProjectKey } from './contract.mts';
 
-const fakeConfig = z.object({
+export const fakeConfig = z.strictObject({
   /** The DSN that `projectKeys()` returns. */
   dsn: z.string().min(1).default('https://fakekey@errors.invalid/1'),
 });

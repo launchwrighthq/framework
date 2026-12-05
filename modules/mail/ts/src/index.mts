@@ -29,6 +29,7 @@ export {
   rapidmailVerifier,
   resendVerifier,
 } from './services/inbound.mts';
+export * from './events.mts';
 export { MailManager, type SentHook, type SentMail, type TemplateMessage } from './services/manager.mts';
 export { type EnqueueOptions, MailOutbox, type OutboxBuild, type OutboxRow, type OutboxRun, type OutboxScope, type OutboxSettings, retryable } from './services/outbox.mts';
 export { MailSuppressions, type Suppression } from './services/suppressions.mts';

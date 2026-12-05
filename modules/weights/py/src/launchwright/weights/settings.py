@@ -5,12 +5,12 @@ from __future__ import annotations
 import base64
 import binascii
 
-from launchwright.kernel import LaunchwrightError
-from launchwright.storage import assert_prefix
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from launchwright.kernel import SectionModel
+from launchwright.storage import config_prefix
+from pydantic import ConfigDict, Field, field_validator
 
 
-class MirrorSettings(BaseModel):
+class MirrorSettings(SectionModel):
     """The mirror: a storage driver that keeps a copy of each blob at ``<prefix>/sha256/<hex>``."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
@@ -27,15 +27,10 @@ class MirrorSettings(BaseModel):
     @field_validator("prefix")
     @classmethod
     def _prefix(cls, value: str) -> str:
-        body = value.rstrip("/")
-        try:
-            assert_prefix(f"{body}/sha256/", non_empty=True)
-        except LaunchwrightError as error:
-            raise ValueError(f"'{value}' is not a valid storage key prefix") from error
-        return body
+        return config_prefix(value, "sha256/")
 
 
-class BrokerSettings(BaseModel):
+class BrokerSettings(SectionModel):
     """The gpu broker that signs weight URLs for a host with no storage key."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
@@ -59,7 +54,7 @@ class BrokerSettings(BaseModel):
         return value
 
 
-class WeightsSettings(BaseModel):
+class WeightsSettings(SectionModel):
     """The cache root, the lock file, the fetch limits and the optional mirror."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)

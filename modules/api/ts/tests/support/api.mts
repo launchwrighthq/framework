@@ -1,6 +1,6 @@
 import { AUDIT, auditLog, auditProvider } from '@launchwrighthq/audit';
-import { DB, dbProvider } from '@launchwrighthq/db';
-import { createTables } from '@launchwrighthq/db/testing';
+import { dbProvider } from '@launchwrighthq/db';
+import { snapshotDb, snapshotDbProvider } from '@launchwrighthq/db/testing';
 import { buildHonoApp, HTTP_MIDDLEWARE, httpProvider, type Middleware } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { type App, createApp, jsonLogger } from '@launchwrighthq/kernel';
@@ -38,14 +38,14 @@ export const testSession: Middleware = async (ctx, next) => {
 /** A booted app on PGlite with the fixture routes, the api routes and seeded roles. */
 export async function bootApi(config: Record<string, unknown> = {}, env = 'test'): Promise<TestApi> {
   store.reset();
+  const db = await snapshotDb({ tables: [roles, rolePermissions, userRoles, auditLog, ...apiTables] });
   const app = createApp({
-    providers: [dbProvider, httpProvider, fixedSizingProvider, rbacProvider, auditProvider, apiProvider],
+    providers: [dbProvider, snapshotDbProvider(db), httpProvider, fixedSizingProvider, rbacProvider, auditProvider, apiProvider],
     config: { db: { driver: 'pglite' }, ...config },
     env,
     logger: quiet,
   });
   await app.boot();
-  await createTables(app.get(DB), [roles, rolePermissions, userRoles, auditLog, ...apiTables]);
   app.get(PERMISSIONS).register(definePermissions('notes', ['read', 'write', 'publish']));
   const rbac = app.get(RBAC);
   const editor = await rbac.createRole(SYSTEM, { slug: 'editor', label: 'Editor', tenantId: T1 });

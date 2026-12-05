@@ -1,9 +1,12 @@
 /** @jsxImportSource solid-js */
 // The composed inputs of the Solid kit: Field, SearchableSelect, MultiSelect, ToggleGroup,
 // RadioGroup, CodeInput and CopyButton.
-import { createEffect, createSignal, createUniqueId, For, onCleanup, Show, type JSX } from 'solid-js';
-import { filterOptions } from '../../services/kit-rules.mts';
+import { createUniqueId, For, onCleanup, Show, type JSX } from 'solid-js';
+import { ComboboxMachine } from '../../services/machines/combobox.mts';
+import { CopyMachine } from '../../services/machines/copy.mts';
+import { applyKey } from '../../services/machines/machine.mts';
 import { cx, useKitClass } from './context.tsx';
+import { bindKitMachine } from './machine.mts';
 import { Checkbox, type SelectOption } from './controls.tsx';
 import { Popover } from './overlays.tsx';
 
@@ -77,46 +80,14 @@ export function SearchableSelect(props: SearchableSelectProps): JSX.Element {
   const k = useKitClass('combobox');
   const fieldId = props.id ?? createUniqueId();
   const listId = `${fieldId}-list`;
-  const [open, setOpen] = createSignal(false);
-  const [query, setQuery] = createSignal('');
-  const [active, setActive] = createSignal(0);
+  const m = new ComboboxMachine<SearchOption>(() => props);
+  const state = bindKitMachine(m);
+  const open = () => state().open;
+  const active = () => state().active;
   const chosen = () => props.options.find((o) => o.value === props.value);
-  const shown = () => filterOptions(props.options, query());
-  const enabled = () => shown().flatMap((o, i) => (o.disabled ? [] : [i]));
-
-  const openList = (): void => {
-    setOpen(true);
-    setActive(enabled()[0] ?? 0);
-  };
-  const close = (): void => {
-    setOpen(false);
-    setQuery('');
-  };
-  const choose = (option: SearchOption | undefined): void => {
-    if (option === undefined || option.disabled) return;
-    props.onChange(option.value);
-    close();
-  };
-  const step = (by: 1 | -1): void => {
-    const list = enabled();
-    if (list.length === 0) return;
-    const at = list.indexOf(active());
-    const next = at < 0 ? 0 : (at + by + list.length) % list.length;
-    setActive(list[next] as number);
-  };
-  const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      if (!open()) openList();
-      else step(event.key === 'ArrowDown' ? 1 : -1);
-    } else if (event.key === 'Enter' && open()) {
-      event.preventDefault();
-      choose(shown()[active()]);
-    } else if (event.key === 'Escape' && open()) {
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-    }
+  const shown = () => {
+    state();
+    return m.shown();
   };
 
   return (
@@ -135,16 +106,11 @@ export function SearchableSelect(props: SearchableSelectProps): JSX.Element {
         autocomplete="off"
         disabled={props.disabled}
         placeholder={props.placeholder}
-        value={open() ? query() : (chosen()?.label ?? '')}
-        onInput={(event) => {
-          const text = event.currentTarget.value;
-          setQuery(text);
-          setOpen(true);
-          setActive(Math.max(0, filterOptions(props.options, text).findIndex((o) => !o.disabled)));
-        }}
-        onClick={() => (open() ? close() : openList())}
-        onKeyDown={onKeyDown}
-        onBlur={close}
+        value={open() ? state().query : (chosen()?.label ?? '')}
+        onInput={(event) => m.type(event.currentTarget.value)}
+        onClick={() => m.toggle()}
+        onKeyDown={(event) => applyKey(event, m.key(event.key))}
+        onBlur={() => m.close()}
       />
       <ul id={listId} role="listbox" aria-label={props.label} class={k('list')} hidden={!open()}>
         <For each={shown()}>
@@ -156,7 +122,7 @@ export function SearchableSelect(props: SearchableSelectProps): JSX.Element {
               aria-disabled={option.disabled ? 'true' : undefined}
               class={k('option', i() === active() && 'active')}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => choose(option)}
+              onClick={() => m.choose(option)}
             >
               {option.label}
             </li>
@@ -344,13 +310,10 @@ export interface CopyButtonProps {
 /** A button that copies a text and says so for 2 s. Its click does not reach the parent elements. */
 export function CopyButton(props: CopyButtonProps): JSX.Element {
   const k = useKitClass('copy-button');
-  const [copied, setCopied] = createSignal(false);
-  createEffect(() => {
-    if (!copied()) return;
-    const timer = setTimeout(() => setCopied(false), 2000);
-    onCleanup(() => clearTimeout(timer));
-  });
-  const write = (value: string): Promise<void> => (props.copy ?? ((v: string) => navigator.clipboard.writeText(v)))(value);
+  const m = new CopyMachine(() => props);
+  const state = bindKitMachine(m);
+  const copied = () => state().copied;
+  onCleanup(() => m.stop());
   return (
     <button
       type="button"
@@ -359,10 +322,7 @@ export function CopyButton(props: CopyButtonProps): JSX.Element {
       onClick={(event) => {
         // A copy never also acts on its parent, such as a table row that opens on click.
         event.stopPropagation();
-        void write(props.text).then(
-          () => setCopied(true),
-          (error: unknown) => props.onError?.(error),
-        );
+        void m.copy();
       }}
     >
       {copied() ? (props.copiedLabel ?? 'Copied') : (props.label ?? 'Copy')}

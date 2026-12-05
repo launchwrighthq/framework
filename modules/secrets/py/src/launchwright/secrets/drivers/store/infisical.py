@@ -29,7 +29,7 @@ class InfisicalConfig(BaseModel):
     environment: str = Field(min_length=1)
     secret_path: str = Field(default="/", pattern=r"^/")
     timeout_ms: int = Field(default=10_000, ge=1)
-
+    refresh_ms: int = Field(default=REFRESH_SECONDS * 1000, ge=0)
 
 class InfisicalSecretsDriver(BaseDriver):
     """Reads the shared secrets of one project, environment and path. It supports ``list``.
@@ -109,7 +109,7 @@ class InfisicalSecretsDriver(BaseDriver):
     async def _access_token(self) -> str:
         async with self._lock:
             now = self._clock.timestamp()
-            if self._token is not None and self._token[1] - now > REFRESH_SECONDS:
+            if self._token is not None and self._token[1] - now > self._c.refresh_ms / 1000:
                 return self._token[0]
             credentials = {"clientId": self._c.client_id, "clientSecret": self._c.client_secret}
             path = "/api/v1/auth/universal-auth/login"

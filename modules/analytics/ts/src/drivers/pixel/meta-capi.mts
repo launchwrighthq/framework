@@ -12,7 +12,7 @@ import {
 import { type AdPixelDriver, PIXEL_SPEC_VERSION, type PixelEvent, type PixelRequest, type PixelResult } from './contract.mts';
 
 /** Config of the `meta-capi` driver (Meta Conversions API). */
-export const metaCapiConfig = z.object({
+export const metaCapiConfig = z.strictObject({
   /** The pixel (dataset) id. */
   pixelId: z.string().regex(/^\d{5,20}$/, 'must be the numeric pixel id'),
   /** A system user access token. It goes only into the request body, never into the URL or a log. */

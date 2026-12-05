@@ -1,26 +1,13 @@
-// Profiles from config, and the driver factories by driver name.
+// Profiles from config. The built-in driver factories live in `ProfileDrivers`.
 import type { ProfileConfig } from '../config.mts';
-import { AnthropicChatDriver } from '../drivers/chat/anthropic.mts';
 import type { ChatDriver } from '../drivers/chat/contract.mts';
-import { FakeChatDriver } from '../drivers/chat/fake.mts';
-import { GeminiChatDriver } from '../drivers/chat/gemini.mts';
-import { OpenAiChatDriver } from '../drivers/chat/openai.mts';
-import { KNOWN_HOSTS, OpenAiCompatibleChatDriver } from '../drivers/chat/openai-compatible.mts';
+import { KNOWN_HOSTS } from '../drivers/chat/openai-compatible.mts';
 import type { DriverProfile } from './types.mts';
 
 /** The chat driver that one driver name gives. A name without `chat` has no chat. */
 export interface DriverFactories {
   chat?: (p: DriverProfile) => ChatDriver;
 }
-
-/** The built-in drivers. `LlmManager.extend()` adds or replaces one. */
-export const BUILTIN_DRIVERS: Record<string, DriverFactories> = {
-  anthropic: { chat: (p) => new AnthropicChatDriver(p) },
-  openai: { chat: (p) => new OpenAiChatDriver(p) },
-  'openai-compatible': { chat: (p) => new OpenAiCompatibleChatDriver(p) },
-  gemini: { chat: (p) => new GeminiChatDriver(p) },
-  fake: { chat: () => new FakeChatDriver() },
-};
 
 /** A profile with its defaults applied. */
 export interface Profile extends DriverProfile {

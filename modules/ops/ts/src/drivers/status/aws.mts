@@ -1,16 +1,10 @@
 import { GetCostAndUsageCommand } from '@aws-sdk/client-cost-explorer';
-import { BaseDriver, LaunchwrightError, systemClock, z } from '@launchwrighthq/kernel';
-import { type AwsOptions, awsCostConfig, type CostExplorerLike, costExplorer, sendCost } from '../../services/aws.mts';
+import { BaseDriver, LaunchwrightError, systemClock, type z } from '@launchwrighthq/kernel';
+import { type AwsOptions, type CostExplorerLike, costExplorer, sendCost } from '../../services/aws.mts';
+import { awsStatusConfig } from '../../services/aws-config.mts';
 import { formatMoney, money, sumByCurrency, toMajor } from '../../services/money.mts';
 import { monthOf, periodOf } from '../../services/period.mts';
 import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './contract.mts';
-
-export const awsStatusConfig = awsCostConfig.and(
-  z.object({
-    /** The month budget in USD. With it, the reading carries a quota and is not ok at the budget. */
-    monthlyBudget: z.number().positive().optional(),
-  }),
-);
 
 /**
  * AWS: the month-to-date unblended cost from Cost Explorer (`GetCostAndUsage`). AWS bills after

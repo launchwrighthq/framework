@@ -18,6 +18,9 @@ DEFAULT_PORTS: tuple[int, ...] = (80, 443)
 """The ports that a URL may name when the call gives no ``ports``."""
 DEFAULT_MAX_BYTES = 10 * 1024 * 1024
 """The largest response body when the call gives no ``max_bytes``."""
+DEFAULT_TIMEOUT_MS = 10_000
+"""The deadline of the whole fetch (DNS, each hop and the body) when the call gives no
+``timeout_ms``."""
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 _CREDENTIAL_HEADERS = ("authorization", "cookie", "proxy-authorization")
 
@@ -170,7 +173,7 @@ async def safe_fetch(
     allow_private: bool = False,
     follow_redirects: bool = True,
     max_redirects: int = MAX_REDIRECTS,
-    timeout: float = 30.0,
+    timeout_ms: int = DEFAULT_TIMEOUT_MS,
     lookup: LookupFn | None = None,
     is_blocked: Callable[[IpAddress], bool] | None = None,
     ports: Iterable[int] = DEFAULT_PORTS,
@@ -183,16 +186,47 @@ async def safe_fetch(
     redirects with a new check per hop. Credential headers are dropped when a redirect leaves the
     origin. A URL may name only a port of ``ports``. A body longer than ``max_bytes`` raises
     ``http.fetch.too_large``. ``allow_private=True`` turns the address and the port checks off.
-    The response body is read before return.
+    The response body is read before return. The whole fetch has ``timeout_ms``, else it raises
+    ``http.fetch.timeout``.
     """
-    allowed_ports = frozenset(ports)
-    resolve = lookup or default_lookup
-    check = None if allow_private else (is_blocked or is_blocked_address)
-    limit = min(max(0, max_redirects), MAX_REDIRECTS)
-    current = httpx.URL(url)
-    verb = method.upper()
+    target = httpx.URL(url)
+    try:
+        async with asyncio.timeout(timeout_ms / 1000):
+            return await _fetch_hops(
+                target,
+                verb=method.upper(),
+                headers=httpx.Headers(headers or {}),
+                content=content,
+                limit=min(max(0, max_redirects), MAX_REDIRECTS) if follow_redirects else -1,
+                resolve=lookup or default_lookup,
+                check=None if allow_private else (is_blocked or is_blocked_address),
+                ports=None if allow_private else frozenset(ports),
+                max_bytes=max_bytes,
+            )
+    except TimeoutError as error:
+        raise LaunchwrightError(
+            "http.fetch.timeout",
+            f"safe_fetch {method.upper()} {target.scheme}://{target.host}{target.path} "
+            f"took longer than {timeout_ms} ms",
+            context={"host": target.host, "timeoutMs": timeout_ms},
+        ) from error
+
+
+async def _fetch_hops(
+    current: httpx.URL,
+    *,
+    verb: str,
+    headers: httpx.Headers,
+    content: bytes | str | None,
+    limit: int,
+    resolve: LookupFn,
+    check: Callable[[IpAddress], bool] | None,
+    ports: frozenset[int] | None,
+    max_bytes: int,
+) -> httpx.Response:
+    """The hops of ``safe_fetch``. ``limit`` -1 follows no redirect; ``ports`` None allows any."""
     body = content
-    hdrs = httpx.Headers(headers or {})
+    hdrs = headers
     hop = 0
     while True:
         if current.scheme not in ("http", "https"):
@@ -200,11 +234,11 @@ async def safe_fetch(
         if current.userinfo:
             raise _blocked(current, "the URL has credentials")
         port = current.port or (443 if current.scheme == "https" else 80)
-        if not allow_private and port not in allowed_ports:
+        if ports is not None and port not in ports:
             raise _blocked(current, f"the port {port} is not in the allow list", port=port)
         address = await _resolve(current, resolve, check)
         async with httpx.AsyncClient(
-            transport=_PinnedTransport(address), follow_redirects=False, timeout=timeout
+            transport=_PinnedTransport(address), follow_redirects=False, timeout=None
         ) as client:
             try:
                 res = await _send_capped(client, verb, current, hdrs, body, max_bytes)
@@ -215,7 +249,7 @@ async def safe_fetch(
                     context={"host": current.host},
                 ) from e
         location = res.headers.get("location")
-        if not follow_redirects or res.status_code not in _REDIRECTS or location is None:
+        if limit < 0 or res.status_code not in _REDIRECTS or location is None:
             return res
         if hop >= limit:
             raise LaunchwrightError(

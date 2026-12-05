@@ -21,14 +21,14 @@ from typing import Any, Protocol
 
 import pika  # type: ignore[import-untyped]
 import psycopg
-from launchwright.kernel import LaunchwrightError
+from launchwright.kernel import LaunchwrightError, SectionModel
 from pika.exceptions import (  # type: ignore[import-untyped]
     AMQPChannelError,
     AMQPConnectionError,
     AMQPError,
     ConnectionWrongStateError,
 )
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from ...services.lanes import DEFAULT_LANE, LanePattern, LaneRoutes, Lanes
@@ -51,7 +51,7 @@ def lane_arguments(project: str, delivery_limit: int) -> dict[str, Any]:
     }
 
 
-class RabbitMqConfig(BaseModel):
+class RabbitMqConfig(SectionModel):
     """Config of the ``rabbitmq`` driver.
 
     ``url`` is the AMQP URL, as in TS. ``dbUrl`` is the Postgres URL of the job rows; the
@@ -62,7 +62,7 @@ class RabbitMqConfig(BaseModel):
     them by poll.
     """
 
-    model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(extra="forbid", alias_generator=to_camel, populate_by_name=True)
 
     url: str = Field(min_length=1)
     db_url: str = Field(min_length=1)

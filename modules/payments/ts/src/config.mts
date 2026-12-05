@@ -11,11 +11,11 @@ const HOUR_MS = 60 * 60 * 1000;
  * - `orderTtlMs`: a pending order expires after this time. A late payment still pays it.
  * - `webhookBodyLimit`: the largest webhook body.
  */
-export const paymentsConfig = z.object({
+export const paymentsConfig = z.strictObject({
   default: z.string().min(1).default('fake'),
   drivers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   reconcile: z
-    .object({
+    .strictObject({
       enabled: z.boolean().default(true),
       /** A cron in UTC, 5 fields or 6 with seconds first. */
       cron: z.string().min(1).default('* * * * *'),
@@ -31,7 +31,7 @@ export const paymentsConfig = z.object({
    * back instead of a new quote, and an order takes at most `perOrderPerHour` new quotes an hour.
    */
   quotes: z
-    .object({
+    .strictObject({
       reuseMs: z.number().int().min(0).default(25 * 60_000),
       perOrderPerHour: z.number().int().positive().default(10),
     })
@@ -43,7 +43,7 @@ export const paymentsConfig = z.object({
    * up to `maxAttempts`. Without `store`, such an event answers 409 `payments.not_settled`.
    */
   events: z
-    .object({
+    .strictObject({
       store: z.boolean().default(false),
       cron: z.string().min(1).default('* * * * *'),
       maxAttempts: z.number().int().positive().default(12),
@@ -57,7 +57,7 @@ export const paymentsConfig = z.object({
    * adds `settledWeight` to its keeper weight. `0` gives no weight.
    */
   accounts: z
-    .object({
+    .strictObject({
       settledWeight: z.number().int().min(0).default(100),
     })
     .default({ settledWeight: 100 }),

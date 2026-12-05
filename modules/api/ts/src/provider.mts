@@ -1,6 +1,6 @@
 import { DB } from '@launchwrighthq/db';
 import { HTTP_GUARDS, HTTP_MIDDLEWARE, safeFetch } from '@launchwrighthq/http';
-import { ACCOUNTS, type App, CLOCK, CONFIG, LOGGER, provider } from '@launchwrighthq/kernel';
+import { ACCOUNTS, type App, CLOCK, CONFIG, EVENTS, LOGGER, provider } from '@launchwrighthq/kernel';
 import { RBAC } from '@launchwrighthq/rbac';
 import { type ApiConfig, apiConfig } from './config.mts';
 import { API_PURGE_CRON, API_PURGE_SCHEDULE, apiPurgeJob } from './jobs/purge.job.mts';
@@ -29,11 +29,11 @@ export const apiProvider = provider({
     const cfg = app.get(CONFIG).section<ApiConfig>('api');
     const accounts = () => (app.has(ACCOUNTS) ? app.get(ACCOUNTS) : undefined);
     const shared = { aliases: cfg.scopes.aliases, authorize: cfg.authorize, accounts };
-    app.singleton(API_KEYS, (c) => new ApiKeyService(c.get(DB), c.get(RBAC), cfg.keys.touchSeconds, () => c.get(CLOCK).date(), { ...shared, format: new KeyFormat(cfg.keys) }));
+    app.singleton(API_KEYS, (c) => new ApiKeyService(c.get(DB), c.get(RBAC), cfg.keys.touchSeconds, () => c.get(CLOCK).date(), { ...shared, format: new KeyFormat(cfg.keys), events: c.get(EVENTS) }));
     app.singleton(IDEMPOTENCY, (c) => new IdempotencyStore(c.get(DB), cfg.idempotency.ttlHours, () => c.get(CLOCK).date()));
     app.singleton(
       OAUTH,
-      (c) => new OAuthService(c.get(DB), c.get(RBAC), cfg.oauth, () => c.get(CLOCK).date(), { ...shared, fetch: safeFetch, ...(c.has(LOGGER) ? { log: c.get(LOGGER) } : {}) }),
+      (c) => new OAuthService(c.get(DB), c.get(RBAC), cfg.oauth, () => c.get(CLOCK).date(), { ...shared, fetch: safeFetch, events: c.get(EVENTS), ...(c.has(LOGGER) ? { log: c.get(LOGGER) } : {}) }),
     );
     app.instance(HTTP_GUARDS, [...(app.has(HTTP_GUARDS) ? app.get(HTTP_GUARDS) : []), apiKeyGuard]);
     app.instance(HTTP_MIDDLEWARE, [...(app.has(HTTP_MIDDLEWARE) ? app.get(HTTP_MIDDLEWARE) : []), versionGate(() => cfg.versions)]);

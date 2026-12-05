@@ -2,7 +2,7 @@ import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { CAPTCHA_SPEC_VERSION, type CaptchaResult, type CaptchaVerifier, MAX_TOKEN_LENGTH } from './contract.mts';
 
 /** Config of the `fake` verifier. */
-export const fakeCaptchaConfig = z.object({
+export const fakeCaptchaConfig = z.strictObject({
   /** The tokens that pass. The default is none, so a fake left in production refuses every token. */
   passTokens: z.array(z.string().min(1)).default([]),
   /** The tokens that the provider saw before. They give `expired-or-duplicate`. */

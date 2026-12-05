@@ -5,7 +5,7 @@ import { badAddress } from '../../services/http.mts';
 import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
 
 /** Config of the `in-app` channel. It has no keys. */
-export const inAppChannelConfig = z.object({});
+export const inAppChannelConfig = z.strictObject({});
 
 /**
  * The in-app feed: one row in table `notify_inbox` per delivery. The address is the user id. The

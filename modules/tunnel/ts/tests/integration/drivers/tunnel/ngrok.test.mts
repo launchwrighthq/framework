@@ -42,4 +42,12 @@ describe('ngrok driver', () => {
     const err = await rejection(d.open(41023));
     expect(err.code).toBe('tunnel.timeout');
   });
+
+  it('prints that the local server is public at each open', async () => {
+    const lines: string[] = [];
+    const d = closing(new NgrokTunnelDriver({ binary, readiness: 'off', hostname: 'lw.ngrok.app' }, { warn: (l) => lines.push(l) }));
+    await (await d.open(41022)).close();
+    await d.open(41022);
+    expect(lines).toEqual(Array(2).fill('ngrok: the local server on port 41022 is public at https://lw.ngrok.app'));
+  });
 });

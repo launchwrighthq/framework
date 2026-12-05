@@ -150,7 +150,8 @@ export {
   withoutEnv,
 } from './drivers/target/contract.mts';
 export { ComposeSshTarget, type ComposeSshOptions, composeSshConfig } from './drivers/target/compose-ssh.mts';
-export { AwsTarget, type AwsTargetConfig, awsTargetConfig, type AwsTargetOptions, type EcsLike, TERRAFORM_SOURCE } from './drivers/target/aws.mts';
+export { type AwsTargetConfig, awsTargetConfig, TERRAFORM_SOURCE } from './services/aws-target-config.mts';
+export { DeferredAwsTarget } from './services/aws-target-deferred.mts';
 export { DigitaloceanTarget, digitaloceanTargetConfig } from './drivers/target/digitalocean.mts';
 export { DigitaloceanAppTarget, digitaloceanAppConfig, specRepository } from './drivers/target/digitalocean-app.mts';
 export { FakeTarget, fakeTargetConfig } from './drivers/target/fake.mts';
@@ -190,5 +191,6 @@ export { CommandStep, commandStepConfig, type CommandStepOptions } from './drive
 export { HetznerServerProvider, hetznerServerConfig } from './drivers/server/hetzner.mts';
 export { DigitaloceanServerProvider, digitaloceanServerConfig, labelsOfTags, tagsOfLabels } from './drivers/server/digitalocean.mts';
 export { ContaboServerProvider, contaboServerConfig } from './drivers/server/contabo.mts';
-export { AwsServerProvider, awsServerConfig, type Ec2Like } from './drivers/server/aws.mts';
+export { awsServerConfig } from './services/aws-server-config.mts';
+export { DeferredAwsServerProvider } from './services/aws-server-deferred.mts';
 export { FakeServerProvider, fakeServerConfig } from './drivers/server/fake.mts';

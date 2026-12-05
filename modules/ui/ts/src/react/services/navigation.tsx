@@ -1,7 +1,10 @@
 /** @jsxImportSource react */
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { rovingIndex } from '../../services/keys.mts';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { applyKey } from '../../services/machines/machine.mts';
+import { MenuMachine } from '../../services/machines/menu.mts';
+import { TabsMachine } from '../../services/machines/tabs.mts';
 import { cx, useKitClass } from './context.tsx';
+import { useKitMachine } from './machine.mts';
 
 export interface TabItem {
   id: string;
@@ -29,21 +32,14 @@ export interface TabsProps {
 export function Tabs({ items, label, value, defaultValue, onChange, className }: TabsProps): ReactNode {
   const k = useKitClass('tabs');
   const base = useId();
-  const [own, setOwn] = useState(defaultValue ?? items.find((item) => !item.disabled)?.id ?? '');
-  const selected = value ?? own;
+  const m = useKitMachine({ items, value, defaultValue, onChange }, (p) => new TabsMachine(p));
+  const selected = m.selected();
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const select = (id: string) => {
-    setOwn(id);
-    onChange?.(id);
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const current = items.findIndex((item) => item.id === selected);
-    const next = rovingIndex(event.key, current, items.length, (i) => items[i]?.disabled === true);
-    const item = next === null ? undefined : items[next];
-    if (next === null || item === undefined) return;
+  const onKeyDown = (event: { key: string; preventDefault(): void }) => {
+    const next = m.key(event.key);
+    if (next === null) return;
     event.preventDefault();
-    select(item.id);
     tabs.current[next]?.focus();
   };
 
@@ -64,7 +60,7 @@ export function Tabs({ items, label, value, defaultValue, onChange, className }:
             tabIndex={selected === item.id ? 0 : -1}
             disabled={item.disabled}
             className={k('tab')}
-            onClick={() => select(item.id)}
+            onClick={() => m.select(item.id)}
           >
             {item.label}
           </button>
@@ -109,28 +105,11 @@ export interface MenuProps {
 export function Menu({ label, items, className }: MenuProps): ReactNode {
   const k = useKitClass('menu');
   const base = useId();
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
-
-  const disabled = (i: number) => items[i]?.disabled === true;
-  const openAt = (key: 'Home' | 'End') => {
-    setActive(rovingIndex(key, -1, items.length, disabled) ?? -1);
-    setOpen(true);
-  };
-  const close = (refocus: boolean) => {
-    setOpen(false);
-    setActive(-1);
-    if (refocus) trigger.current?.focus();
-  };
-  const choose = (index: number) => {
-    const item = items[index];
-    if (item === undefined || item.disabled) return;
-    close(true);
-    item.onSelect();
-  };
+  const m = useKitMachine(items, (p) => new MenuMachine(p, () => trigger.current?.focus()));
+  const { open, active } = m.state();
 
   useEffect(() => {
     if (open) refs.current[active]?.focus();
@@ -138,40 +117,11 @@ export function Menu({ label, items, className }: MenuProps): ReactNode {
   useEffect(() => {
     if (!open) return undefined;
     const onPointerDown = (event: PointerEvent) => {
-      if (root.current && event.target instanceof Node && !root.current.contains(event.target)) {
-        setOpen(false);
-        setActive(-1);
-      }
+      if (root.current && event.target instanceof Node && !root.current.contains(event.target)) m.close(false);
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [open]);
-
-  const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      openAt('Home');
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      openAt('End');
-    }
-  };
-  const onListKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      close(true);
-    } else if (event.key === 'Tab') {
-      close(false);
-    } else if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      choose(active);
-    } else {
-      const next = rovingIndex(event.key, active, items.length, disabled, 'vertical');
-      if (next === null) return;
-      event.preventDefault();
-      setActive(next);
-    }
-  };
+  }, [open, m]);
 
   return (
     <div ref={root} className={cx(k('root'), className)}>
@@ -183,12 +133,12 @@ export function Menu({ label, items, className }: MenuProps): ReactNode {
         aria-haspopup="menu"
         aria-expanded={open ? 'true' : 'false'}
         aria-controls={`${base}-menu`}
-        onClick={() => (open ? close(false) : openAt('Home'))}
-        onKeyDown={onTriggerKeyDown}
+        onClick={() => m.toggle()}
+        onKeyDown={(event) => applyKey(event, m.triggerKey(event.key))}
       >
         {label}
       </button>
-      <ul role="menu" id={`${base}-menu`} aria-labelledby={`${base}-trigger`} className={k('list')} hidden={!open} onKeyDown={onListKeyDown}>
+      <ul role="menu" id={`${base}-menu`} aria-labelledby={`${base}-trigger`} className={k('list')} hidden={!open} onKeyDown={(event) => applyKey(event, m.listKey(event.key))}>
         {items.map((item, index) => (
           <li key={item.id} role="none">
             <button
@@ -200,7 +150,7 @@ export function Menu({ label, items, className }: MenuProps): ReactNode {
               tabIndex={-1}
               aria-disabled={item.disabled ? 'true' : undefined}
               className={k('item')}
-              onClick={() => choose(index)}
+              onClick={() => m.choose(index)}
             >
               {item.label}
             </button>

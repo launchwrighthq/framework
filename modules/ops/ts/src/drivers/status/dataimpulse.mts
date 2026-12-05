@@ -2,7 +2,7 @@ import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { basicAuth, type FetchLike, globalFetch, type HttpOptions, readBody, requestJson } from '../../services/http.mts';
 import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './contract.mts';
 
-export const dataimpulseStatusConfig = z.object({
+export const dataimpulseStatusConfig = z.strictObject({
   /** The login and password of the proxy plan, sent as HTTP basic auth. */
   login: z.string().min(1),
   password: z.string().min(1),

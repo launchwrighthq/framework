@@ -1,12 +1,12 @@
 // The queue manager: drivers by name, dispatch, workers and the boot capability check.
 import { DB, type Db } from '@launchwrighthq/db';
-import { APP, type App, BootError, CLOCK, type Clock, CONFIG, type Container, type DriverFactory, EVENTS, LaunchwrightError, LOGGER, type Logger, Manager, projectRoot, storeApps, z } from '@launchwrighthq/kernel';
+import { APP, type App, BootError, CLOCK, type Clock, CONFIG, type Container, type DriverFactory, EVENTS, LaunchwrightError, LOGGER, type Logger, Manager, messageOf, projectRoot, storeApps, z } from '@launchwrighthq/kernel';
 import { BullMqQueueDriver } from '../drivers/queue/bullmq.mts';
-import type { QueueDriver } from '../drivers/queue/contract.mts';
+import type { EnqueueInput, QueueDriver } from '../drivers/queue/contract.mts';
 import { FakeQueueDriver } from '../drivers/queue/fake.mts';
-import { PostgresQueueDriver } from '../drivers/queue/postgres.mts';
+import { PostgresQueueDriver, postgresQueueConfig } from '../drivers/queue/postgres.mts';
 import { RabbitMqQueueDriver } from '../drivers/queue/rabbitmq.mts';
-import { SqsQueueDriver } from '../drivers/queue/sqs.mts';
+import { DeferredSqsQueueDriver } from './sqs-deferred.mts';
 import { type QueueConfig, queueConfig } from '../config.mts';
 import { checkEnqueue } from './checks.mts';
 import type { EffectQuota, ReconcileCheck } from './effects.mts';
@@ -37,6 +37,9 @@ export interface DispatchOptions {
    */
   tx?: Db;
 }
+
+/** One job of `dispatchMany`: its payload and the options of `dispatch`, without `tx`. */
+export type DispatchItem<P> = { payload: P } & Omit<DispatchOptions, 'tx'>;
 
 /**
  * The outbox event that carries a dispatch to a driver without `transactional`. Only `dispatch()`
@@ -69,10 +72,13 @@ export class QueueManager extends Manager<QueueDriver> {
   protected readonly kind = 'queue';
   protected readonly drivers: Record<string, DriverFactory<QueueDriver>> = {
     // postgres and rabbitmq keep jobs in Postgres rows on the database clock, now(), so replicas agree on time despite clock drift.
-    postgres: (_cfg, c) => new PostgresQueueDriver(c.get(DB)),
+    postgres: (cfg, c) => {
+      postgresQueueConfig.parse(cfg);
+      return new PostgresQueueDriver(c.get(DB));
+    },
     rabbitmq: (cfg, c) => new RabbitMqQueueDriver({ lanes: this.settings.lanes, defaultLane: this.settings.defaultLane, ...cfg }, c.get(DB), undefined, undefined, this.log),
     bullmq: (cfg, c) => new BullMqQueueDriver(cfg, undefined, clockOf(c)),
-    sqs: (cfg, c) => new SqsQueueDriver(cfg, undefined, clockOf(c)),
+    sqs: (cfg, c) => new DeferredSqsQueueDriver(cfg, clockOf(c)),
     fake: (_cfg, c) => new FakeQueueDriver({ clock: clockOf(c) }),
   };
 
@@ -173,6 +179,7 @@ export class QueueManager extends Manager<QueueDriver> {
       quota: () => this.quota,
       maxChecks: this.settings.effects.maxChecks,
       orphanMs: this.settings.effects.orphanSeconds * 1000,
+      checkLeaseMs: this.settings.effects.checkLeaseMs,
       backoff: this.settings.backoff,
       batch: this.settings.effects.batch,
       ...(d.clock ? { clock: d.clock } : {}),
@@ -233,7 +240,7 @@ export class QueueManager extends Manager<QueueDriver> {
     try {
       this.lanes().check(this.jobs().keys());
     } catch (cause) {
-      throw new BootError('queue.lane.ambiguous', `Boot failed in module "queue": ${(cause as Error).message} Make one pattern of config queue.lanes longer.`, {
+      throw new BootError('queue.lane.ambiguous', `Boot failed in module "queue": ${messageOf(cause)} Make one pattern of config queue.lanes longer.`, {
         cause,
         context: { module: 'queue', key: 'queue.lanes' },
       });
@@ -258,18 +265,8 @@ export class QueueManager extends Manager<QueueDriver> {
    * Returns the job id, or the outbox event id for a transactional dispatch on a driver without `transactional`.
    */
   async dispatch<P>(def: JobDef<P> | RemoteJob<P>, payload: P, opts: DispatchOptions = {}): Promise<string> {
-    const value = isRemoteJob(def) ? this.remotePayload(def.kind, payload) : this.localPayload(def, payload);
+    const input = this.enqueueInput(def, payload, opts);
     const d = this.driver();
-    const input = {
-      kind: def.kind,
-      payload: value === undefined ? {} : value,
-      tenantId: opts.tenantId ?? null,
-      maxAttempts: (isRemoteJob(def) ? undefined : def.maxAttempts) ?? this.settings.maxAttempts,
-      ...(opts.runAt ? { runAt: opts.runAt } : {}),
-      ...(opts.priority !== undefined ? { priority: opts.priority } : {}),
-      ...(opts.dedupeKey !== undefined ? { dedupeKey: opts.dedupeKey } : {}),
-      ...(opts.notify !== undefined ? { notify: opts.notify } : {}),
-    };
     if (opts.tx === undefined || d.supports('transactional')) return d.enqueue({ ...input, ...(opts.tx ? { tx: opts.tx } : {}) });
     // The outbox event carries no notify event, so a driver without `notify` refuses it here.
     if (input.notify !== undefined) checkEnqueue(d, input);
@@ -282,6 +279,38 @@ export class QueueManager extends Manager<QueueDriver> {
       ...(opts.dedupeKey !== undefined ? { dedupeKey: opts.dedupeKey } : {}),
     };
     return writeQueueEvent(opts.tx, { name: DISPATCH_EVENT, payload: event, tenantId: input.tenantId });
+  }
+
+  /**
+   * Dispatches many jobs of one kind and gives their ids in the order of `items`. Each payload
+   * passes the checks of `dispatch` first. A driver with `enqueueMany` adds the jobs with one
+   * multi-row insert per 1,000 jobs, in `tx` when given. Another driver, or a `tx` on a driver
+   * without `transactional`, gets one `dispatch` per job.
+   */
+  async dispatchMany<P>(def: JobDef<P> | RemoteJob<P>, items: readonly DispatchItem<P>[], opts: { tx?: Db } = {}): Promise<string[]> {
+    const d = this.driver();
+    if (d.enqueueMany === undefined || (opts.tx !== undefined && !d.supports('transactional'))) {
+      const ids: string[] = [];
+      for (const { payload, ...item } of items) ids.push(await this.dispatch(def, payload, { ...item, ...opts }));
+      return ids;
+    }
+    const inputs = items.map(({ payload, ...item }) => this.enqueueInput(def, payload, item));
+    return d.enqueueMany(inputs, opts.tx);
+  }
+
+  /** The driver input of one dispatch, after the payload check. */
+  private enqueueInput<P>(def: JobDef<P> | RemoteJob<P>, payload: P, opts: Omit<DispatchOptions, 'tx'>): EnqueueInput {
+    const value = isRemoteJob(def) ? this.remotePayload(def.kind, payload) : this.localPayload(def, payload);
+    return {
+      kind: def.kind,
+      payload: value === undefined ? {} : value,
+      tenantId: opts.tenantId ?? null,
+      maxAttempts: (isRemoteJob(def) ? undefined : def.maxAttempts) ?? this.settings.maxAttempts,
+      ...(opts.runAt ? { runAt: opts.runAt } : {}),
+      ...(opts.priority !== undefined ? { priority: opts.priority } : {}),
+      ...(opts.dedupeKey !== undefined ? { dedupeKey: opts.dedupeKey } : {}),
+      ...(opts.notify !== undefined ? { notify: opts.notify } : {}),
+    };
   }
 
   private localPayload<P>(def: JobDef<P>, payload: P): unknown {

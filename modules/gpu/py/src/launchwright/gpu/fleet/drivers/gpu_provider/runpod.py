@@ -29,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from ....services.errors import BAD_REPLY, CURRENCY, NO_OFFER, REFUSED, UNSUPPORTED, gpu_error
-from ...services.http import USER_AGENT, as_float, payload, send, status_of
+from ...services.http import USER_AGENT, as_float, delete_gone, payload, send, status_of
 from .contract import (
     GPU_PROVIDER_SPEC_VERSION,
     LOGS,
@@ -49,6 +49,7 @@ from .contract import (
     credential_for,
     price_minor,
     quote_of,
+    reap_dead_machines,
     under_cap,
 )
 
@@ -355,23 +356,11 @@ class RunpodGpuProvider(BaseDriver):
         return [m for m in machines if m.label.startswith(label_prefix)]
 
     def destroy(self, machine_id: str) -> None:
-        try:
-            send(
-                self._rest,
-                "DELETE",
-                f"/pods/{quote(machine_id, safe='')}",
-                "RunPod destroy",
-                provider=self.name,
-            )
-        except LaunchwrightError as error:
-            if status_of(error) != 404:
-                raise
+        url = f"/pods/{quote(machine_id, safe='')}"
+        delete_gone(self._rest, url, "RunPod destroy", provider=self.name)
 
     def reap_dead(self, label_prefix: str) -> builtins.list[Machine]:
-        dead = [m for m in self.list(label_prefix) if m.state == "dead"]
-        for machine in dead:
-            self.destroy(machine.id)
-        return dead
+        return reap_dead_machines(self, label_prefix)
 
     def logs(self, machine_id: str, tail: int = 100) -> str:
         """The last lines of the pod from the event stream, read until the server pauses."""

@@ -1,9 +1,35 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
     "resolveJsonModule": true
   },
   "include": ["src/**/*.mts", "tests/**/*.mts"],
-  "exclude": ["fixtures/**"]
+  "exclude": ["fixtures/**"],
+  "references": [
+    { "path": "../modules/api/ts" },
+    { "path": "../modules/auth/ts" },
+    { "path": "../modules/cache/ts" },
+    { "path": "../modules/ci/ts" },
+    { "path": "../modules/client/ts" },
+    { "path": "../modules/config/ts" },
+    { "path": "../modules/db/ts" },
+    { "path": "../modules/dev/ts" },
+    { "path": "../modules/edge/ts" },
+    { "path": "../modules/env/ts" },
+    { "path": "../modules/gpu/ts" },
+    { "path": "../modules/harness/ts" },
+    { "path": "../modules/http/ts" },
+    { "path": "../modules/i18n/ts" },
+    { "path": "../modules/kernel/ts" },
+    { "path": "../modules/ops/ts" },
+    { "path": "../modules/queue/ts" },
+    { "path": "../modules/rbac/ts" },
+    { "path": "../modules/release/ts" },
+    { "path": "../modules/secrets/ts" },
+    { "path": "../modules/storage/ts" },
+    { "path": "../modules/testing/ts" },
+    { "path": "../modules/tunnel/ts" },
+    { "path": "../modules/ui/ts" },
+    { "path": "../themes/default" }
+  ]
 }

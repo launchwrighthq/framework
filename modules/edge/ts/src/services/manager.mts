@@ -3,7 +3,7 @@ import type { EdgeConfig } from '../config.mts';
 import { EDGE_FETCH } from '../tokens.mts';
 import { type Capability, CAPABILITIES, isCapability } from './capabilities.mts';
 import type { EdgeDriver, EdgeDriverFactory } from './driver.mts';
-import { builtinDrivers, type ProviderDrivers } from './registry.mts';
+import { builtinDrivers, builtinOptionKeys, type ProviderDrivers } from './registry.mts';
 import type { CapabilityDrivers } from './specs.mts';
 import type { ComputeBundle, Deployment } from '../drivers/compute/contract.mts';
 import type { StaticDeployment, StaticSiteDriver } from '../drivers/staticSite/contract.mts';
@@ -32,23 +32,6 @@ function keyOf(err: unknown): string | undefined {
   }
   return undefined;
 }
-
-const CLOUDFLARE_OPTION_KEYS = ['zoneId', 'accountId', 'namespaceId'] as const;
-const FASTLY_OPTION_KEYS = ['serviceId', 'storeId', 'workspaceId', 'objectStorageRegion', 'certificateAuthority'] as const;
-const BUNNY_OPTION_KEYS = ['pullZoneId', 'dnsZoneId', 'loadBalancerId', 'shieldZoneId', 'videoLibraryId', 'storageRegion'] as const;
-
-/**
- * The driver keys that the `options` of a stack file (`deploy/edge/*.toml`) may set, per provider:
- * resource ids and settings without a secret. Credentials (`apiToken`, `apiKey`, `securityKey`,
- * `signingKey`, `videoApiKey`, object storage keys), endpoints (`apiBase`, `videoBase`, `streamHost`,
- * `videoCdnHost`) and the `signedUrl` table come only from config section `edge`.
- */
-export const STACK_OPTION_KEYS: Readonly<Record<string, readonly string[]>> = {
-  cloudflare: CLOUDFLARE_OPTION_KEYS,
-  fastly: FASTLY_OPTION_KEYS,
-  bunny: BUNNY_OPTION_KEYS,
-  fake: [...CLOUDFLARE_OPTION_KEYS, ...FASTLY_OPTION_KEYS, ...BUNNY_OPTION_KEYS],
-};
 
 export interface StaticDeployOptions extends StaticFolderOptions {
   project: string;
@@ -99,7 +82,7 @@ export class EdgeManager {
     opts: EdgeManagerOptions = {},
   ) {
     this.fetchFn = opts.fetch;
-    for (const [provider, keys] of Object.entries(STACK_OPTION_KEYS)) this.optionKeys.set(provider, new Set(keys));
+    for (const [provider, keys] of Object.entries(builtinOptionKeys())) this.optionKeys.set(provider, new Set(keys));
     for (const cap of CAPABILITIES) this.factories.set(cap, new Map());
     for (const [provider, drivers] of Object.entries(opts.drivers ?? builtinDrivers())) {
       for (const [cap, factory] of Object.entries(drivers)) {
@@ -151,7 +134,7 @@ export class EdgeManager {
   /**
    * The config of a driver: the provider keys, then the keys of `edge.capabilities.<capability>`,
    * then `options`. Throws `edge.options.forbidden` for an `options` key outside
-   * `STACK_OPTION_KEYS` of the provider, so a stack file cannot change a credential or an endpoint.
+   * `builtinOptionKeys()` of the provider, so a stack file cannot change a credential or an endpoint.
    */
   driverConfig(capability: Capability, provider: string, options: Record<string, unknown> = {}): Record<string, unknown> {
     const allowed = this.optionKeys.get(provider) ?? new Set<string>();

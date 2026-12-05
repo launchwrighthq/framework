@@ -46,11 +46,18 @@ from launchwright.http.services.rate_register import (
     rate_register,
 )
 from launchwright.http.services.safe_fetch import LookupFn, default_lookup, safe_fetch
+from launchwright.http.services.trace import (
+    REQUEST_ID_HEADER,
+    TRACEPARENT_HEADER,
+    TraceMiddleware,
+    request_trace,
+)
 from launchwright.http.settings import (
     FORWARD_KEY_MIN,
     ForwardSettings,
     HealthSettings,
     HttpSettings,
+    TraceSettings,
 )
 
 __all__ = [
@@ -59,7 +66,9 @@ __all__ = [
     "FORWARD_KEY_MIN",
     "RELEASE_HEADER",
     "REQUESTS_METRIC",
+    "REQUEST_ID_HEADER",
     "SIGNATURE_HEADER",
+    "TRACEPARENT_HEADER",
     "CounterSink",
     "ForwardActor",
     "ForwardSettings",
@@ -77,6 +86,8 @@ __all__ = [
     "RateStore",
     "RegisteredRate",
     "RequestScopeMiddleware",
+    "TraceMiddleware",
+    "TraceSettings",
     "check_rate_register",
     "client_ip",
     "create_app",
@@ -90,6 +101,7 @@ __all__ = [
     "rate_limit",
     "rate_register",
     "request_container",
+    "request_trace",
     "safe_fetch",
     "sign_actor",
     "status_class",

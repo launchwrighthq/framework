@@ -2,7 +2,7 @@ import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { type FetchLike, globalFetch, type HttpOptions, readBody, requestJson } from '../../services/http.mts';
 import { hasLabels, SERVER_SPEC_VERSION, type Server, type ServerProvider, type ServerSpec, type ServerState } from './contract.mts';
 
-export const digitaloceanServerConfig = z.object({
+export const digitaloceanServerConfig = z.strictObject({
   /** A DigitalOcean API token with droplet read and write scopes. */
   token: z.string().min(1),
   url: z.url().default('https://api.digitalocean.com/v2'),

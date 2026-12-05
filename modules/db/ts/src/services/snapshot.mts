@@ -1,7 +1,6 @@
 // The merged schema snapshot (contract `db`) and the code made from it.
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
 import { getTableColumns, getTableName, is, SQL, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
@@ -19,7 +18,7 @@ import {
   unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
-import { LaunchwrightError, messageOf, resolveImport } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { RUNTIME_DEFAULTS } from './columns.mts';
 import { addEnum, enumOf } from './enums.mts';
 import { type JsonNull, jsonNullOf, type RuntimeDefault, runtimeDefaultOf } from './runtime.mts';
@@ -27,6 +26,7 @@ import { defaultTableName, resolveTableName, type TableMap, tableIdentifier } fr
 import { type PersonalWipe, personalOf, uniqueColumnNames, wipeOf } from './personal.mts';
 import { normalizeSql } from './sql-text.mts';
 import { type AnyLwTable, isLwTable, metaOf } from './table.mts';
+import { importSource } from '@launchwrighthq/kernel/fs';
 
 export const SNAPSHOT_VERSION = 1;
 
@@ -515,25 +515,14 @@ export async function mtsFiles(dir: string): Promise<string[]> {
     .map((n) => join(dir, n));
 }
 
-/** Imports one schema source: a file path relative to `cwd`, or a package specifier. */
-export async function importSource(source: string, cwd: string): Promise<Record<string, unknown>> {
-  const local = source.startsWith('.') || isAbsolute(source);
-  const url = local ? pathToFileURL(resolve(cwd, source)).href : pathToFileURL(resolveImport(source, cwd)).href;
-  try {
-    return (await import(url)) as Record<string, unknown>;
-  } catch (cause) {
-    throw new LaunchwrightError('db.schema.import', `Cannot import schema source ${source}: ${messageOf(cause)}`, {
-      cause,
-      context: { source },
-    });
-  }
-}
+/** The error of a schema source that does not load. */
+export const SCHEMA_SOURCE = { code: 'db.schema.import', what: 'schema source' };
 
 /** Imports each source (a file path or a package specifier such as `@launchwrighthq/auth/schema`) and builds the snapshot. */
 export async function collectSnapshot(sources: string[], opts: Pick<MergeOptions, 'cwd' | 'tables'> = {}): Promise<Snapshot> {
   const cwd = opts.cwd ?? process.cwd();
   const tables: AnyLwTable[] = [];
-  for (const source of sources) tables.push(...tablesOf(await importSource(source, cwd), source));
+  for (const source of sources) tables.push(...tablesOf(await importSource(source, cwd, SCHEMA_SOURCE), source));
   return buildSnapshot(tables, opts.tables ?? {});
 }
 

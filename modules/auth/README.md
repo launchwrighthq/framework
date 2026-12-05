@@ -25,7 +25,7 @@ other modules.
 | Visitors | token `VISITORS`, `VisitorService`: `ensure`, `find`, `touch`, `attach`, `claimFor`, `redeemClaim`, `setPending`, `takePending`, `purge` |
 | Link tokens | token `LINK_TOKENS`, `LinkTokenService`: `mint`, `peek`, `spend`, `list`, `revoke`, `purge` |
 | Account ledger | token `ACCOUNT_LINKER`, `AccountLinker` (`plan`, `planUsers`, `claim`); token `ACCOUNT_MERGER`, `AccountMerger` (`decide`, `merge`, `resume`, `list`, `get`); token `AUTH_FOLD_HOOKS`, `FoldHookRegistry`, contract `AccountFoldHook`, `rbacFoldHook` |
-| Events | `AUTH_USER_CREATED`, `AUTH_SIGNED_IN`, `AUTH_DEVICE_NEW`, `AUTH_SESSION_ENDED`, `AUTH_IDENTITY_LINKED`, `AUTH_IDENTITY_UNLINKED`, `AUTH_ACCOUNT_MERGED`, `AUTH_VISITOR_ATTACHED`; token `AUTH_ACTIVITY` (`auth_events`), token `AUTH_EVENT_SINK` |
+| Events | `userCreated`, `signedIn`, `deviceNew`, `sessionEnded`, `identityLinked`, `identityUnlinked`, `accountMerged`, `visitorAttached`; token `AUTH_ACTIVITY` (`auth_events`), token `AUTH_EVENT_SINK` |
 | Second factor | token `TOTP`, `TotpService`; token `AUTH_SECOND_FACTORS`, `SecondFactorManager`, contract `SecondFactorDriver`, drivers `TotpSecondFactor`, `FakeSecondFactor`; `requireStepUp` |
 | Place | `placeOf`, `parseUserAgent`, `deviceOf`, `decodeHeaderText`, `validTimezone`, `requestPlace`, `edgeTrusted` |
 | Guards | `sessionGuard`, `permissionGuard`, bound in `HTTP_GUARDS` |
@@ -68,6 +68,8 @@ Section `auth`:
 | `signUp` | `true` | `false` gives 403 `auth.signup.closed` for an unknown person. |
 | `baseUrl` | the request origin | The origin of links in emails and of the OIDC `redirect_uri`. |
 | `countryHeader` | none | A header of a trusted proxy with the country code, for example `cf-ipcountry`. Since v0.2 it counts only after a trusted proxy, as `edge.country`. |
+| `oidcCookieSeconds` | `600` | The life of the signed OIDC state cookie, from the start route to the callback. |
+| `linkCsrfSeconds` | `3600` | The life of the CSRF cookie of the magic-link confirm page. |
 | `redirects.afterSignIn`, `redirects.secondFactor` | `/`, `/?auth=totp` | The 303 targets of the link and OIDC routes. |
 | `mail.passwordResetTemplate`, `mail.inviteTemplate` | none | `mail` templates of the reset link (`url`, `minutes`) and the invite (`url`). Without one, a plain text message goes out. |
 | `mail.magicLinkTemplate`, `mail.emailOtpTemplate` | none | `mail` templates. The link template gets `url` and `minutes`, the code template `code` and `minutes`. Without one, a plain text message goes out. Auth ships `auth.magic-link` and `auth.email-otp` in `ts/mail/`, a module template folder of `mail`; a project file or an override row of the same id wins. |

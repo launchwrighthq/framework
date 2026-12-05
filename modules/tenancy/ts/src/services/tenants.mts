@@ -1,8 +1,9 @@
 // Tenants: the rows, the default tenant, and the platform actions.
 import { asc, desc, eq, ilike, or, type SQL } from 'drizzle-orm';
-import { type Db, DEFAULT_TENANT_ID, pageWindow, tableName } from '@launchwrighthq/db';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { type Db, DEFAULT_TENANT_ID, pageWindow, tableName, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type EventBus, LaunchwrightError } from '@launchwrighthq/kernel';
 import type { Actor, RbacService } from '@launchwrighthq/rbac';
+import { type TenantChangedPayload, tenantCreated, tenantUpdated } from '../events.mts';
 import { type TenantRow, type TenantStatus, tenants } from '../schema.mts';
 import { requireLeaf } from './access.mts';
 import { TENANT_SLUG, UUID } from './names.mts';
@@ -16,6 +17,8 @@ export interface NewTenant {
   slug: string;
   name: string;
 }
+
+const payloadOf = (row: TenantRow): TenantChangedPayload => ({ tenantId: row.id, slug: row.slug, name: row.name, status: row.status });
 
 /** The fields of a tenant that a platform operator changes. The slug never changes: it names the brand folder and the subdomain. */
 export interface TenantPatch {
@@ -104,6 +107,7 @@ export class TenantService {
     private readonly db: Db,
     private readonly rbac: Pick<RbacService, 'can' | 'rolesOf'>,
     private readonly onChange: () => void = () => undefined,
+    private readonly events?: Pick<EventBus, 'emit'>,
   ) {}
 
   async get(id: string): Promise<TenantRow | undefined> {
@@ -161,7 +165,8 @@ export class TenantService {
   }
 
   /** Creates an `active` tenant. Needs `tenancy.write` in the default tenant. */
-  async create(actor: Actor, t: NewTenant): Promise<TenantRow> {
+  async create(actor: Actor, t: NewTenant, opts: WriteOptions = {}): Promise<TenantRow> {
+    if (opts.tx) return withTx(this, opts.tx).create(actor, t);
     await requireLeaf(this.rbac, actor, 'tenancy.write', DEFAULT_TENANT_ID);
     checkSlug(t.slug);
     checkName(t.name);
@@ -174,11 +179,13 @@ export class TenantService {
     }
     if (!row) throw new LaunchwrightError('tenancy.tenant.insert', `The insert of tenant "${t.slug}" gave no row.`, { context: { slug: t.slug } });
     this.onChange();
+    await this.events?.emit(tenantCreated, payloadOf(row));
     return row;
   }
 
   /** Renames a tenant. Needs `tenancy.write` in that tenant. */
-  async rename(actor: Actor, id: string, name: string): Promise<TenantRow> {
+  async rename(actor: Actor, id: string, name: string, opts: WriteOptions = {}): Promise<TenantRow> {
+    if (opts.tx) return withTx(this, opts.tx).rename(actor, id, name);
     await requireLeaf(this.rbac, actor, 'tenancy.write', id);
     checkName(name);
     return this.change(id, { name: name.trim() });
@@ -188,7 +195,8 @@ export class TenantService {
    * Suspends or resumes a tenant. Needs `tenancy.write` in the default tenant. The default tenant
    * cannot be suspended (`tenancy.tenant.default`).
    */
-  async setStatus(actor: Actor, id: string, status: TenantStatus): Promise<TenantRow> {
+  async setStatus(actor: Actor, id: string, status: TenantStatus, opts: WriteOptions = {}): Promise<TenantRow> {
+    if (opts.tx) return withTx(this, opts.tx).setStatus(actor, id, status);
     await requireLeaf(this.rbac, actor, 'tenancy.write', DEFAULT_TENANT_ID);
     if (id === DEFAULT_TENANT_ID && status !== 'active') {
       throw new LaunchwrightError('tenancy.tenant.default', 'The default tenant cannot be suspended.', { context: { id } });
@@ -201,7 +209,8 @@ export class TenantService {
    * the default tenant. The name rule and the default tenant rule of `rename` and `setStatus`
    * apply. An empty patch gives the row.
    */
-  async update(actor: Actor, id: string, patch: TenantPatch): Promise<TenantRow> {
+  async update(actor: Actor, id: string, patch: TenantPatch, opts: WriteOptions = {}): Promise<TenantRow> {
+    if (opts.tx) return withTx(this, opts.tx).update(actor, id, patch);
     await requireLeaf(this.rbac, actor, 'tenancy.write', DEFAULT_TENANT_ID);
     const values: Partial<Pick<TenantRow, 'name' | 'status'>> = {};
     if (patch.name !== undefined) {
@@ -224,6 +233,7 @@ export class TenantService {
     const [row] = UUID.test(id) ? await this.db.update(tenants).set(values).where(eq(tenants.id, id)).returning() : [];
     if (!row) throw new LaunchwrightError('tenancy.tenant.unknown', `No tenant with id ${id}.`, { context: { id } });
     this.onChange();
+    await this.events?.emit(tenantUpdated, payloadOf(row));
     return row;
   }
 }

@@ -18,7 +18,7 @@ import { DEFAULT_CHANNEL, DEFAULT_REFRESH_MS } from './services/service.mts';
  *   and with `pythonKeys` the provider and `lw config` read the Python keys from it. Default `contracts/config.json`.
  */
 export const configSection = z
-  .object({
+  .strictObject({
     refreshMs: z.number().int().min(0).default(DEFAULT_REFRESH_MS),
     listen: z.boolean().default(true),
     channel: z.string().regex(CHANNEL_PATTERN).default(DEFAULT_CHANNEL),
@@ -28,6 +28,12 @@ export const configSection = z
     pythonKeys: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/)).default([]),
     pythonPath: z.array(z.string().min(1)).default([]),
     document: z.string().min(1).default(DEFAULT_DOCUMENT_PATH),
+    /** Python only: the physical override table of a Python reader. */
+    table: z.string().min(1).optional(),
+    /** Python only: the physical audit table of a Python reader. */
+    auditTable: z.string().min(1).optional(),
+    /** Python only: the interval in seconds. It wins over `refreshMs` when set. */
+    refreshSeconds: z.number().min(0).optional(),
   })
   .superRefine((section, ctx) => {
     try {

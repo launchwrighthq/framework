@@ -1,5 +1,5 @@
 // The public types of the approval queue.
-import type { Db } from '@launchwrighthq/db';
+import type { Db, WriteOptions } from '@launchwrighthq/db';
 import type { Actor, z } from '@launchwrighthq/kernel';
 
 export type { Actor };
@@ -70,16 +70,16 @@ export interface Approvals {
   /** Every registered kind, sorted by name. */
   kinds(): ApprovalKind[];
   /** Validates the payload with the kind's schema and stores a `pending` request in `actor.tenantId`. */
-  request<P>(kind: string | ApprovalKind<P>, payload: P, actor: Actor): Promise<ApprovalRequest<P>>;
+  request<P>(kind: string | ApprovalKind<P>, payload: P, actor: Actor, opts?: WriteOptions): Promise<ApprovalRequest<P>>;
   /**
    * Approves or rejects a pending request of `actor.tenantId`. The reviewer needs
    * `approvals.review` and the kind's permission. An approval runs `apply` in the transaction of
    * the state change. A failed `apply` leaves the request `pending`, stores the error and throws
    * `approvals.apply.failed`.
    */
-  review(id: string, decision: ReviewDecision, actor: Actor, reason?: string): Promise<ApprovalRequest>;
+  review(id: string, decision: ReviewDecision, actor: Actor, reason?: string, opts?: WriteOptions): Promise<ApprovalRequest>;
   /** Cancels a pending request. Only the requester can cancel. */
-  cancel(id: string, actor: Actor): Promise<ApprovalRequest>;
+  cancel(id: string, actor: Actor, opts?: WriteOptions): Promise<ApprovalRequest>;
   /**
    * One request of `actor.tenantId`, or undefined. Without `approvals.read`, the actor sees only
    * a request they made.

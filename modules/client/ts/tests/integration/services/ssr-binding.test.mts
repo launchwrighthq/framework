@@ -127,6 +127,9 @@ describe('bindPageRenderers', () => {
     expect(item).toContain('<p>item at /tg/</p>');
     expect(payloadOf(item)).toMatchObject({ page: 'item', params: { id: '7' }, mini: true, base: '/tg/' });
     expect((await hono.request('/tg/assets/mini-e5.js')).headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    // Telegram Web frames the Mini App; browsers ignore X-Frame-Options when the policy names frame-ancestors.
+    expect((await hono.request('/tg/items/7')).headers.get('content-security-policy')).toBe("frame-ancestors 'self' https://web.telegram.org; object-src 'none'; base-uri 'self'");
+    expect((await hono.request('/')).headers.get('content-security-policy')).toBe("frame-ancestors 'self'; object-src 'none'; base-uri 'self'");
     expect(await (await hono.request('/')).text()).toContain('<p>home at /</p>');
   });
 

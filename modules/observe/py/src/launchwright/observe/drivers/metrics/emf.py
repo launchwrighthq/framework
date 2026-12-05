@@ -7,23 +7,24 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
+from launchwright.kernel import SectionModel
 from launchwright.observe.services.aggregate import (
     BufferedMetricsDriver,
     Series,
     js_number,
     js_round,
 )
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 MAX_VALUES = 100
 """CloudWatch takes at most 100 values in one metric array."""
 
 
-class EmfSettings(BaseModel):
+class EmfSettings(SectionModel):
     """Config of the ``emf`` driver. It takes the TS key names (``intervalMs``)."""
 
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     namespace: str = Field(default="app", min_length=1)
     """The CloudWatch namespace of every metric."""

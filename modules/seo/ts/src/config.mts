@@ -4,7 +4,7 @@ import { z } from '@launchwrighthq/kernel';
 const robotsValue = z.string().regex(/^[^\r\n]*$/, 'must not hold a line break');
 
 /** One `User-agent` group of robots.txt. */
-export const robotsRuleSchema = z.object({
+export const robotsRuleSchema = z.strictObject({
   userAgent: z.union([robotsValue.min(1), z.array(robotsValue.min(1)).min(1)]),
   allow: z.array(robotsValue).default([]),
   disallow: z.array(robotsValue).default([]),
@@ -13,7 +13,7 @@ export const robotsRuleSchema = z.object({
 export type RobotsRule = z.input<typeof robotsRuleSchema>;
 
 /** The robots.txt of a site: the groups, then extra lines. The `Sitemap` line is always added. */
-export const robotsPolicySchema = z.object({
+export const robotsPolicySchema = z.strictObject({
   rules: z.array(robotsRuleSchema).prefault([{ userAgent: '*' }]),
   extra: z.array(robotsValue).default([]),
 });
@@ -23,7 +23,7 @@ export type RobotsPolicy = z.input<typeof robotsPolicySchema>;
  * Config section `seo`. Every key has a default. `baseUrl` is the public origin of the site; without
  * it, the origin of the request (or of the tenant hook) is used.
  */
-export const seoConfig = z.object({
+export const seoConfig = z.strictObject({
   baseUrl: z
     .string()
     .url()
@@ -33,7 +33,7 @@ export const seoConfig = z.object({
     }, 'must be an http or https origin without a path or a trailing slash, for example https://example.com')
     .optional(),
   sitemap: z
-    .object({
+    .strictObject({
       /** The most URLs in one sitemap file. The sitemap protocol allows 50,000. */
       maxUrls: z.number().int().min(1).max(50_000).default(50_000),
       /** The `Cache-Control` of the sitemap index and the sitemap files. */

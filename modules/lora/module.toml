@@ -16,6 +16,9 @@ services = ["postgres"]
 [surface]
 ts = [
   "LoraConfig",
+  "LoraChangedPayload",
+  "loraRegistered",
+  "loraReviewed",
   "loraConfig",
   "loraPermissions",
   "loraProvider",

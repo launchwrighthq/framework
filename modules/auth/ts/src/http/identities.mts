@@ -5,7 +5,7 @@ import { CACHE } from '@launchwrighthq/cache';
 import { DB, TENANT_SCOPE } from '@launchwrighthq/db';
 import type { HandlerArgs, HttpError, RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
-import { AUTH_IDENTITY_UNLINKED } from '../events.mts';
+import { identityUnlinked } from '../events.mts';
 import { authError, parseInput } from '../services/errors.mts';
 import { attachSession } from '../services/guard.mts';
 import { type LinkOutcome, type LinkPlan, linkRefused } from '../services/linker.mts';
@@ -64,7 +64,7 @@ export async function recordUnlink(ctx: RequestContext, tenantId: string, userId
   const activity = ctx.get(AUTH_ACTIVITY);
   await ctx.get(DB).transaction(async (tx) => {
     await activity.record(tx, { tenantId, kind: 'identity.unlinked', at: ctx.get(CLOCK).date(), userId, sessionId: sessionId ?? null, detail: { provider } });
-    await activity.emit(tx, AUTH_IDENTITY_UNLINKED, { userId, provider }, tenantId);
+    await activity.emit(tx, identityUnlinked, { userId, provider }, tenantId);
   });
 }
 

@@ -2,7 +2,7 @@ import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { type FetchLike, globalFetch, type HttpOptions, readBody, requestJson } from '../../services/http.mts';
 import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './contract.mts';
 
-export const webshareStatusConfig = z.object({
+export const webshareStatusConfig = z.strictObject({
   apiKey: z.string().min(1),
   /** The percent of the bandwidth allowance in use at which the account needs a person. */
   maxUsedPercent: z.number().positive().max(100).default(85),

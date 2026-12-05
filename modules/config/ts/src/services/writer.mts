@@ -1,6 +1,6 @@
 // The writes of ConfigService: a validated upsert or delete of one override row, with the audit
 // row, the `config.changed` event and the NOTIFY in one transaction.
-import type { Db } from '@launchwrighthq/db';
+import { type Db, withTx } from '@launchwrighthq/db';
 import { type Clock, LaunchwrightError } from '@launchwrighthq/kernel';
 import { and, eq, type SQL, sql } from 'drizzle-orm';
 import { configAudit, configOverrides } from '../schema.mts';
@@ -50,6 +50,7 @@ export class ConfigWriter {
   }
 
   async set(key: string, value: unknown, actor: string, reason: string, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx, 'deps.db').set(key, value, actor, reason, { ...opts, tx: undefined });
     const entry = this.writable(key, actor, reason);
     const { scope, scopeId } = this.target(entry, key, opts);
     const json = JSON.stringify(value) as string | undefined;
@@ -94,6 +95,7 @@ export class ConfigWriter {
   }
 
   async reset(key: string, actor: string, reason: string, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx, 'deps.db').reset(key, actor, reason, { ...opts, tx: undefined });
     const entry = this.writable(key, actor, reason);
     const { scope, scopeId } = this.target(entry, key, opts);
     const expected = expectedJson(key, opts.expected);

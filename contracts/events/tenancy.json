@@ -1,0 +1,311 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/tenancy.json",
+  "title": "tenancy events",
+  "description": "The events of the tenancy module. TenantService and DomainService emit each one through the kernel event bus after the change commits. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "tenancy.tenant_created",
+        "tenancy.tenant_updated",
+        "tenancy.domain_added",
+        "tenancy.domain_removed",
+        "tenancy.domain_state_changed"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/tenancy.tenant_created"
+    },
+    {
+      "$ref": "#/$defs/tenancy.tenant_updated"
+    },
+    {
+      "$ref": "#/$defs/tenancy.domain_added"
+    },
+    {
+      "$ref": "#/$defs/tenancy.domain_removed"
+    },
+    {
+      "$ref": "#/$defs/tenancy.domain_state_changed"
+    }
+  ],
+  "$defs": {
+    "tenancy.tenant_created": {
+      "title": "tenantCreated",
+      "description": "A tenant was created.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "tenancy.tenant_created"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "tenantId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "slug": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "active",
+                "suspended"
+              ]
+            }
+          },
+          "required": [
+            "tenantId",
+            "slug",
+            "name",
+            "status"
+          ]
+        }
+      }
+    },
+    "tenancy.tenant_updated": {
+      "title": "tenantUpdated",
+      "description": "A tenant was renamed, suspended or resumed.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "tenancy.tenant_updated"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "tenantId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "slug": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "active",
+                "suspended"
+              ]
+            }
+          },
+          "required": [
+            "tenantId",
+            "slug",
+            "name",
+            "status"
+          ]
+        }
+      }
+    },
+    "tenancy.domain_added": {
+      "title": "domainAdded",
+      "description": "A tenant added a pending custom domain.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "tenancy.domain_added"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "domainId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "tenantId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "hostname": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "pending",
+                "verified",
+                "failed"
+              ]
+            }
+          },
+          "required": [
+            "domainId",
+            "tenantId",
+            "hostname",
+            "state"
+          ]
+        }
+      }
+    },
+    "tenancy.domain_removed": {
+      "title": "domainRemoved",
+      "description": "A tenant removed a custom domain.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "tenancy.domain_removed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "domainId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "tenantId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "hostname": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "pending",
+                "verified",
+                "failed"
+              ]
+            }
+          },
+          "required": [
+            "domainId",
+            "tenantId",
+            "hostname",
+            "state"
+          ]
+        }
+      }
+    },
+    "tenancy.domain_state_changed": {
+      "title": "domainStateChanged",
+      "description": "A DNS check moved a custom domain to another state.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "tenancy.domain_state_changed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "domainId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "tenantId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "hostname": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "pending",
+                "verified",
+                "failed"
+              ]
+            },
+            "from": {
+              "enum": [
+                "pending",
+                "verified",
+                "failed"
+              ]
+            }
+          },
+          "required": [
+            "domainId",
+            "tenantId",
+            "hostname",
+            "state",
+            "from"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "tenancy.tenant_created",
+      "payload": {
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "slug": "acme",
+        "name": "Acme",
+        "status": "active"
+      }
+    },
+    {
+      "name": "tenancy.tenant_updated",
+      "payload": {
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "slug": "acme",
+        "name": "Acme",
+        "status": "suspended"
+      }
+    },
+    {
+      "name": "tenancy.domain_added",
+      "payload": {
+        "domainId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "hostname": "shop.example.com",
+        "state": "pending"
+      }
+    },
+    {
+      "name": "tenancy.domain_removed",
+      "payload": {
+        "domainId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "hostname": "shop.example.com",
+        "state": "verified"
+      }
+    },
+    {
+      "name": "tenancy.domain_state_changed",
+      "payload": {
+        "domainId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "hostname": "shop.example.com",
+        "state": "verified",
+        "from": "pending"
+      }
+    }
+  ]
+}

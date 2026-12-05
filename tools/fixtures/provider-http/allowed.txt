@@ -1,0 +1,4 @@
+# Files of the provider modules that still call HTTP directly, as `<path> <reason>`. The list only shrinks.
+modules/notify/ts/src/drivers/channel/telegram.mts hands its safe fetch to the Bot API client of the telegram module, which is the provider layer of the Bot API and maps its answers
+modules/proxy/ts/src/services/probe.mts measures the proxy itself: a GET through the proxy dispatcher that reads every status and tunnel error
+modules/proxy/py/src/launchwright/proxy/services/probe.py measures the proxy itself: a GET through the proxy that reads every status and tunnel error

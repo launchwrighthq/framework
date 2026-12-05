@@ -3,12 +3,12 @@ import { normalizeHost } from '../../services/names.mts';
 import { RESOLVER_SPEC_VERSION, type ResolveInput, type TenantHint, type TenantResolver } from './contract.mts';
 
 const hint = z.discriminatedUnion('by', [
-  z.object({ by: z.literal('id'), id: z.string() }),
-  z.object({ by: z.literal('slug'), slug: z.string() }),
-  z.object({ by: z.literal('host'), host: z.string() }),
+  z.strictObject({ by: z.literal('id'), id: z.string() }),
+  z.strictObject({ by: z.literal('slug'), slug: z.string() }),
+  z.strictObject({ by: z.literal('host'), host: z.string() }),
 ]);
 
-const fakeConfig = z.object({
+export const fakeConfig = z.strictObject({
   /** The hint for each request host. Any other host gives null. */
   hosts: z.record(z.string(), hint).default({}),
 });

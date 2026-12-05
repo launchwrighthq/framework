@@ -1,7 +1,7 @@
 // A GitHub Actions workflow file as the local runner reads it: the parsed document, the keys the
 // runner understands, and the audit that lists what it cannot honour.
 import { readFile } from 'node:fs/promises';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { parse } from 'yaml';
 import { conditionSource, expressionsIn, parseExpression } from './expr.mts';
 
@@ -207,7 +207,7 @@ export function auditWorkflow(wf: Workflow, shims: ReadonlySet<string>): string[
   try {
     jobOrder(wf.jobs);
   } catch (e) {
-    problems.push((e as Error).message);
+    problems.push(messageOf(e));
   }
   return problems;
 }
@@ -251,7 +251,7 @@ function tryParse(src: string, label: string, problems: string[]): void {
   try {
     parseExpression(src);
   } catch (e) {
-    problems.push(`${label}: ${(e as Error).message}`);
+    problems.push(`${label}: ${messageOf(e)}`);
   }
 }
 

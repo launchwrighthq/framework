@@ -23,7 +23,7 @@ Media and model drivers for Python workers: ffmpeg, speech to text, text to spee
 | Served engine | `ServedEngine` | One `vllm serve` process: `start`, `stop`, `ready`, `command`, `base_url` and `llm_profile` |
 | ComfyUI server | `ComfyServer`, `ComfyServerSettings` | One ComfyUI process: `start` waits for 200 on `readyPath`, `stop`, `ready`, `base_url` |
 | Provider | `AiMediaProvider` | Binds `AiMedia` at APP scope. Boot builds each configured driver and each driver that the model table names |
-| Model table | `ModelTable`, `ModelChoice` | `[<kind>.<role>]` entries with `driver`, `model` and options |
+| Model table | `ModelTable`, `ModelChoice` | `[<kind>.<role>]` entries with `driver`, `model` and the options in `extra` |
 | tts registry | `TtsRegistry` | Engines keyed `(language, engine)`. `fr-FR` matches an engine for `fr` |
 | ffmpeg progress | `ProgressParser` | Reads the `-progress pipe:1` stream |
 | Contract suites | `launchwright.ai_media.testing` | `FFMPEG_CONTRACT`, `STT_CONTRACT`, `tts_contract(voice)`, `IMAGE_CONTRACT`, `IMAGE_EDIT_CONTRACT`, `VIDEO_CONTRACT`, `TALKING_CONTRACT`, `GUARD_CONTRACT`, `LIKENESS_CONTRACT` |
@@ -42,13 +42,13 @@ Media and model drivers for Python workers: ffmpeg, speech to text, text to spee
 | `image_edit.drivers.<name>` | `object` | optional | The config of one driver (keys below) |
 | `likeness.default` | `string` | optional | The default driver of a kind (`ffmpeg`, `stt`, `tts`, `image`, `image_edit`, `video`, `talking`, `guard`, `likeness`). Without it, the kind takes the driver of the `default` role of the model table. A kind with neither is off |
 | `likeness.drivers.<name>` | `object` | optional | The config of one driver (keys below) |
-| `models.guard.<name>` | `object` | optional | A role of the model table, inline: `driver`, `model`, `languages` (tts) and options |
-| `models.image.<name>` | `object` | optional | A role of the model table, inline: `driver`, `model`, `languages` (tts) and options |
-| `models.image_edit.<name>` | `object` | optional | A role of the model table, inline: `driver`, `model`, `languages` (tts) and options |
-| `models.stt.<name>` | `object` | optional | A role of the model table, inline: `driver`, `model`, `languages` (tts) and options |
-| `models.talking.<name>` | `object` | optional | A role of the model table, inline: `driver`, `model`, `languages` (tts) and options |
-| `models.tts.<name>` | `object` | optional | A role of the model table, inline: `driver`, `model`, `languages` (tts) and options |
-| `models.video.<name>` | `object` | optional | A role of the model table, inline: `driver`, `model`, `languages` (tts) and options |
+| `models.guard.<name>` | `object` | optional | A role of the model table, inline: `driver`, `model`, `languages` (tts) and `extra`, the options of the driver call. Any other key fails boot with `config.key.unknown` |
+| `models.image.<name>` | `object` | optional | A role of the model table, inline: `driver`, `model`, `languages` (tts) and `extra`, the options of the driver call. Any other key fails boot with `config.key.unknown` |
+| `models.image_edit.<name>` | `object` | optional | A role of the model table, inline: `driver`, `model`, `languages` (tts) and `extra`, the options of the driver call. Any other key fails boot with `config.key.unknown` |
+| `models.stt.<name>` | `object` | optional | A role of the model table, inline: `driver`, `model`, `languages` (tts) and `extra`, the options of the driver call. Any other key fails boot with `config.key.unknown` |
+| `models.talking.<name>` | `object` | optional | A role of the model table, inline: `driver`, `model`, `languages` (tts) and `extra`, the options of the driver call. Any other key fails boot with `config.key.unknown` |
+| `models.tts.<name>` | `object` | optional | A role of the model table, inline: `driver`, `model`, `languages` (tts) and `extra`, the options of the driver call. Any other key fails boot with `config.key.unknown` |
+| `models.video.<name>` | `object` | optional | A role of the model table, inline: `driver`, `model`, `languages` (tts) and `extra`, the options of the driver call. Any other key fails boot with `config.key.unknown` |
 | `modelsFile` | `string` | optional | A TOML file with the same shape as `models`. An inline role replaces a file role of the same name |
 | `served.<name>` | `object` | optional | One served engine (keys below) |
 | `stt.default` | `string` | optional | The default driver of a kind (`ffmpeg`, `stt`, `tts`, `image`, `image_edit`, `video`, `talking`, `guard`, `likeness`). Without it, the kind takes the driver of the `default` role of the model table. A kind with neither is off |

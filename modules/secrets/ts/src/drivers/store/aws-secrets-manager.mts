@@ -6,16 +6,10 @@ import {
   SecretsManagerClient,
   type SecretsManagerClientConfig,
 } from '@aws-sdk/client-secrets-manager';
-import { BaseDriver, z } from '@launchwrighthq/kernel';
-import { awsConfig, awsError, awsErrorName, type AwsOverrides, checkAws, clientOptions } from '../../services/aws.mts';
+import { BaseDriver } from '@launchwrighthq/kernel';
+import { awsError, awsErrorName, type AwsOverrides, checkAws, clientOptions } from '../../services/aws.mts';
+import { AWS_STORE_CAPABILITIES, smConfig } from '../../services/aws-stores-config.mts';
 import { STORE_SPEC_VERSION, type SecretsDriver } from './contract.mts';
-
-const smConfig = awsConfig.extend({
-  /** Prepended to each key to form the secret name, for example `myapp/prod/`. */
-  prefix: z.string().default(''),
-  /** The KMS key for new secrets. The account default key when absent. */
-  kmsKeyId: z.string().min(1).optional(),
-});
 
 const NOT_FOUND = 'ResourceNotFoundException';
 
@@ -29,7 +23,7 @@ export class AwsSecretsManagerDriver extends BaseDriver implements SecretsDriver
   private readonly kmsKeyId: string | undefined;
 
   constructor(cfg: Record<string, unknown>, overrides: AwsOverrides = {}) {
-    super('aws-secrets-manager', STORE_SPEC_VERSION, ['write', 'list']);
+    super('aws-secrets-manager', STORE_SPEC_VERSION, [...AWS_STORE_CAPABILITIES]);
     const c = smConfig.parse(cfg);
     checkAws(this.name, c, overrides);
     this.prefix = c.prefix;

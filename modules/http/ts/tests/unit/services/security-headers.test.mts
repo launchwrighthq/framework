@@ -1,7 +1,7 @@
 // The security headers of every answer of `buildHonoApp`, from config `http.securityHeaders`.
 import { type App, createApp } from '@launchwrighthq/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildHonoApp, httpProvider, routes, securityHeadersConfig } from '../../../src/index.mts';
+import { buildHonoApp, httpProvider, routes, securityHeadersConfig, withFrameAncestors } from '../../../src/index.mts';
 import { fixedSizingProvider } from '../../../src/testing/index.mts';
 import { quiet } from '../../support/boot.mts';
 
@@ -74,5 +74,20 @@ describe('securityHeaders', () => {
   it('keeps a header that the response sets itself', async () => {
     const res = await buildHonoApp(await boot(), [table]).request('/own');
     expect(res.headers.get('x-frame-options')).toBe('DENY');
+  });
+});
+
+describe('withFrameAncestors', () => {
+  it('adds the sources to the frame-ancestors directive of the default policy', () => {
+    expect(withFrameAncestors(DEFAULTS.contentSecurityPolicy, ['https://web.telegram.org'])).toBe("frame-ancestors 'self' https://web.telegram.org; object-src 'none'; base-uri 'self'");
+  });
+
+  it('puts a frame-ancestors directive first in a policy that has none', () => {
+    expect(withFrameAncestors("default-src 'self'", ['https://web.telegram.org'])).toBe("frame-ancestors 'self' https://web.telegram.org; default-src 'self'");
+  });
+
+  it('replaces none and gives the directive alone when config sends no policy', () => {
+    expect(withFrameAncestors("frame-ancestors 'none'", ['https://a.test'])).toBe('frame-ancestors https://a.test');
+    expect(withFrameAncestors(false, ['https://a.test'])).toBe("frame-ancestors 'self' https://a.test");
   });
 });

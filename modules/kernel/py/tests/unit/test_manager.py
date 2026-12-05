@@ -11,7 +11,7 @@ from launchwright.kernel import (
     ManagerConfig,
     MissingKeyError,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class Transport(BaseDriver):
@@ -42,6 +42,8 @@ class TypedTransport(Transport):
 
 
 class BucketConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     bucket: str
     region: str
 
@@ -199,6 +201,13 @@ def test_build_fails_when_an_override_breaks_the_schema() -> None:
         s3_manager().build("s3", bucket=5)
     assert info.value.code == "kernel.driver.config"
     assert info.value.key == "mail.drivers.s3.bucket"
+
+
+def test_build_fails_with_config_key_unknown_on_a_key_the_driver_lacks() -> None:
+    with pytest.raises(BootError) as info:
+        s3_manager().build("s3", buckt="b2")
+    assert info.value.code == "config.key.unknown"
+    assert info.value.key == "mail.drivers.s3.buckt"
 
 
 def test_manager_without_kind_or_drivers_is_rejected() -> None:

@@ -8,7 +8,7 @@ import { z } from '@launchwrighthq/kernel';
  * - `keepDays`: rows older than this go in job `abtests.prune` (default 180).
  * - `pruneCron`: with the `queue` module, the cron of job `abtests.prune`. Null: not scheduled.
  */
-export const abtestsConfig = z.object({
+export const abtestsConfig = z.strictObject({
   secret: z.string().min(32),
   proofTtlMs: z.number().int().min(60_000).default(7 * 86_400_000),
   surfaces: z.array(z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/)).min(1).default(['web']),

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { AwsSecretsManagerDriver, AwsSsmDriver, awsCredentials, awsKeys, bothKeys, classifyAwsError } from '../../../src/index.mts';
+import { AwsSecretsManagerDriver, AwsSsmDriver } from '../../../src/services/aws-stores.mts';
+import { awsCredentials, awsKeys, bothKeys, classifyAwsError } from '../../../src/index.mts';
 import { IMDS_REGION, STATIC_CREDENTIALS, StubCloud } from '../../support/stub-cloud.mts';
 
 const cloud = new StubCloud();

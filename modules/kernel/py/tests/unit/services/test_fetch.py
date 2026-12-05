@@ -1,5 +1,6 @@
 import json
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -12,8 +13,11 @@ from launchwright.kernel import (
     ProviderCall,
     ProviderFetchInit,
     ProviderOptions,
+    ProviderStreamSend,
+    StreamAnswer,
     provider_request,
     provider_request_async,
+    provider_stream,
     retry_after_ms,
     safe_url,
     status_suffix,
@@ -47,6 +51,34 @@ class Stub:
     def __call__(self, url: str, init: ProviderFetchInit) -> ProviderAnswer:
         self.sent.append((url, init))
         return self.reply
+
+
+@dataclass
+class Streamed:
+    """A streamed answer whose body is read once, line by line or whole."""
+
+    status_code: int
+    body: str
+    headers: Mapping[str, str] = field(default_factory=dict)
+    closed: bool = False
+
+    async def aread(self) -> bytes:
+        return self.body.encode("utf-8")
+
+    async def aiter_lines(self) -> AsyncIterator[str]:
+        for line in self.body.splitlines():
+            yield line
+
+
+def stream_of(answer: Streamed) -> ProviderStreamSend:
+    @asynccontextmanager
+    async def open_stream(url: str, init: ProviderFetchInit) -> AsyncIterator[StreamAnswer]:
+        try:
+            yield answer
+        finally:
+            answer.closed = True
+
+    return open_stream
 
 
 def failure(reply: Reply, options: ProviderOptions = OPTIONS) -> LaunchwrightError:
@@ -171,3 +203,35 @@ def test_urllib_send_never_sends_the_bearer_header_to_a_redirect_target(
         provider_request(urllib_send, call, ProviderOptions(area="ci.registry", supplier="ghcr"))
     assert caught.value.code == "ci.registry.redirect"
     assert reached == []
+
+
+async def test_gives_the_unread_stream_of_a_status_that_passes_and_closes_it() -> None:
+    answer = Streamed(200, "data: 1\n\ndata: 2\n")
+    async with provider_stream(stream_of(answer), CALL, OPTIONS) as res:
+        assert [line async for line in res.aiter_lines()] == ["data: 1", "", "data: 2"]
+        assert not answer.closed
+    assert answer.closed
+
+
+async def test_reads_and_raises_a_status_that_does_not_pass_on_a_stream() -> None:
+    answer = Streamed(422, '{"error": {"message": "bad model"}}')
+    with pytest.raises(LaunchwrightError) as caught:
+        async with provider_stream(stream_of(answer), CALL, OPTIONS):
+            pass
+    assert caught.value.code == "deploy.server.refused"
+    assert caught.value.context["detail"] == "bad model"
+    assert answer.closed
+
+
+async def test_raises_unavailable_with_the_cause_when_a_stream_does_not_open() -> None:
+    @asynccontextmanager
+    async def broken(url: str, init: ProviderFetchInit) -> AsyncIterator[StreamAnswer]:
+        if url:
+            raise OSError("connection refused")
+        yield Streamed(200, "")
+
+    with pytest.raises(LaunchwrightError) as caught:
+        async with provider_stream(broken, CALL, OPTIONS):
+            pass
+    assert caught.value.code == "deploy.server.unavailable"
+    assert isinstance(caught.value.__cause__, OSError)

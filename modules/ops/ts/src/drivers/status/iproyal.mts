@@ -4,7 +4,7 @@ import { money } from '../../services/money.mts';
 import { balanceReading } from '../../services/reading.mts';
 import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './contract.mts';
 
-export const iproyalStatusConfig = z.object({
+export const iproyalStatusConfig = z.strictObject({
   /** The account API token, sent as the `X-Access-Token` header. */
   apiKey: z.string().min(1),
   /** The balance in USD under which the account needs a person. */

@@ -1,7 +1,10 @@
 /** @jsxImportSource solid-js */
-import { createEffect, createSignal, createUniqueId, For, onCleanup, type JSX } from 'solid-js';
-import { rovingIndex } from '../../services/keys.mts';
+import { createEffect, createUniqueId, For, onCleanup, type JSX } from 'solid-js';
+import { applyKey } from '../../services/machines/machine.mts';
+import { MenuMachine } from '../../services/machines/menu.mts';
+import { TabsMachine } from '../../services/machines/tabs.mts';
 import { cx, useKitClass } from './context.tsx';
+import { bindKitMachine } from './machine.mts';
 
 export interface TabItem {
   id: string;
@@ -29,22 +32,18 @@ export interface TabsProps {
 export function Tabs(props: TabsProps): JSX.Element {
   const k = useKitClass('tabs');
   const base = createUniqueId();
-  const firstEnabled = () => props.items.find((item) => !item.disabled)?.id ?? '';
-  const [own, setOwn] = createSignal(props.defaultValue ?? firstEnabled());
-  const selected = () => props.value ?? own();
+  const m = new TabsMachine(() => props);
+  const state = bindKitMachine(m);
+  const selected = () => {
+    state();
+    return m.selected();
+  };
   const tabs: HTMLButtonElement[] = [];
 
-  const select = (id: string) => {
-    setOwn(id);
-    props.onChange?.(id);
-  };
   const onKeyDown = (event: KeyboardEvent) => {
-    const current = props.items.findIndex((item) => item.id === selected());
-    const next = rovingIndex(event.key, current, props.items.length, (i) => props.items[i]?.disabled === true);
-    const item = next === null ? undefined : props.items[next];
-    if (next === null || item === undefined) return;
+    const next = m.key(event.key);
+    if (next === null) return;
     event.preventDefault();
-    select(item.id);
     tabs[next]?.focus();
   };
 
@@ -63,7 +62,7 @@ export function Tabs(props: TabsProps): JSX.Element {
               tabIndex={selected() === item.id ? 0 : -1}
               disabled={item.disabled}
               class={k('tab')}
-              onClick={() => select(item.id)}
+              onClick={() => m.select(item.id)}
             >
               {item.label}
             </button>
@@ -110,66 +109,27 @@ export interface MenuProps {
 export function Menu(props: MenuProps): JSX.Element {
   const k = useKitClass('menu');
   const base = createUniqueId();
-  const [open, setOpen] = createSignal(false);
-  const [active, setActive] = createSignal(-1);
   const items: HTMLButtonElement[] = [];
   let root: HTMLDivElement | undefined;
   let trigger: HTMLButtonElement | undefined;
-
-  const disabled = (i: number) => props.items[i]?.disabled === true;
-  const openAt = (key: 'Home' | 'End') => {
-    setActive(rovingIndex(key, -1, props.items.length, disabled) ?? -1);
-    setOpen(true);
-  };
-  const close = (refocus: boolean) => {
-    setOpen(false);
-    setActive(-1);
-    if (refocus) trigger?.focus();
-  };
-  const choose = (index: number) => {
-    const item = props.items[index];
-    if (item === undefined || item.disabled) return;
-    close(true);
-    item.onSelect();
-  };
+  const m = new MenuMachine(
+    () => props.items,
+    () => trigger?.focus(),
+  );
+  const state = bindKitMachine(m);
+  const open = () => state().open;
 
   createEffect(() => {
-    if (open()) items[active()]?.focus();
+    if (open()) items[state().active]?.focus();
   });
   createEffect(() => {
     if (!open()) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (root && event.target instanceof Node && !root.contains(event.target)) close(false);
+      if (root && event.target instanceof Node && !root.contains(event.target)) m.close(false);
     };
     document.addEventListener('pointerdown', onPointerDown);
     onCleanup(() => document.removeEventListener('pointerdown', onPointerDown));
   });
-
-  const onTriggerKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      openAt('Home');
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      openAt('End');
-    }
-  };
-  const onListKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      close(true);
-    } else if (event.key === 'Tab') {
-      close(false);
-    } else if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      choose(active());
-    } else {
-      const next = rovingIndex(event.key, active(), props.items.length, disabled, 'vertical');
-      if (next === null) return;
-      event.preventDefault();
-      setActive(next);
-    }
-  };
 
   return (
     <div ref={root} class={cx(k('root'), props.class)}>
@@ -181,12 +141,12 @@ export function Menu(props: MenuProps): JSX.Element {
         aria-haspopup="menu"
         aria-expanded={open() ? 'true' : 'false'}
         aria-controls={`${base}-menu`}
-        onClick={() => (open() ? close(false) : openAt('Home'))}
-        onKeyDown={onTriggerKeyDown}
+        onClick={() => m.toggle()}
+        onKeyDown={(event) => applyKey(event, m.triggerKey(event.key))}
       >
         {props.label}
       </button>
-      <ul role="menu" id={`${base}-menu`} aria-labelledby={`${base}-trigger`} class={k('list')} hidden={!open()} onKeyDown={onListKeyDown}>
+      <ul role="menu" id={`${base}-menu`} aria-labelledby={`${base}-trigger`} class={k('list')} hidden={!open()} onKeyDown={(event) => applyKey(event, m.listKey(event.key))}>
         <For each={props.items}>
           {(item, index) => (
             <li role="none">
@@ -197,7 +157,7 @@ export function Menu(props: MenuProps): JSX.Element {
                 tabIndex={-1}
                 aria-disabled={item.disabled ? 'true' : undefined}
                 class={k('item')}
-                onClick={() => choose(index())}
+                onClick={() => m.choose(index())}
               >
                 {item.label}
               </button>

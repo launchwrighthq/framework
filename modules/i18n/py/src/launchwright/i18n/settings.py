@@ -1,12 +1,13 @@
 """Settings section ``i18n`` of launchwright-i18n. The keys are those of the TS config."""
 
-from typing import Literal
+from typing import ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from launchwright.kernel import SectionModel
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 
-class ExtraLocale(BaseModel):
+class ExtraLocale(SectionModel):
     """A registry row that a project adds or replaces."""
 
     tag: str = Field(min_length=2)
@@ -15,11 +16,12 @@ class ExtraLocale(BaseModel):
     dir: Literal["ltr", "rtl"]
 
 
-class I18nSettings(BaseModel):
+class I18nSettings(SectionModel):
     """``locales`` is required. ``defaultLocale`` is the first locale and ``sourceLocale`` the
     default locale when not set."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    ts_keys: ClassVar[frozenset[str]] = frozenset({"translateBatch"})
 
     locales: list[str] = Field(min_length=1)
     default_locale: str | None = None

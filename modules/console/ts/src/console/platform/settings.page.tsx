@@ -7,6 +7,7 @@ import { useConsole } from '../../react/services/context.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
 import { Form, useZodForm, type ZodForm } from '../../react/services/form.tsx';
 import { consolePage } from '../../react/services/page.mts';
+import { errorText } from '../../react/services/client.mts';
 
 export const meta = consolePage({
   path: '/settings',
@@ -161,7 +162,7 @@ export function draftSchema(field: SettingField): ZodType<Draft> {
         try {
           return JSON.parse(text) as unknown;
         } catch (err) {
-          ctx.addIssue({ code: 'custom', message: `This is not JSON: ${(err as Error).message}` });
+          ctx.addIssue({ code: 'custom', message: `This is not JSON: ${errorText(err)}` });
           return z.NEVER;
         }
       });

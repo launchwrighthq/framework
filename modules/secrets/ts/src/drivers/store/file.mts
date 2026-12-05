@@ -4,7 +4,7 @@ import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { parseDotenv } from '../../services/dotenv.mts';
 import { STORE_SPEC_VERSION, type SecretsDriver } from './contract.mts';
 
-const fileConfig = z.object({
+export const fileConfig = z.strictObject({
   /** One dotenv file, or several. A later file wins for a key. */
   path: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]),
 });

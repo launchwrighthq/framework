@@ -65,7 +65,7 @@ export async function poolTargets(paths: ImagePaths, section: Table, plan: Watch
     images = parse(await readFile(file, 'utf8')) as Table;
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return {};
-    if (cause instanceof TomlError) throw new LaunchwrightError('dev.fleet.images', `${file} is not valid TOML.`, { cause, context: { file } });
+    if (cause instanceof TomlError) throw new LaunchwrightError('gpu.fleet.images', `${file} is not valid TOML.`, { cause, context: { file } });
     throw cause;
   }
   const targets = isTable(images.target) ? images.target : {};
@@ -90,7 +90,7 @@ async function writeImageConfig(dir: string, image: Table, storage: Table): Prom
   try {
     await writeFile(file, stringify({ 'gpu-image': image, ...(Object.keys(storage).length > 0 ? { storage } : {}) }), { mode: 0o600 });
   } catch (cause) {
-    throw new LaunchwrightError('dev.config.write', 'Cannot write the lw-gpu config file of the code watch.', { cause });
+    throw new LaunchwrightError('gpu.config.write', 'Cannot write the lw-gpu config file of the code watch.', { cause });
   }
   return file;
 }
@@ -99,12 +99,12 @@ function lastLine(text: string): string {
   return text.trim().split('\n').at(-1) ?? '';
 }
 
-/** Publishes the code overlay of `target` with `lw-gpu update`. Gives the halves `base` and `code`. Throws `dev.fleet.publish`. */
+/** Publishes the code overlay of `target` with `lw-gpu update`. Gives the halves `base` and `code`. Throws `gpu.fleet.publish`. */
 export async function publishOverlay(run: (args: string[]) => Promise<RunResult>, config: string, target: string): Promise<{ base: string; code: string }> {
   const r = await run(['lw-gpu', '--config', config, 'update', target]);
   const match = /^published (\S+) ([0-9a-f]{12})\/([0-9a-f]{12}) /m.exec(r.stdout);
   if (r.code !== 0 || !match) {
-    throw new LaunchwrightError('dev.fleet.publish', `lw-gpu update ${target} failed: ${lastLine(r.stderr) || lastLine(r.stdout) || `exit code ${r.code}`}`, { context: { target, code: r.code } });
+    throw new LaunchwrightError('gpu.fleet.publish', `lw-gpu update ${target} failed: ${lastLine(r.stderr) || lastLine(r.stdout) || `exit code ${r.code}`}`, { context: { target, code: r.code } });
   }
   return { base: match[2]!, code: match[3]! };
 }

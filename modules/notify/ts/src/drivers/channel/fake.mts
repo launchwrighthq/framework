@@ -3,7 +3,7 @@ import { badAddress } from '../../services/http.mts';
 import { CHANNEL_CAPABILITIES, CHANNEL_SPEC_VERSION, type Channel, type ChannelLimits, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
 
 /** Config of the `fake` channel. */
-export const fakeChannelConfig = z.object({
+export const fakeChannelConfig = z.strictObject({
   /** The capabilities to claim. Default: all of them. */
   capabilities: z.array(z.enum(CHANNEL_CAPABILITIES as [string, ...string[]])).optional(),
   /** The send rate to claim, for a test of the campaign spacing. Absent: no rate. */

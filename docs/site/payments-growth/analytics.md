@@ -442,6 +442,10 @@ HTTP status, so a test can check a failed send. `pixelContract` and `contractEve
 `@launchwrighthq/analytics/testing` are the contract suite for a pixel driver of your own. The real
 drivers run it against recorded HTTP fixtures, so no test calls an ad network.
 
+`Tracking.track`, `RollupEngine.markDirty` and `RollupEngine.run` take an optional `{ tx }` and then
+run in the transaction of the caller. See [Joining a
+Transaction](../architecture/kernel-container.md#joining-a-transaction).
+
 ## Reference {#reference}
 
 - [Module analytics](../reference/modules/analytics.md): the config keys, the env keys and the tables.

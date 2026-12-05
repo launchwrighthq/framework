@@ -46,7 +46,7 @@ async function readVars(path: string): Promise<Record<string, unknown>> {
   }
   try {
     const value: unknown = JSON.parse(text);
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TypeError('not an object');
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new LaunchwrightError('mail.preview.vars', 'not an object');
     return value as Record<string, unknown>;
   } catch (cause) {
     throw new LaunchwrightError('mail.preview.vars', `${path} is not a JSON object.`, { cause, context: { path } });

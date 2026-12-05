@@ -3,7 +3,7 @@ import { type FetchLike, globalFetch, type HttpOptions, readBody, requestJson, s
 import { STATUS_SPEC_VERSION, type StatusCapability, type StatusProbe, type StatusReading } from './contract.mts';
 
 export const openaiStatusConfig = z
-  .object({
+  .strictObject({
     /** An inference key: the probe proves it with `GET /models`. */
     apiKey: z.string().min(1),
     /** An admin key, the only key that reads spend. OpenAI has no balance API. */

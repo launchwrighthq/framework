@@ -10,6 +10,7 @@ environment, from a laptop or from CI.
 | Side | Package | Import |
 |---|---|---|
 | TS | `@launchwrighthq/deploy` | `import { DEPLOY, deployProvider } from '@launchwrighthq/deploy'` |
+| TS, the AWS driver classes | `@launchwrighthq/deploy/aws` | `import { AwsTarget, AwsServerProvider } from '@launchwrighthq/deploy/aws'` |
 
 There is no Python side.
 

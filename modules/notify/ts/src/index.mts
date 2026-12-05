@@ -10,7 +10,7 @@ export { escapeSlack, SlackChannel, type SlackChannelConfig, slackChannelConfig 
 export { SmsChannel, type SmsChannelConfig, smsChannelConfig } from './drivers/channel/sms.mts';
 export { TELEGRAM_MAX_TEXT, TelegramChannel, type TelegramChannelConfig, telegramChannelConfig } from './drivers/channel/telegram.mts';
 export { parseSubscription, pushSubscription, type PushSubscriptionJson, WebPushChannel, type WebPushChannelConfig, webPushChannelConfig } from './drivers/channel/webpush.mts';
-export { addressGone, type StoredRecipient } from './events.mts';
+export * from './events.mts';
 export { deliverJob } from './jobs/deliver.job.mts';
 export { dailyDigestJob, hourlyDigestJob } from './jobs/digest.job.mts';
 export { retentionJob } from './jobs/retention.job.mts';

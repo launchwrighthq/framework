@@ -10,7 +10,7 @@ export const DEFAULT_STORAGE_TIMEOUT_MS = 30_000;
 
 /** Config of the `s3` driver. One driver serves AWS S3, Cloudflare, Garage, Hetzner and Contabo by `endpoint`. */
 export const s3Config = z
-  .object({
+  .strictObject({
     bucket: z.string().min(1),
     /** `auto` for Cloudflare. */
     region: z.string().min(1).default('us-east-1'),

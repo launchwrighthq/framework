@@ -14,10 +14,10 @@ const driverMap = z.record(z.string(), z.record(z.string(), z.unknown())).prefau
  * - `server.drivers.<provider>`: the credentials of a server provider (`hetzner`, `digitalocean`,
  *   `contabo`, `aws`, `fake`).
  */
-export const deployConfig = z.object({
+export const deployConfig = z.strictObject({
   root: z.string().min(1).default('.'),
   file: z.string().min(1).default('deploy/targets.toml'),
-  target: z.object({ default: z.string().min(1).default('fake'), drivers: driverMap }).prefault({}),
-  server: z.object({ default: z.string().min(1).default('fake'), drivers: driverMap }).prefault({}),
+  target: z.strictObject({ default: z.string().min(1).default('fake'), drivers: driverMap }).prefault({}),
+  server: z.strictObject({ default: z.string().min(1).default('fake'), drivers: driverMap }).prefault({}),
 });
 export type DeployConfig = z.infer<typeof deployConfig>;

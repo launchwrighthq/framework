@@ -1,6 +1,6 @@
 // The user's own security log (`auth_events`) and the sink of the kernel events of `auth`.
 import { and, desc, eq, lt } from 'drizzle-orm';
-import { type Db, deleteInChunks } from '@launchwrighthq/db';
+import { type Db, deleteInChunks, withTx, type WriteOptions } from '@launchwrighthq/db';
 import type { EventDef } from '@launchwrighthq/kernel';
 import { events, type Place } from '../schema/index.mts';
 
@@ -76,7 +76,8 @@ export class AuthActivity {
   }
 
   /** Deletes the rows older than `before`. Gives the count. */
-  async purge(before: Date): Promise<number> {
+  async purge(before: Date, opts: WriteOptions = {}): Promise<number> {
+    if (opts.tx) return withTx(this, opts.tx).purge(before);
     return deleteInChunks(this.db, events, events.id, lt(events.at, before));
   }
 }

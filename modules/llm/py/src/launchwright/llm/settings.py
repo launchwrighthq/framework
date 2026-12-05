@@ -8,7 +8,8 @@ from __future__ import annotations
 import re
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, Strict, model_validator
+from launchwright.kernel import SectionModel
+from pydantic import BeforeValidator, ConfigDict, Field, Strict, model_validator
 from pydantic.alias_generators import to_camel
 
 _CONFIG = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
@@ -28,7 +29,7 @@ Count = Annotated[int, Strict(), Field(gt=0), BeforeValidator(_digits)]
 Flag = Annotated[bool, Strict(), BeforeValidator(_flag)]
 
 
-class ProfileSettings(BaseModel):
+class ProfileSettings(SectionModel):
     """One profile: a driver with its endpoint, key reference and limits (see the README)."""
 
     model_config = _CONFIG
@@ -46,21 +47,21 @@ class ProfileSettings(BaseModel):
     provider_options: dict[str, dict[str, Any]] = {}
 
 
-class WhenSettings(BaseModel):
+class WhenSettings(SectionModel):
     model_config = _CONFIG
 
     locale: str | None = Field(default=None, pattern=r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
     tenant: str | None = Field(default=None, min_length=1)
 
 
-class OverrideSettings(BaseModel):
+class OverrideSettings(SectionModel):
     model_config = _CONFIG
 
     when: WhenSettings
     tasks: dict[str, str]
 
 
-class LimitSettings(BaseModel):
+class LimitSettings(SectionModel):
     """The limits of one task (``limits`` of contracts/llm-routing.schema.json)."""
 
     model_config = _CONFIG
@@ -80,7 +81,7 @@ class LimitSettings(BaseModel):
         return self
 
 
-class RetrySettings(BaseModel):
+class RetrySettings(SectionModel):
     model_config = _CONFIG
 
     attempts: int = Field(default=2, ge=0)
@@ -88,14 +89,14 @@ class RetrySettings(BaseModel):
     max_ms: int = Field(default=30_000, gt=0)
 
 
-class ConcurrencySettings(BaseModel):
+class ConcurrencySettings(SectionModel):
     model_config = _CONFIG
 
     wait_ms: int = Field(default=30_000, gt=0)
     poll_ms: int = Field(default=100, gt=0)
 
 
-class LedgerSettings(BaseModel):
+class LedgerSettings(SectionModel):
     model_config = _CONFIG
 
     enabled: bool = True
@@ -103,13 +104,13 @@ class LedgerSettings(BaseModel):
     """The TS job ``llm.ledger.purge`` deletes the rows older than this. Python runs no purge."""
 
 
-class PricesSettings(BaseModel):
+class PricesSettings(SectionModel):
     model_config = _CONFIG
 
     cache_ms: int = Field(default=60_000, ge=0)
 
 
-class PromptsSettings(BaseModel):
+class PromptsSettings(SectionModel):
     model_config = _CONFIG
 
     dir: str | None = Field(default=None, min_length=1)
@@ -117,7 +118,7 @@ class PromptsSettings(BaseModel):
     cache_ms: int = Field(default=30_000, ge=0)
 
 
-class LlmSettings(BaseModel):
+class LlmSettings(SectionModel):
     """Section ``llm``: profiles, the routing of contracts/llm-routing.schema.json, retry,
     concurrency, the ledger, prices and prompts. Python also reads ``db.url`` for the ledger."""
 

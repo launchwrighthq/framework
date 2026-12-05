@@ -10,7 +10,7 @@ const relativePath = z.string().regex(/^(?!\.\.?(?:\/|$))[\w.-]+(?:\/(?!\.\.?(?:
 
 /** The hashed asset folder of a client deploy. */
 const assets = z
-  .object({
+  .strictObject({
     /** The URL prefix of the hashed assets. A path under it never runs the Worker. */
     prefix: z.string().regex(ASSET_PREFIX, 'must start and end with / and name a folder, for example /assets/').default('/assets/'),
     /** The base URLs that `lw edge probe` checks after a client deploy. */
@@ -20,7 +20,7 @@ const assets = z
 
 /** Chunk retention. */
 const retention = z
-  .object({
+  .strictObject({
     /** Unset: on when the `storage` module is installed or `required` is true. */
     enabled: z.boolean().optional(),
     /** True: a skipped or failed merge fails the deploy before upload. */
@@ -45,7 +45,7 @@ const retention = z
  * - `assets` and `retention` cover the client deploy: the asset prefix, the probe URLs and the
  *   chunk archive.
  */
-export const edgeConfig = z.object({
+export const edgeConfig = z.strictObject({
   providers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   capabilities: z.partialRecord(z.enum(CAPABILITIES), selection).default({}),
   dir: z.string().min(1).default('deploy/edge'),
@@ -56,7 +56,7 @@ export const edgeConfig = z.object({
   tenants: z
     .record(
       z.string().regex(/^[a-z0-9][a-z0-9-]{0,30}$/, 'must be lower case letters, digits and dashes'),
-      z.object({ options: z.record(z.string(), z.unknown()).default({}), vars: z.record(z.string(), z.string()).default({}) }),
+      z.strictObject({ options: z.record(z.string(), z.unknown()).default({}), vars: z.record(z.string(), z.string()).default({}) }),
     )
     .default({}),
   assets,

@@ -3,7 +3,7 @@
 // verdict, and `devbox result --json` names the failed steps and test files.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { type Clock, systemClock, z } from '@launchwrighthq/kernel';
+import { type Clock, messageOf, systemClock, z } from '@launchwrighthq/kernel';
 import { compareVersions } from '@launchwrighthq/kernel/text';
 import { childEnv, NO_TIMEOUT, runChild } from '../../services/process.mts';
 import { PYTHON_SYNC_COMMAND } from '../../services/python-env.mts';
@@ -149,7 +149,7 @@ function parseResult(result: { code: number; lines: string[] }): DevboxJson | st
   try {
     raw = JSON.parse(text);
   } catch (cause) {
-    return `devbox result --json printed broken JSON: ${(cause as Error).message}`;
+    return `devbox result --json printed broken JSON: ${messageOf(cause)}`;
   }
   const parsed = devboxJson.safeParse(raw);
   return parsed.success ? parsed.data : `devbox result --json printed a record that lw test cannot read: ${parsed.error.message}`;
@@ -246,7 +246,7 @@ export function verifyResult(code: number, lines: string[], result: { code: numb
 }
 
 /** The settings of the pinned devbox client, shared by both devbox targets. */
-export const devboxClientConfig = z.object({
+export const devboxClientConfig = z.strictObject({
   /** The pinned client version. The client must serve it (`servesPin`). */
   version: z
     .string()

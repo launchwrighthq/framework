@@ -1,9 +1,9 @@
 // `dev.before`: the project commands that run after the services and before the surfaces.
 import { spawn } from 'node:child_process';
 import { isAbsolute, join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { BeforeConfig } from '../config.mts';
+import { childLines } from '@launchwrighthq/kernel/args';
 
 /** What one command of `dev.before` gets: its folder and its env. */
 export interface BeforeStep {
@@ -32,8 +32,7 @@ function runStep(s: BeforeStep, opts: BeforeOptions, stop: AbortSignal): Promise
   return new Promise((resolve, reject) => {
     const child = spawn(opts.shell ?? '/bin/sh', ['-c', s.step.cmd], { cwd, env: s.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     const prefix = `[before ${s.step.name}] `;
-    if (child.stdout) createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (l) => opts.out(prefix + l));
-    if (child.stderr) createInterface({ input: child.stderr, crlfDelay: Infinity }).on('line', (l) => opts.err(prefix + l));
+    childLines(child, (line, stream) => (stream === 'stdout' ? opts.out(prefix + line) : opts.err(prefix + line)));
     const abort = (): void => {
       if (child.pid === undefined) return;
       try {

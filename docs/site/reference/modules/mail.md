@@ -26,6 +26,7 @@ Mail transports (mailgun, resend, rapidmail, smtp, log), MJML templates per them
 | Templates | `MailRenderer`, `FileTemplates`, `TemplateVersions`, table `mailTemplates` (`mail_templates`) |
 | Webhooks | `MailInbound` with `verify(driver, rawBody, headers)` and `extend()`; `NormalizedEvent` |
 | Command | `lw mail preview <template>` (`commands/mail.command.mts`) |
+| Events | `addressSuppressed`, `addressUnsuppressed`, `templatePublished`, `templateToggled` (`contracts/events/mail.json`). `MailSuppressions` and `TemplateVersions` emit each one through the kernel event bus after the change. An `add` that changes no row emits nothing. |
 | Provider | `mailProvider`, config schema `mailConfig` |
 | Testing | `@launchwrighthq/mail/testing`: `transportContract`, `FakeTransport` |
 

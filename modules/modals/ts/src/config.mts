@@ -30,17 +30,17 @@ const rate = z.string().refine(
  * - `keepDays`: rows shown before this many days go in job `modals.prune` (daily, with `queue`).
  * - `routes`: move the prefix, turn off routes, replace handlers by route id.
  */
-export const modalsConfig = z.object({
+export const modalsConfig = z.strictObject({
   ids: z.array(z.string().regex(MODAL_ID)).default([]),
   events: z
-    .object({
+    .strictObject({
       policy: z.string().min(1).default('modals.events'),
       rate: rate.default('30/min'),
     })
     .default({ policy: 'modals.events', rate: '30/min' }),
   keepDays: z.number().int().min(1).default(180),
   routes: z
-    .object({
+    .strictObject({
       prefix: z.string().optional(),
       disable: z.array(z.string()).default([]),
       replace: z.record(z.string(), handler).default({}),

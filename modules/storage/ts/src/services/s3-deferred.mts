@@ -11,9 +11,15 @@ import {
 } from '../drivers/storage/contract.mts';
 import { parseS3Config, S3_CAPABILITIES, type S3Config } from './s3-config.mts';
 
+/** The part of `@launchwrighthq/storage/s3` that this file loads. */
+interface S3Module {
+  S3StorageDriver: new (raw: Record<string, unknown>) => StorageDriver;
+}
+
 /**
  * The `s3` driver of the manager. It checks the config at once and imports the AWS SDK on its
- * first call, so a process that never uses S3 never loads the SDK.
+ * first call, so a process that never uses S3 never loads the SDK. The specifier is not a literal
+ * for TypeScript, so a program that imports the `.` export loads no AWS SDK types.
  */
 export class DeferredS3StorageDriver extends BaseDriver implements StorageDriver {
   readonly config: S3Config;
@@ -26,7 +32,7 @@ export class DeferredS3StorageDriver extends BaseDriver implements StorageDriver
 
   /** The S3 driver with its SDK client, built on the first call. */
   load(): Promise<StorageDriver> {
-    this.loaded ??= import('../drivers/storage/s3.mts').then((m) => new m.S3StorageDriver(this.raw));
+    this.loaded ??= (import('../drivers/storage/s3.mts' as string) as Promise<S3Module>).then((m) => new m.S3StorageDriver(this.raw));
     return this.loaded;
   }
 

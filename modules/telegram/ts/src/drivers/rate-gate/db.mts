@@ -8,7 +8,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import { telegramState } from '../../schema.mts';
 import { RATE_GATE_SPEC_VERSION, type RateGate } from './contract.mts';
 
-export const dbRateGateConfig = z.object({
+export const dbRateGateConfig = z.strictObject({
   /** The key prefix of the rows in `telegram_state`. */
   prefix: z.string().default('telegram:rg:'),
 });

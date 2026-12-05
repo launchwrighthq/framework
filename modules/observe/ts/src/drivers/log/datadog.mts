@@ -6,7 +6,7 @@ import { batchConfig, type LogLine, toLine } from '../../services/records.mts';
 import { type DriverStamp, type StampOption, stampOf } from '../../services/stamp.mts';
 import { LOG_SPEC_VERSION, type LogDriver, type LogEntry, type LogQuery, type LogRecord } from './contract.mts';
 
-export const datadogConfig = z.object({
+export const datadogConfig = z.strictObject({
   /** The Datadog API key. It goes in the `DD-API-KEY` header and never into a log. */
   apiKey: z.string().min(1),
   /** The Datadog site, for example `datadoghq.com` or `datadoghq.eu`. */

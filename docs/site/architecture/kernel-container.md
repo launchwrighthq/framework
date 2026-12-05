@@ -26,7 +26,10 @@ synced:
   - [Lifetimes](#lifetimes)
   - [Per-Request Services](#per-request-services)
   - [Replacing a Binding](#replacing-a-binding)
+  - [Reacting to a Service Event](#reacting-to-a-service-event)
   - [Decorating a Binding](#decorating-a-binding)
+  - [Policy Tokens](#policy-tokens)
+  - [Joining a Transaction](#joining-a-transaction)
 - [Resolving Services](#resolving-services)
   - [Resolution Errors](#resolution-errors)
   - [Listing the Bindings](#listing-the-bindings)
@@ -158,6 +161,27 @@ register(app) {
 },
 ```
 
+### Reacting to a Service Event {#reacting-to-a-service-event}
+
+A step that runs after a framework service changes state needs no new binding. Each stateful
+service emits a named event after the change, and `contracts/events/<module>.json` lists every
+name with its payload. Listen in the `boot()` of a provider. This listener sends a welcome mail when
+the `rbac` module gives a user a role:
+
+```ts
+import { outbox } from '@launchwrighthq/queue';
+import { roleAssigned } from '@launchwrighthq/rbac';
+
+boot(app) {
+  outbox.on(roleAssigned, async (event) => {
+    await welcome.send(event.payload.userId, event.payload.roleId);
+  }, { name: 'podcasts.role-welcome' });
+},
+```
+
+The listener runs after the commit, at least once. [Events](../digging-deeper/events.md#reacting-to-framework-services)
+gives the delivery rules. Decorate a binding only when the step must run inside the call.
+
 ### Decorating a Binding {#decorating-a-binding}
 
 A project often keeps the logic of a framework service and adds a step around it, such as a count,
@@ -201,6 +225,117 @@ the base binding in `boundBy` and the binder of each decorator in `decoratedBy`.
 call to the inner instance, so a `Proxy` that passes every member disposes the inner instance once.
 A Python provider wraps a service with the `decorate` of dishka, as
 [TypeScript and Python](typescript-python.md#decorating-a-service) shows.
+
+### Policy Tokens {#policy-tokens}
+
+Some services make one decision that a project often wants to change, such as when to try the next
+model. Each such decision is a function under its own token. The module binds the default, which
+keeps the framework behavior. A project binds its own function with `instance`, or wraps the
+default with `decorate`, and the rest of the service stays as it is.
+
+| Module | Token | Default | What it decides |
+|---|---|---|---|
+| `llm` | `LLM_FAILOVER` | `defaultFailover` | After a failed attempt: retry the link, go to the next link, or stop. |
+| `llm` | `LLM_ANSWER_CHECK` | `defaultAnswerCheck` | Whether a chat answer passes before `accept`: a refusal, a blank answer or bad JSON fails. |
+| `llm` | `LLM_CHAIN_WALK` | `defaultChainWalk` | The links of the chain that a call tries, and their order. |
+| `observe` | `OBSERVE_REDACT_WORDS` | `REDACT_TERMS` | The key words whose values redaction hides before a driver sends a record. |
+| `proxy` | `PROXY_CLAIM_FILTER` | `defaultClaimFilter` | Which listed exits a holder may claim. |
+
+In `podcasts`, a blank summary must stop the call instead of trying the next model:
+
+```ts
+import { defaultFailover, LLM_FAILOVER } from '@launchwrighthq/llm';
+import { provider } from '@launchwrighthq/kernel';
+
+export const failoverProvider = provider({
+  name: 'podcasts-failover',
+  requires: ['llm'],
+  register(app) {
+    app.instance(LLM_FAILOVER, (input) => (input.err.kind === 'blank' ? { action: 'stop' } : defaultFailover(input)));
+  },
+});
+```
+
+The function gets the error, the attempt number, the limits of the call and the retry config. The
+budget of the call still applies after it.
+
+In Python, the type of the policy is its key. The module provider provides the default, and a
+project provider after it in the provider list provides its own or decorates it with dishka
+`decorate`.
+
+| Module | Python type | Default |
+|---|---|---|
+| `llm` | `FailoverPolicy`, `AnswerCheck`, `ChainWalk` | `default_failover`, `default_answer_check`, `default_chain_walk` |
+| `observe` | `RedactWords` | `REDACT_TERMS` |
+| `proxy` | `ClaimFilter` | `default_claim_filter` |
+| `gpu` | `LoadSource` | the job table counts of the queue (`queue_loads`) |
+
+```python
+from dishka import Scope, provide
+from launchwright.kernel import Provider
+from launchwright.llm import FailoverAction, FailoverInput, FailoverPolicy, default_failover
+
+
+def stop_at_blank(inp: FailoverInput) -> FailoverAction:
+    return ("stop", 0) if inp.err.kind == "blank" else default_failover(inp)
+
+
+class PodcastFailover(Provider):
+    name = "podcasts-failover"
+    requires = ("llm",)
+    scope = Scope.APP
+
+    @provide
+    def failover(self) -> FailoverPolicy:
+        return stop_at_blank
+```
+
+### Joining a Transaction {#joining-a-transaction}
+
+A service method that writes takes an optional executor: `{ tx }` in TypeScript and `conn=` in
+Python. With it, the method runs its statements in the transaction of the caller, and a nested
+transaction becomes a savepoint. A rollback of the caller removes every row. Without it, the
+method opens its own transaction, as before. `WriteOptions` of `@launchwrighthq/db` is the type of
+the option.
+
+```ts
+import { AUDIT } from '@launchwrighthq/audit';
+import { APPROVALS } from '@launchwrighthq/approvals';
+import { DB } from '@launchwrighthq/db';
+
+await app.get(DB).transaction(async (tx) => {
+  const request = await app.get(APPROVALS).request('episodes.publish', { id }, actor, { tx });
+  await app.get(AUDIT).record({ actor, action: 'episodes.submit', entity: 'episodes', entityId: id, before: null, after: request, tenantId }, { tx });
+});
+```
+
+A Python writer takes a psycopg `AsyncConnection`, and the outbox also takes a SQLAlchemy
+connection or session:
+
+```python
+async with await psycopg.AsyncConnection.connect(url) as conn:
+    await ledger.record(row, conn=conn)
+    await write_outbox(conn, OutboxEvent("episodes.episode.published", {"id": episode_id}))
+```
+
+A service of a module uses `withTx` of `@launchwrighthq/db` to accept the option. The first line of
+the method calls the method again on a view of the service whose Db is `tx`, so the reads of the
+method run in the transaction too:
+
+```ts
+async rename(id: string, name: string, opts: WriteOptions = {}): Promise<Show> {
+  if (opts.tx) return withTx(this, opts.tx).rename(id, name);
+  // ... queries through this.db
+}
+```
+
+A check that another service makes, such as `rbac.can`, reads outside the transaction. With
+PGlite, which runs one statement at a time, call such a service before the transaction or pass it
+the same `tx`.
+
+A Python store that opens its own connection takes an injected `connect`, for example a pool. The
+guard `tools/tests/guards/repo/direct-connect.test.mts` fails on a module file that calls
+`psycopg ... connect(` with no `connect` parameter, or builds a `pg` pool outside `db`.
 
 ## Resolving Services {#resolving-services}
 

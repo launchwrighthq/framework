@@ -7,7 +7,7 @@ import { type MailMessage, type MailTransport, type SendResult, TRANSPORT_SPEC_V
 export const RAPIDMAIL_API = 'https://api.rapidmail.work';
 
 /** Config of the `rapidmail` transport (rapidmail.work `POST /v1/emails`). */
-export const rapidmailTransportConfig = z.object({
+export const rapidmailTransportConfig = z.strictObject({
   /** An API key with the scope `emails:send`, `rm_live_...`. It goes only into the bearer header. */
   apiKey: z.string().min(1),
   endpoint: z.url().default(RAPIDMAIL_API),

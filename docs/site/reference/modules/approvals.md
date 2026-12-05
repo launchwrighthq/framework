@@ -20,6 +20,7 @@ Approval queue: a kind registry, tenant-scoped requests, one guarded state trans
 |---|---|
 | Kinds | `defineApprovalKind`, `ApprovalKind`, `ApprovalKindDefinition`, `ApplyContext`, `KindRegistry`, `KIND` |
 | Queue | token `APPROVALS`, `Approvals`, `ApprovalService`, `ApprovalDeps`, `ApprovalRequest`, `ApprovalFilter`, `ApprovalState`, `ReviewDecision`, `TRANSITIONS`, `AUDIT_ENTITY` |
+| Events | `requestCreated`, `requestApproved`, `requestRejected`, `requestCancelled` (`contracts/events/approvals.json`). `ApprovalService` emits each one after the change commits. |
 | Table | `requests` (also from `@launchwrighthq/approvals/schema`) |
 | Provider | `approvalsProvider` (requires `db`, `rbac`, `audit`), config schema `approvalsConfig` |
 | Leaves | `approvalsPermissions`: `approvals.read`, `approvals.review` |
@@ -40,7 +41,9 @@ Approval queue: a kind registry, tenant-scoped requests, one guarded state trans
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `allowSelfReview` | `boolean` | `false` | True lets a requester review their own request. |
-| `maxLimit` | `integer` | `200` | The largest page that `list` gives. The default page is 50. |
+| `defaultLimit` | `integer` | `50` | The page that `list` gives when the caller names no limit. |
+| `maxLimit` | `integer` | `200` | The largest page that `list` gives. |
+| `summaryMax` | `integer` | `300` | The most characters of a stored error summary (`last_error`). |
 
 ## Tables {#tables}
 

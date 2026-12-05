@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { fakeClock, redirectTrap } from '../../../src/testing/index.mts';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import {
   isRedirect,
   type ProviderFetch,
   type ProviderFetchInit,
   providerRequest,
+  readProviderBody,
   REDIRECT_STATUSES,
   retryAfterMs,
   safeUrl,
@@ -128,6 +130,55 @@ describe('providerRequest', () => {
 
   it('throws read for a body that is not JSON', async () => {
     await expect(call(stubFetch(() => new Response('<html>')).fetch)).rejects.toMatchObject({ code: 'deploy.server.read', context: { status: 200 } });
+  });
+
+  it('returns the unread body stream when asked for a stream', async () => {
+    const res = await call(stubFetch(() => new Response('data: 1\n\n')).fetch, { expect: 'stream' });
+    expect(res.body).toBeInstanceOf(ReadableStream);
+    expect(await new Response(res.body as ReadableStream).text()).toBe('data: 1\n\n');
+  });
+
+  it('reads and fails a status that does not pass when asked for a stream', async () => {
+    const { fetch } = stubFetch(() => Response.json({ error: { message: 'bad model' } }, { status: 422 }));
+    await expect(call(fetch, { expect: 'stream' })).rejects.toMatchObject({ code: 'deploy.server.refused', context: { detail: 'bad model' } });
+  });
+
+  it('sends the FormData body as it is', async () => {
+    const form = new FormData();
+    form.set('file', new Blob(['abc']), 'a.txt');
+    const { fetch, sent } = stubFetch(() => new Response(''));
+    await call(fetch, { req: { method: 'POST', url: URL_WITH_KEY, body: form } });
+    expect(sent[0]?.init.body).toBe(form);
+    expect(sent[0]?.init.headers).not.toHaveProperty('content-type');
+  });
+
+  it('aborts the call with the signal of the caller', async () => {
+    const caller = new AbortController();
+    const { fetch, sent } = stubFetch(() => new Response(''));
+    await call(fetch, { signal: caller.signal, timeoutMs: 60_000 });
+    expect(sent[0]?.init.signal?.aborted).toBe(false);
+    caller.abort();
+    expect(sent[0]?.init.signal?.aborted).toBe(true);
+  });
+});
+
+describe('readProviderBody', () => {
+  const schema = z.object({ id: z.number() });
+  const facts = { area: 'ops.cost', supplier: 'vast', what: 'invoice' };
+
+  it('returns the body that matches the schema', () => {
+    expect(readProviderBody(schema, { id: 3 }, facts)).toEqual({ id: 3 });
+  });
+
+  it('fails a body that does not match with the read code, the field and no value', () => {
+    let err: unknown;
+    try {
+      readProviderBody(schema, { id: 'secret-value' }, facts);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toMatchObject({ code: 'ops.cost.read', message: 'vast: unreadable invoice body (at id)', context: { supplier: 'vast', field: 'id' } });
+    expect(JSON.stringify((err as { context: object }).context)).not.toContain('secret-value');
   });
 });
 

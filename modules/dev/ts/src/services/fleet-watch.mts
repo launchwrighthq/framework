@@ -4,7 +4,7 @@
 import { type FSWatcher, watch } from 'node:fs';
 import { lstat, readdir, readlink } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import { type Clock, LaunchwrightError } from '@launchwrighthq/kernel';
+import { type Clock, LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { hashFile, sha256 } from '@launchwrighthq/kernel/fs';
 
 /** The quiet time before a check. */
@@ -92,7 +92,7 @@ export class CodeWatch {
     const w = new CodeWatch(opts);
     [w.lastCode, w.startBase] = await Promise.all([treeHash(opts.root, opts.paths.code), treeHash(opts.root, opts.paths.base)]);
     w.lastBase = w.startBase;
-    w.handle = opts.watch([...opts.paths.code, ...opts.paths.base], () => w.changed(), (cause) => opts.log(`code watch failed: ${(cause as Error).message}`));
+    w.handle = opts.watch([...opts.paths.code, ...opts.paths.base], () => w.changed(), (cause) => opts.log(`code watch failed: ${messageOf(cause)}`));
     opts.log(`code watch on ${opts.targets.join(', ')}: a code change publishes the overlay after ${(opts.debounceMs ?? CODE_WATCH_DEBOUNCE_MS) / 1000} s of quiet`);
     return w;
   }
@@ -106,10 +106,10 @@ export class CodeWatch {
     this.opts.clock.sleep(this.opts.debounceMs ?? CODE_WATCH_DEBOUNCE_MS, wait.signal).then(
       () => {
         if (this.pending === wait) this.pending = undefined;
-        this.checking = this.checking.then(() => this.check()).catch((cause: unknown) => this.opts.log(`code watch failed: ${(cause as Error).message}`));
+        this.checking = this.checking.then(() => this.check()).catch((cause: unknown) => this.opts.log(`code watch failed: ${messageOf(cause)}`));
       },
       (cause: unknown) => {
-        if (!wait.signal.aborted) this.opts.log(`code watch failed: ${(cause as Error).message}`);
+        if (!wait.signal.aborted) this.opts.log(`code watch failed: ${messageOf(cause)}`);
       },
     );
   }

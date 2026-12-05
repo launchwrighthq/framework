@@ -1,7 +1,12 @@
 {
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true
+    "rootDir": ".."
   },
-  "include": ["src/**/*.mts", "tests/**/*.mts"]
+  "include": ["src/**/*.mts", "tests/**/*.mts", "../fixtures/permissions.gen.expected.mts"],
+  "references": [
+    { "path": "../../audit/ts" },
+    { "path": "../../db/ts" },
+    { "path": "../../kernel/ts" }
+  ]
 }

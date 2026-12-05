@@ -4,7 +4,7 @@ import { RELEASE_ID, z } from '@launchwrighthq/kernel';
 const label = z.string().regex(/^[A-Za-z0-9._-]+$/, 'a runner label holds only letters, digits, ".", "_" and "-"');
 
 /** One step of the gate. */
-export const gateStep = z.object({
+export const gateStep = z.strictObject({
   /** The name in the gate report, for example `typecheck`. */
   name: z.string().min(1),
   /** The command, run with `bash -c` in the project root. */
@@ -33,7 +33,7 @@ export type GateStep = z.infer<typeof gateStep>;
  * `lw verify`. The test target of `lw verify` comes from config section `testing` (`targets.full`).
  */
 export const ciConfig = z
-  .object({
+  .strictObject({
     runner: z.enum(['github', 'ubicloud', 'self-hosted']).default('github'),
     labels: z.array(label).default([]),
     /** Where `lw ci workflows` writes and where `lw ci run` reads, relative to the project root. */
@@ -52,7 +52,7 @@ export const ciConfig = z
     testShards: z.number().int().min(1).max(64).default(4),
     /** Registry retention: `lw ci prune`. */
     registry: z
-      .object({
+      .strictObject({
         default: z.string().min(1).default('fake'),
         drivers: z.record(z.string(), z.record(z.string(), z.unknown())).prefault({}),
         /** The repositories (ghcr.io packages, DOCR repositories) that a prune reads. */

@@ -10,7 +10,7 @@ import {
   type HostnameStatus,
 } from './contract.mts';
 
-const config = z.looseObject({
+export const config = z.looseObject({
   /** The certificate authority of new subscriptions: `certainly`, `lets-encrypt` or `globalsign`. */
   certificateAuthority: z.enum(['certainly', 'lets-encrypt', 'globalsign']).default('certainly'),
 });

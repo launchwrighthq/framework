@@ -3,7 +3,7 @@
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any, cast
 
-from launchwright.kernel import BaseDriver, LaunchwrightError
+from launchwright.kernel import BaseDriver, LaunchwrightError, SectionModel
 from launchwright.ratelimit.drivers.store.contract import (
     FIXED_WINDOW,
     RATE_STORE_SPEC_VERSION,
@@ -20,7 +20,7 @@ from launchwright.ratelimit.services.algorithm import (
     window_start,
 )
 from launchwright.ratelimit.services.facts import facts_text
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 from redis.asyncio import Redis
 from redis.backoff import NoBackoff
@@ -80,10 +80,10 @@ return { ok, tostring(c), tostring(p), tostring(s) }
 """One atomic step of a bucket in a Redis hash. The text of ``TAKE_SCRIPT`` in ``redis.mts``."""
 
 
-class RedisStoreConfig(BaseModel):
+class RedisStoreConfig(SectionModel):
     """Config of the ``redis`` store: ``ratelimit.drivers.redis``. Keys take snake or camel case."""
 
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     url: str = Field(min_length=1)
     """The connection URL, for example ``redis://127.0.0.1:6379/0``. Required."""

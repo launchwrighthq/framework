@@ -29,6 +29,7 @@ API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per versi
 | Idempotency | `IdempotencyStore`, `withIdempotency`, token `IDEMPOTENCY` |
 | MCP | `McpServer`, `toolOf`, `mcpEntries`, `MCP_PROTOCOL_VERSIONS` |
 | OAuth | `OAuthService`, `OAuthError`, `validRedirect`, `isMetadataClientId`, token `OAUTH` |
+| Events | `keyCreated`, `keyRevoked`, `keyRotated`, `clientRegistered`, `grantCreated`, `grantRevoked` (`contracts/events/api.json`). The services emit each one after the change commits. No payload holds a key, a token or a hash. |
 | Import | `renderImport`, `sampleOf`, `pascal`, `apiCommand` |
 | Client | `renderClient`, `clientName`, `tsType` |
 | Routes | `apiRoutes(app, catalogue)` |
@@ -56,6 +57,7 @@ API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per versi
 | `keys.secretLength` | `integer` | `32` | The key format. |
 | `keys.separator` | `string` | `""` | The key format. |
 | `keys.touchSeconds` | `integer` | `60` | The shortest time between two `last_used_at` writes of a key. |
+| `mcp.batchMax` | `integer` | `100` | The most messages of one JSON-RPC batch. A larger batch gets 400. |
 | `mcp.instructions` | `string` | optional | The server info of `initialize`. Its `version` is `version` of config section `stamp`. |
 | `mcp.name` | `string` | `"launchwright"` | The server info of `initialize`. Its `version` is `version` of config section `stamp`. |
 | `mcp.version` | `custom` | optional | Removed. Boot fails with the key `api.mcp.version`: the MCP server names the version of config section `stamp`. |
@@ -65,12 +67,17 @@ API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per versi
 | `oauth.consentUrl` | `string` | optional | The consent page and the auth method of the decision route. |
 | `oauth.grants.enabled` | `boolean` | `false` | See OAuth options. |
 | `oauth.grants.max` | `integer` | optional | See OAuth options. |
+| `oauth.grants.touchMs` | `integer` | `60000` | The shortest time between two `last_used_at` writes of a grant. |
 | `oauth.metadataDocuments` | `boolean` | `false` | See OAuth options. |
+| `oauth.metadataFreshMs` | `integer` | `3600000` | The read of a client ID metadata document: the largest body, the timeout, and the time before a new read. |
+| `oauth.metadataMaxBytes` | `integer` | `65536` | The read of a client ID metadata document: the largest body, the timeout, and the time before a new read. |
+| `oauth.metadataTimeoutMs` | `integer` | `3000` | The read of a client ID metadata document: the largest body, the timeout, and the time before a new read. |
 | `oauth.nativeRedirects` | `boolean` | `false` | See OAuth options. |
 | `oauth.rateLimit.register` | `string` | optional | Rates per client address. |
 | `oauth.rateLimit.token` | `string` | optional | Rates per client address. |
 | `oauth.refreshTtlDays` | `integer` | `30` | Lifetimes. |
 | `oauth.storedRequests` | `boolean` | `false` | See OAuth options. |
+| `oauth.uriMax` | `integer` | `2048` | The longest redirect URI and client ID URL, in characters. |
 | `rateLimit` | `string` | optional | One bucket per caller across all endpoints: a rate such as `600/min`, or a `ratelimit` policy name. Absent: policy `api.default` when it exists. |
 | `routes.disable` | `array` | optional | Moves, turns off or replaces the module routes. |
 | `routes.prefix` | `string` | optional | Moves, turns off or replaces the module routes. |

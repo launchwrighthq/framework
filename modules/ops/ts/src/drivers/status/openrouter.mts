@@ -4,7 +4,7 @@ import { money } from '../../services/money.mts';
 import { balanceReading } from '../../services/reading.mts';
 import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './contract.mts';
 
-export const openrouterStatusConfig = z.object({
+export const openrouterStatusConfig = z.strictObject({
   apiKey: z.string().min(1),
   minBalance: z.number().default(10),
   url: z.url().default('https://openrouter.ai/api/v1'),

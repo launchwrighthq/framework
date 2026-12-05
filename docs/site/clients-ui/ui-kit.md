@@ -90,6 +90,11 @@ Solid kit with `vite-plugin-solid`, which the `webPreset` of [Builds](builds.md)
 kit needs React 19. The two kits also export `createToastStore`, so a browser bundle takes the
 toast store from the kit and does not import the kernel.
 
+The two kits behave the same. The state and the keyboard rules of the searchable select, the
+menu, the tabs, the popover, the tooltip and the copy button are written once, as state machines
+that import no UI library. Each kit renders the state of the machine and keeps only its markup.
+An overlay of either kit uses one Escape and Tab rule.
+
 `@launchwrighthq/ui` and `@launchwrighthq/ui/react` also export `createStaleReload`. It is the
 cache-busting reload after a deploy that the client and the console share.
 [Stale Bundles](client-apps.md#stale-bundles) explains it.
@@ -401,7 +406,9 @@ describe('the network toast', () => {
 ```
 
 The tests of the module render each component to a string in a `node` project and check roles and
-ARIA attributes. A `dom` project runs the keyboard, overlay and scroll lock tests in jsdom.
+ARIA attributes. A `dom` project runs the keyboard, overlay and scroll lock tests in jsdom. One
+of them drives a state machine alone with a list of keys, then presses the same keys in the Solid
+and the React control, and expects each kit to show the state of the machine after each key.
 
 ## Reference {#reference}
 

@@ -1,5 +1,6 @@
 import type { Db } from '@launchwrighthq/db';
 import { createTestDb } from '@launchwrighthq/db/testing';
+import type { EventBus } from '@launchwrighthq/kernel';
 import { fakeClock } from '@launchwrighthq/kernel/testing';
 import { type Actor, createPermissionRegistry, rbacPermissions, RbacStore, rolePermissions, roles, userRoles } from '@launchwrighthq/rbac';
 import { sql } from 'drizzle-orm';
@@ -197,5 +198,20 @@ describe('review', () => {
     expect(await failure(catalog.review(actor('viewer'), row.id, 'approved'))).toMatchObject({ code: 'lora.forbidden', context: { permission: 'lora.review' } });
     expect(await failure(catalog.review(actor('admin2', T2), row.id, 'approved'))).toMatchObject({ code: 'lora.not-found' });
     expect(await failure(catalog.review(actor('admin1'), row.id, 'pending' as never))).toMatchObject({ code: 'lora.review.decision' });
+  });
+});
+
+describe('events', () => {
+  it('emits an event after each register and each review', async () => {
+    const seen: Array<[string, unknown]> = [];
+    const events: Pick<EventBus, 'emit'> = { emit: async (e, payload) => void seen.push([e.name, payload]) };
+    const withEvents = new LoraService({ db, rbac, events }, { maxLimit: 20 });
+    const row = await withEvents.register(actor('admin1'), input());
+    await withEvents.review(actor('admin1'), row.id, 'approved');
+    const payload = { loraId: row.id, tenantId: T1, ownerKind: 'tenant', ownerId: T1, name: 'poster-style', version: 1 };
+    expect(seen).toEqual([
+      ['lora.lora_registered', { ...payload, reviewStatus: 'pending' }],
+      ['lora.lora_reviewed', { ...payload, reviewStatus: 'approved' }],
+    ]);
   });
 });

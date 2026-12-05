@@ -4,7 +4,3 @@ modules/broadcasts/ts/src/services/audience.mts CORE_REACH
 modules/deploy/ts/src/services/registry.mts REGISTRY_HOSTS
 modules/deploy/ts/src/services/registry.mts REGISTRY_KEYS
 modules/deploy/ts/src/services/target-keys.mts TARGET_DRIVER_KEYS
-modules/edge/ts/src/services/manager.mts STACK_OPTION_KEYS
-modules/gpu/py/src/launchwright/gpu/placement/services/loads.py JOB_TABLE_URL
-modules/llm/ts/src/services/profiles.mts BUILTIN_DRIVERS
-modules/proxy/ts/src/services/profiles.mts BUILT_IN

@@ -2,7 +2,7 @@
 // environment `dev-<machine>` of the run.
 import { execFile } from 'node:child_process';
 import { hostname } from 'node:os';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 
 /** What the run reads about the GPU of this machine. Tests give their own. */
 export interface GpuProbe {
@@ -70,7 +70,7 @@ export async function localGpu(probe: GpuProbe): Promise<{ host: LocalGpu } | { 
   try {
     smi = await probe.nvidiaSmi();
   } catch (cause) {
-    return { failed: `nvidia-smi failed: ${(cause as Error).message}` };
+    return { failed: `nvidia-smi failed: ${messageOf(cause)}` };
   }
   const host = parseNvidiaSmi(smi, machineName(probe.hostname()));
   if (host === undefined) return { failed: 'nvidia-smi lists no GPU' };
@@ -78,7 +78,7 @@ export async function localGpu(probe: GpuProbe): Promise<{ host: LocalGpu } | { 
   try {
     runtimes = await probe.dockerRuntimes();
   } catch (cause) {
-    return { failed: `docker info failed: ${(cause as Error).message}` };
+    return { failed: `docker info failed: ${messageOf(cause)}` };
   }
   if (!runtimes.includes('nvidia')) return { failed: `Docker has no nvidia runtime (runtimes: ${runtimes.join(', ') || 'none'}); install the NVIDIA Container Toolkit` };
   return { host };

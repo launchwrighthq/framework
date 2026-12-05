@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
-import { type Lease, type LeaseOptions, type ProxyEndpoint, ProxyFault } from '../drivers/proxy/contract.mts';
+import { type Lease, type LeaseOptions, type LeaseRequest, type ProxyEndpoint, ProxyFault } from '../drivers/proxy/contract.mts';
 
 const ALNUM = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
@@ -50,8 +50,7 @@ export function pickProxy(
   driver: string,
   inventory: readonly ProxyEndpoint[],
   identity: string,
-  sticky: boolean,
-  opts: LeaseOptions & { taken?: ReadonlySet<string> },
+  opts: LeaseRequest & { taken?: ReadonlySet<string> },
 ): ProxyEndpoint {
   const country = opts.country?.toUpperCase();
   const candidates = inventory
@@ -64,7 +63,7 @@ export function pickProxy(
       context: { driver, ...(country !== undefined ? { country } : {}), excluded: opts.exclude?.length ?? 0 },
     });
   }
-  const index = sticky ? stableIndex(identity, pool.length) : randomInt(pool.length);
+  const index = opts.sticky ? stableIndex(identity, pool.length) : randomInt(pool.length);
   return pool[index] as ProxyEndpoint;
 }
 
@@ -109,13 +108,13 @@ export class LeaseBook {
   }
 
   /** Builds a lease for a proxy. */
-  make(identity: string, sticky: boolean, proxy: ProxyEndpoint, opts: { id?: string; ttlMs?: number } = {}): Lease {
+  make(identity: string, proxy: ProxyEndpoint, opts: { sticky: boolean; id?: string; ttlMs?: number }): Lease {
     const createdAt = this.now();
     return {
       id: opts.id ?? leaseId(proxy.profile),
       profile: proxy.profile,
       identity,
-      sticky,
+      sticky: opts.sticky,
       proxy,
       createdAt,
       ...(opts.ttlMs !== undefined ? { expiresAt: new Date(createdAt.getTime() + opts.ttlMs) } : {}),

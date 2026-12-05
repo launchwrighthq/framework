@@ -5,7 +5,7 @@ import { factsText } from '../../services/facts.mts';
 import { RATE_STORE_SPEC_VERSION, type RateStoreDriver, type StoredBucket } from './contract.mts';
 
 /** Config of the `redis` store: `ratelimit.drivers.redis`. */
-export const redisStoreConfig = z.object({
+export const redisStoreConfig = z.strictObject({
   /** The connection URL, for example `redis://127.0.0.1:6379/0`. Required. */
   url: z.string().min(1),
   /** A prefix for every key, so that apps can share one Redis. */

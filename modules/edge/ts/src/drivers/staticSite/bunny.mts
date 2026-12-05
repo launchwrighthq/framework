@@ -18,7 +18,7 @@ import {
   type StaticSiteSettings,
 } from './contract.mts';
 
-const config = z.looseObject({
+export const config = z.looseObject({
   /** The main region of a new storage zone: `DE`, `NY`, `LA`, `SG` (Bunny API). Default `DE`. */
   storageRegion: z.enum(['DE', 'NY', 'LA', 'SG']).default('DE'),
 });

@@ -1,6 +1,6 @@
 import { SendMessageCommand } from '@aws-sdk/client-sqs';
 import { afterAll, describe, expect, it } from 'vitest';
-import { SqsQueueDriver } from '../../../../src/index.mts';
+import { SqsQueueDriver } from '../../../../src/drivers/queue/sqs.mts';
 import { SqsSim } from '../../../support/sqs-sim.mts';
 
 describe('SqsQueueDriver', () => {

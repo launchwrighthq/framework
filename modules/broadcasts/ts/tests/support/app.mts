@@ -6,13 +6,12 @@ import { auditLog, auditProvider } from '@launchwrighthq/audit';
 import { authProvider, authTables, USERS } from '@launchwrighthq/auth';
 import { cacheProvider } from '@launchwrighthq/cache';
 import { type AnyLwTable, DB, type Db, DEFAULT_TENANT_ID, dbProvider } from '@launchwrighthq/db';
-import { createTables } from '@launchwrighthq/db/testing';
+import { createTables, snapshotDb, snapshotDbProvider } from '@launchwrighthq/db/testing';
 import { type App, createApp, provider, type Provider } from '@launchwrighthq/kernel';
 import { mailProvider } from '@launchwrighthq/mail';
 import { NOTIFY, notifyProvider, notifyTables, RECIPIENTS } from '@launchwrighthq/notify';
 import { FakeChannel, FakeRecipientResolver } from '@launchwrighthq/notify/testing';
-import { QUEUE, queueProvider, type Worker } from '@launchwrighthq/queue';
-import { createQueueTables } from '@launchwrighthq/queue/testing';
+import { QUEUE, queueProvider, queueTables, type Worker } from '@launchwrighthq/queue';
 import { rbacProvider, rolePermissions, roles, userRoles } from '@launchwrighthq/rbac';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { BROADCASTS, broadcastsProvider, broadcastsTables, type CampaignService } from '../../src/index.mts';
@@ -38,7 +37,7 @@ export interface TestApp {
 
 export interface TestAppOptions {
   broadcasts?: Record<string, unknown>;
-  /** The PGlite folder. With it, `createTables` runs only when `fresh` is true. */
+  /** The PGlite folder. With it, `createTables` runs only when `fresh` is true. Without it, the app loads a snapshot. */
   dataDir?: string;
   fresh?: boolean;
   providers?: Provider[];
@@ -62,8 +61,10 @@ export async function testApp(opts: TestAppOptions = {}): Promise<TestApp> {
       a.singleton(RECIPIENTS, () => resolver);
     },
   });
+  const tables = [...queueTables, ...authTables, roles, rolePermissions, userRoles, auditLog, ...notifyTables, ...broadcastsTables, ...(opts.tables ?? [])];
+  const snapshot = opts.dataDir === undefined ? [snapshotDbProvider(await snapshotDb({ tables }))] : [];
   const app = createApp({
-    providers: [dbProvider, queueProvider, rbacProvider, auditProvider, secretsProvider, mailProvider, cacheProvider, notifyProvider, channels, authProvider, ...(opts.providers ?? []), broadcastsProvider],
+    providers: [dbProvider, ...snapshot, queueProvider, rbacProvider, auditProvider, secretsProvider, mailProvider, cacheProvider, notifyProvider, channels, authProvider, ...(opts.providers ?? []), broadcastsProvider],
     config: {
       db: { driver: 'pglite', defaultTenant: true, ...(opts.dataDir !== undefined ? { dataDir: opts.dataDir } : {}) },
       queue: { default: 'postgres', outbox: { relay: false }, retention: { enabled: false }, scheduler: { enabled: false } },
@@ -79,10 +80,7 @@ export async function testApp(opts: TestAppOptions = {}): Promise<TestApp> {
   opts.register?.(app);
   await app.boot();
   const db = app.get(DB);
-  if (opts.dataDir === undefined || opts.fresh === true) {
-    await createQueueTables(db);
-    await createTables(db, [...authTables, roles, rolePermissions, userRoles, auditLog, ...notifyTables, ...broadcastsTables, ...(opts.tables ?? [])]);
-  }
+  if (opts.dataDir !== undefined && opts.fresh === true) await createTables(db, tables);
   const worker = app.get(QUEUE).worker({ scheduler: false, concurrency: 1 });
   return {
     app,

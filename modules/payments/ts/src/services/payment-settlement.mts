@@ -1,4 +1,4 @@
-// The settlement layer of `PaymentService`: one provider status applied to one locked payment in
+// The settlement part of `PaymentService`: one provider status applied to one locked payment in
 // the transaction of the caller. Every state change goes through `transition()`, and every event
 // goes into the outbox in the same transaction.
 import { type Db, lockClass, scopedQuery, tenantScope } from '@launchwrighthq/db';
@@ -7,19 +7,19 @@ import { writeOutbox } from '@launchwrighthq/queue';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { PaymentEvent, SettlementProof, SubscriptionUpdate } from '../drivers/payment/contract.mts';
 import {
-  PAYMENT_DISPUTED,
-  PAYMENT_REFUNDED,
-  PAYMENT_SETTLED,
+  paymentDisputed,
+  paymentRefunded,
+  paymentSettled,
   type PaymentDisputedPayload,
   type PaymentRefundedPayload,
   type PaymentSettledPayload,
-  SUBSCRIPTION_UPDATED,
+  subscriptionUpdated,
   type SubscriptionUpdatedPayload,
 } from '../events.mts';
 import { type OrderRow, orders, type PaymentRow, payments, reversals } from '../schema.mts';
 import type { Subject } from './entitlements.mts';
 import { money, moneyJson } from './money.mts';
-import { PaymentLookups } from './payment-lookups.mts';
+import type { PaymentLookups } from './payment-lookups.mts';
 import { addDays, REFUNDABLE, SETTLED, subjectOf } from './payment-rules.mts';
 import type { ApplyOutcome } from './payment-types.mts';
 import { canTransition, type OrderState, type PaymentState, transition } from './transition.mts';
@@ -27,8 +27,10 @@ import { canTransition, type OrderState, type PaymentState, transition } from '.
 /** The advisory lock class of one on-chain proof, so two payments never consume one fill twice. */
 export const PROOF_LOCK = lockClass('payments.proof');
 
-export abstract class PaymentSettlement extends PaymentLookups {
-  protected async applyStatus(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent, proof: SettlementProof | undefined): Promise<ApplyOutcome> {
+export class PaymentSettlement {
+  constructor(private readonly base: PaymentLookups) {}
+
+  async applyStatus(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent, proof: SettlementProof | undefined): Promise<ApplyOutcome> {
     switch (event.status) {
       case 'succeeded':
         return this.settle(tx, name, payment, event, proof);
@@ -52,13 +54,13 @@ export abstract class PaymentSettlement extends PaymentLookups {
   }
 
   /** Settles one locked payment once: payment `succeeded`, order `paid`, entitlements, outbox row. */
-  protected async settle(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent, proof: SettlementProof | undefined): Promise<ApplyOutcome> {
+  async settle(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent, proof: SettlementProof | undefined): Promise<ApplyOutcome> {
     if (SETTLED.has(payment.state)) return 'already';
     if (!canTransition('payment', payment.state, 'succeeded')) return 'ignored';
     const checkout = payment.checkout;
     const stored = checkout?.kind === 'store' ? await this.storeReceived(tx, name, payment, checkout.productId, event) : await this.moneyReceived(tx, name, payment, event, proof);
     if (stored === 'underpaid' || stored === 'mismatch') return stored;
-    const now = this.now();
+    const now = this.base.now();
     const paid = await transition(tx, 'payment', payment, payment.state as PaymentState, 'succeeded', {
       received: stored,
       chargeRef: event.chargeRef ?? payment.chargeRef,
@@ -66,7 +68,7 @@ export abstract class PaymentSettlement extends PaymentLookups {
       settledAt: now,
       lastError: null,
     });
-    const order = await this.lockOrder(tx, paid.orderId);
+    const order = await this.base.lockOrder(tx, paid.orderId);
     if (!order) throw new LaunchwrightError('payments.not-found', `Payment ${paid.id} has no order.`, { context: { paymentId: paid.id } });
     let duplicate = true;
     if (canTransition('order', order.state, 'paid')) {
@@ -77,11 +79,11 @@ export abstract class PaymentSettlement extends PaymentLookups {
         ...(sub ? { subscriptionRef: order.subscriptionRef ?? sub.ref, subscriptionState: sub.state, subscriptionPeriodEnd: sub.periodEnd ?? null } : {}),
       });
       // A refund or a dispute came first: the payment settles, but it grants nothing.
-      if (await this.reversed(tx, name, paid, event)) this.deps.log?.warn('payments.settle.reversed', { driver: name, orderId: order.id, paymentId: paid.id });
+      if (await this.reversed(tx, name, paid, event)) this.base.deps.log?.warn('payments.settle.reversed', { driver: name, orderId: order.id, paymentId: paid.id });
       else await this.grantOrder(tx, paidOrder, sub?.periodEnd);
       duplicate = false;
     } else {
-      this.deps.log?.warn('payments.settle.duplicate', { driver: name, orderId: order.id, paymentId: paid.id, orderState: order.state });
+      this.base.deps.log?.warn('payments.settle.duplicate', { driver: name, orderId: order.id, paymentId: paid.id, orderState: order.state });
     }
     const payload: PaymentSettledPayload = {
       orderId: order.id,
@@ -95,7 +97,7 @@ export abstract class PaymentSettlement extends PaymentLookups {
       renewal: false,
       trial: event.trial === true,
     };
-    await writeOutbox(tx, { name: PAYMENT_SETTLED.name, tenantId: paid.tenantId, payload });
+    await writeOutbox(tx, { name: paymentSettled.name, tenantId: paid.tenantId, payload });
     return 'settled';
   }
 
@@ -104,17 +106,17 @@ export abstract class PaymentSettlement extends PaymentLookups {
    * than the price or another currency arrived. With a proof, the payment records the price, so a
    * batched fill pays each order once.
    */
-  protected async moneyReceived(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent, proof: SettlementProof | undefined): Promise<bigint | null | 'underpaid'> {
+  async moneyReceived(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent, proof: SettlementProof | undefined): Promise<bigint | null | 'underpaid'> {
     const received = proof?.received ?? event.amount;
     if (!received) return null;
     let available = received.minor;
     if (received.currency === payment.currency && proof) {
       await tx.execute(sql`select pg_advisory_xact_lock(${PROOF_LOCK}::int4, hashtext(${proof.proof}))`);
-      available -= await this.creditedElsewhere(tx, name, payment.id, proof.proof);
+      available -= await this.base.creditedElsewhere(tx, name, payment.id, proof.proof);
     }
     if (received.currency === payment.currency && available >= payment.amount) return proof ? payment.amount : received.minor;
     await this.noteUnsettled(tx, payment, `received ${available} ${received.currency}, expected ${payment.amount} ${payment.currency}`);
-    this.deps.log?.error('payments.settle.underpaid', { driver: name, paymentId: payment.id, received: available.toString(), currency: received.currency });
+    this.base.deps.log?.error('payments.settle.underpaid', { driver: name, paymentId: payment.id, received: available.toString(), currency: received.currency });
     return 'underpaid';
   }
 
@@ -123,20 +125,20 @@ export abstract class PaymentSettlement extends PaymentLookups {
    * currency, so the store's check of the product and the period decides, and the payment records
    * the order price, or 0 for a free trial. Another product than the checkout gives `mismatch`.
    */
-  protected async storeReceived(tx: Db, name: string, payment: PaymentRow, productId: string, event: PaymentEvent): Promise<bigint | 'mismatch'> {
+  async storeReceived(tx: Db, name: string, payment: PaymentRow, productId: string, event: PaymentEvent): Promise<bigint | 'mismatch'> {
     if (event.productId === productId) return event.trial ? 0n : payment.amount;
     await this.noteUnsettled(tx, payment, `product ${event.productId ?? 'none'}, expected ${productId}`);
-    this.deps.log?.error('payments.settle.product', { driver: name, paymentId: payment.id });
+    this.base.deps.log?.error('payments.settle.product', { driver: name, paymentId: payment.id });
     return 'mismatch';
   }
 
-  protected async noteUnsettled(tx: Db, payment: PaymentRow, note: string): Promise<void> {
+  async noteUnsettled(tx: Db, payment: PaymentRow, note: string): Promise<void> {
     await scopedQuery(tx, payments, tenantScope(payment.tenantId)).update({ lastError: note }, eq(payments.id, payment.id));
   }
 
-  protected async applyRefund(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent): Promise<ApplyOutcome> {
+  async applyRefund(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent): Promise<ApplyOutcome> {
     if (!REFUNDABLE.has(payment.state)) {
-      this.deps.log?.warn('payments.refund.unpaid', { driver: name, paymentId: payment.id, state: payment.state });
+      this.base.deps.log?.warn('payments.refund.unpaid', { driver: name, paymentId: payment.id, state: payment.state });
       return payment.state === 'refunded' ? 'already' : 'ignored';
     }
     const remaining = payment.amount - payment.refunded;
@@ -144,17 +146,17 @@ export abstract class PaymentSettlement extends PaymentLookups {
     const applied = payment.refunds ?? [];
     if (applied.includes(refund.ref)) return 'already';
     if (refund.amount.currency !== payment.currency) {
-      this.deps.log?.error('payments.refund.currency', { driver: name, paymentId: payment.id, currency: refund.amount.currency });
+      this.base.deps.log?.error('payments.refund.currency', { driver: name, paymentId: payment.id, currency: refund.amount.currency });
       return 'ignored';
     }
     const total = payment.refunded + refund.amount.minor >= payment.amount ? payment.amount : payment.refunded + refund.amount.minor;
     const full = total >= payment.amount;
     const after = await transition(tx, 'payment', payment, payment.state as PaymentState, full ? 'refunded' : 'partially_refunded', { refunded: total, refunds: [...applied, refund.ref] });
-    const order = await this.lockOrder(tx, after.orderId);
+    const order = await this.base.lockOrder(tx, after.orderId);
     if (!order) throw new LaunchwrightError('payments.not-found', `Payment ${after.id} has no order.`, { context: { paymentId: after.id } });
     if (full && order.state === 'paid' && order.paidPaymentId === after.id) {
       await transition(tx, 'order', order, 'paid', 'refunded');
-      await this.deps.entitlements.revokeSource(tx, order.tenantId, order.id);
+      await this.base.deps.entitlements.revokeSource(tx, order.tenantId, order.id);
     }
     const payload: PaymentRefundedPayload = {
       orderId: order.id,
@@ -166,13 +168,13 @@ export abstract class PaymentSettlement extends PaymentLookups {
       full,
       subject: { type: order.subjectType as Subject['type'], id: order.subjectId },
     };
-    await writeOutbox(tx, { name: PAYMENT_REFUNDED.name, tenantId: after.tenantId, payload });
+    await writeOutbox(tx, { name: paymentRefunded.name, tenantId: after.tenantId, payload });
     return 'refunded';
   }
 
   /** A subscription changed state: the order records it, and the entitlements of a paid order follow it. */
-  protected async applySubscription(tx: Db, name: string, event: PaymentEvent, sub: SubscriptionUpdate, payment: PaymentRow | undefined): Promise<ApplyOutcome> {
-    const order = await this.findSubscriptionOrder(tx, name, event, payment, { lock: true });
+  async applySubscription(tx: Db, name: string, event: PaymentEvent, sub: SubscriptionUpdate, payment: PaymentRow | undefined): Promise<ApplyOutcome> {
+    const order = await this.base.findSubscriptionOrder(tx, name, event, payment, { lock: true });
     if (!order) return 'unknown';
     if (order.mode !== 'subscription') return 'ignored';
     await scopedQuery(tx, orders, tenantScope(order.tenantId)).update(
@@ -181,13 +183,13 @@ export abstract class PaymentSettlement extends PaymentLookups {
     );
     if (order.state === 'paid') {
       const features = (order.features ?? []).map((f) => f.feature);
-      const now = this.now();
+      const now = this.base.now();
       if (sub.state === 'active' || sub.state === 'trialing') {
         const until = sub.periodEnd ?? addDays(now, order.periodDays ?? 30);
-        await this.deps.entitlements.setUntil(tx, subjectOf(order), features, 'subscription', order.id, until, { extendOnly: true });
+        await this.base.deps.entitlements.setUntil(tx, subjectOf(order), features, 'subscription', order.id, until, { extendOnly: true });
       } else if (sub.state === 'canceled') {
         const end = sub.periodEnd && sub.periodEnd.getTime() < now.getTime() ? sub.periodEnd : (sub.periodEnd ?? now);
-        await this.deps.entitlements.endSource(tx, order.tenantId, order.id, end);
+        await this.base.deps.entitlements.endSource(tx, order.tenantId, order.id, end);
       }
     }
     const payload: SubscriptionUpdatedPayload = {
@@ -198,7 +200,7 @@ export abstract class PaymentSettlement extends PaymentLookups {
       periodEnd: sub.periodEnd ? sub.periodEnd.toISOString() : null,
       subject: { type: order.subjectType as Subject['type'], id: order.subjectId },
     };
-    await writeOutbox(tx, { name: SUBSCRIPTION_UPDATED.name, tenantId: order.tenantId, payload });
+    await writeOutbox(tx, { name: subscriptionUpdated.name, tenantId: order.tenantId, payload });
     return 'updated';
   }
 
@@ -206,7 +208,7 @@ export abstract class PaymentSettlement extends PaymentLookups {
    * A dispute of one locked payment. `open` moves a paid payment to `disputed`. `won` moves it back.
    * `lost` moves it to `refunded`, and the order to `refunded` with its entitlements revoked.
    */
-  protected async applyDispute(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent): Promise<ApplyOutcome> {
+  async applyDispute(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent): Promise<ApplyOutcome> {
     const dispute = event.dispute ?? { ref: event.chargeRef ?? payment.id, state: 'open' as const };
     let after: PaymentRow;
     if (dispute.state === 'open') {
@@ -221,11 +223,11 @@ export abstract class PaymentSettlement extends PaymentLookups {
       if (!canTransition('payment', payment.state, 'refunded')) return 'ignored';
       after = await transition(tx, 'payment', payment, payment.state as PaymentState, 'refunded', { refunded: payment.amount });
     }
-    const order = await this.lockOrder(tx, after.orderId);
+    const order = await this.base.lockOrder(tx, after.orderId);
     if (!order) throw new LaunchwrightError('payments.not-found', `Payment ${after.id} has no order.`, { context: { paymentId: after.id } });
     if (dispute.state === 'lost' && order.state === 'paid' && order.paidPaymentId === after.id) {
       await transition(tx, 'order', order, 'paid', 'refunded');
-      await this.deps.entitlements.revokeSource(tx, order.tenantId, order.id);
+      await this.base.deps.entitlements.revokeSource(tx, order.tenantId, order.id);
     }
     const payload: PaymentDisputedPayload = {
       orderId: order.id,
@@ -235,27 +237,27 @@ export abstract class PaymentSettlement extends PaymentLookups {
       state: dispute.state,
       subject: { type: order.subjectType as Subject['type'], id: order.subjectId },
     };
-    await writeOutbox(tx, { name: PAYMENT_DISPUTED.name, tenantId: after.tenantId, payload });
+    await writeOutbox(tx, { name: paymentDisputed.name, tenantId: after.tenantId, payload });
     return 'disputed';
   }
 
-  protected async grantOrder(tx: Db, order: OrderRow, periodEnd: Date | undefined): Promise<void> {
+  async grantOrder(tx: Db, order: OrderRow, periodEnd: Date | undefined): Promise<void> {
     const features = order.features ?? [];
     if (features.length === 0) return;
     const subject = subjectOf(order);
-    const now = this.now();
+    const now = this.base.now();
     if (order.mode === 'subscription') {
       const until = periodEnd ?? addDays(now, order.periodDays ?? 30);
-      await this.deps.entitlements.setUntil(tx, subject, features.map((f) => f.feature), 'subscription', order.id, until, { extendOnly: true });
+      await this.base.deps.entitlements.setUntil(tx, subject, features.map((f) => f.feature), 'subscription', order.id, until, { extendOnly: true });
       return;
     }
     for (const f of features) {
-      await this.deps.entitlements.grant({ subject, feature: f.feature, source: 'order', sourceRef: order.id, validFrom: now, validUntil: f.days ? addDays(now, f.days) : null }, tx);
+      await this.base.deps.entitlements.grant({ subject, feature: f.feature, source: 'order', sourceRef: order.id, validFrom: now, validUntil: f.days ? addDays(now, f.days) : null }, tx);
     }
   }
 
   /** True when a refund or a dispute of this payment came before it (a tombstone). */
-  protected async reversed(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent): Promise<boolean> {
+  async reversed(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent): Promise<boolean> {
     const refs = [event.chargeRef, payment.chargeRef, payment.providerRef].filter((r): r is string => typeof r === 'string' && r !== '');
     if (refs.length === 0) return false;
     const [row] = await tx

@@ -48,6 +48,8 @@ Section `config`:
 | `pythonKeys` | string[] | none | The Python modules whose `config_key` entries join the config document. |
 | `pythonPath` | string[] | none | Folders, relative to the project root, that the Python key export imports from. |
 | `document` | string | `contracts/config.json` | The config document, relative to the project root. `lw config export` writes it. With `pythonKeys`, the provider and `lw config` read the Python keys from it. |
+| `table`, `auditTable` | string | `config_overrides`, `config_audit` | Python only: the physical override and audit tables of a Python reader. TS uses the tables of its schema. |
+| `refreshSeconds` | number | none | Python only: the interval refresh in seconds. It wins over `refreshMs` when set. |
 
 A bad value fails boot with a `BootError` that names the key, for example `config.refreshMs`.
 Boot loads every override row, so missing tables fail boot with `config.load`.

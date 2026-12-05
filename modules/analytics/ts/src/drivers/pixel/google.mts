@@ -3,7 +3,7 @@ import { checkEvent, compact, hashed, networkName, normalEmail, phoneE164, postP
 import { type AdPixelDriver, PIXEL_SPEC_VERSION, type PixelEvent, type PixelRequest, type PixelResult } from './contract.mts';
 
 /** Config of the `google` driver (GA4 Measurement Protocol). */
-export const googleConfig = z.object({
+export const googleConfig = z.strictObject({
   /** The web stream measurement id, for example `G-ABC123XYZ9`. */
   measurementId: z.string().regex(/^G-[A-Z0-9]{4,16}$/, 'must be a GA4 measurement id such as G-ABC123'),
   /** The Measurement Protocol API secret of the stream. Google takes it only in the URL query. */

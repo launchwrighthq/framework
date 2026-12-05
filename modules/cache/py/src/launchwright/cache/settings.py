@@ -1,11 +1,11 @@
 """Settings section ``cache`` of launchwright-cache. Keys take snake or camel case."""
 
-from launchwright.kernel import ManagerConfig
+from launchwright.kernel import ManagerConfig, SectionModel
 from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 
-class CacheSettings(ManagerConfig):
+class CacheSettings(ManagerConfig, SectionModel):
     """``default`` names the default driver. ``drivers.<name>`` holds the config of each driver."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)

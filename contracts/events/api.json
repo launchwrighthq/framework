@@ -1,0 +1,351 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/api.json",
+  "title": "api events",
+  "description": "The events of the api module. ApiKeyService and OAuthService emit each one through the kernel event bus after the change commits. No payload holds a key, a token or a hash. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "api.key_created",
+        "api.key_revoked",
+        "api.key_rotated",
+        "api.client_registered",
+        "api.grant_created",
+        "api.grant_revoked"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/api.key_created"
+    },
+    {
+      "$ref": "#/$defs/api.key_revoked"
+    },
+    {
+      "$ref": "#/$defs/api.key_rotated"
+    },
+    {
+      "$ref": "#/$defs/api.client_registered"
+    },
+    {
+      "$ref": "#/$defs/api.grant_created"
+    },
+    {
+      "$ref": "#/$defs/api.grant_revoked"
+    }
+  ],
+  "$defs": {
+    "api.key_created": {
+      "title": "keyCreated",
+      "description": "An API key was created.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "api.key_created"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "keyId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "userId": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "scopes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "keyId",
+            "tenantId",
+            "userId",
+            "prefix",
+            "scopes"
+          ]
+        }
+      }
+    },
+    "api.key_revoked": {
+      "title": "keyRevoked",
+      "description": "An API key was revoked.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "api.key_revoked"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "keyId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "userId": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "scopes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "keyId",
+            "tenantId",
+            "userId",
+            "prefix",
+            "scopes"
+          ]
+        }
+      }
+    },
+    "api.key_rotated": {
+      "title": "keyRotated",
+      "description": "An API key got a new secret on the same row. The old secret stops at once.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "api.key_rotated"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "keyId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "userId": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "scopes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "keyId",
+            "tenantId",
+            "userId",
+            "prefix",
+            "scopes"
+          ]
+        }
+      }
+    },
+    "api.client_registered": {
+      "title": "clientRegistered",
+      "description": "An OAuth client registered itself.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "api.client_registered"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "clientId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "clientId",
+            "name"
+          ]
+        }
+      }
+    },
+    "api.grant_created": {
+      "title": "grantCreated",
+      "description": "A code exchange made an OAuth grant, with config api.oauth.grants.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "api.grant_created"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "grantId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "userId": {
+              "type": "string"
+            },
+            "clientId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "grantId",
+            "tenantId",
+            "userId",
+            "clientId"
+          ]
+        }
+      }
+    },
+    "api.grant_revoked": {
+      "title": "grantRevoked",
+      "description": "An OAuth grant and its tokens ended.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "api.grant_revoked"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "grantId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "userId": {
+              "type": "string"
+            },
+            "clientId": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "grantId",
+            "tenantId",
+            "userId",
+            "clientId",
+            "reason"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "api.key_created",
+      "payload": {
+        "keyId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "prefix": "lw_AbCdEfGhIjKl",
+        "scopes": [
+          "posts.read"
+        ]
+      }
+    },
+    {
+      "name": "api.key_revoked",
+      "payload": {
+        "keyId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "prefix": "lw_AbCdEfGhIjKl",
+        "scopes": [
+          "posts.read"
+        ]
+      }
+    },
+    {
+      "name": "api.key_rotated",
+      "payload": {
+        "keyId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "prefix": "lw_AbCdEfGhIjKl",
+        "scopes": [
+          "posts.read"
+        ]
+      }
+    },
+    {
+      "name": "api.client_registered",
+      "payload": {
+        "clientId": "lwc_abcdefghijklmnopqr",
+        "name": "MCP client"
+      }
+    },
+    {
+      "name": "api.grant_created",
+      "payload": {
+        "grantId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "clientId": "lwc_abcdefghijklmnopqr"
+      }
+    },
+    {
+      "name": "api.grant_revoked",
+      "payload": {
+        "grantId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "clientId": "lwc_abcdefghijklmnopqr",
+        "reason": "user"
+      }
+    }
+  ]
+}

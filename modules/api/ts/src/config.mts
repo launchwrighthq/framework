@@ -1,9 +1,18 @@
 import { z } from '@launchwrighthq/kernel';
 
+/** The longest MCP batch, in messages. */
+const BATCH_MAX = 100;
+/** The longest redirect URI and client ID URL, in characters. */
+const URI_MAX = 2048;
+const METADATA_MAX_BYTES = 64 * 1024;
+const METADATA_TIMEOUT_MS = 3000;
+const METADATA_FRESH_MS = 3_600_000;
+const TOUCH_MS = 60_000;
+
 const isoDate = z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'must be an ISO date such as 2027-06-30' });
 
 /** The state of one API version. */
-export const versionConfig = z.object({
+export const versionConfig = z.strictObject({
   status: z.enum(['active', 'deprecated', 'retired']),
   /** The date the version was deprecated. It gives the `Deprecation` header. */
   deprecatedAt: isoDate.optional(),
@@ -38,16 +47,16 @@ const handler = z.custom<unknown>(
  * - `scopes.aliases`: a wire scope name and the leaf it names, for example `aliases:read`.
  * - `badBearer`: a rate or a `ratelimit` policy for bearers that fail, per client address.
  */
-export const apiConfig = z.object({
+export const apiConfig = z.strictObject({
   title: z.string().min(1).default('API'),
   description: z.string().default(''),
   baseUrl: z.url().optional(),
   versions: z.record(z.string().regex(/^[a-z0-9][a-z0-9.-]*$/), versionConfig).default({}),
   rateLimit: z.string().min(1).optional(),
   validateOutput: z.boolean().optional(),
-  idempotency: z.object({ ttlHours: z.number().int().positive().default(24) }).default({ ttlHours: 24 }),
+  idempotency: z.strictObject({ ttlHours: z.number().int().positive().default(24) }).default({ ttlHours: 24 }),
   keys: z
-    .object({
+    .strictObject({
       touchSeconds: z.number().int().nonnegative().default(60),
       /** The text before the lookup part of a new key. */
       prefix: z.string().regex(/^[A-Za-z0-9_]{1,32}$/).default('lw_'),
@@ -66,14 +75,14 @@ export const apiConfig = z.object({
     .prefault({}),
   errorCodes: z.record(z.string(), z.string().min(1)).default({}),
   errorBody: z
-    .object({
+    .strictObject({
       default: z.enum(['nested', 'flat']).default('nested'),
       /** A route group name or an API version, and its shape. The innermost group wins. */
       groups: z.record(z.string(), z.enum(['nested', 'flat'])).default({}),
     })
     .prefault({}),
   authorize: z.enum(['rbac', 'scopes']).default('rbac'),
-  scopes: z.object({ aliases: z.record(z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/), z.string()).default({}) }).prefault({}),
+  scopes: z.strictObject({ aliases: z.record(z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/), z.string()).default({}) }).prefault({}),
   badBearer: z.string().min(1).optional(),
   /** The server info of `initialize`. Its version is `version` of config section `stamp`. */
   mcp: z
@@ -81,10 +90,12 @@ export const apiConfig = z.object({
       name: z.string().min(1).default('launchwright'),
       instructions: z.string().optional(),
       version: z.never({ error: 'is removed: the MCP server names the version of config section stamp (the VERSION file)' }).optional(),
+      /** The most messages that one JSON-RPC batch holds. */
+      batchMax: z.number().int().positive().default(BATCH_MAX),
     })
     .prefault({}),
   oauth: z
-    .object({
+    .strictObject({
       codeTtlSeconds: z.number().int().positive().default(600),
       accessTtlSeconds: z.number().int().positive().default(3600),
       refreshTtlDays: z.number().int().positive().default(30),
@@ -93,19 +104,30 @@ export const apiConfig = z.object({
       /** The auth method of `POST /oauth/authorize`, for example `session`. A guard must set the actor. */
       consentAuth: z.string().min(1).optional(),
       /** Rates or `ratelimit` policies per client address for `POST /oauth/register` and `POST /oauth/token`. */
-      rateLimit: z.object({ register: z.string().min(1).optional(), token: z.string().min(1).optional() }).default({}),
+      rateLimit: z.strictObject({ register: z.string().min(1).optional(), token: z.string().min(1).optional() }).default({}),
       /** Allows a native app redirect with a private-use scheme, for example `cursor://` (RFC 8252 7.1). */
       nativeRedirects: z.boolean().default(false),
       /** Reads a client ID metadata document when a `client_id` is an `https` URL. */
       metadataDocuments: z.boolean().default(false),
-      /** One `api_oauth_grants` row per consent, with list and revoke routes. `max`: grants per user. */
-      grants: z.object({ enabled: z.boolean().default(false), max: z.number().int().positive().optional() }).prefault({}),
+      /** The read of a metadata document: the largest body, the timeout, and how long a read stays fresh. */
+      metadataMaxBytes: z.number().int().positive().default(METADATA_MAX_BYTES),
+      metadataTimeoutMs: z.number().int().positive().default(METADATA_TIMEOUT_MS),
+      metadataFreshMs: z.number().int().positive().default(METADATA_FRESH_MS),
+      /** The longest redirect URI and client ID URL, in characters. */
+      uriMax: z.number().int().positive().default(URI_MAX),
+      /**
+       * One `api_oauth_grants` row per consent, with list and revoke routes. `max`: grants per user.
+       * `touchMs`: the shortest time between two writes of `last_used_at` of a grant.
+       */
+      grants: z
+        .strictObject({ enabled: z.boolean().default(false), max: z.number().int().positive().optional(), touchMs: z.number().int().nonnegative().default(TOUCH_MS) })
+        .prefault({}),
       /** Stores each checked authorization request; the consent page reads and decides it by id. */
       storedRequests: z.boolean().default(false),
     })
     .prefault({}),
   routes: z
-    .object({
+    .strictObject({
       prefix: z.string().optional(),
       disable: z.array(z.string()).optional(),
       replace: z.record(z.string(), handler).optional(),

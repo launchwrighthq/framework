@@ -7,7 +7,7 @@ also checks the job lease (fencing), so a worker that lost its lease changes not
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -25,6 +25,29 @@ from .effects import Effect, check_fail_source, effect_of
 if TYPE_CHECKING:
     # The postgres driver builds its ledger from this file, so the import goes one way.
     from ..drivers.queue.postgres import Connect, PostgresConfig
+
+
+@asynccontextmanager
+async def queue_connection(
+    url: str, connect: Connect | None
+) -> AsyncIterator[psycopg.AsyncConnection[DictRow]]:
+    """One connection of the queue database: from ``connect`` (for example a pool), else a new
+    one for this call."""
+    if connect is not None:
+        conn = await connect()
+    else:
+        try:
+            conn = await psycopg.AsyncConnection.connect(
+                libpq_url(url), autocommit=True, row_factory=dict_row
+            )
+        except psycopg.OperationalError as error:
+            raise LaunchwrightError(
+                "queue.postgres.connect",
+                "cannot connect to the queue database",
+                context={"key": "url"},
+            ) from error
+    async with conn:
+        yield conn
 
 
 class EffectStore(Protocol):
@@ -118,23 +141,8 @@ class PostgresEffectStore:
         self.config = config
         self._connect = connect
 
-    @asynccontextmanager
-    async def _conn(self) -> AsyncIterator[psycopg.AsyncConnection[DictRow]]:
-        if self._connect is not None:
-            conn = await self._connect()
-        else:
-            try:
-                conn = await psycopg.AsyncConnection.connect(
-                    libpq_url(self.config.url), autocommit=True, row_factory=dict_row
-                )
-            except psycopg.OperationalError as error:
-                raise LaunchwrightError(
-                    "queue.postgres.connect",
-                    "cannot connect to the queue database",
-                    context={"key": "url"},
-                ) from error
-        async with conn:
-            yield conn
+    def _conn(self) -> AbstractAsyncContextManager[psycopg.AsyncConnection[DictRow]]:
+        return queue_connection(self.config.url, self._connect)
 
     def _q(self, text: str) -> sql.Composed:
         return sql.SQL(text).format(

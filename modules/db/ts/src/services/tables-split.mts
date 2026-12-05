@@ -5,9 +5,10 @@
 import { basename, join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { tableIdentifier } from './names.mts';
-import { importSource, mtsFiles, type Snapshot, tablesOf } from './snapshot.mts';
+import { mtsFiles, SCHEMA_SOURCE, type Snapshot, tablesOf } from './snapshot.mts';
 import { metaOf } from './table.mts';
 import type { PythonRunner } from './tables-py.mts';
+import { importSource } from '@launchwrighthq/kernel/fs';
 
 /** The folder of the project schema files, relative to the project folder. */
 export const SCHEMA_DIR = 'packages/db/src/schema';
@@ -55,7 +56,7 @@ export async function schemaFileOwners(files: string[], cwd: string): Promise<Ma
   const owners = new Map<string, string>();
   for (const file of files) {
     const name = moduleName(file);
-    for (const t of tablesOf(await importSource(file, cwd), file)) {
+    for (const t of tablesOf(await importSource(file, cwd, SCHEMA_SOURCE), file)) {
       const meta = metaOf(t);
       const id = tableIdentifier(meta.module, meta.key);
       const other = owners.get(id);

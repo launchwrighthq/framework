@@ -89,7 +89,7 @@ export function commandLine(cmd: ConfigCommand, app: CommandApp, args: string[])
   throw new CliError(`lw ${cmd.name}: app "${app.name}" is a web app, and a web app runs no command; name a node or python app in cli.commands`);
 }
 
-async function runCommand(root: string, name: string, args: string[], opts: ConfigCommandOptions): Promise<number> {
+async function runConfigCommand(root: string, name: string, args: string[], opts: ConfigCommandOptions): Promise<number> {
   const project = await loadProject(root);
   const cmd = parseCliSection(project.sections.cli).find((c) => c.name === name);
   if (cmd === undefined) throw new CliError(`lw ${name}: launchwright.config.ts has no cli.commands entry "${name}"`);
@@ -114,6 +114,6 @@ export async function configCommandSpecs(root: string, taken: Set<string>, opts:
     summary: cmd.summary ?? `project command of app ${cmd.app} (${cmd.command})`,
     args: [{ name: 'args', summary: 'arguments and options of the command', variadic: true }],
     passthrough: true,
-    run: (args: string[]) => runCommand(root, cmd.name, args, opts),
+    run: (args: string[]) => runConfigCommand(root, cmd.name, args, opts),
   }));
 }

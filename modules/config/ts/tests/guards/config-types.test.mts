@@ -14,7 +14,7 @@ describe('lw config types', () => {
     const base = ts.getParsedCommandLineOfConfigFile(join(import.meta.dirname, '../../tsconfig.json'), {}, host);
     if (!base) throw new Error('cannot read ts/tsconfig.json');
     const dir = join(FIXTURES, 'golden', 'config-types');
-    const program = ts.createProgram([join(dir, 'use.mts')], { ...base.options, noEmit: true, noUnusedLocals: true });
+    const program = ts.createProgram([join(dir, 'use.mts')], { ...base.options, composite: false, emitDeclarationOnly: false, noEmit: true, noUnusedLocals: true });
     // The two fixture files only: the typecheck step checks the module source that they import.
     const fixtures = program.getSourceFiles().filter((f) => f.fileName.startsWith(`${dir}/`));
     expect(fixtures.map((f) => f.fileName).sort()).toEqual([join(dir, 'config.gen.mts'), join(dir, 'use.mts')]);

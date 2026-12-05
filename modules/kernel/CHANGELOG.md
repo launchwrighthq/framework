@@ -4,6 +4,18 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.17.0 (2026-12-04)
+
+### Features
+- make every driver config schema strict and turn more policy constants into config keys
+- stream and post forms through the provider request helper and move llm onto it
+- list the shared operations, share drift vectors and send provider calls through one helper
+- make every config section strict and register the policy constants as config keys
+- add decorate, open test service kinds, and give Python the provider and signature helpers
+
+### Fixes
+- keep the trace store out of edge and browser bundles
+
 ## 0.16.2 (2026-12-02)
 
 The first public release. Earlier versions were not published.

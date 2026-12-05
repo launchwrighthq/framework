@@ -86,7 +86,7 @@ async function refusal(res: Response): Promise<ConsoleApiError> {
   try {
     body = text ? JSON.parse(text) : undefined;
   } catch (err) {
-    return new ConsoleApiError(res.status, 'console.http.body', `HTTP ${res.status}: the answer is not JSON (${(err as Error).message})`);
+    return new ConsoleApiError(res.status, 'console.http.body', `HTTP ${res.status}: the answer is not JSON (${errorText(err)})`);
   }
   const error = (body as { error?: unknown } | undefined)?.error;
   if (typeof error === 'object' && error !== null) {

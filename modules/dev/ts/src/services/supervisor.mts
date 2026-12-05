@@ -3,9 +3,9 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
-import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { type Clock, LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kernel';
 import { groupAlive } from './process.mts';
+import { childLines } from '@launchwrighthq/kernel/args';
 
 /** One process that the supervisor runs. `cmd` is a shell command. */
 export interface ProcessSpec {
@@ -201,7 +201,7 @@ export class Supervisor {
     }
     slot.reload = spec;
     if (!slot.cycling && slot.pgid !== undefined) {
-      this.cycle(slot, slot.pgid).catch((cause: unknown) => this.log(`${spec.name}: the restart failed: ${(cause as Error).message}`));
+      this.cycle(slot, slot.pgid).catch((cause: unknown) => this.log(`${spec.name}: the restart failed: ${messageOf(cause)}`));
     }
     return true;
   }
@@ -336,10 +336,7 @@ export class Supervisor {
       if (child.pid !== undefined) this.opts.onEnd?.(spec.name, child.pid);
       this.onExit(slot, code, sig);
     };
-    for (const stream of ['stdout', 'stderr'] as const) {
-      const source = child[stream];
-      if (source) createInterface({ input: source, crlfDelay: Infinity }).on('line', (line) => this.out(spec.name, line, stream, spec.foreground ?? false));
-    }
+    childLines(child, (line, stream) => this.out(spec.name, line, stream, spec.foreground ?? false));
     child.once('error', (cause) => {
       this.log(`${spec.name}: cannot start: ${cause.message}`);
       end(127, null);

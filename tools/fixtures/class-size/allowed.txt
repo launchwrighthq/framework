@@ -1,0 +1,18 @@
+# The service classes over 300 lines that still exist, as `<path> <name>`. The list only shrinks:
+# split the class into composed parts behind a facade, then delete the line.
+# tools/repo/class-size.mts reads it.
+modules/api/ts/src/services/oauth.mts OAuthService
+modules/auth/ts/src/services/sessions.mts SessionService
+modules/config/py/src/launchwright/config/services/reader.py ConfigReader
+modules/deploy/ts/src/services/compose.mts ComposeNodes
+modules/deploy/ts/src/services/deployer.mts DeployService
+modules/dev/ts/src/services/supervisor.mts Supervisor
+modules/gpu/py/src/launchwright/gpu/agent/services/agent.py HostAgent
+modules/gpu/py/src/launchwright/gpu/broker/services/broker.py Broker
+modules/gpu/py/src/launchwright/gpu/fleet/services/fleet.py Fleet
+modules/llm/py/src/launchwright/llm/services/manager.py LlmManager
+modules/queue/ts/src/services/manager.mts QueueManager
+modules/ratelimit/ts/src/services/limiter.mts RateLimiter
+modules/rbac/ts/src/services/rbac.mts RbacStore
+modules/renderer/ts/src/services/renderer.mts RendererService
+modules/telegram/ts/src/engine/services/runtime.mts TelegramRuntime

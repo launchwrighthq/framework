@@ -1,12 +1,13 @@
 // OAuth 2.1 for MCP clients: dynamic client registration (RFC 7591), the authorization code with
 // PKCE S256 only, refresh token rotation, and the access token's actor.
 import type { AccountStatusReader, Actor, Logger } from '@launchwrighthq/kernel';
-import { type Db, scopedQuery, tenantScope } from '@launchwrighthq/db';
+import { type Db, scopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import type { SafeFetch } from '@launchwrighthq/http';
-import { LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
+import { type EventBus, LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
 import type { RbacService } from '@launchwrighthq/rbac';
 import { and, desc, eq, inArray, isNull, lt, or } from 'drizzle-orm';
 import type { ApiConfig } from '../config.mts';
+import { clientRegistered, grantCreated, grantRevoked } from '../events.mts';
 import { apiOauthClients, apiOauthCodes, apiOauthGrants, apiOauthRequests, apiOauthTokens } from '../schema.mts';
 import type { ApiActor } from './actor.mts';
 import { suspended } from './keys.mts';
@@ -100,20 +101,16 @@ const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 /** Schemes that run code, read local bytes or name nothing: never a redirect. */
 const REFUSED_SCHEMES = new Set(['javascript:', 'data:', 'file:', 'vbscript:', 'blob:', 'about:', 'ws:', 'wss:', 'ftp:']);
+/** The longest URI when the caller gives no `uriMax`. */
 const URI_MAX = 2048;
-const METADATA_MAX_BYTES = 64 * 1024;
-const METADATA_TIMEOUT_MS = 3000;
-/** A metadata document is read again after an hour. */
-const METADATA_FRESH_MS = 3_600_000;
-const TOUCH_MS = 60_000;
 
 /**
  * True for an https redirect, or an http redirect to a loopback host (RFC 8252 section 7.3). With
  * `native`, also a private-use scheme of a native app such as `cursor://` (RFC 8252 section 7.1),
  * never `javascript:`, `data:`, `file:` and the like. No fragment.
  */
-export function validRedirect(uri: string, opts: { native?: boolean } = {}): boolean {
-  if (uri.length > URI_MAX || !URL.canParse(uri)) return false;
+export function validRedirect(uri: string, opts: { native?: boolean; uriMax?: number } = {}): boolean {
+  if (uri.length > (opts.uriMax ?? URI_MAX) || !URL.canParse(uri)) return false;
   const url = new URL(uri);
   if (url.hash !== '') return false;
   if (url.protocol === 'https:') return true;
@@ -122,8 +119,8 @@ export function validRedirect(uri: string, opts: { native?: boolean } = {}): boo
 }
 
 /** True for a client ID metadata document id: an `https` URL with a path and no fragment. */
-export function isMetadataClientId(clientId: string): boolean {
-  if (clientId.length > URI_MAX || !URL.canParse(clientId)) return false;
+export function isMetadataClientId(clientId: string, uriMax = URI_MAX): boolean {
+  if (clientId.length > uriMax || !URL.canParse(clientId)) return false;
   const url = new URL(clientId);
   return url.protocol === 'https:' && url.pathname !== '/' && url.hash === '';
 }
@@ -140,6 +137,8 @@ export interface OAuthOptions {
   /** The fetch of metadata documents: the `safeFetch` of `http`. */
   fetch?: SafeFetch;
   log?: Logger;
+  /** The bus that gets the OAuth events of `events.mts` after each change commits. */
+  events?: Pick<EventBus, 'emit'>;
 }
 
 const DEFAULT_CFG: OAuthCfg = {
@@ -149,7 +148,11 @@ const DEFAULT_CFG: OAuthCfg = {
   rateLimit: {},
   nativeRedirects: false,
   metadataDocuments: false,
-  grants: { enabled: false },
+  metadataMaxBytes: 64 * 1024,
+  metadataTimeoutMs: 3000,
+  metadataFreshMs: 3_600_000,
+  uriMax: URI_MAX,
+  grants: { enabled: false, touchMs: 60_000 },
   storedRequests: false,
 };
 
@@ -179,7 +182,8 @@ export class OAuthService {
   }
 
   /** RFC 7591 registration of a public client. Each redirect must be https or http on a loopback host. */
-  async register(input: { client_name?: unknown; redirect_uris?: unknown; token_endpoint_auth_method?: unknown }): Promise<OAuthClient> {
+  async register(input: { client_name?: unknown; redirect_uris?: unknown; token_endpoint_auth_method?: unknown }, opts: WriteOptions = {}): Promise<OAuthClient> {
+    if (opts.tx) return withTx(this, opts.tx).register(input);
     const uris = input.redirect_uris;
     const native = this.cfg.nativeRedirects;
     if (!Array.isArray(uris) || uris.length === 0 || uris.length > 10 || !uris.every((u) => typeof u === 'string' && validRedirect(u, { native }))) {
@@ -194,6 +198,7 @@ export class OAuthService {
       .values({ clientId: `lwc_${randomText(18)}`, name, redirectUris: uris as string[] })
       .returning();
     if (row === undefined) throw new LaunchwrightError('api.oauth.register', 'The client insert returned no row.');
+    await this.opts.events?.emit(clientRegistered, { clientId: row.clientId, name: row.name });
     return { clientId: row.clientId, name: row.name, redirectUris: row.redirectUris, createdAt: row.createdAt };
   }
 
@@ -203,11 +208,11 @@ export class OAuthService {
    * 64 KiB cap and a 3 s timeout. Its `client_id` must be its own URL.
    */
   async client(clientId: string): Promise<OAuthClient | undefined> {
-    if (clientId === '' || clientId.length > URI_MAX) return undefined;
+    if (clientId === '' || clientId.length > this.cfg.uriMax) return undefined;
     const [row] = await this.db.select().from(apiOauthClients).where(eq(apiOauthClients.clientId, clientId)).limit(1);
-    const fresh = row !== undefined && (row.metadataUrl === null || this.now().getTime() - (row.fetchedAt?.getTime() ?? 0) < METADATA_FRESH_MS);
+    const fresh = row !== undefined && (row.metadataUrl === null || this.now().getTime() - (row.fetchedAt?.getTime() ?? 0) < this.cfg.metadataFreshMs);
     if (row !== undefined && fresh) return { clientId: row.clientId, name: row.name, redirectUris: row.redirectUris, createdAt: row.createdAt };
-    if (!this.cfg.metadataDocuments || !isMetadataClientId(clientId)) return undefined;
+    if (!this.cfg.metadataDocuments || !isMetadataClientId(clientId, this.cfg.uriMax)) return undefined;
     const doc = await this.readMetadata(clientId);
     if (doc === undefined) return undefined;
     const values = { name: doc.name, redirectUris: doc.redirectUris, fetchedAt: this.now() };
@@ -230,9 +235,9 @@ export class OAuthService {
     if (this.opts.fetch === undefined) return refuse('no fetch');
     let text: string;
     try {
-      const res = await this.opts.fetch(url, { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(METADATA_TIMEOUT_MS) });
+      const res = await this.opts.fetch(url, { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(this.cfg.metadataTimeoutMs) });
       if (!res.ok) return refuse(`HTTP ${res.status}`);
-      text = await cappedText(res, METADATA_MAX_BYTES);
+      text = await cappedText(res, this.cfg.metadataMaxBytes);
     } catch (err) {
       if (err instanceof LaunchwrightError && err.code === 'api.oauth.metadata.size') return refuse('larger than 64 KiB');
       return refuse(err instanceof Error ? err.name : 'fetch failed');
@@ -247,7 +252,7 @@ export class OAuthService {
     const d = (typeof doc === 'object' && doc !== null ? doc : {}) as Record<string, unknown>;
     const uris = d.redirect_uris;
     if (d.client_id !== url) return refuse('client_id is not the document URL');
-    if (!Array.isArray(uris) || uris.length === 0 || uris.length > 10 || !uris.every((u) => typeof u === 'string' && validRedirect(u, { native: this.cfg.nativeRedirects }))) {
+    if (!Array.isArray(uris) || uris.length === 0 || uris.length > 10 || !uris.every((u) => typeof u === 'string' && validRedirect(u, { native: this.cfg.nativeRedirects, uriMax: this.cfg.uriMax }))) {
       return refuse('redirect_uris are not valid');
     }
     const name = typeof d.client_name === 'string' && d.client_name.trim() !== '' ? d.client_name.trim().slice(0, 200) : host;
@@ -288,7 +293,8 @@ export class OAuthService {
    * The user allows the request: a one-time code bound to the PKCE challenge, the client and the
    * redirect. The user must hold each asked scope (`invalid_scope`). Gives the redirect address.
    */
-  async approve(actor: Actor, req: CheckedRequest, issuer?: string): Promise<string> {
+  async approve(actor: Actor, req: CheckedRequest, issuer?: string, opts: WriteOptions = {}): Promise<string> {
+    if (opts.tx) return withTx(this, opts.tx).approve(actor, req, issuer);
     for (const scope of req.scopes ?? []) {
       if (!(await this.mayGrant(actor, scope))) return redirectWith(req.redirectUri, { error: 'invalid_scope', error_description: `You do not hold ${scope}`, state: req.state, iss: issuer });
     }
@@ -344,7 +350,8 @@ export class OAuthService {
   }
 
   /** Revokes every token of a family. */
-  async revokeFamily(family: string): Promise<void> {
+  async revokeFamily(family: string, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).revokeFamily(family);
     await this.db.update(apiOauthTokens).set({ revokedAt: this.now() }).where(and(eq(apiOauthTokens.family, family), isNull(apiOauthTokens.revokedAt)));
   }
 
@@ -382,6 +389,7 @@ export class OAuthService {
       });
       if (grant === undefined) throw new LaunchwrightError('api.oauth.grant', 'The grant insert returned no row.');
       family = grant.id;
+      await this.opts.events?.emit(grantCreated, { grantId: grant.id, tenantId: grant.tenantId, userId: grant.userId, clientId: grant.clientId });
     }
     return this.issue(row.tenantId, family, row.clientId, row.userId, row.scopes);
   }
@@ -430,15 +438,17 @@ export class OAuthService {
   }
 
   /** Ends a live grant of the user and every token of it. False when the user has no such grant. */
-  async revokeGrant(tenantId: string, userId: string, grantId: string, reason: string): Promise<boolean> {
-    const rows = await scopedQuery(this.db, apiOauthGrants, tenantScope(tenantId)).update(
+  async revokeGrant(tenantId: string, userId: string, grantId: string, reason: string, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).revokeGrant(tenantId, userId, grantId, reason);
+    const [grant] = await scopedQuery(this.db, apiOauthGrants, tenantScope(tenantId)).update(
       { revokedAt: this.now(), revokedReason: reason },
       eq(apiOauthGrants.id, grantId),
       eq(apiOauthGrants.userId, userId),
       isNull(apiOauthGrants.revokedAt),
     );
-    if (rows.length === 0) return false;
+    if (grant === undefined) return false;
     await this.revokeFamily(grantId);
+    await this.opts.events?.emit(grantRevoked, { grantId, tenantId, userId, clientId: grant.clientId, reason });
     return true;
   }
 
@@ -446,19 +456,20 @@ export class OAuthService {
     return scopedQuery(this.db, apiOauthGrants, tenantScope(tenantId)).count(eq(apiOauthGrants.userId, userId), isNull(apiOauthGrants.revokedAt));
   }
 
-  /** Writes `last_used_at` of a grant at most once a minute. */
+  /** Writes `last_used_at` of a grant at most once per `grants.touchMs`. */
   private async touchGrant(grantId: string): Promise<void> {
     const now = this.now();
     await this.db
       .update(apiOauthGrants)
       .set({ lastUsedAt: now })
-      .where(and(eq(apiOauthGrants.id, grantId), or(isNull(apiOauthGrants.lastUsedAt), lt(apiOauthGrants.lastUsedAt, new Date(now.getTime() - TOUCH_MS)))));
+      .where(and(eq(apiOauthGrants.id, grantId), or(isNull(apiOauthGrants.lastUsedAt), lt(apiOauthGrants.lastUsedAt, new Date(now.getTime() - this.cfg.grants.touchMs)))));
   }
 
   // Stored requests (config `api.oauth.storedRequests`).
 
   /** Stores a checked request. It lives `oauth.codeTtlSeconds`. Gives its id. */
-  async storeRequest(req: CheckedRequest): Promise<string> {
+  async storeRequest(req: CheckedRequest, opts: WriteOptions = {}): Promise<string> {
+    if (opts.tx) return withTx(this, opts.tx).storeRequest(req);
     const [row] = await this.db
       .insert(apiOauthRequests)
       .values({
@@ -494,7 +505,8 @@ export class OAuthService {
    * Decides a stored request once. Gives the redirect address. An unknown or expired request
    * throws `api.oauth.request.missing`; a second decision throws `api.oauth.request.decided`.
    */
-  async decide(actor: Actor, id: string, decision: 'allow' | 'deny', issuer?: string): Promise<string> {
+  async decide(actor: Actor, id: string, decision: 'allow' | 'deny', issuer?: string, opts: WriteOptions = {}): Promise<string> {
+    if (opts.tx) return withTx(this, opts.tx).decide(actor, id, decision, issuer);
     const loaded = await this.loadRequest(id);
     if (loaded === undefined) throw new LaunchwrightError('api.oauth.request.missing', 'The authorization request is unknown or expired. Start again.');
     const taken = await this.db

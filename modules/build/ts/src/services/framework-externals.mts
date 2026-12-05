@@ -23,6 +23,7 @@ export function isFrameworkSource(file: string): boolean {
  * resolved, so an alias still applies to a bare import, and a relative import between two files
  * of one package keeps one copy too.
  */
+// eslint-disable-next-line lw/no-boolean-switch -- Rollup calls external(id, importer, isResolved).
 export function frameworkExternal(id: string, _importer: string | undefined, isResolved: boolean): boolean {
   return isResolved && isFrameworkSource(id);
 }

@@ -85,33 +85,34 @@ export class Navigator {
 
   /** A command entry: resets the stack to one path and sends a new message. */
   enter(path: string): Promise<void> {
-    return this.render([path], false);
+    return this.render([path], { edit: false });
   }
 
   /** A tap on a link: pushes the path onto the stack and edits the message. */
   async push(path: string): Promise<void> {
     const current = (await this.state())?.stack ?? [this.def.home];
-    await this.render([...current, path], true);
+    await this.render([...current, path], { edit: true });
   }
 
   /** A tap on Back: pops the stack and edits the message. */
   async pop(): Promise<void> {
     const current = (await this.state())?.stack ?? [this.def.home];
-    await this.render(current.length > 1 ? current.slice(0, -1) : current, true);
+    await this.render(current.length > 1 ? current.slice(0, -1) : current, { edit: true });
   }
 
   /** Swaps the current path without growing the stack. */
   async swap(path: string): Promise<void> {
     const current = (await this.state())?.stack ?? [this.def.home];
-    await this.render([...current.slice(0, -1), path], true);
+    await this.render([...current.slice(0, -1), path], { edit: true });
   }
 
   /** Resets the stack to one path and edits the message. */
   reset(path: string): Promise<void> {
-    return this.render([path], true);
+    return this.render([path], { edit: true });
   }
 
-  private async render(stack: string[], edit: boolean, depth = 0): Promise<void> {
+  private async render(stack: string[], opts: { edit: boolean; depth?: number }): Promise<void> {
+    const { edit, depth = 0 } = opts;
     if (depth > MAX_REDIRECTS) throw new LaunchwrightError('telegram.nav.redirect_loop', `The route "${stack[stack.length - 1]}" redirects in a loop.`, { context: { path: stack[stack.length - 1] } });
     const path = stack[stack.length - 1] as string;
     const match = matchRoute(this.def.routes, path);
@@ -123,14 +124,14 @@ export class Navigator {
     }
     const { route, params } = match;
     if (!(await this.ctx.allows(route.access))) {
-      await this.deny(edit);
+      await this.deny({ edit });
       return;
     }
     let data: unknown;
     if (route.load) {
       const loaded = await route.load(this.ctx, { params, nav: this.nav });
       if (isRedirect(loaded)) {
-        await this.render([...stack.slice(0, -1), loaded.redirect], edit, depth + 1);
+        await this.render([...stack.slice(0, -1), loaded.redirect], { edit, depth: depth + 1 });
         return;
       }
       data = loaded;
@@ -166,7 +167,7 @@ export class Navigator {
   }
 
   /** The access-denied answer: an alert on a tap, a message after text. The stack does not change. */
-  private async deny(edit: boolean): Promise<void> {
+  private async deny({ edit }: { edit: boolean }): Promise<void> {
     if (edit && this.ctx.callbackQuery) await this.ctx.answer(this.ctx.t('telegram.denied'), { alert: true });
     else await this.ctx.reply(this.ctx.t('telegram.denied'));
   }

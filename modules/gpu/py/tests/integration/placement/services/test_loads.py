@@ -4,6 +4,7 @@ RabbitMQ project count the same queued call."""
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Any
 
 import psycopg
 import pytest
@@ -17,6 +18,8 @@ from launchwright.storage import StorageProvider
 
 JOBS = "lwg_loads_jobs"
 KIND = "gpu.chat"
+#: A database URL that nothing answers: an injected ``connect`` makes it unused.
+NO_DATABASE = "postgresql://lw:lw@127.0.0.1:1/none"
 
 
 @pytest.fixture
@@ -40,6 +43,19 @@ async def test_counts_jobs_with_a_sqlalchemy_form_url(queued: str) -> None:
     url = queued.replace("postgresql://", "postgresql+psycopg://", 1)
     loads = await PostgresLoads(url, JOBS).loads([KIND])
     assert (loads[KIND].queued, loads[KIND].running) == (1, 0)
+
+
+async def test_counts_jobs_on_an_injected_connection(queued: str) -> None:
+    opened: list[str] = []
+
+    async def connect() -> psycopg.AsyncConnection[Any]:
+        opened.append(queued)
+        return await psycopg.AsyncConnection.connect(queued)
+
+    await enqueue_one(queued)
+    loads = await PostgresLoads(NO_DATABASE, JOBS, connect=connect).loads([KIND])
+    assert loads[KIND].queued == 1
+    assert opened == [queued]
 
 
 async def test_the_container_of_a_rabbitmq_project_counts_a_queued_call(queued: str) -> None:

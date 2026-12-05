@@ -1,5 +1,6 @@
 // The public API of @launchwrighthq/lora.
 export { type LoraConfig, loraConfig } from './config.mts';
+export * from './events.mts';
 export { loraPermissions } from './permissions.mts';
 export { loraProvider } from './provider.mts';
 export { loras } from './schema.mts';

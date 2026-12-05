@@ -28,7 +28,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | Visitors | token `VISITORS`, `VisitorService`: `ensure`, `find`, `touch`, `attach`, `claimFor`, `redeemClaim`, `setPending`, `takePending`, `purge` |
 | Link tokens | token `LINK_TOKENS`, `LinkTokenService`: `mint`, `peek`, `spend`, `list`, `revoke`, `purge` |
 | Account ledger | token `ACCOUNT_LINKER`, `AccountLinker` (`plan`, `planUsers`, `claim`); token `ACCOUNT_MERGER`, `AccountMerger` (`decide`, `merge`, `resume`, `list`, `get`); token `AUTH_FOLD_HOOKS`, `FoldHookRegistry`, contract `AccountFoldHook`, `rbacFoldHook` |
-| Events | `AUTH_USER_CREATED`, `AUTH_SIGNED_IN`, `AUTH_DEVICE_NEW`, `AUTH_SESSION_ENDED`, `AUTH_IDENTITY_LINKED`, `AUTH_IDENTITY_UNLINKED`, `AUTH_ACCOUNT_MERGED`, `AUTH_VISITOR_ATTACHED`; token `AUTH_ACTIVITY` (`auth_events`), token `AUTH_EVENT_SINK` |
+| Events | `userCreated`, `signedIn`, `deviceNew`, `sessionEnded`, `identityLinked`, `identityUnlinked`, `accountMerged`, `visitorAttached`; token `AUTH_ACTIVITY` (`auth_events`), token `AUTH_EVENT_SINK` |
 | Second factor | token `TOTP`, `TotpService`; token `AUTH_SECOND_FACTORS`, `SecondFactorManager`, contract `SecondFactorDriver`, drivers `TotpSecondFactor`, `FakeSecondFactor`; `requireStepUp` |
 | Place | `placeOf`, `parseUserAgent`, `deviceOf`, `decodeHeaderText`, `validTimezone`, `requestPlace`, `edgeTrusted` |
 | Guards | `sessionGuard`, `permissionGuard`, bound in `HTTP_GUARDS` |
@@ -61,6 +61,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | `impersonation.idleMs` | `integer` | `1800000` | The expiry of an impersonation session. |
 | `invites` | `boolean \| object` | `{}` | `false` turns the feature off. The invite call answers 404 `auth.invite.off`, and both reset routes answer 404 `auth.password-reset.off`. An object turns it on: `url` is the page of the link, with `{token}` (default `<origin>/invite?token={token}` and `<origin>/reset-password?token={token}`), and `passwordReset.perEmail` (default `3/15m`) limits reset requests per email address. |
 | `limits.failClosed` | `boolean` | `false` | `true` refuses a sign-in attempt while the rate store (the `ratelimit` store, else the cache) is down. |
+| `linkCsrfSeconds` | `integer` | `3600` | The life of the CSRF cookie of the magic-link confirm page. |
 | `linkTokens.ttl.app-link` | `integer` | `600000` | The life of each link token kind. |
 | `linkTokens.ttl.connect` | `integer` | `600000` | The life of each link token kind. |
 | `linkTokens.ttl.invite` | `integer` | `604800000` | The life of each link token kind. |
@@ -75,6 +76,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | `mergeVerifiedEmail` | `boolean` | `true` | A new identity with a verified email joins the user with that email. `false` gives 409 `auth.email.taken`. |
 | `methods.default` | `string` | `"magic-link"` | The sign-in methods. A method is on when it is the default or is in `drivers`. A method that is off gives 404 `auth.method.off`. |
 | `methods.drivers.<name>` | `object` | `{}` | The sign-in methods. A method is on when it is the default or is in `drivers`. A method that is off gives 404 `auth.method.off`. |
+| `oidcCookieSeconds` | `integer` | `600` | The life of the signed OIDC state cookie, from the start route to the callback. |
 | `passwordReset` | `boolean \| object` | `{"perEmail":"3/15m"}` | `false` turns the feature off. The invite call answers 404 `auth.invite.off`, and both reset routes answer 404 `auth.password-reset.off`. An object turns it on: `url` is the page of the link, with `{token}` (default `<origin>/invite?token={token}` and `<origin>/reset-password?token={token}`), and `passwordReset.perEmail` (default `3/15m`) limits reset requests per email address. |
 | `redirects.afterSignIn` | `string` | `"/"` | The 303 targets of the link and OIDC routes. |
 | `redirects.secondFactor` | `string` | `"/?auth=totp"` | The 303 targets of the link and OIDC routes. |

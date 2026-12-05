@@ -17,9 +17,9 @@ export type StatusAccount = z.infer<typeof statusAccount>;
  * probe per supplier account, and `cost.drivers` names one cost source per supplier: the monitor
  * and the report use every name listed there. `alerts` picks the sink and the dedupe window.
  */
-export const opsConfig = z.object({
+export const opsConfig = z.strictObject({
   status: z
-    .object({
+    .strictObject({
       default: z.string().min(1).default('fake'),
       drivers: driverMap,
       accounts: z.array(statusAccount).default([]),
@@ -29,9 +29,9 @@ export const opsConfig = z.object({
       concurrency: z.number().int().positive().default(4),
     })
     .prefault({}),
-  cost: z.object({ default: z.string().min(1).default('fake'), drivers: driverMap }).prefault({}),
+  cost: z.strictObject({ default: z.string().min(1).default('fake'), drivers: driverMap }).prefault({}),
   alerts: z
-    .object({
+    .strictObject({
       default: z.string().min(1).default('log'),
       drivers: driverMap,
       /** One delivery per alert key per window, unless the severity rises. Default one hour. */

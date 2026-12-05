@@ -882,6 +882,37 @@ describe('lw dev before, tunnels, counts and services', () => {
     expect(await driveUntil(clock, run)).toBe(0);
   });
 
+  it('passes the tunnelInstance of each surface to open() on the first open and on a reopen', async () => {
+    const t = await testProject();
+    aborts.push(t.controller);
+    const clock = fakeClock();
+    const opens: Array<[number, TunnelOpenOptions | undefined]> = [];
+    const fake = new (class extends FakeTunnelDriver {
+      override open(port: number, opts?: TunnelOpenOptions): Promise<Tunnel> {
+        opens.push([port, opts]);
+        return super.open(port, opts);
+      }
+    })();
+    const [tgPort, webPort] = await freePorts(2);
+    const surface = (port: number | undefined, tunnelInstance: string) => ({ cmd: 'node surfaces/server.mjs', port, tunnel: 'always', tunnelDriver: 'record', tunnelInstance });
+    const config = { dev: { project: 'fixture', envFiles: ENV_FILES, surfaces: { tg: surface(tgPort, 'fixture'), web: surface(webPort, 'fixture-web') } }, tunnel: { default: 'fake' } };
+    const tunnels = (driver?: string) => tunnelManager(config, driver).extend('record', () => fake);
+    const run = runDev(t.ctx({ config, tunnels, clock }), { services: false });
+    await until(() => report<Report>(t.out, 'web'), 'the web report');
+    await rm(join(t.out, 'web.json'));
+    fake.drop(webPort!);
+    await driveUntil(clock, until(() => report<Report>(t.out, 'web'), 'the web report after the reopen'));
+    expect(opens.map(([port, opts]) => [port, opts?.instance]).sort()).toEqual(
+      [
+        [tgPort, 'fixture'],
+        [webPort, 'fixture-web'],
+        [webPort, 'fixture-web'],
+      ].sort(),
+    );
+    t.controller.abort();
+    expect(await driveUntil(clock, run)).toBe(0);
+  });
+
   it('starts count surfaces of a process, each with LW_REPLICA', async () => {
     const t = await testProject();
     aborts.push(t.controller);

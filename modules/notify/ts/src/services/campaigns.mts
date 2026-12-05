@@ -18,7 +18,7 @@ import type { Subscriptions } from './subscriptions.mts';
 /** The send time of a held row. `release` gives the row a real time again. */
 export const HELD_UNTIL = new Date(Date.UTC(9999, 0, 1));
 
-/** Rows per transaction of `release`. */
+/** The default rows per transaction of `release` (config `notify.campaigns.releaseChunk`). */
 export const RELEASE_CHUNK = 1_000;
 
 /** The state of one `release` across its chunks: the spacing per channel and the last id read. */
@@ -230,9 +230,10 @@ export class CampaignDeliveries {
   /**
    * Puts pending rows of a campaign back in the queue, spaced per channel from now: the held rows,
    * and with `staleBefore` also the rows due before it (a job that a queue lost). Each row gets the
-   * next job number, so an older job of it sends nothing. The rows go in chunks of
-   * `RELEASE_CHUNK` by id: one transaction per chunk (or `tx` for all), one update statement per
-   * chunk. A row that changed since the read keeps its place in the spacing and is not queued.
+   * next job number, so an older job of it sends nothing. The rows go in chunks of config
+   * `notify.campaigns.releaseChunk` (default `RELEASE_CHUNK`) by id: one transaction per chunk (or
+   * `tx` for all), one update statement and one bulk job dispatch per chunk. A row that changed
+   * since the read keeps its place in the spacing and is not queued.
    * Gives the rows queued again.
    */
   async release(campaignId: string, opts: { staleBefore?: Date; tx?: Db } = {}): Promise<number> {
@@ -254,8 +255,8 @@ export class CampaignDeliveries {
       .from(deliveries)
       .where(and(eq(deliveries.campaignId, run.campaignId), eq(deliveries.state, 'pending'), run.due, run.after === undefined ? undefined : gt(deliveries.id, run.after)))
       .orderBy(asc(deliveries.id))
-      .limit(RELEASE_CHUNK + 1);
-    const rows = read.slice(0, RELEASE_CHUNK);
+      .limit(this.deps.settings.campaigns.releaseChunk + 1);
+    const rows = read.slice(0, this.deps.settings.campaigns.releaseChunk);
     if (rows.length === 0) return { more: false, released: 0 };
     run.after = rows.at(-1)?.id;
     const planned = rows.map((r) => {
@@ -271,8 +272,8 @@ export class CampaignDeliveries {
       })
       .where(and(eq(deliveries.state, 'pending'), sql`(${deliveries.id}, ${deliveries.seq}) in (${sql.join(planned.map((p) => sql`(${p.id}::uuid, ${p.seq}::integer)`), sql`, `)})`))
       .returning({ id: deliveries.id, seq: deliveries.seq, tenantId: deliveries.tenantId, availableAt: deliveries.availableAt });
-    for (const m of moved) await this.deps.writer.dispatch(tx, m.id, m.seq, m.availableAt, m.tenantId, run.now);
-    return { more: read.length > RELEASE_CHUNK, released: moved.length };
+    await this.deps.writer.dispatchMany(tx, moved, run.now);
+    return { more: read.length > rows.length, released: moved.length };
   }
 
   /** Ends the pending rows of a campaign as `failed` with `reason`, for a cancel. Gives the rows ended. */

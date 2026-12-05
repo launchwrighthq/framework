@@ -1,5 +1,6 @@
 // The public API of @launchwrighthq/approvals.
 export { type ApprovalsConfig, approvalsConfig } from './config.mts';
+export * from './events.mts';
 export { approvalsPermissions } from './permissions.mts';
 export { approvalsProvider } from './provider.mts';
 export { requests } from './schema.mts';

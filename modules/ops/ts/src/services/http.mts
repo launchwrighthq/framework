@@ -1,5 +1,5 @@
 import { type Clock, LaunchwrightError, systemClock, type z } from '@launchwrighthq/kernel';
-import { providerRequest, statusSuffix } from '@launchwrighthq/kernel/fetch';
+import { providerRequest, readProviderBody, statusSuffix } from '@launchwrighthq/kernel/fetch';
 
 /** The part of `fetch` that the drivers use. Tests pass a fetch that replays recorded fixtures. */
 export type FetchLike = (
@@ -112,15 +112,7 @@ export async function secondary<T>(area: Area, read: () => Promise<T>): Promise<
  * that names the supplier and what it read. The message holds no value from the body.
  */
 export function readBody<T>(schema: z.ZodType<T>, body: unknown, area: Area, supplier: string, what: string): T {
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    const path = parsed.error.issues[0]?.path.map(String).join('.') || '(root)';
-    throw new LaunchwrightError(`ops.${area}.read`, `${supplier}: unreadable ${what} body (at ${path})`, {
-      cause: parsed.error,
-      context: { supplier, field: path },
-    });
-  }
-  return parsed.data;
+  return readProviderBody(schema, body, { area: `ops.${area}`, supplier, what });
 }
 
 /** HTTP basic credentials, built in a header so the secret never sits in a URL. */

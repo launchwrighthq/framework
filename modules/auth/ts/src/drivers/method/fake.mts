@@ -4,7 +4,7 @@ import { invalidCredentials, parseInput } from '../../services/errors.mts';
 import { type AuthMethod, METHOD_SPEC_VERSION, type StartResult, type VerifiedIdentity } from './contract.mts';
 
 /** Config of the `fake` method. `provider` is the provider name of its identities. */
-export const fakeMethodConfig = z.object({ provider: z.string().min(1).default('fake') });
+export const fakeMethodConfig = z.strictObject({ provider: z.string().min(1).default('fake') });
 
 const identityInput = z.object({
   subject: z.string().min(1),

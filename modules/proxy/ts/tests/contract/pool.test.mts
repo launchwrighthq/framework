@@ -81,7 +81,7 @@ describe('pickProxy', () => {
     it(`${c.name}`, () => {
       const { driver, inventory, identity, sticky, taken } = c.input;
       const opts = { ...leaseOptions(c.input), ...(taken !== undefined ? { taken: new Set<string>(taken) } : {}) };
-      expect(outcome(() => ({ proxy: pickProxy(driver, inventory.map(endpoint), identity, sticky, opts).id }))).toEqual(c.expect);
+      expect(outcome(() => ({ proxy: pickProxy(driver, inventory.map(endpoint), identity, { ...opts, sticky }).id }))).toEqual(c.expect);
     });
   }
 });
@@ -92,7 +92,7 @@ describe('LeaseBook', () => {
       let now = NOW;
       const book = new LeaseBook(() => new Date(now));
       const lease = (l: Record<string, any>) =>
-        book.make(l.identity, l.sticky, endpoint(l.proxy), { id: l.id, ...(l.ttlMs !== undefined ? { ttlMs: l.ttlMs } : {}) });
+        book.make(l.identity, endpoint(l.proxy), { sticky: l.sticky, id: l.id, ...(l.ttlMs !== undefined ? { ttlMs: l.ttlMs } : {}) });
       const seen: Array<{ step: number; result: unknown }> = [];
       for (const [i, step] of (c.input.steps as Array<Record<string, any>>).entries()) {
         now = NOW + step.at;

@@ -1,9 +1,7 @@
 // A small client over the Fastly API (https://www.fastly.com/documentation/reference/api/).
 // Version config follows the Fastly version model: read the active version; to write, clone it,
 // change the clone, then activate the clone. An error never carries the token.
-import { createHmac } from 'node:crypto';
 import { LaunchwrightError, z } from '@launchwrighthq/kernel';
-import { sha256 } from '@launchwrighthq/kernel/fs';
 import type { Capability } from './capabilities.mts';
 import { missingKey } from './driver.mts';
 import { edgeRequest } from './provider-fetch.mts';
@@ -137,52 +135,3 @@ export class FastlyApi {
     return clone.number;
   }
 }
-
-/** The S3 credentials of Fastly Object Storage. */
-export interface SigV4Credentials {
-  accessKeyId: string;
-  secretAccessKey: string;
-  region: string;
-  service: string;
-}
-
-const hmac = (key: string | Buffer, data: string): Buffer => createHmac('sha256', key).update(data).digest();
-
-/** The `x-amz-date` form of a time: `20150830T123600Z`. */
-export function amzDate(date: Date): string {
-  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-}
-
-/**
- * AWS Signature Version 4 of a request with an empty or text body, for the S3 API of Fastly
- * Object Storage. `headers` must hold `host` and `x-amz-date`; every header in it is signed.
- * Returns the `authorization` header value.
- */
-export function sigV4Authorization(
-  creds: SigV4Credentials,
-  req: { method: string; path: string; query?: string; headers: Record<string, string>; payloadHash: string },
-): string {
-  const date = req.headers['x-amz-date'];
-  if (date === undefined) throw new LaunchwrightError('edge.fastly.sigv4', 'SigV4 needs the x-amz-date header');
-  const names = Object.keys(req.headers)
-    .map((h) => h.toLowerCase())
-    .sort();
-  const lower = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), v.trim().replace(/\s+/g, ' ')]));
-  const canonicalRequest = [
-    req.method,
-    req.path,
-    req.query ?? '',
-    names.map((n) => `${n}:${lower[n]}\n`).join(''),
-    names.join(';'),
-    req.payloadHash,
-  ].join('\n');
-  const day = date.slice(0, 8);
-  const scope = `${day}/${creds.region}/${creds.service}/aws4_request`;
-  const toSign = ['AWS4-HMAC-SHA256', date, scope, sha256(canonicalRequest)].join('\n');
-  const key = hmac(hmac(hmac(hmac(`AWS4${creds.secretAccessKey}`, day), creds.region), creds.service), 'aws4_request');
-  const signature = createHmac('sha256', key).update(toSign).digest('hex');
-  return `AWS4-HMAC-SHA256 Credential=${creds.accessKeyId}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}`;
-}
-
-/** The SHA-256 of an empty body, in hex. */
-export const EMPTY_SHA256 = sha256('');

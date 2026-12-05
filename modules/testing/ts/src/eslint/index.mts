@@ -1,6 +1,7 @@
 import type { ESLint, Linter, Rule } from 'eslint';
 import maxEachRows from './services/max-each-rows.mts';
 import noBareFakeTimers from './services/no-bare-fake-timers.mts';
+import noBooleanSwitch from './services/no-boolean-switch.mts';
 import noCleanupInBody from './services/no-cleanup-in-body.mts';
 import noDirectTime from './services/no-direct-time.mts';
 import { noDisabledTests } from './services/no-disabled-tests.mts';
@@ -43,7 +44,7 @@ export const lwTestPlugin: ESLint.Plugin = {
 
 export const lwPlugin: ESLint.Plugin = {
   meta: { name: 'lw' },
-  rules: { 'no-direct-time': noDirectTime },
+  rules: { 'no-direct-time': noDirectTime, 'no-boolean-switch': noBooleanSwitch },
 };
 
 const TIERS = '{unit,contract,integration,guards,e2e,live}';

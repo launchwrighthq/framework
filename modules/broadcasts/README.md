@@ -13,7 +13,7 @@ It replaces the `broadcast` submodule of `telegram`.
 
 | Import | Runs in | Content |
 |---|---|---|
-| `@launchwrighthq/broadcasts` | server | `broadcastsProvider`, `broadcastsRoutes(app)`, the tables, `CampaignService` (token `BROADCASTS`), `AudienceRegistry` and `defineCriterion` (token `BROADCAST_CRITERIA`), `Templates` (token `BROADCAST_TEMPLATES`), the tokens `BROADCAST_GROUPS` and `BROADCAST_TRANSLATOR`, `broadcastsFoldHook`, the jobs, the endpoints and the wire types |
+| `@launchwrighthq/broadcasts` | server | `broadcastsProvider`, `broadcastsRoutes(app)`, the tables, `CampaignService` (token `BROADCASTS`), `AudienceRegistry` and `defineCriterion` (token `BROADCAST_CRITERIA`), `Templates` (token `BROADCAST_TEMPLATES`), the tokens `BROADCAST_GROUPS` and `BROADCAST_TRANSLATOR`, `broadcastsFoldHook`, the events `campaignCreated`, `campaignUpdated`, `campaignDeleted` and `campaignStateChanged` (`contracts/events/broadcasts.json`, emitted after each change commits), the jobs, the endpoints and the wire types |
 | `@launchwrighthq/broadcasts/schema` | server | `campaigns`, `recipients`, `templates`, `broadcastsTables` |
 | `@launchwrighthq/broadcasts/console` | server | `broadcastsConsole`: the endpoints under `/v1/console/broadcasts` |
 | `@launchwrighthq/broadcasts/console/react` | browser | `broadcastsPages` (`/broadcasts` and `/broadcasts/:id`), `Composer`, `StatsDrawer`, `AudienceCount` |

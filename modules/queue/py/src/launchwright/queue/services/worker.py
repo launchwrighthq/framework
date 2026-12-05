@@ -15,7 +15,13 @@ from datetime import timedelta
 from typing import Any, Protocol
 
 import psycopg
-from launchwright.kernel import Clock, LaunchwrightError, SystemClock
+from launchwright.kernel import (
+    Clock,
+    LaunchwrightError,
+    SystemClock,
+    trace_from_carrier,
+    use_trace,
+)
 
 from ..drivers.queue.contract import (
     WAIT,
@@ -29,7 +35,7 @@ from ..drivers.queue.contract import (
     WaitingQueueDriver,
     error_text,
 )
-from .affinity import Affinity, WorkerAffinity
+from .affinity import Affinity, WorkerAffinity, wait_claim
 from .context import JobContext, SaveState
 from .effect_store import EffectStore, effect_store
 from .effects import EffectQuota
@@ -50,6 +56,13 @@ from .ledger import EffectLedger
 def worker_owner() -> str:
     """A lease owner name that is unique per worker: host, process id and a random part."""
     return f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
+
+
+def unknown_job(kind: str) -> LaunchwrightError:
+    """The error of a claimed job whose kind has no handler in this worker."""
+    return LaunchwrightError(
+        "queue.job.unknown", f"no handler for job kind '{kind}' in this worker"
+    )
 
 
 def check_handlers(jobs: Iterable[JobDef], *, sync: bool) -> dict[str, JobDef]:
@@ -253,15 +266,7 @@ class Worker:
             if wait_job is not None and self.concurrency > len(self._running):
                 ready, affinity = self._affinity.resolve(self.log)
             if ready and wait_job is not None:
-                found = await wait_job(
-                    self.lanes,
-                    list(self.jobs),
-                    self.owner,
-                    self.lease_ms,
-                    self.poll_ms / 1000,
-                    affinity=affinity,
-                    routes=self.routes,
-                )
+                found = await wait_claim(wait_job, self, affinity)
                 return found if isinstance(found, ClaimedJob) else None
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), self.poll_ms / 1000)
@@ -301,6 +306,11 @@ class Worker:
         )
 
     async def _execute(self, j: ClaimedJob) -> None:
+        """Run one job inside the trace of its producer, else inside a new trace."""
+        with use_trace(trace_from_carrier(j.trace)):
+            await self._execute_in(j)
+
+    async def _execute_in(self, j: ClaimedJob) -> None:
         ctx = self._context(j)
         beat = asyncio.create_task(self._heartbeat(j, ctx))
         definition = self.jobs.get(j.kind)
@@ -308,9 +318,7 @@ class Worker:
         result: Any = None
         try:
             if definition is None:
-                raise LaunchwrightError(
-                    "queue.job.unknown", f"no handler for job kind '{j.kind}' in this worker"
-                )
+                raise unknown_job(j.kind)
             result = await definition.handle(definition.parse(j.payload), ctx)
         except Exception as error:  # noqa: BLE001 - every handler error is recorded on the job
             failure = error

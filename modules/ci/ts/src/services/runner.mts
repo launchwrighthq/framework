@@ -4,7 +4,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { type Clock, LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kernel';
 import { conditionSource, evaluate, expressionsIn, interpolate, mentionsStatusFunction, parseExpression, type Scope, toText, truthy } from './expr.mts';
 import { runProcess } from './process.mts';
 import { type Shim, SHIMS } from './shims.mts';
@@ -355,7 +355,7 @@ class LocalRun {
       }
       return await this.runShell(jobId, index, step, interpolate(toText(step.run), scope), env);
     } catch (e) {
-      this.log(`  !! ${(e as Error).message}`);
+      this.log(`  !! ${messageOf(e)}`);
       return { outcome: 'failure', outputs: {}, env: {} };
     }
   }

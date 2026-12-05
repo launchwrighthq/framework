@@ -1,7 +1,7 @@
 // The send of one delivery row: the claim, the send budget, the channel call and the next step
 // after the channel result.
 import type { Db } from '@launchwrighthq/db';
-import { messageOf } from '@launchwrighthq/kernel';
+import { errorCode, messageOf } from '@launchwrighthq/kernel';
 import { backoffMs, outbox } from '@launchwrighthq/queue';
 import { and, count, eq, gt, inArray, lte, min, ne } from 'drizzle-orm';
 import type { NotifyConfig } from '../config.mts';
@@ -12,7 +12,7 @@ import type { DeliveryRow } from './deliveries.mts';
 import type { DeliveryWriter } from './delivery-writer.mts';
 import { CAP_LOCK, lockKeys } from './locks.mts';
 import type { NotifyDeps } from './notify-deps.mts';
-import { codeOf, type MessageRenderer } from './rendering.mts';
+import type { MessageRenderer } from './rendering.mts';
 import type { Subscriptions } from './subscriptions.mts';
 
 /** What `deliver()` did with one job. */
@@ -60,7 +60,7 @@ export class DeliverySender {
     try {
       message = await this.parts.renderer.render(row);
     } catch (err) {
-      await this.fail(row, `render: ${codeOf(err)}`, false);
+      await this.fail(row, `render: ${errorCode(err)}`, false);
       this.parts.deps.log()?.warn('notify.render.failed', { type: row.type, channel: row.channel, delivery: row.id, error: messageOf(err) });
       // eslint-disable-next-line no-restricted-syntax -- fail() records the render error on the delivery row.
       return 'failed';
@@ -81,7 +81,7 @@ export class DeliverySender {
     try {
       return await this.parts.deps.channels.driver(row.channel).send({ userId: row.userId, tenantId: row.tenantId, address: row.address, locale: row.locale }, message);
     } catch (err) {
-      const code = codeOf(err);
+      const code = errorCode(err);
       return PERMANENT_CODES.has(code) ? { permanent: code } : { retry: null, reason: code };
     }
   }
@@ -161,7 +161,8 @@ export class DeliverySender {
         .update(deliveries)
         .set({ state: 'failed', lastError: reason, attempts, sentAt: null })
         .where(and(eq(deliveries.id, row.id), eq(deliveries.state, 'pending')));
-      if (subscription) await this.parts.subscriptions.unsubscribe(row.channel, row.address, tx);
+      // `within` puts the `notify.subscription_removed` row of the delete in this transaction.
+      if (subscription) await outbox.within(tx, () => this.parts.subscriptions.unsubscribe(row.channel, row.address, tx), { tenantId: row.tenantId });
       if (gone) {
         await outbox.write(tx, { name: addressGone.name, payload: { userId: row.userId, channel: row.channel, deliveryId: row.id }, tenantId: row.tenantId });
       }

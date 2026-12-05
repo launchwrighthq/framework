@@ -1,6 +1,6 @@
 // `lw ratelimit status [policy] [field=value ...]`: the policies, their stores and current buckets.
-import { CLOCK, LaunchwrightError, type Token } from '@launchwrighthq/kernel';
-import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { CLOCK, type Token } from '@launchwrighthq/kernel';
+import { parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel/args';
 import type { RateLimiter } from '../services/limiter.mts';
 import { RATELIMIT } from '../tokens.mts';
 
@@ -68,23 +68,12 @@ export const ratelimitCommand = {
   summary: 'Show the rate limit policies, their stores and their current buckets',
   app: 'boot' as const,
   async run(args: string[], opts: RatelimitCommandOptions): Promise<number> {
-    try {
+    return runCommand(async () => {
       const [sub, name, ...rest] = parseCommandArgs({}, args).positionals;
       if (sub !== 'status') throw new UsageError(sub === undefined ? 'no subcommand' : `unknown subcommand ${sub}`);
       const limiter = opts.app.get(RATELIMIT);
       return name === undefined ? await all(limiter, opts) : await one(limiter, name, rest, opts);
-    } catch (error) {
-      if (error instanceof UsageError) {
-        opts.err(`lw ratelimit: ${error.message}`);
-        for (const line of USAGE) opts.err(line);
-        return 2;
-      }
-      if (error instanceof LaunchwrightError) {
-        opts.err(`lw ratelimit: ${error.message}`);
-        return 1;
-      }
-      throw error;
-    }
+    }, { err: opts.err, lines: USAGE, prefix: 'lw ratelimit: ', format: (e) => `lw ratelimit: ${e.message}` });
   },
 };
 

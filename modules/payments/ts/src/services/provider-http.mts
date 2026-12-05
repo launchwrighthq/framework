@@ -1,7 +1,7 @@
 // The HTTP calls of the real payment drivers. One timeout per call. An error names the driver,
 // the operation and the status, and never the URL (a Telegram URL holds the bot token) or a key.
 import { type Clock, LaunchwrightError } from '@launchwrighthq/kernel';
-import { isRedirect } from '@launchwrighthq/kernel/fetch';
+import { providerRequest, type ProviderResponse } from '@launchwrighthq/kernel/fetch';
 
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -25,6 +25,8 @@ export interface ProviderRequest {
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_DETAIL = 300;
+/** The 4xx and 5xx statuses. `providerRequest` returns them, so a refusal keeps the provider's own words. */
+const REFUSALS: readonly number[] = Array.from({ length: 200 }, (_, i) => 400 + i);
 
 /** The error name, or the code of its cause. A fetch error message can quote the URL, so it is not used. */
 function reasonOf(error: unknown): string {
@@ -45,6 +47,35 @@ function detailOf(body: unknown): string {
 }
 
 /**
+ * One call through `providerRequest`, which follows no redirect. Throws `payments.provider.request`
+ * when no answer came and `payments.provider.redirect` for a 3xx, so a key in a header stays with
+ * the provider. A 4xx or 5xx answer returns.
+ */
+async function send(fetchFn: FetchFn, req: ProviderRequest): Promise<ProviderResponse> {
+  const where = `${req.driver} ${req.operation}`;
+  const context = { driver: req.driver, operation: req.operation };
+  try {
+    return await providerRequest(fetchFn, {
+      area: 'payments.provider',
+      supplier: req.driver,
+      what: req.operation,
+      req: { method: req.method, url: req.url, ...(req.headers ? { headers: req.headers } : {}), ...(req.body !== undefined ? { body: req.body } : {}) },
+      allow: REFUSALS,
+      expect: 'text',
+      timeoutMs: req.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      classify: () => 'redirect',
+    });
+  } catch (cause) {
+    if (cause instanceof LaunchwrightError && cause.code === 'payments.provider.redirect') {
+      const status = cause.context.status;
+      throw new LaunchwrightError('payments.provider.redirect', `${where}: HTTP ${String(status)} redirect, which is not followed.`, { cause, context: { ...context, status } });
+    }
+    const reason = reasonOf(cause instanceof LaunchwrightError && cause.cause !== undefined ? cause.cause : cause);
+    throw new LaunchwrightError('payments.provider.request', `${where}: the request failed (${reason}).`, { cause, context });
+  }
+}
+
+/**
  * Sends one request and parses the JSON answer. Throws `payments.provider.request` when no answer
  * came, `payments.provider.redirect` for a 3xx (never followed, so a key in a header stays with
  * the provider), `payments.provider.status` for another status that is not 2xx, and
@@ -52,38 +83,19 @@ function detailOf(body: unknown): string {
  */
 export async function requestJson<T = any>(fetchFn: FetchFn, req: ProviderRequest): Promise<T> {
   const where = `${req.driver} ${req.operation}`;
-  let res: Response;
-  let text: string;
-  try {
-    res = await fetchFn(req.url, {
-      method: req.method,
-      headers: { accept: 'application/json', ...req.headers },
-      ...(req.body !== undefined ? { body: req.body } : {}),
-      redirect: 'manual',
-      signal: AbortSignal.timeout(req.timeoutMs ?? DEFAULT_TIMEOUT_MS),
-    });
-    text = await res.text();
-  } catch (cause) {
-    throw new LaunchwrightError('payments.provider.request', `${where}: the request failed (${reasonOf(cause)}).`, {
-      cause,
-      context: { driver: req.driver, operation: req.operation },
-    });
-  }
-  if (isRedirect(res)) {
-    throw new LaunchwrightError('payments.provider.redirect', `${where}: HTTP ${res.status} redirect, which is not followed.`, {
-      context: { driver: req.driver, operation: req.operation, status: res.status },
-    });
-  }
+  const res = await send(fetchFn, req);
+  const text = res.body as string;
+  const ok = res.status >= 200 && res.status < 300;
   let body: unknown;
   try {
     body = text.trim() === '' ? {} : JSON.parse(text);
   } catch (cause) {
-    if (!res.ok) {
+    if (!ok) {
       throw new LaunchwrightError('payments.provider.status', `${where}: HTTP ${res.status}.`, { cause, context: { driver: req.driver, operation: req.operation, status: res.status } });
     }
     throw new LaunchwrightError('payments.provider.answer', `${where}: the answer is not JSON.`, { cause, context: { driver: req.driver, operation: req.operation } });
   }
-  if (!res.ok) {
+  if (!ok) {
     const detail = detailOf(body);
     throw new LaunchwrightError('payments.provider.status', `${where}: HTTP ${res.status}${detail ? ` ${detail}` : ''}.`, {
       context: { driver: req.driver, operation: req.operation, status: res.status },

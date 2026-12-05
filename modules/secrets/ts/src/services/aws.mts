@@ -14,7 +14,7 @@ export type AwsCredentialProvider = () => Promise<{
  * `accessKeyId`, the SDK uses its default credential chain (environment, profile, instance or
  * Lambda role). Add `bothKeys` with `superRefine` after the last `extend`.
  */
-export const awsKeys = z.object({
+export const awsKeys = z.strictObject({
   accessKeyId: z.string().min(1).optional(),
   secretAccessKey: z.string().min(1).optional(),
   sessionToken: z.string().min(1).optional(),

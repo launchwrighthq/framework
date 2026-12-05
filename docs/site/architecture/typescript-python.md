@@ -389,10 +389,32 @@ both languages read, so a TS producer and a Python worker agree with no adapter:
 The Python kernel has the shared helpers of the TS kernel: `provider_request` (with
 `provider_request_async`), `status_suffix`, `retry_after_ms`, `safe_url`, `hmac_hex`, `hmac_base64`,
 `check_timestamp` and `parse_signature_header`. `provider_request(send, call, options)` takes the
-send function, so the kernel needs no HTTP client: `urllib_send` follows no redirect, and an `httpx`
-client fits in one line. The error codes are the codes of `providerRequest`. Both kernels test the
-helpers with the vectors of `modules/kernel/fixtures/shared-helpers.cases.json`. A module never
-copies one of them, and the shared-helpers guard test fails on a copy.
+send function, so the kernel needs no HTTP client: `urllib_send` follows no redirect, and
+`client_send(client)` sends through an `httpx.AsyncClient` with no redirect. The error codes are the
+codes of `providerRequest`. A streamed answer, such as server-sent events, uses `expect: 'stream'`
+in TS and `provider_stream(client_stream(client), call, options)` in Python. Both give the unread
+body of a status that passes. Both kernels test the helpers with the vectors of
+`modules/kernel/fixtures/shared-helpers.cases.json`. A module never copies one of them, and the
+shared-helpers guard test fails on a copy.
+
+The drivers and services of `proxy`, `mail`, `notify`, `llm` and `payments` call a provider API
+through `providerRequest` or `provider_request` only. The guard test
+`tools/tests/guards/repo/provider-http.test.mts` fails on a direct call of `fetch`, an httpx client
+or urllib there. `tools/fixtures/provider-http/allowed.txt` lists the files that still have one,
+with the reason, and the list only shrinks. The drivers of `ci`, `deploy` and `ops` check a provider
+body with `readProviderBody(schema, body, { area, supplier, what })` of `kernel/fetch`. A body that
+does not match the zod schema throws `<area>.read`, which names the first field and no value.
+
+`contracts/operations/<module>.json` lists the public operations of each `shared` module and of each
+surface, with the TS name and the Python name. An operation in one runtime only names its reason.
+The guard test `tools/tests/guards/repo/operations.test.mts` fails on an export that the file does
+not list. `node --import tsx tools/repo/operations.mts --write` adds a stub entry for a new export.
+
+`contracts/drift/` holds shared vectors for behavior that both runtimes have: signed timestamps,
+`whsec_` secrets, API key formats, the `safe_fetch` deadline and `queue.effects.reconcileSeconds`.
+A test in each runtime reads the same file and gives the same result. For example, Python
+`safe_fetch` has the deadline of TS `safeFetch`: 10 seconds for the whole fetch (`timeout_ms`), then
+`http.fetch.timeout`.
 
 Each driver kind also shares a cases file. `modules/<module>/fixtures/contract/<kind>.cases.json`
 names the cases, and the TS suite and the Python suite both run them. TS finds the file with

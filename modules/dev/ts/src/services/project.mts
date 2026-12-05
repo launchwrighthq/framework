@@ -1,7 +1,7 @@
 // The project of a dev run: its config file, its checkout and its name.
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { LaunchwrightError, moduleSections } from '@launchwrighthq/kernel';
+import { LaunchwrightError, moduleSections, unknownKeyError } from '@launchwrighthq/kernel';
 import { type DevConfig, devConfig } from '../config.mts';
 
 export const PROJECT_FILE = 'launchwright.config.ts';
@@ -43,10 +43,12 @@ export async function projectConfig(c: Checkout & { config?: Record<string, unkn
   return { ...raw, ...moduleSections(raw) };
 }
 
-/** The `dev` section, parsed. Throws `dev.config.invalid` that names each bad key. */
+/** The `dev` section, parsed. Throws `config.key.unknown` for an unknown key, else `dev.config.invalid` that names each bad key. */
 export function parseDevConfig(config: Record<string, unknown>): DevConfig {
   const result = devConfig.safeParse(config.dev ?? {});
   if (result.success) return result.data;
+  const unknown = unknownKeyError({ module: 'dev', section: 'dev', schema: devConfig }, result.error, 'launchwright.config.ts');
+  if (unknown) throw unknown;
   const keys = result.error.issues.map((i) => `dev.${i.path.map(String).join('.')} ${i.message}`);
   throw new LaunchwrightError('dev.config.invalid', `Config section dev is invalid: ${keys.join('; ')}`, { context: { keys } });
 }

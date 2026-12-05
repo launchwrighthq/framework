@@ -90,6 +90,8 @@ export default defineConfig({
 | `maxAttempts` | `8` | The attempts of one delivery (1 to 50). |
 | `failingAfter` | `5` | The failed attempts in a row that mark an endpoint `failing`. |
 | `timeoutMs` | `10000` | The timeout of one attempt (100 to 60000). |
+| `retryAfterCapMs` | `86400000` | The longest wait that a `Retry-After` header can ask for. |
+| `defaultLimit` | `50` | The page of a list call that names no limit. |
 | `backoff.baseMs`, `backoff.maxMs` | `30000`, `21600000` | The retry delay when the answer has no `Retry-After`. |
 | `allowHttp` | `false` | A development flag that allows `http:` URLs. |
 | `retentionDays` | `30` | `webhooks.prune` deletes delivered rows older than this. |
@@ -201,7 +203,7 @@ out.
 Each attempt is one `webhooks.deliver` job. A 2xx answer makes the delivery `delivered`. The
 service retries these results: no answer (a network error, a timeout or a DNS failure), 408, 425,
 429 and 5xx. The next attempt waits for the `Retry-After` of the answer, in seconds or as an HTTP
-date, cut to 24 hours. Without it, the wait is `min(maxMs, baseMs * 2^(attempt - 1))` times a random
+date, cut to `retryAfterCapMs` (24 hours). Without it, the wait is `min(maxMs, baseMs * 2^(attempt - 1))` times a random
 factor from 0.5 to 1.0.
 
 A redirect, any other 4xx, an address that `safeFetch` refuses, and a secret that does not open stop
@@ -291,7 +293,10 @@ handler as the first argument, so a rolled-back handler does not mark the key.
 | `hmacSha256Hex(header, secret, { idHeader? })` | the named header, `sha256=` prefix optional | `<body>`, hex | none |
 | `standardWebhooks(secret, toleranceSec = 300)` | `webhook-id`, `webhook-timestamp`, `webhook-signature` (or `svix-*`) | `<id>.<timestamp>.<body>`, base64, key from `whsec_<base64>` | yes |
 
-A timestamp of 13 digits or more counts as milliseconds. A failure throws
+A timestamp of 13 digits or more counts as milliseconds, and the verified timestamp keeps the
+fraction of a second in both runtimes. The part of a `whsec_` secret after the prefix must be
+standard base64 with its padding. Any other secret throws `webhooks.inbound.secret` when the
+verifier is made, in TS and in Python. A failure throws
 `webhooks.inbound.header`, `webhooks.inbound.timestamp` or `webhooks.inbound.signature`. The error never holds a secret or a signature value. A project can
 write its own `InboundVerifier` with `{ name, verify({ body, headers, nowSec }) }`. It returns
 `dedupeKey` only for a value that its signature covers.
@@ -428,6 +433,10 @@ fake clock that the test binds moves the signed timestamp and the `durationMs` o
 
 The module tests run on PGlite with the real `RbacStore` and a real sealed box. The cases of
 `fixtures/signatures/vectors.json` run in both languages. No test calls a live service.
+
+The endpoint writes of `WebhookService` (`createEndpoint`, `updateEndpoint`, `deleteEndpoint`,
+`rotateSecret`, `resend`, `prune`) take an optional `{ tx }`, as `send` and `publish` do. See
+[Joining a Transaction](../architecture/kernel-container.md#joining-a-transaction).
 
 ## Reference {#reference}
 

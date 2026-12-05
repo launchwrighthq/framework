@@ -1,8 +1,10 @@
 from collections.abc import Mapping
+from typing import Any
 
 import pytest
-from launchwright.kernel import BootError, KernelSettings, Settings
-from pydantic import BaseModel
+from launchwright.kernel import BootError, KernelSettings, SectionModel, Settings
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
 
 
 class MailSettings(BaseModel):
@@ -74,3 +76,55 @@ def test_refuses_a_sync_call_limit_that_is_not_positive(limit: int) -> None:
     with pytest.raises(BootError) as info:
         settings.section("kernel", KernelSettings)
     assert info.value.key == "kernel.sync.timeoutSeconds"
+
+
+class RetrySettings(SectionModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    attempts: int = 3
+    backoff_ms: int = 500
+
+
+class StrictMailSettings(SectionModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    ts_keys = frozenset({"templates"})
+
+    sender: str = "app@example.com"
+    retry: RetrySettings = RetrySettings()
+    extra: dict[str, Any] = Field(default_factory=dict)
+
+
+def unknown_key_failure(raw: dict[str, Any]) -> BootError:
+    with pytest.raises(BootError) as info:
+        Settings({"mail": raw}, env_file=".env.staging").section("mail", StrictMailSettings)
+    return info.value
+
+
+def test_fails_on_an_unknown_key_and_names_the_closest_known_key() -> None:
+    err = unknown_key_failure({"sendr": "a@b.test"})
+    assert (err.code, err.key, err.env_file) == ("config.key.unknown", "mail.sendr", ".env.staging")
+    assert err.context == {"section": "mail", "closest": "mail.sender"}
+    assert 'the closest known key is "mail.sender"' in str(err)
+
+
+def test_names_the_closest_key_of_a_nested_object() -> None:
+    err = unknown_key_failure({"retry": {"backofMs": 1}})
+    assert (err.key, err.context["closest"]) == ("mail.retry.backofMs", "mail.retry.backoffMs")
+
+
+def test_drops_a_key_that_only_the_ts_section_reads() -> None:
+    mail = Settings({"mail": {"templates": "mail", "extra": {"tags": ["a"]}}}).section(
+        "mail", StrictMailSettings
+    )
+    assert (mail.sender, mail.extra) == ("app@example.com", {"tags": ["a"]})
+
+
+def test_fails_the_kernel_section_on_an_unknown_key() -> None:
+    with pytest.raises(BootError) as info:
+        Settings({"kernel": {"deployedEnv": ["production"], "role": "web"}}).section(
+            "kernel", KernelSettings
+        )
+    assert (info.value.key, info.value.context["closest"]) == (
+        "kernel.deployedEnv",
+        "kernel.deployedEnvs",
+    )

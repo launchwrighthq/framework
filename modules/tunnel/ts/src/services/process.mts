@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
-import { LaunchwrightError, systemClock, z } from '@launchwrighthq/kernel';
+import { LaunchwrightError, messageOf, systemClock, z } from '@launchwrighthq/kernel';
 import { readinessConfig } from './readiness.mts';
+import { childLines } from '@launchwrighthq/kernel/args';
 
 /** The number of output lines that an error message keeps. */
 export const TAIL_LINES = 20;
@@ -13,7 +13,7 @@ const KILL_GRACE_MS = 3000;
 const EXIT_DRAIN_MS = 250;
 
 /** Config keys that every tool driver shares. */
-export const toolConfig = z.object({
+export const toolConfig = z.strictObject({
   /** The path or name of the tool binary. */
   binary: z.string().min(1),
   /** The time that `open()` waits for the URL. */
@@ -96,13 +96,6 @@ function spawnError(spec: ToolSpec, err: Error): LaunchwrightError {
     cause: err,
     context: { driver: spec.driver, binary: spec.binary },
   });
-}
-
-function lines(child: ChildProcess, on: (line: string, stream: Stream) => void): void {
-  for (const stream of ['stdout', 'stderr'] as const) {
-    const input = child[stream];
-    if (input) createInterface({ input }).on('line', (line) => on(line, stream));
-  }
 }
 
 /** Resolves with true when `p` settles within `ms`, else with false. */
@@ -196,7 +189,7 @@ export class ToolProcess {
       process.kill(-pid, sig);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ESRCH') return;
-      throw new LaunchwrightError('tunnel.kill', `Cannot stop ${this.spec.driver} (pid ${pid}): ${(err as Error).message}`, {
+      throw new LaunchwrightError('tunnel.kill', `Cannot stop ${this.spec.driver} (pid ${pid}): ${messageOf(err)}`, {
         cause: err,
         context: { driver: this.spec.driver, pid },
       });
@@ -249,7 +242,7 @@ export function startTool(spec: ToolSpec, watch: Watch): Promise<{ url: string; 
     });
 
     child.once('error', (err) => fail(spawnError(spec, err)));
-    lines(child, (line, stream) => {
+    childLines(child, (line, stream) => {
       if (stream === 'stderr') tail.push(line);
       const noted = watch.note?.(line, stream);
       if (noted !== undefined) tail.push(noted);
@@ -314,7 +307,7 @@ export function runTool(spec: ToolSpec): Promise<string> {
       );
     });
     child.once('error', (err) => settle(spawnError(spec, err)));
-    lines(child, (line, stream) => {
+    childLines(child, (line, stream) => {
       if (stream === 'stderr') tail.push(line);
       else {
         out.push(line);

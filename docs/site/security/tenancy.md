@@ -291,6 +291,11 @@ describe('custom domain', () => {
 `FakeTenantResolver` takes `hosts`, a map from host to hint, and keeps the URLs it saw in `seen`.
 Run `resolverContract` and `dnsContract` from `@launchwrighthq/tenancy/testing` on your own drivers.
 
+The write methods of `TenantService` (`create`, `rename`, `setStatus`, `update`) and of
+`DomainService` (`add`, `remove`, `verify`, `check`) take an optional `{ tx }` and then run in the
+transaction of the caller. The permission check through `rbac` reads outside it. See [Joining a
+Transaction](../architecture/kernel-container.md#joining-a-transaction).
+
 ## Reference {#reference}
 
 - [Module tenancy](../reference/modules/tenancy.md): config keys, tables and leaves.

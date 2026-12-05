@@ -100,7 +100,7 @@ function rootParts(rootFile: string | null): { imports: string[]; spread: string
  * waits for the page module never finishes. A failed start reaches the console as an unhandled
  * rejection.
  */
-export function clientEntryCode(ui: UiLibrary, rootFile: string | null, mini: boolean): string {
+export function clientEntryCode(ui: UiLibrary, rootFile: string | null, { mini }: { mini: boolean }): string {
   const root = rootParts(rootFile);
   return [
     `import { startClient } from ${json(`@launchwrighthq/client/${ui}`)};`,
@@ -210,7 +210,7 @@ export function clientEntries(opts: ClientEntriesOptions): Plugin<ClientEntriesA
       if (id === RESOLVED[PAGES_MODULE]) return pagesModuleCode(await pageFiles());
       if (id === RESOLVED[ROUTES_MODULE]) return routesModuleCode();
       if (id === RESOLVED[CLIENT_ENTRY_MODULE]) {
-        return opts.entry === undefined ? clientEntryCode(opts.ui, rootFile(), mini) : `import ${json(`/${posix(opts.entry)}`)};\n`;
+        return opts.entry === undefined ? clientEntryCode(opts.ui, rootFile(), { mini }) : `import ${json(`/${posix(opts.entry)}`)};\n`;
       }
       if (id === RESOLVED[SERVER_ENTRY_MODULE]) {
         return opts.serverEntry === undefined ? serverEntryCode(opts.ui, rootFile()) : `export * from ${json(`/${posix(opts.serverEntry)}`)};\n`;

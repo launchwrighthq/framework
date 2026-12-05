@@ -2,8 +2,8 @@
 import { apiProvider, apiTables } from '@launchwrighthq/api';
 import { auditLog, auditProvider } from '@launchwrighthq/audit';
 import { CONFIG_REGISTRY, configProvider, configTables, defineConfigRegistry, defineFlag, defineFlags, mergeConfigRegistries } from '@launchwrighthq/config';
-import { DB, dbProvider } from '@launchwrighthq/db';
-import { createTables } from '@launchwrighthq/db/testing';
+import { dbProvider } from '@launchwrighthq/db';
+import { snapshotDb, snapshotDbProvider } from '@launchwrighthq/db/testing';
 import { buildHonoApp, HTTP_MIDDLEWARE, httpProvider, type Middleware } from '@launchwrighthq/http';
 import { type Actor, type App, createApp, jsonLogger, type Provider, provider, z } from '@launchwrighthq/kernel';
 import { OWNER_ROLE_ID, RBAC, rbacProvider, rolePermissions, roles, userRoles } from '@launchwrighthq/rbac';
@@ -79,12 +79,10 @@ export async function bootConsole(opts: BootOptions = {}): Promise<TestConsole> 
     register(app) {
       app.instance(CONFIG_REGISTRY, registry);
     },
-    async boot(app) {
-      await createTables(app.get(DB), tables);
-    },
   });
+  const db = await snapshotDb({ tables });
   const app = createApp({
-    providers: [dbProvider, project, httpProvider, fixedSizingProvider, rbacProvider, auditProvider, configProvider, apiProvider, ...(opts.providers ?? []), consoleProvider],
+    providers: [dbProvider, snapshotDbProvider(db), project, httpProvider, fixedSizingProvider, rbacProvider, auditProvider, configProvider, apiProvider, ...(opts.providers ?? []), consoleProvider],
     config: { db: { driver: 'pglite' }, config: { refreshMs: 0, listen: false }, ...opts.config },
     env: 'test',
     logger: quiet,

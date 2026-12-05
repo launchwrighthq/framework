@@ -1,12 +1,25 @@
 // The event outbox: an event row commits with the state change, and the relay
 // delivers it after the commit.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { Db } from '@launchwrighthq/db';
-import { type Clock, type Container, type EventBus, type EventDef, type EventHandler, LaunchwrightError, type Logger, systemClock } from '@launchwrighthq/kernel';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
+import {
+  type Clock,
+  type Container,
+  type EventBus,
+  type EventDef,
+  type EventHandler,
+  LaunchwrightError,
+  type Logger,
+  runWithTrace,
+  systemClock,
+  type TraceCarrier,
+  traceCarrier,
+  traceFromCarrier,
+} from '@launchwrighthq/kernel';
 import { and, asc, eq, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { errorText } from '../drivers/queue/contract.mts';
 import { outboxDeliveries, outboxEvents } from '../schema.mts';
-import { deadEvents, deleteInChunks, deliveredEvents } from './cleanup.mts';
+import { deadEvents, deliveredEvents, runCleanup } from './cleanup.mts';
 import type { EffectQuota } from './effects.mts';
 import { backoffMs, isPermanent } from './job.mts';
 import { type OutboxContext, outboxContext } from './outbox-effects.mts';
@@ -28,6 +41,8 @@ export interface EventEnvelope<P = unknown> {
   tenant_id: string | null;
   actor: EventActor;
   payload: P;
+  /** The trace of the writer. An event written outside a trace has none. */
+  trace?: TraceCarrier;
 }
 
 export interface OutboxEvent {
@@ -134,6 +149,7 @@ export async function writeQueueEvent(tx: Db, event: OutboxEvent): Promise<strin
       actor: event.actor ?? { type: 'system', id: null },
       payload,
       orderingKey: event.orderingKey ?? null,
+      trace: traceCarrier(),
     })
     .returning({ id: outboxEvents.id });
   return (row as { id: string }).id;
@@ -150,6 +166,7 @@ function envelope(row: Row): EventEnvelope {
     tenant_id: row.tenantId,
     actor: row.actor as EventActor,
     payload: row.payload,
+    ...(row.trace !== null ? { trace: row.trace as TraceCarrier } : {}),
   };
 }
 
@@ -304,10 +321,14 @@ export class Outbox {
   }
 
   /**
-   * Runs every listener of the row. Returns the joined errors, or undefined when all pass, and
-   * whether every error is permanent.
+   * Runs every listener of the row inside the trace of the writer. Returns the joined errors, or
+   * undefined when all pass, and whether every error is permanent.
    */
-  private async deliver(row: Row): Promise<{ error: string | undefined; permanent: boolean }> {
+  private deliver(row: Row): Promise<{ error: string | undefined; permanent: boolean }> {
+    return runWithTrace(traceFromCarrier(row.trace), () => this.deliverIn(row));
+  }
+
+  private async deliverIn(row: Row): Promise<{ error: string | undefined; permanent: boolean }> {
     const env = envelope(row);
     const errors: string[] = [];
     let permanent = true;
@@ -362,8 +383,9 @@ export class Outbox {
   }
 
   /** Deletes delivered and dead rows older than `before`, with their delivery rows. Returns the count of events. */
-  async prune(before: Date): Promise<number> {
-    return (await deleteInChunks(this.db, deliveredEvents(before))) + (await deleteInChunks(this.db, deadEvents(before)));
+  async prune(before: Date, opts: WriteOptions = {}): Promise<number> {
+    if (opts.tx) return withTx(this, opts.tx).prune(before);
+    return (await runCleanup(this.db, deliveredEvents(before))) + (await runCleanup(this.db, deadEvents(before)));
   }
 }
 

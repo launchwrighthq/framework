@@ -1,6 +1,7 @@
 // Roles in the database: the provider reads the rows on every update, and /grant and /revoke of the
 // admin role change them.
 import { type Db, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import type { EventBus } from '@launchwrighthq/kernel';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DbRoleProvider, rolesFeature } from '../../../src/services/roles.mts';
 import { BotUserStore } from '../../../src/services/users.mts';
@@ -31,6 +32,20 @@ describe('DbRoleProvider', () => {
     await provider.grant(DEFAULT_TENANT_ID, OTHER, 'operator', ADMIN_ID);
     expect(await provider.revoke(DEFAULT_TENANT_ID, OTHER, 'operator')).toBe(true);
     expect((await provider.resolve(BOT_A.id, OTHER)).roles).toEqual(['user']);
+  });
+
+  it('emits an event for each grant and revoke that changes a row', async () => {
+    const seen: Array<[string, unknown]> = [];
+    const events: Pick<EventBus, 'emit'> = { emit: async (e, payload) => void seen.push([e.name, payload]) };
+    const withEvents = new DbRoleProvider(() => db, { defaultRoles: [], roles: {}, permissions: {} }, async () => DEFAULT_TENANT_ID, () => events);
+    await withEvents.grant(DEFAULT_TENANT_ID, OTHER, 'operator', ADMIN_ID);
+    await withEvents.grant(DEFAULT_TENANT_ID, OTHER, 'operator', ADMIN_ID);
+    await withEvents.revoke(DEFAULT_TENANT_ID, OTHER, 'operator');
+    await withEvents.revoke(DEFAULT_TENANT_ID, OTHER, 'operator');
+    expect(seen).toEqual([
+      ['telegram.bot_role_granted', { tenantId: DEFAULT_TENANT_ID, tgUserId: OTHER, role: 'operator', grantedBy: ADMIN_ID }],
+      ['telegram.bot_role_revoked', { tenantId: DEFAULT_TENANT_ID, tgUserId: OTHER, role: 'operator' }],
+    ]);
   });
 
   it('lists the config seed and the granted users as privileged', async () => {

@@ -41,13 +41,13 @@ const serviceName = z.string().regex(/^[a-z][a-z0-9_-]*$/, 'is no service name: 
  * that host port. `containerEnv` holds plain values. `health` is a shell command in the container.
  */
 export const testImageService = z
-  .object({
+  .strictObject({
     name: serviceName.refine((name) => !isServiceKind(name), 'is a known kind: list it by name, with no image'),
     image: z.string().min(1),
     ports: z.record(serviceName, z.number().int().min(1).max(65535)).default({}),
     env: z.record(envName, z.string()).default({}),
     containerEnv: z.record(envName, z.string().refine((v) => !v.includes('{env.'), 'reads no env file in a test run')).default({}),
-    health: z.object({ cmd: z.string().min(1) }).strict().optional(),
+    health: z.strictObject({ cmd: z.string().min(1) }).strict().optional(),
   })
   .strict();
 export type TestImageService = z.infer<typeof testImageService>;
@@ -56,9 +56,9 @@ export type TestImageService = z.infer<typeof testImageService>;
  * Config section `testing`. Both target defaults are `local`, so a new project needs
  * no devbox. The parsed section also holds the preset values of `ruleValues()`.
  */
-export const testingConfig = z.object({
+export const testingConfig = z.strictObject({
   targets: z
-    .object({
+    .strictObject({
       /** The target of `lw test` with paths or one package. */
       default: z.string().min(1).default('local'),
       /** The target of `lw test` with no selection, `--all` and `lw verify`. */
@@ -68,7 +68,7 @@ export const testingConfig = z.object({
        * `@launchwrighthq/devbox-client` at the tag `v<version>` in the devDependencies.
        */
       devbox: z
-        .object({
+        .strictObject({
           version: z.string().regex(/^\d+\.\d+\.\d+$/),
           /** The shell command of `lw test` in the devbox workspace, for a selection. Default: `npx lw test`. */
           command: z.string().min(1),
@@ -105,9 +105,9 @@ export const testingConfig = z.object({
         .strict()
         .optional(),
       /** `target`: a deployed target of the developer's `DEVBOX_TARGETS`. */
-      'devbox-ssh': z.object({ target: z.string().min(1) }).partial().strict().optional(),
+      'devbox-ssh': z.strictObject({ target: z.string().min(1) }).partial().strict().optional(),
       'devbox-runpod': z
-        .object({
+        .strictObject({
           cpus: z.union([z.literal(4), z.literal(8), z.literal(16), z.literal(32)]),
           maxHourly: z.number().positive().max(5),
           idleSeconds: z.number().int().positive(),
@@ -118,8 +118,8 @@ export const testingConfig = z.object({
         })
         .partial()
         .optional(),
-      actions: z.object({ workflow: z.string().min(1).default('gate.yml'), ref: z.string().min(1).optional() }).optional(),
-      fake: z.object({ code: z.number().int(), output: z.array(z.string()), record: z.unknown(), infra: z.object({ code: z.string().min(1), message: z.string().min(1) }) }).partial().optional(),
+      actions: z.strictObject({ workflow: z.string().min(1).default('gate.yml'), ref: z.string().min(1).optional() }).optional(),
+      fake: z.strictObject({ code: z.number().int(), output: z.array(z.string()), record: z.unknown(), infra: z.strictObject({ code: z.string().min(1), message: z.string().min(1) }) }).partial().optional(),
     })
     .strict()
     .default({ default: 'local', full: 'local' }),

@@ -14,11 +14,11 @@ const COUNTRY = z
   .transform((c) => c.toUpperCase());
 
 /** One profile: the driver kind and the fields of that driver. Boot checks the fields. */
-const profileConfig = z.object({ driver: z.string().min(1) }).catchall(z.unknown());
+const profileConfig = z.strictObject({ driver: z.string().min(1) }).catchall(z.unknown());
 export type ProfileConfig = z.infer<typeof profileConfig>;
 
 const taskObject = z
-  .object({
+  .strictObject({
     chain: z.string().min(1),
     /** False: no candidate gives `null`, and the caller dials direct. */
     required: z.boolean().default(true),
@@ -57,7 +57,7 @@ function chainProblem(chain: string, profiles: ReadonlySet<string>): string | un
  * the chain of profiles of one kind of traffic, `fallback` the chain of a task without an entry.
  */
 export const proxyConfig = z
-  .object({
+  .strictObject({
     profiles: z
       .record(
         z
@@ -72,7 +72,7 @@ export const proxyConfig = z
     defaultCountry: COUNTRY.optional(),
     /** How long a profile is skipped after a PROVIDER fault, in milliseconds. */
     cooldownMs: numeric(z.number().int().min(0).default(60_000)),
-    sync: z.object({ everyMs: numeric(z.number().int().min(1_000).default(1_800_000)) }).strict().prefault({}),
+    sync: z.strictObject({ everyMs: numeric(z.number().int().min(1_000).default(1_800_000)) }).strict().prefault({}),
   })
   .strict()
   .superRefine((cfg, ctx) => {

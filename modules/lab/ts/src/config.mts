@@ -24,7 +24,7 @@ export const DEFAULT_DEVICES: Readonly<Record<string, LabDevice>> = {
  * - `client`: the Vite config of the project's client, for the live frames of a `ui` experiment.
  * - `port`: the port of `lw lab open`.
  */
-export const labConfig = z.object({
+export const labConfig = z.strictObject({
   devices: z.record(z.string().regex(SLUG_RE), device).default({}),
   serve: z.array(z.string().min(1)).default(['lab/', 'apps/*/src/', 'brand/', 'docs/specs/', 'node_modules/@fontsource*/']),
   maxFileBytes: z.number().int().positive().default(5_000_000),

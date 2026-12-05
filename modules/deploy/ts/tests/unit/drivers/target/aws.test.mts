@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AwsTarget, refuseLocalState } from '../../../../src/index.mts';
+import { AwsTarget } from '../../../../src/services/aws-drivers.mts';
+import { refuseLocalState } from '../../../../src/index.mts';
 import { CONTRACT_RELEASES, FakeSshClient, FakeTerraform } from '../../../../src/testing/index.mts';
 import { awsWorld, noSleep } from '../../../support/worlds.mts';
 

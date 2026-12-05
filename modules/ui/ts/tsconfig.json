@@ -1,10 +1,12 @@
 {
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "jsx": "preserve",
     "jsxImportSource": "solid-js"
   },
-  "include": ["src/**/*.mts", "src/**/*.tsx", "tests/**/*.mts", "tests/**/*.tsx"]
+  "include": ["src/**/*.mts", "src/**/*.tsx", "tests/**/*.mts", "tests/**/*.tsx"],
+  "references": [
+    { "path": "../../kernel/ts" }
+  ]
 }

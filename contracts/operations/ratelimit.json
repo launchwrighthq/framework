@@ -1,0 +1,366 @@
+{
+  "module": "ratelimit",
+  "scope": "shared",
+  "operations": {
+    "ACTOR_FIELDS": {
+      "ts": "ACTOR_FIELDS",
+      "reason": "ts-helper"
+    },
+    "ALGORITHM_TAG": {
+      "ts": "ALGORITHM_TAG",
+      "reason": "ts-helper"
+    },
+    "buckets": {
+      "ts": "buckets",
+      "reason": "ts-table"
+    },
+    "BucketState": {
+      "ts": "BucketState",
+      "py": "BucketState"
+    },
+    "CacheRateStoreDriver": {
+      "ts": "CacheRateStoreDriver",
+      "reason": "ts-helper"
+    },
+    "cacheStoreConfig": {
+      "ts": "cacheStoreConfig",
+      "reason": "ts-config-schema"
+    },
+    "checkQuotas": {
+      "ts": "checkQuotas",
+      "reason": "ts-helper"
+    },
+    "commitSql": {
+      "ts": "commitSql",
+      "reason": "ts-helper"
+    },
+    "ConfigLimit": {
+      "py": "ConfigLimit",
+      "reason": "py-helper"
+    },
+    "ConfigRead": {
+      "py": "ConfigRead",
+      "reason": "py-helper"
+    },
+    "create_quota_tables_sql": {
+      "py": "create_quota_tables_sql",
+      "reason": "py-helper"
+    },
+    "create_table_sql": {
+      "py": "create_table_sql",
+      "reason": "py-helper"
+    },
+    "DatabaseRateStoreDriver": {
+      "ts": "DatabaseRateStoreDriver",
+      "py": "DatabaseRateStoreDriver"
+    },
+    "DatabaseStoreConfig": {
+      "py": "DatabaseStoreConfig",
+      "reason": "py-helper"
+    },
+    "defaultOnStoreError": {
+      "ts": "defaultOnStoreError",
+      "py": "default_on_store_error"
+    },
+    "EffectQuota": {
+      "ts": "EffectQuota",
+      "py": "EffectQuota"
+    },
+    "ensureWindowsSql": {
+      "ts": "ensureWindowsSql",
+      "reason": "ts-helper"
+    },
+    "expireSql": {
+      "ts": "expireSql",
+      "reason": "ts-helper"
+    },
+    "FakeRateCall": {
+      "ts": "FakeRateCall",
+      "py": "FakeRateCall"
+    },
+    "FakeRateStoreDriver": {
+      "ts": "FakeRateStoreDriver",
+      "py": "FakeRateStoreDriver"
+    },
+    "hashPart": {
+      "ts": "hashPart",
+      "py": "hash_part"
+    },
+    "isAnchored": {
+      "ts": "isAnchored",
+      "reason": "ts-helper"
+    },
+    "keepMs": {
+      "ts": "keepMs",
+      "reason": "ts-helper"
+    },
+    "KeyRead": {
+      "py": "KeyRead",
+      "reason": "py-type"
+    },
+    "likePrefix": {
+      "ts": "likePrefix",
+      "reason": "ts-helper"
+    },
+    "limitKey": {
+      "ts": "limitKey",
+      "reason": "ts-helper"
+    },
+    "limitOf": {
+      "ts": "limitOf",
+      "reason": "ts-helper"
+    },
+    "MemoryRateStoreDriver": {
+      "ts": "MemoryRateStoreDriver",
+      "py": "MemoryRateStoreDriver"
+    },
+    "normalizePolicy": {
+      "ts": "normalizePolicy",
+      "reason": "ts-helper"
+    },
+    "outcome": {
+      "ts": "outcome",
+      "py": "Outcome"
+    },
+    "parseWindow": {
+      "ts": "parseWindow",
+      "py": "parse_window"
+    },
+    "planLines": {
+      "ts": "planLines",
+      "reason": "ts-helper"
+    },
+    "Policy": {
+      "ts": "Policy",
+      "py": "Policy"
+    },
+    "PolicyConfig": {
+      "ts": "PolicyConfig",
+      "py": "PolicySettings"
+    },
+    "pruneSql": {
+      "ts": "pruneSql",
+      "reason": "ts-helper"
+    },
+    "quota": {
+      "py": "quota",
+      "reason": "py-helper"
+    },
+    "quota_tables": {
+      "py": "quota_tables",
+      "reason": "py-helper"
+    },
+    "QuotaAnswer": {
+      "py": "QuotaAnswer",
+      "reason": "py-type"
+    },
+    "QuotaConfig": {
+      "ts": "QuotaConfig",
+      "py": "QuotaSettings"
+    },
+    "QuotaHeld": {
+      "py": "QuotaHeld",
+      "reason": "py-type"
+    },
+    "quotaHolder": {
+      "ts": "quotaHolder",
+      "py": "quota_holder"
+    },
+    "QuotaHolder": {
+      "ts": "quotaHolder",
+      "py": "QuotaHolder"
+    },
+    "QuotaInput": {
+      "py": "QuotaInput",
+      "reason": "py-type"
+    },
+    "QuotaItem": {
+      "ts": "QuotaItem",
+      "py": "QuotaItem"
+    },
+    "QuotaLine": {
+      "ts": "QuotaLine",
+      "py": "QuotaLine"
+    },
+    "QuotaRefused": {
+      "py": "QuotaRefused",
+      "reason": "py-type"
+    },
+    "quotaReservations": {
+      "ts": "quotaReservations",
+      "reason": "ts-table"
+    },
+    "Quotas": {
+      "ts": "Quotas",
+      "reason": "ts-helper"
+    },
+    "QUOTAS": {
+      "ts": "QUOTAS",
+      "py": "Quotas"
+    },
+    "QuotaTables": {
+      "py": "QuotaTables",
+      "reason": "py-type"
+    },
+    "QuotaUsage": {
+      "ts": "QuotaUsage",
+      "py": "QuotaUsage"
+    },
+    "quotaWindows": {
+      "ts": "quotaWindows",
+      "reason": "ts-table"
+    },
+    "RATE_STORE_SPEC_VERSION": {
+      "ts": "RATE_STORE_SPEC_VERSION",
+      "py": "RATE_STORE_SPEC_VERSION"
+    },
+    "RATE_STORES": {
+      "ts": "RATE_STORES",
+      "reason": "ts-token"
+    },
+    "rateHeaders": {
+      "ts": "rateHeaders",
+      "reason": "ts-helper"
+    },
+    "RATELIMIT": {
+      "ts": "RATELIMIT",
+      "reason": "ts-token"
+    },
+    "ratelimitConfig": {
+      "ts": "ratelimitConfig",
+      "py": "ratelimit_settings"
+    },
+    "RateLimiter": {
+      "ts": "RateLimiter",
+      "py": "RateLimiter"
+    },
+    "rateLimitPolicy": {
+      "ts": "rateLimitPolicy",
+      "reason": "ts-helper"
+    },
+    "ratelimitProvider": {
+      "ts": "ratelimitProvider",
+      "py": "RatelimitProvider"
+    },
+    "RatelimitSettings": {
+      "ts": "ratelimitConfig",
+      "py": "RatelimitSettings"
+    },
+    "ratelimitTables": {
+      "ts": "ratelimitTables",
+      "reason": "ts-table"
+    },
+    "RateStoreDriver": {
+      "ts": "RateStoreDriver",
+      "py": "RateStoreDriver"
+    },
+    "RateStoreManager": {
+      "ts": "RateStoreManager",
+      "py": "RateStoreManager"
+    },
+    "RedisRateStoreDriver": {
+      "ts": "RedisRateStoreDriver",
+      "py": "RedisRateStoreDriver"
+    },
+    "redisStoreConfig": {
+      "ts": "redisStoreConfig",
+      "py": "RedisStoreConfig"
+    },
+    "REFUND_SCRIPT": {
+      "ts": "REFUND_SCRIPT",
+      "reason": "ts-helper"
+    },
+    "refundSql": {
+      "ts": "refundSql",
+      "reason": "ts-helper"
+    },
+    "releaseSql": {
+      "ts": "releaseSql",
+      "reason": "ts-helper"
+    },
+    "reserveSql": {
+      "ts": "reserveSql",
+      "reason": "ts-helper"
+    },
+    "slidingUsed": {
+      "ts": "slidingUsed",
+      "reason": "ts-helper"
+    },
+    "step": {
+      "ts": "step",
+      "py": "Step"
+    },
+    "stepOf": {
+      "ts": "stepOf",
+      "reason": "ts-helper"
+    },
+    "StepResult": {
+      "ts": "StepResult",
+      "py": "StepResult"
+    },
+    "stepTag": {
+      "ts": "stepTag",
+      "reason": "ts-helper"
+    },
+    "storeDefault": {
+      "ts": "storeDefault",
+      "reason": "ts-helper"
+    },
+    "storeNames": {
+      "ts": "storeNames",
+      "reason": "ts-helper"
+    },
+    "subjectOf": {
+      "ts": "subjectOf",
+      "reason": "ts-helper"
+    },
+    "subjectPart": {
+      "ts": "subjectPart",
+      "py": "subject_part"
+    },
+    "sweep": {
+      "py": "sweep",
+      "reason": "py-helper"
+    },
+    "SweepCounts": {
+      "py": "SweepCounts",
+      "reason": "py-type"
+    },
+    "SweepSettings": {
+      "py": "SweepSettings",
+      "reason": "py-settings"
+    },
+    "sweptStores": {
+      "ts": "sweptStores",
+      "reason": "ts-helper"
+    },
+    "Take": {
+      "py": "Take",
+      "reason": "py-type"
+    },
+    "TAKE_SCRIPT": {
+      "ts": "TAKE_SCRIPT",
+      "py": "TAKE_SCRIPT"
+    },
+    "takeSql": {
+      "ts": "takeSql",
+      "py": "take_sql"
+    },
+    "uses_database": {
+      "py": "uses_database",
+      "reason": "py-helper"
+    },
+    "usesQuotas": {
+      "ts": "usesQuotas",
+      "py": "uses_quotas"
+    },
+    "windowStart": {
+      "ts": "windowStart",
+      "reason": "ts-helper"
+    },
+    "withStoreDefault": {
+      "ts": "withStoreDefault",
+      "reason": "ts-config-schema"
+    }
+  }
+}

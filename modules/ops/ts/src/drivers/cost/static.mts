@@ -5,14 +5,14 @@ import { COST_SPEC_VERSION, type CostLine, type CostSource } from './contract.mt
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
-export const staticCostConfig = z.object({
+export const staticCostConfig = z.strictObject({
   /**
    * Fixed monthly prices of items that no billing API reports: a plan, a support contract, a
    * server at a supplier without an API. `from` and `to` (exclusive) bound the days it stood.
    */
   items: z
     .array(
-      z.object({
+      z.strictObject({
         supplier: z.string().min(1),
         item: z.string().min(1),
         monthly: z.number().nonnegative(),

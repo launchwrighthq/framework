@@ -3,7 +3,7 @@
 // write the Python tables.py.
 import { join, relative, resolve } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { type CommandArgs, type CommandArgsSpec, parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { type CommandArgs, type CommandArgsSpec, parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel/args';
 import { type AdoptConfig, adoptConfig, type DbConfig, dbConfig } from '../config.mts';
 import { withEnvUrl } from '../services/env-url.mts';
 import { adoptBaseline, type ScratchDb } from '../services/baseline.mts';
@@ -402,18 +402,7 @@ export const dbCommand = {
   summary: 'Merge the schema, write and apply migrations, list the pending ones, reset a local database, run the seeds, adopt a database, import a SQLAlchemy schema, write tables.py',
   needs: [{ need: 'schemaSources', as: 'sources' }, { need: 'envFileValues', as: 'envValues' }],
   async run(args: string[], opts: DbCommandOptions): Promise<number> {
-    try {
-      return await run(args, opts);
-    } catch (error) {
-      if (error instanceof UsageError) {
-        opts.err(`lw db: ${error.message}`);
-        for (const line of USAGE) opts.err(line);
-        return 2;
-      }
-      if (!(error instanceof LaunchwrightError)) throw error;
-      opts.err(`${error.code}: ${error.message}`);
-      return 1;
-    }
+    return runCommand(() => run(args, opts), { err: opts.err, lines: USAGE, prefix: 'lw db: ', format: (e) => `${e.code}: ${e.message}` });
   },
 };
 

@@ -3,7 +3,7 @@
 // Python twin is `launchwright/testing/services/capabilities.py`.
 import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { rawFs } from './raw-fs.mts';
 
 /** Gives null when the host has the capability, else the reason that it is missing. */
@@ -25,7 +25,7 @@ function allowed(path: string, mode: number): boolean {
     return true;
   } catch (cause) {
     if (DENIED.includes((cause as NodeJS.ErrnoException).code ?? '')) return false;
-    throw new LaunchwrightError('testing.capability.probe', `Cannot check ${path}: ${(cause as Error).message}`, { cause, context: { path } });
+    throw new LaunchwrightError('testing.capability.probe', `Cannot check ${path}: ${messageOf(cause)}`, { cause, context: { path } });
   }
 }
 
@@ -48,7 +48,7 @@ export function cgroup2Delegated(): string | null {
   try {
     own = /^0::(.*)$/m.exec(rawFs().readFileSync('/proc/self/cgroup', 'utf8'))?.[1];
   } catch (cause) {
-    return `cannot read /proc/self/cgroup: ${(cause as Error).message}`;
+    return `cannot read /proc/self/cgroup: ${messageOf(cause)}`;
   }
   if (own === undefined) return '/proc/self/cgroup names no cgroup v2 path';
   const dir = join(CGROUP_ROOT, own);

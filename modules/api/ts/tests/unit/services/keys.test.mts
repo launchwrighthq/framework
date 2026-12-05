@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { DB } from '@launchwrighthq/db';
@@ -5,7 +6,7 @@ import { ACTOR_HEADER, ACTOR_SIG_HEADER, buildHonoApp, RATE_POLICIES, routes, si
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ACCOUNTS } from '@launchwrighthq/kernel';
-import { API_KEY, API_KEYS, apiKeys, ApiKeyService, KeyFormat, keyActor, sha256Hex } from '../../../src/index.mts';
+import { API_KEY, API_KEYS, apiConfig, apiKeys, ApiKeyService, KeyFormat, keyActor, sha256Hex } from '../../../src/index.mts';
 import { bearer, bootApi, EDITOR, json, READER, T1, type TestApi } from '../../support/api.mts';
 import { sharedRatePolicies } from '../../support/rate-policies.mts';
 
@@ -355,5 +356,19 @@ describe('the bad-bearer limit', () => {
     const refused = await limited.hono.request('/v1/notes/c1', { headers: bearer(good) });
     expect(refused.status).toBe(429);
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+  });
+});
+
+interface KeyVectors {
+  formats: { name: string; keys: Record<string, unknown>; cases: { key: string; lookup: string | null }[] }[];
+}
+
+/** The vectors that the Python `ApiKeyFormat` of `auth` reads too. */
+const KEY_VECTORS = JSON.parse(readFileSync(new URL('../../../../../../contracts/drift/api-keys.json', import.meta.url), 'utf8')) as KeyVectors;
+
+describe('KeyFormat drift vectors', () => {
+  it.each(KEY_VECTORS.formats)('reads the lookup part of each key of the $name format as Python does', ({ keys, cases }) => {
+    const format = new KeyFormat(apiConfig.shape.keys.parse(keys));
+    expect(cases.map((c) => format.lookup(c.key) ?? null)).toEqual(cases.map((c) => c.lookup));
   });
 });

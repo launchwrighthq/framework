@@ -19,8 +19,8 @@ sources:
   - modules/dev/ts/src/commands/tunnel.command.mts
   - modules/dev/ts/src/config.mts
 synced:
-  commit: aae52e47a
-  hash: sha256:1a5d3b01c3420293c4abce19166cacad6761220dd45a24044056ae25c741e1f1
+  commit: 67c965645
+  hash: sha256:7c259aee8a7debb9b6a1167261a97f355c99cefe3e4629ce16a3d01de04e965f
 ---
 
 # Tunnels
@@ -30,6 +30,7 @@ synced:
 - [Configuration](#configuration)
   - [Choosing a Driver](#choosing-a-driver)
   - [Driver Settings](#driver-settings)
+  - [Dev Tailnet Instances](#dev-tailnet-instances)
 - [Tunnels in lw dev](#tunnels-in-lw-dev)
 - [Opening a Tunnel by Hand](#opening-a-tunnel-by-hand)
 - [Opening a Tunnel in Code](#opening-a-tunnel-in-code)
@@ -74,7 +75,7 @@ export default defineConfig({
 
 | Key | Default | What it does |
 |---|---|---|
-| `default` | `cloudflared` | The default driver: `cloudflared`, `ngrok`, `tailscale`, `caddy-tailscale` or `fake`. |
+| `default` | `cloudflared` | The default driver: `cloudflared`, `ngrok`, `tailscale` or `fake`. |
 | `drivers.<name>` | `{}` | The settings of each driver. Boot builds each driver and stops on a bad key. |
 | `readiness` | none | The [readiness check](#readiness) of each tool driver that sets none of its own. |
 
@@ -82,12 +83,15 @@ export default defineConfig({
 
 | You need | Driver | Why |
 |---|---|---|
+| A dev server that only your devices reach | `tailscale` with a `tunnelInstance` per surface | Serve is tailnet only. Each instance has its own name on port 443. |
 | A public URL with no account | `cloudflared` | A quick tunnel gives a random `*.trycloudflare.com` name on each run. |
-| A stable name across runs | `tailscale`, `caddy-tailscale`, or `ngrok` with a static domain | These keep the same host name between runs. |
-| A Telegram webhook | `cloudflared`, `ngrok`, `caddy-tailscale`, or `tailscale` with `funnel: true` on port 443 or 8443 | Telegram accepts the ports 443, 80, 88 and 8443, and a public name. |
-| A phone on another network | `cloudflared`, `ngrok`, `caddy-tailscale` | The URL is public. `tailscale` without `funnel` needs the phone on the tailnet. |
+| A stable name across runs | `tailscale`, or `ngrok` with a static domain | These keep the same host name between runs. |
+| A Telegram webhook | `cloudflared`, `ngrok`, or `tailscale` with `funnel: true` on port 443 or 8443 | Telegram accepts the ports 443, 80, 88 and 8443, and a public name. |
+| A phone on another network | `tailscale` with the phone on the tailnet, `cloudflared`, `ngrok` | `tailscale` serve needs the phone on the tailnet. The other two make the dev server public. |
 
-The `podcasts` project uses `cloudflared` because it needs no account.
+The `podcasts` project uses `cloudflared` for its webhook because it needs no account.
+`cloudflared` and `ngrok` print one line at each open: the local server on the port is public at
+the URL. Anyone with the URL reaches your dev server.
 
 ### Driver Settings {#driver-settings}
 
@@ -95,8 +99,8 @@ Every tool driver takes these keys. The defaults below are those of `cloudflared
 
 | Key | Default | What it does |
 |---|---|---|
-| `binary` | the tool name (`tailscale` for `caddy-tailscale`) | The path of the binary. |
-| `timeoutMs` | `30000` (`10000` for `caddy-tailscale`) | The time that `open()` waits for the URL. For `caddy-tailscale`, the time of each admin API call or `tailscale` run. |
+| `binary` | the tool name | The path of the binary. |
+| `timeoutMs` | `30000` | The time that `open()` waits for the URL, or that one `tailscale` run takes. |
 | `env` | `{}` | Env vars added to the env of the tool. |
 | `readiness` | the section, else the defaults | The readiness check of this driver, or `'off'`. |
 
@@ -104,14 +108,34 @@ Every tool driver takes these keys. The defaults below are those of `cloudflared
 |---|---|---|
 | `cloudflared` | none | Any other key, such as `hostname`, fails the boot. |
 | `ngrok` | `authtoken`, `hostname` | The authtoken (from `NGROK_AUTHTOKEN`) and a fixed hostname. |
-| `tailscale` | `httpsPorts`, `funnel` | The HTTPS ports (default `[443, 8443, 10000]`). `funnel: true` makes the URL public. |
-| `caddy-tailscale` | `admin`, `domain` (required) | The URL of the Caddy admin API over the tailnet, and the domain of the public hosts. |
-| `caddy-tailscale` | `auth`, `server`, `prefix`, `dialHost` | The admin credentials, the Caddy server name (default `srv0`), the label prefix and the host that Caddy dials. |
+| `tailscale` | `httpsPorts`, `funnel` | The HTTPS ports per `tailscaled` (default `[443, 8443, 10000]`). `funnel: true` makes the URL public. |
+| `tailscale` | `tailnetDir` | The folder of the dev tailnet instances. Default: `DEV_TAILNET_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/dev-tailscale`. |
 | `fake` | `domain` | The domain of the fake URLs (default `tunnel.test`). |
 
-The `caddy-tailscale` driver adds a route to a shared Caddy server that reaches your machine over the
-tailnet. The Caddy server holds the TLS certificate and the DNS record of `*.<domain>`. Fill the
-`auth` values from secret env keys. The driver never prints them.
+### Dev Tailnet Instances {#dev-tailnet-instances}
+
+A dev tailnet is a separate tailnet that holds only your own devices. Each instance is one
+user-space `tailscaled` with its own state folder and socket, and an instance serves one surface
+on port 443 of `<instance>-<machine>.<tailnet>.ts.net`. Start the instance `podcasts` once per
+machine, and the same for `podcasts-console`:
+
+```bash
+root="${DEV_TAILNET_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dev-tailscale}"
+tailscaled --tun=userspace-networking --port=0 --statedir="$root/podcasts" \
+  --socket="$root/podcasts/tailscaled.sock" &
+tailscale --socket="$root/podcasts/tailscaled.sock" up --hostname="podcasts-$(hostname -s)"
+```
+
+`open(port, { instance })` on the `tailscale` driver finds the socket at
+`<root>/<instance>/tailscaled.sock`, and every `tailscale` call of the tunnel carries
+`--socket <path>`. The root is `tailnetDir`, else `DEV_TAILNET_DIR`, else
+`${XDG_STATE_HOME:-~/.local/state}/dev-tailscale`. When the socket is missing, `open()` fails with
+`tunnel.tailscale.socket` and names the instance. No other driver opens in its place,
+so the dev server never becomes public by accident.
+
+> [!NOTE]
+> A config that names a driver that a release removed fails boot with
+> `tunnel.driver.unknown`. [Upgrade to 0.17.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.17.0.md) lists the steps.
 
 ## Tunnels in lw dev {#tunnels-in-lw-dev}
 
@@ -138,6 +162,7 @@ dev: {
 |---|---|
 | `tunnel` | `always` opens a tunnel and warns on failure. `required` fails the run without one. `never` is the default. |
 | `tunnelDriver` | The driver of this surface. It wins over `tunnel.default` and over `--tunnel <driver>`. |
+| `tunnelInstance` | The dev tailnet instance of this surface. `lw dev` passes it to `open()` on each open and reopen. Only `tailscale` reads it. |
 | `webhook` | A Telegram webhook surface. Its tunnel URL must use port 443, 80, 88 or 8443, or `lw dev` fails with `tunnel.webhook.port`. |
 
 A process of an app of the `apps` section is a surface too, named `<app>.<process>`. Its tunnel
@@ -248,7 +273,9 @@ authtoken: a value of 8 or more characters becomes `[redacted]`.
 | `tunnel.not-ready` | The URL did not answer over HTTPS in time. The tunnel is closed. `context.stage` is `dns` or `https`. |
 | `tunnel.command.failed` | A short command of `tailscale` exited with a code other than 0. |
 | `tunnel.tailscale.down`, `tunnel.tailscale.ports` | Tailscale is not connected, or every HTTPS port in `httpsPorts` is in use. |
-| `tunnel.caddy.unreachable`, `tunnel.caddy.refused` | `caddy-tailscale` cannot reach the Caddy admin API, or the API answers with an HTTP error. |
+| `tunnel.tailscale.socket` | The socket of the instance does not exist. Start the `tailscaled` of the instance. |
+| `tunnel.tailscale.instance` | The instance name does not match `^[a-z0-9-]{1,30}$`. |
+| `tunnel.driver.unknown` | The config names a driver that a release removed. The message names the upgrade page. |
 
 ## Testing {#testing}
 

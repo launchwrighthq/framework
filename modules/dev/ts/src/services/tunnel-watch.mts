@@ -8,6 +8,8 @@ export interface HeldTunnel {
   port: number;
   driver: TunnelDriver;
   tunnel: Tunnel;
+  /** The dev tailnet instance that each open of the tunnel gets. */
+  instance?: string;
   /** Checks a new URL, for example the webhook port. Throws to refuse it. */
   check?: (url: string) => void;
 }
@@ -53,7 +55,7 @@ async function reopen(held: HeldTunnel, opts: TunnelWatchOptions): Promise<Tunne
     if (!(await pause(wait, opts))) return undefined;
     let next: Tunnel;
     try {
-      next = await held.driver.open(held.port, { name: `${opts.project}-${held.surface}` });
+      next = await held.driver.open(held.port, { name: `${opts.project}-${held.surface}`, ...(held.instance ? { instance: held.instance } : {}) });
       held.check?.(next.url);
     } catch (cause) {
       if (!(cause instanceof Error)) throw cause;

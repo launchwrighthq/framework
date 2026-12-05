@@ -2,7 +2,7 @@
 import type { Db } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { inbound } from '../schema.mts';
-import { deleteInChunks, oldInbound } from './cleanup.mts';
+import { oldInbound, runCleanup } from './cleanup.mts';
 
 /**
  * Records `id` of `source` (for example `stripe` and the event id). Returns true the first time,
@@ -19,5 +19,5 @@ export async function dedupeInbound(db: Db, source: string, id: string): Promise
 
 /** Deletes inbound ids received before `before`. Returns the count. */
 export async function pruneInbound(db: Db, before: Date): Promise<number> {
-  return deleteInChunks(db, oldInbound(before));
+  return runCleanup(db, oldInbound(before));
 }

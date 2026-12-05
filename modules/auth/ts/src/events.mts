@@ -1,6 +1,6 @@
 // The events of `auth`. Each one is an outbox row of `queue`, written in the
 // transaction of the change, when the app has the queue outbox. Without it, the kernel event bus
-// gets the event after the change. Listen with `outbox.on(AUTH_DEVICE_NEW, handler)`.
+// gets the event after the change. Listen with `outbox.on(deviceNew, handler)`.
 //
 // The outbox takes `<module>.<event>` in snake case only, so the spec names with a second dot
 // (`auth.device.new`) are written with an underscore (`auth.device_new`).
@@ -52,12 +52,12 @@ export interface VisitorAttachedPayload {
   userId: string;
 }
 
-export const AUTH_USER_CREATED = defineEvent<UserCreatedPayload>('auth.user_created');
-export const AUTH_SIGNED_IN = defineEvent<SignedInPayload>('auth.signed_in');
+export const userCreated = defineEvent<UserCreatedPayload>('auth.user_created');
+export const signedIn = defineEvent<SignedInPayload>('auth.signed_in');
 /** A known user signed in on a device that the user did not have. The first device of a new user sends nothing. */
-export const AUTH_DEVICE_NEW = defineEvent<DeviceNewPayload>('auth.device_new');
-export const AUTH_SESSION_ENDED = defineEvent<SessionEndedPayload>('auth.session_ended');
-export const AUTH_IDENTITY_LINKED = defineEvent<IdentityPayload>('auth.identity_linked');
-export const AUTH_IDENTITY_UNLINKED = defineEvent<IdentityPayload>('auth.identity_unlinked');
-export const AUTH_ACCOUNT_MERGED = defineEvent<AccountMergedPayload>('auth.account_merged');
-export const AUTH_VISITOR_ATTACHED = defineEvent<VisitorAttachedPayload>('auth.visitor_attached');
+export const deviceNew = defineEvent<DeviceNewPayload>('auth.device_new');
+export const sessionEnded = defineEvent<SessionEndedPayload>('auth.session_ended');
+export const identityLinked = defineEvent<IdentityPayload>('auth.identity_linked');
+export const identityUnlinked = defineEvent<IdentityPayload>('auth.identity_unlinked');
+export const accountMerged = defineEvent<AccountMergedPayload>('auth.account_merged');
+export const visitorAttached = defineEvent<VisitorAttachedPayload>('auth.visitor_attached');

@@ -1,6 +1,8 @@
 import { LaunchwrightError } from './errors.mts';
 import { SEMVER } from './stamp.mts';
 
+export { tsType } from './schema-type.mts';
+
 /**
  * The words of a name. `[` and `]` go, then the name splits at each character that is not a letter
  * or a digit (`-`, `_`, `/`, `.`, a space) and at each camel hump: `aB`, `1B` and `ABc` (`HTTPServer`).

@@ -3,7 +3,7 @@
 // trailing hours again, every hour that a late write marked dirty, and backfills a new or changed
 // source a few days at a time. A read takes the buckets where they cover the range and counts
 // the rest live from the same source.
-import type { Db } from '@launchwrighthq/db';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { and, eq, gte, lt, or, type SQL, sql, type SQLWrapper } from 'drizzle-orm';
 import { analyticsDirtyHours as dh, analyticsEvents as ev, analyticsRollupState as st, analyticsStatBuckets as sb } from '../schema/index.mts';
@@ -162,7 +162,8 @@ export class RollupEngine {
    * from now has passed. An hour inside the trailing window needs no mark and gets none. Call it
    * from a write that changes an old fact, such as a refund of last month, in its transaction.
    */
-  async markDirty(sourceKey: string, moments: ReadonlyArray<Date | null>, opts: { untilMs?: number; db?: Db } = {}): Promise<number> {
+  async markDirty(sourceKey: string, moments: ReadonlyArray<Date | null>, opts: { untilMs?: number; db?: Db } & WriteOptions = {}): Promise<number> {
+    if (opts.tx) return withTx(this, opts.tx).markDirty(sourceKey, moments, { ...opts, tx: undefined });
     const source = this.source(sourceKey);
     const now = this.clock.date();
     const edge = now.getTime() - (this.trailing(source) - 1) * HOUR_MS;
@@ -202,7 +203,8 @@ export class RollupEngine {
    * One run for one source, in one transaction, so a read never meets a bucket newer than the
    * coverage it reads. A version change deletes the buckets of the source first.
    */
-  async run(sourceKey: string): Promise<RollupReport> {
+  async run(sourceKey: string, opts: WriteOptions = {}): Promise<RollupReport> {
+    if (opts.tx) return withTx(this, opts.tx).run(sourceKey);
     const source = this.source(sourceKey);
     const now = this.clock.date();
     const started = this.clock.now();

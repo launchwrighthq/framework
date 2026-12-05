@@ -73,9 +73,11 @@ from launchwright.observe.services.package import PACKAGE_VERSION
 from launchwright.observe.services.redact import (
     REDACT_TERMS,
     REDACTED,
+    RedactWords,
     redact,
     redact_text,
     secret_key_test,
+    use_redact_terms,
 )
 from launchwright.observe.services.scrub import (
     DROPPED_KEYS,
@@ -144,6 +146,7 @@ __all__ = [
     "ObserveSettings",
     "OtlpMetricsDriver",
     "OtlpSettings",
+    "RedactWords",
     "SentryErrorTracker",
     "SentrySettings",
     "Series",
@@ -178,4 +181,5 @@ __all__ = [
     "to_line",
     "urllib_sync_transport",
     "urllib_transport",
+    "use_redact_terms",
 ]

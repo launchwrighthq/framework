@@ -1,13 +1,13 @@
 // Visitors: the person before sign-in. A visitor has a cookie, a first touch, an
 // attach at sign-in, the claim in a PWA manifest and the pending user of a Telegram confirm. The table holds the SHA-256 of the cookie.
 import { and, eq, isNotNull, isNull, lt } from 'drizzle-orm';
-import { type Db, deleteInChunks } from '@launchwrighthq/db';
+import { type Db, deleteInChunks, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import { devices, type FirstTouch, visitors } from '../schema/index.mts';
 import type { AuthActivity } from './activity.mts';
 import { readCookie, setCookie } from './cookies.mts';
 import { randomToken, sha256Hex, signValue, verifySigned } from './crypto.mts';
-import { AUTH_VISITOR_ATTACHED } from '../events.mts';
+import { visitorAttached } from '../events.mts';
 import type { FoldHookRegistry } from './fold-hooks.mts';
 
 export type VisitorRow = typeof visitors.$inferSelect;
@@ -59,7 +59,8 @@ export class VisitorService {
   }
 
   /** Reads or writes the row of a cookie value. The first touch counts only on the first write. */
-  async touch(tenantId: string, value: string, firstTouch: FirstTouch = {}): Promise<VisitorRow> {
+  async touch(tenantId: string, value: string, firstTouch: FirstTouch = {}, opts: WriteOptions = {}): Promise<VisitorRow> {
+    if (opts.tx) return withTx(this, opts.tx).touch(tenantId, value, firstTouch);
     const now = this.now();
     const [row] = await this.db
       .insert(visitors)
@@ -75,7 +76,8 @@ export class VisitorService {
    * same key wins), and the row gets the user. A visitor of another user is left as it is (a
    * shared browser). Gives true when this call attached the visitor.
    */
-  async attach(tenantId: string, visitorId: string, userId: string): Promise<boolean> {
+  async attach(tenantId: string, visitorId: string, userId: string, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).attach(tenantId, visitorId, userId);
     const now = this.now();
     return this.db.transaction(async (tx) => {
       const [claimed] = await tx
@@ -92,7 +94,7 @@ export class VisitorService {
         if (keys.has(d.deviceKey)) await tx.delete(devices).where(eq(devices.id, d.id));
         else await tx.update(devices).set({ userId }).where(eq(devices.id, d.id));
       }
-      await this.deps.activity.emit(tx, AUTH_VISITOR_ATTACHED, { visitorId, userId }, tenantId);
+      await this.deps.activity.emit(tx, visitorAttached, { visitorId, userId }, tenantId);
       return true;
     });
   }
@@ -108,7 +110,8 @@ export class VisitorService {
    * PWA and the browser share one visitor. Gives the `Set-Cookie` value, or null for a bad or
    * expired claim.
    */
-  async redeemClaim(tenantId: string, claim: string): Promise<string | null> {
+  async redeemClaim(tenantId: string, claim: string, opts: WriteOptions = {}): Promise<string | null> {
+    if (opts.tx) return withTx(this, opts.tx).redeemClaim(tenantId, claim);
     const value = verifySigned(this.settings.secret, claim);
     const [id, expires] = value?.split('~') ?? [];
     if (id === undefined || expires === undefined || Number(expires) <= this.now().getTime()) return null;
@@ -131,7 +134,8 @@ export class VisitorService {
   }
 
   /** Takes the pending user of a visitor under a row lock, so two polls never both win. */
-  async takePending(tenantId: string, visitorId: string): Promise<string | null> {
+  async takePending(tenantId: string, visitorId: string, opts: WriteOptions = {}): Promise<string | null> {
+    if (opts.tx) return withTx(this, opts.tx).takePending(tenantId, visitorId);
     return this.db.transaction(async (tx) => {
       const where = and(eq(visitors.tenantId, tenantId), eq(visitors.id, visitorId), isNotNull(visitors.pendingUserId));
       const [row] = await tx.select({ pending: visitors.pendingUserId }).from(visitors).where(where).limit(1).for('update');
@@ -142,7 +146,8 @@ export class VisitorService {
   }
 
   /** Deletes the visitors with no user that nobody saw since `before`. Gives the count. */
-  async purge(before: Date): Promise<number> {
+  async purge(before: Date, opts: WriteOptions = {}): Promise<number> {
+    if (opts.tx) return withTx(this, opts.tx).purge(before);
     return deleteInChunks(this.db, visitors, visitors.id, and(isNull(visitors.userId), lt(visitors.lastSeenAt, before)));
   }
 }

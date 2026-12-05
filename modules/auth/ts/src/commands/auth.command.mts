@@ -1,6 +1,6 @@
 // `lw auth user export|erase|restore <user id>`: the user data operations of `USER_DATA_SERVICE`.
-import { LaunchwrightError, type Token } from '@launchwrighthq/kernel';
-import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import type { Token } from '@launchwrighthq/kernel';
+import { parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel/args';
 import { USER_DATA_SERVICE } from '../tokens.mts';
 
 export interface AuthCommandOptions {
@@ -44,25 +44,14 @@ export const authCommand = {
   summary: 'Export, erase and restore the data of one user',
   app: 'boot' as const,
   async run(args: string[], opts: AuthCommandOptions): Promise<number> {
-    try {
+    return runCommand(async () => {
       const [sub, verb, userId, extra] = parseCommandArgs({}, args).positionals;
       if (sub !== 'user') throw new UsageError(sub === undefined ? 'no subcommand' : `unknown subcommand ${sub}`);
       if (verb === undefined || userId === undefined) throw new UsageError('user needs a verb and a user id');
       if (extra !== undefined) throw new UsageError(`unexpected argument ${extra}`);
       if (!UUID.test(userId)) throw new UsageError(`${userId} is not a user id`);
       return await user(verb, userId, opts);
-    } catch (error) {
-      if (error instanceof UsageError) {
-        opts.err(`lw auth: ${error.message}`);
-        for (const line of USAGE) opts.err(line);
-        return 2;
-      }
-      if (error instanceof LaunchwrightError) {
-        opts.err(`lw auth: ${error.code}: ${error.message}`);
-        return 1;
-      }
-      throw error;
-    }
+    }, { err: opts.err, lines: USAGE, prefix: 'lw auth: ' });
   },
 };
 

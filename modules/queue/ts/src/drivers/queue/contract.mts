@@ -1,5 +1,5 @@
 import type { Db } from '@launchwrighthq/db';
-import { type Clock, type Driver, LaunchwrightError } from '@launchwrighthq/kernel';
+import { type Clock, type Driver, LaunchwrightError, type TraceCarrier, traceCarrier } from '@launchwrighthq/kernel';
 import type { EffectStore } from '../../services/effect-store.mts';
 
 /** The version of the QueueDriver interface. A breaking change bumps it. */
@@ -84,6 +84,8 @@ export interface EnqueueInput {
    * transaction of the move. Needs `notify`. A dedupe hit keeps the `notify` of the live job.
    */
   notify?: string | undefined;
+  /** The trace that the worker continues. Default: the current trace of the kernel (`traceCarrier()`). */
+  trace?: TraceCarrier | null | undefined;
 }
 
 /** A job that a worker holds the lease of. */
@@ -104,6 +106,13 @@ export interface ClaimedJob {
   leaseLosses?: number;
   /** Grows by 1 each time the job becomes claimable. A driver without the column leaves it out. */
   generation?: number;
+  /** The trace of the producer, which the worker continues. Null or absent: the run starts a new trace. */
+  trace?: TraceCarrier | null;
+}
+
+/** The trace of a new job: the one of the input, else the current trace of the kernel. */
+export function enqueueTrace(j: Pick<EnqueueInput, 'trace'>): TraceCarrier | null {
+  return j.trace !== undefined ? j.trace : traceCarrier();
 }
 
 /** A job in the dead-letter set. */
@@ -151,6 +160,11 @@ export interface QueueDriver extends Driver {
   readonly effects?: EffectStore | undefined;
   /** Adds a job and returns its id. */
   enqueue(j: EnqueueInput): Promise<string>;
+  /**
+   * Adds many jobs with one multi-row insert, in `tx` when given, and gives their ids in order. A
+   * dedupe hit gives the id of the live job. A driver without it gets one `enqueue` per job.
+   */
+  enqueueMany?(jobs: readonly EnqueueInput[], tx?: Db): Promise<string[]>;
   claim(kinds: string[], owner: string, leaseMs: number, limit: number): Promise<ClaimedJob[]>;
   /** `result` is the JSON text of the handler result (`resultJson`). A driver with no `result` column drops it. */
   complete(id: string, owner?: string, result?: string | null): Promise<void>;

@@ -11,7 +11,9 @@ sources:
   - modules/queue/ts/src/jobs/relay.job.mts
   - modules/queue/py/src/launchwright/queue/services/outbox.py
   - modules/notify/ts/src/events.mts
-  - contracts/events/envelope.schema.json
+  - contracts/events/*.json
+  - modules/*/ts/src/events.mts
+  - tools/repo/event-register.mts
 synced:
   commit: ba2a3a671
   hash: sha256:b726d1f03ed09bcb3b81f2ab79c18d8da303ee0dcb089451c1a1acefbbde7b98
@@ -32,6 +34,8 @@ synced:
 - [Delivery and Failures](#delivery-and-failures)
   - [Ordering Events](#ordering-events)
   - [Dropping a Second Delivery](#dropping-a-second-delivery)
+- [The Event Register](#the-event-register)
+- [Reacting to Framework Services](#reacting-to-framework-services)
 - [Events in Python](#events-in-python)
 - [Testing](#testing)
 - [Reference](#reference)
@@ -47,7 +51,8 @@ of a show when an episode goes live.
 
 ## Defining Events {#defining-events}
 
-`defineEvent` names an event and types its payload. The name is `<module>.<event>` in snake case.
+`defineEvent` names an event and types its payload. The name is `<module>.<event>` in snake case,
+and the event part says what changed, for example `episode_published`. The constant is camelCase.
 Put the definitions in one file, so the emitter and the listeners import the same value:
 
 ```ts
@@ -222,7 +227,7 @@ const id = await outbox.write(tx, {
 
 The job `queue.outbox_relay` delivers the rows under the leader lock `queue.outbox`. It runs on
 `outbox.relayCron`, every 5 seconds by default. Each run takes batches of `outbox.batch` rows
-(100) until none is due.
+(100) until none is due, at most `outbox.relayMaxBatches` batches (50).
 
 A failed listener is retried with the backoff of the `queue` config. A row gets `dead_at` after
 `outbox.maxAttempts` failed deliveries (10), or at once when every failed listener throws
@@ -284,6 +289,70 @@ outbox.on(episodePublished, async (event) => {
 }, { name: 'podcasts.rebuild-feed' });
 ```
 
+## The Event Register {#the-event-register}
+
+`contracts/events/<module>.json` lists every event that a framework module emits. Each entry
+gives the name, the TS constant as its `title`, and the JSON Schema of the payload. The guard
+`tools/tests/guards/repo/event-register.test.mts` fails the gate in these cases:
+
+- Module source defines an event or writes an outbox row whose name the register does not list.
+- A name does not start with the module of its file.
+- A TS event constant is not camelCase, or differs from the `title` of its entry. A Python event
+  constant is not UPPER_SNAKE.
+- A register entry has no source that emits it.
+
+`node --import tsx tools/repo/event-register.mts` runs the same check and prints each finding.
+The register is for the framework. A project defines its own events in its own code.
+
+Each service that changes a row that a consumer can see emits an event after the commit:
+
+| Module | Events |
+|---|---|
+| `auth` | `userCreated`, `signedIn`, `deviceNew`, `sessionEnded`, `identityLinked`, `identityUnlinked`, `accountMerged`, `visitorAttached` |
+| `payments` | `paymentSettled`, `paymentRefunded`, `paymentDisputed`, `subscriptionUpdated` |
+| `config` | `configChanged` |
+| `notify` | `addressGone`, `preferenceChanged`, `quietWindowChanged`, `muteSaved`, `muteRemoved`, `subscriptionSaved`, `subscriptionRemoved` |
+| `webhooks` | `endpointFailing`, `endpointCreated`, `endpointUpdated`, `endpointDeleted`, `secretRotated` |
+| `rbac` | `roleCreated`, `roleDeleted`, `roleAssigned`, `roleUnassigned`, `permissionsGranted`, `permissionsRevoked` |
+| `tenancy` | `tenantCreated`, `tenantUpdated`, `domainAdded`, `domainRemoved`, `domainStateChanged` |
+| `api` | `keyCreated`, `keyRevoked`, `keyRotated`, `clientRegistered`, `grantCreated`, `grantRevoked` |
+| `approvals` | `requestCreated`, `requestApproved`, `requestRejected`, `requestCancelled` |
+| `broadcasts` | `campaignCreated`, `campaignUpdated`, `campaignDeleted`, `campaignStateChanged` |
+| `mail` | `addressSuppressed`, `addressUnsuppressed`, `templatePublished`, `templateToggled` |
+| `telegram` | `chatBlocked`, `chatUnblocked`, `botRoleGranted`, `botRoleRevoked` |
+| `lora` | `loraRegistered`, `loraReviewed` |
+| `llm` | `promptPublished`, `priceSet` |
+
+`auth`, `payments`, `config`, `addressGone` and `endpointFailing` write the outbox row in the
+transaction of the change. The other events go through `app.events.emit()` after the commit, so
+with the `queue` outbox the row commits on its own, just after the change. No payload holds a
+secret, a key, a token or a hash.
+
+A remove, a revoke or a grant emits only when a row changed, so a second grant of a held role
+emits nothing. A set, such as a notification preference, emits on each call. When you pass your own transaction to a service
+method, the method emits before your transaction commits. Wrap the call in `outbox.within(tx, fn)`,
+so the event row commits or rolls back with your change.
+
+## Reacting to Framework Services {#reacting-to-framework-services}
+
+A framework event is the seam for code that must run when a framework service changes state. You
+listen to the event, and you do not subclass or wrap the service. This listener gives each new
+tenant of the `podcasts` project a default show:
+
+```ts
+import { outbox } from '@launchwrighthq/queue';
+import { tenantCreated } from '@launchwrighthq/tenancy';
+
+outbox.on(tenantCreated, async (event) => {
+  await shows.createDefault(event.payload.tenantId, event.payload.name);
+}, { name: 'podcasts.default-show' });
+```
+
+The listener runs after the commit, at least once, so `createDefault` must skip a tenant that
+already has its show. Use [Decorating a Binding](../architecture/kernel-container.md#decorating-a-binding)
+only when the change must happen inside the call of the service, before the caller gets the
+result.
+
 ## Events in Python {#events-in-python}
 
 `launchwright.kernel` has `define_event` and `EventBus`. `launchwright.queue` writes to the same
@@ -335,7 +404,8 @@ is `queue.effect.escalated`, which the reconciler emits.
 A project with only Python workers runs the relay in Python, with the `QueueManager` of
 [Queues](queues.md#queues-in-python). `relay_job(outbox)` is the job
 `queue.outbox_relay` of TS, with one attempt. A run takes the leader lock `queue.outbox`, delivers
-up to 50 batches and stops at an empty batch, a lost lease or a cancel. `schedule_relay` adds the
+up to `max_batches` batches (pass `settings.outbox.relay_max_batches`, default 50) and stops at an
+empty batch, a lost lease or a cancel. `schedule_relay` adds the
 schedule with the TS name and cron when `queue.outbox.relay` is true, so a TS and a Python relay
 run each slot once:
 
@@ -414,4 +484,5 @@ outbox.
 - [Module kernel](../reference/modules/kernel.md): the event bus, `defineEvent` and the `EVENTS` token.
 - [Module queue](../reference/modules/queue.md): the outbox config keys and the relay job.
 - [Queues](queues.md): jobs, workers and the worker process that runs the relay.
+- `contracts/events/`: the event register of each module, with the payload schemas.
 - [Scheduling](scheduling.md): the schedule that runs `queue.outbox_relay`.

@@ -2,12 +2,11 @@
 // documents, the schema snapshot and the Python `tables.py`.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { collectSnapshot, type PythonRunner, pythonAppPackages, type TableMap, tablesPyFiles } from '@launchwrighthq/db';
 import type { RouteTable } from '@launchwrighthq/http';
-import { APPS_CONTRACT_FILE, appsContractText, LaunchwrightError, type ResolvedApp, resolveImport, sectionApps } from '@launchwrighthq/kernel';
+import { APPS_CONTRACT_FILE, appsContractText, LaunchwrightError, type ResolvedApp, sectionApps } from '@launchwrighthq/kernel';
 import { type CommandArgs, parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
-import { pathKind } from '@launchwrighthq/kernel/fs';
+import { importSource, pathKind } from '@launchwrighthq/kernel/fs';
 import { buildCatalogue, type Catalogue } from '../services/catalogue.mts';
 import { renderClient } from '../services/client.mts';
 import { openApiDocument } from '../services/openapi.mts';
@@ -99,21 +98,11 @@ async function exists(path: string): Promise<boolean> {
   return (await pathKind(path)) !== 'missing';
 }
 
-async function load(source: string, cwd: string): Promise<Record<string, unknown>> {
-  const local = source.startsWith('.') || source.startsWith('/');
-  try {
-    const url = local ? pathToFileURL(resolve(cwd, source)).href : pathToFileURL(resolveImport(source, cwd)).href;
-    return (await import(url)) as Record<string, unknown>;
-  } catch (cause) {
-    throw new LaunchwrightError('api.contract.import', `Cannot import route source ${source}.`, { cause, context: { source } });
-  }
-}
-
 /** The catalogue of every route table that the sources export. */
 export async function collectCatalogue(sources: string[], cwd: string): Promise<Catalogue> {
   const tables: RouteTable[] = [];
   for (const source of sources) {
-    for (const value of Object.values(await load(source, cwd))) if (isRouteTable(value) && !tables.includes(value)) tables.push(value);
+    for (const value of Object.values(await importSource(source, cwd, { code: 'api.contract.import', what: 'route source' }))) if (isRouteTable(value) && !tables.includes(value)) tables.push(value);
   }
   return buildCatalogue(tables);
 }

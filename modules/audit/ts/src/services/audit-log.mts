@@ -1,5 +1,5 @@
 // The audit log on the `audit_log` table: append-only writes, keyset pages, retention.
-import { type Db, pageWindow, scopedQuery, tenantScope } from '@launchwrighthq/db';
+import { type Db, pageWindow, scopedQuery, tenantScope, type WriteOptions } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { redact } from '@launchwrighthq/secrets';
 import { and, eq, getTableColumns, gte, ilike, isNotNull, lt, or, type SQL, sql } from 'drizzle-orm';
@@ -118,8 +118,8 @@ export class AuditService implements AuditLog {
     protected readonly cfg: Pick<AuditConfig, 'redact' | 'maxLimit'> & { exportMax?: number; allow?: readonly string[] } = { redact: [], maxLimit: 200 },
   ) {}
 
-  async record(input: AuditRecordInput, opts?: { db?: Db }): Promise<AuditEntry> {
-    const db = opts?.db ?? this.db;
+  async record(input: AuditRecordInput, opts?: WriteOptions & { db?: Db }): Promise<AuditEntry> {
+    const db = opts?.tx ?? opts?.db ?? this.db;
     required(input.actor?.userId, 'actor.userId');
     required(input.action, 'action');
     const entity = optional(input.entity, 'entity');
@@ -234,11 +234,11 @@ export class AuditService implements AuditLog {
     return `${lines.join('\r\n')}\r\n`;
   }
 
-  async prune(olderThan: Date): Promise<number> {
+  async prune(olderThan: Date, opts: WriteOptions = {}): Promise<number> {
     if (!(olderThan instanceof Date) || Number.isNaN(olderThan.getTime())) {
       throw new LaunchwrightError('audit.prune.invalid', 'prune(olderThan) needs a valid Date.');
     }
-    const removed = await this.db.delete(auditLog).where(lt(auditLog.at, olderThan)).returning({ id: auditLog.id });
+    const removed = await (opts.tx ?? this.db).delete(auditLog).where(lt(auditLog.at, olderThan)).returning({ id: auditLog.id });
     return removed.length;
   }
 }

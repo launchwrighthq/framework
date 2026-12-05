@@ -10,6 +10,7 @@ import {
   effects,
   FakeQueueDriver,
   job,
+  jobs,
   KINDS_DIR,
   nextRun,
   OUTBOX,
@@ -119,6 +120,28 @@ describe('QueueManager clock', () => {
     const rows = await app.get(DB).select({ name: schedules.name, nextRunAt: schedules.nextRunAt }).from(schedules);
     const expected = registeredSchedules().map((s) => ({ name: s.name, nextRunAt: nextRun(s.cron, clock.date()) }));
     expect(rows.sort((a, b) => a.name.localeCompare(b.name))).toEqual(expected.sort((a, b) => a.name.localeCompare(b.name)));
+  });
+});
+
+describe('QueueManager.dispatchMany', () => {
+  const def = job({ kind: 'manager.bulk.item', schema: z.object({ n: z.number().int() }), async handle() {} });
+
+  it('refuses the batch before any enqueue when one payload fails the schema', async () => {
+    const { app } = await boot({}, false, { queue: { default: 'postgres' } });
+    const q = app.get(QUEUE);
+    await expect(q.dispatchMany(def, [{ payload: { n: 1 } }, { payload: { n: 'two' } as unknown as { n: number } }])).rejects.toMatchObject({ code: 'queue.payload.invalid' });
+    expect(await app.get(DB).$count(jobs)).toBe(0);
+  });
+
+  it('gives one dispatch per job on a driver with no bulk enqueue, in order', async () => {
+    const { app } = await boot({}, false, { queue: { default: 'fake' } });
+    const q = app.get(QUEUE);
+    const ids = await q.dispatchMany(def, [{ payload: { n: 1 } }, { payload: { n: 2 }, priority: 5 }]);
+    const claimed = await q.driver().claim([def.kind], 'w', 1000, 2);
+    expect(claimed.map((j) => [j.id, j.payload, j.priority])).toEqual([
+      [ids[1], { n: 2 }, 5],
+      [ids[0], { n: 1 }, 0],
+    ]);
   });
 });
 

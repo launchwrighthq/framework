@@ -9,6 +9,7 @@ paths = [
   '''(^|/)tests/''',
   '''(^|/)fixtures/''',
   '''(^|/)src/testing/''',
+  '''(^|/)contracts/drift/''',
   '''(^|/)\.claude/agent-harness/lock\.json$''',
 ]
 

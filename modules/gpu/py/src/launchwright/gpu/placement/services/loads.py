@@ -3,19 +3,24 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, Protocol
 
 import psycopg
-from launchwright.kernel import Clock, LaunchwrightError, SystemClock, libpq_url
+from launchwright.kernel import Clock, Driver, LaunchwrightError, SystemClock, libpq_url
 from psycopg import sql
 
 from .reconcile import ServiceLoad
 
 log = logging.getLogger("launchwright.gpu.placement")
 
+type Connect = Callable[[], Awaitable[psycopg.AsyncConnection[Any]]]
+
 
 class LoadSource(Protocol):
+    """The load source of placement. ``GpuModuleProvider`` provides ``queue_loads``; a project
+    provider after it in the provider list provides its own ``LoadSource`` to replace it."""
+
     async def loads(self, kinds: Sequence[str]) -> dict[str, ServiceLoad]: ...
 
 
@@ -33,13 +38,27 @@ class PostgresLoads:
     """Counts of the job table that ``launchwright.queue`` shares (``queue_jobs`` by default).
 
     A ``failed`` job with ``run_at`` in the past counts as queued: the next claim takes it.
-    ``url`` may have the SQLAlchemy form, such as ``postgresql+psycopg://``.
+    ``url`` may have the SQLAlchemy form, such as ``postgresql+psycopg://``. Pass ``connect``
+    (for example a pool) to reuse connections; without it each count opens one connection.
     """
 
-    def __init__(self, url: str, table: str = "queue_jobs", clock: Clock | None = None) -> None:
+    def __init__(
+        self,
+        url: str,
+        table: str = "queue_jobs",
+        clock: Clock | None = None,
+        *,
+        connect: Connect | None = None,
+    ) -> None:
         self.url = url
         self.table = table
         self.clock: Clock = clock or SystemClock()
+        self._connect = connect
+
+    async def _open(self) -> psycopg.AsyncConnection[Any]:
+        if self._connect is not None:
+            return await self._connect()
+        return await psycopg.AsyncConnection.connect(libpq_url(self.url))
 
     async def loads(self, kinds: Sequence[str]) -> dict[str, ServiceLoad]:
         if not kinds:
@@ -54,7 +73,7 @@ class PostgresLoads:
             " GROUP BY kind"
         ).format(sql.Identifier(self.table))
         try:
-            async with await psycopg.AsyncConnection.connect(libpq_url(self.url)) as conn:
+            async with await self._open() as conn:
                 rows = await (await conn.execute(query, (list(kinds),))).fetchall()
         except psycopg.Error as error:
             raise LaunchwrightError(
@@ -73,26 +92,18 @@ class PostgresLoads:
         }
 
 
-#: The URL key of the job table of each queue driver that keeps its jobs in Postgres.
-JOB_TABLE_URL = {"postgres": ("url",), "rabbitmq": ("dbUrl", "db_url")}
-
-
-def queue_loads(
-    default: str, drivers: Mapping[str, Mapping[str, Any]], clock: Clock | None = None
-) -> LoadSource:
-    """The loads of the job table of the default queue driver, from the ``queue`` section that
-    ``queue_settings`` filled. A driver with no job table in Postgres gives ``StaticLoads()`` and
-    the warning ``gpu.loads.static``, so a project sees why placement rents nothing."""
-    config = drivers.get(default, {})
-    chosen = config.get("driver")
-    driver = chosen if isinstance(chosen, str) else default
-    url = next((config[k] for k in JOB_TABLE_URL.get(driver, ()) if config.get(k)), None)
-    if isinstance(url, str):
-        return PostgresLoads(url, str(config.get("table") or "queue_jobs"), clock)
+def queue_loads(driver: Driver, clock: Clock | None = None) -> LoadSource:
+    """The loads of the job table that the default queue driver names with ``job_table()``. A
+    driver with no job table in Postgres gives ``StaticLoads()`` and the warning
+    ``gpu.loads.static``, so a project sees why placement rents nothing."""
+    job_table = getattr(driver, "job_table", None)
+    table = job_table() if callable(job_table) else None
+    if table is not None:
+        return PostgresLoads(table.url, table.table, clock)
     log.warning(
         "gpu.loads.static: the default queue driver '%s' keeps no job table in Postgres, so"
         " placement sees no queued call",
-        driver,
-        extra={"driver": driver},
+        driver.name,
+        extra={"driver": driver.name},
     )
     return StaticLoads()

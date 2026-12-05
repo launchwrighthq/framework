@@ -5,7 +5,7 @@ import { LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { fakeClock } from '@launchwrighthq/kernel/testing';
 import { type Actor, createPermissionRegistry, rbacPermissions, RbacStore, rolePermissions, roles, userRoles } from '@launchwrighthq/rbac';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ApprovalService, approvalsPermissions, AUDIT_ENTITY, defineApprovalKind, requests } from '../../../src/index.mts';
+import { ApprovalService, approvalsConfig, approvalsPermissions, AUDIT_ENTITY, defineApprovalKind, requests } from '../../../src/index.mts';
 import { broadcastPermissions, control, effects, sendBroadcast, TENANT_A, TENANT_B } from '../../support/kinds.mts';
 
 const SYSTEM: Actor = { userId: 'system', tenantId: TENANT_A, via: 'system' };
@@ -189,7 +189,7 @@ describe('ApprovalService: review', () => {
   it('refuses a review by the requester unless config allows it', async () => {
     const created = await approvals.request('broadcasts.send', { text: 'mine' }, actor('author'));
     expect(await failure(approvals.review(created.id, 'approve', actor('author')))).toMatchObject({ code: 'approvals.review.self' });
-    const relaxed = new ApprovalService({ db, rbac, audit }, { maxLimit: 200, allowSelfReview: true });
+    const relaxed = new ApprovalService({ db, rbac, audit }, approvalsConfig.parse({ allowSelfReview: true }));
     relaxed.register(sendBroadcast);
     expect(await relaxed.review(created.id, 'approve', actor('author'))).toMatchObject({ state: 'approved' });
   });
@@ -382,5 +382,27 @@ describe('ApprovalService: audit in the transaction of the change', () => {
     failing.failOn.add('approvals.cancel');
     expect(await failure(guarded.cancel(created.id, actor('author')))).toMatchObject({ code: 'approvals.audit.failed' });
     expect(await guarded.get(actor('author'), created.id)).toMatchObject({ state: 'pending' });
+  });
+});
+
+describe('ApprovalService in the transaction of a caller', () => {
+  it('writes through approvals and audit in one transaction and leaves no row after a rollback', async () => {
+    const rollback = new LaunchwrightError('test.rollback', 'The caller rolls its transaction back.');
+    const error = await failure(
+      db.transaction(async (tx) => {
+        const created = await approvals.request('broadcasts.send', { text: 'joined' }, actor('author'), { tx });
+        await audit.record({ actor: actor('author'), action: 'notes.write', entity: 'notes', entityId: created.id, before: null, after: { title: 'x' }, tenantId: TENANT_A }, { tx });
+        throw rollback;
+      }),
+    );
+    expect(error).toBe(rollback);
+    expect(await approvals.count(actor('rev1'))).toBe(0);
+    expect((await audit.query({ tenantId: TENANT_A, limit: 50 })).rows).toEqual([]);
+  });
+
+  it('commits a request and its audit row with the transaction of the caller', async () => {
+    const created = await db.transaction((tx) => approvals.request('broadcasts.send', { text: 'kept' }, actor('author'), { tx }));
+    expect(await approvals.count(actor('rev1'))).toBe(1);
+    expect(await auditActions(created.id)).toEqual(['approvals.request']);
   });
 });

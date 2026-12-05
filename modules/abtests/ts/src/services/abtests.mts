@@ -2,7 +2,7 @@
 // pick time. A person who has an exposure keeps the group of the first one, so the group of a
 // visitor carries over to the user at sign-in and a split change does not move them.
 import { type ConfigService, pickWeighted } from '@launchwrighthq/config';
-import type { Db } from '@launchwrighthq/db';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { HttpError } from '@launchwrighthq/http';
 import { type Clock, type Interval, LaunchwrightError, newcombe, systemClock, wilson } from '@launchwrighthq/kernel';
 import { and, eq, lt, sql, type SQL } from 'drizzle-orm';
@@ -169,7 +169,8 @@ export class AbtestService {
    * and no row. Without a group the server draws one. A second post of one exposure id saves
    * nothing. Gives the group recorded.
    */
-  async recordExposure(subject: Subject, input: ExposureInput): Promise<string> {
+  async recordExposure(subject: Subject, input: ExposureInput, opts: WriteOptions = {}): Promise<string> {
+    if (opts.tx) return withTx(this, opts.tx, 'deps.db').recordExposure(subject, input);
     const def = this.known(input.test);
     this.checkSurface(input.surface);
     let group: string;
@@ -203,7 +204,8 @@ export class AbtestService {
    * never from the client. Without that row it saves nothing and gives false. A second press of
    * one action under one exposure saves nothing more.
    */
-  async recordAction(subject: Subject, input: ActionInput): Promise<boolean> {
+  async recordAction(subject: Subject, input: ActionInput, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx, 'deps.db').recordAction(subject, input);
     const def = this.known(input.test);
     this.checkSurface(input.surface);
     if (!(def.actions ?? []).includes(input.action)) {
@@ -233,7 +235,8 @@ export class AbtestService {
   }
 
   /** Deletes the rows older than `keepDays`. Gives the rows deleted. */
-  async prune(keepDays: number): Promise<number> {
+  async prune(keepDays: number, opts: WriteOptions = {}): Promise<number> {
+    if (opts.tx) return withTx(this, opts.tx, 'deps.db').prune(keepDays);
     const cut = new Date(this.clock.now() - keepDays * 86_400_000);
     const gone = await this.deps.db.delete(ev).where(lt(ev.at, cut)).returning({ id: ev.id });
     return gone.length;

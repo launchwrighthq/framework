@@ -1,0 +1,440 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/notify.json",
+  "title": "notify events",
+  "description": "The events of the notify module. notify.address_gone is an outbox row written in the transaction of the send. The preference, quiet window, mute and subscription events go through the kernel event bus after the change. No payload holds a delivery address. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "notify.address_gone",
+        "notify.preference_changed",
+        "notify.quiet_window_changed",
+        "notify.mute_saved",
+        "notify.mute_removed",
+        "notify.subscription_saved",
+        "notify.subscription_removed"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/notify.address_gone"
+    },
+    {
+      "$ref": "#/$defs/notify.preference_changed"
+    },
+    {
+      "$ref": "#/$defs/notify.quiet_window_changed"
+    },
+    {
+      "$ref": "#/$defs/notify.mute_saved"
+    },
+    {
+      "$ref": "#/$defs/notify.mute_removed"
+    },
+    {
+      "$ref": "#/$defs/notify.subscription_saved"
+    },
+    {
+      "$ref": "#/$defs/notify.subscription_removed"
+    }
+  ],
+  "$defs": {
+    "notify.address_gone": {
+      "title": "addressGone",
+      "description": "A channel said that an address no longer exists.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "notify.address_gone"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "userId": {
+              "type": "string"
+            },
+            "channel": {
+              "type": "string"
+            },
+            "deliveryId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "userId",
+            "channel",
+            "deliveryId"
+          ]
+        }
+      }
+    },
+    "notify.preference_changed": {
+      "title": "preferenceChanged",
+      "description": "A user set the mode of one type and channel, or reset it to the default (mode null).",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "notify.preference_changed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "userId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "channel": {
+              "type": "string"
+            },
+            "mode": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "off",
+                    "instant",
+                    "hourly",
+                    "daily"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "userId",
+            "tenantId",
+            "type",
+            "channel",
+            "mode"
+          ]
+        }
+      }
+    },
+    "notify.quiet_window_changed": {
+      "title": "quietWindowChanged",
+      "description": "A user set the quiet window, or cleared it (window null).",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "notify.quiet_window_changed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "userId": {
+              "type": "string"
+            },
+            "window": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "timezone": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "userId",
+            "window"
+          ]
+        }
+      }
+    },
+    "notify.mute_saved": {
+      "title": "muteSaved",
+      "description": "A user muted a type or one subject of it, or changed the end of that mute.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "notify.mute_saved"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "muteId": {
+              "type": "string"
+            },
+            "userId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "subject": {
+              "type": "string"
+            },
+            "until": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "muteId",
+            "userId",
+            "type",
+            "subject",
+            "until"
+          ]
+        }
+      }
+    },
+    "notify.mute_removed": {
+      "title": "muteRemoved",
+      "description": "A user removed a mute.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "notify.mute_removed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "muteId": {
+              "type": "string"
+            },
+            "userId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "subject": {
+              "type": "string"
+            },
+            "until": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "muteId",
+            "userId",
+            "type",
+            "subject",
+            "until"
+          ]
+        }
+      }
+    },
+    "notify.subscription_saved": {
+      "title": "subscriptionSaved",
+      "description": "A push device was added, refreshed or moved to another owner.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "notify.subscription_saved"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "subscriptionId": {
+              "type": "string"
+            },
+            "userId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "visitorId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tenantId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "channel": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "subscriptionId",
+            "userId",
+            "visitorId",
+            "tenantId",
+            "channel"
+          ]
+        }
+      }
+    },
+    "notify.subscription_removed": {
+      "title": "subscriptionRemoved",
+      "description": "A push device was removed.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "notify.subscription_removed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "subscriptionId": {
+              "type": "string"
+            },
+            "userId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "visitorId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tenantId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "channel": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "subscriptionId",
+            "userId",
+            "visitorId",
+            "tenantId",
+            "channel"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "notify.address_gone",
+      "payload": {
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "channel": "telegram",
+        "deliveryId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10"
+      }
+    },
+    {
+      "name": "notify.preference_changed",
+      "payload": {
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "type": "billing.invoice_paid",
+        "channel": "telegram",
+        "mode": "off"
+      }
+    },
+    {
+      "name": "notify.quiet_window_changed",
+      "payload": {
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "window": {
+          "timezone": "Europe/Berlin",
+          "start": "22:00",
+          "end": "07:00"
+        }
+      }
+    },
+    {
+      "name": "notify.mute_saved",
+      "payload": {
+        "muteId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "type": "billing.invoice_paid",
+        "subject": "inv-1",
+        "until": null
+      }
+    },
+    {
+      "name": "notify.mute_removed",
+      "payload": {
+        "muteId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "type": "billing.invoice_paid",
+        "subject": "inv-1",
+        "until": null
+      }
+    },
+    {
+      "name": "notify.subscription_saved",
+      "payload": {
+        "subscriptionId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "visitorId": null,
+        "tenantId": null,
+        "channel": "webpush"
+      }
+    },
+    {
+      "name": "notify.subscription_removed",
+      "payload": {
+        "subscriptionId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "visitorId": null,
+        "tenantId": null,
+        "channel": "webpush"
+      }
+    }
+  ]
+}

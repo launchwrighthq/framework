@@ -12,8 +12,10 @@ from launchwright.ai_media.drivers.video.contract import is_mp4
 from launchwright.ai_media.testing import EDIT_PROMPT, PORTRAIT, SOURCE
 
 ROLES: dict[str, Any] = {
-    "image_edit": {"default": {"driver": "fake", "model": "qwen-image-edit", "steps": 8}},
-    "talking": {"lipsync": {"driver": "fake", "model": "wan2.2-s2v", "fps": 16}},
+    "image_edit": {
+        "default": {"driver": "fake", "model": "qwen-image-edit", "extra": {"steps": 8}}
+    },
+    "talking": {"lipsync": {"driver": "fake", "model": "wan2.2-s2v", "extra": {"fps": 16}}},
 }
 
 

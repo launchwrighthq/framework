@@ -4,7 +4,7 @@ import { messageOf } from '@launchwrighthq/kernel';
 import type { LlmConfig } from '../config.mts';
 import { LlmError } from './errors.mts';
 import type { LlmManager } from './manager.mts';
-import { parseJsonAnswer } from './manager.mts';
+import { parseJsonAnswer } from './policies.mts';
 import { checkRouting, type RoutingProblem } from './routing.mts';
 
 export interface ProbeProfile {

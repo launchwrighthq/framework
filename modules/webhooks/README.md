@@ -21,7 +21,7 @@ TS.
 | URL check | `checkEndpointUrl`, `endpointUrlShape`, `MAX_URL_LENGTH` |
 | Inbound | `verifyInbound`, `receiveInbound`, `lwSignature`, `hmacSha256Hex`, `standardWebhooks`, `InboundVerifier`, `dedupeInbound` (from `queue`) |
 | Tables | `endpoints`, `deliveries` (also from `@launchwrighthq/webhooks/schema`) |
-| Event | `endpointFailing` (`webhooks.endpoint_failing`) |
+| Events | `endpointFailing` (`webhooks.endpoint_failing`), `endpointCreated`, `endpointUpdated`, `endpointDeleted`, `secretRotated` (`contracts/events/webhooks.json`). The endpoint events go through the kernel event bus after the change commits and never hold the secret. |
 | Provider | `webhooksProvider` (requires `db`, `queue`, `secrets`, `rbac`), config schema `webhooksConfig` |
 | Leaves | `webhooksPermissions`: `webhooks.read`, `webhooks.write` |
 | Testing | `@launchwrighthq/webhooks/testing`: `webhooksTables`, `createWebhookTables(db)`, `recordingFetch(answer)` |
@@ -305,6 +305,8 @@ Section `webhooks`:
 | `maxAttempts` | integer 1 to 50 | `8` | The attempts of one delivery. |
 | `failingAfter` | integer | `5` | The failed attempts in a row that mark an endpoint `failing`. |
 | `timeoutMs` | integer 100 to 60000 | `10000` | The timeout of one attempt. |
+| `retryAfterCapMs` | integer | `86400000` | The longest wait that a `Retry-After` header can ask for. A longer wait is cut to it. |
+| `defaultLimit` | integer | `50` | The page of a list call that names no limit. |
 | `backoff.baseMs`, `backoff.maxMs` | integer | `30000`, `21600000` | The retry delay without `Retry-After`. |
 | `allowHttp` | boolean | `false` | A development flag: allows `http:` endpoint URLs. |
 | `retentionDays` | integer | `30` | `webhooks.prune` deletes delivered rows older than this. |

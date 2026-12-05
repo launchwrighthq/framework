@@ -20,6 +20,7 @@ from launchwright.proxy.drivers.proxy.contract import (
     ProxyFault,
     fault_of,
 )
+from launchwright.proxy.services.client import OwnedClient
 from launchwright.proxy.services.http import api_json
 from launchwright.proxy.services.leases import Clock, LeaseBook, check_lease_options
 from launchwright.proxy.services.probe import Observation, classify_probe
@@ -71,23 +72,16 @@ class MobileProxyProvider(BaseDriver):
         super().__init__("mobile", PROXY_SPEC_VERSION, ["country", "rotate"])
         self.config = MobileConfig.model_validate(config)
         self.profile = profile or self.name
-        self._client_given = client
-        self._client_owned: httpx.AsyncClient | None = None
+        self._http = OwnedClient(client)
         self._book = LeaseBook(now)
 
     @property
     def _client(self) -> httpx.AsyncClient:
         """The given client, or one this driver makes on first use and closes in ``aclose``."""
-        if self._client_given is not None:
-            return self._client_given
-        if self._client_owned is None:
-            self._client_owned = httpx.AsyncClient()
-        return self._client_owned
+        return self._http.get()
 
     async def aclose(self) -> None:
-        if self._client_owned is not None:
-            await self._client_owned.aclose()
-            self._client_owned = None
+        await self._http.aclose()
 
     async def _call(
         self,

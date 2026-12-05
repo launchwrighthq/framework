@@ -1,5 +1,4 @@
-// The test state store: memory, with the calls recorded and no sweeper, so a test clock drives
-// expiry.
+// The test state store: memory, with the calls recorded. Expiry follows the clock of `deps.now`.
 import type { StateOptions } from './contract.mts';
 import { MemoryStateStore } from './memory.mts';
 
@@ -7,7 +6,7 @@ export class FakeStateStore extends MemoryStateStore {
   readonly calls: Array<{ op: 'set' | 'get' | 'take' | 'consume' | 'delete' | 'prune'; key: string }> = [];
 
   constructor(cfg: Record<string, unknown> = {}, deps: { now?: () => number } = {}) {
-    super({ sweepMs: 0, ...cfg }, deps, 'fake');
+    super(cfg, deps, 'fake');
   }
 
   override async set(key: string, value: unknown, opts?: StateOptions): Promise<void> {

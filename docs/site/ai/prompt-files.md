@@ -251,7 +251,9 @@ from it.
 `PromptOverrides.put` checks the new text against the format before it stores a version. A text
 that breaks the format fails with `PromptError`. The token `LLM_PROMPT_OVERRIDES` gives the
 `PromptOverrides` service. Both come from `@launchwrighthq/llm/store`, because the rows are a
-database table.
+database table. Each stored version emits `promptPublished` (`llm.prompt_published`) with the path
+and the version. Another replica keeps its cached overrides for `prompts.cacheMs`, so a listener can
+use the event to act on the new text at once.
 
 The `console` submodule of the `llm` module gives the same control through the console. Every route is under
 `/v1/console`. The route `GET /v1/console/llm/prompts` lists each file with the version in force.
@@ -315,6 +317,9 @@ describe('episodes/summarize', () => {
 In Python, `prompt_file_tests` from `launchwright.llm.testing` gives two pytest functions for the
 folder: `test_files, test_calls = prompt_file_tests("apps/ai/prompts")`. The fixtures of the module
 hold both languages to one render and one list of faults.
+
+`PromptOverrides.put` takes an optional `{ tx }` and then stores the version in the transaction of
+the caller. See [Joining a Transaction](../architecture/kernel-container.md#joining-a-transaction).
 
 ## Reference {#reference}
 

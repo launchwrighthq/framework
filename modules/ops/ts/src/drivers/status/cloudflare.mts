@@ -2,7 +2,7 @@ import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { type FetchLike, globalFetch, type HttpOptions, readBody, requestJson } from '../../services/http.mts';
 import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './contract.mts';
 
-export const cloudflareStatusConfig = z.object({
+export const cloudflareStatusConfig = z.strictObject({
   /** An API token. It needs `Billing Read` for the subscription check. */
   token: z.string().min(1),
   /** The account whose subscriptions the probe reads. Without it the probe checks the token only. */

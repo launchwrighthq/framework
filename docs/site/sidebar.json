@@ -41,7 +41,8 @@
       { "text": "API Versions", "link": "/basics/api-versions" },
       { "text": "Console Pages", "link": "/basics/console-pages" },
       { "text": "Rate Limiting", "link": "/basics/rate-limiting" },
-      { "text": "Logging and Metrics", "link": "/basics/logging-metrics" }
+      { "text": "Logging and Metrics", "link": "/basics/logging-metrics" },
+      { "text": "Request IDs and Tracing", "link": "/basics/tracing" }
     ]
   },
   {

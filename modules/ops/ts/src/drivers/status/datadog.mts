@@ -2,7 +2,7 @@ import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { type FetchLike, globalFetch, type HttpOptions, readBody, requestJson } from '../../services/http.mts';
 import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './contract.mts';
 
-export const datadogStatusConfig = z.object({
+export const datadogStatusConfig = z.strictObject({
   apiKey: z.string().min(1),
   /** The Datadog site, part of the host name. An EU key answers only on `datadoghq.eu`. */
   site: z.string().min(1).default('datadoghq.com'),

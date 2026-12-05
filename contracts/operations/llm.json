@@ -1,0 +1,482 @@
+{
+  "module": "llm",
+  "scope": "shared",
+  "operations": {
+    "AnswerCheck": {
+      "ts": "AnswerCheck",
+      "py": "AnswerCheck"
+    },
+    "AnswerCheckInput": {
+      "ts": "AnswerCheckInput",
+      "py": "AnswerCheckInput"
+    },
+    "AnswerSchema": {
+      "ts": "AnswerSchema",
+      "py": "AnswerSchema"
+    },
+    "AnthropicChatDriver": {
+      "py": "AnthropicChatDriver",
+      "reason": "The TS driver sits on the subpath @launchwrighthq/llm/anthropic with its SDK. The TS entry exports DeferredAnthropicChatDriver, which loads it on the first call."
+    },
+    "assemble": {
+      "ts": "assemble",
+      "reason": "ts-helper"
+    },
+    "assistantMessage": {
+      "ts": "assistantMessage",
+      "py": "assistant_message"
+    },
+    "AssistantMessage": {
+      "ts": "assistantMessage",
+      "py": "AssistantMessage"
+    },
+    "build_ledger": {
+      "py": "build_ledger",
+      "reason": "py-helper"
+    },
+    "build_manager": {
+      "py": "build_manager",
+      "reason": "py-helper"
+    },
+    "buildGeminiBody": {
+      "ts": "buildGeminiBody",
+      "reason": "ts-helper"
+    },
+    "buildProfile": {
+      "ts": "buildProfile",
+      "py": "build_profile"
+    },
+    "Call": {
+      "py": "Call",
+      "reason": "py-helper"
+    },
+    "CallOptions": {
+      "ts": "CallOptions",
+      "py": "CallOptions"
+    },
+    "ChainWalk": {
+      "ts": "ChainWalk",
+      "py": "ChainWalk"
+    },
+    "ChainWalkInput": {
+      "ts": "ChainWalkInput",
+      "py": "ChainWalkInput"
+    },
+    "CHAT_SPEC_VERSION": {
+      "ts": "CHAT_SPEC_VERSION",
+      "py": "CHAT_SPEC_VERSION"
+    },
+    "ChatCall": {
+      "ts": "ChatCall",
+      "py": "ChatCall"
+    },
+    "ChatDriver": {
+      "ts": "ChatDriver",
+      "py": "ChatDriver"
+    },
+    "ChatEvent": {
+      "ts": "ChatEvent",
+      "py": "ChatEvent"
+    },
+    "ChatMessage": {
+      "ts": "ChatMessage",
+      "py": "ChatMessage"
+    },
+    "ChatRequest": {
+      "ts": "ChatRequest",
+      "py": "ChatRequest"
+    },
+    "ChatResult": {
+      "ts": "ChatResult",
+      "py": "ChatResult"
+    },
+    "checkLlm": {
+      "ts": "checkLlm",
+      "reason": "ts-helper"
+    },
+    "checkRouting": {
+      "ts": "checkRouting",
+      "py": "check_routing"
+    },
+    "codeOf": {
+      "ts": "codeOf",
+      "reason": "ts-helper"
+    },
+    "ConcurrencyCap": {
+      "ts": "ConcurrencyCap",
+      "py": "ConcurrencyCap"
+    },
+    "costOf": {
+      "ts": "costOf",
+      "py": "cost_of"
+    },
+    "DEFAULT_LLM_POLICIES": {
+      "ts": "DEFAULT_LLM_POLICIES",
+      "reason": "The default policies as one TS value. Python gets the same defaults from LlmPolicies()."
+    },
+    "defaultAnswerCheck": {
+      "ts": "defaultAnswerCheck",
+      "py": "default_answer_check"
+    },
+    "defaultChainWalk": {
+      "ts": "defaultChainWalk",
+      "py": "default_chain_walk"
+    },
+    "defaultFailover": {
+      "ts": "defaultFailover",
+      "py": "default_failover"
+    },
+    "DeferredAnthropicChatDriver": {
+      "ts": "DeferredAnthropicChatDriver",
+      "reason": "ts-helper"
+    },
+    "describeFolder": {
+      "ts": "describeFolder",
+      "reason": "ts-helper"
+    },
+    "describeVersions": {
+      "ts": "describeVersions",
+      "reason": "ts-helper"
+    },
+    "DriverFactories": {
+      "ts": "DriverFactories",
+      "py": "DriverFactories"
+    },
+    "DriverProfile": {
+      "ts": "DriverProfile",
+      "py": "DriverProfile"
+    },
+    "envKeys": {
+      "ts": "envKeys",
+      "reason": "ts-helper"
+    },
+    "error_summary": {
+      "py": "error_summary",
+      "reason": "py-helper"
+    },
+    "FailoverAction": {
+      "ts": "FailoverAction",
+      "py": "FailoverAction"
+    },
+    "FailoverInput": {
+      "ts": "FailoverInput",
+      "py": "FailoverInput"
+    },
+    "FailoverPolicy": {
+      "ts": "FailoverPolicy",
+      "py": "FailoverPolicy"
+    },
+    "failsOver": {
+      "ts": "failsOver",
+      "py": "fails_over"
+    },
+    "FakeChatDriver": {
+      "ts": "FakeChatDriver",
+      "py": "FakeChatDriver"
+    },
+    "Finish": {
+      "py": "Finish",
+      "reason": "py-type"
+    },
+    "FLAG_ALIASES": {
+      "ts": "FLAG_ALIASES",
+      "reason": "ts-helper"
+    },
+    "formatChain": {
+      "ts": "formatChain",
+      "py": "format_chain"
+    },
+    "GeminiChatDriver": {
+      "ts": "GeminiChatDriver",
+      "py": "GeminiChatDriver"
+    },
+    "HASH_CHARS": {
+      "ts": "HASH_CHARS",
+      "py": "HASH_CHARS"
+    },
+    "ImagePart": {
+      "py": "ImagePart",
+      "reason": "py-type"
+    },
+    "kindOf": {
+      "ts": "kindOf",
+      "reason": "ts-helper"
+    },
+    "kindOfStatus": {
+      "ts": "kindOfStatus",
+      "py": "kind_of_status"
+    },
+    "KNOWN_FLAGS": {
+      "ts": "KNOWN_FLAGS",
+      "reason": "ts-helper"
+    },
+    "KNOWN_HOSTS": {
+      "ts": "KNOWN_HOSTS",
+      "py": "KNOWN_HOSTS"
+    },
+    "KNOWN_RATES_DATE": {
+      "ts": "KNOWN_RATES_DATE",
+      "reason": "ts-helper"
+    },
+    "knownRates": {
+      "ts": "knownRates",
+      "reason": "ts-helper"
+    },
+    "LedgerRow": {
+      "ts": "LedgerRow",
+      "py": "LedgerRow"
+    },
+    "LedgerSink": {
+      "ts": "LedgerSink",
+      "py": "LedgerSink"
+    },
+    "Library": {
+      "py": "Library",
+      "reason": "py-type"
+    },
+    "LimitSettings": {
+      "py": "LimitSettings",
+      "reason": "py-settings"
+    },
+    "llama_cpp_available": {
+      "py": "llama_cpp_available",
+      "reason": "py-helper"
+    },
+    "LlamaCppChatDriver": {
+      "py": "LlamaCppChatDriver",
+      "reason": "py-helper"
+    },
+    "LLM": {
+      "ts": "LLM",
+      "reason": "ts-token"
+    },
+    "LLM_ANSWER_CHECK": {
+      "ts": "LLM_ANSWER_CHECK",
+      "reason": "ts-token"
+    },
+    "LLM_CHAIN_WALK": {
+      "ts": "LLM_CHAIN_WALK",
+      "reason": "ts-token"
+    },
+    "LLM_FAILOVER": {
+      "ts": "LLM_FAILOVER",
+      "reason": "ts-token"
+    },
+    "LLM_LEDGER": {
+      "ts": "LLM_LEDGER",
+      "reason": "ts-token"
+    },
+    "LLM_PRESETS": {
+      "ts": "LLM_PRESETS",
+      "reason": "ts-helper"
+    },
+    "LlmChatResult": {
+      "ts": "LlmChatResult",
+      "py": "LlmChatResult"
+    },
+    "llmConfig": {
+      "ts": "llmConfig",
+      "py": "LlmSettings"
+    },
+    "llmEnvConfig": {
+      "ts": "llmEnvConfig",
+      "reason": "ts-config-schema"
+    },
+    "LlmError": {
+      "ts": "LlmError",
+      "py": "LlmError"
+    },
+    "LlmManager": {
+      "ts": "LlmManager",
+      "py": "LlmManager"
+    },
+    "llmManagerOf": {
+      "ts": "llmManagerOf",
+      "reason": "ts-helper"
+    },
+    "LlmPolicies": {
+      "ts": "LlmPolicies",
+      "py": "LlmPolicies"
+    },
+    "LlmProvider": {
+      "py": "LlmProvider",
+      "reason": "py-helper"
+    },
+    "MemoryLedger": {
+      "ts": "MemoryLedger",
+      "py": "MemoryLedger"
+    },
+    "mergedOptions": {
+      "ts": "mergedOptions",
+      "reason": "ts-helper"
+    },
+    "normalizeChain": {
+      "ts": "normalizeChain",
+      "reason": "ts-helper"
+    },
+    "OMIT": {
+      "ts": "OMIT",
+      "py": "OMIT"
+    },
+    "OpenAiChatDriver": {
+      "ts": "OpenAiChatDriver",
+      "py": "OpenAiChatDriver"
+    },
+    "OpenAiCompatibleChatDriver": {
+      "ts": "OpenAiCompatibleChatDriver",
+      "py": "OpenAiCompatibleChatDriver"
+    },
+    "parseChain": {
+      "ts": "parseChain",
+      "py": "parse_chain"
+    },
+    "parseJsonAnswer": {
+      "ts": "parseJsonAnswer",
+      "py": "parse_json_answer"
+    },
+    "PostgresLedger": {
+      "py": "PostgresLedger",
+      "reason": "py-helper"
+    },
+    "PostgresPrices": {
+      "py": "PostgresPrices",
+      "reason": "py-helper"
+    },
+    "PostgresPromptOverrides": {
+      "py": "PostgresPromptOverrides",
+      "reason": "py-helper"
+    },
+    "Price": {
+      "ts": "Price",
+      "py": "Price"
+    },
+    "probe": {
+      "ts": "probe",
+      "reason": "ts-helper"
+    },
+    "Profile": {
+      "ts": "Profile",
+      "py": "Profile"
+    },
+    "profileConfig": {
+      "ts": "profileConfig",
+      "py": "ProfileSettings"
+    },
+    "ProfileOptions": {
+      "ts": "ProfileOptions",
+      "py": "ProfileOptions"
+    },
+    "PromptCall": {
+      "ts": "PromptCall",
+      "reason": "ts-helper"
+    },
+    "PromptError": {
+      "ts": "PromptError",
+      "py": "PromptError"
+    },
+    "PromptLibrary": {
+      "ts": "PromptLibrary",
+      "reason": "ts-helper"
+    },
+    "refuseToolImages": {
+      "ts": "refuseToolImages",
+      "py": "refuse_tool_images"
+    },
+    "Rendered": {
+      "py": "Rendered",
+      "reason": "py-type"
+    },
+    "resolveChain": {
+      "ts": "resolveChain",
+      "py": "resolve_chain"
+    },
+    "retriesSame": {
+      "ts": "retriesSame",
+      "py": "retries_same"
+    },
+    "retryAfterMsOf": {
+      "ts": "retryAfterMsOf",
+      "reason": "ts-helper"
+    },
+    "ROLES": {
+      "ts": "ROLES",
+      "reason": "ts-helper"
+    },
+    "RouteInfo": {
+      "ts": "RouteInfo",
+      "py": "RouteInfo"
+    },
+    "RouteLink": {
+      "ts": "RouteLink",
+      "py": "RouteLink"
+    },
+    "Routing": {
+      "ts": "Routing",
+      "py": "Routing"
+    },
+    "splitToolImages": {
+      "ts": "splitToolImages",
+      "py": "split_tool_images"
+    },
+    "staticPrices": {
+      "ts": "staticPrices",
+      "reason": "ts-helper"
+    },
+    "TaskLimits": {
+      "ts": "TaskLimits",
+      "py": "TaskLimits"
+    },
+    "TextDelta": {
+      "py": "TextDelta",
+      "reason": "py-type"
+    },
+    "TextPart": {
+      "py": "TextPart",
+      "reason": "py-type"
+    },
+    "ThinkingBlock": {
+      "ts": "ThinkingBlock",
+      "py": "ThinkingBlock"
+    },
+    "ThinkingDelta": {
+      "py": "ThinkingDelta",
+      "reason": "py-type"
+    },
+    "ToolCall": {
+      "ts": "ToolCall",
+      "py": "ToolCall"
+    },
+    "ToolCallEvent": {
+      "py": "ToolCallEvent",
+      "reason": "py-type"
+    },
+    "ToolDef": {
+      "ts": "ToolDef",
+      "py": "ToolDef"
+    },
+    "toolImages": {
+      "ts": "toolImages",
+      "py": "tool_images"
+    },
+    "ToolMessage": {
+      "ts": "ToolMessage",
+      "py": "ToolMessage"
+    },
+    "toolText": {
+      "ts": "toolText",
+      "py": "tool_text"
+    },
+    "Usage": {
+      "ts": "Usage",
+      "py": "Usage"
+    },
+    "UserMessage": {
+      "py": "UserMessage",
+      "reason": "py-type"
+    },
+    "withoutOmit": {
+      "ts": "withoutOmit",
+      "reason": "ts-helper"
+    }
+  }
+}

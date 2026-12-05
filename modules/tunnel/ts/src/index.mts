@@ -19,11 +19,11 @@ export {
   type ReadinessDeps,
   type ToolDriverDeps,
 } from './services/readiness.mts';
-export { type CaddyTailscaleDeps, CaddyTailscaleTunnelDriver } from './drivers/tunnel/caddy-tailscale.mts';
 export { CloudflaredTunnelDriver } from './drivers/tunnel/cloudflared.mts';
 export { FakeTunnelDriver } from './drivers/tunnel/fake.mts';
 export { NgrokTunnelDriver } from './drivers/tunnel/ngrok.mts';
 export { TailscaleTunnelDriver } from './drivers/tunnel/tailscale.mts';
+export { devTailnetRoot, INSTANCE_NAME, instanceSocket } from './services/instance.mts';
 export { TunnelManager } from './services/manager.mts';
 export { tunnelConfig, type TunnelConfig } from './config.mts';
 export { tunnelProvider } from './provider.mts';

@@ -1,0 +1,570 @@
+{
+  "module": "http",
+  "scope": "shared",
+  "operations": {
+    "acceptedLanguages": {
+      "ts": "acceptedLanguages",
+      "reason": "ts-helper"
+    },
+    "ACTOR_HEADER": {
+      "ts": "ACTOR_HEADER",
+      "py": "ACTOR_HEADER"
+    },
+    "ACTOR_SIG_HEADER": {
+      "ts": "ACTOR_SIG_HEADER",
+      "reason": "ts-helper"
+    },
+    "actorHeaders": {
+      "ts": "actorHeaders",
+      "reason": "ts-helper"
+    },
+    "Admission": {
+      "ts": "Admission",
+      "reason": "ts-helper"
+    },
+    "API_KEY_VIA": {
+      "ts": "API_KEY_VIA",
+      "reason": "ts-helper"
+    },
+    "applyRouteConfig": {
+      "ts": "applyRouteConfig",
+      "reason": "ts-config-schema"
+    },
+    "BLOCKED_RANGES": {
+      "ts": "BLOCKED_RANGES",
+      "py": "BLOCKED_RANGES"
+    },
+    "bodyLimit": {
+      "ts": "bodyLimit",
+      "reason": "ts-helper"
+    },
+    "buildHonoApp": {
+      "ts": "buildHonoApp",
+      "reason": "ts-helper"
+    },
+    "callHandler": {
+      "ts": "callHandler",
+      "reason": "ts-helper"
+    },
+    "checkRateRegister": {
+      "ts": "checkRateRegister",
+      "py": "check_rate_register"
+    },
+    "CLIENT_HEADER": {
+      "ts": "CLIENT_HEADER",
+      "reason": "ts-helper"
+    },
+    "clientIp": {
+      "ts": "clientIp",
+      "py": "client_ip"
+    },
+    "cors": {
+      "ts": "cors",
+      "reason": "ts-helper"
+    },
+    "counterMetrics": {
+      "ts": "counterMetrics",
+      "reason": "ts-helper"
+    },
+    "CounterSink": {
+      "ts": "CounterSink",
+      "py": "CounterSink"
+    },
+    "CRAWLER_UA": {
+      "ts": "CRAWLER_UA",
+      "reason": "ts-app"
+    },
+    "create_app": {
+      "py": "create_app",
+      "reason": "py-helper"
+    },
+    "createHttpClient": {
+      "ts": "createHttpClient",
+      "reason": "ts-helper"
+    },
+    "createLocaleResolver": {
+      "ts": "createLocaleResolver",
+      "reason": "ts-helper"
+    },
+    "createSafeFetch": {
+      "ts": "createSafeFetch",
+      "reason": "ts-helper"
+    },
+    "csrf": {
+      "ts": "csrf",
+      "reason": "ts-helper"
+    },
+    "csrfOrigin": {
+      "ts": "csrfOrigin",
+      "reason": "ts-helper"
+    },
+    "default_lookup": {
+      "py": "default_lookup",
+      "reason": "py-helper"
+    },
+    "defaultAdmissionClasses": {
+      "ts": "defaultAdmissionClasses",
+      "reason": "ts-helper"
+    },
+    "defaultLocaleResolver": {
+      "ts": "defaultLocaleResolver",
+      "reason": "ts-helper"
+    },
+    "encodeActor": {
+      "ts": "encodeActor",
+      "reason": "ts-helper"
+    },
+    "entries": {
+      "ts": "entries",
+      "reason": "ts-helper"
+    },
+    "errorBody": {
+      "ts": "errorBody",
+      "reason": "ts-helper"
+    },
+    "errorFactsOf": {
+      "ts": "errorFactsOf",
+      "reason": "ts-helper"
+    },
+    "expandTrustedProxies": {
+      "ts": "expandTrustedProxies",
+      "reason": "ts-helper"
+    },
+    "FAKE_ACTOR_HEADER": {
+      "ts": "FAKE_ACTOR_HEADER",
+      "reason": "ts-helper"
+    },
+    "FakeForwardAuth": {
+      "ts": "FakeForwardAuth",
+      "reason": "ts-helper"
+    },
+    "formatIp": {
+      "ts": "formatIp",
+      "reason": "ts-helper"
+    },
+    "FORWARD_AUTH_SPEC_VERSION": {
+      "ts": "FORWARD_AUTH_SPEC_VERSION",
+      "reason": "ts-helper"
+    },
+    "FORWARD_KEY_MIN": {
+      "ts": "FORWARD_KEY_MIN",
+      "py": "FORWARD_KEY_MIN"
+    },
+    "FORWARD_TARGET": {
+      "ts": "FORWARD_TARGET",
+      "reason": "ts-helper"
+    },
+    "FORWARD_TARGETS_ENV": {
+      "ts": "FORWARD_TARGETS_ENV",
+      "reason": "ts-helper"
+    },
+    "forwardActor": {
+      "ts": "forwardActor",
+      "py": "ForwardActor"
+    },
+    "forwardAuthConfig": {
+      "ts": "forwardAuthConfig",
+      "reason": "ts-config-schema"
+    },
+    "forwardAuthManager": {
+      "ts": "forwardAuthManager",
+      "reason": "ts-helper"
+    },
+    "ForwardAuthManager": {
+      "ts": "ForwardAuthManager",
+      "reason": "ts-helper"
+    },
+    "ForwardSettings": {
+      "py": "ForwardSettings",
+      "reason": "py-settings"
+    },
+    "forwardTargets": {
+      "ts": "forwardTargets",
+      "reason": "ts-helper"
+    },
+    "HealthMiddleware": {
+      "py": "HealthMiddleware",
+      "reason": "py-helper"
+    },
+    "healthRoutes": {
+      "ts": "healthRoutes",
+      "reason": "ts-helper"
+    },
+    "HealthSettings": {
+      "py": "HealthSettings",
+      "reason": "py-settings"
+    },
+    "HmacForwardAuth": {
+      "ts": "HmacForwardAuth",
+      "reason": "ts-helper"
+    },
+    "hmacForwardConfig": {
+      "ts": "hmacForwardConfig",
+      "reason": "ts-config-schema"
+    },
+    "hostSource": {
+      "ts": "hostSource",
+      "reason": "ts-helper"
+    },
+    "HTTP_CLIENT": {
+      "ts": "HTTP_CLIENT",
+      "reason": "ts-token"
+    },
+    "HTTP_ERROR_BODY": {
+      "ts": "HTTP_ERROR_BODY",
+      "reason": "ts-token"
+    },
+    "HTTP_FORWARD_AUTH": {
+      "ts": "HTTP_FORWARD_AUTH",
+      "reason": "ts-token"
+    },
+    "HTTP_GUARDS": {
+      "ts": "HTTP_GUARDS",
+      "reason": "ts-token"
+    },
+    "HTTP_METRICS": {
+      "ts": "HTTP_METRICS",
+      "reason": "ts-token"
+    },
+    "HTTP_MIDDLEWARE": {
+      "ts": "HTTP_MIDDLEWARE",
+      "reason": "ts-token"
+    },
+    "HTTP_MODULE_ROUTES": {
+      "ts": "HTTP_MODULE_ROUTES",
+      "reason": "ts-token"
+    },
+    "HTTP_SIZING": {
+      "ts": "HTTP_SIZING",
+      "reason": "ts-token"
+    },
+    "HTTP_VITALS": {
+      "ts": "HTTP_VITALS",
+      "reason": "ts-token"
+    },
+    "httpConfig": {
+      "ts": "httpConfig",
+      "py": "HttpSettings"
+    },
+    "HttpError": {
+      "ts": "HttpError",
+      "py": "HttpError"
+    },
+    "httpProvider": {
+      "ts": "httpProvider",
+      "py": "HttpProvider"
+    },
+    "IDEMPOTENT_METHODS": {
+      "ts": "IDEMPOTENT_METHODS",
+      "reason": "ts-helper"
+    },
+    "inCidr": {
+      "ts": "inCidr",
+      "reason": "ts-helper"
+    },
+    "inline_rate_of": {
+      "py": "inline_rate_of",
+      "reason": "py-helper"
+    },
+    "INLINE_RATES": {
+      "ts": "INLINE_RATES",
+      "reason": "ts-helper"
+    },
+    "InlineRate": {
+      "ts": "InlineRate",
+      "py": "InlineRate"
+    },
+    "inProcessFetch": {
+      "ts": "inProcessFetch",
+      "reason": "ts-app"
+    },
+    "install_errors": {
+      "py": "install_errors",
+      "reason": "py-helper"
+    },
+    "install_metrics": {
+      "py": "install_metrics",
+      "reason": "py-helper"
+    },
+    "IpAddress": {
+      "ts": "IpAddress",
+      "py": "IpAddress"
+    },
+    "isAmbiguousPath": {
+      "ts": "isAmbiguousPath",
+      "reason": "ts-helper"
+    },
+    "isBlockedAddress": {
+      "ts": "isBlockedAddress",
+      "py": "is_blocked_address"
+    },
+    "isCrawler": {
+      "ts": "isCrawler",
+      "reason": "ts-app"
+    },
+    "isRateSpec": {
+      "ts": "isRateSpec",
+      "reason": "ts-helper"
+    },
+    "LOCALE_RESOLVER": {
+      "ts": "LOCALE_RESOLVER",
+      "reason": "ts-token"
+    },
+    "LookupFn": {
+      "ts": "LookupFn",
+      "py": "LookupFn"
+    },
+    "MemoryRateStore": {
+      "ts": "MemoryRateStore",
+      "py": "MemoryRateStore"
+    },
+    "middleware": {
+      "ts": "middleware",
+      "reason": "ts-helper"
+    },
+    "moduleRoutes": {
+      "ts": "moduleRoutes",
+      "reason": "ts-helper"
+    },
+    "NODE_MIDDLEWARE": {
+      "ts": "NODE_MIDDLEWARE",
+      "reason": "ts-token"
+    },
+    "NODE_SERVER_HOOKS": {
+      "ts": "NODE_SERVER_HOOKS",
+      "reason": "ts-token"
+    },
+    "ORIGIN_VERIFIED": {
+      "ts": "ORIGIN_VERIFIED",
+      "reason": "ts-helper"
+    },
+    "originAuth": {
+      "ts": "originAuth",
+      "reason": "ts-helper"
+    },
+    "PAGE_HEAD": {
+      "ts": "PAGE_HEAD",
+      "reason": "ts-token"
+    },
+    "PAGE_RENDERER": {
+      "ts": "PAGE_RENDERER",
+      "reason": "ts-token"
+    },
+    "pageRoutesOf": {
+      "ts": "pageRoutesOf",
+      "reason": "ts-app"
+    },
+    "parseCidr": {
+      "ts": "parseCidr",
+      "reason": "ts-helper"
+    },
+    "parseClientHeader": {
+      "ts": "parseClientHeader",
+      "reason": "ts-helper"
+    },
+    "parseIp": {
+      "ts": "parseIp",
+      "py": "parse_ip"
+    },
+    "parseRate": {
+      "ts": "parseRate",
+      "py": "parse_rate"
+    },
+    "parseSize": {
+      "ts": "parseSize",
+      "reason": "ts-helper"
+    },
+    "Rate": {
+      "ts": "Rate",
+      "py": "Rate"
+    },
+    "RATE_POLICIES": {
+      "ts": "RATE_POLICIES",
+      "reason": "ts-token"
+    },
+    "RATE_STORE": {
+      "ts": "RATE_STORE",
+      "py": "RateStore"
+    },
+    "RateHit": {
+      "ts": "RateHit",
+      "py": "RateHit"
+    },
+    "rateLimit": {
+      "ts": "rateLimit",
+      "py": "rate_limit"
+    },
+    "rateRegister": {
+      "ts": "rateRegister",
+      "py": "rate_register"
+    },
+    "readSizing": {
+      "ts": "readSizing",
+      "reason": "ts-helper"
+    },
+    "RegisteredRate": {
+      "ts": "RegisteredRate",
+      "py": "RegisteredRate"
+    },
+    "RELEASE_HEADER": {
+      "ts": "RELEASE_HEADER",
+      "py": "RELEASE_HEADER"
+    },
+    "REQUEST": {
+      "ts": "REQUEST",
+      "reason": "ts-token"
+    },
+    "request_container": {
+      "py": "request_container",
+      "reason": "py-helper"
+    },
+    "REQUEST_ID_HEADER": {
+      "ts": "REQUEST_ID_HEADER",
+      "py": "REQUEST_ID_HEADER"
+    },
+    "REQUESTS_METRIC": {
+      "ts": "REQUESTS_METRIC",
+      "py": "REQUESTS_METRIC"
+    },
+    "RequestScopeMiddleware": {
+      "py": "RequestScopeMiddleware",
+      "reason": "py-helper"
+    },
+    "requestTrace": {
+      "ts": "requestTrace",
+      "py": "request_trace"
+    },
+    "restartVerdict": {
+      "ts": "restartVerdict",
+      "reason": "ts-helper"
+    },
+    "RETRY_STATUSES": {
+      "ts": "RETRY_STATUSES",
+      "reason": "ts-helper"
+    },
+    "retryAfterMs": {
+      "ts": "retryAfterMs",
+      "reason": "A re-export of the kernel helper. Python imports the same helper from launchwright.kernel."
+    },
+    "routes": {
+      "ts": "routes",
+      "reason": "ts-helper"
+    },
+    "runCluster": {
+      "ts": "runCluster",
+      "reason": "ts-helper"
+    },
+    "runNodeMiddleware": {
+      "ts": "runNodeMiddleware",
+      "reason": "ts-app"
+    },
+    "SAFE_FETCH_DEFAULTS": {
+      "ts": "SAFE_FETCH_DEFAULTS",
+      "reason": "ts-helper"
+    },
+    "safeFetch": {
+      "ts": "safeFetch",
+      "py": "safe_fetch"
+    },
+    "safeUrl": {
+      "ts": "safeUrl",
+      "reason": "A re-export of the kernel helper. Python imports the same helper from launchwright.kernel."
+    },
+    "securityHeaders": {
+      "ts": "securityHeaders",
+      "reason": "ts-helper"
+    },
+    "securityHeadersConfig": {
+      "ts": "securityHeadersConfig",
+      "reason": "ts-config-schema"
+    },
+    "serveNode": {
+      "ts": "serveNode",
+      "reason": "ts-helper"
+    },
+    "SERVER_TIMEOUTS": {
+      "ts": "SERVER_TIMEOUTS",
+      "reason": "ts-helper"
+    },
+    "shapeError": {
+      "ts": "shapeError",
+      "reason": "ts-helper"
+    },
+    "signActor": {
+      "ts": "signActor",
+      "py": "sign_actor"
+    },
+    "SIGNATURE_HEADER": {
+      "py": "SIGNATURE_HEADER",
+      "reason": "py-type"
+    },
+    "staticFiles": {
+      "ts": "staticFiles",
+      "reason": "ts-app"
+    },
+    "statusClass": {
+      "ts": "statusClass",
+      "py": "status_class"
+    },
+    "strictPath": {
+      "ts": "strictPath",
+      "reason": "ts-helper"
+    },
+    "timeout": {
+      "ts": "timeout",
+      "reason": "ts-helper"
+    },
+    "toResponse": {
+      "ts": "toResponse",
+      "reason": "ts-helper"
+    },
+    "traceConfig": {
+      "ts": "traceConfig",
+      "py": "TraceSettings"
+    },
+    "TraceMiddleware": {
+      "py": "TraceMiddleware",
+      "reason": "py-helper"
+    },
+    "TRACEPARENT_HEADER": {
+      "ts": "TRACEPARENT_HEADER",
+      "py": "TRACEPARENT_HEADER"
+    },
+    "TRUSTED_PROXY_PRESETS": {
+      "ts": "TRUSTED_PROXY_PRESETS",
+      "reason": "ts-helper"
+    },
+    "unmapIp": {
+      "ts": "unmapIp",
+      "reason": "ts-helper"
+    },
+    "verify_actor": {
+      "py": "verify_actor",
+      "reason": "py-helper"
+    },
+    "VERSION_PATH": {
+      "ts": "VERSION_PATH",
+      "reason": "ts-helper"
+    },
+    "versionRoutes": {
+      "ts": "versionRoutes",
+      "reason": "ts-helper"
+    },
+    "withFrameAncestors": {
+      "ts": "withFrameAncestors",
+      "reason": "ts-app"
+    },
+    "withInlineRates": {
+      "ts": "withInlineRates",
+      "reason": "ts-helper"
+    },
+    "withRelease": {
+      "ts": "withRelease",
+      "reason": "ts-helper"
+    },
+    "withRequestId": {
+      "ts": "withRequestId",
+      "reason": "ts-helper"
+    }
+  }
+}

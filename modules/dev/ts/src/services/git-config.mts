@@ -1,7 +1,7 @@
 // Git config on start: `lw dev` sets the keys of config `dev.git` in the local git config of the
 // checkout (for example `core.hooksPath`), so every clone and worktree runs with the same settings.
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { runCommand } from './short-command.mts';
+import { runShortCommand } from './short-command.mts';
 import type { RunnerResult } from './compose.mts';
 
 /** Runs `git <args>` in `cwd` and gives the output. Tests give a fake. */
@@ -11,7 +11,7 @@ export type GitRunner = (args: string[], cwd: string) => Promise<RunnerResult>;
 const GIT_TIMEOUT_MS = 60_000;
 
 export const runGit: GitRunner = (args, cwd) =>
-  runCommand('git', args, {
+  runShortCommand('git', args, {
     cwd,
     capture: true,
     timeoutMs: GIT_TIMEOUT_MS,

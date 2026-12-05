@@ -89,8 +89,8 @@ config order, then the module processes, then the surfaces of `dev.surfaces`. A 
 
 - A process with `port: true` gets a port from the port registry. The preferred port of the first
   one is `dev.appPortBase` (default 4100), and each next one asks for the next port.
-- `dev.processes.<app>.<process>` sets `cwd`, `port`, `tunnel`, `tunnelDriver`, `webhook`,
-  `optional`, `foreground`, `count` and `stopTimeoutMs` of one app surface, and of each copy of it.
+- `dev.processes.<app>.<process>` sets `cwd`, `port`, `tunnel`, `tunnelDriver`, `tunnelInstance`,
+  `webhook`, `optional`, `foreground`, `count` and `stopTimeoutMs` of one app surface, and of each copy of it.
   An entry that names no app process and no module process fails with `dev.surface.unknown`.
 - `cwd` is the folder of the process, relative to the project root, such as `cwd: '.'` for a
   command that runs from the root. Without it, the process runs in the folder of its app. A
@@ -224,8 +224,8 @@ when = "fleet != off"
   section without `url` gets the URL of the run: `db.url`, else `DATABASE_URL` of the env file.
 - The env slice of a module process holds the keys that the env.toml of its module and of each
   module it requires declares.
-- `dev.processes.<module>.<name>` sets `port`, `tunnel`, `tunnelDriver`, `webhook`, `optional`,
-  `foreground`, `count` and `stopTimeoutMs`, as for an app process. It may name a process whose
+- `dev.processes.<module>.<name>` sets `port`, `tunnel`, `tunnelDriver`, `tunnelInstance`,
+  `webhook`, `optional`, `foreground`, `count` and `stopTimeoutMs`, as for an app process. It may name a process whose
   `when` is false. A `count` key in the `[dev.processes.<name>]` table of the manifest gives the
   copies of the process.
 - The run finds a manifest through `node_modules/@launchwrighthq/<module>`, from the project root
@@ -299,7 +299,7 @@ run before any service starts:
 
 | Code | When |
 |---|---|
-| `dev.fleet.budget` | The planner of `gpu`: `rent` mode, and section `gpu` sets no `budget.daily`. The run never invents a cap. |
+| `gpu.fleet.budget` | The planner of `gpu`: `rent` mode, and section `gpu` sets no `budget.daily`. The run never invents a cap. |
 | `dev.fleet.planner` | The `planner` of a fleet hook does not load, or exports no `fleetPlanner`. |
 | `dev.fleet.pool` | `rent` mode with no pool, a pool that the plan does not name, or a count outside 1 to 100. |
 | `dev.fleet.shared` | `local` or `rent` mode on an accepted shared database (`REMOTE_DB`). In `serve` mode the run starts no fleet process and prints one line. |
@@ -435,6 +435,7 @@ export default {
 | `services.<name>.containerEnv` | key to text | none | Image services: the env of the container. `{env.KEY}` names a key of the env file. |
 | `services.<name>.volumes` | name to path | none | Image services: named volumes by absolute container path. |
 | `services.<name>.health` | `{ cmd }` | none | Image services: a shell command in the container that `up` waits for. |
+| `services.<name>.extra` | key to value | none | Compose service keys that `.lw/compose.yml` takes as they are, such as `ulimits`. A key that lw writes itself fails with `dev.services.extra`. |
 | `surfaces.<name>` | object | `{}` | The long-running commands of the project, by name (keys below). |
 | `surfaces.<name>.cmd` | string | required | A shell command. `{port}` and `{envFile}` are replaced. |
 | `surfaces.<name>.cwd` | path | `.` | The folder of the command, relative to the project root. |
@@ -442,12 +443,13 @@ export default {
 | `surfaces.<name>.envSlice` | app name | none | Only the env.toml keys of this app. Without it, every value of the env file. |
 | `surfaces.<name>.tunnel` | `always`, `required`, `never` | `never` | `always` opens a tunnel and warns on failure. `required` fails the run without one. |
 | `surfaces.<name>.tunnelDriver` | driver name | none | The tunnel driver of this surface. It overrides `tunnel.default` and `--tunnel <driver>`. `--tunnel none` still turns it off. `lw dev tunnel open <surface>` uses it unless `--driver` names one. |
+| `surfaces.<name>.tunnelInstance` | instance name | none | The dev tailnet instance of the surface tunnel (`^[a-z0-9-]{1,30}$`). `lw dev` passes it to `open()` on the first open and on each reopen, and `lw dev tunnel open <surface>` passes it too. The `tailscale` driver serves the surface on port 443 of that instance, and fails with `tunnel.tailscale.socket` when the instance has no socket. No other driver opens for that surface. The other drivers ignore the key. |
 | `surfaces.<name>.webhook` | boolean | `false` | A Telegram webhook surface. Its tunnel URL must use port 443, 80, 88 or 8443, else `lw dev` fails with `tunnel.webhook.port`. |
 | `surfaces.<name>.optional` | boolean | `false` | Starts only when named or given with `--with`. |
 | `surfaces.<name>.foreground` | boolean | `false` | Output without a prefix. Its exit ends the run with its exit code. |
 | `surfaces.<name>.count` | int | `1` | The copies of the surface, 1 to 16 (see Replicas). |
 | `surfaces.<name>.stopTimeoutMs` | int | `10000` | The time from SIGTERM to SIGKILL on a restart and in the drain. |
-| `processes.<name>` | object | `{}` | `<name>` is `<app>.<process>` or `<module>.<name>`. The keys `cwd`, `port`, `tunnel`, `tunnelDriver`, `webhook`, `optional`, `foreground`, `count` and `stopTimeoutMs` of an app or module process surface. |
+| `processes.<name>` | object | `{}` | `<name>` is `<app>.<process>` or `<module>.<name>`. The keys `cwd`, `port`, `tunnel`, `tunnelDriver`, `tunnelInstance`, `webhook`, `optional`, `foreground`, `count` and `stopTimeoutMs` of an app or module process surface. |
 | `processes.<name>.cwd` | path | app folder | The folder of the process, relative to the project root. Default: the `path` of the app, or the root for a module process. A path that is absolute or outside the root fails the config check. |
 | `before` | list | `[]` | Commands `{ name, cmd, cwd?, env? }` that run in order after the services and the database steps, before any surface. `cwd` is relative to the project root (default the root). `env` names an app of env.toml: the command gets that env slice, else every value of the env file. It also gets `LW_ENV` and the variable of `env.selector`, both set to the env name. A command that fails stops the run with `dev.before.failed`. |
 | `groups.<name>` | list | `{}` | The surfaces, apps and processes that the group name stands for (see Groups and defaults). |
@@ -516,7 +518,7 @@ Before step 1, the run reads the config, fills each flag that the command line d
    process can bind it on every interface and on 127.0.0.1. An advisory lock file serializes the
    writers. A lease stays after the run as a hint, so the same surface gets the same port next time.
 7. Tunnels open before the surfaces, so each surface gets `LW_TUNNEL_URL`. Each surface uses its
-   `tunnelDriver`, else `--tunnel`, else `tunnel.default`. A tool driver resolves only after the URL
+   `tunnelDriver`, else `--tunnel`, else `tunnel.default`, and gets its `tunnelInstance`. A tool driver resolves only after the URL
    answers over HTTPS (see the `tunnel` README). The registry records the pid, the start time and
    the command line of each tool process. Every surface also gets `LW_TUNNEL_URL_<SURFACE>` for
    each surface with a tunnel (upper case, each character outside `[A-Z0-9_]` as `_`, so
@@ -642,12 +644,12 @@ Each error is a `LaunchwrightError`. `lw` prints `lw <command>: <code>: <message
 | `dev.before.failed` | A command of `dev.before` failed. The message names it, and no surface started. |
 | `dev.run.none`, `dev.restart.failed`, `dev.restart.timeout` | `lw dev restart` found no run of the env, the run ended first, or a named surface did not start again in time (a renting surface restarts only at its next start). |
 | `dev.module.manifest` | The `[dev]` table of a module manifest is invalid. The message names the file and each key. |
-| `dev.config.write` | The `{config}` file of a module process, or the `lw-gpu` config of the code watch, cannot be written. |
+| `dev.config.write` | The `{config}` file of a module process cannot be written. `gpu.config.write` is the same failure for the `lw-gpu` config of the code watch. |
 | `dev.services.clash`, `dev.services.port`, `dev.services.env` | A module service has a taken name, an `env` value names a port that the service lacks, or a `{env.KEY}` of `containerEnv` is not set or holds a quote or a line break. |
 | `dev.fleet.mode` | `--fleet` is not a mode, `--rent` comes with another `--fleet`, or a mode other than `off` runs without module `gpu`. |
-| `dev.fleet.budget`, `dev.fleet.pool`, `dev.fleet.shared`, `dev.fleet.gpu` | See The GPU fleet. Each fails before any service starts. |
-| `dev.fleet.plan`, `dev.fleet.images` | `gpu.planFile` or `gpu/images.toml` cannot be read. |
-| `dev.fleet.uv`, `dev.fleet.status`, `dev.fleet.publish` | uv is not on PATH, `lw-fleet status` failed, or `lw-gpu update` failed. |
+| `gpu.fleet.budget`, `dev.fleet.pool`, `dev.fleet.shared`, `dev.fleet.gpu` | See The GPU fleet. Each fails before any service starts. |
+| `gpu.fleet.plan`, `gpu.fleet.images` | `gpu.planFile` or `gpu/images.toml` cannot be read. |
+| `dev.fleet.uv`, `dev.fleet.status`, `gpu.fleet.publish` | uv is not on PATH, `lw-fleet status` failed, or `lw-gpu update` failed. |
 | `dev.replicas.option`, `dev.replicas.unknown`, `dev.replicas.count` | A `--scale` item is not `<name>=<n>` (1 to 16), a `--scale` name is no surface, app or module of the project, or a `count` is over 16. |
 | `dev.reload.run`, `dev.reload.ended`, `dev.reload.wait` | The run of `lw dev reload` is not a live registered run, ended during the reload, or gave no result within the timeout plus 10 minutes. |
 | `dev.logs.unknown`, `dev.logs.read` | `lw dev logs` names a surface with no log file, or a log file cannot be read. |

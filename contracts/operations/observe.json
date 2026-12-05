@@ -1,0 +1,486 @@
+{
+  "module": "observe",
+  "scope": "shared",
+  "operations": {
+    "BATCHES_DROPPED_METRIC": {
+      "ts": "BATCHES_DROPPED_METRIC",
+      "reason": "ts-helper"
+    },
+    "budgetLine": {
+      "ts": "budgetLine",
+      "reason": "ts-helper"
+    },
+    "BudgetLogDriver": {
+      "py": "BudgetLogDriver",
+      "reason": "py-helper"
+    },
+    "BufferedMetricsDriver": {
+      "ts": "BufferedMetricsDriver",
+      "py": "BufferedMetricsDriver"
+    },
+    "buildEvent": {
+      "ts": "buildEvent",
+      "py": "build_event"
+    },
+    "capStack": {
+      "ts": "capStack",
+      "reason": "ts-helper"
+    },
+    "cutUrl": {
+      "ts": "cutUrl",
+      "py": "cut_url"
+    },
+    "cutUrlsIn": {
+      "ts": "cutUrlsIn",
+      "py": "cut_urls_in"
+    },
+    "DATADOG_METRIC_TYPE": {
+      "ts": "DATADOG_METRIC_TYPE",
+      "reason": "ts-helper"
+    },
+    "DATADOG_SITES": {
+      "ts": "DATADOG_SITES",
+      "reason": "ts-helper"
+    },
+    "datadogConfig": {
+      "ts": "datadogConfig",
+      "reason": "ts-config-schema"
+    },
+    "DatadogLogDriver": {
+      "ts": "DatadogLogDriver",
+      "py": "DatadogLogDriver"
+    },
+    "DatadogLogSettings": {
+      "py": "DatadogLogSettings",
+      "reason": "py-settings"
+    },
+    "datadogMetricsConfig": {
+      "ts": "datadogMetricsConfig",
+      "py": "DatadogMetricsSettings"
+    },
+    "DatadogMetricsDriver": {
+      "ts": "DatadogMetricsDriver",
+      "py": "DatadogMetricsDriver"
+    },
+    "datadogSite": {
+      "ts": "datadogSite",
+      "py": "DatadogSite"
+    },
+    "DEFAULT_MAX_PENDING_BATCHES": {
+      "ts": "DEFAULT_MAX_PENDING_BATCHES",
+      "reason": "ts-helper"
+    },
+    "DEFAULT_SEND_LIMITS": {
+      "ts": "DEFAULT_SEND_LIMITS",
+      "reason": "ts-helper"
+    },
+    "driverLogger": {
+      "ts": "driverLogger",
+      "reason": "ts-helper"
+    },
+    "DriverStamp": {
+      "ts": "DriverStamp",
+      "py": "driver_stamp"
+    },
+    "DROPPED_KEYS": {
+      "ts": "DROPPED_KEYS",
+      "py": "DROPPED_KEYS"
+    },
+    "Dsn": {
+      "ts": "Dsn",
+      "py": "Dsn"
+    },
+    "emfConfig": {
+      "ts": "emfConfig",
+      "py": "EmfSettings"
+    },
+    "EmfMetricsDriver": {
+      "ts": "EmfMetricsDriver",
+      "py": "EmfMetricsDriver"
+    },
+    "envelope": {
+      "ts": "envelope",
+      "py": "envelope"
+    },
+    "error_code": {
+      "py": "error_code",
+      "reason": "py-helper"
+    },
+    "ErrorCapture": {
+      "py": "ErrorCapture",
+      "reason": "py-helper"
+    },
+    "ErrorContext": {
+      "ts": "ErrorContext",
+      "py": "ErrorContext"
+    },
+    "ErrorLevel": {
+      "ts": "ErrorLevel",
+      "py": "ErrorLevel"
+    },
+    "ErrorManager": {
+      "ts": "ErrorManager",
+      "py": "ErrorManager"
+    },
+    "ERRORS": {
+      "ts": "ERRORS",
+      "reason": "ts-token"
+    },
+    "ERRORS_CAPABILITIES": {
+      "ts": "ERRORS_CAPABILITIES",
+      "reason": "ts-helper"
+    },
+    "ERRORS_SPEC_VERSION": {
+      "ts": "ERRORS_SPEC_VERSION",
+      "reason": "ts-helper"
+    },
+    "errorsCommand": {
+      "ts": "errorsCommand",
+      "reason": "ts-cli"
+    },
+    "ErrorSettings": {
+      "py": "ErrorSettings",
+      "reason": "py-settings"
+    },
+    "ErrorTracker": {
+      "ts": "ErrorTracker",
+      "py": "ErrorTracker"
+    },
+    "exceptionChain": {
+      "ts": "exceptionChain",
+      "py": "exception_chain"
+    },
+    "FakeErrorTracker": {
+      "ts": "FakeErrorTracker",
+      "py": "FakeErrorTracker"
+    },
+    "FakeLogDriver": {
+      "ts": "FakeLogDriver",
+      "py": "FakeLogDriver"
+    },
+    "FakeMetricsDriver": {
+      "ts": "FakeMetricsDriver",
+      "py": "FakeMetricsDriver"
+    },
+    "FakeMetricsSettings": {
+      "py": "FakeMetricsSettings",
+      "reason": "py-settings"
+    },
+    "HttpRequest": {
+      "py": "HttpRequest",
+      "reason": "py-type"
+    },
+    "HttpResponse": {
+      "py": "HttpResponse",
+      "reason": "py-type"
+    },
+    "labelName": {
+      "ts": "labelName",
+      "py": "label_name"
+    },
+    "LOG_CAPABILITIES": {
+      "ts": "LOG_CAPABILITIES",
+      "reason": "ts-helper"
+    },
+    "LOG_SPEC_VERSION": {
+      "ts": "LOG_SPEC_VERSION",
+      "reason": "ts-helper"
+    },
+    "LogBridge": {
+      "py": "LogBridge",
+      "reason": "py-helper"
+    },
+    "logBudget": {
+      "ts": "logBudget",
+      "py": "log_budget"
+    },
+    "LogBudgetSettings": {
+      "py": "LogBudgetSettings",
+      "reason": "py-settings"
+    },
+    "LogDriver": {
+      "ts": "LogDriver",
+      "py": "LogDriver"
+    },
+    "LogLevel": {
+      "ts": "LogLevel",
+      "py": "LogLevel"
+    },
+    "LogLine": {
+      "ts": "LogLine",
+      "py": "LogLine"
+    },
+    "LogManager": {
+      "ts": "LogManager",
+      "py": "LogManager"
+    },
+    "logMetricsConfig": {
+      "ts": "logMetricsConfig",
+      "py": "LogMetricsSettings"
+    },
+    "LogMetricsDriver": {
+      "ts": "LogMetricsDriver",
+      "py": "LogMetricsDriver"
+    },
+    "LogRecord": {
+      "ts": "LogRecord",
+      "py": "LogRecord"
+    },
+    "LOGS": {
+      "ts": "LOGS",
+      "reason": "ts-token"
+    },
+    "logsCommand": {
+      "ts": "logsCommand",
+      "reason": "ts-cli"
+    },
+    "LogSettings": {
+      "py": "LogSettings",
+      "reason": "py-settings"
+    },
+    "MetricBuffer": {
+      "ts": "MetricBuffer",
+      "py": "MetricBuffer"
+    },
+    "metricName": {
+      "ts": "metricName",
+      "py": "metric_name"
+    },
+    "METRICS": {
+      "ts": "METRICS",
+      "reason": "ts-token"
+    },
+    "METRICS_CAPABILITIES": {
+      "ts": "METRICS_CAPABILITIES",
+      "reason": "ts-helper"
+    },
+    "METRICS_SPEC_VERSION": {
+      "ts": "METRICS_SPEC_VERSION",
+      "reason": "ts-helper"
+    },
+    "MetricsDriver": {
+      "ts": "MetricsDriver",
+      "py": "MetricsDriver"
+    },
+    "MetricsManager": {
+      "ts": "MetricsManager",
+      "py": "MetricsManager"
+    },
+    "MetricsSettings": {
+      "py": "MetricsSettings",
+      "reason": "py-settings"
+    },
+    "MetricType": {
+      "ts": "MetricType",
+      "py": "MetricType"
+    },
+    "nodeVitalsRuntime": {
+      "ts": "nodeVitalsRuntime",
+      "reason": "ts-helper"
+    },
+    "NoneErrorTracker": {
+      "ts": "NoneErrorTracker",
+      "py": "NoneErrorTracker"
+    },
+    "NoneMetricsDriver": {
+      "ts": "NoneMetricsDriver",
+      "py": "NoneMetricsDriver"
+    },
+    "OBSERVE_REDACT_WORDS": {
+      "ts": "OBSERVE_REDACT_WORDS",
+      "py": "RedactWords"
+    },
+    "observeConfig": {
+      "ts": "observeConfig",
+      "py": "ObserveSettings"
+    },
+    "ObserveFlush": {
+      "py": "ObserveFlush",
+      "reason": "py-helper"
+    },
+    "observeProvider": {
+      "ts": "observeProvider",
+      "py": "ObserveProvider"
+    },
+    "OTEL_DEFAULT_BOUNDS": {
+      "ts": "OTEL_DEFAULT_BOUNDS",
+      "py": "OTEL_DEFAULT_BOUNDS"
+    },
+    "otlpConfig": {
+      "ts": "otlpConfig",
+      "py": "OtlpSettings"
+    },
+    "OtlpMetricsDriver": {
+      "ts": "OtlpMetricsDriver",
+      "py": "OtlpMetricsDriver"
+    },
+    "PACKAGE_VERSION": {
+      "ts": "PACKAGE_VERSION",
+      "py": "PACKAGE_VERSION"
+    },
+    "parseDsn": {
+      "ts": "parseDsn",
+      "py": "parse_dsn"
+    },
+    "parseStack": {
+      "ts": "parseStack",
+      "reason": "ts-helper"
+    },
+    "readJson": {
+      "ts": "readJson",
+      "reason": "ts-helper"
+    },
+    "record_extra": {
+      "py": "record_extra",
+      "reason": "py-helper"
+    },
+    "redact": {
+      "ts": "redact",
+      "py": "redact"
+    },
+    "REDACT_TERMS": {
+      "ts": "REDACT_TERMS",
+      "py": "REDACT_TERMS"
+    },
+    "REDACTED": {
+      "ts": "REDACTED",
+      "py": "REDACTED"
+    },
+    "redactText": {
+      "ts": "redactText",
+      "py": "redact_text"
+    },
+    "request": {
+      "ts": "request",
+      "reason": "ts-helper"
+    },
+    "SCRUBBED": {
+      "ts": "SCRUBBED",
+      "py": "SCRUBBED"
+    },
+    "scrubString": {
+      "ts": "scrubString",
+      "py": "scrub_string"
+    },
+    "scrubValue": {
+      "ts": "scrubValue",
+      "py": "scrub_value"
+    },
+    "secretKeyTest": {
+      "ts": "secretKeyTest",
+      "py": "secret_key_test"
+    },
+    "sendLimits": {
+      "ts": "sendLimits",
+      "reason": "ts-helper"
+    },
+    "SendQueue": {
+      "ts": "SendQueue",
+      "reason": "ts-helper"
+    },
+    "SENTRY_CLIENT": {
+      "ts": "SENTRY_CLIENT",
+      "reason": "ts-helper"
+    },
+    "sentryConfig": {
+      "ts": "sentryConfig",
+      "py": "SentrySettings"
+    },
+    "SentryErrorTracker": {
+      "ts": "SentryErrorTracker",
+      "py": "SentryErrorTracker"
+    },
+    "Series": {
+      "ts": "Series",
+      "py": "Series"
+    },
+    "setup": {
+      "py": "setup",
+      "reason": "py-helper"
+    },
+    "sinceTime": {
+      "ts": "sinceTime",
+      "reason": "ts-cli"
+    },
+    "stampOf": {
+      "ts": "stampOf",
+      "reason": "ts-helper"
+    },
+    "start_capture": {
+      "py": "start_capture",
+      "reason": "py-helper"
+    },
+    "stdoutConfig": {
+      "ts": "stdoutConfig",
+      "reason": "ts-config-schema"
+    },
+    "StdoutLogDriver": {
+      "ts": "StdoutLogDriver",
+      "py": "StdoutLogDriver"
+    },
+    "stop_capture": {
+      "py": "stop_capture",
+      "reason": "py-helper"
+    },
+    "SyncTransport": {
+      "py": "SyncTransport",
+      "reason": "py-sync"
+    },
+    "Tags": {
+      "ts": "Tags",
+      "py": "Tags"
+    },
+    "to_line": {
+      "py": "to_line",
+      "reason": "py-helper"
+    },
+    "Transport": {
+      "py": "Transport",
+      "reason": "py-type"
+    },
+    "urllib_sync_transport": {
+      "py": "urllib_sync_transport",
+      "reason": "py-helper"
+    },
+    "urllib_transport": {
+      "py": "urllib_transport",
+      "reason": "py-helper"
+    },
+    "useRedactTerms": {
+      "ts": "useRedactTerms",
+      "py": "use_redact_terms"
+    },
+    "victoriaLogsConfig": {
+      "ts": "victoriaLogsConfig",
+      "py": "VictoriaLogsSettings"
+    },
+    "VictoriaLogsDriver": {
+      "ts": "VictoriaLogsDriver",
+      "py": "VictoriaLogsDriver"
+    },
+    "victoriaMetricsConfig": {
+      "ts": "victoriaMetricsConfig",
+      "py": "VictoriaMetricsSettings"
+    },
+    "VictoriaMetricsDriver": {
+      "ts": "VictoriaMetricsDriver",
+      "py": "VictoriaMetricsDriver"
+    },
+    "Vitals": {
+      "ts": "Vitals",
+      "reason": "ts-helper"
+    },
+    "VITALS": {
+      "ts": "VITALS",
+      "reason": "ts-token"
+    },
+    "VITALS_BUCKETS": {
+      "ts": "VITALS_BUCKETS",
+      "reason": "ts-helper"
+    },
+    "VITALS_SINK": {
+      "ts": "VITALS_SINK",
+      "reason": "ts-token"
+    }
+  }
+}

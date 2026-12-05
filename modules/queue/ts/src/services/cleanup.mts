@@ -1,6 +1,6 @@
 // The cleanup deletes of retention: each one removes at most one chunk of rows per statement, so
 // no statement holds its locks for the whole run. Each filter has a partial index in schema.mts.
-import type { Db } from '@launchwrighthq/db';
+import { type Db, runInChunks } from '@launchwrighthq/db';
 import { type SQL, sql } from 'drizzle-orm';
 import { effects, inbound, jobs, outboxEvents } from '../schema.mts';
 import { rowsOf } from './sql.mts';
@@ -46,11 +46,6 @@ export function oldInbound(before: Date): CleanupChunk {
 }
 
 /** Runs `chunk` until a statement deletes fewer than `size` rows. Returns the count of deleted rows. */
-export async function deleteInChunks(db: Db, chunk: CleanupChunk, size = CLEANUP_CHUNK): Promise<number> {
-  let total = 0;
-  for (;;) {
-    const deleted = rowsOf<unknown>(await db.execute(chunk(size))).length;
-    total += deleted;
-    if (deleted < size) return total;
-  }
+export function runCleanup(db: Db, chunk: CleanupChunk, size = CLEANUP_CHUNK): Promise<number> {
+  return runInChunks(async (limit) => rowsOf<unknown>(await db.execute(chunk(limit))).length, { chunk: size });
 }

@@ -20,7 +20,7 @@ The module is TS only.
 | Money | `Money` (`{ currency, minor: bigint }`), `money`, `toMinor`, `toMajor`, `currencyDecimals`, `moneyJson` |
 | Routes | `paymentsRoutes` (default export of `routes.mts`), `webhookRoutes(bodyLimit)`, `receiveWebhook` |
 | Jobs | `reconcileJob` (`payments.reconcile`), `RECONCILE_LOCK`, `eventsRetryJob` (`payments.events.retry`), `EVENTS_RETRY_LOCK` |
-| Events | `PAYMENT_SETTLED`, `PAYMENT_REFUNDED`, `SUBSCRIPTION_UPDATED`, `PAYMENT_DISPUTED` |
+| Events | `paymentSettled`, `paymentRefunded`, `subscriptionUpdated`, `paymentDisputed` |
 | Tables | `orders`, `payments`, `entitlements`, `providerEvents`, `reversals` (also from `@launchwrighthq/payments/schema`) |
 | Leaves | `paymentsPermissions`: `payments.read`, `payments.refund` |
 | Account merge | `paymentsFoldHook({ settledWeight })`, `BOTH_SUBSCRIBED`, `LIVE_SUBSCRIPTION_STATES`, `SETTLED_PAYMENT_STATES`. See "Account merge". |
@@ -64,7 +64,7 @@ Boot builds the default driver and each configured driver. A missing or bad key 
 | `relay` | **`apiKeys`** (one or more), **`treasury`**, **`settlement`** (`chainId`, `token`, `decimals`, `currency` `USD`), **`methods`**, `rpcUrls`, `apiUrl`, `quoteTtlMs` (30 min) | `depositAddress`, `webhooks`, `needsPolling` |
 | `telegram-stars` | `botToken`, **`webhookSecret`**, `apiUrl` | `hostedCheckout`, `subscriptions`, `refunds`, `webhooks` |
 | `app-store` | **`issuerId`**, **`keyId`**, **`privateKey`** (the `.p8` PEM), **`bundleId`**, `environment` (`both`, `production` or `sandbox`), `roots` (Apple Root CA - G3) | `storePurchase`, `subscriptions`, `webhooks` |
-| `google-play` | **`packageName`**, **`serviceAccount`** (`client_email`, `private_key`, `token_uri`), **`pushAudience`**, `pushEmail`, `jwksUrl` | `storePurchase`, `subscriptions`, `webhooks` |
+| `google-play` | **`packageName`**, **`serviceAccount`** (`client_email`, `private_key`, `token_uri`), **`pushAudience`**, `pushEmail`, `jwksUrl`, `voidLookbackMs` (`86400000`) | `storePurchase`, `subscriptions`, `webhooks` |
 | `fake` | `secret`, `checkout` (`redirect` or `deposit`), `polling`, `proofs`, `embed`, `currencies`, `subscriptionPeriodDays` | all but `needsPolling`, `embeddedCheckout` and `storePurchase` by default |
 
 The `whop` driver also has `embeddedCheckout`: a checkout with `ui: 'embed'` gives `{ kind: 'embed',
@@ -204,7 +204,8 @@ driver check it, and answers `200 { ok: true, outcome }`, also for a replay. A f
 401, a signed body that is not JSON gives 400, and a driver that is not configured gives 404. The
 route has no CSRF check: the provider's signature is the check.
 
-`refund` needs `payments.refund`. `cancelSubscription` is open to the subject's own user, and needs
+`refund` needs `payments.refund`. `cancelSubscription(actor, orderId, { atPeriodEnd })` stops at the
+end of the period unless `atPeriodEnd` is false. It is open to the subject's own user, and needs
 `payments.refund` for anyone else. `listOrders` needs `payments.read`, except for the actor's own
 orders. An actor with `via: 'system'` passes.
 
@@ -286,7 +287,7 @@ and `queue_outbox`.
 ```ts
 import { buildHonoApp } from '@launchwrighthq/http';
 import { outbox } from '@launchwrighthq/queue';
-import { ENTITLEMENTS, PAYMENT_SETTLED, PAYMENTS, paymentsRoutes } from '@launchwrighthq/payments';
+import { ENTITLEMENTS, PAYMENTS, paymentSettled, paymentsRoutes } from '@launchwrighthq/payments';
 
 // launchwright.config.ts (part)
 // payments: { default: 'stripe', drivers: { stripe: { secretKey: env.STRIPE_SECRET_KEY, webhookSecret: env.STRIPE_WEBHOOK_SECRET } } }
@@ -301,7 +302,7 @@ const { checkout } = await app.get(PAYMENTS).checkout({
 });
 // checkout.kind === 'redirect': send the buyer to checkout.url.
 
-outbox.on(PAYMENT_SETTLED, async (event) => {
+outbox.on(paymentSettled, async (event) => {
   // Runs after the commit, at least once. Drop a second delivery by event.id.
 });
 

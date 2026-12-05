@@ -18,14 +18,6 @@ export interface ProfileContext {
 /** Builds the driver of one profile from the fields of that profile. */
 export type ProfileFactory = (fields: Record<string, unknown>, ctx: ProfileContext) => ProxyProvider;
 
-const BUILT_IN: Record<string, ProfileFactory> = {
-  webshare: (cfg, { profile, now }) => new WebshareProxyProvider(cfg, { profile, now }),
-  dataimpulse: (cfg, { profile, now }) => new DataImpulseProxyProvider(cfg, { profile, now }),
-  iproyal: (cfg, { profile, now }) => new IpRoyalProxyProvider(cfg, { profile, now }),
-  mobile: (cfg, { profile, now }) => new MobileProxyProvider(cfg, { profile, now }),
-  fake: (cfg, { profile, now }) => new FakeProxyProvider(cfg, { profile, now }),
-};
-
 /** The field that a driver config error names: a zod issue path, or the first unknown key. */
 function fieldOf(err: unknown): string | undefined {
   for (let e: unknown = err, depth = 0; e && depth < 5; e = (e as { cause?: unknown }).cause, depth++) {
@@ -37,7 +29,15 @@ function fieldOf(err: unknown): string | undefined {
 }
 
 export class ProxyProfiles {
-  private readonly factories = new Map(Object.entries(BUILT_IN));
+  /** The built-in driver factories. `extend()` adds or replaces one. */
+  private readonly drivers: Readonly<Record<string, ProfileFactory>> = {
+    webshare: (cfg, { profile, now }) => new WebshareProxyProvider(cfg, { profile, now }),
+    dataimpulse: (cfg, { profile, now }) => new DataImpulseProxyProvider(cfg, { profile, now }),
+    iproyal: (cfg, { profile, now }) => new IpRoyalProxyProvider(cfg, { profile, now }),
+    mobile: (cfg, { profile, now }) => new MobileProxyProvider(cfg, { profile, now }),
+    fake: (cfg, { profile, now }) => new FakeProxyProvider(cfg, { profile, now }),
+  };
+  private readonly factories = new Map(Object.entries(this.drivers));
   private readonly built = new Map<string, ProxyProvider>();
 
   constructor(

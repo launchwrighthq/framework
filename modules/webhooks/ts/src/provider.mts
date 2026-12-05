@@ -1,6 +1,6 @@
 import { DB } from '@launchwrighthq/db';
 import { safeFetch } from '@launchwrighthq/http';
-import { type App, BootError, CLOCK, CONFIG, LOGGER, provider, systemClock } from '@launchwrighthq/kernel';
+import { type App, BootError, CLOCK, CONFIG, EVENTS, LOGGER, provider, systemClock } from '@launchwrighthq/kernel';
 import { QUEUE, schedule } from '@launchwrighthq/queue';
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import { SEALED_BOX } from '@launchwrighthq/secrets';
@@ -63,6 +63,9 @@ export const webhooksProvider = provider({
             },
             get log() {
               return c.has(LOGGER) ? c.get(LOGGER) : undefined;
+            },
+            get events() {
+              return c.get(EVENTS);
             },
           },
           cfg,

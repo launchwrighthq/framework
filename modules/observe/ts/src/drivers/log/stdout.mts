@@ -4,7 +4,7 @@ import { toLine } from '../../services/records.mts';
 import { type DriverStamp, type StampOption, stampOf } from '../../services/stamp.mts';
 import { LOG_SPEC_VERSION, type LogDriver, type LogRecord } from './contract.mts';
 
-export const stdoutConfig = z.object({
+export const stdoutConfig = z.strictObject({
   /** The most bytes of one line. A longer line becomes a smaller valid line. No value: no limit. */
   maxLineBytes: z.number().int().min(256).optional(),
   /** The stack frames that an over-budget line keeps in `err` and `error`. */

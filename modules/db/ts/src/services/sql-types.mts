@@ -50,7 +50,7 @@ const TS_TYPES: Array<[RegExp, string]> = [
 ];
 
 /** The TS type that node-postgres gives for a snapshot type. An unknown type, such as an enum, is `string`. */
-export function tsType(type: string): string {
-  if (type.endsWith('[]')) return `${tsType(type.slice(0, -2))}[]`;
+export function sqlTsType(type: string): string {
+  if (type.endsWith('[]')) return `${sqlTsType(type.slice(0, -2))}[]`;
   return TS_TYPES.find(([re]) => re.test(type))?.[1] ?? 'string';
 }

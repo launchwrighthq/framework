@@ -31,7 +31,7 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 | Driver | Language | What it does |
 |---|---|---|
 | `db` | TS | State in the `telegram_state` table. |
-| `fake` | TS | The test state store: memory, with the calls recorded and no sweeper, so a test clock drives expiry. |
+| `fake` | TS | The test state store: memory, with the calls recorded. |
 | `memory` | TS | State in one process: a Map with lazy expiry on read, a `maxSize` FIFO eviction on set, and a `prune` that sweeps on demand. |
 | `redis` | TS | State in the `cache` module, under the key prefix `telegram:st:`. |
 

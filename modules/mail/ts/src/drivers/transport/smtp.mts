@@ -5,7 +5,7 @@ import { type MailMessage, type MailTransport, type SendResult, TRANSPORT_SPEC_V
 
 /** Config of the `smtp` transport (nodemailer). */
 export const smtpConfig = z
-  .object({
+  .strictObject({
     host: z.string().min(1),
     port: z.number().int().min(1).max(65535).default(587),
     /**

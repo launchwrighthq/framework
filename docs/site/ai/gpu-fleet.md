@@ -376,6 +376,11 @@ pass: 1 actions, 0 reaped, 0 silent, 1 slow, renting yes
 When `LW_RENT_MARK` names a file, the loop writes that file while a rented
 host lives, and removes it when none is left.
 
+A pass reads the queued and running calls of each service from the provided `LoadSource`. By
+default it counts the job table of the queue. A project provider after `GpuModuleProvider`
+provides its own `LoadSource` to replace it. `PostgresLoads` takes an injected `connect`, for
+example a pool, in place of one connection per count.
+
 ### Pass Values {#pass-values}
 
 The plan, the daily cap and the broker URL come from the config at boot. To change them without a
@@ -859,7 +864,7 @@ lw dev --rent speech=1
 
 The run writes the environment `dev-<machine>` into the config of both processes, so it lists and
 releases only its own hosts. It also writes `placement.resumeGraceSeconds = 900`, unless the
-project sets it, so a laptop that wakes from a suspend does not release its hosts as silent. `rent` mode needs `budget.daily`, and fails with `dev.fleet.budget`
+project sets it, so a laptop that wakes from a suspend does not release its hosts as silent. `rent` mode needs `budget.daily`, and fails with `gpu.fleet.budget`
 without it. Ctrl-C releases the hosts of the run. [Dev Services](../operations/dev-services.md#gpu-fleet)
 describes the modes, the checks and the code watch.
 

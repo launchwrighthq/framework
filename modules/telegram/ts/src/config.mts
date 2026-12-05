@@ -2,7 +2,7 @@
 import { z } from '@launchwrighthq/kernel';
 
 const driverSet = (defaultDriver: string) =>
-  z.object({
+  z.strictObject({
     default: z.string().min(1).default(defaultDriver),
     drivers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   });
@@ -12,26 +12,26 @@ const driverSet = (defaultDriver: string) =>
  * `db` provider is bound, else `memory`. A deployed env refuses `memory`.
  */
 const sharedDriverSet = () =>
-  z.object({
+  z.strictObject({
     default: z.string().min(1).optional(),
     drivers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   });
 
-const profileText = z.union([z.string().min(1), z.object({ key: z.string().min(1) })]);
+const profileText = z.union([z.string().min(1), z.strictObject({ key: z.string().min(1) })]);
 
 /** A bot profile: name, descriptions and the menu button. */
 const profileConfig = z
-  .object({
+  .strictObject({
     name: profileText.optional(),
     description: profileText.optional(),
     shortDescription: profileText.optional(),
-    menuButton: z.object({ text: profileText, url: z.url() }).optional(),
+    menuButton: z.strictObject({ text: profileText, url: z.url() }).optional(),
   })
   .default({});
 
 /** One bot of config `telegram.bots.<name>`. */
 export const staticBotConfig = z
-  .object({
+  .strictObject({
     /** The token. With the `config` vault it is required; with another vault, give `id`. */
     token: z.string().regex(/^[1-9][0-9]{0,15}:[A-Za-z0-9_-]{20,}$/, 'is not a bot token (<bot id>:<secret>)').optional(),
     /** The bot id: the token prefix. Taken from the token when absent. */
@@ -48,14 +48,14 @@ export const staticBotConfig = z
   })
   .refine((b) => b.token !== undefined || b.id !== undefined, { message: 'needs a token or an id', path: ['token'] });
 
-export const telegramConfig = z.object({
+export const telegramConfig = z.strictObject({
   /** Default `https://api.telegram.org`. */
   apiUrl: z.url().default('https://api.telegram.org'),
   /** The longest wait for one Bot API answer. */
   timeoutMs: z.number().int().positive().default(10_000),
   bots: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/, 'is not a bot name (lower case, a letter first)'), staticBotConfig).default({}),
   webhook: z
-    .object({
+    .strictObject({
       /** The master secret of every bot's `secret_token` (HMAC per bot id). At least 32 characters. */
       secret: z.string().min(32).optional(),
       /** The public origin of the webhook route, for `lw tg webhook set`. */
@@ -72,7 +72,7 @@ export const telegramConfig = z.object({
     })
     .prefault({}),
   polling: z
-    .object({
+    .strictObject({
       timeoutSec: z.number().int().min(0).max(50).default(30),
       limit: z.number().int().min(1).max(100).default(100),
       standbyMs: z.number().int().positive().default(5000),
@@ -90,7 +90,7 @@ export const telegramConfig = z.object({
   /** `config`, `secrets` or `sealed`. */
   vault: driverSet('config').default({ default: 'config', drivers: {} }),
   limits: z
-    .object({
+    .strictObject({
       perBotPerSec: z.number().int().min(1).max(30).default(29),
       perChatPerSec: z.number().int().min(1).default(1),
       perGroupPerMin: z.number().int().min(1).default(20),
@@ -100,14 +100,14 @@ export const telegramConfig = z.object({
     .default({ perBotPerSec: 29, perChatPerSec: 1, perGroupPerMin: 20, paidPerSec: 1000, maxServerRetries: 3 }),
   /** Transport hardening: the honored flood-wait cap. A `retry_after` over it is rethrown. */
   transport: z
-    .object({ floodCapSec: z.number().int().positive().default(60) })
+    .strictObject({ floodCapSec: z.number().int().positive().default(60) })
     .default({ floodCapSec: 60 }),
   /** The default of the maintenance switch when the state store holds no flag. Off by default. */
   maintenance: z.boolean().default(false),
-  callbacks: z.object({ refTtlMs: z.number().int().positive().default(30 * 24 * 3_600_000) }).default({ refTtlMs: 30 * 24 * 3_600_000 }),
+  callbacks: z.strictObject({ refTtlMs: z.number().int().positive().default(30 * 24 * 3_600_000) }).default({ refTtlMs: 30 * 24 * 3_600_000 }),
   /** Roles from config: the default `ConfigRoleProvider`. */
   access: z
-    .object({
+    .strictObject({
       defaultRoles: z.array(z.string().min(1)).default(['user']),
       roles: z.record(z.string(), z.array(z.number().int().positive())).default({}),
       permissions: z.record(z.string(), z.array(z.string().min(1))).default({}),
@@ -120,19 +120,19 @@ export const telegramConfig = z.object({
     })
     .default({ defaultRoles: ['user'], roles: {}, permissions: {}, provider: 'config', adminRole: 'superadmin', grantable: [] }),
   /** The profile of each `db` and `managed` bot, set when the registry adds or adopts one. */
-  dbBots: z.object({ profile: profileConfig }).default({ profile: {} }),
+  dbBots: z.strictObject({ profile: profileConfig }).default({ profile: {} }),
   /** With `track`, `my_chat_member` writes the groups and channels of each bot to `telegram_chats`. */
-  chats: z.object({ track: z.boolean().default(false) }).default({ track: false }),
+  chats: z.strictObject({ track: z.boolean().default(false) }).default({ track: false }),
   /** One-time deep links. With `start`, `/start <token>` in a private chat spends a token. */
   links: z
-    .object({
+    .strictObject({
       start: z.boolean().default(false),
       ttlMs: z.number().int().positive().default(30 * 60_000),
     })
     .default({ start: false, ttlMs: 30 * 60_000 }),
   /** The reach probe (job `telegram.reach_probe`). Off by default. */
   reach: z
-    .object({
+    .strictObject({
       enabled: z.boolean().default(false),
       cron: z.string().min(1).default('* * * * *'),
       batch: z.number().int().positive().default(100),
@@ -144,15 +144,15 @@ export const telegramConfig = z.object({
    * The bot users table (`telegram.users`). With `track`, the runtime writes a row per bot and user
    * of a private chat. The notify recipient resolver reads the table.
    */
-  users: z.object({ track: z.boolean().default(false) }).default({ track: false }),
+  users: z.strictObject({ track: z.boolean().default(false) }).default({ track: false }),
   /**
    * The account fold hook. When two users merge, a user with a Telegram identity
    * (a `telegram.users` row that names the user) adds `identityWeight` to its keeper weight. `0`
    * gives no weight.
    */
-  accounts: z.object({ identityWeight: z.number().int().min(0).default(10) }).default({ identityWeight: 10 }),
+  accounts: z.strictObject({ identityWeight: z.number().int().min(0).default(10) }).default({ identityWeight: 10 }),
   miniapp: z
-    .object({
+    .strictObject({
       maxAgeSec: z.number().int().min(0).default(86_400),
       futureSkewSec: z.number().int().min(0).default(60),
     })

@@ -54,6 +54,9 @@ export interface VerifiedInbound {
 /** The default timestamp tolerance: 5 minutes before or after the current time. */
 export const DEFAULT_TOLERANCE_SEC = 300;
 
+/** Standard base64 with its padding: groups of 4 characters, `=` only at the end. */
+const STRICT_BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
 function toHeaders(input: HeaderInput): Headers {
   if (input instanceof Headers) return input;
   const out = new Headers();
@@ -173,7 +176,12 @@ export function hmacSha256Hex(header: string, secret: string, opts: { idHeader?:
  * holds `v1,<base64>` entries split by spaces; one match is enough.
  */
 export function standardWebhooks(secret: string, toleranceSec: number = DEFAULT_TOLERANCE_SEC): InboundVerifier {
-  const key = Buffer.from(secret.startsWith('whsec_') ? secret.slice('whsec_'.length) : secret, 'base64');
+  const encoded = secret.startsWith('whsec_') ? secret.slice('whsec_'.length) : secret;
+  // Buffer.from skips a bad character and a missing pad, so a strict check first, as Python has.
+  if (!STRICT_BASE64.test(encoded)) {
+    throw new LaunchwrightError('webhooks.inbound.secret', 'The Standard Webhooks secret is not base64. Use the whsec_<base64> value of the sender.');
+  }
+  const key = Buffer.from(encoded, 'base64');
   if (key.length === 0) {
     throw new LaunchwrightError('webhooks.inbound.secret', 'The Standard Webhooks secret is empty. Use the whsec_<base64> value of the sender.');
   }

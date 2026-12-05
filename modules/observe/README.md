@@ -63,6 +63,12 @@ max. `intervalMs` sets a timed flush. The provider's `shutdown()` flushes every 
 A failed send rejects with `LaunchwrightError`: `observe.log.send`, `observe.metrics.send` or
 `observe.errors.send`. The message holds the host and the status, never a request header.
 
+## Trace fields
+
+`driverLogger` and the Python `LogBridge` add `requestId` and `traceId` of the kernel trace to
+each line written inside a request, a job run or an outbox delivery. A field of the call with
+the same name wins. Guide: `docs/site/basics/tracing.md`.
+
 ## Redaction
 
 `redact(value)` returns a deep copy. The value of each secret key becomes `[redacted]`. A key is
@@ -81,8 +87,9 @@ the `budgetKey` field of its summary line with it too.
 `secretKeyTest(terms, allow)` (Python `secret_key_test(terms, allow)`) gives the rule for other
 terms. A term matches its words in a row, so `card security code` matches `cardSecurityCode`. A
 key of `allow` (whole key, any case) never matches. Without `terms`, `redact` and `redactText`
-take `REDACT_TERMS` plus config `secrets.redact.words`, and leave out the keys of
-`secrets.redact.allow`. The secrets provider gives these lists to the kernel at register, and the
+take the terms bound to the token `OBSERVE_REDACT_WORDS` (default `REDACT_TERMS`) plus config
+`secrets.redact.words`, and leave out the keys of `secrets.redact.allow`. `observeProvider` passes
+the bound terms to `useRedactTerms` at boot. The secrets provider gives these lists to the kernel at register, and the
 observe drivers read them there (`redactLists`). The browser entry imports no kernel code, so in
 the page the lists are empty.
 

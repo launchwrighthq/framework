@@ -4,8 +4,9 @@ import { bootError } from '@launchwrighthq/kernel/errors';
 import { SEALED_BOX } from '@launchwrighthq/secrets';
 import { type ProxyConfig, proxyConfig } from './config.mts';
 import { type BreakerStore, CacheBreakerStore } from './services/breaker.mts';
+import { defaultClaimFilter } from './services/claim.mts';
 import { ProxyPool } from './services/pool.mts';
-import { PROXY } from './tokens.mts';
+import { PROXY, PROXY_CLAIM_FILTER } from './tokens.mts';
 
 function proxyBootError(key: string, reason: string, envFile: string, cause?: unknown): BootError {
   return new BootError('proxy.boot', `Boot failed in module "proxy": key "${key}" ${reason}. Check ${envFile}.`, {
@@ -60,9 +61,10 @@ async function registerSync(app: App, pool: ProxyPool, envFile: string): Promise
 
 /**
  * Binds PROXY, the exit pool on tables `proxy.exits`, `proxy.assignments` and `proxy.bans`, with
- * the proxy secrets sealed by the `secrets` sealed box. Boot builds every profile, so a bad field
- * fails boot with its key. When the `cache` module is installed, the breaker state moves to the
- * cache, so every process on that cache sees one state. Without it, a deployed environment fails
+ * the proxy secrets sealed by the `secrets` sealed box, and `PROXY_CLAIM_FILTER` to
+ * `defaultClaimFilter`. Boot builds every profile, so a bad field fails boot with its key. When the
+ * `cache` module is installed, the breaker state moves to the cache, so every process on that
+ * cache sees one state. Without it, a deployed environment fails
  * boot with `kernel.driver.local`. With an inventory profile, boot registers the `proxy.sync`
  * interval of the `queue` module.
  */
@@ -80,8 +82,10 @@ export const proxyProvider = provider({
           clock: c.get(CLOCK),
           log: c.get(LOGGER).child({ module: 'proxy' }),
           container: c,
+          claimFilter: c.get(PROXY_CLAIM_FILTER),
         }),
     );
+    app.instance(PROXY_CLAIM_FILTER, defaultClaimFilter);
   },
   async boot(app) {
     const envFile = app.get(CONFIG).envFile;

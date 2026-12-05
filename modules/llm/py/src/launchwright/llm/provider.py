@@ -12,6 +12,15 @@ from launchwright.kernel import BootError, Clock, Provider, Settings
 from .services.concurrency import ConcurrencyCap, SlotCache
 from .services.ledger import PostgresLedger
 from .services.manager import KeyResolver, LlmManager
+from .services.policies import (
+    AnswerCheck,
+    ChainWalk,
+    FailoverPolicy,
+    LlmPolicies,
+    default_answer_check,
+    default_chain_walk,
+    default_failover,
+)
 from .services.prices import PostgresPrices
 from .services.profiles import DriverFactories
 from .services.prompt_store import PostgresPromptOverrides
@@ -47,11 +56,13 @@ def build_manager(
     cache: SlotCache | None = None,
     drivers: Mapping[str, DriverFactories] | None = None,
     clock: Clock | None = None,
+    policies: LlmPolicies | None = None,
 ) -> LlmManager:
     """The service from the shared settings: section ``llm``, and ``db.url`` and ``db.tables.llm``
     for the ledger, the prices and the prompt overrides. ``drivers`` are the product drivers by
     name; each goes through ``LlmManager.extend``. ``clock`` is the time source of the manager
-    and of the price and prompt caches."""
+    and of the price and prompt caches. ``policies`` replace the failover, answer check and chain
+    walk decisions."""
     cfg = settings.section("llm", LlmSettings)
     db: Mapping[str, Any] = settings.get("db", {}) or {}
     url = db.get("url") if isinstance(db.get("url"), str) else None
@@ -96,6 +107,7 @@ def build_manager(
         else None,
         env_file=settings.env_file,
         clock=clock,
+        policies=policies,
     )
     for name, factories in (drivers or {}).items():
         manager.extend(name, factories)
@@ -109,6 +121,9 @@ class LlmProvider(Provider):
     ``cache`` is a cache manager for the concurrency cap, such as
     ``launchwright.cache.CacheManager``. ``drivers`` are the product drivers by name, so that boot
     checks a profile that names one.
+
+    ``FailoverPolicy``, ``AnswerCheck`` and ``ChainWalk`` are provided with their defaults. A
+    project provider after this one in the list provides its own to replace one.
     """
 
     name = "llm"
@@ -133,7 +148,31 @@ class LlmProvider(Provider):
         ).check_drivers()
 
     @provide
-    def manager(self, settings: Settings, clock: Clock) -> LlmManager:
+    def failover(self) -> FailoverPolicy:
+        return default_failover
+
+    @provide
+    def answer_check(self) -> AnswerCheck:
+        return default_answer_check
+
+    @provide
+    def chain_walk(self) -> ChainWalk:
+        return default_chain_walk
+
+    @provide
+    def manager(
+        self,
+        settings: Settings,
+        clock: Clock,
+        failover: FailoverPolicy,
+        answer_check: AnswerCheck,
+        chain_walk: ChainWalk,
+    ) -> LlmManager:
         return build_manager(
-            settings, keys=self.keys, cache=self.cache, drivers=self.drivers, clock=clock
+            settings,
+            keys=self.keys,
+            cache=self.cache,
+            drivers=self.drivers,
+            clock=clock,
+            policies=LlmPolicies(failover, answer_check, chain_walk),
         )

@@ -3,7 +3,7 @@ import { z } from '@launchwrighthq/kernel';
 import { type Area, type FetchLike, readBody, requestJson } from './http.mts';
 
 /** The four keys of a Contabo API login. The status probe and the cost source share them. */
-export const contaboAuthConfig = z.object({
+export const contaboAuthConfig = z.strictObject({
   clientId: z.string().min(1),
   clientSecret: z.string().min(1),
   username: z.string().min(1),

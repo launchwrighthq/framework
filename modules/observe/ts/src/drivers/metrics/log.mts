@@ -2,7 +2,7 @@ import { z } from '@launchwrighthq/kernel';
 import { BufferedMetricsDriver, type Series } from '../../services/aggregate.mts';
 import type { LogDriver } from '../log/contract.mts';
 
-export const logMetricsConfig = z.object({
+export const logMetricsConfig = z.strictObject({
   /** The log driver to write to. The default is the default log driver. */
   driver: z.string().min(1).optional(),
   /** Milliseconds between two timed flushes. 0 turns the timer off. */

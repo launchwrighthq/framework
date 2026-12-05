@@ -1,7 +1,7 @@
 // The chats that a bot is in and the reach facts of private chats. A `my_chat_member` update of a group or a
 // channel writes `telegram_chats`; of a private chat it sets or clears `blockedAt` of the bot user. A
 // `write_access_allowed` message records that the bot may write. A chat can be bound to a subject.
-import { DEFAULT_TENANT_ID, type Db } from '@launchwrighthq/db';
+import { type Db, DEFAULT_TENANT_ID, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, LaunchwrightError } from '@launchwrighthq/kernel';
 import { and, asc, eq, type SQL } from 'drizzle-orm';
 import type { BotRef, TgContext } from '../engine/services/context.mts';
@@ -26,7 +26,8 @@ export class ChatStore {
   ) {}
 
   /** Writes the bot's membership of a group or a channel from a `my_chat_member` update. */
-  async record(bot: BotRef, update: TgChatMemberUpdated): Promise<ChatRow | undefined> {
+  async record(bot: BotRef, update: TgChatMemberUpdated, opts: WriteOptions = {}): Promise<ChatRow | undefined> {
+    if (opts.tx) return withTx(this, opts.tx).record(bot, update);
     const chat = update.chat;
     if (chat.type === 'private') return undefined;
     const status = String(update.new_chat_member?.status ?? 'left');
@@ -40,7 +41,8 @@ export class ChatStore {
   }
 
   /** Binds a chat of a bot to a subject. The bot must be in the chat. */
-  async bind(botId: number, chatId: number, subject: ChatSubject): Promise<ChatRow> {
+  async bind(botId: number, chatId: number, subject: ChatSubject, opts: WriteOptions = {}): Promise<ChatRow> {
+    if (opts.tx) return withTx(this, opts.tx).bind(botId, chatId, subject);
     const [row] = await this.db()
       .update(chats)
       .set({ subjectType: subject.type, subjectId: subject.id, boundAt: this.clock.date() })
@@ -52,7 +54,8 @@ export class ChatStore {
   }
 
   /** Drops the binding of a chat. False when it had none. */
-  async unbind(botId: number, chatId: number): Promise<boolean> {
+  async unbind(botId: number, chatId: number, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).unbind(botId, chatId);
     const rows = await this.db()
       .update(chats)
       .set({ subjectType: null, subjectId: null, boundAt: null })

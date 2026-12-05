@@ -5,13 +5,15 @@ import { checkPaths, ENV_FILE, envFileText, scrub } from '../../services/bundle.
 import { gitTreeOf, writePrivate, writeTree } from '../../services/files.mts';
 import { type ApplyResult, type StackBundle, type StackTarget, TARGET_SPEC_VERSION } from './contract.mts';
 
-export const localTargetConfig = z.object({
+export const localTargetConfig = z.strictObject({
   /** The absolute stack folder on this machine, for example `/opt/monitoring`. Never inside a git work tree. */
   dir: z.string().refine(isAbsolute, 'an absolute path such as /opt/monitoring'),
   /** true: run `docker compose up -d` after the files are in place. */
   start: z.boolean().default(true),
   /** The compose command. */
   compose: z.array(z.string().min(1)).min(1).default(['docker', 'compose']),
+  /** The budget of one command. Past it the command gets SIGTERM and the apply fails. */
+  commandTimeoutMs: z.number().int().positive().default(900_000),
 });
 export type LocalTargetConfig = z.infer<typeof localTargetConfig>;
 
@@ -58,7 +60,7 @@ export class LocalStackTarget extends BaseDriver implements StackTarget {
     const parsed = localTargetConfig.parse(cfg);
     super('local', TARGET_SPEC_VERSION, parsed.start ? ['start'] : []);
     this.cfg = parsed;
-    this.run = opts.run ?? spawnRunner;
+    this.run = opts.run ?? spawnRunnerWithin(parsed.commandTimeoutMs);
   }
 
   async apply(bundle: StackBundle): Promise<ApplyResult> {

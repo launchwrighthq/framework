@@ -1,10 +1,11 @@
 // Custom domains of a tenant, verified by a DNS TXT record.
 import { randomBytes } from 'node:crypto';
 import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
-import { type Db, lockClass, scopedQuery, tenantScope } from '@launchwrighthq/db';
-import { LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
+import { type Db, lockClass, scopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type EventBus, LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
 import type { Actor, RbacService } from '@launchwrighthq/rbac';
 import type { DnsLookup } from '../drivers/dns/contract.mts';
+import { domainAdded, type DomainChangedPayload, domainRemoved, domainStateChanged } from '../events.mts';
 import { type DomainRow, type DomainState, domains, tenants } from '../schema.mts';
 import { requireLeaf } from './access.mts';
 import { isHostname, isPublicSuffix, isUnder, normalizeHost, UUID } from './names.mts';
@@ -33,6 +34,8 @@ export interface DomainOptions {
   /** At most this many domains per tenant. */
   maxPerTenant: number;
   now?: () => Date;
+  /** The bus that gets the domain events of `events.mts` after each change commits. */
+  events?: Pick<EventBus, 'emit'>;
 }
 
 /**
@@ -53,6 +56,8 @@ export interface CheckResult {
 export function verificationRecord(d: Pick<DomainRow, 'hostname' | 'verificationToken'>): VerificationRecord {
   return { type: 'TXT', name: `${VERIFY_LABEL}.${d.hostname}`, value: `${VERIFY_VALUE_PREFIX}${d.verificationToken}` };
 }
+
+const domainPayload = (d: DomainRow): DomainChangedPayload => ({ domainId: d.id, tenantId: d.tenantId, hostname: d.hostname, state: d.state });
 
 function unknownDomain(id: string): LaunchwrightError {
   return new LaunchwrightError('tenancy.domain.unknown', `No custom domain with id ${id}.`, { context: { id } });
@@ -91,7 +96,8 @@ export class DomainService {
    * Throws `tenancy.domain.invalid`, `tenancy.domain.reserved`, `tenancy.domain.exists`,
    * `tenancy.domain.limit` or `tenancy.tenant.unknown`.
    */
-  async add(actor: Actor, tenantId: string, hostname: string): Promise<{ domain: DomainRow; record: VerificationRecord }> {
+  async add(actor: Actor, tenantId: string, hostname: string, opts: WriteOptions = {}): Promise<{ domain: DomainRow; record: VerificationRecord }> {
+    if (opts.tx) return withTx(this, opts.tx).add(actor, tenantId, hostname);
     await requireLeaf(this.rbac, actor, 'tenancy.domains', tenantId);
     const host = this.checkHostname(hostname);
     const domain = await this.db.transaction(async (tx) => {
@@ -111,19 +117,24 @@ export class DomainService {
       if (!row) throw new LaunchwrightError('tenancy.domain.insert', `The insert of domain ${host} gave no row.`, { context: { hostname: host } });
       return row;
     });
+    await this.opts.events?.emit(domainAdded, domainPayload(domain));
     return { domain, record: verificationRecord(domain) };
   }
 
   /** Removes a domain of the tenant. Needs `tenancy.domains` in the tenant. */
-  async remove(actor: Actor, tenantId: string, id: string): Promise<void> {
+  async remove(actor: Actor, tenantId: string, id: string, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).remove(actor, tenantId, id);
     await requireLeaf(this.rbac, actor, 'tenancy.domains', tenantId);
     const removed = UUID.test(id) ? await scopedQuery(this.db, domains, tenantScope(tenantId)).delete(eq(domains.id, id)) : [];
-    if (removed.length === 0) throw unknownDomain(id);
+    const [gone] = removed;
+    if (gone === undefined) throw unknownDomain(id);
     this.onChange();
+    await this.opts.events?.emit(domainRemoved, domainPayload(gone));
   }
 
   /** Checks a domain of the tenant now (the console button). Needs `tenancy.domains` in the tenant. */
-  async verify(actor: Actor, tenantId: string, id: string): Promise<CheckResult> {
+  async verify(actor: Actor, tenantId: string, id: string, opts: WriteOptions = {}): Promise<CheckResult> {
+    if (opts.tx) return withTx(this, opts.tx).verify(actor, tenantId, id);
     await requireLeaf(this.rbac, actor, 'tenancy.domains', tenantId);
     const row = UUID.test(id) ? await scopedQuery(this.db, domains, tenantScope(tenantId)).first(eq(domains.id, id)) : undefined;
     if (!row) throw unknownDomain(id);
@@ -134,7 +145,8 @@ export class DomainService {
    * Reads the TXT record of a domain and moves its state (see `CheckOutcome`). A lookup failure
    * throws `tenancy.dns.lookup` and changes nothing, because a failure is not a missing record.
    */
-  async check(id: string): Promise<CheckResult> {
+  async check(id: string, opts: WriteOptions = {}): Promise<CheckResult> {
+    if (opts.tx) return withTx(this, opts.tx).check(id);
     const [row] = UUID.test(id) ? await this.db.select().from(domains).where(eq(domains.id, id)) : [];
     if (!row) throw unknownDomain(id);
     const record = verificationRecord(row);
@@ -161,7 +173,10 @@ export class DomainService {
       if (!updated) throw unknownDomain(id);
       return { domain: updated, outcome };
     });
-    if (result.domain.state !== row.state) this.onChange();
+    if (result.domain.state !== row.state) {
+      this.onChange();
+      await this.opts.events?.emit(domainStateChanged, { ...domainPayload(result.domain), from: row.state });
+    }
     return result;
   }
 

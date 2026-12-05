@@ -1,11 +1,11 @@
 import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { startTool, toolConfig, type ToolSpec } from '../../services/process.mts';
 import { ReadinessCheck, type ToolDriverDeps, whenReady } from '../../services/readiness.mts';
-import { checkHostname, checkPort, OpenTunnels } from '../../services/registry.mts';
+import { checkHostname, checkPort, OpenTunnels, warnPublic } from '../../services/registry.mts';
 import { TUNNEL_SPEC_VERSION, type Tunnel, type TunnelDriver, type TunnelInfo, type TunnelOpenOptions } from './contract.mts';
 
 /** Strict: an unknown key, such as `hostname` or `tunnel`, fails boot. */
-const cloudflaredConfig = toolConfig
+export const cloudflaredConfig = toolConfig
   .extend({
     binary: z.string().min(1).default('cloudflared'),
   })
@@ -26,11 +26,13 @@ export class CloudflaredTunnelDriver extends BaseDriver implements TunnelDriver 
   private readonly cfg: z.infer<typeof cloudflaredConfig>;
   private readonly tunnels = new OpenTunnels();
   private readonly readiness: ReadinessCheck;
+  private readonly warn: ((line: string) => void) | undefined;
 
   constructor(cfg: Record<string, unknown> = {}, deps: ToolDriverDeps = {}) {
     super('cloudflared', TUNNEL_SPEC_VERSION, []);
     this.cfg = cloudflaredConfig.parse(cfg);
     this.readiness = new ReadinessCheck(this.name, this.cfg.readiness, deps.readiness);
+    this.warn = deps.warn;
   }
 
   async open(port: number, opts?: TunnelOpenOptions): Promise<Tunnel> {
@@ -39,7 +41,8 @@ export class CloudflaredTunnelDriver extends BaseDriver implements TunnelDriver 
     const { url, proc } = await startTool(this.spec(['tunnel', '--url', `http://127.0.0.1:${port}`]), {
       match: (line) => QUICK_URL.exec(line)?.[0],
     });
-    return whenReady(this.tunnels.add({ port, url, pid: proc.pid, ...(opts?.name ? { name: opts.name } : {}) }, () => proc.stop(), proc.exit), this.readiness);
+    const tunnel = await whenReady(this.tunnels.add({ port, url, pid: proc.pid, ...(opts?.name ? { name: opts.name } : {}) }, () => proc.stop(), proc.exit), this.readiness);
+    return warnPublic(this.name, port, tunnel, this.warn);
   }
 
   async status(): Promise<TunnelInfo[]> {

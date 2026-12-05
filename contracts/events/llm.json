@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/llm.json",
+  "title": "llm events",
+  "description": "The events of the llm store. PromptOverrides and PriceBook emit each one through the kernel event bus after the change, so a replica can drop its cached overrides and prices. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "llm.prompt_published",
+        "llm.price_set"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/llm.prompt_published"
+    },
+    {
+      "$ref": "#/$defs/llm.price_set"
+    }
+  ],
+  "$defs": {
+    "llm.prompt_published": {
+      "title": "promptPublished",
+      "description": "A new version of a prompt override was stored.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "llm.prompt_published"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "path",
+            "version"
+          ]
+        }
+      }
+    },
+    "llm.price_set": {
+      "title": "priceSet",
+      "description": "A rate was added, or the rate of one driver, model and start was replaced.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "llm.price_set"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "driver": {
+              "type": "string"
+            },
+            "model": {
+              "type": "string"
+            },
+            "effectiveFrom": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "driver",
+            "model",
+            "effectiveFrom"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "llm.prompt_published",
+      "payload": {
+        "path": "chat/_tail.prompt",
+        "version": 2
+      }
+    },
+    {
+      "name": "llm.price_set",
+      "payload": {
+        "driver": "openai",
+        "model": "gpt-5.5",
+        "effectiveFrom": "2026-01-01T00:00:00.000Z"
+      }
+    }
+  ]
+}

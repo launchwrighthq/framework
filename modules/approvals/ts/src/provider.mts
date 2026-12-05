@@ -1,6 +1,6 @@
 import { AUDIT } from '@launchwrighthq/audit';
 import { DB } from '@launchwrighthq/db';
-import { BootError, CLOCK, CONFIG, provider } from '@launchwrighthq/kernel';
+import { BootError, CLOCK, CONFIG, EVENTS, provider } from '@launchwrighthq/kernel';
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import { type ApprovalsConfig, approvalsConfig } from './config.mts';
 import { approvalsPermissions } from './permissions.mts';
@@ -35,6 +35,9 @@ export const approvalsProvider = provider({
             },
             get clock() {
               return c.get(CLOCK);
+            },
+            get events() {
+              return c.get(EVENTS);
             },
           },
           cfg,

@@ -20,7 +20,7 @@ from launchwright.db import page_window, session
 from launchwright.kernel import LaunchwrightError, uuid7
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 #: The tenant id of the system LoRAs: the max UUID. Every tenant reads these rows.
 SYSTEM_TENANT_ID = "ffffffff-ffff-ffff-ffff-ffffffffffff"
@@ -180,6 +180,9 @@ class LoraRegistration:
     version: int | None = None
 
 
+type _Executor = AsyncConnection | AsyncSession
+
+
 class LoraCatalog:
     """Reads and registers catalog rows on an ``AsyncEngine``."""
 
@@ -194,6 +197,14 @@ class LoraCatalog:
         tenant = _uuid(tenant_id, "tenant_id")
         column = self.table.c.tenant_id
         return column.in_([tenant, SYSTEM_TENANT_ID]) if include_system else column == tenant
+
+    async def _insert(self, insert: sa.Insert, conn: _Executor | None) -> Mapping[Any, Any]:
+        """Run ``insert`` in a savepoint of ``conn``, or in a session of its own."""
+        if conn is None:
+            async with session(self.engine) as s:
+                return (await s.execute(insert)).mappings().one()
+        async with conn.begin_nested():
+            return (await conn.execute(insert)).mappings().one()
 
     async def list(
         self,
@@ -263,8 +274,11 @@ class LoraCatalog:
             tenant_id, base_model=base_model, review_status="approved", limit=self.max_limit
         )
 
-    async def register(self, entry: LoraRegistration) -> LoraRecord:
-        """Insert one ``pending`` row and return it.
+    async def register(
+        self, entry: LoraRegistration, *, conn: _Executor | None = None
+    ) -> LoraRecord:
+        """Insert one ``pending`` row and return it. With ``conn``, the row joins the open
+        transaction of the caller; each insert attempt runs in a savepoint.
 
         Raise ``lora.register.invalid`` or ``lora.version.exists``.
         """
@@ -329,9 +343,7 @@ class LoraCatalog:
                 .returning(*self.table.c)
             )
             try:
-                async with session(self.engine) as s:
-                    row = (await s.execute(insert)).mappings().one()
-                return _record(row)
+                return _record(await self._insert(insert, conn))
             except IntegrityError as error:
                 if not _is_unique_violation(error):
                     raise LaunchwrightError(

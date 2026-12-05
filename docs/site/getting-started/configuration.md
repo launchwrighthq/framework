@@ -447,6 +447,23 @@ environment:
 Boot failed in module "db": key "db.url" is invalid (is required when driver is "pg"). Check .env.local.
 ```
 
+Every object of a section is strict. A key that the section does not declare fails the boot with
+`config.key.unknown`. The message names the key, the section and the closest known key:
+
+```text
+Boot failed in module "queue": key "queue.worker.concurency" is not a key of section "queue"; the closest known key is "queue.worker.concurrency". Remove it or fix its name. Check .env.local.
+```
+
+The Python settings models refuse an unknown key the same way. A Python model reads only a part
+of some sections, so it names the TS keys that it does not read in `ts_keys` and drops them.
+
+A section that feeds a provider body, such as a service of `dev.services`, has an `extra` key.
+Its value passes through as it is. The config of a driver entry (`drivers.<name>`) is an open
+map in the section, and the driver checks its own keys when the manager builds it. The driver
+config is strict too: a key that the driver does not declare fails the boot with
+`config.key.unknown`, and the message names the full key, for example
+`mail.drivers.resend.apiKye`.
+
 ## Loading the Config in the Server {#loading-the-config}
 
 The server entry of the API app, `apps/api/src/main.mts` of [Installation](installation.md#writing-the-server-entry),

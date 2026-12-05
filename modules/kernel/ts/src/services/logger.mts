@@ -1,5 +1,7 @@
 import { type Clock, systemClock } from './clock.mts';
 import { redactMatcher } from './key-words.mts';
+import { redactValue } from './redact.mts';
+import { traceFields } from './trace.mts';
 
 export interface Logger {
   debug(m: string, f?: object): void;
@@ -20,36 +22,12 @@ const LEVELS: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error:
  */
 export const DEFAULT_REDACT: readonly string[] = ['password', 'secret', 'token', 'authorization', 'api key', 'access key', 'private key'];
 
-const REDACTED = '[redacted]';
-
-function clean(value: unknown, isSecret: (key: string) => boolean, seen: WeakSet<object>): unknown {
-  if (typeof value === 'bigint') return value.toString();
-  if (typeof value !== 'object' || value === null) return value;
-  if (seen.has(value)) return '[circular]';
-  seen.add(value);
-  if (Array.isArray(value)) return value.map((v) => clean(v, isSecret, seen));
-  const source: Record<string, unknown> =
-    value instanceof Error
-      ? {
-          ...value,
-          name: value.name,
-          message: value.message,
-          stack: value.stack,
-          ...(value.cause !== undefined ? { cause: value.cause } : {}),
-        }
-      : (value as Record<string, unknown>);
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(source)) {
-    out[k] = isSecret(k) ? REDACTED : clean(v, isSecret, seen);
-  }
-  return out;
-}
-
 /**
  * A logger that writes one JSON object per line and redacts secret keys at any depth: a key is
  * secret when it holds the words of a term in a row (`redactMatcher`). A key of `allow` or of
  * `secrets.redact.allow` stays visible. `bindings` go on every line, as with `child(bindings)`;
- * `createApp` binds `release` of the stamp. `clock` gives the `time` of each line.
+ * `createApp` binds `release` of the stamp. `clock` gives the `time` of each line. A line written
+ * inside a trace (`runWithTrace`) also gets `requestId` and `traceId`.
  */
 export function jsonLogger(opts?: {
   level?: LogLevel;
@@ -67,7 +45,7 @@ export function jsonLogger(opts?: {
   const make = (bindings: object): Logger => {
     const emit = (level: LogLevel, msg: string, fields?: object): void => {
       if (LEVELS[level] < min) return;
-      const body = clean({ ...bindings, ...fields }, isSecret, new WeakSet()) as Record<string, unknown>;
+      const body = redactValue({ ...traceFields(), ...bindings, ...fields } as Record<string, unknown>, isSecret);
       write(JSON.stringify({ level, time: clock.date().toISOString(), msg, ...body }));
     };
     return {

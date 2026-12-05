@@ -30,4 +30,4 @@ export {
   workerDatabase,
   workerDatabaseUrl,
 } from './template.mts';
-export { createTestDb, pgliteSnapshot, snapshotDir, type TestDb, testDb, type TestDbOptions } from './test-db.mts';
+export { createTestDb, pgliteSnapshot, snapshotDb, snapshotDbProvider, snapshotDir, type TestDb, testDb, type TestDbOptions } from './test-db.mts';

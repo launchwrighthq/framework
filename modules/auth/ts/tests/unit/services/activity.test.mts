@@ -5,7 +5,7 @@ import { outboxEvents, queueProvider, queueTables } from '@launchwrighthq/queue'
 import { fakeClock } from '@launchwrighthq/testing';
 import { asc } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AUTH_ACTIVITY, AUTH_SESSION_ENDED, SESSIONS, USERS } from '../../../src/index.mts';
+import { AUTH_ACTIVITY, sessionEnded, SESSIONS, USERS } from '../../../src/index.mts';
 import { TENANT, type TestApp, testApp } from '../../support/app.mts';
 
 let t: TestApp;
@@ -23,7 +23,7 @@ describe('AuthActivity', () => {
     const made = await sessions.create({ tenantId: TENANT, userId: user.id, method: 'test', place: {} });
     await sessions.end(made.session.id, 'signed-out', { userId: user.id, tenantId: TENANT, via: 'session' });
     const rows = await t.app.get(DB).select({ name: outboxEvents.name, tenantId: outboxEvents.tenantId, payload: outboxEvents.payload }).from(outboxEvents).orderBy(asc(outboxEvents.occurredAt));
-    expect(rows).toEqual([{ name: AUTH_SESSION_ENDED.name, tenantId: TENANT, payload: { userId: user.id, sessionId: made.session.id, reason: 'signed-out', deviceId: made.session.deviceId } }]);
+    expect(rows).toEqual([{ name: sessionEnded.name, tenantId: TENANT, payload: { userId: user.id, sessionId: made.session.id, reason: 'signed-out', deviceId: made.session.deviceId } }]);
   });
 
   it('purges the events older than the retention', async () => {

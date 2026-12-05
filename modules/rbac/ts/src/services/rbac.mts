@@ -1,7 +1,8 @@
 // Roles, grants and assignments.
 import { and, asc, eq, inArray, isNull, or, type SQL } from 'drizzle-orm';
-import type { Db } from '@launchwrighthq/db';
-import { type Actor, LaunchwrightError } from '@launchwrighthq/kernel';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type Actor, type EventBus, LaunchwrightError } from '@launchwrighthq/kernel';
+import { permissionsGranted, permissionsRevoked, roleAssigned, roleCreated, roleDeleted, roleUnassigned } from '../events.mts';
 import { rolePermissions, roles, userRoles } from '../schema.mts';
 import { assertKnown, type PermissionRegistry } from './registry.mts';
 
@@ -36,13 +37,13 @@ export interface RbacService {
   /** True when the actor holds `p` in `tenantId` (default: the actor's tenant). Throws `rbac.permission.unknown` for an unknown leaf. */
   can(actor: Actor, p: string, tenantId?: string): Promise<boolean>;
   /** Adds leaves to a role. The actor needs `roles.write` and every leaf in `perms`. */
-  grant(actor: Actor, roleId: string, perms: string[]): Promise<void>;
+  grant(actor: Actor, roleId: string, perms: string[], opts?: WriteOptions): Promise<void>;
   /** Removes leaves from a role. The actor needs `roles.write` and every leaf in `perms`. */
-  revoke(actor: Actor, roleId: string, perms: string[]): Promise<void>;
+  revoke(actor: Actor, roleId: string, perms: string[], opts?: WriteOptions): Promise<void>;
   /** Gives a role to a user, in one tenant or (no `tenantId`, global role) in all. The actor needs `roles.assign` and every leaf of the role. */
-  assign(actor: Actor, userId: string, roleId: string, tenantId?: string): Promise<void>;
+  assign(actor: Actor, userId: string, roleId: string, tenantId?: string, opts?: WriteOptions): Promise<void>;
   /** Takes a role back. The same rule as `assign`. */
-  unassign(actor: Actor, userId: string, roleId: string, tenantId?: string): Promise<void>;
+  unassign(actor: Actor, userId: string, roleId: string, tenantId?: string, opts?: WriteOptions): Promise<void>;
   /**
    * Reads only. The role and the leaves of it that the actor does not hold in the tenant of the
    * assignment (`tenantId`, default the actor's tenant). It does not ask for `roles.assign`, so a
@@ -51,7 +52,7 @@ export interface RbacService {
    */
   assignCheck(actor: Actor, roleId: string, tenantId?: string): Promise<{ role: Role; missing: string[] } | undefined>;
   /** Creates a role. The actor needs `roles.write` in the tenant of the role. */
-  createRole(actor: Actor, role: NewRole): Promise<Role>;
+  createRole(actor: Actor, role: NewRole, opts?: WriteOptions): Promise<Role>;
   /** The roles and the leaves of a user in `tenantId`, with the rule of `rolesOf`, in one join query. */
   grantsOf(userId: string, tenantId?: string): Promise<Grants>;
   /** The roles of a user in `tenantId`: global assignments and the assignments in that tenant. No `tenantId`: global assignments only. */
@@ -78,7 +79,7 @@ export interface RbacService {
    * `roles.write` in the tenant of the role and every leaf of the role. A role that a user still
    * holds needs `force` (`rbac.role.assigned`).
    */
-  deleteRole(actor: Actor, roleId: string, opts?: { force?: boolean }): Promise<void>;
+  deleteRole(actor: Actor, roleId: string, opts?: { force?: boolean } & WriteOptions): Promise<void>;
 }
 
 /** One assignment of a role. */
@@ -103,6 +104,8 @@ export interface RbacAuditSink {
 export interface RbacStoreOptions {
   /** The audit log, or undefined when `audit` is not installed. Read at each audited write. */
   audit?: () => RbacAuditSink | undefined;
+  /** The bus that gets the events of `events.mts` after each change commits. */
+  events?: Pick<EventBus, 'emit'>;
 }
 
 /** The id of the `owner` role. The owner holds every leaf. It has no rows in `rbac_role_permissions`. */
@@ -136,39 +139,56 @@ export class RbacStore implements RbacService {
     return (await this.held(actor, tenantId ?? actor.tenantId)).has(p);
   }
 
-  async grant(actor: Actor, roleId: string, perms: string[]): Promise<void> {
+  async grant(actor: Actor, roleId: string, perms: string[], opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).grant(actor, roleId, perms);
     const role = await this.editableRole(actor, roleId, perms, 'grant');
     if (perms.length === 0) return;
-    await this.db
+    const added = await this.db
       .insert(rolePermissions)
       .values([...new Set(perms)].map((permission) => ({ roleId: role.id, permission })))
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ permission: rolePermissions.permission });
+    if (added.length > 0) await this.opts.events?.emit(permissionsGranted, { roleId: role.id, permissions: added.map((r) => r.permission) });
   }
 
-  async revoke(actor: Actor, roleId: string, perms: string[]): Promise<void> {
+  async revoke(actor: Actor, roleId: string, perms: string[], opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).revoke(actor, roleId, perms);
     const role = await this.editableRole(actor, roleId, perms, 'revoke');
     if (perms.length === 0) return;
-    await this.db.delete(rolePermissions).where(and(eq(rolePermissions.roleId, role.id), inArray(rolePermissions.permission, perms)));
+    const removed = await this.db
+      .delete(rolePermissions)
+      .where(and(eq(rolePermissions.roleId, role.id), inArray(rolePermissions.permission, perms)))
+      .returning({ permission: rolePermissions.permission });
+    if (removed.length > 0) await this.opts.events?.emit(permissionsRevoked, { roleId: role.id, permissions: removed.map((r) => r.permission) });
   }
 
-  async assign(actor: Actor, userId: string, roleId: string, tenantId?: string): Promise<void> {
+  async assign(actor: Actor, userId: string, roleId: string, tenantId?: string, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).assign(actor, userId, roleId, tenantId);
     if (roleId === OWNER_ROLE_ID) await this.ensureOwnerRole();
     const { role, tenant } = await this.assignable(actor, roleId, tenantId, 'assign');
-    await this.db.transaction(async (tx) => {
+    const added = await this.db.transaction(async (tx) => {
       const tenantFilter = tenant ? eq(userRoles.tenantId, tenant) : isNull(userRoles.tenantId);
       const found = await tx
         .select({ id: userRoles.id })
         .from(userRoles)
         .where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, role.id), tenantFilter))
         .limit(1);
-      if (found.length === 0) await tx.insert(userRoles).values({ userId, roleId: role.id, tenantId: tenant });
+      if (found.length > 0) return false;
+      await tx.insert(userRoles).values({ userId, roleId: role.id, tenantId: tenant });
+      return true;
     });
+    if (added) await this.opts.events?.emit(roleAssigned, { userId, roleId: role.id, tenantId: tenant });
   }
 
-  async unassign(actor: Actor, userId: string, roleId: string, tenantId?: string): Promise<void> {
+  async unassign(actor: Actor, userId: string, roleId: string, tenantId?: string, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).unassign(actor, userId, roleId, tenantId);
     const { role, tenant } = await this.assignable(actor, roleId, tenantId, 'unassign');
     const tenantFilter = tenant ? eq(userRoles.tenantId, tenant) : isNull(userRoles.tenantId);
-    await this.db.delete(userRoles).where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, role.id), tenantFilter));
+    const removed = await this.db
+      .delete(userRoles)
+      .where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, role.id), tenantFilter))
+      .returning({ id: userRoles.id });
+    if (removed.length > 0) await this.opts.events?.emit(roleUnassigned, { userId, roleId: role.id, tenantId: tenant });
   }
 
   async assignCheck(actor: Actor, roleId: string, tenantId?: string): Promise<{ role: Role; missing: string[] } | undefined> {
@@ -181,7 +201,8 @@ export class RbacStore implements RbacService {
     return { role, missing: role.permissions.filter((p) => !held.has(p)) };
   }
 
-  async createRole(actor: Actor, input: NewRole): Promise<Role> {
+  async createRole(actor: Actor, input: NewRole, opts: WriteOptions = {}): Promise<Role> {
+    if (opts.tx) return withTx(this, opts.tx).createRole(actor, input);
     if (!SLUG.test(input.slug)) {
       throw denied('rbac.role.slug', `Role slug "${input.slug}" is malformed. Use 2 to 32 characters: a lower case letter, then letters, digits or "-".`, {
         slug: input.slug,
@@ -193,7 +214,7 @@ export class RbacStore implements RbacService {
     const held = await this.held(actor, input.tenantId);
     this.require(held, 'roles.write', actor, input.tenantId ?? null);
     const tenantId = input.tenantId ?? null;
-    return this.db.transaction(async (tx) => {
+    const created = await this.db.transaction(async (tx) => {
       const tenantFilter = tenantId ? eq(roles.tenantId, tenantId) : isNull(roles.tenantId);
       const taken = await tx
         .select({ id: roles.id })
@@ -207,6 +228,8 @@ export class RbacStore implements RbacService {
       if (!row) throw new LaunchwrightError('rbac.role.insert', `The insert of role "${input.slug}" returned no row.`);
       return { id: row.id, slug: row.slug, label: row.label, tenantId: row.tenantId, permissions: [] };
     });
+    await this.opts.events?.emit(roleCreated, { roleId: created.id, slug: created.slug, tenantId: created.tenantId });
+    return created;
   }
 
   async grantsOf(userId: string, tenantId?: string): Promise<Grants> {
@@ -263,7 +286,8 @@ export class RbacStore implements RbacService {
     return rows;
   }
 
-  async deleteRole(actor: Actor, roleId: string, opts: { force?: boolean } = {}): Promise<void> {
+  async deleteRole(actor: Actor, roleId: string, opts: { force?: boolean } & WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).deleteRole(actor, roleId, { ...opts, tx: undefined });
     if (roleId === OWNER_ROLE_ID) {
       throw denied('rbac.role.reserved', 'The owner role cannot be deleted.', { roleId });
     }
@@ -301,10 +325,12 @@ export class RbacStore implements RbacService {
         { db: tx },
       );
     });
+    await this.opts.events?.emit(roleDeleted, { roleId: role.id, slug: role.slug, tenantId: role.tenantId });
   }
 
   /** Creates the owner role row when it is missing. `assign` calls it for `OWNER_ROLE_ID`. */
-  async ensureOwnerRole(): Promise<void> {
+  async ensureOwnerRole(opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).ensureOwnerRole();
     await this.db.insert(roles).values({ id: OWNER_ROLE_ID, tenantId: null, slug: OWNER_SLUG, label: 'Owner' }).onConflictDoNothing();
   }
 

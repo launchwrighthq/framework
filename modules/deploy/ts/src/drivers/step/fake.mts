@@ -1,7 +1,7 @@
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { type DeployStep, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult } from './contract.mts';
 
-export const fakeStepConfig = z.object({
+export const fakeStepConfig = z.strictObject({
   /** The keys that requires() names. */
   requires: z.array(z.string().min(1)).default([]),
   /** The call that throws `deploy.step.fake`. */

@@ -56,6 +56,8 @@ export interface WriteOptions {
    * `config.conflict` and writes nothing. Postgres compares the JSON values, so `1` equals `1.0`.
    */
   expected?: unknown;
+  /** The transaction of the caller. The change, its audit row and its NOTIFY then commit with it. */
+  tx?: Db | undefined;
 }
 
 /** The `expected` of a `set` that needs the scope to have no row yet. */

@@ -5,7 +5,7 @@ import { money } from '../../services/money.mts';
 import { midnight, type Period } from '../../services/period.mts';
 import { COST_SPEC_VERSION, type CostLine, type CostSource } from './contract.mts';
 
-export const vastCostConfig = z.object({
+export const vastCostConfig = z.strictObject({
   apiKey: z.string().min(1),
   /** Only rentals whose label starts with this prefix count. One account can serve several projects. */
   labelPrefix: z.string().optional(),

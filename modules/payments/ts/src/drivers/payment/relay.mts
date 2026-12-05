@@ -31,14 +31,14 @@ const address = z
   .regex(ADDRESS, 'is not an EVM address')
   .transform((v) => v.toLowerCase());
 
-export const relayPaymentConfig = z.object({
+export const relayPaymentConfig = z.strictObject({
   /** The active API keys. The first one signs requests. A webhook passes when any key matches. */
   apiKeys: z.array(z.string().min(1)).min(1),
   apiUrl: z.url().default('https://api.relay.link'),
   /** Receives every fill, and recovers what Relay cannot refund. */
   treasury: address,
   /** The token that the treasury receives. Its value is pegged 1:1 to `currency`. */
-  settlement: z.object({
+  settlement: z.strictObject({
     chainId: z.number().int().positive(),
     token: address,
     decimals: z.number().int().min(0).max(36),
@@ -46,7 +46,7 @@ export const relayPaymentConfig = z.object({
   }),
   /** The assets that a payer can send: one method per chain and token (zero address: native coin). */
   methods: z
-    .array(z.object({ chainId: z.number().int().positive(), asset: address, label: z.string().min(1) }))
+    .array(z.strictObject({ chainId: z.number().int().positive(), asset: address, label: z.string().min(1) }))
     .min(1),
   /** JSON-RPC URLs by chain id, for the on-chain proof when the app binds no `CHAIN_READER`. */
   rpcUrls: z.record(z.string().regex(/^\d+$/), z.url()).optional(),
@@ -93,7 +93,7 @@ export class RelayPaymentDriver extends BaseDriver implements PaymentDriver {
   constructor(cfg: Record<string, unknown>, deps: RelayDeps = {}) {
     super('relay', PAYMENT_SPEC_VERSION, ['depositAddress', 'webhooks', 'needsPolling']);
     this.cfg = relayPaymentConfig.parse(cfg);
-    this.fetchFn = deps.fetch ?? ((input, init) => fetch(input, init));
+    this.fetchFn = deps.fetch ?? globalThis.fetch;
     const clock = deps.clock ?? systemClock;
     this.now = () => clock.date();
     const shift = this.cfg.settlement.decimals - currencyDecimals(this.cfg.settlement.currency);

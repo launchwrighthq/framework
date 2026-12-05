@@ -1,7 +1,7 @@
 // `lw errors list|show|smoke|dsn`: read the error tracker of the project from a terminal, and
 // prove a DSN end to end after a deploy.
-import { CLOCK, type Clock, LaunchwrightError } from '@launchwrighthq/kernel';
-import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { CLOCK, type Clock } from '@launchwrighthq/kernel';
+import { parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel/args';
 import { sha256 } from '@launchwrighthq/kernel/fs';
 import type { ErrorTracker } from '../drivers/errors/contract.mts';
 import type { ErrorManager } from '../services/managers.mts';
@@ -112,15 +112,7 @@ export const errorsCommand = {
   summary: 'Read the issues of the error tracker, send a smoke event and list the project DSNs',
   app: 'boot' as const,
   async run(args: string[], opts: ErrorsCommandOptions): Promise<number> {
-    try {
-      return await run(args, opts);
-    } catch (error) {
-      if (!(error instanceof LaunchwrightError)) throw error;
-      const usage = error instanceof UsageError;
-      opts.err(usage ? error.message : `${error.code}: ${error.message}`);
-      if (usage) for (const line of USAGE) opts.err(line);
-      return usage ? 2 : 1;
-    }
+    return runCommand(() => run(args, opts), { err: opts.err, lines: USAGE });
   },
 };
 

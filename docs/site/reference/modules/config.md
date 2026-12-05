@@ -41,6 +41,7 @@ Dynamic config: zod registry, feature flags with a stable rollout, typed accesso
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
+| `auditTable` | `string` | optional | Python only: the physical override and audit tables of a Python reader. TS uses the tables of its schema. |
 | `channel` | `string` | `"lw_config"` | The NOTIFY channel. Lower case letters, digits and `_`. |
 | `document` | `string` | `"contracts/config.json"` | The config document, relative to the project root. `lw config export` writes it. With `pythonKeys`, the provider and `lw config` read the Python keys from it. |
 | `listen` | `boolean` | `true` | Open `LISTEN <channel>` on Postgres. PGlite never listens. |
@@ -49,7 +50,9 @@ Dynamic config: zod registry, feature flags with a stable rollout, typed accesso
 | `pythonKeys` | `array` | `[]` | The Python modules whose `config_key` entries join the config document. |
 | `pythonPath` | `array` | `[]` | Folders, relative to the project root, that the Python key export imports from. |
 | `refreshMs` | `integer` | `30000` | The interval refresh. `0` turns it off. |
+| `refreshSeconds` | `number` | optional | Python only: the interval refresh in seconds. It wins over `refreshMs` when set. |
 | `scopes` | `array` | `[]` | The custom scopes, for example `["account", "group"]`. |
+| `table` | `string` | optional | Python only: the physical override and audit tables of a Python reader. TS uses the tables of its schema. |
 
 ## Tables {#tables}
 

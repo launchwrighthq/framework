@@ -102,4 +102,13 @@ describe('cloudflared driver', () => {
     expect(err.code).toBe('tunnel.binary.missing');
     expect(err.message).toContain('tunnel.drivers.cloudflared.binary');
   });
+
+  it('prints that the local server is public at each open', async () => {
+    const lines: string[] = [];
+    const d = closing(new CloudflaredTunnelDriver({ binary, readiness: 'off', timeoutMs: 5000 }, { warn: (l) => lines.push(l) }));
+    const a = await d.open(41018);
+    await a.close();
+    const b = await d.open(41018);
+    expect(lines).toEqual([`cloudflared: the local server on port 41018 is public at ${a.url}`, `cloudflared: the local server on port 41018 is public at ${b.url}`]);
+  });
 });

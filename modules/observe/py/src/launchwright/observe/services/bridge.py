@@ -7,7 +7,7 @@ import threading
 from datetime import UTC, datetime
 from typing import Any
 
-from launchwright.kernel import ManagerConfig
+from launchwright.kernel import ManagerConfig, trace_fields
 from launchwright.kernel.logger import LEVELS, hand_over
 from launchwright.observe.drivers.log.contract import LogDriver, LogLevel, LogRecord
 from launchwright.observe.services.budget import log_budget
@@ -27,7 +27,8 @@ def level_name(levelno: int) -> LogLevel:
 
 
 class LogBridge(logging.Handler):
-    """A stdlib handler that writes each record to ``driver`` with ``app`` and ``process``."""
+    """A stdlib handler that writes each record to ``driver`` with ``app`` and ``process``, and
+    with ``requestId`` and ``traceId`` inside a trace."""
 
     def __init__(self, app: str, process: str, driver: LogDriver) -> None:
         super().__init__()
@@ -39,6 +40,7 @@ class LogBridge(logging.Handler):
 
     def _fields(self, record: logging.LogRecord) -> dict[str, Any]:
         fields: dict[str, Any] = {"app": self.app, "process": self.process, "logger": record.name}
+        fields.update(trace_fields())
         for key, value in record_extra(record).items():
             fields.setdefault(key, value)
         if record.exc_info:

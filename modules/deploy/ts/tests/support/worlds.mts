@@ -1,7 +1,8 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AwsTarget, ComposeSshTarget, type DeployTarget, type EcsLike } from '../../src/index.mts';
+import { AwsTarget, type EcsLike } from '../../src/services/aws-drivers.mts';
+import { ComposeSshTarget, type DeployTarget } from '../../src/index.mts';
 import { sameDigest } from '../../src/services/digest.mts';
 import { CONTRACT_RELEASES, FakeSshClient, FakeTerraform, type TargetScenario } from '../../src/testing/index.mts';
 

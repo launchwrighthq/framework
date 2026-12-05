@@ -3,7 +3,7 @@
 // is built, and boot rebinds `RECIPIENTS` with the telegram resolver.
 import { DB, type Db } from '@launchwrighthq/db';
 import { type Messages, MESSAGES } from '@launchwrighthq/i18n';
-import { CLOCK, type Clock, CONFIG, type Container, LOGGER, type Logger, systemClock } from '@launchwrighthq/kernel';
+import { CLOCK, type Clock, CONFIG, type Container, type EventBus, EVENTS, LOGGER, type Logger, systemClock } from '@launchwrighthq/kernel';
 import { MAIL } from '@launchwrighthq/mail';
 import { QUEUE, type QueueManager } from '@launchwrighthq/queue';
 import { type PermissionRegistry, PERMISSIONS, RBAC, type RbacService } from '@launchwrighthq/rbac';
@@ -31,6 +31,8 @@ export interface NotifyDeps {
   /** The env file that a boot error names. */
   envFile: () => string;
   log: () => Logger | undefined;
+  /** The bus that gets the preference, quiet window, mute and subscription events. Default: none. */
+  events?: () => Pick<EventBus, 'emit'> | undefined;
 }
 
 /** The deps of `NotifyService` from the bindings of `container`. */
@@ -48,5 +50,6 @@ export function notifyDeps(container: Container, channels: ChannelManager): Noti
     hasMail: () => container.has(MAIL),
     envFile: () => (container.has(CONFIG) ? container.get(CONFIG).envFile : '.env'),
     log: () => container.getOr(LOGGER, undefined),
+    events: () => container.getOr(EVENTS, undefined),
   };
 }

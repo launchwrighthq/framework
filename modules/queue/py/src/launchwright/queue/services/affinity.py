@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Collection
-from typing import Any
+from typing import Any, Protocol
 
 from launchwright.kernel import LaunchwrightError
 
@@ -76,3 +76,31 @@ class WorkerAffinity:
         except Exception as error:  # noqa: BLE001 - a hook error must not stop the worker
             log.error("queue.worker.hook_failed hook=affinity: %s", error_text(error))
             return False, None
+
+
+class ClaimingWorker(Protocol):
+    """The facts of a worker that one claim reads."""
+
+    lanes: Any
+    jobs: Any
+    owner: str
+    lease_ms: int
+    poll_ms: int
+    routes: Any
+
+
+def wait_claim(
+    wait_job: Callable[..., Any], worker: ClaimingWorker, affinity: ClaimAffinity | None
+) -> Any:
+    """Call ``wait_job`` of a queue driver with the claim of ``worker``: its lanes, job names,
+    owner, lease, poll wait in seconds, affinity and routes. A sync driver gives the claimed job,
+    an async one a coroutine of it."""
+    return wait_job(
+        worker.lanes,
+        list(worker.jobs),
+        worker.owner,
+        worker.lease_ms,
+        worker.poll_ms / 1000,
+        affinity=affinity,
+        routes=worker.routes,
+    )

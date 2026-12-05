@@ -3,7 +3,7 @@ import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { UUID } from '../../services/names.mts';
 import { RESOLVER_SPEC_VERSION, type TenantHint, type TenantResolver } from './contract.mts';
 
-const singleConfig = z.object({
+export const singleConfig = z.strictObject({
   /** The tenant of every request. */
   tenantId: z.string().regex(UUID, 'is not a UUID').default(DEFAULT_TENANT_ID),
 });

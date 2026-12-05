@@ -2,7 +2,7 @@ import { BaseDriver, type Logger, z } from '@launchwrighthq/kernel';
 import { CHANNEL_CAPABILITIES, CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
 
 /** Config of the `log` channel. */
-export const logChannelConfig = z.object({
+export const logChannelConfig = z.strictObject({
   /** Put the text into the log line. Off by default: a message can hold personal data. */
   body: z.boolean().default(false),
 });

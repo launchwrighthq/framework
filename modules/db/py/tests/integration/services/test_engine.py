@@ -149,3 +149,19 @@ async def test_async_engine_sends_the_same_session_settings(db_url: str) -> None
     finally:
         await engine.dispose()
     assert shown == SHOWN
+
+
+def test_sync_engine_sends_the_timeout_defaults_of_the_ts_pool(db_url: str) -> None:
+    engine = create_sync_engine(DbSettings(url=db_url), poolclass=NullPool)
+    try:
+        with engine.connect() as conn:
+            shown = list(conn.execute(sa.text(DEFAULTS_SHOW)).one())
+    finally:
+        engine.dispose()
+    assert shown == ["30s", "1min"]
+
+
+DEFAULTS_SHOW = (
+    "select current_setting('statement_timeout'),"
+    " current_setting('idle_in_transaction_session_timeout')"
+)

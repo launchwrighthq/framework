@@ -38,7 +38,8 @@ async function open(c: DevContext, at: Placement, target: string | undefined, dr
   // --driver wins, then the surface's tunnelDriver, then tunnel.default.
   const name = driverName ?? surfaces[target]?.tunnelDriver;
   const driver = (c.tunnels ? c.tunnels(name) : tunnelManager(config, name)).driver();
-  const tunnel = await driver.open(port, { name: `${projectName(dev, c)}-${target}` });
+  const instance = surfaces[target]?.tunnelInstance;
+  const tunnel = await driver.open(port, { name: `${projectName(dev, c)}-${target}`, ...(instance ? { instance } : {}) });
   const state = new TunnelState(c.root, new RunRegistry(c.configDir));
   try {
     await state.add({ target, port, url: tunnel.url, driver: driver.name, holder: 'tunnel' }, tunnel.pid);

@@ -136,9 +136,9 @@ The module has these drivers:
 | `fake` | Memory. | All. |
 
 The `webshare` driver takes `apiKey` (required), `planId`, `countries`, `scheme`, `pageSize`
-(default `100`) and `inventoryTtlMs` (default `300000`). The `probeUrl` field of a driver sets the
-probe target (default `https://api.ipify.org/?format=json`), and `probeTimeoutMs` sets its timeout
-(default `10000`). The other probe fields are in [Assigning and Probing](#leasing-and-probing).
+(default `100`), `inventoryTtlMs` (default `300000`) and `maxPages`, the most list pages of one
+read (default `100`). The `probeUrl` field of a driver sets the probe target (default
+`https://api.ipify.org/?format=json`), and `probeTimeoutMs` sets its timeout (default `10000`). The other probe fields are in [Assigning and Probing](#leasing-and-probing).
 `pool.profiles.extend(driver, factory)` adds a driver kind of your own.
 
 ### Gateway Providers {#gateway-providers}
@@ -294,6 +294,11 @@ centroids, and a tie goes to the lower ISO code. The centroid table is
 `fixtures/geo/country-centroids.json`. The npm package and the wheel carry a copy, so an installed
 proxy reads its own table. The load counts one task only, so ten `feeds`
 holders on an exit leave the `charts` count of that exit at zero.
+
+Step 4 asks the claim filter for each listed exit. The default, `defaultClaimFilter`, passes an
+exit under `maxPerExit`. A project binds its own `ClaimFilter` to the token `PROXY_CLAIM_FILTER`,
+for example to keep a holder off one exit, and calls `defaultClaimFilter` to keep the load cap.
+See [Policy Tokens](../architecture/kernel-container.md#policy-tokens).
 
 ### Gateway and Mobile Sessions {#gateway-sessions}
 

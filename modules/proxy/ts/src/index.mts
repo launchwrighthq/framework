@@ -12,6 +12,7 @@ export {
   type FaultScope,
   type Lease,
   type LeaseOptions,
+  type LeaseRequest,
   type ProbeResult,
   type ProxyCapability,
   type ProxyFields,
@@ -63,6 +64,7 @@ export {
 } from './services/probe.mts';
 export { type ProbeConfig, probeKeys, type ProbeSettings, probeSettings } from './services/probe-settings.mts';
 export { type ProfileFactory, ProxyProfiles } from './services/profiles.mts';
+export { type ClaimCandidate, type ClaimContext, type ClaimFilter, defaultClaimFilter } from './services/claim.mts';
 export { type Candidate, closeness, rankCandidates, type RankInput, type Ranking } from './services/rank.mts';
 export { redactUrl, scrub } from './services/redact.mts';
 export { type TaskRoute, taskRoute } from './services/routes.mts';
@@ -71,4 +73,4 @@ export { chainLinks, DIRECT, type ProfileConfig, proxyConfig, type ProxyConfig, 
 export { proxyCommand } from './commands/proxy.command.mts';
 export { proxyProvider } from './provider.mts';
 export { proxyAssignments, proxyBans, proxyExits, proxyTables } from './schema.mts';
-export { PROXY } from './tokens.mts';
+export { PROXY, PROXY_CLAIM_FILTER } from './tokens.mts';

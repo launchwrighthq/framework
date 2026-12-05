@@ -5,7 +5,8 @@ export { FakeQueueDriver, type FakeJob } from './drivers/queue/fake.mts';
 export { FakeEffectStore } from './services/fake-effect-store.mts';
 export { DEDUPE_LOCK, PostgresQueueDriver, postgresQueueConfig } from './drivers/queue/postgres.mts';
 export { decodeWake, laneArguments, RabbitMqQueueDriver, type RabbitMqQueueConfig, rabbitMqQueueConfig, type WakeChannel, type WakeConnect } from './drivers/queue/rabbitmq.mts';
-export { SQS_MAX_DELAY_MS, SqsQueueDriver, type SqsQueueConfig, sqsQueueConfig } from './drivers/queue/sqs.mts';
+export { SQS_MAX_DELAY_MS, type SqsQueueConfig, sqsQueueConfig } from './services/sqs-config.mts';
+export { DeferredSqsQueueDriver } from './services/sqs-deferred.mts';
 export { OUTBOX_LOCK, outboxRelayJob } from './jobs/relay.job.mts';
 export { retentionJob } from './jobs/retention.job.mts';
 export { checkEnqueue } from './services/checks.mts';
@@ -73,7 +74,7 @@ export { IntervalRunner, type IntervalOptions, type IntervalOutcome, type Interv
 export { LEADER_LOCK, leader, type LeaderLock } from './services/leader.mts';
 export { KEY_LOCK, type KeyLockOptions, withKeyLock } from './services/lock.mts';
 export { type GaugeSink, METRICS_LOCK, QUEUE_GAUGES, QueueMetrics, type QueueMetricsDeps } from './services/metrics.mts';
-export { DISPATCH_EVENT, type DispatchOptions, QueueManager } from './services/manager.mts';
+export { DISPATCH_EVENT, type DispatchItem, type DispatchOptions, QueueManager } from './services/manager.mts';
 export {
   bindOutbox,
   type EventActor,

@@ -84,3 +84,14 @@ export function checkHostname(driver: string, opts: TunnelOpenOptions | undefine
     });
   }
 }
+
+/**
+ * Prints one line at each open of a public tunnel: anyone with the URL reaches the local server.
+ * `warn` defaults to a line on stderr. Gives back `tunnel`.
+ */
+export function warnPublic(driver: string, port: number, tunnel: Tunnel, warn?: (line: string) => void): Tunnel {
+  const line = `${driver}: the local server on port ${port} is public at ${tunnel.url}`;
+  if (warn) warn(line);
+  else process.stderr.write(`${line}\n`);
+  return tunnel;
+}

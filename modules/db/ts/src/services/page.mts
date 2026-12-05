@@ -62,3 +62,28 @@ export function paged<R>(query: Pageable<R>, page: Partial<PageQuery>, limits: P
   const { limit, offset } = pageWindow(page, limits);
   return query.limit(limit).offset(offset);
 }
+
+/** One page of rows and the count of every row that matches the filter. */
+export interface Paged<T> {
+  rows: T[];
+  total: number;
+}
+
+/** The cursor text of a keyset page: base64url of the JSON array of the row key parts. */
+export function encodeCursor(parts: readonly string[]): string {
+  return Buffer.from(JSON.stringify(parts)).toString('base64url');
+}
+
+/** The parts of a cursor of `encodeCursor`. Throws `db.page.cursor` for text that is not a list of strings. */
+export function decodeCursor(cursor: string): string[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch (cause) {
+    throw new LaunchwrightError('db.page.cursor', 'The cursor is not valid. Pass the cursor of the previous page.', { cause });
+  }
+  if (!Array.isArray(parsed) || !parsed.every((part) => typeof part === 'string')) {
+    throw new LaunchwrightError('db.page.cursor', 'The cursor is not valid. Pass the cursor of the previous page.');
+  }
+  return parsed;
+}

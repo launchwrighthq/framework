@@ -15,7 +15,6 @@ import { type JsonSchema, jsonSchema } from './openapi.mts';
 
 /** Newest first. `initialize` answers the client's version when it is in the list, else the first. */
 export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'] as const;
-const BATCH_MAX = 100;
 
 const PARSE_ERROR = -32700;
 const INVALID_REQUEST = -32600;
@@ -127,7 +126,8 @@ export class McpServer {
       const response = await this.message(parsed);
       return response === null ? { status: 202 } : { status: 200, body: response };
     }
-    if (parsed.length === 0 || parsed.length > BATCH_MAX) return { status: 400, body: failure(null, INVALID_REQUEST, `A batch holds 1 to ${BATCH_MAX} messages`) };
+    const batchMax = apiSettings(this.ctx.container).mcp.batchMax;
+    if (parsed.length === 0 || parsed.length > batchMax) return { status: 400, body: failure(null, INVALID_REQUEST, `A batch holds 1 to ${batchMax} messages`) };
     const out: RpcResponse[] = [];
     for (const message of parsed) {
       const response = await this.message(message);

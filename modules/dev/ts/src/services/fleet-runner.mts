@@ -2,7 +2,7 @@
 // fleet hook, and the publish of the code watch of a planner. Each goes
 // through one runner.
 import { LaunchwrightError, z } from '@launchwrighthq/kernel';
-import { runCommand } from './short-command.mts';
+import { runShortCommand } from './short-command.mts';
 import type { RunnerResult } from './compose.mts';
 
 /** Runs a Python console script with its arguments in the project root `cwd`. Tests give a fake. */
@@ -13,7 +13,7 @@ const FLEET_TIMEOUT_MS = 600_000;
 
 /** The real runner: `uv run --no-sync <args>`, as a module process of `runtime = "python"` runs. */
 export const uvFleetRunner: FleetRunner = (args, opts) =>
-  runCommand('uv', ['run', '--no-sync', ...args], {
+  runShortCommand('uv', ['run', '--no-sync', ...args], {
     cwd: opts.cwd,
     capture: true,
     timeoutMs: FLEET_TIMEOUT_MS,

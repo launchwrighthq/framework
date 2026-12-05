@@ -52,7 +52,7 @@ class Verified:
     """
 
     id: str | None = None
-    timestamp: int | None = None
+    timestamp: int | float | None = None
     dedupe_key: str | None = None
 
 
@@ -93,7 +93,7 @@ class VerifiedInbound:
 
     id: str | None
     """The message id from the headers, when the scheme has one. Only a label."""
-    timestamp: int | None
+    timestamp: int | float | None
     """The signed timestamp in Unix seconds, when the scheme has one."""
     body: bytes
     """The raw bytes that the check used."""
@@ -229,7 +229,7 @@ def lw_signature(secret: str, tolerance_sec: int = DEFAULT_TOLERANCE_SEC) -> Inb
                 "signature",
                 f"no {SIGNATURE_VERSION} signature matches the delivery id and the body",
             )
-        return Verified(id=delivery_id, timestamp=int(timestamp), dedupe_key=delivery_id)
+        return Verified(id=delivery_id, timestamp=timestamp, dedupe_key=delivery_id)
 
     return FunctionVerifier("lw-signature", check)
 
@@ -273,7 +273,7 @@ def standard_webhooks(secret: str, tolerance_sec: int = DEFAULT_TOLERANCE_SEC) -
     """
     encoded = secret.removeprefix("whsec_")
     try:
-        key = base64.b64decode(encoded)
+        key = base64.b64decode(encoded, validate=True)
     except (binascii.Error, ValueError) as error:
         raise LaunchwrightError(
             "webhooks.inbound.secret",
@@ -312,6 +312,6 @@ def standard_webhooks(secret: str, tolerance_sec: int = DEFAULT_TOLERANCE_SEC) -
             return Refused("header", "the webhook-signature header has no v1 entry")
         if not any(safe_equal(g, expected) for g in given):
             return Refused("signature", "no v1 signature matches the body")
-        return Verified(id=msg_id, timestamp=int(timestamp), dedupe_key=msg_id)
+        return Verified(id=msg_id, timestamp=timestamp, dedupe_key=msg_id)
 
     return FunctionVerifier("standard-webhooks", check)

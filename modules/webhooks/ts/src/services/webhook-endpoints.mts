@@ -1,0 +1,138 @@
+// The endpoint part of `WebhookService`: create, change, list and rotate the endpoints of a tenant.
+import { type Db, uuidv7, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type EventDef, LaunchwrightError, type z } from '@launchwrighthq/kernel';
+import type { Actor } from '@launchwrighthq/rbac';
+import { desc, eq } from 'drizzle-orm';
+import { type EndpointChangedPayload, endpointCreated, endpointDeleted, endpointUpdated, secretRotated } from '../events.mts';
+import { endpoints, type EndpointRow } from '../schema.mts';
+import { generateSecret } from './signature.mts';
+import { checkEndpointUrl } from './url.mts';
+import { endpointInput, notFound, ownerIs, publicEndpoint, secretAad, UUID, type WebhookStore } from './webhook-store.mts';
+import type { Endpoint, EndpointInput, EndpointOwner, PageInput, Paged } from './webhooks.mts';
+
+/** The endpoints of the tenants. Each call needs `webhooks.read` or `webhooks.write` in `actor.tenantId`. */
+export class WebhookEndpoints {
+  constructor(private readonly store: WebhookStore) {}
+
+  /** The same endpoint calls on the caller's transaction. */
+  private inTx(tx: Db): WebhookEndpoints {
+    return new WebhookEndpoints(withTx(this.store, tx, 'deps.db'));
+  }
+
+  /** Adds an endpoint. Returns it with its new signing secret. The secret is shown once; the table keeps it sealed. */
+  async createEndpoint(actor: Actor, input: EndpointInput, opts: WriteOptions = {}): Promise<{ endpoint: Endpoint; secret: string }> {
+    if (opts.tx) return this.inTx(opts.tx).createEndpoint(actor, input);
+    await this.store.authorize(actor, 'webhooks.write');
+    const parsed = this.parseInput(input);
+    const url = await this.checkUrl(parsed.url);
+    const id = uuidv7();
+    const secret = generateSecret();
+    const [row] = await this.store.endpointsOf(this.store.deps.db, actor.tenantId).insert({
+      id,
+      url: url.href,
+      events: [...new Set(parsed.events)],
+      description: parsed.description ?? null,
+      active: parsed.active ?? true,
+      secret: this.store.deps.box.seal(secret, secretAad(id)),
+      createdBy: actor.userId,
+      ownerKind: parsed.owner?.kind ?? null,
+      ownerId: parsed.owner?.id ?? null,
+    });
+    if (!row) throw new LaunchwrightError('webhooks.endpoint.insert', 'The insert of a webhook endpoint returned no row.');
+    await this.changed(endpointCreated, row);
+    return { endpoint: publicEndpoint(row), secret };
+  }
+
+  /** Changes the URL, the event filter, the description or `active`. A new URL passes the URL check again. */
+  async updateEndpoint(actor: Actor, id: string, patch: Partial<EndpointInput>, opts: WriteOptions = {}): Promise<Endpoint> {
+    if (opts.tx) return this.inTx(opts.tx).updateEndpoint(actor, id, patch);
+    await this.store.authorize(actor, 'webhooks.write');
+    const current = await this.store.requireEndpoint(actor.tenantId, id);
+    const parsed = this.parseInput({ url: current.url, events: current.events, ...patch });
+    const changes: Partial<EndpointRow> = {};
+    if (patch.url !== undefined) changes.url = (await this.checkUrl(parsed.url)).href;
+    if (patch.events !== undefined) changes.events = [...new Set(parsed.events)];
+    if (patch.description !== undefined) changes.description = parsed.description ?? null;
+    if (patch.active !== undefined) changes.active = parsed.active ?? true;
+    // Turning an endpoint on again clears the mark of the service.
+    if (changes.active === true) Object.assign(changes, { disabledAt: null, disabledReason: null });
+    if (Object.keys(changes).length === 0) return publicEndpoint(current);
+    const [row] = await this.store.endpointsOf(this.store.deps.db, actor.tenantId).update(changes, eq(endpoints.id, id));
+    if (!row) throw notFound('endpoint', id, actor.tenantId);
+    await this.changed(endpointUpdated, row);
+    return publicEndpoint(row);
+  }
+
+  /** Removes an endpoint and its delivery log. A scheduled attempt then finds no delivery and stops. */
+  async deleteEndpoint(actor: Actor, id: string, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return this.inTx(opts.tx).deleteEndpoint(actor, id);
+    await this.store.authorize(actor, 'webhooks.write');
+    const rows = UUID.test(id) ? await this.store.endpointsOf(this.store.deps.db, actor.tenantId).delete(eq(endpoints.id, id)) : [];
+    const [row] = rows;
+    if (row === undefined) throw notFound('endpoint', id, actor.tenantId);
+    await this.changed(endpointDeleted, row);
+  }
+
+  /** Replaces the signing secret and returns the new one. The old secret stops working at once. */
+  async rotateSecret(actor: Actor, id: string, opts: WriteOptions = {}): Promise<string> {
+    if (opts.tx) return this.inTx(opts.tx).rotateSecret(actor, id);
+    await this.store.authorize(actor, 'webhooks.write');
+    await this.store.requireEndpoint(actor.tenantId, id);
+    const secret = generateSecret();
+    const [row] = await this.store.endpointsOf(this.store.deps.db, actor.tenantId).update({ secret: this.store.deps.box.seal(secret, secretAad(id)) }, eq(endpoints.id, id));
+    if (row !== undefined) await this.changed(secretRotated, row);
+    return secret;
+  }
+
+  /** Emits `event` for an endpoint whose change committed. */
+  private async changed(event: EventDef<EndpointChangedPayload>, row: EndpointRow): Promise<void> {
+    await this.store.deps.events?.emit(event, { endpointId: row.id, tenantId: row.tenantId, url: row.url, events: row.events, active: row.active });
+  }
+
+  /** The endpoints of the tenant, newest first. `opts.owner` narrows to the endpoints of one owner. */
+  async listEndpoints(actor: Actor, opts: { owner?: EndpointOwner } = {}): Promise<Endpoint[]> {
+    await this.store.authorize(actor, 'webhooks.read');
+    const rows = await this.store.deps.db
+      .select()
+      .from(endpoints)
+      .where(this.store.endpointsOf(this.store.deps.db, actor.tenantId).where(...(opts.owner === undefined ? [] : [ownerIs(opts.owner)])))
+      .orderBy(desc(endpoints.createdAt), desc(endpoints.id));
+    return rows.map(publicEndpoint);
+  }
+
+  async getEndpoint(actor: Actor, id: string): Promise<Endpoint | undefined> {
+    await this.store.authorize(actor, 'webhooks.read');
+    const row = await this.store.findEndpoint(actor.tenantId, id);
+    return row ? publicEndpoint(row) : undefined;
+  }
+
+  /**
+   * One page of the endpoints of the tenant, newest first, and the count of every endpoint.
+   * `limit` is 1 to 200 (default 50); `offset` is 0 or more.
+   */
+  async pageEndpoints(actor: Actor, page: PageInput = {}): Promise<Paged<Endpoint>> {
+    await this.store.authorize(actor, 'webhooks.read');
+    const { limit, offset } = this.store.checkPage(page, this.store.cfg.defaultLimit);
+    const scoped = this.store.endpointsOf(this.store.deps.db, actor.tenantId);
+    const [rows, total] = await Promise.all([
+      this.store.deps.db.select().from(endpoints).where(scoped.where()).orderBy(desc(endpoints.createdAt), desc(endpoints.id)).limit(limit).offset(offset),
+      scoped.count(),
+    ]);
+    return { rows: rows.map(publicEndpoint), total };
+  }
+
+  parseInput(input: Partial<EndpointInput>): z.infer<typeof endpointInput> {
+    const parsed = endpointInput.safeParse(input);
+    if (!parsed.success) {
+      throw new LaunchwrightError('webhooks.endpoint.invalid', `The webhook endpoint input is invalid: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`, {
+        cause: parsed.error,
+        context: { issues: parsed.error.issues.map((i) => i.path.join('.')) },
+      });
+    }
+    return parsed.data;
+  }
+
+  checkUrl(raw: string): Promise<URL> {
+    return checkEndpointUrl(raw, { allowHttp: this.store.cfg.allowHttp, lookup: this.store.deps.io.lookup });
+  }
+}

@@ -11,6 +11,7 @@ from typing import Any, TextIO
 
 from .errors import LaunchwrightError
 from .key_words import redact_matcher
+from .trace import trace_fields
 
 LEVELS = {
     "debug": logging.DEBUG,
@@ -44,7 +45,8 @@ class JsonFormatter(logging.Formatter):
     a row (``redact_matcher``) is hidden, so ``api_key`` is hidden and ``monkey`` is not. A key
     of ``allow`` or of ``secrets.redact.allow`` stays visible.
 
-    ``bindings`` go on every line. A field of the record with the same key wins.
+    ``bindings`` go on every line. A field of the record with the same key wins. A line written
+    inside a trace (``use_trace``) also gets ``requestId`` and ``traceId``.
     """
 
     def __init__(
@@ -74,6 +76,7 @@ class JsonFormatter(logging.Formatter):
             "msg": record.getMessage(),
         }
         fields = {
+            **trace_fields(),
             **self.bindings,
             **{k: v for k, v in vars(record).items() if k not in RECORD_ATTRS},
         }

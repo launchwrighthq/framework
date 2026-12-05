@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/webhooks.json",
+  "title": "webhooks events",
+  "description": "The events of the webhooks module. No payload holds a signing secret. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "webhooks.endpoint_failing",
+        "webhooks.endpoint_created",
+        "webhooks.endpoint_updated",
+        "webhooks.endpoint_deleted",
+        "webhooks.secret_rotated"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/webhooks.endpoint_failing"
+    },
+    {
+      "$ref": "#/$defs/webhooks.endpoint_created"
+    },
+    {
+      "$ref": "#/$defs/webhooks.endpoint_updated"
+    },
+    {
+      "$ref": "#/$defs/webhooks.endpoint_deleted"
+    },
+    {
+      "$ref": "#/$defs/webhooks.secret_rotated"
+    }
+  ],
+  "$defs": {
+    "webhooks.endpoint_failing": {
+      "title": "endpointFailing",
+      "description": "An endpoint failed webhooks.failingAfter attempts in a row. Written to the outbox in the transaction of the mark.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "webhooks.endpoint_failing"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "endpointId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "consecutiveFailures": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "endpointId",
+            "tenantId",
+            "consecutiveFailures"
+          ]
+        }
+      }
+    },
+    "webhooks.endpoint_created": {
+      "title": "endpointCreated",
+      "description": "An endpoint was added.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "webhooks.endpoint_created"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "endpointId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "active": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "endpointId",
+            "tenantId",
+            "url",
+            "events",
+            "active"
+          ]
+        }
+      }
+    },
+    "webhooks.endpoint_updated": {
+      "title": "endpointUpdated",
+      "description": "The URL, the event filter, the description or the active flag of an endpoint changed.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "webhooks.endpoint_updated"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "endpointId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "active": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "endpointId",
+            "tenantId",
+            "url",
+            "events",
+            "active"
+          ]
+        }
+      }
+    },
+    "webhooks.endpoint_deleted": {
+      "title": "endpointDeleted",
+      "description": "An endpoint and its delivery log were removed.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "webhooks.endpoint_deleted"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "endpointId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "active": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "endpointId",
+            "tenantId",
+            "url",
+            "events",
+            "active"
+          ]
+        }
+      }
+    },
+    "webhooks.secret_rotated": {
+      "title": "secretRotated",
+      "description": "An endpoint got a new signing secret. The old secret stops at once.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "webhooks.secret_rotated"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "endpointId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "active": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "endpointId",
+            "tenantId",
+            "url",
+            "events",
+            "active"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "webhooks.endpoint_failing",
+      "payload": {
+        "endpointId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "consecutiveFailures": 10
+      }
+    },
+    {
+      "name": "webhooks.endpoint_created",
+      "payload": {
+        "endpointId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "url": "https://example.com/hooks",
+        "events": [
+          "*"
+        ],
+        "active": true
+      }
+    },
+    {
+      "name": "webhooks.endpoint_updated",
+      "payload": {
+        "endpointId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "url": "https://example.com/hooks",
+        "events": [
+          "payments.*"
+        ],
+        "active": true
+      }
+    },
+    {
+      "name": "webhooks.endpoint_deleted",
+      "payload": {
+        "endpointId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "url": "https://example.com/hooks",
+        "events": [
+          "*"
+        ],
+        "active": false
+      }
+    },
+    {
+      "name": "webhooks.secret_rotated",
+      "payload": {
+        "endpointId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "url": "https://example.com/hooks",
+        "events": [
+          "*"
+        ],
+        "active": true
+      }
+    }
+  ]
+}

@@ -4,7 +4,7 @@ import { datadogSite } from '../../services/datadog.mts';
 import { type FetchLike, globalFetch, type HttpOptions, httpConfig, post } from '../../services/http.mts';
 import type { Tags } from './contract.mts';
 
-export const datadogMetricsConfig = z.object({
+export const datadogMetricsConfig = z.strictObject({
   /** The Datadog API key. It goes in the `DD-API-KEY` header and never into a log. */
   apiKey: z.string().min(1),
   /** The Datadog site, for example `datadoghq.com` or `datadoghq.eu`. Only the known sites pass. */

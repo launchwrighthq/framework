@@ -2,7 +2,7 @@
 import { mkdir } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { appModuleKeys, type EnvRegistry, findModuleEnv, type SliceOptions } from '@launchwrighthq/env';
-import { LaunchwrightError, projectStamp, type Stamp, systemClock } from '@launchwrighthq/kernel';
+import { LaunchwrightError, messageOf, projectStamp, type Stamp, systemClock } from '@launchwrighthq/kernel';
 import { shq } from '@launchwrighthq/kernel/text';
 import type { TunnelManager } from '@launchwrighthq/tunnel';
 import { WEBHOOK_PORTS } from '../config.mts';
@@ -443,7 +443,7 @@ function stopper(
         try {
           released = await releaseOnStop({ ctx, f: p.fleet, supervisor, names: p.names, nonce, hooks });
         } catch (cause) {
-          ctx.err(`fleet: release failed: ${(cause as Error).message}`);
+          ctx.err(`fleet: release failed: ${messageOf(cause)}`);
           released = false;
         }
       }
@@ -457,7 +457,7 @@ function changeQueue(err: (line: string) => void): { enqueue: (what: string, fn:
   let queue: Promise<void> = Promise.resolve();
   return {
     enqueue(what, fn) {
-      queue = queue.then(fn).catch((cause: unknown) => err(`${what} failed: ${(cause as Error).message}`));
+      queue = queue.then(fn).catch((cause: unknown) => err(`${what} failed: ${messageOf(cause)}`));
       return queue;
     },
     drain: () => queue,
@@ -656,7 +656,7 @@ async function openTunnels(
     manager = ctx.tunnels ? ctx.tunnels(driverName) : tunnelManager(p.config, driverName);
   } catch (cause) {
     if (wanting.some(required)) throw cause;
-    ctx.err(`no tunnels: ${(cause as Error).message}`);
+    ctx.err(`no tunnels: ${messageOf(cause)}`);
     return urls;
   }
   for (const name of wanting) {
@@ -664,15 +664,16 @@ async function openTunnels(
     if (port === undefined) throw new LaunchwrightError('dev.tunnel.port', `Surface ${name} has a tunnel but no port. Set dev.surfaces.${name}.port.`);
     try {
       const driver = manager.driver(surfaceDriver(name));
-      const tunnel = await driver.open(port, { name: `${p.project}-${name}` });
+      const instance = p.dev.surfaces[name]!.tunnelInstance;
+      const tunnel = await driver.open(port, { name: `${p.project}-${name}`, ...(instance ? { instance } : {}) });
       const check = p.dev.surfaces[name]!.webhook ? (url: string) => checkWebhookPort(name, driver.name, url) : undefined;
-      open.push({ surface: name, port, driver, tunnel, ...(check ? { check } : {}) });
+      open.push({ surface: name, port, driver, tunnel, ...(instance ? { instance } : {}), ...(check ? { check } : {}) });
       check?.(tunnel.url);
       urls[name] = tunnel.url;
       await state.add({ target: name, port, url: tunnel.url, driver: driver.name, holder: 'dev' }, tunnel.pid);
     } catch (cause) {
       if (required(name) || (cause instanceof LaunchwrightError && cause.code === 'tunnel.webhook.port')) throw cause;
-      ctx.err(`tunnel for ${name} failed: ${(cause as Error).message}`);
+      ctx.err(`tunnel for ${name} failed: ${messageOf(cause)}`);
     }
   }
   return urls;
@@ -727,7 +728,7 @@ async function teardown(ctx: DevContext, s: Held): Promise<boolean> {
     try {
       await step();
     } catch (cause) {
-      ctx.err(`teardown: cannot ${what}: ${(cause as Error).message}`);
+      ctx.err(`teardown: cannot ${what}: ${messageOf(cause)}`);
       ok = false;
     }
   }

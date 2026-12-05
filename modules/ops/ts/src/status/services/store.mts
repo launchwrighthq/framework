@@ -1,5 +1,5 @@
 // The state of the status app per chat, in table `ops_status_message`.
-import type { Db } from '@launchwrighthq/db';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import { eq } from 'drizzle-orm';
 import { type SupplierState, statusMessages } from '../schema.mts';
@@ -17,7 +17,7 @@ export interface StatusRecord {
 /** Reads and writes the record of a chat. */
 export interface StatusStore {
   load(chatId: string): Promise<StatusRecord | undefined>;
-  save(record: StatusRecord): Promise<void>;
+  save(record: StatusRecord, opts?: WriteOptions): Promise<void>;
 }
 
 /** The store on table `ops_status_message`, one row per chat. */
@@ -33,7 +33,8 @@ export class DbStatusStore implements StatusStore {
     return row ? { chatId: row.chatId, messageId: row.messageId, states: row.states, alerts: row.alerts } : undefined;
   }
 
-  async save(r: StatusRecord): Promise<void> {
+  async save(r: StatusRecord, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).save(r);
     const values = { chatId: r.chatId, messageId: r.messageId, states: r.states, alerts: r.alerts };
     await this.db
       .insert(statusMessages)

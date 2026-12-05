@@ -4,7 +4,7 @@ import type { CacheManager } from '@launchwrighthq/cache';
 import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { checkSessionWrite, SESSION_SPEC_VERSION, type SessionStore } from './contract.mts';
 
-export const cacheSessionConfig = z.object({
+export const cacheSessionConfig = z.strictObject({
   /** The cache driver. Default: the cache module's default. */
   store: z.string().min(1).optional(),
   prefix: z.string().default('telegram:s:'),

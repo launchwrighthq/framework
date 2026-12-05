@@ -1,4 +1,4 @@
-import type { Db } from '@launchwrighthq/db';
+import type { Db, WriteOptions } from '@launchwrighthq/db';
 import type { Actor, ActorVia } from '@launchwrighthq/kernel';
 // The public types of the audit log.
 
@@ -113,8 +113,11 @@ export type AuditExportQuery = Omit<AuditQuery, 'limit' | 'offset' | 'cursor'>;
 
 /** The audit log. Append-only: it has no update or delete method. */
 export interface AuditLog {
-  /** `opts.db` writes through the caller's transaction, so the row commits with the change. */
-  record(input: AuditRecordInput, opts?: { db?: Db }): Promise<AuditEntry>;
+  /**
+   * `opts.tx` writes through the caller's transaction, so the row commits with the change.
+   * `opts.db` is the older name of `opts.tx`.
+   */
+  record(input: AuditRecordInput, opts?: WriteOptions & { db?: Db }): Promise<AuditEntry>;
   query(q: AuditQuery): Promise<AuditPage>;
   /** Each value of `field` once, in ascending order, for a filter list. Null values are left out. */
   distinct(field: AuditDistinctField, q: AuditDistinctQuery): Promise<string[]>;
@@ -125,5 +128,5 @@ export interface AuditLog {
    */
   exportCsv(q: AuditExportQuery, opts?: { actor?: Actor; ip?: string | null }): Promise<string>;
   /** Deletes the rows of every tenant older than `olderThan`, for retention jobs. Returns the count. */
-  prune(olderThan: Date): Promise<number>;
+  prune(olderThan: Date, opts?: WriteOptions): Promise<number>;
 }

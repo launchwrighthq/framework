@@ -1,5 +1,6 @@
 import type { Db } from '@launchwrighthq/db';
 import { createTestDb } from '@launchwrighthq/db/testing';
+import type { EventBus } from '@launchwrighthq/kernel';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   type Actor,
@@ -389,6 +390,34 @@ describe('RbacStore: deleteRole', () => {
         tenantId: TENANT_A,
         tx: true,
       },
+    ]);
+  });
+});
+
+describe('RbacStore: events', () => {
+  it('emits one event per change and none for a change that writes no row', async () => {
+    const seen: Array<[string, unknown]> = [];
+    const events: Pick<EventBus, 'emit'> = {
+      emit: async (e, payload) => {
+        seen.push([e.name, payload]);
+      },
+    };
+    const store = new RbacStore(db, registry, { events });
+    const created = await store.createRole(SYSTEM, { slug: 'editor', label: 'Editor', tenantId: TENANT_A });
+    await store.grant(SYSTEM, created.id, ['notes.read']);
+    await store.grant(SYSTEM, created.id, ['notes.read']);
+    await store.assign(SYSTEM, 'u1', created.id, TENANT_A);
+    await store.assign(SYSTEM, 'u1', created.id, TENANT_A);
+    await store.unassign(SYSTEM, 'u1', created.id, TENANT_A);
+    await store.revoke(SYSTEM, created.id, ['notes.read']);
+    await store.deleteRole(SYSTEM, created.id);
+    expect(seen).toEqual([
+      ['rbac.role_created', { roleId: created.id, slug: 'editor', tenantId: TENANT_A }],
+      ['rbac.permissions_granted', { roleId: created.id, permissions: ['notes.read'] }],
+      ['rbac.role_assigned', { userId: 'u1', roleId: created.id, tenantId: TENANT_A }],
+      ['rbac.role_unassigned', { userId: 'u1', roleId: created.id, tenantId: TENANT_A }],
+      ['rbac.permissions_revoked', { roleId: created.id, permissions: ['notes.read'] }],
+      ['rbac.role_deleted', { roleId: created.id, slug: 'editor', tenantId: TENANT_A }],
     ]);
   });
 });

@@ -5,7 +5,7 @@
 import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { checkStateWrite, STATE_SPEC_VERSION, type StateOptions, type StateStore } from './contract.mts';
 
-const memoryStateConfig = z.object({
+export const memoryStateConfig = z.strictObject({
   maxSize: z.number().int().positive().default(10_000),
 });
 

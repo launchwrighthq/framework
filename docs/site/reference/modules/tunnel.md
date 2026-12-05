@@ -2,7 +2,7 @@
 
 # Module tunnel {#tunnel}
 
-Public tunnels to a local port: cloudflared, ngrok, tailscale and caddy-tailscale drivers
+Tunnels to a local port: cloudflared, ngrok and tailscale drivers
 
 - Languages: `ts`
 - Required modules: `kernel`
@@ -19,7 +19,8 @@ Public tunnels to a local port: cloudflared, ngrok, tailscale and caddy-tailscal
 | Export | What it does |
 |---|---|
 | `TUNNEL` | The token of the `TunnelManager`. `driver()` gives the default driver, `driver(name)` a named one. |
-| `TunnelDriver.open(port, { hostname?, name? })` | Opens a tunnel to `http://127.0.0.1:<port>`. A tool driver resolves only after the URL answers over HTTPS (see Readiness). Resolves with `{ url, pid?, readiness?, closed, close() }`. |
+| `TunnelDriver.open(port, { hostname?, name?, instance?, socket? })` | Opens a tunnel to `http://127.0.0.1:<port>`. A tool driver resolves only after the URL answers over HTTPS (see Readiness). Resolves with `{ url, pid?, readiness?, closed, close() }`. `instance` and `socket` name the `tailscaled` of a `tailscale` tunnel (see Dev tailnet instances); the other drivers ignore them. |
+| `devTailnetRoot(env?, home?)`, `instanceSocket(driver, name, root)`, `INSTANCE_NAME` | The socket rule of the dev tailnet instances, for a consumer that reads the same paths. |
 | `Tunnel.closed` | A promise that resolves when the tunnel ends: after `close()` or `closeAll()`, or when the tool exits by itself. `lw dev` waits on it and opens the tunnel again (see the `dev` README). |
 | `TunnelDriver.status()` | Lists the open tunnels: `port`, `url`, `name`, `pid`. A tool that exits drops its tunnel and resolves its `closed`. |
 | `FakeTunnelDriver.drop(port)` | The `fake` driver only: ends the tunnels of a port as an exiting tool does. The next open of that port gives a new URL, `https://<name>-<port>-<n>.<domain>` after the n-th drop. |
@@ -32,7 +33,7 @@ Public tunnels to a local port: cloudflared, ngrok, tailscale and caddy-tailscal
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `default` | `string` | `"cloudflared"` | The driver that `driver()` gives: `cloudflared`, `ngrok`, `tailscale`, `caddy-tailscale` or `fake`. |
+| `default` | `string` | `"cloudflared"` | The driver that `driver()` gives: `cloudflared`, `ngrok`, `tailscale` or `fake`. |
 | `drivers.<name>` | `object` | `{}` | The config of each driver. Boot builds each driver and stops on a bad key. |
 | `readiness` | `string \| object` | optional | The readiness check of each tool driver that sets no `readiness` key of its own. |
 

@@ -4,7 +4,7 @@ import type { TelegramDelivery, TelegramSenderBridge } from '../../services/tele
 import { CHANNEL_SPEC_VERSION, type Channel, type ChannelLimits, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
 
 /** Config of the `telegram` channel (Bot API `sendMessage`). */
-export const telegramChannelConfig = z.object({
+export const telegramChannelConfig = z.strictObject({
   /** The bot token from BotFather. It goes only into the request path, never into a log. */
   botToken: z.string().regex(/^\d+:[A-Za-z0-9_-]+$/, 'a bot token looks like 123456:ABC-def'),
   endpoint: z.url().default('https://api.telegram.org'),

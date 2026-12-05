@@ -8,7 +8,7 @@ export const DOH_URL = 'https://cloudflare-dns.com/dns-query';
 const NOERROR = 0;
 const NXDOMAIN = 3;
 
-const dohConfig = z.object({
+export const dohConfig = z.strictObject({
   /** The DoH JSON endpoint. */
   url: z.url().default(DOH_URL),
   /** The time limit of one lookup. */

@@ -8,8 +8,7 @@ import { bootConsoleTest, type ConsoleTest, json, T1 } from '@launchwrighthq/con
 import { DB } from '@launchwrighthq/db';
 import { mailProvider } from '@launchwrighthq/mail';
 import { notifyProvider, notifyTables } from '@launchwrighthq/notify';
-import { queueProvider } from '@launchwrighthq/queue';
-import { createQueueTables } from '@launchwrighthq/queue/testing';
+import { queueProvider, queueTables } from '@launchwrighthq/queue';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { afterEach, describe, expect, it } from 'vitest';
 import { broadcastsConsole } from '../../../src/console/index.mts';
@@ -27,7 +26,7 @@ afterEach(async () => {
 async function boot(withTranslator = true): Promise<ConsoleTest> {
   t = await bootConsoleTest({
     providers: [queueProvider, secretsProvider, mailProvider, cacheProvider, notifyProvider, authProvider, broadcastsProvider],
-    tables: [...authTables, ...notifyTables, ...broadcastsTables],
+    tables: [...queueTables, ...authTables, ...notifyTables, ...broadcastsTables],
     extensions: [broadcastsConsole],
     config: {
       queue: { default: 'postgres', outbox: { relay: false }, retention: { enabled: false }, scheduler: { enabled: false } },
@@ -38,7 +37,6 @@ async function boot(withTranslator = true): Promise<ConsoleTest> {
       notify: { digest: { enabled: false }, retention: { enabled: false } },
     },
     seed: async (app) => {
-      await createQueueTables(app.get(DB));
       if (withTranslator) app.instance(BROADCAST_TRANSLATOR, fakeTranslator());
     },
   });

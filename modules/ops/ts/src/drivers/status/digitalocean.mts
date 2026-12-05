@@ -4,7 +4,7 @@ import { formatMoney, fromMinor, money } from '../../services/money.mts';
 import { balanceReading } from '../../services/reading.mts';
 import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './contract.mts';
 
-export const digitaloceanStatusConfig = z.object({
+export const digitaloceanStatusConfig = z.strictObject({
   /** A read-scoped personal access token. */
   token: z.string().min(1),
   /** USD of credit below which the account needs a person. */

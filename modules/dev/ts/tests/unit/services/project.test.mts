@@ -54,6 +54,11 @@ describe('dev config', () => {
     expect(err.message).toContain('dev.services.postgres.when');
   });
 
+  it('refuses a tunnelInstance that is not a dev tailnet instance name', () => {
+    expect(parseDevConfig({ dev: { surfaces: { web: { cmd: 'vite', tunnelInstance: 'shop-web' } } } }).surfaces.web?.tunnelInstance).toBe('shop-web');
+    expect(() => parseDevConfig({ dev: { surfaces: { web: { cmd: 'vite', tunnelInstance: '../Shop' } } } })).toThrow(/dev\.surfaces\.web\.tunnelInstance/);
+  });
+
   it('rejects an unknown service kind', () => {
     expect(() => parseDevConfig({ dev: { services: { mysql: {} } } })).toThrow(/dev\.services\.mysql|dev\.services/);
   });

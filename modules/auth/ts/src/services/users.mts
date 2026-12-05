@@ -1,6 +1,6 @@
 // Users and identities. A project extends `UserRepository` and rebinds `USERS`.
 import { and, desc, eq, ilike, ne, or } from 'drizzle-orm';
-import { type Db, type PageQuery, paged, scopedQuery, tenantScope } from '@launchwrighthq/db';
+import { type Db, paged, type PageQuery, scopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import type { VerifiedIdentity } from '../drivers/method/contract.mts';
 import { identities, users } from '../schema/index.mts';
@@ -55,7 +55,8 @@ export class UserRepository {
   }
 
   /** Sets the IANA time zone of a user, or clears it with null. */
-  async setTimezone(tenantId: string, id: string, timezone: string | null): Promise<void> {
+  async setTimezone(tenantId: string, id: string, timezone: string | null, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).setTimezone(tenantId, id, timezone);
     await scopedQuery(this.db, users, tenantScope(tenantId)).update({ timezone }, eq(users.id, id));
   }
 
@@ -63,7 +64,8 @@ export class UserRepository {
    * Removes the identity of `provider` from a user. The last sign-in identity stays: 409
    * `auth.identity.last`. An unknown provider gives 404 `auth.identity.unknown`. Gives the row.
    */
-  async unlink(tenantId: string, userId: string, provider: string): Promise<Identity> {
+  async unlink(tenantId: string, userId: string, provider: string, opts: WriteOptions = {}): Promise<Identity> {
+    if (opts.tx) return withTx(this, opts.tx).unlink(tenantId, userId, provider);
     const held = await this.identitiesOf(tenantId, userId);
     const gone = held.filter((i) => i.provider === provider);
     if (gone.length === 0) throw authError(404, 'auth.identity.unknown', `The account has no ${provider} identity`);
@@ -86,7 +88,8 @@ export class UserRepository {
     return scopedQuery(this.db, users, tenantScope(tenantId)).first(eq(users.email, normalEmail(email)));
   }
 
-  async create(tenantId: string, input: { email?: string | null; displayName?: string; locale?: string }): Promise<User> {
+  async create(tenantId: string, input: { email?: string | null; displayName?: string; locale?: string }, opts: WriteOptions = {}): Promise<User> {
+    if (opts.tx) return withTx(this, opts.tx).create(tenantId, input);
     const [row] = await scopedQuery(this.db, users, tenantScope(tenantId)).insert({
       email: input.email == null ? null : normalEmail(input.email),
       ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
@@ -96,7 +99,8 @@ export class UserRepository {
   }
 
   /** Sets `active` or `blocked`. A `merged` tombstone comes only from `AccountMerger`. */
-  async setStatus(tenantId: string, id: string, status: 'active' | 'blocked'): Promise<void> {
+  async setStatus(tenantId: string, id: string, status: 'active' | 'blocked', opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).setStatus(tenantId, id, status);
     await scopedQuery(this.db, users, tenantScope(tenantId)).update({ status }, eq(users.id, id));
   }
 
@@ -121,7 +125,8 @@ export class UserRepository {
   }
 
   /** Adds or replaces the identity `(provider, subject)` of a user. `secret` is for `password` only. */
-  async link(tenantId: string, userId: string, identity: VerifiedIdentity, secret?: string): Promise<void> {
+  async link(tenantId: string, userId: string, identity: VerifiedIdentity, secret?: string, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).link(tenantId, userId, identity, secret);
     if (this.onePerProvider) {
       const other = await scopedQuery(this.db, identities, tenantScope(tenantId)).first(
         and(eq(identities.userId, userId), eq(identities.provider, identity.provider), ne(identities.subject, identity.subject)),
@@ -154,7 +159,8 @@ export class UserRepository {
    *    409 `auth.email.taken` when merge is off.
    * The identity's `last_used_at` is set each time.
    */
-  async resolve(tenantId: string, identity: VerifiedIdentity, opts: ResolveOptions): Promise<{ user: User; how: Resolution }> {
+  async resolve(tenantId: string, identity: VerifiedIdentity, opts: ResolveOptions & WriteOptions): Promise<{ user: User; how: Resolution }> {
+    if (opts.tx) return withTx(this, opts.tx).resolve(tenantId, identity, { ...opts, tx: undefined });
     const scope = tenantScope(tenantId);
     const key = and(eq(identities.provider, identity.provider), eq(identities.subject, identity.subject));
     const found = await scopedQuery(this.db, identities, scope).update({ lastUsedAt: this.clock.date() }, key);

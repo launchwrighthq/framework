@@ -1,12 +1,13 @@
 import { CACHE } from '@launchwrighthq/cache';
 import { DB } from '@launchwrighthq/db';
-import { type App, CLOCK, CONFIG, type Container, LOGGER, provider } from '@launchwrighthq/kernel';
+import { type App, CLOCK, CONFIG, type Container, type EventBus, EVENTS, LOGGER, provider } from '@launchwrighthq/kernel';
 import { SECRETS } from '@launchwrighthq/secrets';
 import { type LlmConfig, llmConfig } from '../config.mts';
 import { checkLlm, llmManagerOf } from '../provider.mts';
 import { ConcurrencyCap } from '../services/concurrency.mts';
 import type { LlmManager } from '../services/manager.mts';
-import { LLM, LLM_LEDGER } from '../tokens.mts';
+import { defaultAnswerCheck, defaultChainWalk, defaultFailover } from '../services/policies.mts';
+import { LLM, LLM_ANSWER_CHECK, LLM_CHAIN_WALK, LLM_FAILOVER, LLM_LEDGER } from '../tokens.mts';
 import { LEDGER_PURGE_CRON, LEDGER_PURGE_SCHEDULE, ledgerPurgeJob } from './jobs/ledger-purge.job.mts';
 import { CallLog } from './services/calls.mts';
 import { DbLedger } from './services/ledger.mts';
@@ -29,11 +30,17 @@ function build(c: Container): LlmManager {
   });
 }
 
+/** The kernel event bus as the `events` option of a store, or no option in a container without one. */
+function busOf(c: Container): { events?: EventBus } {
+  return c.has(EVENTS) ? { events: c.get(EVENTS) } : {};
+}
+
 /** The schedule of job `llm.ledger.purge` per app, removed at the shutdown of that app. */
 const unschedulePurge = new WeakMap<App, () => void>();
 
 /**
- * Binds `LLM`, `LLM_LEDGER`, `LLM_PRICES`, `LLM_PROMPT_OVERRIDES` and `LLM_CALLS`. `SECRETS` and
+ * Binds `LLM`, `LLM_LEDGER`, `LLM_PRICES`, `LLM_PROMPT_OVERRIDES`, `LLM_CALLS`, and the default
+ * policies on `LLM_FAILOVER`, `LLM_ANSWER_CHECK` and `LLM_CHAIN_WALK`. `SECRETS` and
  * `CACHE` are optional: without SECRETS the service has no key reader, and a profile with a key
  * reference fails its call with `llm.keys.missing`. Boot checks every profile, chain and prompt
  * file, so a bad config fails with the key named, never at the first call. With the `queue`
@@ -46,9 +53,12 @@ export const llmProvider = provider({
   register(app) {
     const cfg = app.get(CONFIG).section<LlmConfig>('llm');
     app.singleton(LLM_LEDGER, (c) => new DbLedger(c.get(DB)));
-    app.singleton(LLM_PRICES, (c) => new PriceBook(c.get(DB), { cacheMs: cfg.prices.cacheMs }));
-    app.singleton(LLM_PROMPT_OVERRIDES, (c) => new PromptOverrides(c.get(DB), { cacheMs: cfg.prompts.cacheMs }));
+    app.singleton(LLM_PRICES, (c) => new PriceBook(c.get(DB), { cacheMs: cfg.prices.cacheMs, ...busOf(c) }));
+    app.singleton(LLM_PROMPT_OVERRIDES, (c) => new PromptOverrides(c.get(DB), { cacheMs: cfg.prompts.cacheMs, ...busOf(c) }));
     app.singleton(LLM_CALLS, (c) => new CallLog(c.get(DB)));
+    app.instance(LLM_FAILOVER, defaultFailover);
+    app.instance(LLM_ANSWER_CHECK, defaultAnswerCheck);
+    app.instance(LLM_CHAIN_WALK, defaultChainWalk);
     app.singleton(LLM, build);
   },
   async boot(app) {

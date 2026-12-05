@@ -27,11 +27,11 @@ export {
 export { balanceReading } from './services/reading.mts';
 export { signGet, type SignedGet } from './services/sigv4.mts';
 export { serviceAccountAssertion, serviceAccountToken } from './services/google-token.mts';
-export { type AwsOptions, type CostExplorerLike } from './services/aws.mts';
+export { awsCostSourceConfig, awsStatusConfig } from './services/aws-config.mts';
 export { opsCommand, type OpsCommandOptions } from './commands/ops.command.mts';
 
 export { type Quota, STATUS_CAPABILITIES, STATUS_SPEC_VERSION, type StatusCapability, type StatusProbe, type StatusReading } from './drivers/status/contract.mts';
-export { AwsStatusProbe, awsStatusConfig } from './drivers/status/aws.mts';
+export { DeferredAwsStatusProbe } from './services/aws-status-deferred.mts';
 export { BunnyStatusProbe, bunnyStatusConfig } from './drivers/status/bunny.mts';
 export { CLOUDFLARE_UNPAID, CloudflareStatusProbe, cloudflareStatusConfig } from './drivers/status/cloudflare.mts';
 export { CONTABO_ATTENTION, ContaboStatusProbe, contaboStatusConfig } from './drivers/status/contabo.mts';
@@ -54,7 +54,7 @@ export { OpenrouterStatusProbe, openrouterStatusConfig } from './drivers/status/
 export { cardExpiresAt, REDIS_CLOUD_HEALTHY, RedisCloudStatusProbe, redisCloudStatusConfig } from './drivers/status/redis-cloud.mts';
 
 export { BASES, type Basis, COST_CAPABILITIES, COST_SPEC_VERSION, type CostLine, type CostSource } from './drivers/cost/contract.mts';
-export { AwsCostSource, awsCostSourceConfig } from './drivers/cost/aws.mts';
+export { DeferredAwsCostSource } from './services/aws-cost-deferred.mts';
 export { ContaboCostSource, contaboCostConfig } from './drivers/cost/contabo.mts';
 export { DigitaloceanCostSource, digitaloceanCostConfig } from './drivers/cost/digitalocean.mts';
 export { costMinor, GpuCostSource, gpuCostConfig } from './drivers/cost/gpu.mts';

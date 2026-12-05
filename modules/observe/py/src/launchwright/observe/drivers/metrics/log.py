@@ -6,16 +6,17 @@ import asyncio
 from datetime import UTC, datetime
 from typing import Any
 
+from launchwright.kernel import SectionModel
 from launchwright.observe.drivers.log.contract import LogDriver, LogRecord
 from launchwright.observe.services.aggregate import BufferedMetricsDriver, Series, js_number
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 
-class LogMetricsSettings(BaseModel):
+class LogMetricsSettings(SectionModel):
     """Config of the ``log`` metrics driver. It takes the TS key names (``intervalMs``)."""
 
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     driver: str | None = Field(default=None, min_length=1)
     """The log driver to write to. The default is the default log driver."""

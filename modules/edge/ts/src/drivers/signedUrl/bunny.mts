@@ -10,9 +10,9 @@ const encoder = new TextEncoder();
 export const BUNNY_MAX_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 /** The `signedUrl` table of the Bunny driver config (`edge.providers.bunny.signedUrl`). */
-const verifyConfig = z.looseObject({
+export const verifyConfig = z.looseObject({
   signedUrl: z
-    .object({
+    .strictObject({
       /** Accept the older SHA-256 token in `verify`. Default false. */
       acceptLegacy: z.boolean().default(false),
       /** `verify` refuses an expiry more than this many seconds after now. */

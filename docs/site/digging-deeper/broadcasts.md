@@ -224,8 +224,10 @@ await app.get(BROADCASTS).send(tenantId, campaign.id, { at: new Date('2026-12-01
 ### Pausing, Resuming and Cancelling {#pausing-resuming-and-cancelling}
 
 `pause` holds the rows that wait, with one update statement for the whole campaign. `resume` puts
-them back in the queue and queues the page after the cursor. The release runs in chunks of 1,000
-rows, with one transaction and one update statement per chunk. `cancel` ends the pending rows as `failed` with the reason `broadcasts.cancelled`, and the
+them back in the queue and queues the page after the cursor. The release runs in chunks of
+`notify.campaigns.releaseChunk` rows (default 1,000), with one transaction, one update statement
+and one multi-row job insert per chunk. `cancel` ends the pending rows as `failed` with the reason
+`broadcasts.cancelled`, and the
 stats count them as cancelled. A pause survives a restart, because the state is in the database:
 
 ```ts
@@ -361,6 +363,10 @@ with the target locale. A test of a full send boots `db`, `queue`, `rbac`, `auth
 `broadcasts` on PGlite with a `FakeChannel`, and runs the jobs with `worker.runOnce()`, as
 [Notifications](notifications.md#testing) shows. The campaign tests of the module show that setup,
 including the check that a paused campaign resumes after a restart without a duplicate delivery.
+
+The write methods of `CampaignService` and `Templates` (`create`, `update`, `remove`, `send`,
+`pause`, `resume`, `cancel`) take an optional `{ tx }` and then run in the transaction of the
+caller. See [Joining a Transaction](../architecture/kernel-container.md#joining-a-transaction).
 
 ## Reference {#reference}
 

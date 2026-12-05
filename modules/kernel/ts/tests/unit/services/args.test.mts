@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LaunchwrightError } from '../../../src/index.mts';
-import { parseCommandArgs, UsageError } from '../../../src/services/args.mts';
+import { parseCommandArgs, runCommand, UsageError } from '../../../src/services/args.mts';
 
 const SPEC = { values: ['out', 'limit'], switches: ['check', 'dry-run'], repeated: ['rename'] } as const;
 const parse = (argv: string[]) => parseCommandArgs(SPEC, argv);
@@ -69,5 +69,28 @@ describe('UsageError', () => {
     const err = new UsageError('--limit must be a positive integer');
     expect(err).toBeInstanceOf(LaunchwrightError);
     expect(err).toMatchObject({ code: 'kernel.usage', name: 'UsageError', message: '--limit must be a positive integer' });
+  });
+});
+
+describe('runCommand', () => {
+  it('gives exit code 2 with the usage lines for a UsageError', async () => {
+    const lines: string[] = [];
+    const code = await runCommand(() => Promise.reject(new UsageError('no subcommand')), { err: (l) => lines.push(l), lines: ['usage: lw demo'], prefix: 'lw demo: ' });
+    expect({ code, lines }).toEqual({ code: 2, lines: ['lw demo: no subcommand', 'usage: lw demo'] });
+  });
+
+  it('gives exit code 1 with the code and the message of another LaunchwrightError', async () => {
+    const lines: string[] = [];
+    const code = await runCommand(
+      () => {
+        throw new LaunchwrightError('demo.failed', 'it broke');
+      },
+      { err: (l) => lines.push(l) },
+    );
+    expect({ code, lines }).toEqual({ code: 1, lines: ['demo.failed: it broke'] });
+  });
+
+  it('lets an error that is no LaunchwrightError go up', async () => {
+    await expect(runCommand(() => Promise.reject(new TypeError('bug')), { err: () => undefined })).rejects.toThrow('bug');
   });
 });

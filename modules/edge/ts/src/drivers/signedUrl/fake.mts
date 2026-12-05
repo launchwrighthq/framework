@@ -3,7 +3,7 @@ import { FakeStateDriver } from '../../services/fake.mts';
 import { checkSignedUrl, signUrl } from '../../services/signed-url.mts';
 import { refuseDirectoryScope, type SignedUrlDriver, type SignedUrlSettings, type SignOptions } from './contract.mts';
 
-const config = z.object({ signingKey: z.string().min(1).default('fake-signing-key') });
+export const config = z.strictObject({ signingKey: z.string().min(1).default('fake-signing-key') });
 
 /** The `signedUrl` fake: the framework token, with a fixed key unless the config gives one. */
 export class FakeSignedUrlDriver extends FakeStateDriver<SignedUrlSettings> implements SignedUrlDriver {

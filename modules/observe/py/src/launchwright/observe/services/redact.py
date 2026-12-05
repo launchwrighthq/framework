@@ -7,7 +7,7 @@ import re
 import traceback
 from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
-from typing import Any
+from typing import Any, NewType
 
 from launchwright.kernel.key_words import RedactLists, redact_lists
 
@@ -34,6 +34,10 @@ REDACT_TERMS: tuple[str, ...] = (
     "client key",
 )
 REDACTED = "[redacted]"
+
+RedactWords = NewType("RedactWords", tuple[str, ...])
+"""The terms that redaction hides before a driver sends a record. ``ObserveProvider`` provides
+``REDACT_TERMS``; a project provider after it in the list provides its own."""
 
 _CAMEL = re.compile(r"([a-z0-9])([A-Z])")
 _ACRONYM = re.compile(r"([A-Z]+)([A-Z][a-z])")
@@ -70,15 +74,23 @@ def secret_key_test(
     return test
 
 
-_project: list[tuple[RedactLists, Callable[[str], bool]]] = []
+_base: list[tuple[str, ...]] = [REDACT_TERMS]
+_project: list[tuple[RedactLists, tuple[str, ...], Callable[[str], bool]]] = []
+
+
+def use_redact_terms(terms: Iterable[str]) -> None:
+    """Sets the terms that the default rule takes in place of ``REDACT_TERMS``. ``ObserveProvider``
+    passes the provided ``RedactWords`` when it builds a manager, and ``REDACT_TERMS`` at close."""
+    _base[0] = tuple(terms)
 
 
 def _is_secret_default(key: str) -> bool:
-    """The default rule: ``REDACT_TERMS`` and the project lists of ``secrets.redact``."""
-    lists = redact_lists()
-    if not _project or _project[0][0] is not lists:
-        _project[:] = [(lists, secret_key_test((*REDACT_TERMS, *lists.words), lists.allow))]
-    return _project[0][1](key)
+    """The default rule: the terms of ``use_redact_terms`` and the project lists of
+    ``secrets.redact``."""
+    lists, base = redact_lists(), _base[0]
+    if not _project or _project[0][0] is not lists or _project[0][1] is not base:
+        _project[:] = [(lists, base, secret_key_test((*base, *lists.words), lists.allow))]
+    return _project[0][2](key)
 
 
 def _error(value: BaseException) -> dict[str, Any]:

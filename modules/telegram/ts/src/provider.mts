@@ -4,7 +4,7 @@
 import { ACCOUNT_FOLD_HOOKS, DB } from '@launchwrighthq/db';
 import { RATE_POLICIES } from '@launchwrighthq/http';
 import { LOCALE_RESOLVER, MESSAGES } from '@launchwrighthq/i18n';
-import { type App, BootError, CLOCK, CONFIG, type Container, LOGGER, provider, type Stamp } from '@launchwrighthq/kernel';
+import { type App, BootError, CLOCK, CONFIG, type Container, EVENTS, LOGGER, provider, type Stamp } from '@launchwrighthq/kernel';
 import { leader, schedule } from '@launchwrighthq/queue';
 import { PERMISSIONS } from '@launchwrighthq/rbac';
 import { SEALED_BOX, SECRETS } from '@launchwrighthq/secrets';
@@ -110,13 +110,13 @@ function bindStores(app: App, cfg: TelegramConfig, bots: StaticBot[], tokens: Re
   app.singleton(TELEGRAM_ACCESS, () => new DefaultAccessPolicy());
   app.singleton(TELEGRAM_ROLES, (c) =>
     cfg.access.provider === 'db'
-      ? new DbRoleProvider(() => c.get(DB), cfg.access, async (botId) => (await c.get(TELEGRAM_BOTS).get(botId))?.tenantId)
+      ? new DbRoleProvider(() => c.get(DB), cfg.access, async (botId) => (await c.get(TELEGRAM_BOTS).get(botId))?.tenantId, () => c.getOr(EVENTS, undefined))
       : new ConfigRoleProvider(cfg.access, bots.map((b) => b.id)),
   );
   app.singleton(TELEGRAM_TRANSLATOR, (c) => (c.has(MESSAGES) && c.has(LOCALE_RESOLVER) ? new I18nTranslator(c.get(MESSAGES), c.get(LOCALE_RESOLVER)) : new PlainTranslator()));
   app.singleton(TELEGRAM_CODEC, (c) => new CallbackCodec(() => c.get(TELEGRAM_SESSIONS).driver(), { refTtlMs: cfg.callbacks.refTtlMs }));
   app.singleton(TELEGRAM_DEDUPE, (c) => ((cfg.dedupe ?? 'db') === 'db' ? new DbInboundDedupe(() => c.get(DB)) : new MemoryInboundDedupe()));
-  app.singleton(TELEGRAM_BLOCKED, (c) => new DbBlockedSet(() => c.get(DB)));
+  app.singleton(TELEGRAM_BLOCKED, (c) => new DbBlockedSet(() => c.get(DB), () => c.getOr(EVENTS, undefined)));
   app.singleton(TELEGRAM_USERS, (c) => new BotUserStore(() => c.get(DB)));
 }
 

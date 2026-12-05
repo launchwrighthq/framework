@@ -4,7 +4,7 @@ import { money } from '../../services/money.mts';
 import { overlapMs, type Period } from '../../services/period.mts';
 import { COST_SPEC_VERSION, type CostLine, type CostSource } from './contract.mts';
 
-export const hetznerCostConfig = z.object({
+export const hetznerCostConfig = z.strictObject({
   token: z.string().min(1),
   /** The currency of the project's prices. */
   currency: z.string().default('EUR'),

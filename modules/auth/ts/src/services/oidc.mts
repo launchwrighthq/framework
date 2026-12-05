@@ -10,7 +10,7 @@ import { normalEmail, randomToken, sha256Hex } from './crypto.mts';
 import { authError, invalidCredentials, parseInput, unsupported } from './errors.mts';
 
 /** The config keys of every OIDC method. */
-export const oidcBaseConfig = z.object({
+export const oidcBaseConfig = z.strictObject({
   clientId: z.string().min(1),
   clientSecret: z.string().min(1).optional(),
   /** The `iss` values that pass. */

@@ -276,18 +276,19 @@ the check in CI to find a drawing that changed by accident.
 | Step | Engine | Driver kind |
 |---|---|---|
 | Element tree to SVG | satori | none |
-| SVG to PNG | `@resvg/resvg-js` | `raster`: `resvg`, `fake` |
+| SVG to PNG | `@resvg/resvg-js`, and `@resvg/resvg-wasm` for an SVG with `<text>` | `raster`: `resvg`, `fake` |
 | PNG to JPEG or WebP | sharp | none |
 | PNG frames to mp4, webm or gif | ffmpeg | `motion`: `ffmpeg`, `fake` |
 
 Pick a driver in `raster.default` or `motion.default`. The `ffmpeg` driver takes its binary from
 `motion.drivers.ffmpeg.binary` and stops after `timeoutMs`.
 
-The `resvg` driver checks the size and the images of the SVG on the calling thread, then draws it
-with `renderAsync` on the libuv thread pool. A large render on the og route therefore never blocks
-the other requests of the process, such as `GET /health`. The font registry reads each font file
-once, at registration. An SVG without a `<text>` element, which is every satori SVG, gets no font
-file in resvg, so an og render reads no font file per request.
+The `resvg` driver checks the size and the images of the SVG on the calling thread. An SVG
+without a `<text>` element, which is every satori SVG, then draws with `renderAsync` on the libuv
+thread pool and with no font file. An SVG template with `<text>` draws in `@resvg/resvg-wasm` on
+one worker thread. The worker reads each font file once and keeps its bytes for the life of the
+process. A large render therefore never blocks the other requests of the process, such as
+`GET /health`, and no render reads a font file twice.
 
 ## Testing {#testing}
 

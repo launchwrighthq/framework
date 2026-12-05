@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import ts from 'typescript';
 
-export const LIMIT = 150;
+export const LIMIT = 100;
 export const ALLOW_LIST = join('tools', 'fixtures', 'function-length', 'offenders.txt');
 
 export interface LongFunction {

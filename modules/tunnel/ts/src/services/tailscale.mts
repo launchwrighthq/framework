@@ -12,7 +12,7 @@ const NO_HTTPS = /https feature|501 Not Implemented/i;
 
 /** The hint that a `tunnel.command.failed` error of serve or funnel gets for a `NO_HTTPS` line. */
 const NO_HTTPS_HINT =
-  'The tailnet control server does not offer HTTPS certificates. Tailscale serve and funnel need them, and a self-hosted control server may not have them. Use the caddy-tailscale driver or another driver.';
+  'The tailnet control server does not offer HTTPS certificates. Tailscale serve and funnel need them, and a self-hosted control server may not have them. Turn on HTTPS certificates on the tailnet, or use another driver.';
 
 /**
  * Runs `spec` (`tailscale serve` or `tailscale funnel`) and resolves with its stdout. When the output
@@ -38,9 +38,9 @@ export interface TailscaleSelf {
 /**
  * Runs `spec` (`tailscale status --json`) and reads this machine's tailnet name and address.
  * Throws `tunnel.tailscale.status` when the output is not the expected JSON, and
- * `tunnel.tailscale.down` when the backend is not running.
+ * `tunnel.tailscale.down` when the backend is not running. `fix` is the step that the down message names.
  */
-export async function tailscaleSelf(spec: ToolSpec): Promise<TailscaleSelf> {
+export async function tailscaleSelf(spec: ToolSpec, fix = 'Run "tailscale up" and join the tailnet.'): Promise<TailscaleSelf> {
   const out = await runTool(spec);
   let raw: unknown;
   try {
@@ -63,7 +63,7 @@ export async function tailscaleSelf(spec: ToolSpec): Promise<TailscaleSelf> {
   if (state !== 'Running' || dnsName === '') {
     throw new LaunchwrightError(
       'tunnel.tailscale.down',
-      `tailscale is not connected (state ${state}). Run "tailscale up" and join the tailnet.`,
+      `tailscale is not connected (state ${state}). ${fix}`,
       { context: { driver: spec.driver, state } },
     );
   }

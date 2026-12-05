@@ -1,11 +1,10 @@
 // The typed `fetch` client per version, written by `lw contract`.
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { camel, pascal } from '@launchwrighthq/kernel/text';
+import { camel, pascal, tsType } from '@launchwrighthq/kernel/text';
 import type { Catalogue, CatalogueEntry } from './catalogue.mts';
-import { type JsonSchema, jsonSchema } from './openapi.mts';
+import { jsonSchema } from './openapi.mts';
 
 const IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
-
 const key = (name: string): string => (IDENT.test(name) ? name : JSON.stringify(name));
 
 export { camel };
@@ -38,54 +37,6 @@ export function clientName(entry: CatalogueEntry): [string, string] {
   const endsWithParam = after.at(-1)?.startsWith(':') ?? false;
   const action = { GET: endsWithParam ? 'get' : 'list', POST: 'create', PUT: 'replace', PATCH: 'update', DELETE: 'delete' }[entry.method];
   return [resource, action];
-}
-
-/** A TS type of a JSON Schema. A `$ref` or an unknown form gives `unknown`. */
-export function tsType(s: JsonSchema | boolean | undefined, indent = ''): string {
-  if (s === undefined || s === true) return 'unknown';
-  if (s === false) return 'never';
-  if (typeof s.$ref === 'string') return 'unknown';
-  if (s.const !== undefined) return JSON.stringify(s.const);
-  if (Array.isArray(s.enum)) return (s.enum as unknown[]).map((v) => JSON.stringify(v)).join(' | ') || 'never';
-  const union = (s.anyOf ?? s.oneOf) as JsonSchema[] | undefined;
-  if (Array.isArray(union)) return union.map((v) => wrap(tsType(v, indent))).join(' | ') || 'never';
-  if (Array.isArray(s.allOf)) return (s.allOf as JsonSchema[]).map((v) => wrap(tsType(v, indent))).join(' & ') || 'unknown';
-  if (Array.isArray(s.type)) return s.type.map((t) => wrap(tsType({ ...s, type: t }, indent))).join(' | ');
-  switch (s.type) {
-    case 'string':
-      return 'string';
-    case 'number':
-    case 'integer':
-      return 'number';
-    case 'boolean':
-      return 'boolean';
-    case 'null':
-      return 'null';
-    case 'array': {
-      if (Array.isArray(s.prefixItems)) return `[${(s.prefixItems as JsonSchema[]).map((v) => tsType(v, indent)).join(', ')}]`;
-      return `Array<${tsType(s.items as JsonSchema | undefined, indent)}>`;
-    }
-    case 'object':
-      return objectType(s, indent);
-    default:
-      return s.properties !== undefined ? objectType(s, indent) : 'unknown';
-  }
-}
-
-const wrap = (t: string): string => (/[|&]/.test(t) && !t.startsWith('{') ? `(${t})` : t);
-
-function objectType(s: JsonSchema, indent: string): string {
-  const props = s.properties ?? {};
-  const required = new Set(s.required ?? []);
-  const inner = `${indent}  `;
-  const lines = Object.entries(props).map(([name, p]) => {
-    const doc = typeof p.description === 'string' ? `${inner}/** ${p.description.replace(/\*\//g, '* /')} */\n` : '';
-    return `${doc}${inner}${key(name)}${required.has(name) ? '' : '?'}: ${tsType(p, inner)};`;
-  });
-  const extra = s.additionalProperties;
-  if (extra !== undefined && extra !== false) lines.push(`${inner}[key: string]: ${extra === true ? 'unknown' : tsType(extra as JsonSchema, inner)};`);
-  if (lines.length === 0) return extra === false ? 'Record<string, never>' : 'Record<string, unknown>';
-  return `{\n${lines.join('\n')}\n${indent}}`;
 }
 
 const RUNTIME = `export interface ApiClientOptions {

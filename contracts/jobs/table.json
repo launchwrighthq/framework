@@ -29,7 +29,8 @@
     "generation",
     "state_data",
     "affinity",
-    "notify"
+    "notify",
+    "trace"
   ],
   "properties": {
     "id": {
@@ -160,6 +161,17 @@
       "type": ["string", "null"],
       "minLength": 1,
       "x-sql": { "type": "text", "nullable": true }
+    },
+    "trace": {
+      "description": "The trace of the producer: its W3C traceparent and the id of the request that queued the job. The worker runs the job inside a child span of it. Null: the run starts a new trace.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["traceparent"],
+      "properties": {
+        "traceparent": { "type": "string", "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$" },
+        "request_id": { "type": "string", "pattern": "^[A-Za-z0-9._:/+=@-]{1,128}$" }
+      },
+      "x-sql": { "type": "jsonb", "nullable": true }
     }
   },
   "x-indexes": [

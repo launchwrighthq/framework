@@ -3,45 +3,27 @@
 // schema with `sectionSchemaDocument`, and Python compares each settings model of a provider
 // with it through `section_drift`. A key that Python reads and TS does not declare, or a key
 // with two defaults, fails the guard. `PYTHON_ONLY` lists the keys that only Python reads.
+// `strict_drift` fails a TS key that a strict Python model would refuse at boot.
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import type { z } from '@launchwrighthq/kernel';
 import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { sectionSchemaDocument, sectionSchemaText } from '../../../../modules/config/ts/src/services/sections.mts';
 import { ROOT } from '../../../repo/framework-config.mts';
+import { MODULES, tsSections } from './support/ts-sections.mts';
 
-const MODULES = join(ROOT, 'modules');
 const PYTHON = join(ROOT, '.venv', 'bin', 'python');
-const DECLARATION = /config:\s*\{\s*section:\s*'([^']+)',\s*schema:\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}/;
 const PYTHON_ONLY_LINE = 'Python reads it and the TS section has no such key';
 
 /** The keys that only the Python settings read, by section, each with the reason. */
 const PYTHON_ONLY: Record<string, Record<string, string>> = {
-  'ai-media': { imageEdit: 'the Python driver kind image_edit; the TS section has no image edit kind yet' },
-  audit: { table: 'the physical audit table of a Python writer when db.tables renames it' },
-  db: {
-    echo: 'the SQL echo of the Python engines',
-    pool_size: 'the pool size of the Python engines',
-  },
-  lora: {
-    bases: 'the base-model table of the Python trainer',
-    storage: 'where the Python trainer stores a trained LoRA',
-    table: 'the physical catalog table of the Python trainer',
-    trainer: 'the trainer drivers, which run in Python only',
-  },
-  config: {
-    table: 'the physical override table of a Python reader; TS uses the table of its schema',
-    auditTable: 'the physical audit table of a Python reader; TS uses the table of its schema',
-    refreshSeconds: 'the Python interval in seconds, older than refreshMs, which wins when set',
-  },
+  'ai-media': { imageEdit: 'the alias of the TS key image_edit, which Python reads by its field name' },
 };
 
 /** Lists each Python provider with a section and a settings model, and its drift from the TS schema. */
 const DRIFT_CODE = `import importlib, inspect, json, pathlib, sys
-from launchwright.config import section_drift
+from launchwright.config import section_drift, strict_drift
 from launchwright.kernel import Provider
 root, schemas = pathlib.Path(sys.argv[1]), json.loads(pathlib.Path(sys.argv[2]).read_text())["sections"]
 out = {}
@@ -54,31 +36,11 @@ for provider in sorted(root.glob("*/py/src/launchwright/*/provider.py")):
         if value.section is None or value.settings_model is None:
             continue
         schema = schemas.get(value.section)
-        drift = None if schema is None else section_drift(schema, value.settings_model)
+        model = value.settings_model
+        drift = None if schema is None else section_drift(schema, model) + strict_drift(schema, model)
         out[value.section + " " + value.settings_model.__name__] = drift
 json.dump(out, sys.stdout)
 `;
-
-/** Each TS section with its zod schema, from the `config` of each module provider. */
-async function tsSections(): Promise<Record<string, z.ZodType>> {
-  const found: Record<string, z.ZodType> = {};
-  for (const module of readdirSync(MODULES)) {
-    let provider: string;
-    try {
-      provider = readFileSync(join(MODULES, module, 'ts', 'src', 'provider.mts'), 'utf8');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
-      throw error;
-    }
-    const match = DECLARATION.exec(provider);
-    if (!match) continue;
-    const [, section, name] = match as unknown as [string, string, string];
-    const config = (await import(pathToFileURL(join(MODULES, module, 'ts', 'src', 'config.mts')).href)) as Record<string, unknown>;
-    if (config[name] === undefined) throw new Error(`modules/${module}/ts/src/config.mts does not export ${name}`);
-    found[section] = config[name] as z.ZodType;
-  }
-  return found;
-}
 
 /**
  * The drift lines of each Python settings model, by `<section> <model>`. Null for a section that

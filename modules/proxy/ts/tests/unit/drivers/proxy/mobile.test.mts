@@ -14,14 +14,14 @@ function driver() {
 describe('mobile driver (control API)', () => {
   it('GET /pick sends the identity and the bearer token', async () => {
     const { d, r } = driver();
-    const lease = await d.lease('session-1', true);
+    const lease = await d.lease('session-1', { sticky: true });
     expect(lease.proxy.fields()).toMatchObject({ id: 'mobile:modem-1', profile: 'mobile', driver: 'mobile', host: '192.0.2.5', port: M.routes[0].body.port, exitIp: '203.0.113.50' });
     expect(r.calls[0]).toMatchObject({ method: 'GET', url: PICK_1, headers: { authorization: `Bearer ${M.config.token}` } });
   });
 
   it('POST /rotate sends the proxy id', async () => {
     const { d, r } = driver();
-    const lease = await d.lease('session-1', true);
+    const lease = await d.lease('session-1', { sticky: true });
     const next = await d.rotate(lease);
     expect(r.calls.at(-1)).toMatchObject({ method: 'POST', url: 'http://mobile-proxy.test:8080/rotate', body: { id: 'mobile:modem-1' } });
     expect(next.proxy.exitIp).toBe('203.0.113.51');
@@ -29,8 +29,8 @@ describe('mobile driver (control API)', () => {
 
   it('GET /status maps up, rotating and down', async () => {
     const { d, r } = driver();
-    const one = (await d.lease('session-1', true)).proxy;
-    const two = (await d.lease('session-2', true)).proxy;
+    const one = (await d.lease('session-1', { sticky: true })).proxy;
+    const two = (await d.lease('session-2', { sticky: true })).proxy;
     expect(await d.probe(one)).toEqual({ ok: true, exitIp: '203.0.113.50' });
     expect(await d.probe(two)).toMatchObject({ ok: false, fault: 'TRANSIENT' });
     r.override('GET', STATUS_1, M.errors.down);
@@ -43,19 +43,19 @@ describe('mobile driver (control API)', () => {
         throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
       },
     });
-    await expect(refused.lease('session-1', true)).rejects.toMatchObject({ code: 'proxy.mobile.request', scope: 'PROVIDER' });
+    await expect(refused.lease('session-1', { sticky: true })).rejects.toMatchObject({ code: 'proxy.mobile.request', scope: 'PROVIDER' });
     const { d, r } = driver();
     r.override('GET', PICK_1, M.errors.unauthorized);
-    await expect(d.lease('session-1', true)).rejects.toMatchObject({ scope: 'PROVIDER' });
+    await expect(d.lease('session-1', { sticky: true })).rejects.toMatchObject({ scope: 'PROVIDER' });
     r.override('GET', PICK_1, M.errors.none);
-    await expect(d.lease('session-1', true)).rejects.toMatchObject({ scope: 'TRANSIENT' });
-    const probe = await refused.probe((await driver().d.lease('session-1', true)).proxy);
+    await expect(d.lease('session-1', { sticky: true })).rejects.toMatchObject({ scope: 'TRANSIENT' });
+    const probe = await refused.probe((await driver().d.lease('session-1', { sticky: true })).proxy);
     expect(probe).toMatchObject({ ok: false, fault: 'PROVIDER' });
   });
 
   it('an endpoint of an unknown shape is a TRANSIENT fault', async () => {
     const { d, r } = driver();
     r.override('GET', PICK_1, { status: 200, body: { id: 'x' } });
-    await expect(d.lease('session-1', true)).rejects.toMatchObject({ code: 'proxy.mobile.invalid', scope: 'TRANSIENT' });
+    await expect(d.lease('session-1', { sticky: true })).rejects.toMatchObject({ code: 'proxy.mobile.invalid', scope: 'TRANSIENT' });
   });
 });

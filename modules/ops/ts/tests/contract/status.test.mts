@@ -1,8 +1,8 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { runContract } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
+import { AwsStatusProbe } from '../../src/services/aws-drivers.mts';
 import {
-  AwsStatusProbe,
   BunnyStatusProbe,
   CloudflareStatusProbe,
   ContaboStatusProbe,

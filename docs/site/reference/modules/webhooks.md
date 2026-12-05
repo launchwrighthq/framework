@@ -27,7 +27,7 @@ Outbound webhooks with HMAC signatures, SSRF guard, Retry-After, delivery log an
 | URL check | `checkEndpointUrl`, `endpointUrlShape`, `MAX_URL_LENGTH` |
 | Inbound | `verifyInbound`, `receiveInbound`, `lwSignature`, `hmacSha256Hex`, `standardWebhooks`, `InboundVerifier`, `dedupeInbound` (from `queue`) |
 | Tables | `endpoints`, `deliveries` (also from `@launchwrighthq/webhooks/schema`) |
-| Event | `endpointFailing` (`webhooks.endpoint_failing`) |
+| Events | `endpointFailing` (`webhooks.endpoint_failing`), `endpointCreated`, `endpointUpdated`, `endpointDeleted`, `secretRotated` (`contracts/events/webhooks.json`). The endpoint events go through the kernel event bus after the change commits and never hold the secret. |
 | Provider | `webhooksProvider` (requires `db`, `queue`, `secrets`, `rbac`), config schema `webhooksConfig` |
 | Leaves | `webhooksPermissions`: `webhooks.read`, `webhooks.write` |
 | Testing | `@launchwrighthq/webhooks/testing`: `webhooksTables`, `createWebhookTables(db)`, `recordingFetch(answer)` |
@@ -41,11 +41,13 @@ Outbound webhooks with HMAC signatures, SSRF guard, Retry-After, delivery log an
 | `autoDisable` | `boolean` | `false` | Turns the endpoint off when a delivery fails its last attempt. |
 | `backoff.baseMs` | `integer` | `30000` | The retry delay without `Retry-After`. |
 | `backoff.maxMs` | `integer` | `21600000` | The retry delay without `Retry-After`. |
+| `defaultLimit` | `integer` | `50` | The page of a list call that names no limit. |
 | `disableOn` | `array` | `[]` | A status that turns the endpoint off at once, for example `[410]`. |
 | `failingAfter` | `integer` | `5` | The failed attempts in a row that mark an endpoint `failing`. |
 | `maxAttempts` | `integer` | `8` | The attempts of one delivery. |
 | `pruneCron` | `string` | `"23 * * * *"` | The schedule of `webhooks.prune`, in UTC. A bad cron fails boot with `webhooks.pruneCron`. |
 | `retentionDays` | `integer` | `30` | `webhooks.prune` deletes delivered rows older than this. |
+| `retryAfterCapMs` | `integer` | `86400000` | The longest wait that a `Retry-After` header can ask for. A longer wait is cut to it. |
 | `signer.content` | `t.id.body \| t.body` | `"t.id.body"` | The headers, the signed content and the body envelope of each attempt. |
 | `signer.deliveryHeader` | `string` | `"Lw-Delivery"` | The headers, the signed content and the body envelope of each attempt. |
 | `signer.envelope.createdAt` | `string \| null` | `"created_at"` | The headers, the signed content and the body envelope of each attempt. |

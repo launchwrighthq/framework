@@ -1,8 +1,7 @@
 import { runContract } from '@launchwrighthq/kernel/testing';
 import { afterAll, beforeAll } from 'vitest';
+import { AwsSecretsManagerDriver, AwsSsmDriver } from '../../src/services/aws-stores.mts';
 import {
-  AwsSecretsManagerDriver,
-  AwsSsmDriver,
   FakeSecretsDriver,
   FileSecretsDriver,
   GithubSecretsDriver,

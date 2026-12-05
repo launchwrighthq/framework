@@ -87,8 +87,8 @@ describe('proxyProvider', () => {
 
   it('fails boot for the old keys default, order, drivers and bindings', async () => {
     const err = await bootError({ default: 'fake', drivers: { fake: {} } });
-    expect(err.context).toMatchObject({ module: 'proxy', key: 'proxy' });
-    expect(err.message).toMatch(/"default".*"drivers"|"drivers".*"default"/);
+    expect(err).toMatchObject({ code: 'config.key.unknown', context: { module: 'proxy', key: 'proxy.default', unknown: ['proxy.default', 'proxy.drivers'] } });
+    expect(err.message).toContain('other unknown keys: "proxy.drivers"');
   });
 
   it('fails boot with key proxy.sync when an inventory profile exists without the queue module', async () => {

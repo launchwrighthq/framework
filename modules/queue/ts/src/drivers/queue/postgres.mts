@@ -1,23 +1,34 @@
-import { type Db, lockClass } from '@launchwrighthq/db';
-import { BaseDriver, type Clock, LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { type Db, lockClass, uuidv7 } from '@launchwrighthq/db';
+import { BaseDriver, type Clock, LaunchwrightError, type TraceCarrier, z } from '@launchwrighthq/kernel';
 import { and, asc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import { jobs } from '../../schema.mts';
 import { checkEnqueue } from '../../services/checks.mts';
-import { deleteInChunks, endedJobs } from '../../services/cleanup.mts';
+import { endedJobs, runCleanup } from '../../services/cleanup.mts';
 import { type CancelOutcome, cancelJob, type KindPause, kindPauses, notPaused, pauseJob, pauseKind, replayJob, resumeJob, resumeKind, stopCancelledJob } from '../../services/controls.mts';
 import { PostgresEffectStore } from '../../services/effect-store.mts';
 import { rowsOf } from '../../services/sql.mts';
 import { sweepJobs } from '../../services/sweep.mts';
 import { resumeEnded, resumeEvent, suspendJob } from '../../services/wait.mts';
-import { type ClaimedJob, type DeadJob, type EnqueueInput, type KindStats, type LeaseLossPolicy, type LeaseLostHook, QUEUE_SPEC_VERSION, type QueueCapability, type QueueDriver, type Wake } from './contract.mts';
+import { type ClaimedJob, type DeadJob, type EnqueueInput, enqueueTrace, type KindStats, type LeaseLossPolicy, type LeaseLostHook, QUEUE_SPEC_VERSION, type QueueCapability, type QueueDriver, type Wake } from './contract.mts';
 
 /** The advisory lock class of an enqueue with a dedupe key (`queue.dedupe`). The object key is `hashtext(kind || ':' || key)`. */
 export const DEDUPE_LOCK = lockClass('queue.dedupe');
 
 const LIVE = ['queued', 'running', 'failed', 'waiting', 'paused'];
 
-/** Config of the `postgres` driver. The rows live in the project database (`DB`). */
-export const postgresQueueConfig = z.object({}).passthrough();
+/** The most jobs in one insert of `enqueueMany`: 1,000 rows stay far below the bind limit of Postgres. */
+export const ENQUEUE_CHUNK = 1_000;
+
+/** The table names that the Python drivers read from the shared driver config. The TS drivers read the table map. */
+export const pythonTableKeys = {
+  table: z.string().min(1).optional(),
+  inboundTable: z.string().min(1).optional(),
+  effectsTable: z.string().min(1).optional(),
+  pausesTable: z.string().min(1).optional(),
+};
+
+/** Config of the `postgres` driver. The rows live in the project database (`DB`). `url` is for the Python driver. */
+export const postgresQueueConfig = z.strictObject({ url: z.string().min(1).optional(), ...pythonTableKeys });
 
 type JobRow = typeof jobs.$inferSelect;
 
@@ -37,6 +48,7 @@ function claimed(r: RawJob): ClaimedJob {
     dedupeKey: (r.dedupe_key as string | null) ?? null,
     leaseLosses: Number(r.lease_losses),
     generation: Number(r.generation),
+    ...(r.trace !== null && r.trace !== undefined ? { trace: r.trace as TraceCarrier } : {}),
   };
 }
 
@@ -87,16 +99,7 @@ export class PostgresQueueDriver extends BaseDriver implements QueueDriver {
   async enqueue(j: EnqueueInput): Promise<string> {
     checkEnqueue(this, j);
     const db = j.tx ?? this.db;
-    const values = {
-      kind: j.kind,
-      payload: j.payload ?? {},
-      tenantId: j.tenantId,
-      priority: j.priority ?? 0,
-      maxAttempts: j.maxAttempts ?? 5,
-      dedupeKey: j.dedupeKey ?? null,
-      notify: j.notify ?? null,
-      ...(j.runAt ? { runAt: j.runAt } : this.clock ? { runAt: this.clock.date() } : {}),
-    };
+    const values = this.rowOf(j);
     if (j.dedupeKey === undefined) {
       const [row] = await db.insert(jobs).values(values).returning({ id: jobs.id });
       return (row as { id: string }).id;
@@ -114,6 +117,69 @@ export class PostgresQueueDriver extends BaseDriver implements QueueDriver {
       const [row] = await tx.insert(jobs).values(values).returning({ id: jobs.id });
       return (row as { id: string }).id;
     });
+  }
+
+  /**
+   * Adds `list` with one multi-row insert per `ENQUEUE_CHUNK` jobs, in `tx` when given, and gives
+   * the id of each job in the order of `list`. A dedupe key of a live job, or of an earlier entry
+   * of `list`, gives that job's id and adds no row. One statement takes the dedupe locks of all
+   * keys, in hash order, so two bulk enqueues cannot deadlock.
+   */
+  async enqueueMany(list: readonly EnqueueInput[], tx?: Db): Promise<string[]> {
+    for (const j of list) checkEnqueue(this, tx === undefined ? j : { ...j, tx });
+    if (list.length === 0) return [];
+    const db = tx ?? this.db;
+    if (list.every((j) => j.dedupeKey === undefined)) return this.insertMany(db, list, new Map());
+    return db.transaction(async (t) => this.insertMany(t, list, await this.liveByKey(t, list)));
+  }
+
+  /** The row of a new job: the values of `j` and the defaults of the job table. */
+  private rowOf(j: EnqueueInput): typeof jobs.$inferInsert {
+    return {
+      kind: j.kind,
+      payload: j.payload ?? {},
+      tenantId: j.tenantId,
+      priority: j.priority ?? 0,
+      maxAttempts: j.maxAttempts ?? 5,
+      dedupeKey: j.dedupeKey ?? null,
+      notify: j.notify ?? null,
+      trace: enqueueTrace(j),
+      ...(j.runAt ? { runAt: j.runAt } : this.clock ? { runAt: this.clock.date() } : {}),
+    };
+  }
+
+  /** Inserts the jobs of `list` that `known` does not hold, by `<kind>:<dedupe key>`. */
+  private async insertMany(db: Db, list: readonly EnqueueInput[], known: Map<string, string>): Promise<string[]> {
+    const ids: string[] = [];
+    const rows: Array<typeof jobs.$inferInsert> = [];
+    for (const j of list) {
+      const key = j.dedupeKey === undefined ? undefined : `${j.kind}:${j.dedupeKey}`;
+      const hit = key === undefined ? undefined : known.get(key);
+      if (hit !== undefined) {
+        ids.push(hit);
+        continue;
+      }
+      const id = uuidv7();
+      if (key !== undefined) known.set(key, id);
+      ids.push(id);
+      rows.push({ id, ...this.rowOf(j) });
+    }
+    for (let at = 0; at < rows.length; at += ENQUEUE_CHUNK) await db.insert(jobs).values(rows.slice(at, at + ENQUEUE_CHUNK));
+    return ids;
+  }
+
+  /** Takes the dedupe lock of each key of `list` and gives the live job of each key that has one. */
+  private async liveByKey(db: Db, list: readonly EnqueueInput[]): Promise<Map<string, string>> {
+    const pairs = new Map<string, [string, string]>();
+    for (const j of list) if (j.dedupeKey !== undefined) pairs.set(`${j.kind}:${j.dedupeKey}`, [j.kind, j.dedupeKey]);
+    const names = sql.join([...pairs.keys()].map((k) => sql`(${k}::text)`), sql`, `);
+    await db.execute(sql`select pg_advisory_xact_lock(${DEDUPE_LOCK}, h) from (select distinct hashtext(k) as h from (values ${names}) as v(k) order by h) as s`);
+    const wanted = sql.join([...pairs.values()].map(([kind, key]) => sql`(${kind}, ${key})`), sql`, `);
+    const live = await db
+      .select({ id: jobs.id, kind: jobs.kind, dedupeKey: jobs.dedupeKey })
+      .from(jobs)
+      .where(and(inArray(jobs.state, LIVE), sql`(${jobs.kind}, ${jobs.dedupeKey}) in (${wanted})`));
+    return new Map(live.map((r) => [`${r.kind}:${r.dedupeKey ?? ''}`, r.id]));
   }
 
   async claim(kinds: string[], owner: string, leaseMs: number, limit: number): Promise<ClaimedJob[]> {
@@ -282,6 +348,6 @@ export class PostgresQueueDriver extends BaseDriver implements QueueDriver {
   }
 
   async prune(before: Date): Promise<number> {
-    return deleteInChunks(this.db, endedJobs(before));
+    return runCleanup(this.db, endedJobs(before));
   }
 }

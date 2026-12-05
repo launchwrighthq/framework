@@ -20,6 +20,7 @@ from launchwright.proxy.drivers.proxy.contract import (
     ProxyFault,
     Replacement,
 )
+from launchwright.proxy.services.client import OwnedClient
 from launchwright.proxy.services.http import api_json
 from launchwright.proxy.services.leases import (
     Clock,
@@ -105,8 +106,7 @@ class WebshareProxyProvider(BaseDriver):
         super().__init__("webshare", PROXY_SPEC_VERSION, ["inventory", "country", "replace"])
         self.config = WebshareConfig.model_validate(config)
         self.profile = profile or self.name
-        self._client_given = client
-        self._client_owned: httpx.AsyncClient | None = None
+        self._http = OwnedClient(client)
         self._probe_fetch = probe_fetch or default_probe_fetch
         self._probing = self.config.probe_settings()
         self._book = LeaseBook(now)
@@ -121,16 +121,10 @@ class WebshareProxyProvider(BaseDriver):
     @property
     def _client(self) -> httpx.AsyncClient:
         """The given client, or one this driver makes on first use and closes in ``aclose``."""
-        if self._client_given is not None:
-            return self._client_given
-        if self._client_owned is None:
-            self._client_owned = httpx.AsyncClient()
-        return self._client_owned
+        return self._http.get()
 
     async def aclose(self) -> None:
-        if self._client_owned is not None:
-            await self._client_owned.aclose()
-            self._client_owned = None
+        await self._http.aclose()
 
     def _now_ms(self) -> float:
         return self._clock().timestamp() * 1000

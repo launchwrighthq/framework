@@ -3,7 +3,7 @@
 import { DB } from '@launchwrighthq/db';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AUTH_DEVICE_NEW, AUTH_EVENT_SINK, AUTH_SESSION_ENDED, AUTH_USER_CREATED, type EventSink, events } from '../../../src/index.mts';
+import { AUTH_EVENT_SINK, deviceNew, type EventSink, events, sessionEnded, userCreated } from '../../../src/index.mts';
 import { devices } from '../../../src/schema/index.mts';
 import { Jar, lastLinkToken, type TestApp, testApp } from '../../support/app.mts';
 
@@ -91,15 +91,15 @@ describe('a second device', () => {
     expect((await laptop.get(t, '/auth/session')).status).toBe(401);
     const { sessions } = (await (await again.get(t, '/auth/sessions')).json()) as { sessions: SessionWire[] };
     expect(sessions).toHaveLength(1);
-    expect(sent.filter((e) => e.name === AUTH_SESSION_ENDED.name).map((e) => (e.payload as { reason: string }).reason)).toEqual(['replaced']);
+    expect(sent.filter((e) => e.name === sessionEnded.name).map((e) => (e.payload as { reason: string }).reason)).toEqual(['replaced']);
   });
 
   it('sends auth.device.new for the second device and nothing for the first device of a new user', async () => {
     await signIn(device('laptop-key-0001', MAC, '203.0.113.7', 'Berlin', 'Europe/Berlin'), 'ada@example.com');
-    expect(sent.filter((e) => e.name === AUTH_DEVICE_NEW.name)).toEqual([]);
-    expect(sent.filter((e) => e.name === AUTH_USER_CREATED.name)).toHaveLength(1);
+    expect(sent.filter((e) => e.name === deviceNew.name)).toEqual([]);
+    expect(sent.filter((e) => e.name === userCreated.name)).toHaveLength(1);
     await signIn(device('phone-key-00002', IPHONE, '198.51.100.9', 'Hamburg', 'Europe/Berlin'), 'ada@example.com');
-    const fresh = sent.filter((e) => e.name === AUTH_DEVICE_NEW.name);
+    const fresh = sent.filter((e) => e.name === deviceNew.name);
     expect(fresh).toHaveLength(1);
     expect((fresh[0]?.payload as { place: { ip: string } }).place.ip).toBe('198.51.100.9');
   });

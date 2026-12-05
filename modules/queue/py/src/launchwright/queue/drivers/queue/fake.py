@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from fnmatch import fnmatchcase
 from typing import Any
 
-from launchwright.kernel import BaseDriver, Clock, LaunchwrightError, SystemClock
+from launchwright.kernel import BaseDriver, Clock, LaunchwrightError, SystemClock, trace_carrier
 
 from ...services import controls
 from ...services.controls import CancelOutcome, KindPause, check_pattern
@@ -148,6 +148,7 @@ class FakeQueueDriver(BaseDriver):
                 last_error=None,
                 dedupe_key=dedupe_key,
                 affinity=affinity,
+                trace=trace_carrier(),
             ),
             updated_at=now,
             notify=notify,

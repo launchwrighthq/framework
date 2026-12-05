@@ -6,8 +6,8 @@ from typing import Any
 
 from launchwright.cache.drivers.cache.contract import CACHE_SPEC_VERSION, SHARED, STORE
 from launchwright.cache.services.codec import check_by, check_ttl, decode, encode
-from launchwright.kernel import BaseDriver, LaunchwrightError
-from pydantic import BaseModel, ConfigDict, Field
+from launchwright.kernel import BaseDriver, LaunchwrightError, SectionModel
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 from redis.asyncio import Redis
 from redis.backoff import NoBackoff
@@ -18,10 +18,10 @@ SCAN_COUNT = 500
 GLOB = re.compile(r"[\\*?\[\]]")
 
 
-class RedisConfig(BaseModel):
+class RedisConfig(SectionModel):
     """Config of the ``redis`` driver: ``cache.drivers.redis``. Keys take snake or camel case."""
 
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     url: str = Field(min_length=1)
     """The connection URL, for example ``redis://127.0.0.1:6379/0``. Required."""

@@ -34,16 +34,5 @@ class ComfyUiImageDriver(BaseDriver):
         text = require_text("image", "prompt", prompt)
         p = params or ImageParams()
         check_size("image", p.width, p.height)
-        values: dict[str, Any] = {
-            "prompt": text,
-            "negative_prompt": p.negative_prompt,
-            "seed": p.seed,
-            "steps": p.steps,
-            "guidance": p.guidance,
-            "model": p.model,
-            **p.extra,
-        }
-        for side in ("width", "height"):
-            if self.comfy.bound(side):
-                values[side] = getattr(p, side)
+        values = self.comfy.prompt_values(text, p, ("width", "height"))
         return first_file(self.comfy.run(values), IMAGE_SUFFIXES, "image", self.name)

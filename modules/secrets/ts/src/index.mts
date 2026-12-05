@@ -1,7 +1,5 @@
 // The public API of @launchwrighthq/secrets.
 export { STORE_CAPABILITIES, STORE_SPEC_VERSION, type SecretsDriver, type StoreCapability } from './drivers/store/contract.mts';
-export { AwsSecretsManagerDriver } from './drivers/store/aws-secrets-manager.mts';
-export { AwsSsmDriver } from './drivers/store/aws-ssm.mts';
 export { FakeSecretsDriver } from './drivers/store/fake.mts';
 export { FileSecretsDriver } from './drivers/store/file.mts';
 export { InfisicalSecretsDriver } from './drivers/store/infisical.mts';
@@ -30,6 +28,7 @@ export {
   type ResealTarget,
 } from './services/reseal.mts';
 export { InstanceSecretsDriver } from './drivers/store/instance.mts';
+export { DeferredAwsStoreDriver } from './services/aws-deferred.mts';
 export {
   AWS_AUTH_ERRORS,
   AWS_TRANSIENT_ERRORS,

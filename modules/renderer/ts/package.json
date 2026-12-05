@@ -1,6 +1,6 @@
 {
   "name": "@launchwrighthq/renderer",
-  "version": "0.16.2",
+  "version": "0.17.0",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -12,7 +12,7 @@
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "@launchwrighthq/cache": "workspace:*",
@@ -22,6 +22,7 @@
     "@launchwrighthq/storage": "workspace:*",
     "@launchwrighthq/ui": "workspace:*",
     "@resvg/resvg-js": "^2.6.2",
+    "@resvg/resvg-wasm": "^2.6.2",
     "satori": "^0.63.2",
     "sharp": "^0.35.5"
   },

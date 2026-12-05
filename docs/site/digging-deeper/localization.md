@@ -83,6 +83,7 @@ export default defineConfig({
 | `cookie` | `lw_locale` | The cookie that holds the stored choice of the reader. |
 | `messagesDir` | `locales` | The catalog folder. |
 | `extraLocales` | `[]` | Registry rows to add or replace: `{ tag, name, endonym, dir }`. |
+| `translateBatch` | `40` | The keys of one LLM call of `lw i18n translate`. |
 
 A missing `locales` key, a tag with no registry row, a default or source locale outside the list,
 and a bad `legacy` entry each fail the boot with a `BootError` that names the key. The registry

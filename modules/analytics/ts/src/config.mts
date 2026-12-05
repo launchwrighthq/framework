@@ -15,30 +15,30 @@ const HOUR = 3_600_000;
  * - `pixels.default` and `pixels.drivers.<name>`: the AdPixel drivers. `pixels.dedupeTtlMs`: how
  *   long the manager remembers an event id that a driver took.
  */
-export const analyticsConfig = z.object({
+export const analyticsConfig = z.strictObject({
   strict: z.boolean().default(false),
   maxPropsBytes: z.number().int().min(256).default(16_384),
   cache: z.string().min(1).optional(),
   presence: z
-    .object({
+    .strictObject({
       slotMs: z.number().int().min(1_000).default(60_000),
       maxTtlMs: z.number().int().min(1_000).default(300_000),
     })
     .prefault({}),
   counters: z
-    .object({
+    .strictObject({
       windows: z.array(z.enum(['minute', 'hour', 'day'])).min(1).default(['minute', 'hour', 'day']),
       keep: z.number().int().min(1).max(1_000).default(48),
     })
     .prefault({}),
   stats: z
-    .object({
+    .strictObject({
       cron: z.string().min(1).nullable().default(null),
       snapshotsCron: z.string().min(1).nullable().default(null),
     })
     .prefault({}),
   pixels: z
-    .object({
+    .strictObject({
       default: z.string().min(1).default('fake'),
       drivers: z.record(z.string(), z.record(z.string(), z.unknown())).prefault({}),
       dedupeTtlMs: z.number().int().min(1_000).default(48 * HOUR),

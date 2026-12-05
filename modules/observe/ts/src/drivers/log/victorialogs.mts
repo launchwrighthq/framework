@@ -5,7 +5,7 @@ import { batchConfig, type LogLine, toLine } from '../../services/records.mts';
 import { type DriverStamp, type StampOption, stampOf } from '../../services/stamp.mts';
 import { LOG_SPEC_VERSION, type LogDriver, type LogEntry, type LogQuery, type LogRecord } from './contract.mts';
 
-export const victoriaLogsConfig = z.object({
+export const victoriaLogsConfig = z.strictObject({
   /** The VictoriaLogs base URL, for example `http://victorialogs:9428`. */
   url: z.url(),
   /** The value of the `service` field of each line. */

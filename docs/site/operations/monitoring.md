@@ -224,7 +224,7 @@ A target is a driver of the kind `monitoring.targets`. `up` takes `--target`, el
 
 | Driver | What it does |
 |---|---|
-| `local` | Writes the files and `.env` to `dir` (absolute, required) and runs Compose there. It refuses a `dir` inside a git work tree. A command that runs longer than 15 minutes gets SIGTERM and fails with `monitoring.target.timeout`. |
+| `local` | Writes the files and `.env` to `dir` (absolute, required) and runs Compose there. It refuses a `dir` inside a git work tree. A command that runs longer than `commandTimeoutMs` (default 900000, 15 minutes) gets SIGTERM and fails with `monitoring.target.timeout`. |
 | `compose-ssh` | Runs the stack on a remote box over SSH, in `dir` (default `/opt/monitoring`). It needs the `deploy` module. |
 | `fake` | Keeps the files and the env in memory, for tests. |
 

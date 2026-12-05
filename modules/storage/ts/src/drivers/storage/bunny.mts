@@ -17,7 +17,7 @@ import {
 } from './contract.mts';
 
 /** Config of the `bunny` driver (Bunny Storage REST API). */
-export const bunnyConfig = z.object({
+export const bunnyConfig = z.strictObject({
   /** The storage zone name. */
   zone: z.string().min(1),
   /** The storage zone password. It goes only into the `AccessKey` header. */

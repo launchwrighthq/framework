@@ -1,7 +1,7 @@
 import { z } from '@launchwrighthq/kernel';
 import { BufferedMetricsDriver, type Series } from '../../services/aggregate.mts';
 
-export const emfConfig = z.object({
+export const emfConfig = z.strictObject({
   /** The CloudWatch namespace of every metric. */
   namespace: z.string().min(1).default('app'),
   /** Milliseconds between two timed flushes. 0 turns the timer off. */

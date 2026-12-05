@@ -3,7 +3,7 @@ import { z } from '@launchwrighthq/kernel';
 /** A file name pattern (`*` and `?` match inside one name) with an optional hint for the deny message. */
 const guardedFile = z.union([
   z.string().min(1),
-  z.object({ pattern: z.string().min(1), hint: z.string().min(1).optional() }),
+  z.strictObject({ pattern: z.string().min(1), hint: z.string().min(1).optional() }),
 ]);
 
 const command = z.string().min(1);
@@ -19,7 +19,7 @@ const gateMode = z
 
 /** The options of the land command (`harness.land` of agent-harness docs/hooks.md). */
 const land = z
-  .object({
+  .strictObject({
     /** When set, a gate is green only when it exits 0 and one line of its log equals this text. */
     greenToken: z.string().default(''),
     /** When set, a gate is green only when it exits 0 and one line of its log matches this `grep -E` pattern. */
@@ -106,7 +106,7 @@ export const DEFAULT_GIT_CONFIG_ALLOW: string[] = [
  * project root. `specs` becomes the `[specs]` section of `.agents/harness.toml`. The other keys
  * become its `[harness]` section, which the agent-harness hooks, skills and scripts read.
  */
-export const harnessConfig = z.object({
+export const harnessConfig = z.strictObject({
   disable: z.array(z.string().min(1)).default([]),
   enable: z.array(z.string().min(1)).default([]),
   extra: z.array(z.string().min(1)).default([]),
@@ -127,11 +127,11 @@ export const harnessConfig = z.object({
   /** Exact env file names that an agent may read. A name that is also guarded stays refused. */
   plainEnvFiles: z.array(z.string().regex(/^[^*?]+$/, 'an exact file name, with no * and no ?')).default([]),
   /** `skip` stops the git hook dispatcher from running the hooks of the global `core.hooksPath`. */
-  githooks: z.object({ global: z.enum(['run', 'skip']).default('run') }).prefault({}),
+  githooks: z.strictObject({ global: z.enum(['run', 'skip']).default('run') }).prefault({}),
   /** Which skills the AGENTS.md block lists: every project skill, or those of the manifests only. */
   agentsSkills: z.enum(['all', 'harness']).default('all'),
   rules: z
-    .object({
+    .strictObject({
       /** The cap on the characters of the always-loaded rule text. 0 sets no cap. */
       maxChars: z.number().int().nonnegative().default(0),
       /** Rule id to the path patterns of its `paths:` block, which replace the paths of the manifest. */
@@ -139,16 +139,16 @@ export const harnessConfig = z.object({
     })
     .prefault({}),
   envDrift: z
-    .object({
+    .strictObject({
       envs: z.array(z.string().min(1)).default(['production']),
       /** One store per secret backend. `{env}` in `push` is replaced by the environment name. */
       stores: z
-        .array(z.object({ name: z.string().regex(/^[\w-]+$/), push: command }))
+        .array(z.strictObject({ name: z.string().regex(/^[\w-]+$/), push: command }))
         .default([{ name: 'secrets', push: 'lw env push --env {env}' }]),
     })
     .prefault({}),
   workspace: z
-    .object({
+    .strictObject({
       /** `workspace-guard` also refuses a git mutation in the main checkout: every session works in a worktree. */
       worktreesOnly: z.boolean().default(false),
       /**
@@ -164,7 +164,7 @@ export const harnessConfig = z.object({
   memoryIndex: z.string().min(1).default('.claude/memory/memory.md'),
   directives: z.record(z.string().regex(/^-[a-z]$/), z.string().min(1)).default(DEFAULT_DIRECTIVES),
   localRuns: z
-    .object({
+    .strictObject({
       /** Where a test, lint or build run goes instead of this machine. */
       hint: z.string().min(1).default('`lw verify` for the gate'),
       /** The commands that pick their runner from the config. `--target local` runs them on this machine. */
@@ -172,14 +172,14 @@ export const harnessConfig = z.object({
     })
     .prefault({}),
   scratchCap: z
-    .object({
+    .strictObject({
       memoryMax: z.string().regex(/^\d+[KMGT]?$/).default('8G'),
       cpuMax: z.string().regex(/^\d+%$/).default('400%'),
     })
     .prefault({}),
   /** The spec folders, the archive and page folders, and the audit store of `lw-spec-audit`. */
   specs: z
-    .object({
+    .strictObject({
       dirs: z.array(z.string().min(1)).min(1).default(['docs/specs']),
       archive: z.string().min(1).default('archive'),
       out: z.string().min(1).default('dist'),
@@ -200,7 +200,7 @@ export const harnessConfig = z.object({
     })
     .prefault({}),
   lint: z
-    .object({
+    .strictObject({
       /** More banned words or phrases, matched as whole words, case-insensitive. */
       words: z.array(z.string().min(1)).default([]),
       /** Banned words this project allows. An allowed word is also never a spec reference. */
@@ -217,7 +217,7 @@ export const harnessConfig = z.object({
    * `maxShare` once it has `shareFloor` code lines. Every file stops at `longBlock`.
    */
   comments: z
-    .object({
+    .strictObject({
       maxBlock: commentCaps.maxBlock.default(12),
       longBlock: commentCaps.longBlock.default(25),
       maxShare: commentCaps.maxShare.default(0.35),
@@ -228,7 +228,7 @@ export const harnessConfig = z.object({
       /** The longest comment block that opens a file. `0` gives it the cap of every block. */
       headBlock: commentCaps.headBlock.default(0),
       /** Path pattern to the caps that replace the caps above for the files it matches. */
-      overrides: z.record(z.string().min(1), z.object(commentCaps).partial().strict()).default({}),
+      overrides: z.record(z.string().min(1), z.strictObject(commentCaps).partial().strict()).default({}),
       /** Path patterns (`**`, `*`, `?`) of the files the budget reads. */
       include: z.array(z.string().min(1)).default(['**/*.ts', '**/*.mts', '**/*.cts', '**/*.tsx', '**/*.js', '**/*.mjs', '**/*.cjs', '**/*.py']),
       /** Path patterns the budget never reads. */

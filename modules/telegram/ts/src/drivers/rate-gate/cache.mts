@@ -5,7 +5,7 @@ import type { CacheManager } from '@launchwrighthq/cache';
 import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { RATE_GATE_SPEC_VERSION, type RateGate } from './contract.mts';
 
-export const cacheRateGateConfig = z.object({
+export const cacheRateGateConfig = z.strictObject({
   /** The cache driver. Default: the cache module's default. */
   store: z.string().min(1).optional(),
   prefix: z.string().default('telegram:rg:'),

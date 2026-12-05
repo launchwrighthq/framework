@@ -3,7 +3,7 @@
 // user to the app user. Only the SHA-256 of a token is stored. A user holds one token at a time. A
 // Telegram user that another app user holds is refused, and the token stays for a second try.
 import { randomBytes } from 'node:crypto';
-import { DEFAULT_TENANT_ID, type Db } from '@launchwrighthq/db';
+import { type Db, DEFAULT_TENANT_ID, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, LaunchwrightError, type Logger } from '@launchwrighthq/kernel';
 import { sha256 } from '@launchwrighthq/kernel/fs';
 import { and, eq } from 'drizzle-orm';
@@ -45,7 +45,8 @@ export class TelegramLinks {
   constructor(private readonly deps: TelegramLinksDeps) {}
 
   /** A new one-time link of `botId` for the app user `userId`. An older token of the user ends. */
-  async mint(userId: string, botId: number): Promise<MintedLink> {
+  async mint(userId: string, botId: number, opts: WriteOptions = {}): Promise<MintedLink> {
+    if (opts.tx) return withTx(this, opts.tx, 'deps.db').mint(userId, botId);
     const bot = await this.deps.bot(botId);
     if (!bot) throw new LaunchwrightError('telegram.bots.unknown', `No active bot has id ${botId}.`, { context: { botId } });
     if (!bot.username) throw new LaunchwrightError('telegram.links.username', `Bot "${bot.name}" has no username for a t.me link.`, { context: { bot: bot.name } });
@@ -63,7 +64,8 @@ export class TelegramLinks {
    * unknown or expired token is `expired`. A Telegram user linked to another app user is `conflict`,
    * and the token stays.
    */
-  async spend(bot: BotRef, token: string, tgUserId: number, chatId: number): Promise<LinkOutcome> {
+  async spend(bot: BotRef, token: string, tgUserId: number, chatId: number, opts: WriteOptions = {}): Promise<LinkOutcome> {
+    if (opts.tx) return withTx(this, opts.tx, 'deps.db').spend(bot, token, tgUserId, chatId);
     if (!isLinkToken(token)) return { kind: 'expired' };
     const hash = sha256(token);
     const now = this.deps.clock.date();

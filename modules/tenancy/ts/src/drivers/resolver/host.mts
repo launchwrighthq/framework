@@ -7,7 +7,7 @@ const hostname = z
   .transform(normalizeHost)
   .refine(isHostname, 'is not a hostname such as "example.com"');
 
-const hostConfig = z.object({
+export const hostConfig = z.strictObject({
   /** The domains of the project. `<slug>.<base>` names a tenant; the base itself names none. */
   baseDomains: z.array(hostname).default([]),
   /** Subdomains of a base that name no tenant. */

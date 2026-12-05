@@ -2,7 +2,7 @@ import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { type FetchLike, globalFetch, readBody, requestJson } from '../../services/http.mts';
 import { type Manifest, REGISTRY_SPEC_VERSION, type RegistryDriver } from './contract.mts';
 
-export const docrConfig = z.object({
+export const docrConfig = z.strictObject({
   /** A DigitalOcean API token with registry read and write and app read scopes. */
   token: z.string().min(1),
   /** The registry name of the account. */

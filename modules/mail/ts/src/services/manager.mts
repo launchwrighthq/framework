@@ -1,5 +1,5 @@
 import { DB, type Db } from '@launchwrighthq/db';
-import { type Clock, CLOCK, type Container, type DriverFactory, LaunchwrightError, LOGGER, type Logger, Manager, systemClock } from '@launchwrighthq/kernel';
+import { type Clock, CLOCK, type Container, type DriverFactory, type EventBus, EVENTS, LaunchwrightError, LOGGER, type Logger, Manager, systemClock } from '@launchwrighthq/kernel';
 import type { MailConfig } from '../config.mts';
 import type { AddressInput, MailMessage, MailTransport, SendResult } from '../drivers/transport/contract.mts';
 import { FakeTransport } from '../drivers/transport/fake.mts';
@@ -105,15 +105,20 @@ export class MailManager extends Manager<MailTransport> {
     return store;
   }
 
+  /** The kernel event bus, or undefined in a container without one. */
+  private events(): EventBus | undefined {
+    return this.container.has(EVENTS) ? this.container.get(EVENTS) : undefined;
+  }
+
   private templatesOrUndefined(): TemplateVersions | undefined {
-    if (!this.versionStore && this.container.has(DB)) this.versionStore = new TemplateVersions(this.container.get(DB) as Db);
+    if (!this.versionStore && this.container.has(DB)) this.versionStore = new TemplateVersions(this.container.get(DB) as Db, () => this.events());
     return this.versionStore;
   }
 
   /** The suppression list (table `mail_suppressions`). Needs `db`. */
   get suppressions(): MailSuppressions {
     this.requireDb('mail.suppression.store', 'The suppression list needs the db module: install it and bind DB.');
-    this.suppressionStore ??= new MailSuppressions(() => this.container.get(DB) as Db);
+    this.suppressionStore ??= new MailSuppressions(() => this.container.get(DB) as Db, () => this.events());
     return this.suppressionStore;
   }
 

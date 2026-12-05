@@ -1,0 +1,86 @@
+{
+  "module": "cache",
+  "scope": "shared",
+  "operations": {
+    "CACHE": {
+      "ts": "CACHE",
+      "reason": "ts-token"
+    },
+    "CACHE_SPEC_VERSION": {
+      "ts": "CACHE_SPEC_VERSION",
+      "py": "CACHE_SPEC_VERSION"
+    },
+    "cacheConfig": {
+      "ts": "cacheConfig",
+      "py": "CacheSettings"
+    },
+    "CacheDriver": {
+      "ts": "CacheDriver",
+      "py": "CacheDriver"
+    },
+    "cacheEntries": {
+      "ts": "cacheEntries",
+      "reason": "ts-table"
+    },
+    "CacheManager": {
+      "ts": "CacheManager",
+      "py": "CacheManager"
+    },
+    "cacheProvider": {
+      "ts": "cacheProvider",
+      "py": "CacheProvider"
+    },
+    "DatabaseCacheDriver": {
+      "ts": "DatabaseCacheDriver",
+      "py": "DatabaseCacheDriver"
+    },
+    "databaseConfig": {
+      "ts": "databaseConfig",
+      "py": "DatabaseConfig"
+    },
+    "FakeCacheCall": {
+      "ts": "FakeCacheCall",
+      "py": "FakeCacheCall"
+    },
+    "FakeCacheDriver": {
+      "ts": "FakeCacheDriver",
+      "py": "FakeCacheDriver"
+    },
+    "GuardedCacheDriver": {
+      "ts": "GuardedCacheDriver",
+      "py": "GuardedCacheDriver"
+    },
+    "MemoryCacheDriver": {
+      "ts": "MemoryCacheDriver",
+      "py": "MemoryCacheDriver"
+    },
+    "memoryConfig": {
+      "ts": "memoryConfig",
+      "py": "MemoryConfig"
+    },
+    "NoneCacheDriver": {
+      "ts": "NoneCacheDriver",
+      "py": "NoneCacheDriver"
+    },
+    "RedisCacheDriver": {
+      "ts": "RedisCacheDriver",
+      "py": "RedisCacheDriver"
+    },
+    "redisConfig": {
+      "ts": "redisConfig",
+      "py": "RedisConfig"
+    },
+    "SHARED": {
+      "py": "SHARED",
+      "reason": "py-helper"
+    },
+    "STORE": {
+      "py": "STORE",
+      "reason": "py-helper"
+    },
+    "sweepExpired": {
+      "ts": "sweepExpired",
+      "py": "sweep_expired"
+    }
+  }
+}

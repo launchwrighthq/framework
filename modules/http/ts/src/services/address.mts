@@ -2,6 +2,7 @@
  * IP address parsing and range checks without `node:net`, so `clientIp` also runs on edge runtimes.
  * An address is 4 bytes (IPv4) or 16 bytes (IPv6).
  */
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 
 export interface IpAddress {
   readonly version: 4 | 6;
@@ -74,14 +75,14 @@ export function parseIp(text: string): IpAddress | null {
   return v6 === null ? null : { version: 6, bytes: v6 };
 }
 
-/** Parses `10.0.0.0/8`, `fc00::/7` or a single address (a /32 or /128). Throws TypeError for bad input. */
+/** Parses `10.0.0.0/8`, `fc00::/7` or a single address (a /32 or /128). Throws `http.cidr.invalid` for bad input. */
 export function parseCidr(text: string): Cidr {
   const [addr = '', bitsText] = text.split('/');
   const ip = parseIp(addr.trim());
-  if (ip === null) throw new TypeError(`"${text}" is not an IP address or CIDR range`);
+  if (ip === null) throw new LaunchwrightError('http.cidr.invalid', `"${text}" is not an IP address or CIDR range`, { context: { text } });
   const max = ip.version === 4 ? 32 : 128;
   const bits = bitsText === undefined ? max : Number(bitsText);
-  if (!Number.isInteger(bits) || bits < 0 || bits > max) throw new TypeError(`"${text}" has a bad prefix length`);
+  if (!Number.isInteger(bits) || bits < 0 || bits > max) throw new LaunchwrightError('http.cidr.invalid', `"${text}" has a bad prefix length`, { context: { text } });
   return { version: ip.version, bytes: ip.bytes, bits };
 }
 

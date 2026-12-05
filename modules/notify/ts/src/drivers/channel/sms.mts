@@ -6,7 +6,7 @@ const E164 = /^\+[1-9]\d{6,14}$/;
 
 /** Config of the `sms` channel (Twilio Messages API). Set `from` or `messagingServiceSid`. */
 export const smsChannelConfig = z
-  .object({
+  .strictObject({
     accountSid: z.string().regex(/^AC[0-9a-fA-F]{32}$/, 'a Twilio account SID starts with AC'),
     /** The auth token. It goes only into the basic auth header. */
     authToken: z.string().min(1),

@@ -1,7 +1,7 @@
 import { runContract } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
+import { AwsCostSource } from '../../src/services/aws-drivers.mts';
 import {
-  AwsCostSource,
   ContaboCostSource,
   type CostLine,
   type CostSource,

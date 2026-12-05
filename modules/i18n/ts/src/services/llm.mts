@@ -100,6 +100,7 @@ export async function translateProject(c: Pick<Container, 'get'>, opts: ProjectT
     }),
     languageOf: (locale) => registry.describe(locale)?.name,
     ...(opts.dryRun ? { dryRun: true } : {}),
+    batch: cfg.translateBatch,
     updateManifest: opts.locales === undefined,
   });
 }

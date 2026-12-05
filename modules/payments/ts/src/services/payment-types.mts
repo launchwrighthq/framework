@@ -146,8 +146,4 @@ export interface PaymentFilter {
   offset?: number;
 }
 
-/** One page of a list and the count of all rows that match the filter. */
-export interface Paged<T> {
-  rows: T[];
-  total: number;
-}
+export type { Paged } from '@launchwrighthq/db';

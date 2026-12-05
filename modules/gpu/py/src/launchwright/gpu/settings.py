@@ -6,14 +6,14 @@ import base64
 import binascii
 from typing import Annotated, Any, Literal
 
-from launchwright.kernel import ManagerConfig
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from launchwright.kernel import ManagerConfig, SectionModel
+from pydantic import ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 _CONFIG = ConfigDict(extra="forbid", alias_generator=to_camel, populate_by_name=True)
 
 
-class FleetSettings(ManagerConfig):
+class FleetSettings(ManagerConfig, SectionModel):
     """The ``GpuProvider`` drivers. ``default`` serves a shape that names no supplier."""
 
     model_config = _CONFIG
@@ -47,7 +47,7 @@ class FleetSettings(ManagerConfig):
     public_key: str | None = None
 
 
-class WeightUrlSettings(BaseModel):
+class WeightUrlSettings(SectionModel):
     """Presigned weight URLs: blobs at ``<prefix>/sha256/<hex>`` in one storage driver."""
 
     model_config = _CONFIG
@@ -75,7 +75,7 @@ class WeightUrlSettings(BaseModel):
         return value
 
 
-class OverlayUrlSettings(BaseModel):
+class OverlayUrlSettings(SectionModel):
     """Overlay URLs: the store of ``lw-gpu update``, as ``gpu-image.overlay`` names it. The URLs
     live ``weights.expiresSeconds``."""
 
@@ -85,7 +85,7 @@ class OverlayUrlSettings(BaseModel):
     prefix: str = Field(default="gpu-overlays", min_length=1)
 
 
-class BrokerSettings(BaseModel):
+class BrokerSettings(SectionModel):
     model_config = _CONFIG
 
     lease_ms: int = Field(default=60_000, ge=1_000)
@@ -96,7 +96,7 @@ class BrokerSettings(BaseModel):
     overlay: OverlayUrlSettings = OverlayUrlSettings()
 
 
-class BudgetSettings(BaseModel):
+class BudgetSettings(SectionModel):
     model_config = _CONFIG
 
     #: The daily cap per currency in minor units, for example ``{"USD": 5000}`` for 50 dollars.
@@ -105,7 +105,7 @@ class BudgetSettings(BaseModel):
     owned: tuple[str, ...] = ("local-docker",)
 
 
-class WatchdogSettings(BaseModel):
+class WatchdogSettings(SectionModel):
     model_config = _CONFIG
 
     #: A host whose last broker beat is older than this is destroyed (both sides).
@@ -118,7 +118,7 @@ class WatchdogSettings(BaseModel):
     ready_deadline_seconds: float = Field(default=2_400.0, ge=0)
 
 
-class QuarantineSettings(BaseModel):
+class QuarantineSettings(SectionModel):
     """The quarantine of a machine whose hosts ended before they were ready."""
 
     model_config = _CONFIG
@@ -130,7 +130,7 @@ class QuarantineSettings(BaseModel):
     steps: tuple[Annotated[float, Field(gt=0)], ...] = (86_400.0, 604_800.0, 2_592_000.0)
 
 
-class PlacementSettings(BaseModel):
+class PlacementSettings(SectionModel):
     """The control loop interval and the ``CopyRules`` of model-copy placement."""
 
     model_config = _CONFIG
@@ -165,7 +165,7 @@ class PlacementSettings(BaseModel):
         return max(120.0, 4 * self.interval_seconds)
 
 
-class ImageSettings(BaseModel):
+class ImageSettings(SectionModel):
     """Registry digest resolve. With ``resolve``, a pool that names a ``gpu-image`` ``base`` and
     an image without a digest rents ``img-<base>-<code>`` when the registry has it, else
     ``base-<base>``, as ``<repository>@<digest>``."""
@@ -178,7 +178,7 @@ class ImageSettings(BaseModel):
     password: str = Field(default="", repr=False)
 
 
-class TableSettings(BaseModel):
+class TableSettings(SectionModel):
     model_config = _CONFIG
 
     hosts: str = Field(default="gpu_hosts", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
@@ -186,7 +186,7 @@ class TableSettings(BaseModel):
     strikes: str = Field(default="gpu_machine_strikes", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
 
 
-class GpuSettings(BaseModel):
+class GpuSettings(SectionModel):
     """Section ``gpu``. ``plan`` holds shapes, pools and models inline; ``planFile`` names a TOML
     file with the same shape. An inline shape, pool or model replaces the one of the same name."""
 

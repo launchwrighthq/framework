@@ -2,7 +2,7 @@ import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { TENANT_SLUG } from '../../services/names.mts';
 import { RESOLVER_SPEC_VERSION, type ResolveInput, type TenantHint, type TenantResolver } from './contract.mts';
 
-const pathConfig = z.object({
+export const pathConfig = z.strictObject({
   /** The path before the slug: `/t` reads `/t/<slug>/...`. */
   prefix: z
     .string()

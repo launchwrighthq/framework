@@ -1,6 +1,7 @@
 // The public API of @launchwrighthq/rbac.
 export { collectPermissions, DEFAULT_TYPES_FILE, rbacCommand, type RbacCommandOptions } from './commands/rbac.command.mts';
 export { type RbacConfig, rbacConfig } from './config.mts';
+export * from './events.mts';
 export { rbacPermissions } from './permissions.mts';
 export { rbacProvider } from './provider.mts';
 export { rolePermissions, roles, userRoles } from './schema.mts';

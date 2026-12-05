@@ -41,6 +41,7 @@ export function imageService(name: string, cfg: ServiceConfig, source: string): 
     migrate: false,
     optional: cfg.optional,
     source,
+    ...(cfg.extra === undefined ? {} : { extra: cfg.extra }),
     keys: { ports, env: cfg.env ?? {}, containerEnv: cfg.containerEnv ?? {}, volumes: cfg.volumes ?? {}, ...(cfg.health ? { health: cfg.health.cmd } : {}) },
   };
 }

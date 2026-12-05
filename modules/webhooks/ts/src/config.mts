@@ -15,7 +15,7 @@ import { z } from '@launchwrighthq/kernel';
  * - `signer`: the wire format of each attempt: the header names, the signed content and the body.
  */
 export const webhookSigner = z
-  .object({
+  .strictObject({
     /** The signature header, for example `Lw-Signature`. Its value is `t=<unix seconds>,<version>=<hex HMAC>`. */
     header: z.string().min(1).default('Lw-Signature'),
     version: z.string().regex(/^v[0-9]+$/).default('v2'),
@@ -29,7 +29,7 @@ export const webhookSigner = z
      * `data`. Null leaves a field out. `delivery` holds the delivery id.
      */
     envelope: z
-      .object({
+      .strictObject({
         id: z.string().min(1).nullable().default('id'),
         type: z.string().min(1).default('type'),
         delivery: z.string().min(1).nullable().default(null),
@@ -41,12 +41,18 @@ export const webhookSigner = z
   .prefault({});
 export type WebhookSigner = z.infer<typeof webhookSigner>;
 
-export const webhooksConfig = z.object({
+const DEFAULT_LIMIT = 50;
+
+export const webhooksConfig = z.strictObject({
   maxAttempts: z.number().int().min(1).max(50).default(8),
   failingAfter: z.number().int().min(1).default(5),
   timeoutMs: z.number().int().min(100).max(60_000).default(10_000),
+  /** The longest wait that a `Retry-After` header can ask for. A longer wait is cut to it. */
+  retryAfterCapMs: z.number().int().positive().default(86_400_000),
+  /** The page of a list call that names no limit. */
+  defaultLimit: z.number().int().min(1).default(DEFAULT_LIMIT),
   backoff: z
-    .object({
+    .strictObject({
       baseMs: z.number().int().positive().default(30_000),
       maxMs: z.number().int().positive().default(21_600_000),
     })

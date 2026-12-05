@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/demo.json",
+  "title": "demo events",
+  "description": "Planted register of the event-register guard. demo.item_archived has no source.",
+  "type": "object",
+  "required": ["name", "payload"],
+  "properties": { "name": { "enum": ["demo.item_created", "demo.item_archived"] }, "payload": { "type": "object" } },
+  "oneOf": [{ "$ref": "#/$defs/demo.item_created" }, { "$ref": "#/$defs/demo.item_archived" }],
+  "$defs": {
+    "demo.item_created": {
+      "title": "itemCreated",
+      "type": "object",
+      "required": ["name", "payload"],
+      "properties": { "name": { "const": "demo.item_created" }, "payload": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } }
+    },
+    "demo.item_archived": {
+      "title": "itemArchived",
+      "type": "object",
+      "required": ["name", "payload"],
+      "properties": { "name": { "const": "demo.item_archived" }, "payload": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } }
+    }
+  }
+}

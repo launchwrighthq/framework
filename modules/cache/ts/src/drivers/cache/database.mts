@@ -6,13 +6,16 @@ import { checkBy, checkTtl, decode, encode } from '../../services/codec.mts';
 import { CACHE_SPEC_VERSION, type CacheDriver } from './contract.mts';
 
 /** Config of the `database` driver: `cache.drivers.database`. */
-export const databaseConfig = z.object({
+export const databaseConfig = z.strictObject({
   /** The tenant column of every row this driver writes. The empty string is the shared space. */
   tenant: z.string().default(''),
   /** The most rows that one delete statement of the sweeper removes. */
   sweepBatch: z.number().int().positive().default(1_000),
   /** The cron (UTC) of job `cache.sweep`. The default is every 5 minutes. */
   sweepCron: z.string().min(1).default('*/5 * * * *'),
+  /** Python only: the Postgres URL and the table name. TS reads `DB` and the table map. */
+  url: z.string().min(1).optional(),
+  table: z.string().min(1).optional(),
 });
 export type DatabaseCacheConfig = z.infer<typeof databaseConfig>;
 

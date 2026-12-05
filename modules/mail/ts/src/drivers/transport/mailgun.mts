@@ -4,7 +4,7 @@ import { bareMessageId, formatAddress, normalizeMessage } from '../../services/m
 import { type MailMessage, type MailTransport, type SendResult, TRANSPORT_SPEC_VERSION } from './contract.mts';
 
 /** Config of the `mailgun` transport (Mailgun Messages API v3). */
-export const mailgunConfig = z.object({
+export const mailgunConfig = z.strictObject({
   /** The private API key. It goes only into the basic auth header. */
   apiKey: z.string().min(1),
   /** The sending domain, for example `mg.example.com`. */

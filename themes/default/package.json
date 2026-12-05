@@ -1,6 +1,6 @@
 {
   "name": "@launchwrighthq/theme-default",
-  "version": "0.16.2",
+  "version": "0.17.0",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -12,7 +12,7 @@
     "build": "tsx scripts/build.mts",
     "check": "tsx scripts/build.mts --check",
     "test": "node --import tsx ../../tools/repo/test.mts .",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

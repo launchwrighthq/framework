@@ -3,7 +3,7 @@ import { BufferedMetricsDriver, type Series } from '../../services/aggregate.mts
 import { type FetchLike, globalFetch, type HttpOptions, httpConfig, post } from '../../services/http.mts';
 import type { Tags } from './contract.mts';
 
-export const victoriaMetricsConfig = z.object({
+export const victoriaMetricsConfig = z.strictObject({
   /**
    * The VictoriaMetrics base URL, for example `http://victoriametrics:8428`. For a cluster, give the
    * vminsert prefix, for example `http://vminsert:8480/insert/0/prometheus`. `/api/v1/import/prometheus` is added.

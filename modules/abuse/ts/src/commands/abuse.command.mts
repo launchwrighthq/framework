@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type SafeFetch, safeFetch } from '@launchwrighthq/http';
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
-import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel/args';
 import { BUNDLED_LIST, DEFAULT_LIST_URL, parseList, renderList } from '../services/disposable.mts';
 
 export interface AbuseCommandOptions {
@@ -80,23 +80,12 @@ export const abuseCommand = {
   summary: 'Update the disposable-domain list of the abuse module',
   async run(args: string[], opts: AbuseCommandOptions): Promise<number> {
     const [group, sub, ...rest] = args;
-    try {
+    return runCommand(async () => {
       if (group !== 'disposable' || sub !== 'update') {
         throw new UsageError(group === undefined ? 'no subcommand' : `unknown subcommand ${[group, sub].filter(Boolean).join(' ')}`);
       }
       return await update(parseFlags(rest), opts);
-    } catch (error) {
-      if (error instanceof UsageError) {
-        opts.err(`lw abuse: ${error.message}`);
-        for (const line of USAGE) opts.err(line);
-        return 2;
-      }
-      if (error instanceof LaunchwrightError) {
-        opts.err(`lw abuse: ${error.message}`);
-        return 1;
-      }
-      throw error;
-    }
+    }, { err: opts.err, lines: USAGE, prefix: 'lw abuse: ', format: (e) => `lw abuse: ${e.message}` });
   },
 };
 

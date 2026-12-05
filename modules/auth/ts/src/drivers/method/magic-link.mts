@@ -5,7 +5,7 @@ import { rateSpec } from '../../services/rate.mts';
 import { type AuthMethod, METHOD_SPEC_VERSION, type MethodContext, type StartResult, type VerifiedIdentity } from './contract.mts';
 
 /** Config of the `magic-link` method. */
-export const magicLinkConfig = z.object({
+export const magicLinkConfig = z.strictObject({
   /** How long a link works. 15 minutes. */
   ttlMs: z.number().int().positive().default(15 * 60_000),
   /** Link requests per email address. */

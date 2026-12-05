@@ -1,6 +1,6 @@
 // The show records of the modals. The raise and the close travel apart, so either may land
 // first: each writes what it knows and fills the row that the other made.
-import type { Db } from '@launchwrighthq/db';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import { and, count, desc, eq, gte, inArray, isNull, lt, type SQL, sql } from 'drizzle-orm';
 import { MODAL_OUTCOMES, type ModalEventRequest, type ModalOutcome, type ModalSurface } from '../core/services/wire.mts';
@@ -120,7 +120,8 @@ export class ModalEvents {
    * Opens the row of a raise, or fills the row that its close opened. A second `shown` of one show,
    * and a show id of another subject, change nothing. Gives true when this call wrote the raise.
    */
-  async recordShown(tenantId: string, subject: ModalSubject, req: ModalEventRequest): Promise<boolean> {
+  async recordShown(tenantId: string, subject: ModalSubject, req: ModalEventRequest, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).recordShown(tenantId, subject, req);
     const variant = await this.groupOf(tenantId, subject, req);
     const now = this.now();
     const written = await this.db
@@ -158,7 +159,8 @@ export class ModalEvents {
    * Fills the close of a show once. A close that beat its raise opens the row, and the raise fills
    * the rest. Gives true when this call wrote the close, false for a resent one.
    */
-  async recordClosed(tenantId: string, subject: ModalSubject, req: ModalEventRequest): Promise<boolean> {
+  async recordClosed(tenantId: string, subject: ModalSubject, req: ModalEventRequest, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).recordClosed(tenantId, subject, req);
     const now = this.now();
     const closed = { outcome: req.outcome ?? null, face: req.face ?? null, closedAt: now };
     const written = await this.db
@@ -222,7 +224,8 @@ export class ModalEvents {
   }
 
   /** Deletes the rows shown more than `keepDays` days ago, `batch` rows per statement. Gives the count. */
-  async prune(keepDays: number, batch = 1000): Promise<number> {
+  async prune(keepDays: number, batch = 1000, opts: WriteOptions = {}): Promise<number> {
+    if (opts.tx) return withTx(this, opts.tx).prune(keepDays, batch);
     const cutoff = new Date(this.now().getTime() - keepDays * 86_400_000);
     let deleted = 0;
     for (;;) {

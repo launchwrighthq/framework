@@ -290,6 +290,12 @@ await mail.suppressions.add('ada@example.com', 'unsubscribe', { source: 'link' }
 `mail.onSent(hook)` adds a hook that runs after each send that worked. A hook that throws is logged
 as `mail.sent_hook.failed`, and the send stays sent.
 
+Each change of the list emits an event: `addressSuppressed` when a row is added or its reason
+`unsubscribe` becomes a reason that blocks every message, and `addressUnsuppressed` when a row goes.
+An `add` that changes no row emits nothing. A template override emits `templatePublished` for each
+new version and `templateToggled` for each `setActive`. [Events](events.md#the-event-register)
+lists the payloads.
+
 ## The Mail Outbox {#the-mail-outbox}
 
 A mail that a request sends directly can go out for a state change that rolls back, or fail when
@@ -449,6 +455,10 @@ the fake transport makes the next send throw, and `clear()` empties `sent`. A te
 and the suppression list needs a `db` provider, as the module tests show.
 `@launchwrighthq/mail/testing` exports `transportContract`, the suite that every transport passes,
 and `FakeTransport`. The real providers replay recorded answers, so no test calls a live service.
+
+`MailOutbox.resend`, `MailSuppressions.remove`, `TemplateVersions.publish` and
+`TemplateVersions.setActive` take an optional `{ tx }`, as `MailSuppressions.add` does. See [Joining
+a Transaction](../architecture/kernel-container.md#joining-a-transaction).
 
 ## Reference {#reference}
 

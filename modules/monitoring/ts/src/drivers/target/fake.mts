@@ -2,7 +2,7 @@ import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { checkPaths, envFileText } from '../../services/bundle.mts';
 import { type ApplyResult, type StackBundle, type StackTarget, TARGET_SPEC_VERSION } from './contract.mts';
 
-export const fakeTargetConfig = z.object({
+export const fakeTargetConfig = z.strictObject({
   /** false: the fake places the files and does not start the stack. */
   start: z.boolean().default(true),
 });

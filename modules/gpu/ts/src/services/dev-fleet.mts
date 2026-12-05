@@ -55,7 +55,7 @@ function tables(value: unknown): Record<string, Table> {
   return isTable(value) ? (Object.fromEntries(Object.entries(value).filter(([, v]) => isTable(v))) as Record<string, Table>) : {};
 }
 
-/** Reads the plan of section `gpu`. A `planFile` path is relative to the project root. Throws `dev.fleet.plan`. */
+/** Reads the plan of section `gpu`. A `planFile` path is relative to the project root. Throws `gpu.fleet.plan`. */
 export async function readPlan(root: string, gpu: Table): Promise<PlanTables> {
   let file: Table = {};
   if (typeof gpu.planFile === 'string' && gpu.planFile !== '') {
@@ -64,7 +64,7 @@ export async function readPlan(root: string, gpu: Table): Promise<PlanTables> {
       file = parse(await readFile(path, 'utf8')) as Table;
     } catch (cause) {
       if (!(cause instanceof TomlError) && (cause as NodeJS.ErrnoException).code === undefined) throw cause;
-      throw new LaunchwrightError('dev.fleet.plan', `Cannot read the fleet plan ${path} (gpu.planFile).`, { cause, context: { path } });
+      throw new LaunchwrightError('gpu.fleet.plan', `Cannot read the fleet plan ${path} (gpu.planFile).`, { cause, context: { path } });
     }
   }
   const inline = isTable(gpu.plan) ? gpu.plan : {};
@@ -74,11 +74,11 @@ export async function readPlan(root: string, gpu: Table): Promise<PlanTables> {
   };
 }
 
-/** Throws `dev.fleet.budget` when section `gpu` sets no daily cap: `rent` mode never runs without one. */
+/** Throws `gpu.fleet.budget` when section `gpu` sets no daily cap: `rent` mode never runs without one. */
 export function checkBudget(gpu: Table): void {
   const budget = isTable(gpu.budget) ? gpu.budget : {};
   if (isTable(budget.daily) && Object.keys(budget.daily).length > 0) return;
-  throw new LaunchwrightError('dev.fleet.budget', 'Fleet mode rent needs a daily cap. Set gpu.budget.daily, for example { USD: 500 } for 5 dollars a day.', { context: { key: 'gpu.budget.daily' } });
+  throw new LaunchwrightError('gpu.fleet.budget', 'Fleet mode rent needs a daily cap. Set gpu.budget.daily, for example { USD: 500 } for 5 dollars a day.', { context: { key: 'gpu.budget.daily' } });
 }
 
 /** The pool of the run: `min`, `max` and `warm` of the mode, and the code of a publish. */
@@ -121,7 +121,7 @@ export function fleetSection(gpu: Table, plan: PlanTables, run: FleetRun): Table
 
 /**
  * The planner that `dev` loads: section `gpu`, the broker process `broker`, the plan with the
- * refusal `dev.fleet.budget` for `rent` without a daily cap, and the code watch of `gpu-image`.
+ * refusal `gpu.fleet.budget` for `rent` without a daily cap, and the code watch of `gpu-image`.
  */
 export const fleetPlanner = {
   section: 'gpu',

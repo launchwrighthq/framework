@@ -3,7 +3,7 @@ import { type Answer, byStatus, type Fetch, isAnswer, providerFetch, safeCode, s
 import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
 
 /** Config of the `discord` channel (webhook). */
-export const discordChannelConfig = z.object({
+export const discordChannelConfig = z.strictObject({
   /** The webhook of address `default`. The URL holds a secret: it never goes into a log. */
   webhookUrl: z.url().refine((u) => u.startsWith('https://'), 'the webhook URL is https').optional(),
   /** The name that Discord shows as the sender. Default: the name of the webhook. */

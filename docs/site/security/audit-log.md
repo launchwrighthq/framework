@@ -127,8 +127,9 @@ The row of this endpoint has the action `episodes.publish` and the entity `episo
 ### Writing in a Transaction {#writing-in-a-transaction}
 
 The write of `withAudit` is not in the transaction of the handler. When the row must commit with the
-change, pass the transaction to `record`: `record(input, { db: tx })`. A module that needs this
-guarantee does it in its own service.
+change, pass the transaction to `record`: `record(input, { tx })`. The older `{ db: tx }` form
+still works. A module that needs this guarantee does it in its own service, and `prune(olderThan,
+{ tx })` takes a transaction too.
 
 ## What a Row Holds {#what-a-row-holds}
 

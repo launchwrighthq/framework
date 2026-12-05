@@ -308,7 +308,9 @@ takes text. Without `nameDomain` nothing changes.
 The OIDC methods use `GET /auth/oidc/:method/start`, which redirects to the provider, and
 `GET /auth/oidc/:method/callback`, which opens the session and redirects with 303. The `google`
 method uses the code flow with PKCE, a state value and a nonce. A popup flow posts the token to
-`POST /auth/oidc/:method/id-token` with `{ idToken }`.
+`POST /auth/oidc/:method/id-token` with `{ idToken }`. The signed state cookie lives
+`auth.oidcCookieSeconds` (600). The CSRF cookie of the magic-link confirm page lives
+`auth.linkCsrfSeconds` (3600).
 
 The `telegram-oidc` method sends `clientSecret` with HTTP Basic auth by default, as the token endpoint
 of Telegram requires. A bad credential always gives one 401. The reason goes to the log as a warning
@@ -713,7 +715,7 @@ async with session(engine) as s:
 | Function | Gives |
 |---|---|
 | `verify_session(session, token, *, transport="cookie", tables=None, idle_ms=..., impersonation_idle_ms=..., now=None)` | The `Actor` of `launchwright.kernel` (`user_id`, `tenant_id`, `via='session'`, `impersonator_id`), or `None`. It follows the rules of the TypeScript `verify`. |
-| `verify_api_key(session, key, *, table="api_keys", now=None)` | An `Actor` with `via='api-key'`, `scopes` and `key_id`, or `None` for a malformed, unknown, revoked or expired key. It follows the rules of `ApiKeyService.verify` of the `api` module. |
+| `verify_api_key(session, key, *, table="api_keys", now=None, key_format=None)` | An `Actor` with `via='api-key'`, `scopes` and `key_id`, or `None` for a malformed, unknown, revoked or expired key. It follows the rules of `ApiKeyService.verify` of the `api` module. |
 
 - The caller reads the token from the header `Authorization: Session <token>` or from the
   cookie, and passes `transport`. A `bearer` session counts only with `transport="bearer"`.
@@ -722,8 +724,11 @@ async with session(engine) as s:
 - `idle_ms` and `impersonation_idle_ms` are `auth.sessions.idleMs` and `auth.impersonation.idleMs`
   of the TS config. The defaults are those of TS: 7 days and 30 minutes. A value of 0 or less
   raises `auth.sessions.idle`.
-- `table` is `db.tables.api.keys` of the config. `verify_api_key` finds the row by the `lw_`
-  prefix and compares the SHA-256 hex of the key with `safe_equal`.
+- `table` is `db.tables.api.keys` of the config. `verify_api_key` finds the row by the stored
+  lookup part and compares the SHA-256 hex of the key with `safe_equal`.
+- `key_format` is `ApiKeyFormat.from_config(keys)`, where `keys` is the `api.keys` section of the
+  config. It reads `prefix`, `lookupLength`, `separator`, `secretLength`, `alphabet` and `pattern`
+  as the TS `KeyFormat` does. Without it, a key has the default `lw_` format.
 
 ### Changing Users from Python {#python-writer}
 
@@ -794,6 +799,11 @@ describe('sign-in with the fake method', () => {
 `secondFactor: { default: 'fake' }` and call `enable(userId, code)` to turn the factor on. The
 module's own tests use `methodContract` and `secondFactorContract` for every method and factor
 driver. Run your tests with `pnpm lw-test`.
+
+The write methods of the auth services, such as `UserRepository.create`, `SessionService.end`,
+`TotpService.confirm` and `VisitorService.attach`, take an optional `{ tx }` and then run in the
+transaction of the caller, audit rows included. The methods that took a positional `tx` before keep
+it. See [Joining a Transaction](../architecture/kernel-container.md#joining-a-transaction).
 
 ## Reference {#reference}
 

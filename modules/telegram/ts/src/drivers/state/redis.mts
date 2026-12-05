@@ -7,7 +7,7 @@ import type { CacheManager } from '@launchwrighthq/cache';
 import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { checkStateWrite, STATE_SPEC_VERSION, type StateOptions, type StateStore } from './contract.mts';
 
-export const redisStateConfig = z.object({
+export const redisStateConfig = z.strictObject({
   /** The cache driver. Default: the cache module's default. */
   store: z.string().min(1).optional(),
   prefix: z.string().default('telegram:st:'),

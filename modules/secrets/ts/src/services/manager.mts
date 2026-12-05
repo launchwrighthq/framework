@@ -1,6 +1,5 @@
 import { CLOCK, type DriverFactory, Manager, systemClock } from '@launchwrighthq/kernel';
-import { AwsSecretsManagerDriver } from '../drivers/store/aws-secrets-manager.mts';
-import { AwsSsmDriver } from '../drivers/store/aws-ssm.mts';
+import { DeferredAwsStoreDriver } from './aws-deferred.mts';
 import type { SecretsDriver } from '../drivers/store/contract.mts';
 import { FakeSecretsDriver } from '../drivers/store/fake.mts';
 import { FileSecretsDriver } from '../drivers/store/file.mts';
@@ -14,8 +13,8 @@ export class SecretsManager extends Manager<SecretsDriver> {
   protected readonly drivers: Record<string, DriverFactory<SecretsDriver>> = {
     file: (cfg) => new FileSecretsDriver(cfg),
     instance: (cfg) => new InstanceSecretsDriver(cfg),
-    'aws-secrets-manager': (cfg) => new AwsSecretsManagerDriver(cfg),
-    'aws-ssm': (cfg) => new AwsSsmDriver(cfg),
+    'aws-secrets-manager': (cfg) => new DeferredAwsStoreDriver('aws-secrets-manager', cfg),
+    'aws-ssm': (cfg) => new DeferredAwsStoreDriver('aws-ssm', cfg),
     infisical: (cfg) => new InfisicalSecretsDriver(cfg, this.container.has(CLOCK) ? this.container.get(CLOCK) : systemClock),
     github: (cfg) => new GithubSecretsDriver(cfg),
     fake: (cfg) => new FakeSecretsDriver(cfg),

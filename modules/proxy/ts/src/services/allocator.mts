@@ -3,6 +3,7 @@ import { type Clock, LaunchwrightError, type Logger } from '@launchwrighthq/kern
 import { type FaultScope, type ProxyEndpoint, ProxyFault } from '../drivers/proxy/contract.mts';
 import type { AssignmentRow, AssignmentStore, ReleaseReason } from './assignment-store.mts';
 import type { BreakerState, CircuitBreaker, Passage } from './breaker.mts';
+import type { ClaimCandidate, ClaimFilter } from './claim.mts';
 import { endpointOf, type ExitRow, type ExitValues, type SecretBox, valuesOf } from './exit-rows.mts';
 import type { ExitStore } from './exit-store.mts';
 import type { ProxyProfiles } from './profiles.mts';
@@ -43,6 +44,7 @@ export interface AllocatorDeps {
   box: SecretBox;
   clock: Clock;
   log?: Logger | undefined;
+  claimFilter: ClaimFilter;
 }
 
 /** Country codes outside the centroid table that this process has logged. */
@@ -87,7 +89,7 @@ export class Allocator {
       excluded.add(p);
       attempts.push({ profile: p, outcome: 'blocked', reason: 'the breaker is open after a PROVIDER fault' });
     }
-    const candidates = await this.candidates(route, req.subject, now);
+    const candidates = await this.candidates(route, holder, req.subject, now);
     const previousIp = await store.previousIp(route.task, holder);
     for (;;) {
       const ranking = rankCandidates({
@@ -141,14 +143,15 @@ export class Allocator {
     return undefined;
   }
 
-  /** Step 4: the exits of the inventory profiles under `maxPerExit`, and one session per gateway profile. */
-  private async candidates(route: TaskRoute, subject: string | undefined, now: Date): Promise<Candidate[]> {
+  /** Step 4: the exits of the inventory profiles that pass the claim filter, and one session per gateway profile. */
+  private async candidates(route: TaskRoute, holder: string, subject: string | undefined, now: Date): Promise<Candidate[]> {
     const { profiles } = this.d;
     const inventory = route.chain.filter((p) => profiles.isInventory(p));
     const rows = await this.d.store.candidates(route.task, inventory, subject, now);
+    const ctx = { route, holder, subject, now };
     const out: Candidate[] = rows
-      .filter((r) => route.maxPerExit === undefined || r.load < route.maxPerExit)
-      .map((r) => ({ exitId: r.exit.id, profile: r.exit.profile, country: r.exit.country, exitIp: r.exit.exitIp, load: r.load, lastSeenAt: r.exit.lastSeenAt }));
+      .map((r): ClaimCandidate => ({ exitId: r.exit.id, profile: r.exit.profile, country: r.exit.country, exitIp: r.exit.exitIp, load: r.load, lastSeenAt: r.exit.lastSeenAt }))
+      .filter((c) => this.d.claimFilter(c, ctx));
     for (const p of route.chain.filter((name) => !inventory.includes(name))) {
       out.push({ exitId: null, profile: p, country: null, serves: profiles.get(p).countries ?? null, exitIp: null, load: 0, lastSeenAt: null });
     }
@@ -166,7 +169,7 @@ export class Allocator {
   ): Promise<{ values: ExitValues; endpoint: ProxyEndpoint }> {
     const driver = this.d.profiles.get(profile);
     const exclude = await this.d.store.takenSessions(profile, task, subject, now);
-    const lease = await driver.lease(holder, true, { ...(country !== undefined ? { country } : {}), exclude });
+    const lease = await driver.lease(holder, { sticky: true, ...(country !== undefined ? { country } : {}), exclude });
     // The row holds the session from now on, so the driver forgets it.
     await driver.release(lease);
     return { values: valuesOf(lease.proxy, this.d.box, { plan: driver.plan, expiresAt: lease.expiresAt, now }), endpoint: lease.proxy };

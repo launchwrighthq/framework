@@ -225,7 +225,7 @@ function capabilityCases(kit: PaymentContractKit): ContractCase<PaymentDriver>[]
           expect(result.kind).toBe('redirect');
           if (result.kind === 'redirect') expect(result.url).toMatch(/^https:\/\//);
         }
-        if (kit.cancelRef) await (d.cancelSubscription as NonNullable<PaymentDriver['cancelSubscription']>)(kit.cancelRef, true);
+        if (kit.cancelRef) await (d.cancelSubscription as NonNullable<PaymentDriver['cancelSubscription']>)(kit.cancelRef, { atPeriodEnd: true });
       },
     },
     {

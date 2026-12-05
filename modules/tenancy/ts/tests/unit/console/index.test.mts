@@ -29,7 +29,7 @@ function boot(): Promise<ConsoleTest> {
   });
 }
 
-async function errorCode(res: Response): Promise<string> {
+async function bodyCode(res: Response): Promise<string> {
   return ((await res.json()) as { error: { code: string } }).error.code;
 }
 
@@ -104,7 +104,7 @@ describe('domain endpoints', () => {
     expect(await auditActions()).toEqual(expect.arrayContaining(['tenancy.domains.add', 'tenancy.domains.verify', 'tenancy.domains.remove']));
     const bad = await t.call(OWNER_USER, '/v1/console/domains', json('POST', { hostname: 'localhost' }));
     expect(bad.status).toBe(400);
-    expect(await errorCode(bad)).toBe('tenancy.domain.invalid');
+    expect(await bodyCode(bad)).toBe('tenancy.domain.invalid');
   });
 });
 
@@ -127,7 +127,7 @@ describe('tenant endpoints', () => {
     await t.grant('u-admin', ['tenancy.read', 'tenancy.write']);
     const list = await t.call('u-admin', '/v1/console/tenants');
     expect(list.status).toBe(403);
-    expect(await errorCode(list)).toBe('tenancy.denied');
+    expect(await bodyCode(list)).toBe('tenancy.denied');
     expect((await t.call('u-admin', `/v1/console/tenants/${T1}`)).status).toBe(403);
     expect((await t.call('u-admin', '/v1/console/tenants', json('POST', { slug: 'x', name: 'X' }))).status).toBe(403);
     expect((await t.call('u-admin', `/v1/console/tenants/${T1}`, json('POST', { name: 'X' }))).status).toBe(403);
@@ -140,7 +140,7 @@ describe('tenant endpoints', () => {
     expect(await (await t.call(PLATFORM, `/v1/console/tenants/${T1}`)).json()).toMatchObject({ id: T1, slug: 't1', name: 'Tenant One' });
     const missing = await t.call(PLATFORM, `/v1/console/tenants/${UNKNOWN}`);
     expect(missing.status).toBe(404);
-    expect(await errorCode(missing)).toBe('tenancy.tenant.not-found');
+    expect(await bodyCode(missing)).toBe('tenancy.tenant.not-found');
   });
 
   it('create and update a tenant with audit rows, and answer a refusal with the module code', async () => {
@@ -154,16 +154,16 @@ describe('tenant endpoints', () => {
     expect(acme).toMatchObject({ slug: 'acme', name: 'Acme', status: 'active' });
     const taken = await t.call(OWNER_USER, '/v1/console/tenants', json('POST', { slug: 'acme', name: 'Again' }));
     expect(taken.status).toBe(409);
-    expect(await errorCode(taken)).toBe('tenancy.tenant.exists');
+    expect(await bodyCode(taken)).toBe('tenancy.tenant.exists');
     const badSlug = await t.call(OWNER_USER, '/v1/console/tenants', json('POST', { slug: 'not a slug', name: 'X' }));
     expect(badSlug.status).toBe(400);
-    expect(await errorCode(badSlug)).toBe('tenancy.tenant.slug');
+    expect(await bodyCode(badSlug)).toBe('tenancy.tenant.slug');
     const updated = await t.call(OWNER_USER, `/v1/console/tenants/${acme.id}`, json('POST', { name: 'Acme Two', status: 'suspended' }));
     expect(await updated.json()).toMatchObject({ id: acme.id, slug: 'acme', name: 'Acme Two', status: 'suspended' });
     expect((await t.app.get(DB).select().from(tenants)).find((r) => r.id === acme.id)).toMatchObject({ name: 'Acme Two', status: 'suspended' });
     const reserved = await t.call(OWNER_USER, `/v1/console/tenants/${DEFAULT_TENANT_ID}`, json('POST', { status: 'suspended' }));
     expect(reserved.status).toBe(400);
-    expect(await errorCode(reserved)).toBe('tenancy.tenant.default');
+    expect(await bodyCode(reserved)).toBe('tenancy.tenant.default');
     const rows = (await t.app.get(AUDIT).query({ tenantId: T1, limit: 50 })).rows;
     expect(rows.filter((r) => r.entityId === acme.id).map((r) => r.action)).toEqual(expect.arrayContaining(['tenancy.tenants.create', 'tenancy.tenants.update']));
   });

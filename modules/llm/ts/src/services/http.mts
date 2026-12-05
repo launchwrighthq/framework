@@ -1,5 +1,6 @@
 // The HTTP layer of the fetch-based drivers: one request with a timeout, error mapping, and SSE.
-import { messageOf, type z } from '@launchwrighthq/kernel';
+import { LaunchwrightError, messageOf, type z } from '@launchwrighthq/kernel';
+import { type ProviderCall, providerRequest } from '@launchwrighthq/kernel/fetch';
 import { checkAnswer } from './answers.mts';
 import { asLlmError, kindOfStatus, LlmError, retryAfterMsOf } from './errors.mts';
 import type { DriverProfile } from './types.mts';
@@ -27,38 +28,71 @@ export function retryDelayOf(body: string): number | undefined {
   return m ? Math.round(Number(m[1]) * 1000) : undefined;
 }
 
-/** Sends one request. A non-2xx status throws LlmError with the kind of the status. The timeout is `profile.timeoutMs`. */
-export async function send(call: HttpCall): Promise<Response> {
-  const facts = { driver: call.driver, profile: call.profile.name, ...(call.model ? { model: call.model } : {}) };
+/** The 3xx, 4xx and 5xx statuses. `providerRequest` returns them, and `send` maps each one to an LlmError kind. */
+const NOT_OK: readonly number[] = Array.from({ length: 300 }, (_, i) => 300 + i);
+
+/** The answer of `send`: the status, the headers and the unread body stream. */
+export interface StreamAnswer {
+  status: number;
+  headers: Headers;
+  body: ReadableStream<Uint8Array> | null;
+}
+
+function factsOf(call: HttpCall): { driver: string; profile: string; model?: string } {
+  return { driver: call.driver, profile: call.profile.name, ...(call.model ? { model: call.model } : {}) };
+}
+
+function requestOf(call: HttpCall): ProviderCall {
+  const isForm = typeof FormData !== 'undefined' && call.body instanceof FormData;
+  const body = call.body === undefined ? {} : isForm ? { body: call.body as FormData } : { json: call.body };
+  return { method: call.method ?? (call.body === undefined ? 'GET' : 'POST'), url: call.url, ...(call.headers ? { headers: call.headers } : {}), ...body };
+}
+
+/** The LlmError of a request that got no answer, or of a redirect that a browser fetch hides. */
+function transportError(err: unknown, call: HttpCall, timeout: AbortSignal): LlmError {
+  const facts = factsOf(call);
+  if (err instanceof LaunchwrightError && err.code === 'llm.http.redirect') {
+    return new LlmError({ ...facts, kind: kindOfStatus(0), status: 0 }, `${call.driver} answered a redirect, which is not followed.`, { cause: err });
+  }
+  const cause = err instanceof LaunchwrightError && err.code === 'llm.http.unavailable' && err.cause !== undefined ? err.cause : err;
+  if (timeout.aborted && !call.signal?.aborted) {
+    return new LlmError({ ...facts, kind: 'timeout' }, `${call.driver} did not answer within ${call.profile.timeoutMs} ms.`, { cause });
+  }
+  return asLlmError(cause, facts, call.signal);
+}
+
+/**
+ * Sends one request through the kernel `providerRequest` and returns the unread body. A 3xx is never
+ * followed, so the API key in a header reaches no other host. A non-2xx status throws LlmError with
+ * the kind of the status. The timeout is `profile.timeoutMs`.
+ */
+export async function send(call: HttpCall): Promise<StreamAnswer> {
   const timeout = AbortSignal.timeout(call.profile.timeoutMs);
   const signal = call.signal ? AbortSignal.any([call.signal, timeout]) : timeout;
-  const isForm = typeof FormData !== 'undefined' && call.body instanceof FormData;
-  const headers: Record<string, string> = { ...(call.body !== undefined && !isForm ? { 'content-type': 'application/json' } : {}), ...call.headers };
-  let res: Response;
+  let res: StreamAnswer;
   try {
-    res = await (call.profile.fetch ?? fetch)(call.url, {
-      method: call.method ?? (call.body === undefined ? 'GET' : 'POST'),
-      headers,
-      ...(call.body === undefined ? {} : { body: isForm ? (call.body as FormData) : JSON.stringify(call.body) }),
-      // A 3xx is never followed, so the API key in a header reaches no other host. It throws below.
-      redirect: 'manual',
+    const answer = await providerRequest(call.profile.fetch ?? fetch, {
+      area: 'llm.http',
+      supplier: call.driver,
+      req: requestOf(call),
+      allow: NOT_OK,
+      expect: 'stream',
+      accept: '*/*',
       signal,
     });
+    res = { status: answer.status, headers: answer.headers, body: answer.body as ReadableStream<Uint8Array> | null };
   } catch (err) {
-    if (timeout.aborted && !call.signal?.aborted) {
-      throw new LlmError({ ...facts, kind: 'timeout' }, `${call.driver} did not answer within ${call.profile.timeoutMs} ms.`, { cause: err });
-    }
-    throw asLlmError(err, facts, call.signal);
+    throw transportError(err, call, timeout);
   }
-  if (res.ok) return res;
-  const text = await res.text().then(
+  if (res.status >= 200 && res.status < 300) return res;
+  const text = await new Response(res.body).text().then(
     (t) => t,
     (err: unknown) => `(the error body could not be read: ${messageOf(err)})`,
   );
   const kind = kindOfStatus(res.status, text);
   const retryAfterMs = retryAfterMsOf(res.headers) ?? retryDelayOf(text);
   throw new LlmError(
-    { ...facts, kind, status: res.status, ...(retryAfterMs === undefined ? {} : { retryAfterMs }) },
+    { ...factsOf(call), kind, status: res.status, ...(retryAfterMs === undefined ? {} : { retryAfterMs }) },
     `${call.driver} answered HTTP ${res.status}: ${text.slice(0, 300)}`,
   );
 }
@@ -66,8 +100,8 @@ export async function send(call: HttpCall): Promise<Response> {
 /** Sends one request and checks the JSON answer against `schema`. A body that is not JSON or not of the shape throws `malformed`. */
 export async function sendJson<T>(call: HttpCall, schema: z.ZodType<T>): Promise<T> {
   const res = await send(call);
-  const text = await res.text();
-  const facts = { driver: call.driver, profile: call.profile.name, ...(call.model ? { model: call.model } : {}) };
+  const text = await new Response(res.body).text();
+  const facts = factsOf(call);
   let value: unknown;
   try {
     value = JSON.parse(text);

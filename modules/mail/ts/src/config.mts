@@ -7,14 +7,14 @@ const tolerance = z.number().int().min(0).default(300);
  * Config section `mail`. `default` and `drivers` select the transports; `drivers.<name>` holds
  * the config of each transport, and each transport checks its own keys at boot.
  */
-export const mailConfig = z.object({
+export const mailConfig = z.strictObject({
   /** The transport that `driver()` and `send()` use. */
   default: z.string().min(1).default('log'),
   drivers: driverMap,
   /** The From address of a message that has none and whose transport config has none. */
   from: z.string().min(3).optional(),
   templates: z
-    .object({
+    .strictObject({
       /** The template folder: `<dir>/<templateId>/template.mjml` and `messages/<locale>.json`. */
       dir: z.string().min(1).default('mail/templates'),
       /** The theme whose layouts `render()` uses when the call names none. */
@@ -30,13 +30,13 @@ export const mailConfig = z.object({
     })
     .prefault({}),
   suppressions: z
-    .object({
+    .strictObject({
       /** Check table `mail_suppressions` on every `send`. Needs `db`: without a DB binding no check runs. */
       enabled: z.boolean().default(true),
     })
     .prefault({}),
   outbox: z
-    .object({
+    .strictObject({
       /** Register the schedule of job `mail.outbox`. Needs the `queue` module. */
       enabled: z.boolean().default(false),
       /** The cron (UTC) of `mail.outbox`. */
@@ -53,10 +53,10 @@ export const mailConfig = z.object({
     .prefault({}),
   /** The webhook secrets of `inbound.verify`, one entry per provider. */
   inbound: z
-    .object({
-      mailgun: z.object({ signingKey: z.string().min(1), toleranceSeconds: tolerance }).optional(),
-      resend: z.object({ secret: z.string().regex(/^whsec_[A-Za-z0-9+/=]+$/, 'a Svix secret starts with whsec_'), toleranceSeconds: tolerance }).optional(),
-      rapidmail: z.object({ secret: z.string().min(1), toleranceSeconds: tolerance }).optional(),
+    .strictObject({
+      mailgun: z.strictObject({ signingKey: z.string().min(1), toleranceSeconds: tolerance }).optional(),
+      resend: z.strictObject({ secret: z.string().regex(/^whsec_[A-Za-z0-9+/=]+$/, 'a Svix secret starts with whsec_'), toleranceSeconds: tolerance }).optional(),
+      rapidmail: z.strictObject({ secret: z.string().min(1), toleranceSeconds: tolerance }).optional(),
     })
     .prefault({}),
 });

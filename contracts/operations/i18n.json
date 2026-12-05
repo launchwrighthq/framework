@@ -1,0 +1,210 @@
+{
+  "module": "i18n",
+  "scope": "shared",
+  "operations": {
+    "baseOf": {
+      "ts": "baseOf",
+      "py": "base_of"
+    },
+    "checkCatalogs": {
+      "ts": "checkCatalogs",
+      "reason": "ts-helper"
+    },
+    "createLocaleRegistry": {
+      "ts": "createLocaleRegistry",
+      "reason": "ts-helper"
+    },
+    "createLocaleResolver": {
+      "ts": "createLocaleResolver",
+      "reason": "ts-helper"
+    },
+    "createMessages": {
+      "ts": "createMessages",
+      "reason": "ts-helper"
+    },
+    "createSegmentRule": {
+      "ts": "createSegmentRule",
+      "reason": "ts-helper"
+    },
+    "Direction": {
+      "ts": "Direction",
+      "py": "Direction"
+    },
+    "driftedKeys": {
+      "ts": "driftedKeys",
+      "py": "drifted_keys"
+    },
+    "ExtraLocale": {
+      "py": "ExtraLocale",
+      "reason": "py-helper"
+    },
+    "fileLoader": {
+      "ts": "fileLoader",
+      "py": "file_loader"
+    },
+    "flattenCatalog": {
+      "ts": "flattenCatalog",
+      "py": "flatten_catalog"
+    },
+    "flattenNamespaces": {
+      "ts": "flattenNamespaces",
+      "py": "flatten_namespaces"
+    },
+    "fnv1a": {
+      "ts": "fnv1a",
+      "py": "fnv1a"
+    },
+    "format_number": {
+      "py": "format_number",
+      "reason": "py-helper"
+    },
+    "formatMessage": {
+      "ts": "formatMessage",
+      "py": "format_message"
+    },
+    "i18nConfig": {
+      "ts": "i18nConfig",
+      "py": "I18nSettings"
+    },
+    "i18nProvider": {
+      "ts": "i18nProvider",
+      "py": "I18nProvider"
+    },
+    "IcuSyntaxError": {
+      "py": "IcuSyntaxError",
+      "reason": "py-helper"
+    },
+    "llmTranslator": {
+      "ts": "llmTranslator",
+      "reason": "ts-helper"
+    },
+    "loadLlm": {
+      "ts": "loadLlm",
+      "reason": "ts-helper"
+    },
+    "LOCALE_REGISTRY": {
+      "ts": "LOCALE_REGISTRY",
+      "py": "LocaleRegistry"
+    },
+    "LOCALE_RESOLVER": {
+      "ts": "LOCALE_RESOLVER",
+      "py": "LocaleResolver"
+    },
+    "LocaleInfo": {
+      "ts": "LocaleInfo",
+      "py": "LocaleInfo"
+    },
+    "localeInfoSchema": {
+      "ts": "localeInfoSchema",
+      "reason": "ts-config-schema"
+    },
+    "MESSAGES": {
+      "ts": "MESSAGES",
+      "py": "Messages"
+    },
+    "messageSyntaxError": {
+      "ts": "messageSyntaxError",
+      "reason": "ts-helper"
+    },
+    "missingKeys": {
+      "ts": "missingKeys",
+      "py": "missing_keys"
+    },
+    "NamespaceLoader": {
+      "ts": "NamespaceLoader",
+      "py": "NamespaceLoader"
+    },
+    "parseAcceptLanguage": {
+      "ts": "parseAcceptLanguage",
+      "py": "parse_accept_language"
+    },
+    "placeholdersOf": {
+      "ts": "placeholdersOf",
+      "reason": "ts-helper"
+    },
+    "readCatalogs": {
+      "ts": "readCatalogs",
+      "reason": "ts-helper"
+    },
+    "readManifest": {
+      "ts": "readManifest",
+      "reason": "ts-helper"
+    },
+    "REGISTRY_DATA": {
+      "ts": "REGISTRY_DATA",
+      "py": "registry_data"
+    },
+    "RegistryData": {
+      "ts": "REGISTRY_DATA",
+      "py": "RegistryData"
+    },
+    "renderStandaloneSegments": {
+      "ts": "renderStandaloneSegments",
+      "reason": "ts-helper"
+    },
+    "SegmentRule": {
+      "ts": "SegmentRule",
+      "py": "SegmentRule"
+    },
+    "shippedPromptsDir": {
+      "ts": "shippedPromptsDir",
+      "reason": "ts-helper"
+    },
+    "sourceHashes": {
+      "ts": "sourceHashes",
+      "py": "source_hashes"
+    },
+    "splitKey": {
+      "ts": "splitKey",
+      "py": "split_key"
+    },
+    "syntax_error": {
+      "py": "syntax_error",
+      "reason": "py-helper"
+    },
+    "TRANSLATE_PROMPT": {
+      "ts": "TRANSLATE_PROMPT",
+      "reason": "ts-helper"
+    },
+    "TRANSLATE_TASK": {
+      "ts": "TRANSLATE_TASK",
+      "reason": "ts-helper"
+    },
+    "translateCatalogs": {
+      "ts": "translateCatalogs",
+      "reason": "ts-helper"
+    },
+    "translateJob": {
+      "ts": "translateJob",
+      "reason": "ts-helper"
+    },
+    "translatePayload": {
+      "ts": "translatePayload",
+      "reason": "ts-config-schema"
+    },
+    "translateProject": {
+      "ts": "translateProject",
+      "reason": "ts-helper"
+    },
+    "translationError": {
+      "ts": "translationError",
+      "reason": "ts-helper"
+    },
+    "translationLibrary": {
+      "ts": "translationLibrary",
+      "reason": "ts-helper"
+    },
+    "translationWork": {
+      "ts": "translationWork",
+      "reason": "ts-helper"
+    },
+    "writeCatalog": {
+      "ts": "writeCatalog",
+      "reason": "ts-helper"
+    },
+    "writeManifest": {
+      "ts": "writeManifest",
+      "reason": "ts-helper"
+    }
+  }
+}

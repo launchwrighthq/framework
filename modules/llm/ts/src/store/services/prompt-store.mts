@@ -1,7 +1,8 @@
 // The optional override layer of the prompt folder: `llm_prompts` rows, newest version per path.
-import { systemClock } from '@launchwrighthq/kernel';
-import type { Db } from '@launchwrighthq/db';
+import { type EventBus, systemClock } from '@launchwrighthq/kernel';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { asc, desc, eq } from 'drizzle-orm';
+import { promptPublished } from '../events.mts';
 import { llmPrompts } from '../schema.mts';
 import type { PromptOverride } from '../../services/prompt-catalogue.mts';
 import { type PromptLibrary, PromptError } from '../../services/prompts.mts';
@@ -19,7 +20,8 @@ export class PromptOverrides {
 
   constructor(
     private readonly db: Db,
-    private readonly opts: { cacheMs?: number; now?: () => number } = {},
+    /** `events`: the bus that gets the events of `../events.mts` after each change. */
+    private readonly opts: { cacheMs?: number; now?: () => number; events?: Pick<EventBus, 'emit'> } = {},
   ) {}
 
   private now(): number {
@@ -51,12 +53,13 @@ export class PromptOverrides {
   }
 
   /** Stores a new version of `path`. Throws PromptError with the faults when the text breaks the format. */
-  async put(base: PromptLibrary, path: string, body: string): Promise<PromptOverride> {
+  async put(base: PromptLibrary, path: string, body: string, opts: WriteOptions = {}): Promise<PromptOverride> {
+    if (opts.tx) return withTx(this, opts.tx).put(base, path, body);
     const current = await this.latest();
     const candidate = base.withOverrides(new Map([...current, [path, body]]));
     const faults = candidate.check(path);
     if (faults.length > 0) throw new PromptError(`The override of ${path} breaks the format: ${faults.join('; ')}`, { path, faults });
-    return this.db.transaction(async (tx) => {
+    const stored = await this.db.transaction(async (tx) => {
       const [last] = await tx.select({ v: llmPrompts.version }).from(llmPrompts).where(eq(llmPrompts.path, path)).orderBy(desc(llmPrompts.version)).limit(1);
       const [row] = await tx
         .insert(llmPrompts)
@@ -66,6 +69,8 @@ export class PromptOverrides {
       const r = row as typeof llmPrompts.$inferSelect;
       return { path: r.path, version: r.version, body: r.body, createdAt: r.createdAt };
     });
+    await this.opts.events?.emit(promptPublished, { path: stored.path, version: stored.version });
+    return stored;
   }
 
   /** Every override version of one path, oldest first. */

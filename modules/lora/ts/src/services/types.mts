@@ -1,4 +1,5 @@
 // The public types of the LoRA catalog.
+import type { WriteOptions } from '@launchwrighthq/db';
 import type { Actor } from '@launchwrighthq/rbac';
 
 export type { Actor };
@@ -71,9 +72,9 @@ export interface LoraFilter {
 /** The LoRA catalog. Each call checks a `lora.*` leaf of the actor through `rbac`. */
 export interface LoraCatalog {
   /** Needs `lora.write` in the tenant of the row. The new row is `pending`. */
-  register(actor: Actor, input: RegisterLoraInput): Promise<LoraEntry>;
+  register(actor: Actor, input: RegisterLoraInput, opts?: WriteOptions): Promise<LoraEntry>;
   /** Needs `lora.review` in the tenant of the row. A decision can replace an earlier one. */
-  review(actor: Actor, id: string, decision: LoraDecision, reason?: string): Promise<LoraEntry>;
+  review(actor: Actor, id: string, decision: LoraDecision, reason?: string, opts?: WriteOptions): Promise<LoraEntry>;
   /** Needs `lora.read`. The rows of the actor's tenant and the system rows, newest first. */
   list(actor: Actor, filter?: LoraFilter): Promise<LoraEntry[]>;
   /** Needs `lora.read`. Undefined for an id of another tenant. */

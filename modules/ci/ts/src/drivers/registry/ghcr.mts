@@ -2,7 +2,7 @@ import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { type FetchLike, globalFetch, readBody, requestJson } from '../../services/http.mts';
 import { type Manifest, REGISTRY_SPEC_VERSION, type RegistryDriver } from './contract.mts';
 
-export const ghcrConfig = z.object({
+export const ghcrConfig = z.strictObject({
   /** A GitHub token with `read:packages` and, to prune, `delete:packages`. */
   token: z.string().min(1),
   /** The user or organization that owns the packages. */

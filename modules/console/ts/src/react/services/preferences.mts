@@ -3,6 +3,7 @@
 import { useCallback, useContext, useEffect, useState } from 'react';
 import type { Preference } from '../../services/wire.mts';
 import { ConsoleContext } from './context.tsx';
+import { errorText } from './client.mts';
 
 export interface PreferenceState<T> {
   /** The saved value, or null when there is none (or it has the wrong shape). */
@@ -34,7 +35,7 @@ export function usePreference<T>(key: string, accept: (value: unknown) => value 
       (err: unknown) => {
         if (!live) return;
         setReady(true);
-        ctx?.toasts.push({ message: ctx.t('console.write.failed', { message: (err as Error).message }), tone: 'error' });
+        ctx?.toasts.push({ message: ctx.t('console.write.failed', { message: errorText(err) }), tone: 'error' });
       },
     );
     return () => {
@@ -47,7 +48,7 @@ export function usePreference<T>(key: string, accept: (value: unknown) => value 
       setValue(next);
       if (client === undefined) return;
       client.put(`/preferences/${encodeURIComponent(key)}`, { value: next }).catch((err: unknown) => {
-        ctx?.toasts.push({ message: ctx.t('console.write.failed', { message: (err as Error).message }), tone: 'error' });
+        ctx?.toasts.push({ message: ctx.t('console.write.failed', { message: errorText(err) }), tone: 'error' });
       });
     },
     [client, key],

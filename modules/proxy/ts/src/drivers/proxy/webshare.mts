@@ -6,7 +6,7 @@ import { defaultProbeFetch, type ProbeFetch, probeThrough } from '../../services
 import { probeKeys, type ProbeSettings, probeSettings } from '../../services/probe-settings.mts';
 import {
   type Lease,
-  type LeaseOptions,
+  type LeaseRequest,
   type ProbeResult,
   PROXY_SPEC_VERSION,
   ProxyEndpoint,
@@ -16,6 +16,8 @@ import {
 } from './contract.mts';
 
 const COUNTRY = z.string().regex(/^[A-Za-z]{2}$/);
+
+const MAX_PAGES = 100;
 
 /** Config of the `webshare` driver (Webshare REST API). */
 export const webshareConfig = z.object({
@@ -33,6 +35,8 @@ export const webshareConfig = z.object({
   /** How long a read list stays in memory. */
   inventoryTtlMs: numeric(z.number().int().min(0).default(300_000)),
   timeoutMs: numeric(z.number().int().min(1).default(30_000)),
+  /** The most list pages that one read follows. */
+  maxPages: numeric(z.number().int().min(1).default(MAX_PAGES)),
   ...probeKeys,
 }).strict();
 export type WebshareConfig = z.infer<typeof webshareConfig>;
@@ -58,7 +62,6 @@ const replacement = z.object({
   proxies_added: z.number().nullable(),
 });
 
-const MAX_PAGES = 100;
 
 /**
  * Webshare static proxies (direct mode). `inventory()` reads every page of
@@ -79,7 +82,7 @@ export class WebshareProxyProvider extends BaseDriver implements ProxyProvider {
     super('webshare', PROXY_SPEC_VERSION, ['inventory', 'country', 'replace']);
     this.config = webshareConfig.parse(cfg);
     this.profile = deps.profile ?? this.name;
-    this.fetch = deps.fetch ?? ((url, init) => globalThis.fetch(url, init));
+    this.fetch = deps.fetch ?? globalThis.fetch;
     this.probeFetch = deps.probeFetch ?? defaultProbeFetch;
     this.probing = probeSettings(this.config);
     this.now = deps.now ?? (() => systemClock.date());
@@ -125,7 +128,7 @@ export class WebshareProxyProvider extends BaseDriver implements ProxyProvider {
     let seen = 0;
     for (let page = 0; url !== null; page++) {
       const next: URL = new URL(url);
-      if (page >= MAX_PAGES || next.origin !== first.origin || next.pathname !== first.pathname) {
+      if (page >= this.config.maxPages || next.origin !== first.origin || next.pathname !== first.pathname) {
         throw new ProxyFault('proxy.webshare.invalid', 'Webshare list paging left the list endpoint or passed 100 pages', 'TRANSIENT', {
           context: { page },
         });
@@ -173,16 +176,17 @@ export class WebshareProxyProvider extends BaseDriver implements ProxyProvider {
     return [...out.values()];
   }
 
-  async lease(identity: string, sticky: boolean, opts: LeaseOptions = {}): Promise<Lease> {
+  async lease(identity: string, opts: LeaseRequest): Promise<Lease> {
+    const { sticky } = opts;
     const country = checkLeaseOptions(identity, opts);
     const held = sticky ? this.book.held(identity, opts) : undefined;
     if (held) return held;
-    const proxy = pickProxy(this.name, await this.inventory(), identity, sticky, {
+    const proxy = pickProxy(this.name, await this.inventory(), identity, {
       ...opts,
       ...(country !== undefined ? { country } : {}),
       taken: this.book.takenBy(identity),
     });
-    return this.book.hold(this.book.make(identity, sticky, proxy));
+    return this.book.hold(this.book.make(identity, proxy, { sticky }));
   }
 
   async release(lease: Lease): Promise<void> {

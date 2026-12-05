@@ -1,5 +1,5 @@
-// The base layer of `PaymentService`: config, clock, drivers, row reads and locks, permission
-// checks and audit rows. The other layers extend it, so a project subclass overrides any method.
+// The lookup part of `PaymentService`: config, clock, drivers, row reads and locks, permission
+// checks and audit rows. Every other part gets it in its constructor.
 import { type Db, scopedQuery, tenantScope } from '@launchwrighthq/db';
 import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import type { Actor } from '@launchwrighthq/rbac';
@@ -10,13 +10,13 @@ import { SETTLED, unknownDriver, UUID } from './payment-rules.mts';
 import type { OrderFilter, PaymentDeps, PaymentFilter, PaymentServiceConfig } from './payment-types.mts';
 import { type OrderState, type PaymentState, transition } from './transition.mts';
 
-export abstract class PaymentLookups {
+export class PaymentLookups {
   constructor(
-    protected readonly deps: PaymentDeps,
-    protected readonly cfg: PaymentServiceConfig = { reconcile: { maxAgeMs: 48 * 3_600_000, batch: 100 }, orderTtlMs: 48 * 3_600_000 },
+    readonly deps: PaymentDeps,
+    readonly cfg: PaymentServiceConfig = { reconcile: { maxAgeMs: 48 * 3_600_000, batch: 100 }, orderTtlMs: 48 * 3_600_000 },
   ) {}
 
-  protected now(): Date {
+  now(): Date {
     return (this.deps.clock ?? systemClock).date();
   }
 
@@ -50,7 +50,7 @@ export abstract class PaymentLookups {
    * names no tenant, so this read is across tenants. Every write after it is scoped to the
    * payment's tenant. `lock` reads the row `for update`.
    */
-  protected async findPayment(db: Db, name: string, event: Pick<PaymentEvent, 'providerRef' | 'chargeRef'>, opts: { lock: boolean }): Promise<PaymentRow | undefined> {
+  async findPayment(db: Db, name: string, event: Pick<PaymentEvent, 'providerRef' | 'chargeRef'>, opts: { lock: boolean }): Promise<PaymentRow | undefined> {
     const by = event.providerRef ? eq(payments.providerRef, event.providerRef) : event.chargeRef ? eq(payments.chargeRef, event.chargeRef) : undefined;
     if (!by) return undefined;
     const query = db.select().from(payments).where(and(eq(payments.driver, name), by)).orderBy(desc(payments.createdAt)).limit(1);
@@ -64,7 +64,7 @@ export abstract class PaymentLookups {
   }
 
   /** The payment of one charge ref of a driver, or undefined. */
-  protected async findByCharge(db: Db, name: string, chargeRef: string): Promise<PaymentRow | undefined> {
+  async findByCharge(db: Db, name: string, chargeRef: string): Promise<PaymentRow | undefined> {
     const [row] = await db
       .select()
       .from(payments)
@@ -74,12 +74,12 @@ export abstract class PaymentLookups {
     return row;
   }
 
-  protected async lockPayment(tx: Db, id: string): Promise<PaymentRow | undefined> {
+  async lockPayment(tx: Db, id: string): Promise<PaymentRow | undefined> {
     const [row] = await tx.select().from(payments).where(eq(payments.id, id)).for('update');
     return row;
   }
 
-  protected async lockOrder(tx: Db, id: string): Promise<OrderRow | undefined> {
+  async lockOrder(tx: Db, id: string): Promise<OrderRow | undefined> {
     const [row] = await tx.select().from(orders).where(eq(orders.id, id)).for('update');
     return row;
   }
@@ -88,7 +88,7 @@ export abstract class PaymentLookups {
    * The order of a subscription event: through its payment, the order id of the metadata, or the
    * subscription ref. `lock` reads the row `for update`.
    */
-  protected async findSubscriptionOrder(db: Db, name: string, event: PaymentEvent, payment: PaymentRow | undefined, opts: { lock: boolean }): Promise<OrderRow | undefined> {
+  async findSubscriptionOrder(db: Db, name: string, event: PaymentEvent, payment: PaymentRow | undefined, opts: { lock: boolean }): Promise<OrderRow | undefined> {
     const read = async (where: SQL): Promise<OrderRow | undefined> => {
       const query = db.select().from(orders).where(where).limit(1);
       const [row] = opts.lock ? await query.for('update') : await query;
@@ -104,7 +104,7 @@ export abstract class PaymentLookups {
   }
 
   /** What other settled payments already took from the same proof (a batched fill pays several orders). */
-  protected async creditedElsewhere(tx: Db, name: string, paymentId: string, proof: string): Promise<bigint> {
+  async creditedElsewhere(tx: Db, name: string, paymentId: string, proof: string): Promise<bigint> {
     const rows = await tx
       .select({ received: payments.received })
       .from(payments)
@@ -112,34 +112,34 @@ export abstract class PaymentLookups {
     return rows.reduce((sum, r) => sum + (r.received ?? 0n), 0n);
   }
 
-  protected orderWhere(filter: OrderFilter): SQL[] {
+  orderWhere(filter: OrderFilter): SQL[] {
     const conditions: SQL[] = [];
     if (filter.subject) conditions.push(eq(orders.subjectType, filter.subject.type), eq(orders.subjectId, filter.subject.id));
     if (filter.state) conditions.push(eq(orders.state, filter.state));
     return conditions;
   }
 
-  protected paymentWhere(filter: PaymentFilter): SQL[] {
+  paymentWhere(filter: PaymentFilter): SQL[] {
     const conditions: SQL[] = [];
     if (filter.state) conditions.push(eq(payments.state, filter.state));
     if (filter.driver) conditions.push(eq(payments.driver, filter.driver));
     return conditions;
   }
 
-  protected async requirePayment(tenantId: string, id: string): Promise<PaymentRow> {
+  async requirePayment(tenantId: string, id: string): Promise<PaymentRow> {
     const row = await this.getPayment(tenantId, id);
     if (!row) throw new LaunchwrightError('payments.not-found', `Payment ${id} does not exist in this tenant.`, { context: { id } });
     return row;
   }
 
-  protected async requireOrder(tenantId: string, id: string): Promise<OrderRow> {
+  async requireOrder(tenantId: string, id: string): Promise<OrderRow> {
     const row = await this.getOrder(tenantId, id);
     if (!row) throw new LaunchwrightError('payments.not-found', `Order ${id} does not exist in this tenant.`, { context: { id } });
     return row;
   }
 
   /** Expires one row with the guarded transition. False when another change came first. */
-  protected async expire(machine: 'order' | 'payment', row: { id: string; tenantId: string }, from: string[]): Promise<boolean> {
+  async expire(machine: 'order' | 'payment', row: { id: string; tenantId: string }, from: string[]): Promise<boolean> {
     try {
       if (machine === 'order') await transition(this.deps.db, 'order', row, from as OrderState[], 'expired');
       else await transition(this.deps.db, 'payment', row, from as PaymentState[], 'expired');
@@ -150,7 +150,7 @@ export abstract class PaymentLookups {
     }
   }
 
-  protected async authorize(actor: Actor, permission: string): Promise<void> {
+  async authorize(actor: Actor, permission: string): Promise<void> {
     if (actor.via === 'system') return;
     if (!this.deps.rbac || !(await this.deps.rbac.can(actor, permission, actor.tenantId))) {
       throw new LaunchwrightError('payments.denied', `This needs permission "${permission}".`, { context: { userId: actor.userId, permission } });
@@ -158,7 +158,7 @@ export abstract class PaymentLookups {
   }
 
   /** One audit row. Pass the transaction of the change as `opts.db`, so a failed row rolls the change back. */
-  protected async recordAudit(
+  async recordAudit(
     actor: Actor,
     action: string,
     entity: string,

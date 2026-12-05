@@ -13,7 +13,7 @@ import { badRecord, isRecordLine, named } from './record-line.mts';
 /** The limit of one git or gh call, such as a dispatch or the download of the record artifact. */
 const CALL_TIMEOUT_MS = 300_000;
 
-export const actionsTargetConfig = z.object({
+export const actionsTargetConfig = z.strictObject({
   /** The workflow file under `.github/workflows/`. It takes the input `lw_test_args`. */
   workflow: z.string().min(1).default('gate.yml'),
   /** The branch to run. Default: the current branch. */

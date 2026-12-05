@@ -216,6 +216,12 @@ export interface RefundResult {
 /** Request headers with lower case names. */
 export type WebhookHeaders = Readonly<Record<string, string>>;
 
+/** How a subscription stops: at the end of the paid period, or at once. `seller` is the seller of its first payment. */
+export interface CancelOptions {
+  atPeriodEnd: boolean;
+  seller?: string | null;
+}
+
 export interface PaymentDriver extends Driver {
   readonly limits: PaymentLimits;
   /** The methods that the driver can take now. */
@@ -238,7 +244,7 @@ export interface PaymentDriver extends Driver {
   verifySettlement?(event: PaymentEvent, expected: Money): Promise<SettlementProof | null>;
   refund?(input: RefundRequest): Promise<RefundResult>;
   createSubscription?(input: SubscriptionInput): Promise<RedirectCheckout | EmbedCheckout | StoreCheckout>;
-  cancelSubscription?(ref: string, atPeriodEnd: boolean, seller?: string | null): Promise<void>;
+  cancelSubscription?(ref: string, opts: CancelOptions): Promise<void>;
   /**
    * A store driver reads the purchase that the app posted from the store itself. It gives a
    * `succeeded` event for `purchase.providerRef`, or throws `payments.purchase.unverified` when the

@@ -6,31 +6,26 @@ import json
 from typing import Any
 from urllib.parse import urlencode
 
-from launchwright.kernel import BaseDriver, Stamp
-from launchwright.observe.drivers.log.contract import (
-    SPEC_VERSION,
-    LogLine,
-    LogRecord,
-    driver_stamp,
-    to_line,
-)
-from launchwright.observe.services.batch import DEFAULT_MAX_LINES, LineBatch
-from launchwright.observe.services.http import SyncTransport, post_sync, urllib_sync_transport
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field
+from launchwright.kernel import SectionModel, Stamp
+from launchwright.observe.drivers.log.contract import LogLine
+from launchwright.observe.services.batch import DEFAULT_MAX_LINES
+from launchwright.observe.services.batch_driver import BatchLogDriver
+from launchwright.observe.services.http import SyncTransport, post_sync
+from pydantic import AnyHttpUrl, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 _RESERVED = frozenset({"_msg", "_time", "level", "service"})
 
 
-class VictoriaLogsSettings(BaseModel):
+class VictoriaLogsSettings(SectionModel):
     """Config of the ``victorialogs`` driver. It takes the TS key names (``streamFields``)."""
 
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     url: AnyHttpUrl
     """The VictoriaLogs base URL, for example ``http://victorialogs:9428``."""
     service: str = Field(default="app", min_length=1)
-    stream_fields: list[str] = ["service"]
+    stream_fields: list[str] = Field(default_factory=lambda: ["service"])
     authorization: str | None = Field(default=None, min_length=1)
     """The whole ``Authorization`` header, for example ``Bearer <token>``."""
     account_id: str | None = None
@@ -43,7 +38,7 @@ class VictoriaLogsSettings(BaseModel):
     """The lines that wait for a send. A full queue drops the oldest line."""
 
 
-class VictoriaLogsDriver(BaseDriver):
+class VictoriaLogsDriver(BatchLogDriver):
     """Sends lines to the VictoriaLogs JSON line ingest API (``POST /insert/jsonline``).
 
     Each line holds ``_msg``, ``_time``, ``level``, ``service``, ``version``, ``release`` and the
@@ -58,33 +53,8 @@ class VictoriaLogsDriver(BaseDriver):
         transport: SyncTransport | None = None,
         stamp: Stamp | None = None,
     ) -> None:
-        super().__init__("victorialogs", SPEC_VERSION, ["batch"])
-        self._stamp = driver_stamp(stamp)
         self.settings = VictoriaLogsSettings.model_validate(cfg)
-        self._transport = transport or urllib_sync_transport(self.settings.timeout_ms / 1000)
-        self._batch = LineBatch(
-            self._send,
-            self.settings.batch_size,
-            self.settings.flush_ms,
-            driver="victorialogs",
-            max_lines=self.settings.max_lines,
-        )
-
-    def write(self, record: LogRecord) -> None:
-        self._batch.push(to_line(record, self._stamp))
-
-    def flush(self) -> None:
-        self._batch.flush()
-
-    @property
-    def dropped_lines(self) -> int:
-        """The lines that a full queue dropped."""
-        return self._batch.dropped
-
-    @property
-    def pending_lines(self) -> int:
-        """The lines that wait for a send."""
-        return self._batch.pending
+        super().__init__("victorialogs", self.settings, transport=transport, stamp=stamp)
 
     def _send(self, lines: list[LogLine]) -> None:
         s = self.settings

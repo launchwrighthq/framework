@@ -10,9 +10,10 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 from pydantic.alias_generators import to_camel
 
 from .errors import BootError
+from .services.config_keys import SectionModel, closest_key, known_keys
 
 
-class KernelSyncSettings(BaseModel):
+class KernelSyncSettings(SectionModel):
     """Section ``kernel.sync``. ``timeoutSeconds`` limits each blocking call."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -20,7 +21,7 @@ class KernelSyncSettings(BaseModel):
     timeout_seconds: float | None = Field(default=None, gt=0)
 
 
-class KernelLifecycleSettings(BaseModel):
+class KernelLifecycleSettings(SectionModel):
     """Section ``kernel.lifecycle``: the times of a stop in milliseconds."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -32,10 +33,11 @@ class KernelLifecycleSettings(BaseModel):
 DriverEntry = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_.-]+\.[a-z0-9_-]+$")]
 
 
-class KernelSettings(BaseModel):
+class KernelSettings(SectionModel):
     """The kernel's own section, ``kernel``. The keys are those of the TS ``kernelConfig``."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    ts_keys = frozenset({"role", "remoteDb"})
 
     log_level: Literal["debug", "info", "warn", "error"] = "info"
     lifecycle: KernelLifecycleSettings = KernelLifecycleSettings()
@@ -51,6 +53,30 @@ def validation_errors(prefix: str, error: ValidationError) -> list[dict[str, str
         {"key": ".".join([prefix, *(str(part) for part in item["loc"])]), "msg": item["msg"]}
         for item in error.errors(include_input=False, include_url=False)
     ]
+
+
+def unknown_key_error(
+    section: str, model: type[BaseModel], error: ValidationError, env_file: str
+) -> BootError | None:
+    """``config.key.unknown`` for the first key that ``model`` does not declare, naming the key,
+    the section and the closest known key. None when no error is about an unknown key."""
+    errors = error.errors(include_input=False)
+    item = next((i for i in errors if i["type"] == "extra_forbidden"), None)
+    if item is None:
+        return None
+    *path, name = item["loc"]
+    key = ".".join([section, *(str(p) for p in item["loc"])])
+    closest = closest_key(str(name), known_keys(model, path))
+    full = None if closest is None else ".".join([section, *(str(p) for p in path), closest])
+    hint = "it has no keys" if full is None else f'the closest known key is "{full}"'
+    return BootError(
+        "config.key.unknown",
+        f'unknown key of section "{section}"; {hint}. Remove it or fix its name',
+        module=section,
+        key=key,
+        env_file=env_file,
+        context={"section": section, "closest": full},
+    )
 
 
 class Settings(Mapping[str, Any]):
@@ -83,6 +109,9 @@ class Settings(Mapping[str, Any]):
         try:
             return model.model_validate(dict(raw))
         except ValidationError as e:
+            unknown = unknown_key_error(name, model, e, self.env_file)
+            if unknown is not None:
+                raise unknown from e
             errors = validation_errors(name, e)
             first = errors[0]
             raise BootError(

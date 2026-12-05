@@ -3,7 +3,7 @@ import { BaseDriver, LaunchwrightError, systemClock, z } from '@launchwrighthq/k
 import { type FetchLike, globalFetch, type HttpOptions, readBody, requestJson } from '../../services/http.mts';
 import { hasLabels, SERVER_SPEC_VERSION, type Server, type ServerProvider, type ServerSpec, type ServerState } from './contract.mts';
 
-export const contaboServerConfig = z.object({
+export const contaboServerConfig = z.strictObject({
   clientId: z.string().min(1),
   clientSecret: z.string().min(1),
   username: z.string().min(1),

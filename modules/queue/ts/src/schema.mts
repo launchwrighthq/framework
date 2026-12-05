@@ -43,6 +43,8 @@ export const jobs = table(
     affinity: text(),
     /** The wait event that the job resumes when it moves to `succeeded`, `dead` or `cancelled`, in the transaction of the move. */
     notify: text(),
+    /** The trace of the producer, `{ traceparent, request_id }`, which the worker continues. */
+    trace: jsonb(),
   },
   (t) => {
     const name = tableName('queue', 'jobs');
@@ -125,6 +127,8 @@ export const outboxEvents = table(
     deadAt: tz(),
     /** Rows with one key deliver one at a time, in `occurred_at` order. Null: no order. */
     orderingKey: text(),
+    /** The trace of the writer, `{ traceparent, request_id }`, which each listener continues. */
+    trace: jsonb(),
   },
   (t) => [
     index().on(t.deliveredAt, t.availableAt),

@@ -1,5 +1,6 @@
 // The public API of @launchwrighthq/broadcasts: campaigns over the notify channels.
 export { type BroadcastsConfig, broadcastsConfig } from './config.mts';
+export * from './events.mts';
 export {
   campaignSchema,
   campaignStats,

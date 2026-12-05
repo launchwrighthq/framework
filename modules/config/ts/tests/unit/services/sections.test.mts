@@ -6,7 +6,7 @@ describe('sectionJsonSchema', () => {
     const schema = sectionJsonSchema(configSection) as { properties: Record<string, { default?: unknown }>; required?: string[] };
     expect(schema.properties.refreshMs?.default).toBe(30000);
     expect(schema.properties.channel?.default).toBe('lw_config');
-    expect(Object.keys(schema.properties).sort()).toEqual(['channel', 'document', 'listen', 'machineId', 'precedence', 'pythonKeys', 'pythonPath', 'refreshMs', 'scopes']);
+    expect(Object.keys(schema.properties).sort()).toEqual(['auditTable', 'channel', 'document', 'listen', 'machineId', 'precedence', 'pythonKeys', 'pythonPath', 'refreshMs', 'refreshSeconds', 'scopes', 'table']);
     expect(schema.required ?? []).toEqual([]);
   });
 });

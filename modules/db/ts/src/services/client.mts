@@ -59,6 +59,15 @@ export interface Db extends Omit<NodePgDatabase, '_' | 'query' | 'transaction'> 
   close(): Promise<void>;
 }
 
+/**
+ * The executor option of a service method that writes. With `tx`, the method runs its statements
+ * in that transaction (a nested `transaction()` opens a savepoint), so a rollback of the caller
+ * removes its rows. Without it, the method opens its own transaction or statement.
+ */
+export interface WriteOptions {
+  tx?: Db | undefined;
+}
+
 /** One connection that `reserve()` holds. */
 export interface ReservedConnection {
   /** A Db on this connection only. Its `close()` throws `db.close.connection`. */

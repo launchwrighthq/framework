@@ -20,6 +20,12 @@ Both kits have the same components under the same names and props (Solid takes `
 `className`). Each kit component has the same classes (`kitClass`), so `KIT_CSS` styles both
 kits. `KitProvider` adds the classes of a theme's `components` map.
 
+The state and the keyboard rules of `SearchableSelect`, `Menu`, `Tabs`, `Popover`, `Tooltip`,
+`CopyButton` and the Escape and Tab rule of every overlay live once, in the state machines of
+`src/services/machines/`. A machine imports no UI library. Each kit binds it (`useKitMachine` in
+React, `bindKitMachine` in Solid) and keeps only the markup, the ids and the DOM focus, so a fix
+of a keyboard rule reaches both kits.
+
 | Group | Components |
 |---|---|
 | Controls | `Button`, `Input`, `Textarea`, `Select`, `Checkbox`, `Toggle`, `Field` (label, hint and error around any control) |

@@ -1,24 +1,10 @@
 import type * as Sqs from '@aws-sdk/client-sqs';
 import { uuidv7 } from '@launchwrighthq/db';
-import { BaseDriver, type Clock, LaunchwrightError, systemClock, z } from '@launchwrighthq/kernel';
+import { BaseDriver, type Clock, LaunchwrightError, systemClock, type TraceCarrier } from '@launchwrighthq/kernel';
 import { sha256 } from '@launchwrighthq/kernel/fs';
 import { checkEnqueue } from '../../services/checks.mts';
-import { type ClaimedJob, type DeadJob, type EnqueueInput, QUEUE_SPEC_VERSION, type QueueCapability, type QueueDriver } from './contract.mts';
-
-/**
- * Config of the `sqs` driver. Credentials come from the AWS default chain (instance role, task role, env).
- * - `queueUrl`: the queue. A URL that ends in `.fifo` is a FIFO queue. Required.
- * - `region`: the AWS region. Required.
- * - `endpoint`: another endpoint, for example a local SQS.
- * - `deadLetterQueueUrl`: dead jobs go here. Without it, a dead job is deleted and the driver lacks `deadLetter`.
- */
-export const sqsQueueConfig = z.object({
-  queueUrl: z.string().url(),
-  region: z.string().min(1),
-  endpoint: z.string().url().optional(),
-  deadLetterQueueUrl: z.string().url().optional(),
-});
-export type SqsQueueConfig = z.infer<typeof sqsQueueConfig>;
+import { type ClaimedJob, type DeadJob, type EnqueueInput, enqueueTrace, QUEUE_SPEC_VERSION, type QueueDriver } from './contract.mts';
+import { SQS_MAX_DELAY_MS, sqsCapabilities, type SqsQueueConfig, sqsQueueConfig } from '../../services/sqs-config.mts';
 
 /** The SDK module and the client of a driver. */
 interface SqsApi {
@@ -26,8 +12,6 @@ interface SqsApi {
   client: Sqs.SQSClient;
 }
 
-/** SQS delays a message by at most 15 minutes. */
-export const SQS_MAX_DELAY_MS = 900_000;
 /** SQS hides a received message for at most 12 hours. */
 const SQS_MAX_VISIBILITY_S = 43_200;
 
@@ -44,6 +28,8 @@ interface Body {
   maxAttempts: number;
   lastError: string | null;
   dedupeKey: string | null;
+  /** The trace of the producer. A message of an older release has none. */
+  trace?: TraceCarrier | null;
 }
 
 interface Held {
@@ -91,9 +77,7 @@ export class SqsQueueDriver extends BaseDriver implements QueueDriver {
   constructor(cfg: Record<string, unknown>, client?: Sqs.SQSClient, clock: Clock = systemClock) {
     const parsed = sqsQueueConfig.parse(cfg);
     const fifo = parsed.queueUrl.endsWith('.fifo');
-    const caps: QueueCapability[] = fifo ? ['exactlyOnceWindow'] : ['delay'];
-    if (parsed.deadLetterQueueUrl) caps.push('deadLetter');
-    super('sqs', QUEUE_SPEC_VERSION, caps);
+    super('sqs', QUEUE_SPEC_VERSION, sqsCapabilities(parsed));
     this.cfg = parsed;
     this.clock = clock;
     this.fifo = fifo;
@@ -142,6 +126,7 @@ export class SqsQueueDriver extends BaseDriver implements QueueDriver {
       maxAttempts: j.maxAttempts ?? 5,
       lastError: null,
       dedupeKey: j.dedupeKey ?? null,
+      trace: enqueueTrace(j),
     };
     await this.send(this.cfg.queueUrl, body, runAt.getTime() - now, key === undefined ? undefined : sha256(key));
     return id;
@@ -207,6 +192,7 @@ export class SqsQueueDriver extends BaseDriver implements QueueDriver {
         maxAttempts: body.maxAttempts,
         lastError: body.lastError,
         dedupeKey: body.dedupeKey,
+        ...(body.trace ? { trace: body.trace } : {}),
       });
     }
     return out;

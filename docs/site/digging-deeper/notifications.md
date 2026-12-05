@@ -115,7 +115,7 @@ Boot builds each configured channel and each channel that a definition names. It
 | Channel | Address | Notes |
 |---|---|---|
 | `telegram` | chat id or `@channel` | Bot API `sendMessage` through `@launchwrighthq/telegram`. 29 messages per second per bot (`perSecond`). A blocked chat is gone. |
-| `email` | email address | Through `MAIL`. A mail template renders in the locale of the recipient. |
+| `email` | email address | Through `MAIL`. A mail template renders in the locale of the recipient. The subject is cut to `subjectMax` characters of the channel config (default 120). |
 | `webpush` | subscription JSON | VAPID keys. A 404 or 410 means the subscription is gone. |
 | `expo` | Expo push token | Push tickets only. `DeviceNotRegistered` is gone. |
 | `sms` | E.164 number | Twilio Messages API. |
@@ -270,6 +270,11 @@ await notify.quiet.set(userId, { timezone: 'Europe/Berlin', start: '22:00', end:
 
 A quiet window has no tenant. It applies in each tenant of the user.
 
+Each `set` emits `preferenceChanged`, and a `reset` that deletes a row emits it with mode `null`.
+`quiet.set` and a `quiet.clear` that deletes a row emit `quietWindowChanged`. A device emits
+`subscriptionSaved` when it is added or refreshed, and `subscriptionRemoved` when it goes. No
+payload holds the device address. [Events](events.md#the-event-register) lists the payloads.
+
 ### Mutes {#mutes}
 
 `mutes.add(userId, type, { subject, until })` stops a type for a user, or one subject of it (the
@@ -278,6 +283,8 @@ A quiet window has no tenant. It applies in each tenant of the user.
 ```ts
 await notify.mutes.add(userId, 'podcasts.new_episode', { subject: 'ep-42', until: new Date('2026-12-01') });
 ```
+
+Each `add` emits `muteSaved`, and a `remove` that deletes a row emits `muteRemoved`.
 
 ### Digests {#digests}
 
@@ -446,6 +453,10 @@ describe('new episode notification', () => {
 Nothing is sent before the worker runs, so the first `expect` holds. A rollback of the
 transaction leaves no job and sends nothing. `FakeChannel.respond(...results)` sets the next
 results, so a test can check the retry and the `gone` paths.
+
+The writes of `Inbox`, `Mutes`, `Subscriptions` and `DeliveryTracking` take an optional `{ tx }` and
+then run in the transaction of the caller. See [Joining a
+Transaction](../architecture/kernel-container.md#joining-a-transaction).
 
 ## Reference {#reference}
 

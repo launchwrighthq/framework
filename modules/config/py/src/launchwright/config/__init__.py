@@ -34,6 +34,7 @@ from launchwright.config.services.sections import (
     check_section,
     load_section_schemas,
     section_drift,
+    strict_drift,
 )
 from launchwright.config.services.writer import (
     DEFAULT_CHANNEL,
@@ -89,6 +90,7 @@ __all__ = [
     "section_drift",
     "set",
     "set_sync",
+    "strict_drift",
     "unset",
     "unset_sync",
     "with_code_keys",

@@ -1,6 +1,6 @@
 // One run of a claimed job: heartbeat, handler, and the record of its outcome.
 import { TENANT_SCOPE, tenantScope } from '@launchwrighthq/db';
-import { type Clock, type Container, LaunchwrightError, type Logger } from '@launchwrighthq/kernel';
+import { type Clock, type Container, LaunchwrightError, type Logger, runWithTrace, traceFromCarrier } from '@launchwrighthq/kernel';
 import { type ClaimedJob, errorText, type QueueDriver, resultJson } from '../drivers/queue/contract.mts';
 import { cancelled, jobContext, type RunState } from './context.mts';
 import { type AnyJobDef, backoffMs, DEFAULT_BACKOFF, isPermanent, parsePayload, PermanentJobError } from './job.mts';
@@ -81,8 +81,15 @@ async function record(j: ClaimedJob, d: ExecuteDeps, state: RunState, out: Outco
   return driver.fail(j.id, errorText(out.error), retryAt, d.owner);
 }
 
-/** Runs one claimed job and records the outcome through the driver. A lost lease is logged, never thrown. */
-export async function executeJob(j: ClaimedJob, d: ExecuteDeps): Promise<void> {
+/**
+ * Runs one claimed job and records the outcome through the driver. A lost lease is logged, never
+ * thrown. The run continues the trace of the producer (`j.trace`), else it starts a new trace.
+ */
+export function executeJob(j: ClaimedJob, d: ExecuteDeps): Promise<void> {
+  return runWithTrace(traceFromCarrier(j.trace), () => executeIn(j, d));
+}
+
+async function executeIn(j: ClaimedJob, d: ExecuteDeps): Promise<void> {
   const state: RunState = { leaseLost: false, cancelRequested: false };
   const lease = new AbortController();
   const heartbeat = startHeartbeat(j, d, state, lease);

@@ -1,9 +1,8 @@
-// The Fastly drivers beyond the contract: the SigV4 signer, the Next-Gen WAF conditions and the refusals.
+// The Fastly drivers beyond the contract: the Next-Gen WAF conditions and the refusals.
 import { describe, expect, it } from 'vitest';
 import { ngwafConditions } from '../../../src/drivers/waf/fastly.mts';
 import { wafRule } from '../../../src/drivers/waf/contract.mts';
 import type { EdgeDriver } from '../../../src/services/driver.mts';
-import { EMPTY_SHA256, sigV4Authorization } from '../../../src/services/fastly-api.mts';
 import { fastlyDrivers } from '../../../src/services/fastly-drivers.mts';
 import { replayFetch, SAMPLES } from '../../../src/testing/index.mts';
 import { FASTLY } from '../../support/providers.mts';
@@ -13,16 +12,6 @@ describe('fastly drivers', () => {
     expect(fastlyDrivers.dns).toBeUndefined();
     expect(fastlyDrivers.video).toBeUndefined();
     expect(Object.keys(fastlyDrivers)).toHaveLength(11);
-  });
-
-  it('signs SigV4 as the AWS get-vanilla test vector', () => {
-    const auth = sigV4Authorization(
-      { accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY', region: 'us-east-1', service: 'service' },
-      { method: 'GET', path: '/', headers: { host: 'example.amazonaws.com', 'x-amz-date': '20150830T123600Z' }, payloadHash: EMPTY_SHA256 },
-    );
-    expect(auth).toBe(
-      'AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31',
-    );
   });
 
   it('gives Next-Gen WAF conditions: a group with any for a list, single conditions otherwise', () => {

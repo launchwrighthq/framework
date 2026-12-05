@@ -2,7 +2,7 @@ import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { basicAuth, type FetchLike, globalFetch, type HttpOptions, readBody, requestJson } from '../../services/http.mts';
 import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './contract.mts';
 
-export const mailgunStatusConfig = z.object({
+export const mailgunStatusConfig = z.strictObject({
   apiKey: z.string().min(1),
   /** An EU account answers only on the EU host. The US host answers 401 for an EU key. */
   region: z.enum(['us', 'eu']).default('us'),

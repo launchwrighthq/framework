@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/rbac.json",
+  "title": "rbac events",
+  "description": "The events of the rbac module. RbacStore emits each one through the kernel event bus after the change commits, and only when a row changed. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "rbac.role_created",
+        "rbac.role_deleted",
+        "rbac.role_assigned",
+        "rbac.role_unassigned",
+        "rbac.permissions_granted",
+        "rbac.permissions_revoked"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/rbac.role_created"
+    },
+    {
+      "$ref": "#/$defs/rbac.role_deleted"
+    },
+    {
+      "$ref": "#/$defs/rbac.role_assigned"
+    },
+    {
+      "$ref": "#/$defs/rbac.role_unassigned"
+    },
+    {
+      "$ref": "#/$defs/rbac.permissions_granted"
+    },
+    {
+      "$ref": "#/$defs/rbac.permissions_revoked"
+    }
+  ],
+  "$defs": {
+    "rbac.role_created": {
+      "title": "roleCreated",
+      "description": "A role was created.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "rbac.role_created"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "roleId": {
+              "type": "string"
+            },
+            "slug": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "roleId",
+            "slug",
+            "tenantId"
+          ]
+        }
+      }
+    },
+    "rbac.role_deleted": {
+      "title": "roleDeleted",
+      "description": "A role and its assignments were removed.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "rbac.role_deleted"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "roleId": {
+              "type": "string"
+            },
+            "slug": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "roleId",
+            "slug",
+            "tenantId"
+          ]
+        }
+      }
+    },
+    "rbac.role_assigned": {
+      "title": "roleAssigned",
+      "description": "A user got a role.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "rbac.role_assigned"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "userId": {
+              "type": "string"
+            },
+            "roleId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "userId",
+            "roleId",
+            "tenantId"
+          ]
+        }
+      }
+    },
+    "rbac.role_unassigned": {
+      "title": "roleUnassigned",
+      "description": "A user lost a role.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "rbac.role_unassigned"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "userId": {
+              "type": "string"
+            },
+            "roleId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "userId",
+            "roleId",
+            "tenantId"
+          ]
+        }
+      }
+    },
+    "rbac.permissions_granted": {
+      "title": "permissionsGranted",
+      "description": "A role got leaves that it did not hold.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "rbac.permissions_granted"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "roleId": {
+              "type": "string"
+            },
+            "permissions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "roleId",
+            "permissions"
+          ]
+        }
+      }
+    },
+    "rbac.permissions_revoked": {
+      "title": "permissionsRevoked",
+      "description": "A role lost leaves.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "rbac.permissions_revoked"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "roleId": {
+              "type": "string"
+            },
+            "permissions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "roleId",
+            "permissions"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "rbac.role_created",
+      "payload": {
+        "roleId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "slug": "editor",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001"
+      }
+    },
+    {
+      "name": "rbac.role_deleted",
+      "payload": {
+        "roleId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "slug": "editor",
+        "tenantId": null
+      }
+    },
+    {
+      "name": "rbac.role_assigned",
+      "payload": {
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "roleId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001"
+      }
+    },
+    {
+      "name": "rbac.role_unassigned",
+      "payload": {
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "roleId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001"
+      }
+    },
+    {
+      "name": "rbac.permissions_granted",
+      "payload": {
+        "roleId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "permissions": [
+          "posts.write"
+        ]
+      }
+    },
+    {
+      "name": "rbac.permissions_revoked",
+      "payload": {
+        "roleId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "permissions": [
+          "posts.write"
+        ]
+      }
+    }
+  ]
+}

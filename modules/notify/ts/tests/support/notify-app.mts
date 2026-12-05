@@ -1,13 +1,12 @@
 // An app with notify on PGlite and the postgres queue, its tables made, and the given types and
 // telegram channel registered.
-import { DB, type Db, dbProvider } from '@launchwrighthq/db';
-import { createTables } from '@launchwrighthq/db/testing';
+import { type Db, dbProvider } from '@launchwrighthq/db';
+import { snapshotDb, snapshotDbProvider } from '@launchwrighthq/db/testing';
 import { type App, createApp, provider } from '@launchwrighthq/kernel';
-import { queueProvider } from '@launchwrighthq/queue';
-import { createQueueTables } from '@launchwrighthq/queue/testing';
+import { queueProvider, queueTables } from '@launchwrighthq/queue';
 import { PERMISSIONS, type PermissionSet, rbacProvider, rolePermissions, roles, userRoles } from '@launchwrighthq/rbac';
-import { type AnyNotification, NOTIFY, type NotifyService, notifyProvider, RECIPIENTS, type RecipientResolver } from '../../src/index.mts';
-import { createNotifyTables, FakeChannel } from '../../src/testing/index.mts';
+import { type AnyNotification, NOTIFY, notifyTables, type NotifyService, notifyProvider, RECIPIENTS, type RecipientResolver } from '../../src/index.mts';
+import { FakeChannel } from '../../src/testing/index.mts';
 
 export interface NotifyApp {
   app: App;
@@ -28,9 +27,11 @@ export interface NotifyAppOptions {
 /** Boots the app. The caller shuts it down. */
 export async function notifyApp(opts: NotifyAppOptions): Promise<NotifyApp> {
   const tg = new FakeChannel({}, 'telegram');
+  const db = await snapshotDb({ tables: [...queueTables, roles, rolePermissions, userRoles, ...notifyTables] });
   const app = createApp({
     providers: [
       dbProvider,
+      snapshotDbProvider(db),
       queueProvider,
       rbacProvider,
       notifyProvider,
@@ -52,9 +53,5 @@ export async function notifyApp(opts: NotifyAppOptions): Promise<NotifyApp> {
     },
   });
   await app.boot();
-  const db = app.get(DB);
-  await createQueueTables(db);
-  await createTables(db, [roles, rolePermissions, userRoles]);
-  await createNotifyTables(db);
   return { app, db, notify: app.get(NOTIFY), tg };
 }

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { GetCostAndUsageCommand, GetCostAndUsageCommandOutput } from '@aws-sdk/client-cost-explorer';
 import { expect } from 'vitest';
-import type { CostExplorerLike } from '../../src/index.mts';
+import type { CostExplorerLike } from '../../src/services/aws-drivers.mts';
 
 /** A recorded Cost Explorer answer per scenario, and the command input the driver must send. */
 export interface AwsFixture {

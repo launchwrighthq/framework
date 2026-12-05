@@ -1,10 +1,11 @@
 {
   "name": "@launchwrighthq/deploy",
-  "version": "0.16.2",
+  "version": "0.17.0",
   "license": "MIT",
   "type": "module",
   "exports": {
     ".": "./src/index.mts",
+    "./aws": "./src/services/aws-drivers.mts",
     "./testing": "./src/testing/index.mts"
   },
   "launchwright": {
@@ -12,7 +13,7 @@
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "@aws-sdk/client-ec2": "~3.1165.0",

@@ -2,7 +2,7 @@
 // older file `<surface>.log.1` after 10 MiB. A line is `<ISO time> <output line>`.
 import { closeSync, fchmodSync, fstatSync, openSync, renameSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { type Clock, LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kernel';
 import { privateDir } from './files.mts';
 import type { GitRunner } from './git-config.mts';
 
@@ -90,7 +90,7 @@ export class SurfaceLogs {
     } catch (cause) {
       this.files.set(surface, null);
       const error = new LaunchwrightError('dev.logs.write', `Cannot write ${file}; ${surface} logs to the terminal only.`, { cause });
-      (this.opts.log ?? ((l: string) => process.stderr.write(`${l}\n`)))(`${error.code}: ${error.message} ${(cause as Error).message}`);
+      (this.opts.log ?? ((l: string) => process.stderr.write(`${l}\n`)))(`${error.code}: ${error.message} ${messageOf(cause)}`);
     }
   }
 

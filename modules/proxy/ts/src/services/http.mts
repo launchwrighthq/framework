@@ -1,3 +1,5 @@
+import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { providerRequest, type ProviderResponse } from '@launchwrighthq/kernel/fetch';
 import { type FaultScope, ProxyFault } from '../drivers/proxy/contract.mts';
 import { observeError } from './probe.mts';
 import { scrub } from './redact.mts';
@@ -18,6 +20,9 @@ export interface ApiCall {
   secrets?: ReadonlyArray<string | undefined>;
 }
 
+/** The 4xx and 5xx statuses. `providerRequest` returns them, so the scope of each status stays here. */
+const REFUSALS: readonly number[] = Array.from({ length: 200 }, (_, i) => 400 + i);
+
 /** The scope of an API status: 401, 402, 403 are PROVIDER; 404 and 409 are SESSION; else TRANSIENT. */
 export function apiStatusScope(status: number): FaultScope {
   if (status === 401 || status === 402 || status === 403) return 'PROVIDER';
@@ -33,22 +38,29 @@ export async function apiJson(fetch: ApiFetch, call: ApiCall): Promise<unknown> 
   const path = new URL(call.url).pathname;
   const where = `${call.method} ${path}`;
   const context = { provider: call.provider, method: call.method, path };
-  let res: Response;
+  let res: ProviderResponse;
   try {
-    res = await fetch(call.url, {
-      method: call.method,
-      headers: { accept: 'application/json', ...(call.body !== undefined ? { 'content-type': 'application/json' } : {}), ...call.headers },
-      ...(call.body !== undefined ? { body: JSON.stringify(call.body) } : {}),
-      redirect: 'manual',
-      signal: AbortSignal.timeout(call.timeoutMs),
+    res = await providerRequest(fetch, {
+      area: `proxy.${call.provider}`,
+      supplier: call.provider,
+      req: { method: call.method, url: call.url, ...(call.headers ? { headers: call.headers } : {}), ...(call.body !== undefined ? { json: call.body } : {}) },
+      allow: REFUSALS,
+      expect: 'text',
+      timeoutMs: call.timeoutMs,
     });
   } catch (cause) {
+    if (cause instanceof LaunchwrightError && cause.code === `proxy.${call.provider}.redirect`) {
+      throw new ProxyFault(`proxy.${call.provider}.request`, `${call.provider} API ${where} returned ${String(cause.context.status)}`, 'TRANSIENT', {
+        cause,
+        context: { ...context, status: cause.context.status },
+      });
+    }
     const obs = observeError(cause);
     const scope: FaultScope = obs.kind === 'refused' ? (call.refused ?? 'TRANSIENT') : 'TRANSIENT';
     throw new ProxyFault(`proxy.${call.provider}.request`, `${call.provider} API ${where} failed: ${obs.kind}`, scope, { cause, context });
   }
-  const text = await res.text();
-  if (!res.ok) {
+  const text = res.body as string;
+  if (res.status >= 300) {
     throw new ProxyFault(`proxy.${call.provider}.request`, `${call.provider} API ${where} returned ${res.status}`, apiStatusScope(res.status), {
       context: { ...context, status: res.status, body: scrub(text.slice(0, 200), call.secrets) },
     });

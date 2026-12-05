@@ -1,11 +1,10 @@
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { instanceCredentials, instanceRegion, type InstanceCredentialOptions } from '../../services/instance-credentials.mts';
-import { AwsSecretsManagerDriver } from './aws-secrets-manager.mts';
-import { AwsSsmDriver } from './aws-ssm.mts';
+import { DeferredAwsStoreDriver } from '../../services/aws-deferred.mts';
 import { STORE_SPEC_VERSION, type SecretsDriver } from './contract.mts';
 
-const instanceConfig = z
-  .object({
+export const instanceConfig = z
+  .strictObject({
     /** The store that the role credentials read. */
     store: z.enum(['aws-secrets-manager', 'aws-ssm']),
     /** `auto` picks `ecs` when an ECS credential URI is set, else `imds`. */
@@ -61,7 +60,7 @@ export class InstanceSecretsDriver extends BaseDriver implements SecretsDriver {
     };
     const rest = Object.fromEntries(Object.entries(c).filter(([k]) => !OWN_KEYS.has(k)));
     const overrides = { credentials: instanceCredentials(opts), region: c.region ?? instanceRegion(opts) };
-    const store = c.store === 'aws-ssm' ? new AwsSsmDriver(rest, overrides) : new AwsSecretsManagerDriver(rest, overrides);
+    const store = new DeferredAwsStoreDriver(c.store, rest, overrides);
     super('instance', STORE_SPEC_VERSION, [...store.capabilities]);
     this.store = store;
     if (store.set) this.set = store.set.bind(store);

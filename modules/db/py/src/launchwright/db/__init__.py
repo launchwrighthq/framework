@@ -60,6 +60,7 @@ from launchwright.db.services.tables import (
 )
 from launchwright.db.services.tenant import ScopedQuery, missing_tenant, scoped, tenant_column
 from launchwright.db.settings import (
+    DbPoolSettings,
     DbPythonSettings,
     DbSessionSettings,
     DbSettings,
@@ -76,6 +77,7 @@ __all__ = [
     "PURGE_CHUNK",
     "SNAPSHOT_VERSION",
     "SOFT_DELETE",
+    "DbPoolSettings",
     "DbProvider",
     "DbPythonSettings",
     "DbSessionSettings",

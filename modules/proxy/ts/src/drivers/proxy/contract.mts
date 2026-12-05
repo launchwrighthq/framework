@@ -162,6 +162,11 @@ export interface LeaseOptions {
   exclude?: readonly string[];
 }
 
+/** One lease request. A sticky lease keeps its proxy for the identity; a rotating one does not. */
+export interface LeaseRequest extends LeaseOptions {
+  sticky: boolean;
+}
+
 export interface ProbeResult {
   ok: boolean;
   /** Set when `ok` is false. */
@@ -201,7 +206,7 @@ export interface ProxyProvider extends Driver {
    * A proxy for `identity`. A sticky lease for an identity that holds one gives the same proxy
    * until `release()`. Throws `ProxyFault`.
    */
-  lease(identity: string, sticky: boolean, opts?: LeaseOptions): Promise<Lease>;
+  lease(identity: string, opts: LeaseRequest): Promise<Lease>;
   /** Ends a lease. A second release is not an error. */
   release(lease: Lease): Promise<void>;
   /** Checks one proxy. A probe never throws for a network failure: it gives `ok: false` and a fault. */

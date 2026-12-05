@@ -1,0 +1,9 @@
+{
+  "reconcileSeconds": [
+    { "value": 30, "parsed": 30 },
+    { "value": 1, "parsed": 1 },
+    { "value": 30.5, "refused": true },
+    { "value": 0, "refused": true },
+    { "value": -5, "refused": true }
+  ]
+}

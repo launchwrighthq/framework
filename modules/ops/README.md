@@ -11,6 +11,7 @@ posts the status to a Telegram chat and edits that message on each run.
 |---|---|---|
 | TS | `@launchwrighthq/ops` | `import { OPS_MONITOR, OPS_REPORT, OPS_ALERTS } from '@launchwrighthq/ops'` |
 | TS status app | `@launchwrighthq/ops/status` | `import { opsStatusProvider, OPS_STATUS_APP } from '@launchwrighthq/ops/status'` |
+| TS, the AWS driver classes | `@launchwrighthq/ops/aws` | `import { AwsStatusProbe, AwsCostSource } from '@launchwrighthq/ops/aws'` |
 
 A Python app reports to `ops` through an event or a job result. The `runpod` and `vast` probes
 read the GPU supplier accounts.

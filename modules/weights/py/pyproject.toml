@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-weights"
-version = "0.16.2"
+version = "0.17.0"
 license = "MIT"
 description = "Launchwright weights: weights.lock, a verified digest-addressed cache, broker-signed and mirror fetch"
 requires-python = ">=3.12"

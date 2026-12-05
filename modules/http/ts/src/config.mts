@@ -6,6 +6,7 @@ import { isBaseUrl } from './services/forward-targets.mts';
 import { parseSize } from './services/limits.mts';
 import { FORWARD_TARGET } from './services/routes.mts';
 import { securityHeadersConfig } from './services/security-headers.mts';
+import { traceConfig } from './services/trace.mts';
 
 function valid(check: (v: never) => unknown): (v: unknown) => boolean {
   return (v) => {
@@ -25,7 +26,7 @@ const size = z.union([z.number().int().positive(), z.string()]).refine(valid(par
  * Config section `http`. `cors` turns CORS on for every request. The keys `storage` and `routes`
  * moved to `storage.http`, and a value there fails at boot with the new key.
  */
-export const httpConfig = z.object({
+export const httpConfig = z.strictObject({
   /**
    * Addresses, CIDR ranges or preset names of trusted proxies. `clientIp` reads `X-Forwarded-For`
    * only through them. The preset `cloudflare` gives the published Cloudflare ranges.
@@ -38,7 +39,7 @@ export const httpConfig = z.object({
    * `secrets`. The health route is always exempt. Without `origin`, no request is checked.
    */
   origin: z
-    .object({
+    .strictObject({
       header: z.string().regex(/^[a-z0-9-]+$/, 'must be a lower case header name').default('x-origin-auth'),
       secrets: z.array(z.string().min(16, 'must be 16 characters or more')).min(1),
       paths: z.array(z.string().regex(/^\//, 'must start with /')).default(['/']),
@@ -56,7 +57,7 @@ export const httpConfig = z.object({
   /** The CSRF check of a route without its own `csrf` option: `true` (double submit), `'origin'` or `false`. */
   csrf: z.union([z.boolean(), z.literal('origin')]).default(true),
   cors: z
-    .object({
+    .strictObject({
       origins: z.union([z.literal('*'), z.array(z.string().min(1))]),
       methods: z.array(z.string()).optional(),
       headers: z.array(z.string()).optional(),
@@ -73,9 +74,9 @@ export const httpConfig = z.object({
    * and `bulk` (from the cgroup sizing). A full class answers 503 with `Retry-After: retryAfterSeconds`.
    */
   admission: z
-    .object({
+    .strictObject({
       retryAfterSeconds: z.number().int().positive().default(1),
-      classes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/, 'must be lower case letters, digits and -'), z.object({ maxInFlight: z.number().int().nonnegative() })).default({}),
+      classes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/, 'must be lower case letters, digits and -'), z.strictObject({ maxInFlight: z.number().int().nonnegative() })).default({}),
     })
     .prefault({}),
   /**
@@ -83,7 +84,7 @@ export const httpConfig = z.object({
    * proxy in front (an AWS ALB idles 60 s), so the proxy never reuses a socket that Node closed.
    */
   server: z
-    .object({
+    .strictObject({
       keepAliveTimeoutMs: z.number().int().nonnegative().default(65_000),
       headersTimeoutMs: z.number().int().positive().default(66_000),
     })
@@ -94,7 +95,7 @@ export const httpConfig = z.object({
     }),
   /** The shared HTTP client `HTTP_CLIENT`: retries of an idempotent method, backoff and the total deadline. */
   client: z
-    .object({
+    .strictObject({
       retries: z.number().int().nonnegative().default(3),
       baseDelayMs: z.number().int().positive().default(200),
       maxDelayMs: z.number().int().positive().default(5_000),
@@ -106,14 +107,14 @@ export const httpConfig = z.object({
    * after a failed check. `cacheMs` keeps the check results, so a flood of calls runs them once per window.
    */
   health: z
-    .object({
+    .strictObject({
       enabled: z.boolean().default(true),
       path: z.string().regex(/^\/[^?#]*$/, 'must be a path such as /health').default('/health'),
       cacheMs: z.number().int().nonnegative().max(60_000).default(1_000),
     })
     .prefault({}),
   /** The route `GET /version`: the stamp `{ version, release, commit, builtAt }`. Turn it off when the project has its own `/version`. */
-  version: z.object({ enabled: z.boolean().default(true) }).prefault({}),
+  version: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}),
   /**
    * The forward route groups. `key` signs the actor header of the `hmac` driver, 32 characters or
    * more. `auth` names the forward auth driver, and `drivers` holds the config of each driver.
@@ -121,7 +122,7 @@ export const httpConfig = z.object({
    * service name in a `compose-ssh` target.
    */
   forward: z
-    .object({
+    .strictObject({
       key: z.string().min(FORWARD_KEY_MIN, `must be ${FORWARD_KEY_MIN} characters or more`).optional(),
       auth: z.string().regex(/^[a-z][a-z0-9-]*$/, 'must be a driver name such as hmac').default('hmac'),
       drivers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
@@ -133,5 +134,7 @@ export const httpConfig = z.object({
   routes: z.undefined({ message: 'moved to storage.http' }).optional(),
   /** The security headers of every answer. A key set to `false` sends no such header. */
   securityHeaders: securityHeadersConfig,
+  /** Whose `traceparent` and `x-request-id` a request continues: `proxy`, `always` or `never`. */
+  trace: traceConfig,
 });
 export type HttpConfig = z.infer<typeof httpConfig>;

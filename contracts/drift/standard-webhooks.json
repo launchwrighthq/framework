@@ -1,0 +1,91 @@
+{
+  "message": {
+    "id": "msg_1",
+    "body": "{\"a\":1}",
+    "nowSec": 1700000000,
+    "toleranceSec": 300,
+    "secret": "whsec_c2VjcmV0LWJ5dGVz"
+  },
+  "timestamps": [
+    {
+      "ts": "1700000000",
+      "timestamp": 1700000000,
+      "signature": "v1,GZeV840jQAM6Ea8r5alejqyUkxGxHZH7ukXCV+Uvkc4="
+    },
+    {
+      "ts": "1700000100",
+      "timestamp": 1700000100,
+      "signature": "v1,qTiQYnxiwenUKJ9ObTrx4D8CGmIoM1MCWzwIgqPZkfc="
+    },
+    {
+      "ts": "1699999998000",
+      "timestamp": 1699999998,
+      "signature": "v1,qE8I/OVy/wvMCn7Y9TzU42LNxxaLaZbu7qAmmQXMxXY="
+    },
+    {
+      "ts": "1700000000123",
+      "timestamp": 1700000000.123,
+      "signature": "v1,XWVl/HHk2mpeUYDAW+sO2kSlnwtJX4n+8YwQVCsbrbU="
+    },
+    {
+      "ts": "1700000301",
+      "reason": "timestamp",
+      "signature": "v1,4LcBNPOcGbUR9aGnjuPO92LpIQquAMmjIPB6nfZIi/A="
+    },
+    {
+      "ts": "1700000000000000",
+      "reason": "timestamp",
+      "signature": "v1,hoW6DHsXVT5r2lBCz+IsI9YllYqCtEm8PUb7yFcP2YU="
+    },
+    {
+      "ts": "17e8",
+      "reason": "timestamp",
+      "signature": "v1,vRtHVhkGJ9Up786iZAvo54v7h6Y6oVsA88Avo8Jl5j0="
+    },
+    {
+      "ts": "-5",
+      "reason": "timestamp",
+      "signature": "v1,wLkkiJsxktc9CAFbSZ4dyQjKa9IJJloXu+/Zo8fBF7Q="
+    },
+    {
+      "ts": "1.5",
+      "reason": "timestamp",
+      "signature": "v1,lutGM9VZwaSeQzUjKCNiEBLOQFIbml7HUr7GvAleCtI="
+    }
+  ],
+  "secrets": [
+    {
+      "secret": "whsec_c2VjcmV0LWJ5dGVz",
+      "ok": true
+    },
+    {
+      "secret": "c2VjcmV0LWJ5dGVz",
+      "ok": true
+    },
+    {
+      "secret": "whsec_c2VjcmV0LWJ5dGU",
+      "code": "webhooks.inbound.secret"
+    },
+    {
+      "secret": "whsec_c2VjcmV0LWJ5dGU==",
+      "code": "webhooks.inbound.secret"
+    },
+    {
+      "secret": "whsec_c2VjcmV0LWJ5dGVz=",
+      "code": "webhooks.inbound.secret"
+    },
+    {
+      "secret": "whsec_c2VjcmV0LWJ5dG!z",
+      "code": "webhooks.inbound.secret"
+    },
+    {
+      "secret": "whsec_c2VjcmV0LWJ5dG-z",
+      "code": "webhooks.inbound.secret"
+    },
+    {
+      "secret": "whsec_",
+      "code": "webhooks.inbound.secret"
+    }
+  ],
+  "secretSignature": "v1,GZeV840jQAM6Ea8r5alejqyUkxGxHZH7ukXCV+Uvkc4="
+}

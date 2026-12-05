@@ -3,7 +3,7 @@ import { type FetchLike, globalFetch, type HttpOptions, requestText } from '../.
 import { signGet } from '../../services/sigv4.mts';
 import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './contract.mts';
 
-export const hetznerS3StatusConfig = z.object({
+export const hetznerS3StatusConfig = z.strictObject({
   accessKeyId: z.string().min(1),
   secretAccessKey: z.string().min(1),
   /** The location endpoint, for example `https://fsn1.your-objectstorage.com`. */

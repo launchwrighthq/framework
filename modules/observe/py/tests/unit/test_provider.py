@@ -17,6 +17,7 @@ from launchwright.kernel import (
     make_sync_container,
 )
 from launchwright.observe import (
+    REDACT_TERMS,
     ErrorCapture,
     ErrorManager,
     FakeErrorTracker,
@@ -26,6 +27,7 @@ from launchwright.observe import (
     LogRecord,
     MetricsManager,
     ObserveProvider,
+    RedactWords,
     redact,
     secret_key_test,
     setup,
@@ -173,6 +175,29 @@ def test_redaction_rule_matches_the_ts_side() -> None:
     loop: dict[str, Any] = {"a": shared, "b": shared}
     loop["self"] = loop
     assert redact(loop) == {"a": {"n": 1}, "b": {"n": 1}, "self": "[circular]"}
+
+
+class IbanWords(Provider):
+    """A project that adds the term ``iban`` to the redaction words."""
+
+    scope = Scope.APP
+
+    @provide
+    def words(self) -> RedactWords:
+        return RedactWords((*REDACT_TERMS, "iban"))
+
+
+async def test_redacts_by_the_words_that_a_project_provides() -> None:
+    container = make_container([ObserveProvider(), IbanWords()], {})
+    await container.get(LogManager)
+    assert redact({"iban": "DE89", "password": "p", "name": "Ada"}) == {
+        "iban": "[redacted]",
+        "password": "[redacted]",
+        "name": "Ada",
+    }
+    await container.close()
+    # The close gives the default rule its built-in terms back.
+    assert redact({"iban": "DE89"}) == {"iban": "DE89"}
 
 
 class FixedClock(Provider):

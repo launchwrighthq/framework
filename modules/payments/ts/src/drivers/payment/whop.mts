@@ -11,6 +11,7 @@ import { type DriverDeps, expectAnswer, type FetchFn, requestJson } from '../../
 import { parseSignatureHeader } from '@launchwrighthq/kernel/crypto';
 import { base64Matches, requireFresh } from '../../services/signatures.mts';
 import {
+  type CancelOptions,
   type CheckoutInput,
   type EmbedCheckout,
   header,
@@ -35,7 +36,7 @@ export const WHOP_API_URLS = {
   sandbox: 'https://sandbox-api.whop.com/api/v1',
 } as const;
 
-export const whopPaymentConfig = z.object({
+export const whopPaymentConfig = z.strictObject({
   /** The account API key. */
   apiKey: z.string().min(1),
   /** The webhook secret, `ws_`. */
@@ -119,7 +120,7 @@ export class WhopPaymentDriver extends BaseDriver implements PaymentDriver {
   constructor(cfg: Record<string, unknown>, deps: DriverDeps = {}) {
     super('whop', PAYMENT_SPEC_VERSION, ['hostedCheckout', 'embeddedCheckout', 'subscriptions', 'refunds', 'webhooks']);
     this.cfg = whopPaymentConfig.parse(cfg);
-    this.fetchFn = deps.fetch ?? ((input, init) => fetch(input, init));
+    this.fetchFn = deps.fetch ?? globalThis.fetch;
     const clock = deps.clock ?? systemClock;
     this.now = () => clock.date();
   }
@@ -141,7 +142,7 @@ export class WhopPaymentDriver extends BaseDriver implements PaymentDriver {
     });
   }
 
-  async cancelSubscription(ref: string, atPeriodEnd: boolean): Promise<void> {
+  async cancelSubscription(ref: string, { atPeriodEnd }: CancelOptions): Promise<void> {
     await this.call('POST', `/memberships/${encodeURIComponent(ref)}/cancel`, 'subscription.cancel', { cancel_at_period_end: atPeriodEnd });
   }
 

@@ -60,6 +60,15 @@ describe('pgPoolConfig', () => {
     );
   });
 
+  it('gives the db.session schema the timeout defaults that Python DbSessionSettings carries', () => {
+    const cfg = dbConfig.parse({ url: 'postgresql://u:p@127.0.0.1:5432/app' });
+    expect([cfg.pool.connectTimeoutMs, cfg.session.statementTimeoutMs, cfg.session.idleInTransactionTimeoutMs]).toEqual([
+      PG_TIMEOUT_DEFAULTS.connectTimeoutMs,
+      PG_TIMEOUT_DEFAULTS.statementTimeoutMs,
+      PG_TIMEOUT_DEFAULTS.idleInTransactionTimeoutMs,
+    ]);
+  });
+
   it('replaces the TLS parameters of the url with the ssl setting', () => {
     expect(pgPoolConfig('postgresql://u:p@db.example:5432/app?sslmode=require&application_name=x', [], { ssl: { verify: true, ca: 'PEM' } })).toEqual({
       connectionString: 'postgresql://u:p@db.example:5432/app?application_name=x',

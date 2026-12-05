@@ -2,6 +2,7 @@
 // output, for example a platform-only console page in the tenant console bundle.
 import { sep } from 'node:path';
 import type { Plugin } from 'vite';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 
 /** A forbidden module: a part of its path (with `/` separators) or a RegExp on the path. */
 export type ForbiddenModule = string | RegExp;
@@ -36,7 +37,7 @@ export function forbiddenIn(chunks: ReadonlyArray<{ fileName: string; moduleIds:
  * so a module that tree shaking removed passes, and a lazy chunk counts the same as the entry.
  */
 export function bundleGuard(opts: BundleGuardOptions): Plugin {
-  if (opts.forbid.length === 0) throw new Error('bundleGuard needs at least one entry in forbid.');
+  if (opts.forbid.length === 0) throw new LaunchwrightError('console.bundle_guard.forbid', 'bundleGuard needs at least one entry in forbid.');
   return {
     name: 'lw-console-bundle-guard',
     apply: 'build',

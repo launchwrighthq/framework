@@ -1,0 +1,166 @@
+{
+  "module": "audit",
+  "scope": "shared",
+  "operations": {
+    "Actor": {
+      "ts": "Actor",
+      "py": "Actor"
+    },
+    "AUDIT": {
+      "ts": "AUDIT",
+      "reason": "ts-token"
+    },
+    "AUDIT_LOG": {
+      "ts": "auditLog",
+      "py": "AUDIT_LOG"
+    },
+    "audit_row": {
+      "py": "audit_row",
+      "reason": "py-helper"
+    },
+    "audit_table": {
+      "py": "audit_table",
+      "reason": "py-helper"
+    },
+    "auditConfig": {
+      "ts": "auditConfig",
+      "py": "AuditSettings"
+    },
+    "AuditEntry": {
+      "ts": "AuditEntry",
+      "py": "AuditEntry"
+    },
+    "auditLog": {
+      "ts": "auditLog",
+      "py": "AuditLog"
+    },
+    "AuditPage": {
+      "ts": "AuditPage",
+      "py": "AuditPage"
+    },
+    "auditProvider": {
+      "ts": "auditProvider",
+      "py": "AuditProvider"
+    },
+    "AuditQuery": {
+      "ts": "AuditQuery",
+      "py": "AuditQuery"
+    },
+    "AuditRow": {
+      "py": "AuditRow",
+      "reason": "py-type"
+    },
+    "AuditService": {
+      "ts": "AuditService",
+      "reason": "ts-helper"
+    },
+    "build_distinct": {
+      "py": "build_distinct",
+      "reason": "py-helper"
+    },
+    "build_export": {
+      "py": "build_export",
+      "reason": "py-helper"
+    },
+    "build_query": {
+      "py": "build_query",
+      "reason": "py-helper"
+    },
+    "build_record": {
+      "py": "build_record",
+      "reason": "py-helper"
+    },
+    "changedKeys": {
+      "ts": "changedKeys",
+      "py": "changed_keys"
+    },
+    "CSV_HEADER": {
+      "ts": "CSV_HEADER",
+      "py": "CSV_HEADER"
+    },
+    "csvCell": {
+      "ts": "csvCell",
+      "py": "csv_cell"
+    },
+    "distinct": {
+      "py": "distinct",
+      "reason": "py-helper"
+    },
+    "DISTINCT_FIELDS": {
+      "py": "DISTINCT_FIELDS",
+      "reason": "py-helper"
+    },
+    "distinct_sync": {
+      "py": "distinct_sync",
+      "reason": "py-sync"
+    },
+    "DistinctField": {
+      "py": "DistinctField",
+      "reason": "py-helper"
+    },
+    "export_csv": {
+      "py": "export_csv",
+      "reason": "py-helper"
+    },
+    "export_csv_sync": {
+      "py": "export_csv_sync",
+      "reason": "py-sync"
+    },
+    "jsonEqual": {
+      "ts": "jsonEqual",
+      "py": "json_equal"
+    },
+    "likePattern": {
+      "ts": "likePattern",
+      "py": "like_pattern"
+    },
+    "Order": {
+      "py": "Order",
+      "reason": "py-helper"
+    },
+    "query": {
+      "py": "query",
+      "reason": "py-helper"
+    },
+    "query_sync": {
+      "py": "query_sync",
+      "reason": "py-sync"
+    },
+    "record": {
+      "py": "record",
+      "reason": "py-helper"
+    },
+    "record_sync": {
+      "py": "record_sync",
+      "reason": "py-sync"
+    },
+    "SEARCH_COLUMNS": {
+      "py": "SEARCH_COLUMNS",
+      "reason": "py-helper"
+    },
+    "storedDiff": {
+      "ts": "storedDiff",
+      "py": "stored_diff"
+    },
+    "SYSTEM_TENANT_ID": {
+      "ts": "SYSTEM_TENANT_ID",
+      "py": "SYSTEM_TENANT_ID"
+    },
+    "toJson": {
+      "ts": "toJson",
+      "py": "to_json"
+    },
+    "uuid7": {
+      "py": "uuid7",
+      "reason": "py-helper"
+    },
+    "Via": {
+      "py": "Via",
+      "reason": "py-helper"
+    },
+    "withAudit": {
+      "ts": "withAudit",
+      "reason": "ts-helper"
+    }
+  }
+}

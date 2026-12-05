@@ -5,6 +5,7 @@ import { type Money, money } from '../../services/money.mts';
 import { hmacHex } from '@launchwrighthq/kernel/crypto';
 import { hexMatches, requireFresh, timedSignatures } from '../../services/signatures.mts';
 import {
+  type CancelOptions,
   type CheckoutInput,
   type CheckoutResult,
   header,
@@ -25,7 +26,7 @@ import {
   type WebhookHeaders,
 } from './contract.mts';
 
-export const fakePaymentConfig = z.object({
+export const fakePaymentConfig = z.strictObject({
   /** The webhook secret. */
   secret: z.string().min(1).default('fake-webhook-secret'),
   /** `redirect` behaves as a hosted checkout, `deposit` as a deposit address. */
@@ -154,7 +155,7 @@ export class FakePaymentDriver extends BaseDriver implements PaymentDriver {
     return result;
   }
 
-  async cancelSubscription(ref: string, atPeriodEnd: boolean): Promise<void> {
+  async cancelSubscription(ref: string, { atPeriodEnd }: CancelOptions): Promise<void> {
     this.cancels.push({ ref, atPeriodEnd });
   }
 

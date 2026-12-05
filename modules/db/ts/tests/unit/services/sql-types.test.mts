@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canonicalType } from '../../../src/index.mts';
-import { tsType } from '../../../src/services/sql-types.mts';
+import { sqlTsType } from '../../../src/services/sql-types.mts';
 
 describe('canonicalType', () => {
   it.each([
@@ -20,7 +20,7 @@ describe('canonicalType', () => {
   });
 });
 
-describe('tsType', () => {
+describe('sqlTsType', () => {
   it.each([
     ['double precision', 'number'],
     ['bigint', 'string'],
@@ -29,6 +29,6 @@ describe('tsType', () => {
     ['text[]', 'string[]'],
     ['product_status', 'string'],
   ])('gives the node-postgres type of %s', (type, expected) => {
-    expect(tsType(type)).toBe(expected);
+    expect(sqlTsType(type)).toBe(expected);
   });
 });

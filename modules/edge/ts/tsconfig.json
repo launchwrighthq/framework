@@ -1,7 +1,13 @@
 {
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true
+    "lib": ["ES2023", "DOM"]
   },
-  "include": ["src/**/*.mts", "tests/**/*.mts"]
+  "include": ["src/**/*.mts", "tests/**/*.mts"],
+  "references": [
+    { "path": "../../http/ts" },
+    { "path": "../../i18n/ts" },
+    { "path": "../../kernel/ts" },
+    { "path": "../../testing/ts" }
+  ]
 }

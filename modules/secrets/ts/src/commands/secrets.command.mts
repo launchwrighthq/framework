@@ -1,7 +1,7 @@
 // `lw secrets reseal`: seal the foreign values of one column again with SealedBox, or run a
 // Python reseal plan in a Python app. It prints row ids and counts, never a value.
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel/args';
 import { secretsConfig } from '../config.mts';
 import { legacyBoxOf } from '../services/legacy-box.mts';
 import { aadTemplate, PLAIN_ENCODINGS, type PlainEncoding, reseal, type ResealTarget } from '../services/reseal.mts';
@@ -170,16 +170,10 @@ export const secretsCommand = {
   needs: ['envFileDb', 'appEnv', 'envFile'],
   async run(args: string[], opts: SecretsCommandOptions): Promise<number> {
     const [sub, ...rest] = args;
-    try {
+    return runCommand(async () => {
       if (sub !== 'reseal') throw usageError(sub === undefined ? 'lw secrets needs a subcommand' : `unknown subcommand ${sub}`);
       return await resealCommand(rest, opts);
-    } catch (error) {
-      if (!(error instanceof LaunchwrightError)) throw error;
-      const usage = error instanceof UsageError;
-      opts.err(usage ? error.message : `${error.code}: ${error.message}`);
-      if (usage) for (const line of USAGE) opts.err(line);
-      return usage ? 2 : 1;
-    }
+    }, { err: opts.err, lines: USAGE });
   },
 };
 

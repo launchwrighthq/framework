@@ -284,7 +284,9 @@ telegram: {
 
 `access.roles.<name>` lists Telegram user ids. Set `access.provider: 'db'` to keep roles in the
 table `telegram_roles`. Then the private commands `/grant`, `/revoke` and `/roles` work for the role
-in `access.adminRole`, and `/grant` gives only the roles in `access.grantable`.
+in `access.adminRole`, and `/grant` gives only the roles in `access.grantable`. A grant that adds a
+row emits `botRoleGranted`, and a revoke that deletes a row emits `botRoleRevoked`.
+[Events](events.md#the-event-register) lists the payloads.
 
 ### Sessions {#sessions}
 
@@ -502,7 +504,8 @@ the sender does not send a `send*`, `copy*` or `forward*` call again.
 
 `deliver()` returns `{ status: 'ok' | 'retry' | 'permanent' }` and never throws a Bot API error.
 The `telegram` channel of `notify` uses it. A chat that answers 403 `blocked` goes into the set
-`TELEGRAM_BLOCKED`.
+`TELEGRAM_BLOCKED`, and the set emits `chatBlocked`. When the user starts the bot again, the chat
+leaves the set and the set emits `chatUnblocked`.
 
 `@launchwrighthq/telegram/bot-api` gives the Bot API client alone: `BotApi`, `TelegramApiError` and
 the Bot API types. It imports only the kernel, so a module such as `notify` sends a message without
@@ -756,6 +759,10 @@ refuses to start when `env` is `production`. The suites `sessionContract`, `rate
 re-exports them from the library's `./telegram-fake` export with the same names. An error of the
 fake server keeps its `telegram.fake.*` code. It is an error class of the library, so match it by
 `code`, not with `instanceof LaunchwrightError`.
+
+The writes of `ChatStore`, `BotUserStore`, `DbRoleProvider` and `TelegramLinks` take an optional `{
+tx }` and then run in the transaction of the caller. See [Joining a
+Transaction](../architecture/kernel-container.md#joining-a-transaction).
 
 ## Reference {#reference}
 

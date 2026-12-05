@@ -1,10 +1,26 @@
 {
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "jsx": "preserve",
     "jsxImportSource": "solid-js"
   },
-  "include": ["src/**/*.mts", "src/**/*.tsx", "tests/**/*.mts", "tests/**/*.tsx"]
+  "include": ["src/**/*.mts", "src/**/*.tsx", "tests/**/*.mts", "tests/**/*.tsx"],
+  "references": [
+    { "path": "../../api/ts" },
+    { "path": "../../audit/ts" },
+    { "path": "../../cache/ts" },
+    { "path": "../../console/ts" },
+    { "path": "../../db/ts" },
+    { "path": "../../http/ts" },
+    { "path": "../../kernel/ts" },
+    { "path": "../../mail/ts" },
+    { "path": "../../notify/ts" },
+    { "path": "../../queue/ts" },
+    { "path": "../../rbac/ts" },
+    { "path": "../../secrets/ts" },
+    { "path": "../../telegram/ts" },
+    { "path": "../../testing/ts" },
+    { "path": "../../ui/ts" }
+  ]
 }

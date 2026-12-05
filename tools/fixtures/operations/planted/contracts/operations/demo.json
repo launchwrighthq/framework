@@ -1,0 +1,12 @@
+{
+  "module": "demo",
+  "scope": "shared",
+  "operations": {
+    "DEMO_TOKEN": { "ts": "DEMO_TOKEN" },
+    "LeaseRow": { "ts": "LeaseRow", "py": "LeaseRow" },
+    "renewLease": { "ts": "renewLease", "py": "renew_lease" },
+    "renew_lease_sync": { "py": "renew_lease_sync", "reason": "py-sync" },
+    "sweep": { "py": "sweep", "reason": "no-such-id" },
+    "closeLease": { "ts": "closeLease", "py": "close_lease" }
+  }
+}

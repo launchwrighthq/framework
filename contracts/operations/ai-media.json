@@ -1,0 +1,26 @@
+{
+  "module": "ai-media",
+  "scope": "surface",
+  "operations": {
+    "AI_MEDIA_CONFIG": {
+      "ts": "AI_MEDIA_CONFIG",
+      "py": "AiMediaSettings"
+    },
+    "AI_MEDIA_KINDS": {
+      "ts": "AI_MEDIA_KINDS",
+      "reason": "ts-surface"
+    },
+    "AI_MEDIA_SPEC_VERSIONS": {
+      "ts": "AI_MEDIA_SPEC_VERSIONS",
+      "reason": "ts-surface"
+    },
+    "aiMediaConfig": {
+      "ts": "aiMediaConfig",
+      "reason": "ts-surface"
+    },
+    "aiMediaProvider": {
+      "ts": "aiMediaProvider",
+      "py": "AiMediaProvider"
+    }
+  }
+}

@@ -8,7 +8,7 @@ import { type NodeStatus, repositoryOf } from '../target/contract.mts';
 import { imagesOutputs } from './images.mts';
 import { type DeployStep, outputsOf, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult } from './contract.mts';
 
-export const verifyStepConfig = z.object({
+export const verifyStepConfig = z.strictObject({
   /** URLs that must answer 200. */
   health: z.array(z.url()).default([]),
   /** The tag that moves to each released digest. Default: the environment name. */

@@ -1,9 +1,10 @@
 """Settings section ``db`` of launchwright-db."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from launchwright.kernel import SectionModel
+from pydantic import ConfigDict, Field
 
 
-class DbPythonSettings(BaseModel):
+class DbPythonSettings(SectionModel):
     """Key ``db.python``: the Python side of the schema.
 
     ``sessionClass`` is the dotted path of the sync session class. Default ``orm.Session``.
@@ -20,25 +21,36 @@ class DbPythonSettings(BaseModel):
     check_migrations: bool = Field(default=False, alias="checkMigrations")
 
 
-class DbSessionSettings(BaseModel):
-    """Key ``db.session``: the server settings of each connection, the same keys as TS.
+class DbSessionSettings(SectionModel):
+    """Key ``db.session``: the server settings of each connection, with the keys and defaults of TS.
 
-    ``None`` keeps the server default. The engines send them as ``-c`` options.
+    ``None`` keeps the server default, and 0 turns a timeout off. The engines send them as ``-c``
+    options.
     """
 
     model_config = ConfigDict(populate_by_name=True)
 
-    statement_timeout_ms: int | None = Field(default=None, alias="statementTimeoutMs", ge=0)
+    statement_timeout_ms: int | None = Field(default=30_000, alias="statementTimeoutMs", ge=0)
     lock_timeout_ms: int | None = Field(default=None, alias="lockTimeoutMs", ge=0)
     idle_in_transaction_timeout_ms: int | None = Field(
-        default=None, alias="idleInTransactionTimeoutMs", ge=0
+        default=60_000, alias="idleInTransactionTimeoutMs", ge=0
     )
     application_name: str | None = Field(
         default=None, alias="applicationName", pattern=r"^[A-Za-z0-9._:-]{1,63}$"
     )
 
 
-class DbTestingSettings(BaseModel):
+class DbPoolSettings(SectionModel):
+    """Key ``db.pool``. Python reads only ``connectTimeoutMs``, the connect bound of TS."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    ts_keys = frozenset({"max", "min", "idleTimeoutMs", "keepAlive", "keepAliveDelayMs"})
+
+    connect_timeout_ms: int = Field(default=5_000, alias="connectTimeoutMs", gt=0)
+
+
+class DbTestingSettings(SectionModel):
     """Key ``db.testing``. ``batchTemplate``: one transaction per migration file in the template."""
 
     model_config = ConfigDict(populate_by_name=True)
@@ -46,7 +58,7 @@ class DbTestingSettings(BaseModel):
     batch_template: bool = Field(default=False, alias="batchTemplate")
 
 
-class DbSettings(BaseModel):
+class DbSettings(SectionModel):
     """The Postgres URL and engine options.
 
     The section is the same ``db`` section that the TS side reads. Python reads only the keys
@@ -56,6 +68,16 @@ class DbSettings(BaseModel):
     """
 
     model_config = ConfigDict(populate_by_name=True)
+    ts_keys = frozenset(
+        {
+            "adopt",
+            "dataDir",
+            "defaultTenant",
+            "driver",
+            "softDelete",
+            "ssl",
+        }
+    )
 
     url: str
     echo: bool = False
@@ -64,6 +86,7 @@ class DbSettings(BaseModel):
     migrations: str | None = Field(default=None, min_length=1)
     tables: dict[str, dict[str, str]] = Field(default_factory=dict)
     session: DbSessionSettings = Field(default_factory=DbSessionSettings)
+    pool: DbPoolSettings = Field(default_factory=DbPoolSettings)
     python: DbPythonSettings = Field(default_factory=DbPythonSettings)
     testing: DbTestingSettings = Field(default_factory=DbTestingSettings)
 

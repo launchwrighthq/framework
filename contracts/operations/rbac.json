@@ -1,0 +1,158 @@
+{
+  "module": "rbac",
+  "scope": "shared",
+  "operations": {
+    "assertKnown": {
+      "ts": "assertKnown",
+      "reason": "ts-helper"
+    },
+    "assign_role_sync": {
+      "py": "assign_role_sync",
+      "reason": "py-sync"
+    },
+    "build_permissions": {
+      "py": "build_permissions",
+      "reason": "py-helper"
+    },
+    "build_role_ids": {
+      "py": "build_role_ids",
+      "reason": "py-helper"
+    },
+    "canInRequest": {
+      "ts": "canInRequest",
+      "reason": "ts-helper"
+    },
+    "check_leaf": {
+      "py": "check_leaf",
+      "reason": "py-helper"
+    },
+    "collectPermissions": {
+      "ts": "collectPermissions",
+      "reason": "ts-cli"
+    },
+    "createPermissionRegistry": {
+      "ts": "createPermissionRegistry",
+      "reason": "ts-helper"
+    },
+    "DEFAULT_TYPES_FILE": {
+      "ts": "DEFAULT_TYPES_FILE",
+      "reason": "ts-cli"
+    },
+    "definePermissions": {
+      "ts": "definePermissions",
+      "reason": "ts-helper"
+    },
+    "foldRoleGrants": {
+      "ts": "foldRoleGrants",
+      "reason": "ts-helper"
+    },
+    "isPermissionSet": {
+      "ts": "isPermissionSet",
+      "reason": "ts-helper"
+    },
+    "LEAF": {
+      "ts": "LEAF",
+      "py": "LEAF"
+    },
+    "OWNER_ROLE_ID": {
+      "ts": "OWNER_ROLE_ID",
+      "py": "OWNER_ROLE_ID"
+    },
+    "OWNER_SLUG": {
+      "ts": "OWNER_SLUG",
+      "reason": "ts-helper"
+    },
+    "PERMISSIONS": {
+      "ts": "PERMISSIONS",
+      "py": "Permissions"
+    },
+    "permissionsGranted": {
+      "ts": "permissionsGranted",
+      "reason": "ts-event"
+    },
+    "permissionsRevoked": {
+      "ts": "permissionsRevoked",
+      "reason": "ts-event"
+    },
+    "RBAC": {
+      "ts": "RBAC",
+      "reason": "ts-token"
+    },
+    "rbacCommand": {
+      "ts": "rbacCommand",
+      "reason": "ts-cli"
+    },
+    "rbacConfig": {
+      "ts": "rbacConfig",
+      "py": "RbacSettings"
+    },
+    "rbacPermissions": {
+      "ts": "rbacPermissions",
+      "reason": "ts-helper"
+    },
+    "rbacProvider": {
+      "ts": "rbacProvider",
+      "py": "RbacProvider"
+    },
+    "RbacReader": {
+      "py": "RbacReader",
+      "reason": "py-helper"
+    },
+    "RbacStore": {
+      "ts": "RbacStore",
+      "reason": "ts-helper"
+    },
+    "RbacTables": {
+      "py": "RbacTables",
+      "reason": "py-type"
+    },
+    "renderPermissionTypes": {
+      "ts": "renderPermissionTypes",
+      "reason": "ts-helper"
+    },
+    "requestGrants": {
+      "ts": "requestGrants",
+      "reason": "ts-helper"
+    },
+    "requirePermission": {
+      "ts": "requirePermission",
+      "reason": "ts-helper"
+    },
+    "roleAssigned": {
+      "ts": "roleAssigned",
+      "reason": "ts-event"
+    },
+    "roleCreated": {
+      "ts": "roleCreated",
+      "reason": "ts-event"
+    },
+    "roleDeleted": {
+      "ts": "roleDeleted",
+      "reason": "ts-event"
+    },
+    "rolePermissions": {
+      "ts": "rolePermissions",
+      "reason": "ts-table"
+    },
+    "roles": {
+      "ts": "roles",
+      "reason": "ts-table"
+    },
+    "roleUnassigned": {
+      "ts": "roleUnassigned",
+      "reason": "ts-event"
+    },
+    "SyncRbacReader": {
+      "py": "SyncRbacReader",
+      "reason": "py-sync"
+    },
+    "userRoles": {
+      "ts": "userRoles",
+      "reason": "ts-table"
+    },
+    "writePermissionTypes": {
+      "ts": "writePermissionTypes",
+      "reason": "ts-helper"
+    }
+  }
+}

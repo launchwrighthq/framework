@@ -1,7 +1,7 @@
 import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { STORE_SPEC_VERSION, type SecretsDriver } from './contract.mts';
 
-const fakeConfig = z.object({ values: z.record(z.string(), z.string()).default({}) });
+export const fakeConfig = z.strictObject({ values: z.record(z.string(), z.string()).default({}) });
 
 /** An in-memory secret store for tests. It supports `write` and `list`. */
 export class FakeSecretsDriver extends BaseDriver implements SecretsDriver {

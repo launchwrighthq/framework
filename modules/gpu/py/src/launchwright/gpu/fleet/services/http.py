@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import httpx
+from launchwright.kernel import LaunchwrightError
 
 from ...services.errors import (
     BAD_REPLY,
@@ -127,11 +128,21 @@ def status_of(error: BaseException) -> int | None:
     return status if isinstance(status, int) else None
 
 
+def delete_gone(client: httpx.Client, url: str, what: str, *, provider: str) -> None:
+    """Send one DELETE. An answer of 404 counts as done: the machine is gone already."""
+    try:
+        send(client, "DELETE", url, what, provider=provider)
+    except LaunchwrightError as error:
+        if status_of(error) != 404:
+            raise
+
+
 __all__ = [
     "CAPACITY",
     "REFUSED",
     "USER_AGENT",
     "as_float",
+    "delete_gone",
     "excerpt",
     "payload",
     "send",

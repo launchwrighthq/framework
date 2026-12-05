@@ -1,6 +1,7 @@
 // The anthropic driver: tool results with parts, thinking blocks and the options per profile.
 import { describe, expect, it } from 'vitest';
-import { AnthropicChatDriver, buildAnthropicParams, type ChatCall, type ChatEvent, type ChatMessage, type DriverProfile } from '../../../../src/index.mts';
+import { AnthropicChatDriver, buildAnthropicParams } from '../../../../src/drivers/chat/anthropic.mts';
+import { type ChatCall, type ChatEvent, type ChatMessage, type DriverProfile } from '../../../../src/index.mts';
 import { assistantMessage } from '../../../../src/drivers/chat/contract.mts';
 import { OMIT } from '../../../../src/services/types.mts';
 import { answering, http, profile } from '../../../support/recorded.mts';

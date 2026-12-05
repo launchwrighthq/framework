@@ -2,7 +2,7 @@ import { BaseDriver, systemClock, z } from '@launchwrighthq/kernel';
 import { type FetchLike, globalFetch, type HttpOptions, readBody, requestJson, secondary } from '../../services/http.mts';
 import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './contract.mts';
 
-export const redisCloudStatusConfig = z.object({
+export const redisCloudStatusConfig = z.strictObject({
   /** The account key, header `x-api-key`. */
   accountKey: z.string().min(1),
   /** The user secret key, header `x-api-secret-key`. Redis Cloud needs both. */

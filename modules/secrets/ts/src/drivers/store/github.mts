@@ -4,7 +4,7 @@ import { blake2b } from 'blakejs';
 import nacl from 'tweetnacl';
 import { STORE_SPEC_VERSION, type SecretsDriver } from './contract.mts';
 
-const githubConfig = z.object({
+export const githubConfig = z.strictObject({
   /** The repository owner and name. */
   owner: z.string().min(1),
   repo: z.string().min(1),

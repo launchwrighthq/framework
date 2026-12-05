@@ -50,8 +50,8 @@ describe('routesOfApp', () => {
       { path: '/admin', page: 'admin', app: 'console' },
       { path: '/x', page: 'x', app: 'client' },
     ];
-    expect(routesOfApp(mixed, 'client', true).map((r) => r.page)).toEqual(['home', 'x']);
-    expect(routesOfApp(mixed, 'console', false).map((r) => r.page)).toEqual(['admin']);
+    expect(routesOfApp(mixed, 'client', { isDefault: true }).map((r) => r.page)).toEqual(['home', 'x']);
+    expect(routesOfApp(mixed, 'console', { isDefault: false }).map((r) => r.page)).toEqual(['admin']);
   });
 });
 

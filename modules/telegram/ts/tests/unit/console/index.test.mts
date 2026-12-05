@@ -4,7 +4,7 @@ import { AUDIT } from '@launchwrighthq/audit';
 import { cacheProvider } from '@launchwrighthq/cache';
 import { bootConsoleTest, type ConsoleTest, json, T1, T2 } from '@launchwrighthq/console/testing';
 import { i18nProvider } from '@launchwrighthq/i18n';
-import { queueProvider } from '@launchwrighthq/queue';
+import { outboxDeliveries, outboxEvents, queueProvider } from '@launchwrighthq/queue';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type BotDetailView, type BotView, telegramConsole } from '../../../src/console/index.mts';
 import { TELEGRAM_VAULT, telegramProvider } from '../../../src/index.mts';
@@ -25,7 +25,7 @@ beforeEach(async () => {
   fake = new FakeBotApi();
   t = await bootConsoleTest({
     providers: [cacheProvider, queueProvider, i18nProvider, telegramProvider, fakeApiProvider(fake)],
-    tables: telegramTestTables,
+    tables: [outboxEvents, outboxDeliveries, ...telegramTestTables],
     extensions: [telegramConsole],
     config: {
       queue: { default: 'fake' },

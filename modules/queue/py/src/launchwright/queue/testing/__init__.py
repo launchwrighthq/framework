@@ -38,6 +38,7 @@ def jobs_table_sql(table: str, pauses_table: str = "queue_pauses") -> list[str]:
   "state_data" jsonb,
   "affinity" text,
   "notify" text,
+  "trace" jsonb,
   "created_at" timestamp with time zone NOT NULL DEFAULT now(),
   "updated_at" timestamp with time zone NOT NULL DEFAULT now()
 )""",
@@ -108,7 +109,8 @@ def outbox_table_sql(table: str) -> list[str]:
   "lease_until" timestamp with time zone,
   "delivered_at" timestamp with time zone,
   "dead_at" timestamp with time zone,
-  "ordering_key" text
+  "ordering_key" text,
+  "trace" jsonb
 )""",
         f'CREATE INDEX IF NOT EXISTS "{table}_ordering"'
         f' ON "{table}" ("ordering_key", "occurred_at")'

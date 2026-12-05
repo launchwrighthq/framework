@@ -1,10 +1,9 @@
 import { runContract } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
+import { AwsServerProvider, type Ec2Like } from '../../src/services/aws-drivers.mts';
 import {
-  AwsServerProvider,
   ContaboServerProvider,
   DigitaloceanServerProvider,
-  type Ec2Like,
   FakeServerProvider,
   HetznerServerProvider,
   type HttpOptions,

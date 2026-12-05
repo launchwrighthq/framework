@@ -32,11 +32,14 @@ export const GOOGLE_JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
 const SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
 const ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
 
-export const googlePlayPaymentConfig = z.object({
+/** The default of `voidLookbackMs`: a day. */
+const VOID_LOOKBACK_MS = 24 * 3_600_000;
+
+export const googlePlayPaymentConfig = z.strictObject({
   /** The package name of the app. A notification of another package is ignored. */
   packageName: z.string().min(1),
   /** The service account with the Play Developer API role. */
-  serviceAccount: z.object({
+  serviceAccount: z.looseObject({
     client_email: z.string().min(1),
     private_key: z.string().min(1),
     token_uri: z.url().default('https://oauth2.googleapis.com/token'),
@@ -47,6 +50,8 @@ export const googlePlayPaymentConfig = z.object({
   pushEmail: z.string().min(1).optional(),
   jwksUrl: z.url().default(GOOGLE_JWKS_URL),
   timeoutMs: z.number().int().positive().default(10_000),
+  /** How far before an event the driver looks for a voided order, so a late delivery still finds it. */
+  voidLookbackMs: z.number().int().positive().default(VOID_LOOKBACK_MS),
 });
 export type GooglePlayPaymentConfig = z.infer<typeof googlePlayPaymentConfig>;
 
@@ -60,8 +65,6 @@ const ONE_TIME_PURCHASED = 1;
 const PARTIAL_REFUND = 2;
 /** A subscription that still entitles: active, in its grace period, or canceled and paid through. */
 const ENTITLED = new Set(['SUBSCRIPTION_STATE_ACTIVE', 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD', 'SUBSCRIPTION_STATE_CANCELED']);
-/** A voided order a day either side of the event, so a late delivery still finds it. */
-const VOID_LOOKBACK_MS = 24 * 3_600_000;
 
 function str(v: unknown): string | undefined {
   return typeof v === 'string' && v !== '' ? v : undefined;
@@ -97,7 +100,7 @@ export class GooglePlayPaymentDriver extends BaseDriver implements PaymentDriver
   constructor(cfg: Record<string, unknown>, deps: DriverDeps = {}) {
     super('google-play', PAYMENT_SPEC_VERSION, ['storePurchase', 'subscriptions', 'webhooks']);
     this.cfg = googlePlayPaymentConfig.parse(cfg);
-    this.fetchFn = deps.fetch ?? ((input, init) => fetch(input, init));
+    this.fetchFn = deps.fetch ?? globalThis.fetch;
     const clock = deps.clock ?? systemClock;
     this.now = () => clock.date();
   }
@@ -176,7 +179,7 @@ export class GooglePlayPaymentDriver extends BaseDriver implements PaymentDriver
       const v = n.voidedPurchaseNotification as Json;
       if (!str(v.orderId) || v.refundType === PARTIAL_REFUND) return null;
       // Google's voided list confirms the refund; the notification alone moves nothing.
-      if (!(await this.voided(eventMs - VOID_LOOKBACK_MS)).has(v.orderId)) return null;
+      if (!(await this.voided(eventMs - this.cfg.voidLookbackMs)).has(v.orderId)) return null;
       return { ...base, chargeRef: String(v.orderId), status: 'refunded', raw: v };
     }
     return null;

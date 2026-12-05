@@ -1,5 +1,5 @@
 // Event ingest: the tracked event registry and `track` on the `analytics_events` table.
-import { type Db, scopedQuery, tenantScope } from '@launchwrighthq/db';
+import { type Db, scopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { LaunchwrightError, systemClock, type z } from '@launchwrighthq/kernel';
 import { analyticsEvents } from '../schema/index.mts';
 import type { Actor, PropsSchema, TrackedEvent, TrackedRow } from './types.mts';
@@ -76,7 +76,8 @@ export class Tracking {
     return [...this.defs.values()].filter((d) => d.dims.length > 0).map(({ name, dims }) => ({ name, dims }));
   }
 
-  async track(name: string, props: Record<string, unknown>, actor: Actor, at?: Date): Promise<TrackedRow> {
+  async track(name: string, props: Record<string, unknown>, actor: Actor, at?: Date, opts: WriteOptions = {}): Promise<TrackedRow> {
+    if (opts.tx) return withTx(this, opts.tx).track(name, props, actor, at);
     checkEventName(name);
     if (typeof actor?.userId !== 'string' || actor.userId.length === 0 || actor.userId.length > 200) {
       throw new LaunchwrightError('analytics.event.actor', `Event "${name}" needs an actor with a userId of 1 to 200 characters.`, { context: { name } });

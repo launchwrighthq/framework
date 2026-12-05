@@ -17,28 +17,28 @@ describe('aiMediaProvider', () => {
   it('binds the validated section', async () => {
     const section = {
       stt: { default: 'openai-compatible', drivers: { 'openai-compatible': { baseUrl: 'http://whisper.test/v1' } } },
-      models: { tts: { studio: { driver: 'elevenlabs', languages: ['en'], voice: 'v1' } } },
+      models: { tts: { studio: { driver: 'elevenlabs', languages: ['en'], extra: { voice: 'v1' } } } },
       modelsFile: 'models.toml',
     };
     const app = createApp({ providers: [aiMediaProvider], config: { 'ai-media': section } });
     await app.boot();
     const config = app.get(AI_MEDIA_CONFIG);
     expect(config.stt?.default).toBe('openai-compatible');
-    expect(config.models?.tts?.studio).toEqual({ driver: 'elevenlabs', languages: ['en'], voice: 'v1' });
+    expect(config.models?.tts?.studio).toEqual({ driver: 'elevenlabs', languages: ['en'], extra: { voice: 'v1' } });
   });
 
   it('binds the new kinds and a served engine', async () => {
     const section = {
       image_edit: { default: 'fake' },
       talking: { default: 'comfyui', drivers: { comfyui: { baseUrl: 'http://comfy.test:8188' } } },
-      models: { image_edit: { default: { driver: 'comfyui', steps: 8 } } },
+      models: { image_edit: { default: { driver: 'comfyui', extra: { steps: 8 } } } },
       served: { chat: { model: 'Qwen/Qwen3-8B', servedModelName: 'chat', args: ['--enable-prefix-caching'] } },
     };
     const app = createApp({ providers: [aiMediaProvider], config: { 'ai-media': section } });
     await app.boot();
     const config = app.get(AI_MEDIA_CONFIG);
     expect(config.served?.chat).toEqual(section.served.chat);
-    expect(config.models?.image_edit?.default).toEqual({ driver: 'comfyui', steps: 8 });
+    expect(config.models?.image_edit?.default).toEqual({ driver: 'comfyui', extra: { steps: 8 } });
   });
 
   it('fails boot with BootError that names a served engine without a model', async () => {

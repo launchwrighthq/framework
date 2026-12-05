@@ -136,6 +136,17 @@ def assert_prefix(prefix: str, *, non_empty: bool = False) -> str:
     return prefix
 
 
+def config_prefix(value: str, under: str = "") -> str:
+    """A key prefix of a config value, without its last ``/``. Raise ``ValueError`` (a pydantic
+    field error) unless ``<prefix>/<under>`` can start a valid key."""
+    body = value.rstrip("/")
+    try:
+        assert_prefix(f"{body}/{under}", non_empty=True)
+    except LaunchwrightError as error:
+        raise ValueError(f"'{value}' is not a valid storage key prefix") from error
+    return body
+
+
 def assert_expires_in(expires_in: int) -> int:
     """Raise ``storage.presign.expires`` unless ``expires_in`` is an integer from 1 to 604800."""
     if (

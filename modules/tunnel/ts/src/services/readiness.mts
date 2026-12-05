@@ -55,6 +55,8 @@ export interface ReadinessDeps {
 /** The second constructor argument of each tool driver. */
 export interface ToolDriverDeps {
   readiness?: ReadinessDeps;
+  /** Gets the line of a public tunnel at each open. Default: a line on stderr. */
+  warn?: (line: string) => void;
 }
 
 interface Pin {

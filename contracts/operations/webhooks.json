@@ -1,0 +1,54 @@
+{
+  "module": "webhooks",
+  "scope": "surface",
+  "operations": {
+    "DEFAULT_TOLERANCE_SEC": {
+      "ts": "DEFAULT_TOLERANCE_SEC",
+      "py": "DEFAULT_TOLERANCE_SEC"
+    },
+    "FunctionVerifier": {
+      "py": "FunctionVerifier",
+      "reason": "The Python form of a verifier function. A TS verifier is a plain function of the InboundVerifier type."
+    },
+    "hmacSha256Hex": {
+      "ts": "hmacSha256Hex",
+      "py": "hmac_sha256_hex"
+    },
+    "InboundVerifier": {
+      "ts": "InboundVerifier",
+      "py": "InboundVerifier"
+    },
+    "lwSignature": {
+      "ts": "lwSignature",
+      "py": "lw_signature"
+    },
+    "Refused": {
+      "py": "Refused",
+      "reason": "A member of the Python VerifyOutcome union. TS returns the outcome as one object of the VerifyOutcome type."
+    },
+    "standardWebhooks": {
+      "ts": "standardWebhooks",
+      "py": "standard_webhooks"
+    },
+    "Verified": {
+      "py": "Verified",
+      "reason": "A member of the Python VerifyOutcome union. TS returns the outcome as one object of the VerifyOutcome type."
+    },
+    "VerifiedInbound": {
+      "ts": "VerifiedInbound",
+      "py": "VerifiedInbound"
+    },
+    "VerifyFailure": {
+      "ts": "VerifyFailure",
+      "py": "VerifyFailure"
+    },
+    "verifyInbound": {
+      "ts": "verifyInbound",
+      "py": "verify_inbound"
+    },
+    "VerifyOutcome": {
+      "ts": "VerifyOutcome",
+      "py": "VerifyOutcome"
+    }
+  }
+}

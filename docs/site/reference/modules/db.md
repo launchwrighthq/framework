@@ -21,6 +21,8 @@ Drizzle client (pg, pglite), table(), col, extend(), tenant scope, merged schema
 |---|---|
 | Client | `createDb`, `openDb`, `Db`, `PoolSettings`, `SessionSettings`, `SslSettings`, `logPoolErrors`, token `DB`, token `TABLE_MAP` |
 | SQL helpers | `anyChanged`, `setChanges`, `pgError`, `isSqlState`, `SQLSTATE`, `likeEscape`, `likeContains` |
+| Paging | `pageWindow`, `paged`, `pageInput`, `PageQuery`, `PageLimits`, `Paged<T>` (`rows`, `total`), and the keyset cursor `encodeCursor(parts)` and `decodeCursor(text)` (throws `db.page.cursor`) |
+| Chunked delete | `deleteInChunks(db, table, key, where, { chunk })` and `runInChunks(step, { chunk })`: at most `chunk` rows (default `DELETE_CHUNK`, 1,000) per statement |
 | Tables | `table`, `extend`, `col`, `now`, `RuntimeDefault`, `JsonNull`, `LwTable`, `AnyLwTable`, `metaOf`, `isLwTable`, `ExtraItem`, and for the extra config `check`, `index`, `unique`, `uniqueIndex`, `foreignKey`, `primaryKey`, `sql` |
 | Table map | `tableName`, `tableIdentifier`, `TableMap`, and the deprecated no-ops `setTableMap` and `getTableMap` |
 | Lock registry | `LOCK_CLASSES`, `lockClass`, `checkLockClasses`, `readLockClasses` (`fixtures/lock-classes.json`) |
@@ -45,21 +47,23 @@ Drizzle client (pg, pglite), table(), col, extend(), tenant scope, merged schema
 | `dataDir` | `string` | optional | The PGlite data folder. In memory when absent. |
 | `defaultTenant` | `boolean` | `false` | True for a single-tenant project. Each scope then gets `DEFAULT_TENANT_ID`. |
 | `driver` | `pg \| pglite` | `"pg"` | The Drizzle client. |
+| `echo` | `boolean` | optional | Python only: the SQL echo and the pool size of the Python engines. |
 | `migrations` | `string` | optional | The migration folder. When set, boot fails while a migration is pending. |
-| `pool.connectTimeoutMs` | `integer` | `5000` | A new connection that does not open in this time fails. |
+| `pool.connectTimeoutMs` | `integer` | `5000` | A new connection, or the wait for a free one, that takes longer fails with `db.pool.timeout`. Python sends it as the `connect_timeout` of each connection, in whole seconds. |
 | `pool.idleTimeoutMs` | `integer` | optional | An idle connection closes after this time. |
 | `pool.keepAlive` | `boolean` | optional | TCP keep-alive on each connection, so a dead peer is found. |
 | `pool.keepAliveDelayMs` | `integer` | optional | The idle time before the first keep-alive probe. |
 | `pool.max` | `integer` | optional | The most connections of the `pg` pool. |
 | `pool.min` | `integer` | optional | The connections that the pool keeps open. Not above `pool.max`. |
+| `pool_size` | `integer` | optional | Python only: the SQL echo and the pool size of the Python engines. |
 | `python.checkMigrations` | `boolean` | optional | True: `DbProvider` of Python fails at boot with `db.migrations.pending` while a file of `db.migrations` is pending, as the TS boot does. It needs `db.migrations`, else boot fails with `db.python.checkMigrations`. |
 | `python.sessionClass` | `string` | optional | The dotted path of the sync session class of Python, such as `app.db.GuardedSession`. `DbProvider` gives an `orm.sessionmaker` of this class. A path that does not import, or a class that is not an `orm.Session`, fails with `db.python.sessionClass`: at the start of a `SyncContainer` (`DbProvider.eager`), else at the first `get`. |
 | `python.tables` | `string` | optional | The `tables.py` that `lw db tables` writes, relative to the project folder. When set, `lw db schema`, `lw db diff` and `lw contract` write it too, and `lw check` reports `db.tables.stale` while it differs. |
 | `schema` | `string` | `"public"` | The Postgres schema of the tables: the only `search_path` of each connection (TS and Python). `migrate()` creates it. Lower case letters, digits and `_`. |
 | `session.applicationName` | `string` | optional | `application_name`, which `pg_stat_activity` shows. |
-| `session.idleInTransactionTimeoutMs` | `integer` | optional | `idle_in_transaction_session_timeout`: a transaction left open longer ends its session. |
+| `session.idleInTransactionTimeoutMs` | `integer` | `60000` | `idle_in_transaction_session_timeout` (TS and Python): a transaction left open longer ends its session. 0 turns it off. |
 | `session.lockTimeoutMs` | `integer` | optional | `lock_timeout` of each connection. A longer lock wait fails with SQLSTATE 55P03. |
-| `session.statementTimeoutMs` | `integer` | optional | `statement_timeout` of each connection. A longer statement fails with SQLSTATE 57014. |
+| `session.statementTimeoutMs` | `integer` | `30000` | `statement_timeout` of each connection (TS and Python). A longer statement fails with SQLSTATE 57014. 0 turns it off. |
 | `softDelete.graceDays` | `integer` | `30` | The days a soft-deleted row stays. The `auth.erasure_purge` job then deletes it, and `lw auth user restore` can no longer bring it back. |
 | `ssl.ca` | `string` | optional | A PEM certificate authority for the check. |
 | `ssl.verify` | `boolean` | `true` | With `ssl` set: check the server certificate. |

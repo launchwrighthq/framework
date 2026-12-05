@@ -390,6 +390,24 @@ time (versioning spec 2.4 and 2.6). The `http` module shows it on four surfaces.
 
 An app with no `stamp` section has release `dev` and version `0.0.0`.
 
+## Request id and trace
+
+`buildHonoApp` runs each request inside a trace of the kernel (`runWithTrace`). The trace has a
+W3C `traceparent` and a request id. Each log line of the request gets `requestId` and `traceId`,
+and each answer gets `x-request-id`.
+
+| Request | Trace | Request id |
+|---|---|---|
+| From a peer that `http.trace.accept` trusts, with a valid `traceparent` | The same trace id, a new span | `x-request-id` of the request when it is valid, else a new UUID |
+| Any other request | A new trace | A new UUID |
+
+`http.trace.accept` is `proxy` by default: a peer in `http.trustedProxies`. `always` trusts every
+peer, for an app that only a private network reaches. `never` starts a new trace for each request.
+A forward route sends the `traceparent` and `x-request-id` of the request to the app process, so
+a Python app behind it continues the trace. A job that the request queues and an event that it
+writes carry the trace too (see the `queue` module). The guide page is
+`docs/site/basics/tracing.md`.
+
 ## HTTP client
 
 `HTTP_CLIENT` is the shared client for calls to other services, from `createHttpClient(opts)`.
@@ -439,6 +457,7 @@ Config section `http`.
 | `securityHeaders.contentTypeOptions` | `nosniff` | The `X-Content-Type-Options` header. `false` sends none. |
 | `securityHeaders.referrerPolicy` | `strict-origin-when-cross-origin` | The `Referrer-Policy` header. `false` sends none. |
 | `securityHeaders.frameOptions` | `SAMEORIGIN` | The `X-Frame-Options` header, `DENY` or `SAMEORIGIN`. `false` sends none. |
+| `trace.accept` | `proxy` | Whose `traceparent` and `x-request-id` a request continues: `proxy` (a peer in `trustedProxies`), `always` or `never`. See "Request id and trace". |
 
 A bad key fails `app.boot()` with `BootError` that names the key, for example
 `http.trustedProxies.1`.

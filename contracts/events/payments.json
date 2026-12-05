@@ -1,0 +1,437 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/payments.json",
+  "title": "payments events",
+  "description": "The events of the payments module. Each one is an outbox row written in the transaction of the state change. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "payments.settled",
+        "payments.refunded",
+        "payments.subscription_updated",
+        "payments.disputed"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/payments.settled"
+    },
+    {
+      "$ref": "#/$defs/payments.refunded"
+    },
+    {
+      "$ref": "#/$defs/payments.subscription_updated"
+    },
+    {
+      "$ref": "#/$defs/payments.disputed"
+    }
+  ],
+  "$defs": {
+    "payments.settled": {
+      "title": "paymentSettled",
+      "description": "A payment succeeded.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "payments.settled"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string"
+            },
+            "paymentId": {
+              "type": "string"
+            },
+            "driver": {
+              "type": "string"
+            },
+            "providerRef": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "amount": {
+              "type": "object",
+              "required": [
+                "currency",
+                "minor"
+              ],
+              "properties": {
+                "currency": {
+                  "type": "string"
+                },
+                "minor": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+$"
+                }
+              }
+            },
+            "subject": {
+              "type": "object",
+              "required": [
+                "type",
+                "id"
+              ],
+              "properties": {
+                "type": {
+                  "enum": [
+                    "user",
+                    "org"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            },
+            "mode": {
+              "enum": [
+                "payment",
+                "subscription"
+              ]
+            },
+            "duplicate": {
+              "type": "boolean"
+            },
+            "renewal": {
+              "type": "boolean"
+            },
+            "trial": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "orderId",
+            "paymentId",
+            "driver",
+            "providerRef",
+            "amount",
+            "subject",
+            "mode",
+            "duplicate",
+            "renewal",
+            "trial"
+          ]
+        }
+      }
+    },
+    "payments.refunded": {
+      "title": "paymentRefunded",
+      "description": "A payment was refunded in part or in full.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "payments.refunded"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string"
+            },
+            "paymentId": {
+              "type": "string"
+            },
+            "driver": {
+              "type": "string"
+            },
+            "refundRef": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "object",
+              "required": [
+                "currency",
+                "minor"
+              ],
+              "properties": {
+                "currency": {
+                  "type": "string"
+                },
+                "minor": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+$"
+                }
+              }
+            },
+            "refundedTotal": {
+              "type": "object",
+              "required": [
+                "currency",
+                "minor"
+              ],
+              "properties": {
+                "currency": {
+                  "type": "string"
+                },
+                "minor": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+$"
+                }
+              }
+            },
+            "full": {
+              "type": "boolean"
+            },
+            "subject": {
+              "type": "object",
+              "required": [
+                "type",
+                "id"
+              ],
+              "properties": {
+                "type": {
+                  "enum": [
+                    "user",
+                    "org"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "orderId",
+            "paymentId",
+            "driver",
+            "refundRef",
+            "amount",
+            "refundedTotal",
+            "full",
+            "subject"
+          ]
+        }
+      }
+    },
+    "payments.subscription_updated": {
+      "title": "subscriptionUpdated",
+      "description": "A subscription changed its state or its period.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "payments.subscription_updated"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string"
+            },
+            "driver": {
+              "type": "string"
+            },
+            "subscriptionRef": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "enum": [
+                "active",
+                "trialing",
+                "past_due",
+                "canceled"
+              ]
+            },
+            "periodEnd": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "subject": {
+              "type": "object",
+              "required": [
+                "type",
+                "id"
+              ],
+              "properties": {
+                "type": {
+                  "enum": [
+                    "user",
+                    "org"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "orderId",
+            "driver",
+            "subscriptionRef",
+            "state",
+            "periodEnd",
+            "subject"
+          ]
+        }
+      }
+    },
+    "payments.disputed": {
+      "title": "paymentDisputed",
+      "description": "A dispute opened, was won or was lost.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "payments.disputed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string"
+            },
+            "paymentId": {
+              "type": "string"
+            },
+            "driver": {
+              "type": "string"
+            },
+            "disputeRef": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "open",
+                "won",
+                "lost"
+              ]
+            },
+            "subject": {
+              "type": "object",
+              "required": [
+                "type",
+                "id"
+              ],
+              "properties": {
+                "type": {
+                  "enum": [
+                    "user",
+                    "org"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "orderId",
+            "paymentId",
+            "driver",
+            "disputeRef",
+            "state",
+            "subject"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "payments.settled",
+      "payload": {
+        "orderId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "paymentId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "driver": "fake",
+        "providerRef": "pi_1",
+        "amount": {
+          "currency": "EUR",
+          "minor": "990"
+        },
+        "subject": {
+          "type": "user",
+          "id": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f"
+        },
+        "mode": "payment",
+        "duplicate": false,
+        "renewal": false,
+        "trial": false
+      }
+    },
+    {
+      "name": "payments.refunded",
+      "payload": {
+        "orderId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "paymentId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "driver": "fake",
+        "refundRef": "re_1",
+        "amount": {
+          "currency": "EUR",
+          "minor": "990"
+        },
+        "refundedTotal": {
+          "currency": "EUR",
+          "minor": "990"
+        },
+        "full": true,
+        "subject": {
+          "type": "user",
+          "id": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f"
+        }
+      }
+    },
+    {
+      "name": "payments.subscription_updated",
+      "payload": {
+        "orderId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "driver": "fake",
+        "subscriptionRef": "sub_1",
+        "state": "active",
+        "periodEnd": "2026-12-31T00:00:00.000Z",
+        "subject": {
+          "type": "org",
+          "id": "0193a5f4-0000-7000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "name": "payments.disputed",
+      "payload": {
+        "orderId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "paymentId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "driver": "fake",
+        "disputeRef": "dp_1",
+        "state": "open",
+        "subject": {
+          "type": "user",
+          "id": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f"
+        }
+      }
+    }
+  ]
+}

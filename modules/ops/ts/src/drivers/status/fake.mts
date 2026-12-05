@@ -5,7 +5,7 @@ import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './con
 /** What the fake answers: a funded account, a low one, a rejected key, an unreadable body, or no answer. */
 export type FakeStatusScenario = 'healthy' | 'low' | 'refused' | 'broken' | 'hang';
 
-export const fakeStatusConfig = z.object({
+export const fakeStatusConfig = z.strictObject({
   /** The balance of the healthy account, in major units. */
   balance: z.number().default(100),
   currency: z.string().default('USD'),

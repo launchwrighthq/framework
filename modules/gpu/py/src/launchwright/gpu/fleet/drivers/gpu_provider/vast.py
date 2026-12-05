@@ -42,7 +42,7 @@ from ....services.errors import (
     no_credit,
     sanitize,
 )
-from ...services.http import as_float, payload, send, status_of
+from ...services.http import as_float, delete_gone, payload, send, status_of
 from .contract import (
     GPU_PROVIDER_SPEC_VERSION,
     LOGS,
@@ -61,6 +61,7 @@ from .contract import (
     credential_for,
     price_minor,
     quote_of,
+    reap_dead_machines,
     under_cap,
 )
 from .runpod import RegistryLogin
@@ -341,23 +342,11 @@ class VastGpuProvider(BaseDriver):
         return [m for m in found if m.label.startswith(label_prefix)]
 
     def destroy(self, machine_id: str) -> None:
-        try:
-            send(
-                self._client,
-                "DELETE",
-                f"/api/v0/instances/{quote(machine_id, safe='')}/",
-                "vast destroy",
-                provider=self.name,
-            )
-        except LaunchwrightError as error:
-            if status_of(error) != 404:
-                raise
+        url = f"/api/v0/instances/{quote(machine_id, safe='')}/"
+        delete_gone(self._client, url, "vast destroy", provider=self.name)
 
     def reap_dead(self, label_prefix: str) -> builtins.list[Machine]:
-        dead = [m for m in self.list(label_prefix) if m.state == "dead"]
-        for machine in dead:
-            self.destroy(machine.id)
-        return dead
+        return reap_dead_machines(self, label_prefix)
 
     def logs(self, machine_id: str, tail: int = 100) -> str:
         data = self._send(

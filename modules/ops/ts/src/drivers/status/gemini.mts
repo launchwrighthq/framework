@@ -9,7 +9,7 @@ const BILLING = 'https://cloudbilling.googleapis.com/v1';
 const SCOPE = 'https://www.googleapis.com/auth/cloud-billing.readonly';
 
 export const geminiStatusConfig = z
-  .object({
+  .strictObject({
     /** The Generative Language API key. */
     apiKey: z.string().min(1),
     /** The Google Cloud project that the key bills to. With the service account, the probe reads billing. */

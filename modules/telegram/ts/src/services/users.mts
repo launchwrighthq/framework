@@ -1,7 +1,7 @@
 // The users of each bot (table `telegram.users`): the runtime records the private chats that write
 // to a bot, a project links a Telegram user to its app user, `page` reads them per tenant and bot,
 // and `telegramRecipients` gives `notify` their chat ids.
-import { DEFAULT_TENANT_ID, type Db } from '@launchwrighthq/db';
+import { type Db, DEFAULT_TENANT_ID, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { systemClock } from '@launchwrighthq/kernel';
 import { and, asc, eq, gt, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { botUsers } from '../schema.mts';
@@ -51,7 +51,8 @@ export class BotUserStore {
    * that the bot may write: the first one sets `writeAccessAt` (source `message`) and clears
    * `blockedAt`.
    */
-  async record(user: SeenUser, at: Date = systemClock.date()): Promise<void> {
+  async record(user: SeenUser, at: Date = systemClock.date(), opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).record(user, at);
     const key = `${user.botId}:${user.tgUserId}`;
     const locale = user.locale ?? null;
     const username = user.username ?? null;
@@ -75,7 +76,8 @@ export class BotUserStore {
   }
 
   /** Records that the bot may write to the user (the `allows_write_to_pm` of a Mini App, a `write_access_allowed` message, the probe). */
-  async allowWrite(botId: number, tgUserId: number, source: WriteAccessSource, at: Date): Promise<void> {
+  async allowWrite(botId: number, tgUserId: number, source: WriteAccessSource, at: Date, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).allowWrite(botId, tgUserId, source, at);
     await this.db()
       .update(botUsers)
       .set({ writeAccessAt: at, writeAccessSource: source, blockedAt: null })
@@ -83,7 +85,8 @@ export class BotUserStore {
   }
 
   /** Records that the user blocked the bot. Null `at` clears it (the user started the bot again). */
-  async setBlocked(botId: number, tgUserId: number, at: Date | null): Promise<void> {
+  async setBlocked(botId: number, tgUserId: number, at: Date | null, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).setBlocked(botId, tgUserId, at);
     this.written.delete(`${botId}:${tgUserId}`);
     await this.db()
       .update(botUsers)
@@ -123,7 +126,8 @@ export class BotUserStore {
   }
 
   /** Links a Telegram user of a bot to an app user id (for example the `auth` user id). Null unlinks. */
-  async link(botId: number, tgUserId: number, userId: string | null): Promise<void> {
+  async link(botId: number, tgUserId: number, userId: string | null, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).link(botId, tgUserId, userId);
     await this.db()
       .update(botUsers)
       .set({ userId })

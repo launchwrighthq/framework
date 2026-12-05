@@ -3,7 +3,7 @@ import { type Answer, badAddress, byStatus, type Fetch, isAnswer, providerFetch,
 import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
 
 /** Config of the `expo` channel (Expo push API). */
-export const expoChannelConfig = z.object({
+export const expoChannelConfig = z.strictObject({
   /** The Expo access token, when the project turned on enhanced push security. */
   accessToken: z.string().min(1).optional(),
   endpoint: z.url().default('https://exp.host/--/api/v2/push/send'),

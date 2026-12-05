@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/config.json",
+  "title": "config events",
+  "description": "The events of the config module. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "config.changed"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/config.changed"
+    }
+  ],
+  "$defs": {
+    "config.changed": {
+      "title": "configChanged",
+      "description": "One accepted set or reset of a dynamic config key, written through the outbox in the transaction of the change.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "config.changed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "scopeId": {
+              "type": "string"
+            },
+            "reset": {
+              "type": "boolean"
+            },
+            "value": {},
+            "flag": {
+              "type": "boolean"
+            },
+            "actor": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "scope",
+            "scopeId",
+            "reset",
+            "flag",
+            "actor",
+            "reason"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "config.changed",
+      "payload": {
+        "key": "checkout.enabled",
+        "scope": "global",
+        "scopeId": "",
+        "reset": false,
+        "value": true,
+        "flag": true,
+        "actor": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "reason": "launch"
+      }
+    }
+  ]
+}

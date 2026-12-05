@@ -1,9 +1,10 @@
 // The LoRA catalog on the `lora_loras` table: register, review, list, get.
-import { type Db, pageWindow, scopedQuery, tenantScope } from '@launchwrighthq/db';
-import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { type Db, pageWindow, scopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type Clock, type EventBus, type EventDef, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import type { RbacService } from '@launchwrighthq/rbac';
 import { and, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import type { LoraConfig } from '../config.mts';
+import { type LoraChangedPayload, loraRegistered, loraReviewed } from '../events.mts';
 import { loras } from '../schema.mts';
 import type { Actor, LoraCatalog, LoraDecision, LoraEntry, LoraFilter, LoraOwnerKind, LoraReviewStatus, RegisterLoraInput } from './types.mts';
 
@@ -30,6 +31,8 @@ export interface LoraDeps {
   readonly rbac: RbacService;
   /** The time source of `reviewedAt`. Without it, the system clock. */
   readonly clock?: Clock;
+  /** The bus that gets the events of `events.mts` after each change. */
+  readonly events?: Pick<EventBus, 'emit'>;
 }
 
 type Row = typeof loras.$inferSelect;
@@ -77,7 +80,8 @@ export class LoraService implements LoraCatalog {
     protected readonly cfg: LoraConfig = { maxLimit: 200 },
   ) {}
 
-  async register(actor: Actor, input: RegisterLoraInput): Promise<LoraEntry> {
+  async register(actor: Actor, input: RegisterLoraInput, opts: WriteOptions = {}): Promise<LoraEntry> {
+    if (opts.tx) return withTx(this, opts.tx, 'deps.db').register(actor, input);
     checkInput(input);
     const owner = input.owner;
     const tenantId = owner.kind === 'system' ? SYSTEM_TENANT_ID : actor.tenantId;
@@ -106,7 +110,7 @@ export class LoraService implements LoraCatalog {
       try {
         const [row] = await table.insert({ ...values, version: version as number });
         if (!row) throw new LaunchwrightError('lora.register.failed', `The insert of LoRA "${input.name}" returned no row.`);
-        return toEntry(row);
+        return await this.changed(loraRegistered, toEntry(row));
       } catch (error) {
         if (!isUniqueViolation(error)) throw error;
         if (attempt < attempts) continue;
@@ -118,7 +122,8 @@ export class LoraService implements LoraCatalog {
     }
   }
 
-  async review(actor: Actor, id: string, decision: LoraDecision, reason?: string): Promise<LoraEntry> {
+  async review(actor: Actor, id: string, decision: LoraDecision, reason?: string, opts: WriteOptions = {}): Promise<LoraEntry> {
+    if (opts.tx) return withTx(this, opts.tx, 'deps.db').review(actor, id, decision, reason);
     if (!DECISIONS.includes(decision)) {
       throw new LaunchwrightError('lora.review.decision', `A LoRA review decision is "approved" or "rejected", not "${String(decision)}".`, { context: { id, decision } });
     }
@@ -130,7 +135,14 @@ export class LoraService implements LoraCatalog {
       eq(loras.id, id),
     );
     if (!row) throw new LaunchwrightError('lora.not-found', `LoRA ${id} was deleted during the review.`, { context: { id } });
-    return toEntry(row);
+    return this.changed(loraReviewed, toEntry(row));
+  }
+
+  /** Emits `event` for an entry whose change committed, and gives the entry back. */
+  private async changed(event: EventDef<LoraChangedPayload>, e: LoraEntry): Promise<LoraEntry> {
+    const payload = { loraId: e.id, tenantId: e.tenantId, ownerKind: e.ownerKind, ownerId: e.ownerId, name: e.name, version: e.version, reviewStatus: e.reviewStatus };
+    await this.deps.events?.emit(event, payload);
+    return e;
   }
 
   async list(actor: Actor, filter: LoraFilter = {}): Promise<LoraEntry[]> {

@@ -170,7 +170,7 @@ export function createSeoService(deps: SeoDeps): SeoService {
     async robots(ctx) {
       const tenant = await tenantOf(ctx);
       const origin = originOf(tenant, ctx);
-      const policy = tenant?.robots ?? config.robots;
+      const policy = tenant?.robots ?? { rules: config.robots.rules, extra: config.robots.extra };
       const text = renderRobots(policy, [`${origin}${basePrefix(ctx)}/sitemap.xml`]);
       return new Response(text, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': config.robots.cache } });
     },

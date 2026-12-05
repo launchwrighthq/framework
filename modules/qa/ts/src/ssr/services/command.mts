@@ -5,7 +5,8 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Browser } from '@playwright/test';
 import { isCodedError, type QaCommandOptions, type QaSubcommand } from '@launchwrighthq/qa-engine';
-import { type ResolvedApp, sectionApps, SERVER_ENTRY_FILE, servedWebApps, ssrOutDirs, systemClock } from '@launchwrighthq/kernel';
+import { messageOf, type ResolvedApp, sectionApps, SERVER_ENTRY_FILE, servedWebApps, ssrOutDirs, systemClock } from '@launchwrighthq/kernel';
+import { UsageError } from '@launchwrighthq/kernel/args';
 import { miniLaunch } from './mini-launch.mts';
 import { parityReport, writeReport } from './report.mts';
 import { DEFAULT_WIDTHS, runParity } from './run.mts';
@@ -33,18 +34,31 @@ export interface SsrArgs {
   out?: string;
 }
 
-/** Parses the arguments. Throws a TypeError with the reason on a bad argument. */
-export function parseSsrArgs(args: readonly string[]): SsrArgs {
-  const { values, positionals } = parseArgs({
+/** The flags of `args`. An unknown flag, or a flag without its value, throws UsageError. */
+function flagsOf(args: readonly string[]): ReturnType<typeof parseFlags> {
+  try {
+    return parseFlags(args);
+  } catch (cause) {
+    throw new UsageError(messageOf(cause), { cause });
+  }
+}
+
+function parseFlags(args: readonly string[]) {
+  return parseArgs({
     args: [...args],
     allowPositionals: true,
     strict: true,
     options: { url: { type: 'string' }, widths: { type: 'string' }, mini: { type: 'boolean' }, persona: { type: 'string' }, out: { type: 'string' } },
   });
-  if (positionals.length > 1) throw new TypeError(`one app at most, got ${positionals.join(' ')}`);
+}
+
+/** Parses the arguments. Throws a UsageError with the reason on a bad argument. */
+export function parseSsrArgs(args: readonly string[]): SsrArgs {
+  const { values, positionals } = flagsOf(args);
+  if (positionals.length > 1) throw new UsageError(`one app at most, got ${positionals.join(' ')}`);
   const widths = values.widths === undefined ? [...DEFAULT_WIDTHS] : values.widths.split(',').map((w) => Number(w.trim()));
-  if (widths.length === 0 || widths.some((w) => !Number.isInteger(w) || w <= 0)) throw new TypeError(`--widths takes positive whole numbers, got ${values.widths}`);
-  if (values.url !== undefined && !/^https?:\/\/[^/]+$/.test(values.url)) throw new TypeError(`--url takes an origin such as http://127.0.0.1:3000, got ${values.url}`);
+  if (widths.length === 0 || widths.some((w) => !Number.isInteger(w) || w <= 0)) throw new UsageError(`--widths takes positive whole numbers, got ${values.widths}`);
+  if (values.url !== undefined && !/^https?:\/\/[^/]+$/.test(values.url)) throw new UsageError(`--url takes an origin such as http://127.0.0.1:3000, got ${values.url}`);
   return {
     widths,
     mini: values.mini === true,
@@ -97,7 +111,7 @@ async function check(a: SsrArgs, app: ResolvedApp, opts: QaCommandOptions, deps:
     const ssr = a.mini ? app.miniApp?.ssr : app.ssr;
     const base = a.mini ? app.miniApp?.mount : '/';
     const locale = a.mini || server.localeSegment === undefined ? {} : { localeSegment: server.localeSegment };
-    const targets = parityTargets(routesOfApp(server.routes, app.name, isDefault), pages, { appSsr: ssr?.enabled ?? true, ...(base === undefined ? {} : { base }), ...locale });
+    const targets = parityTargets(routesOfApp(server.routes, app.name, { isDefault }), pages, { appSsr: ssr?.enabled ?? true, ...(base === undefined ? {} : { base }), ...locale });
     const out = runFolder(root, a.out);
     const origin = (a.url ?? server.origin) as string;
     const mini = a.mini ? await miniLaunch({ server, ...(a.persona === undefined ? {} : { persona: a.persona }) }) : undefined;
@@ -129,7 +143,7 @@ export async function runSsrCheck(args: readonly string[], opts: QaCommandOption
   try {
     a = parseSsrArgs(args);
   } catch (err) {
-    if (!(err instanceof TypeError)) throw err;
+    if (!(err instanceof UsageError)) throw err;
     opts.err(`lw qa ssr: ${err.message}`);
     for (const line of USAGE) opts.err(line);
     return 2;

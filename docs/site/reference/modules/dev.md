@@ -35,7 +35,7 @@ lw dev supervisor, local services through Compose, machine-wide port registry, e
 | `fleet.watch` | `boolean` | `true` | The code watch of the GPU targets in `local` and `rent` mode. |
 | `git.<name>` | `string \| boolean \| number` | optional | A key of the local git config that `lw dev` sets on start, for example `'core.hooksPath': '.githooks'`. A boolean or number becomes text. |
 | `groups.<name>` | `array` | `{}` | The surfaces, apps and processes that the group name stands for (see Groups and defaults). |
-| `processes.<name>` | `object` | `{}` | `<name>` is `<app>.<process>` or `<module>.<name>`. The keys `cwd`, `port`, `tunnel`, `tunnelDriver`, `webhook`, `optional`, `foreground`, `count` and `stopTimeoutMs` of an app or module process surface. |
+| `processes.<name>` | `object` | `{}` | `<name>` is `<app>.<process>` or `<module>.<name>`. The keys `cwd`, `port`, `tunnel`, `tunnelDriver`, `tunnelInstance`, `webhook`, `optional`, `foreground`, `count` and `stopTimeoutMs` of an app or module process surface. |
 | `processes.<name>.cwd` |  |  | The folder of the process, relative to the project root. Default: the `path` of the app, or the root for a module process. A path that is absolute or outside the root fails the config check. |
 | `project` | `string` | optional | The Compose project name and the name in `lw dev ps`. Worktrees share it. |
 | `remoteDbKey` | `string` | `"REMOTE_DB"` | The env file key that allows a run on a database that is not on this machine. Without `<key>=true` (or `1`, `yes`, `on`), such a run fails with `dev.db.shared`. |
@@ -47,6 +47,7 @@ lw dev supervisor, local services through Compose, machine-wide port registry, e
 | `services.<name>.compose` |  |  | Built-in kinds only: the Compose service name. |
 | `services.<name>.containerEnv` |  |  | Image services: the env of the container. `{env.KEY}` names a key of the env file. |
 | `services.<name>.env` |  |  | Image services: keys that each surface gets. `{port.<name>}` is the host port. |
+| `services.<name>.extra` |  |  | Compose service keys that `.lw/compose.yml` takes as they are, such as `ulimits`. A key that lw writes itself fails with `dev.services.extra`. |
 | `services.<name>.health` |  |  | Image services: a shell command in the container that `up` waits for. |
 | `services.<name>.image` |  |  | The image. Required for a name outside the built-in kinds. |
 | `services.<name>.migrate` |  |  | Postgres only: apply the pending migrations after the service is up. |
@@ -71,6 +72,7 @@ lw dev supervisor, local services through Compose, machine-wide port registry, e
 | `surfaces.<name>.stopTimeoutMs` |  |  | The time from SIGTERM to SIGKILL on a restart and in the drain. |
 | `surfaces.<name>.tunnel` |  |  | `always` opens a tunnel and warns on failure. `required` fails the run without one. |
 | `surfaces.<name>.tunnelDriver` |  |  | The tunnel driver of this surface. It overrides `tunnel.default` and `--tunnel <driver>`. `--tunnel none` still turns it off. `lw dev tunnel open <surface>` uses it unless `--driver` names one. |
+| `surfaces.<name>.tunnelInstance` |  |  | The dev tailnet instance of the surface tunnel (`^[a-z0-9-]{1,30}$`). `lw dev` passes it to `open()` on the first open and on each reopen, and `lw dev tunnel open <surface>` passes it too. The `tailscale` driver serves the surface on port 443 of that instance, and fails with `tunnel.tailscale.socket` when the instance has no socket. No other driver opens for that surface. The other drivers ignore the key. |
 | `surfaces.<name>.webhook` |  |  | A Telegram webhook surface. Its tunnel URL must use port 443, 80, 88 or 8443, else `lw dev` fails with `tunnel.webhook.port`. |
 | `watch.polling` | `auto \| on \| off` | `"auto"` | `auto` makes file watchers poll only under WSL with the checkout on a Windows drive. |
 

@@ -19,7 +19,7 @@ caller's transaction. Spec section 2.11.5 describes it. The module is TS only.
 | Channels | `Channel`, `ChannelResult`, `Rendered`, `ChannelMessage`, `ChannelManager`; drivers `TelegramChannel`, `EmailChannel`, `WebPushChannel`, `ExpoChannel`, `SmsChannel`, `SlackChannel`, `DiscordChannel`, `InAppChannel`, `LogChannel`, `FakeChannel` |
 | Recipients | token `RECIPIENTS`, `RecipientResolver`, `RecipientProfile`, `combineResolvers`, `noAddresses` |
 | Jobs | `notify.route` (`routeJob`), `notify.deliver` (`deliverJob`), `notify.digest_hourly`, `notify.digest_daily`, `notify.retention` (`retentionJob`) |
-| Event | `addressGone` (`notify.address_gone`), written to the outbox |
+| Events | `addressGone` (`notify.address_gone`), written to the outbox in the transaction of the send. `preferenceChanged`, `quietWindowChanged`, `muteSaved`, `muteRemoved`, `subscriptionSaved` and `subscriptionRemoved`, emitted through the kernel event bus after the change. A remove or a reset emits only when a row went. `contracts/events/notify.json` lists them. No payload holds a delivery address. |
 | Tables | `notify_preferences`, `notify_quiet_windows`, `notify_subscriptions`, `notify_deliveries`, `notify_digest_items`, `notify_inbox`, `notify_mutes`; also `@launchwrighthq/notify/schema` |
 | Permissions | `notify.read`, `notify.send` |
 | Provider | `notifyProvider`, config schema `notifyConfig` |
@@ -134,7 +134,7 @@ treat them as any other row.
 |---|---|
 | `enqueue(page, inTx?)` | Writes the rows of one page of recipients and their `notify.deliver` jobs in one transaction. It reads the addresses, the preferences and the mutes of the type. `inTx(tx, result)` runs in the same transaction, so the caller commits its cursor with the rows. A second run writes no row twice (the unique index on source, user, channel and address). |
 | `hold(campaignId)` | Gives each pending row the next job number and the time `HELD_UNTIL` (9999-01-01), so no job sends it. A send in flight ends as it would. |
-| `release(campaignId, { staleBefore? })` | Puts the held rows back in the queue from now. With `staleBefore`, the pending rows due before it instead (a job that a queue lost). |
+| `release(campaignId, { staleBefore? })` | Puts the held rows back in the queue from now. With `staleBefore`, the pending rows due before it instead (a job that a queue lost). Chunks of 1,000 rows: one transaction, one update and one `dispatchMany` per chunk. |
 | `drop(campaignId, reason)` | Ends the pending rows as `failed` with `reason`. |
 | `hasPending(campaignId)` | True while a row of the campaign is pending. |
 
@@ -300,7 +300,7 @@ The channel name is the driver name. A project adds a channel with
 | Driver | Config keys | Address | Notes |
 |---|---|---|---|
 | `telegram` | `botToken`, `endpoint`, `silent`, `linkPreview`, `timeoutMs`, `perSecond` (29) | chat id or `@channel` | Bot API `sendMessage`. `html` goes with `parse_mode: HTML`. `action` is one URL button. 403 and a lost chat are gone. When the `telegram` module is installed, the call goes through its `TELEGRAM_SENDER.deliver()` (rate gate, 429 wait, blocked-chat hook; token `NOTIFY_TELEGRAM_SENDER`); else through the Bot API client of `@launchwrighthq/telegram/bot-api`, an optional peer. Without that package a send fails with `notify.channel.peer`. |
-| `email` | `transport`, `from`, `theme` | email address | Through `MAIL`. `template` renders a mail template in the recipient locale. The delivery id is the idempotency key when the transport has it. |
+| `email` | `transport`, `from`, `theme`, `subjectMax` (default 120) | email address | Through `MAIL`. `template` renders a mail template in the recipient locale. The delivery id is the idempotency key when the transport has it. |
 | `webpush` | `vapid.subject`, `vapid.publicKey`, `vapid.privateKey`, `ttlSeconds`, `urgency`, `timeoutMs` | subscription JSON | `web-push` encrypts (`aes128gcm`) and signs. 404 and 410 are gone. |
 | `expo` | `accessToken`, `endpoint`, `sound`, `channelId`, `ttlSeconds`, `priority`, `timeoutMs` | Expo push token | Push tickets only. `DeviceNotRegistered` is gone. |
 | `sms` | `accountSid`, `authToken`, `from` or `messagingServiceSid`, `endpoint`, `timeoutMs` | E.164 number | Twilio Messages API. Codes 21211, 21610, 21612 and 21614 are gone. |
@@ -329,6 +329,7 @@ Section `notify`:
 | `budget.channels.<channel>` | none | `{ limit, windowMs }` for one channel. |
 | `maxAttempts` | 8 | Failed sends before a row is `failed`. |
 | `leaseMs` | 300000 | The claim of a send. |
+| `campaigns.releaseChunk` | 1000 | The rows of one release transaction of a held campaign. |
 | `backoff.baseMs`, `backoff.maxMs` | 5000, 3600000 | The retry delay when the channel names none. |
 | `quiet.exempt` | `['in-app', 'log']` | Channels that send inside a quiet window. |
 | `digest.enabled` | true | Register the two sweeper schedules. |

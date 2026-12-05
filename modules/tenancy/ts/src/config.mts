@@ -8,7 +8,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** `brands: true` is short for `brands: { enabled: true }`. */
 const brands = z.preprocess(
   (v) => (v === undefined ? { enabled: false } : typeof v === 'boolean' ? { enabled: v } : v),
-  z.object({
+  z.strictObject({
     enabled: z.boolean().default(true),
     /** The brand folders: `<dir>/<slug>/brand.json`. Relative to the working folder. */
     dir: z.string().min(1).default('assets/brand'),
@@ -28,21 +28,21 @@ const brands = z.preprocess(
  *   more than one process, a suspension or a removed domain takes effect in other processes only after
  *   this time, so keep it short.
  */
-export const tenancyConfig = z.object({
+export const tenancyConfig = z.strictObject({
   resolve: z
-    .object({
+    .strictObject({
       order: z.array(z.string().min(1)).min(1).default(['single']),
       drivers: driverMap,
     })
     .default({ order: ['single'], drivers: {} }),
   dns: z
-    .object({
+    .strictObject({
       default: z.string().min(1).default('doh'),
       drivers: driverMap,
     })
     .default({ default: 'doh', drivers: {} }),
   domains: z
-    .object({
+    .strictObject({
       /** Hostnames that no tenant can add, with their subdomains. The `host` base domains are added. */
       reserved: z.array(z.string().min(1)).default([]),
       /** A verified domain is checked again after this time. */
@@ -60,7 +60,7 @@ export const tenancyConfig = z.object({
   brands,
   seedDefault: z.boolean().default(true),
   defaultTenant: z
-    .object({
+    .strictObject({
       slug: z.string().regex(TENANT_SLUG, 'is not a tenant slug').default('default'),
       name: z.string().min(1).default('Default'),
     })

@@ -1,10 +1,10 @@
 import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { startTool, toolConfig, type ToolSpec } from '../../services/process.mts';
 import { ReadinessCheck, type ToolDriverDeps, whenReady } from '../../services/readiness.mts';
-import { checkHostname, checkPort, OpenTunnels } from '../../services/registry.mts';
+import { checkHostname, checkPort, OpenTunnels, warnPublic } from '../../services/registry.mts';
 import { TUNNEL_SPEC_VERSION, type Tunnel, type TunnelDriver, type TunnelInfo, type TunnelOpenOptions } from './contract.mts';
 
-const ngrokConfig = toolConfig.extend({
+export const ngrokConfig = toolConfig.extend({
   binary: z.string().min(1).default('ngrok'),
   /** The ngrok authtoken. The driver passes it as `NGROK_AUTHTOKEN` and redacts it from errors. */
   authtoken: z.string().min(1).optional(),
@@ -37,11 +37,13 @@ export class NgrokTunnelDriver extends BaseDriver implements TunnelDriver {
   private readonly cfg: z.infer<typeof ngrokConfig>;
   private readonly tunnels = new OpenTunnels();
   private readonly readiness: ReadinessCheck;
+  private readonly warn: ((line: string) => void) | undefined;
 
   constructor(cfg: Record<string, unknown> = {}, deps: ToolDriverDeps = {}) {
     super('ngrok', TUNNEL_SPEC_VERSION, ['hostname']);
     this.cfg = ngrokConfig.parse(cfg);
     this.readiness = new ReadinessCheck(this.name, this.cfg.readiness, deps.readiness);
+    this.warn = deps.warn;
   }
 
   async open(port: number, opts?: TunnelOpenOptions): Promise<Tunnel> {
@@ -63,7 +65,8 @@ export class NgrokTunnelDriver extends BaseDriver implements TunnelDriver {
         return `${entry.msg ?? 'error'}: ${(entry.err ?? '').replace(/\s+/g, ' ').trim()}`;
       },
     });
-    return whenReady(this.tunnels.add({ port, url, pid: proc.pid, ...(opts?.name ? { name: opts.name } : {}) }, () => proc.stop(), proc.exit), this.readiness);
+    const tunnel = await whenReady(this.tunnels.add({ port, url, pid: proc.pid, ...(opts?.name ? { name: opts.name } : {}) }, () => proc.stop(), proc.exit), this.readiness);
+    return warnPublic(this.name, port, tunnel, this.warn);
   }
 
   async status(): Promise<TunnelInfo[]> {

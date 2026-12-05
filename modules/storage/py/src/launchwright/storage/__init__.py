@@ -35,6 +35,7 @@ from launchwright.storage.services.keys import (
     assert_key,
     assert_prefix,
     check_presign,
+    config_prefix,
     storage_key,
     with_generation,
 )
@@ -73,6 +74,7 @@ __all__ = [
     "assert_prefix",
     "bunny_host",
     "check_presign",
+    "config_prefix",
     "local_presigned_url",
     "local_signature",
     "object_sha256",

@@ -2,14 +2,15 @@
 
 from typing import Annotated
 
+from launchwright.kernel import SectionModel
 from launchwright.lab.services.models import SLUG_PATTERN
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import ConfigDict, Field, StringConstraints
 from pydantic.alias_generators import to_camel
 
 DeviceName = Annotated[str, StringConstraints(pattern=SLUG_PATTERN)]
 
 
-class DeviceSettings(BaseModel):
+class DeviceSettings(SectionModel):
     """One device frame: the viewport in CSS pixels and the device pixel ratio."""
 
     model_config = ConfigDict(extra="forbid")
@@ -26,7 +27,7 @@ DEFAULT_DEVICES: dict[str, DeviceSettings] = {
 }
 
 
-class LabSettings(BaseModel):
+class LabSettings(SectionModel):
     """The ``lab`` section. ``devices`` adds devices and replaces a default of the same name."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)

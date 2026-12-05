@@ -4,6 +4,18 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.17.0 (2026-12-04)
+
+### Features
+- render web and Mini App pages on the server
+
+### Fixes
+- let Telegram Web frame the Mini App documents
+- paint the Telegram background and text colour on the Mini App page
+- route the Mini App start parameter and keep one theme script
+- render the auth screens and Mini App pages to match the hydrated page
+- make the server rendering build pass its tests
+
 ## 0.16.2 (2026-12-02)
 
 The first public release. Earlier versions were not published.

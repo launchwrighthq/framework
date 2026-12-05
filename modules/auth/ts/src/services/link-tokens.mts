@@ -3,7 +3,7 @@
 // parallel spends never both win. A peek writes nothing and gives one answer for unknown, expired
 // and spent tokens.
 import { and, desc, eq, gt, isNull, lt, or } from 'drizzle-orm';
-import { type Db, deleteInChunks } from '@launchwrighthq/db';
+import { type Db, deleteInChunks, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import { linkTokens } from '../schema/index.mts';
 import { randomToken, sha256Hex } from './crypto.mts';
@@ -87,7 +87,8 @@ export class LinkTokenService {
   }
 
   /** Spends a live token by id, so it stops working. Gives false when it is not live. */
-  async revoke(tenantId: string, id: string, kind: LinkTokenKind): Promise<boolean> {
+  async revoke(tenantId: string, id: string, kind: LinkTokenKind, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).revoke(tenantId, id, kind);
     const done = await this.db
       .update(linkTokens)
       .set({ consumedAt: this.clock.date() })
@@ -107,7 +108,8 @@ export class LinkTokenService {
   }
 
   /** Deletes the tokens that expired before `before`. Gives the count. */
-  async purge(before: Date): Promise<number> {
+  async purge(before: Date, opts: WriteOptions = {}): Promise<number> {
+    if (opts.tx) return withTx(this, opts.tx).purge(before);
     return deleteInChunks(this.db, linkTokens, linkTokens.id, lt(linkTokens.expiresAt, before));
   }
 }

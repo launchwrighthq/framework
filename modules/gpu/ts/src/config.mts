@@ -5,5 +5,5 @@ import { z } from '@launchwrighthq/kernel';
  * (`launchwright.gpu.settings`), so the TS provider declares no section and never rejects a key
  * that only Python reads.
  */
-export const gpuConfig = z.object({});
+export const gpuConfig = z.strictObject({});
 export type GpuConfig = z.infer<typeof gpuConfig>;

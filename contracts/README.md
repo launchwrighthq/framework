@@ -135,4 +135,33 @@ summary. An operator edits these values at run time. Env keys are not in this do
 The outbox row of one event: `id`, `name`, `version`, `occurred_at`, `tenant_id`, `actor` and
 `payload`. The producer writes the row in the same transaction as the state change. A listener
 uses `id` to drop a second delivery. `events/<name>.schema.json` holds the payload schema of each
-event.
+event. An event written inside a trace also has `trace`: the W3C `traceparent` of the writer and
+its `request_id`. The relay runs each listener inside a child span of that trace.
+
+## operations/
+
+`operations/<module>.json` lists the public operations of each shared module, and of each module
+with a `[surface]` in `module.toml`. A public operation is a value that the TS `.` entry exports,
+or a name of the Python `__all__`. An entry pairs the TS name and the Python name. An entry with
+one runtime has a `reason`: text, or an id of `operations/reasons.json`.
+
+`tools/tests/guards/repo/operations.test.mts` fails on an export that no entry lists, on an entry
+that names no export, and on a one-runtime entry with no reason. For a module with a surface, it
+checks the exports of the surface runtime. `node --import tsx tools/repo/operations.mts --write`
+adds a stub entry for each unlisted export, paired by name. Fill the reason of each one-runtime
+stub.
+
+## drift/
+
+Shared vectors for behavior that both runtimes have. A test in each runtime reads the same file
+and must give the result that the file holds.
+
+| File | TS test | Python test |
+|---|---|---|
+| `drift/standard-webhooks.json`: signed timestamps and `whsec_` secrets | `modules/webhooks/ts/tests/unit/services/inbound.test.mts` | `modules/webhooks/py/tests/unit/services/test_inbound.py` |
+| `drift/api-keys.json`: the key formats of config `api.keys` | `modules/api/ts/tests/unit/services/keys.test.mts` | `modules/auth/py/tests/unit/services/test_api_keys.py` |
+| `drift/safe-fetch.json`: the deadline, the body cap, the ports and `http.fetch.timeout` | `modules/http/ts/tests/unit/services/safe-fetch.test.mts` | `modules/http/py/tests/unit/services/test_safe_fetch.py` |
+| `drift/queue-config.json`: `queue.effects.reconcileSeconds` is a positive integer | `modules/queue/ts/tests/unit/config.test.mts` | `modules/queue/py/tests/unit/test_settings.py` |
+
+The `ops` module runs in TS only (`role = "ts"`), so its config keys have no Python reader and no
+vector. `lw module check` refuses a `py/` folder in it.

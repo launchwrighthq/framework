@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { uuidv7 } from '@launchwrighthq/db';
-import { BaseDriver, type Clock, LaunchwrightError, systemClock, z } from '@launchwrighthq/kernel';
+import { BaseDriver, type Clock, LaunchwrightError, systemClock, type TraceCarrier, z } from '@launchwrighthq/kernel';
 import type { Job, Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { checkEnqueue } from '../../services/checks.mts';
-import { type ClaimedJob, type DeadJob, type EnqueueInput, QUEUE_SPEC_VERSION, type QueueDriver } from './contract.mts';
+import { type ClaimedJob, type DeadJob, type EnqueueInput, enqueueTrace, QUEUE_SPEC_VERSION, type QueueDriver } from './contract.mts';
 
 /**
  * Config of the `bullmq` driver.
@@ -12,7 +12,7 @@ import { type ClaimedJob, type DeadJob, type EnqueueInput, QUEUE_SPEC_VERSION, t
  * - `prefix`: the BullMQ key prefix. Default `lw`.
  * - `stalledIntervalMs`: how often BullMQ returns jobs with an ended lease to the queue. Default 5000.
  */
-export const bullMqQueueConfig = z.object({
+export const bullMqQueueConfig = z.strictObject({
   url: z.string().min(1),
   prefix: z.string().min(1).default('lw'),
   stalledIntervalMs: z.number().int().positive().default(5_000),
@@ -29,6 +29,8 @@ interface Data {
   maxAttempts: number;
   lastError: string | null;
   dedupeKey: string | null;
+  /** The trace of the producer. Data of an older release has none. */
+  trace?: TraceCarrier | null;
 }
 
 interface Held {
@@ -131,6 +133,7 @@ export class BullMqQueueDriver extends BaseDriver implements QueueDriver {
       maxAttempts: j.maxAttempts ?? 5,
       lastError: null,
       dedupeKey: j.dedupeKey ?? null,
+      trace: enqueueTrace(j),
     };
     const added = await (await this.queue(j.kind)).add(j.kind, data, {
       jobId: uuidv7(),
@@ -173,6 +176,7 @@ export class BullMqQueueDriver extends BaseDriver implements QueueDriver {
           maxAttempts: job.data.maxAttempts,
           lastError: job.data.lastError,
           dedupeKey: job.data.dedupeKey,
+          ...(job.data.trace ? { trace: job.data.trace } : {}),
         });
       }
       if (out.length >= limit) break;

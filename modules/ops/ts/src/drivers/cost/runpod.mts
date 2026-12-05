@@ -5,7 +5,7 @@ import { money } from '../../services/money.mts';
 import type { Period } from '../../services/period.mts';
 import { COST_SPEC_VERSION, type CostLine, type CostSource } from './contract.mts';
 
-export const runpodCostConfig = z.object({
+export const runpodCostConfig = z.strictObject({
   apiKey: z.string().min(1),
   url: z.url().default('https://api.runpod.io/v2'),
 });

@@ -13,7 +13,7 @@ import {
 import { type AdPixelDriver, PIXEL_SPEC_VERSION, type PixelEvent, type PixelRequest, type PixelResult } from './contract.mts';
 
 /** Config of the `tiktok` driver (TikTok Events API). */
-export const tiktokConfig = z.object({
+export const tiktokConfig = z.strictObject({
   /** The pixel code from TikTok Events Manager. */
   pixelCode: z.string().regex(/^[A-Z0-9]{10,40}$/, 'must be the TikTok pixel code'),
   /** The Events API access token. It goes only into the `Access-Token` header. */

@@ -100,7 +100,7 @@ A driver has `get(key)`. The capability `write` adds `set(key, value)`. The capa
 | `instance` | those of its `store` | `store` (`aws-secrets-manager` or `aws-ssm`), `source` (`auto`, `imds`, `ecs`), `region`, and the keys of the store |
 | `aws-secrets-manager` | `write`, `list` | `region`, `prefix`, `kmsKeyId`, `endpoint`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `maxAttempts` |
 | `aws-ssm` | `write`, `list` | `region`, `path`, `kmsKeyId`, `endpoint`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `maxAttempts` |
-| `infisical` | `write`, `list` | `clientId`, `clientSecret`, `projectId`, `environment`, `secretPath` (`/`), `siteUrl`, `timeoutMs` |
+| `infisical` | `write`, `list` | `clientId`, `clientSecret`, `projectId`, `environment`, `secretPath` (`/`), `siteUrl`, `timeoutMs`, `refreshMs` (`60000`) |
 | `github` | `write`, `list`, `writeOnly` | `owner`, `repo`, `environment`, `token`, `apiUrl` |
 | `fake` | `write`, `list` | `values`: the start values |
 
@@ -111,6 +111,14 @@ project passes `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` to `ecsRelativeUri` in i
 `accessKeyId`, the AWS drivers use the default credential chain of the AWS SDK, which covers a Lambda
 role. `aws-secrets-manager` keeps one secret per key, named `prefix + key`. `aws-ssm` keeps one
 `SecureString` parameter per key, named `path + key`.
+
+The `aws-ssm`, `aws-secrets-manager` and `instance` drivers of the manager check their config at
+boot and load the AWS SDK on their first call. A project that uses another store loads no AWS SDK
+code and no AWS SDK types. Import a driver class from the subpath when you build one by hand:
+
+```ts
+import { AwsSecretsManagerDriver, AwsSsmDriver } from '@launchwrighthq/secrets/aws';
+```
 
 The `github` driver writes GitHub Actions secrets of a repository or of one environment. GitHub never
 returns a value, so the store has the capability `writeOnly`: `get` gives `undefined` for every key,

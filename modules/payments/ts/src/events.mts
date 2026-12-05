@@ -1,5 +1,5 @@
 // The events of `payments`. Each one is an outbox row, written in the transaction of the state
-// change. Listen with `outbox.on(PAYMENT_SETTLED, handler)` of `@launchwrighthq/queue`.
+// change. Listen with `outbox.on(paymentSettled, handler)` of `@launchwrighthq/queue`.
 import { defineEvent } from '@launchwrighthq/kernel';
 import type { MoneyJson } from './services/money.mts';
 
@@ -55,7 +55,7 @@ export interface PaymentDisputedPayload {
   subject: EventSubject;
 }
 
-export const PAYMENT_SETTLED = defineEvent<PaymentSettledPayload>('payments.settled');
-export const PAYMENT_DISPUTED = defineEvent<PaymentDisputedPayload>('payments.disputed');
-export const PAYMENT_REFUNDED = defineEvent<PaymentRefundedPayload>('payments.refunded');
-export const SUBSCRIPTION_UPDATED = defineEvent<SubscriptionUpdatedPayload>('payments.subscription_updated');
+export const paymentSettled = defineEvent<PaymentSettledPayload>('payments.settled');
+export const paymentDisputed = defineEvent<PaymentDisputedPayload>('payments.disputed');
+export const paymentRefunded = defineEvent<PaymentRefundedPayload>('payments.refunded');
+export const subscriptionUpdated = defineEvent<SubscriptionUpdatedPayload>('payments.subscription_updated');

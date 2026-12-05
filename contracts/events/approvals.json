@@ -1,0 +1,298 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/approvals.json",
+  "title": "approvals events",
+  "description": "The events of the approvals module. ApprovalService emits each one through the kernel event bus after the change commits. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "approvals.request_created",
+        "approvals.request_approved",
+        "approvals.request_rejected",
+        "approvals.request_cancelled"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/approvals.request_created"
+    },
+    {
+      "$ref": "#/$defs/approvals.request_approved"
+    },
+    {
+      "$ref": "#/$defs/approvals.request_rejected"
+    },
+    {
+      "$ref": "#/$defs/approvals.request_cancelled"
+    }
+  ],
+  "$defs": {
+    "approvals.request_created": {
+      "title": "requestCreated",
+      "description": "A pending request was stored.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "approvals.request_created"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "requestId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "cancelled"
+              ]
+            },
+            "requestedBy": {
+              "type": "string"
+            },
+            "reviewedBy": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "requestId",
+            "tenantId",
+            "kind",
+            "state",
+            "requestedBy",
+            "reviewedBy"
+          ]
+        }
+      }
+    },
+    "approvals.request_approved": {
+      "title": "requestApproved",
+      "description": "A request was approved, and the apply of its kind committed with it.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "approvals.request_approved"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "requestId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "cancelled"
+              ]
+            },
+            "requestedBy": {
+              "type": "string"
+            },
+            "reviewedBy": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "requestId",
+            "tenantId",
+            "kind",
+            "state",
+            "requestedBy",
+            "reviewedBy"
+          ]
+        }
+      }
+    },
+    "approvals.request_rejected": {
+      "title": "requestRejected",
+      "description": "A request was rejected.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "approvals.request_rejected"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "requestId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "cancelled"
+              ]
+            },
+            "requestedBy": {
+              "type": "string"
+            },
+            "reviewedBy": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "requestId",
+            "tenantId",
+            "kind",
+            "state",
+            "requestedBy",
+            "reviewedBy"
+          ]
+        }
+      }
+    },
+    "approvals.request_cancelled": {
+      "title": "requestCancelled",
+      "description": "The requester cancelled a request.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "approvals.request_cancelled"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "requestId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "cancelled"
+              ]
+            },
+            "requestedBy": {
+              "type": "string"
+            },
+            "reviewedBy": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "requestId",
+            "tenantId",
+            "kind",
+            "state",
+            "requestedBy",
+            "reviewedBy"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "approvals.request_created",
+      "payload": {
+        "requestId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "kind": "refund.large",
+        "state": "pending",
+        "requestedBy": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "reviewedBy": null
+      }
+    },
+    {
+      "name": "approvals.request_approved",
+      "payload": {
+        "requestId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "kind": "refund.large",
+        "state": "approved",
+        "requestedBy": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "reviewedBy": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10"
+      }
+    },
+    {
+      "name": "approvals.request_rejected",
+      "payload": {
+        "requestId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "kind": "refund.large",
+        "state": "rejected",
+        "requestedBy": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "reviewedBy": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10"
+      }
+    },
+    {
+      "name": "approvals.request_cancelled",
+      "payload": {
+        "requestId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "kind": "refund.large",
+        "state": "cancelled",
+        "requestedBy": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "reviewedBy": null
+      }
+    }
+  ]
+}

@@ -43,7 +43,7 @@ describe('clientIp', () => {
     expect(inCidr(parseIp('::ffff:10.1.2.3')!, parseCidr('10.0.0.0/8'))).toBe(true);
     expect(inCidr(parseIp('2001:db8::5')!, parseCidr('2001:db8::/32'))).toBe(true);
     expect(inCidr(parseIp('2001:db9::5')!, parseCidr('2001:db8::/32'))).toBe(false);
-    expect(() => parseCidr('10.0.0.0/33')).toThrow(TypeError);
+    expect(() => parseCidr('10.0.0.0/33')).toThrow(expect.objectContaining({ code: 'http.cidr.invalid' }));
   });
 });
 

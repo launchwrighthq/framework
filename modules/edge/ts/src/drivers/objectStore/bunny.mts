@@ -4,7 +4,7 @@ import { EdgeBaseDriver, type EdgeDeps, keyName } from '../../services/driver.mt
 import type { EdgeChange, EdgeState } from '../../services/state.mts';
 import { OBJECT_STORE_SPEC_VERSION, type ObjectStoreDriver, type ObjectStoreSettings, type StorageDriverConfig } from './contract.mts';
 
-const config = z.looseObject({
+export const config = z.looseObject({
   /** The main region of a new storage zone: `DE`, `NY`, `LA`, `SG` (Bunny API). Default `DE`. */
   storageRegion: z.enum(['DE', 'NY', 'LA', 'SG']).default('DE'),
 });

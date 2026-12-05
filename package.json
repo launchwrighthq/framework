@@ -8,7 +8,7 @@
     "node": ">=22.22"
   },
   "scripts": {
-    "typecheck": "pnpm -r --parallel typecheck",
+    "typecheck": "tsc -b",
     "test": "pnpm -r --parallel test",
     "lint": "eslint .",
     "build": "pnpm -r build",

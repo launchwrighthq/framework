@@ -2,7 +2,7 @@ import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { type FetchLike, globalFetch, type HttpOptions, readBody, requestJson } from '../../services/http.mts';
 import { SERVER_SPEC_VERSION, type Server, type ServerProvider, type ServerSpec, type ServerState } from './contract.mts';
 
-export const hetznerServerConfig = z.object({
+export const hetznerServerConfig = z.strictObject({
   /** A Hetzner Cloud project token with read and write access. */
   token: z.string().min(1),
   url: z.url().default('https://api.hetzner.cloud/v1'),

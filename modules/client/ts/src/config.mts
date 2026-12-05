@@ -14,18 +14,18 @@ const RELEASE_REFUSED = 'is removed: the release id comes from config section st
  * page, so client code reads the same values.
  */
 export const clientConfig = z
-  .object({
+  .strictObject({
     /** Refused: the release id comes from config section `stamp`. */
     release: z.never({ error: RELEASE_REFUSED }).optional(),
     telegram: z
-      .object({
+      .strictObject({
         /** The route that exchanges `initData` for a session cookie. */
         authPath: path.default(TELEGRAM_AUTH_PATH),
       })
       .strict()
       .default({ authPath: TELEGRAM_AUTH_PATH }),
     push: z
-      .object({
+      .strictObject({
         /** The `notify` route that stores a Web Push subscription. */
         subscribePath: path.optional(),
         /** The VAPID public key, base64url. It is public: the browser needs it to subscribe. */
@@ -37,7 +37,7 @@ export const clientConfig = z
       .strict()
       .default({}),
     pwa: z
-      .object({
+      .strictObject({
         /** The route that spends a session carry-over token. */
         claimPath: path.optional(),
         /** The query parameter of the token in the manifest `start_url`. */

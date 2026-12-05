@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, ClassVar
 
+from launchwright.kernel import SectionModel
 from launchwright.observe.drivers.metrics.contract import Tags
 from launchwright.observe.services.aggregate import (
     BufferedMetricsDriver,
@@ -14,7 +15,7 @@ from launchwright.observe.services.aggregate import (
 )
 from launchwright.observe.services.http import Transport, post, urllib_transport
 from launchwright.observe.services.package import PACKAGE_VERSION
-from pydantic import AnyUrl, BaseModel, ConfigDict, Field
+from pydantic import AnyUrl, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 OTEL_DEFAULT_BOUNDS: list[float] = [
@@ -28,16 +29,17 @@ DELTA = 1
 SCOPE = {"name": "@launchwrighthq/observe", "version": PACKAGE_VERSION}
 
 
-class OtlpSettings(BaseModel):
+class OtlpSettings(SectionModel):
     """Config of the ``otlp`` driver. It takes the TS key names (``serviceName``)."""
 
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+    ts_keys: ClassVar[frozenset[str]] = frozenset({"timeoutMs"})
 
     endpoint: AnyUrl
     """The OTLP/HTTP base URL, for example ``http://otel-collector:4318``."""
     service_name: str = Field(default="app", min_length=1)
     """The ``service.name`` resource attribute."""
-    headers: dict[str, str] = {}
+    headers: dict[str, str] = Field(default_factory=dict)
     """Extra request headers, for example an API key of a hosted collector. Never logged."""
     buckets: list[float] = Field(default_factory=lambda: list(OTEL_DEFAULT_BOUNDS))
     """Histogram bucket bounds, in ascending order."""

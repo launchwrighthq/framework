@@ -1,0 +1,750 @@
+{
+  "module": "kernel",
+  "scope": "shared",
+  "operations": {
+    "ACCOUNTS": {
+      "ts": "ACCOUNTS",
+      "reason": "ts-token"
+    },
+    "Actor": {
+      "ts": "Actor",
+      "py": "Actor"
+    },
+    "ACTOR_VIAS": {
+      "ts": "ACTOR_VIAS",
+      "reason": "ts-helper"
+    },
+    "APP": {
+      "ts": "APP",
+      "py": "App"
+    },
+    "APP_NAME": {
+      "ts": "APP_NAME",
+      "reason": "ts-config-schema"
+    },
+    "APP_RUNTIMES": {
+      "ts": "APP_RUNTIMES",
+      "reason": "ts-helper"
+    },
+    "appDir": {
+      "ts": "appDir",
+      "reason": "ts-helper"
+    },
+    "appPath": {
+      "ts": "appPath",
+      "reason": "ts-helper"
+    },
+    "AppProcess": {
+      "ts": "AppProcess",
+      "py": "AppProcess"
+    },
+    "APPS_CONTRACT_FILE": {
+      "ts": "APPS_CONTRACT_FILE",
+      "reason": "ts-helper"
+    },
+    "appsContract": {
+      "ts": "appsContract",
+      "reason": "ts-helper"
+    },
+    "appsContractDifference": {
+      "ts": "appsContractDifference",
+      "reason": "ts-helper"
+    },
+    "appsContractText": {
+      "ts": "appsContractText",
+      "reason": "ts-helper"
+    },
+    "BaseDriver": {
+      "ts": "BaseDriver",
+      "py": "BaseDriver"
+    },
+    "Binding": {
+      "py": "Binding",
+      "reason": "py-type"
+    },
+    "bindings": {
+      "py": "bindings",
+      "reason": "py-helper"
+    },
+    "BootContext": {
+      "py": "BootContext",
+      "reason": "py-helper"
+    },
+    "BootError": {
+      "ts": "BootError",
+      "py": "BootError"
+    },
+    "BootRuleCheck": {
+      "ts": "BootRuleCheck",
+      "py": "BootRuleCheck"
+    },
+    "check_timestamp": {
+      "py": "check_timestamp",
+      "reason": "py-helper"
+    },
+    "checkApps": {
+      "ts": "checkApps",
+      "reason": "ts-helper"
+    },
+    "checkoutCommit": {
+      "ts": "checkoutCommit",
+      "py": "checkout_commit"
+    },
+    "CLIENT_ENTRY_URL": {
+      "ts": "CLIENT_ENTRY_URL",
+      "reason": "ts-app"
+    },
+    "client_send": {
+      "py": "client_send",
+      "reason": "A Python send function over an httpx client for provider_request. TS passes fetch to providerRequest as it is."
+    },
+    "client_stream": {
+      "py": "client_stream",
+      "reason": "A Python stream function over an httpx client for provider_stream. TS passes fetch to providerRequest with expect stream."
+    },
+    "CLOCK": {
+      "ts": "CLOCK",
+      "py": "Clock"
+    },
+    "closeOverRequires": {
+      "ts": "closeOverRequires",
+      "reason": "ts-helper"
+    },
+    "closestKey": {
+      "ts": "closestKey",
+      "py": "closest_key"
+    },
+    "CONFIG": {
+      "ts": "CONFIG",
+      "py": "Settings"
+    },
+    "createApp": {
+      "ts": "createApp",
+      "reason": "ts-helper"
+    },
+    "createConfigStore": {
+      "ts": "createConfigStore",
+      "reason": "ts-helper"
+    },
+    "createContainer": {
+      "ts": "createContainer",
+      "reason": "ts-helper"
+    },
+    "createHealthRegistry": {
+      "ts": "createHealthRegistry",
+      "reason": "ts-helper"
+    },
+    "current_boot": {
+      "py": "current_boot",
+      "reason": "py-helper"
+    },
+    "currentTrace": {
+      "ts": "currentTrace",
+      "py": "current_trace"
+    },
+    "DEFAULT_APPS": {
+      "ts": "DEFAULT_APPS",
+      "reason": "ts-helper"
+    },
+    "DEFAULT_MINI_APP_MOUNT": {
+      "ts": "DEFAULT_MINI_APP_MOUNT",
+      "reason": "ts-app"
+    },
+    "DEFAULT_REDACT": {
+      "ts": "DEFAULT_REDACT",
+      "reason": "ts-helper"
+    },
+    "defineConfig": {
+      "ts": "defineConfig",
+      "reason": "ts-config-schema"
+    },
+    "defineEvent": {
+      "ts": "defineEvent",
+      "py": "define_event"
+    },
+    "DEV_RELEASE": {
+      "ts": "DEV_RELEASE",
+      "py": "DEV_RELEASE"
+    },
+    "devStamp": {
+      "ts": "devStamp",
+      "py": "dev_stamp"
+    },
+    "DrainContext": {
+      "ts": "DrainContext",
+      "py": "DrainContext"
+    },
+    "DrainHook": {
+      "ts": "DrainHook",
+      "py": "DrainHook"
+    },
+    "Driver": {
+      "ts": "Driver",
+      "py": "Driver"
+    },
+    "DriverFactory": {
+      "ts": "DriverFactory",
+      "py": "DriverFactory"
+    },
+    "editDistance": {
+      "ts": "editDistance",
+      "reason": "ts-helper"
+    },
+    "environment_of": {
+      "py": "environment_of",
+      "reason": "py-helper"
+    },
+    "envProfiles": {
+      "ts": "envProfiles",
+      "py": "env_profiles"
+    },
+    "EnvProfiles": {
+      "ts": "envProfiles",
+      "py": "EnvProfiles"
+    },
+    "errorCode": {
+      "ts": "errorCode",
+      "reason": "ts-helper"
+    },
+    "escapeHtml": {
+      "ts": "escapeHtml",
+      "py": "escape_html"
+    },
+    "EventBus": {
+      "ts": "EventBus",
+      "py": "EventBus"
+    },
+    "EventDef": {
+      "ts": "EventDef",
+      "py": "EventDef"
+    },
+    "EVENTS": {
+      "ts": "EVENTS",
+      "reason": "ts-token"
+    },
+    "EXIT_AGAIN": {
+      "py": "EXIT_AGAIN",
+      "reason": "py-helper"
+    },
+    "EXTRA_KEY": {
+      "ts": "EXTRA_KEY",
+      "py": "EXTRA_KEY"
+    },
+    "folderRendersDocuments": {
+      "ts": "folderRendersDocuments",
+      "reason": "ts-app"
+    },
+    "folderUsesGeneratedEntries": {
+      "ts": "folderUsesGeneratedEntries",
+      "reason": "ts-app"
+    },
+    "formatTraceparent": {
+      "ts": "formatTraceparent",
+      "py": "format_traceparent"
+    },
+    "has_async_methods": {
+      "py": "has_async_methods",
+      "reason": "py-helper"
+    },
+    "hash_file": {
+      "py": "hash_file",
+      "reason": "py-helper"
+    },
+    "HealthCheck": {
+      "py": "HealthCheck",
+      "reason": "py-type"
+    },
+    "HealthRegistry": {
+      "ts": "HealthRegistry",
+      "py": "HealthRegistry"
+    },
+    "HealthResult": {
+      "ts": "HealthResult",
+      "py": "HealthResult"
+    },
+    "hmac_base64": {
+      "py": "hmac_base64",
+      "reason": "py-helper"
+    },
+    "hmac_hex": {
+      "py": "hmac_hex",
+      "reason": "py-helper"
+    },
+    "isServiceKind": {
+      "ts": "isServiceKind",
+      "reason": "ts-helper"
+    },
+    "jsonLogger": {
+      "ts": "jsonLogger",
+      "py": "json_logger"
+    },
+    "kernelConfig": {
+      "ts": "kernelConfig",
+      "py": "KernelSettings"
+    },
+    "KernelLifecycleSettings": {
+      "py": "KernelLifecycleSettings",
+      "reason": "py-settings"
+    },
+    "kernelProvider": {
+      "ts": "kernelProvider",
+      "py": "KernelProvider"
+    },
+    "KernelSyncSettings": {
+      "py": "KernelSyncSettings",
+      "reason": "py-settings"
+    },
+    "keyMatcher": {
+      "ts": "keyMatcher",
+      "py": "key_matcher"
+    },
+    "keyWords": {
+      "ts": "keyWords",
+      "py": "key_words"
+    },
+    "knownKeys": {
+      "ts": "knownKeys",
+      "py": "known_keys"
+    },
+    "LaunchwrightError": {
+      "ts": "LaunchwrightError",
+      "py": "LaunchwrightError"
+    },
+    "libpq_url": {
+      "py": "libpq_url",
+      "reason": "py-helper"
+    },
+    "Lifecycle": {
+      "ts": "Lifecycle",
+      "py": "Lifecycle"
+    },
+    "LifecycleState": {
+      "ts": "LifecycleState",
+      "py": "LifecycleState"
+    },
+    "load_apps": {
+      "py": "load_apps",
+      "reason": "py-helper"
+    },
+    "load_stamp": {
+      "py": "load_stamp",
+      "reason": "py-helper"
+    },
+    "log_app_start": {
+      "py": "log_app_start",
+      "reason": "py-helper"
+    },
+    "LOGGER": {
+      "ts": "LOGGER",
+      "reason": "ts-token"
+    },
+    "make_container": {
+      "py": "make_container",
+      "reason": "py-helper"
+    },
+    "make_sync_container": {
+      "py": "make_sync_container",
+      "reason": "py-helper"
+    },
+    "Manager": {
+      "ts": "Manager",
+      "py": "Manager"
+    },
+    "ManagerConfig": {
+      "ts": "ManagerConfig",
+      "py": "ManagerConfig"
+    },
+    "messageOf": {
+      "ts": "messageOf",
+      "py": "message_of"
+    },
+    "MissingKeyError": {
+      "py": "MissingKeyError",
+      "reason": "py-helper"
+    },
+    "moduleFixture": {
+      "ts": "moduleFixture",
+      "py": "module_fixture"
+    },
+    "moduleSections": {
+      "ts": "moduleSections",
+      "reason": "ts-helper"
+    },
+    "newcombe": {
+      "ts": "newcombe",
+      "reason": "ts-helper"
+    },
+    "no_redirect_opener": {
+      "py": "no_redirect_opener",
+      "reason": "py-helper"
+    },
+    "NO_VERSION": {
+      "ts": "NO_VERSION",
+      "py": "NO_VERSION"
+    },
+    "openObjects": {
+      "ts": "openObjects",
+      "reason": "Walks a zod schema for the objects that accept an unknown key. A Python settings class refuses one through SectionModel."
+    },
+    "optional_import": {
+      "py": "optional_import",
+      "reason": "py-helper"
+    },
+    "optionalPeer": {
+      "ts": "optionalPeer",
+      "reason": "ts-helper"
+    },
+    "orderModules": {
+      "ts": "orderModules",
+      "reason": "ts-helper"
+    },
+    "ownModuleScript": {
+      "ts": "ownModuleScript",
+      "reason": "ts-app"
+    },
+    "parse_signature_header": {
+      "py": "parse_signature_header",
+      "reason": "py-helper"
+    },
+    "parseProjectConfig": {
+      "ts": "parseProjectConfig",
+      "reason": "ts-config-schema"
+    },
+    "parseTraceparent": {
+      "ts": "parseTraceparent",
+      "py": "parse_traceparent"
+    },
+    "parseVersion": {
+      "ts": "parseVersion",
+      "py": "parse_version"
+    },
+    "PROCESS_ROLES": {
+      "ts": "PROCESS_ROLES",
+      "reason": "ts-helper"
+    },
+    "processModules": {
+      "ts": "processModules",
+      "reason": "ts-helper"
+    },
+    "projectConfigSchema": {
+      "ts": "projectConfigSchema",
+      "reason": "ts-config-schema"
+    },
+    "projectRoot": {
+      "ts": "projectRoot",
+      "py": "project_root"
+    },
+    "projectSections": {
+      "ts": "projectSections",
+      "reason": "ts-helper"
+    },
+    "projectStamp": {
+      "ts": "projectStamp",
+      "py": "project_stamp"
+    },
+    "provider": {
+      "ts": "provider",
+      "py": "Provider"
+    },
+    "provider_request": {
+      "py": "provider_request",
+      "reason": "py-helper"
+    },
+    "provider_request_async": {
+      "py": "provider_request_async",
+      "reason": "py-helper"
+    },
+    "provider_stream": {
+      "py": "provider_stream",
+      "reason": "py-helper"
+    },
+    "ProviderAnswer": {
+      "py": "ProviderAnswer",
+      "reason": "py-type"
+    },
+    "ProviderCall": {
+      "py": "ProviderCall",
+      "reason": "py-type"
+    },
+    "ProviderFetchInit": {
+      "py": "ProviderFetchInit",
+      "reason": "py-type"
+    },
+    "ProviderOptions": {
+      "py": "ProviderOptions",
+      "reason": "py-type"
+    },
+    "ProviderResponse": {
+      "py": "ProviderResponse",
+      "reason": "py-type"
+    },
+    "ProviderSend": {
+      "py": "ProviderSend",
+      "reason": "py-type"
+    },
+    "ProviderSendAsync": {
+      "py": "ProviderSendAsync",
+      "reason": "py-type"
+    },
+    "ProviderStreamSend": {
+      "py": "ProviderStreamSend",
+      "reason": "py-type"
+    },
+    "readManifest": {
+      "ts": "readManifest",
+      "reason": "ts-helper"
+    },
+    "readVersionFile": {
+      "ts": "readVersionFile",
+      "py": "read_version_file"
+    },
+    "redactLists": {
+      "ts": "redactLists",
+      "py": "redact_lists"
+    },
+    "RedactLists": {
+      "ts": "redactLists",
+      "py": "RedactLists"
+    },
+    "redactMatcher": {
+      "ts": "redactMatcher",
+      "py": "redact_matcher"
+    },
+    "RELEASE_ID": {
+      "ts": "RELEASE_ID",
+      "py": "RELEASE_ID"
+    },
+    "rendersDocuments": {
+      "ts": "rendersDocuments",
+      "reason": "ts-app"
+    },
+    "REQUEST_ID": {
+      "ts": "REQUEST_ID",
+      "py": "REQUEST_ID"
+    },
+    "RequestClient": {
+      "py": "RequestClient",
+      "reason": "py-type"
+    },
+    "resolveApp": {
+      "ts": "resolveApp",
+      "reason": "ts-helper"
+    },
+    "resolveApps": {
+      "ts": "resolveApps",
+      "reason": "ts-helper"
+    },
+    "resolveImport": {
+      "ts": "resolveImport",
+      "reason": "ts-helper"
+    },
+    "resolveSsr": {
+      "ts": "resolveSsr",
+      "reason": "ts-app"
+    },
+    "retry_after_ms": {
+      "py": "retry_after_ms",
+      "reason": "py-helper"
+    },
+    "RuleFinding": {
+      "py": "RuleFinding",
+      "reason": "py-type"
+    },
+    "run_sync": {
+      "py": "run_sync",
+      "reason": "py-sync"
+    },
+    "run_until_signal": {
+      "py": "run_until_signal",
+      "reason": "py-helper"
+    },
+    "RUNNING_APP": {
+      "ts": "RUNNING_APP",
+      "reason": "ts-token"
+    },
+    "runWithTrace": {
+      "ts": "runWithTrace",
+      "py": "use_trace"
+    },
+    "safe_url": {
+      "py": "safe_url",
+      "reason": "py-helper"
+    },
+    "safeEqual": {
+      "ts": "safeEqual",
+      "py": "safe_equal"
+    },
+    "SECRET_KEY_PATTERN": {
+      "ts": "SECRET_KEY_PATTERN",
+      "py": "SECRET_KEY_PATTERN"
+    },
+    "SECRET_WORDS": {
+      "ts": "SECRET_WORDS",
+      "py": "SECRET_WORDS"
+    },
+    "sectionApps": {
+      "ts": "sectionApps",
+      "reason": "ts-helper"
+    },
+    "SectionModel": {
+      "py": "SectionModel",
+      "reason": "The pydantic base of the strict settings classes. A TS section refuses an unknown key through z.strictObject."
+    },
+    "select_app": {
+      "py": "select_app",
+      "reason": "py-helper"
+    },
+    "SEMVER": {
+      "ts": "SEMVER",
+      "py": "SEMVER"
+    },
+    "servedWebApps": {
+      "ts": "servedWebApps",
+      "reason": "ts-app"
+    },
+    "SERVER_ENTRY_FILE": {
+      "ts": "SERVER_ENTRY_FILE",
+      "reason": "ts-app"
+    },
+    "SERVICE_KINDS": {
+      "ts": "SERVICE_KINDS",
+      "reason": "ts-helper"
+    },
+    "setRedactLists": {
+      "ts": "setRedactLists",
+      "py": "set_redact_lists"
+    },
+    "ssrOutDirs": {
+      "ts": "ssrOutDirs",
+      "reason": "ts-app"
+    },
+    "Stamp": {
+      "ts": "Stamp",
+      "py": "Stamp"
+    },
+    "STAMP_VARS": {
+      "ts": "STAMP_VARS",
+      "py": "STAMP_VARS"
+    },
+    "stampConfig": {
+      "ts": "stampConfig",
+      "reason": "ts-config-schema"
+    },
+    "startTrace": {
+      "ts": "startTrace",
+      "py": "start_trace"
+    },
+    "status_suffix": {
+      "py": "status_suffix",
+      "reason": "py-helper"
+    },
+    "stop_container": {
+      "py": "stop_container",
+      "reason": "py-helper"
+    },
+    "STOP_SIGNALS": {
+      "py": "STOP_SIGNALS",
+      "reason": "py-helper"
+    },
+    "stopOnSignals": {
+      "ts": "stopOnSignals",
+      "reason": "ts-helper"
+    },
+    "storeApps": {
+      "ts": "storeApps",
+      "reason": "ts-helper"
+    },
+    "StreamAnswer": {
+      "py": "StreamAnswer",
+      "reason": "py-type"
+    },
+    "StreamClient": {
+      "py": "StreamClient",
+      "reason": "py-type"
+    },
+    "Sync": {
+      "py": "Sync",
+      "reason": "py-sync"
+    },
+    "SyncContainer": {
+      "py": "SyncContainer",
+      "reason": "py-sync"
+    },
+    "SyncRunner": {
+      "py": "SyncRunner",
+      "reason": "py-sync"
+    },
+    "systemClock": {
+      "ts": "systemClock",
+      "py": "SystemClock"
+    },
+    "to_sync": {
+      "py": "to_sync",
+      "reason": "py-sync"
+    },
+    "token": {
+      "ts": "token",
+      "reason": "ts-token"
+    },
+    "traceCarrier": {
+      "ts": "traceCarrier",
+      "py": "trace_carrier"
+    },
+    "TraceContext": {
+      "ts": "TraceContext",
+      "py": "TraceContext"
+    },
+    "traceFields": {
+      "ts": "traceFields",
+      "py": "trace_fields"
+    },
+    "traceFromCarrier": {
+      "ts": "traceFromCarrier",
+      "py": "trace_from_carrier"
+    },
+    "Traceparent": {
+      "ts": "Traceparent",
+      "py": "Traceparent"
+    },
+    "unknownKeyError": {
+      "ts": "unknownKeyError",
+      "py": "unknown_key_error"
+    },
+    "urllib_send": {
+      "py": "urllib_send",
+      "reason": "py-helper"
+    },
+    "usesGeneratedEntries": {
+      "ts": "usesGeneratedEntries",
+      "reason": "ts-app"
+    },
+    "uuid7": {
+      "py": "uuid7",
+      "reason": "py-helper"
+    },
+    "VERSION_FILE": {
+      "ts": "VERSION_FILE",
+      "py": "VERSION_FILE"
+    },
+    "Via": {
+      "py": "Via",
+      "reason": "py-type"
+    },
+    "VIAS": {
+      "py": "VIAS",
+      "reason": "py-type"
+    },
+    "wilson": {
+      "ts": "wilson",
+      "reason": "ts-helper"
+    },
+    "z": {
+      "ts": "z",
+      "reason": "ts-helper"
+    },
+    "Z_95": {
+      "ts": "Z_95",
+      "reason": "ts-helper"
+    }
+  }
+}

@@ -10,7 +10,7 @@ import {
 } from './contract.mts';
 
 /** Config of the `fake` transport. */
-export const fakeTransportConfig = z.object({
+export const fakeTransportConfig = z.strictObject({
   from: z.string().min(3).optional(),
   /** The capabilities to claim. Default: all of them. */
   capabilities: z.array(z.enum(TRANSPORT_CAPABILITIES as [string, ...string[]])).optional(),

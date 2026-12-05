@@ -1,10 +1,9 @@
 // `lw rbac types [out]`: write the `Permission` union of every registered leaf.
 // `lw rbac types --python --out <file>`: write the leaves as Python constants.
 import { join, relative, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { LaunchwrightError, resolveImport, sectionApps } from '@launchwrighthq/kernel';
+import { LaunchwrightError, sectionApps } from '@launchwrighthq/kernel';
 import { type CommandArgs, parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
-import { pathKind } from '@launchwrighthq/kernel/fs';
+import { importSource, pathKind } from '@launchwrighthq/kernel/fs';
 import { rbacPermissions } from '../permissions.mts';
 import { createPermissionRegistry, isPermissionSet, type PermissionRegistry } from '../services/registry.mts';
 import { writePermissionTypes } from '../services/types.mts';
@@ -66,21 +65,11 @@ async function sourcesOf(opts: RbacCommandOptions): Promise<string[]> {
   return present;
 }
 
-async function load(source: string, cwd: string): Promise<Record<string, unknown>> {
-  const local = source.startsWith('.') || source.startsWith('/');
-  try {
-    const url = local ? pathToFileURL(resolve(cwd, source)).href : pathToFileURL(resolveImport(source, cwd)).href;
-    return (await import(url)) as Record<string, unknown>;
-  } catch (cause) {
-    throw new LaunchwrightError('rbac.types.import', `Cannot import permission source ${source}.`, { cause, context: { source } });
-  }
-}
-
 /** A registry with the `rbac` leaves and every permission set that the sources export. */
 export async function collectPermissions(sources: string[], cwd: string): Promise<PermissionRegistry> {
   const registry = createPermissionRegistry([rbacPermissions]);
   for (const source of sources) {
-    for (const value of Object.values(await load(source, cwd))) {
+    for (const value of Object.values(await importSource(source, cwd, { code: 'rbac.types.import', what: 'permission source' }))) {
       if (isPermissionSet(value)) registry.register(value);
     }
   }

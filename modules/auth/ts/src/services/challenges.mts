@@ -1,6 +1,6 @@
 // The challenge rows of `magic-link` and `email-otp`, and the password hashes, on the database.
 import { and, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
-import type { Db } from '@launchwrighthq/db';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { safeEqual } from '@launchwrighthq/kernel';
 import type { ChallengeStore, CodeUse, LinkUse, PasswordStore } from '../drivers/method/contract.mts';
 import { emailCodes, identities, magicLinks } from '../schema/index.mts';
@@ -8,11 +8,13 @@ import { emailCodes, identities, magicLinks } from '../schema/index.mts';
 export class DbChallengeStore implements ChallengeStore, PasswordStore {
   constructor(private readonly db: Db) {}
 
-  async saveLink(tenantId: string, email: string, tokenHash: string, expiresAt: Date): Promise<void> {
+  async saveLink(tenantId: string, email: string, tokenHash: string, expiresAt: Date, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).saveLink(tenantId, email, tokenHash, expiresAt);
     await this.db.insert(magicLinks).values({ tenantId, email, tokenHash, expiresAt });
   }
 
-  async useLink(tenantId: string, tokenHash: string, now: Date): Promise<LinkUse> {
+  async useLink(tenantId: string, tokenHash: string, now: Date, opts: WriteOptions = {}): Promise<LinkUse> {
+    if (opts.tx) return withTx(this, opts.tx).useLink(tenantId, tokenHash, now);
     const where = and(eq(magicLinks.tenantId, tenantId), eq(magicLinks.tokenHash, tokenHash));
     // One statement, so two clicks never both pass.
     const used = await this.db
@@ -27,7 +29,8 @@ export class DbChallengeStore implements ChallengeStore, PasswordStore {
     return { ok: false, reason: row.usedAt !== null ? 'used' : 'expired' };
   }
 
-  async saveCode(tenantId: string, email: string, codeHash: string, expiresAt: Date): Promise<void> {
+  async saveCode(tenantId: string, email: string, codeHash: string, expiresAt: Date, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).saveCode(tenantId, email, codeHash, expiresAt);
     await this.db.transaction(async (tx) => {
       await tx
         .update(emailCodes)
@@ -37,7 +40,8 @@ export class DbChallengeStore implements ChallengeStore, PasswordStore {
     });
   }
 
-  async useCode(tenantId: string, email: string, codeHash: string, now: Date, maxAttempts: number): Promise<CodeUse> {
+  async useCode(tenantId: string, email: string, codeHash: string, now: Date, maxAttempts: number, opts: WriteOptions = {}): Promise<CodeUse> {
+    if (opts.tx) return withTx(this, opts.tx).useCode(tenantId, email, codeHash, now, maxAttempts);
     const open = and(eq(emailCodes.tenantId, tenantId), eq(emailCodes.email, email), isNull(emailCodes.usedAt));
     const [latest] = await this.db
       .select({ id: emailCodes.id, expiresAt: emailCodes.expiresAt, attempts: emailCodes.attempts })
@@ -78,7 +82,8 @@ export class DbChallengeStore implements ChallengeStore, PasswordStore {
     return row?.secret ?? null;
   }
 
-  async rehash(tenantId: string, email: string, hash: string): Promise<void> {
+  async rehash(tenantId: string, email: string, hash: string, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).rehash(tenantId, email, hash);
     await this.db
       .update(identities)
       .set({ secret: hash })

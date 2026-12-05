@@ -1,0 +1,75 @@
+{
+  "formats": [
+    {
+      "name": "default",
+      "keys": {},
+      "cases": [
+        {
+          "key": "lw_AbCdEf012345Zz_-0123456789abcdefghijABCDEF-_",
+          "lookup": "lw_AbCdEf012345"
+        },
+        {
+          "key": "lw_AbCdEf012345Zz_-0123456789abcdefghijABCDEF-",
+          "lookup": null
+        },
+        {
+          "key": "lw_AbCdEf012345Zz_+0123456789abcdefghijABCDEF-_",
+          "lookup": null
+        },
+        {
+          "key": "sk_AbCdEf012345Zz_-0123456789abcdefghijABCDEF-_",
+          "lookup": null
+        }
+      ]
+    },
+    {
+      "name": "custom fields",
+      "keys": {
+        "prefix": "sk_",
+        "lookupLength": 8,
+        "separator": "_",
+        "secretLength": 24,
+        "alphabet": "base62"
+      },
+      "cases": [
+        {
+          "key": "sk_ABCDefgh_0123456789abcdefghijKLMN",
+          "lookup": "sk_ABCDefgh"
+        },
+        {
+          "key": "sk_ABCDefgh0123456789abcdefghijKLMN",
+          "lookup": null
+        },
+        {
+          "key": "sk_ABCDefgh_0123456789abcdefghij-LMN",
+          "lookup": null
+        },
+        {
+          "key": "sk_ABCDefg_0123456789abcdefghijKLMNO",
+          "lookup": null
+        }
+      ]
+    },
+    {
+      "name": "pattern of an older format",
+      "keys": {
+        "prefix": "old_",
+        "pattern": "^(old_[a-z]{4})\\.[a-z]{10}$"
+      },
+      "cases": [
+        {
+          "key": "old_abcd.abcdefghij",
+          "lookup": "old_abcd"
+        },
+        {
+          "key": "old_abcd.abcdefghi",
+          "lookup": null
+        },
+        {
+          "key": "old_ABCD.abcdefghij",
+          "lookup": null
+        }
+      ]
+    }
+  ]
+}

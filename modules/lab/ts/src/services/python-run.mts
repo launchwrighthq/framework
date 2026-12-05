@@ -1,9 +1,9 @@
 // A model run or a Python data run: `uv run lw-lab run <slug> <flags>` in the project root. The
 // settings go to its stdin as JSON, so no key shows in the process list. Its output streams.
 import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { RunFlags } from './cost.mts';
+import { childLines } from '@launchwrighthq/kernel/args';
 
 export type LineSink = (line: string) => void;
 
@@ -20,8 +20,7 @@ export type LineSpawner = (command: string, args: string[], opts: SpawnLinesOpti
 export const spawnLines: LineSpawner = (command, args, opts) =>
   new Promise((done, fail) => {
     const child = spawn(command, args, { cwd: opts.cwd, stdio: ['pipe', 'pipe', 'pipe'] });
-    createInterface({ input: child.stdout }).on('line', opts.onLine);
-    createInterface({ input: child.stderr }).on('line', opts.onErrLine);
+    childLines(child, (line, stream) => (stream === 'stdout' ? opts.onLine(line) : opts.onErrLine(line)));
     child.on('error', (cause) => fail(new LaunchwrightError('lab.process', `Cannot run ${command} in ${opts.cwd}`, { cause, context: { command, cwd: opts.cwd } })));
     child.on('close', (code) => done(code ?? 1));
     child.stdin.end(opts.stdin);

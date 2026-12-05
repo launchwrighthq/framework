@@ -26,8 +26,8 @@ sources:
   - modules/dev/ts/src/services/envfiles.mts
   - modules/dev/ts/src/services/test-services.mts
 synced:
-  commit: ba2a3a671
-  hash: sha256:c1324ecea145603a31e079c3459cdddd6ce2bc71d6e66706aa6b3878214ccb3d
+  commit: 67c965645
+  hash: sha256:fdeaf5739012be4ec369fabf9947a8107192695226c85f30a5bdeadc217a01c7
 ---
 
 # Dev Services
@@ -122,6 +122,7 @@ A built-in service takes these keys:
 | `volume` | The Compose volume of the data. The default is `<compose name>-data`. |
 | `shmSize` | Postgres only. The shared memory size of the container, such as `256m`. |
 | `buckets` | MinIO only. The buckets that `up` creates after the health check, such as `['podcasts-audio']`. A bucket that the user owns stays. Another answer fails with `dev.services.bucket`. |
+| `extra` | Compose service keys that the file takes as they are, such as `ulimits: { nofile: 65536 }`. A key that lw writes itself, such as `ports`, fails with `dev.services.extra`. |
 
 A project that moves to Launchwright keeps its local data with these keys. Say the old Compose
 file of `podcasts` used the user `podcasts` and the volume `pgdata`:
@@ -257,6 +258,7 @@ dev: {
 | `envSlice` | An app name of `env.toml`. The surface gets only the keys of that app. |
 | `tunnel` | `never` (the default), `always` or `required`. |
 | `tunnelDriver` | The tunnel driver of this surface. |
+| `tunnelInstance` | The dev tailnet instance of the surface tunnel (`tailscale` only). |
 | `webhook` | `true` for a Telegram webhook surface. |
 | `optional` | The surface starts only when you name it or pass `--with`. |
 | `foreground` | The output has no prefix, and the exit of this surface ends the run with its exit code. |
@@ -298,7 +300,7 @@ dev: {
 |---|---|
 | Ports | A process with `port: true` gets a port from the registry. The first one asks for `dev.appPortBase` (4100), and each next one asks for the next port. |
 | Count | A process with `count: 3` runs as `<app>.<process>-1` to `<app>.<process>-3` (see [Replicas](#replicas)). `contracts/apps.json` carries the count. |
-| Keys | `dev.processes.<app>.<process>` takes `cwd`, `port`, `tunnel`, `tunnelDriver`, `webhook`, `optional`, `foreground`, `count` and `stopTimeoutMs`. An entry that names no app or module process fails with `dev.surface.unknown`. |
+| Keys | `dev.processes.<app>.<process>` takes `cwd`, `port`, `tunnel`, `tunnelDriver`, `tunnelInstance`, `webhook`, `optional`, `foreground`, `count` and `stopTimeoutMs`. An entry that names no app or module process fails with `dev.surface.unknown`. |
 | Folder | A process runs in the `path` of its app. `cwd` sets another folder, relative to the project root, such as `'.'` for a command that runs from the root. A `cwd` that is absolute or outside the root fails the config check with `dev.config.invalid`. |
 | Names | A `dev.surfaces` entry with the name of an app or of a module with processes fails with `dev.surface.clash`, so `lw dev <name>` has one meaning. An app with the name of such a module fails the same way. |
 | Workers | A process with `lanes` is a worker. A reload drains it first, and the lane check counts its lanes as consumed. |
@@ -657,7 +659,7 @@ These checks run before any service starts:
 
 | Code | When |
 |---|---|
-| `dev.fleet.budget` | The planner of `gpu`: `rent` mode, and section `gpu` sets no `budget.daily`. The run never invents a cap. |
+| `gpu.fleet.budget` | The planner of `gpu`: `rent` mode, and section `gpu` sets no `budget.daily`. The run never invents a cap. |
 | `dev.fleet.planner` | The `planner` of a fleet hook does not load, or exports no `fleetPlanner`. |
 | `dev.fleet.pool` | A pool that the fleet plan does not name, no pool in `rent` mode, or a count outside 1 to 100. |
 | `dev.fleet.shared` | `local` or `rent` mode on a shared database (`REMOTE_DB`). A dev broker there would claim the jobs of that database. In `serve` mode the run starts no fleet process. |

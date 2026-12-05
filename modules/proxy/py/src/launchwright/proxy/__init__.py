@@ -52,6 +52,7 @@ from launchwright.proxy.services.breaker import (
     Trip,
     outcome_of,
 )
+from launchwright.proxy.services.claim import ClaimContext, ClaimFilter, default_claim_filter
 from launchwright.proxy.services.dial import (
     NON_GLOBAL_IPV4,
     DialResolve,
@@ -107,6 +108,8 @@ __all__ = [
     "CacheBreakerStore",
     "Candidate",
     "CircuitBreaker",
+    "ClaimContext",
+    "ClaimFilter",
     "DataImpulseConfig",
     "DataImpulseProxyProvider",
     "DeferredBreakerStore",
@@ -164,6 +167,7 @@ __all__ = [
     "centroids",
     "classify_probe",
     "closeness",
+    "default_claim_filter",
     "default_probe_fetch",
     "dial_address",
     "exit_id_of",

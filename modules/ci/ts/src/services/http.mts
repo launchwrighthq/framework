@@ -1,6 +1,6 @@
 // One JSON request of a registry driver, with the errors mapped to `ci.registry.*`.
-import { LaunchwrightError, type z } from '@launchwrighthq/kernel';
-import { providerRequest, statusSuffix } from '@launchwrighthq/kernel/fetch';
+import type { z } from '@launchwrighthq/kernel';
+import { providerRequest, readProviderBody, statusSuffix } from '@launchwrighthq/kernel/fetch';
 
 /** The part of `fetch` that the registry drivers use. Tests pass a fetch that replays recorded HTTP. */
 export type FetchLike = (
@@ -35,10 +35,5 @@ export async function requestJson(fetchFn: FetchLike, driver: string, req: { met
 
 /** Parses a body with a schema. A mismatch throws `ci.registry.read` that names the first field, never a value. */
 export function readBody<T>(schema: z.ZodType<T>, body: unknown, driver: string, what: string): T {
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    const field = parsed.error.issues[0]?.path.map(String).join('.') || '(root)';
-    throw new LaunchwrightError('ci.registry.read', `${driver}: unreadable ${what} body (at ${field})`, { cause: parsed.error, context: { driver, field } });
-  }
-  return parsed.data;
+  return readProviderBody(schema, body, { area: 'ci.registry', supplier: driver, what });
 }

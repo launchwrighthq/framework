@@ -6,7 +6,7 @@ import { rateSpec } from '../../services/rate.mts';
 import { type AuthMethod, METHOD_SPEC_VERSION, type MethodContext, type StartResult, type VerifiedIdentity } from './contract.mts';
 
 /** Config of the `email-otp` method. */
-export const emailOtpConfig = z.object({
+export const emailOtpConfig = z.strictObject({
   /** How long a code works. 10 minutes. */
   ttlMs: z.number().int().positive().default(10 * 60_000),
   /** Wrong codes before the code is closed. */

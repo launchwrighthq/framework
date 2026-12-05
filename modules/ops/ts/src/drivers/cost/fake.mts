@@ -6,10 +6,10 @@ import { BASES, COST_SPEC_VERSION, type CostLine, type CostSource } from './cont
 /** What the fake answers: its lines, a rejected key, or an unreadable body. */
 export type FakeCostScenario = 'healthy' | 'refused' | 'broken';
 
-export const fakeCostConfig = z.object({
+export const fakeCostConfig = z.strictObject({
   supplier: z.string().min(1).default('fake'),
   lines: z
-    .array(z.object({ item: z.string().min(1), amount: z.number(), currency: z.string().default('USD'), basis: z.enum(BASES) }))
+    .array(z.strictObject({ item: z.string().min(1), amount: z.number(), currency: z.string().default('USD'), basis: z.enum(BASES) }))
     .default([{ item: 'compute', amount: 12.5, currency: 'USD', basis: 'billed' }]),
   scenario: z.enum(['healthy', 'refused', 'broken']).default('healthy'),
 });

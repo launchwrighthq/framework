@@ -1,0 +1,406 @@
+{
+  "module": "config",
+  "scope": "shared",
+  "operations": {
+    "allowRolloutSchema": {
+      "ts": "allowRolloutSchema",
+      "reason": "ts-config-schema"
+    },
+    "build_expect": {
+      "py": "build_expect",
+      "reason": "py-helper"
+    },
+    "build_set": {
+      "py": "build_set",
+      "reason": "py-helper"
+    },
+    "build_unset": {
+      "py": "build_unset",
+      "reason": "py-helper"
+    },
+    "BUILTIN_SCOPES": {
+      "ts": "BUILTIN_SCOPES",
+      "reason": "ts-helper"
+    },
+    "CHANNEL_PATTERN": {
+      "ts": "CHANNEL_PATTERN",
+      "reason": "ts-helper"
+    },
+    "check_section": {
+      "py": "check_section",
+      "reason": "py-helper"
+    },
+    "config_key": {
+      "py": "config_key",
+      "reason": "py-helper"
+    },
+    "CONFIG_REGISTRY": {
+      "ts": "CONFIG_REGISTRY",
+      "py": "ConfigRegistry"
+    },
+    "configAudit": {
+      "ts": "configAudit",
+      "reason": "ts-table"
+    },
+    "ConfigChange": {
+      "py": "ConfigChange",
+      "reason": "py-type"
+    },
+    "configChanged": {
+      "ts": "configChanged",
+      "reason": "ts-helper"
+    },
+    "configCommand": {
+      "ts": "configCommand",
+      "reason": "ts-cli"
+    },
+    "ConfigDocEntry": {
+      "py": "ConfigDocEntry",
+      "reason": "py-type"
+    },
+    "configDocumentDrift": {
+      "ts": "configDocumentDrift",
+      "reason": "ts-helper"
+    },
+    "configDocumentText": {
+      "ts": "configDocumentText",
+      "reason": "ts-helper"
+    },
+    "configOverrides": {
+      "ts": "configOverrides",
+      "reason": "ts-table"
+    },
+    "configProvider": {
+      "ts": "configProvider",
+      "py": "ConfigProvider"
+    },
+    "ConfigReader": {
+      "py": "ConfigReader",
+      "reason": "py-helper"
+    },
+    "configSection": {
+      "ts": "configSection",
+      "reason": "ts-helper"
+    },
+    "ConfigService": {
+      "ts": "ConfigService",
+      "reason": "ts-helper"
+    },
+    "ConfigSettings": {
+      "py": "ConfigSettings",
+      "reason": "py-settings"
+    },
+    "configTables": {
+      "ts": "configTables",
+      "py": "ConfigTables"
+    },
+    "DEFAULT_CHANNEL": {
+      "ts": "DEFAULT_CHANNEL",
+      "py": "DEFAULT_CHANNEL"
+    },
+    "DEFAULT_DOCUMENT_PATH": {
+      "ts": "DEFAULT_DOCUMENT_PATH",
+      "reason": "ts-helper"
+    },
+    "DEFAULT_EXPORT_PATH": {
+      "ts": "DEFAULT_EXPORT_PATH",
+      "reason": "ts-cli"
+    },
+    "DEFAULT_REFRESH_MS": {
+      "ts": "DEFAULT_REFRESH_MS",
+      "reason": "ts-helper"
+    },
+    "DEFAULT_TYPES_PATH": {
+      "ts": "DEFAULT_TYPES_PATH",
+      "reason": "ts-cli"
+    },
+    "defaultOf": {
+      "ts": "defaultOf",
+      "reason": "ts-helper"
+    },
+    "defineConfigRegistry": {
+      "ts": "defineConfigRegistry",
+      "reason": "ts-helper"
+    },
+    "defineFlag": {
+      "ts": "defineFlag",
+      "reason": "ts-helper"
+    },
+    "defineFlags": {
+      "ts": "defineFlags",
+      "reason": "ts-helper"
+    },
+    "DOCUMENT_VERSION": {
+      "py": "DOCUMENT_VERSION",
+      "reason": "py-type"
+    },
+    "DYNAMIC_CONFIG": {
+      "ts": "DYNAMIC_CONFIG",
+      "reason": "ts-token"
+    },
+    "entriesRegistry": {
+      "ts": "entriesRegistry",
+      "reason": "ts-helper"
+    },
+    "entryTakes": {
+      "ts": "entryTakes",
+      "reason": "ts-helper"
+    },
+    "exportConfigDocument": {
+      "ts": "exportConfigDocument",
+      "reason": "ts-helper"
+    },
+    "Fallback": {
+      "py": "Fallback",
+      "reason": "py-helper"
+    },
+    "FAMILY_PART": {
+      "ts": "FAMILY_PART",
+      "reason": "ts-helper"
+    },
+    "FAMILY_PATTERN": {
+      "ts": "FAMILY_PATTERN",
+      "reason": "ts-helper"
+    },
+    "familyKey": {
+      "ts": "familyKey",
+      "py": "family_key"
+    },
+    "familyParts": {
+      "ts": "familyParts",
+      "reason": "ts-helper"
+    },
+    "familyPartsOf": {
+      "ts": "familyPartsOf",
+      "reason": "ts-helper"
+    },
+    "familyRegex": {
+      "ts": "familyRegex",
+      "reason": "ts-helper"
+    },
+    "FLAG_BUCKETS": {
+      "ts": "FLAG_BUCKETS",
+      "py": "FLAG_BUCKETS"
+    },
+    "FlagActor": {
+      "ts": "FlagActor",
+      "py": "FlagActor"
+    },
+    "flagBucket": {
+      "ts": "flagBucket",
+      "py": "flag_bucket"
+    },
+    "flagOn": {
+      "ts": "flagOn",
+      "py": "flag_on"
+    },
+    "flagRolloutSchema": {
+      "ts": "flagRolloutSchema",
+      "reason": "ts-config-schema"
+    },
+    "Flags": {
+      "ts": "Flags",
+      "reason": "ts-helper"
+    },
+    "FLAGS": {
+      "ts": "FLAGS",
+      "py": "Flags"
+    },
+    "flagValueSchema": {
+      "ts": "flagValueSchema",
+      "reason": "ts-config-schema"
+    },
+    "hashBucket": {
+      "ts": "hashBucket",
+      "reason": "ts-helper"
+    },
+    "IMPORT_TEXT_REASON": {
+      "ts": "IMPORT_TEXT_REASON",
+      "reason": "ts-helper"
+    },
+    "importLegacyConfig": {
+      "ts": "importLegacyConfig",
+      "reason": "ts-config-schema"
+    },
+    "isConfigDocument": {
+      "ts": "isConfigDocument",
+      "reason": "ts-helper"
+    },
+    "isFamilyKey": {
+      "ts": "isFamilyKey",
+      "reason": "ts-helper"
+    },
+    "KEY_PATTERN": {
+      "ts": "KEY_PATTERN",
+      "reason": "ts-helper"
+    },
+    "LEGACY_COLUMNS": {
+      "ts": "LEGACY_COLUMNS",
+      "reason": "ts-helper"
+    },
+    "Listen": {
+      "ts": "Listen",
+      "py": "listen"
+    },
+    "listen_once": {
+      "py": "listen_once",
+      "reason": "py-helper"
+    },
+    "load_config_document": {
+      "py": "load_config_document",
+      "reason": "py-helper"
+    },
+    "load_section_schemas": {
+      "py": "load_section_schemas",
+      "reason": "py-helper"
+    },
+    "mergeConfigDocuments": {
+      "ts": "mergeConfigDocuments",
+      "reason": "ts-helper"
+    },
+    "mergeConfigRegistries": {
+      "ts": "mergeConfigRegistries",
+      "reason": "ts-helper"
+    },
+    "NO_ROW": {
+      "ts": "NO_ROW",
+      "py": "NO_ROW"
+    },
+    "overrides_table": {
+      "py": "overrides_table",
+      "reason": "py-helper"
+    },
+    "parse_config_document": {
+      "py": "parse_config_document",
+      "reason": "py-helper"
+    },
+    "parseValue": {
+      "ts": "parseValue",
+      "reason": "ts-cli"
+    },
+    "percentRolloutSchema": {
+      "ts": "percentRolloutSchema",
+      "reason": "ts-config-schema"
+    },
+    "pgListen": {
+      "ts": "pgListen",
+      "reason": "ts-helper"
+    },
+    "pickWeighted": {
+      "ts": "pickWeighted",
+      "reason": "ts-helper"
+    },
+    "Precedence": {
+      "py": "Precedence",
+      "reason": "py-type"
+    },
+    "ProductCheck": {
+      "py": "ProductCheck",
+      "reason": "py-helper"
+    },
+    "projectConfigDocument": {
+      "ts": "projectConfigDocument",
+      "reason": "ts-helper"
+    },
+    "PYTHON_KEYS_CODE": {
+      "ts": "PYTHON_KEYS_CODE",
+      "reason": "ts-helper"
+    },
+    "pythonConfigDocument": {
+      "ts": "pythonConfigDocument",
+      "reason": "ts-helper"
+    },
+    "pythonConfigRegistry": {
+      "ts": "pythonConfigRegistry",
+      "reason": "ts-helper"
+    },
+    "readConfigDocument": {
+      "ts": "readConfigDocument",
+      "reason": "ts-helper"
+    },
+    "REDACTED": {
+      "ts": "REDACTED",
+      "reason": "ts-helper"
+    },
+    "renderConfigTypes": {
+      "ts": "renderConfigTypes",
+      "reason": "ts-helper"
+    },
+    "resolve_precedence": {
+      "py": "resolve_precedence",
+      "reason": "py-helper"
+    },
+    "SCOPE_NAME": {
+      "ts": "SCOPE_NAME",
+      "reason": "ts-helper"
+    },
+    "ScopedReader": {
+      "py": "ScopedReader",
+      "reason": "py-helper"
+    },
+    "scopeOrder": {
+      "ts": "scopeOrder",
+      "reason": "ts-helper"
+    },
+    "SCOPES": {
+      "ts": "SCOPES",
+      "py": "SCOPES"
+    },
+    "section_drift": {
+      "py": "section_drift",
+      "reason": "py-helper"
+    },
+    "sectionJsonSchema": {
+      "ts": "sectionJsonSchema",
+      "reason": "ts-config-schema"
+    },
+    "SECTIONS_VERSION": {
+      "py": "SECTIONS_VERSION",
+      "reason": "py-helper"
+    },
+    "sectionSchemaDocument": {
+      "ts": "sectionSchemaDocument",
+      "reason": "ts-helper"
+    },
+    "sectionSchemaText": {
+      "ts": "sectionSchemaText",
+      "reason": "ts-helper"
+    },
+    "set": {
+      "py": "set",
+      "reason": "py-helper"
+    },
+    "set_sync": {
+      "py": "set_sync",
+      "reason": "py-sync"
+    },
+    "StoredRow": {
+      "py": "StoredRow",
+      "reason": "py-type"
+    },
+    "strict_drift": {
+      "py": "strict_drift",
+      "reason": "py-helper"
+    },
+    "unset": {
+      "py": "unset",
+      "reason": "py-helper"
+    },
+    "unset_sync": {
+      "py": "unset_sync",
+      "reason": "py-sync"
+    },
+    "with_code_keys": {
+      "py": "with_code_keys",
+      "reason": "py-helper"
+    },
+    "withPythonKeys": {
+      "ts": "withPythonKeys",
+      "reason": "ts-helper"
+    },
+    "zodMessage": {
+      "ts": "zodMessage",
+      "reason": "ts-helper"
+    }
+  }
+}

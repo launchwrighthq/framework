@@ -1,0 +1,686 @@
+{
+  "module": "db",
+  "scope": "shared",
+  "operations": {
+    "ACCOUNT_FOLD_HOOKS": {
+      "ts": "ACCOUNT_FOLD_HOOKS",
+      "reason": "ts-token"
+    },
+    "adoptBaseline": {
+      "ts": "adoptBaseline",
+      "reason": "ts-helper"
+    },
+    "adoptConfig": {
+      "ts": "adoptConfig",
+      "reason": "ts-config-schema"
+    },
+    "adoptedLine": {
+      "ts": "adoptedLine",
+      "reason": "ts-helper"
+    },
+    "anyChanged": {
+      "ts": "anyChanged",
+      "reason": "ts-helper"
+    },
+    "appliedBackfills": {
+      "ts": "appliedBackfills",
+      "reason": "ts-helper"
+    },
+    "async_url": {
+      "py": "async_url",
+      "reason": "py-helper"
+    },
+    "BACKFILL_LOCK": {
+      "ts": "BACKFILL_LOCK",
+      "reason": "ts-helper"
+    },
+    "backfillsTable": {
+      "ts": "backfillsTable",
+      "reason": "ts-helper"
+    },
+    "baselineAdoptConfig": {
+      "ts": "baselineAdoptConfig",
+      "reason": "ts-config-schema"
+    },
+    "baselineFiles": {
+      "ts": "baselineFiles",
+      "reason": "ts-helper"
+    },
+    "buildSnapshot": {
+      "ts": "buildSnapshot",
+      "reason": "ts-helper"
+    },
+    "canonicalType": {
+      "ts": "canonicalType",
+      "reason": "ts-helper"
+    },
+    "CHANNEL_NAME": {
+      "ts": "CHANNEL_NAME",
+      "reason": "ts-helper"
+    },
+    "check": {
+      "ts": "check",
+      "reason": "A re-export of a Drizzle builder for table definitions. Python reads the tables from the generated tables.py."
+    },
+    "checkLockClasses": {
+      "ts": "checkLockClasses",
+      "py": "check_lock_classes"
+    },
+    "checkMigrationName": {
+      "ts": "checkMigrationName",
+      "reason": "ts-helper"
+    },
+    "checkSchemaName": {
+      "ts": "checkSchemaName",
+      "reason": "ts-helper"
+    },
+    "checkTablesPy": {
+      "ts": "checkTablesPy",
+      "reason": "ts-helper"
+    },
+    "col": {
+      "ts": "col",
+      "reason": "ts-helper"
+    },
+    "collectSnapshot": {
+      "ts": "collectSnapshot",
+      "reason": "ts-helper"
+    },
+    "create_engine": {
+      "py": "create_engine",
+      "reason": "py-helper"
+    },
+    "create_sync_engine": {
+      "py": "create_sync_engine",
+      "reason": "py-helper"
+    },
+    "createDb": {
+      "ts": "createDb",
+      "reason": "ts-helper"
+    },
+    "createMigration": {
+      "ts": "createMigration",
+      "reason": "ts-helper"
+    },
+    "DB": {
+      "ts": "DB",
+      "reason": "ts-token"
+    },
+    "dbConfig": {
+      "ts": "dbConfig",
+      "py": "DbSettings"
+    },
+    "DbPoolSettings": {
+      "py": "DbPoolSettings",
+      "reason": "py-settings"
+    },
+    "dbProvider": {
+      "ts": "dbProvider",
+      "py": "DbProvider"
+    },
+    "dbPythonConfig": {
+      "ts": "dbPythonConfig",
+      "py": "DbPythonSettings"
+    },
+    "DbSessionSettings": {
+      "py": "DbSessionSettings",
+      "reason": "py-settings"
+    },
+    "dbSoftDeleteConfig": {
+      "ts": "dbSoftDeleteConfig",
+      "reason": "ts-config-schema"
+    },
+    "dbTestingConfig": {
+      "ts": "dbTestingConfig",
+      "py": "DbTestingSettings"
+    },
+    "decodeCursor": {
+      "ts": "decodeCursor",
+      "reason": "ts-helper"
+    },
+    "DEFAULT_SCHEMA": {
+      "ts": "DEFAULT_SCHEMA",
+      "reason": "ts-helper"
+    },
+    "DEFAULT_TENANT_ID": {
+      "ts": "DEFAULT_TENANT_ID",
+      "py": "DEFAULT_TENANT_ID"
+    },
+    "defaultTableName": {
+      "ts": "defaultTableName",
+      "reason": "ts-helper"
+    },
+    "DELETE_CHUNK": {
+      "ts": "DELETE_CHUNK",
+      "reason": "ts-helper"
+    },
+    "DELETED_AT": {
+      "ts": "DELETED_AT",
+      "py": "deleted_at"
+    },
+    "DELETED_AT (py)": {
+      "ts": "DELETED_AT",
+      "py": "DELETED_AT"
+    },
+    "DELETED_AT_NAME": {
+      "ts": "DELETED_AT_NAME",
+      "reason": "ts-helper"
+    },
+    "deletedAtOf": {
+      "ts": "deletedAtOf",
+      "reason": "ts-helper"
+    },
+    "deleteInChunks": {
+      "ts": "deleteInChunks",
+      "reason": "ts-helper"
+    },
+    "DIFF_LINES": {
+      "ts": "DIFF_LINES",
+      "reason": "ts-helper"
+    },
+    "diffSnapshots": {
+      "ts": "diffSnapshots",
+      "reason": "ts-helper"
+    },
+    "driftMessage": {
+      "ts": "driftMessage",
+      "reason": "ts-helper"
+    },
+    "dumpDiff": {
+      "ts": "dumpDiff",
+      "reason": "ts-helper"
+    },
+    "dumpFingerprint": {
+      "ts": "dumpFingerprint",
+      "reason": "ts-helper"
+    },
+    "EMPTY_SNAPSHOT": {
+      "ts": "EMPTY_SNAPSHOT",
+      "reason": "ts-helper"
+    },
+    "encodeCursor": {
+      "ts": "encodeCursor",
+      "reason": "ts-helper"
+    },
+    "erasableTables": {
+      "ts": "erasableTables",
+      "reason": "ts-helper"
+    },
+    "eraseRows": {
+      "ts": "eraseRows",
+      "py": "erase_rows"
+    },
+    "exportRows": {
+      "ts": "exportRows",
+      "reason": "ts-helper"
+    },
+    "extend": {
+      "ts": "extend",
+      "reason": "ts-helper"
+    },
+    "FoldHookRegistry": {
+      "ts": "FoldHookRegistry",
+      "reason": "ts-helper"
+    },
+    "foreignKey": {
+      "ts": "foreignKey",
+      "reason": "A re-export of a Drizzle builder for table definitions. Python reads the tables from the generated tables.py."
+    },
+    "generate_tables_py": {
+      "py": "generate_tables_py",
+      "reason": "py-helper"
+    },
+    "getTableMap": {
+      "ts": "getTableMap",
+      "reason": "ts-helper"
+    },
+    "import_session_class": {
+      "py": "import_session_class",
+      "reason": "py-helper"
+    },
+    "index": {
+      "ts": "index",
+      "reason": "A re-export of a Drizzle builder for table definitions. Python reads the tables from the generated tables.py."
+    },
+    "isLwTable": {
+      "ts": "isLwTable",
+      "reason": "ts-helper"
+    },
+    "isSoftDelete": {
+      "ts": "isSoftDelete",
+      "py": "is_soft_delete"
+    },
+    "isSqlState": {
+      "ts": "isSqlState",
+      "reason": "ts-helper"
+    },
+    "kitAdopt": {
+      "ts": "kitAdopt",
+      "reason": "ts-helper"
+    },
+    "kitAdoptConfig": {
+      "ts": "kitAdoptConfig",
+      "reason": "ts-config-schema"
+    },
+    "lastKitSnapshot": {
+      "ts": "lastKitSnapshot",
+      "reason": "ts-helper"
+    },
+    "likeContains": {
+      "ts": "likeContains",
+      "reason": "ts-helper"
+    },
+    "likeEscape": {
+      "ts": "likeEscape",
+      "reason": "ts-helper"
+    },
+    "load_tables": {
+      "py": "load_tables",
+      "reason": "py-helper"
+    },
+    "LOCK_CLASSES": {
+      "ts": "LOCK_CLASSES",
+      "py": "LOCK_CLASSES"
+    },
+    "lockClass": {
+      "ts": "lockClass",
+      "py": "lock_class"
+    },
+    "logPoolErrors": {
+      "ts": "logPoolErrors",
+      "reason": "ts-helper"
+    },
+    "LW_TABLE": {
+      "ts": "LW_TABLE",
+      "reason": "ts-helper"
+    },
+    "mergeSchema": {
+      "ts": "mergeSchema",
+      "reason": "ts-config-schema"
+    },
+    "metaOf": {
+      "ts": "metaOf",
+      "reason": "ts-helper"
+    },
+    "migrate": {
+      "ts": "migrate",
+      "reason": "ts-helper"
+    },
+    "migration_checksum": {
+      "py": "migration_checksum",
+      "reason": "py-helper"
+    },
+    "MIGRATION_LOCK": {
+      "ts": "MIGRATION_LOCK",
+      "reason": "ts-helper"
+    },
+    "MigrationFile": {
+      "py": "MigrationFile",
+      "reason": "py-type"
+    },
+    "migrationFiles": {
+      "ts": "migrationFiles",
+      "reason": "ts-helper"
+    },
+    "migrationsTable": {
+      "ts": "migrationsTable",
+      "reason": "ts-helper"
+    },
+    "missing_tenant": {
+      "py": "missing_tenant",
+      "reason": "py-helper"
+    },
+    "normalizeDump": {
+      "ts": "normalizeDump",
+      "reason": "ts-helper"
+    },
+    "normalizeSql": {
+      "ts": "normalizeSql",
+      "reason": "ts-helper"
+    },
+    "notDeleted": {
+      "ts": "notDeleted",
+      "py": "not_deleted"
+    },
+    "now": {
+      "ts": "now",
+      "reason": "ts-helper"
+    },
+    "openDb": {
+      "ts": "openDb",
+      "reason": "ts-helper"
+    },
+    "PAGE_SIZE_DEFAULT": {
+      "ts": "PAGE_SIZE_DEFAULT",
+      "py": "PAGE_SIZE_DEFAULT"
+    },
+    "PAGE_SIZE_MAX": {
+      "ts": "PAGE_SIZE_MAX",
+      "py": "PAGE_SIZE_MAX"
+    },
+    "paged": {
+      "ts": "paged",
+      "py": "paged"
+    },
+    "pageInput": {
+      "ts": "pageInput",
+      "py": "PageInput"
+    },
+    "pageWindow": {
+      "ts": "pageWindow",
+      "py": "page_window"
+    },
+    "PageWindow": {
+      "ts": "pageWindow",
+      "py": "PageWindow"
+    },
+    "parseImported": {
+      "ts": "parseImported",
+      "reason": "ts-helper"
+    },
+    "pendingDiff": {
+      "ts": "pendingDiff",
+      "reason": "ts-helper"
+    },
+    "pendingMigrations": {
+      "ts": "pendingMigrations",
+      "py": "pending_migrations"
+    },
+    "personal": {
+      "ts": "personal",
+      "py": "PERSONAL"
+    },
+    "personal_columns": {
+      "py": "personal_columns",
+      "reason": "py-helper"
+    },
+    "PG_TIMEOUT_DEFAULTS": {
+      "ts": "PG_TIMEOUT_DEFAULTS",
+      "reason": "ts-helper"
+    },
+    "pgDump": {
+      "ts": "pgDump",
+      "reason": "ts-helper"
+    },
+    "pgDumpCommand": {
+      "ts": "pgDumpCommand",
+      "reason": "ts-cli"
+    },
+    "pgError": {
+      "ts": "pgError",
+      "reason": "ts-helper"
+    },
+    "planImport": {
+      "ts": "planImport",
+      "reason": "ts-helper"
+    },
+    "primaryKey": {
+      "ts": "primaryKey",
+      "reason": "A re-export of a Drizzle builder for table definitions. Python reads the tables from the generated tables.py."
+    },
+    "PURGE_CHUNK": {
+      "ts": "PURGE_CHUNK",
+      "py": "PURGE_CHUNK"
+    },
+    "purgeSoftDeleted": {
+      "ts": "purgeSoftDeleted",
+      "py": "purge_soft_deleted"
+    },
+    "PYTHON_TABLES": {
+      "ts": "PYTHON_TABLES",
+      "reason": "ts-helper"
+    },
+    "pythonAppPackages": {
+      "ts": "pythonAppPackages",
+      "reason": "ts-helper"
+    },
+    "read_migrations": {
+      "py": "read_migrations",
+      "reason": "py-helper"
+    },
+    "read_snapshot": {
+      "py": "read_snapshot",
+      "reason": "py-helper"
+    },
+    "readGroups": {
+      "ts": "readGroups",
+      "reason": "ts-helper"
+    },
+    "readKitHistory": {
+      "ts": "readKitHistory",
+      "reason": "ts-helper"
+    },
+    "readLockClasses": {
+      "ts": "readLockClasses",
+      "py": "read_lock_classes"
+    },
+    "readSnapshotFile": {
+      "ts": "readSnapshotFile",
+      "reason": "ts-helper"
+    },
+    "registeredTables": {
+      "ts": "registeredTables",
+      "reason": "ts-helper"
+    },
+    "renderSchemaTs": {
+      "ts": "renderSchemaTs",
+      "reason": "ts-helper"
+    },
+    "renderTablesPy": {
+      "ts": "renderTablesPy",
+      "py": "render_tables_py"
+    },
+    "resetSchema": {
+      "ts": "resetSchema",
+      "reason": "ts-config-schema"
+    },
+    "restore": {
+      "ts": "restore",
+      "py": "restore"
+    },
+    "restoreRows": {
+      "ts": "restoreRows",
+      "reason": "ts-helper"
+    },
+    "runBackfill": {
+      "ts": "runBackfill",
+      "reason": "ts-helper"
+    },
+    "runInChunks": {
+      "ts": "runInChunks",
+      "reason": "ts-helper"
+    },
+    "runSeeds": {
+      "ts": "runSeeds",
+      "reason": "ts-helper"
+    },
+    "SCHEMA_NAME": {
+      "ts": "SCHEMA_NAME",
+      "reason": "ts-helper"
+    },
+    "scoped": {
+      "py": "scoped",
+      "reason": "py-helper"
+    },
+    "scopedQuery": {
+      "ts": "scopedQuery",
+      "py": "ScopedQuery"
+    },
+    "scratchDatabase": {
+      "ts": "scratchDatabase",
+      "reason": "ts-helper"
+    },
+    "seedNames": {
+      "ts": "seedNames",
+      "reason": "ts-helper"
+    },
+    "session": {
+      "py": "session",
+      "reason": "py-helper"
+    },
+    "Session": {
+      "py": "Session",
+      "reason": "py-helper"
+    },
+    "setChanges": {
+      "ts": "setChanges",
+      "reason": "ts-helper"
+    },
+    "setTableMap": {
+      "ts": "setTableMap",
+      "reason": "ts-helper"
+    },
+    "Snapshot": {
+      "ts": "Snapshot",
+      "py": "Snapshot"
+    },
+    "SNAPSHOT_FILE": {
+      "ts": "SNAPSHOT_FILE",
+      "reason": "ts-helper"
+    },
+    "SNAPSHOT_VERSION": {
+      "ts": "SNAPSHOT_VERSION",
+      "py": "SNAPSHOT_VERSION"
+    },
+    "SOFT_DELETE": {
+      "ts": "softDelete",
+      "py": "SOFT_DELETE"
+    },
+    "softDelete": {
+      "ts": "softDelete",
+      "py": "soft_delete"
+    },
+    "softDeleteTables": {
+      "ts": "softDeleteTables",
+      "reason": "ts-helper"
+    },
+    "sql": {
+      "ts": "sql",
+      "reason": "A re-export of a Drizzle builder for table definitions. Python reads the tables from the generated tables.py."
+    },
+    "SQLSTATE": {
+      "ts": "SQLSTATE",
+      "reason": "ts-helper"
+    },
+    "STATEMENT_BREAKPOINT": {
+      "ts": "STATEMENT_BREAKPOINT",
+      "reason": "ts-helper"
+    },
+    "sync_session": {
+      "py": "sync_session",
+      "reason": "py-sync"
+    },
+    "sync_sessionmaker": {
+      "py": "sync_sessionmaker",
+      "reason": "py-sync"
+    },
+    "SyncSession": {
+      "py": "SyncSession",
+      "reason": "py-sync"
+    },
+    "table": {
+      "ts": "table",
+      "reason": "ts-helper"
+    },
+    "TABLE_MAP": {
+      "ts": "TABLE_MAP",
+      "reason": "ts-token"
+    },
+    "tableIdentifier": {
+      "ts": "tableIdentifier",
+      "reason": "ts-helper"
+    },
+    "tableName": {
+      "ts": "tableName",
+      "reason": "ts-helper"
+    },
+    "tablesFromSnapshot": {
+      "ts": "tablesFromSnapshot",
+      "reason": "ts-helper"
+    },
+    "tablesPyDrift": {
+      "ts": "tablesPyDrift",
+      "reason": "ts-helper"
+    },
+    "tablesPyFiles": {
+      "ts": "tablesPyFiles",
+      "reason": "ts-helper"
+    },
+    "tablesPyPath": {
+      "ts": "tablesPyPath",
+      "reason": "ts-helper"
+    },
+    "tenant_column": {
+      "py": "tenant_column",
+      "reason": "py-helper"
+    },
+    "TENANT_SCOPE": {
+      "ts": "TENANT_SCOPE",
+      "reason": "ts-token"
+    },
+    "tenantScope": {
+      "ts": "tenantScope",
+      "reason": "ts-helper"
+    },
+    "unique": {
+      "ts": "unique",
+      "reason": "A re-export of a Drizzle builder for table definitions. Python reads the tables from the generated tables.py."
+    },
+    "uniqueIndex": {
+      "ts": "uniqueIndex",
+      "reason": "A re-export of a Drizzle builder for table definitions. Python reads the tables from the generated tables.py."
+    },
+    "unknownMigrations": {
+      "ts": "unknownMigrations",
+      "reason": "ts-helper"
+    },
+    "USER_DATA": {
+      "ts": "USER_DATA",
+      "reason": "ts-token"
+    },
+    "UserDataHookRegistry": {
+      "ts": "UserDataHookRegistry",
+      "reason": "ts-helper"
+    },
+    "utc_now": {
+      "py": "utc_now",
+      "reason": "py-helper"
+    },
+    "uuidv7": {
+      "ts": "uuidv7",
+      "py": "uuidv7"
+    },
+    "uvImporter": {
+      "ts": "uvImporter",
+      "reason": "ts-helper"
+    },
+    "uvPython": {
+      "ts": "uvPython",
+      "reason": "ts-helper"
+    },
+    "watchDbVitals": {
+      "ts": "watchDbVitals",
+      "reason": "ts-helper"
+    },
+    "withDeleted": {
+      "ts": "withDeleted",
+      "py": "with_deleted"
+    },
+    "withEnvUrl": {
+      "ts": "withEnvUrl",
+      "reason": "ts-helper"
+    },
+    "withTx": {
+      "ts": "withTx",
+      "reason": "ts-helper"
+    },
+    "writeDiff": {
+      "ts": "writeDiff",
+      "reason": "ts-helper"
+    },
+    "writeSchema": {
+      "ts": "writeSchema",
+      "reason": "ts-config-schema"
+    }
+  }
+}

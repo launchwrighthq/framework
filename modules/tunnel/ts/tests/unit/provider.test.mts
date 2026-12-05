@@ -28,8 +28,7 @@ describe('tunnelProvider', () => {
     });
     const err = await rejection(app.boot());
     expect(err).toBeInstanceOf(BootError);
-    expect(err.message).toContain('"tunnel.drivers.cloudflared"');
-    expect(err.message).toContain('hostname');
+    expect(err.message).toContain('"tunnel.drivers.cloudflared.hostname"');
   });
 
   it('fails boot with BootError for an unknown default driver', async () => {
@@ -37,5 +36,25 @@ describe('tunnelProvider', () => {
     const err = await rejection(app.boot());
     expect(err).toBeInstanceOf(BootError);
     expect(err.message).toContain('"tunnel.default"');
+  });
+
+  it.each([
+    ['tunnel.default', { default: 'caddy-tailscale' }],
+    ['tunnel.drivers.ingress', { default: 'fake', drivers: { ingress: { driver: 'caddy-tailscale', admin: 'http://127.0.0.1:2019' } } }],
+  ])('fails boot with tunnel.driver.unknown and the upgrade page when %s names caddy-tailscale', async (key, tunnel) => {
+    const app = createApp({ providers: [tunnelProvider], config: { tunnel } });
+    const err = await rejection(app.boot());
+    expect(err).toBeInstanceOf(BootError);
+    expect(err.code).toBe('tunnel.driver.unknown');
+    expect(err.message).toBe(
+      `Boot failed in module "tunnel": key "${key}" names driver "caddy-tailscale", which is removed. docs/upgrading/0.17.0.md names the steps that replace it. Check .env.`,
+    );
+  });
+
+  it('refuses caddy-tailscale by name after boot with tunnel.driver.unknown', async () => {
+    const app = createApp({ providers: [tunnelProvider], config: { tunnel: { default: 'fake' } } });
+    await app.boot();
+    expect(() => app.get(TUNNEL).driver('caddy-tailscale')).toThrow(expect.objectContaining({ code: 'tunnel.driver.unknown', context: { driver: 'caddy-tailscale', upgrade: 'docs/upgrading/0.17.0.md' } }));
+    await app.shutdown();
   });
 });

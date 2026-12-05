@@ -16,15 +16,15 @@ const handler = z.custom<Handler>(
  * - `conversion`: the event that counts as a conversion of a campaign row (`notify.convert`).
  * - `routes`: move the prefix, turn off routes, replace handlers by route id.
  */
-export const broadcastsConfig = z.object({
+export const broadcastsConfig = z.strictObject({
   channels: z.array(z.string().min(1)).min(1).default(['in-app']),
   pageSize: z.number().int().min(1).max(10_000).default(500),
   pageLeadMs: z.number().int().min(0).default(2000),
   staleMs: z.number().int().min(1000).default(600_000),
   cron: z.string().min(1).default('* * * * *'),
-  conversion: z.object({ event: z.string().regex(/^[a-z][a-z0-9_.-]{0,63}$/), withinHours: z.number().positive().default(24) }).optional(),
+  conversion: z.strictObject({ event: z.string().regex(/^[a-z][a-z0-9_.-]{0,63}$/), withinHours: z.number().positive().default(24) }).optional(),
   routes: z
-    .object({
+    .strictObject({
       prefix: z.string().optional(),
       disable: z.array(z.string()).default([]),
       replace: z.record(z.string(), handler).default({}),

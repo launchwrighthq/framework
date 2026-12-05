@@ -116,7 +116,7 @@ describe('webshare driver', () => {
       fetch: recorded(W.routes).fetch,
       probeFetch: async () => respond({ status: 200, body: { ip: '203.0.113.200' } }),
     });
-    const lease = await d.lease('session-1', true);
+    const lease = await d.lease('session-1', { sticky: true });
     expect(await d.probe(lease.proxy)).toMatchObject({ ok: false, fault: 'SESSION', exitIp: '203.0.113.200' });
   });
 
@@ -133,7 +133,7 @@ describe('webshare driver', () => {
           throw err;
         },
       });
-      const lease = await d.lease('session-1', true);
+      const lease = await d.lease('session-1', { sticky: true });
       expect((await d.probe(lease.proxy)).fault).toBe(scope);
     }
   });

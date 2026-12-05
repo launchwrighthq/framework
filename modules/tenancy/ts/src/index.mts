@@ -1,5 +1,6 @@
 // The public API of @launchwrighthq/tenancy.
 export { type TenancyConfig, tenancyConfig } from './config.mts';
+export * from './events.mts';
 export { DNS_RECORD_TYPES, DNS_SPEC_VERSION, DNS_TYPE_CODES, type DnsLookup, type DnsRecordType, dnsName, recordText } from './drivers/dns/contract.mts';
 export { AuthoritativeDnsLookup, type DirectQuery, type DnsFallback, nodeDirectQuery } from './drivers/dns/authoritative.mts';
 export { DOH_URL, DohDnsLookup, unquoteTxt } from './drivers/dns/doh.mts';

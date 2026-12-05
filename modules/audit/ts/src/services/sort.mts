@@ -1,4 +1,5 @@
 // The order and the keyset cursor of an audit query. Python twin: `services/query.py`.
+import { decodeCursor, encodeCursor } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { asc, desc, type SQL, sql } from 'drizzle-orm';
 import { auditLog } from '../schema.mts';
@@ -38,10 +39,9 @@ export function orderBy(s: Sort): SQL[] {
   return [...head, by(auditLog.at), by(auditLog.id)];
 }
 
-/** The cursor text: base64url of `[at, id]`, or `[at, id, field, value]` for an order by a field. */
-export function encodeCursor(c: Cursor): string {
-  const parts = c.sort ? [c.at, c.id, c.sort.field, c.sort.value] : [c.at, c.id];
-  return Buffer.from(JSON.stringify(parts)).toString('base64url');
+/** The cursor text: the db cursor of `[at, id]`, or `[at, id, field, value]` for an order by a field. */
+export function auditCursor(c: Cursor): string {
+  return encodeCursor(c.sort ? [c.at, c.id, c.sort.field, c.sort.value] : [c.at, c.id]);
 }
 
 function cursorError(cause?: unknown): LaunchwrightError {
@@ -52,29 +52,28 @@ function cursorError(cause?: unknown): LaunchwrightError {
   );
 }
 
-export function decodeCursor(cursor: string): Cursor {
-  let parsed: unknown;
+/** The row key of an `auditCursor` text. Throws `audit.query.cursor` for any other text. */
+export function readAuditCursor(cursor: string): Cursor {
+  let parsed: string[];
   try {
-    parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    parsed = decodeCursor(cursor);
   } catch (cause) {
     throw cursorError(cause);
   }
-  if (!Array.isArray(parsed) || (parsed.length !== 2 && parsed.length !== 4) || !parsed.every((part) => typeof part === 'string')) {
-    throw cursorError();
-  }
-  const [at, id, field, value] = parsed as string[];
+  if (parsed.length !== 2 && parsed.length !== 4) throw cursorError();
+  const [at, id, field, value] = parsed;
   return field === undefined || value === undefined ? { at: at as string, id: id as string } : { at: at as string, id: id as string, sort: { field, value } };
 }
 
 /** The row key of the last row of a page in the sort. */
 export function cursorOf(s: Sort, row: { atText: string; id: string; actorId: string; action: string }): string {
-  if (s.field === 'at') return encodeCursor({ at: row.atText, id: row.id });
-  return encodeCursor({ at: row.atText, id: row.id, sort: { field: s.field, value: s.field === 'actor' ? row.actorId : row.action } });
+  if (s.field === 'at') return auditCursor({ at: row.atText, id: row.id });
+  return auditCursor({ at: row.atText, id: row.id, sort: { field: s.field, value: s.field === 'actor' ? row.actorId : row.action } });
 }
 
 /** The keyset condition of the rows after the cursor. A cursor of another order throws `audit.query.cursor`. */
 export function after(s: Sort, cursor: string): SQL {
-  const c = decodeCursor(cursor);
+  const c = readAuditCursor(cursor);
   const t = auditLog;
   const op = sql.raw(s.dir === 'asc' ? '>' : '<');
   if (s.field === 'at') {

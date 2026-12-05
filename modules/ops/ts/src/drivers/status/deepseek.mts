@@ -4,7 +4,7 @@ import { money } from '../../services/money.mts';
 import { balanceReading } from '../../services/reading.mts';
 import { STATUS_SPEC_VERSION, type StatusProbe, type StatusReading } from './contract.mts';
 
-export const deepseekStatusConfig = z.object({
+export const deepseekStatusConfig = z.strictObject({
   apiKey: z.string().min(1),
   minBalance: z.number().default(10),
   /** The balance to compare when the account holds more than one currency. Default: the first. */

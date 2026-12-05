@@ -1,7 +1,7 @@
 // The second factor: TOTP with a sealed secret, recovery codes, trusted browsers.
 import { and, eq, gt, isNull, lt, or } from 'drizzle-orm';
 import type { AuditLog } from '@launchwrighthq/audit';
-import type { Db } from '@launchwrighthq/db';
+import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Actor, type Clock, systemClock } from '@launchwrighthq/kernel';
 import type { SealedBox } from '@launchwrighthq/secrets';
 import { type Place, recoveryCodes, totp, trustedBrowsers } from '../schema/index.mts';
@@ -45,7 +45,8 @@ export class TotpService {
    * Starts an enrollment for the actor: a new sealed secret, not yet confirmed. A confirmed
    * secret gives 409 `auth.totp.enrolled`. `account` is the label in the app, such as the email.
    */
-  async enroll(actor: Actor, account: string): Promise<Enrollment> {
+  async enroll(actor: Actor, account: string, opts: WriteOptions = {}): Promise<Enrollment> {
+    if (opts.tx) return withTx(this, opts.tx).enroll(actor, account);
     if (await this.enabled(actor.userId)) throw authError(409, 'auth.totp.enrolled', 'TOTP is on already');
     const secret = newTotpSecret();
     const sealed = this.deps.box().seal(secret, aad(actor.userId));
@@ -60,7 +61,8 @@ export class TotpService {
    * Confirms an enrollment with the first good code and gives 10 new recovery codes, shown once.
    * A wrong code gives 401 `auth.totp.invalid`. Writes the audit row `auth.totp.enable`.
    */
-  async confirm(actor: Actor, code: string): Promise<string[]> {
+  async confirm(actor: Actor, code: string, opts: WriteOptions = {}): Promise<string[]> {
+    if (opts.tx) return withTx(this, opts.tx).confirm(actor, code);
     const [row] = await this.db.select().from(totp).where(eq(totp.userId, actor.userId)).limit(1);
     if (row === undefined || row.confirmedAt !== null) throw authError(409, 'auth.totp.state', 'There is no TOTP enrollment to confirm');
     if (!(await this.consume(actor.userId, code))) throw authError(401, 'auth.totp.invalid', 'The code is not valid');
@@ -74,12 +76,13 @@ export class TotpService {
       before: { totp: false },
       after: { totp: true },
       tenantId: actor.tenantId,
-    });
+    }, { tx: this.db });
     return codes;
   }
 
   /** Turns TOTP off and removes the recovery codes and trusted browsers. Writes `auth.totp.disable`. */
-  async disable(actor: Actor): Promise<void> {
+  async disable(actor: Actor, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx) return withTx(this, opts.tx).disable(actor);
     await this.db.transaction(async (tx) => {
       await tx.delete(totp).where(eq(totp.userId, actor.userId));
       await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, actor.userId));
@@ -93,14 +96,15 @@ export class TotpService {
       before: { totp: true },
       after: { totp: false },
       tenantId: actor.tenantId,
-    });
+    }, { tx: this.db });
   }
 
   /**
    * True when `code` matches a step after the last used one. The step is stored in one
    * conditional update, so the same code never passes twice, also in parallel.
    */
-  async consume(userId: string, code: string): Promise<boolean> {
+  async consume(userId: string, code: string, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).consume(userId, code);
     const [row] = await this.db.select().from(totp).where(eq(totp.userId, userId)).limit(1);
     if (row === undefined) return false;
     const secret = this.deps.box().open(row.secret, aad(userId));
@@ -115,7 +119,8 @@ export class TotpService {
   }
 
   /** Replaces the recovery codes of a user with 10 new ones. Only their hashes are stored. */
-  async newRecoveryCodes(userId: string): Promise<string[]> {
+  async newRecoveryCodes(userId: string, opts: WriteOptions = {}): Promise<string[]> {
+    if (opts.tx) return withTx(this, opts.tx).newRecoveryCodes(userId);
     const codes = Array.from({ length: RECOVERY_CODE_COUNT }, () => newRecoveryCode());
     await this.db.transaction(async (tx) => {
       await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, userId));
@@ -125,7 +130,8 @@ export class TotpService {
   }
 
   /** True when the code is an unused recovery code of the user. It is used up in the same statement. */
-  async useRecoveryCode(userId: string, code: string): Promise<boolean> {
+  async useRecoveryCode(userId: string, code: string, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).useRecoveryCode(userId, code);
     const normal = normalRecoveryCode(code);
     if (normal === null) return false;
     const done = await this.db
@@ -137,7 +143,8 @@ export class TotpService {
   }
 
   /** Marks this browser as trusted for `trustMs`. Gives the signed cookie value and its expiry. */
-  async trust(userId: string, place: Place, deviceId?: string): Promise<{ value: string; expiresAt: Date }> {
+  async trust(userId: string, place: Place, deviceId?: string, opts: WriteOptions = {}): Promise<{ value: string; expiresAt: Date }> {
+    if (opts.tx) return withTx(this, opts.tx).trust(userId, place, deviceId);
     const token = randomToken(32);
     const expiresAt = new Date(this.now().getTime() + this.settings.trustMs);
     await this.db.insert(trustedBrowsers).values({ userId, tokenHash: sha256Hex(token), place, deviceId: deviceId ?? null, expiresAt });

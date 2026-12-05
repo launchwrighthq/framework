@@ -4,6 +4,15 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.17.0 (2026-12-04)
+
+### Features
+- add the Python policy twins and pass the caller's transaction to more writers
+- open policy tokens and pass the caller's transaction to every writer
+
+### Other changes
+- split the TS llm manager and move driver name maps into their managers
+
 ## 0.16.2 (2026-12-02)
 
 The first public release. Earlier versions were not published.

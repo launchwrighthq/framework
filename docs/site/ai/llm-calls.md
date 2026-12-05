@@ -161,6 +161,14 @@ The `driver` key picks the implementation. The module has these drivers:
 | `llama-cpp` | Python only | A GGUF file in the process |
 | `fake` | TS, Python | No network call, for tests |
 
+The `anthropic` driver of a profile loads the Anthropic SDK on its first call, so a project without
+an `anthropic` profile loads no Anthropic SDK types. Import the driver class from
+`@launchwrighthq/llm/anthropic` when you build one by hand.
+
+`LlmManager.extend(driver, factories)` adds a driver or replaces a built-in one. Each profile that
+names the driver builds it at its next call. `LlmManager` is a facade over composed parts, so a
+subclass reaches no helper of it. Change a public method with `container.decorate`.
+
 The module lists `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `GEMINI_API_KEY`. A profile for another
 provider takes its key from the family `LLM_<NAME>_API_KEY` (see
 [Profiles From Env](#profiles-from-env)), or from a key that you add to `env.toml` yourself.
@@ -525,6 +533,12 @@ call. An error that `accept` throws ends the call unchanged, and the ledger row 
 the kind `other`. `stream` refuses a request with `accept` with `llm.request.invalid`, because a
 stream sends text before the check runs.
 
+The table above is the default policy. Three tokens hold the decisions, and a project binds or
+decorates each one: `LLM_FAILOVER` (retry, next link or stop after a failure), `LLM_ANSWER_CHECK`
+(the built-in checks of an answer) and `LLM_CHAIN_WALK` (the links a call tries, in order). The
+defaults are `defaultFailover`, `defaultAnswerCheck` and `defaultChainWalk`. See
+[Policy Tokens](../architecture/kernel-container.md#policy-tokens).
+
 ### Task Limits {#task-limits}
 
 `limits.<task>` caps the time and the retries of one task. It applies to every chain of the task:
@@ -643,6 +657,8 @@ cost from the last two. Set a rate of the table with `lw`:
 lw llm prices set anthropic claude-opus-5-5 --input 4 --output 20 --cache-read 0.4 --source "pricing page"
 lw llm prices list --at 2026-11-11T00:00:00Z
 ```
+
+Each stored rate emits `priceSet` (`llm.price_set`) with the driver, the model and the start date.
 
 The flags of `prices set` are `--input`, `--output`, `--cache-read`, `--cache-write`, `--image`,
 `--kchars`, `--minute`, `--from` and `--source`. Rates are USD per million tokens, per image, per

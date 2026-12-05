@@ -6,7 +6,7 @@ import { CHAIN_SPEC_VERSION, type ChainReader, type Erc20Transfer, TX_HASH } fro
 /** The topic of `Transfer(address,address,uint256)`. */
 export const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
-export const evmRpcConfig = z.object({
+export const evmRpcConfig = z.strictObject({
   /** The JSON-RPC URL of each chain, by chain id: `{ "8453": "https://..." }`. */
   rpcUrls: z.record(z.string().regex(/^\d+$/), z.url()),
   timeoutMs: z.number().int().positive().default(15_000),
@@ -43,7 +43,7 @@ export class EvmRpcChainReader extends BaseDriver implements ChainReader {
   constructor(cfg: Record<string, unknown>, deps: { fetch?: FetchFn } = {}) {
     super('evm-rpc', CHAIN_SPEC_VERSION, []);
     this.cfg = evmRpcConfig.parse(cfg);
-    this.fetchFn = deps.fetch ?? ((input, init) => fetch(input, init));
+    this.fetchFn = deps.fetch ?? globalThis.fetch;
   }
 
   /** True when the config has an RPC URL for the chain. */

@@ -111,6 +111,10 @@ A payload that fails the schema throws `approvals.payload.invalid`. An unknown k
 `approvals.kind.unknown`. The requester can cancel a pending request with `cancel(id, actor)`. Anyone
 else gets `approvals.cancel.denied`.
 
+`request` and `cancel` take `{ tx }` as their last argument. The request row and its audit row
+then join the transaction of the caller, and a rollback there removes both. See
+[Joining a Transaction](../architecture/kernel-container.md#joining-a-transaction).
+
 ## Reviewing a Request {#reviewing-a-request}
 
 ### Who May Review {#who-may-review}
@@ -170,7 +174,9 @@ call throws `approvals.audit.failed`.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `approvals.maxLimit` | `200` | The largest page that `list` gives. The default page is 50. |
+| `approvals.maxLimit` | `200` | The largest page that `list` gives. |
+| `approvals.defaultLimit` | `50` | The page that `list` gives when the caller names no limit. |
+| `approvals.summaryMax` | `300` | The most characters of a stored error summary (`last_error`). |
 | `approvals.allowSelfReview` | `false` | `true` lets a requester review their own request. |
 
 ## Console Pages {#console-pages}

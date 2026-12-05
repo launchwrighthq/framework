@@ -9,9 +9,9 @@ from __future__ import annotations
 import re
 from typing import Annotated, Any, Self
 
+from launchwright.kernel import SectionModel
 from pydantic import (
     AfterValidator,
-    BaseModel,
     ConfigDict,
     Field,
     ValidationError,
@@ -39,7 +39,7 @@ def _country(value: str) -> str:
 Country = Annotated[str, AfterValidator(_country)]
 
 
-class ProfileSettings(BaseModel):
+class ProfileSettings(SectionModel):
     """One profile: the driver kind and the fields of that driver. Boot checks the fields."""
 
     model_config = ConfigDict(extra="allow")
@@ -55,7 +55,7 @@ class ProfileSettings(BaseModel):
         return [("driver", self.driver)]
 
 
-class TaskSettings(BaseModel):
+class TaskSettings(SectionModel):
     """One task. A string is the short form of ``{chain}``."""
 
     model_config = _CONFIG
@@ -76,7 +76,7 @@ class TaskSettings(BaseModel):
         return {"chain": data} if isinstance(data, str) else data
 
 
-class SyncSettings(BaseModel):
+class SyncSettings(SectionModel):
     model_config = _CONFIG
 
     every_ms: int = Field(default=1_800_000, ge=1_000)
@@ -110,7 +110,7 @@ def _issue(loc: tuple[str, ...], message: str, value: object) -> InitErrorDetail
     )
 
 
-class ProxySettings(BaseModel):
+class ProxySettings(SectionModel):
     """Section ``proxy``: ``profiles.<name>`` holds one account or plan, ``tasks.<task>`` the
     chain of profiles of one kind of traffic, ``fallback`` the chain of a task without an entry.
     An error names its key, for example ``proxy.tasks.<task>`` or ``proxy.profiles.<name>``."""

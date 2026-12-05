@@ -4,10 +4,10 @@
 // writes its reason and its events in one transaction.
 import { and, count, desc, eq, gt, inArray, isNull, ne, or, type SQL } from 'drizzle-orm';
 import type { AuditLog } from '@launchwrighthq/audit';
-import { type Db, type PageQuery, paged } from '@launchwrighthq/db';
+import { type Db, paged, type PageQuery, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Actor, type Clock, systemClock } from '@launchwrighthq/kernel';
 import { type RbacService, userRoles } from '@launchwrighthq/rbac';
-import { AUTH_SESSION_ENDED } from '../events.mts';
+import { sessionEnded } from '../events.mts';
 import { type Place, sessions, trustedBrowsers, users } from '../schema/index.mts';
 import type { AuthActivity } from './activity.mts';
 import { clearCookie, setCookie } from './cookies.mts';
@@ -414,13 +414,14 @@ export class SessionService {
         ...(ctx.place !== undefined ? { place: ctx.place } : {}),
         detail: { reason, ...(byOperator ? { by: 'operator' } : {}) },
       });
-      await this.deps.activity.emit(tx, AUTH_SESSION_ENDED, { userId: e.userId, sessionId: e.id, reason, deviceId: e.deviceId }, e.tenantId);
+      await this.deps.activity.emit(tx, sessionEnded, { userId: e.userId, sessionId: e.id, reason, deviceId: e.deviceId }, e.tenantId);
     }
     return ended;
   }
 
   /** Ends one session with a reason, its `auth_events` row and the audit row `auth.session.revoke`. */
-  async end(sessionId: string, reason: EndReason, actor: Actor): Promise<SessionInfo> {
+  async end(sessionId: string, reason: EndReason, actor: Actor, opts: WriteOptions = {}): Promise<SessionInfo> {
+    if (opts.tx) return withTx(this, opts.tx).end(sessionId, reason, actor);
     const s = await this.get(sessionId);
     if (s === null) throw authError(404, 'auth.session.unknown', 'The session does not exist');
     await this.assertMay(actor, s.tenantId, s.userId);
@@ -435,7 +436,7 @@ export class SessionService {
       after: { revokedAt: now, reason },
       tenantId: s.tenantId,
       meta: { userId: s.userId, kind: s.kind },
-    });
+    }, { tx: this.db });
     return s;
   }
 
@@ -449,7 +450,8 @@ export class SessionService {
    * `except`, every trusted browser of the user is revoked too. With it, every trusted browser of
    * another device. Gives the count. Writes the audit row `auth.session.revoke-all`.
    */
-  async endAll(tenantId: string, userId: string, reason: EndReason, actor: Actor, except?: string): Promise<number> {
+  async endAll(tenantId: string, userId: string, reason: EndReason, actor: Actor, except?: string, opts: WriteOptions = {}): Promise<number> {
+    if (opts.tx) return withTx(this, opts.tx).endAll(tenantId, userId, reason, actor, except);
     await this.assertMay(actor, tenantId, userId);
     const now = this.now();
     const kept = except === undefined ? null : await this.get(except);
@@ -474,7 +476,7 @@ export class SessionService {
       after: { revoked: done.length, reason },
       tenantId,
       ...(except !== undefined ? { meta: { except } } : {}),
-    });
+    }, { tx: this.db });
     return done.length;
   }
 

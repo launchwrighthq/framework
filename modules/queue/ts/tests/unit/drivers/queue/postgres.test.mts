@@ -43,6 +43,39 @@ describe('PostgresQueueDriver', () => {
     await expect(db.insert(jobs).values({ kind: 'media.render', dedupeKey: 'clip-7' })).rejects.toThrow();
   });
 
+  it('enqueues many jobs and gives their ids in order, with the live job for a dedupe hit', async () => {
+    const driver = new PostgresQueueDriver(db, undefined, undefined, fakeClock());
+    const live = await waitingJob(driver);
+    const ids = await driver.enqueueMany([
+      { kind: 'media.render', payload: { n: 1 }, tenantId: null, dedupeKey: 'clip-7' },
+      { kind: 'media.render', payload: { n: 2 }, tenantId: null, dedupeKey: 'clip-8' },
+      { kind: 'media.render', payload: { n: 3 }, tenantId: null, dedupeKey: 'clip-8' },
+      { kind: 'media.render', payload: { n: 4 }, tenantId: null },
+    ]);
+    expect(ids[0]).toBe(live);
+    expect(ids[2]).toBe(ids[1]);
+    const rows = await db.select({ id: jobs.id, payload: jobs.payload }).from(jobs);
+    expect(new Map(rows.map((r) => [r.id, r.payload]))).toEqual(
+      new Map([
+        [live, {}],
+        [ids[1], { n: 2 }],
+        [ids[3], { n: 4 }],
+      ]),
+    );
+  });
+
+  it('enqueues many jobs in the caller transaction, which a rollback undoes', async () => {
+    const driver = new PostgresQueueDriver(db, undefined, undefined, fakeClock());
+    const undone = new Error('roll back');
+    await expect(
+      db.transaction(async (tx) => {
+        await driver.enqueueMany([{ kind: 'media.render', payload: {}, tenantId: null, dedupeKey: 'clip-9' }], tx);
+        throw undone;
+      }),
+    ).rejects.toBe(undone);
+    expect(await db.$count(jobs)).toBe(0);
+  });
+
   it('cancels a waiting job', async () => {
     const driver = new PostgresQueueDriver(db, undefined, undefined, fakeClock());
     const id = await waitingJob(driver);

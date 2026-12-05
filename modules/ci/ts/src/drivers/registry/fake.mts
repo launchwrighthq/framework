@@ -1,7 +1,7 @@
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { type Manifest, REGISTRY_SPEC_VERSION, type RegistryDriver } from './contract.mts';
 
-const manifest = z.object({
+const manifest = z.strictObject({
   id: z.string().optional(),
   digest: z.string().startsWith('sha256:'),
   tags: z.array(z.string()).default([]),
@@ -9,7 +9,7 @@ const manifest = z.object({
   bytes: z.number().optional(),
 });
 
-export const fakeRegistryConfig = z.object({
+export const fakeRegistryConfig = z.strictObject({
   /** The manifests of each repository at start. */
   repositories: z.record(z.string(), z.array(manifest)).default({}),
   /** The digests that liveDigests() answers. */

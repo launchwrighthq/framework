@@ -2,7 +2,7 @@ import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { checkHostname, checkPort, OpenTunnels } from '../../services/registry.mts';
 import { TUNNEL_SPEC_VERSION, type Tunnel, type TunnelDriver, type TunnelInfo, type TunnelOpenOptions } from './contract.mts';
 
-const fakeConfig = z.object({
+export const fakeConfig = z.strictObject({
   /** The domain of the URLs that the fake gives: `https://<name>-<port>.<domain>`. */
   domain: z.string().min(1).default('tunnel.test'),
 });

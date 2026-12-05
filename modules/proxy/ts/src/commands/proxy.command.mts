@@ -1,7 +1,7 @@
 // `lw proxy`: the pool counts, one sync, and one probe. No line holds an address or a secret.
 import { createDb, dbConfig } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { parseCommandArgs, runCommand } from '@launchwrighthq/kernel/args';
 import { SealedBox, secretsConfig } from '@launchwrighthq/secrets';
 import { proxyConfig } from '../config.mts';
 import { ProxyPool } from '../services/pool.mts';
@@ -104,18 +104,7 @@ export const proxyCommand = {
   name: 'proxy',
   summary: 'Print the proxy pool counts, sync the inventory profiles, and probe one exit of a profile',
   async run(args: string[], opts: ProxyCommandOptions): Promise<number> {
-    try {
-      return await run(args, opts);
-    } catch (error) {
-      if (error instanceof UsageError) {
-        opts.err(`lw proxy: ${error.message}`);
-        for (const line of USAGE) opts.err(line);
-        return 2;
-      }
-      if (!(error instanceof LaunchwrightError)) throw error;
-      opts.err(`${error.code}: ${scrub(error.message)}`);
-      return 1;
-    }
+    return runCommand(() => run(args, opts), { err: opts.err, lines: USAGE, prefix: 'lw proxy: ', format: (e) => `${e.code}: ${scrub(e.message)}` });
   },
 };
 

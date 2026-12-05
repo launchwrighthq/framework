@@ -4,7 +4,7 @@ import { hostname, userInfo } from 'node:os';
 import { dirname, relative, resolve } from 'node:path';
 import { createDb, type Db, type DbConfig, dbConfig, type PythonRunner } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel/args';
 import { readTextOrNull } from '@launchwrighthq/kernel/fs';
 import { configSection } from '../config.mts';
 import { type ConfigDocument, configDocumentDrift, configDocumentText, DEFAULT_DOCUMENT_PATH } from '../services/document.mts';
@@ -330,18 +330,7 @@ export const configCommand = {
   app: 'register' as const,
   needs: ['envFileDb', { need: 'configRegistry', as: 'registry' }],
   async run(args: string[], opts: ConfigCommandOptions): Promise<number> {
-    try {
-      return await run(args, opts);
-    } catch (error) {
-      if (error instanceof UsageError) {
-        opts.err(error.message);
-        for (const line of USAGE) opts.err(line);
-        return 2;
-      }
-      if (!(error instanceof LaunchwrightError)) throw error;
-      opts.err(`${error.code}: ${error.message}`);
-      return 1;
-    }
+    return runCommand(() => run(args, opts), { err: opts.err, lines: USAGE });
   },
 };
 

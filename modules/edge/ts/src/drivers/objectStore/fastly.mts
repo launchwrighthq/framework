@@ -1,11 +1,11 @@
 import { LaunchwrightError, systemClock, z } from '@launchwrighthq/kernel';
 import { EdgeBaseDriver, type EdgeDeps, keyName } from '../../services/driver.mts';
-import { amzDate, EMPTY_SHA256, sigV4Authorization } from '../../services/fastly-api.mts';
+import { amzDate, EMPTY_SHA256, sigv4 } from '@launchwrighthq/kernel/crypto';
 import { edgeRequest } from '../../services/provider-fetch.mts';
 import type { EdgeChange, EdgeState } from '../../services/state.mts';
 import { OBJECT_STORE_SPEC_VERSION, type ObjectStoreDriver, type ObjectStoreSettings, type StorageDriverConfig } from './contract.mts';
 
-const config = z.looseObject({
+export const config = z.looseObject({
   /** An Object Storage access key with full access and read-write scope: only that key can create buckets. */
   objectStorageAccessKeyId: z.string().min(1),
   objectStorageSecretAccessKey: z.string().min(1),
@@ -36,7 +36,7 @@ export class FastlyObjectStoreDriver extends EdgeBaseDriver<ObjectStoreSettings>
   private async s3(method: 'HEAD' | 'PUT', bucket: string): Promise<Response> {
     const path = `/${encodeURIComponent(bucket)}`;
     const headers: Record<string, string> = { host: this.host, 'x-amz-content-sha256': EMPTY_SHA256, 'x-amz-date': amzDate(this.now()) };
-    const authorization = sigV4Authorization(
+    const authorization = sigv4(
       {
         accessKeyId: this.cfg.objectStorageAccessKeyId,
         secretAccessKey: this.cfg.objectStorageSecretAccessKey,

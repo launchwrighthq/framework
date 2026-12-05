@@ -17,8 +17,8 @@ export const PG_TIMEOUT_DEFAULTS = { connectTimeoutMs: 5_000, statementTimeoutMs
  * - `pool`: the `pg` pool (size, idle and connect times, TCP keep-alive). `connectTimeoutMs`
  *   defaults to 5,000; the rest to the node-postgres defaults.
  * - `session`: `statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout` and
- *   `application_name` of each `pg` connection. The TS pool sends `PG_TIMEOUT_DEFAULTS` for an
- *   absent statement or idle-in-transaction timeout. 0 turns a timeout off.
+ *   `application_name` of each connection. The statement and idle-in-transaction timeouts default
+ *   to `PG_TIMEOUT_DEFAULTS` in TS and Python. 0 turns a timeout off.
  * - `ssl`: TLS with `verify` and an optional PEM `ca`. It replaces the TLS parameters of `url`.
  * - `adopt`: an earlier migration history that the Launchwright stream starts after, or the
  *   baseline migrations that `lw db adopt --baseline` records on an existing database.
@@ -81,7 +81,7 @@ export const dbSoftDeleteConfig = z
 export type DbSoftDeleteConfig = z.infer<typeof dbSoftDeleteConfig>;
 
 export const dbConfig = z
-  .object({
+  .strictObject({
     driver: z.enum(['pg', 'pglite']).default('pg'),
     url: z.string().min(1).optional(),
     dataDir: z.string().min(1).optional(),
@@ -102,11 +102,11 @@ export const dbConfig = z
       .prefault({}),
     session: z
       .strictObject({
-        /** Absent: 30,000 in the TS pool. Python keeps the server default. 0 turns it off. */
-        statementTimeoutMs: z.number().int().nonnegative().optional(),
+        /** 0 turns it off. */
+        statementTimeoutMs: z.number().int().nonnegative().default(PG_TIMEOUT_DEFAULTS.statementTimeoutMs),
         lockTimeoutMs: z.number().int().nonnegative().optional(),
-        /** Absent: 60,000 in the TS pool. Python keeps the server default. 0 turns it off. */
-        idleInTransactionTimeoutMs: z.number().int().nonnegative().optional(),
+        /** 0 turns it off. */
+        idleInTransactionTimeoutMs: z.number().int().nonnegative().default(PG_TIMEOUT_DEFAULTS.idleInTransactionTimeoutMs),
         applicationName: z
           .string()
           .regex(/^[A-Za-z0-9._:-]{1,63}$/, 'must be 1 to 63 letters, digits, ".", "_", ":" or "-"')
@@ -118,6 +118,10 @@ export const dbConfig = z
     python: dbPythonConfig.optional(),
     testing: dbTestingConfig.optional(),
     softDelete: dbSoftDeleteConfig.prefault({}),
+    /** Python only: the SQL echo of the Python engines. */
+    echo: z.boolean().optional(),
+    /** Python only: the pool size of the Python engines. */
+    pool_size: z.number().int().positive().optional(),
   })
   .superRefine((cfg, ctx) => {
     if (cfg.driver === 'pg' && !cfg.url) {

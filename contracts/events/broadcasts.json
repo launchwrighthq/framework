@@ -1,0 +1,254 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/broadcasts.json",
+  "title": "broadcasts events",
+  "description": "The events of the broadcasts module. CampaignService emits each one through the kernel event bus after the change commits. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "broadcasts.campaign_created",
+        "broadcasts.campaign_updated",
+        "broadcasts.campaign_deleted",
+        "broadcasts.campaign_state_changed"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/broadcasts.campaign_created"
+    },
+    {
+      "$ref": "#/$defs/broadcasts.campaign_updated"
+    },
+    {
+      "$ref": "#/$defs/broadcasts.campaign_deleted"
+    },
+    {
+      "$ref": "#/$defs/broadcasts.campaign_state_changed"
+    }
+  ],
+  "$defs": {
+    "broadcasts.campaign_created": {
+      "title": "campaignCreated",
+      "description": "A draft campaign was created.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "broadcasts.campaign_created"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "campaignId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "draft",
+                "scheduled",
+                "sending",
+                "paused",
+                "done",
+                "cancelled"
+              ]
+            }
+          },
+          "required": [
+            "campaignId",
+            "tenantId",
+            "name",
+            "state"
+          ]
+        }
+      }
+    },
+    "broadcasts.campaign_updated": {
+      "title": "campaignUpdated",
+      "description": "The name, the words, the channels or the audience of a campaign changed. The campaign is draft again.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "broadcasts.campaign_updated"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "campaignId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "draft",
+                "scheduled",
+                "sending",
+                "paused",
+                "done",
+                "cancelled"
+              ]
+            }
+          },
+          "required": [
+            "campaignId",
+            "tenantId",
+            "name",
+            "state"
+          ]
+        }
+      }
+    },
+    "broadcasts.campaign_deleted": {
+      "title": "campaignDeleted",
+      "description": "A draft or a cancelled campaign was deleted.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "broadcasts.campaign_deleted"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "campaignId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "draft",
+                "scheduled",
+                "sending",
+                "paused",
+                "done",
+                "cancelled"
+              ]
+            }
+          },
+          "required": [
+            "campaignId",
+            "tenantId",
+            "name",
+            "state"
+          ]
+        }
+      }
+    },
+    "broadcasts.campaign_state_changed": {
+      "title": "campaignStateChanged",
+      "description": "A campaign moved to scheduled, sending, paused, done or cancelled.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "broadcasts.campaign_state_changed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "campaignId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "draft",
+                "scheduled",
+                "sending",
+                "paused",
+                "done",
+                "cancelled"
+              ]
+            }
+          },
+          "required": [
+            "campaignId",
+            "tenantId",
+            "name",
+            "state"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "broadcasts.campaign_created",
+      "payload": {
+        "campaignId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "name": "Spring sale",
+        "state": "draft"
+      }
+    },
+    {
+      "name": "broadcasts.campaign_updated",
+      "payload": {
+        "campaignId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "name": "Spring sale",
+        "state": "draft"
+      }
+    },
+    {
+      "name": "broadcasts.campaign_deleted",
+      "payload": {
+        "campaignId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "name": "Spring sale",
+        "state": "cancelled"
+      }
+    },
+    {
+      "name": "broadcasts.campaign_state_changed",
+      "payload": {
+        "campaignId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "name": "Spring sale",
+        "state": "sending"
+      }
+    }
+  ]
+}

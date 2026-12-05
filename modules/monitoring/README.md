@@ -161,7 +161,7 @@ capability `start` means `apply` also runs `docker compose up -d`.
 
 | Driver | Config keys | What it does |
 |---|---|---|
-| `local` | `dir` (absolute, required), `start` (`true`), `compose` (`["docker", "compose"]`) | Writes the files and `.env` to `dir` and runs compose there. It refuses a `dir` inside a git work tree. |
+| `local` | `dir` (absolute, required), `start` (`true`), `compose` (`["docker", "compose"]`), `commandTimeoutMs` (`900000`) | Writes the files and `.env` to `dir` and runs compose there. It refuses a `dir` inside a git work tree. |
 | `compose-ssh` | `host` (required), `port` (`22`), `user` (`deploy`), `dir` (`/opt/monitoring`), `start` (`true`), `compose`, and the SSH keys of the `deploy` module: `privateKey` (required), `passphrase`, `hostKeys`, `acceptUnknownHostKeys`, `readyTimeoutMs` | Runs the stack on a remote box. Needs `@launchwrighthq/deploy`. |
 | `fake` | `start` (`true`) | Keeps the files and env in memory. |
 

@@ -29,8 +29,6 @@ export const ORIGIN_COOKIE = '__Host-lw_origin';
 /** The CSRF value of the magic-link confirm form. `HttpOnly`, `SameSite=Strict`. */
 export const LINK_CSRF_COOKIE = '__Host-lw_link';
 
-const OIDC_COOKIE_SECONDS = 600;
-const LINK_CSRF_SECONDS = 3600;
 const CSRF_FORMAT = /^[A-Za-z0-9_-]{43}$/;
 
 function service(ctx: RequestContext) {
@@ -147,7 +145,7 @@ export async function consumeMagicLink({ ctx }: HandlerArgs): Promise<Response> 
   const csrf = linkCsrf(ctx);
   const { redirects } = service(ctx).config;
   const page = linkConfirmPage(ctx.params.token ?? '', csrf, [redirects.afterSignIn, redirects.secondFactor]);
-  return withCookies(page, [linkCsrfCookie(csrf)]);
+  return withCookies(page, [linkCsrfCookie(ctx, csrf)]);
 }
 
 /** The CSRF value of the link cookie: the live one of the request, else a new one. */
@@ -156,8 +154,8 @@ function linkCsrf(ctx: RequestContext): string {
   return current !== undefined && CSRF_FORMAT.test(current) ? current : randomToken();
 }
 
-function linkCsrfCookie(csrf: string): string {
-  return setCookie(LINK_CSRF_COOKIE, csrf, { maxAge: LINK_CSRF_SECONDS, sameSite: 'Strict' });
+function linkCsrfCookie(ctx: RequestContext, csrf: string): string {
+  return setCookie(LINK_CSRF_COOKIE, csrf, { maxAge: service(ctx).config.linkCsrfSeconds, sameSite: 'Strict' });
 }
 
 /** True when the caller asks for JSON, as the sign-in screens of `@launchwrighthq/auth/ui/*` do. */
@@ -171,7 +169,7 @@ function wantsJson(ctx: RequestContext): boolean {
  */
 export async function magicLinkCsrf({ ctx }: HandlerArgs): Promise<Response> {
   const csrf = linkCsrf(ctx);
-  return withCookies(Response.json({ csrf }, { headers: { 'cache-control': 'no-store' } }), [linkCsrfCookie(csrf)]);
+  return withCookies(Response.json({ csrf }, { headers: { 'cache-control': 'no-store' } }), [linkCsrfCookie(ctx, csrf)]);
 }
 
 const confirmInput = z.object({ token: z.string().min(1), csrf: z.string().min(1) });
@@ -238,7 +236,7 @@ export async function oidcStart({ ctx }: HandlerArgs): Promise<Response> {
   const link = ctx.query.link === '1' && (await attachSession(ctx)) !== undefined ? { link: '1' } : {};
   const carry = signValue(secret, Buffer.from(JSON.stringify({ method, ...link, ...result.carry })).toString('base64url'));
   return withCookies(new Response(null, { status: 302, headers: { location: result.redirect, 'cache-control': 'no-store' } }), [
-    setCookie(OIDC_COOKIE, carry, { maxAge: OIDC_COOKIE_SECONDS }),
+    setCookie(OIDC_COOKIE, carry, { maxAge: service(ctx).config.oidcCookieSeconds }),
   ]);
 }
 

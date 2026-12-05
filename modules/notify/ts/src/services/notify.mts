@@ -76,13 +76,14 @@ export class NotifyService {
     private readonly deps: NotifyDeps,
   ) {
     const { db, clock, resolver } = deps;
+    const events = deps.events ?? (() => undefined);
     this.channels = deps.channels;
-    this.preferences = new Preferences(db, this.catalog, clock);
-    this.quiet = new QuietWindows(db, clock);
-    this.subscriptions = new Subscriptions(db);
+    this.preferences = new Preferences(db, this.catalog, clock, events);
+    this.quiet = new QuietWindows(db, clock, events);
+    this.subscriptions = new Subscriptions(db, events);
     this.inbox = new Inbox(db, clock);
     this.deliveries = new Deliveries(db);
-    this.mutes = new Mutes(db, this.catalog);
+    this.mutes = new Mutes(db, this.catalog, events);
     const writer = new DeliveryWriter(deps.queue, clock);
     const { catalog, channels, preferences, quiet, subscriptions, mutes } = this;
     this.campaigns = new CampaignDeliveries({ db, settings, catalog, channels, preferences, subscriptions, mutes, resolver, clock, writer });

@@ -22,14 +22,13 @@ const kindConfig = z.strictObject({
   drivers: driverConfigs.optional(),
 });
 
-/** One role of the model table. Every key besides `driver`, `model` and `languages` is an option. */
-const modelEntry = z
-  .object({
-    driver: z.string().min(1),
-    model: z.string().min(1).optional(),
-    languages: z.array(z.string().min(1)).optional(),
-  })
-  .catchall(z.unknown());
+/** One role of the model table. `extra` holds the options of the driver call and passes through as it is. */
+const modelEntry = z.strictObject({
+  driver: z.string().min(1),
+  model: z.string().min(1).optional(),
+  languages: z.array(z.string().min(1)).optional(),
+  extra: z.record(z.string(), z.unknown()).optional(),
+});
 
 const roles = z.record(z.string(), modelEntry).optional();
 

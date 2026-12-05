@@ -266,6 +266,9 @@ ops: {
 | `gpu` | The rented hosts of the `gpu` module, one line per provider, shape and currency | `metered` |
 | `fake` | Lines from config | any |
 
+The `aws` probe and the `aws` cost source check their config at boot and load the AWS SDK on their
+first read. Import the driver classes from `@launchwrighthq/ops/aws` when you build one by hand.
+
 The `gpu` source reads `gpu_hosts` through the `db` module, so a project that uses it needs both.
 
 ### The Basis of a Number {#the-basis-of-a-number}
@@ -416,6 +419,9 @@ describe('supplier monitor', () => {
 `alertsContract`. Every driver passes its suite against the recorded answers of
 `fixtures/replay/`, so no test calls a supplier. The status app tests run against a fake Bot API on
 PGlite.
+
+`DbStatusStore.save` takes an optional `{ tx }` and then writes in the transaction of the caller.
+See [Joining a Transaction](../architecture/kernel-container.md#joining-a-transaction).
 
 ## Reference {#reference}
 

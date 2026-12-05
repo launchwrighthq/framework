@@ -108,8 +108,9 @@ describe('BrandLoader', () => {
 describe('the re-exports of the brand module', () => {
   it('give the schema and constants of @launchwrighthq/brand, and its loader with the tenancy error codes', async () => {
     // The brand package by path: this test folder sits outside the tenancy package, so the
-    // package name does not resolve here. The real path is the module that tenancy imports.
-    const brand = await import('../../../../../brand/ts/src/index.mts');
+    // package name does not resolve here. The real path is the module that tenancy imports. The
+    // types come from the package name, because tsc -b refuses a relative path into another project.
+    const brand = (await import('../../../../../brand/ts/src/index.mts' as string)) as typeof import('@launchwrighthq/brand');
     expect(brandSchema).toBe(brand.brandSchema);
     expect(BRAND_FILE).toBe(brand.BRAND_FILE);
     expect(BRAND_VARIANTS).toBe(brand.BRAND_VARIANTS);

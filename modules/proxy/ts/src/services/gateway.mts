@@ -1,7 +1,7 @@
 import { BaseDriver, z } from '@launchwrighthq/kernel';
 import {
   type Lease,
-  type LeaseOptions,
+  type LeaseRequest,
   type ProbeResult,
   PROXY_SPEC_VERSION,
   ProxyEndpoint,
@@ -90,7 +90,8 @@ export abstract class GatewayProxyProvider extends BaseDriver implements ProxyPr
     return [];
   }
 
-  async lease(identity: string, sticky: boolean, opts: LeaseOptions = {}): Promise<Lease> {
+  async lease(identity: string, opts: LeaseRequest): Promise<Lease> {
+    const { sticky } = opts;
     const country = checkLeaseOptions(identity, opts);
     const held = sticky ? this.book.held(identity, opts) : undefined;
     if (held) return held;
@@ -108,7 +109,7 @@ export abstract class GatewayProxyProvider extends BaseDriver implements ProxyPr
       ...(country !== undefined ? { country } : {}),
     });
     const ttlMs = sticky ? this.gateway.sessionTtlMinutes * 60_000 - 10_000 : undefined;
-    return this.book.hold(this.book.make(identity, sticky, proxy, ttlMs !== undefined ? { ttlMs } : {}));
+    return this.book.hold(this.book.make(identity, proxy, { sticky, ...(ttlMs !== undefined ? { ttlMs } : {}) }));
   }
 
   async release(lease: Lease): Promise<void> {

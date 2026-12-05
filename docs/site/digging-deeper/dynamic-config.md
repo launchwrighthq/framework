@@ -559,6 +559,10 @@ describe('the podcasts config', () => {
 Call `close()` after each test. The module also tests the rollout buckets of 1000 subject ids in both
 languages, from one fixture.
 
+`set` and `reset` take `tx` in their options. The change, its audit row and its NOTIFY then commit
+with the transaction of the caller. See [Joining a
+Transaction](../architecture/kernel-container.md#joining-a-transaction).
+
 ## Reference {#reference}
 
 - [Module config](../reference/modules/config.md): every config key, export, table and command.

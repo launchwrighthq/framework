@@ -6,7 +6,7 @@ import { classifyProbe } from '../../services/probe.mts';
 import {
   faultOf,
   type Lease,
-  type LeaseOptions,
+  type LeaseRequest,
   type ProbeResult,
   PROXY_SPEC_VERSION,
   ProxyEndpoint,
@@ -60,7 +60,7 @@ export class MobileProxyProvider extends BaseDriver implements ProxyProvider {
     super('mobile', PROXY_SPEC_VERSION, ['country', 'rotate']);
     this.config = mobileConfig.parse(cfg);
     this.profile = deps.profile ?? this.name;
-    this.fetch = deps.fetch ?? ((url, init) => globalThis.fetch(url, init));
+    this.fetch = deps.fetch ?? globalThis.fetch;
     this.book = new LeaseBook(deps.now);
   }
 
@@ -102,7 +102,8 @@ export class MobileProxyProvider extends BaseDriver implements ProxyProvider {
     return [];
   }
 
-  async lease(identity: string, sticky: boolean, opts: LeaseOptions = {}): Promise<Lease> {
+  async lease(identity: string, opts: LeaseRequest): Promise<Lease> {
+    const { sticky } = opts;
     const country = checkLeaseOptions(identity, opts);
     const held = sticky ? this.book.held(identity, opts) : undefined;
     if (held) return held;
@@ -110,7 +111,7 @@ export class MobileProxyProvider extends BaseDriver implements ProxyProvider {
     if (country !== undefined) query.country = country;
     if (opts.exclude?.length) query.exclude = opts.exclude.join(',');
     const proxy = this.endpoint(await this.call('GET', '/pick', query), '/pick');
-    return this.book.hold(this.book.make(identity, sticky, proxy));
+    return this.book.hold(this.book.make(identity, proxy, { sticky }));
   }
 
   async release(lease: Lease): Promise<void> {

@@ -1,10 +1,11 @@
 """Settings section ``config`` of launchwright-config."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from launchwright.kernel import SectionModel
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 
-class ConfigSettings(BaseModel):
+class ConfigSettings(SectionModel):
     """Where the reader finds the registry and the rows.
 
     The keys are the ones of the TS section, in camel case, and the snake case names work too.
@@ -20,6 +21,7 @@ class ConfigSettings(BaseModel):
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    ts_keys = frozenset({"pythonKeys", "pythonPath"})
 
     document: str
     machine_id: str | None = None

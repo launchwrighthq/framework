@@ -103,7 +103,9 @@ await catalog.review(reviewer, row.id, 'approved');
 const approved = await catalog.list(actor, { baseModel: 'flux-dev', reviewStatus: 'approved' });
 ```
 
-`register` writes a `pending` row. Without `version`, the row gets the next version of its owner
+`register` writes a `pending` row and emits `loraRegistered`. Each `review` emits `loraReviewed`
+with the new status, so a listener can load an approved LoRA without polling the catalog. These
+events come from the TS service only. Without `version`, the row gets the next version of its owner
 and name. A taken version fails with `lora.version.exists`. `review` takes `'approved'` or
 `'rejected'` and an optional reason. A later decision replaces an earlier one, so a reviewer can
 withdraw an approval. `review` of an id that the tenant and the system catalog do not hold fails
@@ -427,6 +429,10 @@ describe('brand-style LoRA', () => {
 `launchwright.lora.testing` has `TRAINER_CONTRACT`, the contract suite for a trainer driver of your
 own. The ai-toolkit and musubi-tuner drivers run against stub scripts that print their progress
 lines, so no test loads a model or starts a GPU.
+
+`LoraService.register` and `review` take an optional `{ tx }`. In Python, `LoraCatalog.register`
+takes `conn=`, a SQLAlchemy connection or session, and inserts in a savepoint of it. See [Joining a
+Transaction](../architecture/kernel-container.md#joining-a-transaction).
 
 ## Reference {#reference}
 

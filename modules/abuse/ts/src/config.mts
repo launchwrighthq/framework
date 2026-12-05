@@ -43,12 +43,12 @@ function isRegExp(src: string): boolean {
  * - `bot`: the action of the bot middleware.
  * - `retention`: the schedule, batch size and days of the retention policies.
  */
-export const abuseConfig = z.object({
+export const abuseConfig = z.strictObject({
   cache: z.string().min(1).optional(),
   risk: z
-    .object({
+    .strictObject({
       thresholds: z
-        .object({ allow: score.default(0), review: score.default(30), block: score.default(70) })
+        .strictObject({ allow: score.default(0), review: score.default(30), block: score.default(70) })
         .prefault({})
         .refine((t) => t.allow === 0 && t.review <= t.block, { message: 'allow must be 0, and review must not be over block' }),
       weights: z.record(z.string(), z.number().int().min(0).max(100)).default({}),
@@ -59,33 +59,33 @@ export const abuseConfig = z.object({
     })
     .prefault({}),
   disposable: z
-    .object({
+    .strictObject({
       file: z.string().min(1).optional(),
       extra: z.array(z.string().min(1).toLowerCase()).default([]),
       allow: z.array(z.string().min(1).toLowerCase()).default([]),
     })
     .prefault({}),
   captcha: z
-    .object({
+    .strictObject({
       default: z.string().min(1).default('fake'),
       drivers: z.record(z.string(), z.record(z.string(), z.unknown())).prefault({}),
     })
     .prefault({}),
   bot: z
-    .object({
+    .strictObject({
       action: z.enum(['tag', 'block']).default('tag'),
       allowCrawlers: z.boolean().default(true),
       allow: z.array(z.string().min(1).refine(isRegExp, { message: 'must be a valid regular expression' })).default([]),
     })
     .prefault({}),
   retention: z
-    .object({
+    .strictObject({
       enabled: z.boolean().default(true),
       cron: z.string().min(1).default('17 3 * * *'),
       batch: z.number().int().min(1).max(100_000).default(1_000),
       days: z.record(z.string(), z.number().int().min(1)).default({}),
       audit: z
-        .object({
+        .strictObject({
           enabled: z.boolean().default(true),
           days: z.number().int().min(1).default(365),
         })

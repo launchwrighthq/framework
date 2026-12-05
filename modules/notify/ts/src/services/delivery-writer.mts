@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Db } from '@launchwrighthq/db';
 import type { Clock } from '@launchwrighthq/kernel';
-import type { QueueManager } from '@launchwrighthq/queue';
+import type { DispatchItem, QueueDriver, QueueManager } from '@launchwrighthq/queue';
 import { deliverJob } from '../jobs/deliver.job.mts';
 import { deliveries, type SourceKind } from '../schema.mts';
 
@@ -37,6 +37,14 @@ export interface WrittenDelivery {
   channel: string;
   address: string;
   availableAt: Date;
+}
+
+/** The row of a `notify.deliver` job: its id, job number, send time and tenant. */
+export interface DeliveryJob {
+  id: string;
+  seq: number;
+  availableAt: Date;
+  tenantId: string | null;
 }
 
 /** Rows per insert statement: 1,000 rows of 16 columns stay under the 65,535 parameters of Postgres. */
@@ -91,21 +99,33 @@ export class DeliveryWriter {
    * minutes) is cut: the job then finds the row not due and adds the next job.
    */
   async dispatch(tx: Db, deliveryId: string, seq: number, at: Date, tenantId: string | null, now: Date): Promise<void> {
+    const { payload, ...opts } = this.deliverItem(this.queue().driver(), { id: deliveryId, seq, availableAt: at, tenantId }, now);
+    await this.queue().dispatch(deliverJob, payload, { ...opts, tx });
+  }
+
+  /** Adds the jobs of `rows` in `tx` with one bulk dispatch, with the times of `dispatch`. */
+  async dispatchMany(tx: Db, rows: readonly DeliveryJob[], now: Date): Promise<void> {
+    if (rows.length === 0) return;
     const queue = this.queue();
     const driver = queue.driver();
+    await queue.dispatchMany(
+      deliverJob,
+      rows.map((row) => this.deliverItem(driver, row, now)),
+      { tx },
+    );
+  }
+
+  private deliverItem(driver: QueueDriver, row: DeliveryJob, now: Date): DispatchItem<{ deliveryId: string; seq: number }> {
     const clockNow = this.clock().now();
-    let runAt = at.getTime() > now.getTime() ? at.getTime() - now.getTime() + clockNow : undefined;
+    const at = row.availableAt.getTime();
+    let runAt = at > now.getTime() ? at - now.getTime() + clockNow : undefined;
     if (runAt !== undefined && driver.maxDelayMs !== undefined) runAt = Math.min(runAt, clockNow + driver.maxDelayMs);
     const dedupe = driver.supports('dedupe') || driver.supports('exactlyOnceWindow');
-    await queue.dispatch(
-      deliverJob,
-      { deliveryId, seq },
-      {
-        tx,
-        tenantId,
-        ...(runAt !== undefined && runAt > clockNow ? { runAt: new Date(runAt) } : {}),
-        ...(dedupe ? { dedupeKey: `notify.deliver:${deliveryId}:${seq}` } : {}),
-      },
-    );
+    return {
+      payload: { deliveryId: row.id, seq: row.seq },
+      tenantId: row.tenantId,
+      ...(runAt !== undefined && runAt > clockNow ? { runAt: new Date(runAt) } : {}),
+      ...(dedupe ? { dedupeKey: `notify.deliver:${row.id}:${row.seq}` } : {}),
+    };
   }
 }
