@@ -81,7 +81,10 @@ export const FRAMEWORK_HARNESS = {
   // repo, and the private notes repository at `private/`, which a public clone does not have.
   workspace: { repos: ['../../*', 'private'] },
   // The specs and the implementation plans live in the private notes repository.
+  // Its research notes cite specs of other repositories, so the pointer check leaves them out.
+  // The notes repository reads each pathspec from its own top, so `research/` is its folder.
   specs: {
     dirs: ['private/specs', 'private/plans'],
+    pointerFiles: ['*.md', ':(exclude)research/**'],
   },
 };
