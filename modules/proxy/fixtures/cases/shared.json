@@ -32,21 +32,23 @@
     { "name": "an exit without an expectation is ok", "observation": { "kind": "exit", "ip": "192.0.2.7" }, "refused": "SESSION", "expect": { "ok": true, "exitIp": "192.0.2.7" } },
     { "name": "the expected exit is ok", "observation": { "kind": "exit", "ip": "198.51.100.11" }, "refused": "SESSION", "expectedExit": "198.51.100.11", "expect": { "ok": true, "exitIp": "198.51.100.11" } },
     { "name": "another exit is SESSION", "observation": { "kind": "exit", "ip": "198.51.100.99" }, "refused": "SESSION", "expectedExit": "198.51.100.11", "expect": { "ok": false, "fault": "SESSION", "exitIp": "198.51.100.99" } },
-    { "name": "407 from the proxy is PROVIDER", "observation": { "kind": "status", "status": 407, "via": "proxy" }, "refused": "SESSION", "expect": { "ok": false, "fault": "PROVIDER" } },
-    { "name": "407 from the origin is PROVIDER", "observation": { "kind": "status", "status": 407, "via": "origin" }, "refused": "SESSION", "expect": { "ok": false, "fault": "PROVIDER" } },
-    { "name": "402 from the proxy is PROVIDER", "observation": { "kind": "status", "status": 402, "via": "proxy" }, "refused": "SESSION", "expect": { "ok": false, "fault": "PROVIDER" } },
-    { "name": "403 from the proxy is PROVIDER", "observation": { "kind": "status", "status": 403, "via": "proxy" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "PROVIDER" } },
-    { "name": "403 from the origin is TRANSIENT", "observation": { "kind": "status", "status": 403, "via": "origin" }, "refused": "SESSION", "expect": { "ok": false, "fault": "TRANSIENT" } },
-    { "name": "429 from the proxy is TRANSIENT", "observation": { "kind": "status", "status": 429, "via": "proxy" }, "refused": "SESSION", "expect": { "ok": false, "fault": "TRANSIENT" } },
-    { "name": "502 from the proxy is TRANSIENT", "observation": { "kind": "status", "status": 502, "via": "proxy" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "TRANSIENT" } },
-    { "name": "404 from the proxy is SESSION", "observation": { "kind": "status", "status": 404, "via": "proxy" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "SESSION" } },
+    { "name": "407 from the proxy is PROVIDER", "observation": { "kind": "status", "status": 407, "via": "proxy" }, "refused": "SESSION", "expect": { "ok": false, "fault": "PROVIDER", "status": 407 } },
+    { "name": "407 from the origin is PROVIDER", "observation": { "kind": "status", "status": 407, "via": "origin" }, "refused": "SESSION", "expect": { "ok": false, "fault": "PROVIDER", "status": 407 } },
+    { "name": "402 from the proxy is PROVIDER", "observation": { "kind": "status", "status": 402, "via": "proxy" }, "refused": "SESSION", "expect": { "ok": false, "fault": "PROVIDER", "status": 402 } },
+    { "name": "403 from the proxy is PROVIDER", "observation": { "kind": "status", "status": 403, "via": "proxy" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "PROVIDER", "status": 403 } },
+    { "name": "403 from the origin is TRANSIENT", "observation": { "kind": "status", "status": 403, "via": "origin" }, "refused": "SESSION", "expect": { "ok": false, "fault": "TRANSIENT", "status": 403 } },
+    { "name": "429 from the proxy is TRANSIENT", "observation": { "kind": "status", "status": 429, "via": "proxy" }, "refused": "SESSION", "expect": { "ok": false, "fault": "TRANSIENT", "status": 429 } },
+    { "name": "502 from the proxy is TRANSIENT", "observation": { "kind": "status", "status": 502, "via": "proxy" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "TRANSIENT", "status": 502 } },
+    { "name": "404 from the proxy is SESSION", "observation": { "kind": "status", "status": 404, "via": "proxy" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "SESSION", "status": 404 } },
     { "name": "a refused inventory proxy is SESSION", "observation": { "kind": "refused" }, "refused": "SESSION", "expect": { "ok": false, "fault": "SESSION" } },
     { "name": "a refused gateway is PROVIDER", "observation": { "kind": "refused" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "PROVIDER" } },
     { "name": "a timeout is TRANSIENT", "observation": { "kind": "timeout" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "TRANSIENT" } },
     { "name": "an answer without an address is TRANSIENT", "observation": { "kind": "invalid" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "TRANSIENT" } },
     { "name": "another error is TRANSIENT", "observation": { "kind": "error" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "TRANSIENT" } },
-    { "name": "a PROVIDER fault token is PROVIDER", "observation": { "kind": "fault", "fault": "PROVIDER", "token": "TRAFFIC_EXHAUSTED" }, "refused": "SESSION", "expect": { "ok": false, "fault": "PROVIDER" } },
-    { "name": "a SESSION fault token is SESSION", "observation": { "kind": "fault", "fault": "SESSION", "token": "EXIT_GONE" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "SESSION" } }
+    { "name": "a PROVIDER fault token is PROVIDER", "observation": { "kind": "fault", "fault": "PROVIDER", "token": "TRAFFIC_EXHAUSTED" }, "refused": "SESSION", "expect": { "ok": false, "fault": "PROVIDER", "token": "TRAFFIC_EXHAUSTED" } },
+    { "name": "a SESSION fault token is SESSION", "observation": { "kind": "fault", "fault": "SESSION", "token": "EXIT_GONE" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "SESSION", "token": "EXIT_GONE" } },
+    { "name": "a TRANSIENT fault token is TRANSIENT", "observation": { "kind": "fault", "fault": "TRANSIENT", "token": "NO_RAY" }, "refused": "PROVIDER", "expect": { "ok": false, "fault": "TRANSIENT", "token": "NO_RAY" } },
+    { "name": "a fault token of an answer keeps the status of the answer", "observation": { "kind": "fault", "fault": "PROVIDER", "token": "TRAFFIC_EXHAUSTED", "status": 403 }, "refused": "SESSION", "expect": { "ok": false, "fault": "PROVIDER", "token": "TRAFFIC_EXHAUSTED", "status": 403 } }
   ],
   "probe": [
     {
@@ -63,7 +65,7 @@
       "name": "the first failed answer ends the probe",
       "answers": [{ "status": 503, "text": "busy" }, { "status": 200, "body": { "ip": "192.0.2.7" } }],
       "calls": 1,
-      "expect": { "ok": false, "fault": "TRANSIENT", "reason": "origin status 503" }
+      "expect": { "ok": false, "fault": "TRANSIENT", "reason": "origin status 503", "status": 503 }
     },
     {
       "name": "the first answer that names a country gives the country",
@@ -106,25 +108,25 @@
       "name": "a PROVIDER token in the body of a non-2xx answer is PROVIDER",
       "tokens": { "PROVIDER": ["TRAFFIC_EXHAUSTED"] },
       "answers": [{ "status": 403, "text": "403 TRAFFIC_EXHAUSTED" }],
-      "expect": { "ok": false, "fault": "PROVIDER", "reason": "fault token TRAFFIC_EXHAUSTED" }
+      "expect": { "ok": false, "fault": "PROVIDER", "reason": "fault token TRAFFIC_EXHAUSTED", "token": "TRAFFIC_EXHAUSTED", "status": 403 }
     },
     {
       "name": "a SESSION token in the text of a proxy error is SESSION",
       "tokens": { "SESSION": ["EXIT_GONE"] },
       "answers": [{ "error": "502 EXIT_GONE" }],
-      "expect": { "ok": false, "fault": "SESSION", "reason": "fault token EXIT_GONE" }
+      "expect": { "ok": false, "fault": "SESSION", "reason": "fault token EXIT_GONE", "token": "EXIT_GONE" }
     },
     {
       "name": "PROVIDER tokens are checked before SESSION tokens",
       "tokens": { "PROVIDER": ["TRAFFIC_EXHAUSTED"], "SESSION": ["EXIT_GONE"] },
       "answers": [{ "error": "502 EXIT_GONE TRAFFIC_EXHAUSTED" }],
-      "expect": { "ok": false, "fault": "PROVIDER", "reason": "fault token TRAFFIC_EXHAUSTED" }
+      "expect": { "ok": false, "fault": "PROVIDER", "reason": "fault token TRAFFIC_EXHAUSTED", "token": "TRAFFIC_EXHAUSTED" }
     },
     {
       "name": "a token inside a longer word does not count",
       "tokens": { "PROVIDER": ["TRAFFIC_EXHAUSTED"] },
       "answers": [{ "status": 403, "text": "NO_TRAFFIC_EXHAUSTED_YET" }],
-      "expect": { "ok": false, "fault": "TRANSIENT", "reason": "origin status 403" }
+      "expect": { "ok": false, "fault": "TRANSIENT", "reason": "origin status 403", "status": 403 }
     },
     {
       "name": "a token in the body of a 2xx answer does not count",
@@ -137,6 +139,24 @@
       "expectedExit": "192.0.2.7",
       "answers": [{ "status": 200, "body": { "ip": "192.0.2.7" } }, { "status": 200, "text": "ip=192.0.2.9" }],
       "expect": { "ok": false, "fault": "SESSION", "exitIp": "192.0.2.9", "reason": "exit 192.0.2.9 is not 192.0.2.7" }
+    },
+    {
+      "name": "a TRANSIENT token in the text of a proxy error is TRANSIENT",
+      "tokens": { "PROVIDER": ["TRAFFIC_EXHAUSTED"], "TRANSIENT": ["NO_RAY"] },
+      "answers": [{ "error": "404 NO_RAY" }],
+      "expect": { "ok": false, "fault": "TRANSIENT", "reason": "fault token NO_RAY", "token": "NO_RAY" }
+    },
+    {
+      "name": "SESSION tokens are checked before TRANSIENT tokens",
+      "tokens": { "TRANSIENT": ["NO_RAY"], "SESSION": ["EXIT_GONE"] },
+      "answers": [{ "status": 404, "text": "NO_RAY EXIT_GONE" }],
+      "expect": { "ok": false, "fault": "SESSION", "reason": "fault token EXIT_GONE", "token": "EXIT_GONE", "status": 404 }
+    },
+    {
+      "name": "a 407 answer names its status",
+      "tokens": { "TRANSIENT": ["NO_RAY"] },
+      "answers": [{ "status": 407, "text": "Proxy Authentication Required" }],
+      "expect": { "ok": false, "fault": "PROVIDER", "reason": "proxy status 407", "status": 407 }
     }
   ],
   "dialIpv4": {

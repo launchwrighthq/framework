@@ -15,7 +15,7 @@ export const probeKeys = {
   /** True: an IPv6 exit is a SESSION fault. */
   probeIpv4: flag(z.boolean().default(false)),
   /** Provider error tokens by scope. Left out: the tokens of the driver. */
-  faultTokens: z.object({ PROVIDER: tokenList.optional(), SESSION: tokenList.optional() }).strict().optional(),
+  faultTokens: z.object({ PROVIDER: tokenList.optional(), SESSION: tokenList.optional(), TRANSIENT: tokenList.optional() }).strict().optional(),
 };
 
 /** The parsed probe keys. */

@@ -63,7 +63,7 @@ describe('probe settings of a gateway profile', () => {
       },
     });
     const result = await d.probe((await d.lease('session-1', { sticky: true })).proxy);
-    expect(result).toEqual({ ok: false, fault: 'PROVIDER', reason: 'fault token TRAFFIC_EXHAUSTED' });
+    expect(result).toEqual({ ok: false, fault: 'PROVIDER', reason: 'fault token TRAFFIC_EXHAUSTED', token: 'TRAFFIC_EXHAUSTED' });
   });
 
   it('reads probeIpv4 from the text of an env key', async () => {

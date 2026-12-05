@@ -107,7 +107,7 @@ The probe fields of `webshare`, `dataimpulse` and `iproyal`:
 | `probeUrls` | `[probeUrl]` | 1 to 3 targets, asked in order through the same proxy. Every answer must give one exit. |
 | `probeTimeoutMs` | `10000` | The timeout of each request. |
 | `probeIpv4` | `false` | `true`: an IPv6 exit is `SESSION`, with the reason `exit <ip> is not IPv4`. |
-| `faultTokens` | per driver | `{ PROVIDER?: string[], SESSION?: string[] }`. Replaces the tokens of the driver. `dataimpulse` has `{ PROVIDER: ['TRAFFIC_EXHAUSTED'] }`, the others none. |
+| `faultTokens` | per driver | `{ PROVIDER?: string[], SESSION?: string[], TRANSIENT?: string[] }`. Replaces the tokens of the driver. `dataimpulse` has `{ PROVIDER: ['TRAFFIC_EXHAUSTED'] }`, the others none. |
 
 `dialIpv4: true` makes each new lease of a gateway profile resolve the gateway host and put its
 first global IPv4 address in `host`. The gateway schemes are `http` and `socks5`, so no TLS name
@@ -250,7 +250,8 @@ session of a gateway or mobile profile.
 
 - `name` is the driver kind. Every endpoint and lease carries `profile`, and an endpoint also
   carries `driver`.
-- `probe()` never throws for a network failure. It gives `{ ok, fault, exitIp, country, reason }`.
+- `probe()` never throws for a network failure. It gives
+  `{ ok, fault, exitIp, country, reason, token, status }`.
 - A failed call throws `ProxyFault` with `scope`.
 
 Probe rules (the same on both sides, `fixtures/cases/shared.json`):
@@ -262,7 +263,12 @@ Probe rules (the same on both sides, `fixtures/cases/shared.json`):
   daemon.
 - A timeout, an answer without an address and any other error is `TRANSIENT`.
 - A fault token of the profile in the body of a non-2xx answer, or in the text of a proxy error,
-  sets its scope. `PROVIDER` tokens are checked first. A token counts as a whole word only.
+  sets its scope. The scopes are checked in the order `PROVIDER`, `SESSION`, `TRANSIENT`, and the
+  first token that matches wins. A token counts as a whole word only.
+- A fault that a token set names the token in `ProbeResult.token`. A fault of an HTTP status names
+  the status in `ProbeResult.status`. A token in the body of an answer also gives the status of
+  that answer; a token in the text of a proxy error gives no status. `reason` keeps its text, so
+  a caller builds a public code from `token` and `status` and never parses `reason`.
 - A JSON answer that names `country`, `country_code` or `countryCode` gives `ProbeResult.country`.
 - A text answer of `key=value` lines, as `https://1.1.1.1/cdn-cgi/trace` gives, yields the address
   from `ip=` and the country from `loc=`. `XX` and `T1` give no country.

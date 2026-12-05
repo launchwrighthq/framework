@@ -177,6 +177,10 @@ export interface ProbeResult {
   country?: string;
   /** A short reason without secrets. */
   reason?: string;
+  /** The fault token that the answer or the error held, when a token set the fault. */
+  token?: string;
+  /** The HTTP status that set the fault, or the status of the answer that held `token`. */
+  status?: number;
 }
 
 /** The answer of a `replace()` request. */

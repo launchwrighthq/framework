@@ -89,10 +89,11 @@ async def test_maps_the_traffic_exhausted_answer_to_provider() -> None:
 
     d = DataImpulseProxyProvider(G["dataimpulse"], probe_fetch=refused)
     result = await d.probe((await d.lease("session-1", True)).proxy)
-    assert (result.ok, result.fault, result.reason) == (
+    assert (result.ok, result.fault, result.reason, result.token) == (
         False,
         "PROVIDER",
         "fault token TRAFFIC_EXHAUSTED",
+        "TRAFFIC_EXHAUSTED",
     )
 
 

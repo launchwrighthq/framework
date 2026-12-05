@@ -53,6 +53,7 @@ export {
   DEFAULT_PROBE_URL,
   defaultProbeFetch,
   type FaultTokens,
+  type TokenScope,
   faultToken,
   observeError,
   observeResponse,

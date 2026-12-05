@@ -245,7 +245,10 @@ for one holder or one exit retries once, then throws `proxy.assign.race`.
 | `load(task)` | The live assignments per exit inside one task, with profile and country. |
 | `status()` | Per profile: the breaker state, the valid exits per country, the live assignments per task and the ban count. |
 
-`probe` never throws for a network failure. It returns `{ ok, fault, exitIp, country, reason }`.
+`probe` never throws for a network failure. It returns
+`{ ok, fault, exitIp, country, reason, token, status }`. `token` is the fault token that set the
+fault, and `status` is the HTTP status that set it. Build a public code from these two fields, and
+never parse `reason`.
 
 A profile of `webshare`, `dataimpulse` or `iproyal` takes these probe fields:
 
@@ -385,9 +388,12 @@ error is `TRANSIENT`. A JSON answer with `country`, `country_code` or `countryCo
 country.
 
 A provider can name the fault in its answer. `faultTokens` of a profile maps such tokens to a
-scope: `{ PROVIDER?: string[], SESSION?: string[] }`. A token found as a whole word in the body of
-a non-2xx answer, or in the text of a proxy error, sets its scope, with the reason
-`fault token <token>`. `PROVIDER` tokens are checked first. `dataimpulse` has the default
+scope: `{ PROVIDER?: string[], SESSION?: string[], TRANSIENT?: string[] }`. A token found as a
+whole word in the body of a non-2xx answer, or in the text of a proxy error, sets its scope, with
+the reason `fault token <token>`. The scopes are checked in the order `PROVIDER`, `SESSION`,
+`TRANSIENT`, and the first token that matches wins. The result names the token in `token`. A token
+in the body of an answer also gives the status of that answer in `status`, and a token in the text
+of a proxy error gives no status. `dataimpulse` has the default
 `{ PROVIDER: ['TRAFFIC_EXHAUSTED'] }`, and a `faultTokens` field replaces it. The other drivers
 have no default.
 

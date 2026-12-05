@@ -36,7 +36,7 @@ describe('cases.json: probe classification', () => {
   for (const c of CASES.classify) {
     it(`${c.name}`, () => {
       const result = classifyProbe(c.observation, { refused: c.refused }, c.expectedExit);
-      expect({ ok: result.ok, fault: result.fault, exitIp: result.exitIp }).toEqual({ fault: undefined, exitIp: undefined, ...c.expect });
+      expect({ ...result, reason: undefined }).toEqual(c.expect);
     });
   }
 });

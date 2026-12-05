@@ -128,6 +128,10 @@ class ProbeResult:
     reason: str | None = None
     #: The country of the exit (ISO 3166-1 alpha-2, upper case), when the probe target tells it.
     country: str | None = None
+    #: The fault token that the answer or the error held, when a token set the fault.
+    token: str | None = None
+    #: The HTTP status that set the fault, or the status of the answer that held ``token``.
+    status: int | None = None
 
 
 @dataclass(frozen=True)

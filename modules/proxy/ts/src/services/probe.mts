@@ -33,6 +33,7 @@ export const defaultProbeFetch: ProbeFetch = async (url, proxy, init) => {
  * - `refused`: the proxy refused the TCP connection.
  * - `timeout`, `invalid` (the answer had no address), `error` (anything else).
  * - `fault`: a fault token of the driver in the body of a non-2xx answer or in a proxy error.
+ *   `status` is the status of the answer that held the token; a token of an error text has none.
  */
 export type ProbeObservation =
   | { kind: 'exit'; ip: string; country?: string }
@@ -41,25 +42,28 @@ export type ProbeObservation =
   | { kind: 'timeout' }
   | { kind: 'invalid' }
   | { kind: 'error' }
-  | { kind: 'fault'; fault: FaultScope; token: string };
+  | { kind: 'fault'; fault: FaultScope; token: string; status?: number };
+
+/** The scopes that a fault token can set. */
+export type TokenScope = 'PROVIDER' | 'SESSION' | 'TRANSIENT';
 
 /** Provider error tokens by the scope that each one sets, such as `{ PROVIDER: ['TRAFFIC_EXHAUSTED'] }`. */
-export type FaultTokens = Partial<Record<'PROVIDER' | 'SESSION', readonly string[]>>;
+export type FaultTokens = Partial<Record<TokenScope, readonly string[]>>;
 
 /**
  * Per-driver rules. `refused` is the scope of a refused connection to the proxy. A token of
  * `tokens` in the body of a non-2xx answer or in the text of a proxy error sets its scope;
- * PROVIDER tokens are checked first.
+ * the scopes are checked in the order PROVIDER, SESSION, TRANSIENT.
  */
 export interface ProbeRules {
   refused: FaultScope;
   tokens?: FaultTokens;
 }
 
-const TOKEN_SCOPES = ['PROVIDER', 'SESSION'] as const;
+const TOKEN_SCOPES: readonly TokenScope[] = ['PROVIDER', 'SESSION', 'TRANSIENT'];
 
-/** The fault observation of the first token that `text` holds as a whole word, PROVIDER first. */
-export function faultToken(text: string, tokens: FaultTokens | undefined): ProbeObservation | undefined {
+/** The fault observation of the first token that `text` holds as a whole word, in the scope order PROVIDER, SESSION, TRANSIENT. */
+export function faultToken(text: string, tokens: FaultTokens | undefined): Extract<ProbeObservation, { kind: 'fault' }> | undefined {
   for (const fault of TOKEN_SCOPES) {
     for (const token of tokens?.[fault] ?? []) {
       const word = new RegExp(`(?<![A-Za-z0-9_])${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_])`);
@@ -89,7 +93,7 @@ export function classifyProbe(obs: ProbeObservation, rules: ProbeRules, expected
       if (s === 407 || (obs.via === 'proxy' && PROVIDER_STATUSES.has(s))) fault = 'PROVIDER';
       else if (s === 429 || s >= 500 || obs.via === 'origin') fault = 'TRANSIENT';
       else fault = 'SESSION';
-      return { ok: false, fault, reason: `${obs.via} status ${s}` };
+      return { ok: false, fault, reason: `${obs.via} status ${s}`, status: s };
     }
     case 'refused':
       return { ok: false, fault: rules.refused, reason: 'connection refused' };
@@ -100,7 +104,7 @@ export function classifyProbe(obs: ProbeObservation, rules: ProbeRules, expected
     case 'error':
       return { ok: false, fault: 'TRANSIENT', reason: 'request failed' };
     case 'fault':
-      return { ok: false, fault: obs.fault, reason: `fault token ${obs.token}` };
+      return { ok: false, fault: obs.fault, reason: `fault token ${obs.token}`, token: obs.token, ...(obs.status !== undefined ? { status: obs.status } : {}) };
   }
 }
 
@@ -162,7 +166,7 @@ export async function observeResponse(res: Response, tokens?: FaultTokens): Prom
   const failed = res.status < 200 || res.status > 299;
   if (failed && tokens !== undefined) {
     const token = faultToken((await res.text()).slice(0, 4096), tokens);
-    if (token) return token;
+    if (token) return { ...token, status: res.status };
   }
   if (res.status === 407) return { kind: 'status', status: 407, via: 'proxy' };
   if (failed) return { kind: 'status', status: res.status, via: 'origin' };
@@ -215,8 +219,9 @@ async function probeOne(proxy: ProxyEndpoint, url: string, o: ProbeThroughOption
 /**
  * Probes one proxy: one GET per target in order, each through `classifyProbe`. The first failed
  * answer ends the probe. Answers that pass must give one exit address, else the result is
- * SESSION; the first answer that names a country gives the country. Never throws for a network
- * failure.
+ * SESSION; the first answer that names a country gives the country. A fault that a token of
+ * `rules.tokens` set names the token in `token`, and a fault of an HTTP status names it in
+ * `status`. Never throws for a network failure.
  */
 export async function probeThrough(proxy: ProxyEndpoint, o: ProbeThroughOptions): Promise<ProbeResult> {
   const urls = typeof o.url === 'string' ? [o.url] : o.url;

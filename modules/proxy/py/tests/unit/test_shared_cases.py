@@ -67,10 +67,12 @@ def test_classify(case: dict[str, Any]) -> None:
         Observation.of(case["observation"]), case["refused"], case.get("expectedExit")
     )
     expect = case["expect"]
-    assert (result.ok, result.fault, result.exit_ip) == (
+    assert (result.ok, result.fault, result.exit_ip, result.token, result.status) == (
         expect["ok"],
         expect.get("fault"),
         expect.get("exitIp"),
+        expect.get("token"),
+        expect.get("status"),
     )
 
 
@@ -102,12 +104,23 @@ async def test_probe(case: dict[str, Any]) -> None:
         tokens=case.get("tokens"),
     )
     expect = case["expect"]
-    assert (result.ok, result.fault, result.exit_ip, result.reason, result.country) == (
+    seen = (
+        result.ok,
+        result.fault,
+        result.exit_ip,
+        result.reason,
+        result.country,
+        result.token,
+        result.status,
+    )
+    assert seen == (
         expect["ok"],
         expect.get("fault"),
         expect.get("exitIp"),
         expect.get("reason"),
         expect.get("country"),
+        expect.get("token"),
+        expect.get("status"),
     )
     assert len(asked) == case.get("calls", len(case["answers"]))
 

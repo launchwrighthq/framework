@@ -7,7 +7,7 @@ import ipaddress
 import json
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 import httpx
@@ -25,14 +25,15 @@ type ProbeFetch = Callable[[str, Proxy, float], Awaitable[httpx.Response]]
 type ObservationKind = Literal["exit", "status", "refused", "timeout", "invalid", "error", "fault"]
 
 #: Provider error tokens by the scope that each one sets, such as
-#: ``{"PROVIDER": ["TRAFFIC_EXHAUSTED"]}``. PROVIDER tokens are checked first.
+#: ``{"PROVIDER": ["TRAFFIC_EXHAUSTED"]}``. The scopes are checked in the order PROVIDER,
+#: SESSION, TRANSIENT.
 type FaultTokens = Mapping[TokenScope, Sequence[str]]
 #: The scopes that a fault token can set.
-type TokenScope = Literal["PROVIDER", "SESSION"]
+type TokenScope = Literal["PROVIDER", "SESSION", "TRANSIENT"]
 
 _PROVIDER_STATUSES = frozenset({401, 402, 403, 407})
 _STATUS_PREFIX = re.compile(r"^\s*(\d{3})\b")
-_TOKEN_SCOPES: tuple[TokenScope, ...] = ("PROVIDER", "SESSION")
+_TOKEN_SCOPES: tuple[TokenScope, ...] = ("PROVIDER", "SESSION", "TRANSIENT")
 #: The values of a ``loc=`` line that name no country.
 _NO_COUNTRY = frozenset({"XX", "T1"})
 
@@ -48,7 +49,8 @@ class Observation:
     #: The exit country, when the target answers one (``country``, ``country_code`` or
     #: ``countryCode`` of JSON, or ``loc=`` of a text answer).
     country: str | None = None
-    #: The scope and the token of a ``fault`` observation.
+    #: The scope and the token of a ``fault`` observation. Its ``status`` is the status of the
+    #: answer that held the token; a token of an error text has none.
     fault: FaultScope | None = None
     token: str | None = None
 
@@ -66,8 +68,8 @@ class Observation:
 
 
 def fault_token(text: str, tokens: FaultTokens | None) -> Observation | None:
-    """The ``fault`` observation of the first token that ``text`` holds as a whole word,
-    PROVIDER first."""
+    """The ``fault`` observation of the first token that ``text`` holds as a whole word, in the
+    scope order PROVIDER, SESSION, TRANSIENT."""
     for scope in _TOKEN_SCOPES:
         for token in (tokens or {}).get(scope, ()):
             if re.search(rf"(?<![A-Za-z0-9_]){re.escape(token)}(?![A-Za-z0-9_])", text):
@@ -99,7 +101,7 @@ def classify_probe(
             fault = "TRANSIENT"
         else:
             fault = "SESSION"
-        return ProbeResult(False, fault, reason=f"{obs.via} status {status}")
+        return ProbeResult(False, fault, reason=f"{obs.via} status {status}", status=obs.status)
     if obs.kind == "refused":
         return ProbeResult(False, refused, reason="connection refused")
     if obs.kind == "timeout":
@@ -107,7 +109,8 @@ def classify_probe(
     if obs.kind == "invalid":
         return ProbeResult(False, "TRANSIENT", reason="no exit address in the answer")
     if obs.kind == "fault" and obs.fault is not None:
-        return ProbeResult(False, obs.fault, reason=f"fault token {obs.token}")
+        reason = f"fault token {obs.token}"
+        return ProbeResult(False, obs.fault, reason=reason, token=obs.token, status=obs.status)
     return ProbeResult(False, "TRANSIENT", reason="request failed")
 
 
@@ -180,7 +183,7 @@ def observe_response(response: httpx.Response, tokens: FaultTokens | None = None
     if failed and tokens is not None:
         token = fault_token(response.text[:4096], tokens)
         if token is not None:
-            return token
+            return replace(token, status=response.status_code)
     if response.status_code == 407:
         return Observation("status", status=407, via="proxy")
     if failed:
@@ -248,7 +251,9 @@ async def probe_through(
     """Probe one proxy: one GET per target of ``url`` in order, each through
     ``classify_probe``. The first failed answer ends the probe. Answers that pass must give one
     exit address, else the result is SESSION; the first answer that names a country gives the
-    country. With ``ipv4``, an IPv6 exit is SESSION. Never raises for a network failure."""
+    country. With ``ipv4``, an IPv6 exit is SESSION. A fault that a token of ``tokens`` set
+    names the token in ``token``, and a fault of an HTTP status names it in ``status``. Never
+    raises for a network failure."""
     urls = [url] if isinstance(url, str) else list(url)
     if not urls:
         raise LaunchwrightError("proxy.probe.invalid", "probe_through needs a target URL")
@@ -268,8 +273,7 @@ async def probe_through(
         if not result.ok:
             if result.reason is None:
                 return result
-            reason = scrub(result.reason, [proxy.secret()])
-            return ProbeResult(result.ok, result.fault, result.exit_ip, reason, result.country)
+            return replace(result, reason=scrub(result.reason, [proxy.secret()]))
         exits.append(result.exit_ip or "")
         country = country or result.country
     other = next((ip for ip in exits if ip != exits[0]), None)
