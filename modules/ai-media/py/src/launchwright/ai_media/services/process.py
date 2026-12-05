@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Callable, Sequence
-from typing import Protocol
+from collections.abc import Callable, Mapping, Sequence
+from typing import IO, Protocol
 
 from launchwright.kernel import LaunchwrightError
 
@@ -32,15 +32,49 @@ def client_host(host: str) -> str:
     return "127.0.0.1" if host in ANY_HOST else host
 
 
-def spawn_process(command: Sequence[str], *, code: str = "ai-media.served.spawn") -> Process:
-    """Start the command. Its output goes to the output of this process."""
+def child_env(
+    base: Mapping[str, str], withhold: Sequence[str], extra: Mapping[str, str]
+) -> dict[str, str]:
+    """The environment of a child: ``base`` without the names of ``withhold``, then ``extra``.
+
+    An entry of ``withhold`` is a name, or a prefix that ends in ``*``: ``AWS_*`` withholds
+    every name that starts with ``AWS_``.
+    """
+    names = {entry for entry in withhold if not entry.endswith("*")}
+    prefixes = tuple(entry[:-1] for entry in withhold if entry.endswith("*"))
+    kept = {
+        name: value
+        for name, value in base.items()
+        if name not in names and not name.startswith(prefixes)
+    }
+    return {**kept, **extra}
+
+
+def spawn_process(
+    command: Sequence[str],
+    *,
+    code: str = "ai-media.served.spawn",
+    env: Mapping[str, str] | None = None,
+    cwd: str | None = None,
+    log: IO[bytes] | None = None,
+) -> Process:
+    """Start the command. ``env`` is its whole environment, default the one of this process.
+    ``cwd`` is its folder. ``log`` takes its stdout and stderr, default the output of this
+    process. A command or a folder that does not exist raises ``code``."""
     try:
         # No timeout: the server runs until its stop. ``wait_ready`` bounds the wait for
         # readiness.
-        return subprocess.Popen(list(command))
+        return subprocess.Popen(
+            list(command),
+            env=None if env is None else dict(env),
+            cwd=cwd,
+            stdout=log,
+            stderr=subprocess.STDOUT if log is not None else None,
+        )
     except OSError as e:
+        context = {"binary": command[0]} if cwd is None else {"binary": command[0], "cwd": cwd}
         raise LaunchwrightError(
-            code, f"Cannot start '{command[0]}': {e.strerror}", context={"binary": command[0]}
+            code, f"Cannot start '{command[0]}': {e.strerror}", context=context
         ) from e
 
 

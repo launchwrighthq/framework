@@ -1,3 +1,4 @@
+import os
 import shutil
 import socket
 from pathlib import Path
@@ -51,3 +52,51 @@ def test_start_of_a_missing_command_raises_spawn(tmp_path: Path) -> None:
     missing = str(tmp_path / "no-comfyui")
     error = raises("ai-media.comfyui.spawn", ComfyServer(settings([missing])).start)
     assert error.context["binary"] == missing
+
+
+def test_start_runs_comfyui_in_its_folder_without_the_withheld_variables(
+    binary: str, tmp_path: Path
+) -> None:
+    work = tmp_path / "work"
+    work.mkdir()
+    log_file = tmp_path / "logs" / "comfyui.log"
+    names = ["LW_BROKER_TOKEN", "AWS_REGION", "COMFY_MODE"]
+    shown = [part for name in names for part in ("--env", name)]
+    comfy = ComfyServer(
+        {
+            **settings([binary, *shown]),
+            "cwd": str(work),
+            "env": {"COMFY_MODE": "gpu"},
+            "withholdEnv": ["LW_BROKER_TOKEN", "AWS_*"],
+            "logFile": str(log_file),
+        },
+        environ={**os.environ, "LW_BROKER_TOKEN": "synthetic-token", "AWS_REGION": "eu"},
+    )
+    with comfy:
+        assert comfy.state == "ready"
+    assert log_file.read_text().splitlines() == [
+        f"cwd={work.resolve()}",
+        "LW_BROKER_TOKEN is unset",
+        "AWS_REGION is unset",
+        "COMFY_MODE=gpu",
+    ]
+
+
+def test_start_appends_the_output_of_a_crashed_server_to_the_log_file(
+    binary: str, tmp_path: Path
+) -> None:
+    log_file = tmp_path / "comfyui.log"
+    log_file.write_text("an earlier run\n")
+    comfy = ComfyServer({**settings([binary, "--crash"]), "logFile": str(log_file)})
+    raises("ai-media.comfyui.exited", comfy.start)
+    lines = log_file.read_text().splitlines()
+    assert lines[0] == "an earlier run"
+    assert lines[-1] == "RuntimeError: Found no NVIDIA driver on your system."
+
+
+def test_start_in_a_missing_folder_raises_spawn(binary: str, tmp_path: Path) -> None:
+    missing = str(tmp_path / "no-folder")
+    comfy = ComfyServer({**settings([binary]), "cwd": missing})
+    error = raises("ai-media.comfyui.spawn", comfy.start)
+    assert error.context["cwd"] == missing
+    assert comfy.state == "stopped"

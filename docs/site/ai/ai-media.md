@@ -516,6 +516,38 @@ first raises `ai-media.comfyui.exited`, and no answer in time raises
 `ai-media.comfyui.spawn`. `stop()` sends SIGTERM, then SIGKILL after 30 seconds. `base_url` is
 the URL that the `baseUrl` of the driver names.
 
+The server can run with its own environment and under supervision:
+
+| Key | Default | Behavior |
+|---|---|---|
+| `withholdEnv` | `[]` | The server gets the environment of this process without each listed name. A name that ends in `*` is a prefix, for example `["LW_BROKER_TOKEN", "AWS_*"]`. |
+| `env` | `{}` | Variables for the server, added after `withholdEnv`. |
+| `cwd` | none | The server starts in this folder. A missing folder raises `ai-media.comfyui.spawn`. |
+| `logFile` | none | The output of the server is appended to this file. Without the key, it goes to the output of this process. |
+| `restart` | `maxRestarts` `0` | `maxRestarts`, `backoffSeconds` (`5`), `backoffMaxSeconds` (`300`) and `stableSeconds` (`600`). `0` restarts nothing. |
+| `watchSeconds` | `0` | Above 0: a daemon thread runs `check()` at this interval. |
+
+`check()` is one supervision pass. It returns the `state`: `stopped`, `starting`, `ready`, `down`
+or `failed`. It marks a `ready` server `down` when its process exited or its ready probe fails,
+and starts it again after the backoff. `check()` waits for nothing: the server is `starting`
+until a later `check()` sees it ready. A server that went down more than `maxRestarts` times is
+`failed` at once and stays down until the next `start()`. `require()` raises
+`ai-media.comfyui.unavailable` unless the state is `ready`. Its context holds `retryable: true`, so
+the caller can try again later or on another host:
+
+```python
+comfy = ComfyServer({
+    "command": ["python", "main.py", "--listen", "127.0.0.1", "--port", "8188"],
+    "cwd": "/opt/comfyui",
+    "withholdEnv": ["LW_BROKER_TOKEN", "AWS_*"],
+    "logFile": "/var/log/podcasts/comfyui.log",
+    "restart": {"maxRestarts": 5},
+    "watchSeconds": 10,
+})
+comfy.start()
+comfy.require()  # before each call of the driver
+```
+
 ## Reading Results From TypeScript {#reading-results-from-typescript}
 
 The TypeScript package `@launchwrighthq/ai-media` runs no driver. It exports the types of the

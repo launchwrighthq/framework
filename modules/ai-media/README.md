@@ -17,7 +17,7 @@ served engine starts vLLM or SGLang and gives `llm` an OpenAI-compatible endpoin
 | Service | `AiMedia` | The managers `ffmpeg`, `stt`, `tts`, `image`, `image_edit`, `video`, `talking`, `guard`, `likeness`, plus calls by role: `transcribe`, `synthesize`, `generate_image`, `edit_image`, `generate_video`, `animate_talking`, `moderate`, and `compare_likeness` with the default likeness driver. `served(name)` gives a served engine |
 | Served engine | `ServedEngine` | One `vllm serve` or SGLang process (`family`): `start`, `stop`, `ready`, `command`, `base_url` and `llm_profile` |
 | Face of an image | `DetectedFace` | `embedding`, `box` and `age` of one face, from `InsightFaceLikenessDriver.faces(image)` |
-| ComfyUI server | `ComfyServer`, `ComfyServerSettings` | One ComfyUI process: `start` waits for 200 on `readyPath`, `stop`, `ready`, `base_url` |
+| ComfyUI server | `ComfyServer`, `ComfyServerSettings`, `RestartSettings`, `ServerState` | One supervised ComfyUI process: `start` waits for 200 on `readyPath`, `stop`, `ready`, `check`, `require`, `state`, `base_url` |
 | Provider | `AiMediaProvider` | Binds `AiMedia` at APP scope. Boot builds each configured driver and each driver that the model table names |
 | Model table | `ModelTable`, `ModelChoice` | `[<kind>.<role>]` entries with `driver`, `model` and the options in `extra` |
 | tts registry | `TtsRegistry` | Engines keyed `(language, engine)`. `fr-FR` matches an engine for `fr` |
@@ -180,6 +180,47 @@ spawns the command and waits for 200 on the ready path. A process that exits fir
 that cannot start raises `ai-media.comfyui.spawn`. `stop()` sends SIGTERM, then SIGKILL after 30
 seconds, and `with server:` starts and stops it. `ServedEngine` and `ComfyServer` share one spawn,
 wait and stop code path (`services/process.py`).
+
+The process and supervision keys. Each one keeps the earlier behavior when it is not set:
+
+| Key | Default | Behavior |
+|---|---|---|
+| `withholdEnv` | `[]` | The server gets the environment of this process without each listed name and without each name that starts with a listed prefix. A prefix ends in `*`, for example `["LW_BROKER_TOKEN", "AWS_*"]`. |
+| `env` | `{}` | Variables for the server, added after `withholdEnv`. |
+| `cwd` | none | The server starts in this folder. A missing folder raises `ai-media.comfyui.spawn`. |
+| `logFile` | none | The stdout and stderr of the server are appended to this file, and the parent folder is made. Without the key, the output goes to the output of this process. |
+| `restart.maxRestarts` | `0` | The restarts after a failure. `0` restarts nothing. |
+| `restart.backoffSeconds` | `5` | The wait before the first restart. Each further restart doubles it. |
+| `restart.backoffMaxSeconds` | `300` | The longest wait before a restart. |
+| `restart.stableSeconds` | `600` | A server that stayed ready this long starts its restart count again. |
+| `watchSeconds` | `0` | Above 0: after `start()`, a daemon thread runs `check()` at this interval until `stop()` or state `failed`. |
+
+`state` is `stopped`, `starting`, `ready`, `down` or `failed`. `check()` is one supervision
+pass, and it returns the state. It marks a `ready` server `down` when its process exited or its
+ready probe fails, and it ends that process. It starts a `down` server again after the backoff.
+The server is then `starting` until a later `check()` sees it ready, exited or over
+`startupTimeout`. A server that went down more than `maxRestarts` times is `failed` and stays
+down until the next `start()`. Each change to `down` or `failed` logs `ai-media.comfyui.down` on
+the logger `launchwright.ai_media`, with `reason`, `state` and `restarts`. `check()` reads the
+injected clock and sleeps nothing, so a test steps it. Without `watchSeconds`, the caller runs
+`check()`.
+
+`require()` raises `ai-media.comfyui.unavailable` unless the state is `ready`. Its context holds
+`state` and `retryable: true`, so the caller can try again later or on another host. The server
+is a child of one replica process, so each replica supervises its own.
+
+```python
+server = ComfyServer({
+    "command": ["python", "main.py", "--listen", "127.0.0.1", "--port", "8188"],
+    "cwd": "/opt/svc/comfyui/ComfyUI",
+    "withholdEnv": ["LW_BROKER_TOKEN", "HF_TOKEN", "AWS_*"],
+    "logFile": "/var/log/genlab/comfyui.log",
+    "restart": {"maxRestarts": 5},
+    "watchSeconds": 10,
+})
+server.start()
+server.require()  # before each call of the driver
+```
 
 ## Config keys
 

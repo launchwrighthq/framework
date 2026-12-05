@@ -77,7 +77,12 @@ from launchwright.ai_media.drivers.video.contract import (
 )
 from launchwright.ai_media.drivers.video.fake import FakeVideoDriver
 from launchwright.ai_media.provider import AiMediaProvider
-from launchwright.ai_media.services.comfy_server import ComfyServer, ComfyServerSettings
+from launchwright.ai_media.services.comfy_server import (
+    ComfyServer,
+    ComfyServerSettings,
+    RestartSettings,
+    ServerState,
+)
 from launchwright.ai_media.services.faces import DetectedFace
 from launchwright.ai_media.services.inputs import MediaInput
 from launchwright.ai_media.services.media import AiMedia
@@ -148,9 +153,11 @@ __all__ = [
     "Progress",
     "ProgressCallback",
     "ProgressParser",
+    "RestartSettings",
     "Segment",
     "ServedEngine",
     "ServedSettings",
+    "ServerState",
     "StreamInfo",
     "SttDriver",
     "TalkingDriver",

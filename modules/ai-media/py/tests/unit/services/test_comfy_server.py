@@ -1,7 +1,11 @@
 import subprocess
-from collections.abc import Sequence
+import threading
+from collections.abc import Iterator, Sequence
+from pathlib import Path
+from typing import Any
 
 import httpx
+import pytest
 import respx
 from launchwright.ai_media import ComfyServer
 from launchwright.ai_media.testing import raises
@@ -115,3 +119,223 @@ def test_stop_kills_a_server_that_ignores_the_term_signal() -> None:
         comfy.start()
     comfy.stop(grace=1)
     assert process.signals == ["TERM", "KILL"]
+
+
+class Probe:
+    """The answer of the ready path. A test sets ``status``."""
+
+    def __init__(self) -> None:
+        self.status = 200
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        return httpx.Response(self.status, json={})
+
+
+@pytest.fixture
+def probe() -> Iterator[Probe]:
+    answer = Probe()
+    with respx.mock(assert_all_mocked=True) as router:
+        router.get(READY_URL).mock(side_effect=answer)
+        yield answer
+
+
+class Supervised:
+    """A server whose spawn gives a new ``FakeProcess`` per start and keeps what it got."""
+
+    def __init__(self, clock: Clock, **settings: Any) -> None:
+        self.processes: list[FakeProcess] = []
+        self.options: list[dict[str, Any]] = []
+        self.next_process: FakeProcess | None = None
+        self.comfy = ComfyServer(
+            {**SETTINGS, **settings},
+            spawn=self._spawn,
+            sleep=clock.sleep,
+            clock=lambda: clock.now,
+            environ={
+                "PATH": "/usr/bin",
+                "LW_BROKER_TOKEN": "synthetic-broker-token",
+                "AWS_REGION": "eu-central-1",
+                "AWS_SECRET_ACCESS_KEY": "synthetic-secret",
+            },
+        )
+
+    def _spawn(self, command: Sequence[str], **options: Any) -> FakeProcess:
+        process, self.next_process = self.next_process or FakeProcess(), None
+        self.processes.append(process)
+        self.options.append(options)
+        return process
+
+    def crash(self, exit_code: int = 1) -> None:
+        self.processes[-1].exit_code = exit_code
+
+
+RESTART = {"maxRestarts": 2, "backoffSeconds": 5, "backoffMaxSeconds": 8, "stableSeconds": 60}
+
+
+def test_start_passes_no_option_to_the_spawn_without_the_process_settings(probe: Probe) -> None:
+    run = Supervised(Clock())
+    run.comfy.start()
+    assert run.options == [{}]
+    assert run.comfy.state == "ready"
+
+
+def test_start_gives_the_child_the_environment_without_the_withheld_names(probe: Probe) -> None:
+    run = Supervised(Clock(), withholdEnv=["LW_BROKER_TOKEN", "AWS_*"], env={"COMFY_MODE": "gpu"})
+    run.comfy.start()
+    assert run.options == [{"env": {"PATH": "/usr/bin", "COMFY_MODE": "gpu"}}]
+
+
+def test_start_gives_the_spawn_the_working_folder_and_the_log_file(
+    probe: Probe, tmp_path: Path
+) -> None:
+    log_file = tmp_path / "logs" / "comfyui.log"
+    run = Supervised(Clock(), cwd=str(tmp_path), logFile=str(log_file))
+    run.comfy.start()
+    output = run.options[0]["log"]
+    assert run.options[0]["cwd"] == str(tmp_path)
+    assert (output.name, output.mode) == (str(log_file), "ab")
+    run.comfy.stop()
+    assert output.closed
+
+
+def test_check_restarts_an_exited_server_after_the_backoff(probe: Probe) -> None:
+    clock = Clock()
+    run = Supervised(clock, restart=RESTART)
+    run.comfy.start()
+    run.crash()
+    assert run.comfy.check() == "down"
+    clock.now = RESTART["backoffSeconds"] - 1
+    assert run.comfy.check() == "down"
+    assert len(run.processes) == 1
+    clock.now = RESTART["backoffSeconds"]
+    assert run.comfy.check() == "starting"
+    assert len(run.processes) == 2
+    assert run.comfy.check() == "ready"
+    assert run.comfy.restarts == 1
+
+
+def test_check_doubles_the_backoff_up_to_its_limit(probe: Probe) -> None:
+    clock = Clock()
+    run = Supervised(clock, restart=RESTART)
+    run.comfy.start()
+    run.crash()
+    run.comfy.check()
+    clock.now = RESTART["backoffSeconds"]
+    run.comfy.check()
+    run.crash()
+    assert run.comfy.check() == "down"
+    # The second wait is 10 s by the doubling, and backoffMaxSeconds bounds it.
+    clock.now += RESTART["backoffMaxSeconds"] - 1
+    assert run.comfy.check() == "down"
+    clock.now += 1
+    assert run.comfy.check() == "starting"
+    assert len(run.processes) == 3
+
+
+def test_check_marks_the_server_failed_after_max_restarts(probe: Probe) -> None:
+    clock = Clock()
+    run = Supervised(clock, restart={**RESTART, "maxRestarts": 1})
+    run.comfy.start()
+    run.crash()
+    run.comfy.check()
+    clock.now = RESTART["backoffSeconds"]
+    run.comfy.check()
+    run.crash()
+    assert run.comfy.check() == "failed"
+    clock.now += 1000
+    assert run.comfy.check() == "failed"
+    assert len(run.processes) == 2
+
+
+def test_check_restarts_nothing_with_the_default_restart_settings(probe: Probe) -> None:
+    clock = Clock()
+    run = Supervised(clock)
+    run.comfy.start()
+    run.crash()
+    assert run.comfy.check() == "failed"
+    clock.now += 1000
+    assert run.comfy.check() == "failed"
+    assert len(run.processes) == 1
+
+
+def test_check_ends_and_restarts_a_server_whose_ready_probe_fails(probe: Probe) -> None:
+    clock = Clock()
+    run = Supervised(clock, restart={**RESTART, "backoffSeconds": 0})
+    run.comfy.start()
+    probe.status = 503
+    assert run.comfy.check() == "starting"
+    assert run.processes[0].signals == ["TERM"]
+    assert len(run.processes) == 2
+
+
+def test_check_marks_a_restarted_server_down_after_the_startup_timeout(probe: Probe) -> None:
+    clock = Clock()
+    run = Supervised(clock, restart={**RESTART, "backoffSeconds": 0})
+    run.comfy.start()
+    probe.status = 503
+    run.comfy.check()
+    clock.now += SETTINGS["startupTimeout"] - 1
+    assert run.comfy.check() == "starting"
+    clock.now += 1
+    run.comfy.check()
+    assert run.comfy.restarts == 2
+    assert run.processes[1].signals == ["TERM"]
+
+
+def test_check_starts_the_restart_count_again_after_a_stable_run(probe: Probe) -> None:
+    clock = Clock()
+    run = Supervised(clock, restart={**RESTART, "maxRestarts": 1, "backoffSeconds": 0})
+    run.comfy.start()
+    run.crash()
+    assert run.comfy.check() == "starting"
+    assert run.comfy.check() == "ready"
+    clock.now += RESTART["stableSeconds"]
+    run.comfy.check()
+    assert run.comfy.restarts == 0
+    run.crash()
+    assert run.comfy.check() == "starting"
+
+
+def test_require_raises_unavailable_unless_the_server_is_ready(probe: Probe) -> None:
+    run = Supervised(Clock())
+    assert raises("ai-media.comfyui.unavailable", run.comfy.require).context["state"] == "stopped"
+    run.comfy.start()
+    run.comfy.require()
+    run.crash()
+    run.comfy.check()
+    error = raises("ai-media.comfyui.unavailable", run.comfy.require)
+    assert (error.context["state"], error.context["retryable"]) == ("failed", True)
+
+
+def test_start_runs_a_failed_server_again(probe: Probe) -> None:
+    run = Supervised(Clock())
+    run.comfy.start()
+    run.crash()
+    run.comfy.check()
+    run.comfy.start()
+    assert (run.comfy.state, run.comfy.restarts, len(run.processes)) == ("ready", 0, 2)
+
+
+def test_the_watch_thread_restarts_an_exited_server(probe: Probe) -> None:
+    class Seen(FakeProcess):
+        """Sets ``exited`` when a poll gives the exit code."""
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.exited = threading.Event()
+
+        def poll(self) -> int | None:
+            if self.exit_code is not None:
+                self.exited.set()
+            return self.exit_code
+
+    run = Supervised(
+        Clock(), watchSeconds=0.001, restart={**RESTART, "maxRestarts": 1, "backoffSeconds": 0}
+    )
+    first = run.next_process = Seen()
+    run.comfy.start()
+    first.exit_code = 1
+    assert first.exited.wait(30)
+    run.comfy.stop()
+    assert len(run.processes) == 2
+    assert run.comfy.state == "stopped"
