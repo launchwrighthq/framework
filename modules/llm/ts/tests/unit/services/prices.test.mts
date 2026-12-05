@@ -76,11 +76,36 @@ describe('knownRates', () => {
     expect(costOf(price, { usage })).toBe(r.inputPerMTok + r.outputPerMTok + 0.2 + 5);
   });
 
-  it('bills cache writes at the input rate when a row has a cache read rate only', async () => {
-    const r = row('claude-sonnet-5-5');
-    expect(r.cacheWritePerMTok).toBeUndefined();
+  it('bills a claude-sonnet-5-5 cache write at its 5-minute write rate', async () => {
     const price = await staticPrices(knownRates).priceFor('anthropic', 'claude-sonnet-5-5');
-    expect(costOf(price, { usage: { cacheReadTokens: 1_000_000, cacheWriteTokens: 1_000_000 } })).toBe(0.1 + r.inputPerMTok);
+    expect(costOf(price, { usage: { cacheReadTokens: 1_000_000, cacheWriteTokens: 1_000_000 } })).toBe(0.1 + 2.5);
+  });
+
+  it('bills claude-sonnet-5 at $2 input and $10 output per million tokens', async () => {
+    const price = await staticPrices(knownRates).priceFor('anthropic', 'claude-sonnet-5');
+    expect(costOf(price, { usage: { inputTokens: 1_000_000, outputTokens: 1_000_000 } })).toBe(2 + 10);
+  });
+
+  it('gives every anthropic row a cache read rate and a cache write rate', () => {
+    for (const r of knownRates.filter((k) => k.driver === 'anthropic')) {
+      expect(r, r.model).toMatchObject({ cacheReadPerMTok: expect.any(Number), cacheWritePerMTok: expect.any(Number) });
+    }
+  });
+
+  it('bills a claude-fable-5-1 cache read at its own row and not at the claude-fable-5 rate', async () => {
+    const prices = staticPrices(knownRates);
+    for (const model of ['claude-fable-5-1', 'claude-mythos-5-1']) {
+      const price = await prices.priceFor('anthropic', `${model}-20261001`);
+      expect(price).toMatchObject({ model, inputUsdPerMtok: 10, outputUsdPerMtok: 50, cacheWriteUsdPerMtok: 12.5 });
+      expect(costOf(price, { usage: { cacheReadTokens: 1_000_000 } })).toBe(0.25);
+    }
+    expect(await prices.priceFor('anthropic', 'claude-fable-5')).toMatchObject({ model: 'claude-fable-5', cacheReadUsdPerMtok: 1 });
+  });
+
+  it('prices claude-opus-5-5 and claude-opus-5 each at its own row', async () => {
+    const prices = staticPrices(knownRates);
+    expect(await prices.priceFor('anthropic', 'claude-opus-5-5')).toMatchObject({ model: 'claude-opus-5-5', inputUsdPerMtok: 4, cacheReadUsdPerMtok: 0.2 });
+    expect(await prices.priceFor('anthropic', 'claude-opus-5')).toMatchObject({ model: 'claude-opus-5', inputUsdPerMtok: 5, cacheReadUsdPerMtok: 0.5 });
   });
 
   it('prices a dated claude-opus-5-5 id with the claude-opus-5-5 row', async () => {
@@ -90,17 +115,17 @@ describe('knownRates', () => {
 
   it('prices claude-sonnet-5-5 at its own row and not at the claude-sonnet-5 rate', async () => {
     const prices = staticPrices(knownRates);
-    expect(await prices.priceFor('anthropic', 'claude-sonnet-5-5')).toMatchObject({ model: 'claude-sonnet-5-5', inputUsdPerMtok: 2, outputUsdPerMtok: 10 });
-    expect(await prices.priceFor('anthropic', 'claude-sonnet-5')).toMatchObject({ model: 'claude-sonnet-5', inputUsdPerMtok: 3, outputUsdPerMtok: 15 });
+    expect(await prices.priceFor('anthropic', 'claude-sonnet-5-5')).toMatchObject({ model: 'claude-sonnet-5-5', inputUsdPerMtok: 2, cacheReadUsdPerMtok: 0.1 });
+    expect(await prices.priceFor('anthropic', 'claude-sonnet-5')).toMatchObject({ model: 'claude-sonnet-5', inputUsdPerMtok: 2, cacheReadUsdPerMtok: 0.2 });
   });
 
   it('holds the six rows of the newer Claude models', () => {
     expect(knownRates.filter((r) => r.driver === 'anthropic').map((r) => r.model)).toEqual(
       expect.arrayContaining(['claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2', 'claude-mythos-5-2']),
     );
-    expect(row('claude-fable-5-2')).toMatchObject({ inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.2 });
-    expect(row('claude-mythos-5-2')).toMatchObject({ inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.2 });
-    expect(row('claude-opus-5')).toEqual({ driver: 'anthropic', model: 'claude-opus-5', inputPerMTok: 5, outputPerMTok: 25 });
-    expect(row('claude-haiku-5-5')).toEqual({ driver: 'anthropic', model: 'claude-haiku-5-5', inputPerMTok: 0.1, outputPerMTok: 0.5 });
+    expect(row('claude-fable-5-2')).toMatchObject({ inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.2, cacheWritePerMTok: 10 });
+    expect(row('claude-mythos-5-2')).toMatchObject({ inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.2, cacheWritePerMTok: 10 });
+    expect(row('claude-opus-5')).toMatchObject({ inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 });
+    expect(row('claude-haiku-5-5')).toMatchObject({ inputPerMTok: 0.1, outputPerMTok: 0.5, cacheReadPerMTok: 0.01, cacheWritePerMTok: 0.125 });
   });
 });
