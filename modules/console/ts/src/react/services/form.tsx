@@ -1,6 +1,6 @@
 // Forms with zod: one schema checks the form in the browser, and the field errors of a refused
 // write (`api.input.invalid`) show under the same fields. A dirty form turns on the leave guard.
-import { Button } from '@launchwrighthq/ui/react';
+import { Button, cx } from '@launchwrighthq/ui/react';
 import { type FormEvent, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
 import type { ZodType } from 'zod';
 import { ConsoleContext } from './context.tsx';
@@ -84,23 +84,43 @@ export interface FormProps<T extends Record<string, unknown>> {
   busy?: boolean;
   /** Turns the leave guard on while the form is dirty. Default true. */
   guard?: boolean;
+  /** More class names of the `<form>`, after `lw-console-form`. */
+  className?: string;
+  /** More class names of the actions row, after `lw-console-actions`. */
+  actionsClassName?: string;
+  /** More content of the actions row, before the submit button: a Cancel button, an "Unsaved changes" text. */
+  actions?: ReactNode;
+  /** False: the submit button is off while the form is clean. Default true. */
+  submitWhenClean?: boolean;
   children: ReactNode;
 }
 
-/** A `<form>` with the leave guard and a submit button. */
-export function Form<T extends Record<string, unknown>>({ form, onSubmit, submitLabel, busy, guard = true, children }: FormProps<T>): ReactNode {
+/** A `<form>` with the leave guard, an actions row and a submit button. */
+export function Form<T extends Record<string, unknown>>({
+  form,
+  onSubmit,
+  submitLabel,
+  busy,
+  guard = true,
+  className,
+  actionsClassName,
+  actions,
+  submitWhenClean = true,
+  children,
+}: FormProps<T>): ReactNode {
   const t = useContext(ConsoleContext)?.t ?? ((key: string) => key);
   useUnsavedChanges(guard && form.dirty);
   return (
-    <form className="lw-console-form" onSubmit={form.submit(onSubmit)} noValidate>
+    <form className={cx('lw-console-form', className)} onSubmit={form.submit(onSubmit)} noValidate>
       {children}
       {form.errors._ ? (
         <p className="lw-console-form-error" role="alert">
           {form.errors._}
         </p>
       ) : null}
-      <div className="lw-console-actions">
-        <Button type="submit" loading={busy ?? false}>
+      <div className={cx('lw-console-actions', actionsClassName)}>
+        {actions}
+        <Button type="submit" disabled={!submitWhenClean && !form.dirty} loading={busy ?? false}>
           {submitLabel ?? t('console.form.save')}
         </Button>
       </div>

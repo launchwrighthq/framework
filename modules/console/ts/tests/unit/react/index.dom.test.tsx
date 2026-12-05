@@ -18,6 +18,7 @@ import {
   usePoll,
   useWrite,
   useZodForm,
+  type Write,
   WidgetBoard,
   WidgetContext,
 } from '../../../src/react/index.mts';
@@ -55,7 +56,51 @@ function NameForm({ onSave }: { onSave: (v: Values) => void }): ReactNode {
   );
 }
 
+function ActionsForm({ onSave }: { onSave: (v: Values) => void }): ReactNode {
+  const form = useZodForm<Values>(schema as unknown as z.ZodType<Values>, { name: 'Ann', age: 41 });
+  return (
+    <Form
+      form={form}
+      onSubmit={onSave}
+      className="settings"
+      actionsClassName="sticky-footer"
+      submitWhenClean={false}
+      actions={
+        <button type="button" onClick={() => form.reset({ name: 'Ann', age: 41 })}>
+          Cancel
+        </button>
+      }
+    >
+      <Input label="Name" value={form.values.name} error={form.errors.name} onChange={(e) => form.set('name', e.target.value)} />
+    </Form>
+  );
+}
+
 describe('zod forms and the leave guard', () => {
+  it('keeps the submit button off while the form is clean, and shows the actions before it with both class names', async () => {
+    const saved: Values[] = [];
+    wrap(<ActionsForm onSave={(v) => saved.push(v)} />);
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
+    const row = submit.parentElement as HTMLElement;
+    expect([...(row.closest('form') as HTMLElement).classList]).toEqual(['lw-console-form', 'settings']);
+    expect([...row.classList]).toEqual(['lw-console-actions', 'sticky-footer']);
+    expect([...row.children].map((el) => el.textContent)).toEqual(['Cancel', 'Save']);
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Bo' } });
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Bea' } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(saved).toEqual([{ name: 'Bea', age: 41 }]));
+  });
+
+  it('keeps the submit button on for a clean form by default', () => {
+    wrap(<NameForm onSave={() => undefined} />);
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
+    expect([submit.disabled, [...(submit.parentElement as HTMLElement).classList], [...(submit.closest('form') as HTMLElement).classList]]).toEqual([false, ['lw-console-actions'], ['lw-console-form']]);
+  });
+
   it('shows the schema errors under the fields and submits the parsed values', async () => {
     const saved: Values[] = [];
     wrap(<NameForm onSave={(v) => saved.push(v)} />);
@@ -150,6 +195,76 @@ describe('data hooks', () => {
     wrap(<Writer fails />);
     fireEvent.click(screen.getByRole('button', { name: 'write' }));
     expect((await screen.findByRole('alert')).textContent).toContain('That slug is taken.');
+  });
+});
+
+describe('useWrite with a key', () => {
+  /** A write per row whose answers the test gives one by one. */
+  function rowWrites() {
+    const calls: Array<{ id: string; resolve(value: string): void; reject(err: Error): void }> = [];
+    const write = (id: string): Promise<string> => new Promise<string>((resolve, reject) => calls.push({ id, resolve, reject }));
+    return { calls, write };
+  }
+
+  function Rows({ write, keyed, onWrite }: { write: (id: string) => Promise<string>; keyed: boolean; onWrite: (w: Write<[string], string>) => void }): ReactNode {
+    const w = useWrite(write, keyed ? { key: (id) => id, done: false } : { done: false });
+    onWrite(w);
+    return (
+      <ul>
+        {['a', 'b'].map((id) => (
+          <li key={id}>
+            <button type="button" disabled={w.isBusy(id)} onClick={() => void w.run(id)}>
+              check {id}
+            </button>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  const settle = (): Promise<void> => act(async () => void (await Promise.resolve()));
+
+  it('runs two keys together, runs the same key once, and reports the busy state of each key', async () => {
+    const { calls, write } = rowWrites();
+    let w = undefined as unknown as Write<[string], string>;
+    wrap(<Rows write={write} keyed onWrite={(now) => (w = now)} />);
+    const [a, b] = [screen.getByRole<HTMLButtonElement>('button', { name: 'check a' }), screen.getByRole<HTMLButtonElement>('button', { name: 'check b' })];
+    expect([w.busy, [...w.busyKeys]]).toEqual([false, []]);
+
+    fireEvent.click(a);
+    fireEvent.click(b);
+    let second: string | undefined = 'unset';
+    await act(async () => {
+      second = await w.run('a');
+    });
+    expect(second).toBeUndefined();
+    expect(calls.map((c) => c.id)).toEqual(['a', 'b']);
+    expect([w.busy, [...w.busyKeys].sort(), w.isBusy('a'), w.isBusy('b'), w.isBusy('c'), a.disabled, b.disabled]).toEqual([true, ['a', 'b'], true, true, false, true, true]);
+
+    calls[0]?.resolve('done a');
+    await settle();
+    expect([w.busy, [...w.busyKeys], w.isBusy('a'), a.disabled, b.disabled, w.error]).toEqual([true, ['b'], false, false, true, null]);
+
+    calls[1]?.reject(new Error('b failed'));
+    await settle();
+    expect([w.busy, [...w.busyKeys], w.isBusy('b'), b.disabled, w.error?.message]).toEqual([false, [], false, false, 'b failed']);
+
+    fireEvent.click(a);
+    await settle();
+    expect(calls.map((c) => c.id)).toEqual(['a', 'b', 'a']);
+  });
+
+  it('runs one call at a time without a key, and leaves busyKeys empty', async () => {
+    const { calls, write } = rowWrites();
+    let w = undefined as unknown as Write<[string], string>;
+    wrap(<Rows write={write} keyed={false} onWrite={(now) => (w = now)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'check a' }));
+    fireEvent.click(screen.getByRole('button', { name: 'check b' }));
+    await settle();
+    expect([calls.map((c) => c.id), w.busy, [...w.busyKeys], w.isBusy('a')]).toEqual([['a'], true, [], false]);
+    calls[0]?.resolve('done');
+    await settle();
+    expect(w.busy).toBe(false);
   });
 });
 

@@ -163,44 +163,67 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
   return { data, error, loading, refresh, amend };
 }
 
-export interface WriteOptions<T> {
+export interface WriteOptions<T, A extends unknown[] = unknown[]> {
   /** The toast after a good write. Default: the `console.write.done` label. False: no toast. */
   done?: string | false;
   /** Runs after a good write, for example `poll.refresh`. */
   onDone?: (result: T) => void;
   /** A sentence per refusal code, for example `{ 'rbac.role.exists': 'That slug is taken.' }`. */
   refusals?: Record<string, string>;
+  /**
+   * The key of a call, from its arguments, for example the id of a grid row. Calls with different
+   * keys run at the same time. Without it, one call runs at a time.
+   */
+  key?: (...args: A) => string;
 }
 
 export interface Write<A extends unknown[], T> {
   /** Runs the write. Resolves with the result, or undefined after a refusal (the hook shows it). */
   run(...args: A): Promise<T | undefined>;
+  /** True while a call runs, of any key. */
   busy: boolean;
+  /** The error of the call that ended last, or null after a good one. */
   error: Error | null;
-  /** The field errors of the last refusal, by field path. */
+  /** The field errors of the call that ended last, by field path. */
   fields: Record<string, string[]>;
+  /** The keys whose call runs. Empty without `key`. */
+  busyKeys: ReadonlySet<string>;
+  /** True while the call of `key` runs. */
+  isBusy(key: string): boolean;
 }
+
+/** The slot of a call of a write with no `key`. */
+const ONE_SLOT = Symbol('console.write');
+const NO_KEYS: ReadonlySet<string> = new Set();
 
 /**
  * Wraps a write: marks it busy, toasts the result, maps a refusal code to a sentence, keeps the
- * field errors for the form, and calls `onDone`. Only one call runs at a time.
+ * field errors for the form, and calls `onDone`. Only one call runs at a time. With `key`, one
+ * call per key runs at a time: a call whose key runs resolves undefined at once and writes nothing.
+ * The state lives in the page.
  */
-export function useWrite<A extends unknown[], T>(write: (...args: A) => Promise<T>, opts: WriteOptions<T> = {}): Write<A, T> {
+export function useWrite<A extends unknown[], T>(write: (...args: A) => Promise<T>, opts: WriteOptions<T, A> = {}): Write<A, T> {
   const ctx = useContext(ConsoleContext);
   const toasts = ctx?.toasts;
   const t = ctx?.t ?? ((key: string) => key);
+  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(NO_KEYS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [fields, setFields] = useState<Record<string, string[]>>({});
-  const running = useRef(false);
+  const running = useRef(new Set<string | typeof ONE_SLOT>());
   const latest = useRef({ write, opts });
   latest.current = { write, opts };
 
   const run = useCallback(
     async (...args: A): Promise<T | undefined> => {
-      if (running.current) return undefined;
-      running.current = true;
-      setBusy(true);
+      const slot = latest.current.opts.key?.(...args) ?? ONE_SLOT;
+      if (running.current.has(slot)) return undefined;
+      const mark = (): void => {
+        setBusy(running.current.size > 0);
+        if (slot !== ONE_SLOT) setBusyKeys(new Set([...running.current].filter((s) => typeof s === 'string')));
+      };
+      running.current.add(slot);
+      mark();
       try {
         const result = await latest.current.write(...args);
         setError(null);
@@ -219,11 +242,12 @@ export function useWrite<A extends unknown[], T>(write: (...args: A) => Promise<
         // eslint-disable-next-line no-restricted-syntax -- the error is in the hook state and a toast shows it.
         return undefined;
       } finally {
-        running.current = false;
-        setBusy(false);
+        running.current.delete(slot);
+        mark();
       }
     },
     [toasts, t],
   );
-  return { run, busy, error, fields };
+  const isBusy = useCallback((key: string) => busyKeys.has(key), [busyKeys]);
+  return { run, busy, error, fields, busyKeys, isBusy };
 }

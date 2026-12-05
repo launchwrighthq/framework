@@ -129,6 +129,18 @@ cell shows the two ends of the id, `0190…beef`, with the full id as its title.
 `variant="secondary" size="sm"`, or `variant="danger" size="sm"` when it destroys, so the grid
 does not fill up with filled buttons.
 
+A page that writes uses `useWrite` and, for a form, `useZodForm` with `Form`. `Form` takes
+`actions` (content of the actions row before the submit button, such as a Cancel button),
+`className`, `actionsClassName` and `submitWhenClean`. `submitWhenClean={false}` keeps the submit
+button off while the form is clean. `useWrite(fn, { key })` runs one call per key at a time, so a
+grid with one write per row runs two rows together. `write.isBusy(row.id)` tells which row runs:
+
+```tsx
+const publish = useWrite((row: Row) => publishEpisode(row.id), { key: (row) => row.id });
+// in a row action:
+<Button size="sm" variant="secondary" disabled={publish.isBusy(row.id)} onClick={() => void publish.run(row)}>Publish</Button>
+```
+
 ### The Page Meta {#the-page-meta}
 
 | Field | Meaning |
