@@ -202,7 +202,8 @@ def test_gives_up_a_job_that_outlasts_the_drain(
 
     @job("sync.slow")
     def slow(p: dict[str, Any], ctx: SyncJobContext) -> None:
-        os.kill(os.getpid(), signal.SIGHUP)
+        # A signal handler can run after the clock moves, so the drain starts by a direct call.
+        worker.stop()
         clock.set("2026-01-01T00:00:06Z")
         ctx.lease_lost.wait(30)
         after.append("the handler went on")
