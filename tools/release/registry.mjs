@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { PackError, ROOT } from './pack.mjs';
+import { moduleNames, PackError, releaseManifest, ROOT } from './pack.mjs';
 
 /** The fields of a package.json that npm reads from a packument version. */
 const VERSION_FIELDS = ['dependencies', 'optionalDependencies', 'peerDependencies', 'peerDependenciesMeta', 'bin', 'engines', 'os', 'cpu', 'libc', 'deprecated'];
@@ -58,24 +58,44 @@ async function tarFolder(dir, file) {
   await runAsync('tar', ['-cf', file, '--use-compress-program', 'gzip -1', '--hard-dereference', '--transform', 's,^\\.,package,', '-C', dir, '.'], {});
 }
 
+/** The release manifest of each framework module package of the workspace at `version`. */
+function workspaceManifests(version, root) {
+  const out = [];
+  for (const module of moduleNames(root)) {
+    const file = join(root, 'modules', module, 'ts', 'package.json');
+    if (existsSync(file)) out.push(releaseManifest(readPackage(file), { module, version, files: [] }));
+  }
+  return out;
+}
+
 /**
  * Starts the registry. `tarballs` are extra package files (the packed release packages); they win
  * over a store package of the same name and version. Returns `{ url, close }`.
+ * The registry also lists each framework module that `tarballs` leave out, at the version of the
+ * packed framework packages, with no tarball. npm reads the manifest of every optional peer while
+ * it resolves a peer set, and the real registry holds each framework package. A 404 there gives
+ * npm a peer with no version, and the install fails with ERESOLVE. An install that downloads an
+ * unpacked package fails with a 404 on its tarball.
  */
 export async function startRegistry({ tarballs = [], cacheDir, root = ROOT }) {
   mkdirSync(cacheDir, { recursive: true });
-  /** name -> version -> { pkg, dir?, file? } */
+  /** name -> version -> { pkg, dir?, file?, unpacked? } */
   const index = new Map();
   const put = (name, version, entry) => {
     if (!index.has(name)) index.set(name, new Map());
     index.get(name).set(version, entry);
   };
   for (const p of storePackages(root)) if (!index.get(p.name)?.has(p.version)) put(p.name, p.version, { dir: p.dir });
+  const releases = new Set();
   for (const file of tarballs) {
     const listed = spawnSync('tar', ['-xzOf', file, 'package/package.json'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: RUN_TIMEOUT_MS, killSignal: 'SIGKILL' });
     if (listed.status !== 0) throw new PackError(`${file} has no package/package.json`);
     const pkg = JSON.parse(listed.stdout);
     put(pkg.name, pkg.version, { file, pkg });
+    if (pkg.name.startsWith('@launchwrighthq/')) releases.add(pkg.version);
+  }
+  for (const version of releases) {
+    for (const pkg of workspaceManifests(version, root)) if (!index.get(pkg.name)?.has(version)) put(pkg.name, version, { pkg, unpacked: true });
   }
 
   const files = new Map();
@@ -83,6 +103,7 @@ export async function startRegistry({ tarballs = [], cacheDir, root = ROOT }) {
   /** Writes the tarball of an entry once and sets its integrity. Two requests share one write. */
   const tarballOf = (name, version) => {
     const entry = index.get(name).get(version);
+    if (entry.unpacked) return entry;
     entry.ready ??= (async () => {
       if (!entry.file) {
         entry.file = join(cacheDir, `${(counter += 1)}.tgz`);
