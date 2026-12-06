@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.18.0 (2026-12-06)
+
+### Features
+- fail cut-off answers and add a default effort per task (946f264)
+
+### Fixes
+- bill every anthropic row at its current and cache rates (d8f11df)
+
 ## 0.17.0 (2026-12-04)
 
 ### Features

@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.18.0 (2026-12-06)
+
+### Features
+- add the json column type and the unixSeconds runtime default (1a9b27c)
+
 ## 0.17.0 (2026-12-04)
 
 ### Features

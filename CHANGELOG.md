@@ -4,6 +4,29 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.18.0 (2026-12-06)
+
+### Features
+- carry the framework work from v0.17.0 to 0.18.0 (8670847)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `ai-media` | 0.18.0 | [CHANGELOG.md](modules/ai-media/CHANGELOG.md) |
+| `console` | 0.18.0 | [CHANGELOG.md](modules/console/CHANGELOG.md) |
+| `db` | 0.18.0 | [CHANGELOG.md](modules/db/CHANGELOG.md) |
+| `env` | 0.18.0 | [CHANGELOG.md](modules/env/CHANGELOG.md) |
+| `gpu` | 0.18.0 | [CHANGELOG.md](modules/gpu/CHANGELOG.md) |
+| `gpu-image` | 0.18.0 | [CHANGELOG.md](modules/gpu-image/CHANGELOG.md) |
+| `http` | 0.18.0 | [CHANGELOG.md](modules/http/CHANGELOG.md) |
+| `llm` | 0.18.0 | [CHANGELOG.md](modules/llm/CHANGELOG.md) |
+| `observe` | 0.18.0 | [CHANGELOG.md](modules/observe/CHANGELOG.md) |
+| `proxy` | 0.18.0 | [CHANGELOG.md](modules/proxy/CHANGELOG.md) |
+| `ratelimit` | 0.18.0 | [CHANGELOG.md](modules/ratelimit/CHANGELOG.md) |
+| `release` | 0.18.0 | [CHANGELOG.md](modules/release/CHANGELOG.md) |
+| `ui` | 0.18.0 | [CHANGELOG.md](modules/ui/CHANGELOG.md) |
+| `webhooks` | 0.18.0 | [CHANGELOG.md](modules/webhooks/CHANGELOG.md) |
+| `weights` | 0.18.0 | [CHANGELOG.md](modules/weights/CHANGELOG.md) |
+
 ## 0.17.0 (2026-12-04)
 
 ### Features

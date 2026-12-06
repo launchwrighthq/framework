@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-webhooks"
-version = "0.17.0"
+version = "0.18.0"
 license = "MIT"
 description = "Launchwright webhooks for Python: the check of an inbound signature on the raw body, with safe_equal"
 requires-python = ">=3.12"

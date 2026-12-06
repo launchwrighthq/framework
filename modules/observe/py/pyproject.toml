@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-observe"
-version = "0.17.0"
+version = "0.18.0"
 license = "MIT"
 description = "Launchwright observe: log, metrics and error drivers and redaction of secret keys"
 requires-python = ">=3.12"

@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-proxy"
-version = "0.17.0"
+version = "0.18.0"
 license = "MIT"
 description = "Launchwright proxy: profiles, tasks and one exit pool, with a breaker per profile"
 requires-python = ">=3.12"

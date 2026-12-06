@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-i18n"
-version = "0.17.0"
+version = "0.18.0"
 license = "MIT"
 description = "Launchwright i18n: ICU messages, the locale registry, the segment rule and the locale resolver"
 requires-python = ">=3.12"
