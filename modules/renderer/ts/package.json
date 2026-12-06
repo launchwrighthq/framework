@@ -23,12 +23,12 @@
     "@launchwrighthq/ui": "workspace:*",
     "@resvg/resvg-js": "^2.6.2",
     "@resvg/resvg-wasm": "^2.6.2",
-    "satori": "^0.63.2",
-    "sharp": "^0.35.5"
+    "satori": "^0.64.3",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
-    "@types/node": "^22.19.0",
-    "typescript": "~6.0.3",
-    "vitest": "^5.1.0"
+    "@types/node": "^26.6.11",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
   }
 }
