@@ -10,7 +10,7 @@ dependencies = [
   "launchwright-queue",
   "launchwright-llm",
   "launchwright-lab",
-  "fastapi>=0.115",
+  "fastapi>=0.165.0",
   "pydantic>=2.9",
   "sqlalchemy>=2.0",
 ]
