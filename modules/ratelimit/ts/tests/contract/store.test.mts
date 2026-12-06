@@ -8,6 +8,7 @@ import { createTestDb } from '@launchwrighthq/db/testing';
 import { runContract } from '@launchwrighthq/kernel/testing';
 import { Redis } from 'ioredis';
 import RedisMock from 'ioredis-mock';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CacheRateStoreDriver,
@@ -121,5 +122,19 @@ describe('store refund and anchored window', () => {
     const third = await d.take(key, step, 0);
     expect(third.ok).toBe(false);
     expect(third.state.start).toBe(first.state.start);
+  });
+
+  it('counts a database take whose clock is older than the open window', async () => {
+    // A take that waited on the row lock keeps the clock of its transaction start, which can fall
+    // before the window that the lock holder opened. Moving the start 30 s ahead stages that state.
+    const d = new DatabaseRateStoreDriver(db);
+    const key = `rl:anchored:${randomUUID()}`;
+    const step: Step = { ...anchored, windowMs: 60_000 };
+    const first = await d.take(key, step, 0);
+    await d.take(key, step, 0);
+    await db.execute(sql`update ratelimit_buckets set start = start + 30000 where key = ${key}`);
+    const third = await d.take(key, step, 0);
+    expect(third.ok).toBe(false);
+    expect(third.state.start).toBe(first.state.start + 30_000);
   });
 });

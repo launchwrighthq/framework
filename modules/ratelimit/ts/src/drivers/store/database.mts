@@ -65,12 +65,14 @@ const DB_NOW = sql`(extract(epoch from now()) * 1000)::int8`;
 /**
  * The upsert of an anchored fixed window. The window starts at the first take and lives
  * `windowMs` on the database clock, so a replica whose clock drifted cannot move or reopen it.
+ * `now()` is the clock of the transaction start, read before the upsert waits on the row lock. A
+ * take that waited can see a window that starts after its clock, and it counts into that window.
  */
 function anchoredSql(s: Step, key: string): SQL {
   const L = sql`${s.limit}::float8`;
   const C = sql`${s.cost}::float8`;
   const W = sql`${s.windowMs}::int8`;
-  const live = sql`(${DB_NOW} >= b.start and ${DB_NOW} < b.start + ${W})`;
+  const live = sql`(${DB_NOW} < b.start + ${W})`;
   const fresh = sql`to_timestamp((${DB_NOW} + ${W}) / 1000.0)`;
   return sql`insert into ${buckets} as b (key, count, prev, start, allowed, expires_at)
     values (${key}, case when ${C} <= ${L} then ${C} else 0 end, 0, ${DB_NOW}, ${C} <= ${L}, ${fresh})
