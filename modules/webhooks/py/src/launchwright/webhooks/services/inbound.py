@@ -32,6 +32,8 @@ SIGNATURE_VERSION = "v2"
 """The entry name of the current scheme in ``Lw-Signature``. ``v1`` signed no id and is refused."""
 DELIVERY_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 """A delivery id: 1 to 128 letters, digits, ``_`` or ``-``. Use ``fullmatch``."""
+STRICT_BASE64 = re.compile(r"(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?")
+"""Base64 with the exact padding. ``b64decode(validate=True)`` of Python 3.12.3 accepts more."""
 
 DEFAULT_TOLERANCE_SEC = 300
 """The default timestamp tolerance: 5 minutes before or after the current time."""
@@ -273,6 +275,8 @@ def standard_webhooks(secret: str, tolerance_sec: int = DEFAULT_TOLERANCE_SEC) -
     """
     encoded = secret.removeprefix("whsec_")
     try:
+        if STRICT_BASE64.fullmatch(encoded) is None:
+            raise ValueError("not strict base64")
         key = base64.b64decode(encoded, validate=True)
     except (binascii.Error, ValueError) as error:
         raise LaunchwrightError(
