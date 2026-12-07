@@ -57,7 +57,7 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 | `target` | `digitalocean-app` | `token` (required). The target settings: `appId` (required), `components`, `wait.attempts` (90), `wait.intervalMs` (10000). |
 | `server` | `hetzner` | `token` |
 | `server` | `digitalocean` | `token` |
-| `server` | `contabo` | `clientId`, `clientSecret`, `username`, `password`, `period` (default 1 month) |
+| `server` | `contabo` | `clientId`, `clientSecret`, `username`, `password`, `period` (default 1 month). `username` is a user without 2FA, such as a Technician sub-user: with MFA on, the password grant answers 401 `invalid_grant`. |
 | `server` | `aws` | `region`, `accessKeyId` with `secretAccessKey`, `subnetId`, `securityGroupIds`, `instanceProfile` |
 
 ## Env keys {#env-keys}

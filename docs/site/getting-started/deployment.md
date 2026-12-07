@@ -34,8 +34,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:aa3bdb0e0a8c35c285b6ce24f4a5906f1b9b83a167ec87300f095ced6d3a844d
+  commit: 59540eb2c
+  hash: sha256:3e49e356eef1cdcdd9b831fcb7d95807f6d6b2625be402a6b4a1fd454a3de440
 ---
 
 # Deployment
@@ -268,6 +268,10 @@ perHour = 0.0071
 
 The nodes of a compose target are its `hosts`, the servers of its `pools` and the running rented
 members of its pools. A pool on a monthly provider, such as `contabo`, cannot scale.
+
+> [!NOTE]
+> The `contabo` driver logs in with the password grant. Give it a user without 2FA, such as a
+> Technician sub-user of the account. With MFA on, Contabo answers 401 `invalid_grant`.
 
 ### The Release Env {#the-release-env}
 
@@ -1012,7 +1016,9 @@ gives `{ target, driver, nodes, pools, services, extras }`, with the variable na
 `@launchwrighthq/deploy/testing` gives more test parts: `targetContract` and `serverContract`
 for a driver of your own, `FakeSshClient` and `FakeDockerHost` for a compose target,
 `FakeTerraform` and `FixedLoadSignal`. Every driver of the module passes its contract suite, and
-the real providers replay recorded HTTP, so no test calls a live service.
+the real providers replay recorded HTTP. Only the `live` test of the `contabo` server provider calls
+the real API, with `pnpm lw-test --live contabo`. It reads the servers of the account and changes
+nothing.
 
 A run of an environment takes fakes too. `FakeRegistry` stands in for the registry of the `images`
 and `verify` steps, and `fake` steps replace the steps that reach a host. `runDeployStepContract`

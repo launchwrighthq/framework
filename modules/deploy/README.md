@@ -685,7 +685,7 @@ Driver keys. Each is a key of `<kind>.drivers.<driver>`:
 | `target` | `digitalocean-app` | `token` (required). The target settings: `appId` (required), `components`, `wait.attempts` (90), `wait.intervalMs` (10000). |
 | `server` | `hetzner` | `token` |
 | `server` | `digitalocean` | `token` |
-| `server` | `contabo` | `clientId`, `clientSecret`, `username`, `password`, `period` (default 1 month) |
+| `server` | `contabo` | `clientId`, `clientSecret`, `username`, `password`, `period` (default 1 month). `username` is a user without 2FA, such as a Technician sub-user: with MFA on, the password grant answers 401 `invalid_grant`. |
 | `server` | `aws` | `region`, `accessKeyId` with `secretAccessKey`, `subnetId`, `securityGroupIds`, `instanceProfile` |
 
 A missing or bad key fails `app.boot()` with `BootError` that names the key, for example
@@ -788,8 +788,11 @@ pnpm lw-test deploy
 pnpm --filter @launchwrighthq/deploy typecheck
 ```
 
-No test calls a live service or needs a credential. Hetzner, DigitalOcean and Contabo replay
-recorded HTTP fixtures (`fixtures/replay/`). AWS uses a stubbed SDK client. Compose targets run
+Only the `live` test calls a live service. `pnpm lw-test --live contabo` runs
+`ts/tests/live/drivers/server/contabo.test.mts`, which lists the servers of the account and reads
+the status of one with the four `CONTABO_*` keys of the live env file. It creates and cancels
+nothing. The other tests need no credential. Hetzner, DigitalOcean and Contabo replay recorded
+HTTP fixtures (`fixtures/replay/`). AWS uses a stubbed SDK client. Compose targets run
 against `FakeDockerHost` over `FakeSshClient`. The `Ssh2Client` test runs an `ssh2` server in the
 test process on 127.0.0.1, with the fixed test key pairs of `fixtures/ssh/key-pairs.json`. A key
 from `ssh2` `utils.generateKeyPairSync('ed25519')` fails `utils.parseKey` about once in 256 keys.

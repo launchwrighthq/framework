@@ -12,3 +12,6 @@ harness   = ["skills/lw-deploy-compose-ssh", "skills/lw-deploy-aws", "skills/lw-
 [testing]
 binaries = ["bash", "docker", "git", "gpg", "pg_dump", "pg_restore", "psql", "sleep"]
 services = ["postgres"]
+
+[testing.live]
+contabo = ["auth.contabo.com", "api.contabo.com"]
