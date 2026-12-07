@@ -39,6 +39,15 @@ describe('measureDocument', () => {
     expect(m.scriptBytes).toBeGreaterThan(0);
     expect(m.scriptBytes).toBeLessThan(100);
   });
+
+  it('lists a Partytown script and does not weigh it', () => {
+    const html = '<script src="/tg/~partytown/partytown.js"></script>';
+    const read = (path: string): Buffer => {
+      throw new Error(`read ${path}`);
+    };
+    const m = measureDocument(html, read, { base: '/tg/', document: 'index.html', compression: 'brotli' });
+    expect([m.scripts, m.scriptBytes, m.external]).toEqual([['/tg/~partytown/partytown.js'], 0, []]);
+  });
 });
 
 /** The vanilla fixture with `greet.js` cut into its own chunk, so the document gets one modulepreload. */

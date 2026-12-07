@@ -9,6 +9,7 @@ import { appConfig, type WebAppTarget } from './app-config.mts';
 import { CLIENT_ENTRIES_PLUGIN, type ClientEntriesApi } from './client-entries.mts';
 import type { DocumentBudgetOptions } from './document-budget.mts';
 import { budgetPages, type PageBudget } from './page-budget.mts';
+import { partytownLib } from './partytown.mts';
 
 export type BuildTarget = 'web' | 'mini';
 
@@ -39,6 +40,8 @@ export interface BuildWebAppOptions {
   budget?: DocumentBudgetOptions;
   /** Merged over the config of each build last. */
   config?: InlineConfig;
+  /** The targets that get the Partytown library in `~partytown/` of their client folder (`partytownTargets`). Default: none. */
+  partytown?: readonly BuildTarget[];
   /** The Telegram shell plugin of the Mini App. Default: `miniAppShell()` of `@launchwrighthq/client`, resolved from the app folder. */
   miniShell?: () => Promise<PluginOption>;
 }
@@ -139,11 +142,12 @@ export async function buildWebApp(opts: BuildWebAppOptions): Promise<BuildReport
     const rendered = rendersDocuments(opts.root, opts.app, ssr);
     return { ssr: rendered, fallbackOnly: rendered && ssr?.enabled === false };
   };
-  const targets: TargetBuild[] = [{ target: 'web', dir, ...target(opts.app.ssr), client: abs(dirs.client), server: abs(dirs.server), plugins: [] }];
+  const partytown = (t: BuildTarget): PluginOption[] => (opts.partytown?.includes(t) === true ? [partytownLib()] : []);
+  const targets: TargetBuild[] = [{ target: 'web', dir, ...target(opts.app.ssr), client: abs(dirs.client), server: abs(dirs.server), plugins: partytown('web') }];
   const mini = opts.app.miniApp;
   if (mini !== undefined) {
     const shell = await (opts.miniShell ?? (() => clientMiniShell(dir)))();
-    targets.push({ target: 'mini', dir, ...target(mini.ssr), client: abs(dirs.miniClient), server: abs(dirs.miniServer), mini: { mount: mini.mount }, plugins: [shell] });
+    targets.push({ target: 'mini', dir, ...target(mini.ssr), client: abs(dirs.miniClient), server: abs(dirs.miniServer), mini: { mount: mini.mount }, plugins: [shell, ...partytown('mini')] });
   }
   const outputs: BuildOutput[] = [];
   for (const t of targets) outputs.push(await runTarget(t, opts));

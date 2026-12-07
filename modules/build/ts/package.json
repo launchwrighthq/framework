@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@launchwrighthq/kernel": "workspace:*",
+    "@qwik.dev/partytown": "1.0.6",
     "@vitejs/plugin-react": "^6.3.0",
     "vite-plugin-solid": "~2.11.15"
   },

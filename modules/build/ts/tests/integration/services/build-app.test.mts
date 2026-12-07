@@ -130,6 +130,17 @@ describe('buildWebApp', () => {
     expect(renderWithNode(join(root, 'dist/web/mini/server/entry-server.mjs'), 'about').html).toContain('solid about');
   });
 
+  it('copies Partytown to the client folder of each worker target only, outside the page budget', async () => {
+    const root = await outDir();
+    const app = { name: 'web', path: join(FIXTURES, 'ssr-solid'), ssr: SSR_ON, miniApp: { mount: MOUNT, ssr: SSR_ON } };
+    const plain = await build(await outDir(), app, { miniShell: async () => fakeShell() });
+    const report = await build(root, app, { miniShell: async () => fakeShell(), partytown: ['web'] });
+    expect((await listFiles(join(root, 'dist/web/client'))).filter((f) => f.startsWith('~partytown/'))).toContain('~partytown/partytown.js');
+    expect((await listFiles(join(root, 'dist/web/mini/client'))).filter((f) => f.startsWith('~partytown/'))).toEqual([]);
+    const bytes = (r: BuildReport): number[] => r.outputs.flatMap((o) => o.pages.map((p) => p.measure.scriptBytes));
+    expect(bytes(report)).toEqual(bytes(plain));
+  });
+
   it('builds a React app with no index.html from the framework template', async () => {
     const root = await outDir();
     await build(root, { name: 'shop', path: join(FIXTURES, 'ssr-react'), ssr: SSR_ON });
