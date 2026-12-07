@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { publish, publishArgs, type PublishOptions, type Run, tagRequirements } from '../../../release/publish.mts';
+import { OIDC_VARIABLE, publish, publishArgs, type PublishOptions, type Run, tagRequirements } from '../../../release/publish.mts';
 
 const TAG = 'v1.2.3';
 const HEAD = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
@@ -128,6 +128,14 @@ describe('publish', () => {
     answers['npm whoami'] = { status: 1, stdout: '' };
     expect(() => publish(options())).toThrow('npm has no login for https://registry.npmjs.org/');
     expect(named('npm', 'publish')).toEqual([]);
+  });
+
+  it('publishes with no npm login in a job that has an OIDC token', () => {
+    // npm trades the OIDC token for a publish token at each publish, so whoami fails in the job.
+    answers['npm whoami'] = { status: 1, stdout: '' };
+    publish(options({ env: { [OIDC_VARIABLE]: 'https://token.actions.test/' } }));
+    expect(named('npm', 'whoami')).toEqual([]);
+    expect(named('npm', 'publish')).toHaveLength(1);
   });
 
   it('gives the GitHub token to gh in the environment and never on the command line', () => {

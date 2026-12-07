@@ -8,7 +8,7 @@ claim, and the running job gets ``drain_s`` seconds to end.
 
 from __future__ import annotations
 
-import _thread
+import ctypes
 import logging
 import signal
 import threading
@@ -59,6 +59,21 @@ type Beat = Callable[[SyncJobContext], None]
 
 DRAIN_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
 _FAILED = object()
+
+
+class _DrainTimeout(BaseException):
+    """Stops a handler that outlasts the drain. The ``except Exception`` that records a handler
+    error does not catch it."""
+
+
+def _interrupt(thread_id: int) -> None:
+    """Raise ``_DrainTimeout`` in the thread ``thread_id`` at its next Python instruction.
+
+    ``_thread.interrupt_main`` does nothing when the process ignores SIGINT, as a process that a
+    shell starts in the background does."""
+    ctypes.pythonapi.PyThreadState_SetAsyncExc(
+        ctypes.c_ulong(thread_id), ctypes.py_object(_DrainTimeout)
+    )
 
 
 @dataclass(frozen=True)
@@ -140,7 +155,7 @@ class SyncWorker:
         self._policies = lease_policies(self.jobs.values())
         self._stopping = threading.Event()
         self._drain_deadline: float | None = None
-        self._timed_out = False
+        self._handler_thread = threading.get_ident()
 
     @property
     def stopping(self) -> bool:
@@ -208,9 +223,7 @@ class SyncWorker:
                     started = 0
                 if started == 0 and not self.stopping:
                     self._idle()
-        except KeyboardInterrupt:
-            if not self._timed_out:
-                raise
+        except _DrainTimeout:
             self.log.error("queue.worker.drain_timeout owner=%s", self.owner)
         finally:
             for signum, handler in previous.items():
@@ -275,6 +288,7 @@ class SyncWorker:
 
     def _execute_in(self, j: ClaimedJob) -> None:
         ctx = self._context(j)
+        self._handler_thread = threading.get_ident()
         done = threading.Event()
         beat = self._start_heartbeat(j, ctx, done)
         definition = self.jobs.get(j.kind)
@@ -322,8 +336,7 @@ class SyncWorker:
         while not done.wait(every_ms / 1000):
             if self._past_drain():
                 # The interrupt is pending before the handler wakes, so it stops the handler.
-                self._timed_out = True
-                _thread.interrupt_main()
+                _interrupt(self._handler_thread)
                 ctx.lease_lost.set()
                 return
             try:

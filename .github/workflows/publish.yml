@@ -32,8 +32,12 @@ jobs:
     needs: gate
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # id-token: npm trusted publishing trades the OIDC token of the job for a publish token, so
+    # the repository holds no npm secret. Each package names this repository and publish.yml as
+    # its trusted publisher on npmjs.com (`npm trust github`).
     permissions:
       contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -41,8 +45,8 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          registry-url: https://registry.npmjs.org
-          scope: "@launchwrighthq"
+      # Trusted publishing needs npm 11.5.1 or later. Node 22 ships npm 10.
+      - run: npm install --global npm@11.19.0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - run: pnpm install --frozen-lockfile
       - run: pnpm --dir cli build
@@ -50,6 +54,5 @@ jobs:
         # tools/release/publish.mts holds every publish step, so a workstation runs the same publish with
         # `pnpm lw-publish <tag>`. The gate job above ran the gate.
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node --import tsx tools/release/publish.mts "$GITHUB_REF_NAME" --no-gate
