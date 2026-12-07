@@ -194,6 +194,19 @@ def test_drains_on_a_stop_signal_and_claims_no_new_job(
     assert signal.getsignal(signum) == before
 
 
+@pytest.fixture(
+    params=[signal.default_int_handler, signal.SIG_IGN, signal.SIG_DFL],
+    ids=["handled", "ignored", "default"],
+)
+def sigint(request: pytest.FixtureRequest) -> Iterator[None]:
+    """A process that a shell starts in the background inherits an ignored SIGINT, as the jobs
+    of a CI runner do."""
+    before = signal.signal(signal.SIGINT, request.param)
+    yield
+    signal.signal(signal.SIGINT, before)
+
+
+@pytest.mark.usefixtures("sigint")
 def test_gives_up_a_job_that_outlasts_the_drain(
     clock: FakeClock, build: Build, caplog: pytest.LogCaptureFixture
 ) -> None:
