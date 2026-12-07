@@ -9,8 +9,11 @@ import { Ga4Registry, ga4Events } from '../../../src/ga4/index.mts';
 
 const STREAM = 'GS2.1.s1765101000$o4$g1$t1765101100$j60$l0$h0';
 
+// Hybrid mode routes an event with no `via` to the page tag, so the server events of these tests name their transport.
+const SERVER_EVENTS = { purchase: { via: 'server' }, select_content: { via: 'server' }, login: { via: 'server' } };
+
 function make(ga4: Record<string, unknown> = {}, deps: Partial<Ga4ServiceDeps> = {}) {
-  const config = analyticsConfig.parse({ ga4: { measurementId: 'G-ABC123XYZ9', drivers: { fake: { apiSecret: 'fake-secret' } }, ...ga4 } }).ga4;
+  const config = analyticsConfig.parse({ ga4: { measurementId: 'G-ABC123XYZ9', drivers: { fake: { apiSecret: 'fake-secret' } }, events: SERVER_EVENTS, ...ga4 } }).ga4;
   const drivers = new Ga4DriverManager(config, createContainer());
   const clock = fakeClock('2026-12-07T10:00:00Z');
   const svc = new Ga4Service({ config, drivers, now: () => clock.now(), validate: false, registry: new Ga4Registry(), ...deps });
@@ -95,6 +98,18 @@ describe('Ga4Service.send', () => {
     await expect(svc.send({ name: 'share' }, { clientId: '111.222' })).rejects.toMatchObject({ code: 'analytics.ga4.via' });
   });
 
+  it('refuses an event without via in hybrid mode, because the page tag sends it', async () => {
+    const { svc, fake } = make({ events: {}, consentDefault: 'granted' });
+    await expect(svc.send(purchase, { clientId: '111.222' })).rejects.toMatchObject({ code: 'analytics.ga4.via' });
+    expect(fake.sent).toEqual([]);
+  });
+
+  it('sends an event without via in server mode', async () => {
+    const { svc, fake } = make({ mode: 'server', events: {}, consentDefault: 'granted' });
+    await svc.send(purchase, { clientId: '111.222' });
+    expect(fake.sent).toHaveLength(1);
+  });
+
   it('refuses every send in client mode', async () => {
     const { svc } = make({ mode: 'client' });
     await expect(svc.send(purchase, { clientId: '111.222' })).rejects.toMatchObject({ code: 'analytics.ga4.via' });
@@ -173,7 +188,7 @@ async function bootWithQueue(fake: Record<string, unknown> = {}): Promise<App> {
       db: { driver: 'pglite' },
       cache: { default: 'memory' },
       queue: { default: 'fake' },
-      analytics: { ga4: { measurementId: 'G-ABC123XYZ9', consentDefault: 'granted', drivers: { fake: { apiSecret: 'fake-secret', ...fake } } } },
+      analytics: { ga4: { measurementId: 'G-ABC123XYZ9', consentDefault: 'granted', events: SERVER_EVENTS, drivers: { fake: { apiSecret: 'fake-secret', ...fake } } } },
     },
     env: 'local',
     logger: jsonLogger({ write: () => undefined }),

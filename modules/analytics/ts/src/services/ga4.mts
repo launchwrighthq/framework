@@ -164,7 +164,9 @@ export class Ga4Service {
     const registry = this.deps.registry ?? ga4Registry;
     const name = typeof e.name === 'string' ? e.name : e.name.name;
     const def = typeof e.name === 'string' ? registry.get(name) : e.name;
-    const via = origin === 'collect' ? resolveVia(cfg, name, def) : explicitVia(cfg, name, def);
+    // An event with no `via` goes to the default transport of the mode: in `hybrid` mode the page
+    // tag sends it, so a server send of it would count it twice.
+    const via = origin === 'validate' ? explicitVia(cfg, name, def) : resolveVia(cfg, name, def);
     if (via === 'client' && origin !== 'validate') {
       throw fail('analytics.ga4.via', `GA4 event "${name}" has via "client": the page tag sends it, so the server does not. One event has one transport.`, { name, field: 'via' });
     }
