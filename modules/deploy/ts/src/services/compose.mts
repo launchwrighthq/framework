@@ -235,9 +235,16 @@ export function psCommand(project: string): string {
   return `for c in $(docker ps -aq --filter label=com.docker.compose.project=${shq(project)}); do docker inspect --format ${shq(fmt)} "$c"; done`;
 }
 
+/**
+ * The Go template that prints the RepoDigests of an image, joined by commas. Docker 27.3.1 and
+ * 29.1.3 run an image inspect template on the decoded JSON, where the list is `[]interface {}`,
+ * and `join` takes only `[]string`.
+ */
+export const REPO_DIGESTS_TEMPLATE = '{{range $i, $d := .RepoDigests}}{{if $i}},{{end}}{{$d}}{{end}}';
+
 /** The command that prints `id|repo@digest,...` per image id. */
 export function digestsCommand(ids: string[]): string {
-  return `docker image inspect --format ${shq('{{.Id}}|{{join .RepoDigests ","}}')} ${ids.map(shq).join(' ')}`;
+  return `docker image inspect --format ${shq(`{{.Id}}|${REPO_DIGESTS_TEMPLATE}`)} ${ids.map(shq).join(' ')}`;
 }
 
 /** The digest of `repo` in a RepoDigests list, or null. */
@@ -382,7 +389,7 @@ export class ComposeNodes implements NodeOps {
   }
 
   async pulledDigest(node: string, release: Release): Promise<string | null> {
-    const r = await (await this.session(node)).exec(`docker image inspect --format ${shq('{{join .RepoDigests ","}}')} ${shq(pinnedImage(release))}`);
+    const r = await (await this.session(node)).exec(`docker image inspect --format ${shq(REPO_DIGESTS_TEMPLATE)} ${shq(pinnedImage(release))}`);
     if (r.code !== 0) return null;
     return digestFor(r.stdout.trim().split(',').filter(Boolean), repositoryOf(release.image));
   }

@@ -1,5 +1,5 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { EXTRA_LABEL } from '../services/compose.mts';
+import { EXTRA_LABEL, REPO_DIGESTS_TEMPLATE } from '../services/compose.mts';
 import type { ExecResult, SshClient, SshHost, SshSession } from '../services/ssh.mts';
 
 interface Running {
@@ -146,7 +146,7 @@ export class FakeDockerHost {
       return ok();
     }
     if (command.includes(' exec -T caddy caddy reload ')) return ok();
-    if (command.startsWith('docker image inspect --format \'{{join .RepoDigests ","}}\'')) {
+    if (command.startsWith(`docker image inspect --format '${REPO_DIGESTS_TEMPLATE}'`)) {
       const ref = q[1] as string;
       const digest = this.pulled.get(ref);
       return digest ? ok(`${ref.split('@')[0]}@${digest}\n`) : fail(`Error: No such image: ${ref}`);
