@@ -1,6 +1,6 @@
 {
   "name": "@launchwrighthq/edge",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "license": "MIT",
   "type": "module",
   "exports": {

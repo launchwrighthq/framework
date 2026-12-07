@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-lora"
-version = "0.18.0"
+version = "0.18.1"
 license = "MIT"
 description = "Launchwright lora: the LoRA catalog in Python, trainer drivers (ai-toolkit, musubi-tuner) and loaders for diffusers and ComfyUI"
 requires-python = ">=3.12"
