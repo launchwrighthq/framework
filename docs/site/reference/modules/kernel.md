@@ -70,6 +70,7 @@ Container, providers, managers, drivers, config, events, logger, health checks
 ## Guides {#guides}
 
 - [A/B Tests](/payments-growth/ab-tests)
+- [Analytics](/payments-growth/analytics)
 - [Configuration](/getting-started/configuration)
 - [Contract Suites](/testing/contract-suites)
 - [Drivers and Contracts](/architecture/drivers-contracts)
