@@ -786,6 +786,10 @@
       "ts": "Scheduler",
       "py": "Scheduler"
     },
+    "schedulerLockName": {
+      "ts": "schedulerLockName",
+      "py": "scheduler_lock_name"
+    },
     "schedules": {
       "ts": "schedules",
       "reason": "ts-table"

@@ -2,7 +2,7 @@
 import type { Db } from '@launchwrighthq/db';
 import { type Clock, LaunchwrightError, type Logger, messageOf, systemClock } from '@launchwrighthq/kernel';
 import { CronExpressionParser } from 'cron-parser';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { schedules } from '../schema.mts';
 import { type JobDef, registerJob } from './job.mts';
 import { leader, type LeaderLock } from './leader.mts';
@@ -36,7 +36,7 @@ export function nextRun(cron: string, after: Date): Date {
 
 /**
  * Registers a schedule. `cron` has 5 fields, or 6 with seconds first, in UTC. The worker that holds the
- * leader lock `queue.scheduler` dispatches `def` at each due time. A second call with the same name
+ * scheduler lock of its app dispatches `def` at each due time. A second call with the same name
  * replaces the schedule.
  * Returns the release of this call. The schedule stays while another call still holds it, so a
  * provider of one app releases its own call at shutdown and another app in the process keeps the
@@ -72,10 +72,17 @@ export function unschedule(name: string): void {
 /** The dispatch that the scheduler uses. `dedupeKey` names the due time, so one slot runs once. */
 export type ScheduleDispatch = (def: JobDef<void>, opts: { dedupeKey: string }) => Promise<string>;
 
+/** The leader lock name of the scheduler of `app`: `queue.scheduler.<app>`, or `queue.scheduler` without an app. */
+export function schedulerLockName(app?: string): string {
+  return app ? `queue.scheduler.${app}` : 'queue.scheduler';
+}
+
 /**
- * Dispatches due schedules. Only the holder of leader lock `queue.scheduler` dispatches. A new
- * schedule first runs at its next due time, not at once. A missed slot runs once, then the schedule
- * moves to the next due time after now.
+ * Dispatches due schedules. Only the holder of leader lock `lockName` dispatches. Two apps on one
+ * database hold two locks, so each app runs its own schedules. Two leaders that register one name
+ * share its row: a leader claims a due slot in the row before it dispatches, so one slot runs once.
+ * A new schedule first runs at its next due time, not at once. A missed slot runs once, then the
+ * schedule moves to the next due time after now.
  */
 export class Scheduler {
   private readonly lock: LeaderLock;
@@ -85,8 +92,14 @@ export class Scheduler {
     private readonly dispatch: ScheduleDispatch,
     private readonly log?: Logger,
     private readonly clock: Clock = systemClock,
+    lockName: string = schedulerLockName(),
   ) {
-    this.lock = leader('queue.scheduler', db);
+    this.lock = leader(lockName, db);
+  }
+
+  /** The name of the leader lock of this scheduler. */
+  get lockName(): string {
+    return this.lock.name;
   }
 
   /** True while this scheduler holds the leader lock. */
@@ -107,14 +120,20 @@ export class Scheduler {
     let dispatched = 0;
     for (const s of registered) {
       const row = byName.get(s.name);
-      if (!row || row.cron !== s.cron || row.kind !== s.def.kind || row.nextRunAt === null) await this.store(s, now);
-      else if (row.nextRunAt.getTime() <= now.getTime()) dispatched += await this.run(s, row.nextRunAt, now);
+      if (!row || row.cron !== s.cron || row.kind !== s.def.kind || row.nextRunAt === null) await this.store(s, row, now);
+      else if (row.nextRunAt.getTime() <= now.getTime()) dispatched += await this.run(s, row.nextRunAt, row.lastRunAt, now);
     }
     return dispatched;
   }
 
-  /** Writes the row of a new or changed schedule with its next due time after `now`. */
-  private async store(s: Schedule, now: Date): Promise<void> {
+  /**
+   * Writes the row of a new or changed schedule with its next due time after `now`. A changed row
+   * logs `queue.schedule.changed`: a repeated log names two apps that register one name differently.
+   */
+  private async store(s: Schedule, row: typeof schedules.$inferSelect | undefined, now: Date): Promise<void> {
+    if (row && (row.cron !== s.cron || row.kind !== s.def.kind)) {
+      this.log?.warn('queue.schedule.changed', { schedule: s.name, cron: s.cron, kind: s.def.kind, previousCron: row.cron, previousKind: row.kind });
+    }
     const next = nextRun(s.cron, now);
     await this.db
       .insert(schedules)
@@ -122,10 +141,28 @@ export class Scheduler {
       .onConflictDoUpdate({ target: schedules.name, set: { cron: s.cron, kind: s.def.kind, nextRunAt: next, updatedAt: sql`now()` } });
   }
 
-  /** Dispatches the due `slot` of `s` and moves the schedule to its next due time after `now`. */
-  private async run(s: Schedule, slot: Date, now: Date): Promise<number> {
-    await this.dispatch(s.def, { dedupeKey: `schedule:${s.name}:${slot.toISOString()}` });
-    await this.db.update(schedules).set({ lastRunAt: slot, nextRunAt: nextRun(s.cron, now) }).where(eq(schedules.name, s.name));
+  /**
+   * Claims the due `slot` of `s` (the row moves to its next due time after `now` only while it still
+   * names `slot`), then dispatches it. Returns 0 when another leader claimed the slot first. A failed
+   * dispatch gives the slot back, so the next tick dispatches it again.
+   */
+  private async run(s: Schedule, slot: Date, lastRunAt: Date | null, now: Date): Promise<number> {
+    const next = nextRun(s.cron, now);
+    const claimed = await this.db
+      .update(schedules)
+      .set({ lastRunAt: slot, nextRunAt: next })
+      .where(and(eq(schedules.name, s.name), eq(schedules.nextRunAt, slot)))
+      .returning({ name: schedules.name });
+    if (claimed.length === 0) return 0;
+    try {
+      await this.dispatch(s.def, { dedupeKey: `schedule:${s.name}:${slot.toISOString()}` });
+    } catch (cause) {
+      await this.db
+        .update(schedules)
+        .set({ lastRunAt, nextRunAt: slot })
+        .where(and(eq(schedules.name, s.name), eq(schedules.nextRunAt, next)));
+      throw cause;
+    }
     this.log?.debug('queue.schedule.dispatched', { schedule: s.name, kind: s.def.kind, slot: slot.toISOString() });
     return 1;
   }

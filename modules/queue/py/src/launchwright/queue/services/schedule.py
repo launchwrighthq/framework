@@ -1,8 +1,9 @@
 """Schedules: a job kind that runs on a cron, dispatched by one leader.
 
 TS twin: ``services/schedule.mts``. Both sides use the table ``queue_schedules`` and the leader
-lock ``queue.scheduler``, and both name a slot the same way in the dedupe key, so one slot runs
-once even when a TS and a Python scheduler share the database.
+lock ``queue.scheduler.<app>`` (``queue.scheduler`` without an app). A leader claims a due slot in
+the row before it dispatches, and both sides name a slot the same way in the dedupe key, so one
+slot runs once even when two apps or a TS and a Python scheduler share the database.
 """
 
 from __future__ import annotations
@@ -151,11 +152,18 @@ type ScheduleDispatch = Callable[[str, str], Awaitable[str]]
 type Connect = Callable[[], Awaitable[psycopg.AsyncConnection[DictRow]]]
 
 
-class Scheduler:
-    """Dispatches due schedules. Only the holder of leader lock ``queue.scheduler`` dispatches.
+def scheduler_lock_name(app: str | None = None) -> str:
+    """The leader lock name of the scheduler of ``app``: ``queue.scheduler.<app>``, or
+    ``queue.scheduler`` without an app."""
+    return f"queue.scheduler.{app}" if app else "queue.scheduler"
 
-    A new schedule first runs at its next due time, not at once. A missed slot runs once, then
-    the schedule moves to the next due time after now.
+
+class Scheduler:
+    """Dispatches due schedules. Only the holder of the scheduler lock of ``app`` dispatches.
+
+    ``lock`` replaces that lock. Two apps on one database hold two locks, so each app runs its own
+    schedules. A new schedule first runs at its next due time, not at once. A missed slot runs
+    once, then the schedule moves to the next due time after now.
     """
 
     def __init__(
@@ -164,6 +172,7 @@ class Scheduler:
         dispatch: ScheduleDispatch,
         *,
         table: str = "queue_schedules",
+        app: str | None = None,
         lock: LeaderLock | None = None,
         connect: Connect | None = None,
         logger: logging.Logger | None = None,
@@ -171,7 +180,7 @@ class Scheduler:
         self._url = url
         self._dispatch = dispatch
         self._table = sql.Identifier(table)
-        self.lock = lock or LeaderLock("queue.scheduler", url)
+        self.lock = lock or LeaderLock(scheduler_lock_name(app), url)
         self._connect = connect
         self._log = logger or logging.getLogger("launchwright.queue")
         self._schedules: dict[str, Schedule] = {}
@@ -221,7 +230,10 @@ class Scheduler:
         dispatched = 0
         async with self._conn() as conn:
             cur = await conn.execute(
-                self._q("SELECT name, cron, kind, next_run_at FROM {t} WHERE name = ANY(%s)"),
+                self._q(
+                    "SELECT name, cron, kind, next_run_at, last_run_at FROM {t}"
+                    " WHERE name = ANY(%s)"
+                ),
                 ([s.name for s in registered],),
             )
             rows = {row["name"]: row for row in await cur.fetchall()}
@@ -229,16 +241,29 @@ class Scheduler:
                 row = rows.get(s.name)
                 stale = row is None or row["cron"] != s.cron.text or row["kind"] != s.kind
                 if stale or row is None or row["next_run_at"] is None:
-                    await self._store(conn, s, now)
-                elif row["next_run_at"] <= now:
-                    await self._run(conn, s, row["next_run_at"], now)
+                    await self._store(conn, s, row, now)
+                elif row["next_run_at"] <= now and await self._run(conn, s, row, now):
                     dispatched += 1
         return dispatched
 
     async def _store(
-        self, conn: psycopg.AsyncConnection[DictRow], s: Schedule, now: datetime
+        self,
+        conn: psycopg.AsyncConnection[DictRow],
+        s: Schedule,
+        row: DictRow | None,
+        now: datetime,
     ) -> None:
-        """Write the row of a new or changed schedule with its next due time after ``now``."""
+        """Write the row of a new or changed schedule with its next due time after ``now``.
+
+        A changed row logs ``queue.schedule.changed``: a repeated log names two apps that register
+        one name differently.
+        """
+        if row is not None and (row["cron"] != s.cron.text or row["kind"] != s.kind):
+            self._log.warning(
+                "queue.schedule.changed schedule=%s cron=%s kind=%s previous_cron=%s"
+                " previous_kind=%s",
+                *(s.name, s.cron.text, s.kind, row["cron"], row["kind"]),
+            )
         await conn.execute(
             self._q(
                 "INSERT INTO {t} (name, cron, kind, next_run_at) VALUES"
@@ -250,18 +275,30 @@ class Scheduler:
         )
 
     async def _run(
-        self, conn: psycopg.AsyncConnection[DictRow], s: Schedule, slot: datetime, now: datetime
-    ) -> None:
-        """Dispatch the due ``slot`` of ``s`` and move it to its next due time after ``now``."""
-        await self._dispatch(s.kind, slot_key(s.name, slot))
-        await conn.execute(
-            self._q(
-                "UPDATE {t} SET last_run_at = %(slot)s, next_run_at = %(next)s,"
-                " updated_at = now() WHERE name = %(name)s"
-            ),
-            {"slot": slot, "next": next_run(s.cron, now), "name": s.name},
+        self, conn: psycopg.AsyncConnection[DictRow], s: Schedule, row: DictRow, now: datetime
+    ) -> bool:
+        """Claim the due slot of ``row``, then dispatch it. False when another leader claimed it.
+
+        The claim moves the row to its next due time after ``now`` only while the row still names
+        the slot. A failed dispatch gives the slot back, so the next tick dispatches it again.
+        """
+        slot: datetime = row["next_run_at"]
+        nxt = next_run(s.cron, now)
+        move = self._q(
+            "UPDATE {t} SET last_run_at = %(last)s, next_run_at = %(to)s, updated_at = now()"
+            " WHERE name = %(name)s AND next_run_at = %(at)s RETURNING name"
         )
+        cur = await conn.execute(move, {"last": slot, "to": nxt, "name": s.name, "at": slot})
+        if await cur.fetchone() is None:
+            return False
+        try:
+            await self._dispatch(s.kind, slot_key(s.name, slot))
+        except Exception:
+            back = {"last": row["last_run_at"], "to": slot, "name": s.name, "at": nxt}
+            await conn.execute(move, back)
+            raise
         self._log.debug("queue.schedule.dispatched schedule=%s kind=%s", s.name, s.kind)
+        return True
 
     async def stop(self) -> None:
         """Give the leader lock back."""

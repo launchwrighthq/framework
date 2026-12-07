@@ -16,7 +16,7 @@ import { Lanes, lanesFlag, processLanes } from './lanes.mts';
 import { type EffectDecision, type EscalatedEffect, effectEscalated, escalatedEvent, Reconciler } from './reconcile.mts';
 import { type EventEnvelope, type Outbox, writeQueueEvent } from './outbox.mts';
 import { type GaugeSink, QueueMetrics } from './metrics.mts';
-import { Scheduler } from './schedule.mts';
+import { Scheduler, schedulerLockName } from './schedule.mts';
 import { silentLog } from './silent-log.mts';
 import { QueueWorker, type Worker, type WorkerDeps, type WorkerOptions } from './worker.mts';
 
@@ -441,7 +441,8 @@ export class QueueManager extends Manager<QueueDriver> {
 
   /**
    * A worker on the default driver. With `scheduler.enabled` and a `DB` binding, it also dispatches
-   * the schedules while it holds the leader lock. With a metrics sink (`useMetrics`), it also sends
+   * the schedules while it holds the scheduler lock of its app (config `queue.scheduler.lock`, else
+   * `queue.scheduler.<app>` for the app below, else `queue.scheduler`). With a metrics sink (`useMetrics`), it also sends
    * the queue gauges under leader lock `queue.metrics`. Call `start()`, and `stop()` at shutdown.
    * In an app, the worker claims nothing until the app is ready, `start()` does nothing on a process
    * that does not run `worker`, and the scheduler and gauges exist only where the app runs `jobs`.
@@ -452,13 +453,20 @@ export class QueueManager extends Manager<QueueDriver> {
     opts: Partial<WorkerOptions> & { concurrency?: number; scheduler?: boolean; argv?: readonly string[]; process?: string; onLeaseLost?: WorkerDeps['onLeaseLost'] } = {},
   ): Worker {
     const w = this.settings.worker;
-    this.checkKinds(opts.process?.split('.')[0] ?? this.settings.kinds.app);
+    const appName = opts.process?.split('.')[0] ?? this.settings.kinds.app;
+    this.checkKinds(appName);
     const lanes = this.workerLanes(opts);
     const app = this.app;
     const runsJobs = app?.runs('jobs') ?? true;
     const useScheduler = (opts.scheduler ?? this.settings.scheduler.enabled) && this.container.has(DB) && runsJobs;
     const scheduler = useScheduler
-      ? new Scheduler(this.container.get(DB), (def, o) => this.dispatch(def, undefined, this.driver().supports('dedupe') || this.driver().supports('exactlyOnceWindow') ? o : {}), this.log, this.driver().clock)
+      ? new Scheduler(
+          this.container.get(DB),
+          (def, o) => this.dispatch(def, undefined, this.driver().supports('dedupe') || this.driver().supports('exactlyOnceWindow') ? o : {}),
+          this.log,
+          this.driver().clock,
+          this.settings.scheduler.lock ?? schedulerLockName(appName),
+        )
       : undefined;
     return new QueueWorker(
       {

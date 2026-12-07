@@ -283,7 +283,8 @@ own.
 
 The worker check needs the app of the process. TS takes it from `worker({ process: '<app>.<process>' })`,
 else from config `queue.kinds.app`. Python takes `worker(jobs, app=...)`, else settings
-`kinds.app`. With no app, the worker checks no kind.
+`kinds.app`. With no app, the worker checks no kind. The same app names the scheduler lock of
+the worker, `queue.scheduler.<app>` (see [Scheduling](../digging-deeper/scheduling.md#two-apps-on-one-database)).
 
 A project with no `contracts/jobs/kinds/` folder keeps the old behavior: a `remoteJob` dispatch
 sends the payload with no check. With the folder, even an empty one, a dispatch of a kind with no

@@ -76,6 +76,7 @@ Queue drivers (postgres, bullmq, rabbitmq, sqs, fake), jobs with lease, heartbea
 | `retention.jobsMs` | `integer` | `604800000` | The age at which old rows go. |
 | `retention.outboxMs` | `integer` | `604800000` | The age at which old rows go. |
 | `scheduler.enabled` | `boolean` | `true` | The worker dispatches schedules while it holds the leader lock. |
+| `scheduler.lock` | `string` | optional | The name of the scheduler lock. The default uses the app of the worker (`process` or `kinds.app`), else `queue.scheduler`. |
 | `worker.concurrency` | `integer` | `4` | The most jobs that one worker runs at once. |
 | `worker.drainSeconds` | `number` | `60` | The time that the Python `SyncWorker` gives the running job after SIGTERM or SIGHUP. |
 | `worker.heartbeatMs` | `integer` | `10000` | The heartbeat interval (contract: 10 s). |
