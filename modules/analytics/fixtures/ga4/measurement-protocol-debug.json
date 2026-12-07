@@ -1,0 +1,26 @@
+{
+  "source": "GA4 Measurement Protocol validation server, POST /debug/mp/collect. It answers 200 with validationMessages, empty for a request that GA4 takes.",
+  "config": {},
+  "request": {
+    "method": "POST",
+    "url": "https://www.google-analytics.com/debug/mp/collect?measurement_id=G-ABC123XYZ9&api_secret=ga-test-secret-not-real",
+    "headers": { "content-type": "application/json" },
+    "body": null
+  },
+  "responses": {
+    "ok": { "status": 200, "body": { "validationMessages": [] } },
+    "invalid": {
+      "status": 200,
+      "body": {
+        "validationMessages": [
+          {
+            "fieldPath": "events[0].params.currency",
+            "description": "Currency code 'euro' is not a valid ISO 4217 code.",
+            "validationCode": "VALUE_INVALID"
+          }
+        ]
+      }
+    },
+    "serverError": { "status": 503, "body": "<html><body>Service Unavailable</body></html>" }
+  }
+}

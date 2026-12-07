@@ -7,10 +7,15 @@
     ".": "./src/index.mts",
     "./schema": "./src/schema/index.mts",
     "./testing": "./src/testing/index.mts",
-    "./browser": "./src/browser/index.mts"
+    "./browser": "./src/browser/index.mts",
+    "./ga4": "./src/ga4/index.mts",
+    "./react": "./src/react/index.mts",
+    "./solid": "./src/solid/index.mts"
   },
   "launchwright": {
-    "fixtures": ["contract"]
+    "fixtures": [
+      "contract"
+    ]
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",
@@ -19,22 +24,43 @@
   "dependencies": {
     "@launchwrighthq/cache": "workspace:*",
     "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
-    "drizzle-orm": "^0.45.4"
+    "drizzle-orm": "^0.45.4",
+    "web-vitals": "6.2.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@launchwrighthq/observe": "workspace:*",
     "@launchwrighthq/queue": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
     "@types/node": "^22.19.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "jsdom": "^31.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "solid-js": "~1.9.18",
     "typescript": "~6.0.3",
     "vitest": "^5.1.0"
   },
   "peerDependencies": {
-    "@launchwrighthq/queue": "workspace:*"
+    "@launchwrighthq/observe": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "react": "^19.0.0",
+    "solid-js": "^1.9.0"
   },
   "peerDependenciesMeta": {
+    "@launchwrighthq/observe": {
+      "optional": true
+    },
     "@launchwrighthq/queue": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "solid-js": {
       "optional": true
     }
   }

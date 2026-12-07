@@ -1,4 +1,5 @@
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { mpBody, mpUrl } from '../../services/ga4-wire.mts';
 import { checkEvent, compact, hashed, networkName, normalEmail, phoneE164, postPixel, sha256 } from '../../services/pixel-wire.mts';
 import { type AdPixelDriver, PIXEL_SPEC_VERSION, type PixelEvent, type PixelRequest, type PixelResult } from './contract.mts';
 
@@ -62,19 +63,16 @@ export class GooglePixelDriver extends BaseDriver implements AdPixelDriver {
       page_location: e.sourceUrl,
       gclid: u.clickId,
     });
-    const body = compact({
-      client_id: clientId,
-      user_id: hashed(u.externalId),
-      timestamp_micros: e.at.getTime() * 1000,
-      ip_override: u.ip,
-      user_agent: u.userAgent,
-      user_data: Object.keys(userData).length > 0 ? userData : undefined,
+    const body = mpBody({
+      clientId,
+      userId: hashed(u.externalId),
+      timestampMicros: e.at.getTime() * 1000,
+      ip: u.ip,
+      userAgent: u.userAgent,
+      userData,
       events: [{ name, params }],
     });
-    const url = new URL('/mp/collect', c.endpoint);
-    url.searchParams.set('measurement_id', c.measurementId);
-    url.searchParams.set('api_secret', c.apiSecret);
-    return { method: 'POST', url: url.toString(), headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+    return { method: 'POST', url: mpUrl(c.endpoint, c.measurementId, c.apiSecret), headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
   }
 
   async send(e: PixelEvent): Promise<PixelResult> {

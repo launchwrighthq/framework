@@ -1,4 +1,5 @@
 import { token } from '@launchwrighthq/kernel';
+import type { Ga4Service } from './services/ga4.mts';
 import type { AdPixelManager } from './services/pixels.mts';
 import type { SnapshotStore } from './services/snapshots.mts';
 import type { RollupEngine } from './services/stats.mts';
@@ -15,3 +16,6 @@ export const STATS = token<RollupEngine>('analytics.stats');
 
 /** The stored snapshots. */
 export const SNAPSHOTS = token<SnapshotStore>('analytics.snapshots');
+
+/** The GA4 server transport: `send(events, context)` through the ga4 driver of `analytics.ga4`. */
+export const GA4 = token<Ga4Service>('analytics.ga4');

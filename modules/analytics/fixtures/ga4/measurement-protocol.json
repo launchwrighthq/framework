@@ -1,0 +1,27 @@
+{
+  "source": "GA4 Measurement Protocol, POST /mp/collect. Google answers 204 with no body for any well-formed request; a fault gives 5xx.",
+  "config": {},
+  "request": {
+    "method": "POST",
+    "url": "https://www.google-analytics.com/mp/collect?measurement_id=G-ABC123XYZ9&api_secret=ga-test-secret-not-real",
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "client_id": "111.222",
+      "user_id": "user-42",
+      "timestamp_micros": 1794391200000000,
+      "consent": { "ad_user_data": "GRANTED", "ad_personalization": "DENIED" },
+      "events": [
+        {
+          "name": "purchase",
+          "params": { "transaction_id": "T-1001", "value": 9.99, "currency": "EUR", "session_id": 1794390000, "engagement_time_msec": 1 }
+        }
+      ]
+    }
+  },
+  "responses": {
+    "ok": { "status": 204, "body": null },
+    "badRequest": { "status": 400, "body": null },
+    "rateLimited": { "status": 429, "body": null },
+    "serverError": { "status": 503, "body": "<html><body>Service Unavailable</body></html>" }
+  }
+}

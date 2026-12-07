@@ -7,7 +7,9 @@
   "references": [
     { "path": "../../cache/ts" },
     { "path": "../../db/ts" },
+    { "path": "../../http/ts" },
     { "path": "../../kernel/ts" },
+    { "path": "../../observe/ts" },
     { "path": "../../queue/ts" },
     { "path": "../../testing/ts" }
   ]
