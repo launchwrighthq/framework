@@ -13,7 +13,8 @@ import { MAX_EFFECT_RESULT_BYTES } from './services/effects.mts';
  * - `lanes`, `defaultLane`: kind patterns per lane. `worker.lanes` is the fallback lanes
  *   of a process; `QUEUE.worker()` reads `--lanes` and the process lanes of section `apps` first.
  * - `effects`: the reconcile pass of the effect ledger.
- * - `scheduler`: the worker ticks the schedules under the leader lock when `enabled`.
+ * - `scheduler`: the worker ticks the schedules under the leader lock when `enabled`. `lock` names
+ *   the lock (default `queue.scheduler.<app>` with an app, else `queue.scheduler`).
  * - `outbox`: `transport` routes kernel events to the outbox, and `app.events.on` handlers to the
  *   relay; `relay` schedules the relay job.
  * - `retention`: the retention job deletes old terminal jobs, delivered events and inbound ids.
@@ -65,7 +66,7 @@ export const queueConfig = z.strictObject({
       pageMax: z.number().int().positive().default(500),
     })
     .prefault({}),
-  scheduler: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}),
+  scheduler: z.strictObject({ enabled: z.boolean().default(true), lock: z.string().min(1).optional() }).prefault({}),
   outbox: z
     .strictObject({
       transport: z.boolean().default(true),

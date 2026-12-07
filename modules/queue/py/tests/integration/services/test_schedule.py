@@ -1,5 +1,6 @@
 """The scheduler on the worker database of lw test."""
 
+import asyncio
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime, timedelta
@@ -7,7 +8,8 @@ from typing import Any, ClassVar, Self
 
 import psycopg
 import pytest
-from launchwright.queue import LeaderLock, Scheduler, slot_key
+from launchwright.kernel import LaunchwrightError
+from launchwright.queue import LeaderLock, Scheduler, scheduler_lock_name, slot_key
 from launchwright.queue.testing import schedules_table_sql
 from psycopg import sql
 from psycopg.rows import DictRow, dict_row
@@ -75,6 +77,54 @@ async def test_runs_a_missed_slot_once_and_moves_to_the_next_due_time(
         slot_key("cleanup", datetime(2026, 11, 13, 10, 15, tzinfo=UTC)),
         slot_key("cleanup", datetime(2026, 11, 13, 12, 15, tzinfo=UTC)),
     ]
+
+
+async def test_schedulers_of_two_apps_lead_at_once_and_dispatch_a_shared_slot_once(
+    db_url: str, table: str, schedulers: list[Scheduler]
+) -> None:
+    tag = uuid.uuid4().hex[:8]
+    sent: list[tuple[str, str]] = []
+    api = make(db_url, table, sent, scheduler_lock_name(f"api{tag}"))
+    workers = make(db_url, table, sent, scheduler_lock_name(f"workers{tag}"))
+    schedulers += [api, workers]
+    assert api.lock.name == f"queue.scheduler.api{tag}"
+    assert scheduler_lock_name() == "queue.scheduler"
+    assert await api.tick(T0) == 0
+    due = T0 + timedelta(minutes=10)
+    counts = await asyncio.gather(api.tick(due), workers.tick(due))
+    assert (api.leading, workers.leading) == (True, True)
+    assert sorted(counts) == [0, 1]
+    assert sent == [("py.cleanup", slot_key("cleanup", datetime(2026, 11, 13, 10, 15, tzinfo=UTC)))]
+
+
+async def test_gives_a_claimed_slot_back_when_its_dispatch_fails(
+    db_url: str, table: str, schedulers: list[Scheduler]
+) -> None:
+    sent: list[str] = []
+    down = True
+
+    async def dispatch(kind: str, dedupe_key: str) -> str:
+        if down:
+            raise LaunchwrightError("test.queue.down", "The queue is down.")
+        sent.append(dedupe_key)
+        return dedupe_key
+
+    s = Scheduler(db_url, dispatch, table=table, app=f"flaky{uuid.uuid4().hex[:8]}")
+    s.add("cleanup", "*/15 * * * *", "py.cleanup")
+    schedulers.append(s)
+    await s.tick(T0)
+    with pytest.raises(LaunchwrightError) as failed:
+        await s.tick(T0 + timedelta(minutes=10))
+    assert failed.value.code == "test.queue.down"
+    slot = datetime(2026, 11, 13, 10, 15, tzinfo=UTC)
+    with psycopg.connect(db_url, autocommit=True, row_factory=dict_row) as conn:
+        row = conn.execute(
+            sql.SQL("SELECT next_run_at, last_run_at FROM {}").format(sql.Identifier(table))
+        ).fetchone()
+    assert row == {"next_run_at": slot, "last_run_at": None}
+    down = False
+    assert await s.tick(T0 + timedelta(minutes=11)) == 1
+    assert sent == [slot_key("cleanup", slot)]
 
 
 class CountingCursor(psycopg.AsyncCursor[DictRow]):
