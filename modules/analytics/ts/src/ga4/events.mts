@@ -1,5 +1,6 @@
 // The GA4 recommended events with typed params. Each schema refuses an unknown param: extend
 // one with `.safeExtend({...})` and `defineGa4Event` under the same name to add a custom param.
+import '@launchwrighthq/kernel/zod-mode';
 import { z } from 'zod';
 import { defineGa4Event } from './services/catalogue.mts';
 

@@ -1,5 +1,6 @@
 // Config section `analytics.ga4`: the tags, the mode, the loader and start of the tag, and the
 // server transport. It imports zod only, so the browser part reads the same types.
+import '@launchwrighthq/kernel/zod-mode';
 import { z } from 'zod';
 import { GA4_VIAS } from './services/catalogue.mts';
 

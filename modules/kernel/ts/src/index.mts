@@ -1,3 +1,4 @@
+import './services/zod-mode.mts';
 export { type AccountStatus, type AccountStatusReader, ACTOR_VIAS, type Actor, type ActorVia } from './services/actor.mts';
 export {
   APP_NAME,

@@ -12,7 +12,8 @@
     "./fs": "./src/services/fs.mts",
     "./redact": "./src/services/redact.mts",
     "./testing": "./src/testing/index.mts",
-    "./text": "./src/services/text.mts"
+    "./text": "./src/services/text.mts",
+    "./zod-mode": "./src/services/zod-mode.mts"
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",
@@ -33,5 +34,5 @@
   "devDependencies": {
     "vitest": "^5.1.0"
   },
-  "sideEffects": false
+  "sideEffects": ["./src/services/zod-mode.mts"]
 }
