@@ -5,6 +5,7 @@ export function alphaWith(commands: string[]): ModuleSource {
     name: 'alpha',
     dir: '/repo/modules/alpha',
     summary: 'Alpha fixture module',
+    role: 'shared',
     requires: [],
     optional: [],
     languages: ['ts'],

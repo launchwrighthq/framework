@@ -117,7 +117,7 @@ The steps of `tools/repo/gate.sh`, in order:
 | `ruff` | `uv run --no-sync ruff check modules playground/apps/ai playground/tests` | A Python file breaks a ruff rule. |
 | `mypy` | `tools/repo/mypy-all.sh` (each module package), then `mypy --strict` on the playground AI app | A Python file has a type error. |
 | `lint` | `tools/repo/lint.sh` (ESLint), ESLint on `playground/apps` and `playground/tests`, then `uv run --no-sync python -m launchwright.testing.services.lint --root <repo> --all`, then `node --import tsx tools/repo/import-contracts.mts` (import-linter) | A TS file breaks a lint rule, a Python test or module source file breaks a rule of the Python check of `lw test lint`, or a Python module imports a module outside its `requires`. |
-| `docs` | `pnpm lw-docs gen --check`, `pnpm lw-docs build`, `ah lint` on the guide pages, `pnpm lw-docs stale` | A reference page differs from the generator, a link is dead, or a guide page breaks the prose rules. |
+| `docs` | `pnpm lw-docs gen --check`, `pnpm lw-docs build`, `ah lint` on the guide pages, `pnpm lw-docs stale` | A reference page or the README module table differs from the generator, a link is dead, or a guide page breaks the prose rules. |
 | `module-check` | `node cli/dist/main.mjs module check` | A module file sits outside the module layout, or a test sits outside its tier folder. |
 | `harness` | `node --import tsx tools/repo/harness.mts check`, then `lw harness check` in `playground/` | `.agents/harness.toml` differs from what sync writes, or an installed harness file differs from its lockfile hash (`ah check`). |
 | `targets` | `tools/repo/test.mts targets sync --check` | `.devbox/config.env` differs from what `lw test targets sync` writes, or the devbox client is not the pin (see below). |
@@ -175,6 +175,12 @@ tag first. It runs the land gate, checks that the uv git dependencies of the tag
 publishes each npm package to GitHub Packages, and makes the GitHub release with the wheels. It
 skips a version that the registry holds. The token is `NODE_AUTH_TOKEN`, else the `gh` login,
 which needs the `write:packages` scope.
+
+A push to `main` that changes the docs site publishes it through
+`.github/workflows/docs-pages.yml` to `https://launchwrighthq.github.io/framework/`. The site base
+`/framework/` is in `tools/docs/site-url.mts`. `pnpm lw-docs gen` also writes the module table of
+the root `README.md`, between the `lw-docs:modules` markers, from each `module.toml`. Change a
+module summary in its manifest, never in the README: `lw-docs gen --check` fails on a hand edit.
 
 ## Agent harness
 

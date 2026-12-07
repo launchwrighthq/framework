@@ -19,6 +19,7 @@ export interface ModuleSource {
   /** The npm package of the TS side when `module.toml` names one; else `@launchwrighthq/<name>`. */
   package?: string;
   summary: string;
+  role: string;
   requires: string[];
   optional: string[];
   languages: ('ts' | 'py')[];
@@ -73,6 +74,7 @@ export async function readModule(root: string, name: string): Promise<ModuleSour
     dir,
     ...(typeof manifest.package === 'string' ? { package: manifest.package } : {}),
     summary: String(manifest.summary ?? ''),
+    role: String(manifest.role ?? ''),
     requires: strings(manifest.requires),
     optional: strings(manifest.optional),
     languages: strings(manifest.languages).filter((l): l is 'ts' | 'py' => l === 'ts' || l === 'py'),

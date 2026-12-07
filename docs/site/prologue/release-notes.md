@@ -30,7 +30,7 @@ Each release has one changelog per module. A breaking change names its codemod i
 
 ## Version 0.1.0 {#version-0-1-0}
 
-0.1.0 is the first version of the framework. It is not released yet. It holds the 52 modules
+0.1.0 is the first version of the framework. It holds the 52 modules
 below (`kernel` among them), the `lw` CLI, the project skeleton and the playground project.
 
 0.1.0 has no breaking change. The codemod folder `codemods/0.1.0/` holds one sample codemod that

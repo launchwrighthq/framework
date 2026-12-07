@@ -4,6 +4,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { DOCS_BASE } from './site-url.mts';
 
 export const PREVIEW_HOST = '127.0.0.1';
 export const PREVIEW_PORT = 5181;
@@ -47,9 +48,14 @@ export function resolvePath(dist: string, urlPath: string, exists: (path: string
   return candidates.find(exists) ?? null;
 }
 
+// A build holds its assets under the base path of the site, and the dist folder holds them at its root.
+export function withoutBase(urlPath: string): string {
+  return urlPath.startsWith(DOCS_BASE) ? `/${urlPath.slice(DOCS_BASE.length)}` : urlPath;
+}
+
 function serve(dist: string): Parameters<typeof createServer>[1] {
   return (request, response) => {
-    const file = resolvePath(dist, request.url ?? '/');
+    const file = resolvePath(dist, withoutBase(request.url ?? '/'));
     const missing = join(dist, '404.html');
     const status = file === null ? 404 : 200;
     const body = file ?? (isFile(missing) ? missing : null);
@@ -71,6 +77,6 @@ export function startPreview(dist: string, port = PREVIEW_PORT): Promise<Server>
 
 export async function runPreview(siteDir: string): Promise<number> {
   const server = await startPreview(join(siteDir, '.vitepress', 'dist'));
-  process.stdout.write(`docs: preview on http://${PREVIEW_HOST}:${PREVIEW_PORT}/\n`);
+  process.stdout.write(`docs: preview on http://${PREVIEW_HOST}:${PREVIEW_PORT}${DOCS_BASE}\n`);
   return new Promise((done) => server.on('close', () => done(0)));
 }

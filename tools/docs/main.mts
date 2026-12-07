@@ -8,6 +8,7 @@ import { readGuidePages } from './frontmatter.mts';
 import { generate, writeOrCheck } from './generate.mts';
 import { changedSince, headCommit, trackedFiles } from './git.mts';
 import { runPreview } from './preview.mts';
+import { syncReadme } from './readme-modules.mts';
 import { formatStale, markPage, staleReport } from './stale.mts';
 import { listModules } from './sources.mts';
 import { runVitepress } from './vitepress.mts';
@@ -62,9 +63,10 @@ async function runGen(args: DocsArgs, siteDir: string): Promise<number> {
     return 1;
   }
   const { changed } = writeOrCheck(files, outDir, args.check);
+  const readme = await syncReadme(root, args.check);
   if (!args.check) return 0;
-  for (const path of changed) process.stderr.write(`docs: ${path} differs. Run pnpm lw-docs gen.\n`);
-  return changed.length > 0 ? 1 : 0;
+  for (const path of [...changed, ...readme]) process.stderr.write(`docs: ${path} differs. Run pnpm lw-docs gen.\n`);
+  return changed.length + readme.length > 0 ? 1 : 0;
 }
 
 function runStale(args: DocsArgs, siteDir: string): number {
