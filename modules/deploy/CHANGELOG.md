@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.18.2 (2026-12-07)
+
+### Fixes
+- read the Contabo user from CONTABO_API_USER in the live test (e56f0f9)
+
 ## 0.17.0 (2026-12-04)
 
 ### Fixes

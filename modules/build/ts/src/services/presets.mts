@@ -13,6 +13,7 @@ import { documentBudget, type DocumentBudgetOptions } from './document-budget.mt
 import { frameworkExternal, frameworkImportPaths } from './framework-externals.mts';
 import { hiddenSourcemaps, type HiddenSourcemapsOptions } from './hidden-sourcemaps.mts';
 import { minifyHtml, type MinifyHtmlOptions } from './minify-html.mts';
+import { partytownLib } from './partytown.mts';
 import type { UiLibrary } from './ui-library.mts';
 
 export type { UiLibrary } from './ui-library.mts';
@@ -43,6 +44,12 @@ export interface ClientPresetOptions {
   sourcemaps?: HiddenSourcemapsOptions;
   /** `codeSplitting.groups` of the client build, or false for automatic splitting. Default `DEFAULT_CHUNK_GROUPS`. */
   chunkGroups?: Rolldown.CodeSplittingGroup[] | false;
+  /**
+   * Copy the Partytown library to `<client out>/~partytown/` (`partytownLib`). Set it when a GA4
+   * surface of this build uses `loader: worker` and the build does not read the project config,
+   * such as a direct `vite build`. Default false.
+   */
+  partytown?: boolean;
   /** The build variables of the bundle stamp (`LW_VERSION`, `LW_RELEASE`, ...). Default: the process environment. */
   vars?: Record<string, string | undefined>;
   /** Merged over the preset with `mergeConfig`. Arrays such as `plugins` add to the preset. */
@@ -96,7 +103,7 @@ function uiPlugin(ui: UiLibrary, ssr: boolean): PluginOption {
   return ui === 'solid' ? solid({ ssr }) : react();
 }
 
-/** The plugins every client build gets: stamp, floor, HTML squeeze, budget and source maps. */
+/** The plugins of a client build: stamp, floor, HTML squeeze, budget, source maps and the Partytown copy. */
 function clientPlugins(opts: ClientPresetOptions): PluginOption[] {
   const vars = opts.vars === undefined ? {} : { vars: opts.vars };
   const plugins: PluginOption[] = [buildStamp(vars)];
@@ -104,6 +111,7 @@ function clientPlugins(opts: ClientPresetOptions): PluginOption[] {
   if (opts.minifyHtml !== false) plugins.push(minifyHtml(opts.minifyHtml ?? {}));
   if (opts.budget !== false) plugins.push(documentBudget(opts.budget ?? {}));
   if (opts.sourcemaps) plugins.push(hiddenSourcemaps({ ...vars, ...opts.sourcemaps }));
+  if (opts.partytown === true) plugins.push(partytownLib());
   return plugins;
 }
 

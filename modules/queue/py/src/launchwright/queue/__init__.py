@@ -178,6 +178,7 @@ from launchwright.queue.services.schedule import (
     Scheduler,
     next_run,
     parse_cron,
+    scheduler_lock_name,
     slot_key,
 )
 from launchwright.queue.services.sync_worker import (
@@ -354,6 +355,7 @@ __all__ = [
     "schedule_metrics",
     "schedule_relay",
     "schedule_retention",
+    "scheduler_lock_name",
     "settled_event",
     "slot_key",
     "uuid7",

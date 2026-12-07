@@ -1,0 +1,23 @@
+{
+  "name": "@launchwrighthq/perf",
+  "version": "0.18.2",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@launchwrighthq/kernel": "workspace:*",
+    "chrome-launcher": "1.2.3",
+    "lighthouse": "13.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

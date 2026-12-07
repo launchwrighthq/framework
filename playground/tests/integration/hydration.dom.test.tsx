@@ -3,6 +3,7 @@
 // a Vite SSR server; the hydration runs in jsdom with the browser builds. The sign-in page
 // hydrates and calls the auth routes, a link swaps the page with no document request, and the
 // Mini App reader page hydrates its pending sign-in and shows the reader after the exchange.
+import { resetAnalytics } from '@launchwrighthq/analytics/browser';
 import type { FetchFn, StartedClient, TelegramWebApp } from '@launchwrighthq/client';
 import { hydratePage as hydrateReact } from '@launchwrighthq/client/react';
 import { hydratePage as hydrateSolid, type PageModule, type SolidPage } from '@launchwrighthq/client/solid';
@@ -52,6 +53,8 @@ beforeEach(() => {
 afterEach(() => {
   started?.dispose();
   started = undefined;
+  // The root renders <Analytics>, whose page view watch holds a settle timer after a navigation.
+  resetAnalytics();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });

@@ -4,7 +4,8 @@ Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.
 
 `@launchwrighthq/analytics` gives product analytics to a Launchwright project: tracked events,
 hourly and daily rollups, realtime counters and presence on the cache, and server-side ad
-pixels. Spec section 2.11.4 (`analytics` row) describes it. The module is TS only.
+pixels, and Google Analytics 4 in the page and on the server. Spec section 2.11.4 (`analytics` row)
+describes it. The module is TS only.
 
 | Part | Exports |
 |---|---|
@@ -16,10 +17,14 @@ pixels. Spec section 2.11.4 (`analytics` row) describes it. The module is TS onl
 | Account merges | `analyticsFoldHook`, `moveEvents`, `foldPayload`, job `analytics.fold` |
 | Upgrade | `dropEmptyExposures` (the A/B table of v0.1) |
 | Ad pixels | token `AD_PIXELS` (`AdPixelManager`), drivers `meta-capi`, `google`, `tiktok`, `fake` |
-| Browser | `@launchwrighthq/analytics/browser`: `createConsentStore`, `initAnalytics`, `pageView`, `track`, `createPixels`, `newEventId` |
-| Testing | `@launchwrighthq/analytics/testing`: `pixelContract`, `contractEvent`, `FakePixelDriver` |
+| GA4 catalogue | `@launchwrighthq/analytics/ga4`: `defineGa4Event`, `ga4Events`, `checkGa4Params`, `ga4Registry`, `ga4Config`, `ga4Tags`, `ga4PublicSettings`, `readGa4Settings`, `ga4CspSources`, `ga4WebVitals` |
+| GA4 server | token `GA4` (`Ga4Service`), drivers `measurement-protocol` and `fake` of kind `ga4`, `consentOf`, route `ga4.collect`, job `analytics.ga4.send`, command `lw analytics ga4 validate` |
+| Browser | `@launchwrighthq/analytics/browser`: `createConsentStore`, `initAnalytics`, `pageView`, `track`, `releaseAnalytics`, `whenAnalyticsReady`, `watchPageViews`, `createPixels`, `newEventId` |
+| Components | `@launchwrighthq/analytics/react` and `@launchwrighthq/analytics/solid`: `Analytics`, `startAnalytics` |
+| Testing | `@launchwrighthq/analytics/testing`: `pixelContract`, `contractEvent`, `FakePixelDriver`, `ga4Contract`, `contractGa4Request`, `FakeGa4Driver` |
 
-The provider `analyticsProvider` needs the `db` and `cache` providers.
+The provider `analyticsProvider` needs the `db`, `cache` and `http` providers. `queue` and
+`observe` are optional peers. `react` and `solid-js` are optional peers of the component subpaths.
 
 ## Events
 
@@ -125,8 +130,8 @@ imports no Node module and no kernel code.
 
 | Part | Exports | Behavior |
 |---|---|---|
-| Consent | `createConsentStore({ defaults?, storage?, key? })`, `googleConsent(state)` | Purposes `analytics` and `ads`, each `granted`, `denied` or `unset`. The choice lives in `localStorage` key `lw.consent`; a blocked storage keeps it for the page. `subscribe` tells each change once. `whenGranted(purpose, fn)` runs `fn` once. |
-| GA4 | `initAnalytics({ measurementId, consent, campaign?, debug?, secretParams?, onError?, storage? })`, `pageView(path, title?)`, `track(event, params)`, `setAnalyticsUser(id)`, `forgetAnalyticsUser()`, `redactAddress(address)`, `resetAnalytics()` | `dataLayer` and the `gtag` shim at once, `consent default` from the store, `config` with `send_page_view: false`. The tag script loads when `analytics` is granted; each change sends `consent update`. Every event names `send_to`. The address loses its fragment and the values of `t`, `token`, `code` and `secretParams`. The user id is kept in `lw.analytics.userId` for the next launch. A throw of `gtag` goes to `onError` and never into the app. |
+| Consent | `createConsentStore({ defaults?, storage?, key?, cookie? })`, `googleConsent(state)`, `CONSENT_COOKIE`, `formatConsentCookie(state)` | Purposes `analytics` and `ads`, each `granted`, `denied` or `unset`. The choice lives in `localStorage` key `lw.consent`; a blocked storage keeps it for the page. The store mirrors the state to cookie `lw_consent` (see [Consent on the server](#consent-on-the-server)). `subscribe` tells each change once. `whenGranted(purpose, fn)` runs `fn` once. |
+| GA4 | `initAnalytics({ measurementId, consent, campaign?, debug?, secretParams?, onError?, storage?, ... })` (the GA4 options are in [Google Analytics 4](#google-analytics-4)), `pageView(path, title?)`, `track(event, params)`, `setAnalyticsUser(id)`, `forgetAnalyticsUser()`, `redactAddress(address)`, `resetAnalytics()` | `dataLayer` and the `gtag` shim at once, `consent default` from the store, `config` with `send_page_view: false`. The tag script loads when `analytics` is granted; each change sends `consent update`. Every event names `send_to`. The address loses its fragment and the values of `t`, `token`, `code` and `secretParams`. The user id is kept in `lw.analytics.userId` for the next launch. A throw of `gtag` goes to `onError` and never into the app. |
 | Pixels | `createPixels({ consent, meta?, tiktok?, google?, names?, storage?, onError? })`, `newEventId()` | `conversion({ eventId, name, value?, currency?, contentIds? })` fires once per `eventId` (kept in `sessionStorage` key `lw.pixels.fired`): Meta `trackSingle` with `eventID`, TikTok `ttq.instance(code).track` with `event_id`, Google Ads `conversion` with `transaction_id`. No script loads before `ads` is granted; a waiting conversion fires at the grant. Each loaded pixel gets the state of the store and every change: the ads tag `consent default` and `consent update` from `googleConsent`, Meta `fbq('consent', 'grant' or 'revoke')`, TikTok `grantConsent()` or `revokeConsent()`. After a revoke, a new conversion waits for the next grant. |
 
 One conversion has one `eventId`. Send the same id to the server with `AD_PIXELS.send({ eventId })`,
@@ -143,6 +148,253 @@ const eventId = pixels.conversion({ eventId: newEventId(), name: 'Purchase', val
 await api.post('/v1/orders', { plan: 'pro', eventId });
 consent.set({ analytics: 'granted', ads: 'granted' });
 ```
+
+## Google Analytics 4
+
+GA4 has one event catalogue that the page and the server share, a mode that picks the transport of
+each event, a server transport that joins the browser session, and a component that loads the tag
+in a Partytown worker or on the main thread. The config section is `analytics.ga4`.
+
+### Event catalogue
+
+`@launchwrighthq/analytics/ga4` imports zod and the kernel error class only, so the page and the
+server import it. It also exports `z`.
+
+```ts
+import { defineGa4Event, ga4Events, z } from '@launchwrighthq/analytics/ga4';
+
+export const planChosen = defineGa4Event('plan_chosen', z.object({ plan: z.enum(['free', 'pro']) }), { via: 'client' });
+export const purchase = ga4Events.purchase.with({ via: 'server' });
+```
+
+- `defineGa4Event(name, schema, { via? })` gives `{ name, schema, via, with({ via }) }` and
+  registers it in `ga4Registry`. The last definition of a name wins.
+- The definition throws `analytics.ga4.invalid` with `context.field` for a name that is not a
+  letter followed by letters, digits and `_`, a name over 40 characters, a reserved prefix
+  (`google_`, `ga_`, `firebase_`), a reserved name such as `session_start`, more than 25 params,
+  and a param name over 40 characters.
+- `checkGa4Params(event, params, { strict?, registry? })` runs before each send. It checks the
+  params against the schema and refuses a string value over 100 characters. `page_location`,
+  `page_referrer` and `page_title` take the GA4 limits of 1000, 420 and 300 characters.
+- `ga4Events` holds the 15 recommended events: `page_view`, `login`, `sign_up`, `search`, `share`,
+  `select_content`, `view_item`, `add_to_cart`, `begin_checkout`, `add_payment_info`, `purchase`,
+  `refund`, `generate_lead`, `tutorial_begin`, `tutorial_complete`. The ecommerce events carry
+  `items` (`ga4Item`). Each schema is strict: add a param with `.safeExtend`.
+- `analytics.ga4.strict: true` refuses a name that no definition registered, with
+  `analytics.ga4.unknown`.
+- `GA4_LIMITS` holds the numbers: 40 characters per name, 25 params, 100 characters per value,
+  200 items, 25 user properties, 25 events per request.
+
+### Modes
+
+`analytics.ga4.mode` picks the transport. Each event goes through one transport, because GA4 has
+no event id dedupe and an event sent twice counts twice.
+
+| Mode | Page script | Server `GA4.send` | `via` of an event without one |
+|---|---|---|---|
+| `client` | gtag | Off. A definition with `via: 'server'` fails boot with `analytics.ga4.via`. | `client` |
+| `server` | None. The page posts to the collect route. | On | `server` |
+| `hybrid` (default) | gtag | On | `client` |
+
+`analytics.ga4.events.<name>.via` overrides the `via` of one definition. A page call of a
+`server` event throws `analytics.ga4.via` in development and goes to `onError` in production. A
+server send of a `client` event throws `analytics.ga4.via` too.
+
+### Server transport
+
+`app.get(GA4).send(events, context)` sends one or more events of one visitor. An event is
+`{ name, params?, at? }`, where `name` is a string or a `Ga4Event`.
+
+| Request field | Source |
+|---|---|
+| `client_id` | `context.clientId`, else the `_ga` cookie of `context.request` (`GA1.1.<a>.<b>` gives `<a>.<b>`), else cookie `lw_cid`. With none, the send throws `analytics.ga4.client_id`. |
+| `session_id` | The `_ga_<stream id>` cookie of each tag, in the `GS1` and `GS2` formats. Without it, the event joins no session. |
+| `user_id` | `context.userId`, raw. The page sets the same id with `setAnalyticsUser`. |
+| `user_properties` | `context.userProperties`, 25 at most. |
+| `consent` | `context.consent`, else cookie `lw_consent`, else `analytics.ga4.consentDefault`. |
+| `timestamp_micros` | `at`, default now. An event older than 72 hours throws `analytics.ga4.too_old`. |
+| `engagement_time_msec` | `1` when the event has a session and no value of its own. |
+| `ip_override`, `user_agent` | `context.ip`, and `context.userAgent` or the `user-agent` header. |
+
+- One request carries 25 events at most. A longer list goes in several requests.
+- The send goes to each `ga4` tag of the surface that has an `apiSecret`, with that secret. The
+  surface is `context.surface`, else the surface of the `_ga_<stream>` cookie. A send with no
+  surface throws `analytics.ga4.surface`, except when one tag covers every surface.
+- With the `queue` module, `send` queues job `analytics.ga4.send` per request, in `context.tx`
+  when it is given. The job retries no answer and a 5xx answer. Without the queue, `send` posts at
+  once with `analytics.ga4.timeoutMs`.
+- The result is `{ ok, retry, status, queued, results, skipped? }`. `results` has one entry per
+  tag.
+- With `analytics.ga4.validate` true, the driver asks `/debug/mp/collect` first. A validation
+  message throws `analytics.ga4.invalid` with its text. Absent, the server validates when the env
+  is `local` or `test`.
+- The session number is not sent. The Measurement Protocol has no field for it.
+
+`lw analytics ga4 validate [--event <name>] [--params <json>] [--json]` sends one catalogue event
+(default `page_view`) to the validation endpoint of each tag with an `apiSecret`. It prints each
+validation message and exits 1 on one. It sends nothing to the real collect endpoint.
+
+| Driver | Config | Behavior |
+|---|---|---|
+| `measurement-protocol` | `endpoint` (default `analytics.ga4.endpoint`), `timeoutMs`, `apiSecret` | `POST <endpoint>/mp/collect?measurement_id=..&api_secret=..` through `providerRequest`. `https://region1.google-analytics.com` keeps EU traffic in the EU. |
+| `fake` | `apiSecret`, `status` (default 204), `messages` | Sends nothing. `sent` keeps each request, `validated` each validation request. |
+
+`apiSecret` of the driver config is the secret of the tag `default`, the short form
+`measurementId`. Map `GA4_API_SECRET` to `analytics.ga4.drivers['measurement-protocol'].apiSecret`.
+
+### Consent on the server
+
+The consent store writes cookie `lw_consent` on each change: `a:<g|d|u>,d:<g|d|u>` for analytics
+and ads, `Path=/`, `SameSite=Lax`, `Secure` on HTTPS, 13 months. `reset()` deletes it.
+`consentOf(request)` reads it, and gives undefined when the request has no such cookie.
+
+| State | Server send |
+|---|---|
+| `analytics` granted | Sent. `consent.ad_user_data` and `consent.ad_personalization` follow `ads`. |
+| `analytics` denied or unset | Not sent. `send` returns `{ skipped: 'consent' }` and counts `analytics_ga4_skipped_total{reason="consent"}` through `observe` when the app has it. |
+
+`analytics.ga4.consentDefault` (`denied`) is the state of a visitor with no cookie.
+
+### Server mode and the collect route
+
+In `server` and `hybrid` modes with a tag, boot adds the route `ga4.collect` at
+`analytics.ga4.server.collectPath` (default `/v1/analytics/collect`).
+
+- The body is JSON, `{ surface?, user_id?, events: [{ name, params?, at? }] }`, with 1 to 25
+  events. `at` is Unix milliseconds. The origin check of `http` needs `application/json`.
+- Each client gets `analytics.ga4.server.ratePerMinute` (120) requests a minute, in the
+  `ratelimit` store when the app has one.
+- The route takes the client id of `_ga`, else of `lw_cid`, else makes one and sets cookie
+  `lw_cid` (`<10 digits>.<Unix seconds>`, 2 years, `HttpOnly`, `Secure`, `SameSite=Lax`).
+- It keeps the session in the cache: key `analytics:ga4:session:<cid>`, 30 minutes after the last
+  event. Every replica reads the same key, so two replicas agree on `session_id`.
+- It redacts `page_location` with `redactAddress` and sends through `GA4`. It answers 204, also
+  when consent skips the send, and 400 `{ error: { code, message, field } }` to a bad request.
+
+### Loader and start
+
+`initAnalytics` takes these options besides the ones of the browser table:
+
+| Option | Values | Behavior |
+|---|---|---|
+| `tags` | `[{ measurementId, kind?, campaign?, events? }]` | The tags of this surface. Replaces `measurementId`. |
+| `loader` | `worker`, `main` (default), `off` | `worker` runs gtag in Partytown 1.0.6 and forwards `gtag` only. `main` appends the `async` script. `off` loads no script and reports `analytics.ga4.off` once in development. |
+| `start` | `consent` (default), `idle`, `signal` | When the tag network starts, after the `analytics` grant. |
+| `startCeilingMs` | 8000 | The latest start of `signal`. |
+| `transport` | `gtag`, `server` | `server` loads no Google script and posts JSON to `collectPath`. Default `server` in `server` mode. |
+| `mode`, `events`, `strict`, `vitals`, `serverContainerUrl`, `surface`, `collectPath` | | The values of `analytics.ga4`. The component reads them from the page. |
+| `dev` | `import.meta.env.DEV` | Throw a catalogue or routing error. Else it goes to `onError`. |
+| `partytownLib` | `/~partytown/` | The folder of the Partytown library. |
+| `timers`, `beacon`, `fetch`, `webVitals` | | Injected for tests. |
+
+A direct call with no `loader` and no `start` keeps the main thread and the consent start.
+
+- `worker`: the page sets `window.partytown = { forward: ['gtag'], lib: '/~partytown/', debug: false }`,
+  merges an existing `forward` list, and loads `/~partytown/partytown.js` as a normal script. The
+  tag script gets type `text/partytown`, and the loader sends `ptupdate`. The `dataLayer` calls
+  before the start reach the worker through the `gtag` forward. `partytownLib` of `build` copies
+  the library.
+- `idle`: the start waits for `requestIdleCallback` with a 4000 ms timeout (`IDLE_TIMEOUT_MS`), or
+  2000 ms (`IDLE_FALLBACK_MS`) without it.
+- `signal`: the start waits for `releaseAnalytics()` or `startCeilingMs`. A page with a hero video
+  calls it at the first frame. A call before `initAnalytics` counts.
+- The `dataLayer` queue and the `config` calls install at once, so no call before the start is
+  lost.
+- `whenAnalyticsReady()` resolves with the client id of the `_ga` cookie, or with `''` after
+  20000 ms (`READY_TIMEOUT_MS`).
+
+### Several tags
+
+`analytics.ga4.tags` maps a tag name to its config. `analytics.ga4.measurementId` is the short form
+of one tag named `default` on every surface. Setting both fails boot with key `analytics.ga4.tags`.
+
+```ts
+analytics: {
+  ga4: {
+    mode: 'hybrid',
+    tags: {
+      web: { measurementId: 'G-WEB1234567', surfaces: ['web'], apiSecret: env.GA4_API_SECRET, loader: 'worker' },
+      mini: { measurementId: 'G-MINI123456', surfaces: ['mini'], apiSecret: env.GA4_MINI_API_SECRET, loader: 'main', campaign: { source: 'telegram', medium: 'miniapp' } },
+      ads: { measurementId: 'AW-123456789', surfaces: ['web'], kind: 'ads' },
+    },
+  },
+},
+```
+
+| Tag key | Default | Meaning |
+|---|---|---|
+| `measurementId` | required | `G-...` for a GA4 stream, `AW-...` for a Google Ads tag. |
+| `surfaces` | `['web', 'mini']` | The surfaces of the tag. |
+| `kind` | `ga4` | `ga4` or `ads`. It must match the id. An `ads` tag gets its `config` call and no GA4 event. |
+| `apiSecret` | none | The Measurement Protocol secret. A `ga4` tag without one gets no server send. |
+| `loader` | `analytics.ga4.loader.<surface>` | The loader of its surfaces. Two loaders on one surface fail boot with key `analytics.ga4.tags.<name>.loader`. |
+| `campaign` | none | `{ source?, medium?, name? }` of the first `config` call. |
+| `events` | every event | The event names that go to this tag only. |
+
+- The page loads gtag.js once, with the first tag of its surface. Each tag gets its own `config`
+  call. An event names `send_to` with the GA4 tags of the surface that take it.
+- The server sends one request per `ga4` tag of the surface, with its own secret, and reads the
+  session from the `_ga_<stream>` cookie of each tag.
+- Register adds the public settings to the client settings of each page (part `ga4`):
+  `measurementId`, `mode`, `start`, `startCeilingMs`, `vitals`, `strict`, `events`,
+  `serverContainerUrl`, `collectPath` and per surface the loader and the tags without `apiSecret`.
+  `readGa4Settings()` reads them in the page.
+
+### Component
+
+```tsx
+import { createConsentStore } from '@launchwrighthq/analytics/browser';
+import { Analytics } from '@launchwrighthq/analytics/solid';
+
+const consent = createConsentStore();
+
+export default function Root(props) {
+  return (
+    <>
+      <Analytics consent={consent} />
+      {props.children}
+    </>
+  );
+}
+```
+
+- `<Analytics>` of `/react` and `/solid` reads the GA4 settings of its surface from the page
+  payload. The surface is `mini` when the payload marks a Mini App page, else `web`. Props go over
+  the settings, for tests and for an app without the `client` module.
+- It starts the tracker in its first render. `startAnalytics(props)` starts it at module scope.
+- It sends one `page_view` for the first screen and one per client router navigation, with the
+  redacted address and the page title, 100 ms (`NAVIGATION_SETTLE_MS`) after the navigation. It
+  never sends one address twice in a row. The router watch wraps `history.pushState`,
+  `replaceState` and `popstate`.
+- `userId` is a string (set it), `null` (sign-out, forget it) or a store `{ get, subscribe }`. A
+  Solid app passes a store, because a Solid component runs once.
+- It renders no element, and it does nothing during a server render.
+
+### CSP sources
+
+`ga4CspSources(cfg, { surface?, allowEval? })` gives `{ script, worker, connect, img }` for
+`documentCsp` of `http`. `cfg` is a parsed `analytics.ga4`, its public settings or the settings of
+one page.
+
+| Mode and loader | Sources |
+|---|---|
+| `client` or `hybrid`, `main` | `script`: `https://www.googletagmanager.com`. `connect` and `img`: `https://*.google-analytics.com`, `https://*.analytics.google.com`, `https://www.googletagmanager.com`. |
+| `client` or `hybrid`, `worker` | The `main` sources, `worker`: `'self'` and `blob:`. `'unsafe-eval'` in `script` only with `allowEval` true. |
+| `server`, loader `off`, a surface with no tag | None. |
+
+Without `surface`, the result is the union of both surfaces. The origin of `serverContainerUrl`
+goes into `connect`. An `ads` tag gets the GA4 sources only.
+
+```ts
+app.instance(WEB_DOCUMENT_HEADERS, (html) => ({ 'content-security-policy': documentCsp(html, ga4CspSources(cfg.ga4)) }));
+```
+
+### Web vitals
+
+With `vitals: true`, the page loads web-vitals 6.2.3 after the start and sends one `web_vitals`
+event per metric (LCP, INP, CLS, FCP, TTFB) with `metric_name`, `value`, `rating`, `metric_id` and
+`navigation_type`. The event goes through the transport of the mode. `ga4WebVitals` is its
+definition, so `strict` mode accepts it. The default is off.
 
 ## Account merges
 
@@ -209,6 +461,26 @@ Section `analytics`:
 | `pixels.dedupeTtlMs` | `172800000` | How long an event id that a driver took is remembered. |
 | `stats.cron` | `null` | With `queue`: the cron of job `analytics.stats`. Null: not scheduled. |
 | `stats.snapshotsCron` | `null` | With `queue`: the cron of job `analytics.snapshots`. Null: not scheduled. |
+| `ga4.measurementId` | none | The short form: one GA4 tag named `default` on every surface. Not with `ga4.tags`. |
+| `ga4.tags.<name>` | none | The named tags, each `{ measurementId, surfaces, kind, apiSecret, loader, campaign, events }`. |
+| `ga4.mode` | `hybrid` | `client`, `server` or `hybrid`: the transport of each event. |
+| `ga4.loader.web` | `worker` | Where gtag.js runs on the web surface: `worker`, `main` or `off`. |
+| `ga4.loader.mini` | `main` | Where gtag.js runs in the Mini App: `worker`, `main` or `off`. |
+| `ga4.start` | `idle` | When the tag network starts: `consent`, `idle` or `signal`. |
+| `ga4.startCeilingMs` | `8000` | The latest start of `signal`, in milliseconds. |
+| `ga4.vitals` | `false` | Send the web vitals as `web_vitals` events. |
+| `ga4.strict` | `false` | Refuse a GA4 event name without a definition. |
+| `ga4.events.<name>` | `{}` | `{ via }`: the transport of one event, over its definition. |
+| `ga4.consentDefault` | `denied` | The consent state of a visitor with no `lw_consent` cookie. |
+| `ga4.allowEval` | `false` | Add `'unsafe-eval'` to the script sources of the worker loader. |
+| `ga4.serverContainerUrl` | none | The HTTPS address of a server-side tag container that gtag sends to. |
+| `ga4.validate` | env `local` or `test` | Ask the GA4 validation endpoint before each server send. |
+| `ga4.timeoutMs` | `5000` | The timeout of a server send. |
+| `ga4.endpoint` | `https://www.google-analytics.com` | The Measurement Protocol origin. |
+| `ga4.default` | `fake` | The ga4 driver: `measurement-protocol` or `fake`. |
+| `ga4.drivers.<name>` | `{}` | The config of each ga4 driver. |
+| `ga4.server.collectPath` | `/v1/analytics/collect` | The path of the collect route. |
+| `ga4.server.ratePerMinute` | `120` | Collect requests per client and minute. |
 
 Pixel driver keys:
 
@@ -218,6 +490,8 @@ Pixel driver keys:
 | `google` | `measurementId`, `apiSecret` | `names`, `endpoint` |
 | `tiktok` | `pixelCode`, `accessToken` | `apiVersion` (`v1.3`), `testCode`, `names`, `endpoint` |
 | `fake` | none | `names`, `statuses` (HTTP status by event id) |
+
+The ga4 driver keys are in [Server transport](#server-transport).
 
 Boot builds every pixel driver in the config. A missing key fails `app.boot()` with `BootError`
 that names it, for example `analytics.pixels.drivers.meta-capi.pixelId`, and the env file.
@@ -262,7 +536,10 @@ pnpm --filter @launchwrighthq/analytics typecheck
 ```
 
 `fixtures/pixel/*.json` hold the recorded request and the answers of each network. The real
-drivers run the `pixel` contract suite against them and never open a socket.
+drivers run the `pixel` contract suite against them and never open a socket. The
+`measurement-protocol` driver runs the `ga4` contract suite (`ga4Contract`) on
+`fixtures/ga4/*.json` and `fixtures/contract/ga4.cases.json`. A test of a project boots with
+`analytics.ga4.default: 'fake'` and reads `FakeGa4Driver.sent`.
 
 ## Links
 

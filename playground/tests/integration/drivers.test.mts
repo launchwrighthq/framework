@@ -11,7 +11,7 @@ import { CONFIG, type Driver, z } from '@launchwrighthq/kernel';
 import { runContract } from '@launchwrighthq/kernel/testing';
 import { MAIL } from '@launchwrighthq/mail';
 import { transportContract } from '@launchwrighthq/mail/testing';
-import { PROXY } from '@launchwrighthq/proxy';
+import { type ProxyConfig, ProxyProfiles } from '@launchwrighthq/proxy';
 import { proxyContract } from '@launchwrighthq/proxy/testing';
 import { job, QUEUE } from '@launchwrighthq/queue';
 import { queueContract } from '@launchwrighthq/queue/testing';
@@ -52,7 +52,9 @@ describe('contract suites on the drivers the playground picks', () => {
     return new SecretsManager({ default: cfg.default, drivers: { [cfg.default]: { values: { ...STORE_SEED } } } } as never, booted.app).driver();
   });
   runContract(tunnelContract, picked(() => booted.app.get(TUNNEL)));
-  runContract(proxyContract, () => booted.app.get(PROXY).profiles.get('fake'));
+  // A case sees the sticky leases of the cases before it on a shared driver, so each case gets a
+  // new driver of the `fake` profile that the playground config declares.
+  runContract(proxyContract, () => new ProxyProfiles(booted.app.get(CONFIG).section<ProxyConfig>('proxy').profiles).get('fake'));
 });
 
 const ping = job({ kind: 'playground.ping', schema: z.object({ n: z.number().int() }), async handle() {} });

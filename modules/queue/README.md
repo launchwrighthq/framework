@@ -61,6 +61,7 @@ Section `queue`:
 | `effects.resultMaxBytes` | 65536 | The largest saved result of an effect, in bytes of JSON. Python reads it too. |
 | `effects.pageMax` | 500 | Python: the largest page of `EffectStore.page`. |
 | `scheduler.enabled` | true | The worker dispatches schedules while it holds the leader lock. |
+| `scheduler.lock` | `queue.scheduler.<app>` | The name of the scheduler lock. The default uses the app of the worker (`process` or `kinds.app`), else `queue.scheduler`. |
 | `outbox.transport` | true | `app.events.emit()` writes an outbox row, and the relay runs the `app.events.on` handlers. |
 | `outbox.relay` | true | Schedules `queue.outbox_relay` on `outbox.relayCron`. Python reads it in `schedule_relay`. |
 | `outbox.relayCron` | `*/5 * * * * *` | Every 5 s (a cron with a seconds field). |
@@ -311,8 +312,19 @@ caller writes the audit row.
 ## Schedules and the leader lock
 
 `schedule(name, cron, def)` registers a job on a cron in UTC (5 fields, or 6 with seconds first).
-The worker that holds leader lock `queue.scheduler` dispatches each due slot once, with the dedupe
+The worker that holds the scheduler lock of its app dispatches each due slot once, with the dedupe
 key `schedule:<name>:<slot>`. A new schedule first runs at its next slot.
+
+The lock is `queue.scheduler.<app>`, where the app comes from `worker({ process })` or config
+`queue.kinds.app`. A worker without an app takes `queue.scheduler`. Config `queue.scheduler.lock`
+names another lock. `schedulerLockName(app)` gives the default name. So two apps on one database
+each have a leader, and each leader runs the schedules of its own app.
+
+Two leaders can register one name, such as `queue.outbox_relay`. They share its row in
+`queue_schedules`. A leader claims a due slot in the row (it moves `next_run_at` only while the row
+still names the slot), then dispatches it. So one slot runs once. A failed dispatch gives the slot
+back. A leader that rewrites the row of another cron or kind logs `queue.schedule.changed`. A
+repeated log means that two apps register one name with two definitions: give them two names.
 
 `leader(name, db)` takes `pg_try_advisory_lock(LEADER_LOCK, hashtext(name))` on one connection that `db.reserve()` holds
 and keeps that connection until `release()`. A crashed leader frees the lock with its connection.
@@ -851,7 +863,7 @@ A record that no `suspend` takes goes with the inbound rows at `retention.inboun
 |---|---|
 | `write_outbox(conn, OutboxEvent(name, payload, tenant_id=))` | Writes one event row in the open transaction of a psycopg `AsyncConnection` or a SQLAlchemy `AsyncConnection` or `AsyncSession`. `write_outbox_sync` takes a sync SQLAlchemy `Connection` or `Session`. The name rules and errors are the ones of TS. |
 | `Outbox(url, table=, deliveries=)` | `on(name, handler, listener=)` adds a listener. A sync handler runs in a worker thread (`asyncio.to_thread`); `listener` is its name in the deliveries table, default `<event>#<n>` as in TS, and a second one of one name raises `queue.outbox.listener`. `relay()` delivers one batch with the lease, retry, dead, `ordering_key` and per-listener delivery rules of TS: a retry skips each listener with a delivered row. `prune(before)` deletes old rows with their delivery rows. It uses the TS tables `queue_outbox` and `queue_outbox_deliveries` (default `<table>_deliveries`). `OutboxEvent(..., ordering_key=)` sets the ordering key. `publish(name, payload)` is the event bus transport (`events.set_transport(outbox.publish)`): it writes a system event, and of the `queue.` names it accepts only `queue.effect.escalated`. |
-| `Scheduler(url, dispatch, table=)` | `add(name, cron, kind)`, then `tick(now)` dispatches each due slot under leader lock `queue.scheduler`. The dedupe key of a slot is the TS key `schedule:<name>:<ISO time>`, so a TS and a Python scheduler never run one slot twice. It uses the TS table `queue_schedules`. |
+| `Scheduler(url, dispatch, table=, app=, lock=)` | `add(name, cron, kind)`, then `tick(now)` dispatches each due slot under leader lock `scheduler_lock_name(app)` (`queue.scheduler.<app>`, else `queue.scheduler`), or `lock`. It claims each slot in the row before it dispatches. The dedupe key of a slot is the TS key `schedule:<name>:<ISO time>`, so a TS and a Python scheduler never run one slot twice. It uses the TS table `queue_schedules`. |
 | `next_run(cron, after)` | The next time of a cron of 5 fields, or 6 with seconds first, in UTC. Names work for months and days. A bad cron raises `queue.schedule.cron`. |
 | `LeaderLock(name, url)` | The advisory lock `pg_try_advisory_lock(LEADER_LOCK, hashtext(name))` of TS on one kept connection. `acquire()` checks that connection on each call, so a dead connection reads as a lost lock and the call takes the lock again. |
 
@@ -882,8 +894,8 @@ string gets `queue.maxAttempts`.
 
 `schedule_retention(scheduler, settings)` adds schedule `queue.retention` on `retention.cron`
 (`17 * * * *`) when `retention.enabled` is true, and returns whether it did. TS registers the same
-name, cron and kind in table `queue_schedules` under leader lock `queue.scheduler`. So a TS and a
-Python process can both register it, and each slot runs once. A run logs
+name, cron and kind in table `queue_schedules`. So a TS and a Python process can both register it,
+and the claim of the slot runs each slot once. A run logs
 `queue.retention.pruned jobs=<n> effects=<n> events=<n> inbound=<n>`. `run_retention(driver,
 outbox, settings)` runs the deletes once and returns the counts as `Pruned`. The `fake` driver
 deletes its jobs and effects in memory, as the TS `fake` driver does. It has no inbound ids.

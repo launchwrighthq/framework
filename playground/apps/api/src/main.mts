@@ -45,6 +45,7 @@ import { notifyConsole } from '@launchwrighthq/notify/console';
 import { observeProvider } from '@launchwrighthq/observe';
 import { opsProvider } from '@launchwrighthq/ops';
 import { paymentsProvider, paymentsRoutes } from '@launchwrighthq/payments';
+import { perfProvider } from '@launchwrighthq/perf';
 import { proxyProvider } from '@launchwrighthq/proxy';
 import { qaProvider } from '@launchwrighthq/qa-adapter';
 import { qaDeviceProvider } from '@launchwrighthq/qa-adapter/device';
@@ -109,6 +110,7 @@ export const MODULE_PROVIDERS: Provider[] = [
   observeProvider,
   opsProvider,
   paymentsProvider,
+  perfProvider,
   proxyProvider,
   qaProvider,
   qaDeviceProvider,

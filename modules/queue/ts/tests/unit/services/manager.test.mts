@@ -19,6 +19,7 @@ import {
   queueProvider,
   registeredSchedules,
   remoteJob,
+  Scheduler,
   schedules,
   type Worker,
 } from '../../../src/index.mts';
@@ -65,6 +66,25 @@ describe('QueueManager.worker', () => {
     const { app } = await boot({});
     await worker(app).maintain();
     expect((await app.get(DB).select({ name: schedules.name }).from(schedules)).map((r) => r.name).sort()).toEqual(['queue.outbox_relay', 'queue.retention']);
+  });
+
+  it('holds the scheduler lock of its app, or the lock that config queue.scheduler.lock names', async () => {
+    const cases: Array<[Record<string, unknown>, string, string]> = [
+      [{ kinds: { app: 'billing' } }, 'queue.scheduler.billing', 'queue.scheduler'],
+      [{ kinds: { app: 'billing' }, scheduler: { lock: 'custom.scheduler' } }, 'custom.scheduler', 'queue.scheduler.billing'],
+      [{}, 'queue.scheduler', 'queue.scheduler.billing'],
+    ];
+    for (const [section, held, free] of cases) {
+      const { app } = await boot({}, false, { queue: section });
+      await worker(app).maintain();
+      const db = app.get(DB);
+      const same = new Scheduler(db, async () => 'id', undefined, undefined, held);
+      const other = new Scheduler(db, async () => 'id', undefined, undefined, free);
+      await same.tick();
+      await other.tick();
+      expect([same.leading, other.leading]).toEqual([false, true]);
+      await other.stop();
+    }
   });
 
   it('runs no scheduler on a process with remoteDb', async () => {

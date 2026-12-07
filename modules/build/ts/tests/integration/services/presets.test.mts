@@ -76,6 +76,13 @@ describe('miniAppPreset', () => {
     expect(await clientScript(dir)).not.toMatch(/\.completed\.add\(/);
   });
 
+  it('copies Partytown to the client output with the partytown option only', async () => {
+    const [on, off] = [await outDir(), await outDir()];
+    await viteBuild('solid', miniAppPreset({ outDir: on, ssr: false, partytown: true }));
+    await viteBuild('solid', miniAppPreset({ outDir: off, ssr: false }));
+    expect([(await listFiles(on)).includes('~partytown/partytown.js'), (await listFiles(off)).some((f) => f.startsWith('~partytown/'))]).toEqual([true, false]);
+  });
+
   it('writes the bundle stamp of the build variables', async () => {
     const dir = await outDir();
     await viteBuild('stamp', miniAppPreset({ outDir: dir, ssr: false, vars: { LW_VERSION: '1.4.0', LW_RELEASE: '1842-a1b2c3d' }, budget: false }));

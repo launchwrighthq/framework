@@ -19,10 +19,24 @@ sources:
   - modules/analytics/ts/src/drivers/pixel/contract.mts
   - modules/analytics/ts/src/drivers/pixel/fake.mts
   - modules/analytics/ts/src/browser/index.mts
+  - modules/analytics/ts/src/ga4/index.mts
+  - modules/analytics/ts/src/ga4/config.mts
+  - modules/analytics/ts/src/ga4/csp.mts
+  - modules/analytics/ts/src/ga4/events.mts
+  - modules/analytics/ts/src/ga4/services/catalogue.mts
+  - modules/analytics/ts/src/services/ga4.mts
+  - modules/analytics/ts/src/http/ga4-collect.mts
+  - modules/analytics/ts/src/drivers/ga4/contract.mts
+  - modules/analytics/ts/src/drivers/ga4/fake.mts
+  - modules/analytics/ts/src/drivers/ga4/measurement-protocol.mts
+  - modules/analytics/ts/src/commands/analytics.command.mts
+  - modules/analytics/ts/src/browser/services/tracker.mts
+  - modules/analytics/ts/src/react/index.mts
+  - modules/analytics/ts/src/solid/index.mts
   - modules/analytics/ts/src/testing/contract.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:e7239cc69fd5557a3e8916f81dff6f1964e67b3af65344e95a0b46c5ef8caa14
+  commit: d9444a5bd
+  hash: sha256:284a4eff8607eac456f96c7caeb266aacd11f6245e3df4f1cd40a75eb67ba867
 ---
 
 # Analytics
@@ -42,6 +56,15 @@ synced:
   - [Configuring Pixel Drivers](#configuring-pixel-drivers)
   - [Sending a Server Event](#sending-a-server-event)
 - [In the Browser](#in-the-browser)
+- [Google Analytics 4](#google-analytics-4)
+  - [Defining GA4 Events](#defining-ga4-events)
+  - [Choosing a Mode](#choosing-a-mode)
+  - [Sending From the Server](#sending-from-the-server)
+  - [Consent](#ga4-consent)
+  - [Loading the Tag](#loading-the-tag)
+  - [The Analytics Component](#the-analytics-component)
+  - [Several Tags](#several-tags)
+  - [The Document Policy](#ga4-document-policy)
 - [Account Merges](#account-merges)
 - [Testing](#testing)
 - [Reference](#reference)
@@ -50,7 +73,7 @@ synced:
 
 The `analytics` module answers questions about use. It stores tracked events, counts them per hour
 and per day, shows who is online, keeps counters on the cache and sends conversions to ad
-networks from the server. A visitor of the `podcasts` project plays episodes, and the owner asks
+networks from the server. It also sends GA4 events from the page and from the server. A visitor of the `podcasts` project plays episodes, and the owner asks
 how many plays each show got in each hour. This page tracks `episode.played`, counts it and reports
 the Pro purchase to Meta, Google and TikTok. A test of an idea belongs in
 [A/B Tests](ab-tests.md).
@@ -63,7 +86,7 @@ Add the module to the project:
 lw add analytics
 ```
 
-`lw add` also adds `db` and `cache`, which `analytics` requires. The module reads three optional
+`lw add` also adds `db`, `cache` and `http`, which `analytics` requires. The module reads three optional
 env keys. Each one belongs to one pixel driver and goes to the `api` app:
 
 ```text
@@ -72,14 +95,17 @@ META_CAPI_ACCESS_TOKEN
 TIKTOK_ACCESS_TOKEN
 ```
 
+`GA4_API_SECRET` also serves the GA4 server transport. Map it to the `apiSecret` of the
+`measurement-protocol` driver for the short form, or to the `apiSecret` of one tag.
+
 The module adds six tables: `analytics_events`, `analytics_rollups`, `analytics_stat_buckets`,
 `analytics_dirty_hours`, `analytics_rollup_state` and `analytics_snapshots`. Create the migration
 with `lw db diff`, as [Migrations](../database/migrations.md) shows.
 
 Presence, counters and the dedupe of pixel events live on a cache driver. The module uses the
 default driver of the `cache` module. The key `analytics.cache` names another one. An unknown name
-fails the boot with the key `analytics.cache`. The provider binds four tokens: `ANALYTICS`,
-`AD_PIXELS`, `STATS` and `SNAPSHOTS`.
+fails the boot with the key `analytics.cache`. The provider binds five tokens: `ANALYTICS`,
+`AD_PIXELS`, `STATS`, `SNAPSHOTS` and `GA4`.
 
 ## Tracking Events {#tracking-events}
 
@@ -357,6 +383,183 @@ The consent store keeps the choice of the purposes `analytics` and `ads` in `loc
 `eventId` to your API, and pass it to `AD_PIXELS.send` on the server. Then Meta, TikTok and GA4
 count the browser event and the server event once.
 
+## Google Analytics 4 {#google-analytics-4}
+
+GA4 counts visits and events in Google Analytics. The module sends them from the page and from
+the server, with one event catalogue for both. The page loads the Google tag in a Partytown web
+worker or on the main thread, and holds it until the page is idle. Server events join the
+browser session of the visitor and carry the consent choice.
+
+### Defining GA4 Events {#defining-ga4-events}
+
+`defineGa4Event(name, schema, options)` of `@launchwrighthq/analytics/ga4` defines one event. The
+page and the server import the same file. `ga4Events` holds the GA4 recommended events, such as
+`purchase` and `sign_up`. The `podcasts` app defines one event and routes the purchase to the
+server:
+
+```ts
+import { defineGa4Event, ga4Events, z } from '@launchwrighthq/analytics/ga4';
+
+export const episodePlayed = defineGa4Event('episode_played', z.object({ show: z.string() }), { via: 'client' });
+export const purchase = ga4Events.purchase.with({ via: 'server' });
+```
+
+The definition checks the GA4 limits and throws `analytics.ga4.invalid` with the field: a name of
+40 characters at most, no reserved prefix such as `ga_`, no reserved name such as
+`session_start`, 25 params at most. A send checks the params against the schema and refuses a
+string value over 100 characters. With `analytics.ga4.strict: true`, a name with no definition
+throws `analytics.ga4.unknown`.
+
+### Choosing a Mode {#choosing-a-mode}
+
+`analytics.ga4.mode` picks the transport of each event. Each event goes through exactly one
+transport, because GA4 has no event id dedupe and counts a doubled event twice.
+
+| Mode | The page | The server |
+|---|---|---|
+| `client` | Loads gtag. | Sends nothing. A `via: 'server'` event fails boot with `analytics.ga4.via`. |
+| `server` | Loads no Google script. It posts each event to the collect route. | Sends every event. |
+| `hybrid` (default) | Loads gtag for `client` events. | Sends `server` events. |
+
+The `podcasts` project runs one stream in `hybrid` mode. `GA4_API_SECRET` holds the Measurement
+Protocol secret of the stream:
+
+```ts
+analytics: {
+  ga4: {
+    mode: 'hybrid',
+    measurementId: 'G-PODCASTS01',
+    default: 'measurement-protocol',
+    drivers: { 'measurement-protocol': { apiSecret: process.env['GA4_API_SECRET'] ?? '' } },
+  },
+},
+```
+
+`analytics.ga4.events.<name>.via` moves one event to the other transport. A page call of a
+`server` event throws `analytics.ga4.via` in development and goes to `onError` in production.
+
+### Sending From the Server {#sending-from-the-server}
+
+`GA4.send(events, context)` sends the events of one visitor. Pass the request, so the send reads
+the `_ga` cookies of the browser. The event then lands in the session of the visitor. The
+`podcasts` app sends the purchase from its order route:
+
+```ts
+import { GA4 } from '@launchwrighthq/analytics';
+import { purchase } from '../analytics/events.mts';
+
+await app.get(GA4).send(
+  { name: purchase, params: { transaction_id: orderId, currency: 'USD', value: 9.99, items: [{ item_id: 'pro' }] } },
+  { request: ctx.req, userId, surface: 'web', tx },
+);
+```
+
+The client id comes from `context.clientId`, the `_ga` cookie or cookie `lw_cid`. With none, the
+send throws `analytics.ga4.client_id`, because a made-up id counts a second user. The user id goes
+raw, so GA4 joins it with the id that the page sets with `setAnalyticsUser`. A request carries 25
+events at most, and an event older than 72 hours throws `analytics.ga4.too_old`. With the `queue`
+module, the send queues job `analytics.ga4.send` in `tx`, and the job retries a 5xx answer.
+
+In `local` and `test`, the driver asks the GA4 validation endpoint first, and a validation message
+throws `analytics.ga4.invalid`. Check one event by hand:
+
+```bash
+lw analytics ga4 validate --event purchase --params '{"transaction_id":"t1","currency":"USD","value":9.99,"items":[{"item_id":"pro"}]}'
+```
+
+### Consent {#ga4-consent}
+
+The consent store writes cookie `lw_consent` beside `localStorage`, so the server knows the choice.
+When `analytics` is not granted, `send` returns `{ skipped: 'consent' }` and sends nothing. With
+the `observe` module, it counts `analytics_ga4_skipped_total`. The `consent` field of the request
+follows the `ads` choice. `analytics.ga4.consentDefault` (`denied`) applies to a visitor with no
+cookie.
+
+### Loading the Tag {#loading-the-tag}
+
+`analytics.ga4.loader` sets where gtag.js runs on each surface: `worker`, `main` or `off`. The
+default is `{ web: 'worker', mini: 'main' }`. The worker runs gtag in Partytown 1.0.6 and forwards
+`gtag` only. `lw build` copies the Partytown files to `~partytown/`, as
+[Builds](../clients-ui/builds.md#partytown) shows.
+
+`analytics.ga4.start` sets when the tag network starts, after the `analytics` grant:
+
+| Start | The tag starts |
+|---|---|
+| `consent` | At the grant. |
+| `idle` (default) | At the next idle moment of the browser, 4000 ms at most. |
+| `signal` | At `releaseAnalytics()`, or after `startCeilingMs` (8000). |
+
+The event queue installs at once in each case, so no event before the start is lost. A page with
+a hero video uses `signal` and calls `releaseAnalytics()` at the first frame.
+
+### The Analytics Component {#the-analytics-component}
+
+`<Analytics>` of `@launchwrighthq/analytics/react` and `@launchwrighthq/analytics/solid` starts the
+tracker. It reads the GA4 settings of its surface from the page, sends a `page_view` for the first
+screen and one per navigation, and renders no element. Put it in the root of the client app:
+
+```tsx
+import { createConsentStore } from '@launchwrighthq/analytics/browser';
+import { Analytics } from '@launchwrighthq/analytics/solid';
+
+const consent = createConsentStore();
+
+export default function Root(props: { children?: JSX.Element }) {
+  return (
+    <>
+      <Analytics consent={consent} userId={sessionUserId} />
+      {props.children}
+    </>
+  );
+}
+```
+
+`userId` is a string, `null` at sign-out, or a store with `get` and `subscribe`. A Solid app passes
+a store, because a Solid component runs once. `sessionUserId` is a store of the `podcasts` app.
+With `vitals: true`, the page also sends LCP, INP, CLS, FCP and TTFB as `web_vitals` events.
+
+### Several Tags {#several-tags}
+
+The `podcasts` project has a web site and a Telegram Mini App, with one GA4 stream for each. It
+also reports to Google Ads from the web site. `analytics.ga4.tags` holds named tags instead of
+`measurementId`:
+
+```ts
+analytics: {
+  ga4: {
+    mode: 'hybrid',
+    tags: {
+      web: { measurementId: 'G-PODWEB0001', surfaces: ['web'], apiSecret: process.env['GA4_API_SECRET'], loader: 'worker' },
+      mini: { measurementId: 'G-PODMINI001', surfaces: ['mini'], apiSecret: process.env['GA4_MINI_API_SECRET'], loader: 'main', campaign: { source: 'telegram', medium: 'miniapp' } },
+      ads: { measurementId: 'AW-123456789', surfaces: ['web'], kind: 'ads' },
+    },
+  },
+},
+```
+
+Each surface sends each event to its own tags only. The page loads gtag.js once, so all tags of one
+surface share one loader, and two loaders on one surface fail boot. The server sends one request
+per `ga4` tag of the surface, with the secret of that tag. Pass `surface` in the context, or the
+server reads it from the stream cookies. An `ads` tag gets its `config` call and no GA4 event.
+Setting both `measurementId` and `tags` fails boot with key `analytics.ga4.tags`.
+
+### The Document Policy {#ga4-document-policy}
+
+The default document policy of `http` blocks the Google tag. `ga4CspSources(cfg)` gives the sources
+of the chosen mode and loader, in the shape of `documentCsp`:
+
+```ts
+import { ga4CspSources } from '@launchwrighthq/analytics/ga4';
+import { documentCsp, WEB_DOCUMENT_HEADERS } from '@launchwrighthq/http';
+
+app.instance(WEB_DOCUMENT_HEADERS, (html) => ({ 'content-security-policy': documentCsp(html, ga4CspSources(cfg.ga4)) }));
+```
+
+`server` mode gives no source. The worker loader adds `worker-src 'self' blob:`. It adds
+`'unsafe-eval'` only with `analytics.ga4.allowEval: true`, which weakens the policy of the whole
+page.
+
 ## Account Merges {#account-merges}
 
 When the `auth` module binds `ACCOUNT_FOLD_HOOKS` of `db`, boot registers the fold hook of
@@ -446,6 +649,10 @@ HTTP status, so a test can check a failed send. `pixelContract` and `contractEve
 `@launchwrighthq/analytics/testing` are the contract suite for a pixel driver of your own. The real
 drivers run it against recorded HTTP fixtures, so no test calls an ad network.
 
+A GA4 test boots with `analytics.ga4.default: 'fake'` and reads the requests in `sent` of
+`FakeGa4Driver`. `ga4Contract` of `@launchwrighthq/analytics/testing` is the contract suite of a
+ga4 driver, and `measurement-protocol` runs it on recorded answers of Google.
+
 `Tracking.track`, `RollupEngine.markDirty` and `RollupEngine.run` take an optional `{ tx }` and then
 run in the transaction of the caller. See [Joining a
 Transaction](../architecture/kernel-container.md#joining-a-transaction).
@@ -454,5 +661,7 @@ Transaction](../architecture/kernel-container.md#joining-a-transaction).
 
 - [Module analytics](../reference/modules/analytics.md): the config keys, the env keys and the tables.
 - [Driver kind pixel](../reference/drivers/analytics-pixel.md): the ad pixel driver contract.
+- [Driver kind ga4](../reference/drivers/analytics-ga4.md): the GA4 server driver contract.
+- [Page Speed](../operations/performance.md): lab numbers of a production build.
 - [A/B Tests](ab-tests.md): experiments on top of exposures and actions.
 - [Payments](payments.md): the events that feed conversions.

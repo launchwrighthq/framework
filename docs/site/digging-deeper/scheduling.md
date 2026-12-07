@@ -13,8 +13,8 @@ sources:
   - modules/queue/py/src/launchwright/queue/services/schedule.py
   - modules/queue/py/src/launchwright/queue/services/leader.py
 synced:
-  commit: 1c9f602f6
-  hash: sha256:1bd6afc7062f587bb4981bf34b9dedba507e8a6bc3104cba9c5efb23dd438eb8
+  commit: "497470e57"
+  hash: sha256:c23fa4f5fc607b1465ef0cb7f05ce734c273b4d9656bb036fa7151175b7fb2f6
 ---
 
 # Scheduling
@@ -23,6 +23,7 @@ synced:
 - [Defining a Schedule](#defining-a-schedule)
   - [Cron Expressions](#cron-expressions)
   - [Where to Register](#where-to-register)
+  - [Two Apps on One Database](#two-apps-on-one-database)
 - [How a Slot Runs](#how-a-slot-runs)
   - [Missed Slots](#missed-slots)
   - [Turning the Scheduler Off](#turning-the-scheduler-off)
@@ -38,8 +39,8 @@ synced:
 
 A schedule runs a job at fixed times, such as every hour. A deployed app runs several worker
 processes, and each one must not start the same slot. The `queue` module solves this with one
-leader: the worker that holds the leader lock `queue.scheduler` dispatches each due slot once. The
-job then runs on any worker. This page refreshes the RSS feeds of the `podcasts` project every
+leader per app: the worker that holds the scheduler lock of its app dispatches each due slot once.
+The job then runs on any worker. This page refreshes the RSS feeds of the `podcasts` project every
 hour, and rolls up listener counts every minute.
 
 ## Defining a Schedule {#defining-a-schedule}
@@ -111,16 +112,36 @@ The registry lives in the process. Call `schedule()` in a file that the worker p
 for example from the `boot()` of a provider. The worker that holds the lock dispatches only the
 schedules that its own process registered. So register each schedule in every worker process.
 
+### Two Apps on One Database {#two-apps-on-one-database}
+
+Each app has its own scheduler lock, `queue.scheduler.<app>`. The app comes from
+`worker({ process: '<app>.<process>' })` or config `queue.kinds.app`. A worker without an app takes
+`queue.scheduler`. So an API app and a worker app can share one database, and each one runs its own
+schedules. Config `queue.scheduler.lock` names another lock:
+
+```ts
+modules: {
+  queue: { scheduler: { lock: 'podcasts.scheduler' } },
+},
+```
+
+Both apps register the built-in schedules, such as `queue.outbox_relay`, so both leaders tick
+their row. A leader claims a due slot in the row before it dispatches the job, so a slot runs once.
+Give one name one cron and one job in every app. A leader that rewrites the row of another cron or
+kind logs `queue.schedule.changed`, and a log that repeats means that two apps disagree.
+
 ## How a Slot Runs {#how-a-slot-runs}
 
 The worker maintenance timer (`worker.maintenanceMs`, 1 second) ticks the scheduler. A tick does
 this:
 
-1. It takes the leader lock `queue.scheduler`. A worker without the lock returns.
+1. It takes the scheduler lock of its app. A worker without the lock returns.
 2. It reads the rows of every registered schedule in `queue_schedules` with one query. A new schedule, or a changed cron or
    kind, gets its next due time and does not run at once.
-3. For a due schedule, it dispatches the job with the dedupe key `schedule:<name>:<slot>`, where
-   `<slot>` is the due time in ISO format. Then it moves the row to the next due time.
+3. For a due schedule, it claims the slot: it moves the row to the next due time, but only while
+   the row still names the slot. Another leader that claimed it first wins, and this one skips it.
+4. It dispatches the job with the dedupe key `schedule:<name>:<slot>`, where `<slot>` is the due
+   time in ISO format. A failed dispatch moves the row back to the slot, so the next tick tries again.
 
 The dedupe key means that two schedulers never run one slot twice, also when a lock changes hands.
 The key needs a queue driver with `dedupe` or `exactlyOnceWindow`. On a driver without them, the
@@ -232,8 +253,10 @@ leader lock never waits: it returns `false` at once.
 
 ## Scheduling in Python {#scheduling-in-python}
 
-`launchwright.queue` has the same scheduler, with the same table `queue_schedules` and the same
-dedupe key. A TS scheduler and a Python scheduler never run one slot twice:
+`launchwright.queue` has the same scheduler, with the same table `queue_schedules`, the same slot
+claim and the same dedupe key. A TS scheduler and a Python scheduler never run one slot twice.
+`Scheduler(url, dispatch, app="podcasts")` takes lock `queue.scheduler.podcasts`, and `lock=` takes
+another `LeaderLock`:
 
 ```python
 from datetime import UTC, datetime

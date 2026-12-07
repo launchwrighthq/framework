@@ -24,6 +24,7 @@ export {
 export { createDevSsr, type DevSsr, type DevSsrOptions, type NextFunction, type ServerEntry } from './services/dev-ssr.mts';
 export { frameworkExternal, frameworkImportPaths, frameworkSpecifiers, isFrameworkSource, relativeImport } from './services/framework-externals.mts';
 export { budgetPages, type BudgetPagesOptions, type PageBudget, pageDocument } from './services/page-budget.mts';
+export { PARTYTOWN_DIR, partytownLib, partytownTargets } from './services/partytown.mts';
 export { uiOfApp } from './services/ui-library.mts';
 export {
   assetPath,

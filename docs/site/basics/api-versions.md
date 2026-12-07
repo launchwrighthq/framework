@@ -12,8 +12,8 @@ sources:
   - playground/apps/api/src/http/notes.mts
   - playground/launchwright.config.ts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:f1cc9b1458a6c16b50badfe4b8aebb0558c1aa3990bc1bfda678657ab43032a0
+  commit: d9444a5bd
+  hash: sha256:f16702c61e6f02c470f582e3266832728fad44884db380a0d5ea3e2d3faf70d1
 ---
 
 # API Versions

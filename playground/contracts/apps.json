@@ -40,6 +40,7 @@
         "observe",
         "ops",
         "payments",
+        "perf",
         "proxy",
         "qa",
         "renderer",

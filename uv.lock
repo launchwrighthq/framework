@@ -1293,7 +1293,7 @@ wheels = [
 
 [[package]]
 name = "launchwright-ai-media"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/ai-media/py" }
 dependencies = [
     { name = "dishka" },
@@ -1341,7 +1341,7 @@ dev = [{ name = "respx", specifier = ">=0.22" }]
 
 [[package]]
 name = "launchwright-audit"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/audit/py" }
 dependencies = [
     { name = "launchwright-db" },
@@ -1362,7 +1362,7 @@ requires-dist = [
 
 [[package]]
 name = "launchwright-auth"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/auth/py" }
 dependencies = [
     { name = "launchwright-db" },
@@ -1379,7 +1379,7 @@ requires-dist = [
 
 [[package]]
 name = "launchwright-cache"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/cache/py" }
 dependencies = [
     { name = "launchwright-kernel" },
@@ -1415,7 +1415,7 @@ dev = [{ name = "fakeredis", specifier = ">=2.26" }]
 
 [[package]]
 name = "launchwright-config"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/config/py" }
 dependencies = [
     { name = "jsonschema" },
@@ -1444,7 +1444,7 @@ dev = [{ name = "types-jsonschema", specifier = ">=4.23" }]
 
 [[package]]
 name = "launchwright-db"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/db/py" }
 dependencies = [
     { name = "launchwright-kernel" },
@@ -1472,7 +1472,7 @@ provides-extras = ["testing"]
 
 [[package]]
 name = "launchwright-env"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/env/py" }
 dependencies = [
     { name = "launchwright-kernel" },
@@ -1495,7 +1495,7 @@ dev = [{ name = "pydantic-settings", specifier = ">=2.6" }]
 
 [[package]]
 name = "launchwright-gpu"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/gpu/py" }
 dependencies = [
     { name = "cryptography" },
@@ -1540,7 +1540,7 @@ dev = [{ name = "respx", specifier = ">=0.22" }]
 
 [[package]]
 name = "launchwright-gpu-image"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/gpu-image/py" }
 dependencies = [
     { name = "dishka" },
@@ -1563,7 +1563,7 @@ requires-dist = [
 
 [[package]]
 name = "launchwright-http"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/http/py" }
 dependencies = [
     { name = "fastapi" },
@@ -1599,7 +1599,7 @@ dev = [{ name = "launchwright-rbac", editable = "modules/rbac/py" }]
 
 [[package]]
 name = "launchwright-i18n"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/i18n/py" }
 dependencies = [
     { name = "babel" },
@@ -1616,7 +1616,7 @@ requires-dist = [
 
 [[package]]
 name = "launchwright-kernel"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/kernel/py" }
 dependencies = [
     { name = "dishka" },
@@ -1638,7 +1638,7 @@ provides-extras = ["testing"]
 
 [[package]]
 name = "launchwright-lab"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/lab/py" }
 dependencies = [
     { name = "launchwright-kernel" },
@@ -1655,7 +1655,7 @@ requires-dist = [
 
 [[package]]
 name = "launchwright-llm"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/llm/py" }
 dependencies = [
     { name = "anthropic" },
@@ -1701,7 +1701,7 @@ dev = [
 
 [[package]]
 name = "launchwright-lora"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/lora/py" }
 dependencies = [
     { name = "dishka" },
@@ -1736,7 +1736,7 @@ dev = [
 
 [[package]]
 name = "launchwright-observe"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/observe/py" }
 dependencies = [
     { name = "dishka" },
@@ -1753,7 +1753,7 @@ requires-dist = [
 
 [[package]]
 name = "launchwright-proxy"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/proxy/py" }
 dependencies = [
     { name = "httpx", extra = ["socks"] },
@@ -1793,7 +1793,7 @@ dev = [
 
 [[package]]
 name = "launchwright-queue"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/queue/py" }
 dependencies = [
     { name = "jsonschema" },
@@ -1826,7 +1826,7 @@ dev = [{ name = "types-jsonschema", specifier = ">=4.23" }]
 
 [[package]]
 name = "launchwright-ratelimit"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/ratelimit/py" }
 dependencies = [
     { name = "launchwright-db" },
@@ -1872,7 +1872,7 @@ dev = [
 
 [[package]]
 name = "launchwright-rbac"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/rbac/py" }
 dependencies = [
     { name = "launchwright-db" },
@@ -1891,7 +1891,7 @@ requires-dist = [
 
 [[package]]
 name = "launchwright-secrets"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/secrets/py" }
 dependencies = [
     { name = "cryptography" },
@@ -1919,7 +1919,7 @@ provides-extras = ["db"]
 
 [[package]]
 name = "launchwright-storage"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/storage/py" }
 dependencies = [
     { name = "boto3" },
@@ -1946,7 +1946,7 @@ dev = [{ name = "boto3-stubs", extras = ["s3"], specifier = ">=1.40" }]
 
 [[package]]
 name = "launchwright-testing"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/testing/py" }
 dependencies = [
     { name = "httpx" },
@@ -1971,7 +1971,7 @@ requires-dist = [
 
 [[package]]
 name = "launchwright-webhooks"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/webhooks/py" }
 dependencies = [
     { name = "launchwright-kernel" },
@@ -1982,7 +1982,7 @@ requires-dist = [{ name = "launchwright-kernel", editable = "modules/kernel/py" 
 
 [[package]]
 name = "launchwright-weights"
-version = "0.18.1"
+version = "0.18.2"
 source = { editable = "modules/weights/py" }
 dependencies = [
     { name = "cryptography" },
@@ -2011,7 +2011,7 @@ dev = [{ name = "respx", specifier = ">=0.22" }]
 
 [[package]]
 name = "launchwright-workspace"
-version = "0.18.1"
+version = "0.18.2"
 source = { virtual = "." }
 
 [package.dev-dependencies]

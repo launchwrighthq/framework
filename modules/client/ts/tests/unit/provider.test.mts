@@ -2,9 +2,9 @@
 import { CONFIG_REGISTRY, defineConfigRegistry, DYNAMIC_CONFIG } from '@launchwrighthq/config';
 import { createTestConfig } from '@launchwrighthq/config/testing';
 import { buildHonoApp, httpProvider, routes } from '@launchwrighthq/http';
-import { BootError, createApp, jsonLogger, type Stamp, z } from '@launchwrighthq/kernel';
+import { BootError, createApp, jsonLogger, LaunchwrightError, provider, type Provider, type Stamp, type Token, z } from '@launchwrighthq/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CLIENT_HEADER, CLIENT_SETTINGS, clientProvider, clientRegistrySchema } from '../../src/index.mts';
+import { CLIENT_HEADER, CLIENT_SETTINGS, CLIENT_SETTINGS_PARTS, clientProvider, clientRegistrySchema, type ClientSettingsPart } from '../../src/index.mts';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 
 const quiet = jsonLogger({ write: () => undefined });
@@ -21,10 +21,14 @@ function withoutBundle(config: Record<string, unknown>): Record<string, unknown>
   return { ...config, client: { ssr: { missingBundle: 'skip' }, ...(config.client as object | undefined) } };
 }
 
-async function boot(config: Record<string, unknown>) {
-  const app = createApp({ providers: [httpProvider, fixedSizingProvider, clientProvider], config: withoutBundle(config), logger: quiet });
+async function boot(config: Record<string, unknown>, extra: Provider[] = []) {
+  const app = createApp({ providers: [httpProvider, fixedSizingProvider, clientProvider, ...extra], config: withoutBundle(config), logger: quiet });
   await app.boot();
   return app;
+}
+
+function partProvider(key: Token<readonly ClientSettingsPart[]>, parts: ClientSettingsPart[]): Provider {
+  return provider({ name: 'parts', register: (app) => app.instance(key, parts) });
 }
 
 describe('clientProvider', () => {
@@ -61,6 +65,26 @@ describe('clientProvider', () => {
       continuationRouteMax: 128,
       staleSettledMs: 5_000,
     });
+  });
+
+  it('puts the settings parts of other providers into the settings', async () => {
+    // The part provider registers after client, so the parts reach the settings at boot.
+    const parts = partProvider(CLIENT_SETTINGS_PARTS, [{ name: 'ga4', value: { mode: 'hybrid' } }, { name: 'chat', value: 1 }]);
+    const app = await boot({ stamp: STAMP }, [parts]);
+    expect(app.get(CLIENT_SETTINGS).parts).toEqual({ ga4: { mode: 'hybrid' }, chat: 1 });
+  });
+
+  it('takes parts that a package binds with the global symbol key', async () => {
+    // A package that cannot depend on client builds the token from the global symbol.
+    const foreign: Token<readonly ClientSettingsPart[]> = { key: Symbol.for('launchwright.client.settingsParts'), name: 'client.settingsParts' };
+    const app = await boot({ stamp: STAMP }, [partProvider(foreign, [{ name: 'ga4', value: { mode: 'server' } }])]);
+    expect(app.get(CLIENT_SETTINGS).parts).toEqual({ ga4: { mode: 'server' } });
+  });
+
+  it('refuses a settings part name that two providers add', async () => {
+    const parts = partProvider(CLIENT_SETTINGS_PARTS, [{ name: 'ga4', value: 1 }, { name: 'ga4', value: 2 }]);
+    const err = await boot({ stamp: STAMP }, [parts]).catch((e: unknown) => e);
+    expect(((err as Error).cause as LaunchwrightError).code).toBe('client.settings.part');
   });
 
   it('refuses client.release with a message that names the stamp', async () => {

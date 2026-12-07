@@ -1,6 +1,7 @@
 // The consent store of the page. Every tracker of `analytics/browser` reads it:
 // GA4 loads only with `analytics` granted, and the ad pixels only with `ads` granted. The store
 // keeps the choice in `localStorage`; a browser that blocks storage keeps it for the page only.
+// It mirrors the state to cookie `lw_consent`, so the server send of GA4 knows the choice.
 
 /** A purpose that a reader grants or denies. */
 export type ConsentPurpose = 'analytics' | 'ads';
@@ -23,6 +24,42 @@ export interface ConsentOptions {
   storage?: ConsentStorage | null;
   /** Default `lw.consent`. */
   key?: string;
+  /**
+   * The mirror cookie `lw_consent`. Default: the page `document`, with `Secure` on an HTTPS page.
+   * `false` writes no cookie.
+   */
+  cookie?: false | { document?: Pick<Document, 'cookie'> | null; secure?: boolean };
+}
+
+/** The cookie that the server reads the consent state from. */
+export const CONSENT_COOKIE = 'lw_consent';
+
+/** 13 months, in seconds: 395 days. */
+const CONSENT_COOKIE_MAX_AGE_S = 395 * 24 * 60 * 60;
+
+const COOKIE_LETTER: Record<ConsentValue, string> = { granted: 'g', denied: 'd', unset: 'u' };
+
+/** The value of `lw_consent`: `a:<g|d|u>,d:<g|d|u>` for analytics and ads. */
+export function formatConsentCookie(state: ConsentState): string {
+  return `a:${COOKIE_LETTER[state.analytics]},d:${COOKIE_LETTER[state.ads]}`;
+}
+
+type CookieTarget = { doc: Pick<Document, 'cookie'>; secure: boolean } | null;
+
+function cookieTarget(opt: ConsentOptions['cookie']): CookieTarget {
+  if (opt === false) return null;
+  const doc = opt?.document === undefined ? (typeof document === 'undefined' ? null : document) : opt.document;
+  if (doc === null) return null;
+  const secure = opt?.secure ?? (typeof location !== 'undefined' && location.protocol === 'https:');
+  return { doc, secure };
+}
+
+/** Writes the state to `lw_consent`, or deletes the cookie for `null`. */
+function writeCookie(target: CookieTarget, state: ConsentState | null): void {
+  if (target === null) return;
+  const value = state === null ? '' : formatConsentCookie(state);
+  const age = state === null ? 0 : CONSENT_COOKIE_MAX_AGE_S;
+  target.doc.cookie = `${CONSENT_COOKIE}=${value}; Path=/; Max-Age=${age}; SameSite=Lax${target.secure ? '; Secure' : ''}`;
 }
 
 export interface ConsentStore {
@@ -93,9 +130,12 @@ export function createConsentStore(opts: ConsentOptions = {}): ConsentStore {
   const key = opts.key ?? 'lw.consent';
   const storage = opts.storage === undefined ? pageStorage() : opts.storage;
   const defaults: ConsentState = { analytics: 'unset', ads: 'unset', ...opts.defaults };
+  const cookie = cookieTarget(opts.cookie);
   let chosen = readStored(storage, key);
   const listeners = new Set<(state: ConsentState) => void>();
   const get = (): ConsentState => ({ ...defaults, ...chosen });
+  // A choice from an earlier page refreshes the cookie, so a choice made before the mirror existed reaches the server.
+  if (Object.keys(chosen).length > 0) writeCookie(cookie, get());
   const tell = (): void => {
     const state = get();
     for (const fn of [...listeners]) fn(state);
@@ -107,12 +147,15 @@ export function createConsentStore(opts: ConsentOptions = {}): ConsentStore {
       const before = JSON.stringify(get());
       chosen = { ...chosen, ...choice };
       writeStored(storage, key, chosen);
+      writeCookie(cookie, get());
       if (JSON.stringify(get()) !== before) tell();
     },
     reset() {
       const before = JSON.stringify(get());
       chosen = {};
       writeStored(storage, key, null);
+      // No cookie: the server applies `analytics.ga4.consentDefault`.
+      writeCookie(cookie, null);
       if (JSON.stringify(get()) !== before) tell();
     },
     subscribe(fn) {

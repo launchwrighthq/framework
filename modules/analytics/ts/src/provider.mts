@@ -1,15 +1,24 @@
 import { CACHE } from '@launchwrighthq/cache';
 import { ACCOUNT_FOLD_HOOKS, DB, type Db, type FoldHookRegistry } from '@launchwrighthq/db';
-import { type App, BootError, CLOCK, CONFIG, type Container, optionalPeer, provider } from '@launchwrighthq/kernel';
+import { HTTP_MODULE_ROUTES } from '@launchwrighthq/http';
+import { type App, BootError, CLOCK, CONFIG, type Container, messageOf, optionalPeer, provider, type Token } from '@launchwrighthq/kernel';
 import { type AnalyticsConfig, analyticsConfig } from './config.mts';
+import { ga4Tags } from './ga4/config.mts';
+import { addGa4SettingsPart } from './ga4/services/client-part.mts';
+import { ga4CollectRoutes } from './http/ga4-collect.mts';
+import type { Ga4SendJob } from './jobs/ga4-send.job.mts';
+import { Ga4Service, type Ga4ServiceDeps } from './services/ga4.mts';
+import { Ga4DriverManager } from './services/ga4-drivers.mts';
+import { checkGa4Routing } from './services/ga4-routing.mts';
 import { AnalyticsService } from './services/analytics.mts';
 import { analyticsFoldHook, type FoldHookOptions } from './services/fold.mts';
 import { AdPixelManager } from './services/pixels.mts';
 import { SnapshotStore } from './services/snapshots.mts';
 import { RollupEngine } from './services/stats.mts';
-import { AD_PIXELS, ANALYTICS, SNAPSHOTS, STATS } from './tokens.mts';
+import { AD_PIXELS, ANALYTICS, GA4, SNAPSHOTS, STATS } from './tokens.mts';
 
 type Queue = typeof import('@launchwrighthq/queue');
+type JobPayload = Parameters<Ga4SendJob['handle']>[0];
 /** A variable specifier, so a bundle that reaches this file does not pull the peer. */
 const QUEUE_PACKAGE = '@launchwrighthq/queue';
 
@@ -17,11 +26,13 @@ const QUEUE_PACKAGE = '@launchwrighthq/queue';
 const unschedules = new WeakMap<App, Array<() => void>>();
 
 /**
- * Binds `ANALYTICS`, `AD_PIXELS`, `STATS` and `SNAPSHOTS`. It needs the `db` and `cache`
+ * Binds `ANALYTICS`, `AD_PIXELS`, `STATS`, `SNAPSHOTS` and `GA4`. It needs the `db` and `cache`
  * providers. Boot builds every pixel driver of `analytics.pixels`, so a missing driver key fails
  * boot with the key named. When `auth` binds `ACCOUNT_FOLD_HOOKS`, boot registers the fold hook of `analytics`
  * (job `analytics.fold` with `queue`). With `queue`, boot schedules the jobs `analytics.stats` and
  * `analytics.snapshots` on `analytics.stats.cron` and `analytics.stats.snapshotsCron` when set.
+ * Register adds the public GA4 settings to the client settings parts. Boot checks the GA4 routing
+ * and, outside `client` mode with a GA4 tag, the ga4 drivers, and mounts the collect route.
  */
 export const analyticsProvider = provider({
   name: 'analytics',
@@ -40,6 +51,8 @@ export const analyticsProvider = provider({
     });
     app.singleton(STATS, (c) => new RollupEngine(c.get(DB), c.get(CLOCK)));
     app.singleton(SNAPSHOTS, (c) => new SnapshotStore(c.get(DB), c.get(CLOCK)));
+    app.singleton(GA4, (c) => ga4Service(c, new Ga4DriverManager(cfg(c).ga4, c)));
+    addGa4SettingsPart(app, cfg(app).ga4);
   },
   async boot(app) {
     const config = app.get(CONFIG);
@@ -59,6 +72,7 @@ export const analyticsProvider = provider({
     const queue = await optionalPeer<Queue>(QUEUE_PACKAGE, () => import(/* @vite-ignore */ QUEUE_PACKAGE) as Promise<Queue>);
     await bindFoldHook(app, queue);
     await scheduleStats(app, queue);
+    await bootGa4(app, queue);
   },
   shutdown(app) {
     for (const off of unschedules.get(app) ?? []) off();
@@ -95,4 +109,58 @@ async function scheduleStats(app: App, queue: Queue | undefined): Promise<void> 
     const { snapshotsJob } = await import('./jobs/snapshots.job.mts');
     offs.push(queue.schedule('analytics.snapshots', stats.snapshotsCron, snapshotsJob));
   }
+}
+
+/** The GA4 service over `drivers`. `analytics.ga4.validate` absent: validate when the env is `local` or `test`. */
+function ga4Service(c: Container, drivers: Ga4DriverManager, extra: Pick<Ga4ServiceDeps, 'dispatch' | 'onSkip'> = {}): Ga4Service {
+  const config = c.get(CONFIG);
+  const ga4 = config.section<AnalyticsConfig>('analytics').ga4;
+  const clock = c.get(CLOCK);
+  const validate = ga4.validate ?? (config.env === 'local' || config.env === 'test');
+  return new Ga4Service({ config: ga4, drivers, now: () => clock.now(), validate, ...extra });
+}
+
+/** The part of the `observe` package that the GA4 skip count reads. */
+interface ObservePackage {
+  METRICS: Token<{ driver(): { counter(name: string, value?: number, tags?: Record<string, string>): void } }>;
+}
+
+/** Counts `analytics_ga4_skipped_total{reason}` in the `observe` metrics, when the app has them. */
+async function skipCounter(app: App): Promise<Ga4ServiceDeps['onSkip']> {
+  const name = '@launchwrighthq/observe';
+  const observe = await optionalPeer<ObservePackage>(name, () => import(/* @vite-ignore */ name) as Promise<ObservePackage>);
+  if (observe === undefined || !app.has(observe.METRICS)) return undefined;
+  const metrics = app.get(observe.METRICS);
+  return (reason) => metrics.driver().counter('analytics_ga4_skipped_total', 1, { reason });
+}
+
+/**
+ * Refuses a server `via` in `client` mode with `analytics.ga4.via`. Outside `client` mode with a
+ * GA4 tag, it builds the ga4 drivers, binds `GA4` with the queue delivery (job
+ * `analytics.ga4.send`) when the app has the queue, and adds the collect route to
+ * `HTTP_MODULE_ROUTES` when the app has the `http` provider.
+ */
+async function bootGa4(app: App, queue: Queue | undefined): Promise<void> {
+  const config = app.get(CONFIG);
+  const ga4 = config.section<AnalyticsConfig>('analytics').ga4;
+  try {
+    checkGa4Routing(ga4);
+  } catch (cause) {
+    const envFile = config.envFile;
+    throw new BootError('analytics.ga4.via', `Boot failed in module "analytics": ${messageOf(cause)}`, { cause, context: { module: 'analytics', key: 'analytics.ga4.mode', envFile } });
+  }
+  if (ga4.mode === 'client' || ga4Tags(ga4).length === 0) return;
+  const drivers = new Ga4DriverManager(ga4, app);
+  drivers.checkDrivers();
+  const extra: Pick<Ga4ServiceDeps, 'dispatch' | 'onSkip'> = {};
+  if (queue !== undefined && app.has(queue.QUEUE)) {
+    const { ga4SendJob } = await import('./jobs/ga4-send.job.mts');
+    const def = queue.job(ga4SendJob(queue.PermanentJobError));
+    // The body is a checked MpBody; the job schema reads it as a loose object.
+    extra.dispatch = (payload, tx) => app.get(queue.QUEUE).dispatch(def, payload as unknown as JobPayload, tx === undefined ? {} : { tx });
+  }
+  const onSkip = await skipCounter(app);
+  if (onSkip !== undefined) extra.onSkip = onSkip;
+  app.instance(GA4, ga4Service(app, drivers, extra));
+  if (app.has(HTTP_MODULE_ROUTES)) app.instance(HTTP_MODULE_ROUTES, [...app.get(HTTP_MODULE_ROUTES), ga4CollectRoutes(ga4)]);
 }

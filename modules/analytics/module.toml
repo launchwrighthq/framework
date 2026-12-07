@@ -1,14 +1,19 @@
 name = "analytics"
 summary = "Tracked events, hourly and daily rollups, realtime counters and presence on the cache, AdPixel drivers (Meta CAPI, GA4 Measurement Protocol, TikTok Events API), a rollup engine over registered sources with dirty hours and snapshots, the account fold hook, browser GA4 with a consent store and ad pixel loaders"
-requires = ["kernel", "db", "cache"]
+requires = ["kernel", "db", "cache", "http"]
 role = "ts"
 languages = ["ts"]
 
 [submodules]
 browser = {}
+ga4     = {}
+react   = {}
+solid   = {}
 
 [contributes]
 providers = ["analyticsProvider"]
 schema    = "ts/src/schema/index.mts"
+routes    = ["ga4.collect"]
+commands  = ["lw analytics ga4 validate"]
 tables    = ["analytics.events", "analytics.rollups", "analytics.stat_buckets", "analytics.dirty_hours", "analytics.rollup_state", "analytics.snapshots"]
-jobs      = ["analytics.rollup", "analytics.fold", "analytics.stats", "analytics.snapshots"]
+jobs      = ["analytics.rollup", "analytics.fold", "analytics.stats", "analytics.snapshots", "analytics.ga4.send"]
