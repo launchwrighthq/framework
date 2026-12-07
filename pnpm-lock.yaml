@@ -1423,6 +1423,9 @@ importers:
       '@launchwrighthq/secrets':
         specifier: workspace:*
         version: link:../../secrets/ts
+      '@launchwrighthq/testing':
+        specifier: workspace:*
+        version: link:../../testing/ts
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5

@@ -34,6 +34,16 @@ export const MAX_CACHE_BREAKPOINTS = 4;
 const NO_DISABLED_THINKING = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5', 'claude-mythos-5'];
 const NO_FORCED_TOOL = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-mythos-5-1', 'claude-mythos-5-2'];
 const listed = (ids: readonly string[], model: string): boolean => ids.some((id) => model.includes(id));
+/** The beta that `thinking.block_binding` needs: without it the API answers HTTP 400 "Extra inputs are not permitted". */
+export const BLOCK_BINDING_BETA = 'thinking-binding-controls-2026-08-01';
+
+/** The SDK request options of a body: the abort signal, and the beta header when the body binds thinking blocks. */
+export function requestOptions(params: Record<string, any>, signal?: AbortSignal): { signal?: AbortSignal; headers?: Record<string, string> } {
+  return {
+    ...(signal ? { signal } : {}),
+    ...(params['thinking']?.block_binding !== undefined ? { headers: { 'anthropic-beta': BLOCK_BINDING_BETA } } : {}),
+  };
+}
 
 const cacheControl = (ttl: CacheTtl): Record<string, string> => (ttl === '1h' ? { type: 'ephemeral', ttl: '1h' } : { type: 'ephemeral' });
 
@@ -252,7 +262,7 @@ export class AnthropicChatDriver extends BaseDriver implements ChatDriver {
     const facts = { profile: this.profile.name, model: call.model };
     try {
       const params = buildAnthropicParams(call, this.profile);
-      const res = await this.client(call.apiKey, call.model).messages.create(params as any, call.signal ? { signal: call.signal } : {});
+      const res = await this.client(call.apiKey, call.model).messages.create(params as any, requestOptions(params, call.signal));
       return parseAnthropicMessage(checkAnswer(anthropicAnswer, res, { driver: 'anthropic', ...facts }), call.model);
     } catch (err) {
       throw mapAnthropicError(err, facts, call.signal);
@@ -264,7 +274,7 @@ export class AnthropicChatDriver extends BaseDriver implements ChatDriver {
     let events: AsyncIterable<any>;
     try {
       const params = { ...buildAnthropicParams(call, this.profile), stream: true };
-      events = (await this.client(call.apiKey, call.model).messages.create(params as any, call.signal ? { signal: call.signal } : {})) as unknown as AsyncIterable<any>;
+      events = (await this.client(call.apiKey, call.model).messages.create(params as any, requestOptions(params, call.signal))) as unknown as AsyncIterable<any>;
     } catch (err) {
       throw mapAnthropicError(err, facts, call.signal);
     }

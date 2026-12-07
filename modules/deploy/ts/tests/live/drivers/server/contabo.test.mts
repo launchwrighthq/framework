@@ -8,11 +8,11 @@ import { ContaboServerProvider } from '../../../../src/drivers/server/contabo.mt
 
 live('contabo')('ContaboServerProvider', () => {
   it('lists the servers of the account and reads the status of one', async () => {
-    const env = liveEnv(['CONTABO_CLIENT_ID', 'CONTABO_CLIENT_SECRET', 'CONTABO_USERNAME', 'CONTABO_API_PASSWORD']);
+    const env = liveEnv(['CONTABO_CLIENT_ID', 'CONTABO_CLIENT_SECRET', 'CONTABO_API_USER', 'CONTABO_API_PASSWORD']);
     const provider = new ContaboServerProvider({
       clientId: env.CONTABO_CLIENT_ID,
       clientSecret: env.CONTABO_CLIENT_SECRET,
-      username: env.CONTABO_USERNAME,
+      username: env.CONTABO_API_USER,
       password: env.CONTABO_API_PASSWORD,
     });
 

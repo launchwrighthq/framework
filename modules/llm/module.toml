@@ -20,3 +20,6 @@ stub_config = "envProfiles(process.env, 'LLM', { tasks: [], refs: { API_KEY: 'ke
 
 [testing]
 services = ["postgres"]
+
+[testing.live]
+anthropic = ["api.anthropic.com"]
