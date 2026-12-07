@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-ai-media"
-version = "0.18.2"
+version = "0.19.0"
 license = "MIT"
 description = "Launchwright ai-media: ffmpeg, speech to text, text to speech, image, video and guard drivers"
 requires-python = ">=3.12"

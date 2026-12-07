@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-gpu"
-version = "0.18.2"
+version = "0.19.0"
 license = "MIT"
 description = "Launchwright gpu: GPU providers, broker, host agent, placement, budget, watchdog and cost"
 requires-python = ">=3.12"

@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.19.0 (2026-12-07)
+
+### Features
+- copy the Partytown library into the client build (1e5dbc9)
+
 ## 0.17.0 (2026-12-04)
 
 ### Fixes
