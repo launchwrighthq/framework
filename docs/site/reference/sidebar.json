@@ -151,6 +151,10 @@
         "link": "/reference/modules/payments"
       },
       {
+        "text": "perf",
+        "link": "/reference/modules/perf"
+      },
+      {
         "text": "proxy",
         "link": "/reference/modules/proxy"
       },
@@ -262,6 +266,10 @@
       {
         "text": "ai-media video",
         "link": "/reference/drivers/ai-media-video"
+      },
+      {
+        "text": "analytics ga4",
+        "link": "/reference/drivers/analytics-ga4"
       },
       {
         "text": "analytics pixel",

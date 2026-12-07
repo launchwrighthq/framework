@@ -181,6 +181,30 @@ describe('server documents of the built client', () => {
     expect([payload['page'], payload['base'], payload['mini'], payload['ssr']]).toEqual(['reader', '/tg/', true, true]);
     expect(html).toContain('data-lw-session-gate="pending"');
   });
+
+  it('copies Partytown to the web client output only, because only the web surface uses the worker', () => {
+    const dirs = Object.fromEntries(build.report.outputs.map((o) => [o.target, existsSync(join(o.client, '~partytown', 'partytown.js'))]));
+    expect(dirs).toEqual({ web: true, mini: false });
+  });
+
+  it('serves the Partytown files with no-cache, so its service worker changes with a deploy', async () => {
+    const res = await get('/~partytown/partytown.js');
+    expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'no-cache']);
+  });
+
+  it('puts the GA4 tags of the surface in the page payload without their API secrets', async () => {
+    const ga4Of = async (path: string) => {
+      const html = await (await get(path)).text();
+      expect(html).not.toContain('playground-test-ga4');
+      const settings = payloadOf(html)['settings'] as { parts: { ga4: { mode: string; surfaces: Record<string, { loader: string; tags: Array<{ measurementId: string }> }> } } };
+      return settings.parts.ga4;
+    };
+    const { tags } = projectConfig.modules.analytics.ga4;
+    const web = await ga4Of('/en');
+    expect([web.mode, web.surfaces['web']?.loader, web.surfaces['web']?.tags.map((t) => t.measurementId)]).toEqual(['hybrid', 'worker', [tags.web.measurementId]]);
+    const mini = await ga4Of('/tg/reader');
+    expect([mini.surfaces['mini']?.loader, mini.surfaces['mini']?.tags.map((t) => t.measurementId)]).toEqual(['main', [tags.mini.measurementId]]);
+  });
 });
 
 describe('the client boot binding', () => {

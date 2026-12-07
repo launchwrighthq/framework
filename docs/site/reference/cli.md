@@ -35,6 +35,12 @@ The commands of the `lw` CLI, grouped by module.
 |---|---|
 | `lw abuse disposable update` | module abuse: lw abuse disposable update |
 
+## analytics {#analytics}
+
+| Command | Summary |
+|---|---|
+| `lw analytics ga4 validate` | module analytics: lw analytics ga4 validate |
+
 ## api {#api}
 
 | Command | Summary |
@@ -268,6 +274,13 @@ The commands of the `lw` CLI, grouped by module.
 |---|---|
 | `lw ops cost` | module ops: lw ops status\|cost |
 | `lw ops status` | module ops: lw ops status\|cost |
+
+## perf {#perf}
+
+| Command | Summary |
+|---|---|
+| `lw perf compare` | module perf: lw perf run\|compare |
+| `lw perf run` | module perf: lw perf run\|compare |
 
 ## proxy {#proxy}
 

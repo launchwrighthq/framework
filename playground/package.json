@@ -52,6 +52,7 @@
     "@launchwrighthq/observe": "workspace:*",
     "@launchwrighthq/ops": "workspace:*",
     "@launchwrighthq/payments": "workspace:*",
+    "@launchwrighthq/perf": "workspace:*",
     "@launchwrighthq/proxy": "workspace:*",
     "@launchwrighthq/qa-adapter": "workspace:*",
     "@launchwrighthq/queue": "workspace:*",

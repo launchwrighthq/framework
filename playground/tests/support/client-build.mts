@@ -5,7 +5,7 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, rm, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type BuildReport, buildWebApp, type DocumentBudgetOptions } from '@launchwrighthq/build';
+import { type BuildReport, buildWebApp, type DocumentBudgetOptions, partytownTargets } from '@launchwrighthq/build';
 import { type ResolvedApp, sectionApps } from '@launchwrighthq/kernel';
 import { tmpDir } from '@launchwrighthq/testing';
 import { type PlaygroundOptions, playgroundSections } from '../../apps/api/src/main.mts';
@@ -61,6 +61,7 @@ export async function linkPlayground(root: string, except: readonly string[] = [
 /**
  * Builds the client and Mini App bundles with the production mode of a deploy. Vitest sets
  * NODE_ENV to `test`, and Vite takes the mode of the bundles from it, so the build sets it back.
+ * The Partytown targets come from `analytics.ga4` of the config, as `lw build` reads them.
  */
 export async function buildClient(opts: { budget?: DocumentBudgetOptions } = {}): Promise<ClientBuild> {
   const dir = await tmpDir();
@@ -70,7 +71,7 @@ export async function buildClient(opts: { budget?: DocumentBudgetOptions } = {})
   const before = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
   try {
-    const report = await buildWebApp({ root, app: clientApp(), ...(opts.budget === undefined ? {} : { budget: opts.budget }), config: { logLevel: 'silent', configLoader: 'runner' } });
+    const report = await buildWebApp({ root, app: clientApp(), partytown: partytownTargets(playgroundSections()), ...(opts.budget === undefined ? {} : { budget: opts.budget }), config: { logLevel: 'silent', configLoader: 'runner' } });
     return { root, report, remove: () => rm(dir, { recursive: true, force: true }) };
   } finally {
     if (before === undefined) delete process.env.NODE_ENV;

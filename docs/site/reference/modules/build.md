@@ -32,6 +32,8 @@ Vite presets per app type, generated SSR entries, lw build, the dev SSR server, 
 | `hiddenSourcemaps({ upload })` | Sets `build.sourcemap: 'hidden'`, calls `upload` with the map files and `{ dir, environment, release }`, then deletes them. A build with release `dev` uploads nothing and still deletes the maps. |
 | `buildStamp({ vars? })` | Defines `import.meta.env.LW_VERSION` and `import.meta.env.LW_RELEASE`: the bundle stamp. |
 | `resolveBuildStamp(root, command, vars?)`, `stampDefines(stamp)` | The stamp of a build and its `define` entries. |
+| `partytownLib(outDir?)` | Copies the Partytown 1.0.6 library to `<outDir>/~partytown/` after a browser build. See below. |
+| `partytownTargets(sections)`, `PARTYTOWN_DIR` | The build targets (`web`, `mini`) whose GA4 surface uses the worker loader, from the raw config sections. The folder name `~partytown`. |
 | Module | Exports |
 |---|---|
 | `virtual:lw-client-pages` | `pages`: one lazy `import()` per `<pagesDir>/**/*.page.tsx` (default `src/pages`), by page name. The name is the path below the page folder with no suffix, such as `auth/sign-in`. `pageFiles`: the file of each page relative to the app folder, the key of the Vite manifest. |

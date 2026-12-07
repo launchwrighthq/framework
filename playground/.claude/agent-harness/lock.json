@@ -28,6 +28,10 @@
       "file": ".claude/agent-harness/manifests/ops/harness.toml"
     },
     {
+      "name": "perf",
+      "file": ".claude/agent-harness/manifests/perf/harness.toml"
+    },
+    {
       "name": "qa",
       "file": ".claude/agent-harness/manifests/qa/harness.toml"
     },
@@ -70,6 +74,7 @@
     ".claude/agent-harness/manifests/lab/harness.toml": "7f83ac02a708ce26ad095164ae3fc3c151438e2c24b9a6dac96d1c49e6c69855",
     ".claude/agent-harness/manifests/monitoring/harness.toml": "8985d66b8f6e943d30108ce5d3b1feb0b67f2538de89cf0020985baae52a3726",
     ".claude/agent-harness/manifests/ops/harness.toml": "59563e4839a0a2c4a59422a48f3e434b46ba425b521b456b01ee7a33d8ca59f7",
+    ".claude/agent-harness/manifests/perf/harness.toml": "b018b8bdc621aea125609eb7e1f2eddbd0088f655fa78870fff043692aa4d197",
     ".claude/agent-harness/manifests/qa/harness.toml": "ebc0c0d38cfb2fbeecf4b6c596ff48738bcb142ff81148287ff21b767d6330aa",
     ".claude/agent-harness/manifests/telegram/harness.toml": "cfe00b5856e1987ef02a3e5ef3364befc440ab301f95c721443dd3800003ab7c",
     ".claude/agent-harness/manifests/testing/assets/hooks/test-lint.mjs": "0b48ddba08857a205d06fc5b1f1bc01c923ca1d6d7801c32303f07ce17520691",
@@ -203,6 +208,7 @@
     ".claude/skills/lw-land/SKILL.md": "06a2cc1960c3cb16808e43b4d9ce5ca0d82d010595eb77d2e015dc9fe8c6acf0",
     ".claude/skills/lw-land/land.sh": "5267d7d44e34f05b0df9186c60088bf0cfbde7d3d9286ae1114188f9f5134bbc",
     ".claude/skills/lw-monitoring/SKILL.md": "ac2292197f3d853638f75dbcb0a97dd2329f3500ac51df5880fd65aab06bdb8d",
+    ".claude/skills/lw-perf/SKILL.md": "833d32be566f11edfd92d08616d6c06e4c66adc620e2c11fe40679e240bb2ade",
     ".claude/skills/lw-qa-device/SKILL.md": "f075cfc0014f59406274cafb439f9da226af878f48dcc9a169b2dc564230b699",
     ".claude/skills/lw-qa-intake/SKILL.md": "abdf1b00683a5157c880d3800b4cb9d2c270d48dcec1a22f8f353fc7889ebcad",
     ".claude/skills/lw-qa-pass/SKILL.md": "536265f363dfa3db14155a63d2354cf2637901b0248794c1f56275fbcb92006d",
@@ -287,6 +293,7 @@
     "lw-lab",
     "lw-land",
     "lw-monitoring",
+    "lw-perf",
     "lw-qa-device",
     "lw-qa-intake",
     "lw-qa-pass",
@@ -315,6 +322,7 @@
     ".agents/skills/lw-lab",
     ".agents/skills/lw-land",
     ".agents/skills/lw-monitoring",
+    ".agents/skills/lw-perf",
     ".agents/skills/lw-qa-device",
     ".agents/skills/lw-qa-intake",
     ".agents/skills/lw-qa-pass",
