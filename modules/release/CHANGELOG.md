@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.19.2 (2026-12-07)
+
+### Features
+- publish from the workflow through npm trusted publishing (fff2b16)
+
 ## 0.19.1 (2026-12-07)
 
 ### Features

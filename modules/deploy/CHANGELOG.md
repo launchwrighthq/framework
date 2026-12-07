@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.19.2 (2026-12-07)
+
+### Fixes
+- read the image digests without the join template (2dd878e)
+
 ## 0.18.2 (2026-12-07)
 
 ### Fixes
