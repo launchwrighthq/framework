@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PREVIEW_HOST, PREVIEW_PORT, resolvePath, startPreview } from '../../../docs/preview.mts';
+import { PREVIEW_HOST, PREVIEW_PORT, resolvePath, startPreview, withoutBase } from '../../../docs/preview.mts';
 
 const FILES = new Set(['/d/index.html', '/d/guide.html', '/d/basics/index.html', '/d/assets/app.js']);
 const has = (path: string): boolean => FILES.has(path);
@@ -20,6 +20,12 @@ describe('resolvePath', () => {
   });
   it('refuses a path outside the build folder', () => {
     expect(resolvePath('/d', '/../etc/passwd', () => true)).toBeNull();
+  });
+});
+
+describe('withoutBase', () => {
+  it('strips the site base path from a request path', () => {
+    expect([withoutBase('/framework/'), withoutBase('/framework/assets/app.js'), withoutBase('/basics/')]).toEqual(['/', '/assets/app.js', '/basics/']);
   });
 });
 
