@@ -10,6 +10,7 @@
     { "path": "../../http/ts" },
     { "path": "../../kernel/ts" },
     { "path": "../../rbac/ts" },
-    { "path": "../../secrets/ts" }
+    { "path": "../../secrets/ts" },
+    { "path": "../../testing/ts" }
   ]
 }
