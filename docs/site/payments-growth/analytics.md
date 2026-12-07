@@ -21,7 +21,8 @@ sources:
   - modules/analytics/ts/src/browser/index.mts
   - modules/analytics/ts/src/ga4/index.mts
   - modules/analytics/ts/src/ga4/config.mts
-  - modules/analytics/ts/src/ga4/csp.mts
+  - modules/analytics/ts/src/ga4/services/csp.mts
+  - modules/kernel/ts/src/services/zod-mode.mts
   - modules/analytics/ts/src/ga4/events.mts
   - modules/analytics/ts/src/ga4/services/catalogue.mts
   - modules/analytics/ts/src/services/ga4.mts
@@ -35,8 +36,8 @@ sources:
   - modules/analytics/ts/src/solid/index.mts
   - modules/analytics/ts/src/testing/contract.mts
 synced:
-  commit: d9444a5bd
-  hash: sha256:284a4eff8607eac456f96c7caeb266aacd11f6245e3df4f1cd40a75eb67ba867
+  commit: 10703feac
+  hash: sha256:b72ae4cfb860ac14fa673b209240eeb5bca7671d4760e2e758ee03c7369cbe74
 ---
 
 # Analytics
@@ -460,6 +461,9 @@ raw, so GA4 joins it with the id that the page sets with `setAnalyticsUser`. A r
 events at most, and an event older than 72 hours throws `analytics.ga4.too_old`. With the `queue`
 module, the send queues job `analytics.ga4.send` in `tx`, and the job retries a 5xx answer.
 
+`send` refuses an event that the page tag sends, with `analytics.ga4.via`. In `hybrid` mode, that
+is each event with no `via`. Give the event `via: 'server'` to send it from the server.
+
 In `local` and `test`, the driver asks the GA4 validation endpoint first, and a validation message
 throws `analytics.ga4.invalid`. Check one event by hand:
 
@@ -559,6 +563,10 @@ app.instance(WEB_DOCUMENT_HEADERS, (html) => ({ 'content-security-policy': docum
 `server` mode gives no source. The worker loader adds `worker-src 'self' blob:`. It adds
 `'unsafe-eval'` only with `analytics.ga4.allowEval: true`, which weakens the policy of the whole
 page.
+
+zod needs no `'unsafe-eval'` either. In a page, the kernel entry sets zod to `jitless` before any
+schema is built, so zod never calls `Function` and the policy reports no violation. A browser file
+that builds a schema and does not load the kernel first imports `@launchwrighthq/kernel/zod-mode`.
 
 ## Account Merges {#account-merges}
 
