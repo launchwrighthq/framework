@@ -7,6 +7,12 @@ export interface StaticFilesOptions {
   prefix?: string;
   /** The folder under `dir` whose files are content-hashed and cached for one year. Default `assets/`. */
   immutable?: string;
+  /**
+   * The folders under `dir` whose files a browser checks with the server before each use
+   * (`Cache-Control: no-cache`). Default `['~partytown/']`: the Partytown service worker must
+   * change with a deploy, and its file names hold no hash.
+   */
+  revalidate?: readonly string[];
   /** The cache time of another file, in seconds. Default 300. */
   maxAge?: number;
   /** Paths under `dir` that are never served, such as the document template. Default `['index.html']`. */
@@ -28,6 +34,7 @@ export interface StaticFallback {
 }
 
 const IMMUTABLE = 'public, max-age=31536000, immutable';
+const DEFAULT_REVALIDATE: readonly string[] = ['~partytown/'];
 const DEFAULT_EXCEPT: readonly string[] = ['/api'];
 
 const TYPES: Readonly<Record<string, string>> = {
@@ -144,8 +151,8 @@ function acceptsHtml(req: Request): boolean {
 
 /**
  * Serves the files of `opts.dir` for GET and HEAD. A file under `immutable` gets a one-year
- * immutable cache, another file `max-age` of `maxAge`. A path that is not a served file calls
- * `next()`: a folder, a missing or excluded file, and any path with a dot segment or an encoded
+ * immutable cache, a file under `revalidate` gets `no-cache`, another file `max-age` of `maxAge`.
+ * A path that is not a served file calls `next()`: a folder, a missing or excluded file, and any path with a dot segment or an encoded
  * separator. HEAD gets the headers and no body.
  *
  * With `fallback`, a request under `prefix` that accepts `text/html` and that no route answers
@@ -159,6 +166,8 @@ export function staticFiles(opts: StaticFilesOptions): Middleware {
   const prefix = slashed(opts.prefix ?? '/');
   const immutable = opts.immutable ?? 'assets/';
   const other = `public, max-age=${opts.maxAge ?? 300}`;
+  const revalidate = opts.revalidate ?? DEFAULT_REVALIDATE;
+  const cacheControl = (rel: string): string => (rel.startsWith(immutable) ? IMMUTABLE : revalidate.some((dir) => rel.startsWith(dir)) ? 'no-cache' : other);
   const exclude = new Set(opts.exclude ?? ['index.html']);
   const document = opts.fallback === undefined ? undefined : `${root}/${opts.fallback.file ?? 'index.html'}`;
   const except = opts.fallback?.except ?? DEFAULT_EXCEPT;
@@ -169,7 +178,7 @@ export function staticFiles(opts: StaticFilesOptions): Middleware {
     const rel = relativeFile(ctx.url.pathname, prefix);
     const size = rel === undefined || exclude.has(rel) ? undefined : await fileSize(`${root}/${rel}`);
     if (rel !== undefined && size !== undefined) {
-      return fileResponse(`${root}/${rel}`, method, { 'content-type': contentType(rel), 'content-length': String(size), 'cache-control': rel.startsWith(immutable) ? IMMUTABLE : other });
+      return fileResponse(`${root}/${rel}`, method, { 'content-type': contentType(rel), 'content-length': String(size), 'cache-control': cacheControl(rel) });
     }
     if (document === undefined || !navigation(ctx.url.pathname, ctx.req)) return next();
     const res = await next();

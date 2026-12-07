@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { documentCsp } from '../../../src/index.mts';
+import { type DocumentCspSources, documentCsp } from '../../../src/index.mts';
 
 const sha = (script: string): string => `'sha256-${createHash('sha256').update(script, 'utf8').digest('base64')}'`;
 
@@ -39,5 +39,90 @@ describe('documentCsp', () => {
       }
     }
     expect(refused).toHaveLength(9);
+  });
+});
+
+describe('documentCsp script and worker sources', () => {
+  const DEFAULT = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
+
+  it('gives the default policy for empty script and worker lists', () => {
+    expect(documentCsp('<!doctype html>', { script: [], worker: [], img: [], connect: [] })).toBe(DEFAULT);
+  });
+
+  it('adds script sources after the inline hashes and a worker-src directive before frame-ancestors', () => {
+    const policy = documentCsp(`<!doctype html><script>${THEME}</script>`, { script: ['https://www.googletagmanager.com'], worker: ["'self'", 'blob:'] });
+    expect(policy).toBe(
+      `default-src 'self'; script-src 'self' ${sha(THEME)} https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'`,
+    );
+  });
+
+  it('accepts a host with one leading wildcard label in every directive', () => {
+    const wild = 'https://*.google-analytics.com';
+    const policy = documentCsp('<!doctype html>', { script: [wild], img: [wild], media: [wild], connect: [wild, 'HTTPS://*.Analytics.Google.com:443/'], worker: [wild] });
+    expect(policy.split('; ')).toEqual([
+      "default-src 'self'",
+      `script-src 'self' ${wild}`,
+      "style-src 'self' 'unsafe-inline'",
+      `img-src 'self' data: blob: ${wild}`,
+      `media-src 'self' blob: ${wild}`,
+      `connect-src 'self' ${wild} https://*.analytics.google.com`,
+      `worker-src ${wild}`,
+      "frame-ancestors 'none'",
+    ]);
+  });
+
+  it('keeps the port of a wildcard host', () => {
+    expect(documentCsp('<!doctype html>', { connect: ['http://*.example.test:8080'] })).toContain("connect-src 'self' http://*.example.test:8080;");
+  });
+
+  it('adds unsafe-eval to script-src when the caller passes it', () => {
+    expect(documentCsp('<!doctype html>', { script: ["'unsafe-eval'"] })).toContain("script-src 'self' 'unsafe-eval';");
+  });
+
+  it('refuses a wildcard that is not the whole first label of a domain', () => {
+    const refused: string[] = [];
+    const wildcards = [
+      'https://a.*.example.com',
+      'https://*a.example.com',
+      'https://**.example.com',
+      'https://*.*.example.com',
+      '*.example.com',
+      'https://*',
+      'https://*.',
+      'https://*.com',
+      'https://*.127.0.0.1',
+      'https://example.com:*',
+      'https://*.example.com/path',
+    ];
+    for (const source of wildcards) {
+      try {
+        documentCsp('<!doctype html>', { connect: [source] });
+      } catch (err) {
+        if (err instanceof LaunchwrightError && err.code === 'http.csp.invalid' && err.context?.directive === 'connect-src') refused.push(source);
+      }
+    }
+    expect(refused).toEqual(wildcards);
+  });
+
+  it('refuses a keyword outside the directive that takes it', () => {
+    const refused: string[] = [];
+    const cases: [keyof DocumentCspSources, string, string][] = [
+      ['script', "'self'", 'script-src'],
+      ['script', 'blob:', 'script-src'],
+      ['script', "'unsafe-inline'", 'script-src'],
+      ['worker', "'unsafe-eval'", 'worker-src'],
+      ['worker', 'self', 'worker-src'],
+      ['connect', "'self'", 'connect-src'],
+      ['img', "'unsafe-eval'", 'img-src'],
+      ['media', 'blob:', 'media-src'],
+    ];
+    for (const [key, source, directive] of cases) {
+      try {
+        documentCsp('<!doctype html>', { [key]: [source] });
+      } catch (err) {
+        if (err instanceof LaunchwrightError && err.code === 'http.csp.invalid' && err.context?.directive === directive) refused.push(`${key} ${source}`);
+      }
+    }
+    expect(refused).toEqual(cases.map(([key, source]) => `${key} ${source}`));
   });
 });

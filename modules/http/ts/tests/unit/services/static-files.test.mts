@@ -14,6 +14,9 @@ beforeAll(async () => {
   await mkdir(join(client, 'assets'), { recursive: true });
   await writeFile(join(client, 'assets', 'entry-a1b2.js'), 'console.log(1)');
   await writeFile(join(client, 'favicon.svg'), '<svg/>');
+  await mkdir(join(client, '~partytown'), { recursive: true });
+  await writeFile(join(client, '~partytown', 'partytown.js'), 'pt');
+  await writeFile(join(client, '~partytown', 'partytown-sw.js'), 'sw');
   await writeFile(join(client, 'index.html'), '<!doctype html>');
   await writeFile(join(root, 'secret.txt'), 'secret');
 });
@@ -41,6 +44,21 @@ describe('staticFiles', () => {
   it('serves another public file for five minutes', async () => {
     const res = await serve('/favicon.svg');
     expect([res.status, res.headers.get('cache-control'), res.headers.get('content-type')]).toEqual([200, 'public, max-age=300', 'image/svg+xml']);
+  });
+
+  it('serves a Partytown file with no-cache, so its service worker changes with a deploy', async () => {
+    const res = await serve('/~partytown/partytown-sw.js');
+    expect([res.status, res.headers.get('cache-control'), res.headers.get('content-type')]).toEqual([200, 'no-cache', 'text/javascript; charset=utf-8']);
+  });
+
+  it('serves a Partytown file under the mount prefix with no-cache', async () => {
+    const res = await serve('/tg/~partytown/partytown.js', 'GET', { prefix: '/tg/' });
+    expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'no-cache']);
+  });
+
+  it('takes the revalidate folders from the option', async () => {
+    const [partytown, favicon] = await Promise.all([serve('/~partytown/partytown.js', 'GET', { revalidate: [] }), serve('/favicon.svg', 'GET', { revalidate: ['favicon'] })]);
+    expect([partytown.headers.get('cache-control'), favicon.headers.get('cache-control')]).toEqual(['public, max-age=300', 'no-cache']);
   });
 
   it('refuses a path that leaves the folder', async () => {
