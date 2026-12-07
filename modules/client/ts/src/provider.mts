@@ -1,11 +1,11 @@
 import { HTTP_MIDDLEWARE, HTTP_MODULE_ROUTES } from '@launchwrighthq/http';
 import { type App, CONFIG, LaunchwrightError, provider, type Stamp } from '@launchwrighthq/kernel';
-import { type ClientConfig, clientConfig, settingsOf } from './config.mts';
+import { type ClientConfig, clientConfig, settingsOf, withSettingsParts } from './config.mts';
 import { clientRoutes } from './routes.mts';
 import { MIN_VERSION_KEYS, minimumVersion, MinVersions } from './services/min-version.mts';
 import { bindPageRenderers } from './services/ssr-binding.mts';
 import { bindSsrMetrics } from './services/ssr-metrics.mts';
-import { CLIENT_DEV_SERVERS, CLIENT_MIN_VERSIONS, CLIENT_SETTINGS } from './tokens.mts';
+import { CLIENT_DEV_SERVERS, CLIENT_MIN_VERSIONS, CLIENT_SETTINGS, CLIENT_SETTINGS_PARTS } from './tokens.mts';
 
 type ConfigPackage = typeof import('@launchwrighthq/config');
 
@@ -41,9 +41,10 @@ async function bindMinVersions(app: App): Promise<void> {
 /**
  * Validates config section `client` and binds `CLIENT_SETTINGS` with the release id of the stamp.
  * It adds the minimum version middleware to `HTTP_MIDDLEWARE`: a native or CLI client below
- * `client.min_version.<surface>` of dynamic config gets `426 client.outdated`. At boot it adds the
- * hydration report route to `HTTP_MODULE_ROUTES`, binds `CLIENT_SSR_METRICS` to `observe`, and
- * binds `PAGE_RENDERER` for the web apps that this node app serves (`bindPageRenderers`).
+ * `client.min_version.<surface>` of dynamic config gets `426 client.outdated`. At boot it puts the
+ * parts of `CLIENT_SETTINGS_PARTS` into `CLIENT_SETTINGS`, adds the hydration report route to
+ * `HTTP_MODULE_ROUTES`, binds `CLIENT_SSR_METRICS` to `observe`, and binds `PAGE_RENDERER` for the
+ * web apps that this node app serves (`bindPageRenderers`).
  */
 export const clientProvider = provider({
   name: 'client',
@@ -57,6 +58,7 @@ export const clientProvider = provider({
     app.instance(HTTP_MIDDLEWARE, [...(app.has(HTTP_MIDDLEWARE) ? app.get(HTTP_MIDDLEWARE) : []), minimumVersion((surface) => minimums.read(surface))]);
   },
   async boot(app) {
+    if (app.has(CLIENT_SETTINGS_PARTS)) app.instance(CLIENT_SETTINGS, withSettingsParts(app.get(CLIENT_SETTINGS), app.get(CLIENT_SETTINGS_PARTS)));
     await bindMinVersions(app);
     await bindSsrMetrics(app);
     app.instance(HTTP_MODULE_ROUTES, [...app.get(HTTP_MODULE_ROUTES), clientRoutes]);

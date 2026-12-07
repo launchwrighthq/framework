@@ -1,10 +1,19 @@
 // The public API of @launchwrighthq/client: the UI-free core. It imports no UI library. The Solid
 // adapter is `@launchwrighthq/client/solid`, the React adapter `@launchwrighthq/client/react`.
-export { CLAIM_PARAM, type ClientConfig, clientConfig, type ClientSettings, settingsOf, TELEGRAM_AUTH_PATH } from './config.mts';
+export {
+  CLAIM_PARAM,
+  type ClientConfig,
+  clientConfig,
+  type ClientSettings,
+  type ClientSettingsPart,
+  settingsOf,
+  TELEGRAM_AUTH_PATH,
+  withSettingsParts,
+} from './config.mts';
 export { clientProvider } from './provider.mts';
 export { clientRoutes } from './routes.mts';
 export { type MismatchReport, mismatchReport, reportHydration } from './http/hydration.mts';
-export { CLIENT_DEV_SERVERS, CLIENT_MIN_VERSIONS, CLIENT_SETTINGS, CLIENT_SSR_METRICS } from './tokens.mts';
+export { CLIENT_DEV_SERVERS, CLIENT_MIN_VERSIONS, CLIENT_SETTINGS, CLIENT_SETTINGS_PARTS, CLIENT_SSR_METRICS } from './tokens.mts';
 export { type ApiClientOptions, createApiClient, type GeneratedClientOptions } from './services/api.mts';
 export { type ApiToastHooks, type ApiToastOptions, apiToasts } from './services/api-toasts.mts';
 export {
