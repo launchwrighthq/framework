@@ -20,8 +20,8 @@ sources:
   - modules/queue/py/src/launchwright/queue/services/kinds.py
   - modules/db/ts/src/services/tables-split.mts
 synced:
-  commit: "497470e57"
-  hash: sha256:be4f00b8219555bc40c68a24c0dcd602cf1571de2e6c5ba8552ff95b896bb758
+  commit: ebffd427d
+  hash: sha256:6dff6a906489ddd2df67fe4dd25d96508ed8891c89ba1481b4d038a3842a612f
 ---
 
 # Project Structure
