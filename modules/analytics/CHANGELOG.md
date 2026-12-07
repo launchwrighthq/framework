@@ -4,6 +4,15 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.19.1 (2026-12-07)
+
+### Features
+- add GA4 on the client and the server (12e9867)
+
+### Fixes
+- refuse a server send of an event that the page tag sends (78ed654)
+- send the gtag js call inside the Partytown worker (e71b8f6)
+
 ## 0.19.0 (2026-12-07)
 
 ### Features

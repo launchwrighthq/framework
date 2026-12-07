@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-db"
-version = "0.19.0"
+version = "0.19.1"
 license = "MIT"
 description = "Launchwright db for Python: async and sync SQLAlchemy engines and sessions, the tables of the merged schema snapshot, and the SQLAlchemy schema importer"
 requires-python = ">=3.12"

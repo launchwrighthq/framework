@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-testing"
-version = "0.19.0"
+version = "0.19.1"
 license = "MIT"
 description = "Launchwright testing: the pytest plugin with tiers, guards and worker sizing, a fake clock and recorded HTTP"
 requires-python = ">=3.12"
