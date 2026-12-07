@@ -65,6 +65,18 @@ NO_FORCED_TOOL = (
 )
 
 
+BLOCK_BINDING_BETA = "thinking-binding-controls-2026-08-01"
+"""The beta that `thinking.block_binding` needs: without it the API answers HTTP 400."""
+
+
+def request_headers(params: Mapping[str, Any]) -> dict[str, str]:
+    """The extra headers of a body: the beta header when the body binds thinking blocks."""
+    thinking = params.get("thinking")
+    if isinstance(thinking, Mapping) and "block_binding" in thinking:
+        return {"anthropic-beta": BLOCK_BINDING_BETA}
+    return {}
+
+
 def _listed(ids: Sequence[str], model: str) -> bool:
     """A model id is listed when it contains an entry, so a Bedrock id matches too."""
     return any(i in model for i in ids)
@@ -361,7 +373,9 @@ class AnthropicChatDriver(BaseDriver):
     async def chat(self, call: ChatCall) -> ChatResult:
         try:
             params = build_anthropic_params(call, self.profile)
-            res = await cast(Any, self._client(call.api_key, call.model).messages).create(**params)
+            res = await cast(Any, self._client(call.api_key, call.model).messages).create(
+                **params, extra_headers=request_headers(params)
+            )
         except Exception as exc:
             raise map_anthropic_error(exc, self.profile.name, call.model) from exc
         return parse_anthropic_message(res.model_dump(exclude_unset=True), call.model)
@@ -370,7 +384,7 @@ class AnthropicChatDriver(BaseDriver):
         try:
             params = {**build_anthropic_params(call, self.profile), "stream": True}
             events = await cast(Any, self._client(call.api_key, call.model).messages).create(
-                **params
+                **params, extra_headers=request_headers(params)
             )
         except Exception as exc:
             raise map_anthropic_error(exc, self.profile.name, call.model) from exc

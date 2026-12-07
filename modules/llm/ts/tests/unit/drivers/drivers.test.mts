@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { redirectTrap } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
-import { AnthropicChatDriver, buildAnthropicParams } from '../../../src/drivers/chat/anthropic.mts';
+import { AnthropicChatDriver, BLOCK_BINDING_BETA, buildAnthropicParams } from '../../../src/drivers/chat/anthropic.mts';
 import {
   type AssistantMessage,
   assistantMessage,
@@ -83,6 +83,22 @@ describe('anthropic native content', () => {
     const tool = { role: 'tool' as const, toolCallId: toolCall.id, name: toolCall.name, result: '[case:native-next]' };
     await d.chat({ ...first, messages: [...first.messages, assistantMessage(res), tool] });
     expect(r.requests[1]?.json.messages[1]).toEqual({ role: 'assistant', content: recorded });
+  });
+
+  it.each(['chat', 'stream'] as const)('sends the block binding beta header on a %s request that binds thinking blocks', async (mode) => {
+    const r = replay(exchanges);
+    const binding = { thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'error' } } };
+    const d = new AnthropicChatDriver({ ...base, fetch: r.fetch, providerOptions: { anthropic: binding } });
+    await answer(d, mode, call(`[case:native-${mode}]`, { tools }));
+    expect(r.requests[0]?.headers['anthropic-beta']).toBe(BLOCK_BINDING_BETA);
+    expect(r.requests[0]?.json.thinking).toEqual(binding.thinking);
+  });
+
+  it('sends no beta header on a request without a block binding', async () => {
+    const r = replay(exchanges);
+    const d = new AnthropicChatDriver({ ...base, fetch: r.fetch });
+    await d.chat(call('[case:native-chat]', { tools, thinking: 'on' }));
+    expect(r.requests[0]?.headers).not.toHaveProperty('anthropic-beta');
   });
 
   it.each(['chat', 'stream'] as const)('sends the recorded tool input of a %s answer after the caller edits its tool call', async (mode) => {

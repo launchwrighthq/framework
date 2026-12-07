@@ -8,7 +8,7 @@ from typing import Any, cast
 
 import pytest
 from launchwright.llm import AnthropicChatDriver, DriverProfile, LlmError
-from launchwright.llm.drivers.chat.anthropic import build_anthropic_params
+from launchwright.llm.drivers.chat.anthropic import BLOCK_BINDING_BETA, build_anthropic_params
 from launchwright.llm.drivers.chat.contract import (
     AssistantMessage,
     ChatCall,
@@ -274,6 +274,30 @@ async def test_replays_the_native_blocks_of_a_chat_answer_in_the_next_request() 
         "role": "assistant",
         "content": _recorded_native(),
     }
+
+
+async def test_sends_the_block_binding_beta_header_when_the_profile_binds_thinking_blocks() -> None:
+    r = replay(load_exchanges(NATIVE))
+    binding = {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "error"}}
+    profile = DriverProfile(
+        "p",
+        transport=r.transport,
+        sdk_transport=r.sdk_transport,
+        provider_options={"anthropic": {"thinking": binding}},
+    )
+    await AnthropicChatDriver(profile).chat(
+        _call(UserMessage("[case:native-interleaved] Weather?"), tools=[WEATHER])
+    )
+    assert r.requests[0].headers["anthropic-beta"] == BLOCK_BINDING_BETA
+    assert r.requests[0].json["thinking"] == binding
+
+
+async def test_sends_no_beta_header_without_a_block_binding() -> None:
+    driver, r = _native_driver()
+    await driver.chat(
+        _call(UserMessage("[case:native-interleaved] Weather?"), tools=[WEATHER], thinking="on")
+    )
+    assert "anthropic-beta" not in r.requests[0].headers
 
 
 async def test_replays_the_native_blocks_of_a_streamed_answer_in_the_next_request() -> None:

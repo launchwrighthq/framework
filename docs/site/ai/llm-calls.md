@@ -485,7 +485,9 @@ value. In Python it is `launchwright.llm.OMIT`, and the request field is
 The beta setting `thinking.block_binding.prefix_mismatch_behavior` of the Messages API sets what the
 model does with a changed earlier turn. A profile sends it through `providerOptions`. The merge is
 at the top level of the body, so this `thinking` object replaces the one that the driver writes.
-Add `type: 'adaptive'` when the calls need thinking on:
+Add `type: 'adaptive'` when the calls need thinking on. The API refuses the field without the beta
+header `anthropic-beta: thinking-binding-controls-2026-08-01`. The driver sends that header with each
+body that holds `thinking.block_binding`:
 
 ```ts
 anthropic: {

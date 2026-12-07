@@ -142,7 +142,14 @@ Driver rules that hold in both languages:
   the model does with a changed earlier turn. A profile sends it through `providerOptions`, for
   example `providerOptions: { anthropic: { thinking: { block_binding: { prefix_mismatch_behavior: 'error' } } } }`.
   The merge is at the top level of the body, so this `thinking` object replaces any `thinking`
-  field that the driver writes. Add `type: 'adaptive'` to it when the calls need thinking on.
+  field that the driver writes. Add `type: 'adaptive'` to it when the calls need thinking on. The
+  API refuses the field without the beta header `thinking-binding-controls-2026-08-01`, so the
+  driver sends `anthropic-beta` with that value on each body that holds `thinking.block_binding`
+  (`BLOCK_BINDING_BETA` in TS and Python).
+- `pnpm lw-test --live anthropic --record` runs `tests/live/drivers/chat/anthropic.test.mts` on
+  `claude-opus-5-5` with `LLM_ANTHROPIC_API_KEY` from the live key file. It records a required tool
+  call with thinking off and a two-turn tool loop that replays its thinking blocks, in
+  `fixtures/http/anthropic/`. Each run bills real tokens.
 - `CHAT_SPEC_VERSION` is `2`. A custom chat driver reads `result` as a string or a list of parts.
   `native` is optional on a result and on a message, so a custom driver that ignores it works as
   before.
