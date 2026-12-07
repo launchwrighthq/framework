@@ -3,9 +3,9 @@
 // checks that the checkout is the tag and the tag names VERSION, runs the land gate (the workflow
 // runs it as its own job and passes --no-gate), resolves the uv git dependencies of the tag, packs,
 // publishes each npm tarball to npmjs.com, and makes the GitHub release with the wheels. A rerun
-// skips each version the registry holds and a release that exists. npm reads its token from the npm
-// config of the machine (`npm login`, or the .npmrc of setup-node). The GitHub token is GH_TOKEN,
-// else the token of `gh auth token`.
+// skips each version the registry holds and a release that exists. On a workstation, npm reads its
+// token from the npm config (`npm login`). In publish.yml, npm publishes through trusted publishing
+// with the OIDC token of the job. The GitHub token is GH_TOKEN, else the token of `gh auth token`.
 //   pnpm lw-publish v<X.Y.Z> [--no-gate] [--dry-run]
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -45,7 +45,7 @@ export interface PublishOptions {
   root: string;
   run: Runner;
   out: (line: string) => void;
-  /** Where GH_TOKEN comes from. Default: the process environment. */
+  /** Where GH_TOKEN and the OIDC variable come from. Default: the process environment. */
   env?: Readonly<Record<string, string | undefined>>;
 }
 
@@ -107,10 +107,15 @@ function githubToken(o: PublishOptions): string {
   return r.stdout.trim();
 }
 
-/** The npm config of the machine holds a login for npmjs.com. */
+/** GitHub sets it in a job with `id-token: write`. npm then publishes through trusted publishing. */
+export const OIDC_VARIABLE = 'ACTIONS_ID_TOKEN_REQUEST_URL';
+
+/** The npm config of the machine holds a login for npmjs.com, or the job has an OIDC token. */
 function checkNpmLogin(o: PublishOptions): void {
+  // npm trades the OIDC token for a publish token at each publish only, so whoami fails here.
+  if ((o.env ?? process.env)[OIDC_VARIABLE]) return;
   if (o.run('npm', ['whoami', '--registry', REGISTRY], { quiet: true }).status !== 0) {
-    throw new LaunchwrightError('release.publish', `npm has no login for ${REGISTRY}; run npm login, or give setup-node the token`);
+    throw new LaunchwrightError('release.publish', `npm has no login for ${REGISTRY}; run npm login`);
   }
 }
 
