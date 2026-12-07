@@ -25,9 +25,9 @@
   "devDependencies": {
     "@launchwrighthq/audit": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
-    "@types/node": "^22.19.0",
-    "typescript": "~6.0.3",
-    "vitest": "^5.1.0"
+    "@types/node": "^26.6.11",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "@launchwrighthq/audit": "workspace:*"

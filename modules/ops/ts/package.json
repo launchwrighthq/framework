@@ -18,7 +18,7 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@aws-sdk/client-cost-explorer": "~3.1165.0",
+    "@aws-sdk/client-cost-explorer": "~3.1184.0",
     "@launchwrighthq/db": "workspace:*",
     "@launchwrighthq/http": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
@@ -29,9 +29,9 @@
   "devDependencies": {
     "@launchwrighthq/gpu": "workspace:*",
     "@launchwrighthq/telegram": "workspace:*",
-    "@types/node": "^22.19.0",
-    "typescript": "~6.0.3",
-    "vitest": "^5.1.0"
+    "@types/node": "^26.6.11",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "@launchwrighthq/gpu": "workspace:*",
