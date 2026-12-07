@@ -99,12 +99,11 @@ npm install --global @launchwrighthq/cli
 lw --version
 ```
 
-> [!WARNING]
-> Version 0.1.0 is not published to GitHub Packages yet. Until it is, `npm install` of the CLI
-> and of a new project fails. Without a token, npm prints
-> `npm error 401 Unauthorized - GET https://npm.pkg.github.com/@launchwrighthq%2fcache`. The
-> outputs on this page come from a project whose `node_modules` links the packages of a framework
-> checkout.
+npm needs the token for every install, also for a public package. Without a token, npm prints
+`npm error 401 Unauthorized - GET https://npm.pkg.github.com/@launchwrighthq%2fcache`. The Python
+wheels are assets of each [GitHub release](https://github.com/launchwrighthq/framework/releases).
+The outputs on this page come from a project whose `node_modules` links the packages of a
+framework checkout.
 
 ### The Global and the Project Copy {#global-and-project-copy}
 

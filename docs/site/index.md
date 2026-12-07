@@ -18,7 +18,9 @@ npm install --global @launchwrighthq/cli
 lw new podcasts --modules http,queue,cache,dev,ci,harness
 ```
 
-Version 0.1.0 is not published yet, so the install steps fail until the release.
+The packages are on GitHub Packages. npm needs a classic token with the `read:packages` scope for
+every install, also for a public package. The Python wheels are assets of each
+[GitHub release](https://github.com/launchwrighthq/framework/releases).
 
 ## Where to go next
 
