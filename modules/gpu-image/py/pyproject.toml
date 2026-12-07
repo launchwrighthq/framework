@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-gpu-image"
-version = "0.19.0"
+version = "0.19.1"
 license = "MIT"
 description = "Launchwright gpu-image: image recipes, content-hash tags, image guard, auto pull and code overlay update"
 requires-python = ">=3.12"
