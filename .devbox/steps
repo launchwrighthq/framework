@@ -75,6 +75,7 @@ ts:notify       runner=vitest memory=2G dir=modules/notify/ts/ -- ../../../node_
 ts:observe      runner=vitest memory=2G dir=modules/observe/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/observe:*'
 ts:ops          runner=vitest memory=2G dir=modules/ops/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/ops:*'
 ts:payments     runner=vitest memory=2G dir=modules/payments/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/payments:*'
+ts:perf         runner=vitest memory=2G dir=modules/perf/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/perf:*'
 ts:proxy        runner=vitest memory=2G dir=modules/proxy/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/proxy:*'
 ts:qa           runner=vitest memory=2G dir=modules/qa/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/qa-adapter:*'
 ts:queue        after=ts:cache runner=vitest memory=2G dir=modules/queue/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/queue:*'

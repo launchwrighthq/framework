@@ -1,0 +1,10 @@
+name = "perf"
+summary = "Page speed of a production build: Lighthouse runs with the median of N, budgets, a noise-aware compare and a fix hint per finding"
+requires = ["kernel"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers = ["perfProvider"]
+commands  = ["lw perf run", "lw perf compare"]
+harness   = ["skills/lw-perf"]
