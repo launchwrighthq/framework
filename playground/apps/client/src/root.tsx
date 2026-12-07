@@ -6,7 +6,6 @@ import { createConsentStore } from '@launchwrighthq/analytics/browser';
 import { Analytics } from '@launchwrighthq/analytics/solid';
 import type { SolidPage } from '@launchwrighthq/client/solid';
 import type { JSX } from 'solid-js';
-import './styles/root.css';
 
 /** The consent choice of the reader. The project draws no banner, so GA4 waits for a grant. */
 const consent = createConsentStore();
