@@ -10,10 +10,12 @@ export const GTAG_SRC = 'https://www.googletagmanager.com/gtag/js';
 export const PARTYTOWN_LIB = '/~partytown/';
 
 /**
- * Defines the queue and `gtag` inside the worker, where gtag.js reads them. The page never runs
- * a `text/partytown` script, so it needs no CSP hash; Partytown runs it in the worker.
+ * Defines the queue and `gtag` inside the worker, where gtag.js reads them, and sends `js` there.
+ * A `Date` forwarded from the page does not reach gtag.js as a `Date`, and then the tag sends no
+ * hit: measured on Partytown 1.0.6 with 0 hits forwarded against 2 hits sent in the worker. The
+ * page never runs a `text/partytown` script, so it needs no CSP hash.
  */
-const WORKER_GTAG = 'window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments);};';
+const WORKER_GTAG = 'window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments);};gtag("js",new Date());';
 
 interface PartytownConfig {
   forward?: unknown[];
@@ -41,7 +43,8 @@ function replay(s: State): void {
   if (!Array.isArray(layer) || typeof forward !== 'function') return;
   // A `gtag` call is an Arguments object. A plain object that other code pushed stays in the layer.
   const isCall = (entry: unknown): boolean => entry !== null && typeof entry === 'object' && typeof (entry as ArrayLike<unknown>).length === 'number';
-  const early = layer.filter(isCall);
+  // The worker script sends its own `js`, so the `js` of the page queue stays behind.
+  const early = layer.filter(isCall).filter((entry) => (entry as ArrayLike<unknown>)[0] !== 'js');
   layer.splice(0, layer.length, ...layer.filter((entry) => !isCall(entry)));
   for (const entry of early) {
     try {

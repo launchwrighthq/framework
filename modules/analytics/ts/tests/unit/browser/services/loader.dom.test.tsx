@@ -30,6 +30,13 @@ describe('the worker loader', () => {
     expect(scripts().filter((s) => s.type === '' && s.src.startsWith(GTAG_SRC))).toEqual([]);
   });
 
+  it('sends the js call of gtag inside the worker script', () => {
+    // gtag.js in the worker sends no hit when the Date of `js` crosses from the page.
+    initAnalytics({ measurementId: 'G-TEST1', consent: createConsentStore({ storage: null, defaults: { analytics: 'granted' } }), loader: 'worker' });
+    const inline = scripts().filter((s) => s.type === 'text/partytown' && s.src === '');
+    expect(inline.map((s) => s.textContent)).toEqual(['window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments);};gtag("js",new Date());']);
+  });
+
   it('replays a page view of before the start through the gtag forward and sends ptupdate', () => {
     const consent = createConsentStore({ storage: null });
     initAnalytics({ measurementId: 'G-TEST1', consent, loader: 'worker' });
@@ -45,8 +52,8 @@ describe('the worker loader', () => {
     window.addEventListener('ptupdate', onUpdate);
     stopPtupdate = () => window.removeEventListener('ptupdate', onUpdate);
     runner()?.dispatchEvent(new Event('load'));
-    expect(forwarded.map((c) => c[0])).toEqual(['consent', 'js', 'config', 'set', 'event', 'consent']);
-    expect(forwarded[4]).toEqual(['event', 'page_view', expect.objectContaining({ page_path: '/first', page_title: 'First', send_to: 'G-TEST1' })]);
+    expect(forwarded.map((c) => c[0])).toEqual(['consent', 'config', 'set', 'event', 'consent']);
+    expect(forwarded[3]).toEqual(['event', 'page_view', expect.objectContaining({ page_path: '/first', page_title: 'First', send_to: 'G-TEST1' })]);
     expect(host.dataLayer).toEqual([]);
     expect(updates).toBe(1);
   });
