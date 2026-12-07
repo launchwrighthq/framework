@@ -15,8 +15,8 @@ sources:
   - modules/llm/py/src/launchwright/llm/services/manager.py
   - modules/llm/py/src/launchwright/llm/testing/__init__.py
 synced:
-  commit: 1c9f602f6
-  hash: sha256:d6144fe0c3a6462bfabcbd3cf07aeeb6721b220eda68be44ead12d74f4367742
+  commit: 2e5c97190
+  hash: sha256:e67f99d116b45a92fc59c28fc520f091dd50ca7d8f927818bc4ea019128ec609
 ---
 
 # Prompt Files

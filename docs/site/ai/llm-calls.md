@@ -36,8 +36,8 @@ sources:
   - modules/kernel/ts/src/services/env-grammar.mts
   - modules/kernel/ts/src/services/args.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:3401652052bda83a17565bbd525ced196ff297054a7f9df1da0eeefd93f8e168
+  commit: 2e5c97190
+  hash: sha256:cd7ab46f611fc1ca7aa51bc5e1a0ae7c3ee287690023c3effe79ec6f849a6be7
 ---
 
 # LLM Calls
