@@ -1,4 +1,5 @@
 import { z } from '@launchwrighthq/kernel';
+import { ga4Config } from './ga4/config.mts';
 
 const HOUR = 3_600_000;
 
@@ -14,6 +15,7 @@ const HOUR = 3_600_000;
  *   `analytics.stats` and `analytics.snapshots` on these crons. Null (the default): not scheduled.
  * - `pixels.default` and `pixels.drivers.<name>`: the AdPixel drivers. `pixels.dedupeTtlMs`: how
  *   long the manager remembers an event id that a driver took.
+ * - `ga4`: GA4 in the page and on the server (`ga4Config` of `./ga4/config.mts`).
  */
 export const analyticsConfig = z.strictObject({
   strict: z.boolean().default(false),
@@ -44,5 +46,6 @@ export const analyticsConfig = z.strictObject({
       dedupeTtlMs: z.number().int().min(1_000).default(48 * HOUR),
     })
     .prefault({}),
+  ga4: ga4Config.prefault({}),
 });
 export type AnalyticsConfig = z.infer<typeof analyticsConfig>;

@@ -18,12 +18,13 @@ sources:
   - modules/build/ts/src/services/dev-ssr.mts
   - modules/build/ts/src/services/page-budget.mts
   - modules/build/ts/src/services/framework-externals.mts
+  - modules/build/ts/src/services/partytown.mts
   - playground/apps/client/vite.config.ts
   - modules/build/ts/tests/support/build.mts
   - modules/build/ts/tests/integration/services/presets.test.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:9253abc02069adefaff813a8adb0a00eb4af933f2083a3755922a72483a1c10a
+  commit: d9444a5bd
+  hash: sha256:6dd91f26cc460bcdb2f3ff7f908b7b804cf09d4523650739a05382cbd163c29a
 ---
 
 # Builds
@@ -44,6 +45,7 @@ synced:
   - [Reading a Failure](#reading-a-failure)
 - [The Browser Floor](#the-browser-floor)
 - [Hidden Source Maps](#hidden-source-maps)
+- [Partytown](#partytown)
 - [The Build Config Section](#the-build-config-section)
 - [Testing](#testing)
 - [Reference](#reference)
@@ -183,7 +185,8 @@ with `build.app.out_dir`.
 The command prints each output folder. It then measures the document of each page: the built
 `index.html` with the stylesheets and module preloads of that page, and no data. It prints each
 page over budget and exits 1. The limits are `DEFAULT_BUDGET`: 375 KiB of brotli script, 5
-preloads and 2 stylesheets.
+preloads and 2 stylesheets. When a GA4 surface uses the worker loader, the build also copies the
+Partytown library ([Partytown](#partytown)).
 
 The serving node app reads `dist/<app>/server/entry-server.mjs` at boot. Run `lw build <app>` in
 the image of that node app, after the install step, so the framework packages resolve next to the
@@ -358,6 +361,29 @@ of that release. A build with release `dev` uploads nothing and still deletes th
 build with the code `build.sourcemaps.upload`.
 
 After the build, the maps are at the tracker and not in `dist/client/client`.
+
+## Partytown {#partytown}
+
+The GA4 worker loader of [Analytics](../payments-growth/analytics.md#loading-the-tag) runs the
+Google tag in a Partytown web worker. The page loads `partytown.js` from `~partytown/` below its
+base. `partytownLib(outDir?)` copies the library files of `@qwik.dev/partytown` there after each
+browser build. The debug build stays out. The dev server serves the same files from the package.
+
+`lw build` reads `analytics.ga4` of the project config with `partytownTargets(sections)`. A surface
+gets the copy when it has a tag, the mode is not `server`, and its loader is `worker`. The default
+loaders are `web: worker` and `mini: main`. So the `podcasts` web client gets
+`dist/client/client/~partytown/`, and its Mini App output gets no copy.
+
+A `vite build` with an own config does not read the project config. Pass `partytown: true` to the
+preset of each worker surface:
+
+```ts
+webPreset({ ui: 'solid', partytown: true });
+```
+
+`staticFiles` of `http` serves `~partytown/` with `Cache-Control: no-cache`, because the Partytown
+service worker must change with a deploy. The page budget lists a script under `~partytown/` and
+does not weigh it, because no page loads it before the tag starts.
 
 ## The Build Config Section {#the-build-config-section}
 

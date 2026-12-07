@@ -1,8 +1,12 @@
-// The consent store in jsdom: defaults, a stored choice, subscribers and the Google signals.
+// The consent store in jsdom: defaults, a stored choice, subscribers, the cookie mirror and the
+// Google signals.
 import { afterEach, describe, expect, it } from 'vitest';
-import { createConsentStore, googleConsent } from '../../../../src/browser/index.mts';
+import { CONSENT_COOKIE, createConsentStore, formatConsentCookie, googleConsent } from '../../../../src/browser/index.mts';
 
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+  document.cookie = `${CONSENT_COOKIE}=; Path=/; Max-Age=0`;
+});
 
 describe('createConsentStore', () => {
   it('starts unset and keeps a choice in localStorage for the next page', () => {
@@ -37,6 +41,44 @@ describe('createConsentStore', () => {
     store.reset();
     expect(store.get().analytics).toBe('granted');
     expect(localStorage.getItem('lw.consent')).toBeNull();
+  });
+});
+
+describe('the lw_consent cookie', () => {
+  /** 13 months, in seconds. */
+  const maxAge = 395 * 24 * 60 * 60;
+
+  it('mirrors each choice with path, SameSite, Secure and a 13 month age', () => {
+    const written: string[] = [];
+    const doc = {
+      set cookie(value: string) {
+        written.push(value);
+      },
+      get cookie() {
+        return '';
+      },
+    };
+    const store = createConsentStore({ storage: null, cookie: { document: doc, secure: true } });
+    store.set({ analytics: 'granted' });
+    store.set({ ads: 'denied' });
+    expect(written).toEqual([
+      `${CONSENT_COOKIE}=a:g,d:u; Path=/; Max-Age=${maxAge}; SameSite=Lax; Secure`,
+      `${CONSENT_COOKIE}=a:g,d:d; Path=/; Max-Age=${maxAge}; SameSite=Lax; Secure`,
+    ]);
+  });
+
+  it('deletes the cookie on reset, so the server applies its default', () => {
+    const store = createConsentStore({ storage: null });
+    store.set({ analytics: 'denied', ads: 'granted' });
+    expect(document.cookie).toContain(`${CONSENT_COOKIE}=${formatConsentCookie({ analytics: 'denied', ads: 'granted' })}`);
+    store.reset();
+    expect(document.cookie).not.toContain(CONSENT_COOKIE);
+  });
+
+  it('writes the cookie at creation from a choice that an earlier page stored', () => {
+    localStorage.setItem('lw.consent', JSON.stringify({ analytics: 'granted' }));
+    createConsentStore();
+    expect(document.cookie).toContain(`${CONSENT_COOKIE}=a:g,d:u`);
   });
 });
 

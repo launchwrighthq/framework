@@ -5,7 +5,7 @@
 Tracked events, hourly and daily rollups, realtime counters and presence on the cache, AdPixel drivers (Meta CAPI, GA4 Measurement Protocol, TikTok Events API), a rollup engine over registered sources with dirty hours and snapshots, the account fold hook, browser GA4 with a consent store and ad pixel loaders
 
 - Languages: `ts`
-- Required modules: `kernel`, `db`, `cache`
+- Required modules: `kernel`, `db`, `cache`, `http`
 - Optional peers: none
 
 ## Packages {#packages}
@@ -21,6 +21,26 @@ Tracked events, hourly and daily rollups, realtime counters and presence on the 
 | `cache` | `string` | optional | The cache driver for presence, counters and pixel dedupe. An unknown name fails boot with key `analytics.cache`. |
 | `counters.keep` | `integer` | `48` | The windows of each length that the cache keeps. |
 | `counters.windows` | `array` | `["minute","hour","day"]` | The windows of `counters.incr`. |
+| `ga4.allowEval` | `boolean` | `false` | Add `'unsafe-eval'` to the script sources of the worker loader. |
+| `ga4.consentDefault` | `denied \| granted` | `"denied"` | The consent state of a visitor with no `lw_consent` cookie. |
+| `ga4.default` | `string` | `"fake"` | The ga4 driver: `measurement-protocol` or `fake`. |
+| `ga4.drivers.<name>` | `object` | `{}` | The config of each ga4 driver. |
+| `ga4.endpoint` | `string` | `"https://www.google-analytics.com"` | The Measurement Protocol origin. |
+| `ga4.events.<name>` | `object` | `{}` | `{ via }`: the transport of one event, over its definition. |
+| `ga4.loader.mini` | `worker \| main \| off` | `"main"` | Where gtag.js runs in the Mini App: `worker`, `main` or `off`. |
+| `ga4.loader.web` | `worker \| main \| off` | `"worker"` | Where gtag.js runs on the web surface: `worker`, `main` or `off`. |
+| `ga4.measurementId` | `string` | optional | The short form: one GA4 tag named `default` on every surface. Not with `ga4.tags`. |
+| `ga4.mode` | `client \| server \| hybrid` | `"hybrid"` | `client`, `server` or `hybrid`: the transport of each event. |
+| `ga4.server.collectPath` | `string` | `"/v1/analytics/collect"` | The path of the collect route. |
+| `ga4.server.ratePerMinute` | `integer` | `120` | Collect requests per client and minute. |
+| `ga4.serverContainerUrl` | `string` | optional | The HTTPS address of a server-side tag container that gtag sends to. |
+| `ga4.start` | `consent \| idle \| signal` | `"idle"` | When the tag network starts: `consent`, `idle` or `signal`. |
+| `ga4.startCeilingMs` | `integer` | `8000` | The latest start of `signal`, in milliseconds. |
+| `ga4.strict` | `boolean` | `false` | Refuse a GA4 event name without a definition. |
+| `ga4.tags.<name>` | `object` | optional | The named tags, each `{ measurementId, surfaces, kind, apiSecret, loader, campaign, events }`. |
+| `ga4.timeoutMs` | `integer` | `5000` | The timeout of a server send. |
+| `ga4.validate` | `boolean` | optional | Ask the GA4 validation endpoint before each server send. |
+| `ga4.vitals` | `boolean` | `false` | Send the web vitals as `web_vitals` events. |
 | `maxPropsBytes` | `integer` | `16384` | The largest props object, as JSON. |
 | `pixels.dedupeTtlMs` | `integer` | `172800000` | How long an event id that a driver took is remembered. |
 | `pixels.default` | `string` | `"fake"` | The driver of `AD_PIXELS.driver()`. |
@@ -35,7 +55,7 @@ Tracked events, hourly and daily rollups, realtime counters and presence on the 
 
 | Name | Type | Required | Secret | Apps | Summary |
 |---|---|---|---|---|---|
-| `GA4_API_SECRET` | string | no | yes | api | GA4 Measurement Protocol API secret of the google pixel |
+| `GA4_API_SECRET` | string | no | yes | api | GA4 Measurement Protocol API secret of the google pixel and of the default ga4 tag (measurement-protocol driver apiSecret) |
 | `META_CAPI_ACCESS_TOKEN` | string | no | yes | api | Meta Conversions API access token of the meta-capi pixel |
 | `TIKTOK_ACCESS_TOKEN` | string | no | yes | api | TikTok Events API access token of the tiktok pixel |
 
@@ -48,8 +68,13 @@ Tracked events, hourly and daily rollups, realtime counters and presence on the 
 - `analytics.snapshots`
 - `analytics.stat_buckets`
 
+## Commands {#commands}
+
+- `lw analytics ga4 validate`
+
 ## Driver kinds {#driver-kinds}
 
+- [`ga4`](/reference/drivers/analytics-ga4): The GA4 Measurement Protocol transport.
 - [`pixel`](/reference/drivers/analytics-pixel): An ad network's server event API.
 
 ## Guides {#guides}

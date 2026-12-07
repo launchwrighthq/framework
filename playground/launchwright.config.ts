@@ -31,7 +31,20 @@ export default defineConfig({
     http: { forward: { targets: forwardTargets(process.env) } },
     abuse: {},
     'ai-media': {},
-    analytics: {},
+    // GA4 in hybrid mode on the fake ga4 driver: one stream for the web client, one for the Mini App.
+    analytics: {
+      ga4: {
+        mode: 'hybrid',
+        tags: {
+          web: { measurementId: 'G-PLAYWEB001', surfaces: ['web'], apiSecret: 'playground-test-ga4-web', loader: 'worker' },
+          mini: { measurementId: 'G-PLAYMINI01', surfaces: ['mini'], apiSecret: 'playground-test-ga4-mini', loader: 'main', campaign: { source: 'telegram', medium: 'miniapp' } },
+        },
+        // The server sends the purchase, so the page never counts it a second time.
+        events: { purchase: { via: 'server' } },
+        default: 'fake',
+        drivers: { fake: {} },
+      },
+    },
     rbac: {},
     secrets: {
       drivers: { fake: {} },
@@ -76,6 +89,11 @@ export default defineConfig({
     observe: {},
     ops: {},
     payments: { default: 'fake' },
+    // `lw perf run` starts the production server of the api app, which serves the built client.
+    perf: {
+      serve: { command: 'PORT=4173 LW_ENV=production node --import tsx apps/api/src/main.mts', ready: 'http://127.0.0.1:4173/status' },
+      pages: ['/'],
+    },
     proxy: envProfiles({ ...PROXY_TEST_ENV, ...process.env }, 'PROXY', { tasks: ['demo'] }),
     // qa.routes stays off here: the QA world turns it on for the QA API only.
     qa: {

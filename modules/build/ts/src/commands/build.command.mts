@@ -3,6 +3,7 @@ import { relative } from 'node:path';
 import { LaunchwrightError, rendersDocuments, type ResolvedApp, sectionApps } from '@launchwrighthq/kernel';
 import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
 import { type BuildReport, buildWebApp } from '../services/build-app.mts';
+import { partytownTargets } from '../services/partytown.mts';
 
 export interface BuildCommandOptions {
   /** The project root. */
@@ -62,9 +63,10 @@ async function run(args: string[], opts: BuildCommandOptions): Promise<number> {
     opts.out('no web app with SSR on, a Mini App or the generated entries; nothing to build');
     return 0;
   }
+  const partytown = partytownTargets(opts.config ?? {});
   let over = 0;
   for (const app of apps) {
-    const report = await buildWebApp({ root: opts.cwd, app, ...(parsed.mode === undefined ? {} : { mode: parsed.mode }) });
+    const report = await buildWebApp({ root: opts.cwd, app, partytown, ...(parsed.mode === undefined ? {} : { mode: parsed.mode }) });
     const lines = reportLines(opts.cwd, report);
     lines.out.forEach((l) => opts.out(l));
     lines.err.forEach((l) => opts.err(l));

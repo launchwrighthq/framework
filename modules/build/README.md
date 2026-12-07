@@ -24,11 +24,13 @@ service at run time.
 | `hiddenSourcemaps({ upload })` | Sets `build.sourcemap: 'hidden'`, calls `upload` with the map files and `{ dir, environment, release }`, then deletes them. A build with release `dev` uploads nothing and still deletes the maps. |
 | `buildStamp({ vars? })` | Defines `import.meta.env.LW_VERSION` and `import.meta.env.LW_RELEASE`: the bundle stamp. |
 | `resolveBuildStamp(root, command, vars?)`, `stampDefines(stamp)` | The stamp of a build and its `define` entries. |
+| `partytownLib(outDir?)` | Copies the Partytown 1.0.6 library to `<outDir>/~partytown/` after a browser build. See below. |
+| `partytownTargets(sections)`, `PARTYTOWN_DIR` | The build targets (`web`, `mini`) whose GA4 surface uses the worker loader, from the raw config sections. The folder name `~partytown`. |
 
 Each preset returns a `UserConfig`. `overrides` merges over it with `mergeConfig` from Vite. Arrays
 such as `plugins` add to the preset. The client presets add `browserFloor`, `minifyHtml` and
 `documentBudget` by default. Pass `false` for `browserFloor`, `minifyHtml` or `budget` to turn one
-off. Pass `sourcemaps` to add `hiddenSourcemaps`.
+off. Pass `sourcemaps` to add `hiddenSourcemaps`. Pass `partytown: true` to add `partytownLib`.
 
 ### Generated entries
 
@@ -122,6 +124,27 @@ release id from the same variables.
 The client presets cut the first-document graph into one `core` chunk with the rolldown
 `$initial` tag (`DEFAULT_CHUNK_GROUPS`). Pass `chunkGroups` to name more groups, or `false` for
 automatic splitting.
+
+### Partytown copy
+
+The GA4 worker loader of `analytics` loads `partytown.js` from `~partytown/` below the base of
+the page. `partytownLib(outDir?)` copies the library files of `@qwik.dev/partytown` there after
+each browser build. The debug build stays out. `outDir` is relative to the Vite root, and the
+default is the output folder of the environment. The dev server serves the same files from the
+package, debug build included.
+
+`lw build` reads `analytics.ga4` of the project config with `partytownTargets`. A surface gets
+the copy when it has a tag, the mode is not `server`, and its loader is `worker`. The loader of a
+surface is the loader that one of its tags sets, else `analytics.ga4.loader.<surface>` (default
+`web: worker`, `mini: main`). So a default config copies the library to `dist/<app>/client/` and
+not to `dist/<app>/mini/client/`. The `build` module does not import `analytics`.
+
+A `vite build` with an own config does not read the project config. Pass `partytown: true` to
+the preset of each worker surface.
+
+`staticFiles` of `http` serves `~partytown/` with `Cache-Control: no-cache`, because the
+Partytown service worker must change with a deploy. The page budget lists a script under
+`~partytown/` and does not weigh it: no page loads it before the tag starts.
 
 ### HTML squeeze rules
 

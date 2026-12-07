@@ -12,6 +12,7 @@ import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { Plugin } from 'vite';
 import { isBrowserEnvironment, outputDir } from './output.mts';
+import { PARTYTOWN_DIR } from './partytown.mts';
 
 export type Compression = 'brotli' | 'gzip';
 
@@ -110,7 +111,11 @@ export function assetPath(href: string, base: string, document: string): string 
   return join(dirname(document), url);
 }
 
-/** Counts and weighs one document. `read` returns the bytes of a path relative to the output folder. */
+/**
+ * Counts and weighs one document. `read` returns the bytes of a path relative to the output folder.
+ * A script under `~partytown/` is listed and not weighed: the GA4 worker loader starts it after
+ * the page is idle, so it is not on the render path.
+ */
 export function measureDocument(
   html: string,
   read: (path: string) => Buffer,
@@ -122,7 +127,7 @@ export function measureDocument(
   for (const href of new Set([...tags.scripts, ...tags.preloads])) {
     const path = assetPath(href, opts.base, opts.document);
     if (path === null) external.push(href);
-    else scriptBytes += COMPRESS[opts.compression](read(path)).length;
+    else if (!path.startsWith(`${PARTYTOWN_DIR}/`)) scriptBytes += COMPRESS[opts.compression](read(path)).length;
   }
   return { ...tags, scriptBytes, external };
 }

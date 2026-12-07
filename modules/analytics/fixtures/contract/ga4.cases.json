@@ -1,0 +1,12 @@
+{
+  "kind": "ga4",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "send gives an ok result with a 2xx status" },
+    { "name": "prepare posts the body as JSON to the collect path with the id and the secret in the query" },
+    { "name": "prepare gives the validation path for the debug endpoint" },
+    { "name": "validate gives no message for a request that GA4 takes" },
+    { "name": "prepare refuses a request without a client id, without events or over 25 events" }
+  ]
+}

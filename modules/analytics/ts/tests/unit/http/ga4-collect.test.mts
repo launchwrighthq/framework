@@ -1,0 +1,119 @@
+import { CACHE, type CacheConfig, cacheProvider, CacheManager, FakeCacheDriver } from '@launchwrighthq/cache';
+import { dbProvider } from '@launchwrighthq/db';
+import { buildHonoApp, httpProvider } from '@launchwrighthq/http';
+import { fixedSizingProvider } from '@launchwrighthq/http/testing';
+import { type App, CLOCK, CONFIG, createApp, jsonLogger, provider } from '@launchwrighthq/kernel';
+import { type FakeClock, fakeClock } from '@launchwrighthq/kernel/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+import { analyticsProvider, type FakeGa4Driver, GA4 } from '../../../src/index.mts';
+
+const silent = jsonLogger({ write: () => undefined });
+const PATH = '/v1/analytics/collect';
+const START = '2026-12-07T10:00:00Z';
+const START_S = Math.floor(Date.parse(START) / 1000);
+
+const apps: App[] = [];
+afterEach(async () => {
+  for (const app of apps.splice(0)) await app.shutdown();
+});
+
+/** Replaces the cache and the clock, so two apps share one cache like two replicas share Redis. */
+function shared(cache: FakeCacheDriver, clock: FakeClock) {
+  return provider({
+    name: 'shared-cache',
+    requires: ['cache'],
+    register(app) {
+      app.instance(CLOCK, clock);
+      app.singleton(CACHE, (c) => new CacheManager(c.get(CONFIG).section<CacheConfig>('cache'), c).extend('shared', () => cache));
+    },
+  });
+}
+
+async function serve(cache: FakeCacheDriver, clock: FakeClock, ga4: Record<string, unknown> = {}) {
+  const app = createApp({
+    providers: [httpProvider, fixedSizingProvider, dbProvider, cacheProvider, shared(cache, clock), analyticsProvider],
+    config: {
+      db: { driver: 'pglite' },
+      cache: { default: 'shared' },
+      analytics: { ga4: { mode: 'server', measurementId: 'G-ABC123XYZ9', consentDefault: 'granted', drivers: { fake: { apiSecret: 'fake-secret' } }, ...ga4 } },
+    },
+    env: 'local',
+    logger: silent,
+  });
+  await app.boot();
+  apps.push(app);
+  return { app, hono: buildHonoApp(app, []), fake: app.get(GA4).drivers.driver() as FakeGa4Driver };
+}
+
+function beacon(body: unknown, cookie?: string): RequestInit {
+  // The page posts a JSON Blob with sendBeacon: the CSRF origin check refuses another type.
+  return { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost', ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) };
+}
+
+function cookieOf(res: Response): string {
+  return (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+}
+
+describe('POST /v1/analytics/collect', () => {
+  it('sets lw_cid, opens one cache session and sends one request', async () => {
+    const cache = new FakeCacheDriver();
+    const clock = fakeClock(START);
+    const { hono, fake } = await serve(cache, clock);
+    const res = await hono.request(PATH, beacon({ events: [{ name: 'page_view', params: { page_location: 'https://app.example.com/a#tgWebAppData=x' } }] }));
+    expect(res.status).toBe(204);
+    expect(res.headers.get('set-cookie')).toMatch(/^lw_cid=\d{10}\.\d{10}; Path=\/; Max-Age=63072000; HttpOnly; Secure; SameSite=Lax$/);
+    const cid = cookieOf(res).slice('lw_cid='.length);
+    expect(await cache.get(`analytics:ga4:session:${cid}`)).toEqual({ id: START_S, number: 1 });
+    expect(fake.sent).toHaveLength(1);
+    const body = fake.sent[0]?.request.body;
+    expect(body?.client_id).toBe(cid);
+    expect(body?.events[0]?.params).toMatchObject({ page_location: 'https://app.example.com/a', session_id: START_S });
+  });
+
+  it('gives one session id from two app instances on one cache', async () => {
+    const cache = new FakeCacheDriver();
+    const clock = fakeClock(START);
+    const a = await serve(cache, clock);
+    const b = await serve(cache, clock);
+    const first = await a.hono.request(PATH, beacon({ events: [{ name: 'page_view' }] }));
+    await clock.advance(60_000);
+    await b.hono.request(PATH, beacon({ events: [{ name: 'login' }] }, cookieOf(first)));
+    const ids = [...a.fake.sent, ...b.fake.sent].map((s) => s.request.body.events[0]?.params.session_id);
+    expect(ids).toEqual([START_S, START_S]);
+    expect(b.fake.sent[0]?.request.body.client_id).toBe(cookieOf(first).slice('lw_cid='.length));
+  });
+
+  it('sends the user_id of the body raw, as the page tag does', async () => {
+    const { hono, fake } = await serve(new FakeCacheDriver(), fakeClock());
+    await hono.request(PATH, beacon({ surface: 'web', user_id: 'user-42', events: [{ name: 'page_view' }] }));
+    expect(fake.sent[0]?.request.body.user_id).toBe('user-42');
+  });
+
+  it('answers 400 with the field for more than 25 events', async () => {
+    const { hono, fake } = await serve(new FakeCacheDriver(), fakeClock());
+    const events = Array.from({ length: 26 }, () => ({ name: 'page_view' }));
+    const res = await hono.request(PATH, beacon({ events }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: { code: 'analytics.ga4.invalid', field: 'events' } });
+    expect(fake.sent).toEqual([]);
+  });
+
+  it('answers 400 for params that the catalogue refuses', async () => {
+    const { hono } = await serve(new FakeCacheDriver(), fakeClock());
+    const res = await hono.request(PATH, beacon({ events: [{ name: 'search', params: {} }] }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: { code: 'analytics.ga4.invalid', field: 'params.search_term' } });
+  });
+
+  it('answers 204 and sends nothing when analytics consent is denied', async () => {
+    const { hono, fake } = await serve(new FakeCacheDriver(), fakeClock());
+    const res = await hono.request(PATH, beacon({ events: [{ name: 'page_view' }] }, 'lw_consent=a:d,d:d'));
+    expect(res.status).toBe(204);
+    expect(fake.sent).toEqual([]);
+  });
+
+  it('mounts no route in client mode', async () => {
+    const { hono } = await serve(new FakeCacheDriver(), fakeClock(), { mode: 'client' });
+    expect((await hono.request(PATH, beacon({ events: [{ name: 'page_view' }] }))).status).toBe(404);
+  });
+});

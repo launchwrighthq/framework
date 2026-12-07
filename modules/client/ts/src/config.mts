@@ -1,4 +1,4 @@
-import { z } from '@launchwrighthq/kernel';
+import { LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { CONTINUATION_ROUTE_MAX } from './services/deep-links.mts';
 import { PUSH_COOLOFF_MS } from './services/push-ask.mts';
 import { STALE_SETTLED_MS } from './services/stale-bundle.mts';
@@ -94,6 +94,30 @@ export interface ClientSettings {
   continuationRouteMax: number;
   /** The settle time of the stale-bundle reload (`client.staleBundle.settledMs`). */
   staleSettledMs: number;
+  /** The public settings that other modules add through `CLIENT_SETTINGS_PARTS`, by part name. */
+  parts?: Readonly<Record<string, unknown>>;
+}
+
+/** One public settings part of another module, such as `ga4` of `analytics`. Its value is JSON. */
+export interface ClientSettingsPart {
+  name: string;
+  value: unknown;
+}
+
+const PART_NAME = /^[a-z][a-zA-Z0-9]*$/;
+
+/** The settings with each part under `parts`. Throws `client.settings.part` for a bad or repeated part name. */
+export function withSettingsParts(settings: ClientSettings, parts: readonly ClientSettingsPart[]): ClientSettings {
+  if (parts.length === 0) return settings;
+  const out: Record<string, unknown> = {};
+  for (const part of parts) {
+    if (!PART_NAME.test(part.name) || Object.hasOwn(out, part.name)) {
+      const reason = Object.hasOwn(out, part.name) ? 'is added twice' : 'must be a lower camel case name';
+      throw new LaunchwrightError('client.settings.part', `Client settings part "${part.name}" ${reason}`, { context: { name: part.name } });
+    }
+    out[part.name] = part.value;
+  }
+  return { ...settings, parts: out };
 }
 
 /** The client settings of a config section and the release id of the server stamp. */
