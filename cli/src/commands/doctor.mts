@@ -182,9 +182,10 @@ function npmrcAuth(text: string): { registry: string | null; token: string | nul
 }
 
 /**
- * Package registry auth: the `.npmrc` of the project (else `~/.npmrc`) maps `@launchwrighthq`
- * to a registry, and its `_authToken` names the env variable of a GitHub token as `${NAME}`.
- * The check says whether that variable is set. It never prints a token.
+ * Package registry auth. The `@launchwrighthq` packages are public on npmjs.com and need no token.
+ * When the `.npmrc` of the project (else `~/.npmrc`) maps the scope to GitHub Packages, the check
+ * warns: new versions are not there. For another registry, such as a mirror, its `_authToken`
+ * names an env variable as `${NAME}`, and the check says whether it is set. It never prints a token.
  */
 export async function packagesCheck(root: string | null, home: string, env: NodeJS.ProcessEnv = process.env): Promise<Check> {
   const files = [...(root === null ? [] : [join(root, '.npmrc')]), join(home, '.npmrc')];
@@ -193,13 +194,14 @@ export async function packagesCheck(root: string | null, home: string, env: Node
     if (text === null) continue;
     const { registry, token } = npmrcAuth(text);
     if (registry === null) continue;
+    if (registry.includes('npm.pkg.github.com')) return { name: 'packages', status: 'warn', detail: `${file} maps @launchwrighthq to GitHub Packages; the packages are on npmjs.com now, so delete its @launchwrighthq lines` };
     if (token === null) return { name: 'packages', status: 'fail', detail: `${file} maps @launchwrighthq to ${registry} with no _authToken line` };
     const name = /^\$\{(\w+)\}$/.exec(token)?.[1];
     if (name === undefined) return { name: 'packages', status: 'warn', detail: `${file} holds a literal _authToken; write \${NAME} and set the token in that variable` };
     if (env[name]) return { name: 'packages', status: 'ok', detail: `${name} is set (named in ${file})` };
-    return { name: 'packages', status: 'fail', detail: `${name} is not set (named in ${file}); set it to a GitHub token with read:packages` };
+    return { name: 'packages', status: 'fail', detail: `${name} is not set (named in ${file}); set it to the token of ${registry}` };
   }
-  return { name: 'packages', status: 'warn', detail: 'no .npmrc maps @launchwrighthq to a registry' };
+  return { name: 'packages', status: 'ok', detail: 'the @launchwrighthq packages come from npmjs.com and need no token' };
 }
 
 export function doctorCommand(ctx: CliContext): CommandSpec {

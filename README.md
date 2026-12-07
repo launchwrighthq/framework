@@ -26,20 +26,15 @@ continues to an API that answers on `127.0.0.1:3000`.
 
 ## Install
 
-The npm packages are on GitHub Packages. GitHub Packages needs a token for each install, also
-for a public package. Make a classic personal access token with the `read:packages` scope, then
-map the scope to the registry:
+The npm packages are public on npmjs.com, as `@launchwrighthq/*`. npm installs them with no
+token:
 
 ```bash
-npm config set @launchwrighthq:registry https://npm.pkg.github.com
-npm config set //npm.pkg.github.com/:_authToken '${LW_PACKAGES_TOKEN}'
-export LW_PACKAGES_TOKEN=<the token>
 npm install --global @launchwrighthq/cli
 lw --version
 ```
 
-npm reads the token from the environment when it runs, so the token stays out of every file. The
-Python wheels are assets of each [GitHub release](https://github.com/launchwrighthq/framework/releases).
+The Python wheels are assets of each [GitHub release](https://github.com/launchwrighthq/framework/releases).
 
 Requirements:
 

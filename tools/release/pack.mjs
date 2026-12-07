@@ -62,7 +62,7 @@ export function compiledEntries(exportsField) {
 const TS_SKIP = new Set(['node_modules', 'dist', 'tsconfig.json', '.turbo', 'tests']);
 
 const REPOSITORY = 'git+https://github.com/launchwrighthq/framework.git';
-const REGISTRY = 'https://npm.pkg.github.com';
+const REGISTRY = 'https://registry.npmjs.org/';
 
 export class PackError extends Error {
   constructor(message, options) {
@@ -131,7 +131,7 @@ export function releaseManifest(pkg, { module, version, files, directory = `modu
     out.exports = exportsField;
   }
   out.repository = { type: 'git', url: REPOSITORY, directory };
-  out.publishConfig = { registry: REGISTRY };
+  out.publishConfig = { registry: REGISTRY, access: 'public' };
   return out;
 }
 

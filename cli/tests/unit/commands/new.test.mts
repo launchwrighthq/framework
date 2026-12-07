@@ -45,7 +45,6 @@ describe('lw new', () => {
     expect(await walkFiles(root, new Set())).toEqual([
       '.env.example',
       '.gitignore',
-      '.npmrc',
       'AGENTS.md',
       'CHANGELOG.md',
       'CLAUDE.md',
@@ -92,8 +91,7 @@ describe('lw new', () => {
     expect(pkg.devDependencies['@launchwrighthq/cli']).toBe(`^${FRAMEWORK_VERSION}`);
     expect(await readFile(join(root, 'packages/db/package.json'), 'utf8')).toContain('"@demo/db"');
     expect(await readFile(join(root, 'AGENTS.md'), 'utf8')).toMatch(/^# demo: working on this project/);
-    expect(await readFile(join(root, '.npmrc'), 'utf8')).toContain('@launchwrighthq:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${LW_PACKAGES_TOKEN}\n');
-    expect(await packagesCheck(root, base, { LW_PACKAGES_TOKEN: 'set' })).toMatchObject({ status: 'ok' });
+    expect(await packagesCheck(root, base, {})).toMatchObject({ status: 'ok' });
     expect(io.out.join('')).toContain('created demo with http, db, rbac\n');
     expect(io.out.join('')).toContain('project anatomy: no findings');
   });

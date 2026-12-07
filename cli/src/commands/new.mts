@@ -1,7 +1,7 @@
 // `lw new`, `lw add`, `lw remove`: create a project from the skeleton, and add or remove a module
 // with its config entry, package and stubs.
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { type AppRuntime, resolveApps } from '@launchwrighthq/kernel';
@@ -265,8 +265,6 @@ export function newCommand(ctx: ProjectCommandContext): CommandSpec {
       const range = packageRange(target, cliVersion());
       const values = { ...placeholders(catalogue, modules, name), __LW_RANGE__: range };
       await copyTree(catalogue.skeletonDir, target, values);
-      // A project inside the framework repo takes the packages from the workspace, not the registry.
-      if (range === 'workspace:*') await rm(join(target, '.npmrc'));
       for (const m of modules) {
         const stubs = catalogue.modules.get(m)?.stubsDir;
         if (stubs) report(io, m, await copyTree(stubs, target, values, await clientKind(target)));

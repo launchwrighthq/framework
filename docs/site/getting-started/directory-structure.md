@@ -57,7 +57,6 @@ the folders of the `podcasts` project and shows where each kind of file goes.
 | `tsconfig.base.json`, `eslint.config.mjs`, `ruff.toml` | The TypeScript, ESLint and ruff settings that the apps extend. |
 | `vitest.config.mts`, `playwright.config.mts` | `export default lwVitest()` and `export default lwPlaywright()` of the `testing` module. |
 | `docker-compose.yml` | The local services of the picked drivers, when `dev` is picked. |
-| `.npmrc` | The registry of the `@launchwrighthq` scope and the token variable `LW_PACKAGES_TOKEN`. |
 | `.gitignore` | `node_modules/`, `dist/`, `.lw/`, `.venv/`, every `.env*` except the examples, Terraform state and `.local/secrets/`. |
 | `README.md` | The first commands of the project: `lw dev`, `lw check`, `lw verify`, `lw version` and `lw release`. |
 | `AGENTS.md`, `CLAUDE.md` | The project rules for coding agents. |

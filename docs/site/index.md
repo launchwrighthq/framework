@@ -9,17 +9,14 @@ A project enables the modules it needs. Each module has drivers, and a fake driv
 
 ## First commands
 
-Give npm access to the package registry, install the CLI, and create a project:
+Install the CLI from npmjs.com and create a project:
 
 ```bash
-npm config set @launchwrighthq:registry https://npm.pkg.github.com
-npm config set //npm.pkg.github.com/:_authToken '${LW_PACKAGES_TOKEN}'
 npm install --global @launchwrighthq/cli
 lw new podcasts --modules http,queue,cache,dev,ci,harness
 ```
 
-The packages are on GitHub Packages. npm needs a classic token with the `read:packages` scope for
-every install, also for a public package. The Python wheels are assets of each
+The Python wheels are assets of each
 [GitHub release](https://github.com/launchwrighthq/framework/releases).
 
 ## Where to go next

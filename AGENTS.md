@@ -172,9 +172,10 @@ with a breaking commit needs `docs/upgrading/<version>.md` first, else it fails 
 A pushed tag publishes through `.github/workflows/publish.yml`. `pnpm lw-publish v<X.Y.Z>
 [--no-gate] [--dry-run]` runs the same publish from a workstation, with no workflow: check out the
 tag first. It runs the land gate, checks that the uv git dependencies of the tag resolve, packs,
-publishes each npm package to GitHub Packages, and makes the GitHub release with the wheels. It
-skips a version that the registry holds. The token is `NODE_AUTH_TOKEN`, else the `gh` login,
-which needs the `write:packages` scope.
+publishes each npm package to npmjs.com with public access, and makes the GitHub release with the
+wheels. It skips a version that the registry holds. npm reads its token from the npm config of the
+machine (`npm login`; in the workflow, the `NPM_TOKEN` secret). The GitHub token is `GH_TOKEN`,
+else the `gh` login.
 
 A push to `main` that changes the docs site publishes it through
 `.github/workflows/docs-pages.yml` to `https://launchwrighthq.github.io/framework/`. The site base

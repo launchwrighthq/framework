@@ -2,9 +2,10 @@
 // Publishes a framework tag from any machine: a workstation, or the publish job of publish.yml. It
 // checks that the checkout is the tag and the tag names VERSION, runs the land gate (the workflow
 // runs it as its own job and passes --no-gate), resolves the uv git dependencies of the tag, packs,
-// publishes each npm tarball to GitHub Packages, and makes the GitHub release with the wheels. A
-// rerun skips each version the registry holds and a release that exists. The token is
-// NODE_AUTH_TOKEN, else the token of `gh auth token`; no file holds it.
+// publishes each npm tarball to npmjs.com, and makes the GitHub release with the wheels. A rerun
+// skips each version the registry holds and a release that exists. npm reads its token from the npm
+// config of the machine (`npm login`, or the .npmrc of setup-node). The GitHub token is GH_TOKEN,
+// else the token of `gh auth token`.
 //   pnpm lw-publish v<X.Y.Z> [--no-gate] [--dry-run]
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { FRAMEWORK_HARNESS, ROOT } from '../repo/framework-config.mts';
 
-export const REGISTRY = 'https://npm.pkg.github.com';
+export const REGISTRY = 'https://registry.npmjs.org/';
 const USAGE = 'usage: pnpm lw-publish v<X.Y.Z> [--no-gate] [--dry-run]';
 
 export interface Run {
@@ -44,7 +45,7 @@ export interface PublishOptions {
   root: string;
   run: Runner;
   out: (line: string) => void;
-  /** Where NODE_AUTH_TOKEN comes from. Default: the process environment. */
+  /** Where GH_TOKEN comes from. Default: the process environment. */
   env?: Readonly<Record<string, string | undefined>>;
 }
 
@@ -58,15 +59,7 @@ export function publishArgs(argv: readonly string[]): { tag: string; gate: boole
   return { tag: words[0] as string, gate: !flags.includes('--no-gate'), dryRun: flags.includes('--dry-run') };
 }
 
-/**
- * The npm config of a publish. It names the variable `NODE_AUTH_TOKEN`, so the token itself stays
- * in the environment of the npm process and never reaches the file.
- */
-export function npmrcText(): string {
-  return `@launchwrighthq:registry=${REGISTRY}\n//npm.pkg.github.com/:_authToken=\${NODE_AUTH_TOKEN}\n`;
-}
-
-/** The uv requirement of each Python package at `tag`, as a project with LW_PACKAGES_TOKEN reads it. */
+/** The uv requirement of each Python package at `tag`, as a project reads it. */
 export function tagRequirements(root: string, tag: string): string {
   const modules = readdirSync(join(root, 'modules'), { withFileTypes: true }).filter((d) => d.isDirectory());
   const lines: string[] = [];
@@ -105,29 +98,36 @@ function checkTag(o: PublishOptions): void {
   }
 }
 
-/** NODE_AUTH_TOKEN, else the token of the gh login. */
-function token(o: PublishOptions): string {
-  const env = (o.env ?? process.env)['NODE_AUTH_TOKEN'];
+/** GH_TOKEN, else the token of the gh login. */
+function githubToken(o: PublishOptions): string {
+  const env = (o.env ?? process.env)['GH_TOKEN'];
   if (env !== undefined && env !== '') return env;
   const r = o.run('gh', ['auth', 'token'], { quiet: true });
-  if (r.status !== 0 || r.stdout.trim() === '') throw new LaunchwrightError('release.publish', 'no NODE_AUTH_TOKEN and no gh login; run gh auth login with the write:packages scope');
+  if (r.status !== 0 || r.stdout.trim() === '') throw new LaunchwrightError('release.publish', 'no GH_TOKEN and no gh login; run gh auth login');
   return r.stdout.trim();
 }
 
-function publishTarballs(o: PublishOptions, dir: string, auth: Record<string, string>): void {
-  const npmrc = join(dir, 'npmrc');
-  writeFileSync(npmrc, npmrcText());
+/** The npm config of the machine holds a login for npmjs.com. */
+function checkNpmLogin(o: PublishOptions): void {
+  if (o.run('npm', ['whoami', '--registry', REGISTRY], { quiet: true }).status !== 0) {
+    throw new LaunchwrightError('release.publish', `npm has no login for ${REGISTRY}; run npm login, or give setup-node the token`);
+  }
+}
+
+function publishTarballs(o: PublishOptions): void {
   const tarballs = join(o.root, 'dist', 'release', 'tarballs');
   for (const file of readdirSync(tarballs).filter((f) => f.endsWith('.tgz')).sort()) {
     const tarball = join(tarballs, file);
     const pkg = JSON.parse(must(o, 'read tarball', 'tar', ['-xzOf', tarball, 'package/package.json'])) as { name: string; version: string };
     const spec = `${pkg.name}@${pkg.version}`;
-    if (o.run('npm', ['view', spec, 'version', '--userconfig', npmrc], { env: auth, quiet: true }).status === 0) {
+    // npm view exits 0 with no output for a version that a known package lacks.
+    const held = o.run('npm', ['view', spec, 'version', '--registry', REGISTRY], { quiet: true });
+    if (held.status === 0 && held.stdout.trim() === pkg.version) {
       o.out(`skip ${spec}: the registry holds it`);
       continue;
     }
     if (o.dryRun) o.out(`would publish ${spec}`);
-    else must(o, `publish ${spec}`, 'npm', ['publish', tarball, '--userconfig', npmrc], { env: auth });
+    else must(o, `publish ${spec}`, 'npm', ['publish', tarball, '--registry', REGISTRY, '--access', 'public']);
   }
 }
 
@@ -146,9 +146,10 @@ function githubRelease(o: PublishOptions, notes: string, auth: Record<string, st
 export function publish(o: PublishOptions): void {
   checkTag(o);
   if (o.gate) must(o, 'gate', 'sh', ['-c', FRAMEWORK_HARNESS.gateCommand], { timeoutMs: NO_TIMEOUT });
-  const secret = token(o);
-  const auth = { NODE_AUTH_TOKEN: secret, GH_TOKEN: secret };
-  // The work folder holds the npm config, the requirements and the notes; dist/ is ignored by git.
+  const secret = githubToken(o);
+  const auth = { GH_TOKEN: secret };
+  if (!o.dryRun) checkNpmLogin(o);
+  // The work folder holds the requirements and the notes; dist/ is ignored by git.
   const dir = join(o.root, 'dist', 'publish');
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -162,7 +163,7 @@ export function publish(o: PublishOptions): void {
     must(o, 'release notes', process.execPath, ['--import', 'tsx', join(o.root, 'tools/release/notes.mts'), o.tag, '--out', notes]);
     must(o, 'CLI build', 'pnpm', ['--dir', join(o.root, 'cli'), 'build']);
     must(o, 'pack', process.execPath, [join(o.root, 'tools/release/pack.mjs'), '--tarballs', '--out', join(o.root, 'dist', 'release')]);
-    publishTarballs(o, dir, auth);
+    publishTarballs(o);
     githubRelease(o, notes, auth);
   } finally {
     rmSync(dir, { recursive: true, force: true });

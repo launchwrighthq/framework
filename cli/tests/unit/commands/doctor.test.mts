@@ -49,18 +49,30 @@ describe('lw doctor checks', () => {
     expect(await devboxEnvCheck(root, main)).toMatchObject({ status: 'ok', detail: `${join(main, '.devbox.env')} has mode 0600` });
   });
 
-  it('checks the package token variable that .npmrc names and never prints its value', async () => {
+  it('passes a project with no registry mapping because npmjs.com needs no token', async () => {
     const root = await temp();
     const home = await temp();
-    expect((await packagesCheck(root, home, {})).status).toBe('warn');
+    expect(await packagesCheck(root, home, {})).toMatchObject({ status: 'ok', detail: expect.stringContaining('npmjs.com') });
+  });
+
+  it('warns when .npmrc still maps the scope to GitHub Packages', async () => {
+    const root = await temp();
+    const home = await temp();
     await writeFile(join(root, '.npmrc'), '@launchwrighthq:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${LW_PACKAGES_TOKEN}\n');
-    expect(await packagesCheck(root, home, {})).toMatchObject({ status: 'fail', detail: expect.stringContaining('LW_PACKAGES_TOKEN is not set') });
-    const ok = await packagesCheck(root, home, { LW_PACKAGES_TOKEN: 'secret-value-123' });
+    expect(await packagesCheck(root, home, { LW_PACKAGES_TOKEN: 'set' })).toMatchObject({ status: 'warn', detail: expect.stringContaining('delete its @launchwrighthq lines') });
+  });
+
+  it('checks the token variable of a mirror registry and never prints its value', async () => {
+    const root = await temp();
+    const home = await temp();
+    await writeFile(join(root, '.npmrc'), '@launchwrighthq:registry=https://npm.mirror.test\n//npm.mirror.test/:_authToken=${MIRROR_TOKEN}\n');
+    expect(await packagesCheck(root, home, {})).toMatchObject({ status: 'fail', detail: expect.stringContaining('MIRROR_TOKEN is not set') });
+    const ok = await packagesCheck(root, home, { MIRROR_TOKEN: 'secret-value-123' });
     expect(ok.status).toBe('ok');
     expect(JSON.stringify(ok)).not.toContain('secret-value-123');
-    await writeFile(join(root, '.npmrc'), '@launchwrighthq:registry=https://npm.pkg.github.com/\n//npm.pkg.github.com/:_authToken=ghp_literal\n');
+    await writeFile(join(root, '.npmrc'), '@launchwrighthq:registry=https://npm.mirror.test/\n//npm.mirror.test/:_authToken=literal-value\n');
     const literal = await packagesCheck(root, home, {});
     expect(literal.status).toBe('warn');
-    expect(JSON.stringify(literal)).not.toContain('ghp_literal');
+    expect(JSON.stringify(literal)).not.toContain('literal-value');
   });
 });

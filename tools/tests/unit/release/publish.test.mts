@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { npmrcText, publish, publishArgs, type PublishOptions, type Run, tagRequirements } from '../../../release/publish.mts';
+import { publish, publishArgs, type PublishOptions, type Run, tagRequirements } from '../../../release/publish.mts';
 
 const TAG = 'v1.2.3';
 const HEAD = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
@@ -111,21 +111,39 @@ describe('publish', () => {
     expect(lines.at(-1)).toBe(`published ${TAG}`);
   });
 
-  it('gives the token to npm and gh in the environment and never on the command line', () => {
+  it('publishes to npmjs.com with public access and the npm login of the machine', () => {
     publish(options());
-    const publishCall = named('npm', 'publish')[0];
-    expect(publishCall?.env).toMatchObject({ NODE_AUTH_TOKEN: 'gh-token-value', GH_TOKEN: 'gh-token-value' });
-    expect(calls.flatMap((c) => c.args).some((a) => a.includes('gh-token-value'))).toBe(false);
-    expect(npmrcText()).toBe('@launchwrighthq:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n');
+    expect(named('npm', 'whoami')[0]?.args).toEqual(['whoami', '--registry', 'https://registry.npmjs.org/']);
+    expect(named('npm', 'publish')[0]?.args).toEqual(['publish', join(root, 'dist/release/tarballs/a.tgz'), '--registry', 'https://registry.npmjs.org/', '--access', 'public']);
+    expect(named('npm', 'publish')[0]?.env).toEqual({});
   });
 
-  it('takes NODE_AUTH_TOKEN of the environment before the gh login', () => {
-    publish(options({ env: { NODE_AUTH_TOKEN: 'env-token' } }));
+  it('publishes a version that npm view answers with no output', () => {
+    answers['npm view @launchwrighthq/b@1.2.3'] = { status: 0, stdout: '' };
+    publish(options());
+    expect(named('npm', 'publish')).toHaveLength(2);
+  });
+
+  it('refuses to publish when npm has no login', () => {
+    answers['npm whoami'] = { status: 1, stdout: '' };
+    expect(() => publish(options())).toThrow('npm has no login for https://registry.npmjs.org/');
+    expect(named('npm', 'publish')).toEqual([]);
+  });
+
+  it('gives the GitHub token to gh in the environment and never on the command line', () => {
+    publish(options());
+    expect(named('gh', 'release').find((c) => c.args[1] === 'create')?.env).toMatchObject({ GH_TOKEN: 'gh-token-value' });
+    expect(calls.flatMap((c) => c.args).some((a) => a.includes('gh-token-value'))).toBe(false);
+  });
+
+  it('takes GH_TOKEN of the environment before the gh login', () => {
+    publish(options({ env: { GH_TOKEN: 'env-token' } }));
     expect(named('gh', 'auth')).toEqual([]);
-    expect(named('npm', 'publish')[0]?.env).toMatchObject({ NODE_AUTH_TOKEN: 'env-token' });
+    expect(named('gh', 'release').find((c) => c.args[1] === 'create')?.env).toMatchObject({ GH_TOKEN: 'env-token' });
   });
 
   it('runs no gate with --no-gate and publishes nothing with --dry-run', () => {
+    answers['npm whoami'] = { status: 1, stdout: '' };
     publish(options({ gate: false, dryRun: true }));
     expect(named('sh', '-c')).toEqual([]);
     expect(named('npm', 'publish')).toEqual([]);

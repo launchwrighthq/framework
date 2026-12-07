@@ -17,12 +17,9 @@ export function fill(text: string, values: Record<string, string>): string {
   return out;
 }
 
-/**
- * Stub file names that git or the package step cannot keep under their real names: `_gitignore`
- * lands as `.gitignore`, `_npmrc` as `.npmrc` (npm pack leaves out every `.npmrc`).
- */
+/** Stub file names that the package step cannot keep under their real names: `_gitignore` lands as `.gitignore`. */
 function targetName(rel: string): string {
-  return rel.replace(/(^|\/)_gitignore$/, '$1.gitignore').replace(/(^|\/)_npmrc$/, '$1.npmrc');
+  return rel.replace(/(^|\/)_gitignore$/, '$1.gitignore');
 }
 
 export type StubState = 'written' | 'kept' | 'same';

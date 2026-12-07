@@ -59,7 +59,7 @@ describe('lw doctor checks', () => {
     const root = await temp();
     const home = await temp();
     await writeFile(join(root, 'launchwright.config.ts'), 'export default {};\n');
-    await writeFile(join(root, '.npmrc'), '@launchwrighthq:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${LW_DOCTOR_TEST_UNSET}\n');
+    await writeFile(join(root, '.npmrc'), '@launchwrighthq:registry=https://npm.mirror.test\n//npm.mirror.test/:_authToken=${LW_DOCTOR_TEST_UNSET}\n');
     const io = capture();
     expect(await main(['doctor'], { cwd: root, home })).toBe(1);
     const text = io.out.join('');

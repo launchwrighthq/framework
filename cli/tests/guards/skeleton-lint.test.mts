@@ -17,7 +17,7 @@ describe('skeleton lint configs', () => {
     const base = await temp();
     capture();
     expect(await main(['new', 'demo', '--modules', 'db', '--no-install'], { cwd: base })).toBe(0);
-    const files = ['eslint.config.mjs', 'ruff.toml', '.npmrc'];
+    const files = ['eslint.config.mjs', 'ruff.toml'];
     const missing = [];
     for (const file of files) if (!(await isFile(join(base, 'demo', file)))) missing.push(file);
     expect(missing).toEqual([]);

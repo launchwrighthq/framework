@@ -16,7 +16,7 @@ with `@bomb.sh/tab` completion, bundled into `dist/main.mjs` by esbuild.
 | `lw make:module <name>`, `lw make:driver <module> <kind> <name>` | the framework repo | Writes a module or a driver under `modules/`. A driver comes with its contract suite run in `ts/tests/contract/<kind>.test.mts`. Both pass `lw module check`. |
 | `lw upgrade [--to vX.Y.Z] [--no-install] [--no-backfill]` | a project | Sets every `@launchwrighthq/*` range to `^<to>` and runs `codemods/<version>/*.mjs` for each version after the current one, up to `<to>`. A config with no section `apps` gets the default apps whose folder exists, so the project keeps its layout. After the install it runs the data backfill `upgrades/<version>.mts` of each installed module in the same range, in version order. Each backfill boots the app of its module, runs in one transaction with its record in table `db_upgrades`, and runs once per database. `lw upgrade --backfills-from <version>` bumps nothing and runs the backfills after `<version>` that the database has not run, for example `lw --env production upgrade --backfills-from 0.1.0`. |
 | `lw module check`, `lw completion install\|print` | nothing | Framework anatomy check, shell completion. The check covers the layout of `ts/src` and of the Python package, a contract and a fake per driver kind, the import boundaries (a module imports only its `requires`, its optional peers and the paths that the target `exports` lists) and the manifest match (`[contributes]` tables, permissions and commands against the code, both ways). |
-| `lw doctor` | nothing | Tool versions and the project root. In a project: `core.hooksPath` and `receive.denyCurrentBranch` for the harness land flow, and a Codex trust record for each entry of `.codex/hooks.json`. Package auth: the variable that `.npmrc` names in `_authToken=${NAME}` for `@launchwrighthq` is set (never printed). Exits 1 on a failed check. |
+| `lw doctor` | nothing | Tool versions and the project root. In a project: `core.hooksPath` and `receive.denyCurrentBranch` for the harness land flow, and a Codex trust record for each entry of `.codex/hooks.json`. Package auth: warns when `.npmrc` still maps `@launchwrighthq` to GitHub Packages; for another registry, the variable that `.npmrc` names in `_authToken=${NAME}` is set (never printed). With no mapping, npmjs.com needs no token. Exits 1 on a failed check. |
 | `lw gpu ...`, `lw gpu weights ...` | a project with `gpu-image` or `weights` | Runs `uv run lw-gpu ...` or `uv run lw-weights ...` in the project root, with the values of the local env file (`dev.envFiles.local`). Completion reads the subcommands from the manifests. |
 | `lw fleet up\|rent\|release\|down\|status\|shapes` | a project with `gpu` | Runs `uv run lw-fleet --config <file> ...` the same way. The file holds the `gpu`, `queue`, `storage`, `db` and `stamp` sections of the project config, is private to the user and goes away after the run. An explicit `--config` wins. |
 | `lw dev`, `lw services`, `lw tunnel`, `lw ps`, `lw stop` | a project | The `dev` module. `lw` carries it. |
@@ -137,9 +137,9 @@ Link mode lets a project in development use the packages of a framework checkout
    `release` has `base` only. A project inside the framework repo uses the pnpm workspace and is
    never in link mode, so `lw install` refuses it.
 6. A tag `v<X.Y.Z>` runs `.github/workflows/publish.yml` of the framework: the full gate, then
-   `npm publish` of each package to GitHub Packages, after a check that every `launchwright-*`
-   package resolves as a uv git dependency of the tag. A project reads them with
-   `LW_PACKAGES_TOKEN`.
+   `npm publish` of each package to npmjs.com with public access, after a check that every
+   `launchwright-*` package resolves as a uv git dependency of the tag. A project installs them
+   with no token.
 
 `lw install` edits only one-line `launchwright-<m> = { ... }` entries of `[tool.uv.sources]` in
 the root `pyproject.toml`. It refuses a source written as its own table.

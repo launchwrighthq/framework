@@ -8,7 +8,6 @@ sources:
   - cli/src/shim.mts
   - cli/src/scaffold.mts
   - skeleton/package.json
-  - skeleton/_npmrc
   - modules/dev/ts/src/commands/services.command.mts
   - modules/dev/ts/src/services/compose.mts
   - modules/dev/ts/src/services/project.mts
@@ -66,29 +65,16 @@ Install these tools before you install `lw`:
 
 ## Installing the CLI {#installing-the-cli}
 
-The CLI is the npm package `@launchwrighthq/cli`. Give npm access to the registry first, then
-install the package.
+The CLI is the npm package `@launchwrighthq/cli`.
 
 ### Package Registry Access {#package-registry-access}
 
-The `@launchwrighthq` packages are on GitHub Packages, in the `launchwrighthq` organization. GitHub
-Packages accepts a classic personal access token with the `read:packages` scope. Make the token on
-a GitHub account that can read the packages of the organization.
+The `@launchwrighthq` packages are public on npmjs.com. npm installs them with no token and no
+registry setting.
 
-Map the scope to the registry, and read the token from an environment variable:
-
-```bash
-npm config set @launchwrighthq:registry https://npm.pkg.github.com
-npm config set //npm.pkg.github.com/:_authToken '${LW_PACKAGES_TOKEN}'
-export LW_PACKAGES_TOKEN=<the token>
-```
-
-npm reads `${LW_PACKAGES_TOKEN}` when it runs, so the token never goes into a file. A new project
-gets the same two lines in its own `.npmrc`.
-
-> [!WARNING]
-> Never write the token itself into an `.npmrc` file. `lw doctor` warns when an `.npmrc` holds a
-> literal `_authToken` value.
+Versions 0.18.2 and older were on GitHub Packages, which needs a GitHub token. When an `.npmrc`
+still maps `@launchwrighthq` to `https://npm.pkg.github.com`, delete those lines. `lw doctor` warns
+about them.
 
 ### The Global Package {#the-global-package}
 
@@ -99,11 +85,9 @@ npm install --global @launchwrighthq/cli
 lw --version
 ```
 
-npm needs the token for every install, also for a public package. Without a token, npm prints
-`npm error 401 Unauthorized - GET https://npm.pkg.github.com/@launchwrighthq%2fcache`. The Python
-wheels are assets of each [GitHub release](https://github.com/launchwrighthq/framework/releases).
-The outputs on this page come from a project whose `node_modules` links the packages of a
-framework checkout.
+The Python wheels are assets of each
+[GitHub release](https://github.com/launchwrighthq/framework/releases). The outputs on this
+page come from a project whose `node_modules` links the packages of a framework checkout.
 
 ### The Global and the Project Copy {#global-and-project-copy}
 
@@ -408,7 +392,7 @@ land skip: the project is not in a git checkout
 codex trust fail: 0 of 14 hook entries have a trust record in /home/you/.codex/config.toml; trust the rest in Codex /hooks
 stray files skip: the project is not in a git checkout
 devbox env skip: no .devbox/config.env; the project runs no test on devbox
-packages fail: LW_PACKAGES_TOKEN is not set (named in /home/you/podcasts/.npmrc); set it to a GitHub token with read:packages
+packages ok: the @launchwrighthq packages come from npmjs.com and need no token
 ```
 
 Each check prints `ok`, `warn`, `fail` or `skip`. Fix each `fail` line with the step that the line

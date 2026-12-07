@@ -13,11 +13,12 @@ describe('publish workflow', () => {
     expect(PUBLISH).toMatch(/^ {4}needs: gate$/m);
   });
 
-  it('publishes the tag through tools/release/publish.mts with the packages write permission', () => {
-    // publish.mts holds the pack, the npm publish to GitHub Packages and the uv check of the tag,
+  it('publishes the tag through tools/release/publish.mts with the npm token of the repo', () => {
+    // publish.mts holds the pack, the npm publish to npmjs.com and the uv check of the tag,
     // so a laptop runs the same publish with pnpm lw-publish (tools/tests/unit/release/publish.test.mts).
     expect(PUBLISH).toContain('run: node --import tsx tools/release/publish.mts "$GITHUB_REF_NAME" --no-gate');
-    expect(PUBLISH).toContain('NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}');
-    expect(PUBLISH).toMatch(/^ {6}packages: write$/m);
+    expect(PUBLISH).toContain('registry-url: https://registry.npmjs.org');
+    expect(PUBLISH).toContain('NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}');
+    expect(PUBLISH).toContain('GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}');
   });
 });

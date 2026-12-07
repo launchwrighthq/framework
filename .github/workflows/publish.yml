@@ -1,7 +1,7 @@
 # Publish a release. It runs only for a tag v<X.Y.Z> that names the root VERSION: the
 # full gate, then tools/release/publish.mts. That script resolves every launchwright-* package
-# from the tag, packs one tarball per npm package (modules, CLI, themes), publishes each to GitHub
-# Packages as @launchwrighthq/*, and attaches the wheels to the GitHub release with the notes of
+# from the tag, packs one tarball per npm package (modules, CLI, themes), publishes each to
+# npmjs.com as @launchwrighthq/*, and attaches the wheels to the GitHub release with the notes of
 # CHANGELOG.md. A rerun skips each version npm already holds. `pnpm lw-publish <tag>` runs the
 # same publish on a workstation, with no workflow.
 name: publish
@@ -28,13 +28,12 @@ jobs:
     secrets: inherit
 
   publish:
-    name: publish to GitHub Packages
+    name: publish to npmjs.com
     needs: gate
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
-      packages: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -42,7 +41,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          registry-url: https://npm.pkg.github.com
+          registry-url: https://registry.npmjs.org
           scope: "@launchwrighthq"
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - run: pnpm install --frozen-lockfile
@@ -51,5 +50,6 @@ jobs:
         # tools/release/publish.mts holds every publish step, so a workstation runs the same publish with
         # `pnpm lw-publish <tag>`. The gate job above ran the gate.
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node --import tsx tools/release/publish.mts "$GITHUB_REF_NAME" --no-gate
