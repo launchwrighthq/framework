@@ -331,7 +331,7 @@ export class QueueManager extends Manager<QueueDriver> {
     if (contracts === undefined) return payload;
     const apps = this.ownerApps();
     const value = contracts.checkDispatch(kind, payload, apps.map((a) => a.name));
-    contracts.checkDriver(kind, this.settings.default, apps);
+    contracts.checkDriver(kind, this.factoryName(this.settings.default), apps);
     return value;
   }
 
