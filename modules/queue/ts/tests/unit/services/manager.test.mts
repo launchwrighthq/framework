@@ -304,12 +304,28 @@ describe('QueueManager dispatch of a kind that a Python app owns', () => {
   });
 
   it.each(['postgres', 'rabbitmq', 'bullmq'])('enqueues the kind on driver %s', async (name) => {
-    // The fake stands in under the driver name: the guard reads only the name of the default driver.
+    // The fake stands in under the driver name: the guard reads the factory name of the default entry.
     const queue = new QueueManager({ default: name, kinds: { root: await pythonOwnerProject(`guard.${name}`) } }, createContainer());
     const driver = new FakeQueueDriver();
     queue.extend(name, () => driver);
     const id = await queue.dispatch(remoteJob(`guard.${name}`), { videoId: 'v1' });
     expect(driver.jobs.get(id)).toMatchObject({ kind: `guard.${name}` });
+  });
+
+  it('enqueues on a named entry whose driver key is rabbitmq', async () => {
+    const root = await pythonOwnerProject('guard.entry');
+    const queue = new QueueManager({ default: 'jobs', drivers: { jobs: { driver: 'rabbitmq' } }, kinds: { root } }, createContainer());
+    const driver = new FakeQueueDriver();
+    queue.extend('rabbitmq', () => driver);
+    const id = await queue.dispatch(remoteJob('guard.entry'), { videoId: 'v1' });
+    expect(driver.jobs.get(id)).toMatchObject({ kind: 'guard.entry' });
+  });
+
+  it('refuses a named entry whose driver key is sqs', async () => {
+    const root = await pythonOwnerProject('guard.entry_sqs');
+    const queue = new QueueManager({ default: 'jobs', drivers: { jobs: { driver: 'sqs' } }, kinds: { root } }, createContainer());
+    queue.extend('sqs', () => new FakeQueueDriver());
+    expect(await rejectionCode(queue.dispatch(remoteJob('guard.entry_sqs'), { videoId: 'v1' }))).toBe('queue.kind.driver');
   });
 
   it('reads the runtime from config section apps when contracts/apps.json is absent', async () => {
