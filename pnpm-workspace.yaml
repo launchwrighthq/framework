@@ -17,3 +17,6 @@ allowBuilds:
 
 minimumReleaseAgeExclude:
   - '@aws-sdk/core@3.981.0'
+
+# A peer of a git package (qa-engine asks for auth, client and others) links the workspace copy, not npmjs.com.
+linkWorkspacePackages: true
