@@ -270,6 +270,8 @@ In `server` and `hybrid` modes with a tag, boot adds the route `ga4.collect` at
   event. Every replica reads the same key, so two replicas agree on `session_id`.
 - It redacts `page_location` with `redactAddress` and sends through `GA4`. It answers 204, also
   when consent skips the send, and 400 `{ error: { code, message, field } }` to a bad request.
+- Without an analytics grant (cookie `lw_consent`, else `analytics.ga4.consentDefault`), it checks
+  the events and sends nothing. It sets no `lw_cid` cookie and writes no cache session.
 
 ### Loader and start
 

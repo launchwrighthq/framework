@@ -112,6 +112,25 @@ describe('POST /v1/analytics/collect', () => {
     expect(fake.sent).toEqual([]);
   });
 
+  it.each([
+    { name: 'a denied lw_consent cookie', ga4: {}, cookie: 'lw_consent=a:d,d:d; lw_cid=1234567890.1765101600' },
+    { name: 'no lw_consent cookie and consentDefault denied', ga4: { consentDefault: 'denied' }, cookie: undefined },
+  ])('sets no lw_cid cookie and opens no cache session with $name', async ({ ga4, cookie }) => {
+    const cache = new FakeCacheDriver();
+    const { hono } = await serve(cache, fakeClock(START), ga4);
+    const res = await hono.request(PATH, beacon({ events: [{ name: 'page_view' }] }, cookie));
+    expect(res.status).toBe(204);
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(cache.calls.filter((c) => c.key.startsWith('analytics:ga4:session:'))).toEqual([]);
+  });
+
+  it('answers 400 for refused params also without an analytics grant', async () => {
+    const { hono } = await serve(new FakeCacheDriver(), fakeClock(), { consentDefault: 'denied' });
+    const res = await hono.request(PATH, beacon({ events: [{ name: 'search', params: {} }] }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: { code: 'analytics.ga4.invalid', field: 'params.search_term' } });
+  });
+
   it('mounts no route in client mode', async () => {
     const { hono } = await serve(new FakeCacheDriver(), fakeClock(), { mode: 'client' });
     expect((await hono.request(PATH, beacon({ events: [{ name: 'page_view' }] }))).status).toBe(404);
