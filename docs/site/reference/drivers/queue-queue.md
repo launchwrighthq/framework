@@ -36,6 +36,7 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 
 | Driver | Language | What it does |
 |---|---|---|
+| `bullmq` | Python | The `bullmq` queue driver on Redis. |
 | `bullmq` | TS | BullMQ on Redis: one BullMQ queue per job kind, read with manual job fetching. |
 | `fake` | Python | An in-memory queue for tests. |
 | `fake` | TS | An in-memory queue for tests. |

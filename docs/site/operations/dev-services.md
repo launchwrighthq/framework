@@ -26,8 +26,8 @@ sources:
   - modules/dev/ts/src/services/envfiles.mts
   - modules/dev/ts/src/services/test-services.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:e7f1a56315bcadd0f6d75f4ecaff64cc5295295bc11cc93dee46d84734e0c2a9
+  commit: ab20538b3
+  hash: sha256:f5fe58dc7050cee121427e31a8394ea8bc0bee239a2d3c5eb101f457e29ff90a
 ---
 
 # Dev Services
@@ -89,14 +89,15 @@ the surfaces and a few options for the local run.
 `minio`. Any other image runs too (see [Services of Any Image](#services-of-any-image)). A project
 gets a service for each kind that it names in `dev.services`. It also gets a service for a `db`
 section with the driver `pg`, and for any config section whose `default` or `driver` is `redis` or
-`rabbitmq`. MinIO starts only from a `dev.services.minio` entry.
-`podcasts` uses Postgres for its data and Redis for its queue:
+`rabbitmq`. A section whose `default` or `driver` is `bullmq` gets the `redis` service. MinIO
+starts only from a `dev.services.minio` entry.
+`podcasts` uses Postgres for its data and Redis for its queue, through the `bullmq` driver:
 
 ```ts
 modules: {
   // ...
   db: {},
-  queue: { default: 'redis' },
+  queue: { default: 'bullmq' },
   dev: {
     services: {
       postgres: { migrate: true },
@@ -748,7 +749,7 @@ import { describe, expect, it } from 'vitest';
 
 describe('podcasts dev services', () => {
   const dev = devConfig.parse({ services: { postgres: { migrate: true }, redis: { when: 'REDIS_URL is loopback' } } });
-  const services = pickServices({ db: {}, queue: { default: 'redis' } }, dev);
+  const services = pickServices({ db: {}, queue: { default: 'bullmq' } }, dev);
 
   it('picks postgres and redis from the config', () => {
     expect(services.map((s) => s.name)).toEqual(['postgres', 'redis']);

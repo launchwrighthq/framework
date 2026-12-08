@@ -20,8 +20,8 @@ sources:
   - modules/queue/py/src/launchwright/queue/services/kinds.py
   - modules/db/ts/src/services/tables-split.mts
 synced:
-  commit: ebffd427d
-  hash: sha256:6dff6a906489ddd2df67fe4dd25d96508ed8891c89ba1481b4d038a3842a612f
+  commit: ab20538b3
+  hash: sha256:35ddaac6890710863e2c52559455a5ee4b7718afa27b686685a37d3e993f2f2d
 ---
 
 # Project Structure
@@ -278,6 +278,7 @@ own.
 | Dispatch | The kind needs a contract file. | `queue.kind.unknown` |
 | Dispatch | `contracts/apps.json` holds the owner app. | `queue.kind.owner.missing` |
 | Dispatch | The payload passes the schema of the contract. | `queue.payload.invalid` |
+| TS dispatch | A kind that a Python app owns needs a driver with a Python worker: `postgres`, `rabbitmq` or `bullmq`. | `queue.kind.driver` |
 | Worker boot of the owner app | The worker has a handler for each kind that the app owns. | `queue.kind.unhandled` |
 | Worker boot of another app | The worker has no handler for a kind that another app owns. | `queue.kind.owner` |
 

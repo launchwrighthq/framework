@@ -486,7 +486,8 @@ export default {
 | `limits.psTimeoutMs` | int | `10000` | The time limit of one `ps` call where `/proc` is missing (macOS). `ps` reads the start time or the command line of a pid for the run registry, the port registry, the lock files and the tunnels of `lw dev`, `lw dev tunnel open`, `lw dev tunnel close` and `lw dev reload`. |
 
 `lw dev services` picks a service for each `dev.services` entry, for a `db` section with driver `pg`,
-and for any section whose `default` or `driver` is `redis` or `rabbitmq`. MinIO starts only from a
+and for any section whose `default` or `driver` is `redis` or `rabbitmq`. A section whose
+`default` or `driver` is `bullmq` gets the `redis` service. MinIO starts only from a
 `dev.services.minio` entry. It serves the S3 API on the port (default 9000) and its console on the
 next port, with the user `lw-minio` and the password `lw-minio-local` (`MINIO_LOCAL`). Set
 `S3_ENDPOINT=http://127.0.0.1:9000` and these keys in the local env file, and
