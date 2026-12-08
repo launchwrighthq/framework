@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Any
 
 from launchwright.db import lock_class
-from launchwright.kernel import BaseDriver, LaunchwrightError, trace_carrier
+from launchwright.kernel import BaseDriver, Driver, LaunchwrightError, trace_carrier
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 from sqlalchemy.orm import Session
@@ -26,6 +26,7 @@ from ..drivers.queue.contract import (
     PRIORITY,
     QUEUE_SPEC_VERSION,
     WAIT,
+    JobTable,
     Wake,
     WakeHook,
     check_affinity,
@@ -137,6 +138,24 @@ def enqueued(row: Row | None) -> Enqueued:
     return Enqueued(str(row["id"]), int(row["generation"]), bool(row["due"]), row["inserted"])
 
 
+def _rows_options(driver: Driver | None, options: dict[str, Any]) -> dict[str, Any]:
+    """``options`` with the job table of ``driver`` as ``table`` when the caller names none.
+    Raise ``queue.capability`` (``transactional``) for a driver without job rows, such as
+    ``bullmq``: a row in the caller's transaction would reach no worker of it."""
+    if driver is None:
+        return options
+    job_table = getattr(driver, "job_table", None)
+    found = job_table() if callable(job_table) else None
+    if not isinstance(found, JobTable):
+        raise LaunchwrightError(
+            "queue.capability",
+            f"queue driver '{driver.name}' lacks the capability 'transactional': it keeps no"
+            " job rows, so it cannot enqueue in the caller's transaction",
+            context={"driver": driver.name, "capability": "transactional"},
+        )
+    return {"table": found.table, **options}
+
+
 def _wake_after_commit(
     session: Any, kind: str, payload: dict[str, Any], job: Enqueued, wake: WakeHook | None
 ) -> None:
@@ -151,10 +170,14 @@ def enqueue_sync(
     payload: dict[str, Any],
     *,
     wake: WakeHook | None = None,
+    driver: Driver | None = None,
     **options: Any,
 ) -> str:
     """Add a job in the open transaction of ``session`` and return its id. ``options`` are the
-    keyword arguments of ``build_enqueue``. ``wake`` runs after the commit of a ``Session``."""
+    keyword arguments of ``build_enqueue``. ``wake`` runs after the commit of a ``Session``.
+    With ``driver``, the job goes to the job table of the driver, and a driver without job
+    rows, such as ``bullmq``, fails with ``queue.capability``."""
+    options = _rows_options(driver, options)
     job = enqueued(run_sync(session, build_enqueue(kind, payload, **options)))
     _wake_after_commit(session, kind, payload, job, wake)
     return job.id
@@ -166,9 +189,11 @@ async def enqueue(
     payload: dict[str, Any],
     *,
     wake: WakeHook | None = None,
+    driver: Driver | None = None,
     **options: Any,
 ) -> str:
     """``enqueue_sync`` for an ``AsyncSession`` or an ``AsyncConnection``."""
+    options = _rows_options(driver, options)
     job = enqueued(await run_async(session, build_enqueue(kind, payload, **options)))
     _wake_after_commit(session, kind, payload, job, wake)
     return job.id

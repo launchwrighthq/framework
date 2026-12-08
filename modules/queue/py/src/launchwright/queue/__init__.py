@@ -1,11 +1,12 @@
-"""The public API of launchwright-queue: the postgres and rabbitmq drivers, the async worker and
-the ``SyncWorker``, the effect ledger and its reconciler, lanes, the writers that join the
-caller's transaction, the outbox, the scheduler, retention, the interval runner and the leader
-lock.
+"""The public API of launchwright-queue: the postgres, rabbitmq and bullmq drivers, the async
+worker and the ``SyncWorker``, the effect ledger and its reconciler, lanes, the writers that join
+the caller's transaction, the outbox, the scheduler, retention, the interval runner and the
+leader lock.
 
 A Python worker shares the job table of contracts/jobs/table.json with TS producers.
 """
 
+from launchwright.queue.drivers.queue.bullmq import BullMqConfig, BullMqQueueDriver
 from launchwright.queue.drivers.queue.contract import (
     DEAD_LETTER,
     DEDUPE,
@@ -232,6 +233,8 @@ __all__ = [
     "BackoffSettings",
     "Beat",
     "BeforeClaim",
+    "BullMqConfig",
+    "BullMqQueueDriver",
     "CancelOutcome",
     "CancellingQueueDriver",
     "ClaimedJob",

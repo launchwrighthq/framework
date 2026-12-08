@@ -108,8 +108,8 @@ class KindsSettings(SectionModel):
 
 
 class QueueSettings(ManagerConfig, SectionModel):
-    """``default`` names the driver: ``postgres``, ``rabbitmq`` or ``fake``. ``drivers.<name>``
-    is its config. ``lanes`` maps each lane to its kind patterns."""
+    """``default`` names the driver: ``postgres``, ``rabbitmq``, ``bullmq`` or ``fake``.
+    ``drivers.<name>`` is its config. ``lanes`` maps each lane to its kind patterns."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
     ts_keys = frozenset({"scheduler"})
