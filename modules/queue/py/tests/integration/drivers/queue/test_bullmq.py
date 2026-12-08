@@ -1,7 +1,6 @@
 """The ``bullmq`` driver on the Redis of lw test: the queue contract suites, and the BullMQ layout
 that the TS driver reads. Each test uses its own key prefix, so tests share the database."""
 
-import inspect
 import json
 import subprocess
 import sys
@@ -9,12 +8,11 @@ import uuid
 from collections.abc import AsyncIterator
 
 import pytest
-from launchwright.kernel.testing import ContractCase, redis_test_url
-from launchwright.queue import BullMqQueueDriver, QueueDriver
+from launchwright.kernel.testing import contract_tests, redis_test_url
+from launchwright.queue import BullMqQueueDriver
 from launchwright.queue.testing import QUEUE_CONTRACT, QUEUE_NOTIFY_CONTRACT, QUEUE_WAIT_CONTRACT
 from redis.asyncio import Redis
 
-CASES = [*QUEUE_CONTRACT.cases, *QUEUE_NOTIFY_CONTRACT.cases, *QUEUE_WAIT_CONTRACT.cases]
 TENANT = "0190f0f0-0000-7000-8000-0000000000aa"
 
 
@@ -38,17 +36,15 @@ async def redis() -> AsyncIterator[Redis]:
     await client.aclose()
 
 
-def test_has_the_spec_version_of_the_queue_contract() -> None:
-    assert BullMqQueueDriver({"url": redis_test_url()}).spec_version == QUEUE_CONTRACT.spec_version
+def contract_driver() -> BullMqQueueDriver:
+    """A driver with its own key prefix and a stalled check every 250 ms, as in the TS test."""
+    prefix = f"lwtest-{uuid.uuid4().hex[:8]}"
+    return BullMqQueueDriver({"url": redis_test_url(), "prefix": prefix, "stalledIntervalMs": 250})
 
 
-@pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
-async def test_passes_each_case_of_the_queue_contracts(
-    case: ContractCase[QueueDriver], driver: BullMqQueueDriver
-) -> None:
-    outcome = case.run(driver)
-    if inspect.isawaitable(outcome):
-        await outcome
+test_bullmq_contract = contract_tests(QUEUE_CONTRACT, contract_driver)
+test_bullmq_notify_contract = contract_tests(QUEUE_NOTIFY_CONTRACT, contract_driver)
+test_bullmq_wait_contract = contract_tests(QUEUE_WAIT_CONTRACT, contract_driver)
 
 
 async def test_writes_the_job_hash_that_the_ts_driver_reads(
