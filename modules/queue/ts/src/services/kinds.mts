@@ -80,15 +80,27 @@ function loadKind(dir: string, name: string): LoadedKind {
   return { kind, owner, payload, schema };
 }
 
-/** The app names of `contracts/apps.json` under `root`, or undefined when the file is absent. */
-export function contractApps(root: string): string[] | undefined {
+/** An app that may own a kind. `runtime` is absent when the source of the app names none. */
+export interface ContractApp {
+  name: string;
+  runtime?: string;
+}
+
+/** The queue drivers that a Python worker runs. */
+const PYTHON_QUEUE_DRIVERS: readonly string[] = ['postgres', 'rabbitmq', 'bullmq', 'fake'];
+
+/** The apps of `contracts/apps.json` under `root` with their runtime, or undefined when the file is absent. */
+export function contractApps(root: string): ContractApp[] | undefined {
   const file = join(root, APPS_CONTRACT_FILE);
   if (!existsSync(file)) return undefined;
   const apps = (readJson(file, 'kernel.apps.invalid') as { apps?: unknown }).apps;
   if (typeof apps !== 'object' || apps === null || Array.isArray(apps)) {
     throw new LaunchwrightError('kernel.apps.invalid', `${file} has no apps object.`, { context: { file } });
   }
-  return Object.keys(apps);
+  return Object.entries(apps as Record<string, unknown>).map(([name, app]) => {
+    const runtime = typeof app === 'object' && app !== null ? (app as { runtime?: unknown }).runtime : undefined;
+    return typeof runtime === 'string' ? { name, runtime } : { name };
+  });
 }
 
 /** The kind contracts of one project. `load` gives undefined when the project has no kinds folder. */
@@ -138,6 +150,21 @@ export class KindContracts {
       });
     }
     return parsed.data;
+  }
+
+  /**
+   * Checks that a Python owner app of `kind` has a worker on queue driver `driver`. Throws
+   * `queue.kind.driver` when the owner has runtime `python` and `driver` is not one of
+   * `PYTHON_QUEUE_DRIVERS`. A kind with no contract, or an owner with no known runtime, passes.
+   */
+  checkDriver(kind: string, driver: string, apps: readonly ContractApp[]): void {
+    const found = this.kinds.get(kind);
+    if (found === undefined) return;
+    const owner = apps.find((a) => a.name === found.owner);
+    if (owner?.runtime !== 'python' || PYTHON_QUEUE_DRIVERS.includes(driver)) return;
+    throw new LaunchwrightError('queue.kind.driver', `job kind ${kind} belongs to app ${owner.name} (python), and queue driver ${driver} has no Python worker. Use postgres, rabbitmq or bullmq.`, {
+      context: { kind, owner: owner.name, runtime: owner.runtime, driver, drivers: [...PYTHON_QUEUE_DRIVERS] },
+    });
   }
 
   /**

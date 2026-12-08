@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DB, dbProvider } from '@launchwrighthq/db';
 import { type App, CLOCK, createApp, createContainer, jsonLogger, LaunchwrightError, provider, resolveApps, z } from '@launchwrighthq/kernel';
@@ -6,6 +6,7 @@ import { type FakeClock, fakeClock, tmpDir } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   type EffectEscalatedEvent,
+  type EventEnvelope,
   effectEscalated,
   effects,
   FakeQueueDriver,
@@ -254,6 +255,78 @@ describe('QueueManager.dispatch of a remoteJob', () => {
     const { queue, driver } = fakeQueue(await tmpDir());
     const id = await queue.dispatch(remoteJob('remote.free'), { anything: 1 });
     expect(driver.jobs.get(id)).toMatchObject({ kind: 'remote.free', payload: { anything: 1 } });
+  });
+});
+
+const SQS = { queueUrl: 'https://sqs.eu-central-1.amazonaws.com/0/jobs', region: 'eu-central-1' };
+
+/** A project root whose kind `kind` belongs to app `ai` with runtime python in `contracts/apps.json`. */
+async function pythonOwnerProject(kind: string): Promise<string> {
+  const root = await kindsProject(kind, 'ai', ['api', 'ai']);
+  const apps = { api: { runtime: 'node', path: 'apps/api' }, ai: { runtime: 'python', path: 'apps/ai' } };
+  await writeFile(join(root, 'contracts/apps.json'), JSON.stringify({ apps }));
+  return root;
+}
+
+/** A project root with the kind contract of `kind`, owned by app `ai`, and no `contracts/apps.json`. */
+async function sectionAppsProject(kind: string): Promise<string> {
+  const root = await kindsProject(kind, 'ai', ['ai']);
+  await rm(join(root, 'contracts/apps.json'));
+  return root;
+}
+
+function dispatchEnvelope(kind: string): EventEnvelope {
+  return {
+    id: 'event-1',
+    name: 'queue.dispatch',
+    version: 1,
+    occurred_at: '2026-01-01T00:00:00.000Z',
+    tenant_id: null,
+    actor: { type: 'system', id: null },
+    payload: { kind, payload: { videoId: 'v1' } },
+  };
+}
+
+describe('QueueManager dispatch of a kind that a Python app owns', () => {
+  it('refuses dispatch on sqs as queue.kind.driver', async () => {
+    const queue = new QueueManager({ default: 'sqs', drivers: { sqs: SQS }, kinds: { root: await pythonOwnerProject('guard.dispatch') } }, createContainer());
+    expect(await rejectionCode(queue.dispatch(remoteJob('guard.dispatch'), { videoId: 'v1' }))).toBe('queue.kind.driver');
+  });
+
+  it('refuses dispatchMany on sqs as queue.kind.driver', async () => {
+    const queue = new QueueManager({ default: 'sqs', drivers: { sqs: SQS }, kinds: { root: await pythonOwnerProject('guard.many') } }, createContainer());
+    expect(await rejectionCode(queue.dispatchMany(remoteJob('guard.many'), [{ payload: { videoId: 'v1' } }]))).toBe('queue.kind.driver');
+  });
+
+  it('refuses the outbox relay of the kind on sqs with a queue.kind.driver cause', async () => {
+    const queue = new QueueManager({ default: 'sqs', drivers: { sqs: SQS }, kinds: { root: await pythonOwnerProject('guard.outbox') } }, createContainer());
+    await expect(queue.enqueueFromOutbox(dispatchEnvelope('guard.outbox'))).rejects.toMatchObject({ code: 'queue.job.permanent', cause: { code: 'queue.kind.driver' } });
+  });
+
+  it.each(['postgres', 'rabbitmq', 'bullmq'])('enqueues the kind on driver %s', async (name) => {
+    // The fake stands in under the driver name: the guard reads only the name of the default driver.
+    const queue = new QueueManager({ default: name, kinds: { root: await pythonOwnerProject(`guard.${name}`) } }, createContainer());
+    const driver = new FakeQueueDriver();
+    queue.extend(name, () => driver);
+    const id = await queue.dispatch(remoteJob(`guard.${name}`), { videoId: 'v1' });
+    expect(driver.jobs.get(id)).toMatchObject({ kind: `guard.${name}` });
+  });
+
+  it('reads the runtime from config section apps when contracts/apps.json is absent', async () => {
+    const root = await sectionAppsProject('guard.section');
+    const apps = resolveApps({ apps: { api: { runtime: 'node' }, ai: { runtime: 'python' } } });
+    const { app } = await boot({}, false, { apps, queue: { default: 'sqs', drivers: { sqs: SQS }, kinds: { root } } });
+    expect(await rejectionCode(app.get(QUEUE).dispatch(remoteJob('guard.section'), { videoId: 'v1' }))).toBe('queue.kind.driver');
+  });
+
+  it('enqueues on any driver for an app of config section apps with no runtime', async () => {
+    const root = await sectionAppsProject('guard.no_runtime');
+    const { app } = await boot({}, false, { apps: [{ name: 'ai' }], queue: { default: 'sqs', drivers: { sqs: SQS }, kinds: { root } } });
+    const queue = app.get(QUEUE);
+    const driver = new FakeQueueDriver();
+    queue.extend('sqs', () => driver);
+    const id = await queue.dispatch(remoteJob('guard.no_runtime'), { videoId: 'v1' });
+    expect(driver.jobs.get(id)).toMatchObject({ kind: 'guard.no_runtime' });
   });
 });
 
