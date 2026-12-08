@@ -4,6 +4,20 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.20.0 (2026-12-08)
+
+### Fixes
+- repo: link workspace packages when pnpm resolves a peer (ac3579f)
+
+### Other changes
+- playground: inline the root stylesheet of the client (f8fd3a4)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `ci` | 0.20.0 | [CHANGELOG.md](modules/ci/CHANGELOG.md) |
+| `dev` | 0.20.0 | [CHANGELOG.md](modules/dev/CHANGELOG.md) |
+| `queue` | 0.20.0 | [CHANGELOG.md](modules/queue/CHANGELOG.md) |
+
 ## 0.19.2 (2026-12-07)
 
 | Module | Version | Changelog |

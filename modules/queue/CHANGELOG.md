@@ -4,6 +4,15 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.20.0 (2026-12-08)
+
+### Features
+- refuse a Python-owned kind on a driver with no Python worker (c0d01c2)
+- add the Python bullmq driver (e906412)
+
+### Fixes
+- check the driver of the default entry in the Python owner guard (bb429a4)
+
 ## 0.19.2 (2026-12-07)
 
 ### Fixes

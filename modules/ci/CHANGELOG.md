@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.20.0 (2026-12-08)
+
+### Features
+- run lw check and lw contract --check in the project gate (d7da6f2)
+
 ## 0.16.2 (2026-12-02)
 
 The first public release. Earlier versions were not published.
