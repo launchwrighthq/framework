@@ -42,9 +42,13 @@ describe('the built lw under plain Node', () => {
     expect(r.stdout).toContain('API_TOKEN=');
   });
 
-  it('boots the app with one kernel for lw verify and runs lw test last', async () => {
-    const r = lw(await modproject(), ['verify', '--all']);
+  it('boots the app with one kernel for lw verify, runs lw check and runs lw test last', async () => {
+    const root = await modproject();
+    // lw check needs the VERSION file of a release-ready project.
+    await writeFile(join(root, 'VERSION'), '0.1.0\n');
+    const r = lw(root, ['verify', '--all']);
     expect(r.stdout).toMatch(/^ok +say +\d+\.\ds$/m);
+    expect(r.stdout).toMatch(/^ok +lw check +\d+\.\ds$/m);
     expect(r.stdout).toMatch(/^fail +lw test +\d+\.\ds +exit 2$/m);
     // The fixture has no test file, and lw test never calls an empty plan green.
     expect(r.stderr).toBe(

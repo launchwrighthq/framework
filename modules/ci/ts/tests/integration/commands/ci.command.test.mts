@@ -5,6 +5,7 @@ import { type App, createApp } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { testingProvider } from '@launchwrighthq/testing';
+import { moduleSteps } from '../../../src/commands/verify.command.mts';
 import { ciCommand, ciProvider, type GhRunner, verifyCommand } from '../../../src/index.mts';
 import { FIXTURES, sink, tempRepo } from '../../support/repo.mts';
 
@@ -60,6 +61,9 @@ function io(app: App, cwd: string, lw: string[] = fakeLw(), env: Record<string, 
 /** A stand-in for `lw` that writes its arguments to lw-args.txt in the project root. */
 const argsLw = ['bash', '-c', 'echo "lw $*" > lw-args.txt', 'lw'];
 
+/** A stand-in for `lw` that adds a line with its arguments to lw-args.txt, one per call. */
+const appendLw = ['bash', '-c', 'echo "lw $*" >> lw-args.txt', 'lw'];
+
 describe('lw verify', () => {
   it('--target sends the lw test step to the named target', async () => {
     const repo = tempRepo();
@@ -105,7 +109,7 @@ describe('lw verify', () => {
     });
     const green = io(app, repo.root);
     expect(await verifyCommand.run([], green.opts)).toBe(0);
-    expect(green.out.map((l) => l.split(/\s+/)[0])).toEqual(['verify:', 'ok', 'skip', 'ok', 'verify:']);
+    expect(green.out.map((l) => l.split(/\s+/)[0])).toEqual(['verify:', 'ok', 'skip', 'ok', 'ok', 'verify:']);
     const all = io(app, repo.root);
     expect(await verifyCommand.run(['--all'], all.opts)).toBe(1);
   });
@@ -123,6 +127,7 @@ describe('lw verify', () => {
     expect(JSON.parse((records[0] as string).slice(RECORD.length))).toEqual({
       lint: { code: 3, attributable: false, failedFiles: [] },
       slow: { code: 124, attributable: false, failedFiles: [] },
+      'lw check': { code: 1, attributable: false, failedFiles: [] },
       'lw test': test,
     });
 
@@ -141,7 +146,7 @@ describe('lw verify', () => {
     const retry = io(app, repo.root);
     expect(await verifyCommand.run(['--no-test', '--all', '--retry-failed'], retry.opts)).toBe(0);
     expect(readFileSync(join(repo.root, 'runs.log'), 'utf8')).toBe('lint\n');
-    expect(retry.out).toContain('skip  lint   -      passed in the last run, --retry-failed');
+    expect(retry.out).toContain('skip  lint      -      passed in the last run, --retry-failed');
   });
 
   it('--retry-failed without a record of an earlier run exits 2 and says why', async () => {
@@ -168,16 +173,16 @@ describe('lw verify', () => {
     const app = await boot({ gate: [{ name: 'lint', cmd: 'echo lint' }] });
     const run = io(app, repo.root, argsLw);
     expect(await verifyCommand.run(['--all', '--base', 'develop'], run.opts)).toBe(0);
-    expect(run.out.slice(1, -1)).toEqual([expect.stringMatching(/^ok {4}lint {5} +\d+\.\ds$/), expect.stringMatching(/^ok {4}lw test +\d+\.\ds$/)]);
+    expect(run.out.slice(1, -1).map((l) => l.split(/\s{2,}/)[1])).toEqual(['lint', 'lw check', 'lw test']);
     expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test --gate --all --base develop --target local\n');
   });
 
   it('sends a ci.gate step with on target through lw test exec on the test target', async () => {
     const repo = tempRepo();
     const app = await boot({ gate: [{ name: 'checks', cmd: 'pnpm -r typecheck', on: 'target' }] }, { targets: { full: 'devbox-ssh' } });
-    const run = io(app, repo.root, argsLw);
+    const run = io(app, repo.root, appendLw);
     expect(await verifyCommand.run(['--no-test', '--all'], run.opts)).toBe(0);
-    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test exec --target devbox-ssh pnpm -r typecheck\n');
+    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test exec --target devbox-ssh pnpm -r typecheck\nlw check\n');
   });
 
   it('runs a ci.gate step without on here, with no lw test exec around it', async () => {
@@ -191,9 +196,9 @@ describe('lw verify', () => {
   it('runs only the ci.gate steps with --no-test', async () => {
     const repo = tempRepo();
     const app = await boot({ gate: [{ name: 'lint', cmd: 'echo lint' }] });
-    const run = io(app, repo.root, fakeLw(1));
+    const run = io(app, repo.root, ['bash', '-c', '[ "$1" != test ]', 'lw']);
     expect(await verifyCommand.run(['--no-test', '--all'], run.opts)).toBe(0);
-    expect(run.out.slice(1, -1)).toEqual([expect.stringMatching(/^ok {4}lint +\d+\.\ds$/)]);
+    expect(run.out.slice(1, -1).map((l) => l.split(/\s{2,}/)[1])).toEqual(['lint', 'lw check']);
   });
 
   it('runs only lw test when ci.gate is empty, and is red when lw test is red', async () => {
@@ -201,28 +206,43 @@ describe('lw verify', () => {
     const app = await boot({});
     const red = io(app, repo.root, fakeLw(1));
     expect(await verifyCommand.run([], red.opts)).toBe(1);
-    expect(red.out[1]).toMatch(/^fail {2}lw test +\d+\.\ds  exit 1$/);
-    expect(red.err).toEqual(['  | lw test --gate --base main --target local']);
+    expect(red.out[1]).toMatch(/^fail {2}lw check +\d+\.\ds  exit 1$/);
+    expect(red.out[2]).toMatch(/^fail {2}lw test +\d+\.\ds  exit 1$/);
+    expect(red.err).toEqual(['  | lw check', '  | lw test --gate --base main --target local']);
   });
 
-  it('runs lw qa check after the ci.gate steps when the qa module is installed', async () => {
+  it('runs lw check, lw contract --check with the api module and lw qa check with the qa module after the ci.gate steps', async () => {
     const repo = tempRepo();
     const app = await boot({ gate: [{ name: 'lint', cmd: 'echo lint' }] });
-    const run = io(app, repo.root, ['bash', '-c', 'echo "lw $*" >> lw-args.txt', 'lw']);
-    expect(await verifyCommand.run(['--all'], { ...run.opts, modules: ['kernel', 'ci', 'qa'] })).toBe(0);
-    expect(run.out.slice(1, -1).map((l) => l.split(/\s{2,}/)[1])).toEqual(['lint', 'lw qa check', 'lw test']);
-    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw qa check\nlw test --gate --all --base main --target local\n');
+    const run = io(app, repo.root, appendLw);
+    expect(await verifyCommand.run(['--all'], { ...run.opts, modules: ['kernel', 'ci', 'api', 'qa'] })).toBe(0);
+    expect(run.out.slice(1, -1).map((l) => l.split(/\s{2,}/)[1])).toEqual(['lint', 'lw check', 'lw contract --check', 'lw qa check', 'lw test']);
+    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw check\nlw contract --check\nlw qa check\nlw test --gate --all --base main --target local\n');
   });
 
-  it('adds no qa step without the qa module, and none twice when ci.gate names it', async () => {
+  it('fails the gate when lw check finds a misplaced file, and names the step in the result record', async () => {
     const repo = tempRepo();
-    const app = await boot({ gate: [{ name: 'lw qa check', cmd: 'echo own' }] });
-    const run = io(app, repo.root);
-    expect(await verifyCommand.run(['--all', '--no-test'], { ...run.opts, modules: ['qa'] })).toBe(0);
-    expect(run.out.slice(1, -1)).toEqual([expect.stringMatching(/^ok {4}lw qa check +\d+\.\ds$/)]);
+    const app = await boot({});
+    const checkLw = ['bash', '-c', 'if [ "$1" = check ]; then echo "apps/api/src/stray.mts: layout: outside the project anatomy"; exit 1; fi', 'lw'];
+    const red = io(app, repo.root, checkLw);
+    expect(await verifyCommand.run(['--all'], { ...red.opts, modules: ['ci'] })).toBe(1);
+    expect(red.out[1]).toMatch(/^fail {2}lw check +\d+\.\ds  exit 1$/);
+    expect(red.err).toEqual(['  | apps/api/src/stray.mts: layout: outside the project anatomy']);
+    expect(red.out.at(-1)).toBe(`${RECORD}${JSON.stringify({ 'lw check': { code: 1, attributable: false, failedFiles: [] } })}`);
+  });
+
+  it('adds no api or qa step without its module, and no step twice when ci.gate has it by name or by command', async () => {
+    const own = [
+      { name: 'lw qa check', cmd: 'echo own' },
+      { name: 'layout', cmd: 'lw check' },
+      { name: 'contracts', cmd: ' lw contract --check ' },
+    ];
+    expect(moduleSteps(['lw'], ['api', 'qa'], own)).toEqual([]);
+    expect(moduleSteps(['lw'], ['api', 'qa'], own.slice(1)).map((s) => s.name)).toEqual(['lw qa check']);
+    const repo = tempRepo();
     const none = io(await boot({}), repo.root);
     expect(await verifyCommand.run(['--all', '--no-test'], { ...none.opts, modules: ['ci'] })).toBe(0);
-    expect(none.out.slice(1, -1)).toEqual([]);
+    expect(none.out.slice(1, -1).map((l) => l.split(/\s{2,}/)[1])).toEqual(['lw check']);
   });
 });
 

@@ -25,8 +25,8 @@ sources:
   - modules/ci/stubs/@runtime/node/Dockerfile
   - modules/ci/stubs/@runtime/python/Dockerfile
 synced:
-  commit: 1c9f602f6
-  hash: sha256:3798fba6c86fce552f0f05c0b0c8e4a4a4ae1d123b1a52d631e7d6cd4796a8ff
+  commit: be4497a98
+  hash: sha256:55e263f1ec3eb97f1eb35304647e094b159414eaf2fa8af1b450958762c517ac
 ---
 
 # CI
@@ -177,8 +177,10 @@ ci: {
 },
 ```
 
-When the `qa` module is installed, the gate also runs `lw qa check` after the steps of `ci.gate`,
-unless `ci.gate` already has a step with that name. The last step is `lw test --gate --target <target>`, so the gate holds no test step of its own.
+After the steps of `ci.gate`, the gate runs `lw check`, which fails on a project file outside the
+layout. It runs `lw contract --check` when the `api` module is installed, and `lw qa check` when
+the `qa` module is installed. The gate leaves out a step that `ci.gate` already has, by name or by
+command. The last step is `lw test --gate --target <target>`, so the gate holds no test step of its own.
 On a devbox target, `--gate` runs `devbox verify` and every step of `.devbox/steps`. A step with
 `on: 'target'` runs on the test target through `lw test exec`, so a heavy check does not load the
 machine that runs the gate. A step with no `on` runs on this machine. `lw test`

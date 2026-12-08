@@ -1,5 +1,6 @@
 // `lw verify [--target <name>] [--all] [--base <ref>] [--no-test]`: the gate. It runs
-// the steps of config `ci.gate`, then `lw test --gate` on a test target as the last step unless
+// the steps of config `ci.gate`, then the steps of `moduleSteps` (`lw check` first), then
+// `lw test --gate` on a test target as the last step unless
 // `--no-test` is given (the gate workflow runs `lw test` in shards). A step with `on: 'target'` runs
 // on that target through `lw test exec`. The target is `--target`, else `local` with `CI=true`,
 // else `testing.targets.full`.
@@ -64,13 +65,17 @@ export function placedStep(lw: string[], step: GateStep, target: string): GateSt
 }
 
 /**
- * The gate steps that installed modules add after the steps of `ci.gate`: `lw qa check` when the
- * `qa` module is installed. A step that `ci.gate` already names is not added twice.
+ * The gate steps that run after the steps of `ci.gate`: `lw check` in every project,
+ * `lw contract --check` when the `api` module is installed, and `lw qa check` when the `qa` module
+ * is installed. A step that `ci.gate` already has, by name or by command, is not added twice.
  */
 export function moduleSteps(lw: string[], modules: readonly string[], gate: readonly GateStep[]): GateStep[] {
-  const steps: GateStep[] = [];
-  if (modules.includes('qa')) steps.push({ name: 'lw qa check', cmd: [...lw, 'qa', 'check'].map(shellWord).join(' ') });
-  return steps.filter((s) => !gate.some((g) => g.name === s.name));
+  const steps: string[][] = [['check']];
+  if (modules.includes('api')) steps.push(['contract', '--check']);
+  if (modules.includes('qa')) steps.push(['qa', 'check']);
+  return steps
+    .map((args) => ({ name: ['lw', ...args].join(' '), cmd: [...lw, ...args].map(shellWord).join(' ') }))
+    .filter((s) => !gate.some((g) => g.name === s.name || g.cmd.trim() === s.name));
 }
 
 /**

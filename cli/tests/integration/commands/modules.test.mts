@@ -21,6 +21,7 @@ describe('module commands through lw', () => {
     process.argv = [process.execPath, join(root, 'fake-lw.mjs')];
     expect(await main(['verify', '--all'], { cwd: root })).toBe(0);
     expect(io.out.join('')).toMatch(/ok +say/);
+    expect(io.out.join('')).toMatch(/ok +lw check/);
     expect(io.out.join('')).toMatch(/ok +lw test/);
   });
 

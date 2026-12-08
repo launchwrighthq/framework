@@ -50,7 +50,10 @@ Section `ci` in `launchwright.config.ts`:
 
 ## The gate
 
-`lw verify` runs each step of `ci.gate` with `bash -c` in the project root. The last step is
+`lw verify` runs each step of `ci.gate` with `bash -c` in the project root. Then it runs
+`lw check` (the project layout), `lw contract --check` when the `api` module is installed, and
+`lw qa check` when the `qa` module is installed. It leaves out a step that `ci.gate` already has,
+by name or by command. The last step is
 `lw test --gate --target <target>`, with the `--all` and `--base` of `lw verify`. `lw test` plans its
 own tests from the changed files (see the `testing` module), so the gate holds no test step of its
 own. On a devbox target, `--gate` runs `devbox verify`, which runs every step of the project's
