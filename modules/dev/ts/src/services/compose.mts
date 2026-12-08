@@ -70,8 +70,8 @@ function clash(name: string, source: string): LaunchwrightError {
  * The services of a project, in this order: the built-in kinds, then each image service
  * of `dev.services`, then each service of a module manifest. A built-in kind starts when
  * `dev.services` names it or a picked driver needs it: a `db` section with driver `pg` (the
- * default) needs postgres, and a section whose `default` or `driver` is `redis` or `rabbitmq`
- * needs that service. Throws `dev.services.clash` for a module service with a taken name.
+ * default) needs postgres, a section whose `default` or `driver` is `redis` or `rabbitmq`
+ * needs that service, and one whose `default` or `driver` is `bullmq` needs redis. Throws `dev.services.clash` for a module service with a taken name.
  */
 export function pickServices(config: Record<string, unknown>, dev: DevConfig, modules: ModuleDev[] = []): ComposeService[] {
   const kinds = new Set<ServiceKind>(Object.keys(dev.services).filter(isServiceKind));
@@ -80,6 +80,7 @@ export function pickServices(config: Record<string, unknown>, dev: DevConfig, mo
     if (!isTable(section)) continue;
     for (const picked of [section.default, section.driver]) {
       if (picked === 'redis' || picked === 'rabbitmq') kinds.add(picked);
+      if (picked === 'bullmq') kinds.add('redis');
     }
   }
   const out: ComposeService[] = SERVICE_KINDS.filter((k) => kinds.has(k)).map((kind) => {

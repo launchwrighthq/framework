@@ -18,7 +18,8 @@ def queue_settings(settings: Settings) -> QueueSettings:
     ``queue.inbound``, ``queue.effects`` and ``queue.pauses`` from ``db.tables``. An entry of
     driver ``rabbitmq`` (its ``driver`` key, else its name) gets them as ``dbUrl``, ``table``,
     ``inboundTable``, ``effectsTable`` and ``pausesTable``, and the lane map of ``queue.lanes``
-    and ``queue.defaultLane``, so a second ``rabbitmq`` entry gets them too.
+    and ``queue.defaultLane``, so a second ``rabbitmq`` entry gets them too. A ``bullmq`` entry
+    keeps its own Redis ``url`` and gets nothing from section ``db``.
     """
     queue = settings.section("queue", QueueSettings)
     db: Mapping[str, Any] = settings.get("db", {}) or {}

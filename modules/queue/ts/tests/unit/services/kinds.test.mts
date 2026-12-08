@@ -85,6 +85,29 @@ describe('KindContracts', () => {
     expect(codeOf(() => contracts.checkDispatch('media.transcribe', { videoId: 'v1' }, ['api']))).toBe('queue.kind.owner.missing');
   });
 
+  it('refuses a driver with no Python worker for a Python owner app as queue.kind.driver', async () => {
+    const contracts = await loaded([TRANSCRIBE]);
+    expect(codeOf(() => contracts.checkDriver('media.transcribe', 'sqs', [{ name: 'ai', runtime: 'python' }]))).toBe('queue.kind.driver');
+  });
+
+  it('names the kind, the owner app and the driver in the queue.kind.driver message', async () => {
+    const contracts = await loaded([TRANSCRIBE]);
+    expect(() => contracts.checkDriver('media.transcribe', 'sqs', [{ name: 'ai', runtime: 'python' }])).toThrowError(
+      'job kind media.transcribe belongs to app ai (python), and queue driver sqs has no Python worker. Use postgres, rabbitmq or bullmq.',
+    );
+  });
+
+  it.each(['postgres', 'rabbitmq', 'bullmq', 'fake'])('passes a Python owner app on driver %s', async (driver) => {
+    const contracts = await loaded([TRANSCRIBE]);
+    expect(contracts.checkDriver('media.transcribe', driver, [{ name: 'ai', runtime: 'python' }])).toBeUndefined();
+  });
+
+  it('passes any driver for a node owner app or an owner with no runtime', async () => {
+    const contracts = await loaded([TRANSCRIBE]);
+    expect(contracts.checkDriver('media.transcribe', 'sqs', [{ name: 'ai', runtime: 'node' }])).toBeUndefined();
+    expect(contracts.checkDriver('media.transcribe', 'sqs', [{ name: 'ai' }])).toBeUndefined();
+  });
+
   it('stops the boot of an owner app with no handler for its kind', async () => {
     const contracts = await loaded([TRANSCRIBE]);
     let thrown: unknown;

@@ -22,7 +22,7 @@
     "@launchwrighthq/db": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
     "amqplib": "^2.2.0",
-    "bullmq": "^6.5.0",
+    "bullmq": "6.7.13",
     "cron-parser": "^5.10.4",
     "drizzle-orm": "^0.45.4",
     "ioredis": "^5.11.1",

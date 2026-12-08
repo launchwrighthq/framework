@@ -28,8 +28,8 @@ sources:
   - contracts/jobs/states.json
   - contracts/jobs/table.json
 synced:
-  commit: "497470e57"
-  hash: sha256:7d3d6058e086b6a585964e7502f7646e1d728a419ed93361e7af2d9c9f4bdffe
+  commit: ab20538b3
+  hash: sha256:c9ba70be0df54681cad0dcf0e34f22c09b164ad72b2b153110ed98fc815b3171
 ---
 
 # Queues
@@ -61,6 +61,7 @@ synced:
   - [Writing in the Caller's Transaction](#writing-in-the-callers-transaction)
   - [Retention in Python](#retention-in-python)
 - [Jobs Across Languages](#jobs-across-languages)
+  - [Node and Python on One Queue](#node-and-python-on-one-queue)
 - [Testing](#testing)
   - [Python Tests in a Rolled-Back Transaction](#python-tests-in-a-rolled-back-transaction)
 - [Reference](#reference)
@@ -129,13 +130,16 @@ lists every key. Boot builds each configured driver. A missing driver key fails 
 `queue.default` names the driver of every job. The default is `postgres`, which stores the jobs in
 the `queue_jobs` table of your database and needs no other service.
 
-| Driver | Needs | Capabilities |
-|---|---|---|
-| `postgres` | the `db` module | `delay`, `priority`, `deadLetter`, `dedupe`, `transactional` |
-| `rabbitmq` | `url` and the `db` module | the same as `postgres` |
-| `bullmq` | `url` of a Redis | `delay`, `priority`, `deadLetter`, `dedupe` |
-| `sqs` | `queueUrl`, `region` | `delay` (15 minutes at most), `deadLetter` with a dead letter queue |
-| `fake` | nothing | `delay`, `priority`, `deadLetter`, `dedupe` |
+| Driver | Languages | Needs | Capabilities |
+|---|---|---|---|
+| `postgres` | TS, Python | the `db` module | `delay`, `priority`, `deadLetter`, `dedupe`, `transactional` |
+| `rabbitmq` | TS, Python | `url` and the `db` module | the same as `postgres` |
+| `bullmq` | TS, Python | `url` of a Redis | `delay`, `priority`, `deadLetter`, `dedupe` |
+| `sqs` | TS | `queueUrl`, `region` | `delay` (15 minutes at most), `deadLetter` with a dead letter queue |
+| `fake` | TS, Python | nothing | `delay`, `priority`, `deadLetter`, `dedupe` |
+
+A Node app and a Python app share jobs on `postgres`, `rabbitmq` and `bullmq`. See
+[Node and Python on One Queue](#node-and-python-on-one-queue).
 
 The `sqs` driver of the manager checks its config at boot and loads the SQS driver and the AWS SDK
 on its first call. A project on another driver loads no AWS SDK types. Import the driver class
@@ -621,8 +625,8 @@ true. So a TS and a Python process send the gauges once.
 ## Queues in Python {#queues-in-python}
 
 `launchwright-queue` runs a worker over the same `queue_jobs` table. A job that TS dispatches runs
-in a Python worker, and the reverse. The Python side has the `postgres`, `rabbitmq` and `fake`
-drivers:
+in a Python worker, and the reverse. The Python side has the `postgres`, `rabbitmq`, `bullmq` and
+`fake` drivers:
 
 ```python
 from pydantic import BaseModel
@@ -759,6 +763,11 @@ with Session(engine) as session:
 connection has no commit hook, so the claim poll finds the job. `IntervalRunner(url=)` runs
 periodic Python work under a leader lock, as [Scheduling](scheduling.md) describes for TS.
 
+Pass `driver=` to `enqueue_sync` or `enqueue` with the configured driver. The job then goes to the
+job table of that driver. A driver with no job rows, such as `bullmq`, raises `queue.capability`
+(`transactional`) before any SQL. Without `driver=`, the writer adds a row to the table that its
+options name.
+
 `import_effect_sync` writes one effect that is already settled or `uncertain`, for example in a
 migration that copies the ledger of another system. It returns `ImportedEffect(id, inserted)`.
 It takes the advisory lock of `reserve_effect` for the pair. A pair that has a row keeps that row
@@ -873,6 +882,7 @@ The queue checks the contract at dispatch and when a worker starts:
 | Dispatch | The kind has a contract file. | `queue.kind.unknown` |
 | Dispatch | `contracts/apps.json` holds the owner app. TS reads section `apps` when the file is absent. | `queue.kind.owner.missing` |
 | Dispatch | The payload passes the schema of the contract. | `queue.payload.invalid` |
+| TS dispatch | When the owner app has `runtime: "python"`, the driver has a Python worker. | `queue.kind.driver` |
 | Worker of the owner app | The worker has a handler for each kind that the app owns. | `queue.kind.unhandled` (`BootError`) |
 | Worker of another app | The worker has no handler for a kind that another app owns. | `queue.kind.owner` (`BootError`) |
 
@@ -904,6 +914,47 @@ app.events.on(transcriptReady, async ({ episodeId }) => markTranscribed(db, epis
 ```
 
 :::
+
+### Node and Python on One Queue {#node-and-python-on-one-queue}
+
+The Node API and the Python app `ai` share jobs on three drivers. Both apps read the same `queue`
+section, so give them the same `queue.default` and the same driver keys:
+
+| Driver | What both languages share |
+|---|---|
+| `postgres` | The `queue_jobs` table of one database. |
+| `rabbitmq` | The `queue_jobs` table, and the wake messages on one broker. |
+| `bullmq` | The BullMQ queues on one Redis: one queue per job kind, and the dead queue `lw.dead_letter`. |
+
+On `bullmq`, a job that one language adds runs, retries, dies and dedupes the same way in the
+other. Node `bullmq` 6.7.13 and Python `bullmq` 3.7.0 run the same Redis scripts, and a guard test
+of the module fails when one script differs. A BullMQ upgrade moves both versions together.
+
+`bullmq` keeps no job row, so a Python worker on it lacks the features of the job table:
+
+| Feature | Behavior on `bullmq` |
+|---|---|
+| `WaitFor` in a handler | The job goes to `dead`. |
+| `notify` on enqueue | `queue.capability` at enqueue. |
+| Enqueue in the caller's transaction | `queue.capability` (`transactional`) at enqueue. |
+| Affinity | `queue.capability` at enqueue. |
+| `ctx.save_state` | `queue.job.state_data`. |
+| Operator controls, gauges, effect ledger | Absent, as on the TS driver. |
+
+Pick `postgres` or `rabbitmq` when the Python worker needs one of these features.
+
+The `sqs` driver has no Python worker. A TS dispatch of a kind whose owner app has
+`runtime: "python"` in `contracts/apps.json` therefore fails at once on `sqs`, before the job
+reaches the queue:
+
+```
+queue.kind.driver: job kind podcasts.transcribe_episode belongs to app ai (python), and queue
+driver sqs has no Python worker. Use postgres, rabbitmq or bullmq.
+```
+
+The check runs on `dispatch`, `dispatchMany` and the outbox relay of a remote kind. The relay
+gives the row `dead_at` with this error as the cause. When `contracts/apps.json` is absent, TS
+reads config section `apps`, and an app with no `runtime` there gets no check.
 
 ## Testing {#testing}
 
@@ -986,7 +1037,9 @@ that uses the `postgres` driver on PGlite, and `queueContract` to check a driver
 provider. The
 module runs this suite on every driver, and the real brokers use recorded exchanges, so no test
 calls a live service. `QUEUE_AFFINITY_CONTRACT` of `launchwright.queue.testing` checks a claim
-with a set of affinities on the Python `fake`, `postgres` and `rabbitmq` drivers.
+with a set of affinities on the Python `fake`, `postgres` and `rabbitmq` drivers. The `bullmq`
+suites of both languages, and the tests that pass `bullmq` jobs between Node and Python, run on
+the Redis of `lw test`.
 
 ### Python Tests in a Rolled-Back Transaction {#python-tests-in-a-rolled-back-transaction}
 

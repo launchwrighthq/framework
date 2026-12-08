@@ -43,6 +43,11 @@ describe('pickServices', () => {
     expect(pickServices({}, dev)).toEqual([{ kind: 'redis', name: 'cache', image: 'redis:7', port: REDIS_ALT, when: 'REDIS_URL is loopback', migrate: false, optional: false, source: 'dev.services.redis' }]);
   });
 
+  it('picks the built-in redis for a queue on the bullmq driver', () => {
+    expect(pickServices({ queue: { default: 'bullmq' } }, parseDevConfig({})).map((s) => [s.kind, s.source])).toEqual([['redis', 'built-in']]);
+    expect(pickServices({ queue: { driver: 'bullmq' }, cache: { default: 'redis' } }, parseDevConfig({})).map((s) => s.kind)).toEqual(['redis']);
+  });
+
   it('puts the image services of dev.services after the built-in kinds and the module services last', async () => {
     const dev = parseDevConfig({ dev: { services: { clickhouse: CLICKHOUSE, redis: {} } } });
     const services = pickServices({ db: {} }, dev, await echoModule());

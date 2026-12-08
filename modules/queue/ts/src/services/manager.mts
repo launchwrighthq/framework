@@ -11,7 +11,7 @@ import { type QueueConfig, queueConfig } from '../config.mts';
 import { checkEnqueue } from './checks.mts';
 import type { EffectQuota, ReconcileCheck } from './effects.mts';
 import { type AnyJobDef, type JobDef, jobOf, parsePayload, PermanentJobError, registeredJobs, registerJob } from './job.mts';
-import { contractApps, isRemoteJob, KindContracts, type RemoteJob } from './kinds.mts';
+import { type ContractApp, contractApps, isRemoteJob, KindContracts, type RemoteJob } from './kinds.mts';
 import { Lanes, lanesFlag, processLanes } from './lanes.mts';
 import { type EffectDecision, type EscalatedEffect, effectEscalated, escalatedEvent, Reconciler } from './reconcile.mts';
 import { type EventEnvelope, type Outbox, writeQueueEvent } from './outbox.mts';
@@ -215,11 +215,16 @@ export class QueueManager extends Manager<QueueDriver> {
     return this.contracts.found;
   }
 
-  /** The app names that may own a kind: `contracts/apps.json`, else config section `apps`. */
-  private ownerApps(): string[] {
+  /** The apps that may own a kind, with their runtime: `contracts/apps.json`, else config section `apps`. */
+  private ownerApps(): ContractApp[] {
     const fromFile = contractApps(this.kindsRoot());
     if (fromFile !== undefined) return fromFile;
-    return this.container.has(CONFIG) ? storeApps(this.container.get(CONFIG)).map((a) => a.name) : [];
+    if (!this.container.has(CONFIG)) return [];
+    // A hand-built section may hold an app with no runtime: that app gets no driver check.
+    return storeApps(this.container.get(CONFIG)).map((a) => {
+      const runtime: unknown = a.runtime;
+      return typeof runtime === 'string' ? { name: a.name, runtime } : { name: a.name };
+    });
   }
 
   /**
@@ -261,8 +266,9 @@ export class QueueManager extends Manager<QueueDriver> {
   /**
    * Validates the payload against the job schema and enqueues the job on the default driver.
    * Throws `queue.payload.invalid` for a bad payload and `queue.capability` for an option the driver lacks.
-   * A `remoteJob` reference is checked against its kind contract: `queue.kind.unknown` and
-   * `queue.kind.owner.missing` besides `queue.payload.invalid`. With no kinds folder, its payload goes as it is.
+   * A `remoteJob` reference is checked against its kind contract: `queue.kind.unknown`,
+   * `queue.kind.owner.missing` and `queue.payload.invalid`, and `queue.kind.driver` when a Python
+   * owner app has no worker on the default driver. With no kinds folder, its payload goes as it is.
    * Returns the job id, or the outbox event id for a transactional dispatch on a driver without `transactional`.
    */
   async dispatch<P>(def: JobDef<P> | RemoteJob<P>, payload: P, opts: DispatchOptions = {}): Promise<string> {
@@ -319,10 +325,14 @@ export class QueueManager extends Manager<QueueDriver> {
     return parsePayload(def, payload);
   }
 
-  /** The payload of a remote kind after the check of its contract, or the payload as it is with no kinds folder. */
+  /** The payload of a remote kind after the check of its contract and its driver, or the payload as it is with no kinds folder. */
   private remotePayload(kind: string, payload: unknown): unknown {
     const contracts = this.kinds();
-    return contracts === undefined ? payload : contracts.checkDispatch(kind, payload, this.ownerApps());
+    if (contracts === undefined) return payload;
+    const apps = this.ownerApps();
+    const value = contracts.checkDispatch(kind, payload, apps.map((a) => a.name));
+    contracts.checkDriver(kind, this.settings.default, apps);
+    return value;
   }
 
   /** The payload of an outbox dispatch of a kind with no registered job: the check of its kind contract. */
@@ -335,7 +345,7 @@ export class QueueManager extends Manager<QueueDriver> {
     try {
       return this.remotePayload(kind, payload);
     } catch (cause) {
-      throw new PermanentJobError(`Outbox event ${e.id} "${DISPATCH_EVENT}" carries a payload that fails the kind contract of "${kind}", so no job is enqueued.`, {
+      throw new PermanentJobError(`Outbox event ${e.id} "${DISPATCH_EVENT}" fails the kind contract of "${kind}", so no job is enqueued: ${messageOf(cause)}`, {
         cause,
         context: { eventId: e.id, kind },
       });
@@ -344,7 +354,8 @@ export class QueueManager extends Manager<QueueDriver> {
 
   /**
    * The outbox listener of `queue.dispatch`: enqueues the job after the commit. The kind must be a
-   * registered job or a kind contract, and the payload must pass its schema. Otherwise it throws
+   * registered job or a kind contract, the payload must pass its schema, and a Python owner app of a
+   * kind contract must have a worker on the default driver. Otherwise it throws
    * `PermanentJobError`, the relay gives the row `dead_at` with the error, and no job is enqueued.
    */
   async enqueueFromOutbox(e: EventEnvelope): Promise<void> {

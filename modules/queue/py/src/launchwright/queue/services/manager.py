@@ -20,6 +20,7 @@ from launchwright.kernel import (
 )
 from pydantic import BaseModel
 
+from ..drivers.queue.bullmq import BullMqQueueDriver
 from ..drivers.queue.contract import LeaseLostHook, QueueDriver
 from ..drivers.queue.fake import FakeQueueDriver
 from ..drivers.queue.postgres import PostgresQueueDriver
@@ -37,12 +38,14 @@ from .worker import Worker, WorkerOptions, make_ledger
 
 
 class QueueManager(Manager[QueueDriver]):
-    """The manager of the ``queue`` driver kind: ``postgres``, ``rabbitmq`` and ``fake``."""
+    """The manager of the ``queue`` driver kind: ``postgres``, ``rabbitmq``, ``bullmq`` and
+    ``fake``."""
 
     kind: ClassVar[str] = "queue"
     drivers: ClassVar[dict[str, DriverFactory[Any]]] = {
         "postgres": lambda cfg: PostgresQueueDriver(cfg),
         "rabbitmq": lambda cfg: RabbitMqQueueDriver(cfg),
+        "bullmq": lambda cfg: BullMqQueueDriver(cfg),
         "fake": lambda cfg: FakeQueueDriver(),
     }
 

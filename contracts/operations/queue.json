@@ -50,13 +50,17 @@
       "py": "build_write_outbox",
       "reason": "py-helper"
     },
+    "BullMqConfig": {
+      "py": "BullMqConfig",
+      "reason": "py-helper"
+    },
     "bullMqQueueConfig": {
       "ts": "bullMqQueueConfig",
       "reason": "ts-config-schema"
     },
     "BullMqQueueDriver": {
       "ts": "BullMqQueueDriver",
-      "reason": "ts-helper"
+      "py": "BullMqQueueDriver"
     },
     "cancelJob": {
       "ts": "cancelJob",

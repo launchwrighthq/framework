@@ -2041,8 +2041,8 @@ importers:
         specifier: ^2.2.0
         version: 2.3.1
       bullmq:
-        specifier: ^6.5.0
-        version: 6.7.3(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1)
+        specifier: 6.7.13
+        version: 6.7.13(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1)
       cron-parser:
         specifier: ^5.10.4
         version: 5.10.4
@@ -5479,8 +5479,8 @@ packages:
     resolution: {integrity: sha512-lHblz4ahamxpTmnsk+MNTRWsjYKv965MwOrSJyeD588rR3Jcu7swE+0wN5F+PbL5cjgu/9ObkhfzEPuofEMwLA==}
     engines: {node: '>=10.0.0'}
 
-  bullmq@6.7.3:
-    resolution: {integrity: sha512-0ROchqVhgJw2ajv62GrN1cGMpDabxpTJAp5ZDlm/qL7f+B+CdFJAcu70U3zbD/D3hc6NZxbdHvRMPTC0aEl77A==}
+  bullmq@6.7.13:
+    resolution: {integrity: sha512-j+aacyKNmR0LJReD/IKgsWWTeM74oI40rj/fwhloKPWqaXwp/yO4DePlMiV7UuewqCf8rLO70ymdbaGpoh14fw==}
     engines: {node: '>=14.18.0'}
     peerDependencies:
       bullmq-otel: '>=2.0.0'
@@ -5655,6 +5655,10 @@ packages:
 
   cron-parser@5.10.4:
     resolution: {integrity: sha512-TagNqYzoV/C7Ty7VAQjrQg+57WsEOuQEUh0tWT5Dc+l/GOuoAdWVIzFU0CqYdQswqdjUalrdmOvaMtQhErYZTA==}
+    engines: {node: '>=18'}
+
+  cron-parser@5.10.7:
+    resolution: {integrity: sha512-ST6Y7vq40qyah/5sGTKpj2DpABiRL9khy8xC+amICUXbwAWXzzzWs11wxyV/hG+SVQHMLyUKRxBZpqElsJo8+Q==}
     engines: {node: '>=18'}
 
   cross-spawn@7.0.6:
@@ -10258,9 +10262,9 @@ snapshots:
   buildcheck@0.0.7:
     optional: true
 
-  bullmq@6.7.3(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1):
+  bullmq@6.7.13(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1):
     dependencies:
-      cron-parser: 5.10.4
+      cron-parser: 5.10.7
       msgpackr: 2.1.4
       node-abort-controller: 3.1.1
       semver: 7.8.6
@@ -10452,6 +10456,10 @@ snapshots:
     optional: true
 
   cron-parser@5.10.4:
+    dependencies:
+      luxon: 3.7.2
+
+  cron-parser@5.10.7:
     dependencies:
       luxon: 3.7.2
 
