@@ -1,4 +1,4 @@
-import { z } from '@launchwrighthq/kernel';
+import { z } from '@launchwrighthq/kernel/zod-mode';
 
 /** A registry row that a project adds or replaces. */
 export const localeInfoSchema = z.strictObject({

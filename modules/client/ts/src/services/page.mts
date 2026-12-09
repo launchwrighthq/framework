@@ -1,6 +1,6 @@
 // Pages with loaders: the types that a page file uses and the steps that the server
 // renderer and the client entry share. No UI library is imported here.
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import type { GeneratedClientOptions } from './api.mts';
 import type { Translate } from './i18n.mts';
 

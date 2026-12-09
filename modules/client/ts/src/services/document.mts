@@ -1,6 +1,7 @@
 // The HTML document of a page: escaping, head tags, the page payload that carries the loader
 // data from the server to the client, and its reader on the client.
-import { escapeHtml, LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
+import { escapeHtml } from '@launchwrighthq/kernel/html';
 import type { ServerFacts } from '@launchwrighthq/ui';
 import type { ClientSettings } from '../config.mts';
 import type { CatalogPayload } from './i18n.mts';

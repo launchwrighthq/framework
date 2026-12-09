@@ -19,7 +19,7 @@ import {
   hexFromArgb,
   type DynamicColor,
 } from '@material/material-color-utilities';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import { camel } from '@launchwrighthq/kernel/text';
 import { assertContrast } from './contrast.mts';
 import { STATUS_BASES, STATUS_ROLES, STATUS_TONES, type StatusRole, type StatusRoleTone } from './status.mts';

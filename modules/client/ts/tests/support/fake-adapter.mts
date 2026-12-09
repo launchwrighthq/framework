@@ -4,7 +4,8 @@
 import { buildHonoApp, httpProvider, PAGE_RENDERER, type PageRenderer, type RouteTable } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { type App, createApp, jsonLogger } from '@launchwrighthq/kernel';
-import { clientProvider, PAYLOAD_ID, type PagePayload, type ShellProps, type StreamAdapter, type StreamOptions } from '../../src/index.mts';
+import { PAYLOAD_ID, type PagePayload } from '../../src/index.mts';
+import { clientProvider, type ShellProps, type StreamAdapter, type StreamOptions } from '../../src/services/server.mts';
 
 export interface ServedRenderer {
   app: App;

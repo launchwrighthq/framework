@@ -196,7 +196,7 @@ A bad key fails `app.boot()` with `BootError` that names the key, for example `s
 
 ```ts
 import { buildHonoApp, routes } from '@launchwrighthq/http';
-import { i18nProvider } from '@launchwrighthq/i18n';
+import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { createApp } from '@launchwrighthq/kernel';
 import { defineSitemapSource, jsonLdScript, organization, SEO, SEO_ROUTE_TABLES, seoProvider, seoRoutes, SITEMAPS } from '@launchwrighthq/seo';
 

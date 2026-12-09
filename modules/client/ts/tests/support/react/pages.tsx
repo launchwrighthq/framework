@@ -13,12 +13,12 @@ import {
   type PageModule,
   type PageProps,
   type ReactPage,
-  reactAdapter,
   redirect,
   SessionGate,
   useMiniApp,
   useStore,
 } from '../../../src/react/index.mts';
+import { reactAdapter } from '../../../src/react/services/server.mts';
 import { type DocumentOptions, type PageDocument, pageDocument, ROUTES } from '../solid/document.mts';
 
 export interface PagesApi {

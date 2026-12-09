@@ -1,6 +1,6 @@
 // The node app of the React fixture: http and client, one route table of page routes. The client
 // provider binds the page renderer from the built bundle in `dist/web/` at boot.
-import { clientProvider } from '@launchwrighthq/client';
+import { clientProvider } from '@launchwrighthq/client/server';
 import { buildHonoApp, httpProvider, routes } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { type App, createApp, jsonLogger } from '@launchwrighthq/kernel';

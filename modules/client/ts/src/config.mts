@@ -1,4 +1,5 @@
-import { LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
+import { z } from '@launchwrighthq/kernel/zod-mode';
 import { CONTINUATION_ROUTE_MAX } from './services/deep-links.mts';
 import { PUSH_COOLOFF_MS } from './services/push-ask.mts';
 import { STALE_SETTLED_MS } from './services/stale-bundle.mts';

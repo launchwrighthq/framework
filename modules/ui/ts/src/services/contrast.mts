@@ -1,6 +1,6 @@
 // The WCAG 2.2 contrast check of the colour roles. A text pair needs 4.5:1 (success criterion
 // 1.4.3), a non-text pair such as a field border needs 3:1 (1.4.11).
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import type { ColorRole, ColorRoles, ThemeTokens } from './scheme.mts';
 import { STATUS_TONES } from './status.mts';
 

@@ -2,7 +2,7 @@
 // and the React client entry share. Dev stops on a mismatch. Production sends one report to the
 // server and keeps a working page that the client renders.
 import type { NamespaceLoader } from '@launchwrighthq/i18n';
-import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
+import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel/errors';
 import { type PagePayload, readPayload, ROOT_ID } from './document.mts';
 import { createClientI18n, type ClientI18n } from './i18n.mts';
 import { type MiniApp, startMiniApp, type StartMiniAppOptions } from './mini-app.mts';

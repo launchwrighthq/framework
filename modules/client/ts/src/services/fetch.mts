@@ -1,5 +1,6 @@
 // The one `fetch` of client code: credentials, the CSRF header of `http`, and one error type.
-import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { type Clock, systemClock } from '@launchwrighthq/kernel/clock';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import { UNSAFE_METHODS } from '@launchwrighthq/kernel/fetch';
 
 /** The CSRF cookie and header of the `http` module (double-submit check). */

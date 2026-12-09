@@ -2,7 +2,7 @@
 // Mini App address signs the launch for the persona's Telegram id, strips `?qa=` before the app
 // bundle runs, and refuses a persona that the QA world did not seed. Dev only: every code path
 // here carries the marker `lw-qa-dev-only`, and a production build must not contain it.
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 
 /** The string that marks dev-only QA code. `lw qa check` fails a production build that holds it. */
 export const QA_DEV_MARKER = 'lw-qa-dev-only';

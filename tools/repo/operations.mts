@@ -1,6 +1,7 @@
 // The operations contract: contracts/operations/<module>.json lists the public operations of each
 // shared module, and of each verify surface (`[surface]` of a ts or py module), per runtime. A
-// public operation is a value that the TS `.` entry exports, or a name of the Python `__all__`.
+// public operation is a value that the TS `.` entry or `./server` entry exports, or a name of the
+// Python `__all__`.
 // An entry pairs the name of each runtime (`Class.method` names a method of an exported class).
 // An entry with one runtime names its reason: free text, or an id of contracts/operations/reasons.json.
 //   node --import tsx tools/repo/operations.mts            check the tree
@@ -89,21 +90,26 @@ export function pythonAll(text: string): string[] {
   return all ? [...all[1]!.matchAll(/["']([^"']+)["']/g)].map((m) => m[1]!) : [];
 }
 
-/** The `.` entry of `ts/package.json`, else `ts/src/index.mts`. */
-function tsEntry(moduleDir: string): string | null {
+/** The `.` entry of `ts/package.json` (else `ts/src/index.mts`), then its `./server` entry when it has one. */
+function tsEntries(moduleDir: string): string[] {
   const pkgPath = join(moduleDir, 'ts', 'package.json');
-  if (!existsSync(pkgPath)) return null;
+  if (!existsSync(pkgPath)) return [];
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { exports?: unknown };
-  const dot = typeof pkg.exports === 'string' ? pkg.exports : (pkg.exports as Record<string, unknown> | undefined)?.['.'];
-  const leaf = typeof dot === 'string' ? dot : ((dot as Record<string, unknown> | undefined)?.import ?? './src/index.mts');
-  const file = join(moduleDir, 'ts', leaf as string);
-  return existsSync(file) ? file : null;
+  const named = typeof pkg.exports === 'string' ? { '.': pkg.exports } : ((pkg.exports as Record<string, unknown> | undefined) ?? {});
+  const leaf = (value: unknown): unknown => (typeof value === 'string' ? value : (value as Record<string, unknown> | undefined)?.import);
+  const leaves = [leaf(named['.']) ?? './src/index.mts', leaf(named['./server'])].filter((l): l is string => typeof l === 'string');
+  return leaves.map((l) => join(moduleDir, 'ts', l)).filter((file) => existsSync(file));
 }
 
 export function runtimeExports(moduleDir: string, module: string, runtime: Runtime): Exports {
   if (runtime === 'ts') {
-    const entry = tsEntry(moduleDir);
-    return entry === null ? { values: new Set(), types: new Set() } : tsEntryExports(entry);
+    const out: Exports = { values: new Set(), types: new Set() };
+    for (const entry of tsEntries(moduleDir)) {
+      const found = tsEntryExports(entry);
+      for (const v of found.values) out.values.add(v);
+      for (const t of found.types) out.types.add(t);
+    }
+    return out;
   }
   const init = join(moduleDir, 'py', 'src', 'launchwright', module.replaceAll('-', '_'), '__init__.py');
   return { values: new Set(existsSync(init) ? pythonAll(readFileSync(init, 'utf8')) : []), types: new Set() };

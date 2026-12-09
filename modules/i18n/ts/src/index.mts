@@ -1,9 +1,9 @@
-// The public API of @launchwrighthq/i18n.
+// The public API of @launchwrighthq/i18n that a browser bundle can load: the translator, the catalog
+// types and the locale helpers. The provider, the catalog files and the LLM translation are
+// `@launchwrighthq/i18n/server`.
 export { type I18nConfig, i18nConfig, localeInfoSchema } from './config.mts';
-export { type TranslatePayload, translateJob, translatePayload } from './jobs/translate.job.mts';
-export { i18nProvider } from './provider.mts';
 export { type CheckOptions, type CheckReport, checkCatalogs } from './services/check.mts';
-export { type CatalogSet, fileLoader, readCatalogs, readManifest, writeCatalog, writeManifest } from './services/files.mts';
+export type { CatalogSet } from './services/files.mts';
 export { driftedKeys, flattenNamespaces, fnv1a, missingKeys, sourceHashes } from './services/hashes.mts';
 export {
   type Catalog,
@@ -35,17 +35,5 @@ export {
   parseAcceptLanguage,
 } from './services/resolver.mts';
 export { createSegmentRule, type SegmentRule, type SegmentRuleOptions } from './services/segments.mts';
-export { llmTranslator, loadLlm, type ProjectTranslateOptions, shippedPromptsDir, TRANSLATE_PROMPT, TRANSLATE_TASK, translateProject, translationLibrary } from './services/llm.mts';
-export {
-  placeholdersOf,
-  translateCatalogs,
-  type TranslateEntry,
-  translationError,
-  type TranslateOptions,
-  type TranslateReport,
-  type TranslateRequest,
-  translationWork,
-  type Translator,
-} from './services/translate.mts';
 export { renderStandaloneSegments, type StandaloneOptions } from './services/standalone.mts';
 export { LOCALE_REGISTRY, LOCALE_RESOLVER, MESSAGES } from './tokens.mts';

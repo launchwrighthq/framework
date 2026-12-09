@@ -1,7 +1,7 @@
 // The stamp of the client bundle. The `build` presets define `import.meta.env.LW_VERSION` and
 // `import.meta.env.LW_RELEASE`. Code that no Vite build compiled reads
 // `0.0.0` and `dev`.
-import { DEV_RELEASE, NO_VERSION } from '@launchwrighthq/kernel';
+import { DEV_RELEASE, NO_VERSION } from '@launchwrighthq/kernel/stamp';
 
 declare global {
   // The same shape as `vite/client`, so the two declarations merge.

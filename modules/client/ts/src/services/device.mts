@@ -1,7 +1,7 @@
 // The device of the client: a device key made once and kept, the
 // time zone of the device, one launch report per launch to `POST /auth/devices/seen`, and the
 // bearer session token of the platforms that declare `bearer` or `native`.
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import { createClientFetch, type FetchFn, responseError } from './fetch.mts';
 import type { Platform } from './platform.mts';
 

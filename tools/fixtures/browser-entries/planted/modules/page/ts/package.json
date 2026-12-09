@@ -1,0 +1,4 @@
+{
+  "name": "@launchwrighthq/page",
+  "exports": { ".": "./src/index.mts", "./clean": "./src/services/clean.mts" }
+}

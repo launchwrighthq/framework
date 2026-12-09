@@ -1,4 +1,4 @@
-import { type Token, token } from '@launchwrighthq/kernel';
+import { type Token, token } from '@launchwrighthq/kernel/tokens';
 import type { ClientSettings, ClientSettingsPart } from './config.mts';
 import type { MinVersions } from './services/min-version.mts';
 import type { DevServers } from './services/ssr-binding.mts';

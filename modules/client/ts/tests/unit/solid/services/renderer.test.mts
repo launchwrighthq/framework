@@ -3,7 +3,7 @@
 import { routes } from '@launchwrighthq/http';
 import { describe, expect, it } from 'vitest';
 import { FRAMEWORK_TEMPLATE } from '../../../../src/index.mts';
-import { createSolidServerEntry, solidAdapter } from '../../../../src/solid/index.mts';
+import { createSolidServerEntry, solidAdapter } from '../../../../src/solid/services/server.mts';
 import { payloadOf, serveRenderer } from '../../../support/fake-adapter.mts';
 import { type DocumentOptions, pageDocument, pageShell } from '../../../support/solid/document.mts';
 import { holdSlow, pages, type PagesApi, root, ROUTES, slow } from '../../../support/solid/pages.tsx';

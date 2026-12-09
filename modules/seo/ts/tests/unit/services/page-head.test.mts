@@ -1,6 +1,7 @@
 import { cacheProvider } from '@launchwrighthq/cache';
 import { PAGE_HEAD, type PageHeadSource, type RequestContext, type RouteEntry, routes } from '@launchwrighthq/http';
-import { i18nProvider, MESSAGES } from '@launchwrighthq/i18n';
+import { MESSAGES } from '@launchwrighthq/i18n';
+import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { type App, createApp } from '@launchwrighthq/kernel';
 import { OG_TEMPLATES, RENDERER, rendererProvider } from '@launchwrighthq/renderer';
 import { storageProvider } from '@launchwrighthq/storage';

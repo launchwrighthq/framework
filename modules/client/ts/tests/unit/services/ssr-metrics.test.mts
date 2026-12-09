@@ -2,7 +2,8 @@ import { routes } from '@launchwrighthq/http';
 import { CLOCK } from '@launchwrighthq/kernel';
 import { fakeClock } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
-import { CLIENT_SSR_METRICS, createPageRenderer, type RenderSample, sinkMetrics, type SsrMetrics } from '../../../src/index.mts';
+import { CLIENT_SSR_METRICS } from '../../../src/index.mts';
+import { createPageRenderer, type RenderSample, sinkMetrics, type SsrMetrics } from '../../../src/services/server.mts';
 import { fakeAdapter, payloadOf, serveRenderer } from '../../support/fake-adapter.mts';
 
 interface Sent {

@@ -1,5 +1,6 @@
-// The public API of @launchwrighthq/client: the UI-free core. It imports no UI library. The Solid
-// adapter is `@launchwrighthq/client/solid`, the React adapter `@launchwrighthq/client/react`.
+// The public API of @launchwrighthq/client: the UI-free core that a browser bundle can load. It
+// imports no UI library and no Node module. The Solid adapter is `@launchwrighthq/client/solid`, the
+// React adapter `@launchwrighthq/client/react`, and the server part `@launchwrighthq/client/server`.
 export {
   CLAIM_PARAM,
   type ClientConfig,
@@ -10,9 +11,6 @@ export {
   TELEGRAM_AUTH_PATH,
   withSettingsParts,
 } from './config.mts';
-export { clientProvider } from './provider.mts';
-export { clientRoutes } from './routes.mts';
-export { type MismatchReport, mismatchReport, reportHydration } from './http/hydration.mts';
 export { CLIENT_DEV_SERVERS, CLIENT_MIN_VERSIONS, CLIENT_SETTINGS, CLIENT_SETTINGS_PARTS, CLIENT_SSR_METRICS } from './tokens.mts';
 export { type ApiClientOptions, createApiClient, type GeneratedClientOptions } from './services/api.mts';
 export { type ApiToastHooks, type ApiToastOptions, apiToasts } from './services/api-toasts.mts';
@@ -84,27 +82,7 @@ export {
 } from './services/document.mts';
 export { collectedCookies, FORWARDED_HEADERS, type InProcessCall, inProcessApi, inProcessApiFetch } from './services/in-process-api.mts';
 export { REQUEST_SCOPE_KEY, requestState } from './services/request-state.mts';
-export { runInRequestScope } from './services/request-scope.mts';
 export { MOBILE_HINT, serverFacts } from './services/server-facts.mts';
-export { createServerRenderer, type ServerEntryModule, type ServerEntryOptions } from './services/server-entry.mts';
-export {
-  bindPageRenderers,
-  type BindPageRenderersOptions,
-  clientRoutesOf,
-  type CreateDevSsr,
-  type DevServers,
-  type DevSsrHandle,
-} from './services/ssr-binding.mts';
-export {
-  bindSsrMetrics,
-  HYDRATION_MISMATCH_METRIC,
-  type RenderSample,
-  sinkMetrics,
-  SSR_DURATION_METRIC,
-  SSR_PAYLOAD_METRIC,
-  type SsrMetrics,
-  type SsrMetricSink,
-} from './services/ssr-metrics.mts';
 export { type DocumentTemplate, type FilledTemplate, fillTemplate, FRAMEWORK_TEMPLATE, SSR_MARKERS, splitTemplate, type TemplateFill } from './services/template.mts';
 export {
   ClientApiError,
@@ -220,16 +198,6 @@ export {
   qaTelegramId,
 } from './services/qa-persona.mts';
 export { QA_STATES_ATTRIBUTE, QA_STATES_PATH, qaStatesPage, type QaStatesOptions } from '@launchwrighthq/qa-engine/states-host';
-export {
-  fileOf,
-  headersText,
-  isPublicPage,
-  prerender,
-  type PrerenderOptions,
-  type PrerenderRedirect,
-  type PrerenderResult,
-  redirectsText,
-} from './services/prerender.mts';
 export { type BundleStamp, bundleStamp } from './services/bundle-stamp.mts';
 export {
   CLIENT_HEADER,
@@ -245,7 +213,6 @@ export {
   type UpdateGate,
   type UpdateState,
 } from './services/client-version.mts';
-export { clientRegistrySchema, MIN_VERSION_KEYS, type MinVersionReader, MinVersions, minimumVersion } from './services/min-version.mts';
 export {
   createReleaseWatch,
   type NewVersionNoticeProps,
@@ -256,18 +223,6 @@ export {
   type ReleaseWatch,
   type ReleaseWatchOptions,
 } from './services/release.mts';
-export {
-  assetsFromManifest,
-  createPageRenderer,
-  type DocumentAssets,
-  DOCUMENT_HEADERS,
-  pageAssets,
-  type PageRendererOptions,
-  type ShellProps,
-  type StreamAdapter,
-  type StreamOptions,
-  type ViteManifestChunk,
-} from './services/renderer.mts';
 export {
   BUILD_MARKER,
   PRECACHE_MARKER,

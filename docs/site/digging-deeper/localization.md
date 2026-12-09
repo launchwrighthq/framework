@@ -120,8 +120,13 @@ work the same way. A text that is not valid ICU fails with `i18n.message.invalid
 
 ### Loading and Reading Messages {#loading-and-reading-messages}
 
-`i18nProvider` binds the tokens `MESSAGES`, `LOCALE_RESOLVER` and `LOCALE_REGISTRY`. Call
-`loadNamespace` before `t`. It loads the namespace for the locale and for the source locale, once:
+`i18nProvider` binds the tokens `MESSAGES`, `LOCALE_RESOLVER` and `LOCALE_REGISTRY`. The node app
+imports it from `@launchwrighthq/i18n/server`. That entry also holds the catalog file functions
+(`fileLoader`, `readCatalogs`, `writeCatalog`, `readManifest`, `writeManifest`) and the LLM
+translation. The root `@launchwrighthq/i18n` is browser-safe: it holds the translator
+(`createMessages`), the catalog types and the locale helpers, and it loads no `node:` module.
+
+Call `loadNamespace` before `t`. It loads the namespace for the locale and for the source locale, once:
 
 ```ts
 import { MESSAGES } from '@launchwrighthq/i18n';
@@ -140,7 +145,8 @@ key, it returns the key. `t` on a namespace that no locale loaded throws `i18n.n
 
 > [!NOTE]
 > A runtime without a file system, such as an edge app, binds `MESSAGES` again with `createMessages`
-> and its own `import()` loader. The provider uses `fileLoader(messagesDir)`.
+> and its own `import()` loader. The provider uses `fileLoader(messagesDir)` of
+> `@launchwrighthq/i18n/server`.
 
 ## Choosing the Locale of a Request {#choosing-the-locale-of-a-request}
 
@@ -250,7 +256,7 @@ A project replaces the prompt `i18n/translate` with its own `i18n/translate.prom
 `llm.prompts.dir`. To run the translation in the background, dispatch the job:
 
 ```ts
-import { translateJob } from '@launchwrighthq/i18n';
+import { translateJob } from '@launchwrighthq/i18n/server';
 import { QUEUE } from '@launchwrighthq/queue';
 
 await app.get(QUEUE).dispatch(translateJob, { locales: ['de'] });

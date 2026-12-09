@@ -11,8 +11,8 @@ import { createLlmTables } from '@launchwrighthq/llm/store/testing';
 import { type JobContext, QUEUE, queueProvider } from '@launchwrighthq/queue';
 import { afterEach, describe, expect, it } from 'vitest';
 import { i18nCommand } from '../../../src/commands/i18n.command.mts';
+import { fnv1a } from '../../../src/index.mts';
 import {
-  fnv1a,
   i18nProvider,
   llmTranslator,
   placeholdersOf,
@@ -23,7 +23,7 @@ import {
   translateJob,
   translationError,
   translationWork,
-} from '../../../src/index.mts';
+} from '../../../src/services/server.mts';
 import { CATALOGS } from '../../support/paths.mts';
 
 const PROMPTS_DIR = await shippedPromptsDir();

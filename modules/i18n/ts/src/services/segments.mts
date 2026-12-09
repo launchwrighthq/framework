@@ -5,7 +5,7 @@
 // list, never written out. The `legacy` map keeps old short segments working after a sibling
 // made them ambiguous (`zh` to `zh-TW`). `lw i18n segments` writes the output of this rule into
 // a standalone file for the edge app, and a test keeps the two equal.
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import { baseOf } from './registry.mts';
 
 export interface SegmentRuleOptions {

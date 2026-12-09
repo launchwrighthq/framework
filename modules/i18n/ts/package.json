@@ -4,7 +4,8 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.mts"
+    ".": "./src/index.mts",
+    "./server": "./src/services/server.mts"
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",

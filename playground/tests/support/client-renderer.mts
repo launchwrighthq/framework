@@ -4,9 +4,10 @@
 // no build gave a manifest.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createSolidServerEntry, type PageModule, type SolidPage } from '@launchwrighthq/client/solid';
+import { type PageModule, type SolidPage } from '@launchwrighthq/client/solid';
+import { createSolidServerEntry } from '@launchwrighthq/client/solid/server';
 import type { PageRenderer } from '@launchwrighthq/http';
-import { fileLoader } from '@launchwrighthq/i18n';
+import { fileLoader } from '@launchwrighthq/i18n/server';
 import * as root from '../../apps/client/src/root.tsx';
 import { pages as clientPages } from './client-pages.mts';
 

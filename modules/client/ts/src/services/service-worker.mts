@@ -1,7 +1,7 @@
 // The service worker of the web client and its precache stamping. The build writes the list of
 // hashed assets and a build id into the worker, so a return visit paints from the cache and a
 // new build installs a new cache.
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import type { Plugin } from 'vite';
 
 /** The markers that `stampServiceWorker` replaces. A worker source must hold both. */

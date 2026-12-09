@@ -1,6 +1,6 @@
 // The API client of client code: the typed client that `lw contract` generates (`api.gen.mts`),
 // with credentials, CSRF, auth, locale and client headers, the release signal and one error type.
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import { CLIENT_HEADER, type ClientSurface, clientHeaderValue, type UpdateGate } from './client-version.mts';
 import { type ClientApiError, type ClientFetchOptions, createClientFetch, type FetchFn, toClientError } from './fetch.mts';
 import { platform } from './platform.mts';

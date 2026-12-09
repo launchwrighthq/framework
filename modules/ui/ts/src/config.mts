@@ -1,4 +1,4 @@
-import { z } from '@launchwrighthq/kernel';
+import { z } from '@launchwrighthq/kernel/zod-mode';
 
 /** Config section `ui`: the name of the active theme, for example `default`. */
 export const uiConfig = z.strictObject({

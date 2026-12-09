@@ -1,6 +1,7 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { type Catalog, createMessages, fileLoader, formatMessage, messageSyntaxError } from '../../../src/index.mts';
+import { type Catalog, createMessages, formatMessage, messageSyntaxError } from '../../../src/index.mts';
+import { fileLoader } from '../../../src/services/server.mts';
 import { CATALOGS, fixture, type IcuCase } from '../../support/paths.mts';
 
 const DATA: Record<string, Record<string, Catalog>> = {

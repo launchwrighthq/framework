@@ -1,6 +1,6 @@
 // State per request on the server, one value per tab in the browser. This file imports no Node
 // module: on the server it reads the scope storage that `request-scope.mts` puts on `globalThis`.
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 
 /** The `globalThis` key of the request scope storage that `request-scope.mts` creates. */
 export const REQUEST_SCOPE_KEY = Symbol.for('launchwright.client.requestScope');

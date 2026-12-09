@@ -1,6 +1,7 @@
 // The document template of a server render: the built `index.html` of the web app, split at its
 // three markers. The renderer fills the head marker, the body marker and the scripts marker.
-import { escapeHtml, LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
+import { escapeHtml } from '@launchwrighthq/kernel/html';
 
 export const SSR_MARKERS = { head: '<!--ssr-head-->', body: '<!--ssr-body-->', scripts: '<!--ssr-scripts-->' } as const;
 

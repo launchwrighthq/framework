@@ -4,7 +4,7 @@
 import { buildHonoApp, httpProvider, PAGE_RENDERER, type PageRenderer, routes } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { type App, createApp, jsonLogger, type Provider, type Stamp } from '@launchwrighthq/kernel';
-import { clientProvider } from '../../src/index.mts';
+import { clientProvider } from '../../src/services/server.mts';
 
 /** The stamp of a test app: config section `stamp`, as the project loader fills it. */
 export const TEST_STAMP: Stamp = { version: '1.4.0', release: '1842-a1b2c3d', commit: null, builtAt: '2026-11-15T10:00:00.000Z' };

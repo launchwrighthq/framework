@@ -1,5 +1,5 @@
 import { routes } from '@launchwrighthq/http';
-import { i18nProvider } from '@launchwrighthq/i18n';
+import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { BootError, createApp } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
 import { defineSitemapSource, jsonLdScript, organization, SEO, SEO_ROUTE_TABLES, seoProvider, seoRoutes, SITEMAPS } from '../../src/index.mts';

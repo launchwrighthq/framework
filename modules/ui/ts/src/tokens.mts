@@ -1,4 +1,4 @@
-import { token } from '@launchwrighthq/kernel';
+import { token } from '@launchwrighthq/kernel/tokens';
 import type { Theme } from './services/theme.mts';
 
 /** Every theme that a theme provider registered, by name. */

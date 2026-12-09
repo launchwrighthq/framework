@@ -1,7 +1,7 @@
 // The stamp of a build: config section `stamp`.
-import { z } from 'zod';
 import { systemClock } from './clock.mts';
 import { LaunchwrightError } from './errors.mts';
+import { z } from './zod-mode.mts';
 
 /** The release id of a local run, and of a build with no CI stamp. */
 export const DEV_RELEASE = 'dev';

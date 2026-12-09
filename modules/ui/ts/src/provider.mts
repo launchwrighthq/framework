@@ -1,4 +1,6 @@
-import { BootError, CONFIG, provider } from '@launchwrighthq/kernel';
+import { BootError } from '@launchwrighthq/kernel/errors';
+import { provider } from '@launchwrighthq/kernel/provider';
+import { CONFIG } from '@launchwrighthq/kernel/tokens';
 import { type UiConfig, uiConfig } from './config.mts';
 import type { Theme } from './services/theme.mts';
 import { THEME, THEMES } from './tokens.mts';

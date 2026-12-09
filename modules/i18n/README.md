@@ -9,7 +9,14 @@ locale segment rule for the server, the edge app and the client, a request local
 | Side | Package | Import |
 |---|---|---|
 | TS | `@launchwrighthq/i18n` | `import { createLocaleResolver } from '@launchwrighthq/i18n'` |
+| TS, server only | `@launchwrighthq/i18n/server` | `import { i18nProvider } from '@launchwrighthq/i18n/server'` |
 | Python | `launchwright-i18n` | `from launchwright.i18n import LocaleResolver` |
+
+The TS root is browser-safe. It holds the translator (`createMessages`), the catalog types and
+the locale helpers, and no file that it loads imports a `node:` module or names
+`@launchwrighthq/llm`. `@launchwrighthq/i18n/server` holds `i18nProvider`, `translateJob`, the
+catalog files (`fileLoader`, `readCatalogs`, `readManifest`, `writeCatalog`, `writeManifest`), the
+translation run (`translateCatalogs`) and the LLM translation (`translateProject`, `llmTranslator`).
 
 ## Locale registry
 
@@ -107,7 +114,8 @@ row and a bad legacy entry each fail boot with `BootError` that names the key.
 
 ```ts
 import { createApp } from '@launchwrighthq/kernel';
-import { i18nProvider, LOCALE_RESOLVER, MESSAGES } from '@launchwrighthq/i18n';
+import { LOCALE_RESOLVER, MESSAGES } from '@launchwrighthq/i18n';
+import { i18nProvider } from '@launchwrighthq/i18n/server';
 
 const app = createApp({
   providers: [i18nProvider],
@@ -154,7 +162,7 @@ Configure the task chain in the `llm` section, for example `tasks: { 'i18n.trans
 
 ```ts
 import { QUEUE } from '@launchwrighthq/queue';
-import { translateJob } from '@launchwrighthq/i18n';
+import { translateJob } from '@launchwrighthq/i18n/server';
 
 await app.get(QUEUE).dispatch(translateJob, { locales: ['de-DE'] });
 ```

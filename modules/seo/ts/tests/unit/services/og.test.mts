@@ -1,6 +1,6 @@
 import { cacheProvider } from '@launchwrighthq/cache';
 import { routes } from '@launchwrighthq/http';
-import { i18nProvider } from '@launchwrighthq/i18n';
+import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { type App, createApp, provider } from '@launchwrighthq/kernel';
 import { OG_TEMPLATES, pngSize, RENDERER, rendererProvider, rendererRoutes } from '@launchwrighthq/renderer';
 import { storageProvider } from '@launchwrighthq/storage';

@@ -1,0 +1,4 @@
+{
+  "name": "@launchwrighthq/base",
+  "exports": { ".": "./src/index.mts", "./text": "./src/services/text.mts" }
+}

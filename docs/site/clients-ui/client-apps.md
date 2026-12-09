@@ -46,6 +46,7 @@ synced:
 - [Introduction](#introduction)
 - [The Client Apps](#the-client-apps)
   - [The Web Client](#the-web-client)
+  - [Browser and Server Entries](#browser-and-server-entries)
   - [The Client Router](#the-client-router)
   - [Browser-Only Parts](#browser-only-parts)
   - [Server Facts](#server-facts)
@@ -111,6 +112,25 @@ no route answers gets `index.html` with `Cache-Control: no-store`, and a path un
 gets the document. With no build, the boot logs `client.web_build.missing` and mounts nothing. A
 dev process mounts nothing, because Vite serves the app there.
 [Deployment](../getting-started/deployment.md) describes the image check of this build.
+
+### Browser and Server Entries {#browser-and-server-entries}
+
+The `client` package has browser-safe entries and server entries. A browser file imports only the
+browser-safe entries. No file that they load imports a `node:` module or `@hono/node-server`, so a
+browser build does not depend on tree shaking to stay free of Node built-ins.
+
+| Entry | Runs in | Holds |
+|---|---|---|
+| `@launchwrighthq/client` | Browser and server | The API client, the page and route types, the `Platform` seam, the Mini App and PWA helpers. |
+| `@launchwrighthq/client/solid`, `@launchwrighthq/client/react` | Browser and server | `startClient`, `loader`, `head`, `SessionGate` and the hooks of one UI library. |
+| `@launchwrighthq/client/server` | Server only | `clientProvider`, `clientRoutes`, the page renderer, `prerender` and the minimum versions. |
+| `@launchwrighthq/client/solid/server`, `@launchwrighthq/client/react/server` | Server only | `createSolidServerEntry` or `createReactServerEntry`, and the adapter of the library. |
+
+The node app registers the provider from the server entry:
+
+```ts
+import { clientProvider } from '@launchwrighthq/client/server';
+```
 
 ### The Web Client {#the-web-client}
 
@@ -609,7 +629,7 @@ A marketing site needs no server at request time. `prerender` renders each publi
 file. `fetch` is the `fetch` of the Hono app of `buildHonoApp` with a bound `PAGE_RENDERER`:
 
 ```ts
-import { prerender } from '@launchwrighthq/client';
+import { prerender } from '@launchwrighthq/client/server';
 
 const result = await prerender({
   routes: [publicRoutes],

@@ -3,7 +3,7 @@
 //
 // A key is `<namespace>.<path>`: `common.nav.home` is `nav.home` in namespace `common`, which is
 // the file `<dir>/<locale>/common.json` for the file loader. The drift manifest uses the same keys.
-import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
+import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel/errors';
 import { IntlMessageFormat } from 'intl-messageformat';
 
 /** A nested dictionary of one namespace. Leaves are ICU messages. */

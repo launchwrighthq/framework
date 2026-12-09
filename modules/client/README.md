@@ -8,12 +8,17 @@ seam, the Solid and React SSR adapters, the Telegram Mini App and the PWA. Spec 
 
 | Import | Runs in | Content |
 |---|---|---|
-| `@launchwrighthq/client` | browser, Node, React Native | API client factory, i18n runtime, tokens, `Platform` seam, Telegram, Mini App, PWA, release signal, page renderer core, provider |
-| `@launchwrighthq/client/solid` | browser and Node | `loader`, `head`, `PageProps`, `solidAdapter`, `createSolidServerEntry`, `startClient` (also `hydratePage`), `ClientOnly`, `SessionGate`, `useMiniApp`, `FactsProvider`, `useNow`, `useTimeZone`, `useViewport`, `useStore`, `useNewVersion`, `NewVersionNotice`, `useUpdateRequired` |
-| `@launchwrighthq/client/react` | browser and Node | the same names for React 19 (`reactAdapter`, `createReactServerEntry`); the server renderer needs Node |
+| `@launchwrighthq/client` | browser, Node, React Native | API client factory, i18n runtime, tokens, `Platform` seam, Telegram, Mini App, PWA, release signal, page and route types, document helpers |
+| `@launchwrighthq/client/server` | Node | `clientProvider`, `clientRoutes`, the page renderer core (`createPageRenderer`, `createServerRenderer`, `bindPageRenderers`), `runInRequestScope`, the hydration report route, the SSR metrics, `prerender` and the minimum versions (`MinVersions`, `clientRegistrySchema`) |
+| `@launchwrighthq/client/solid` | browser and Node | `loader`, `head`, `PageProps`, `SolidPage`, `startClient` (also `hydratePage`), `ClientOnly`, `SessionGate`, `useMiniApp`, `FactsProvider`, `useNow`, `useTimeZone`, `useViewport`, `useStore`, `useNewVersion`, `NewVersionNotice`, `useUpdateRequired` |
+| `@launchwrighthq/client/solid/server` | Node | `solidAdapter`, `createSolidServerEntry` |
+| `@launchwrighthq/client/react` | browser and Node | the same names as `@launchwrighthq/client/solid` for React 19, with `ReactPage` |
+| `@launchwrighthq/client/react/server` | Node | `reactAdapter`, `createReactServerEntry`; the server renderer needs Node |
 
-The core imports no UI library. The package has no side effects, so a client bundle keeps only
-what it imports. A client entry that imports `startClient` does not get the server renderer.
+The core imports no UI library. The root, `./solid` and `./react` are browser-safe: no file that
+they load imports a `node:` module or `@hono/node-server`, so a browser build does not depend on
+tree shaking to stay free of Node built-ins. Code that runs in the server process imports the
+`/server` entries. A browser file never imports one.
 
 The Solid adapter routes with `@solidjs/router`, and the React adapter with `react-router` in data
 mode. Both are optional peer dependencies: install the one of your UI library.
@@ -52,7 +57,7 @@ same functions.
 
 ```ts
 // entry-server: the boot binding of the serving node app calls createRenderer
-import { createSolidServerEntry } from '@launchwrighthq/client/solid';
+import { createSolidServerEntry } from '@launchwrighthq/client/solid/server';
 export const createRenderer = (opts) => createSolidServerEntry({ ...opts, pages, root });
 
 // entry-client
@@ -349,7 +354,7 @@ null for no minimum). Merge `clientRegistrySchema` into the project registry:
 
 ```ts
 import { defineConfigRegistry } from '@launchwrighthq/config';
-import { clientRegistrySchema } from '@launchwrighthq/client';
+import { clientRegistrySchema } from '@launchwrighthq/client/server';
 
 export const registry = defineConfigRegistry(z.object({ client: clientRegistrySchema, ...own }));
 ```

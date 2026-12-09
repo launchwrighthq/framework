@@ -1,6 +1,6 @@
 import { buildHonoApp, HTTP_SIZING, routes, type RouteTable } from '@launchwrighthq/http';
 import { FIXED_SIZING } from '@launchwrighthq/http/testing';
-import { i18nProvider } from '@launchwrighthq/i18n';
+import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { type App, createApp, jsonLogger } from '@launchwrighthq/kernel';
 import { SEO_ROUTE_TABLES, seoProvider, seoRoutes } from '../../src/index.mts';
 

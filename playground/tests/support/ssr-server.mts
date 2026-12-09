@@ -8,10 +8,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bindPageRenderers, type ServerEntryModule } from '@launchwrighthq/client';
-import { createReactServerEntry } from '@launchwrighthq/client/react';
-import { createSolidServerEntry } from '@launchwrighthq/client/solid';
-import { fileLoader } from '@launchwrighthq/i18n';
+import { bindPageRenderers, type ServerEntryModule } from '@launchwrighthq/client/server';
+import { createReactServerEntry } from '@launchwrighthq/client/react/server';
+import { createSolidServerEntry } from '@launchwrighthq/client/solid/server';
+import { fileLoader } from '@launchwrighthq/i18n/server';
 import { provider, SERVER_ENTRY_FILE, ssrOutDirs } from '@launchwrighthq/kernel';
 import * as root from '../../apps/client/src/root.tsx';
 import { playgroundSections } from '../../apps/api/src/main.mts';

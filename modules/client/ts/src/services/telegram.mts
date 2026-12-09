@@ -2,7 +2,7 @@
 // `telegram-web-app.js`; the launch parameters of the URL hash; the theme sync before first paint;
 // and the `initData` exchange with its error state (the Mini App signs in through an
 // API call, because Telegram puts `initData` in the hash and the first request is anonymous).
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import { TELEGRAM_AUTH_PATH } from '../config.mts';
 import { ClientApiError, createClientFetch, type FetchFn, responseError } from './fetch.mts';
 import { type HapticKind, type LaunchUser, NO_INSETS, type Platform, type SafeAreaInsets } from './platform.mts';

@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { LOCALE_RESOLVER as HTTP_LOCALE_RESOLVER, httpProvider } from '@launchwrighthq/http';
 import { BootError, createApp, jsonLogger, provider } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { i18nProvider, LOCALE_REGISTRY, LOCALE_RESOLVER, MESSAGES } from '../../src/index.mts';
+import { LOCALE_REGISTRY, LOCALE_RESOLVER, MESSAGES } from '../../src/index.mts';
+import { i18nProvider } from '../../src/services/server.mts';
 import { CATALOGS } from '../support/paths.mts';
 
 const silent = jsonLogger({ write: () => undefined });

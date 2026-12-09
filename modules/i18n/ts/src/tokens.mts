@@ -1,4 +1,4 @@
-import { token } from '@launchwrighthq/kernel';
+import { token } from '@launchwrighthq/kernel/tokens';
 import type { Messages } from './services/messages.mts';
 import type { LocaleRegistry } from './services/registry.mts';
 import type { I18nResolver } from './services/resolver.mts';

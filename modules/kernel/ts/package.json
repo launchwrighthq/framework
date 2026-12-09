@@ -6,13 +6,18 @@
   "exports": {
     ".": "./src/index.mts",
     "./args": "./src/services/args.mts",
+    "./clock": "./src/services/clock.mts",
     "./crypto": "./src/services/crypto.mts",
     "./errors": "./src/services/errors.mts",
     "./fetch": "./src/services/fetch.mts",
     "./fs": "./src/services/fs.mts",
+    "./html": "./src/services/html.mts",
+    "./provider": "./src/provider.mts",
     "./redact": "./src/services/redact.mts",
+    "./stamp": "./src/services/stamp.mts",
     "./testing": "./src/testing/index.mts",
     "./text": "./src/services/text.mts",
+    "./tokens": "./src/tokens.mts",
     "./zod-mode": "./src/services/zod-mode.mts"
   },
   "scripts": {

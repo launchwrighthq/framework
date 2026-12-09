@@ -1,7 +1,7 @@
 // Stale-bundle reload: after a deploy, an open page asks for chunks that are gone. One reload per
 // session loads the new document. The flag, the settle timer and the reload URL live in the
 // `createStaleReload` core of `@launchwrighthq/ui`, which the console shares.
-import { type Clock, systemClock } from '@launchwrighthq/kernel';
+import { type Clock, systemClock } from '@launchwrighthq/kernel/clock';
 import { createStaleReload, STALE_SETTLED_MS, type StaleReloadHistory, type StaleReloadLocation, type StaleReloadStorage } from '@launchwrighthq/ui';
 
 export { STALE_SETTLED_MS };

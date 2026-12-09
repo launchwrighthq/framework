@@ -1,6 +1,7 @@
-import { z, type ZodType } from 'zod';
+import type { ZodType } from 'zod';
 import { closestKey, knownKeys } from './services/config-keys.mts';
 import { type BootError, bootError, envFileFor, LaunchwrightError } from './services/errors.mts';
+import { z } from './services/zod-mode.mts';
 
 /** The validated project config, one section per module. */
 export interface ConfigStore {

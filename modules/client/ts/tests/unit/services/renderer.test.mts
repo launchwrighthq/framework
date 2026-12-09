@@ -2,19 +2,17 @@ import { HTTP_MIDDLEWARE, PAGE_HEAD, routes } from '@launchwrighthq/http';
 import type { ResolvedSsr } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
 import {
-  createPageRenderer,
   inProcessApi,
   notFound,
   type PageMap,
-  type PageRendererOptions,
   type RawApi,
   redirect,
   type RootModule,
   TELEGRAM_SDK_URL,
   TELEGRAM_THEME_SCRIPT_ID,
   telegramThemeScript,
-  type ViteManifestChunk,
 } from '../../../src/index.mts';
+import { createPageRenderer, type PageRendererOptions, type ViteManifestChunk } from '../../../src/services/server.mts';
 import { type FakeComponent, fakeAdapter, payloadOf, serveRenderer } from '../../support/fake-adapter.mts';
 
 const TEMPLATE =

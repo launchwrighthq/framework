@@ -4,7 +4,8 @@ import { createTestConfig } from '@launchwrighthq/config/testing';
 import { buildHonoApp, httpProvider, routes } from '@launchwrighthq/http';
 import { BootError, createApp, jsonLogger, LaunchwrightError, provider, type Provider, type Stamp, type Token, z } from '@launchwrighthq/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CLIENT_HEADER, CLIENT_SETTINGS, CLIENT_SETTINGS_PARTS, clientProvider, clientRegistrySchema, type ClientSettingsPart } from '../../src/index.mts';
+import { CLIENT_HEADER, CLIENT_SETTINGS, CLIENT_SETTINGS_PARTS, type ClientSettingsPart } from '../../src/index.mts';
+import { clientProvider, clientRegistrySchema } from '../../src/services/server.mts';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 
 const quiet = jsonLogger({ write: () => undefined });

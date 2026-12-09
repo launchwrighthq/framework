@@ -6,8 +6,11 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.mts",
+    "./server": "./src/services/server.mts",
     "./solid": "./src/solid/index.mts",
-    "./react": "./src/react/index.mts"
+    "./solid/server": "./src/solid/services/server.mts",
+    "./react": "./src/react/index.mts",
+    "./react/server": "./src/react/services/server.mts"
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",

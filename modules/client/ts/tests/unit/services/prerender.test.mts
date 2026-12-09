@@ -7,7 +7,7 @@ import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { createApp, jsonLogger } from '@launchwrighthq/kernel';
 import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
-import { fileOf, prerender } from '../../../src/index.mts';
+import { fileOf, prerender } from '../../../src/services/server.mts';
 
 const LOCALES = ['en', 'pt-BR'];
 

@@ -1,4 +1,4 @@
-import { i18nProvider } from '@launchwrighthq/i18n';
+import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { createApp } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
 import { linkTags, type LocaleSet, renderLinkTags, SEO, seoProvider } from '../../../src/index.mts';

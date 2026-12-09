@@ -2,7 +2,6 @@
 import { buildTokens } from '@launchwrighthq/ui';
 import { describe, expect, it } from 'vitest';
 import {
-  assetsFromManifest,
   chromeColors,
   createCatalogCache,
   createClientI18n,
@@ -10,7 +9,6 @@ import {
   headHtml,
   inlineScript,
   nativeTheme,
-  pageAssets,
   PageSignal,
   platform,
   redirect,
@@ -20,6 +18,7 @@ import {
   setPlatform,
   webPlatform,
 } from '../../src/index.mts';
+import { assetsFromManifest, pageAssets } from '../../src/services/server.mts';
 
 describe('i18n runtime', () => {
   const catalogs = { en: { common: { hi: 'Hello {name}', only: 'English only' } }, fr: { common: { hi: 'Bonjour {name}' } } } as const;

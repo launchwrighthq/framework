@@ -2,7 +2,7 @@
 // tab as if Telegram had launched it. It signs `initData` with the bot token of the dev bot, so the
 // real `auth` route accepts it and the dev session is real.
 import type { HtmlTagDescriptor, IndexHtmlTransformContext, Plugin } from 'vite';
-import { messageOf } from '@launchwrighthq/kernel';
+import { messageOf } from '@launchwrighthq/kernel/errors';
 import { assertQaPersona, personaInUrl, personaProblem, qaBootScript, type QaPersonaCheck, qaLaunchUser, qaRefusalPage } from './qa-persona.mts';
 
 export interface DevTelegramUser {

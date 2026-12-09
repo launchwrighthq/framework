@@ -1,6 +1,7 @@
 // The theme plugin API: a theme is tokens from one seed, a component override map and
 // the email and og layouts. A theme package exports defineTheme() and themeProvider() of it.
-import { LaunchwrightError, messageOf, provider, type Provider } from '@launchwrighthq/kernel';
+import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel/errors';
+import { provider, type Provider } from '@launchwrighthq/kernel/provider';
 import { THEMES } from '../tokens.mts';
 import type { ComponentOverrides } from './classes.mts';
 import { mergeScale, renderCss, tailwindTheme, type Scale } from './css.mts';

@@ -1,6 +1,6 @@
 // The push ask: the rule of when to ask for Web Push, and the ask itself. The server says when a
 // user may be asked; the client checks what the browser allows and the cool-off after a "not now".
-import { type Clock, systemClock } from '@launchwrighthq/kernel';
+import { type Clock, systemClock } from '@launchwrighthq/kernel/clock';
 import type { FetchFn } from './fetch.mts';
 import { isIos } from './install.mts';
 import { isStandalone } from './platform.mts';

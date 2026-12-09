@@ -1,7 +1,7 @@
 // The release signal: the bundle knows its release from the build preset,
 // the server names its release in `x-lw-release`, and the new-version notice shows once per
 // release in a browser session.
-import { DEV_RELEASE } from '@launchwrighthq/kernel';
+import { DEV_RELEASE } from '@launchwrighthq/kernel/stamp';
 import { bundleStamp } from './bundle-stamp.mts';
 import { PAYLOAD_ID, readPayload } from './document.mts';
 import { createStore, type Store } from './store.mts';

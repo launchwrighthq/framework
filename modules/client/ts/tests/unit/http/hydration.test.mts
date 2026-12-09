@@ -2,7 +2,8 @@ import { buildHonoApp, httpProvider } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { createApp, jsonLogger } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { CLIENT_SSR_METRICS, clientProvider, HYDRATION_REPORT_PATH } from '../../../src/index.mts';
+import { CLIENT_SSR_METRICS, HYDRATION_REPORT_PATH } from '../../../src/index.mts';
+import { clientProvider } from '../../../src/services/server.mts';
 
 async function serve() {
   const lines: Array<Record<string, unknown>> = [];

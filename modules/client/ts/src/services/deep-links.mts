@@ -1,7 +1,7 @@
 // Deep links: a continuation names the route to open and an optional action to run there. The
 // registry runs it once, on the right route, after the session settles. A Telegram start
 // parameter carries a continuation as base64url JSON.
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 
 /** An action to run on arrival. `kind` picks the runner; the other fields are its data. */
 export interface ContinuationAction {

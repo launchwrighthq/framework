@@ -1,7 +1,7 @@
 // The locale of a request: the path segment, then the stored choice, then
 // `Accept-Language`, then the default. The `http` module calls it through its `LocaleResolver`
 // interface; this file matches that interface by shape and does not import `http`.
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import { baseOf, createLocaleRegistry, type LocaleRegistry } from './registry.mts';
 import { createSegmentRule, type SegmentRule } from './segments.mts';
 

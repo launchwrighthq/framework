@@ -1,6 +1,7 @@
 import { sweep } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
-import { checkCatalogs, driftedKeys, fnv1a, missingKeys, readCatalogs, sourceHashes } from '../../../src/index.mts';
+import { checkCatalogs, driftedKeys, fnv1a, missingKeys, sourceHashes } from '../../../src/index.mts';
+import { readCatalogs } from '../../../src/services/server.mts';
 import { CATALOGS, fixture } from '../../support/paths.mts';
 
 describe('drift hashes', () => {

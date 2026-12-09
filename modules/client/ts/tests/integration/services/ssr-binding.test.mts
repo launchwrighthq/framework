@@ -8,7 +8,8 @@ import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { type App, createApp, jsonLogger, resolveApps } from '@launchwrighthq/kernel';
 import { tmpDir } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { bindPageRenderers, type BindPageRenderersOptions, type DevServers, type DevSsrHandle, TELEGRAM_SDK_URL, TELEGRAM_THEME_SCRIPT_ID, telegramThemeScript } from '../../../src/index.mts';
+import { TELEGRAM_SDK_URL, TELEGRAM_THEME_SCRIPT_ID, telegramThemeScript } from '../../../src/index.mts';
+import { bindPageRenderers, type BindPageRenderersOptions, type DevServers, type DevSsrHandle } from '../../../src/services/server.mts';
 import { payloadOf } from '../../support/fake-adapter.mts';
 
 const BUNDLE = join(dirname(fileURLToPath(import.meta.url)), '../../support/ssr-bundle');

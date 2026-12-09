@@ -541,6 +541,11 @@ The default `hasPackage` is true for every module.
 - Tests sit in `modules/<m>/ts/tests/<tier>/` and resolve the dependencies of their own package.
   A test imports its module by relative path (`../../src/index.mts`) and uses the `z` that the
   kernel exports.
+- A file that a browser bundle loads imports no kernel root, because the root loads `node:`
+  modules. It imports a subpath: `@launchwrighthq/kernel/errors` (`LaunchwrightError`, `messageOf`),
+  `/clock` (`Clock`, `systemClock`), `/html` (`escapeHtml`), `/stamp` (`DEV_RELEASE`, `SEMVER`),
+  `/tokens` (`token`, `CONFIG`), `/provider` (`provider`), `/text`, `/fetch`, `/redact` and
+  `/zod-mode`, which exports `z` with the mode of a page already set.
 
 ## Links
 

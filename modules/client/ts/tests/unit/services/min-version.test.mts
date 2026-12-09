@@ -3,7 +3,8 @@ import { buildHonoApp, HTTP_MIDDLEWARE, httpProvider, routes } from '@launchwrig
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { createApp, jsonLogger } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { CLIENT_HEADER, type ClientSurface, MinVersions, minimumVersion } from '../../../src/index.mts';
+import { CLIENT_HEADER, type ClientSurface } from '../../../src/index.mts';
+import { MinVersions, minimumVersion } from '../../../src/services/server.mts';
 
 const table = routes((r) => r.get('/ping', () => ({ ok: true })));
 

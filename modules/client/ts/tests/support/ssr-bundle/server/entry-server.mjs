@@ -1,6 +1,6 @@
 // The server entry of a hand-made web app bundle: each page renders as its name and the base, so
 // a test sees which bundle answered.
-import { createServerRenderer } from '../../../../src/index.mts';
+import { createServerRenderer } from '../../../../src/services/server.mts';
 
 const ENCODER = new TextEncoder();
 

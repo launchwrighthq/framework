@@ -1,7 +1,7 @@
 // The API of a server render: a fetch that calls the Hono app of the same process, with the
 // cookie, the language and the forwarded headers of the incoming request. No socket opens.
 import type { RequestContext } from '@launchwrighthq/http';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import type { GeneratedClientOptions } from './api.mts';
 import type { FetchFn } from './fetch.mts';
 import type { RawApi, RootModule } from './page.mts';

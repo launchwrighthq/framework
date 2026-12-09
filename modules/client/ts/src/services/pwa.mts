@@ -1,7 +1,7 @@
 // The PWA: the web app manifest from the brand of a tenant, the PWA platform, Web Push
 // subscribe, and the session carry-over token that moves a browser session into the installed
 // app.
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import { CLAIM_PARAM } from '../config.mts';
 import { createClientFetch, type FetchFn, responseError } from './fetch.mts';
 import { type Platform, webPlatform } from './platform.mts';
