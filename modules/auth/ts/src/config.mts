@@ -48,8 +48,26 @@ export const authConfig = z.strictObject({
       touchMs: ms.default(60_000),
       /** The absolute life of a session made with `remember: false`. 24 hours. */
       shortMs: ms.default(86_400_000),
+      /**
+       * More session audiences by name, such as `operator`. The keys above are the audience
+       * `default`. A lifetime that an audience leaves out takes the value above.
+       */
+      audiences: z
+        .record(
+          z.string().regex(/^[a-z][a-z0-9-]*$/, 'must be a lower-case name such as operator'),
+          z.strictObject({
+            cookie: z.string().min(1),
+            idleMs: ms.optional(),
+            absoluteMs: ms.optional(),
+            touchMs: ms.optional(),
+            shortMs: ms.optional(),
+            /** True: a session of a user without a second factor reaches only the TOTP enrollment routes. */
+            totpRequired: z.boolean().default(false),
+          }),
+        )
+        .default({}),
     })
-    .default({ cookie: '__Host-lw_session', idleMs: 7 * 86_400_000, absoluteMs: 30 * 86_400_000, touchMs: 60_000, shortMs: 86_400_000 }),
+    .default({ cookie: '__Host-lw_session', idleMs: 7 * 86_400_000, absoluteMs: 30 * 86_400_000, touchMs: 60_000, shortMs: 86_400_000, audiences: {} }),
   identities: z
     .strictObject({
       /** True: a user holds at most one identity of each provider. A second one is refused with 409 `auth.identity.provider`. */

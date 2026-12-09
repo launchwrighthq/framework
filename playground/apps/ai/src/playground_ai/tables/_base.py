@@ -453,6 +453,7 @@ auth_sessions = sa.Table(
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('revoked_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('ended_reason', sa.Text(), nullable=True),
+    sa.Column('audience', sa.Text(), nullable=False, server_default=sa.text("'default'")),
     sa.UniqueConstraint('token_hash', name='auth_sessions_token_hash_unique'),
     sa.ForeignKeyConstraint(['user_id'], ['auth_users.id'], name='auth_sessions_user_id_auth_users_id_fk', ondelete='CASCADE', onupdate='NO ACTION'),
     sa.ForeignKeyConstraint(['device_id'], ['auth_devices.id'], name='auth_sessions_device_id_auth_devices_id_fk', ondelete='SET NULL', onupdate='NO ACTION'),

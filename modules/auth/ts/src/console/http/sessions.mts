@@ -24,6 +24,8 @@ export const sessionSchema = z.object({
   expiresAt: z.string(),
   /** True for the session of the request. */
   current: z.boolean(),
+  /** The session audience: `default`, or a name of `auth.sessions.audiences`. */
+  audience: z.string(),
 });
 export type SessionView = z.infer<typeof sessionSchema>;
 
@@ -50,6 +52,7 @@ export function sessionView(s: SessionInfo, ctx: RequestContext): SessionView {
     lastSeenAt: s.lastSeenAt.toISOString(),
     expiresAt: s.expiresAt.toISOString(),
     current: s.id === sessionActorOf(ctx)?.sessionId,
+    audience: s.audience,
   };
 }
 
@@ -96,6 +99,6 @@ export const revokeSession = endpoint({
     const found = await sessions.get(input.id);
     if (found === null || found.tenantId !== actor.tenantId) throw authError(404, 'auth.session.unknown', 'The session does not exist');
     const view = sessionView(await sessions.revoke(found.id, actor), ctx);
-    return view.current ? withBody(view, [sessions.clearCookie()]) : view;
+    return view.current ? withBody(view, [sessions.clearCookie(found.audience)]) : view;
   },
 });

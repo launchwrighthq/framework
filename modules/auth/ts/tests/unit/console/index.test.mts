@@ -12,6 +12,7 @@ import { authProvider, authTables, SESSIONS, USERS } from '../../../src/index.mt
 
 const SECRET = 'a-test-secret-that-is-long-enough-1234';
 const PLACE = { ip: '203.0.113.7', country: 'DE', device: 'Chrome on macOS' };
+const OPERATOR_COOKIE = '__Host-lw_operator';
 
 let t: ConsoleTest;
 /** Users of T1: the operator, a plain user, and a second plain user. */
@@ -29,7 +30,7 @@ beforeEach(async () => {
       secrets: { default: 'fake', sealed: { key: randomBytes(32).toString('base64'), indexKey: randomBytes(32).toString('base64') } },
       mail: { default: 'fake', from: 'App <noreply@example.com>' },
       cache: { default: 'memory' },
-      auth: { secret: SECRET, methods: { default: 'magic-link', drivers: { 'magic-link': {} } } },
+      auth: { secret: SECRET, methods: { default: 'magic-link', drivers: { 'magic-link': {} } }, sessions: { audiences: { operator: { cookie: OPERATOR_COOKIE } } } },
     },
     extensions: [authConsole],
   });
@@ -157,6 +158,19 @@ describe('authConsole', () => {
       expect(all.rows.map((r) => r.userId).sort()).toEqual([op, ada, bob].sort());
       const ada1 = (await (await t.call(op, `/v1/console/sessions?userId=${ada}`)).json()) as { rows: SessionView[]; total: number };
       expect(ada1.rows.map((r) => r.userId)).toEqual([ada]);
+    });
+
+    it('shows the audience of each session in the list', async () => {
+      await t.grant(op, ['console.enter']);
+      const plain = await session(T1, op);
+      const operator = await t.app.get(SESSIONS).create({ tenantId: T1, userId: op, method: 'magic-link', place: PLACE, audience: 'operator' });
+      const { rows } = (await (await t.call(op, '/v1/console/sessions')).json()) as { rows: SessionView[] };
+      expect(rows.map((r) => [r.id, r.audience]).sort()).toEqual(
+        [
+          [plain.id, 'default'],
+          [operator.session.id, 'operator'],
+        ].sort(),
+      );
     });
 
     it('revokes a session through the service, writes its audit row, and refuses a session of another user or tenant', async () => {

@@ -2,7 +2,6 @@
 # shrinks: split the function, then delete the line. tools/repo/function-length.mts reads it.
 modules/abtests/ts/src/client/services/store.mts:77 createAbtests 122
 modules/api/ts/src/services/endpoint.mts:274 endpoint 103
-modules/auth/ts/src/provider.mts:85 register 101
 modules/auth/ts/src/ui/services/react/sign-in.tsx:15 SignIn 115
 modules/auth/ts/src/ui/services/solid/account.tsx:43 Devices 104
 modules/auth/ts/src/ui/services/solid/sign-in.tsx:15 SignIn 115

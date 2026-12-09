@@ -123,6 +123,7 @@ export class AuthSignIn {
           ...(req.surface !== undefined ? { surface: req.surface } : {}),
           ...(req.transport !== undefined ? { transport: req.transport } : {}),
           ...(req.remember !== undefined ? { remember: req.remember } : {}),
+          ...(req.audience !== undefined ? { audience: req.audience } : {}),
         },
         tx,
       );

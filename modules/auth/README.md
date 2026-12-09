@@ -47,6 +47,7 @@ Section `auth`:
 | `sessions.idleMs`, `sessions.absoluteMs` | 7 days, 30 days | The idle and the absolute expiry of a user session. |
 | `sessions.touchMs` | 60000 | `last_seen_at` is written at most once in this time. |
 | `sessions.shortMs` | 24 hours | The absolute life of a session made with `remember: false` (`x-lw-remember: 0`). |
+| `sessions.audiences.<name>` | `{}` | One more session audience: `cookie` (required), `idleMs`, `absoluteMs`, `touchMs`, `shortMs` (default: the values above) and `totpRequired` (`false`). See [Session audiences](#session-audiences). |
 | `impersonation.idleMs`, `impersonation.absoluteMs` | 30 minutes, 8 hours | The expiry of an impersonation session. |
 | `totp.issuer`, `totp.trustMs`, `totp.challengeMs` | `Launchwright`, 30 days, 5 minutes | The issuer in the authenticator app, the life of a trusted browser, the life of the second-factor step. |
 | `totp.requiredFor` | `[]` | Role slugs whose holders must have the second factor on. Such a user without it gets 403 `auth.totp.required` on every session route but `totp.enroll`, `totp.verify`, `session.current` and `sign-out`. |
@@ -206,6 +207,41 @@ the `deviceId` of the session, so notify drops the push rows of a device that th
   `replaced`, `password-changed`, `password-reset`, `operator`, `device-forgotten` and
   `impersonation-stopped`. `revoke` and `revokeAll` stay as short forms.
 
+### Session audiences
+
+`sessions.audiences.<name>` defines one more kind of session with its own cookie and lifetimes.
+The top-level keys of `sessions` are the audience `default`.
+
+```ts
+auth: {
+  sessions: {
+    audiences: {
+      operator: { cookie: '__Host-lw_operator', idleMs: 900_000, absoluteMs: 28_800_000, totpRequired: true },
+    },
+  },
+}
+```
+
+| Rule | Behavior |
+|---|---|
+| Names | Lower-case letters, digits and `-`. An audience named `default` fails boot with `auth.config`. |
+| Keys | `cookie` is required. `idleMs`, `absoluteMs`, `touchMs` and `shortMs` fall back to the top-level values. `totpRequired` defaults to `false`. |
+| Cookie names | Two audiences with one cookie name fail boot with `auth.config`. |
+| Session row | Column `auth_sessions.audience`, not null, default `default`. A row made before the column is in the audience `default`. |
+| Route group | `r.group({ auth: 'session', middleware: [sessionAudience('operator')] }, ...)`. A group without it uses `default`. The inner group wins. An unknown name throws `auth.audience.unknown` when the routes are built. |
+| Request | The session reader of a route reads only the cookie of its audience and accepts only a session row of that audience. A bearer token of another audience answers 401. |
+| Sign-in | `authRoutes(app, { audience: 'operator', prefix: '/operator/auth' })` gives the table whose sign-in routes open a session of that audience. Mount one table for each audience. |
+| Lifetimes | A user session ends at the idle and the absolute lifetime of its own audience. An impersonation keeps `impersonation.idleMs` and `impersonation.absoluteMs`. |
+| Second factor | With `totpRequired: true`, a session of a user without a second factor reaches only `totp.enroll`, `totp.verify`, `session.current` and `sign-out`. Every other session route answers 403 `auth.totp.required`. `totp.requiredFor` still applies in every audience. |
+| Sign-out | Ends the session of the audience of the route and clears its cookie. The cookies of the other audiences stay. |
+| Same device | A sign-in ends the old session of the same user, device and audience as `replaced`. A user can hold one session of each audience in one browser. |
+| Other cookies | Another audience than `default` keeps `__Host-lw_origin_<audience>` and `__Host-lw_accounts_<audience>`. |
+| Console | Each row of `GET /v1/console/sessions` holds `audience`. |
+| Service | `create({ audience })`, `verify(token, { audience })`, `cookie(token, session)`, `cookieName(audience)` and `clearCookie(audience)` of `SessionService`. `SessionInfo.audience` and `ctx.actor.audience` hold the name. |
+
+`sessionGuardFor(audiences)` is the session guard that `authProvider` binds. `routeAudience(route)`
+gives the audience of a route, for a project handler that reads a session cookie itself.
+
 ## Accounts across devices
 
 The account machinery.
@@ -313,7 +349,8 @@ delivery or its death. With `queue.outbox.relay` or `queue.retention.enabled` of
 `authProvider` adds two guards to `HTTP_GUARDS`, after the guards of earlier providers:
 
 - `sessionGuard` for `auth: 'session'`. It sets `ctx.actor` to `{ id, userId, tenantId,
-  via: 'session', impersonatorId?, sessionId, kind, banner, pinned? }`. A route whose `auth` is only
+  via: 'session', impersonatorId?, sessionId, kind, banner, pinned?, audience }`. Only a session
+  of the audience of the route counts. A route whose `auth` is only
   `session` gets 401 `auth.unauthenticated` without a live session. For a list such as
   `['session', 'api-key']` it only sets the actor; the guard of the other method must refuse a
   request without an actor. A session of another tenant than the request scope does not count.
@@ -372,7 +409,7 @@ delivery or its death. With `queue.outbox.relay` or `queue.retention.enabled` of
 - refuses a target who holds a leaf that the actor does not hold (403 `auth.impersonate.escalation`),
   compared per scope: global, the actor's tenant and each tenant where the target has a role;
 - opens a session of kind `impersonation` with the real user in `impersonator_id`, the idle TTL
-  `impersonation.idleMs` and `banner: true`;
+  `impersonation.idleMs`, `banner: true` and the audience of the actor's session;
 - writes `auth.impersonate.start` as the real user.
 
 A request that the account header pinned to another account gets 409 `auth.account.pinned`.
@@ -384,7 +421,9 @@ stores both users. The route keeps the real session token in `__Host-lw_origin`.
 
 ## Routes
 
-`authRoutes(app)` gives the table with config `auth.routes` applied. Prefix `/auth`:
+`authRoutes(app)` gives the table with config `auth.routes` applied.
+`authRoutes(app, { audience, prefix })` gives it for one session audience under its own prefix.
+Prefix `/auth`:
 
 | Id | Route | Auth |
 |---|---|---|
@@ -639,9 +678,10 @@ async with session(engine) as s:
     caller = await verify_api_key(s, bearer_key)                       # actor with key_id | None
 ```
 
-- `verify_session(session, token, *, transport="cookie", tables=None, idle_ms=..., impersonation_idle_ms=..., now=None)`
+- `verify_session(session, token, *, transport="cookie", audience="default", tables=None, idle_ms=..., impersonation_idle_ms=..., now=None)`
   has the rules of the TS `verify`, but it never writes `last_seen_at`. A `bearer` session counts
-  only with `transport="bearer"`. The caller reads the token from `Authorization: Session <token>`
+  only with `transport="bearer"`. A session counts only in its own `audience`, and `idle_ms` is the
+  `idleMs` of that audience. The caller reads the token from `Authorization: Session <token>`
   or from the cookie.
 - `tables` is the `db.tables.auth` map (table key to physical name), else `auth_<key>`. An
   unknown key raises `auth.tables.unknown`.

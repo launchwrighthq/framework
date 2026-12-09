@@ -53,6 +53,8 @@ export interface SignInRequest {
   timezone?: string;
   /** The visitor cookie of the request. A sign-in attaches the visitor to the user. */
   visitorCookie?: string;
+  /** The session audience of the route. The session of the sign-in belongs to it. Default `default`. */
+  audience?: string;
 }
 
 /** A sign-in that is done. */
@@ -109,7 +111,7 @@ export interface AuthDeps {
 }
 
 /** The parts of a sign-in request that `openSession` reads. */
-export type OpenRequest = Pick<SignInRequest, 'tenantId' | 'place' | 'deviceKey' | 'surface' | 'transport' | 'remember' | 'timezone' | 'visitorCookie'> & { locale?: string };
+export type OpenRequest = Pick<SignInRequest, 'tenantId' | 'place' | 'deviceKey' | 'surface' | 'transport' | 'remember' | 'timezone' | 'visitorCookie' | 'audience'> & { locale?: string };
 
 /** The auth service: a facade over the sign-in, account and password parts. */
 export class AuthService {
@@ -172,7 +174,7 @@ export class AuthService {
     return this.signins.completeSecondFactor(challenge, proof, req);
   }
 
-  /** True when the user holds a role of `auth.totp.requiredFor` and has no second factor on. */
+  /** True when the user needs the second factor (a role of `auth.totp.requiredFor`, or an audience with `totpRequired`) and has none on. */
   secondFactorMissing(actor: SessionActor, roles?: () => Promise<ReadonlyArray<{ slug: string }>>): Promise<boolean> {
     return this.account.secondFactorMissing(actor, roles);
   }
@@ -187,8 +189,8 @@ export class AuthService {
     return this.account.disableTotp(actor);
   }
 
-  /** Starts an impersonation of `userId` by `actor`. It never gives more rights than the actor holds. */
-  impersonate(actor: Actor & { kind?: string }, userId: string, place: Place): Promise<{ token: string; session: SessionInfo }> {
+  /** Starts an impersonation of `userId` by `actor`, in the audience of the actor's session. It never gives more rights than the actor holds. */
+  impersonate(actor: Actor & { kind?: string; audience?: string }, userId: string, place: Place): Promise<{ token: string; session: SessionInfo }> {
     return this.account.impersonate(actor, userId, place);
   }
 

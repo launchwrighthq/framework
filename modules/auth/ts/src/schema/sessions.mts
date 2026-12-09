@@ -41,6 +41,8 @@ export const sessions = table(
     revokedAt: col.timestamp().nullable(),
     /** Why the session ended, for example `signed-out` or `replaced`. NULL while it is live. */
     endedReason: col.text().nullable(),
+    /** The session audience: `default`, or a name of `auth.sessions.audiences`. */
+    audience: col.text().default('default'),
   },
   (t) => [index().on(t.userId), index().on(t.deviceId)],
 );

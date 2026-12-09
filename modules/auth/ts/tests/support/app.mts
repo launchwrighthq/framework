@@ -32,6 +32,8 @@ export async function testApp(
     http?: Record<string, unknown>;
     queue?: Record<string, unknown>;
     tables?: RouteTable[];
+    /** More route tables that need the app, such as `authRoutes` of a second audience. */
+    mount?: (app: App) => RouteTable[];
     providers?: Provider[];
     clock?: Clock;
     register?: (app: App) => void;
@@ -64,7 +66,7 @@ export async function testApp(
   opts.register?.(app);
   app.instance(HTTP_SIZING, FIXED_SIZING);
   await app.boot();
-  const hono = buildHonoApp(app, [authRoutes(app), ...(opts.tables ?? [])]);
+  const hono = buildHonoApp(app, [authRoutes(app), ...(opts.tables ?? []), ...(opts.mount?.(app) ?? [])]);
   let closed = false;
   const t: TestApp = {
     app,

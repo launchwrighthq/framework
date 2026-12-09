@@ -1,10 +1,11 @@
 // Several accounts in one browser. Off by default: `auth.accounts.maxPerDevice = 1`. When it is above 1,
 // the session cookie holds the acting account and `__Host-lw_accounts` the tokens of the other
-// signed-in accounts of this browser.
+// signed-in accounts of this browser. Each session audience has its own pair of cookies.
 import type { HandlerArgs, RequestContext } from '@launchwrighthq/http';
 import { CLOCK } from '@launchwrighthq/kernel';
 import { clearCookie, readCookie, setCookie, withCookies } from '../services/cookies.mts';
 import { ACCOUNTS_COOKIE, accountTokens } from '../services/acting-account.mts';
+import { audienceCookie, routeAudience } from '../services/audiences.mts';
 import { authError } from '../services/errors.mts';
 import type { SessionInfo } from '../services/sessions.mts';
 import { AUTH, SESSIONS, USERS } from '../tokens.mts';
@@ -23,12 +24,22 @@ function assertOn(ctx: RequestContext): void {
 
 /** The live sessions of the accounts cookie, with their tokens. */
 async function liveOthers(ctx: RequestContext): Promise<Array<{ token: string; session: SessionInfo }>> {
-  return ctx.get(SESSIONS).verifyMany(accountTokens(ctx.req));
+  const audience = routeAudience(ctx.route);
+  return ctx.get(SESSIONS).verifyMany(accountTokens(ctx.req, audience), { audience });
+}
+
+/** The session of the session cookie of the route's audience, with its token. */
+async function heldSession(ctx: RequestContext): Promise<{ token: string | undefined; session: SessionInfo | null }> {
+  const sessions = ctx.get(SESSIONS);
+  const audience = routeAudience(ctx.route);
+  const token = readCookie(ctx.req, sessions.cookieName(audience));
+  return { token, session: await sessions.verify(token, { audience }) };
 }
 
 function accountsCookie(ctx: RequestContext, tokens: string[], session: SessionInfo): string {
-  if (tokens.length === 0) return clearCookie(ACCOUNTS_COOKIE);
-  return setCookie(ACCOUNTS_COOKIE, tokens.join(','), { maxAge: (session.expiresAt.getTime() - ctx.get(CLOCK).now()) / 1000 });
+  const name = audienceCookie(ACCOUNTS_COOKIE, session.audience);
+  if (tokens.length === 0) return clearCookie(name);
+  return setCookie(name, tokens.join(','), { maxAge: (session.expiresAt.getTime() - ctx.get(CLOCK).now()) / 1000 });
 }
 
 /**
@@ -38,9 +49,7 @@ function accountsCookie(ctx: RequestContext, tokens: string[], session: SessionI
  */
 export async function keepOtherAccount(ctx: RequestContext, signedIn: SessionInfo): Promise<string[]> {
   if (max(ctx) <= 1) return [];
-  const sessions = ctx.get(SESSIONS);
-  const current = readCookie(ctx.req, sessions.settings.cookie);
-  const held = await sessions.verify(current);
+  const { token: current, session: held } = await heldSession(ctx);
   if (current === undefined || held === null || held.userId === signedIn.userId) return [];
   const live = await liveOthers(ctx);
   const tokens = [current, ...live.filter((o) => o.session.userId !== signedIn.userId && o.session.id !== held.id).map((o) => o.token)].slice(0, max(ctx) - 1);
@@ -55,8 +64,7 @@ export async function listAccounts({ ctx }: HandlerArgs): Promise<Record<string,
   assertOn(ctx);
   const actor = actorOf(ctx);
   const users = ctx.get(USERS);
-  const sessions = ctx.get(SESSIONS);
-  const held = actor.pinned === true ? await sessions.verify(readCookie(ctx.req, sessions.settings.cookie)) : null;
+  const held = actor.pinned === true ? (await heldSession(ctx)).session : null;
   const rest = [...(held === null ? [] : [held]), ...(await liveOthers(ctx)).map((o) => o.session)].filter((s) => s.id !== actor.sessionId);
   const rows = [{ userId: actor.userId, current: true }, ...rest.map((s) => ({ userId: s.userId, current: false }))];
   const accounts = [];
@@ -75,7 +83,7 @@ export async function useAccount({ ctx }: HandlerArgs): Promise<Response> {
   const live = await liveOthers(ctx);
   const target = live.find((o) => o.session.userId === ctx.params.userId);
   if (target === undefined) throw authError(404, 'auth.account.unknown', 'This browser has no session of that account');
-  const current = readCookie(ctx.req, sessions.settings.cookie) ?? '';
+  const current = readCookie(ctx.req, sessions.cookieName(routeAudience(ctx.route))) ?? '';
   const rest = [current, ...live.filter((o) => o !== target).map((o) => o.token)].filter((t) => TOKEN.test(t));
   return withCookies(Response.json({ userId: target.session.userId }), [sessions.cookie(target.token, target.session), accountsCookie(ctx, rest, target.session)]);
 }

@@ -9,11 +9,12 @@ import { SEALED_BOX } from '@launchwrighthq/secrets';
 import { type AuthConfig, authConfig } from './config.mts';
 import { authIdentityPermissions, authPermissions } from './permissions.mts';
 import { AuthActivity, type EventSink } from './services/activity.mts';
+import { DEFAULT_AUDIENCE, namedAudiences } from './services/audiences.mts';
 import { AuthService } from './services/auth.mts';
 import { DbChallengeStore } from './services/challenges.mts';
 import { DeviceService } from './services/devices.mts';
 import { FoldHookRegistry, rbacFoldHook } from './services/fold-hooks.mts';
-import { permissionGuard, requestTenant, sessionGuard } from './services/guard.mts';
+import { permissionGuard, requestTenant, sessionGuardFor } from './services/guard.mts';
 import { LinkTokenService } from './services/link-tokens.mts';
 import { erasurePurgeJob } from './jobs/erasure-purge.job.mts';
 import { purgeJob } from './jobs/purge.job.mts';
@@ -24,7 +25,7 @@ import { AuthMethodManager } from './services/methods.mts';
 import { mailPeer, notifyPeer, type PeerMailManager, queuePeer } from './services/peers.mts';
 import { authRecipients } from './services/recipients.mts';
 import { SecondFactorManager } from './services/second-factor.mts';
-import { SessionService } from './services/sessions.mts';
+import { SessionService, type SessionSettings } from './services/sessions.mts';
 import { TotpService } from './services/totp.mts';
 import { UserDataService } from './services/user-data.mts';
 import { auditUserDataHook, authUserDataHook, ERASED } from './services/user-data-hooks.mts';
@@ -72,7 +73,7 @@ const mailTokens = new WeakMap<App, Token<PeerMailManager>>();
  * of `rbac`), `AUTH_USER_DATA_HOOKS` (with the hooks of `auth` and `audit`), `USER_DATA_SERVICE`,
  * `AUTH_ACTIVITY`, `AUTH_EVENT_SINK` and `ACCOUNTS` of the kernel. It adds the leaves of `auth`
  * and the session guard and the permission guard to `HTTP_GUARDS` (after the guards that an
- * earlier provider bound). Boot builds every configured method and second factor, so a missing
+ * earlier provider bound). A bad audience of `auth.sessions.audiences` fails with `auth.config`. Boot builds every configured method and second factor, so a missing
  * key fails boot with its key, adds the auth mail templates to `MAIL`, sends the events to the
  * queue outbox and schedules jobs `auth.purge` and `auth.erasure_purge` when the app has the
  * queue. Without the `mail` module, boot fails with `auth.mail.missing` while a mail feature is on.
@@ -83,6 +84,7 @@ export const authProvider = provider({
   config: { section: 'auth', schema: authConfig },
   register(app) {
     const cfg = app.get(CONFIG).section<AuthConfig>('auth');
+    const settings = sessionSettings(cfg);
     app.get(PERMISSIONS).register(authPermissions);
     app.get(PERMISSIONS).register(authIdentityPermissions);
     if (!app.has(AUTH_EVENT_SINK)) app.instance(AUTH_EVENT_SINK, busSink(app));
@@ -105,23 +107,7 @@ export const authProvider = provider({
         return user.status === 'blocked' ? 'blocked' : 'active';
       },
     }));
-    app.singleton(
-      SESSIONS,
-      (c) =>
-        new SessionService(
-          c.get(DB),
-          {
-            cookie: cfg.sessions.cookie,
-            idleMs: cfg.sessions.idleMs,
-            absoluteMs: cfg.sessions.absoluteMs,
-            touchMs: cfg.sessions.touchMs,
-            shortMs: cfg.sessions.shortMs,
-            impersonationIdleMs: cfg.impersonation.idleMs,
-            impersonationAbsoluteMs: cfg.impersonation.absoluteMs,
-          },
-          { rbac: c.get(RBAC), audit: c.get(AUDIT), activity: c.get(AUTH_ACTIVITY), clock: c.get(CLOCK) },
-        ),
-    );
+    app.singleton(SESSIONS, (c) => new SessionService(c.get(DB), settings, { rbac: c.get(RBAC), audit: c.get(AUDIT), activity: c.get(AUTH_ACTIVITY), clock: c.get(CLOCK) }));
     app.singleton(DEVICES, (c) => new DeviceService(c.get(DB), { touchMs: cfg.devices.touchMs, defaultTimezone: cfg.timezone.default, appVersionMax: cfg.devices.appVersionMax }, c.get(AUTH_FOLD_HOOKS), c.get(CLOCK)));
     app.singleton(
       VISITORS,
@@ -180,7 +166,7 @@ export const authProvider = provider({
         }),
     );
     const prior = app.has(HTTP_GUARDS) ? app.get(HTTP_GUARDS) : [];
-    app.instance(HTTP_GUARDS, [...prior, sessionGuard, permissionGuard]);
+    app.instance(HTTP_GUARDS, [...prior, sessionGuardFor([DEFAULT_AUDIENCE, ...Object.keys(settings.audiences ?? {})]), permissionGuard]);
   },
   async boot(app) {
     app.get(AUTH_METHODS).checkDrivers();
@@ -194,6 +180,21 @@ export const authProvider = provider({
     unschedulePurge.delete(app);
   },
 });
+
+/** The settings of `SessionService`. A bad audience of `auth.sessions.audiences` throws `auth.config`. */
+function sessionSettings(cfg: AuthConfig): SessionSettings {
+  const { cookie, idleMs, absoluteMs, touchMs, shortMs } = cfg.sessions;
+  return {
+    cookie,
+    idleMs,
+    absoluteMs,
+    touchMs,
+    shortMs,
+    impersonationIdleMs: cfg.impersonation.idleMs,
+    impersonationAbsoluteMs: cfg.impersonation.absoluteMs,
+    audiences: namedAudiences(cfg.sessions),
+  };
+}
 
 /**
  * With the `mail` module, adds the auth templates to `MAIL`. `mail` is an optional peer: without

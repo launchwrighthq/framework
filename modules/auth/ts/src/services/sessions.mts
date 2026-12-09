@@ -1,4 +1,4 @@
-// Sessions: a 32-byte token in the `__Host-lw_session` cookie or in
+// Sessions: a 32-byte token in the cookie of its audience or in
 // `Authorization: Session <token>`, its SHA-256 in `auth_sessions`, an idle and an absolute expiry,
 // the place at sign-in and the last place, a device, and an end reason. An end
 // writes its reason and its events in one transaction.
@@ -10,6 +10,7 @@ import { type RbacService, userRoles } from '@launchwrighthq/rbac';
 import { sessionEnded } from '../events.mts';
 import { type Place, sessions, trustedBrowsers, users } from '../schema/index.mts';
 import type { AuthActivity } from './activity.mts';
+import { type AudienceSettings, DEFAULT_AUDIENCE, unknownAudience } from './audiences.mts';
 import { clearCookie, setCookie } from './cookies.mts';
 import { randomToken, sha256Hex } from './crypto.mts';
 import type { Surface } from './devices.mts';
@@ -65,6 +66,8 @@ export interface SessionInfo {
   endedReason: string | null;
   /** True for an impersonation session: the client shows a banner. */
   banner: boolean;
+  /** The session audience: `default`, or a name of `auth.sessions.audiences`. */
+  audience: string;
 }
 
 /**
@@ -84,6 +87,8 @@ export type SessionActor = {
   transport?: Transport;
   /** True when `auth.accounts.header` picked the session: the session cookie holds another account. */
   pinned?: boolean;
+  /** The audience of the session. */
+  audience?: string;
 };
 
 export interface SessionSettings {
@@ -95,6 +100,8 @@ export interface SessionSettings {
   shortMs: number;
   impersonationIdleMs: number;
   impersonationAbsoluteMs: number;
+  /** The audiences of `auth.sessions.audiences`. The keys above are the audience `default`. */
+  audiences?: Readonly<Record<string, AudienceSettings>>;
 }
 
 export interface NewSession {
@@ -110,6 +117,8 @@ export interface NewSession {
   transport?: Transport;
   /** False: the session ends after `shortMs`. Default true. */
   remember?: boolean;
+  /** The audience of the session. Default `default`. A user session takes its lifetimes. */
+  audience?: string;
 }
 
 /** The options of `verify`. */
@@ -120,6 +129,8 @@ export interface VerifyOptions {
   place?: Place;
   /** Only a session of this user counts. A session of another user gives null and writes nothing. */
   userId?: string;
+  /** Only a session of this audience counts. Default `default`. */
+  audience?: string;
 }
 
 /** The query of `SessionService.listTenant` and `listFor`: a page from 1, and `pageSize` from 1 to 200. */
@@ -163,8 +174,28 @@ export class SessionService {
     return (this.deps.clock ?? systemClock).date();
   }
 
-  idleOf(kind: SessionKind): number {
-    return kind === 'impersonation' ? this.settings.impersonationIdleMs : this.settings.idleMs;
+  /** The audience names of the app, `default` first. */
+  audienceNames(): string[] {
+    return [DEFAULT_AUDIENCE, ...Object.keys(this.settings.audiences ?? {})];
+  }
+
+  /** The settings of an audience, or undefined for a name that config does not hold. */
+  audience(name: string): AudienceSettings | undefined {
+    const { cookie, idleMs, absoluteMs, touchMs, shortMs, audiences = {} } = this.settings;
+    if (name === DEFAULT_AUDIENCE) return { cookie, idleMs, absoluteMs, touchMs, shortMs, totpRequired: false };
+    return Object.hasOwn(audiences, name) ? audiences[name] : undefined;
+  }
+
+  /** The settings of an audience. An unknown name throws `auth.audience.unknown`. */
+  protected known(name: string): AudienceSettings {
+    const found = this.audience(name);
+    if (found === undefined) throw unknownAudience(name, this.audienceNames());
+    return found;
+  }
+
+  /** The idle TTL of a session. A user session of an audience that config does not hold gets 0, so it is not live. */
+  idleOf(kind: SessionKind, audience: string = DEFAULT_AUDIENCE): number {
+    return kind === 'impersonation' ? this.settings.impersonationIdleMs : (this.audience(audience)?.idleMs ?? 0);
   }
 
   protected info(row: Row): SessionInfo {
@@ -185,27 +216,30 @@ export class SessionService {
       createdAt: row.createdAt,
       lastSeenAt: row.lastSeenAt,
       expiresAt: row.expiresAt,
-      idleExpiresAt: new Date(row.lastSeenAt.getTime() + this.idleOf(kind)),
+      idleExpiresAt: new Date(row.lastSeenAt.getTime() + this.idleOf(kind, row.audience)),
       revokedAt: row.revokedAt,
       endedReason: row.endedReason,
       banner: kind === 'impersonation',
+      audience: row.audience,
     };
   }
 
   /**
    * Makes a session and gives its token once. Only the SHA-256 of the token is stored. With a
-   * device, the live sessions of the same user and device end as `replaced` in the same
-   * transaction.
+   * device, the live sessions of the same user, device and audience end as `replaced` in the same
+   * transaction. An audience that config does not hold throws `auth.audience.unknown`.
    */
   async create(input: NewSession, tx?: Db): Promise<{ token: string; session: SessionInfo }> {
     if (tx === undefined) return this.db.transaction((t) => this.create(input, t));
     const now = this.now();
     const kind = input.kind ?? 'user';
     const remember = input.remember ?? true;
-    const userAbsolute = remember ? this.settings.absoluteMs : Math.min(this.settings.shortMs, this.settings.absoluteMs);
+    const audience = input.audience ?? DEFAULT_AUDIENCE;
+    const life = this.known(audience);
+    const userAbsolute = remember ? life.absoluteMs : Math.min(life.shortMs, life.absoluteMs);
     const absolute = kind === 'impersonation' ? this.settings.impersonationAbsoluteMs : userAbsolute;
     if (input.deviceId !== undefined && kind === 'user') {
-      const old = and(eq(sessions.userId, input.userId), eq(sessions.deviceId, input.deviceId), eq(sessions.kind, 'user')) as SQL;
+      const old = and(eq(sessions.userId, input.userId), eq(sessions.deviceId, input.deviceId), eq(sessions.kind, 'user'), eq(sessions.audience, audience)) as SQL;
       await this.endWhere(tx, old, 'replaced', { place: input.place });
     }
     const token = randomToken(32);
@@ -223,6 +257,7 @@ export class SessionService {
         surface: input.surface ?? 'browser',
         transport: input.transport ?? 'cookie',
         remember,
+        audience,
         createdAt: now,
         lastSeenAt: now,
         expiresAt: new Date(now.getTime() + absolute),
@@ -233,7 +268,7 @@ export class SessionService {
 
   /**
    * The live session of a token, or null: unknown, ended, past its absolute or idle expiry, of the
-   * other transport, or of a user who is not `active`. It writes `last_seen_at` of the session and
+   * other transport, of another audience, or of a user who is not `active`. It writes `last_seen_at` of the session and
    * of the user at most once per `touchMs`, and `last_place` when the address changed.
    */
   async verify(token: string | undefined, opts: VerifyOptions = {}): Promise<SessionInfo | null> {
@@ -273,9 +308,10 @@ export class SessionService {
     return out;
   }
 
-  /** True when the session is live at `now` and fits the transport and the user of `opts`. */
+  /** True when the session is live at `now` and fits the transport, the audience and the user of `opts`. */
   protected counts(s: SessionInfo, opts: VerifyOptions, now: Date): boolean {
     if (s.transport !== (opts.transport ?? 'cookie')) return false;
+    if (s.audience !== (opts.audience ?? DEFAULT_AUDIENCE)) return false;
     if (opts.userId !== undefined && s.userId !== opts.userId) return false;
     return s.revokedAt === null && s.expiresAt > now && s.idleExpiresAt > now;
   }
@@ -284,7 +320,7 @@ export class SessionService {
   protected async touch(s: SessionInfo, opts: VerifyOptions, now: Date): Promise<SessionInfo> {
     const ip = opts.place?.ip;
     const moved = ip !== undefined && ip !== (s.lastPlace ?? s.place).ip;
-    const due = now.getTime() - s.lastSeenAt.getTime() >= this.settings.touchMs;
+    const due = now.getTime() - s.lastSeenAt.getTime() >= (this.audience(s.audience)?.touchMs ?? this.settings.touchMs);
     if (!due && !moved) return s;
     const lastPlace = moved ? (opts.place ?? null) : s.lastPlace;
     await this.db
@@ -292,7 +328,7 @@ export class SessionService {
       .set({ ...(due ? { lastSeenAt: now } : {}), ...(moved ? { lastPlace } : {}) })
       .where(eq(sessions.id, s.id));
     if (due) await this.db.update(users).set({ lastSeenAt: now }).where(eq(users.id, s.userId));
-    return due ? { ...s, lastPlace, lastSeenAt: now, idleExpiresAt: new Date(now.getTime() + this.idleOf(s.kind)) } : { ...s, lastPlace };
+    return due ? { ...s, lastPlace, lastSeenAt: now, idleExpiresAt: new Date(now.getTime() + this.idleOf(s.kind, s.audience)) } : { ...s, lastPlace };
   }
 
   /** The actor of a live session. */
@@ -308,6 +344,7 @@ export class SessionService {
       banner: s.banner,
       ...(s.deviceId !== null ? { deviceId: s.deviceId } : {}),
       transport: s.transport,
+      audience: s.audience,
     };
   }
 
@@ -326,15 +363,18 @@ export class SessionService {
     return rows.map((r) => this.info(r));
   }
 
-  /** The SQL filter of a live session at `now`: not ended, before the absolute expiry and before the idle expiry of its kind. */
+  /**
+   * The SQL filter of a live session at `now`: not ended, before the absolute expiry and before
+   * the idle expiry of its kind and, for a user session, of its audience.
+   */
   protected live(now: Date): SQL {
-    const idleSince = (kind: SessionKind): Date => new Date(now.getTime() - this.idleOf(kind));
+    const idleSince = (kind: SessionKind, audience?: string): Date => new Date(now.getTime() - this.idleOf(kind, audience));
     return and(
       isNull(sessions.revokedAt),
       gt(sessions.expiresAt, now),
       or(
         and(eq(sessions.kind, 'impersonation'), gt(sessions.lastSeenAt, idleSince('impersonation'))),
-        and(ne(sessions.kind, 'impersonation'), gt(sessions.lastSeenAt, idleSince('user'))),
+        ...this.audienceNames().map((name) => and(ne(sessions.kind, 'impersonation'), eq(sessions.audience, name), gt(sessions.lastSeenAt, idleSince('user', name)))),
       ),
     ) as SQL;
   }
@@ -496,13 +536,18 @@ export class SessionService {
     return rows.map((r) => this.info(r));
   }
 
-  /** The `Set-Cookie` value for a new session token. It lives until the absolute expiry. */
-  cookie(token: string, session: SessionInfo): string {
-    return setCookie(this.settings.cookie, token, { maxAge: (session.expiresAt.getTime() - this.now().getTime()) / 1000 });
+  /** The name of the session cookie of an audience. An unknown name throws `auth.audience.unknown`. */
+  cookieName(audience: string = DEFAULT_AUDIENCE): string {
+    return this.known(audience).cookie;
   }
 
-  /** The `Set-Cookie` value that removes the session cookie. */
-  clearCookie(): string {
-    return clearCookie(this.settings.cookie);
+  /** The `Set-Cookie` value for a new session token, in the cookie of its audience. It lives until the absolute expiry. */
+  cookie(token: string, session: SessionInfo): string {
+    return setCookie(this.cookieName(session.audience), token, { maxAge: (session.expiresAt.getTime() - this.now().getTime()) / 1000 });
+  }
+
+  /** The `Set-Cookie` value that removes the session cookie of an audience. */
+  clearCookie(audience: string = DEFAULT_AUDIENCE): string {
+    return clearCookie(this.cookieName(audience));
   }
 }

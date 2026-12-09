@@ -31,7 +31,7 @@ export { TelegramOidcMethod, telegramOidcConfig } from './drivers/method/telegra
 export { endImpersonation, impersonationCookies, ORIGIN_COOKIE, OIDC_COOKIE, SECOND_FACTOR_COOKIE, signInRequest, TRUSTED_COOKIE } from './http/handlers.mts';
 export { authIdentityPermissions, authPermissions } from './permissions.mts';
 export { AUTH_MAIL_TEMPLATES, authProvider } from './provider.mts';
-export { authRoutes, authRouteTable } from './routes.mts';
+export { type AuthRouteOptions, authRoutes, authRouteTable } from './routes.mts';
 export {
   authTables,
   devices,
@@ -61,7 +61,8 @@ export {
   type SignInRequest,
 } from './services/auth.mts';
 export { DbChallengeStore } from './services/challenges.mts';
-export { attachSession, permissionGuard, requestTenant, sessionActorOf, sessionGuard } from './services/guard.mts';
+export { type AudienceSettings, DEFAULT_AUDIENCE, routeAudience, sessionAudience } from './services/audiences.mts';
+export { attachSession, permissionGuard, requestTenant, sessionActorOf, sessionGuard, sessionGuardFor } from './services/guard.mts';
 export { AuthMethodManager } from './services/methods.mts';
 export { OidcMethod, oidcBaseConfig, pkceChallenge } from './services/oidc.mts';
 export { codeAt, matchTotp, newRecoveryCode, normalRecoveryCode, otpauthUri, stepAt } from './services/otp.mts';

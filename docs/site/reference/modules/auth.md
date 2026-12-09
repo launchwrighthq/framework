@@ -89,6 +89,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | `secondFactor.stepUpMs` | `integer` | `300000` | How long a passed step-up holds for the session. 0 asks each time. |
 | `secret` | `string` | required | 32 or more characters. It signs the trusted-browser, second-factor and OIDC cookies, and keys the email-code HMAC. |
 | `sessions.absoluteMs` | `integer` | `2592000000` | The idle and the absolute expiry of a user session. |
+| `sessions.audiences.<name>` | `object` | `{}` | One more session audience: `cookie` (required), `idleMs`, `absoluteMs`, `touchMs`, `shortMs` (default: the values above) and `totpRequired` (`false`). See [Session audiences](#session-audiences). |
 | `sessions.cookie` | `string` | `"__Host-lw_session"` | The session cookie. |
 | `sessions.idleMs` | `integer` | `604800000` | The idle and the absolute expiry of a user session. |
 | `sessions.shortMs` | `integer` | `86400000` | The absolute life of a session made with `remember: false` (`x-lw-remember: 0`). |

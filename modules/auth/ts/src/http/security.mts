@@ -5,6 +5,7 @@ import type { HandlerArgs } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
 import { withCookies } from '../services/cookies.mts';
 import { authError, parseInput } from '../services/errors.mts';
+import { routeAudience } from '../services/audiences.mts';
 import { AUTH, AUTH_ACTIVITY, DEVICES, LINK_TOKENS, SESSIONS } from '../tokens.mts';
 import { actorOf, signInRequest } from './handlers.mts';
 import { maskEmail, stepUp } from './identities.mts';
@@ -38,7 +39,7 @@ const resetInput = z.object({ token: z.string().min(1), password: z.string().min
 export async function confirmPasswordReset({ ctx, input }: HandlerArgs): Promise<Response> {
   const { token, password } = parseInput(resetInput, input);
   await ctx.get(AUTH).confirmPasswordReset(ctx.get(TENANT_SCOPE).tenantId, token, password);
-  return withCookies(new Response(null, { status: 204 }), [ctx.get(SESSIONS).clearCookie()]);
+  return withCookies(new Response(null, { status: 204 }), [ctx.get(SESSIONS).clearCookie(routeAudience(ctx.route))]);
 }
 
 /**

@@ -5,12 +5,14 @@ import { type Actor, LaunchwrightError } from '@launchwrighthq/kernel';
 import { requestGrants, requirePermission } from '@launchwrighthq/rbac';
 import { AUTH, SESSIONS } from '../tokens.mts';
 import { cookieSession } from './acting-account.mts';
+import { routeAudience, unknownAudience } from './audiences.mts';
 import { bearerToken, requestPlace } from './request.mts';
 import type { SessionActor } from './sessions.mts';
 
 /**
- * The routes that a user whose role needs the second factor (`auth.totp.requiredFor`) may use
- * before the factor is on: enroll, confirm, read the session, sign out.
+ * The routes that a user who needs the second factor (a role of `auth.totp.requiredFor`, or an
+ * audience with `totpRequired`) may use before the factor is on: enroll, confirm, read the
+ * session, sign out.
  */
 const ENROLLMENT_ROUTES = new Set(['totp.enroll', 'totp.verify', 'session.current', 'sign-out']);
 
@@ -33,7 +35,8 @@ export function sessionActorOf(ctx: RequestContext): SessionActor | undefined {
 /**
  * Reads the session and sets `ctx.actor` when it is live. A request with `Authorization: Session
  * <token>` counts only as a `bearer` session, and a request without it only through the session
- * cookie as a `cookie` session. A cookie request with the header of `auth.accounts.header`
+ * cookie as a `cookie` session. Only the cookie and the sessions of the audience of the route
+ * count (`sessionAudience`, else `default`). A cookie request with the header of `auth.accounts.header`
  * acts as the user it names (`cookieSession`). A session of another tenant than the request scope does not
  * count. Without a bound tenant, the session's tenant is bound as `TENANT_SCOPE` in the request scope.
  */
@@ -45,7 +48,7 @@ export async function attachSession(ctx: RequestContext): Promise<SessionActor |
   const place = requestPlace(ctx);
   const picked =
     bearer !== undefined
-      ? await sessions.verify(bearer, { transport: 'bearer', place }).then((session) => (session === null ? null : { session, pinned: false }))
+      ? await sessions.verify(bearer, { transport: 'bearer', place, audience: routeAudience(ctx.route) }).then((session) => (session === null ? null : { session, pinned: false }))
       : await cookieSession(ctx, place);
   if (picked === null) return undefined;
   const { session, pinned } = picked;
@@ -57,27 +60,41 @@ export async function attachSession(ctx: RequestContext): Promise<SessionActor |
   return actor;
 }
 
+function guardOf(audiences?: readonly string[]): HttpGuard {
+  return (route): GuardResult | undefined => {
+    if (route.auth === undefined || !route.auth.includes('session')) return undefined;
+    const audience = routeAudience(route);
+    if (audiences !== undefined && !audiences.includes(audience)) throw unknownAudience(audience, audiences);
+    const only = route.auth.every((m) => m === 'session');
+    const enrolling = route.id !== undefined && ENROLLMENT_ROUTES.has(route.id);
+    const middleware: Middleware = async (ctx, next) => {
+      const actor = await attachSession(ctx);
+      if (actor === undefined && only) return errorBody(401, 'auth.unauthenticated', 'Sign in first');
+      if (actor !== undefined && !enrolling && (await ctx.get(AUTH).secondFactorMissing(actor, () => requestGrants(ctx, actor).then((g) => g.roles)))) {
+        return errorBody(403, 'auth.totp.required', 'This needs the second factor. Turn it on first');
+      }
+      return next();
+    };
+    return { middleware, enforces: only ? ['auth'] : [] };
+  };
+}
+
 /**
  * The guard of `auth: 'session'`. For a route whose `auth` is only `session`, a request without
- * a live session gets `401 { error: { code: 'auth.unauthenticated' } }`, and the guard enforces
- * `auth`. For a list with other methods (`['session', 'api-key']`), it only sets the actor when
- * a session is live, and it does not enforce `auth`: the guard of the other method must run after
- * it and refuse a request without an actor.
+ * a live session of the audience of the route gets `401 { error: { code: 'auth.unauthenticated' } }`,
+ * and the guard enforces `auth`. For a list with other methods (`['session', 'api-key']`), it only
+ * sets the actor when a session is live, and it does not enforce `auth`: the guard of the other
+ * method must run after it and refuse a request without an actor.
  */
-export const sessionGuard: HttpGuard = (route): GuardResult | undefined => {
-  if (route.auth === undefined || !route.auth.includes('session')) return undefined;
-  const only = route.auth.every((m) => m === 'session');
-  const enrolling = route.id !== undefined && ENROLLMENT_ROUTES.has(route.id);
-  const middleware: Middleware = async (ctx, next) => {
-    const actor = await attachSession(ctx);
-    if (actor === undefined && only) return errorBody(401, 'auth.unauthenticated', 'Sign in first');
-    if (actor !== undefined && !enrolling && (await ctx.get(AUTH).secondFactorMissing(actor, () => requestGrants(ctx, actor).then((g) => g.roles)))) {
-      return errorBody(403, 'auth.totp.required', 'Your role needs the second factor. Turn it on first');
-    }
-    return next();
-  };
-  return { middleware, enforces: only ? ['auth'] : [] };
-};
+export const sessionGuard: HttpGuard = guardOf();
+
+/**
+ * `sessionGuard` for an app with the audiences `audiences`. A route whose `sessionAudience` names
+ * another audience throws `auth.audience.unknown` when the routes are built. `authProvider` binds it.
+ */
+export function sessionGuardFor(audiences: readonly string[]): HttpGuard {
+  return guardOf(audiences);
+}
 
 /** The guard of `permission`: `requirePermission` of `rbac` on the actor that a session guard set. */
 export const permissionGuard: HttpGuard = (route): GuardResult | undefined => {

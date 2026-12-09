@@ -36,6 +36,7 @@ def row(**change: Any) -> dict[str, Any]:
         "impersonator_id": None,
         "transport": "cookie",
         "last_seen_at": NOW - timedelta(minutes=5),
+        "audience": "default",
     }
     return {**base, **change}
 
@@ -77,6 +78,13 @@ async def test_the_transport_must_match() -> None:
     assert await check(OneRow(row(transport="bearer"))) is None
     assert await check(OneRow(row(transport="bearer")), transport="bearer") is not None
     assert await check(OneRow(row(transport=None))) is not None
+
+
+async def test_the_audience_must_match() -> None:
+    operator = row(audience="operator")
+    assert await check(OneRow(operator)) is None
+    assert await check(OneRow(operator), audience="operator") is not None
+    assert await check(OneRow(row()), audience="operator") is None
 
 
 async def test_the_idle_ttl_of_the_kind_applies() -> None:

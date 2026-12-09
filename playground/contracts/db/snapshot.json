@@ -3189,6 +3189,15 @@
           "primaryKey": false,
           "unique": false,
           "default": null
+        },
+        {
+          "key": "audience",
+          "name": "audience",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'default'"
         }
       ],
       "primaryKey": [],

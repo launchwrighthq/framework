@@ -19,6 +19,7 @@ interface SessionRow {
   kind: 'user' | 'impersonation';
   impersonatorId: string | null;
   method: string;
+  audience: string;
   device: string | null;
   ip: string | null;
   country: string | null;
@@ -51,6 +52,7 @@ export default function Sessions(): ReactNode {
         { key: 'ip', label: 'Address' },
         { key: 'country', label: 'Country' },
         { key: 'method', label: 'Method', hidden: true },
+        { key: 'audience', label: 'Audience' },
         { key: 'lastSeenAt', label: 'Last seen', kind: 'datetime' },
         { key: 'current', label: 'This browser', render: (r) => (r.current ? 'Yes' : '') },
         {

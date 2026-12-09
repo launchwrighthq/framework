@@ -2,6 +2,7 @@
 // and impersonation.
 import type { Actor } from '@launchwrighthq/kernel';
 import type { Place } from '../schema/index.mts';
+import { DEFAULT_AUDIENCE } from './audiences.mts';
 import type { AuthDeps } from './auth.mts';
 import { nowOf } from './auth-sign-in.mts';
 import { authError } from './errors.mts';
@@ -16,15 +17,19 @@ export class AuthAccount {
   constructor(private readonly deps: AuthDeps) {}
 
   /**
-   * True when the user holds a role of `auth.totp.requiredFor` and has no second factor on. The
-   * session guard then allows only the enrollment routes. `roles` reads the roles
-   * of the actor, so a request reads them once for this check and its permission guard.
+   * True when the user needs the second factor and has none on. The user needs it when the
+   * audience of the session has `totpRequired`, or when the user holds a role of
+   * `auth.totp.requiredFor`. The session guard then allows only the enrollment routes. `roles`
+   * reads the roles of the actor, so a request reads them once for this check and its permission guard.
    */
   async secondFactorMissing(actor: SessionActor, roles?: () => Promise<ReadonlyArray<{ slug: string }>>): Promise<boolean> {
-    const required = this.deps.config.totp.requiredFor;
-    if (required.length === 0 || actor.kind === 'impersonation') return false;
-    const held = roles === undefined ? await this.deps.rbac.rolesOf(actor.userId, actor.tenantId) : await roles();
-    if (!held.some((r) => required.includes(r.slug))) return false;
+    if (actor.kind === 'impersonation') return false;
+    if (this.deps.sessions.audience(actor.audience ?? DEFAULT_AUDIENCE)?.totpRequired !== true) {
+      const required = this.deps.config.totp.requiredFor;
+      if (required.length === 0) return false;
+      const held = roles === undefined ? await this.deps.rbac.rolesOf(actor.userId, actor.tenantId) : await roles();
+      if (!held.some((r) => required.includes(r.slug))) return false;
+    }
     return !(await this.deps.factors.driver().enabled(actor.userId));
   }
 
@@ -46,10 +51,11 @@ export class AuthAccount {
    * `auth.impersonate`, must not be in an impersonation already, and must hold every leaf of the
    * target in each scope where the target holds one (global roles and every tenant, rule of
    * `SessionService.leavesBeyond`), so an impersonation never gives more rights. The new session
-   * has kind `impersonation`, the idle TTL `auth.impersonation.idleMs`, the banner flag, and the
-   * real user in `impersonator_id`. Writes the audit row `auth.impersonate.start` as the real user.
+   * has kind `impersonation`, the idle TTL `auth.impersonation.idleMs`, the banner flag, the
+   * audience of the actor's session, and the real user in `impersonator_id`. Writes the audit row
+   * `auth.impersonate.start` as the real user.
    */
-  async impersonate(actor: Actor & { kind?: string }, userId: string, place: Place): Promise<{ token: string; session: SessionInfo }> {
+  async impersonate(actor: Actor & { kind?: string; audience?: string }, userId: string, place: Place): Promise<{ token: string; session: SessionInfo }> {
     if (actor.impersonatorId !== undefined || actor.kind === 'impersonation') {
       throw authError(403, 'auth.impersonate.nested', 'An impersonation cannot start another impersonation');
     }
@@ -73,6 +79,7 @@ export class AuthAccount {
       place,
       kind: 'impersonation',
       impersonatorId: actor.userId,
+      ...(actor.audience !== undefined ? { audience: actor.audience } : {}),
     });
     await this.deps.audit.record({
       actor,

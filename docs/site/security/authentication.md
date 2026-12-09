@@ -24,6 +24,7 @@ sources:
   - modules/auth/ts/src/http/security.mts
   - modules/auth/ts/src/http/accounts.mts
   - modules/auth/ts/src/services/sessions.mts
+  - modules/auth/ts/src/services/audiences.mts
   - modules/auth/ts/src/services/link-tokens.mts
   - modules/auth/ts/src/services/devices.mts
   - modules/auth/ts/src/services/visitors.mts
@@ -57,6 +58,7 @@ synced:
 - [Sessions](#sessions)
   - [Cookie and Bearer Sessions](#cookie-and-bearer-sessions)
   - [Session Lifetimes](#session-lifetimes)
+  - [Session Audiences](#session-audiences)
   - [Ending Sessions](#ending-sessions)
 - [Protecting Routes](#protecting-routes)
 - [Second Factor](#second-factor)
@@ -381,6 +383,63 @@ Each session stores the place of the sign-in. The place holds the address, a dev
 headers that `auth.edge` names, and they count only when the request came through an address of
 `http.trustedProxies`.
 
+### Session Audiences {#session-audiences}
+
+One app can hold two kinds of session, each with its own cookie and lifetimes. The `podcasts`
+listeners keep the default session, and the editors get a short one:
+
+```ts
+auth: {
+  sessions: {
+    idleMs: 7 * 86_400_000,
+    audiences: {
+      editor: { cookie: '__Host-lw_editor', idleMs: 900_000, absoluteMs: 28_800_000, totpRequired: true },
+    },
+  },
+}
+```
+
+The top-level keys of `sessions` are the audience `default`. An audience needs `cookie`. Its
+`idleMs`, `absoluteMs`, `touchMs` and `shortMs` take the top-level value when you leave them out,
+and `totpRequired` is `false`. A name is lower-case letters, digits and `-`. Boot fails with
+`auth.config` for an audience named `default` and for two audiences with one cookie name.
+
+A route group picks its audience with the `sessionAudience` middleware. A group without it uses
+`default`. The sign-in routes take the audience from `authRoutes`, so mount the table one time
+for each audience, each with its own prefix:
+
+```ts
+import { authRoutes, sessionAudience } from '@launchwrighthq/auth';
+import { buildHonoApp, routes } from '@launchwrighthq/http';
+
+const studio = routes((r) =>
+  r.group({ prefix: '/studio', auth: 'session', middleware: [sessionAudience('editor')] }, (g) => {
+    g.get('/drafts', ({ ctx }) => ({ editor: ctx.actor?.userId }));
+  }),
+);
+
+buildHonoApp(app, [projectRoutes, studio, authRoutes(app), authRoutes(app, { audience: 'editor', prefix: '/studio/auth' })]);
+```
+
+An audience name that the config does not hold throws `auth.audience.unknown` when the routes
+are built. These rules apply:
+
+- A group reads only the cookie of its audience, and accepts only a session row of that
+  audience. A session of another audience answers 401, and so does its bearer token.
+- A sign-in through `/studio/auth` opens a session of the audience `editor`. The magic link and
+  the OIDC callback use that prefix.
+- A session ends at the idle and the absolute lifetime of its own audience.
+- `POST /studio/auth/sign-out` ends the `editor` session and clears its cookie. The session and
+  the cookie of the audience `default` stay.
+- A user can hold one session of each audience in one browser. A new sign-in on a device ends
+  only the old session of the same audience as `replaced`.
+- With several accounts in one browser, each audience keeps its own accounts cookie:
+  `__Host-lw_accounts_<audience>`.
+
+The migration adds column `audience` to `auth_sessions` with the default `default`. It rewrites
+no row, so each open session stays live in the audience `default`. Run `lw db diff` and
+`lw db migrate` after the upgrade.
+
 ### Ending Sessions {#ending-sessions}
 
 `SessionService` has `end` for one session and `endAll` for every session of a user. Each call
@@ -464,6 +523,10 @@ dialog for it. A wrong code gives 403 `auth.step-up.invalid`. A passed step-up h
 Then every route but `totp.enroll`, `totp.verify`, `session.current` and `sign-out` answers 403
 `auth.totp.required`. The `podcasts` editors enroll first and then work.
 
+An audience with `totpRequired: true` applies the same rule to every session of that audience,
+with no role list. `totp.requiredFor` still applies in every audience. See
+[Session Audiences](#session-audiences).
+
 ### Another Second Factor {#another-second-factor}
 
 The check goes through the `SecondFactorDriver` of `secondFactor.default`. The built-in `totp`
@@ -513,6 +576,8 @@ During it, `ctx.actor.impersonatorId` is the real user, so every [audit row](aud
 both users. The service writes `auth.impersonate.start` and `auth.impersonate.stop`. The route
 keeps the real session token in `__Host-lw_origin`. `POST /auth/impersonate/stop` ends the
 impersonation and puts the real session back. Show the `ImpersonationBanner` screen in the layout.
+An impersonation stays in the [audience](#session-audiences) of the session that starts it. In
+another audience than `default`, the origin cookie is `__Host-lw_origin_<audience>`.
 
 An impersonation swaps the session cookie. A request that `accounts.header` pinned to another account
 gets 409 `auth.account.pinned`.
@@ -694,6 +759,8 @@ consoleRoutes(app, { extensions: [authConsole] });
 | `console.auth.users.merge` | `POST /v1/console/users/merge` | `auth.merge` |
 | `console.auth.invites.create` | `POST /v1/console/invites` | `auth.invite` |
 
+Each row of the session list holds `audience`, the [session audience](#session-audiences) of the session.
+
 A merge with `dryRun` gives the plan and writes nothing. A merge, a resume and an unlink write an
 audit row with the `reason` of the operator.
 
@@ -716,11 +783,13 @@ async with session(engine) as s:
 
 | Function | Gives |
 |---|---|
-| `verify_session(session, token, *, transport="cookie", tables=None, idle_ms=..., impersonation_idle_ms=..., now=None)` | The `Actor` of `launchwright.kernel` (`user_id`, `tenant_id`, `via='session'`, `impersonator_id`), or `None`. It follows the rules of the TypeScript `verify`. |
+| `verify_session(session, token, *, transport="cookie", audience="default", tables=None, idle_ms=..., impersonation_idle_ms=..., now=None)` | The `Actor` of `launchwright.kernel` (`user_id`, `tenant_id`, `via='session'`, `impersonator_id`), or `None`. It follows the rules of the TypeScript `verify`. |
 | `verify_api_key(session, key, *, table="api_keys", now=None, key_format=None)` | An `Actor` with `via='api-key'`, `scopes` and `key_id`, or `None` for a malformed, unknown, revoked or expired key. It follows the rules of `ApiKeyService.verify` of the `api` module. |
 
 - The caller reads the token from the header `Authorization: Session <token>` or from the
   cookie, and passes `transport`. A `bearer` session counts only with `transport="bearer"`.
+- `audience` names the [session audience](#session-audiences). A session of another audience
+  gives `None`. Pass the `idleMs` of that audience as `idle_ms`.
 - `tables` is the `db.tables.auth` map of the config, from table key to physical name. Without
   it, the names are `auth_<key>`. An unknown key raises `auth.tables.unknown`.
 - `idle_ms` and `impersonation_idle_ms` are `auth.sessions.idleMs` and `auth.impersonation.idleMs`

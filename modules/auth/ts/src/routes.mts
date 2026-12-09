@@ -9,6 +9,8 @@ import * as h from './http/handlers.mts';
 import * as handoff from './http/handoff.mts';
 import * as identities from './http/identities.mts';
 import * as security from './http/security.mts';
+import { sessionAudience, unknownAudience } from './services/audiences.mts';
+import { SESSIONS } from './tokens.mts';
 
 /** The route table of `auth`, before the project config. */
 export const authRouteTable: ModuleRouteTable = moduleRoutes('auth', (r) => {
@@ -67,14 +69,34 @@ export const authRouteTable: ModuleRouteTable = moduleRoutes('auth', (r) => {
   });
 });
 
-/** The route table of `auth` with config `auth.routes` applied. Mount it with `buildHonoApp(app, [..., authRoutes(app)])`. */
-export function authRoutes(app: App): ModuleRouteTable {
+/** The options of `authRoutes`. */
+export interface AuthRouteOptions {
+  /** The session audience of every route of the table. Default `default`. */
+  audience?: string;
+  /** The prefix of the table, such as `/operator/auth`. Default: config `auth.routes.prefix`, else `/auth`. */
+  prefix?: string;
+}
+
+/**
+ * The route table of `auth` with config `auth.routes` applied. Mount it with
+ * `buildHonoApp(app, [..., authRoutes(app)])`. With `audience`, the sign-in routes open a session
+ * of that audience, and every route reads only its cookie. An app with two audiences mounts the
+ * table twice, each with its own `prefix`. An audience that config does not hold throws
+ * `auth.audience.unknown`.
+ */
+export function authRoutes(app: App, opts: AuthRouteOptions = {}): ModuleRouteTable {
   const { routes } = app.get(CONFIG).section<AuthConfig>('auth');
-  return applyRouteConfig(authRouteTable, {
-    ...(routes.prefix !== undefined ? { prefix: routes.prefix } : {}),
+  const prefix = opts.prefix ?? routes.prefix;
+  const table = applyRouteConfig(authRouteTable, {
+    ...(prefix !== undefined ? { prefix } : {}),
     disable: routes.disable,
     replace: routes.replace,
   });
+  if (opts.audience === undefined) return table;
+  const sessions = app.get(SESSIONS);
+  if (sessions.audience(opts.audience) === undefined) throw unknownAudience(opts.audience, sessions.audienceNames());
+  const mark = sessionAudience(opts.audience);
+  return Object.freeze({ module: table.module, routes: Object.freeze(table.routes.map((r) => ({ ...r, middleware: [mark, ...r.middleware] }))) });
 }
 
 export default authRouteTable;

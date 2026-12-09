@@ -6,7 +6,7 @@ The rules are those of the TS ``SessionService.verify``, without the ``last_seen
 - A session counts when it is not ended, ``expires_at`` is in the future, ``last_seen_at``
   plus the idle TTL of its kind is in the future, and its user has ``status = 'active'``.
 - A ``bearer`` session counts only from ``Authorization: Session <token>``, a ``cookie`` session
-  only from the cookie.
+  only from the cookie. A session counts only in its own audience.
 - An ``impersonation`` session gives an actor with ``impersonator_id`` set to the real user.
 """
 
@@ -73,6 +73,7 @@ def _tables(names: Mapping[str, str] | None) -> tuple[sa.Table, sa.Table]:
         sa.Column("last_seen_at", stamp),
         sa.Column("expires_at", stamp),
         sa.Column("revoked_at", stamp, nullable=True),
+        sa.Column("audience", sa.Text),
     )
     return users, sessions
 
@@ -90,16 +91,18 @@ async def verify_session(
     token: str,
     *,
     transport: Transport = "cookie",
+    audience: str = "default",
     tables: Mapping[str, str] | None = None,
     idle_ms: int = SESSION_IDLE_MS,
     impersonation_idle_ms: int = IMPERSONATION_IDLE_MS,
     now: datetime | None = None,
 ) -> Actor | None:
-    """The actor of a live session token of ``transport``, or None. It never writes.
+    """The actor of a live session token of ``transport`` and ``audience``, or None. It never writes.
 
     ``tables`` is the ``db.tables.auth`` map (table key to physical name), else ``auth_<key>``.
-    ``idle_ms`` and ``impersonation_idle_ms`` are ``auth.sessions.idleMs`` and
-    ``auth.impersonation.idleMs`` of the TS config. ``via`` is ``session``. During an
+    ``audience`` is ``default`` or a name of ``auth.sessions.audiences`` of the TS config.
+    ``idle_ms`` is the ``idleMs`` of that audience, and ``impersonation_idle_ms`` is
+    ``auth.impersonation.idleMs``. ``via`` is ``session``. During an
     impersonation, ``user_id`` is the impersonated user and ``impersonator_id`` is the real user.
     """
     users, sessions = _tables(tables)
@@ -112,7 +115,15 @@ async def verify_session(
     at = now or SystemClock().now()
     s, u = sessions.c, users.c
     query = (
-        sa.select(s.user_id, s.tenant_id, s.kind, s.impersonator_id, s.transport, s.last_seen_at)
+        sa.select(
+            s.user_id,
+            s.tenant_id,
+            s.kind,
+            s.impersonator_id,
+            s.transport,
+            s.last_seen_at,
+            s.audience,
+        )
         .select_from(sessions.join(users, u.id == s.user_id))
         .where(
             s.token_hash == _token_hash(token),
@@ -124,6 +135,8 @@ async def verify_session(
     )
     row = (await session.execute(query)).first()
     if row is None or (row.transport or "cookie") != transport:
+        return None
+    if (row.audience or "default") != audience:
         return None
     ttl = idle["impersonation"] if row.kind == "impersonation" else idle["session"]
     if row.last_seen_at + ttl <= at:

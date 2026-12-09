@@ -5,6 +5,7 @@ import type { HandlerArgs, RequestContext } from '@launchwrighthq/http';
 import { CLOCK, safeEqual, z } from '@launchwrighthq/kernel';
 import type { StartResult } from '../drivers/method/contract.mts';
 import { PasswordMethod } from '../drivers/method/password.mts';
+import { audienceCookie, DEFAULT_AUDIENCE, routeAudience } from '../services/audiences.mts';
 import type { SignedIn, SignInOutcome, SignInRequest } from '../services/auth.mts';
 import { clearCookie, readCookie, setCookie, withCookies } from '../services/cookies.mts';
 import { randomToken, signValue, verifySigned } from '../services/crypto.mts';
@@ -23,7 +24,10 @@ export const SECOND_FACTOR_COOKIE = '__Host-lw_2fa';
 export const TRUSTED_COOKIE = '__Host-lw_trusted';
 /** The signed cookie that keeps the OIDC state, nonce and PKCE verifier between start and callback. */
 export const OIDC_COOKIE = '__Host-lw_oidc';
-/** During an impersonation: the session token of the real user, to restore it on stop. */
+/**
+ * During an impersonation in the audience `default`: the session token of the real user, to
+ * restore it on stop. Another audience keeps its own cookie, `__Host-lw_origin_<audience>`.
+ */
 export const ORIGIN_COOKIE = '__Host-lw_origin';
 
 /** The CSRF value of the magic-link confirm form. `HttpOnly`, `SameSite=Strict`. */
@@ -35,7 +39,7 @@ function service(ctx: RequestContext) {
   return ctx.get(AUTH);
 }
 
-/** The sign-in request of a route context. */
+/** The sign-in request of a route context. The session that it opens belongs to the audience of the route. */
 export function signInRequest(ctx: RequestContext, method?: string): SignInRequest {
   const { config } = service(ctx);
   const origin = config.baseUrl?.replace(/\/+$/, '') ?? ctx.url.origin;
@@ -49,6 +53,7 @@ export function signInRequest(ctx: RequestContext, method?: string): SignInReque
     linkUrl: `${origin}${base}/magic-link/{token}`,
     callbackUrl: `${origin}${base}/oidc/${method ?? 'unknown'}/callback`,
     place: requestPlace(ctx),
+    audience: routeAudience(ctx.route),
     ...(trusted !== undefined ? { trustedCookie: trusted } : {}),
     ...clientFacts(ctx.req),
     ...visitorOf(ctx),
@@ -119,11 +124,12 @@ export function actorOf(ctx: RequestContext): SessionActor {
 }
 
 /**
- * The `Set-Cookie` values that remove the session cookie after the actor's session ended. None
- * when `auth.accounts.header` picked the actor: the session cookie holds another account.
+ * The `Set-Cookie` values that remove the session cookie of the actor's audience after the
+ * actor's session ended. None when `auth.accounts.header` picked the actor: the session cookie
+ * holds another account.
  */
 export function endedSessionCookies(ctx: RequestContext, actor: SessionActor): string[] {
-  return actor.pinned === true ? [] : [ctx.get(SESSIONS).clearCookie()];
+  return actor.pinned === true ? [] : [ctx.get(SESSIONS).clearCookie(actor.audience)];
 }
 
 /** An impersonation swaps the session cookie, so an actor that the account header picked gets 409 `auth.account.pinned`. */
@@ -301,7 +307,8 @@ export async function regenerateRecoveryCodes({ ctx, input }: HandlerArgs): Prom
 /**
  * `POST /auth/sign-out`: ends this session as `signed-out`, spends the user's pending PWA claims
  * (a claim must not outlive the sign-out), and ends the real user's session during an
- * impersonation. A session that the account header picked ends alone, and the cookies stay.
+ * impersonation. A session that the account header picked ends alone, and the cookies stay. The
+ * sessions and the cookies of the other audiences stay too.
  */
 export async function signOut({ ctx }: HandlerArgs): Promise<Response> {
   const actor = actorOf(ctx);
@@ -309,9 +316,11 @@ export async function signOut({ ctx }: HandlerArgs): Promise<Response> {
   await sessions.end(actor.sessionId, 'signed-out', actor);
   if (actor.kind === 'user') await ctx.get(LINK_TOKENS).revokeOf(actor.tenantId, actor.userId, ['pwa-claim', 'web-login']);
   if (actor.pinned === true) return new Response(null, { status: 204 });
-  const origin = await sessions.verify(readCookie(ctx.req, ORIGIN_COOKIE));
+  const audience = actor.audience ?? DEFAULT_AUDIENCE;
+  const originCookie = audienceCookie(ORIGIN_COOKIE, audience);
+  const origin = await sessions.verify(readCookie(ctx.req, originCookie), { audience });
   if (origin !== null) await sessions.end(origin.id, 'signed-out', sessions.actorOf(origin));
-  return withCookies(new Response(null, { status: 204 }), [sessions.clearCookie(), clearCookie(ORIGIN_COOKIE)]);
+  return withCookies(new Response(null, { status: 204 }), [sessions.clearCookie(audience), clearCookie(originCookie)]);
 }
 
 /** `POST /auth/totp/enroll`: a new TOTP secret for the signed-in user. */
@@ -369,14 +378,17 @@ export async function impersonateStart({ ctx, input }: HandlerArgs): Promise<Res
 }
 
 /**
- * The cookies of a new impersonation: its token in the session cookie, and the real user's
- * session token of the request in `ORIGIN_COOKIE`, so that stop can restore it.
+ * The cookies of a new impersonation: its token in the session cookie of its audience, and the
+ * real user's session token of the request in the origin cookie of that audience, so that stop
+ * can restore it.
  */
 export function impersonationCookies(ctx: RequestContext, token: string, session: SessionInfo): string[] {
   const sessions = ctx.get(SESSIONS);
-  const own = readCookie(ctx.req, sessions.settings.cookie);
+  const own = readCookie(ctx.req, sessions.cookieName(session.audience));
   const cookies = [sessions.cookie(token, session)];
-  if (own !== undefined) cookies.push(setCookie(ORIGIN_COOKIE, own, { maxAge: (session.expiresAt.getTime() - ctx.get(CLOCK).now()) / 1000 }));
+  if (own !== undefined) {
+    cookies.push(setCookie(audienceCookie(ORIGIN_COOKIE, session.audience), own, { maxAge: (session.expiresAt.getTime() - ctx.get(CLOCK).now()) / 1000 }));
+  }
   return cookies;
 }
 
@@ -387,15 +399,18 @@ export async function impersonateStop({ ctx }: HandlerArgs): Promise<Response> {
 
 /**
  * Ends the impersonation session of `actor`. The answer is `{ restored: true, ... }` with the real
- * user's session cookie from `ORIGIN_COOKIE`, else `{ restored: false }` and no session cookie.
+ * user's session cookie from the origin cookie of the actor's audience, else `{ restored: false }`
+ * and no session cookie.
  */
 export async function endImpersonation(ctx: RequestContext, actor: SessionActor): Promise<Response> {
   const sessions = ctx.get(SESSIONS);
   await service(ctx).stopImpersonation(actor);
-  const raw = readCookie(ctx.req, ORIGIN_COOKIE);
-  const origin = await sessions.verify(raw);
+  const audience = actor.audience ?? DEFAULT_AUDIENCE;
+  const originCookie = audienceCookie(ORIGIN_COOKIE, audience);
+  const raw = readCookie(ctx.req, originCookie);
+  const origin = await sessions.verify(raw, { audience });
   if (raw !== undefined && origin !== null && origin.userId === actor.impersonatorId) {
-    return withCookies(Response.json({ restored: true, ...sessionBody(origin) }), [sessions.cookie(raw, origin), clearCookie(ORIGIN_COOKIE)]);
+    return withCookies(Response.json({ restored: true, ...sessionBody(origin) }), [sessions.cookie(raw, origin), clearCookie(originCookie)]);
   }
-  return withCookies(Response.json({ restored: false }), [sessions.clearCookie(), clearCookie(ORIGIN_COOKIE)]);
+  return withCookies(Response.json({ restored: false }), [sessions.clearCookie(audience), clearCookie(originCookie)]);
 }

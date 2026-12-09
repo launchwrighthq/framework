@@ -8,7 +8,7 @@ import { queueProvider, registeredSchedules } from '@launchwrighthq/queue';
 import { PERMISSIONS, rbacProvider } from '@launchwrighthq/rbac';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AUTH, authProvider, authRouteTable, permissionGuard, sessionGuard, USERS } from '../../src/index.mts';
+import { AUTH, authProvider, authRouteTable, permissionGuard, USERS } from '../../src/index.mts';
 import { closeApps, SECRET, type TestApp, testApp } from '../support/app.mts';
 
 const providers = [dbProvider, rbacProvider, auditProvider, secretsProvider, mailProvider, cacheProvider, authProvider];
@@ -57,7 +57,11 @@ describe('authProvider', () => {
     const t = await testApp();
     expect(t.app.get(PERMISSIONS).has('auth.impersonate')).toBe(true);
     expect(t.app.get(PERMISSIONS).has('auth.revoke')).toBe(true);
-    expect(t.app.get(HTTP_GUARDS)).toEqual([sessionGuard, permissionGuard]);
+    const guards = t.app.get(HTTP_GUARDS);
+    expect(guards).toHaveLength(2);
+    const session = authRouteTable.routes.find((r) => r.id === 'session.current');
+    expect(session === undefined ? undefined : guards[0]?.(session)?.enforces).toEqual(['auth']);
+    expect(guards[1]).toBe(permissionGuard);
   });
 
   it('keeps the purge schedule of one app when another app stops', async () => {
