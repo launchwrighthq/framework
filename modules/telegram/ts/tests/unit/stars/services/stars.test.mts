@@ -6,7 +6,7 @@ import { cacheProvider } from '@launchwrighthq/cache';
 import { DB, dbProvider, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import { createTables } from '@launchwrighthq/db/testing';
 import { httpProvider } from '@launchwrighthq/http';
-import { i18nProvider } from '@launchwrighthq/i18n';
+import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { type App, createApp, jsonLogger } from '@launchwrighthq/kernel';
 import { PAYMENT_DRIVERS, PAYMENTS, paymentsProvider, TelegramStarsPaymentDriver } from '@launchwrighthq/payments';
 import { settlementTables } from '@launchwrighthq/payments/testing';

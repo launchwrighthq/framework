@@ -4,10 +4,13 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { createApp } from '@launchwrighthq/kernel';
 import { fakeClock } from '@launchwrighthq/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildHonoApp, type ClusterLike, httpProvider, NODE_MIDDLEWARE, NODE_SERVER_HOOKS, type NodeMiddleware, readSizing, routes, runCluster, SERVER_TIMEOUTS, serveNode } from '../../../src/index.mts';
 import { fixedSizingProvider } from '../../../src/testing/index.mts';
 import { bootApp, memoryLogger, STAMP } from '../../support/boot.mts';
+
+/** The platform classes, read before a server of this file starts. */
+const PLATFORM = { Request: globalThis.Request, Response: globalThis.Response };
 
 /** A GET on 127.0.0.1 with a fresh connection. Resolves with the status and the Connection header. */
 function get(port: number, path: string): Promise<{ status: number; connection: string | undefined; body: string }> {
@@ -231,6 +234,53 @@ describe('serveNode timeouts', () => {
     await expect(bootApp({ http: { server: { keepAliveTimeoutMs: 70_000, headersTimeoutMs: 70_000 } } })).rejects.toMatchObject({
       message: expect.stringContaining('http.server.headersTimeoutMs'),
     });
+  });
+});
+
+describe('serveNode global objects', () => {
+  const servers: Server[] = [];
+  const restore = (): void => {
+    Object.defineProperty(globalThis, 'Request', { value: PLATFORM.Request });
+    Object.defineProperty(globalThis, 'Response', { value: PLATFORM.Response });
+  };
+  beforeEach(restore);
+  afterEach(async () => {
+    await Promise.all(servers.splice(0).map((s) => new Promise((resolve) => s.close(resolve))));
+    restore();
+  });
+  const start = async (config: Record<string, unknown>, opts: { overrideGlobalObjects?: boolean }): Promise<void> => {
+    const app = await bootApp(config);
+    const node = serveNode(buildHonoApp(app, []), 0, { app, signals: false, hostname: '127.0.0.1', ...opts });
+    servers.push(node.server as Server);
+    await listening(node.server);
+  };
+  const bytes = new Uint8Array([1, 2, 3]);
+  // The DOM types of this compiler do not list `bytes` yet.
+  const bytesOf = (res: Response): Promise<Uint8Array> => (res as Response & { bytes(): Promise<Uint8Array> }).bytes();
+
+  it('replaces the global Response by default', async () => {
+    await start({}, {});
+    expect(globalThis.Response).not.toBe(PLATFORM.Response);
+  });
+
+  it('keeps the platform Response with the option overrideGlobalObjects false', async () => {
+    await start({}, { overrideGlobalObjects: false });
+    expect(globalThis.Response).toBe(PLATFORM.Response);
+    expect(await bytesOf(new Response(bytes))).toEqual(bytes);
+  });
+
+  it('keeps the platform Response with config http.server.overrideGlobalObjects false', async () => {
+    await start({ http: { server: { overrideGlobalObjects: false } } }, {});
+    expect(globalThis.Response).toBe(PLATFORM.Response);
+    expect(await bytesOf(new Response(bytes))).toEqual(bytes);
+  });
+
+  it('lets the option win over the config', async () => {
+    await start({ http: { server: { overrideGlobalObjects: true } } }, { overrideGlobalObjects: false });
+    expect(globalThis.Response).toBe(PLATFORM.Response);
+    expect(await bytesOf(new Response(bytes))).toEqual(bytes);
+    await start({ http: { server: { overrideGlobalObjects: false } } }, { overrideGlobalObjects: true });
+    expect(globalThis.Response).not.toBe(PLATFORM.Response);
   });
 });
 

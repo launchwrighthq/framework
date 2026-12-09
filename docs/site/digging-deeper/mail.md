@@ -148,6 +148,10 @@ await mail.send({
 });
 ```
 
+An attachment `contentType` is a media type such as `text/plain`, with optional parameters:
+`text/plain; charset=utf-8`. A parameter value is a token or a quoted string. The value has 255
+characters at most. A control character, a CR or an LF fails with `mail.message.invalid`.
+
 A tag name and value hold letters, digits, `_` and `-`. The tags come back in the webhook events of
 the provider. The headers cannot be address, subject, date, message id or MIME headers.
 

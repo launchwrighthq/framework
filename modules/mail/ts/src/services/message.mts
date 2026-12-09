@@ -13,6 +13,12 @@ const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
 const TAG = /^[A-Za-z0-9_-]{1,256}$/;
 const IDEMPOTENCY_KEY = /^[\x21-\x7e]{1,256}$/;
 const CONTROL = /[\r\n\0]/;
+const MEDIA_TOKEN = "[A-Za-z0-9!#$%&'*+.^_`|~-]+";
+/** A media type: `type/subtype`, then `; name=value` parameters whose value is a token or a quoted string. */
+const MEDIA_TYPE = new RegExp(
+  `^[A-Za-z0-9!#$&^_.+-]{1,127}/[A-Za-z0-9!#$&^_.+-]{1,127}(?:[ \\t]*;[ \\t]*${MEDIA_TOKEN}=(?:${MEDIA_TOKEN}|"(?:[\\t\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]|\\\\[\\t\\x20-\\x7e])*"))*$`,
+);
+const MEDIA_TYPE_MAX = 255;
 /** Headers that the transport sets itself. A message cannot set them. */
 const RESERVED_HEADERS = new Set([
   'from',
@@ -119,7 +125,7 @@ export function normalizeMessage(message: MailMessage, driver: Pick<MailTranspor
     const content = typeof a.content === 'string' ? encoder.encode(a.content) : a.content;
     if (!(content instanceof Uint8Array)) invalid(`attachments.${i}.content`, 'is not a string or bytes');
     const contentType = a.contentType ?? 'application/octet-stream';
-    if (!/^[A-Za-z0-9!#$&^_.+-]{1,127}\/[A-Za-z0-9!#$&^_.+-]{1,127}$/.test(contentType)) invalid(`attachments.${i}.contentType`, 'is not a media type');
+    if (typeof contentType !== 'string' || contentType.length > MEDIA_TYPE_MAX || !MEDIA_TYPE.test(contentType)) invalid(`attachments.${i}.contentType`, 'is not a media type');
     return { filename: a.filename.trim(), content, contentType };
   });
   if (attachments.length > 0 && !driver.supports('attachments')) missingCapability(driver.name, 'attachments');

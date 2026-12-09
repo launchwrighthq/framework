@@ -66,6 +66,10 @@ run before any request: an address with a line break, a reserved header or an em
 with `mail.message.invalid`. A message that uses an ability the transport lacks fails with
 `mail.capability.missing`. Check `supports(cap)` first.
 
+An attachment `contentType` is a media type such as `text/plain`, with optional parameters:
+`text/plain; charset=utf-8`. A parameter value is a token or a quoted string. The value has 255
+characters at most. A control character, a CR or an LF fails with `mail.message.invalid`.
+
 | Driver | Config keys | Capabilities | Notes |
 |---|---|---|---|
 | `mailgun` | `apiKey`, `domain`, `region` (`us` or `eu`), `endpoint`, `from`, `timeoutMs` | attachments, headers, tags | `POST /v3/<domain>/messages`, multipart. Tags go as `v:<name>`. `messageId` is the Mailgun id without `<>`. |

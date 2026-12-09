@@ -4,7 +4,7 @@ import { cacheProvider } from '@launchwrighthq/cache';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { ACCOUNT_FOLD_HOOKS, DB, dbProvider, DEFAULT_TENANT_ID, FoldHookRegistry, USER_DATA, UserDataHookRegistry } from '@launchwrighthq/db';
 import { buildHonoApp, httpProvider } from '@launchwrighthq/http';
-import { i18nProvider } from '@launchwrighthq/i18n';
+import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { type App, BootError, createApp, jsonLogger, type Provider, provider } from '@launchwrighthq/kernel';
 import { recordingFoldHook } from '@launchwrighthq/db/testing';
 import { queueProvider, registeredSchedules } from '@launchwrighthq/queue';

@@ -513,6 +513,10 @@ leaves the set and the set emits `chatUnblocked`.
 the Bot API types. It imports only the kernel, so a module such as `notify` sends a message without
 the bot engine.
 
+A call with a file (`inputFile(bytes, name, type)`) is multipart, and a call without a file is
+JSON. The client writes the multipart body as bytes. A text field such as `caption` keeps its
+UTF-8 bytes, so an LF stays an LF. A `"`, a CR or an LF of a file name is percent-encoded.
+
 > [!NOTE]
 > The `memory` rate gate counts the slots of one process, so two replicas together can pass the
 > limit of 29 messages per second. A deployed environment refuses it with `kernel.driver.local`.
@@ -705,7 +709,7 @@ import { cacheProvider } from '@launchwrighthq/cache';
 import { DB, dbProvider } from '@launchwrighthq/db';
 import { buildHonoApp, httpProvider } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
-import { i18nProvider } from '@launchwrighthq/i18n';
+import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { type App, createApp, provider } from '@launchwrighthq/kernel';
 import { queueProvider } from '@launchwrighthq/queue';
 import { TELEGRAM, TELEGRAM_FEATURES, TELEGRAM_FETCH, telegramProvider, telegramRoutes, webhookSecret } from '@launchwrighthq/telegram';

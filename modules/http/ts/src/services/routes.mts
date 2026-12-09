@@ -34,6 +34,8 @@ export interface GroupOptions {
   auth?: string | string[];
   /** The permission that a guard checks. */
   permission?: string;
+  /** The session audience of the group, for example `operator`. The `auth` module reads it. */
+  audience?: string;
   /** Middleware for every route of the group. Outer groups run first. */
   middleware?: Middleware[];
   /** Server-side rendering of the pages of the group. The narrowest group wins over the app value. */
@@ -108,6 +110,8 @@ export interface RouteSettings {
   readonly locales: 'prefix' | 'none';
   readonly auth?: readonly string[];
   readonly permission?: string;
+  /** The session audience of the innermost group that sets one. */
+  readonly audience?: string;
   readonly middleware: readonly Middleware[];
   /** The `ssr` of the innermost group that sets one. Undefined: the app value applies. */
   readonly ssr?: boolean;
@@ -234,6 +238,7 @@ function mergeGroup(parent: Frame, o: GroupOptions, version?: string): Frame {
         locales: o.locales,
         auth: toList(o.auth),
         permission: o.permission,
+        audience: o.audience,
         ssr: o.ssr,
         app: o.app,
         rateLimit: o.rateLimit,

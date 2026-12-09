@@ -4,7 +4,7 @@
 import { cacheProvider } from '@launchwrighthq/cache';
 import { DB, dbProvider } from '@launchwrighthq/db';
 import { httpProvider, RATE_POLICIES, type RatePolicies, type RateSubject } from '@launchwrighthq/http';
-import { i18nProvider } from '@launchwrighthq/i18n';
+import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { type App, createApp, jsonLogger } from '@launchwrighthq/kernel';
 import { queueProvider } from '@launchwrighthq/queue';
 import { fakeTimers } from '@launchwrighthq/testing';

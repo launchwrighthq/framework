@@ -3,7 +3,7 @@
 import { AUDIT } from '@launchwrighthq/audit';
 import { cacheProvider } from '@launchwrighthq/cache';
 import { bootConsoleTest, type ConsoleTest, json, T1, T2 } from '@launchwrighthq/console/testing';
-import { i18nProvider } from '@launchwrighthq/i18n';
+import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { outboxDeliveries, outboxEvents, queueProvider } from '@launchwrighthq/queue';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type BotDetailView, type BotView, telegramConsole } from '../../../src/console/index.mts';

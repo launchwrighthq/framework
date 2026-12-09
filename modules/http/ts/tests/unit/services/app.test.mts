@@ -61,9 +61,9 @@ describe('buildHonoApp: handlers', () => {
     const posted = await hono.request('/items/9?q=a', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: 'evil', name: 'n', q: 'b' }),
+      body: JSON.stringify({ name: 'n' }),
     });
-    expect(await posted.json()).toEqual({ q: 'b', id: '9', name: 'n' });
+    expect(await posted.json()).toEqual({ q: 'a', id: '9', name: 'n' });
     const raw = await hono.request('/raw-body', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"a":1}' });
     expect(await raw.json()).toEqual({ input: { a: 1 }, raw: '{"a":1}' });
     const form = await hono.request('/form', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'a=1&b=2' });
@@ -71,6 +71,63 @@ describe('buildHonoApp: handlers', () => {
     const bad = await hono.request('/items/1', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{' });
     expect(bad.status).toBe(400);
     expect(await bad.json()).toEqual({ error: { code: 'http.body.invalid', message: 'The request body is not valid JSON' } });
+  });
+
+  const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  it('merges a key that two sources hold with equal values', async () => {
+    const app = await bootApp({ http: { csrf: false } });
+    const hono = buildHonoApp(app, [routes((r) => r.post('/items/:id', ({ input }) => input))]);
+    const sameString = await hono.request('/items/9?id=9', json({ id: '9' }));
+    expect(await sameString.json()).toEqual({ id: '9' });
+    const sameNumber = await hono.request('/items/9?on=true', json({ id: 9, on: true }));
+    expect(await sameNumber.json()).toEqual({ id: '9', on: true });
+  });
+
+  it.each([
+    ['the path and the body', '/items/9', { id: '8' }, 'id', ['body', 'path']],
+    ['the path and the query', '/items/9?id=8', {}, 'id', ['query', 'path']],
+    ['the query and the body', '/items/9?q=a', { q: 'b' }, 'q', ['query', 'body']],
+    ['a body object against a path string', '/items/9', { id: { $ne: '9' } }, 'id', ['body', 'path']],
+    ['a body array against a query string', '/items/9?q=a', { q: ['a'] }, 'q', ['query', 'body']],
+    ['a body null against a path string', '/items/9', { id: null }, 'id', ['body', 'path']],
+  ])('answers 400 http.input.conflict for two values in %s', async (_name, path, body, key, sources) => {
+    const app = await bootApp({ http: { csrf: false } });
+    let calls = 0;
+    const hono = buildHonoApp(app, [routes((r) => r.post('/items/:id', () => void (calls += 1)))]);
+    const res = await hono.request(path, json(body));
+    expect(res.status).toBe(400);
+    const answer = (await res.json()) as { error: { message: string } };
+    expect(answer).toEqual({ error: { code: 'http.input.conflict', message: `The input key "${key}" has two values: one in the ${sources[0]} and one in the ${sources[1]}.`, key, sources } });
+    expect(answer.error.message).not.toMatch(/[89]|\$ne/);
+    expect(calls).toBe(0);
+  });
+
+  it('keeps a JSON body that is not an object as the input and compares nothing', async () => {
+    const app = await bootApp({ http: { csrf: false } });
+    const hono = buildHonoApp(app, [routes((r) => r.post('/items/:id', ({ input, body }) => ({ input, body })))]);
+    const res = await hono.request('/items/9?id=8', json(['x']));
+    expect(await res.json()).toEqual({ input: ['x'], body: ['x'] });
+  });
+
+  it('gives the parsed body as body, apart from the merged input', async () => {
+    const app = await bootApp({ http: { csrf: false } });
+    const hono = buildHonoApp(app, [
+      routes((r) => {
+        r.post('/items/:id', ({ input, body }) => ({ input, body, has: body !== undefined }));
+        r.get('/items/:id', ({ body }) => ({ has: body !== undefined }));
+      }),
+    ]);
+    const fromJson = await hono.request('/items/9?q=a', json({ name: 'n' }));
+    expect(await fromJson.json()).toEqual({ input: { q: 'a', name: 'n', id: '9' }, body: { name: 'n' }, has: true });
+    const fromForm = await hono.request('/items/9', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'a=1&b=2' });
+    expect(await fromForm.json()).toEqual({ input: { a: '1', b: '2', id: '9' }, body: { a: '1', b: '2' }, has: true });
+    const noBody = await hono.request('/items/9', { method: 'POST' });
+    expect(await noBody.json()).toEqual({ input: { id: '9' }, has: false });
+    const emptyJson = await hono.request('/items/9', { method: 'POST', headers: { 'content-type': 'application/json' }, body: ' ' });
+    expect(await emptyJson.json()).toEqual({ input: { id: '9' }, has: false });
+    const get = await hono.request('/items/9');
+    expect(await get.json()).toEqual({ has: false });
   });
 
   it('calls handle() of a handler object', async () => {

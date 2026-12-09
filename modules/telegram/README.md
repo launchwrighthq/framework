@@ -38,6 +38,10 @@ kernel event bus after the change, and only when a row changed.
 
 - **Bot API client.** `BotApi.call(method, params)` reaches any method. Typed methods cover the ones
   that the module uses. A file parameter (`inputFile(bytes, name, type)`) makes the call multipart.
+  The client writes the multipart body as bytes: a text field keeps its UTF-8 bytes, so an LF stays
+  an LF. A `"`, a CR or an LF of a file name is percent-encoded. Each call has a random boundary. A
+  content type with a line break throws `telegram.api.multipart`. A call without a file is JSON.
+  `FakeBotApi` of `./testing` reads that body.
 - **Errors.** Every failed call is a `TelegramApiError` with one classification: `retry` (`rate_limited`
   with `afterMs`, `server`, `not_connected`, `maybe_sent`) or `permanent` (`blocked`, `forbidden`, `not_found`, `migrated`,
   `not_modified`, `bad_request`, `unauthorized`, `conflict`, `too_large`, `unknown`). No error holds

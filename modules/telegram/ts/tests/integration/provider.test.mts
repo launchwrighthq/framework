@@ -5,7 +5,7 @@ import { createDb, type Db, dbProvider } from '@launchwrighthq/db';
 import { sourceDatabase } from '@launchwrighthq/db/testing';
 import { httpProvider } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
-import { i18nProvider } from '@launchwrighthq/i18n';
+import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { type App, createApp, jsonLogger, type Stamp } from '@launchwrighthq/kernel';
 import { queueProvider } from '@launchwrighthq/queue';
 import { sql } from 'drizzle-orm';

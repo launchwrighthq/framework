@@ -155,6 +155,10 @@ An entry connects a runtime to the Hono app. `entries.node(hono, port, { app })`
 server through `@hono/node-server`. The other entries are `cluster`, `workers`, `fastly`, `lambda`
 and `bunny`. The Hono app is the same on each runtime. Only the entry changes.
 
+`@hono/node-server` replaces `global.Request` and `global.Response` with its own classes, which
+lack newer methods such as `Response.prototype.bytes`. The option `overrideGlobalObjects: false`
+or config `http.server.overrideGlobalObjects: false` keeps the platform classes. The option wins.
+
 Before it listens, `serveNode` checks that the process has the role `web`. With `kernel.role` set to
 `worker`, it throws `http.serve.role`. When you pass `app`, the entry also takes part in the app
 lifecycle: it counts the requests in flight, sets `Connection: close` while the app drains, and
@@ -226,9 +230,10 @@ guards, a route that sets `auth` and has no actor fails with 401 `auth.required`
 
 ### The Handler and the Response {#the-handler-and-the-response}
 
-The last step reads the input and calls the handler. `input` is the query, then the JSON or form
-body, then the path parameters, and a later source wins. The handler gets `{ ctx, input }`. The
-return value becomes the response:
+The last step reads the input and calls the handler. `input` is the query, the JSON or form body
+and the path parameters in one object. One key with two values in two sources answers 400
+`http.input.conflict`. The handler gets `{ ctx, input, body }`, where `body` is the parsed body
+alone. The return value becomes the response:
 
 | Return value | Response |
 |---|---|

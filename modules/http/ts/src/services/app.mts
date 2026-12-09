@@ -22,7 +22,7 @@ import {
 } from '../tokens.mts';
 import { Admission, defaultAdmissionClasses } from './admission.mts';
 import { clientIp } from './client-ip.mts';
-import { callHandler, errorBody, errorResponse, HttpError, readInput, type RequestContext, toResponse, withHeaders } from './context.mts';
+import { callHandler, errorBody, errorResponse, HttpError, mergeInput, readBody, type RequestContext, toResponse, withHeaders } from './context.mts';
 import { cors, type CorsOptions } from './cors.mts';
 import { csrf, csrfOrigin } from './csrf.mts';
 import { type Dispatch, type DispatchParts, type Final, makeDispatch } from './dispatch.mts';
@@ -258,7 +258,10 @@ function routeFinal(route: RouteEntry, parts: Parts): Final {
   if (route.kind === 'forward') return forwardFinal(route, parts.cfg.forward, { clock: parts.clock, log: parts.log, auth: parts.forwardAuth });
   const handler = route.handler;
   if (handler === undefined) throw new LaunchwrightError('http.route.invalid', `Route ${route.method} ${route.path} has no handler`);
-  return async (ctx) => toResponse(await callHandler(handler, { ctx, input: await readInput(ctx) }));
+  return async (ctx) => {
+    const body = await readBody(ctx);
+    return toResponse(await callHandler(handler, { ctx, input: mergeInput(ctx, body), body }));
+  };
 }
 
 /** Mounts each route, once per locale for a `prefix` route. Returns true when a route has the locale prefix. */

@@ -103,10 +103,23 @@ const feed = ctx.get(FEEDS).forPodcast(input.podcastId);
 
 ## Reading Input {#reading-input}
 
-`input` merges three sources in this order: the query, then the JSON or form body, then the path
-parameters. A later source wins, so a path parameter cannot be forged with a query value. A JSON
-body must be an object for the merge. A JSON body that is not an object, such as an array, becomes
-`input` as it is.
+`input` merges three sources: the query, the JSON or form body, and the path parameters. One key
+can come from two sources only when the values are equal. Two values answer 400
+`http.input.conflict`, so a body field or a query value never replaces a path parameter.
+
+| Case | Answer |
+|---|---|
+| A key in one source only. | Merged. |
+| A key in two sources with equal values. A body value is equal when it is a string, a number or a boolean whose `String()` form equals the query or path string. | Merged. |
+| A key in two sources with other values, or a body object, array or `null` against a string. | 400 `http.input.conflict`. The message names the key and the two sources, and no value. The answer also has `key` and `sources`. |
+| A JSON body that is not an object. | `input` is the body. No compare runs. |
+
+The handler also gets `body`: the parsed JSON or form body alone, or `undefined` when the request
+has none. Read `body` when you need to know that a field came from the body.
+
+```ts
+r.post('/episodes/:id/publish', ({ input, body }) => ({ id: input.id, fromBody: body }));
+```
 
 | Request | `input` |
 |---|---|

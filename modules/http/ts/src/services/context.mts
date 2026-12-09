@@ -47,10 +47,14 @@ export interface RequestContext {
   get<T>(t: Token<T>): T;
 }
 
-/** What a handler gets. `input` is the query, the JSON or form body and the path parameters, in that order of precedence. */
+/**
+ * What a handler gets. `input` is the query, the JSON or form body and the path parameters in one
+ * object. `body` is the parsed JSON or form body alone, or undefined when the request has none.
+ */
 export interface HandlerArgs<I = unknown> {
   ctx: RequestContext;
   input: I;
+  body?: unknown;
 }
 
 /** A handler function. */
@@ -185,28 +189,61 @@ export function callHandler(h: Handler, args: HandlerArgs): unknown {
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /**
- * The handler input: the query, then the JSON or form body, then the path parameters. A later
- * source wins. A JSON body that is not an object is the input as it is. The body is read from a
- * clone, so `ctx.req` stays readable.
+ * The parsed JSON or form body of the request, or undefined when the request has none. The body
+ * is read from a clone, so `ctx.req` stays readable.
  */
-export async function readInput(ctx: RequestContext): Promise<unknown> {
-  const base: Record<string, unknown> = { ...ctx.query };
-  let body: unknown;
+export async function readBody(ctx: RequestContext): Promise<unknown> {
+  if (!BODY_METHODS.has(ctx.req.method) || ctx.req.body === null) return undefined;
   const type = (ctx.req.headers.get('content-type') ?? '').toLowerCase();
-  if (BODY_METHODS.has(ctx.req.method) && ctx.req.body !== null) {
-    if (type.startsWith('application/json') || /^application\/[a-z0-9.+-]+\+json/.test(type)) {
-      const text = await ctx.req.clone().text();
-      if (text.trim() !== '') {
-        try {
-          body = JSON.parse(text);
-        } catch (cause) {
-          throw new HttpError(400, 'http.body.invalid', 'The request body is not valid JSON', { cause });
-        }
-      }
-    } else if (type.startsWith('application/x-www-form-urlencoded')) {
-      body = Object.fromEntries(new URLSearchParams(await ctx.req.clone().text()));
+  if (type.startsWith('application/json') || /^application\/[a-z0-9.+-]+\+json/.test(type)) {
+    const text = await ctx.req.clone().text();
+    if (text.trim() === '') return undefined;
+    try {
+      return JSON.parse(text);
+    } catch (cause) {
+      throw new HttpError(400, 'http.body.invalid', 'The request body is not valid JSON', { cause });
     }
   }
+  if (type.startsWith('application/x-www-form-urlencoded')) return Object.fromEntries(new URLSearchParams(await ctx.req.clone().text()));
+  return undefined;
+}
+
+type InputSource = 'query' | 'body' | 'path';
+
+/** A body value equals a query or path string when it is a string, a number or a boolean with that `String()` form. */
+function sameInputValue(a: unknown, b: unknown): boolean {
+  if (typeof a === 'object' || typeof b === 'object') return false;
+  return String(a) === String(b);
+}
+
+/** Throws 400 `http.input.conflict` when two sources hold `key` with two values. The message holds no value. */
+function refuseConflicts(sources: ReadonlyArray<readonly [InputSource, Record<string, unknown>]>): void {
+  for (let i = 0; i < sources.length; i += 1) {
+    const [first, a] = sources[i]!;
+    for (let j = i + 1; j < sources.length; j += 1) {
+      const [second, b] = sources[j]!;
+      for (const key of Object.keys(a)) {
+        if (!Object.hasOwn(b, key) || sameInputValue(a[key], b[key])) continue;
+        throw new HttpError(400, 'http.input.conflict', `The input key ${JSON.stringify(key)} has two values: one in the ${first} and one in the ${second}.`, {
+          fields: { key, sources: [first, second] },
+        });
+      }
+    }
+  }
+}
+
+/**
+ * The handler input from the query, `body` (see `readBody`) and the path parameters. One key in
+ * two sources with two values throws 400 `http.input.conflict`. A JSON body that is not an object
+ * is the input as it is, and no compare runs.
+ */
+export function mergeInput(ctx: RequestContext, body: unknown): unknown {
   if (body !== undefined && (typeof body !== 'object' || body === null || Array.isArray(body))) return body;
-  return { ...base, ...(body as Record<string, unknown> | undefined), ...ctx.params };
+  const fields = (body ?? {}) as Record<string, unknown>;
+  refuseConflicts([
+    ['query', ctx.query],
+    ['body', fields],
+    ['path', ctx.params],
+  ]);
+  return { ...ctx.query, ...fields, ...ctx.params };
 }

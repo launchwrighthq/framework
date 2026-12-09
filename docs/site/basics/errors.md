@@ -124,6 +124,7 @@ The `http` module answers these codes without your code:
 | Status | Code | Cause |
 |---|---|---|
 | 400 | `http.body.invalid` | A body that claims to be JSON and is not. |
+| 400 | `http.input.conflict` | One input key with two values in two of the query, the body and the path. |
 | 400 | `http.path.ambiguous` | A path that a proxy and the router could read in two ways (config `http.strictPath`). |
 | 403 | `http.csrf.invalid`, `http.csrf.origin` | The CSRF check failed. |
 | 403 | `http.origin.denied` | A request to an origin-auth path without the edge secret. |

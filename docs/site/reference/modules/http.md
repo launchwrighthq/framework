@@ -41,6 +41,12 @@ Route groups, middleware, the Hono app with a request scope, runtime entries, sa
 | `RELEASE_HEADER`, `withRelease(res, release)`, `versionRoutes()`, `VERSION_PATH` | The release header and the version route. See "Release and version". |
 | `forwardTargets(env)`, `FORWARD_TARGETS_ENV` | Reads `http.forward.targets` from `LW_HTTP_FORWARD_TARGETS` for the project config. See "Forward routes". |
 | `CLIENT_HEADER`, `parseClientHeader(value)` | Reads `x-lw-client: <surface>/<version>/<release>`. A malformed value gives `undefined` and never throws. |
+| Case | Answer |
+|---|---|
+| A key in one source only. | Merged. |
+| A key in two sources with equal values. A body value is equal when it is a string, a number or a boolean whose `String()` form equals the query or path string. | Merged. |
+| A key in two sources with other values, or a body object, array or `null` against a string. | 400 `http.input.conflict`. The message names the key and the two sources, and no value. The answer also has `key` and `sources`. |
+| A JSON body that is not an object. | `input` is the body. No compare runs. |
 
 ## Config keys {#config-keys}
 
@@ -81,6 +87,7 @@ Route groups, middleware, the Hono app with a request scope, runtime entries, sa
 | `securityHeaders.strictTransportSecurity` | `string \| boolean` | `"max-age=31536000; includeSubDomains"` | The `Strict-Transport-Security` header, sent in a deployed environment only. `false` sends none. |
 | `server.headersTimeoutMs` | `integer` | `66000` | The socket timeouts of the Node server. |
 | `server.keepAliveTimeoutMs` | `integer` | `65000` | The socket timeouts of the Node server. |
+| `server.overrideGlobalObjects` | `boolean` | `true` | `false` keeps the platform `Request` and `Response` classes. See "Global Request and Response". |
 | `storage` | `custom` | optional | Moved to `storage.http`. A value fails at boot. |
 | `strictPath` | `boolean` | `false` | Refuses an ambiguous request path with 400 `http.path.ambiguous`. |
 | `timeoutMs` | `integer` | `30000` | The longest time for a response of a route without its own `timeout`. |

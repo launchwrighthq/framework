@@ -82,11 +82,13 @@ export const httpConfig = z.strictObject({
   /**
    * The socket timeouts of the Node server. `keepAliveTimeoutMs` stays above the idle time of the
    * proxy in front (an AWS ALB idles 60 s), so the proxy never reuses a socket that Node closed.
+   * `overrideGlobalObjects: false` keeps the platform `Request` and `Response` classes.
    */
   server: z
     .strictObject({
       keepAliveTimeoutMs: z.number().int().nonnegative().default(65_000),
       headersTimeoutMs: z.number().int().positive().default(66_000),
+      overrideGlobalObjects: z.boolean().default(true),
     })
     .prefault({})
     .refine((s) => s.keepAliveTimeoutMs === 0 || s.headersTimeoutMs > s.keepAliveTimeoutMs, {

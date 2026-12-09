@@ -5,6 +5,7 @@ import { createHmac } from 'node:crypto';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { type ProviderResponse, providerRequest } from '@launchwrighthq/kernel/fetch';
 import { type BotApiFailure, classify, networkKind, TelegramApiError } from './errors.mts';
+import { encodeMultipart, type MultipartPart } from './multipart.mts';
 import {
   type BotCommand,
   type BotCommandScope,
@@ -49,16 +50,16 @@ function hasFile(params: Params): boolean {
   return Object.values(params).some(isInputFile);
 }
 
-/** Builds the request body: JSON, or multipart when a parameter is a file. */
-function encodeBody(params: Params): { body: string | FormData; headers: Record<string, string> } {
+/** Builds the request body: JSON, or multipart bytes when a parameter is a file. */
+function encodeBody(params: Params): { body: string | Uint8Array<ArrayBuffer>; headers: Record<string, string> } {
   if (!hasFile(params)) return { body: JSON.stringify(params), headers: { 'content-type': 'application/json' } };
-  const form = new FormData();
+  const parts: MultipartPart[] = [];
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined) continue;
-    if (isInputFile(value)) form.append(key, new Blob([value.bytes as Uint8Array<ArrayBuffer>], { type: value.contentType }), value.filename);
-    else form.append(key, typeof value === 'string' ? value : JSON.stringify(value));
+    parts.push([key, isInputFile(value) || typeof value === 'string' ? value : JSON.stringify(value)]);
   }
-  return { body: form, headers: {} };
+  const { body, contentType } = encodeMultipart(parts);
+  return { body, headers: { 'content-type': contentType } };
 }
 
 export class BotApi {

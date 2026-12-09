@@ -45,12 +45,21 @@ inside this module.
 
 A handler is a function or an object with a `handle` function. The object can carry more data,
 such as the summary and schemas of an `api` endpoint. The route table keeps the object, so the
-`api` module reads that data. Both forms get `{ ctx, input }`:
+`api` module reads that data. Both forms get `{ ctx, input, body }`:
 
 - `ctx` is the `RequestContext`: `req`, `url`, `params`, `query`, `locale`, `actor`, `ip`,
   `container` and `get(token)`.
-- `input` is the query, then the JSON or form body, then the path parameters. A later source wins.
-  The body is read from a clone, so `ctx.req` stays readable for a raw-body check.
+- `input` is the query, the JSON or form body and the path parameters in one object. The table
+  below gives the cases.
+- `body` is the parsed JSON or form body alone, or `undefined` when the request has none. The body
+  is read from a clone, so `ctx.req` stays readable for a raw-body check.
+
+| Case | Answer |
+|---|---|
+| A key in one source only. | Merged. |
+| A key in two sources with equal values. A body value is equal when it is a string, a number or a boolean whose `String()` form equals the query or path string. | Merged. |
+| A key in two sources with other values, or a body object, array or `null` against a string. | 400 `http.input.conflict`. The message names the key and the two sources, and no value. The answer also has `key` and `sources`. |
+| A JSON body that is not an object. | `input` is the body. No compare runs. |
 
 The return value becomes the response. A `Response` stays as it is. `undefined` gives 204. A string
 gives text. Any other value gives JSON. A thrown `HttpError` gives its status. Any other error gives
@@ -344,6 +353,14 @@ reuses a socket that Node just closed, and a POST gets a 502. Keep `keepAliveTim
 idle time of the proxy in front. `headersTimeoutMs` must be larger than `keepAliveTimeoutMs`.
 `keepAliveTimeoutMs: 0` never closes an idle socket.
 
+## Global Request and Response
+
+By default `@hono/node-server` replaces `global.Request` and `global.Response` with its own
+classes when the server starts. They are faster, and they lack newer methods such as
+`Response.prototype.bytes`. Set the option `overrideGlobalObjects: false` of `entries.node` and
+`serveNode`, or config `http.server.overrideGlobalObjects: false`, to keep the platform classes.
+The option wins over the config. The default is `true`. The config is read from the `app` option.
+
 A test reads no cgroup file of the host. `@launchwrighthq/http/testing` exports `FIXED_SIZING` (2
 CPUs, 4 GiB) and `fixedSizingProvider`, which binds it after the `http` provider:
 
@@ -450,6 +467,7 @@ Config section `http`.
 | `admission.classes.<name>.maxInFlight` | `health` and `critical` 0, `default` and `bulk` from `HTTP_SIZING` | The cap of each admission class per process. 0 is no cap. |
 | `admission.retryAfterSeconds` | `1` | `Retry-After` of a 503 from a full class. |
 | `server.keepAliveTimeoutMs`, `server.headersTimeoutMs` | `65000`, `66000` | The socket timeouts of the Node server. |
+| `server.overrideGlobalObjects` | `true` | `false` keeps the platform `Request` and `Response` classes. See "Global Request and Response". |
 | `client.retries`, `client.baseDelayMs`, `client.maxDelayMs`, `client.deadlineMs` | `3`, `200`, `5000`, `30000` | The retry rules of `HTTP_CLIENT`. |
 | `health.enabled`, `health.path`, `health.cacheMs` | `true`, `/health`, `1000` | The health route and the time it keeps the check results. |
 | `version.enabled` | `true` | The route `GET /version`. |

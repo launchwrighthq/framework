@@ -21,6 +21,12 @@ export interface NodeServeOptions {
   /** How long Node waits for the request headers. Default: config `http.server.headersTimeoutMs`, else 66000. */
   headersTimeoutMs?: number;
   /**
+   * `true` lets `@hono/node-server` replace `global.Request` and `global.Response` with its own
+   * faster classes, which lack newer methods such as `Response.prototype.bytes`. `false` keeps the
+   * platform classes. Default: config `http.server.overrideGlobalObjects` of `app`, else true.
+   */
+  overrideGlobalObjects?: boolean;
+  /**
    * The app whose lifecycle drains the server. During the lame-duck window each response gets
    * `Connection: close`. The drain hook then stops accepting, waits for the requests in flight,
    * and closes every connection at the drain deadline.
@@ -49,7 +55,9 @@ export function serveNode(hono: Hono, port: number, opts: NodeServeOptions = {})
   const app = opts.app;
   const stamped = app ?? servedApp(hono);
   const before = stamped?.has(NODE_MIDDLEWARE) ? stamped.get(NODE_MIDDLEWARE) : [];
-  const server = serve({ fetch: hono.fetch, port, ...(opts.hostname !== undefined ? { hostname: opts.hostname } : {}) }, (info) => {
+  const cfg = serverConfig(app);
+  const overrideGlobalObjects = opts.overrideGlobalObjects ?? cfg.overrideGlobalObjects;
+  const server = serve({ fetch: hono.fetch, port, overrideGlobalObjects, ...(opts.hostname !== undefined ? { hostname: opts.hostname } : {}) }, (info) => {
     if (stamped !== undefined) logStart(stamped, info.port);
   });
   // No request arrives before this synchronous code ends, so the order holds from the first request.
@@ -57,9 +65,8 @@ export function serveNode(hono: Hono, port: number, opts: NodeServeOptions = {})
   for (const hook of stamped?.has(NODE_SERVER_HOOKS) ? stamped.get(NODE_SERVER_HOOKS) : []) hook(server as Server);
   let inFlight = 0;
   let closing = false;
-  const timeouts = serverTimeouts(app, opts);
-  (server as Server).keepAliveTimeout = timeouts.keepAliveTimeoutMs;
-  (server as Server).headersTimeout = timeouts.headersTimeoutMs;
+  (server as Server).keepAliveTimeout = opts.keepAliveTimeoutMs ?? cfg.keepAliveTimeoutMs;
+  (server as Server).headersTimeout = opts.headersTimeoutMs ?? cfg.headersTimeoutMs;
   (server as Server).prependListener('request', (_req: IncomingMessage, res: ServerResponse) => {
     inFlight += 1;
     if (app?.lifecycle.draining) res.setHeader('connection', 'close');
@@ -138,17 +145,16 @@ function logStart(app: App, port: number): void {
   app.log.info('app.start', { version, release, port });
 }
 
-/** The socket timeouts: the options, then config `http.server` of the app, then `SERVER_TIMEOUTS`. */
-function serverTimeouts(app: App | undefined, opts: NodeServeOptions): { keepAliveTimeoutMs: number; headersTimeoutMs: number } {
-  let cfg: HttpConfig['server'] = SERVER_TIMEOUTS;
-  if (app !== undefined) {
-    try {
-      cfg = httpConfig.parse(app.config.section('http')).server;
-    } catch (err) {
-      if (!(err instanceof LaunchwrightError && err.code === 'kernel.config.missing')) throw err;
-    }
+/** Config `http.server` of the app. Without an app or without section `http`: `SERVER_TIMEOUTS` and the global classes of `@hono/node-server`. */
+function serverConfig(app: App | undefined): HttpConfig['server'] {
+  const defaults: HttpConfig['server'] = { ...SERVER_TIMEOUTS, overrideGlobalObjects: true };
+  if (app === undefined) return defaults;
+  try {
+    return httpConfig.parse(app.config.section('http')).server;
+  } catch (err) {
+    if (!(err instanceof LaunchwrightError && err.code === 'kernel.config.missing')) throw err;
+    return defaults;
   }
-  return { keepAliveTimeoutMs: opts.keepAliveTimeoutMs ?? cfg.keepAliveTimeoutMs, headersTimeoutMs: opts.headersTimeoutMs ?? cfg.headersTimeoutMs };
 }
 
 /** Stops accepting, closes idle keep-alive connections, and waits until the open requests end. At `signal`, it closes every connection. */
