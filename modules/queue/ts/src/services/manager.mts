@@ -71,13 +71,13 @@ function clockOf(c: Container): Clock | undefined {
 export class QueueManager extends Manager<QueueDriver> {
   protected readonly kind = 'queue';
   protected readonly drivers: Record<string, DriverFactory<QueueDriver>> = {
-    // postgres and rabbitmq keep jobs in Postgres rows on the database clock, now(), so replicas agree on time despite clock drift.
+    // postgres, rabbitmq and bullmq keep jobs in Postgres rows on the database clock, now(), so replicas agree on time despite clock drift.
     postgres: (cfg, c) => {
       postgresQueueConfig.parse(cfg);
       return new PostgresQueueDriver(c.get(DB));
     },
     rabbitmq: (cfg, c) => new RabbitMqQueueDriver({ lanes: this.settings.lanes, defaultLane: this.settings.defaultLane, ...cfg }, c.get(DB), undefined, undefined, this.log),
-    bullmq: (cfg, c) => new BullMqQueueDriver(cfg, undefined, clockOf(c)),
+    bullmq: (cfg, c) => new BullMqQueueDriver({ lanes: this.settings.lanes, defaultLane: this.settings.defaultLane, ...cfg }, c.get(DB), undefined, undefined, this.log),
     sqs: (cfg, c) => new DeferredSqsQueueDriver(cfg, clockOf(c)),
     fake: (_cfg, c) => new FakeQueueDriver({ clock: clockOf(c) }),
   };

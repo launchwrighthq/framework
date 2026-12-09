@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any
 
 import psycopg
-from launchwright.kernel import BaseDriver, SectionModel
+from launchwright.kernel import BaseDriver, LaunchwrightError, SectionModel
 from psycopg import sql
 from psycopg.rows import DictRow
 from pydantic import ConfigDict, Field
@@ -25,7 +25,7 @@ from ...services.controls import CancelOutcome, KindPause, check_pattern
 from ...services.effect_page import MAX_PAGE_LIMIT
 from ...services.effect_store import PostgresEffectStore, queue_connection
 from ...services.enqueue import DEDUPE_LOCK, Enqueued, build_enqueue, enqueued
-from ...services.lanes import LaneRoutes, Lanes
+from ...services.lanes import LanePattern, LaneRoutes, Lanes
 from ...services.resume import RESUME_SOURCE, build_resume, event_lock
 from ...services.runner import rows_psycopg, run_psycopg
 from .contract import (
@@ -54,7 +54,14 @@ from .contract import (
     state_error,
 )
 
-__all__ = ["DEDUPE_LOCK", "RESUME_SOURCE", "Connect", "PostgresConfig", "PostgresQueueDriver"]
+__all__ = [
+    "DEDUPE_LOCK",
+    "RESUME_SOURCE",
+    "Connect",
+    "PostgresConfig",
+    "PostgresQueueDriver",
+    "poll_only_patterns",
+]
 
 _COLUMNS = (
     "id, kind, payload, tenant_id, priority, run_at, attempts, max_attempts, last_error,"
@@ -99,6 +106,21 @@ class PostgresConfig(SectionModel):
     inbound_table: str = Field(default="queue_inbound", pattern=_TABLE)
     effects_table: str = Field(default="queue_effects", pattern=_TABLE)
     pauses_table: str = Field(default="queue_pauses", pattern=_TABLE)
+
+
+def poll_only_patterns(patterns: list[str]) -> tuple[str, ...]:
+    """The kind patterns of ``pollOnly`` of a driver that sends wake messages. Raise
+    ``queue.lane.pattern`` for a payload rule."""
+    parsed = [LanePattern.parse("pollOnly", text) for text in patterns]
+    for rule in parsed:
+        if rule.field is not None:
+            raise LaunchwrightError(
+                "queue.lane.pattern",
+                f"pollOnly pattern '{rule.text}' has a payload rule; use a kind pattern such as"
+                " gpu.*",
+                context={"lane": "pollOnly", "pattern": rule.text},
+            )
+    return tuple(rule.kind for rule in parsed)
 
 
 def _claimed(row: Mapping[str, Any]) -> ClaimedJob:
@@ -307,8 +329,8 @@ class PostgresQueueDriver(BaseDriver):
             return enqueued(await run_psycopg(conn, statements))
 
     async def _woken(self, wakes: list[Wake]) -> None:
-        """Called after a commit that made jobs claimable. The ``rabbitmq`` driver sends a wake
-        message for each."""
+        """Called after a commit that made jobs claimable. The ``rabbitmq`` and ``bullmq``
+        drivers send a wake message for each."""
 
     async def claim(
         self,

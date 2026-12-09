@@ -1,386 +1,406 @@
-"""The ``bullmq`` queue driver on Redis. TS twin: ``drivers/queue/bullmq.mts``.
+"""The ``bullmq`` queue driver. TS twin: ``drivers/queue/bullmq.mts``.
 
-One BullMQ queue per job kind, named the kind, under the key prefix ``prefix``. The job data
-holds the job fields that BullMQ does not keep, in the camelCase of TS. BullMQ retries are off
-(``attempts: 1``): the driver counts ``attempts`` in the job data. A dead job moves to the queue
-``lw.dead_letter``. The package ``bullmq`` loads on the first call.
+Jobs live in Postgres rows, as with the ``postgres`` driver. BullMQ on Redis carries a wake
+message ``{id, generation}`` per job that becomes claimable, on the BullMQ queue ``wake-<lane>``
+under the key prefix ``prefix``. A worker takes a message, claims the row and commits, then
+removes the message. The row stays the truth, and the claim poll finds a job whose wake was
+lost. The packages ``bullmq`` and ``redis`` load on the first wake call.
 """
 
 from __future__ import annotations
 
+import asyncio
 import importlib
+import logging
+import threading
 import uuid
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from fnmatch import fnmatchcase
 from typing import Any
 
-from launchwright.kernel import (
-    BaseDriver,
-    Clock,
-    LaunchwrightError,
-    SectionModel,
-    SystemClock,
-    trace_carrier,
-)
+import psycopg
+from launchwright.kernel import Clock, LaunchwrightError, SectionModel, SystemClock
 from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-from ...services.lanes import LaneRoutes
-from .contract import (
-    DEAD_LETTER,
-    DEDUPE,
-    DELAY,
-    PRIORITY,
-    QUEUE_SPEC_VERSION,
-    ClaimAffinity,
-    ClaimedJob,
-    DeadJob,
-    LeaseLossPolicy,
-    LeaseLostHook,
-    LostLease,
-    affinity_list,
-    call_hook,
-    check_enqueue,
-    check_job_id,
-    result_json,
-    state_error,
-)
+from ...services.lanes import DEFAULT_LANE, LaneRoutes, Lanes
+from .contract import ClaimAffinity, ClaimedJob, Wake, wake_ids
+from .postgres import Connect, PostgresConfig, PostgresQueueDriver, poll_only_patterns
 
-DEAD = "lw.dead_letter"
-"""The queue of dead jobs. BullMQ has no dead-letter queue, so the driver adds one."""
+log = logging.getLogger("launchwright.queue.bullmq")
 
-MAX_STALLED = 2**53 - 1
-"""The stall count at which BullMQ fails a job: never, as in TS. The claim counts attempts."""
+#: The BullMQ lock of a taken wake message, in ms. A message whose taker died stalls after it.
+LOCK_MS = 30_000
+
+#: The stalls of one wake message after which BullMQ marks it as failed.
+MAX_STALLS = 1
+
+#: The connect and the read timeout of a Redis call, in seconds.
+REDIS_TIMEOUT_S = 5.0
+
+_TABLE = r"^[a-z_][a-z0-9_]{0,62}$"
 
 
 class BullMqConfig(SectionModel):
-    """Config of the ``bullmq`` driver, with the keys of TS. ``url`` is the Redis URL,
-    ``prefix`` the BullMQ key prefix, and ``stalledIntervalMs`` the shortest time between two
-    stalled checks of one queue."""
+    """Config of the ``bullmq`` driver.
+
+    ``url`` is the Redis URL and ``prefix`` the BullMQ key prefix, as in TS. ``dbUrl`` is the
+    Postgres URL of the job rows; the provider takes ``db.url`` when it is absent. ``table``,
+    ``inboundTable``, ``effectsTable`` and ``pausesTable`` are the physical table names.
+    ``lanes`` and ``defaultLane`` come from settings ``queue.lanes`` and ``queue.defaultLane``.
+    ``stalledIntervalMs`` is the shortest time between two stalled checks of one wake queue.
+    ``pollOnly`` holds kind patterns, without a payload rule, whose jobs get no wake message.
+    ``pollSliceMs`` is the sleep between two reads of the wake queues.
+    """
 
     model_config = ConfigDict(extra="forbid", alias_generator=to_camel, populate_by_name=True)
 
     url: str = Field(min_length=1)
+    db_url: str = Field(min_length=1)
+    table: str = Field(default="queue_jobs", pattern=_TABLE)
+    inbound_table: str = Field(default="queue_inbound", pattern=_TABLE)
+    effects_table: str = Field(default="queue_effects", pattern=_TABLE)
+    pauses_table: str = Field(default="queue_pauses", pattern=_TABLE)
     prefix: str = Field(default="lw", min_length=1)
     stalled_interval_ms: int = Field(default=5_000, gt=0)
+    lanes: dict[str, list[str]] = Field(default_factory=dict)
+    default_lane: str = DEFAULT_LANE
+    poll_only: list[str] = Field(default_factory=list)
+    poll_slice_ms: int = Field(default=100, gt=0)
 
-
-@dataclass(frozen=True)
-class _Sdk:
-    """The BullMQ classes and the Redis client of a driver."""
-
-    queue: Any
-    job: Any
-    client: Any
-
-
-@dataclass(frozen=True)
-class _Held:
-    """A claimed job, with the lock token of its claim."""
-
-    job: Any
-    token: str
-    owner: str
-
-
-def _iso(at: datetime) -> str:
-    """``at`` as TS ``toISOString`` writes it: UTC, milliseconds and ``Z``."""
-    utc = at.astimezone(UTC)
-    return f"{utc.strftime('%Y-%m-%dT%H:%M:%S')}.{utc.microsecond // 1000:03d}Z"
-
-
-def _lock_error(job_id: str, action: str) -> LaunchwrightError:
-    """The error for a lock that BullMQ refused. Python ``bullmq`` raises ``TypeError`` then
-    (``Scripts.finishedErrors``)."""
-    return LaunchwrightError(
-        "queue.job.state",
-        f"cannot {action} job {job_id}: BullMQ refused the lock; it was taken, or its lease ended",
-        context={"id": job_id, "action": action},
-    )
-
-
-def _missing(capability: str) -> LaunchwrightError:
-    return LaunchwrightError(
-        "queue.capability",
-        f"queue driver 'bullmq' lacks the capability '{capability}'",
-        context={"driver": "bullmq", "capability": capability},
-    )
-
-
-def _claimed(kind: str, job: Any, data: Mapping[str, Any]) -> ClaimedJob:
-    """The claim of ``job``. A lease loss (a BullMQ stall) gives its attempt back."""
-    losses = int(job.stalledCounter)
-    return ClaimedJob(
-        id=str(job.id),
-        kind=kind,
-        payload=data["payload"],
-        tenant_id=data["tenantId"],
-        priority=int(data["priority"]),
-        run_at=datetime.fromisoformat(data["runAt"]),
-        attempts=max(1, int(data["attempts"]) - losses),
-        max_attempts=int(data["maxAttempts"]),
-        last_error=data["lastError"],
-        dedupe_key=data["dedupeKey"],
-        lease_losses=losses,
-        trace=data.get("trace") or None,
-    )
-
-
-class BullMqQueueDriver(BaseDriver):
-    """BullMQ on Redis, read with a fetch that never blocks. Capabilities ``delay``,
-    ``priority``, ``deadLetter`` and ``dedupe``. Dedupe uses BullMQ deduplication, which holds
-    until the job completes or fails. This process keeps the lock token of each job it claimed."""
-
-    def __init__(self, config: BullMqConfig | Mapping[str, Any]) -> None:
-        super().__init__("bullmq", QUEUE_SPEC_VERSION, [DELAY, PRIORITY, DEAD_LETTER, DEDUPE])
-        self.config = (
-            config if isinstance(config, BullMqConfig) else BullMqConfig.model_validate(config)
+    def rows(self) -> PostgresConfig:
+        """The config of the job rows."""
+        tables = {"inbound_table": self.inbound_table, "effects_table": self.effects_table}
+        return PostgresConfig(
+            url=self.db_url, table=self.table, pauses_table=self.pauses_table, **tables
         )
-        self.clock: Clock = SystemClock()
-        """The clock of run and retry times. BullMQ times its delayed set on this host clock."""
-        self._sdk: _Sdk | None = None
+
+
+def redis_errors() -> tuple[type[Exception], ...]:
+    """The errors of a Redis call: those of ``redis``, a socket error, a URL that ``redis``
+    refuses, and the ``TypeError`` that Python ``bullmq`` raises when a script refuses."""
+    return (importlib.import_module("redis.exceptions").RedisError, OSError, ValueError, TypeError)
+
+
+def wake_queue(lane: str) -> str:
+    """The BullMQ queue of ``lane``: ``wake-<lane>``."""
+    return f"wake-{lane}"
+
+
+class WakeRedis:
+    """One Redis client with the BullMQ wake queues on it. A ``redis.asyncio`` client belongs
+    to the event loop of its first call, so the driver keeps one per loop."""
+
+    def __init__(self, config: BullMqConfig) -> None:
+        redis = importlib.import_module("redis.asyncio")
+        retry = importlib.import_module("redis.asyncio.retry").Retry
+        no_backoff = importlib.import_module("redis.backoff").NoBackoff
+        self._bullmq = importlib.import_module("bullmq")
+        self._prefix = config.prefix
         self._queues: dict[str, Any] = {}
-        self._held: dict[str, _Held] = {}
+        # One retry with no wait: a dead idle connection opens again, and a dead server fails
+        # within the timeouts.
+        self.client = redis.from_url(
+            config.url,
+            decode_responses=True,
+            socket_connect_timeout=REDIS_TIMEOUT_S,
+            socket_timeout=REDIS_TIMEOUT_S,
+            retry=retry(no_backoff(), 1),
+        )
 
-    def _load(self) -> _Sdk:
-        if self._sdk is None:
-            bullmq = importlib.import_module("bullmq")
-            redis = importlib.import_module("redis.asyncio")
-            client = redis.from_url(self.config.url, decode_responses=True)
-            self._sdk = _Sdk(bullmq.Queue, bullmq.Job, client)
-        return self._sdk
-
-    def _queue(self, kind: str) -> Any:
-        found = self._queues.get(kind)
+    def queue(self, lane: str) -> Any:
+        """The BullMQ ``Queue`` of ``lane`` on this client."""
+        found = self._queues.get(lane)
         if found is None:
-            sdk = self._load()
-            found = sdk.queue(kind, {"connection": sdk.client, "prefix": self.config.prefix})
-            self._queues[kind] = found
+            options = {"connection": self.client, "prefix": self._prefix}
+            found = self._queues[lane] = self._bullmq.Queue(wake_queue(lane), options)
         return found
 
-    async def enqueue(
-        self,
-        kind: str,
-        payload: dict[str, Any],
-        *,
-        tenant_id: str | None,
-        run_at: datetime | None = None,
-        priority: int = 0,
-        dedupe_key: str | None = None,
-        max_attempts: int = 5,
-        id: str | None = None,
-        affinity: str | None = None,
-        notify: str | None = None,
-    ) -> str:
-        """Add a job. A caller ``id`` becomes the BullMQ job id. ``affinity`` and ``notify``
-        fail with ``queue.capability``."""
-        now = self.clock.now()
-        check_enqueue(
-            self, kind, payload, run_at=run_at, priority=priority, dedupe_key=dedupe_key,
-            max_attempts=max_attempts, now=now, notify=notify,
-        )
-        if affinity is not None:
-            raise _missing("affinity")
-        job_id = check_job_id(id)
-        due = run_at if run_at is not None and run_at > now else now
-        data = {
-            "payload": payload,
-            "tenantId": tenant_id,
-            "runAt": _iso(due),
-            "priority": priority,
-            "attempts": 0,
-            "maxAttempts": max_attempts,
-            "lastError": None,
-            "dedupeKey": dedupe_key,
-            "trace": trace_carrier(),
-        }
-        options: dict[str, Any] = {
-            "jobId": job_id,
+    async def add(self, lane: str, wake: Wake) -> None:
+        """Add the wake message of ``wake``. A second add of one job and generation adds
+        nothing."""
+        queue = self.queue(lane)
+        options = {
+            "jobId": f"{wake.id}.{wake.generation}",
             "attempts": 1,
-            "delay": round((due - now).total_seconds() * 1000),
-            "priority": 32768 - priority,
             "removeOnComplete": True,
             "removeOnFail": True,
         }
-        if dedupe_key is not None:
-            options["deduplication"] = {"id": f"{kind}:{dedupe_key}"}
-        added = await self._queue(kind).add(kind, data, options)
-        return str(added.id)
+        data = {"id": wake.id, "generation": wake.generation}
+        message = self._bullmq.Job(queue, wake.kind, data, options)
+        # Python ``Job`` adds ``delay: 0`` to the options. Node writes none, and the hash of
+        # both languages must be the same.
+        del message.opts["delay"]
+        await queue.backend.addJob(message)
 
-    async def claim(
+    async def take(self, lane: str, token: str) -> Any:
+        """Move the next message of ``lane`` to active under ``token``, without blocking.
+        None when the queue has none."""
+        queue = self.queue(lane)
+        found, job_id, _, _ = await queue.backend.moveToActive(token, {"lockDuration": LOCK_MS})
+        return self._bullmq.Job.fromJSON(queue, found, job_id) if found else None
+
+    async def recover(self, lane: str, interval_ms: int) -> None:
+        """Run the BullMQ stalled check of ``lane``. A message whose lock ended returns to
+        wait."""
+        await self.queue(lane).backend.moveStalledJobsToWait(MAX_STALLS, interval_ms)
+
+    async def close(self) -> None:
+        await self.client.aclose()
+
+
+class WakePublisher:
+    """The send side: one ``WakeRedis`` on a private event loop, behind a lock. A thread with
+    no running loop, such as one in a sync commit hook, runs a send to its end here.
+
+    After a failed send, it refuses each send for ``stalledIntervalMs`` on ``clock``, so the
+    senders that wait for the lock do not each wait for the Redis timeouts. The time is a
+    cache of this process: another replica finds a dead Redis by its own failed send."""
+
+    def __init__(self, config: BullMqConfig, clock: Clock) -> None:
+        self._config = config
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._redis: WakeRedis | None = None
+        self._down_until = float("-inf")
+
+    def run(self, call: Callable[[WakeRedis], Awaitable[None]]) -> None:
+        """Run ``call`` with the client to its end. The thread must run no event loop. Raise
+        ``queue.bullmq.down`` while the pause after a failed send lasts."""
+        pause_ms = self._config.stalled_interval_ms
+        with self._lock:
+            if self._clock.timestamp() < self._down_until:
+                raise LaunchwrightError(
+                    "queue.bullmq.down",
+                    f"A send to Redis failed less than {pause_ms} ms ago. No send runs.",
+                )
+            if self._loop is None or self._redis is None:
+                self._redis = WakeRedis(self._config)
+                self._loop = asyncio.new_event_loop()
+            try:
+                self._loop.run_until_complete(call(self._redis))
+            except redis_errors():
+                self._down_until = self._clock.timestamp() + pause_ms / 1000
+                raise
+
+    def close(self) -> None:
+        with self._lock:
+            loop, redis = self._loop, self._redis
+            self._loop = self._redis = None
+            if loop is None or redis is None:
+                return
+            try:
+                loop.run_until_complete(redis.close())
+            finally:
+                loop.close()
+
+
+def off_loop(call: Callable[[], None]) -> None:
+    """Run the blocking ``call`` here, or on a new thread when this thread runs an event loop:
+    the private loop of ``WakePublisher`` cannot run inside another loop."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        call()
+        return
+    thread = threading.Thread(target=call, name="launchwright-queue-bullmq")
+    thread.start()
+    thread.join()
+
+
+@dataclass(frozen=True)
+class _Taken:
+    """A wake message in the active list, with the lock token of its taker."""
+
+    message: Any
+    token: str
+
+
+class BullMqQueueDriver(PostgresQueueDriver):
+    """The ``postgres`` driver plus a BullMQ wake message for each job that becomes claimable.
+    A wake message that cannot go out never fails the write: the row is saved already.
+
+    ``clock`` times the reads of the wake queues. The job rows keep the database clock.
+    """
+
+    def __init__(
         self,
+        cfg: Mapping[str, Any],
+        connect: Connect | None = None,
+        *,
+        clock: Clock | None = None,
+    ) -> None:
+        config = BullMqConfig.model_validate(dict(cfg))
+        super().__init__(config.rows(), connect, name="bullmq")
+        self.bullmq = config
+        self._lanes = Lanes(config.lanes, config.default_lane)
+        for lane in self._lanes.names:
+            if ":" in lane:
+                raise LaunchwrightError(
+                    "queue.bullmq.lane",
+                    f"lane '{lane}' has a colon, which BullMQ refuses in a queue name; rename"
+                    " the lane",
+                    context={"lane": lane},
+                )
+        self.poll_only = poll_only_patterns(config.poll_only)
+        self._wake_clock: Clock = clock or SystemClock()
+        self._publisher = WakePublisher(config, self._wake_clock)
+        self._readers: dict[asyncio.AbstractEventLoop, WakeRedis] = {}
+        self._readers_lock = threading.Lock()
+        self._recovered: dict[str, float] = {}
+
+    def lanes(self) -> Lanes:
+        """The lane map of this entry: its ``lanes`` and ``defaultLane``."""
+        return self._lanes
+
+    def publish_wake(self, wake: Wake) -> None:
+        """Send the wake message of ``wake`` to the wake queue of its lane. Blocking. A failure
+        is a warning: the poll finds the job instead. A writer runner takes it as its ``wake``.
+        A wake with no payload goes to the lane of its kind alone. A ``pollOnly`` kind gets
+        none."""
+        if any(fnmatchcase(wake.kind, pattern) for pattern in self.poll_only):
+            return
+        off_loop(lambda: self._send(wake))
+
+    def _send(self, wake: Wake) -> None:
+        failures: tuple[type[Exception], ...] = (LaunchwrightError, *redis_errors())
+        try:
+            lane = self._lanes.lane_of(wake.kind, wake.payload)
+            self._publisher.run(lambda redis: redis.add(lane, wake))
+        except failures as error:
+            code = f"{error.code}: " if isinstance(error, LaunchwrightError) else ""
+            log.warning(
+                "queue.bullmq.publish_failed id=%s: the poll finds the job instead (%s%r)",
+                wake.id,
+                code,
+                error,
+            )
+
+    async def wake(self, wake: Wake) -> None:
+        """``publish_wake`` off the event loop."""
+        await asyncio.to_thread(self.publish_wake, wake)
+
+    async def _woken(self, wakes: list[Wake]) -> None:
+        for one in wakes:
+            await self.wake(one)
+
+    def _reader(self) -> WakeRedis:
+        """The read client of the running event loop."""
+        loop = asyncio.get_running_loop()
+        with self._readers_lock:
+            for ended in [one for one in self._readers if one.is_closed()]:
+                del self._readers[ended]
+            found = self._readers.get(loop)
+            if found is None:
+                found = self._readers[loop] = WakeRedis(self.bullmq)
+            return found
+
+    async def _take(self, lanes: list[str], owner: str) -> _Taken | None:
+        """Run the stalled check of each lane that is due for one, then take the first wake
+        message of ``lanes``. Raise ``queue.bullmq.consume``."""
+        token = f"{owner}:{uuid.uuid4()}"
+        interval = self.bullmq.stalled_interval_ms
+        try:
+            redis = self._reader()
+            for lane in lanes:
+                now = self._wake_clock.timestamp()
+                if now - self._recovered.get(lane, float("-inf")) >= interval / 1000:
+                    self._recovered[lane] = now
+                    await redis.recover(lane, interval)
+            for lane in lanes:
+                message = await redis.take(lane, token)
+                if message is not None:
+                    return _Taken(message, token)
+        except redis_errors() as error:
+            raise LaunchwrightError(
+                "queue.bullmq.consume",
+                "Cannot read the BullMQ wake queues.",
+                context={"queues": [wake_queue(lane) for lane in lanes]},
+            ) from error
+        return None
+
+    async def _settle(self, taken: _Taken, action: str) -> None:
+        """End the take of one message: ``remove`` it, ``fail`` it, which removes it too, or
+        give it ``back`` to wait. A failure is a warning: the stalled check ends the take."""
+        message, token = taken.message, taken.token
+        try:
+            if action == "back":
+                await message.moveToWait(token)
+            elif action == "fail":
+                reason = str(message.deferredFailure)
+                await message.backend.moveToFailed(message, reason, True, token, False)
+            else:
+                await message.backend.moveToCompleted(message, None, True, token, False)
+        except redis_errors() as error:
+            log.warning(
+                "queue.bullmq.settle_failed id=%s action=%s (%r)", message.id, action, error
+            )
+
+    async def wait_job(
+        self,
+        lanes: list[str] | None,
         kinds: list[str],
         owner: str,
         lease_ms: int,
-        limit: int,
+        timeout_s: float,
         *,
         affinity: ClaimAffinity | None = None,
         routes: LaneRoutes | None = None,
-    ) -> list[ClaimedJob]:
-        """Take up to ``limit`` jobs, one fetch at a time. A claim with an affinity takes
-        nothing: no ``bullmq`` job has one."""
-        if affinity_list(affinity):
-            return []
-        out: list[ClaimedJob] = []
-        for kind in kinds or [k for k in list(self._queues) if k != DEAD]:
-            out += await self._claim_kind(kind, owner, lease_ms, limit - len(out), routes)
-            if len(out) >= limit:
-                break
-        return out
-
-    async def _claim_kind(
-        self, kind: str, owner: str, lease_ms: int, want: int, routes: LaneRoutes | None
-    ) -> list[ClaimedJob]:
-        """A job that ``routes`` does not take goes back to wait and ends the claim of the kind.
-        A job past its last attempt goes to dead with ``lease expired``, as in TS."""
-        queue = self._queue(kind)
-        out: list[ClaimedJob] = []
-        while len(out) < want:
-            token = f"{owner}:{uuid.uuid4()}"
-            job = await self._fetch(queue, token, lease_ms)
-            if job is None:
-                break
-            if routes is not None and not routes.takes(kind, job.data["payload"]):
-                await job.moveToWait(token)
-                break
-            held = _Held(job, token, owner)
-            attempts = int(job.data["attempts"]) + 1
-            if attempts > int(job.data["maxAttempts"]):
-                await self._bury(held, {**job.data, "lastError": "lease expired"})
-                continue
-            data = {**job.data, "attempts": attempts}
-            await job.updateData(data)
-            self._held[str(job.id)] = held
-            out.append(_claimed(kind, job, data))
-        return out
-
-    async def _fetch(self, queue: Any, token: str, lease_ms: int) -> Any:
-        """Move the next due job of ``queue`` to active with a lock of ``lease_ms``. None when
-        no job is due. The BullMQ script also promotes the delayed jobs that are due."""
-        found, job_id, _, _ = await queue.backend.moveToActive(token, {"lockDuration": lease_ms})
-        if not found:
+    ) -> ClaimedJob | None:
+        """Read the wake queues of ``lanes`` (every lane when empty) until one has a message,
+        claim its job and commit, then remove the message. None after ``timeout_s``, or for a
+        stale or poison message. A failed claim gives the message back and raises
+        ``queue.bullmq.claim``. A failed read raises ``queue.bullmq.consume``."""
+        names = lanes or self._lanes.names
+        deadline = self._wake_clock.timestamp() + timeout_s
+        taken = await self._take(names, owner)
+        while taken is None:
+            left = deadline - self._wake_clock.timestamp()
+            if left <= 0:
+                return None
+            await self._wake_clock.sleep(min(self.bullmq.poll_slice_ms / 1000, left))
+            taken = await self._take(names, owner)
+        if taken.message.deferredFailure:
+            await self._settle(taken, "fail")
             return None
-        return self._load().job.fromJSON(queue, found, job_id)
-
-    def _holder(self, job_id: str, owner: str | None, action: str) -> _Held:
-        held = self._held.get(job_id)
-        if held is None or (owner is not None and held.owner != owner):
-            raise state_error(job_id, action)
-        return held
-
-    def _take(self, job_id: str, owner: str | None, action: str) -> _Held:
-        held = self._holder(job_id, owner, action)
-        del self._held[job_id]
-        return held
-
-    async def complete(self, job_id: str, owner: str | None = None, result: Any = None) -> None:
-        """Move the job to completed. BullMQ removes it, and ``result`` is not kept."""
-        result_json(job_id, result)
-        held = self._take(job_id, owner, "complete")
         try:
-            await held.job.moveToCompleted(None, held.token, False)
-        except TypeError as error:
-            raise _lock_error(job_id, "complete") from error
-
-    async def fail(
-        self,
-        job_id: str,
-        error: str,
-        retry_at: datetime | None = None,
-        owner: str | None = None,
-    ) -> None:
-        held = self._take(job_id, owner, "fail")
-        data = {**held.job.data, "lastError": error}
-        if retry_at is None or int(data["attempts"]) >= int(data["maxAttempts"]):
-            await self._bury(held, data)
-            return
-        try:
-            await held.job.updateData({**data, "runAt": _iso(retry_at)})
-            if retry_at <= self.clock.now():
-                await held.job.moveToWait(held.token)
-            else:
-                await held.job.moveToDelayed(round(retry_at.timestamp() * 1000), held.token)
-        except TypeError as cause:
-            raise _lock_error(job_id, "fail") from cause
-
-    async def _bury(self, held: _Held, data: Mapping[str, Any]) -> None:
-        """Fail the BullMQ job, then add its dead copy, whose data adds ``kind`` and ``id``."""
-        job_id = str(held.job.id)
-        try:
-            await held.job.moveToFailed(
-                RuntimeError(data["lastError"] or "dead"), held.token, False
+            job_id, generation = wake_ids(taken.message.data, "queue.bullmq.poison")
+        except LaunchwrightError as error:
+            log.warning(
+                "%s queue=%s message=%s: the message is removed",
+                error.code,
+                taken.message.queueName,
+                taken.message.id,
             )
-        except TypeError as cause:
-            raise _lock_error(job_id, "fail") from cause
-        dead = {**data, "kind": held.job.name, "id": job_id}
-        options = {"jobId": job_id, "removeOnComplete": True}
-        await self._queue(DEAD).add(held.job.name, dead, options)
-
-    async def heartbeat(self, job_id: str, lease_ms: int, owner: str | None = None) -> bool:
-        """Extend the lock. Always False: ``bullmq`` has no cancel request."""
-        held = self._holder(job_id, owner, "heartbeat")
-        extended = await held.job.queue.backend.extendLock(job_id, held.token, lease_ms)
-        if not extended:
-            self._held.pop(job_id, None)
-            raise _lock_error(job_id, "heartbeat")
-        return False
-
-    async def release(self, job_id: str, owner: str | None = None) -> None:
-        """Give the attempt back and move the job to wait."""
-        held = self._take(job_id, owner, "release")
-        data = {**held.job.data, "attempts": max(0, int(held.job.data["attempts"]) - 1)}
-        try:
-            await held.job.updateData(data)
-            await held.job.moveToWait(held.token)
-        except TypeError as cause:
-            raise _lock_error(job_id, "release") from cause
-
-    async def sweep(
-        self,
-        policies: Mapping[str, LeaseLossPolicy] | None = None,
-        on_lease_lost: LeaseLostHook | None = None,
-    ) -> int:
-        """Run the BullMQ stalled check on each queue that this driver opened, and return the
-        count of jobs it moved back to wait. BullMQ moves every stalled job, so ``policies``
-        changes nothing. A first check marks the active jobs; a check at least
-        ``stalledIntervalMs`` later moves the marked jobs whose lock ended."""
-        moved = 0
-        for kind in [k for k in list(self._queues) if k != DEAD]:
-            queue = self._queues[kind]
-            interval = self.config.stalled_interval_ms
-            ids = await queue.backend.moveStalledJobsToWait(MAX_STALLED, interval)
-            moved += len(ids)
-            owners = {str(i): self._held.pop(str(i), None) for i in ids}
-            if on_lease_lost is not None:
-                lost = [await self._lost(queue, kind, i, held) for i, held in owners.items()]
-                await call_hook(on_lease_lost, [one for one in lost if one is not None])
-        return moved
-
-    async def _lost(
-        self, queue: Any, kind: str, job_id: str, held: _Held | None
-    ) -> LostLease | None:
-        job = await self._load().job.fromId(queue, job_id)
-        if job is None:
+            await self._settle(taken, "remove")
             return None
-        owner = held.owner if held is not None else None
-        data = job.data
-        losses = int(job.stalledCounter)
-        return LostLease(job_id, kind, data["payload"], data["tenantId"], "queued", losses, owner)
+        try:
+            job = await self.claim_one(
+                job_id, generation, kinds, owner, lease_ms, affinity=affinity, routes=routes
+            )
+        except (LaunchwrightError, psycopg.Error) as error:
+            await self._settle(taken, "back")
+            raise LaunchwrightError(
+                "queue.bullmq.claim",
+                f"Cannot claim job {job_id} of a wake message. The message is back in its queue.",
+                context={"id": job_id, "generation": generation},
+            ) from error
+        await self._settle(taken, "remove")
+        return job
 
-    async def dead_letters(self, limit: int) -> list[DeadJob]:
-        jobs = await self._queue(DEAD).getJobs(
-            ["waiting", "prioritized", "delayed"], 0, max(0, limit - 1), True
-        )
-        return [
-            DeadJob(d["id"], d["kind"], d["payload"], d["tenantId"], d["attempts"], d["lastError"])
-            for d in (j.data for j in jobs)
-        ]
+    async def aclose(self) -> None:
+        """Close the read client of the running event loop, then ``close``."""
+        with self._readers_lock:
+            reader = self._readers.pop(asyncio.get_running_loop(), None)
+        if reader is not None:
+            await reader.close()
+        await asyncio.to_thread(self.close)
 
-    async def close(self) -> None:
-        """Forget the held jobs and the queues, and close the Redis client."""
-        self._held.clear()
-        self._queues.clear()
-        sdk, self._sdk = self._sdk, None
-        if sdk is not None:
-            await sdk.client.aclose()
+    def close(self) -> None:
+        """Close the send client and forget the read clients. A read client closes on its own
+        event loop, through ``aclose``."""
+        with self._readers_lock:
+            self._readers.clear()
+        off_loop(self._publisher.close)

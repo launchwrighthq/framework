@@ -5,6 +5,7 @@ import { type App, CLOCK, createApp, createContainer, jsonLogger, LaunchwrightEr
 import { type FakeClock, fakeClock, tmpDir } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  BullMqQueueDriver,
   type EffectEscalatedEvent,
   type EventEnvelope,
   effectEscalated,
@@ -141,6 +142,22 @@ describe('QueueManager clock', () => {
     const rows = await app.get(DB).select({ name: schedules.name, nextRunAt: schedules.nextRunAt }).from(schedules);
     const expected = registeredSchedules().map((s) => ({ name: s.name, nextRunAt: nextRun(s.cron, clock.date()) }));
     expect(rows.sort((a, b) => a.name.localeCompare(b.name))).toEqual(expected.sort((a, b) => a.name.localeCompare(b.name)));
+  });
+});
+
+describe('QueueManager driver bullmq', () => {
+  it('builds the driver on the DB of the container with the lanes of section queue, and writes a dispatch with tx in the transaction', async () => {
+    const { app } = await boot({}, false, { queue: { default: 'bullmq', lanes: { task: ['tenant.*'] }, defaultLane: 'rest', drivers: { bullmq: { url: 'redis://redis.invalid' } } } });
+    const queue = app.get(QUEUE);
+    const driver = queue.driver();
+    expect(driver).toBeInstanceOf(BullMqQueueDriver);
+    expect((driver as BullMqQueueDriver).lanes.names).toEqual(['task', 'rest']);
+    expect(['transactional', 'notify', 'dedupe', 'delay', 'priority', 'deadLetter'].filter((c) => !driver.supports(c))).toEqual([]);
+    expect(driver.clock).toBeUndefined();
+    const def = job({ kind: 'manager.bullmq_tx', schema: z.object({}), async handle() {} });
+    const db = app.get(DB);
+    const id = await db.transaction((tx) => queue.dispatch(def, {}, { tx }));
+    expect(await db.select({ id: jobs.id, state: jobs.state }).from(jobs)).toEqual([{ id, state: 'queued' }]);
   });
 });
 

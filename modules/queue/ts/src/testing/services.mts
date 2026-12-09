@@ -1,5 +1,5 @@
-// The queue services of a test worker: the Redis index of the worker for
-// bullmq, and one RabbitMQ vhost per run and worker, `lwt_<run>_w<N>`. `lw test gc` deletes the
+// The queue services of a test worker: the Redis index of the worker for the wake
+// messages of bullmq, and one RabbitMQ vhost per run and worker, `lwt_<run>_w<N>`. `lw test gc` deletes the
 // vhosts of runs that ended.
 import { request } from 'node:http';
 import { LaunchwrightError } from '@launchwrighthq/kernel';

@@ -141,7 +141,7 @@ def enqueued(row: Row | None) -> Enqueued:
 def _rows_options(driver: Driver | None, options: dict[str, Any]) -> dict[str, Any]:
     """``options`` with the job table of ``driver`` as ``table`` when the caller names none.
     Raise ``queue.capability`` (``transactional``) for a driver without job rows, such as
-    ``bullmq``: a row in the caller's transaction would reach no worker of it."""
+    ``fake``: a row in the caller's transaction would reach no worker of it."""
     if driver is None:
         return options
     job_table = getattr(driver, "job_table", None)
@@ -176,7 +176,7 @@ def enqueue_sync(
     """Add a job in the open transaction of ``session`` and return its id. ``options`` are the
     keyword arguments of ``build_enqueue``. ``wake`` runs after the commit of a ``Session``.
     With ``driver``, the job goes to the job table of the driver, and a driver without job
-    rows, such as ``bullmq``, fails with ``queue.capability``."""
+    rows, such as ``fake``, fails with ``queue.capability``."""
     options = _rows_options(driver, options)
     job = enqueued(run_sync(session, build_enqueue(kind, payload, **options)))
     _wake_after_commit(session, kind, payload, job, wake)

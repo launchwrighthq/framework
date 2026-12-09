@@ -160,6 +160,17 @@ type WakeHook = Callable[[Wake], Any]
 """Sends a wake message. A writer runner calls it after the commit of the caller."""
 
 
+def wake_ids(message: Any, code: str) -> tuple[str, int]:
+    """The job id and generation of a parsed wake message. Raise ``code`` for another shape."""
+    try:
+        job_id, generation = message["id"], message["generation"]
+    except (TypeError, KeyError) as error:
+        raise LaunchwrightError(code, "a wake message is not {id, generation} JSON") from error
+    if not isinstance(job_id, str) or not isinstance(generation, int):
+        raise LaunchwrightError(code, "a wake message is not {id, generation} JSON")
+    return job_id, generation
+
+
 @dataclass(frozen=True)
 class KindStats:
     """The queue gauges of one job kind (the ``queue.*`` series of the monitoring catalogue)."""

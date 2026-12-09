@@ -9,17 +9,20 @@ from launchwright.kernel import Clock, Provider, Settings
 from .services.manager import QueueManager
 from .settings import QueueSettings
 
+WAKE_DRIVERS = ("rabbitmq", "bullmq")
+"""The drivers that keep job rows in Postgres and send wake messages through a broker."""
+
 
 def queue_settings(settings: Settings) -> QueueSettings:
-    """Section ``queue``, with each ``postgres`` and ``rabbitmq`` entry filled from section ``db``.
+    """Section ``queue``, with each ``postgres``, ``rabbitmq`` and ``bullmq`` entry filled from
+    section ``db``.
 
     The TS ``postgres`` driver uses the ``DB`` binding, so the shared config often has no
     ``url``. Python then takes ``db.url`` and the table map names of ``queue.jobs``,
     ``queue.inbound``, ``queue.effects`` and ``queue.pauses`` from ``db.tables``. An entry of
-    driver ``rabbitmq`` (its ``driver`` key, else its name) gets them as ``dbUrl``, ``table``,
-    ``inboundTable``, ``effectsTable`` and ``pausesTable``, and the lane map of ``queue.lanes``
-    and ``queue.defaultLane``, so a second ``rabbitmq`` entry gets them too. A ``bullmq`` entry
-    keeps its own Redis ``url`` and gets nothing from section ``db``.
+    driver ``rabbitmq`` or ``bullmq`` (its ``driver`` key, else its name) gets them as ``dbUrl``,
+    ``table``, ``inboundTable``, ``effectsTable`` and ``pausesTable``, and the lane map of
+    ``queue.lanes`` and ``queue.defaultLane``, so a second entry of the driver gets them too.
     """
     queue = settings.section("queue", QueueSettings)
     db: Mapping[str, Any] = settings.get("db", {}) or {}
@@ -33,8 +36,8 @@ def queue_settings(settings: Settings) -> QueueSettings:
     }
     drivers = {name: dict(cfg) for name, cfg in queue.drivers.items()}
     drivers.setdefault("postgres", {})
-    if queue.default == "rabbitmq":
-        drivers.setdefault("rabbitmq", {})
+    if queue.default in WAKE_DRIVERS:
+        drivers.setdefault(queue.default, {})
     for name, cfg in drivers.items():
         chosen = cfg.get("driver")
         source = chosen if isinstance(chosen, str) else name
@@ -42,7 +45,7 @@ def queue_settings(settings: Settings) -> QueueSettings:
             if "url" not in cfg and url is not None:
                 cfg["url"] = url
             _fill_tables(cfg, names)
-        elif source == "rabbitmq":
+        elif source in WAKE_DRIVERS:
             if "dbUrl" not in cfg and "db_url" not in cfg and url is not None:
                 cfg["dbUrl"] = url
             _fill_tables(cfg, names)
