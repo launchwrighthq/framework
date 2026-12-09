@@ -114,6 +114,8 @@ export const KINDS: Kind[] = kindsOf(DEFAULT_LAYOUT);
 
 /** The plain files and folders allowed in `apps/api/src` besides the kind folders. */
 const API_FILES = ['routes.mts', 'permissions.mts', 'main.mts'];
+/** The entry file of one more process of the node app, such as `bot.main.mts`. */
+const PROCESS_ENTRY = /^[a-z0-9-]+\.main\.mts$/;
 const API_FOLDERS: Record<string, string> = {
   modules: 'domain modules, one folder with domain.toml per business area',
   http: 'endpoints, one file per resource',
@@ -141,13 +143,18 @@ function checkKindFile(file: string, kind: Kind, text: string, findings: Project
   if (!kind.shape.test(text)) findings.push({ file, rule: 'anatomy.shape', message: `a ${kind.suffix} file needs ${kind.shapeText}` });
 }
 
+/** The path directly in `folder` for a file `parts` below it: `v1/users.mts` gives `<folder>/v1-users.mts`. */
+function flatPath(folder: string, parts: string[]): string {
+  return `${folder}/${parts.join('-')}`;
+}
+
 /** A file under the source folder of the node app that has no kind suffix. */
 function checkApiFile(file: string, API: string, kinds: Kind[], findings: ProjectFinding[]): void {
   const rel = file.slice(API.length + 1);
   const [top, ...rest] = rel.split('/');
   if (rest.length === 0) {
-    if (!API_FILES.includes(rel)) {
-      findings.push({ file, rule: 'anatomy.file', message: `${API}/ holds only ${API_FILES.join(', ')}; put services in ${API}/domain/<area>/, endpoints in ${API}/http/` });
+    if (!API_FILES.includes(rel) && !PROCESS_ENTRY.test(rel)) {
+      findings.push({ file, rule: 'anatomy.file', message: `${API}/ holds only ${API_FILES.join(', ')}, <name>.main.mts; put services in ${API}/domain/<area>/, endpoints in ${API}/http/` });
     }
     return;
   }
@@ -166,7 +173,7 @@ function checkApiFile(file: string, API: string, kinds: Kind[], findings: Projec
     return;
   }
   if ((top === 'http' || top === 'middleware') && rest.length > 1) {
-    findings.push({ file, rule: 'anatomy.nested', message: `${API}/${top}/ holds files only, no folders; move it to ${API}/${top}/` });
+    findings.push({ file, rule: 'anatomy.nested', message: `${API}/${top}/ holds files only, no folders; move it to ${flatPath(`${API}/${top}`, rest)}` });
     return;
   }
   if (top !== undefined && !(top in API_FOLDERS)) {
@@ -235,7 +242,7 @@ function checkModuleFile(file: string, dir: string, kinds: Kind[], findings: Pro
     return;
   }
   if (top === 'http' && rest.length > 1) {
-    findings.push({ file, rule: 'anatomy.nested', message: `${dir}/http/ holds files only, no folders; move it to ${dir}/http/` });
+    findings.push({ file, rule: 'anatomy.nested', message: `${dir}/http/ holds files only, no folders; move it to ${flatPath(`${dir}/http`, rest)}` });
     return;
   }
   const owner = kinds.find((k) => k.nested !== true && folderName(k) === top);

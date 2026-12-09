@@ -37,7 +37,7 @@ export function fixtureConfig(opts: { scopes?: string[]; bundle?: boolean } = {}
     plugins: [packageImports(opts.scopes)],
     resolve: {
       alias: [
-        { find: /^@launchwrighthq\/client\/(solid|react)$/, replacement: `${CLIENT_STUB}/$1.mts` },
+        { find: /^@launchwrighthq\/client\/(solid|react)(?:\/server)?$/, replacement: `${CLIENT_STUB}/$1.mts` },
         { find: /^@launchwrighthq\/client$/, replacement: `${CLIENT_STUB}/index.mts` },
       ],
     },

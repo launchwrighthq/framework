@@ -116,7 +116,7 @@ export function serverEntryCode(ui: UiLibrary, rootFile: string | null): string 
   const root = rootParts(rootFile);
   const factory = ui === 'solid' ? 'createSolidServerEntry' : 'createReactServerEntry';
   return [
-    `import { ${factory} } from ${json(`@launchwrighthq/client/${ui}`)};`,
+    `import { ${factory} } from ${json(`@launchwrighthq/client/${ui}/server`)};`,
     `import { pages, pageFiles } from ${json(PAGES_MODULE)};`,
     ...root.imports,
     `export const library = ${json(ui)};`,

@@ -2,7 +2,9 @@
 import { relative } from 'node:path';
 import { LaunchwrightError, rendersDocuments, type ResolvedApp, sectionApps } from '@launchwrighthq/kernel';
 import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { buildConfig } from '../config.mts';
 import { type BuildReport, buildWebApp } from '../services/build-app.mts';
+import type { DocumentBudgetOptions } from '../services/document-budget.mts';
 import { partytownTargets } from '../services/partytown.mts';
 
 export interface BuildCommandOptions {
@@ -56,8 +58,22 @@ export function reportLines(root: string, report: BuildReport): { out: string[];
   return { out, err };
 }
 
+/**
+ * The page budget of `lw build`, from section `build` of the raw config sections: the three
+ * document keys of `budget`, each with its default. Throws `build.config.invalid` for a bad section.
+ */
+export function pageBudget(sections: Record<string, unknown>): DocumentBudgetOptions {
+  const parsed = buildConfig.safeParse(sections.build);
+  if (!parsed.success) {
+    throw new LaunchwrightError('build.config.invalid', `Config section build is not valid: ${parsed.error.message}`, { cause: parsed.error });
+  }
+  const { scriptKbBrotli, maxPreloads, maxStylesheets } = parsed.data.budget;
+  return { scriptKbBrotli, maxPreloads, maxStylesheets };
+}
+
 async function run(args: string[], opts: BuildCommandOptions): Promise<number> {
   const parsed = parseBuildArgs(args);
+  const budget = pageBudget(opts.config ?? {});
   const apps = appsToBuild(opts.cwd, sectionApps(opts.config ?? {}), parsed.app);
   if (apps.length === 0) {
     opts.out('no web app with SSR on, a Mini App or the generated entries; nothing to build');
@@ -66,7 +82,7 @@ async function run(args: string[], opts: BuildCommandOptions): Promise<number> {
   const partytown = partytownTargets(opts.config ?? {});
   let over = 0;
   for (const app of apps) {
-    const report = await buildWebApp({ root: opts.cwd, app, partytown, ...(parsed.mode === undefined ? {} : { mode: parsed.mode }) });
+    const report = await buildWebApp({ root: opts.cwd, app, partytown, budget, ...(parsed.mode === undefined ? {} : { mode: parsed.mode }) });
     const lines = reportLines(opts.cwd, report);
     lines.out.forEach((l) => opts.out(l));
     lines.err.forEach((l) => opts.err(l));

@@ -93,7 +93,8 @@ with `@bomb.sh/tab` completion, bundled into `dist/main.mjs` by esbuild.
     on an error. The resolve hook passes the query on to each project file under the folder of the
     config, outside `node_modules`, so a file that reads `process.env` when it loads runs again.
     `vars` also gives section `stamp`.
-11. A name of `[contributes] providers` that neither the package root nor a default submodule
+11. A provider of `[contributes] providers` comes from the package root, from the `./server`
+    export of the package, or from a default submodule. A name that none of them
     exports is left out when the module has an opt-in submodule, such as `opsStatusProvider` of
     `@launchwrighthq/ops/status`. The project adds that provider itself. Without an opt-in
     submodule, the name fails the command.

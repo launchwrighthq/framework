@@ -12,7 +12,7 @@ import { nodeAppPath } from '../config-literal.mts';
 import { isDir, isFile, walkFiles } from '../files.mts';
 import { commandWords, installedModules, type InstalledModule } from '../installed.mts';
 import { importFile, importFrom, loadProject, type LoadedProject } from '../loader.mts';
-import { CliError, type CommandSpec, defaultRequires, providerSpecifiers } from '../registry.mts';
+import { CliError, type CommandSpec, defaultRequires, providerSpecifiers, serverEntry } from '../registry.mts';
 
 /** Modules whose commands `lw` carries itself (`dev` with its subcommands). */
 const BUILT_IN_MODULES = new Set(['dev']);
@@ -104,13 +104,15 @@ export async function findModuleCommand(mod: InstalledModule, word: string): Pro
 }
 
 /**
- * The providers that `mod` names in `[contributes] providers`, from the package root or the export
- * of a default submodule. `ns` holds the exports of each, the root first. A name that neither
+ * The providers that `mod` names in `[contributes] providers`, from the package root, its `./server`
+ * export or the export of a default submodule. `ns` holds the exports of each, the root first. A name that neither
  * exports is left out when the module has an opt-in submodule: the project adds that provider
  * itself (`opsStatusProvider` of `@launchwrighthq/ops/status`).
  */
 async function moduleProviders(root: string, mod: InstalledModule): Promise<{ ns: Record<string, unknown>; providers: ProviderLike[] }> {
   const [rootSpecifier, ...subSpecifiers] = providerSpecifiers(mod.packageName, mod.manifest);
+  const server = mod.packageDir === null ? null : await serverEntry(mod.packageDir, mod.packageName);
+  if (server !== null) subSpecifiers.unshift(server.specifier);
   const ns = { ...(await importFrom(root, rootSpecifier as string)) };
   const listed = mod.manifest.contributes?.providers;
   const names = (Array.isArray(listed) ? listed : []).map(String);

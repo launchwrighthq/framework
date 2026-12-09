@@ -136,8 +136,9 @@ apps/api/src/
 business area. [Project Structure](project-structure.md#domain-modules) gives the rules of
 `modules/<name>/`.
 
-The top of `apps/api/src/` holds only `routes.mts`, `permissions.mts` and `main.mts`. Each other
-file goes into a folder:
+The top of `apps/api/src/` holds only `routes.mts`, `permissions.mts`, `main.mts` and the entry
+file of each other process, `<name>.main.mts`, such as `bot.main.mts`. The name has lower case
+letters, digits and `-` only. Each other file goes into a folder:
 
 | Folder | Holds | Rule |
 |---|---|---|
@@ -150,6 +151,9 @@ file goes into a folder:
 | `providers/` | `<name>.provider.mts` | A default export: the provider. |
 | `telegram/` | `<name>.feature.mts` | A default export. A QA world file `<name>.world.mts` sits beside its feature. |
 | `cards/` | `<name>.card.tsx` | A default export: the card component. |
+
+For a file in a subfolder of `http/` or `middleware/`, the `anatomy.nested` finding names the
+target path. For `apps/api/src/http/v1/users.mts`, the target is `apps/api/src/http/v1-users.mts`.
 
 `lw new` writes `providers/app.provider.mts` and, with the `http` module, `routes.mts`. The
 project writes `main.mts` itself: [Configuration](configuration.md#loading-the-config) shows how it
@@ -301,7 +305,7 @@ lw check
 ```
 
 ```text
-apps/api/src/helpers.mts anatomy.file apps/api/src/ holds only routes.mts, permissions.mts, main.mts; put services in apps/api/src/domain/<area>/, endpoints in apps/api/src/http/
+apps/api/src/helpers.mts anatomy.file apps/api/src/ holds only routes.mts, permissions.mts, main.mts, <name>.main.mts; put services in apps/api/src/domain/<area>/, endpoints in apps/api/src/http/
 apps/api/src/jobs/transcribe.mts anatomy.suffix apps/api/src/jobs/ holds only <name>.job.mts files; rename it or move it to apps/api/src/domain/<area>/
 ```
 

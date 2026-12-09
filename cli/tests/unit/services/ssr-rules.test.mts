@@ -38,6 +38,58 @@ describe('ssrHits', () => {
     expect(rulesOf(text)).toEqual([]);
   });
 
+  it('leaves a constant Map or Set alone: built from a literal, not exported and never changed', () => {
+    const text = ["const KINDS = new Set(['a', 'b']);", "const LABELS = new Map([['a', 'A']]);", "const TYPED = new Map<string, number>([['a', 1]]);", 'export const has = (k: string) => KINDS.has(k) || LABELS.get(k) !== undefined || TYPED.size > 0;'].join('\n');
+    expect(rulesOf(text)).toEqual([]);
+  });
+
+  it('reports a Map or Set with no argument, or built from another value', () => {
+    const text = ['const empty = new Set();', 'const cache = new Map<string, string>();', "const source = ['a'];", 'const copy = new Set(source);', 'let open = new Set([1]);'].join('\n');
+    expect(rulesOf(text)).toEqual([1, 2, 4, 5].map((line) => [line, 'ssr.module-state']));
+  });
+
+  it('reports a literal Map or Set that the file exports', () => {
+    const text = ["export const KINDS = new Set(['a']);", "const LABELS = new Map([['a', 'A']]);", "const IDS = new Set(['x']);", 'export { LABELS };', "const NAMES = new Set(['n']);", 'export { NAMES as names };', 'export default IDS;'].join('\n');
+    expect(rulesOf(text)).toEqual([1, 2, 3, 5].map((line) => [line, 'ssr.module-state']));
+  });
+
+  it('reports a literal Map or Set that the file changes with add, set, delete or clear', () => {
+    const text = [
+      "const added = new Set(['a']);",
+      "const put = new Map([['a', 1]]);",
+      "const removed = new Set(['a']);",
+      "const cleared = new Map([['a', 1]]);",
+      "const read = new Set(['a']);",
+      'export function record(k: string) {',
+      '  added.add(k);',
+      '  put.set(k, 2);',
+      '  removed.delete(k);',
+      '  cleared.clear();',
+      '  return read.has(k);',
+      '}',
+    ].join('\n');
+    expect(rulesOf(text)).toEqual([1, 2, 3, 4].map((line) => [line, 'ssr.module-state']));
+  });
+
+  it('leaves a browser global read inside useCallback and requestAnimationFrame alone', () => {
+    const text = [
+      'export function Page() {',
+      '  const save = useCallback(() => localStorage.setItem("a", "1"), []);',
+      '  requestAnimationFrame(() => document.body.focus());',
+      '  return <button onClick={save} />;',
+      '}',
+    ].join('\n');
+    expect(rulesOf(text)).toEqual([]);
+  });
+
+  it('reports a browser global read inside setTimeout and setInterval in a component body', () => {
+    const text = ['export function Page() {', '  setTimeout(() => window.scrollTo(0, 0), 0);', '  setInterval(() => document.title, 1000);', '  return null;', '}'].join('\n');
+    expect(ssrHits('a.tsx', text).map((h) => [h.line, h.message.split(',')[0]])).toEqual([
+      [2, 'reads window in a component body'],
+      [3, 'reads document in a component body'],
+    ]);
+  });
+
   it('leaves a parameter default of a helper alone, which runs only when a caller calls it', () => {
     expect(rulesOf('export function mount(doc: Document = document) { return doc.body; }')).toEqual([]);
   });

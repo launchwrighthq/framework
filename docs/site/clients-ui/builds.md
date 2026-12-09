@@ -145,7 +145,7 @@ generated entries. `webPreset` and `miniAppPreset` add it. It gives four virtual
 |---|---|
 | `virtual:lw-client-pages` | The page map: one lazy `import()` per `<pagesDir>/**/*.page.tsx` (default `src/pages`). The name is the path below the page folder with no suffix, such as `auth/sign-in`. |
 | `virtual:lw-client-entry` | Calls `startClient` of `@launchwrighthq/client/<ui>` with the pages and `src/root.tsx` when the file exists. |
-| `virtual:lw-server-entry` | `createRenderer(opts)`, which calls `createSolidServerEntry` or `createReactServerEntry` with the pages and the root module. |
+| `virtual:lw-server-entry` | `createRenderer(opts)`, which calls `createSolidServerEntry` or `createReactServerEntry` of `@launchwrighthq/client/<ui>/server` with the pages and the root module. |
 | `virtual:lw-routes` | The page routes for the client router. |
 
 The plugin puts the client entry script after `<!--ssr-scripts-->` in `index.html`, so a build
@@ -184,8 +184,9 @@ with `build.app.out_dir`.
 
 The command prints each output folder. It then measures the document of each page: the built
 `index.html` with the stylesheets and module preloads of that page, and no data. It prints each
-page over budget and exits 1. The limits are `DEFAULT_BUDGET`: 375 KiB of brotli script, 5
-preloads and 2 stylesheets. When a GA4 surface uses the worker loader, the build also copies the
+page over budget and exits 1. The limits come from `build.budget` of the config
+([The Build Config Section](#the-build-config-section)). The defaults are 375 KiB of brotli script,
+5 preloads and 2 stylesheets. When a GA4 surface uses the worker loader, the build also copies the
 Partytown library ([Partytown](#partytown)).
 
 The serving node app reads `dist/<app>/server/entry-server.mjs` at boot. Run `lw build <app>` in
@@ -388,15 +389,26 @@ does not weigh it, because no page loads it before the tag starts.
 ## The Build Config Section {#the-build-config-section}
 
 The presets and plugins take their options as code in `vite.config.ts`. The `build` section of
-`launchwright.config.ts` holds one value that the server reads at run time.
-`budget.payloadKb` (default 64) caps the payload JSON of one page render, in KiB. A larger payload
-logs `client.ssr.payload_large`. The section is strict, so an unknown key under `build` fails the
-boot with a `BootError` instead of being ignored:
+`launchwright.config.ts` holds the four keys of `budget`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `budget.payloadKb` | `64` | The cap on the payload JSON of one page render, in KiB. The server reads it at run time. A larger payload logs `client.ssr.payload_large`. |
+| `budget.scriptKbBrotli` | `375` | The cap on the brotli bytes of the entry scripts and module preloads of one page document, in KiB. |
+| `budget.maxPreloads` | `5` | The most `modulepreload` links of one page document. |
+| `budget.maxStylesheets` | `2` | The most stylesheets of one page document. |
+
+`lw build` measures each page against the last three keys. Set them in the config, so that CI and
+a workstation apply the same limits. They do not change the `documentBudget` plugin of a preset,
+which takes its limits from the `budget` option in `vite.config.ts`.
+
+The section is strict, so an unknown key under `build` fails the boot with a `BootError` instead
+of being ignored:
 
 ```ts
 modules: {
   // ...
-  build: { budget: { payloadKb: 96 } },
+  build: { budget: { payloadKb: 96, maxPreloads: 8 } },
 },
 ```
 

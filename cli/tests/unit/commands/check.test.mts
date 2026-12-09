@@ -166,6 +166,7 @@ describe('lw check', () => {
       'apps/api/src/commands/sub/seed.command.mts': 'export default {};',
       'apps/api/src/domain/loose.mts': '',
       'apps/api/src/http/v1/users.mts': '',
+      'apps/api/src/middleware/auth/admin/guard.mts': '',
       'apps/client/src/components/home.page.tsx': 'export default function Home() {}',
       'apps/client/src/pages/grid.tsx': '',
       'packages/db/src/tables.mts': '',
@@ -173,7 +174,7 @@ describe('lw check', () => {
     });
     const findings = await checkProject(root);
     const by = Object.fromEntries(findings.map((f) => [f.file, `${f.rule} ${f.message}`]));
-    expect(Object.keys(by)).toHaveLength(11);
+    expect(Object.keys(by)).toHaveLength(12);
     expect(by['apps/api/src/domain/billing/charge.job.mts']).toBe('anatomy.misplaced a job file belongs in apps/api/src/jobs/; lw finds no job here');
     expect(by['apps/api/src/commands/sub/seed.command.mts']).toContain('belongs in apps/api/src/commands/');
     expect(by['apps/client/src/components/home.page.tsx']).toContain('belongs in apps/client/src/pages/ or apps/console/src/pages/');
@@ -182,9 +183,26 @@ describe('lw check', () => {
     expect(by['apps/api/src/utils/format.mts']).toMatch(/^anatomy\.folder folder apps\/api\/src\/utils\/ is not in the anatomy; use .*apps\/api\/src\/domain\//);
     expect(by['apps/api/src/jobs/helpers.mts']).toContain('apps/api/src/jobs/ holds only <name>.job.mts files');
     expect(by['apps/api/src/domain/loose.mts']).toContain('move it to apps/api/src/domain/<area>/');
-    expect(by['apps/api/src/http/v1/users.mts']).toContain('move it to apps/api/src/http/');
+    expect(by['apps/api/src/http/v1/users.mts']).toBe('anatomy.nested apps/api/src/http/ holds files only, no folders; move it to apps/api/src/http/v1-users.mts');
+    expect(by['apps/api/src/middleware/auth/admin/guard.mts']).toBe('anatomy.nested apps/api/src/middleware/ holds files only, no folders; move it to apps/api/src/middleware/auth-admin-guard.mts');
+    expect(by['apps/api/src/helpers.mts']).toContain('holds only routes.mts, permissions.mts, main.mts, <name>.main.mts;');
     expect(by['apps/client/src/pages/grid.tsx']).toContain('move other code to apps/client/src/components/');
     expect(by['packages/db/src/tables.mts']).toContain('packages/db/src/schema/<area>.mts');
+  });
+
+  it('accepts the entry file of one more process at the source root of the node app', async () => {
+    const root = await project({ 'apps/api/src/main.mts': '', 'apps/api/src/bot.main.mts': '', 'apps/api/src/queue-worker2.main.mts': '' });
+    expect(await checkProject(root)).toEqual([]);
+  });
+
+  it('refuses a process entry with another name shape, and one below the source root', async () => {
+    const root = await project({ 'apps/api/src/Bot.main.mts': '', 'apps/api/src/bot_two.main.mts': '', 'apps/api/src/bot.main.ts': '', 'apps/api/src/domain/bot.main.mts': '' });
+    expect((await checkProject(root)).map((f) => [f.file, f.rule])).toEqual([
+      ['apps/api/src/Bot.main.mts', 'anatomy.file'],
+      ['apps/api/src/bot.main.ts', 'anatomy.file'],
+      ['apps/api/src/bot_two.main.mts', 'anatomy.file'],
+      ['apps/api/src/domain/bot.main.mts', 'anatomy.file'],
+    ]);
   });
 
   it('fails a world file that has no feature file beside it', async () => {
@@ -307,6 +325,7 @@ describe('lw check on domain modules', () => {
     expect(by[`${notes}/misc/x.mts`]).toBe(
       `folder ${notes}/misc/ is not in the anatomy of a domain module; use ${['http', 'jobs', 'commands', 'telegram', 'cards', 'providers', 'services'].map((f) => `${notes}/${f}/`).join(', ')}`,
     );
+    expect(by[`${notes}/http/v1/users.mts`]).toBe(`${notes}/http/ holds files only, no folders; move it to ${notes}/http/v1-users.mts`);
     expect(by[`${notes}/services/send.job.mts`]).toBe(`a job file of a module belongs in ${notes}/jobs/; lw finds no job here`);
     expect(by['apps/api/src/modules/loose/x.mts']).toContain('run lw make:domain loose');
   });

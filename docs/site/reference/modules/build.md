@@ -38,7 +38,7 @@ Vite presets per app type, generated SSR entries, lw build, the dev SSR server, 
 |---|---|
 | `virtual:lw-client-pages` | `pages`: one lazy `import()` per `<pagesDir>/**/*.page.tsx` (default `src/pages`), by page name. The name is the path below the page folder with no suffix, such as `auth/sign-in`. `pageFiles`: the file of each page relative to the app folder, the key of the Vite manifest. |
 | `virtual:lw-client-entry` | Calls `startClient({ pages, pageFiles, root, mini })` of `@launchwrighthq/client/<ui>`. `root` is the module `src/root.tsx` when the file exists. |
-| `virtual:lw-server-entry` | `library`, `pages` and `createRenderer(opts)`, which calls `createSolidServerEntry` or `createReactServerEntry` with `opts`, the pages, the page files and the root module. |
+| `virtual:lw-server-entry` | `library`, `pages` and `createRenderer(opts)`, which calls `createSolidServerEntry` or `createReactServerEntry` of `@launchwrighthq/client/<ui>/server` with `opts`, the pages, the page files and the root module. |
 | `virtual:lw-routes` | `routes`: the page routes of the payload in the browser, none on the server. |
 | App setting | Output |
 |---|---|
@@ -72,7 +72,10 @@ Vite presets per app type, generated SSR entries, lw build, the dev SSR server, 
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
+| `budget.maxPreloads` | `integer` | `5` | The most `modulepreload` links of one page document. `lw build` reads it. |
+| `budget.maxStylesheets` | `integer` | `2` | The most stylesheets of one page document. `lw build` reads it. |
 | `budget.payloadKb` | `number` | `64` | The cap on the payload JSON of one page render, in KiB. The page renderer reads it. |
+| `budget.scriptKbBrotli` | `number` | `375` | The cap on the brotli bytes of the entry scripts and module preloads of one page document, in KiB. `lw build` reads it. |
 
 ## Commands {#commands}
 

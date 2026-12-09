@@ -41,7 +41,7 @@ modules. The SSR presets add it.
 |---|---|
 | `virtual:lw-client-pages` | `pages`: one lazy `import()` per `<pagesDir>/**/*.page.tsx` (default `src/pages`), by page name. The name is the path below the page folder with no suffix, such as `auth/sign-in`. `pageFiles`: the file of each page relative to the app folder, the key of the Vite manifest. |
 | `virtual:lw-client-entry` | Calls `startClient({ pages, pageFiles, root, mini })` of `@launchwrighthq/client/<ui>`. `root` is the module `src/root.tsx` when the file exists. |
-| `virtual:lw-server-entry` | `library`, `pages` and `createRenderer(opts)`, which calls `createSolidServerEntry` or `createReactServerEntry` with `opts`, the pages, the page files and the root module. |
+| `virtual:lw-server-entry` | `library`, `pages` and `createRenderer(opts)`, which calls `createSolidServerEntry` or `createReactServerEntry` of `@launchwrighthq/client/<ui>/server` with `opts`, the pages, the page files and the root module. |
 | `virtual:lw-routes` | `routes`: the page routes of the payload in the browser, none on the server. |
 
 The plugin puts `<script type="module" src="/@lw/client-entry">` after `<!--ssr-scripts-->` of
@@ -60,7 +60,8 @@ does not.
 `lw build [APP] [--mode MODE]` builds the named web app, or each web app with SSR on, a Mini App
 or the generated entries. It uses the `vite.config.*` of the app folder when there is one, else `webPreset` with the UI
 library of the app `package.json` (`react` when it lists `react-dom`, else `solid`). It prints each
-output folder, prints each page over budget, and exits 1 when a page is over budget.
+output folder, prints each page over budget, and exits 1 when a page is over budget. The limits
+are `scriptKbBrotli`, `maxPreloads` and `maxStylesheets` of config `build.budget`.
 
 | App setting | Output |
 |---|---|
@@ -177,6 +178,13 @@ not weighed.
 | Key | Default | Meaning |
 |---|---|---|
 | `build.budget.payloadKb` | `64` | The cap on the payload JSON of one page render, in KiB. The page renderer reads it. |
+| `build.budget.scriptKbBrotli` | `375` | The cap on the brotli bytes of the entry scripts and module preloads of one page document, in KiB. `lw build` reads it. |
+| `build.budget.maxPreloads` | `5` | The most `modulepreload` links of one page document. `lw build` reads it. |
+| `build.budget.maxStylesheets` | `2` | The most stylesheets of one page document. `lw build` reads it. |
+
+The three page budget keys have the values of `DEFAULT_BUDGET` as defaults. They set the limits of
+`lw build` only: the `documentBudget` plugin of a preset takes its limits from the `budget` option
+in `vite.config.ts`.
 
 The presets and plugins take their options as code in `vite.config.ts`. The section is strict,
 so an unknown key under `build` fails boot with a `BootError`.

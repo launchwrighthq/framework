@@ -10,7 +10,7 @@ import type { Catalogue } from './catalogue.mts';
 import { isFile } from './files.mts';
 import { installedModules, manifestDir, type InstalledModule } from './installed.mts';
 import { importFile, importFrom } from './loader.mts';
-import { CliError, providerSpecifiers } from './registry.mts';
+import { CliError, providerSpecifiers, serverEntry } from './registry.mts';
 
 /** A folder that holds the `module.toml` (and maybe `harness.toml`) of one module. */
 export interface ModuleSource {
@@ -107,8 +107,8 @@ interface SectionSchema {
 /**
  * Gives one config section with the defaults of its module, for `{{lw:<section>.<key>}}` in the
  * harness text: the provider of the module named like the section parses `sections[name]` with
- * its config schema. The provider comes from the installed package (its root or a default
- * submodule export), else from the catalogue source. A section that no module parses gives its
+ * its config schema. The provider comes from the installed package (its root, a default
+ * submodule export or its `./server` export), else from the catalogue source. A section that no module parses gives its
  * raw value.
  */
 export function sectionLoader(root: string, installed: InstalledModule[], sections: Record<string, unknown>, catalogue?: Catalogue): (name: string) => Promise<unknown> {
@@ -118,11 +118,13 @@ export function sectionLoader(root: string, installed: InstalledModule[], sectio
     const providers = mod?.manifest.contributes?.providers;
     if (mod === undefined || !Array.isArray(providers) || providers.length === 0) return sections[name];
     const specifiers = providerSpecifiers(mod.packageName, mod.manifest);
+    const sourceDir = mod.packageDir ?? (fallback === undefined ? null : join(fallback, 'ts'));
+    const server = sourceDir === null ? null : await serverEntry(sourceDir, mod.packageName);
     const load =
       mod.packageDir !== null
-        ? specifiers.map((s) => () => importFrom(root, s))
+        ? [...specifiers, ...(server === null ? [] : [server.specifier])].map((s) => () => importFrom(root, s))
         : fallback !== undefined
-          ? specifiers.map((s) => () => importFile(join(fallback, 'ts', 'src', ...s.split('/').slice(2), 'index.mts')))
+          ? [...specifiers.map((s) => join(fallback, 'ts', 'src', ...s.split('/').slice(2), 'index.mts')), ...(server === null ? [] : [server.file])].map((file) => () => importFile(file))
           : [];
     for (const next of load) {
       const ns = await next();

@@ -4,7 +4,8 @@ import { resolveApps } from '@launchwrighthq/kernel';
 import { UsageError } from '@launchwrighthq/kernel/args';
 import { tmpDir } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
-import buildCommand, { appsToBuild, parseBuildArgs, reportLines } from '../../../src/commands/build.command.mts';
+import buildCommand, { appsToBuild, pageBudget, parseBuildArgs, reportLines } from '../../../src/commands/build.command.mts';
+import { type DocumentMeasure, overBudget } from '../../../src/services/document-budget.mts';
 
 const APPS = resolveApps({
   apps: {
@@ -88,7 +89,31 @@ describe('reportLines', () => {
   });
 });
 
+describe('pageBudget', () => {
+  const sevenPreloads: DocumentMeasure = { scripts: [], preloads: [1, 2, 3, 4, 5, 6, 7].map((n) => `/assets/chunk-${n}.js`), stylesheets: [], scriptBytes: 0, external: [] };
+  const breaches = (sections: Record<string, unknown>): string[] => overBudget(sevenPreloads, pageBudget(sections), () => null);
+
+  it('gives the default limits to a project with no build section', () => {
+    expect(pageBudget({})).toEqual({ scriptKbBrotli: 375, maxPreloads: 5, maxStylesheets: 2 });
+  });
+
+  it('gives the limits that config build.budget sets, without the payload cap', () => {
+    expect(pageBudget({ build: { budget: { payloadKb: 96, scriptKbBrotli: 500, maxPreloads: 8, maxStylesheets: 3 } } })).toEqual({ scriptKbBrotli: 500, maxPreloads: 8, maxStylesheets: 3 });
+  });
+
+  it('passes a page with 7 preloads at maxPreloads 8 and fails it at the default', () => {
+    expect(breaches({ build: { budget: { maxPreloads: 8 } } })).toEqual([]);
+    expect(breaches({})).toEqual(['7 modulepreload links, budget 5']);
+  });
+});
+
 describe('lw build', () => {
+  it('returns 1 and names the section for a build section that is not valid', async () => {
+    const c = captured();
+    expect(await buildCommand.run([], { ...c.opts, config: { apps: APPS, build: { budget: { maxPreloads: -1 } } } })).toBe(1);
+    expect(c.err[0]).toMatch(/^lw build: Config section build is not valid: /);
+  });
+
   it('prints the usage and returns 2 for an unknown app', async () => {
     const c = captured();
     expect(await buildCommand.run(['cart'], { ...c.opts, config: { apps: APPS } })).toBe(2);

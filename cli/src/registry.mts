@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { HostFacts } from '@launchwrighthq/dev';
+import { pathKind } from '@launchwrighthq/kernel/fs';
 import type { Command } from 'commander';
 import { parse, TomlError } from 'smol-toml';
 
@@ -139,11 +140,24 @@ export function modulePackage(name: string, manifest?: ModuleManifest): string {
 
 /**
  * The import specifiers that may export a provider of `[contributes] providers`: the package
- * root, then `<package>/<submodule>` of each submodule with `default = true`.
+ * root, then `<package>/<submodule>` of each submodule with `default = true`. `serverEntry` gives
+ * one more for a package with a `./server` export.
  */
 export function providerSpecifiers(packageName: string, manifest: ModuleManifest): string[] {
   const subs = Object.entries(manifest.submodules ?? {}).filter(([, sub]) => sub?.default === true);
   return [packageName, ...subs.map(([name]) => `${packageName}/${name}`)];
+}
+
+/**
+ * The `./server` export of the package in `dir`: its import specifier and its file. A module with
+ * a browser-safe root keeps its provider there. Null when `dir` holds no such export.
+ */
+export async function serverEntry(dir: string, packageName: string): Promise<{ specifier: string; file: string } | null> {
+  const file = join(dir, 'package.json');
+  if ((await pathKind(file)) !== 'file') return null;
+  const exported = (JSON.parse(await readFile(file, 'utf8')) as { exports?: unknown }).exports;
+  const target = typeof exported === 'object' && exported !== null ? (exported as Record<string, unknown>)['./server'] : undefined;
+  return typeof target === 'string' ? { specifier: `${packageName}/server`, file: join(dir, target) } : null;
 }
 
 /** Reads and parses `<dir>/module.toml`. Throws `CliError` when the file is not a valid manifest. */

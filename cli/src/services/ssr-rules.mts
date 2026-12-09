@@ -14,9 +14,11 @@ export interface SsrHit {
 /** The calls that make reactive or shared state. At module scope, every request shares it. */
 const STATE_CALLS = new Set(['createSignal', 'createStore', 'createRoot', 'createResource']);
 const SHARED_CLASSES = new Set(['Map', 'Set']);
+/** The methods that change a `Map` or a `Set`. */
+const MUTATORS = new Set(['add', 'set', 'delete', 'clear']);
 const BROWSER_GLOBALS = new Set(['window', 'document', 'localStorage', 'sessionStorage', 'navigator', 'matchMedia', 'location']);
 /** The calls whose function argument runs in the browser only, after mount. */
-const BROWSER_CALLS = new Set(['onMount', 'onCleanup', 'createEffect', 'useEffect', 'useLayoutEffect', 'addEventListener', 'removeEventListener']);
+const BROWSER_CALLS = new Set(['onMount', 'onCleanup', 'createEffect', 'useEffect', 'useLayoutEffect', 'addEventListener', 'removeEventListener', 'useCallback', 'requestAnimationFrame']);
 /** A component or a hook: a function that runs while the page renders. */
 const RENDER_NAME = /^(?:[A-Z]|use[A-Z])/;
 /** An event handler by name: a JSX `on*` prop, a Solid `on:` prop, or a `handle*` variable. */
@@ -94,6 +96,43 @@ function stateOf(ts: TypeScript, node: TS.Node): string | undefined {
   return undefined;
 }
 
+/** True when the file exports the module-scope variable `name`: on its statement, in an export list or as the default. */
+function isExported(ts: TypeScript, source: TS.SourceFile, name: string, statement: TS.VariableStatement): boolean {
+  if ((ts.getModifiers(statement) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) return true;
+  return source.statements.some((s) => {
+    if (ts.isExportAssignment(s)) return ts.isIdentifier(s.expression) && s.expression.text === name;
+    if (!ts.isExportDeclaration(s) || s.moduleSpecifier !== undefined || s.exportClause === undefined || !ts.isNamedExports(s.exportClause)) return false;
+    return s.exportClause.elements.some((e) => (e.propertyName ?? e.name).text === name);
+  });
+}
+
+/** True when the file calls `add`, `set`, `delete` or `clear` on the name `name`. */
+function isMutated(ts: TypeScript, source: TS.SourceFile, name: string): boolean {
+  const visit = (node: TS.Node): boolean => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const { expression: target, name: method } = node.expression;
+      if (ts.isIdentifier(target) && target.text === name && MUTATORS.has(method.text)) return true;
+    }
+    return ts.forEachChild(node, visit) === true;
+  };
+  return visit(source);
+}
+
+/**
+ * True when `node` is a constant lookup: `const X = new Map([...])` or `new Set([...])` with an
+ * array literal, where the file does not export `X` and calls no mutator on it. No request can
+ * change it, so every request reads the same values.
+ */
+function isConstantLookup(ts: TypeScript, source: TS.SourceFile, node: TS.Node): boolean {
+  if (!ts.isNewExpression(node) || node.arguments === undefined || node.arguments.length === 0) return false;
+  if (!ts.isArrayLiteralExpression(node.arguments[0] as TS.Expression)) return false;
+  const decl = node.parent;
+  if (!ts.isVariableDeclaration(decl) || decl.initializer !== node || !ts.isIdentifier(decl.name)) return false;
+  const list = decl.parent;
+  if (!ts.isVariableDeclarationList(list) || (list.flags & ts.NodeFlags.Const) === 0 || !ts.isVariableStatement(list.parent)) return false;
+  return !isExported(ts, source, decl.name.text, list.parent) && !isMutated(ts, source, decl.name.text);
+}
+
 const STATE_FIX = 'every request of a server-rendered app shares it. Make it inside the component, or use requestState(key, init)';
 
 /** The hits of the two rules in the text of one TS or TSX file. */
@@ -116,7 +155,7 @@ export function ssrHits(file: string, text: string): SsrHit[] {
       return;
     }
     const state = mode === 'module' ? stateOf(ts, node) : undefined;
-    if (state !== undefined) add(node, 'ssr.module-state', `${state} at module scope: ${STATE_FIX}`);
+    if (state !== undefined && !isConstantLookup(ts, source, node)) add(node, 'ssr.module-state', `${state} at module scope: ${STATE_FIX}`);
     if (ts.isIdentifier(node) && BROWSER_GLOBALS.has(node.text) && !bound.has(node.text) && isRead(ts, node)) {
       const where = mode === 'module' ? 'at module scope' : 'in a component body';
       add(node, 'ssr.browser-global', `reads ${node.text} ${where}, which runs on the server. Read it in onMount, an effect or an event handler`);

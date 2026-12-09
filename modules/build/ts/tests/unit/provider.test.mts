@@ -7,7 +7,7 @@ describe('buildProvider', () => {
   it('boots with no build section and binds nothing', async () => {
     const app = createApp({ providers: [buildProvider], config: {} });
     await app.boot();
-    expect(app.get(CONFIG).section('build')).toEqual({ budget: { payloadKb: 64 } });
+    expect(app.get(CONFIG).section('build')).toEqual({ budget: { payloadKb: 64, scriptKbBrotli: 375, maxPreloads: 5, maxStylesheets: 2 } });
     expect(app.bindings().filter((b) => b.boundBy === 'build')).toEqual([]);
   });
 

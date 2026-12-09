@@ -142,8 +142,13 @@ or `src/root.tsx` of a server-rendered web app imports, and applies two rules:
 
 | Rule | It refuses |
 |---|---|
-| `ssr.module-state` | `createSignal`, `createStore`, `createRoot`, `createResource`, or a mutable `Map` or `Set` at module scope. |
-| `ssr.browser-global` | `window`, `document`, `localStorage`, `sessionStorage`, `navigator`, `matchMedia` or `location` at module scope, or in a component body outside `onMount`, an effect or an event handler. |
+| `ssr.module-state` | `createSignal`, `createStore`, `createRoot`, `createResource`, or a `Map` or `Set` at module scope that is not a constant lookup. |
+| `ssr.browser-global` | `window`, `document`, `localStorage`, `sessionStorage`, `navigator`, `matchMedia` or `location` at module scope, or in a component body outside `onMount`, an effect, `useCallback`, `requestAnimationFrame` or an event handler. |
+
+A constant lookup is a `const` that holds `new Map([...])` or `new Set([...])` with an array
+literal, that the file does not export, and on which the file calls no `add`, `set`, `delete` or
+`clear`. The rule accepts it. A read inside `setTimeout` or `setInterval` in a component body is
+still a finding, because a timer that a render sets also runs on the server.
 
 Keep state per reader in `requestState`
 ([Client Apps](../clients-ui/client-apps.md#state-per-request)), and read the browser after mount.
