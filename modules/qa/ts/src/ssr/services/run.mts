@@ -1,7 +1,7 @@
 // The parity run: every URL of the targets at every width, with the screenshots written to `out`.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Browser } from '@playwright/test';
+import type { Browser, Playwright } from './browser.mts';
 import { requirePeer } from '../../services/peers.mts';
 import { type MiniLaunch, probeUrl } from './probe.mts';
 import type { ParityTarget } from './targets.mts';
@@ -43,8 +43,6 @@ export interface UrlResult extends Verdict {
   notes: string[];
   screenshots: { a: string; b: string };
 }
-
-type Playwright = Pick<typeof import('@playwright/test'), 'chromium'>;
 
 async function launchChromium(): Promise<Browser> {
   const pw = await requirePeer<Playwright>('@playwright/test', 'qa.ssr.playwright', 'lw qa ssr drives Chromium through @playwright/test, which is not installed. Add it as a dev dependency.');

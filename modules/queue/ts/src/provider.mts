@@ -1,5 +1,5 @@
 import { DB } from '@launchwrighthq/db';
-import { type App, CLOCK, CONFIG, EVENTS, LOGGER, optionalPeer, provider } from '@launchwrighthq/kernel';
+import { type App, CLOCK, CONFIG, EVENTS, LOGGER, type ObservePeer, optionalPeer, provider } from '@launchwrighthq/kernel';
 import { type QueueConfig, queueConfig } from './config.mts';
 import { outboxRelayJob } from './jobs/relay.job.mts';
 import { retentionJob } from './jobs/retention.job.mts';
@@ -13,12 +13,15 @@ import { INTERVALS, OUTBOX, QUEUE } from './tokens.mts';
 /** What boot bound for each app: its outbox and the releases of its schedules. Shutdown undoes only these. */
 const booted = new WeakMap<App, { box: Outbox; releases: Array<() => void> }>();
 
+/** A variable specifier, so `tsc` of a project without `observe` does not resolve it. */
+const OBSERVE_PEER = '@launchwrighthq/observe';
+
 /**
  * When the `observe` module is installed and bound, the workers send the `queue.*` gauges to its
  * METRICS default driver. `observe` is an optional peer, so a missing package is not an error.
  */
 async function bindObserveMetrics(app: App): Promise<void> {
-  const observe = await optionalPeer('@launchwrighthq/observe', () => import('@launchwrighthq/observe'));
+  const observe = await optionalPeer<ObservePeer>(OBSERVE_PEER, () => import(/* @vite-ignore */ OBSERVE_PEER));
   if (observe === undefined || !app.has(observe.METRICS)) return;
   const metrics = app.get(observe.METRICS);
   app.get(QUEUE).useMetrics(() => metrics.driver());

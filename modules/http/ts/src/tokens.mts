@@ -1,9 +1,8 @@
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { token } from '@launchwrighthq/kernel';
-import type { VitalsSink } from '@launchwrighthq/observe';
 import type { ErrorBodyShaper, RequestContext } from './services/context.mts';
 import type { LocaleResolver } from './services/locale.mts';
-import type { HttpMetrics } from './services/metrics.mts';
+import type { HttpMetrics, RequestVitals } from './services/metrics.mts';
 import type { Middleware } from './services/middleware.mts';
 import type { RatePolicies, RateStore } from './services/rate.mts';
 import type { ModuleRouteTable, RouteEntry } from './services/routes.mts';
@@ -122,7 +121,7 @@ export const HTTP_METRICS = token<HttpMetrics>('http.metrics');
  * Takes the status class and the latency of each answered request. The `http` provider binds it to
  * the `observe` vitals line when that line is on. Without a binding, `buildHonoApp` notes nothing.
  */
-export const HTTP_VITALS = token<Pick<VitalsSink, 'noteRequest'>>('http.vitals');
+export const HTTP_VITALS = token<RequestVitals>('http.vitals');
 
 /**
  * The headers of the document of a mounted web build, such as its `Content-Security-Policy`. A node

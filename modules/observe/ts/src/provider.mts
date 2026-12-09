@@ -1,6 +1,7 @@
-import { type App, CLOCK, CONFIG, LaunchwrightError, messageOf, optionalPeer, provider } from '@launchwrighthq/kernel';
+import { type App, CLOCK, CONFIG, LaunchwrightError, messageOf, provider } from '@launchwrighthq/kernel';
 import { type ObserveConfig, observeConfig } from './config.mts';
 import { ErrorManager, LogManager, MetricsManager, sendLimits } from './services/managers.mts';
+import { dbPeer } from './services/peers.mts';
 import { REDACT_TERMS, useRedactTerms } from './services/redact.mts';
 import { Vitals } from './services/vitals.mts';
 import { ERRORS, LOGS, METRICS, OBSERVE_REDACT_WORDS, VITALS, VITALS_SINK } from './tokens.mts';
@@ -8,15 +9,12 @@ import { ERRORS, LOGS, METRICS, OBSERVE_REDACT_WORDS, VITALS, VITALS_SINK } from
 /** The vitals of each app, when a caller resolved VITALS. shutdown() stops only a built one. */
 const vitalsOf = new WeakMap<object, () => Vitals | undefined>();
 
-/** A variable specifier, so a browser build that bundles `http` and `observe` gets no `db` chunk. */
-const DB_PEER = '@launchwrighthq/db';
-
 /**
  * When the app has the `db` module, notes the SQL of its `DB` on the vitals line. `db` is an
  * optional peer, so a missing package is not an error.
  */
 async function watchDb(app: App, vitals: Vitals): Promise<void> {
-  const db = await optionalPeer<typeof import('@launchwrighthq/db')>(DB_PEER, () => import(/* @vite-ignore */ DB_PEER));
+  const db = await dbPeer();
   if (db === undefined || !app.has(db.DB)) return;
   db.watchDbVitals(app.get(db.DB), vitals, app.get(CLOCK));
 }

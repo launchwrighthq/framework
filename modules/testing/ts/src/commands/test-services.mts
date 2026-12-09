@@ -1,6 +1,6 @@
 // `lw test services up|down|status [service...]`: the machine-wide `lw-test` Compose project of the
 // dev module. `lw test` loads this file by dynamic import.
-import type { TestServiceKind } from '@launchwrighthq/dev';
+import type { TestServiceKind } from '../services/dev-api.mts';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { checkoutOf, type ServicesOptions, startServices, TEST_SERVICE_KINDS as KINDS, testServices } from '../services/test-services.mts';
 import { testingConfig } from '../config.mts';

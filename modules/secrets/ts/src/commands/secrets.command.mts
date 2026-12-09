@@ -61,13 +61,32 @@ function identifier(text: string | undefined, flag: string, dotted = false): str
   return text;
 }
 
+const DB_PEER = '@launchwrighthq/db';
+const ORM_PEER = 'drizzle-orm';
+
+/** The part of `@launchwrighthq/db` that the SQL target calls. `Q` is the query that `sql` of `drizzle-orm` gives. */
+export interface DbPeer<Q = object> {
+  dbConfig: { parse(input: unknown): unknown };
+  createDb(options: unknown): Promise<{ execute(query: Q): PromiseLike<unknown>; close(): Promise<void> }>;
+}
+
+/** The part of `drizzle-orm` that the SQL target calls. */
+export interface OrmPeer<Q = object> {
+  sql: {
+    (strings: TemplateStringsArray, ...params: unknown[]): Q;
+    join(chunks: object[], separator?: object): object;
+    identifier(name: string): object;
+    raw(text: string): object;
+  };
+}
+
 /** The SQL target on the database of config `db`. It loads `@launchwrighthq/db` and `drizzle-orm` when it runs. */
 async function sqlTarget(config: Record<string, unknown> | undefined, column: ResealColumn): Promise<ResealTarget & { close(): Promise<void> }> {
-  let dbModule: typeof import('@launchwrighthq/db');
-  let orm: typeof import('drizzle-orm');
+  let dbModule: DbPeer;
+  let orm: OrmPeer;
   try {
-    dbModule = await import('@launchwrighthq/db');
-    orm = await import('drizzle-orm');
+    dbModule = await import(/* @vite-ignore */ DB_PEER);
+    orm = await import(/* @vite-ignore */ ORM_PEER);
   } catch (cause) {
     throw new LaunchwrightError('secrets.reseal.db', 'lw secrets reseal needs the db module; run lw add db', { cause });
   }
@@ -78,11 +97,11 @@ async function sqlTarget(config: Record<string, unknown> | undefined, column: Re
   const id = sql.identifier(column.id);
   return {
     async read() {
-      const res = (await db.execute(sql`select ${id}::text as id, ${col} as value from ${table} order by 1`)) as unknown as { rows: Array<{ id: string; value: string | null }> };
+      const res = (await db.execute(sql`select ${id}::text as id, ${col} as value from ${table} order by 1`)) as { rows: Array<{ id: string; value: string | null }> };
       return res.rows;
     },
     async write(rowId, from, to) {
-      const res = (await db.execute(sql`update ${table} set ${col} = ${to} where ${id}::text = ${rowId} and ${col} = ${from} returning 1 as done`)) as unknown as { rows: unknown[] };
+      const res = (await db.execute(sql`update ${table} set ${col} = ${to} where ${id}::text = ${rowId} and ${col} = ${from} returning 1 as done`)) as { rows: unknown[] };
       return res.rows.length === 1;
     },
     close: () => db.close(),

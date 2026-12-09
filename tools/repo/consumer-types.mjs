@@ -6,8 +6,6 @@
 // from tools/fixtures/consumer-types/, installs the one tarball there with npm, and runs tsc on a
 // file that imports the root export. npm installs the dependencies and the required peers, and no
 // optional peer, so an import of an absent optional peer fails as it does in a project.
-// One error passes: TS2307 for an optional peer in a file of PEER_IMPORT_ALLOW of check-imports.mjs,
-// the register of the literal peer imports that still exist. The step prints their count.
 // The fixture sets the compiler flags and the range of @types/node. The packages come from a local
 // registry of the pnpm store, so the step needs no network.
 import { spawn } from 'node:child_process';
@@ -17,7 +15,6 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultVersion, moduleNames, npmPackTarballs, PackError, packAll, packTheme, ROOT, themeNames } from '../release/pack.mjs';
 import { startRegistry } from '../release/registry.mjs';
-import { PEER_IMPORT_ALLOW } from './check-imports.mjs';
 
 const FIXTURE = join(ROOT, 'tools', 'fixtures', 'consumer-types');
 const TSC = join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
@@ -33,50 +30,6 @@ export function packPackages(out) {
   for (const theme of themeNames()) packed.push(packTheme(theme, { version, out, dryRun: false }));
   const tarballs = npmPackTarballs(packed.map((p) => p.dir), join(out, 'tarballs'));
   return packed.map((p, i) => ({ name: p.name, source: p.module.startsWith('themes/') ? p.module : `modules/${p.module}/ts`, tarball: tarballs[i] }));
-}
-
-/** The name of the package that the import specifier `specifier` loads. */
-function packageOf(specifier) {
-  return specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
-}
-
-/** The optional peers of the workspace package in the folder `source`. */
-function optionalPeers(source) {
-  const pkg = JSON.parse(readFileSync(join(ROOT, source, 'package.json'), 'utf8'));
-  return Object.keys(pkg.peerDependencies ?? {}).filter((name) => pkg.peerDependenciesMeta?.[name]?.optional === true);
-}
-
-const ERROR_LINE = /^(.+?)\(\d+,\d+\): error (TS\d+): (.*)$/;
-const PACKAGE_FILE = /^.*node_modules\/(@launchwrighthq\/[^/]+)\/(.+)$/;
-
-/** True when the tsc error is TS2307 for an optional peer of `packages` in a file of PEER_IMPORT_ALLOW. */
-function knownPeerImport([, file, code, message], packages) {
-  const at = PACKAGE_FILE.exec(file);
-  const owner = at === null ? undefined : packages.find((p) => p.name === at[1]);
-  const peer = code === 'TS2307' ? /^Cannot find module '([^']+)'/.exec(message)?.[1] : undefined;
-  if (owner === undefined || peer === undefined) return false;
-  return PEER_IMPORT_ALLOW.includes(`${owner.source}/${at[2]}`) && optionalPeers(owner.source).includes(packageOf(peer));
-}
-
-/**
- * Splits the tsc output into `{ known, errors }`. `known` counts the errors of `knownPeerImport`.
- * `errors` holds every other error with its detail lines. A file with a known peer import is not
- * judged: the absent peer leaves its values untyped, so each later error there follows from the import.
- */
-export function sortErrors(output, packages) {
-  const lines = output.split('\n');
-  const heads = lines.map((line) => ERROR_LINE.exec(line));
-  const unjudged = new Set(heads.filter((head) => head !== null && knownPeerImport(head, packages)).map((head) => head[1]));
-  const errors = [];
-  let known = 0;
-  let keep = true;
-  lines.forEach((line, i) => {
-    const head = heads[i];
-    if (head !== null) keep = !unjudged.has(head[1]);
-    if (head !== null && !keep) known += knownPeerImport(head, packages) ? 1 : 0;
-    else if (keep && line.trim() !== '') errors.push(line);
-  });
-  return { known, errors: errors.join('\n') };
 }
 
 /** Runs `cmd` and returns `{ code, output }`. It does not block the event loop, so the registry of this process answers. */
@@ -138,7 +91,7 @@ function picked(packages, names) {
   return packages.filter((p) => names.includes(p.name.slice(SCOPE.length)));
 }
 
-/** Checks each package in its own project. Returns `{ name, errors, known }` per package. */
+/** Checks each package in its own project. Returns `{ name, errors }` per package. */
 async function checkPackages(packages, all, work) {
   const registry = await startRegistry({ tarballs: all.map((p) => p.tarball), cacheDir: join(work, 'registry') });
   try {
@@ -148,10 +101,10 @@ async function checkPackages(packages, all, work) {
       const start = Date.now();
       const dir = join(work, 'projects', pkg.name.slice(SCOPE.length));
       await installProject(pkg, dir, { env, cache: join(work, 'cache') });
-      const { known, errors } = sortErrors(await typeCheck(dir), all);
+      const errors = await typeCheck(dir);
       const seconds = Math.round((Date.now() - start) / 1000);
-      console.log(`consumer-types: ${pkg.name} ${errors === '' ? 'ok' : 'FAILED'} (${seconds} s${known > 0 ? `, ${known} known peer imports` : ''})`);
-      return { name: pkg.name, errors, known };
+      console.log(`consumer-types: ${pkg.name} ${errors === '' ? 'ok' : 'FAILED'} (${seconds} s)`);
+      return { name: pkg.name, errors };
     });
   } finally {
     await registry.close();
@@ -165,8 +118,7 @@ async function main(names) {
     const results = await checkPackages(picked(all, names), all, work);
     const failed = results.filter((r) => r.errors !== '');
     for (const r of failed) console.error(`\n== ${r.name}\n${r.errors}`);
-    const known = results.reduce((sum, r) => sum + r.known, 0);
-    console.log(`consumer-types: ${results.length - failed.length} of ${results.length} packages pass, with ${known} literal optional peer imports of PEER_IMPORT_ALLOW`);
+    console.log(`consumer-types: ${results.length - failed.length} of ${results.length} packages pass`);
     return failed.length === 0 ? 0 : 1;
   } finally {
     rmSync(work, { recursive: true, force: true });

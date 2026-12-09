@@ -1,6 +1,5 @@
 // The recheck job of the custom domains. A scheduler (the `queue` module) runs it every few minutes.
-import { CONFIG, LaunchwrightError, type Logger, z } from '@launchwrighthq/kernel';
-import type { JobDef } from '@launchwrighthq/queue';
+import { CONFIG, LaunchwrightError, type Logger, type PeerJobDef, z } from '@launchwrighthq/kernel';
 import type { TenancyConfig } from '../config.mts';
 import type { CheckOutcome, DomainService } from '../services/domains.mts';
 import { TENANT_DOMAINS } from '../tokens.mts';
@@ -44,7 +43,7 @@ export async function recheckDomains(domains: Pick<DomainService, 'due' | 'check
  * because the queue job registry refuses a second definition of one kind. Each run reads
  * TENANT_DOMAINS and `domains.recheckLimit` from the run's container scope and logs the summary.
  */
-export const recheckDomainsJob: JobDef<void> = {
+export const recheckDomainsJob: PeerJobDef<void> = {
   kind: RECHECK_DOMAINS_JOB,
   schema: z.void(),
   maxAttempts: 3,

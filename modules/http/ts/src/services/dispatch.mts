@@ -1,12 +1,11 @@
 // One request of `buildHonoApp`: its container scope, its context, the middleware chains, the
 // error body and the count in the metrics.
 import { type App, type Clock, type Logger, messageOf, runWithTrace } from '@launchwrighthq/kernel';
-import type { VitalsSink, VitalsStatus } from '@launchwrighthq/observe';
 import type { Context } from 'hono';
 import { REQUEST } from '../tokens.mts';
 import { type ErrorBodyShaper, errorResponse, type RequestContext, shapeError } from './context.mts';
 import type { LocaleResolver } from './locale.mts';
-import { type HttpMetrics, statusClass } from './metrics.mts';
+import { type HttpMetrics, type RequestStatusClass, type RequestVitals, statusClass } from './metrics.mts';
 import { type Middleware, runChain } from './middleware.mts';
 import { withRelease } from './release.mts';
 import type { RouteEntry } from './routes.mts';
@@ -26,7 +25,7 @@ export interface DispatchParts {
   globalChain: readonly Middleware[];
   shaper: ErrorBodyShaper | undefined;
   metrics: HttpMetrics | undefined;
-  vitals: Pick<VitalsSink, 'noteRequest'> | undefined;
+  vitals: RequestVitals | undefined;
   /** The release id that `x-lw-release` carries. */
   release: string;
   /** Adds the security headers of config `http.securityHeaders` to each answer. */
@@ -82,7 +81,7 @@ function requestContext(c: Context, route: RouteEntry | undefined, locale: strin
 function count(parts: DispatchParts, route: string, method: string, status: number, startedAt: number): void {
   try {
     parts.metrics?.request({ route, method, status });
-    parts.vitals?.noteRequest(statusClass(status) as VitalsStatus, parts.clock.now() - startedAt);
+    parts.vitals?.noteRequest(statusClass(status) as RequestStatusClass, parts.clock.now() - startedAt);
   } catch (err) {
     parts.log.error('http.metrics.failed', { error: messageOf(err), route });
   }

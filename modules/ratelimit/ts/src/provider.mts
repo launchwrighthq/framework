@@ -1,9 +1,10 @@
 import { DB } from '@launchwrighthq/db';
 import { MemoryRateStore, RATE_POLICIES, RATE_STORE } from '@launchwrighthq/http';
-import { type App, BootError, CLOCK, CONFIG, type Container, EVENTS, LOGGER, optionalPeer, provider } from '@launchwrighthq/kernel';
+import { type App, BootError, CLOCK, CONFIG, type Container, EVENTS, LOGGER, provider } from '@launchwrighthq/kernel';
 import { type RatelimitConfig, ratelimitConfig, withStoreDefault } from './config.mts';
 import type { RateStoreDriver } from './drivers/store/contract.mts';
 import { RateLimiter } from './services/limiter.mts';
+import { configPeer, queuePeer } from './services/peers.mts';
 import { Quotas } from './services/quotas.mts';
 import { DefaultStoreRates } from './services/rate-store.mts';
 import { RateStoreManager } from './services/stores.mts';
@@ -42,11 +43,11 @@ function storeKey(err: unknown): unknown {
  */
 async function scheduleSweep(app: App, cfg: RatelimitConfig & { store: string }): Promise<void> {
   if (!cfg.sweep.enabled || !(sweptStores(app, cfg).length > 0 || usesQuotas(cfg))) return;
-  const queue = await optionalPeer('@launchwrighthq/queue', () => import('@launchwrighthq/queue'));
+  const queue = await queuePeer();
   if (queue === undefined || !app.has(queue.QUEUE)) return;
   const { sweepJob, SWEEP } = await import('./jobs/sweep.job.mts');
   try {
-    sweepReleases.set(app, queue.schedule(SWEEP, cfg.sweep.cron, sweepJob));
+    sweepReleases.set(app, queue.schedule(SWEEP, cfg.sweep.cron, sweepJob(queue)));
   } catch (cause) {
     const envFile = app.get(CONFIG).envFile;
     throw new BootError('ratelimit.boot', `Boot failed in module "ratelimit": key "ratelimit.sweep.cron" is not a valid cron ("${cfg.sweep.cron}"). Check ${envFile}.`, {
@@ -62,7 +63,7 @@ async function scheduleSweep(app: App, cfg: RatelimitConfig & { store: string })
  * reader that the project set with `useSettings` before boot stays. `config` is an optional peer.
  */
 async function bindDynamicConfig(app: App): Promise<void> {
-  const config = await optionalPeer('@launchwrighthq/config', () => import('@launchwrighthq/config'));
+  const config = await configPeer();
   if (config === undefined || !app.has(config.DYNAMIC_CONFIG)) return;
   const dynamic = app.get(config.DYNAMIC_CONFIG);
   app.get(RATELIMIT).useSettings((key) => dynamic.get(key));

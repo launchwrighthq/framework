@@ -3,31 +3,21 @@
 // its 429 wait, its blocked-chat hook). Without the sender, the channel sends
 // through the Bot API client of `@launchwrighthq/telegram/bot-api`.
 // The same optional import gives the recipient resolver of telegram (chat ids of the bot users).
-import { type Container, optionalPeer } from '@launchwrighthq/kernel';
+import type { Container } from '@launchwrighthq/kernel';
+import { type PeerBotApi, type TelegramDelivery, telegramPeer } from './peers.mts';
 import type { RecipientResolver } from './recipients.mts';
 
-type TelegramModule = typeof import('@launchwrighthq/telegram');
-
-/** The `@launchwrighthq/telegram` package, or undefined when the optional peer is not installed. */
-function importTelegram(): Promise<TelegramModule | undefined> {
-  return optionalPeer('@launchwrighthq/telegram', () => import('@launchwrighthq/telegram'));
-}
+export type { TelegramDelivery };
 
 /**
  * The recipient resolver of telegram over `TELEGRAM_USERS` (the bot users table: the chat ids of
  * linked app users), or undefined when the package is not installed or its provider is not in the app.
  */
 export async function telegramRecipientResolver(app: Container): Promise<RecipientResolver | undefined> {
-  const tg = await importTelegram();
+  const tg = await telegramPeer();
   if (tg === undefined || !app.has(tg.TELEGRAM_USERS)) return undefined;
   return tg.telegramRecipients(() => app.get(tg.TELEGRAM_USERS));
 }
-
-/** The answer of `deliver`, the same as `DeliveryResult` of `telegram`. */
-export type TelegramDelivery =
-  | { status: 'ok'; messageId?: number }
-  | { status: 'retry'; afterMs?: number; reason: string }
-  | { status: 'permanent'; reason: string };
 
 /**
  * Sends one Bot API call for a bot token through the telegram sender. `pause` is what a 429 pauses:
@@ -47,9 +37,9 @@ export interface TelegramSenderBridge {
  * its provider is not in the app. One `BotApi` per bot token is kept.
  */
 export async function telegramSenderBridge(app: Container): Promise<TelegramSenderBridge | undefined> {
-  const tg = await importTelegram();
+  const tg = await telegramPeer();
   if (tg === undefined || !app.has(tg.TELEGRAM_SENDER)) return undefined;
-  const apis = new Map<string, InstanceType<TelegramModule['BotApi']>>();
+  const apis = new Map<string, PeerBotApi>();
   return {
     deliver(bot, method, params, opts = {}) {
       const key = `${bot.apiUrl}\n${bot.token}`;

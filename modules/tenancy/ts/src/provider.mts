@@ -1,6 +1,6 @@
 import { DB } from '@launchwrighthq/db';
 import type { Middleware } from '@launchwrighthq/http';
-import { type App, BootError, CLOCK, CONFIG, EVENTS, LaunchwrightError, messageOf, optionalPeer, provider } from '@launchwrighthq/kernel';
+import { type App, BootError, CLOCK, CONFIG, EVENTS, LaunchwrightError, messageOf, optionalPeer, provider, type QueuePeer } from '@launchwrighthq/kernel';
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import { type TenancyConfig, tenancyConfig } from './config.mts';
 import { RECHECK_DOMAINS_JOB, recheckDomainsJob } from './jobs/recheck-domains.mts';
@@ -25,7 +25,8 @@ function hostBases(cfg: TenancyConfig): string[] {
 }
 
 /** The `queue` module, when it is installed. `queue` is an optional peer, so a missing package gives undefined. */
-const loadQueue = () => optionalPeer('@launchwrighthq/queue', () => import('@launchwrighthq/queue'));
+const QUEUE_PEER = '@launchwrighthq/queue';
+const loadQueue = () => optionalPeer<QueuePeer>(QUEUE_PEER, () => import(/* @vite-ignore */ QUEUE_PEER));
 
 /** The `http` module, when it is installed. `http` is an optional peer, so a missing package gives undefined. */
 const loadHttp = () => optionalPeer('@launchwrighthq/http', () => import('@launchwrighthq/http'));

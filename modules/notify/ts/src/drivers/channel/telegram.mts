@@ -1,5 +1,6 @@
-import { BaseDriver, LaunchwrightError, optionalPeer, z } from '@launchwrighthq/kernel';
+import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { badAddress, type Fetch, providerFetch } from '../../services/http.mts';
+import { botApiPeer, type PeerBotApi, type PeerTelegramApiError } from '../../services/peers.mts';
 import type { TelegramDelivery, TelegramSenderBridge } from '../../services/telegram-sender.mts';
 import { CHANNEL_SPEC_VERSION, type Channel, type ChannelLimits, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
 
@@ -26,15 +27,6 @@ const CHAT = /^(-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/;
 /** Answers of the Bot API client and of the telegram sender that mean the chat will never take a message from this bot. */
 const GONE_REASONS = ['blocked', 'forbidden', 'not_found'];
 
-type BotApiModule = typeof import('@launchwrighthq/telegram/bot-api');
-type BotApi = InstanceType<BotApiModule['BotApi']>;
-type TelegramApiError = InstanceType<BotApiModule['TelegramApiError']>;
-
-/** The Bot API client of `telegram`, or undefined when the optional peer is not installed. */
-function importBotApi(): Promise<BotApiModule | undefined> {
-  return optionalPeer('@launchwrighthq/telegram/bot-api', () => import('@launchwrighthq/telegram/bot-api'));
-}
-
 /**
  * Telegram Bot API `sendMessage`. When the `telegram` module is in the app, the call goes through
  * its sender (`TELEGRAM_SENDER.deliver()`: the rate gate, the 429 wait, the blocked-chat hook).
@@ -52,7 +44,7 @@ export class TelegramChannel extends BaseDriver implements Channel {
   readonly limits: ChannelLimits;
   private readonly fetch: Fetch;
   private readonly sender: () => TelegramSenderBridge | undefined;
-  private client: Promise<{ api: BotApi; isApiError: (err: unknown) => err is TelegramApiError }> | undefined;
+  private client: Promise<{ api: PeerBotApi; isApiError: (err: unknown) => err is PeerTelegramApiError }> | undefined;
 
   constructor(cfg: Record<string, unknown>, deps: { fetch?: Fetch; sender?: () => TelegramSenderBridge | undefined } = {}) {
     super('telegram', CHANNEL_SPEC_VERSION, ['html', 'action']);
@@ -89,8 +81,8 @@ export class TelegramChannel extends BaseDriver implements Channel {
   }
 
   /** One Bot API client per channel, over the fetch of the channel. Throws `notify.channel.peer` without the package. */
-  private botApi(): Promise<{ api: BotApi; isApiError: (err: unknown) => err is TelegramApiError }> {
-    this.client ??= importBotApi().then((mod) => {
+  private botApi(): Promise<{ api: PeerBotApi; isApiError: (err: unknown) => err is PeerTelegramApiError }> {
+    this.client ??= botApiPeer().then((mod) => {
       if (mod === undefined) {
         throw new LaunchwrightError('notify.channel.peer', 'The telegram channel sends through @launchwrighthq/telegram. Install that package.', { context: { driver: 'telegram' } });
       }
@@ -100,7 +92,7 @@ export class TelegramChannel extends BaseDriver implements Channel {
         timeoutMs: this.config.timeoutMs,
         fetch: (url, init) => this.fetch(url, init ?? {}),
       });
-      return { api, isApiError: (err: unknown): err is TelegramApiError => err instanceof mod.TelegramApiError };
+      return { api, isApiError: (err: unknown): err is PeerTelegramApiError => err instanceof mod.TelegramApiError };
     });
     return this.client;
   }
@@ -114,7 +106,7 @@ function fromSender(d: TelegramDelivery): ChannelResult {
 }
 
 /** The channel result of a failed Bot API call. The reason holds the HTTP status and the class, never Telegram's text. */
-function fromApiError(err: TelegramApiError): ChannelResult {
+function fromApiError(err: PeerTelegramApiError): ChannelResult {
   const c = err.classification;
   if (err.status === 0) {
     // safeFetch refused the address before any request: the address will not change.

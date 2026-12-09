@@ -15,6 +15,14 @@ export interface CounterSink {
   counter(name: string, value?: number, tags?: Record<string, string>): void;
 }
 
+/** The status class of one answered request on the vitals line, or `aborted` when the client left first. */
+export type RequestStatusClass = '1xx' | '2xx' | '3xx' | '4xx' | '5xx' | 'aborted';
+
+/** Takes the status class and the latency of each answered request. The `observe` vitals line has this shape. */
+export interface RequestVitals {
+  noteRequest(status: RequestStatusClass, latencyMs: number): void;
+}
+
 /** The name of the request counter in the `monitoring` metric catalogue. */
 export const REQUESTS_METRIC = 'http.requests';
 

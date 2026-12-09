@@ -14,6 +14,7 @@ import { CampaignService } from './services/campaigns.mts';
 import { broadcastsFoldHook } from './services/fold-hook.mts';
 import { abtestGroups, type AbtestsService } from './services/groups.mts';
 import { messageNotification } from './services/message.mts';
+import { llmPeer } from './services/peers.mts';
 import { Templates } from './services/templates.mts';
 import { llmTranslator } from './services/translate.mts';
 import { BROADCAST_CRITERIA, BROADCAST_GROUPS, BROADCAST_TEMPLATES, BROADCAST_TRANSLATOR, BROADCASTS } from './tokens.mts';
@@ -97,7 +98,7 @@ async function bindGroups(app: App): Promise<void> {
 /** With `llm` and its `LLM`, binds `BROADCAST_TRANSLATOR` over it, unless the app bound its own. */
 async function bindTranslator(app: App): Promise<void> {
   if (app.has(BROADCAST_TRANSLATOR)) return;
-  const llm = await optionalPeer('@launchwrighthq/llm', () => import('@launchwrighthq/llm'));
+  const llm = await llmPeer();
   if (llm === undefined || !app.has(llm.LLM)) return;
   app.instance(BROADCAST_TRANSLATOR, llmTranslator(app.get(llm.LLM)));
 }

@@ -1,9 +1,9 @@
 // The dev fake Telegram host: a Vite dev server plugin that opens the Mini App in a plain browser
 // tab as if Telegram had launched it. It signs `initData` with the bot token of the dev bot, so the
 // real `auth` route accepts it and the dev session is real.
-import type { HtmlTagDescriptor, IndexHtmlTransformContext, Plugin } from 'vite';
 import { messageOf } from '@launchwrighthq/kernel/errors';
 import { assertQaPersona, personaInUrl, personaProblem, qaBootScript, type QaPersonaCheck, qaLaunchUser, qaRefusalPage } from './qa-persona.mts';
+import type { HtmlHookContext, HtmlTag, VitePlugin } from './vite-plugin.mts';
 
 export interface DevTelegramUser {
   id: number;
@@ -105,7 +105,7 @@ export function devLaunchScript(hash: string): string {
 }
 
 /** The launch tag of one HTML request, or the refusal page of a persona launch. */
-async function launchFor(opts: DevTelegramHostOptions, ctx: IndexHtmlTransformContext): Promise<HtmlTagDescriptor[] | string> {
+async function launchFor(opts: DevTelegramHostOptions, ctx: HtmlHookContext): Promise<HtmlTag[] | string> {
   const persona = personaInUrl(ctx.originalUrl);
   if (persona === null) return [{ tag: 'script', injectTo: 'head-prepend', children: devLaunchScript(await fakeLaunchHash(opts)) }];
   const refuse = (reason: string): string => {
@@ -135,7 +135,7 @@ async function launchFor(opts: DevTelegramHostOptions, ctx: IndexHtmlTransformCo
  * `?qa=<persona>` launches as that persona; a refused persona gets a refusal page instead of
  * the app.
  */
-export function devTelegramHost(opts: DevTelegramHostOptions): Plugin {
+export function devTelegramHost(opts: DevTelegramHostOptions): VitePlugin {
   return {
     name: 'launchwright:dev-telegram-host',
     apply: 'serve',

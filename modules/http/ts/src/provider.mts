@@ -1,9 +1,10 @@
-import { type App, CLOCK, CONFIG, optionalPeer, provider } from '@launchwrighthq/kernel';
+import { type App, CLOCK, CONFIG, provider } from '@launchwrighthq/kernel';
 import { type HttpConfig, httpConfig } from './config.mts';
 import { createHttpClient } from './services/client.mts';
 import { forwardAuthManager } from './services/forward-auth.mts';
 import { defaultLocaleResolver } from './services/locale.mts';
 import { counterMetrics } from './services/metrics.mts';
+import { observePeer } from './services/peers.mts';
 import { MemoryRateStore } from './services/rate.mts';
 import { readSizing } from './services/sizing.mts';
 import { HTTP_CLIENT, HTTP_FORWARD_AUTH, HTTP_METRICS, HTTP_MODULE_ROUTES, HTTP_SIZING, HTTP_VITALS, LOCALE_RESOLVER, RATE_STORE } from './tokens.mts';
@@ -16,7 +17,7 @@ import { HTTP_CLIENT, HTTP_FORWARD_AUTH, HTTP_METRICS, HTTP_MODULE_ROUTES, HTTP_
  */
 async function bindObserve(app: App): Promise<void> {
   if (app.has(HTTP_METRICS) && app.has(HTTP_VITALS)) return;
-  const observe = await optionalPeer('@launchwrighthq/observe', () => import('@launchwrighthq/observe'));
+  const observe = await observePeer();
   if (observe === undefined) return;
   if (!app.has(HTTP_METRICS) && app.has(observe.METRICS)) {
     const metrics = app.get(observe.METRICS);

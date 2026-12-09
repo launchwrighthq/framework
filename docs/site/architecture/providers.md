@@ -121,6 +121,11 @@ const QUEUE_PEER = '@launchwrighthq/queue';
 const queue = await optionalPeer<QueuePeer>(QUEUE_PEER, () => import(/* @vite-ignore */ QUEUE_PEER));
 ```
 
+The kernel exports the shared shapes of two peers as types. For `queue`, they are `QueuePeer`,
+`PeerJobDef`, `PeerJobContext` and `PeerLeaderLock`. For `observe`, they are `ObservePeer`,
+`PeerMetrics` and `PeerMetricsDriver`. A module that calls more members extends the interface in
+its own file. The tests of `queue` and `observe` assign the real modules to the kernel types.
+
 A unit test of the module assigns the real peer module to its interface, so a peer change that
 breaks the module fails the type check. A `@types/<x>` package whose types a shipped source file
 reaches is a `dependency` of the package, not a dev dependency. For example, `db` and `testing`

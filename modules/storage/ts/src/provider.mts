@@ -1,6 +1,7 @@
-import { type App, CONFIG, optionalPeer, provider } from '@launchwrighthq/kernel';
+import { type App, CONFIG, provider } from '@launchwrighthq/kernel';
 import { type StorageConfig, storageConfig } from './config.mts';
 import { StorageManager } from './services/manager.mts';
+import { httpPeer, routesFile } from './services/peers.mts';
 import { STORAGE } from './tokens.mts';
 
 /**
@@ -8,9 +9,9 @@ import { STORAGE } from './tokens.mts';
  * the submodule `http` to `HTTP_MODULE_ROUTES`. `http` is an optional peer.
  */
 async function mountRoutes(app: App): Promise<void> {
-  const http = await optionalPeer('@launchwrighthq/http', () => import('@launchwrighthq/http'));
+  const http = await httpPeer();
   if (http === undefined || !app.has(http.HTTP_MODULE_ROUTES)) return;
-  const { storageRoutes } = await import('./http/routes.mts');
+  const { storageRoutes } = await routesFile();
   const table = storageRoutes(app);
   if (table !== undefined) app.instance(http.HTTP_MODULE_ROUTES, [...app.get(http.HTTP_MODULE_ROUTES), table]);
 }

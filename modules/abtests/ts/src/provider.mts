@@ -1,15 +1,17 @@
 import { ACCOUNT_FOLD_HOOKS, DB, type Db, type FoldHookRegistry } from '@launchwrighthq/db';
 import { DYNAMIC_CONFIG } from '@launchwrighthq/config';
-import { type App, BootError, CLOCK, CONFIG, optionalPeer, provider } from '@launchwrighthq/kernel';
-import type { ProofCheck } from '@launchwrighthq/modals';
+import { type App, BootError, CLOCK, CONFIG, optionalPeer, provider, type QueuePeer } from '@launchwrighthq/kernel';
 import { PERMISSIONS } from '@launchwrighthq/rbac';
 import { type AbtestsConfig, abtestsConfig } from './config.mts';
 import { abtestsPermissions } from './permissions.mts';
 import { AbtestService } from './services/abtests.mts';
 import { AbtestCatalog } from './services/catalog.mts';
 import { abtestsFoldHook } from './services/fold.mts';
+import { modalsPeer, type PeerProofCheck } from './services/peers.mts';
 import { ProofSigner } from './services/proof.mts';
 import { ABTEST_CATALOG, ABTESTS } from './tokens.mts';
+
+const QUEUE_PEER = '@launchwrighthq/queue';
 
 /** The schedule of job `abtests.prune` per app, removed at the shutdown of that app. */
 const unschedulePrune = new WeakMap<App, () => void>();
@@ -67,7 +69,7 @@ export const abtestsProvider = provider({
 async function schedulePrune(app: App): Promise<void> {
   const { pruneCron } = app.get(CONFIG).section<AbtestsConfig>('abtests');
   if (pruneCron === null) return;
-  const queue = await optionalPeer('@launchwrighthq/queue', () => import('@launchwrighthq/queue'));
+  const queue = await optionalPeer<QueuePeer>(QUEUE_PEER, () => import(/* @vite-ignore */ QUEUE_PEER));
   if (queue === undefined || !app.has(queue.QUEUE)) return;
   const { pruneJob } = await import('./jobs/prune.job.mts');
   unschedulePrune.set(app, queue.schedule('abtests.prune', pruneCron, pruneJob));
@@ -79,9 +81,9 @@ async function schedulePrune(app: App): Promise<void> {
  * check reads no `tenantId`. `modals` is an optional peer, so a missing package is not an error.
  */
 async function bindModalsProofCheck(app: App): Promise<void> {
-  const modals = await optionalPeer('@launchwrighthq/modals', () => import('@launchwrighthq/modals'));
+  const modals = await modalsPeer();
   if (modals === undefined) return;
   const abtests = app.get(ABTESTS);
-  const check: ProofCheck = (q) => abtests.proven(q.abtest, q.subjectId, q.variant, q.proof);
+  const check: PeerProofCheck = (q) => abtests.proven(q.abtest, q.subjectId, q.variant, q.proof);
   app.instance(modals.MODALS_PROOF_CHECK, check);
 }

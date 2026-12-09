@@ -6,11 +6,18 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { readTextOrNullSync } from '@launchwrighthq/kernel/fs';
 import { type HarnessConfig, harnessConfig } from '../config.mts';
-import { CONFIG_FILE, type ConfigInput, type EnvStoreTable, buildConfig, readDeployFacts, renderConfig } from '../services/config-file.mts';
+import { CONFIG_FILE, type ConfigInput, type DeployWorkflow, type EnvStoreTable, buildConfig, readDeployFacts, renderConfig } from '../services/config-file.mts';
 import { type EngineRun, removeLegacyInstall, runEngine } from '../services/engine.mts';
 import { GITIGNORE_FILE, withRunOutputIgnored } from '../services/gitignore.mts';
 import { type ModuleManifest, type ModuleSource, type SectionLoader, readModuleManifests, stageManifest, templateSections, templateValues } from '../services/manifests.mts';
 import { AGENT_HARNESS_DIR } from '../services/module-dir.mts';
+
+const CI_PEER = '@launchwrighthq/ci';
+
+/** The part of `@launchwrighthq/ci` that the command reads. */
+interface CiPeer {
+  DEPLOY_WORKFLOW: DeployWorkflow;
+}
 
 export interface HarnessCommandOptions {
   /** The project root. */
@@ -101,7 +108,7 @@ async function prepare(opts: HarnessCommandOptions, config: HarnessConfig): Prom
   }
   if (names.has('ci') && names.has('deploy')) {
     // `ci` is an optional peer: it loads only for a project that has it.
-    const { DEPLOY_WORKFLOW } = await import('@launchwrighthq/ci');
+    const { DEPLOY_WORKFLOW }: CiPeer = await import(/* @vite-ignore */ CI_PEER);
     input.deploy = readDeployFacts(opts.cwd, (sections.deploy ?? {}) as { root?: string; file?: string }, DEPLOY_WORKFLOW);
   }
   return { manifests, sections, text: renderConfig(buildConfig(input)) };

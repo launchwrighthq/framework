@@ -5,13 +5,15 @@ import { randomInt } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import type { ComposeRunner, PortRegistry, portsFile, TestImage, TestServiceKind, TestServices } from '@launchwrighthq/dev';
 import { LaunchwrightError, messageOf, optionalPeer, SERVICE_KINDS } from '@launchwrighthq/kernel';
 import pg from 'pg';
 import { parse as parseToml } from 'smol-toml';
 import type { TestImageService } from '../config.mts';
+import type { ComposeRunner, DevApi, TestImage, TestServiceKind, TestServices } from './dev-api.mts';
 import type { Plan } from './record.mts';
 import { ancestorWith, tierOf } from './tiers.mts';
+
+export type { DevApi, TestServiceKind } from './dev-api.mts';
 
 /** The known kinds of test service, in the order of a services list: the kernel list. */
 export const TEST_SERVICE_KINDS: readonly TestServiceKind[] = SERVICE_KINDS;
@@ -29,16 +31,6 @@ export function configuredImages(configured: readonly ConfiguredService[]): Test
 /** The known kinds of `testing.services`. */
 export function configuredKinds(configured: readonly ConfiguredService[]): TestServiceKind[] {
   return configured.filter((s): s is TestServiceKind => typeof s === 'string');
-}
-
-/** The part of `@launchwrighthq/dev` that the test services use. */
-export interface DevApi {
-  TestServices: typeof TestServices;
-  PortRegistry: typeof PortRegistry;
-  portsFile: typeof portsFile;
-  defaultConfigDir(env: Record<string, string | undefined>, home: string): string;
-  /** Creates each bucket on the S3 API of a URL with the keys in its user part. A bucket that exists stays. */
-  createBuckets(url: string, buckets: readonly string[]): Promise<void>;
 }
 
 export interface ServicesOptions {
@@ -163,11 +155,12 @@ export function checkoutOf(cwd: string = process.cwd()): string {
   return realpathSync(ancestorWith(cwd, '.git') ?? cwd);
 }
 
-const loadDevModule = async (): Promise<DevApi> => (await import('@launchwrighthq/dev')) as unknown as DevApi;
+const DEV_PEER = '@launchwrighthq/dev';
+const loadDevModule = (): Promise<DevApi> => import(/* @vite-ignore */ DEV_PEER);
 
 /** `@launchwrighthq/dev`, or `testing.services` that names the install command. */
 export async function devApi(load: () => Promise<DevApi> = loadDevModule): Promise<DevApi> {
-  const dev = await optionalPeer('@launchwrighthq/dev', load);
+  const dev = await optionalPeer(DEV_PEER, load);
   if (dev === undefined) throw new LaunchwrightError('testing.services', 'The test services need the dev module: it owns the lw-test Compose project. Run lw add dev.');
   return dev;
 }

@@ -70,6 +70,7 @@ export {
 export { type Logger, type LogLevel, DEFAULT_REDACT, jsonLogger } from './services/logger.mts';
 export { type DriverFactory, type ManagerConfig, Manager } from './services/manager.mts';
 export { type ModuleManifest, orderModules, readManifest } from './services/manifest.mts';
+export type { ObservePeer, PeerJobContext, PeerJobDef, PeerLeaderLock, PeerMetrics, PeerMetricsDriver, QueuePeer } from './services/peer-types.mts';
 export { optionalPeer } from './services/peers.mts';
 export { moduleFixture } from './services/module-fixture.mts';
 export { resolveImport } from './services/resolve-import.mts';

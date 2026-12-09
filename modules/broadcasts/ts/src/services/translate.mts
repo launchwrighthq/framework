@@ -1,7 +1,6 @@
 // The translation draft of a campaign message. One `llm` chat call takes the
 // message of one locale and gives a draft per target locale. The operator reads and edits each draft before a send.
 import { LaunchwrightError, z } from '@launchwrighthq/kernel';
-import type { LlmManager } from '@launchwrighthq/llm';
 import { type Message, messageSchema } from './words.mts';
 
 /** The routing task of the call (`llm.tasks['broadcasts.translate']`). */
@@ -21,8 +20,16 @@ const SYSTEM = [
 
 const answerSchema = z.object({ translations: z.array(z.object({ locale: z.string(), message: messageSchema })) });
 
+/** The part of the `llm` service that the translator calls. `LlmManager` of `llm` fits. */
+export interface TranslatorLlm {
+  chat(
+    task: string,
+    ask: { system: string; messages: Array<{ role: 'user'; content: string }>; schema: { name: string; schema: Record<string, unknown> } },
+  ): Promise<{ json?: unknown }>;
+}
+
 /** A translator over the `llm` service: one `broadcasts.translate` call for every target locale. */
-export function llmTranslator(llm: Pick<LlmManager, 'chat'>): Translator {
+export function llmTranslator(llm: TranslatorLlm): Translator {
   return {
     async translate(message, from, to) {
       if (to.length === 0) return {};

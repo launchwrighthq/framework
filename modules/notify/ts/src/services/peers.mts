@@ -1,0 +1,63 @@
+// The optional peer `telegram` of notify. The package and its `bot-api` subpath load through
+// `optionalPeer` with variable specifiers, and the interfaces list only the members that notify
+// uses, so a project without `telegram` type-checks the notify sources.
+// `tests/unit/services/peers.test.mts` assigns the real modules.
+import { optionalPeer, type Token } from '@launchwrighthq/kernel';
+import type { RecipientResolver } from './recipients.mts';
+
+const TELEGRAM_PEER = '@launchwrighthq/telegram';
+const BOT_API_PEER = '@launchwrighthq/telegram/bot-api';
+
+/** The answer of `deliver`, the same as `DeliveryResult` of `telegram`. */
+export type TelegramDelivery =
+  | { status: 'ok'; messageId?: number }
+  | { status: 'retry'; afterMs?: number; reason: string }
+  | { status: 'permanent'; reason: string };
+
+/** The part of a `BotApi` of `telegram` that notify calls. */
+export interface PeerBotApi {
+  call<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T>;
+}
+
+/** The options of `BotApi` that notify sets. */
+export interface PeerBotApiOptions {
+  token: string;
+  apiUrl?: string;
+  timeoutMs?: number;
+  fetch?: (input: string, init?: RequestInit) => Promise<Response>;
+}
+
+/** The parts of a `TelegramApiError` of `telegram` that notify reads. `status` is 0 when no answer arrived. */
+export interface PeerTelegramApiError extends Error {
+  readonly status: number;
+  readonly classification: { kind: 'retry'; reason: string; afterMs?: number } | { kind: 'permanent'; reason: string };
+}
+
+/** The part of the sender behind `TELEGRAM_SENDER` that notify calls. */
+export interface PeerTelegramSender {
+  deliver(api: PeerBotApi, method: string, params: Record<string, unknown> & { chat_id: number | string }, opts?: { pause?: 'chat' | 'bot' }): Promise<TelegramDelivery>;
+}
+
+/** The members of `@launchwrighthq/telegram/bot-api` that notify uses. */
+export interface BotApiPeer {
+  readonly BotApi: new (opts: PeerBotApiOptions) => PeerBotApi;
+  readonly TelegramApiError: abstract new (...args: never[]) => PeerTelegramApiError;
+}
+
+/** The members of `@launchwrighthq/telegram` that notify uses. `U` is the bot users store, which notify only passes on. */
+export interface TelegramPeer<U = unknown> {
+  readonly BotApi: new (opts: PeerBotApiOptions) => PeerBotApi;
+  readonly TELEGRAM_SENDER: Token<PeerTelegramSender>;
+  readonly TELEGRAM_USERS: Token<U>;
+  telegramRecipients(users: () => U): RecipientResolver;
+}
+
+/** `@launchwrighthq/telegram`, or undefined when it is not installed. */
+export function telegramPeer(): Promise<TelegramPeer | undefined> {
+  return optionalPeer<TelegramPeer>(TELEGRAM_PEER, () => import(/* @vite-ignore */ TELEGRAM_PEER));
+}
+
+/** `@launchwrighthq/telegram/bot-api`, or undefined when `telegram` is not installed. */
+export function botApiPeer(): Promise<BotApiPeer | undefined> {
+  return optionalPeer<BotApiPeer>(BOT_API_PEER, () => import(/* @vite-ignore */ BOT_API_PEER));
+}

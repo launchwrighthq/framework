@@ -1,7 +1,8 @@
 import { DB } from '@launchwrighthq/db';
-import { type App, CONFIG, EVENTS, optionalPeer, provider, type Token } from '@launchwrighthq/kernel';
+import { type App, CONFIG, EVENTS, provider, type Token } from '@launchwrighthq/kernel';
 import { type RbacConfig, rbacConfig } from './config.mts';
 import { rbacPermissions } from './permissions.mts';
+import { auditPeer } from './services/peers.mts';
 import { type RbacAuditSink, RbacStore } from './services/rbac.mts';
 import { createPermissionRegistry, definePermissions } from './services/registry.mts';
 import { PERMISSIONS, RBAC } from './tokens.mts';
@@ -11,7 +12,7 @@ import { PERMISSIONS, RBAC } from './tokens.mts';
  * `audit` is an optional peer, so a missing package is not an error.
  */
 async function auditToken(): Promise<Token<RbacAuditSink> | undefined> {
-  return (await optionalPeer('@launchwrighthq/audit', () => import('@launchwrighthq/audit')))?.AUDIT;
+  return (await auditPeer())?.AUDIT;
 }
 
 /** The `AUDIT` token per app, found at boot. */

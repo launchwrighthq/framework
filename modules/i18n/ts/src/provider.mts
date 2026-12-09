@@ -1,14 +1,16 @@
-import { type App, CONFIG, LaunchwrightError, optionalPeer, provider } from '@launchwrighthq/kernel';
+import { type App, CONFIG, LaunchwrightError, optionalPeer, type PeerJobDef, provider, type QueuePeer } from '@launchwrighthq/kernel';
 import { type I18nConfig, i18nConfig } from './config.mts';
-import { translateJob } from './jobs/translate.job.mts';
+import { translateJob, type TranslatePayload } from './jobs/translate.job.mts';
 import { fileLoader } from './services/files.mts';
 import { LLM_PACKAGE, type LlmModule } from './services/llm.mts';
 import { createMessages } from './services/messages.mts';
+import { httpPeer } from './services/peers.mts';
 import { createLocaleRegistry } from './services/registry.mts';
 import { createLocaleResolver, type I18nResolver } from './services/resolver.mts';
 import { LOCALE_REGISTRY, LOCALE_RESOLVER, MESSAGES } from './tokens.mts';
 
-type QueueModule = typeof import('@launchwrighthq/queue');
+/** The members of `@launchwrighthq/queue` that register the translation job. */
+type QueueModule = QueuePeer<{ register(def: PeerJobDef<TranslatePayload>): unknown }>;
 /** A variable specifier, so a client bundle that reaches this file does not pull `queue`. */
 const QUEUE_PACKAGE = '@launchwrighthq/queue';
 
@@ -34,7 +36,7 @@ function checkConfig(cfg: I18nConfig, describe: (tag: string) => unknown): void 
  * `http` resolver keeps it. `http` is an optional peer, so a missing package is not an error.
  */
 async function bindHttpResolver(app: App, resolver: I18nResolver): Promise<void> {
-  const http = await optionalPeer('@launchwrighthq/http', () => import('@launchwrighthq/http'));
+  const http = await httpPeer();
   if (http === undefined) return;
   // http binds a default resolver; replace only that one, never a resolver a project bound.
   if (app.has(http.LOCALE_RESOLVER) && app.get(http.LOCALE_RESOLVER) !== http.defaultLocaleResolver) return;
@@ -55,9 +57,9 @@ async function bindHttpResolver(app: App, resolver: I18nResolver): Promise<void>
  * services, so a worker runs it and `QUEUE.dispatch(translateJob, {})` queues it.
  */
 async function registerTranslateJob(app: App): Promise<void> {
-  const queue = await optionalPeer<QueueModule>(QUEUE_PACKAGE, () => import(/* @vite-ignore */ QUEUE_PACKAGE) as Promise<QueueModule>);
+  const queue = await optionalPeer<QueueModule>(QUEUE_PACKAGE, () => import(/* @vite-ignore */ QUEUE_PACKAGE));
   if (queue === undefined || !app.has(queue.QUEUE)) return;
-  const llm = await optionalPeer<LlmModule>(LLM_PACKAGE, () => import(/* @vite-ignore */ LLM_PACKAGE) as Promise<LlmModule>);
+  const llm = await optionalPeer<LlmModule>(LLM_PACKAGE, () => import(/* @vite-ignore */ LLM_PACKAGE));
   if (llm === undefined || !app.has(llm.LLM)) return;
   app.get(queue.QUEUE).register(translateJob);
 }

@@ -1,8 +1,7 @@
 // The `llm` side of the translation run. `llm` is an optional peer: it is imported on first use, so
 // a project without it can install `i18n`. The prompt `i18n/translate` ships in `ts/prompts/`; a
 // project overrides it with its own `i18n/translate.prompt` in `llm.prompts.dir`.
-import { CONFIG, type Container, LaunchwrightError, optionalPeer } from '@launchwrighthq/kernel';
-import type { LlmManager, PromptLibrary } from '@launchwrighthq/llm';
+import { CONFIG, type Container, LaunchwrightError, optionalPeer, type Token } from '@launchwrighthq/kernel';
 import type { I18nConfig } from '../config.mts';
 import { LOCALE_REGISTRY } from '../tokens.mts';
 import { translateCatalogs, type TranslateReport, type Translator } from './translate.mts';
@@ -17,20 +16,45 @@ export async function shippedPromptsDir(): Promise<string> {
   return fileURLToPath(new URL('../../prompts', import.meta.url));
 }
 
-export type LlmModule = typeof import('@launchwrighthq/llm');
+/** A rendered prompt call, in the shape of `RenderedPrompt` of `llm`. */
+export interface PeerRenderedPrompt {
+  name: string;
+  hash: string;
+  task: string;
+  messages: Array<{ role: 'system' | 'user'; content: string }>;
+  schema?: Record<string, unknown>;
+}
+
+/** The part of a `PromptLibrary` of `llm` that the translation reads. */
+export interface PeerPromptLibrary {
+  exists(relative: string): boolean;
+  load(name: string): { messages(variables: Record<string, unknown>): PeerRenderedPrompt };
+}
+
+/** The part of the `llm` service behind `LLM` that the translation calls. */
+export interface PeerLlm {
+  chat(task: string, ask: { prompt: PeerRenderedPrompt }, opts?: { locale?: string; jobId?: string; actor?: string; signal?: AbortSignal }): Promise<{ json?: unknown }>;
+  library(): Promise<PeerPromptLibrary>;
+}
+
+/** The members of `@launchwrighthq/llm` that i18n uses. `tests/unit/services/llm.test.mts` assigns the real module. */
+export interface LlmModule {
+  readonly LLM: Token<PeerLlm>;
+  readonly PromptLibrary: new (root: string) => PeerPromptLibrary;
+}
 /** A variable specifier, so a client bundle that reaches this file does not pull `llm` and its server dependencies. */
 export const LLM_PACKAGE = '@launchwrighthq/llm';
 
 /** The `llm` module. Throws `i18n.llm.missing` when it is not installed. */
 export async function loadLlm(): Promise<LlmModule> {
-  const mod = await optionalPeer<LlmModule>(LLM_PACKAGE, () => import(/* @vite-ignore */ LLM_PACKAGE) as Promise<LlmModule>);
+  const mod = await optionalPeer<LlmModule>(LLM_PACKAGE, () => import(/* @vite-ignore */ LLM_PACKAGE));
   if (mod === undefined) throw new LaunchwrightError('i18n.llm.missing', 'The translation needs the llm module; run lw add llm');
   return mod;
 }
 
 /** The project prompt folder when it holds `i18n/translate.prompt`, else the folder of this package. */
-export async function translationLibrary(llm: Pick<LlmManager, 'library'>, mod: Pick<LlmModule, 'PromptLibrary'>): Promise<PromptLibrary> {
-  let project: PromptLibrary | undefined;
+export async function translationLibrary(llm: Pick<PeerLlm, 'library'>, mod: Pick<LlmModule, 'PromptLibrary'>): Promise<PeerPromptLibrary> {
+  let project: PeerPromptLibrary | undefined;
   try {
     project = await llm.library();
   } catch (error) {
@@ -46,7 +70,7 @@ export async function translationLibrary(llm: Pick<LlmManager, 'library'>, mod: 
  * prompt and its answer schema. The call passes the target locale, so an `llm.overrides` entry with
  * `when.locale` routes one language to its own chain. `actor` and `jobId` reach the ledger rows.
  */
-export function llmTranslator(llm: Pick<LlmManager, 'chat'>, library: PromptLibrary, opts: { jobId?: string; actor?: string; signal?: AbortSignal } = {}): Translator {
+export function llmTranslator(llm: Pick<PeerLlm, 'chat'>, library: PeerPromptLibrary, opts: { jobId?: string; actor?: string; signal?: AbortSignal } = {}): Translator {
   const call = library.load(TRANSLATE_PROMPT);
   return async ({ sourceLocale, locale, language, entries }) => {
     const messages = JSON.stringify(Object.fromEntries(entries.map((e) => [e.key, e.source])), null, 2);

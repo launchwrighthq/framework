@@ -1,7 +1,7 @@
 // One URL at one width in Chromium: screenshot A of the server document, screenshot B of the
 // hydrated page, then the comparison. A Mini App run launches through the fake Telegram host,
 // blocks only the app's own scripts in A, and holds the initData exchange until B is taken.
-import type { Browser, BrowserContext, BrowserContextOptions, Page, Request, Route } from '@playwright/test';
+import type { Browser, BrowserContext, BrowserContextOptions, Page, Request, Route } from './browser.mts';
 import { messageOf } from '@launchwrighthq/kernel';
 import { comparePngs, type Rect } from './compare.mts';
 import { FONTS_EXPRESSION, KEEP_BOXES_EXPRESSION, MEASURE_EXPRESSION, MOVED_EXPRESSION, OBSERVER_SCRIPT, REMOVED_EXPRESSION } from './page-scripts.mts';

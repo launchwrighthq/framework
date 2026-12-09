@@ -2,7 +2,7 @@
 // hashed assets and a build id into the worker, so a return visit paints from the cache and a
 // new build installs a new cache.
 import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
-import type { Plugin } from 'vite';
+import type { VitePlugin } from './vite-plugin.mts';
 
 /** The markers that `stampServiceWorker` replaces. A worker source must hold both. */
 export const PRECACHE_MARKER = 'self.__LW_PRECACHE__';
@@ -124,7 +124,7 @@ const PRECACHE_FILES = /\.(js|css|woff2?|svg|png|jpe?g|webp|avif|ico)$/;
  * id into the worker source, and writes the worker as `sw.js`. The build id is a hash of the list,
  * so a new build installs a new cache. It runs in the client environment only.
  */
-export function precacheServiceWorker(opts: PrecacheOptions = {}): Plugin {
+export function precacheServiceWorker(opts: PrecacheOptions = {}): VitePlugin {
   const fileName = opts.fileName ?? 'sw.js';
   const include = opts.include ?? PRECACHE_FILES;
   let base = '/';

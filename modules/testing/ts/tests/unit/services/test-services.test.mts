@@ -113,7 +113,7 @@ describe('ensureServices', () => {
     const { runner, calls } = recorder();
     const created: Array<[string, readonly string[]]> = [];
     const loadDev = async (): Promise<DevApi> => {
-      const dev = (await import('@launchwrighthq/dev')) as unknown as DevApi;
+      const dev: DevApi = await import('@launchwrighthq/dev');
       return { ...dev, createBuckets: async (url: string, buckets: readonly string[]) => void created.push([url, buckets]) };
     };
     const env = await ensureServices(plan(['modules/storage/ts']), root, { runner, configDir, loadDev, env: {}, buckets: ['media'] });

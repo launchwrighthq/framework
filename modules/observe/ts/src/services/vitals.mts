@@ -5,7 +5,6 @@
 import { randomUUID } from 'node:crypto';
 import { memoryUsage } from 'node:process';
 import { constants as perfConstants, monitorEventLoopDelay, PerformanceObserver } from 'node:perf_hooks';
-import type { DbVitalsSink, VitalsPoolGauge, VitalsRole, VitalsSqlFamily } from '@launchwrighthq/db';
 import { type Clock, LaunchwrightError, type Logger } from '@launchwrighthq/kernel';
 
 /** Latency buckets in milliseconds. The line does not grow with traffic. */
@@ -18,13 +17,18 @@ export type VitalsStatus = '1xx' | '2xx' | '3xx' | '4xx' | '5xx' | 'aborted';
  * What feeds the vitals line (token `VITALS_SINK`): `http` notes each request, and the Db of `db`
  * notes its SQL time, checkout wait and pool gauges (`watchDbVitals`).
  */
-export interface VitalsSink extends DbVitalsSink {
+export interface VitalsSink {
   noteRequest(status: VitalsStatus, latencyMs: number): void;
+  noteSql(role: ConnectionRole, family: SqlFamily, ms: number): void;
+  noteCheckoutWait(role: ConnectionRole, ms: number): void;
+  registerPool(role: ConnectionRole, reader: () => PoolGauge): void;
 }
 
 export type StatusClass = VitalsStatus;
-export type ConnectionRole = VitalsRole;
-export type SqlFamily = VitalsSqlFamily;
+/** The role of a database connection. `VitalsRole` of `db` has these values. */
+export type ConnectionRole = 'primary' | 'replica';
+/** The family of a SQL statement. `VitalsSqlFamily` of `db` has these values. */
+export type SqlFamily = 'select' | 'insert' | 'update' | 'delete' | 'other';
 const ROLES: readonly ConnectionRole[] = ['primary', 'replica'];
 const FAMILIES: readonly SqlFamily[] = ['select', 'insert', 'update', 'delete', 'other'];
 
@@ -35,7 +39,11 @@ export interface DurationWindow {
 }
 
 /** The live gauges of a connection pool, read when the line is written. */
-export type PoolGauge = VitalsPoolGauge;
+export interface PoolGauge {
+  total: number;
+  idle: number;
+  waiting: number;
+}
 
 /** The runtime readings of the line. Each read closes its window. */
 export interface VitalsRuntime {

@@ -1,7 +1,8 @@
 import type { Db } from '@launchwrighthq/db';
-import { BaseDriver, LaunchwrightError, optionalPeer, systemClock, z } from '@launchwrighthq/kernel';
+import { BaseDriver, LaunchwrightError, systemClock, z } from '@launchwrighthq/kernel';
 import { and, gt, isNull, lt, or } from 'drizzle-orm';
 import { fromMinor } from '../../services/money.mts';
+import { type GpuHostRow, type GpuSchemaPeer, gpuSchemaPeer } from '../../services/peers.mts';
 import { midnight, type Period } from '../../services/period.mts';
 import { COST_SPEC_VERSION, type CostLine, type CostSource } from './contract.mts';
 
@@ -10,11 +11,9 @@ export const gpuCostConfig = z.strictObject({
   providers: z.array(z.string().min(1)).min(1).optional(),
 });
 
-type GpuSchema = typeof import('@launchwrighthq/gpu/schema');
-
 /** `gpu` is an optional peer of `ops`: the schema loads on the first report. */
-async function gpuSchema(): Promise<GpuSchema> {
-  const schema = await optionalPeer<GpuSchema>('@launchwrighthq/gpu/schema', () => import('@launchwrighthq/gpu/schema'));
+async function gpuSchema(): Promise<GpuSchemaPeer> {
+  const schema = await gpuSchemaPeer();
   if (schema === undefined) throw new LaunchwrightError('ops.cost.unavailable', 'the gpu cost source needs @launchwrighthq/gpu; run lw add gpu');
   return schema;
 }
@@ -51,12 +50,12 @@ export class GpuCostSource extends BaseDriver implements CostSource {
     const since = midnight(period.start);
     const [y, m] = period.month.split('-').map(Number) as [number, number];
     const until = new Date(Date.UTC(y, m, 1));
-    let hosts: Array<typeof gpuHosts.$inferSelect>;
+    let hosts: GpuHostRow[];
     try {
-      hosts = await this.db
+      hosts = (await this.db
         .select()
         .from(gpuHosts)
-        .where(and(lt(gpuHosts.createdAt, until), or(isNull(gpuHosts.releasedAt), gt(gpuHosts.releasedAt, since))));
+        .where(and(lt(gpuHosts.createdAt, until), or(isNull(gpuHosts.releasedAt), gt(gpuHosts.releasedAt, since))))) as GpuHostRow[];
     } catch (cause) {
       throw new LaunchwrightError('ops.cost.read', 'cannot read the gpu hosts', { cause, context: { source: this.name } });
     }

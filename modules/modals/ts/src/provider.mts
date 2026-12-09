@@ -1,14 +1,17 @@
 import { AUTH_FOLD_HOOKS } from '@launchwrighthq/auth';
 import { DB } from '@launchwrighthq/db';
 import { parseRate } from '@launchwrighthq/http';
-import { type App, CLOCK, CONFIG, optionalPeer, provider, z } from '@launchwrighthq/kernel';
+import { type App, CLOCK, CONFIG, optionalPeer, provider, type QueuePeer, z } from '@launchwrighthq/kernel';
 import { RATELIMIT } from '@launchwrighthq/ratelimit';
 import { PERMISSIONS } from '@launchwrighthq/rbac';
 import { type ModalsConfig, modalsConfig } from './config.mts';
 import { modalsPermissions } from './permissions.mts';
 import { ModalEvents } from './services/events.mts';
 import { modalsFoldHook } from './services/fold-hook.mts';
+import { analyticsPeer } from './services/peers.mts';
 import { MODAL_EVENTS, MODALS_PROOF_CHECK } from './tokens.mts';
+
+const QUEUE_PEER = '@launchwrighthq/queue';
 
 /** The schedule name of job `modals.prune`: daily at 03:41. */
 const PRUNE_SCHEDULE = 'modals.prune';
@@ -61,7 +64,7 @@ export const modalsProvider = provider({
 
 /** With `analytics` and its `ANALYTICS`, each new record also goes to `analytics` as `modal.shown` or `modal.closed`. */
 async function bindAnalytics(app: App): Promise<void> {
-  const analytics = await optionalPeer('@launchwrighthq/analytics', () => import('@launchwrighthq/analytics'));
+  const analytics = await analyticsPeer();
   if (analytics === undefined || !app.has(analytics.ANALYTICS)) return;
   const service = app.get(analytics.ANALYTICS);
   const shown = service.defineTrackedEvent('modal.shown', z.object({ modal: z.string(), surface: z.string(), variant: z.string().optional() }), { dims: ['modal'] });
@@ -75,7 +78,7 @@ async function bindAnalytics(app: App): Promise<void> {
 
 /** With the `queue` module, job `modals.prune` runs daily. */
 async function bindQueue(app: App): Promise<void> {
-  const queue = await optionalPeer('@launchwrighthq/queue', () => import('@launchwrighthq/queue'));
+  const queue = await optionalPeer<QueuePeer>(QUEUE_PEER, () => import(/* @vite-ignore */ QUEUE_PEER));
   if (queue === undefined || !app.has(queue.QUEUE)) return;
   const { pruneJob } = await import('./jobs/prune.job.mts');
   unschedulePrune.set(app, queue.schedule(PRUNE_SCHEDULE, PRUNE_CRON, pruneJob));

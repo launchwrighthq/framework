@@ -3,7 +3,6 @@
 // the URL hash and signs in through the `auth` route. Build it with `miniAppPreset` of
 // `@launchwrighthq/build`. With SSR on, the page renderer puts the same scripts into each Mini App
 // document under the mount.
-import type { Plugin } from 'vite';
 import { createDeepLinks, type DeepLinks } from './deep-links.mts';
 import { setPlatform, webPlatform, type Platform } from './platform.mts';
 import {
@@ -19,6 +18,7 @@ import {
   telegramWebApp,
   type TelegramWebApp,
 } from './telegram.mts';
+import type { VitePlugin } from './vite-plugin.mts';
 
 /** The Telegram SDK script. */
 export const TELEGRAM_SDK_URL = 'https://telegram.org/js/telegram-web-app.js';
@@ -34,7 +34,7 @@ export interface MiniAppShellOptions {
  * A Vite plugin for the Mini App `index.html`: it adds the Telegram SDK script and the theme
  * script at the start of `<head>`, so the theme is set before first paint.
  */
-export function miniAppShell(opts: MiniAppShellOptions = {}): Plugin {
+export function miniAppShell(opts: MiniAppShellOptions = {}): VitePlugin {
   const sdk = opts.sdk === undefined ? TELEGRAM_SDK_URL : opts.sdk;
   return {
     name: 'launchwright:mini-app-shell',

@@ -116,4 +116,13 @@ export {
   routes,
 } from './services/routes.mts';
 export { type LookupFn, type SafeFetch, type SafeFetchDeps, type SafeFetchInit, createSafeFetch, SAFE_FETCH_DEFAULTS, safeFetch } from './services/safe-fetch.mts';
-export { type CounterSink, counterMetrics, type HttpMetrics, REQUESTS_METRIC, type RequestSample, statusClass } from './services/metrics.mts';
+export {
+  type CounterSink,
+  counterMetrics,
+  type HttpMetrics,
+  REQUESTS_METRIC,
+  type RequestSample,
+  type RequestStatusClass,
+  type RequestVitals,
+  statusClass,
+} from './services/metrics.mts';

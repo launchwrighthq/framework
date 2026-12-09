@@ -1,13 +1,14 @@
 import { CACHE } from '@launchwrighthq/cache';
 import { DB } from '@launchwrighthq/db';
 import { RATE_POLICIES } from '@launchwrighthq/http';
-import { type App, BootError, CLOCK, CONFIG, type Container, LOGGER, optionalPeer, provider } from '@launchwrighthq/kernel';
+import { type App, BootError, CLOCK, CONFIG, type Container, LOGGER, provider } from '@launchwrighthq/kernel';
 import { schedule } from '@launchwrighthq/queue';
 import { type AbuseConfig, abuseConfig } from './config.mts';
 import { retentionJob } from './jobs/retention.job.mts';
 import { BotDetector } from './services/bots.mts';
 import { CaptchaManager } from './services/captcha.mts';
 import { DisposableDomains } from './services/disposable.mts';
+import { auditPeer } from './services/peers.mts';
 import { RetentionService } from './services/retention.mts';
 import { RiskService } from './services/risk.mts';
 import { BOT_DETECTOR, CAPTCHA, DISPOSABLE, RETENTION, RISK } from './tokens.mts';
@@ -34,7 +35,7 @@ function bootFailure(app: App, key: string, reason: string, cause: unknown): Boo
  */
 async function bindAuditPolicy(app: App, cfg: AbuseConfig): Promise<void> {
   if (!cfg.retention.audit.enabled) return;
-  const audit = await optionalPeer('@launchwrighthq/audit', () => import('@launchwrighthq/audit'));
+  const audit = await auditPeer();
   if (audit === undefined || !app.has(audit.AUDIT)) return;
   const retention = app.get(RETENTION);
   if (retention.has(AUDIT_POLICY)) return;

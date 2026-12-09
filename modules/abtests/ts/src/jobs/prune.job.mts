@@ -1,11 +1,10 @@
-// Job `abtests.prune`. This file imports `@launchwrighthq/queue`, so the provider loads it only when the queue is installed.
-import { CONFIG, z } from '@launchwrighthq/kernel';
-import { job } from '@launchwrighthq/queue';
+// Job `abtests.prune`. The provider registers it with `schedule` of the `queue` package when the queue is installed.
+import { CONFIG, type PeerJobDef, z } from '@launchwrighthq/kernel';
 import type { AbtestsConfig } from '../config.mts';
 import { ABTESTS } from '../tokens.mts';
 
 /** Deletes the exposures and actions older than `abtests.keepDays`. The provider schedules it on `abtests.pruneCron`. */
-export const pruneJob = job({
+export const pruneJob: PeerJobDef<void> = {
   kind: 'abtests.prune',
   schema: z.void(),
   maxAttempts: 3,
@@ -14,4 +13,4 @@ export const pruneJob = job({
     const deleted = await ctx.container.get(ABTESTS).prune(keepDays);
     ctx.log.info('abtests.prune.done', { deleted });
   },
-});
+};

@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { Browser } from '@playwright/test';
+import type { Browser } from './browser.mts';
 import { isCodedError, type QaCommandOptions, type QaSubcommand } from '@launchwrighthq/qa-engine';
 import { messageOf, type ResolvedApp, sectionApps, SERVER_ENTRY_FILE, servedWebApps, ssrOutDirs, systemClock } from '@launchwrighthq/kernel';
 import { UsageError } from '@launchwrighthq/kernel/args';

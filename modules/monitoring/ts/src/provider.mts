@@ -1,8 +1,9 @@
-import { type App, BootError, CONFIG, LaunchwrightError, optionalPeer, provider } from '@launchwrighthq/kernel';
+import { type App, BootError, CONFIG, LaunchwrightError, provider } from '@launchwrighthq/kernel';
 import { SECRETS } from '@launchwrighthq/secrets';
 import { type MonitoringConfig, monitoringConfig } from './config.mts';
 import { AppMetricsManager } from './services/app-metrics.mts';
 import { MonitoringService, TargetManager } from './services/monitoring.mts';
+import { deployPeer } from './services/peers.mts';
 import { MONITORING, MONITORING_METRICS, MONITORING_TARGETS } from './tokens.mts';
 
 /**
@@ -11,7 +12,7 @@ import { MONITORING, MONITORING_METRICS, MONITORING_TARGETS } from './tokens.mts
  * package is not an error. A config that names `compose-ssh` without it fails at boot.
  */
 async function bindDeploySsh(app: App): Promise<void> {
-  const deploy = await optionalPeer<typeof import('@launchwrighthq/deploy')>('@launchwrighthq/deploy', () => import('@launchwrighthq/deploy'));
+  const deploy = await deployPeer();
   if (deploy === undefined) return;
   const targets = app.get(MONITORING_TARGETS);
   targets.ssh ??= (cfg) => new deploy.Ssh2Client(deploy.sshCredentials.parse(cfg));

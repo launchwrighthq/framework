@@ -4,7 +4,7 @@ import { dbProvider } from '@launchwrighthq/db';
 import { httpProvider } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { type App, CLOCK, createApp, jsonLogger, provider } from '@launchwrighthq/kernel';
-import { type JobContext, queueProvider, registeredSchedules } from '@launchwrighthq/queue';
+import { type JobContext, leader, queueProvider, registeredSchedules } from '@launchwrighthq/queue';
 import { fakeClock } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeRateStoreDriver, RATE_STORES, ratelimitProvider, type SweepOptions } from '../../../src/index.mts';
@@ -63,7 +63,7 @@ describe('sweepJob', () => {
     const { app, store } = await sweptApp();
     const lines: string[] = [];
     const ctx = { container: app, signal: new AbortController().signal, log: jsonLogger({ write: (l: string) => lines.push(l) }) } as unknown as JobContext;
-    await sweepJob.handle(undefined, ctx);
+    await sweepJob({ leader }).handle(undefined, ctx);
     expect(store.sweeps).toEqual([{ now: NOW, batch: 7 }]);
     expect(lines.join('\n')).toContain('"deleted":4');
   });

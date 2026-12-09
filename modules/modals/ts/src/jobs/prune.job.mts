@@ -1,11 +1,10 @@
-// Job `modals.prune`. This file imports `@launchwrighthq/queue`, so the provider loads it only when the queue is installed.
-import { CONFIG, z } from '@launchwrighthq/kernel';
-import { job } from '@launchwrighthq/queue';
+// Job `modals.prune`. The provider registers it with `schedule` of the `queue` package when the queue is installed.
+import { CONFIG, type PeerJobDef, z } from '@launchwrighthq/kernel';
 import type { ModalsConfig } from '../config.mts';
 import { MODAL_EVENTS } from '../tokens.mts';
 
 /** Deletes the show records older than `modals.keepDays`. `modalsProvider` schedules it daily. */
-export const pruneJob = job({
+export const pruneJob: PeerJobDef<void> = {
   kind: 'modals.prune',
   schema: z.void(),
   maxAttempts: 3,
@@ -14,4 +13,4 @@ export const pruneJob = job({
     const deleted = await c.get(MODAL_EVENTS).prune(c.get(CONFIG).section<ModalsConfig>('modals').keepDays);
     ctx.log.info('modals.prune.done', { deleted });
   },
-});
+};

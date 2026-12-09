@@ -1,8 +1,7 @@
 // The queue job `i18n.translate`. The `i18n` provider registers it with the `queue`
 // module when both `queue` and `llm` are in the app. `queue` is an optional peer: this file imports
-// only its types.
-import { z } from '@launchwrighthq/kernel';
-import type { JobDef } from '@launchwrighthq/queue';
+// nothing from it.
+import { type PeerJobDef, z } from '@launchwrighthq/kernel';
 import { TRANSLATE_TASK, translateProject } from '../services/llm.mts';
 
 /** The payload: the target locales (all of `i18n.locales` when absent) and a dry run switch. */
@@ -17,7 +16,7 @@ export type TranslatePayload = z.infer<typeof translatePayload>;
  * `i18n.translate` and writes the locale files. It logs one summary line, and one warning per
  * rejected answer. A rejected answer does not fail the job: the key stays on the work list.
  */
-export const translateJob: JobDef<TranslatePayload> = {
+export const translateJob: PeerJobDef<TranslatePayload> = {
   kind: TRANSLATE_TASK,
   schema: translatePayload,
   maxAttempts: 3,

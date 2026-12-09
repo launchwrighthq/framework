@@ -1,10 +1,9 @@
-// Job `analytics.stats`. This file imports `@launchwrighthq/queue`, so the provider loads it only when the queue is installed.
-import { z } from '@launchwrighthq/kernel';
-import { job } from '@launchwrighthq/queue';
+// Job `analytics.stats`. The provider registers it with the `queue` package when the queue is installed.
+import { type PeerJobDef, z } from '@launchwrighthq/kernel';
 import { STATS } from '../tokens.mts';
 
 /** One run of every registered rollup source. The provider schedules it on `analytics.stats.cron`. */
-export const statsJob = job({
+export const statsJob: PeerJobDef<void> = {
   kind: 'analytics.stats',
   schema: z.void(),
   maxAttempts: 1,
@@ -12,4 +11,4 @@ export const statsJob = job({
     const reports = await ctx.container.get(STATS).runAll();
     ctx.log.info('analytics.stats.done', { sources: reports.length, rows: reports.reduce((n, r) => n + r.rows, 0) });
   },
-});
+};

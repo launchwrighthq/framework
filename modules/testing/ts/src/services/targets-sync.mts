@@ -7,7 +7,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { parse as parseToml } from 'smol-toml';
-import type { TestServiceKind } from '@launchwrighthq/dev';
+import type { TestServiceKind } from './dev-api.mts';
 import type { TestingConfig } from '../config.mts';
 import { CLIENT_BIN, CLIENT_PACKAGE, clientSpec, findClient, MIN_CLIENT_VERSION } from '../drivers/target/devbox-client.mts';
 import { configuredKinds, DEVBOX_S3_ENV, moduleManifests, servicesOf, TEST_SERVICE_KINDS } from './test-services.mts';

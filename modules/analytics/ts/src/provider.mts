@@ -1,7 +1,7 @@
 import { CACHE } from '@launchwrighthq/cache';
 import { ACCOUNT_FOLD_HOOKS, DB, type Db, type FoldHookRegistry } from '@launchwrighthq/db';
 import { HTTP_MODULE_ROUTES } from '@launchwrighthq/http';
-import { type App, BootError, CLOCK, CONFIG, type Container, messageOf, optionalPeer, provider, type Token } from '@launchwrighthq/kernel';
+import { type App, BootError, CLOCK, CONFIG, type Container, messageOf, type ObservePeer, optionalPeer, provider } from '@launchwrighthq/kernel';
 import { type AnalyticsConfig, analyticsConfig } from './config.mts';
 import { ga4Tags } from './ga4/config.mts';
 import { addGa4SettingsPart } from './ga4/services/client-part.mts';
@@ -12,15 +12,14 @@ import { Ga4DriverManager } from './services/ga4-drivers.mts';
 import { checkGa4Routing } from './services/ga4-routing.mts';
 import { AnalyticsService } from './services/analytics.mts';
 import { analyticsFoldHook, type FoldHookOptions } from './services/fold.mts';
+import { type AnalyticsQueuePeer, queuePeer } from './services/peers.mts';
 import { AdPixelManager } from './services/pixels.mts';
 import { SnapshotStore } from './services/snapshots.mts';
 import { RollupEngine } from './services/stats.mts';
 import { AD_PIXELS, ANALYTICS, GA4, SNAPSHOTS, STATS } from './tokens.mts';
 
-type Queue = typeof import('@launchwrighthq/queue');
 type JobPayload = Parameters<Ga4SendJob['handle']>[0];
-/** A variable specifier, so a bundle that reaches this file does not pull the peer. */
-const QUEUE_PACKAGE = '@launchwrighthq/queue';
+const OBSERVE_PEER = '@launchwrighthq/observe';
 
 /** The schedules that this provider added per app, removed at the shutdown of that app. */
 const unschedules = new WeakMap<App, Array<() => void>>();
@@ -69,7 +68,7 @@ export const analyticsProvider = provider({
     }
     app.get(AD_PIXELS).checkDrivers();
     app.get(ANALYTICS);
-    const queue = await optionalPeer<Queue>(QUEUE_PACKAGE, () => import(/* @vite-ignore */ QUEUE_PACKAGE) as Promise<Queue>);
+    const queue = await queuePeer();
     await bindFoldHook(app, queue);
     await scheduleStats(app, queue);
     await bootGa4(app, queue);
@@ -85,18 +84,19 @@ export const analyticsProvider = provider({
  * `queue` module and its `QUEUE`, a merge queues job `analytics.fold` in its transaction. `queue`
  * is an optional peer, so a missing package is not an error.
  */
-async function bindFoldHook(app: App, queue: Queue | undefined): Promise<void> {
+async function bindFoldHook(app: App, queue: AnalyticsQueuePeer | undefined): Promise<void> {
   if (!app.has(ACCOUNT_FOLD_HOOKS)) return;
   const opts: FoldHookOptions = {};
   if (queue !== undefined && app.has(queue.QUEUE)) {
     const { foldJob } = await import('./jobs/fold.job.mts');
+    queue.job(foldJob);
     opts.dispatch = (tx, payload) => app.get(queue.QUEUE).dispatch(foldJob, payload, { tx });
   }
   (app.get(ACCOUNT_FOLD_HOOKS) as FoldHookRegistry<Db>).register(analyticsFoldHook(opts));
 }
 
 /** Schedules the rollup and snapshot jobs on their crons, when set and when the app has the queue. */
-async function scheduleStats(app: App, queue: Queue | undefined): Promise<void> {
+async function scheduleStats(app: App, queue: AnalyticsQueuePeer | undefined): Promise<void> {
   const { stats } = app.get(CONFIG).section<AnalyticsConfig>('analytics');
   if (queue === undefined || !app.has(queue.QUEUE) || (stats.cron === null && stats.snapshotsCron === null)) return;
   const offs: Array<() => void> = [];
@@ -120,15 +120,9 @@ function ga4Service(c: Container, drivers: Ga4DriverManager, extra: Pick<Ga4Serv
   return new Ga4Service({ config: ga4, drivers, now: () => clock.now(), validate, ...extra });
 }
 
-/** The part of the `observe` package that the GA4 skip count reads. */
-interface ObservePackage {
-  METRICS: Token<{ driver(): { counter(name: string, value?: number, tags?: Record<string, string>): void } }>;
-}
-
 /** Counts `analytics_ga4_skipped_total{reason}` in the `observe` metrics, when the app has them. */
 async function skipCounter(app: App): Promise<Ga4ServiceDeps['onSkip']> {
-  const name = '@launchwrighthq/observe';
-  const observe = await optionalPeer<ObservePackage>(name, () => import(/* @vite-ignore */ name) as Promise<ObservePackage>);
+  const observe = await optionalPeer<ObservePeer>(OBSERVE_PEER, () => import(/* @vite-ignore */ OBSERVE_PEER));
   if (observe === undefined || !app.has(observe.METRICS)) return undefined;
   const metrics = app.get(observe.METRICS);
   return (reason) => metrics.driver().counter('analytics_ga4_skipped_total', 1, { reason });
@@ -140,7 +134,7 @@ async function skipCounter(app: App): Promise<Ga4ServiceDeps['onSkip']> {
  * `analytics.ga4.send`) when the app has the queue, and adds the collect route to
  * `HTTP_MODULE_ROUTES` when the app has the `http` provider.
  */
-async function bootGa4(app: App, queue: Queue | undefined): Promise<void> {
+async function bootGa4(app: App, queue: AnalyticsQueuePeer | undefined): Promise<void> {
   const config = app.get(CONFIG);
   const ga4 = config.section<AnalyticsConfig>('analytics').ga4;
   try {

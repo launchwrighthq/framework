@@ -1,9 +1,10 @@
 import { hostname } from 'node:os';
 import { DB } from '@launchwrighthq/db';
-import { type App, BootError, CLOCK, CONFIG, LaunchwrightError, optionalPeer, projectRoot, provider, z } from '@launchwrighthq/kernel';
+import { type App, BootError, CLOCK, CONFIG, LaunchwrightError, projectRoot, provider, z } from '@launchwrighthq/kernel';
 import { type ConfigSectionConfig, configSection } from './config.mts';
 import { configChanged } from './events.mts';
 import { pgListen } from './services/listener.mts';
+import { queuePeer } from './services/peers.mts';
 import { withPythonKeys } from './services/python-registry.mts';
 import { defineConfigRegistry } from './services/registry.mts';
 import { ConfigService } from './services/service.mts';
@@ -18,7 +19,7 @@ import { CONFIG_REGISTRY, DYNAMIC_CONFIG, FLAGS } from './tokens.mts';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function bindChangeEvents(app: App, service: ConfigService): Promise<void> {
-  const queue = await optionalPeer('@launchwrighthq/queue', () => import('@launchwrighthq/queue'));
+  const queue = await queuePeer();
   if (queue === undefined || !app.has(queue.OUTBOX)) return;
   service.useChangeEvents((tx, event) =>
     queue.writeOutbox(tx, {

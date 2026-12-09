@@ -1,17 +1,23 @@
 import { posix } from 'node:path';
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
-import { type ExecResult, type RemoteUmask, shq, type SshClient, sshCredentials, type SshHost, type SshSession, writeRemote } from '@launchwrighthq/deploy';
+import { shq } from '@launchwrighthq/kernel/text';
 import { checkPaths, ENV_FILE, envFileText, scrub } from '../../services/bundle.mts';
 import { MANIFEST } from '../../services/files.mts';
+import { type PeerExecResult, type PeerRemoteUmask, type PeerSshClient, type PeerSshHost, type PeerSshSession, requireDeployPeer } from '../../services/peers.mts';
 import { type ApplyResult, type StackBundle, type StackTarget, TARGET_SPEC_VERSION } from './contract.mts';
 
 /**
  * The `compose-ssh` stack target config. The SSH keys (`privateKey`, `passphrase`, `hostKeys`,
  * `acceptUnknownHostKeys`, `readyTimeoutMs`) sit in the same driver config, and the `deploy`
- * module's `sshCredentials` schema checks them. This schema only accepts them.
+ * module's `sshCredentials` schema checks them. This schema only accepts them: each key has the
+ * rule of `sshCredentials`, and none is required here.
  */
 export const composeSshTargetConfig = z.strictObject({
-  ...sshCredentials.partial().shape,
+  privateKey: z.string().min(1).optional(),
+  passphrase: z.string().min(1).optional(),
+  hostKeys: z.record(z.string(), z.string().regex(/^SHA256:[A-Za-z0-9+/]{43}$/)).optional(),
+  acceptUnknownHostKeys: z.boolean().optional(),
+  readyTimeoutMs: z.number().int().positive().optional(),
   /** The SSH host, for example a tailnet name such as `ops-1.tail1234.ts.net`. */
   host: z.string().min(1),
   port: z.number().int().positive().default(22),
@@ -35,9 +41,9 @@ export type ComposeSshTargetConfig = z.infer<typeof composeSshTargetConfig>;
  */
 export class ComposeSshStackTarget extends BaseDriver implements StackTarget {
   private readonly cfg: ComposeSshTargetConfig;
-  private readonly ssh: SshClient;
+  private readonly ssh: PeerSshClient;
 
-  constructor(cfg: Record<string, unknown>, opts: { ssh: SshClient }) {
+  constructor(cfg: Record<string, unknown>, opts: { ssh: PeerSshClient }) {
     const parsed = composeSshTargetConfig.parse(cfg);
     super('compose-ssh', TARGET_SPEC_VERSION, parsed.start ? ['start'] : []);
     this.cfg = parsed;
@@ -55,7 +61,7 @@ export class ComposeSshStackTarget extends BaseDriver implements StackTarget {
   async apply(bundle: StackBundle): Promise<ApplyResult> {
     const paths = checkPaths(bundle.files);
     const envText = envFileText(bundle.env);
-    const host: SshHost = { name: this.cfg.host, host: this.cfg.host, port: this.cfg.port, user: this.cfg.user };
+    const host: PeerSshHost = { name: this.cfg.host, host: this.cfg.host, port: this.cfg.port, user: this.cfg.user };
     const session = await this.ssh.connect(host);
     try {
       const folders = [...new Set([this.cfg.dir, ...paths.map((p) => posix.dirname(this.path(p)))])];
@@ -80,7 +86,7 @@ export class ComposeSshStackTarget extends BaseDriver implements StackTarget {
   }
 
   /** The paths that the previous apply wrote, from `<dir>/.lw-files`. No file gives an empty list. */
-  private async manifest(session: SshSession): Promise<string[]> {
+  private async manifest(session: PeerSshSession): Promise<string[]> {
     const file = this.path(MANIFEST);
     const r = await session.exec(`if [ -e ${shq(file)} ]; then cat ${shq(file)}; fi`);
     this.check(r, 'read the file list', {});
@@ -88,21 +94,22 @@ export class ComposeSshStackTarget extends BaseDriver implements StackTarget {
   }
 
   /** Writes a file through the `deploy` `writeRemote`. A failure becomes `monitoring.target.write` with a scrubbed message. */
-  private async write(session: SshSession, path: string, content: string, umask: RemoteUmask, env: Record<string, string>): Promise<void> {
+  private async write(session: PeerSshSession, path: string, content: string, umask: PeerRemoteUmask, env: Record<string, string>): Promise<void> {
+    const deploy = await requireDeployPeer();
     try {
-      await writeRemote(session, path, content, this.location, umask);
+      await deploy.writeRemote(session, path, content, this.location, umask);
     } catch (cause) {
       if (!(cause instanceof LaunchwrightError) || cause.code !== 'deploy.ssh.write') throw cause;
       throw new LaunchwrightError('monitoring.target.write', scrub(cause.message, env), { cause, context: { host: this.cfg.host, dir: this.cfg.dir, path } });
     }
   }
 
-  private async run(session: SshSession, command: string, what: string, env: Record<string, string>, code = 'monitoring.target.ssh'): Promise<void> {
+  private async run(session: PeerSshSession, command: string, what: string, env: Record<string, string>, code = 'monitoring.target.ssh'): Promise<void> {
     const r = await session.exec(command);
     this.check(r, what, env, code);
   }
 
-  private check(r: ExecResult, what: string, env: Record<string, string>, code = 'monitoring.target.ssh'): void {
+  private check(r: PeerExecResult, what: string, env: Record<string, string>, code = 'monitoring.target.ssh'): void {
     if (r.code === 0) return;
     const tail = scrub(r.stderr.trim().split('\n').slice(-5).join('\n'), env);
     throw new LaunchwrightError(code, `${this.location}: ${what} failed with exit code ${r.code}: ${tail}`, { context: { host: this.cfg.host, dir: this.cfg.dir, code: r.code } });

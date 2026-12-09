@@ -3,18 +3,18 @@ import { join, resolve } from 'node:path';
 import { type DriverFactory, LaunchwrightError, Manager } from '@launchwrighthq/kernel';
 import { type SafeFetch, safeFetch } from '@launchwrighthq/http';
 import type { MonitoringConfig } from '../config.mts';
-import type { SshClient } from '@launchwrighthq/deploy';
 import { ComposeSshStackTarget, composeSshTargetConfig } from '../drivers/target/compose-ssh.mts';
 import type { ApplyResult, StackTarget } from '../drivers/target/contract.mts';
 import { FakeStackTarget } from '../drivers/target/fake.mts';
 import { LocalStackTarget } from '../drivers/target/local.mts';
 import { writeTree } from './files.mts';
+import type { PeerSshClient } from './peers.mts';
 import { type RenderedStack, renderStack } from './render.mts';
 import type { SecretBinding } from './secrets.mts';
 import { checkHealth, type ServiceStatus } from './status.mts';
 
 /** Builds the SSH client of a `compose-ssh` driver config. */
-export type SshFactory = (cfg: Record<string, unknown>) => SshClient;
+export type SshFactory = (cfg: Record<string, unknown>) => PeerSshClient;
 
 /**
  * The deploy targets of the stack. `compose-ssh` needs the `deploy` module: the provider sets

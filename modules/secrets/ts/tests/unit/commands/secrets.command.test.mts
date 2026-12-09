@@ -2,8 +2,9 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from '@launchwrighthq/db';
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { DbPeer, OrmPeer } from '../../../src/commands/secrets.command.mts';
 import { ROTATE_PLAN, SealedBox, secretsCommand } from '../../../src/index.mts';
 import { LEGACY_KEY, sealIvTagBody, sealNonceBodyTag } from '../../support/legacy.mts';
 
@@ -211,5 +212,13 @@ describe('lw secrets reseal --plan', () => {
     const r = await lwPlan(['reseal', '--plan', 'app.sealed:RESEAL_PLAN', '--app', 'admin']);
     expect(r.code).toBe(1);
     expect(r.err[0]).toMatch(/^secrets\.reseal\.app: no app admin in /);
+  });
+});
+
+describe('the optional peer interfaces of secrets', () => {
+  it('matches the real db module and drizzle-orm', async () => {
+    const db: DbPeer<SQL> = await import('@launchwrighthq/db');
+    const orm: OrmPeer<SQL> = await import('drizzle-orm');
+    expect([typeof db.createDb, typeof db.dbConfig.parse, typeof orm.sql.join, typeof orm.sql.identifier, typeof orm.sql.raw]).toEqual(['function', 'function', 'function', 'function', 'function']);
   });
 });
