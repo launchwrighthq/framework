@@ -30,6 +30,7 @@ import type {
   SubscribeRequest,
 } from './payment-types.mts';
 import { PaymentWebhooks } from './payment-webhooks.mts';
+import type { PaymentState } from './transition.mts';
 
 export { CHARGE_LOCK } from './payment-events.mts';
 export { jsonRow, normalizeHeaders, notSettled } from './payment-rules.mts';
@@ -237,25 +238,36 @@ export class PaymentService {
     return { rows, total };
   }
 
+  /** The payments of one driver in `states` that are younger than `since` and have a provider ref, oldest first. */
+  private polled(name: string, states: PaymentState[], since: Date, limit: number): Promise<PaymentRow[]> {
+    if (limit <= 0) return Promise.resolve([]);
+    return this.deps.db
+      .select()
+      .from(payments)
+      .where(and(eq(payments.driver, name), inArray(payments.state, states), isNotNull(payments.providerRef), gt(payments.createdAt, since)))
+      .orderBy(asc(payments.createdAt))
+      .limit(limit);
+  }
+
   /**
    * One reconcile pass: reads `fetchStatus` of each open payment of a `needsPolling` driver younger
    * than `reconcile.maxAgeMs` and applies it, expires older open payments of those drivers, and
-   * expires orders still pending after `orderTtlMs`. A failed read is logged and counted, and the
-   * pass goes on. The job `payments.reconcile` runs it under a leader lock.
+   * expires orders still pending after `orderTtlMs`. For a driver that also has `depositAddress`,
+   * the pass reads the `failed` and `expired` payments of that age too, in what the open payments
+   * leave of `reconcile.batch`: the address still takes money, and a webhook can be lost. A failed
+   * read is logged and counted, and the pass goes on. The job `payments.reconcile` runs it under a
+   * leader lock.
    */
   async reconcile(now: Date = this.lookups.now()): Promise<ReconcileSummary> {
     const summary: ReconcileSummary = { checked: 0, changed: 0, errors: 0, expiredPayments: 0, expiredOrders: 0 };
     const since = new Date(now.getTime() - this.cfg.reconcile.maxAgeMs);
+    const { batch } = this.cfg.reconcile;
     for (const name of this.deps.drivers.configured()) {
       const driver = this.deps.drivers.driver(name);
       if (!driver.supports('needsPolling')) continue;
-      const open = await this.deps.db
-        .select()
-        .from(payments)
-        .where(and(eq(payments.driver, name), inArray(payments.state, ['pending', 'confirming']), isNotNull(payments.providerRef), gt(payments.createdAt, since)))
-        .orderBy(asc(payments.createdAt))
-        .limit(this.cfg.reconcile.batch);
-      for (const row of open) {
+      const open = await this.polled(name, ['pending', 'confirming'], since, batch);
+      const closed = driver.supports('depositAddress') ? await this.polled(name, ['failed', 'expired'], since, batch - open.length) : [];
+      for (const row of [...open, ...closed]) {
         summary.checked += 1;
         try {
           const outcome = await this.apply(name, await driver.fetchStatus(row.providerRef as string, { chargeRef: row.chargeRef, seller: row.seller }));

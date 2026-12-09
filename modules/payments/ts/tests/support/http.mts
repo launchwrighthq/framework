@@ -21,6 +21,8 @@ export interface Exchange {
   file?: string;
   body?: unknown;
   status?: number;
+  /** Headers of the answer, besides `content-type`. */
+  headers?: Record<string, string>;
 }
 
 export interface RecordedCall {
@@ -55,7 +57,7 @@ export function recordedFetch(exchanges: Exchange[]): { fetch: (input: string, i
       const match = exchanges.find((e) => e.method === method && (typeof e.url === 'string' ? e.url === input : e.url.test(input)));
       if (!match) throw new Error(`no recorded exchange for ${method} ${input}`);
       const body = match.file !== undefined ? fixture(match.file) : match.body;
-      return new Response(JSON.stringify(body ?? {}), { status: match.status ?? 200, headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify(body ?? {}), { status: match.status ?? 200, headers: { 'content-type': 'application/json', ...match.headers } });
     },
   };
 }

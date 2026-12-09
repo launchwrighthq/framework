@@ -13,7 +13,7 @@ import {
   WhopPaymentDriver,
 } from '../../src/index.mts';
 import { CHAIN_ID, CHAIN_TOKEN, CHAIN_TREASURY, type PaymentContractKit, seedChain } from '../../src/testing/index.mts';
-import { clock, fixture, NOW, rawFixture, recordedFetch } from './http.mts';
+import { clock, type Exchange, fixture, NOW, rawFixture, recordedFetch } from './http.mts';
 
 export const ORDER = '0190f0f0-0000-7000-8000-00000000a001';
 export const SUB_ORDER = '0190f0f0-0000-7000-8000-00000000a002';
@@ -130,9 +130,12 @@ export function relaySign(raw: Uint8Array, t = RECENT, key = RELAY_KEYS[1] as st
   return { raw, headers: { 'content-type': 'application/json', 'x-signature-timestamp': String(t), 'x-signature-sha256': sig } };
 }
 
-export function relayHttp(requests = 'relay/requests.success.json') {
+export const RELAY_QUOTE_URL = 'https://api.relay.link/quote/v3';
+
+/** The recorded Relay answers. `quote` overrides the answer of the quote call. */
+export function relayHttp(requests = 'relay/requests.success.json', quote: Partial<Exchange> = {}) {
   return recordedFetch([
-    { method: 'POST', url: 'https://api.relay.link/quote/v2', file: 'relay/quote.json' },
+    { method: 'POST', url: RELAY_QUOTE_URL, file: 'relay/quote.json', ...quote },
     { method: 'GET', url: /^https:\/\/api\.relay\.link\/requests\/v3\?/, file: requests },
   ]);
 }

@@ -96,6 +96,8 @@ export interface DepositCheckout {
   /** An EIP-681 URI for a QR code or a wallet link. */
   paymentUri: string;
   expiresAt: Date;
+  /** The provider's id of the quote, for a trace at the provider. Never a lookup key. */
+  quoteRequestId?: string;
 }
 
 /** A checkout that the page mounts as a widget of the provider (Stripe embedded Checkout, the Whop embed). */

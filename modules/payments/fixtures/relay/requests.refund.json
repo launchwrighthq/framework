@@ -1,0 +1,15 @@
+{
+  "requests": [
+    {
+      "id": "0x7e2a4c6b8d0f1a3c5e7092b4d6f8a0c2e4f60718293a4b5c6d7e8f9a0b1c2d3e",
+      "status": "refund",
+      "depositAddress": {
+        "address": "0x9b1c4e0f3a2d5b6c7e8f9a0b1c2d3e4f5a6b7c8d"
+      },
+      "data": {
+        "outTxs": []
+      }
+    }
+  ],
+  "continuation": null
+}

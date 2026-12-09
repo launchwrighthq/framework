@@ -39,7 +39,7 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 | `app-store` | TS | Apple In-App Purchase. |
 | `fake` | TS | The fake payment driver. |
 | `google-play` | TS | Google Play Billing. |
-| `relay` | TS | Relay Protocol (api.relay.link): a strict EXACT_OUTPUT deposit address per payment. |
+| `relay` | TS | Relay Protocol (api.relay.link): a strict EXACT_OUTPUT deposit address per payment, quoted through `POST /quote/v3`. |
 | `stripe` | TS | Stripe over its REST API with `fetch`: Checkout Sessions, Subscriptions, Refunds, the Billing portal. |
 | `telegram-stars` | TS | Telegram Stars over the Bot API with `fetch`: `createInvoiceLink` in currency `XTR`, refunds with `refundStarPayment`, subscription cancels with `editUserStarSubscription`. |
 | `whop` | TS | Whop over its REST API v1 with `fetch`: checkout configurations with an inline variant (or a variant id), memberships, refunds. |

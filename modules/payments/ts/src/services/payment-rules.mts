@@ -65,7 +65,15 @@ export function storedOf(result: CheckoutResult): StoredCheckout {
     case 'redirect':
       return { kind: 'redirect', url: result.url };
     case 'deposit':
-      return { kind: 'deposit', address: result.address, chainId: result.chainId, asset: result.asset, exactAmount: result.exactAmount, paymentUri: result.paymentUri };
+      return {
+        kind: 'deposit',
+        address: result.address,
+        chainId: result.chainId,
+        asset: result.asset,
+        exactAmount: result.exactAmount,
+        paymentUri: result.paymentUri,
+        ...(result.quoteRequestId ? { quoteRequestId: result.quoteRequestId } : {}),
+      };
     case 'embed':
       return { kind: 'embed', params: result.params };
     case 'store':

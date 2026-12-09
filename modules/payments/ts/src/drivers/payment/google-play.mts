@@ -4,7 +4,7 @@
 // Notifications arrive as a Pub/Sub push: the push token (an RS256 JWT of Google, checked against
 // Google's JWKS) proves the sender, and the notification is only a trigger. Every fact comes from
 // the Play Developer API.
-import type { JsonWebKey } from 'node:crypto';
+import type { webcrypto } from 'node:crypto';
 import { BaseDriver, LaunchwrightError, systemClock, z } from '@launchwrighthq/kernel';
 import { currencyDecimals, type Money, money } from '../../services/money.mts';
 import { type DriverDeps, type FetchFn, requestJson } from '../../services/provider-http.mts';
@@ -95,7 +95,7 @@ export class GooglePlayPaymentDriver extends BaseDriver implements PaymentDriver
   private readonly fetchFn: FetchFn;
   private readonly now: () => Date;
   private access: { token: string; until: number } | undefined;
-  private keys: { list: Array<JsonWebKey & { kid?: string }>; until: number } | undefined;
+  private keys: { list: Array<webcrypto.JsonWebKey & { kid?: string }>; until: number } | undefined;
 
   constructor(cfg: Record<string, unknown>, deps: DriverDeps = {}) {
     super('google-play', PAYMENT_SPEC_VERSION, ['storePurchase', 'subscriptions', 'webhooks']);
@@ -279,11 +279,11 @@ export class GooglePlayPaymentDriver extends BaseDriver implements PaymentDriver
     if (claims.email_verified !== true || String(claims.email ?? '').toLowerCase() !== email) throw signatureError(this.name, 'the push token is not from the push account');
   }
 
-  private async jwks(force: boolean): Promise<Array<JsonWebKey & { kid?: string }>> {
+  private async jwks(force: boolean): Promise<Array<webcrypto.JsonWebKey & { kid?: string }>> {
     const now = this.now().getTime();
     if (!force && this.keys && this.keys.until > now) return this.keys.list;
     const answer = await requestJson<Json>(this.fetchFn, { driver: this.name, operation: 'jwks.read', method: 'GET', url: this.cfg.jwksUrl, timeoutMs: this.cfg.timeoutMs });
-    const list = Array.isArray(answer.keys) ? (answer.keys as Array<JsonWebKey & { kid?: string }>) : [];
+    const list = Array.isArray(answer.keys) ? (answer.keys as Array<webcrypto.JsonWebKey & { kid?: string }>) : [];
     this.keys = { list, until: now + 3_600_000 };
     return list;
   }

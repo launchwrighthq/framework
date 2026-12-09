@@ -21,11 +21,14 @@ export interface ProviderRequest {
   headers?: Record<string, string>;
   body?: string;
   timeoutMs?: number;
+  /** Reads the headers of each answer, also of a 4xx or 5xx one. */
+  onHeaders?: (headers: Headers) => void;
 }
 
 /** The timeout of a request that names none. Each built-in driver passes its own key `timeoutMs`. */
 const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_DETAIL = 300;
+const MAX_TRACE = 120;
 /** The 4xx and 5xx statuses. `providerRequest` returns them, so a refusal keeps the provider's own words. */
 const REFUSALS: readonly number[] = Array.from({ length: 200 }, (_, i) => 400 + i);
 
@@ -45,6 +48,14 @@ function detailOf(body: unknown): string {
   const words = [b.error?.code, b.error?.message, b.errorCode, b.message, b.description].filter((w): w is string => typeof w === 'string' && w !== '');
   const text = words.join(': ');
   return text.length <= MAX_DETAIL ? text : `${text.slice(0, MAX_DETAIL - 3)}...`;
+}
+
+/** The error code and the request id of a refusal body, bounded, for the error context. */
+function traceOf(body: unknown): { errorCode?: string; requestId?: string } {
+  if (typeof body !== 'object' || body === null) return {};
+  const b = body as Record<string, unknown>;
+  const kept = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= MAX_TRACE;
+  return { ...(kept(b.errorCode) ? { errorCode: b.errorCode } : {}), ...(kept(b.requestId) ? { requestId: b.requestId } : {}) };
 }
 
 /**
@@ -80,11 +91,13 @@ async function send(fetchFn: FetchFn, req: ProviderRequest): Promise<ProviderRes
  * Sends one request and parses the JSON answer. Throws `payments.provider.request` when no answer
  * came, `payments.provider.redirect` for a 3xx (never followed, so a key in a header stays with
  * the provider), `payments.provider.status` for another status that is not 2xx, and
- * `payments.provider.answer` for an answer that is not JSON.
+ * `payments.provider.answer` for an answer that is not JSON. The context of a status error holds
+ * `errorCode` and `requestId` when the refusal body has them.
  */
 export async function requestJson<T = any>(fetchFn: FetchFn, req: ProviderRequest): Promise<T> {
   const where = `${req.driver} ${req.operation}`;
   const res = await send(fetchFn, req);
+  req.onHeaders?.(res.headers);
   const text = res.body as string;
   const ok = res.status >= 200 && res.status < 300;
   let body: unknown;
@@ -99,7 +112,7 @@ export async function requestJson<T = any>(fetchFn: FetchFn, req: ProviderReques
   if (!ok) {
     const detail = detailOf(body);
     throw new LaunchwrightError('payments.provider.status', `${where}: HTTP ${res.status}${detail ? ` ${detail}` : ''}.`, {
-      context: { driver: req.driver, operation: req.operation, status: res.status },
+      context: { driver: req.driver, operation: req.operation, status: res.status, ...traceOf(body) },
     });
   }
   return body as T;

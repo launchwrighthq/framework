@@ -1,10 +1,11 @@
-// Relay Protocol (api.relay.link): a strict EXACT_OUTPUT deposit address per payment. The payer
-// sends the exact amount of the chosen asset, and Relay fills the settlement token to the treasury.
+// Relay Protocol (api.relay.link): a strict EXACT_OUTPUT deposit address per payment, quoted
+// through `POST /quote/v3`. The payer sends the exact amount of the chosen asset, and Relay fills
+// the settlement token to the treasury.
 // The webhook is a hint only: `X-Signature-SHA256` is the hex HMAC-SHA256 of `<timestamp>.<raw body>`
 // keyed with the API key, and the driver tries each active key. The service then reads
 // `fetchStatus` (`GET /requests/v3`), and `verifySettlement` reads the fill on chain, so Relay's
 // word alone never pays an order.
-import { BaseDriver, LaunchwrightError, systemClock, z } from '@launchwrighthq/kernel';
+import { BaseDriver, LaunchwrightError, type Logger, systemClock, z } from '@launchwrighthq/kernel';
 import { currencyDecimals, type Money, money } from '../../services/money.mts';
 import { type DriverDeps, type FetchFn, requestJson } from '../../services/provider-http.mts';
 import { bodyDigest, hexMatches, requireFresh } from '../../services/signatures.mts';
@@ -62,23 +63,48 @@ type Json = Record<string, any>;
 /** The origin currency of a native coin. Relay refunds the depositor itself there. */
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
+/** Relay retries or refunds a `failure`, so only `refund` ends one deposit. */
 const STATUSES: Record<string, PaymentEventStatus> = {
   waiting: 'pending',
   depositing: 'confirming',
   pending: 'confirming',
   submitted: 'confirming',
   success: 'succeeded',
-  failure: 'failed',
+  failure: 'confirming',
   refund: 'failed',
 };
+
+const MAX_REQUEST_ID = 120;
+
+/**
+ * The paths that already got the warning `payments.relay.deprecated` in this process. Each replica
+ * keeps its own set: a replica that logs the line again changes no answer.
+ */
+const deprecationWarned = new Set<string>();
 
 function quoteError(reason: string): LaunchwrightError {
   return new LaunchwrightError('payments.provider.answer', `relay quote: ${reason}.`, { context: { driver: 'relay', operation: 'quote' } });
 }
 
+/**
+ * The deposit address of a quote answer. Only a `strict` address is taken: the address is the key
+ * of the payment, and an `open` address can serve other deposits.
+ */
+function strictDepositOf(answer: Json, treasury: string): string {
+  const steps = Array.isArray(answer.steps) ? (answer.steps as Json[]) : [];
+  const deposit = steps
+    .map((s) => s?.depositAddress as Json | undefined)
+    .find((d) => typeof d === 'object' && d !== null && typeof d.address === 'string' && ADDRESS.test(d.address) && d.type === 'strict');
+  if (!deposit) throw quoteError('the answer has no strict deposit address');
+  if (String(deposit.recoveryAddress).toLowerCase() !== treasury) throw quoteError('the answer names another recovery address than the treasury');
+  return String(deposit.address).toLowerCase();
+}
+
 export interface RelayDeps extends DriverDeps {
   /** The reader of the on-chain proof. Absent: an `evm-rpc` reader over `rpcUrls`. */
   chain?: ChainReader;
+  /** Takes the warning `payments.relay.deprecated`. `PaymentManager` binds `LOGGER`. */
+  log?: Logger;
 }
 
 export class RelayPaymentDriver extends BaseDriver implements PaymentDriver {
@@ -87,6 +113,7 @@ export class RelayPaymentDriver extends BaseDriver implements PaymentDriver {
   private readonly fetchFn: FetchFn;
   private readonly now: () => Date;
   private readonly chain: ChainReader;
+  private readonly log: Logger | undefined;
   /** 10^(token decimals - currency decimals): token base units per minor unit. */
   private readonly unitsPerMinor: bigint;
 
@@ -96,6 +123,7 @@ export class RelayPaymentDriver extends BaseDriver implements PaymentDriver {
     this.fetchFn = deps.fetch ?? globalThis.fetch;
     const clock = deps.clock ?? systemClock;
     this.now = () => clock.date();
+    this.log = deps.log;
     const shift = this.cfg.settlement.decimals - currencyDecimals(this.cfg.settlement.currency);
     if (shift < 0) {
       throw new LaunchwrightError('payments.config', `The settlement token has fewer decimals than ${this.cfg.settlement.currency}.`, { context: { key: 'settlement.decimals' } });
@@ -122,7 +150,7 @@ export class RelayPaymentDriver extends BaseDriver implements PaymentDriver {
     }
     const units = input.amount.minor * this.unitsPerMinor;
     const { settlement, treasury } = this.cfg;
-    const answer = await this.call('POST', '/quote/v2', 'quote', {
+    const answer = await this.call('POST', '/quote/v3', 'quote', {
       user: treasury,
       originChainId: method.chainId,
       originCurrency: method.asset,
@@ -136,8 +164,7 @@ export class RelayPaymentDriver extends BaseDriver implements PaymentDriver {
       refundTo: ZERO_ADDRESS,
       recoveryAddress: treasury,
     });
-    const step = (Array.isArray(answer.steps) ? (answer.steps as Json[]) : []).find((s) => typeof s.depositAddress === 'string' && ADDRESS.test(s.depositAddress));
-    if (!step) throw quoteError('the answer has no deposit address');
+    const depositAddress = strictDepositOf(answer, treasury);
     const inside = answer.details?.currencyIn as Json | undefined;
     const outside = answer.details?.currencyOut as Json | undefined;
     const same =
@@ -150,7 +177,6 @@ export class RelayPaymentDriver extends BaseDriver implements PaymentDriver {
       BigInt(outside?.amount) === units &&
       /^\d{1,78}$/.test(String(inside?.amount));
     if (!same) throw quoteError('the answer quotes another order than the one asked for');
-    const depositAddress = String(step.depositAddress).toLowerCase();
     const exactAmount = String(inside?.amount);
     const paymentUri =
       method.asset === ZERO_ADDRESS
@@ -165,6 +191,7 @@ export class RelayPaymentDriver extends BaseDriver implements PaymentDriver {
       exactAmount,
       paymentUri,
       expiresAt: new Date(this.now().getTime() + this.cfg.quoteTtlMs),
+      ...(typeof answer.requestId === 'string' && answer.requestId !== '' && answer.requestId.length <= MAX_REQUEST_ID ? { quoteRequestId: answer.requestId } : {}),
     };
   }
 
@@ -226,15 +253,36 @@ export class RelayPaymentDriver extends BaseDriver implements PaymentDriver {
     return { received, proof: `${this.cfg.settlement.chainId}:${hashes.join(',')}` };
   }
 
-  private call(method: 'GET' | 'POST', path: string, operation: string, body?: Json): Promise<Json> {
-    return requestJson<Json>(this.fetchFn, {
-      driver: this.name,
-      operation,
-      method,
-      url: `${this.cfg.apiUrl}${path}`,
-      headers: { 'x-api-key': this.cfg.apiKeys[0] as string, ...(body ? { 'content-type': 'application/json' } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-      timeoutMs: this.cfg.timeoutMs,
-    });
+  /**
+   * One call to Relay. An error answer of Relay (`{ message, errorCode, requestId }`) throws
+   * `payments.provider.answer` with `status`, `errorCode` and `requestId` in the context.
+   */
+  private async call(method: 'GET' | 'POST', path: string, operation: string, body?: Json): Promise<Json> {
+    try {
+      return await requestJson<Json>(this.fetchFn, {
+        driver: this.name,
+        operation,
+        method,
+        url: `${this.cfg.apiUrl}${path}`,
+        headers: { 'x-api-key': this.cfg.apiKeys[0] as string, ...(body ? { 'content-type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+        timeoutMs: this.cfg.timeoutMs,
+        onHeaders: (headers) => this.warnDeprecated(path, headers),
+      });
+    } catch (cause) {
+      if (cause instanceof LaunchwrightError && cause.code === 'payments.provider.status' && typeof cause.context.errorCode === 'string') {
+        throw new LaunchwrightError('payments.provider.answer', cause.message, { cause, context: { ...cause.context } });
+      }
+      throw cause;
+    }
+  }
+
+  /** Logs `payments.relay.deprecated` at most once per process and path. */
+  private warnDeprecated(path: string, headers: Headers): void {
+    const deprecation = headers.get('deprecation');
+    const route = path.split('?')[0] as string;
+    if (deprecation === null || !this.log || deprecationWarned.has(route)) return;
+    deprecationWarned.add(route);
+    this.log.warn('payments.relay.deprecated', { driver: this.name, path: route, deprecation, sunset: headers.get('sunset') });
   }
 }

@@ -1,4 +1,4 @@
-import { CLOCK, type DriverFactory, Manager } from '@launchwrighthq/kernel';
+import { CLOCK, type DriverFactory, LOGGER, Manager } from '@launchwrighthq/kernel';
 import { AppStorePaymentDriver } from '../drivers/payment/app-store.mts';
 import type { PaymentDriver } from '../drivers/payment/contract.mts';
 import { FakePaymentDriver } from '../drivers/payment/fake.mts';
@@ -18,7 +18,12 @@ export class PaymentManager extends Manager<PaymentDriver> {
   protected readonly drivers: Record<string, DriverFactory<PaymentDriver>> = {
     stripe: (cfg, c) => new StripePaymentDriver(cfg, { clock: c.get(CLOCK) }),
     whop: (cfg, c) => new WhopPaymentDriver(cfg, { clock: c.get(CLOCK) }),
-    relay: (cfg, c) => new RelayPaymentDriver(cfg, { clock: c.get(CLOCK), ...(c.has(CHAIN_READER) ? { chain: c.get(CHAIN_READER) } : {}) }),
+    relay: (cfg, c) =>
+      new RelayPaymentDriver(cfg, {
+        clock: c.get(CLOCK),
+        ...(c.has(CHAIN_READER) ? { chain: c.get(CHAIN_READER) } : {}),
+        ...(c.has(LOGGER) ? { log: c.get(LOGGER).child({ module: 'payments' }) } : {}),
+      }),
     'telegram-stars': (cfg, c) => new TelegramStarsPaymentDriver(cfg, { clock: c.get(CLOCK) }),
     'app-store': (cfg, c) => new AppStorePaymentDriver(cfg, { clock: c.get(CLOCK) }),
     'google-play': (cfg, c) => new GooglePlayPaymentDriver(cfg, { clock: c.get(CLOCK) }),

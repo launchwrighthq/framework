@@ -95,8 +95,15 @@ Driver notes:
   Whop in major units. A renewal payment names no checkout configuration, so it becomes a
   subscription update of its membership. `fetchStatus` reads the variant of the checkout
   configuration, then the newest payment of that variant.
-- `relay` quotes a strict `EXACT_OUTPUT` deposit address per payment (`POST /quote/v2`) and refuses
-  an answer for another amount or asset. The webhook is a hint: the service reads
+- `relay` quotes a strict `EXACT_OUTPUT` deposit address per payment (`POST /quote/v3`) and sends
+  12 request fields only, because Relay answers 400 for an unknown field. It throws
+  `payments.provider.answer` for an answer with no `strict` deposit address, with a recovery
+  address other than the treasury, or for another amount or asset. An error answer of Relay throws
+  `payments.provider.answer` with `status`, `errorCode` and `requestId` in the context. The stored
+  checkout keeps the request id of the quote as `quoteRequestId`, for a trace at Relay. Relay
+  `failure` reads as `confirming`, because Relay can still retry it, and Relay `refund` reads as
+  `failed`. The driver logs the warning `payments.relay.deprecated` once per process and path
+  when an answer has a `Deprecation` header. The webhook is a hint: the service reads
   `GET /requests/v3` for the deposit address, and `verifySettlement` sums the ERC-20 transfers of
   the settlement token to the treasury in the fill transactions on chain. Relay's word alone never
   pays an order. The proof needs a `CHAIN_READER` binding or `rpcUrls` for the settlement chain,
@@ -150,6 +157,10 @@ Driver notes:
   change outside the rules throws `payments.transition.invalid`. A row that another writer moved
   first throws `payments.transition.conflict`. An expired order or payment can still be paid,
   because a late crypto payment is real money.
+- **A fill after a refund.** A `failed` payment moves to `succeeded` only when its driver has
+  `depositAddress` and `verifySettlement` gives a proof that covers the price. Its `pending` or
+  `expired` order then becomes `paid`. Any other success for a `failed` payment changes nothing,
+  and the service logs `payments.event.refused` with the payment id and the driver.
 - **Idempotent settlement.** `(driver, provider_ref)` is a unique key of the payments table. The
   route passes the provider's event id to `dedupeInbound` of `queue`, in the same transaction as the
   state change, so a replayed webhook answers `duplicate`. The service locks the payment row, so a
@@ -247,7 +258,10 @@ consoleRoutes(app, { extensions: [paymentsConsole] });
 
 Job `payments.reconcile` runs `PaymentService.reconcile()` under leader lock `payments.reconcile`,
 so one replica polls. For each configured driver with `needsPolling`, it reads `fetchStatus` of
-each open payment younger than `reconcile.maxAgeMs` and applies it. A failed read is logged and
+each open payment younger than `reconcile.maxAgeMs` and applies it. For a driver that also has
+`depositAddress`, it reads the `failed` and `expired` payments of that age too, so a fill whose
+webhook was lost still pays its order. Both sets share `reconcile.batch`, and the open payments
+come first. `checked` and `changed` of the summary count both sets. A failed read is logged and
 counted, and the pass goes on. It then expires the older open payments of those drivers and the
 orders still pending after `orderTtlMs`.
 

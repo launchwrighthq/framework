@@ -11,6 +11,7 @@ import {
   PAYMENT,
   RELAY,
   RELAY_KEYS,
+  RELAY_QUOTE_URL,
   relayDriver,
   relayHttp,
   relayKit,
@@ -254,6 +255,7 @@ describe('relay', () => {
       paymentUri: `ethereum:0xaf88d065e77c8cc2239327c5edb3a432268e5831@42161/transfer?address=${DEPOSIT}&uint256=10004120`,
       expiresAt: new Date(now().getTime() + 30 * 60_000),
     });
+    expect(http.calls[0]).toMatchObject({ method: 'POST', url: RELAY_QUOTE_URL });
     expect(http.calls[0]?.headers['x-api-key']).toBe(RELAY_KEYS[0]);
     expect(jsonOf(http.calls[0])).toEqual({
       user: CHAIN_TREASURY,

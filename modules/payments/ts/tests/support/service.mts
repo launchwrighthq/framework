@@ -1,6 +1,6 @@
 // A payment service on PGlite with the fake driver, for the service tests that need one world.
 import type { Db } from '@launchwrighthq/db';
-import { createContainer, LaunchwrightError } from '@launchwrighthq/kernel';
+import { createContainer, jsonLogger, LaunchwrightError } from '@launchwrighthq/kernel';
 import { outboxEvents } from '@launchwrighthq/queue';
 import type { Actor, RbacService } from '@launchwrighthq/rbac';
 import { fakeClock } from '@launchwrighthq/testing';
@@ -17,6 +17,8 @@ export interface ServiceWorld {
   entitlements: EntitlementService;
   service: PaymentService;
   clock: ReturnType<typeof fakeClock>;
+  /** The log lines of the service, in write order. `msg` is the event name. */
+  lines: Array<Record<string, unknown>>;
 }
 
 /** The service on `db` with a fake driver of `driverCfg` and the service config `cfg`. */
@@ -27,11 +29,13 @@ export function makeService(db: Db, driverCfg: Record<string, unknown> = {}, cfg
   manager.extend('fake', () => fake);
   const entitlements = new EntitlementService({ db, clock });
   const rbac = { can: async () => true } as unknown as RbacService;
+  const lines: Array<Record<string, unknown>> = [];
+  const log = jsonLogger({ clock, write: (line) => void lines.push(JSON.parse(line) as Record<string, unknown>) });
   const service = new PaymentService(
-    { db, drivers: manager, entitlements, rbac, clock },
+    { db, drivers: manager, entitlements, rbac, clock, log },
     { reconcile: { maxAgeMs: 3_600_000, batch: 100 }, orderTtlMs: 3_600_000, ...cfg },
   );
-  return { db, fake, entitlements, service, clock };
+  return { db, fake, entitlements, service, clock, lines };
 }
 
 /** Signs `body` as the fake provider and passes it to the webhook path of the service. */

@@ -2,7 +2,7 @@
 // JWS (ES256) with an `x5c` chain to Apple Root CA - G3. The App Store Server API takes an ES256
 // bearer token. Google signs the Pub/Sub push token as an RS256 JWT with a key of its JWKS, and
 // takes an RS256 assertion for a service account token.
-import { createPrivateKey, createPublicKey, type JsonWebKey, type KeyObject, sign, verify, X509Certificate } from 'node:crypto';
+import { createPrivateKey, createPublicKey, type JsonWebKeyInput, type KeyObject, sign, verify, type webcrypto, X509Certificate } from 'node:crypto';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 
 /** SHA-256 of Apple Root CA - G3 (apple.com/certificateauthority), the one root an App Store chain may end on. */
@@ -83,7 +83,7 @@ export function signJwt(alg: 'ES256' | 'RS256', header: Record<string, unknown>,
  * The claims of an RS256 JWT signed by a key of `keys` (a JWKS), when `aud` and `iss` match and
  * `exp` is after `at`. Throws `payments.jwt.invalid`.
  */
-export function verifyRs256(token: string, keys: readonly (JsonWebKey & { kid?: string })[], expect: { aud: string; iss: readonly string[]; at: Date }): Record<string, unknown> {
+export function verifyRs256(token: string, keys: readonly (webcrypto.JsonWebKey & { kid?: string })[], expect: { aud: string; iss: readonly string[]; at: Date }): Record<string, unknown> {
   const { header, payload } = decodeJws(token);
   if (header.alg !== 'RS256') throw jwtError('the token is not RS256');
   const jwk = keys.find((k) => k.kid === header.kid);
@@ -91,7 +91,7 @@ export function verifyRs256(token: string, keys: readonly (JsonWebKey & { kid?: 
   const [h, p, s] = token.split('.') as [string, string, string];
   let ok: boolean;
   try {
-    ok = verify('sha256', Buffer.from(`${h}.${p}`), createPublicKey({ key: jwk, format: 'jwk' }), Buffer.from(s, 'base64url'));
+    ok = verify('sha256', Buffer.from(`${h}.${p}`), createPublicKey({ key: jwk, format: 'jwk' } as JsonWebKeyInput), Buffer.from(s, 'base64url'));
   } catch (cause) {
     throw jwtError('the JWKS key is not an RSA key', cause);
   }

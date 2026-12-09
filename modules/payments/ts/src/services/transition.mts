@@ -22,7 +22,8 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderState, readonly OrderState[
 
 /**
  * The allowed payment changes. An expired payment can still succeed: crypto that arrives late is
- * real money. `partially_refunded` can take another partial refund. A dispute moves a paid payment
+ * real money. A failed payment succeeds only through `PaymentSettlement.settle`, which asks for a
+ * deposit-address driver and a proof that covers the price. `partially_refunded` can take another partial refund. A dispute moves a paid payment
  * to `disputed`; a won dispute moves it back to the state it had before (`succeeded`, or
  * `partially_refunded` after a partial refund), a lost one to `refunded`.
  */
@@ -33,7 +34,7 @@ export const PAYMENT_TRANSITIONS: Readonly<Record<PaymentState, readonly Payment
   succeeded: ['partially_refunded', 'refunded', 'disputed'],
   partially_refunded: ['partially_refunded', 'refunded', 'disputed'],
   disputed: ['succeeded', 'partially_refunded', 'refunded'],
-  failed: [],
+  failed: ['succeeded'],
   expired: ['succeeded'],
   refunded: [],
 });

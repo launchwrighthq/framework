@@ -57,9 +57,14 @@ export class PaymentSettlement {
   async settle(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent, proof: SettlementProof | undefined): Promise<ApplyOutcome> {
     if (SETTLED.has(payment.state)) return 'already';
     if (!canTransition('payment', payment.state, 'succeeded')) return 'ignored';
+    const late = payment.state === 'failed';
+    if (late && !this.takesLateFill(name, payment, proof)) return 'ignored';
     const checkout = payment.checkout;
     const stored = checkout?.kind === 'store' ? await this.storeReceived(tx, name, payment, checkout.productId, event) : await this.moneyReceived(tx, name, payment, event, proof);
-    if (stored === 'underpaid' || stored === 'mismatch') return stored;
+    if (stored === 'underpaid' || stored === 'mismatch') {
+      if (late) this.base.deps.log?.warn('payments.event.refused', { driver: name, paymentId: payment.id, reason: 'the proof does not cover the price' });
+      return stored;
+    }
     const now = this.base.now();
     const paid = await transition(tx, 'payment', payment, payment.state as PaymentState, 'succeeded', {
       received: stored,
@@ -99,6 +104,18 @@ export class PaymentSettlement {
     };
     await writeOutbox(tx, { name: paymentSettled.name, tenantId: paid.tenantId, payload });
     return 'settled';
+  }
+
+  /**
+   * True when a failed payment can take a success: its driver gives a deposit address, which still
+   * takes money after a refund, and an independent proof came with the event. `moneyReceived` then
+   * checks that the proof covers the price. Any other success is refused and logged.
+   */
+  takesLateFill(name: string, payment: PaymentRow, proof: SettlementProof | undefined): boolean {
+    const reason = !this.base.driver(name).supports('depositAddress') ? 'the driver has no deposit address' : proof === undefined ? 'the event has no settlement proof' : undefined;
+    if (reason === undefined) return true;
+    this.base.deps.log?.warn('payments.event.refused', { driver: name, paymentId: payment.id, reason });
+    return false;
   }
 
   /**

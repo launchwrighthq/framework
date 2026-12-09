@@ -230,7 +230,7 @@ enters an order.
 | Kind | Fields | What your app does |
 |---|---|---|
 | `redirect` | `url` | Send the buyer to the URL. |
-| `deposit` | `address`, `chainId`, `asset`, `exactAmount`, `paymentUri` | Show the address and the exact amount. |
+| `deposit` | `address`, `chainId`, `asset`, `exactAmount`, `paymentUri`, and `quoteRequestId` from `relay` | Show the address and the exact amount. |
 | `embed` | `params` | Mount the widget of the provider in the page. Pass `ui: 'embed'` to `checkout`. |
 | `store` | `productId`, `accountToken` | Start the purchase in the mobile app. See [In-App Store Purchases](#in-app-store-purchases). |
 
@@ -303,6 +303,11 @@ A move outside the table throws `payments.transition.invalid`. A row that anothe
 first throws `payments.transition.conflict`. An expired order or payment can still be paid, because
 a late crypto payment is real money.
 
+A `failed` payment can move to `succeeded` in one case. Its driver has `depositAddress`, and
+`verifySettlement` gives a proof that covers the price. A deposit address still takes money after
+the provider refunds one deposit. The order then becomes `paid`. Any other success for a `failed`
+payment changes nothing, and the service logs `payments.event.refused`.
+
 ### Replays and Early Events {#replays-and-early-events}
 
 The pair `(driver, provider_ref)` is unique in `payments_payments`. The webhook path passes the event
@@ -344,13 +349,35 @@ A second payment of a paid order succeeds. The order stays paid by the first one
 A driver with `needsPolling` treats a webhook as a hint. The service reads the real state with
 `fetchStatus` before it acts. The job `payments.reconcile` polls every open payment that is younger
 than `reconcile.maxAgeMs` (48 hours), under the leader lock `payments.reconcile`, so one replica
-polls. The same pass expires old open payments and orders that stay `pending` after `orderTtlMs`.
+polls. For a driver that also has `depositAddress`, the pass reads the `failed` and `expired`
+payments of that age too, so a fill with a lost webhook still pays its order. Both sets share
+`reconcile.batch`, and the open payments come first. The same pass expires old open payments and
+orders that stay `pending` after `orderTtlMs`.
 `reconcile.cron` sets the schedule, and `reconcile.enabled: false` turns the job off.
 
 The `relay` driver takes crypto. Its word alone never pays an order: `verifySettlement` reads the
 token transfers to your treasury on the chain. The proof needs a `CHAIN_READER` binding or the key
 `rpcUrls` of the driver, else boot fails with `payments.drivers.relay.rpcUrls`. One proof pays one
 price, so a batched fill that pays two orders counts what the first one took.
+
+The driver quotes through `POST /quote/v3` of Relay, and takes a deposit address of type `strict`
+only. A quote with another address type, another recovery address or another order throws
+`payments.provider.answer`. An error answer of Relay throws the same code with `errorCode` and
+`requestId` in the context. The checkout keeps the request id of the quote as `quoteRequestId`.
+Use it for a trace at Relay, never as a lookup key.
+
+| Relay request status | Payment event status |
+|---|---|
+| `waiting` | `pending` |
+| `depositing`, `pending`, `submitted` | `confirming` |
+| `success` with a fill on the settlement chain | `succeeded` |
+| `success` with no fill yet | `confirming` |
+| `failure` | `confirming` |
+| `refund` | `failed` |
+
+Relay can retry a `failure`, so it is not an end state. The driver logs the warning
+`payments.relay.deprecated` once per process and path when a Relay answer has a `Deprecation`
+header. The line names the path and the `Sunset` value.
 
 ## Entitlements {#entitlements}
 

@@ -16,7 +16,7 @@ export interface FeatureGrant {
 /** The checkout of a payment as the client shows it: a redirect URL or a deposit address. */
 export type StoredCheckout =
   | { kind: 'redirect'; url: string }
-  | { kind: 'deposit'; address: string; chainId: number; asset: string; exactAmount: string; paymentUri: string }
+  | { kind: 'deposit'; address: string; chainId: number; asset: string; exactAmount: string; paymentUri: string; quoteRequestId?: string }
   | { kind: 'embed'; params: Record<string, string> }
   | { kind: 'store'; productId: string; accountToken: string };
 
