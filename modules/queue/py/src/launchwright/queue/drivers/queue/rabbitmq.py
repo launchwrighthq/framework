@@ -31,9 +31,9 @@ from pika.exceptions import (  # type: ignore[import-untyped]
 from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-from ...services.lanes import DEFAULT_LANE, LanePattern, LaneRoutes, Lanes
-from .contract import ClaimAffinity, ClaimedJob, Wake
-from .postgres import Connect, PostgresConfig, PostgresQueueDriver
+from ...services.lanes import DEFAULT_LANE, LaneRoutes, Lanes
+from .contract import ClaimAffinity, ClaimedJob, Wake, wake_ids
+from .postgres import Connect, PostgresConfig, PostgresQueueDriver, poll_only_patterns
 
 log = logging.getLogger("launchwright.queue.rabbitmq")
 
@@ -229,34 +229,15 @@ class PikaWake:
                 self._conn.close()
 
 
-def poll_only_patterns(patterns: list[str]) -> tuple[str, ...]:
-    """The kind patterns of ``pollOnly``. Raise ``queue.lane.pattern`` for a payload rule."""
-    parsed = [LanePattern.parse("pollOnly", text) for text in patterns]
-    for rule in parsed:
-        if rule.field is not None:
-            raise LaunchwrightError(
-                "queue.lane.pattern",
-                f"pollOnly pattern '{rule.text}' has a payload rule; use a kind pattern such as"
-                " gpu.*",
-                context={"lane": "pollOnly", "pattern": rule.text},
-            )
-    return tuple(rule.kind for rule in parsed)
-
-
 def decode(body: bytes) -> tuple[str, int]:
     """The job id and generation of a wake message. Raise ``queue.rabbitmq.message``."""
     try:
         message = json.loads(body)
-        job_id, generation = message["id"], message["generation"]
-    except (ValueError, TypeError, KeyError) as error:
+    except ValueError as error:
         raise LaunchwrightError(
             "queue.rabbitmq.message", "a wake message is not {id, generation} JSON"
         ) from error
-    if not isinstance(job_id, str) or not isinstance(generation, int):
-        raise LaunchwrightError(
-            "queue.rabbitmq.message", "a wake message is not {id, generation} JSON"
-        )
-    return job_id, generation
+    return wake_ids(message, "queue.rabbitmq.message")
 
 
 class RabbitMqQueueDriver(PostgresQueueDriver):

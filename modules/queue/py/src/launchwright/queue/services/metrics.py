@@ -33,7 +33,7 @@ class GaugeSink(Protocol):
 
 @runtime_checkable
 class StatsDriver(Protocol):
-    """A driver with ``stats()``: ``postgres``, ``rabbitmq`` and ``fake``."""
+    """A driver with ``stats()``: ``postgres``, ``rabbitmq``, ``bullmq`` and ``fake``."""
 
     async def stats(self) -> list[KindStats]: ...
 

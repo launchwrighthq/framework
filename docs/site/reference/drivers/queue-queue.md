@@ -36,8 +36,8 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 
 | Driver | Language | What it does |
 |---|---|---|
-| `bullmq` | Python | The `bullmq` queue driver on Redis. |
-| `bullmq` | TS | BullMQ on Redis: one BullMQ queue per job kind, read with manual job fetching. |
+| `bullmq` | Python | The `bullmq` queue driver. |
+| `bullmq` | TS | Jobs live in Postgres rows, as with the `postgres` driver. |
 | `fake` | Python | An in-memory queue for tests. |
 | `fake` | TS | An in-memory queue for tests. |
 | `postgres` | Python | The postgres queue driver over the job table of contracts/jobs/table.json. |

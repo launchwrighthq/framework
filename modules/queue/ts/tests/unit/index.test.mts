@@ -61,4 +61,18 @@ describe('@launchwrighthq/queue', () => {
     expect(sent).toHaveLength(1);
     expect(sdksIn(seen.slice(from))).toEqual(['@aws-sdk/client-sqs']);
   });
+
+  it('loads BullMQ and ioredis on the first wake of the bullmq driver, and not for a pollOnly kind', async () => {
+    const { createQueueTestDb } = await import('../../src/testing/index.mts');
+    const db = await createQueueTestDb();
+    apps.push({ shutdown: () => db.close() });
+    // Port 9 of the loopback is the discard service, which no test host runs: the send fails at once.
+    const driver = new entry.BullMqQueueDriver({ url: 'redis://127.0.0.1:9', pollOnly: ['index.poll'] }, db);
+    apps.push({ shutdown: () => driver.close() });
+    const from = seen.length;
+    await driver.enqueue({ kind: 'index.poll', payload: {}, tenantId: null });
+    expect(sdksIn(seen.slice(from))).toEqual([]);
+    await driver.enqueue({ kind: 'index.lazy', payload: {}, tenantId: null });
+    expect(sdksIn(seen.slice(from))).toEqual(['bullmq', 'ioredis']);
+  });
 });

@@ -1,25 +1,36 @@
-"""One BullMQ queue on the Redis of lw test, shared by the TS and the Python ``bullmq`` drivers.
-The TS half runs in ``ts-bullmq.mts``. Each test uses its own key prefix."""
+"""The TS and the Python ``bullmq`` drivers on one set of job tables in the worker database and
+on the Redis of lw test. The TS half runs in ``ts-bullmq.mts``, which also creates the tables.
+Each test uses its own key prefix and its own job kind."""
 
+import asyncio
 import json
-import re
 import subprocess
 import uuid
-from collections.abc import AsyncIterator, Callable
-from datetime import datetime, timedelta
+from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+import psycopg
 import pytest
 from launchwright.kernel.testing import redis_test_url
-from launchwright.queue import BullMqQueueDriver, JobContext, QueueManager, job
+from launchwright.queue import BullMqQueueDriver, JobContext, Wake, Worker, job
 from pydantic import BaseModel
 from redis.asyncio import Redis
+
+from ..support.wake_queue import WakeQueue
 
 ROOT = Path(__file__).parents[5]
 SCRIPT = ROOT / "modules" / "queue" / "ts" / "tests" / "support" / "ts-bullmq.mts"
 TENANT = "0190f0f0-0000-7000-8000-0000000000ee"
-KIND = "xlang.render"
+SUFFIX = uuid.uuid4().hex[:12]
+TABLES = ("jobs", "effects", "pauses", "outbox_deliveries", "outbox", "inbound", "schedules")
+LONG_POLL_MS = 3_600_000
+"""A poll time that no test waits for: only a wake message ends the idle wait of a worker."""
+TAKE_MS = "5000"
+"""How long the TS driver reads the wake queue for a message that is there already."""
+NOT_COMPARED = ("timestamp",)
+"""The fields of a wake message hash that differ between two adds of one message. ``timestamp``
+is the time of the add in ms."""
 
 Ts = Callable[..., Any]
 
@@ -28,22 +39,37 @@ class Render(BaseModel):
     text: str
 
 
-@pytest.fixture
-async def prefix() -> AsyncIterator[str]:
-    name = f"lwx-{uuid.uuid4().hex[:8]}"
-    yield name
-    client = Redis.from_url(redis_test_url(), decode_responses=True)
-    keys = [key async for key in client.scan_iter(f"{name}:*")]
-    if keys:
-        await client.delete(*keys)
-    await client.aclose()
+def run_ts(command: str, db_url: str, *args: str) -> Any:
+    """Runs one command of the TS driver on the tables of this file and returns its JSON."""
+    done = subprocess.run(
+        ["node", "--import", "tsx", str(SCRIPT), command, db_url, SUFFIX, *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+@pytest.fixture(scope="module", autouse=True)
+def tables(db_url: str) -> Iterator[None]:
+    run_ts("tables", db_url)
+    yield
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        for name in TABLES:
+            conn.execute(f'DROP TABLE IF EXISTS "lwq_x_{name}_{SUFFIX}"'.encode())
 
 
 @pytest.fixture
-async def driver(prefix: str) -> AsyncIterator[BullMqQueueDriver]:
-    built = BullMqQueueDriver({"url": redis_test_url(), "prefix": prefix})
-    yield built
-    await built.close()
+def prefix() -> str:
+    return f"lwx-{uuid.uuid4().hex[:8]}"
+
+
+@pytest.fixture
+def kind() -> str:
+    return f"xlang.k{uuid.uuid4().hex[:10]}"
 
 
 @pytest.fixture
@@ -54,161 +80,138 @@ async def redis() -> AsyncIterator[Redis]:
 
 
 @pytest.fixture
-async def manager(prefix: str) -> AsyncIterator[QueueManager]:
-    drivers = {"bullmq": {"url": redis_test_url(), "prefix": prefix}}
-    built = QueueManager({"default": "bullmq", "drivers": drivers})
-    yield built
-    await built.driver().close()
+async def wakes(redis: Redis, prefix: str) -> AsyncIterator[WakeQueue]:
+    """The wake queue of lane ``default``. Its keys go after the test."""
+    found = WakeQueue(redis, prefix)
+    yield found
+    await found.drop()
 
 
 @pytest.fixture
-def ts(prefix: str) -> Ts:
-    """Runs one command of the TS driver on the prefix of the test and returns its JSON."""
+async def driver(db_url: str, prefix: str) -> AsyncIterator[BullMqQueueDriver]:
+    config = {
+        "url": redis_test_url(),
+        "dbUrl": db_url,
+        "table": f"lwq_x_jobs_{SUFFIX}",
+        "inboundTable": f"lwq_x_inbound_{SUFFIX}",
+        "effectsTable": f"lwq_x_effects_{SUFFIX}",
+        "pausesTable": f"lwq_x_pauses_{SUFFIX}",
+        "prefix": prefix,
+    }
+    built = BullMqQueueDriver(config)
+    yield built
+    await built.aclose()
+
+
+@pytest.fixture
+def ts(db_url: str, prefix: str) -> Ts:
+    """Runs one command of the TS driver on the key prefix of the test."""
 
     def run(command: str, *args: str) -> Any:
-        done = subprocess.run(
-            ["node", "--import", "tsx", str(SCRIPT), command, redis_test_url(), prefix, *args],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
-        assert done.returncode == 0, done.stderr
-        return json.loads(done.stdout.strip().splitlines()[-1])
+        return run_ts(command, db_url, redis_test_url(), prefix, *args)
 
     return run
 
 
-def ts_enqueue(ts: Ts, **job_input: Any) -> dict[str, str]:
-    found: dict[str, str] = ts("enqueue", json.dumps({"kind": KIND, **job_input}))
-    return found
+async def state(driver: BullMqQueueDriver, job_id: str) -> object:
+    row = await driver.state(job_id)
+    assert row is not None
+    return row["state"]
 
 
-def layout(raw: dict[str, str], dedupe_key: str, job_id: str) -> dict[str, Any]:
-    """The parts of a job hash that both languages must write alike. The job id and the dedupe key
-    differ per job, so they become placeholders."""
-    data, opts = json.loads(raw["data"]), json.loads(raw["opts"])
-    text = json.dumps({"opts": opts, "deid": raw.get("deid")})
-    opts_deid = json.loads(text.replace(job_id, "<id>").replace(f":{dedupe_key}", ":<key>"))
-    return {
-        "fields": sorted(raw),
-        "name": raw["name"],
-        "priority": raw["priority"],
-        "delay": raw["delay"],
-        "dataKeys": sorted(data),
-        "data": {k: v for k, v in data.items() if k not in ("runAt", "dedupeKey")},
-        "runAtForm": re.sub(r"\d", "0", data["runAt"]),
-        "dedupeKey": data["dedupeKey"].replace(dedupe_key, "<key>"),
-        **opts_deid,
+async def test_runs_a_ts_job_on_an_idle_python_worker_before_its_poll_time_ends(
+    ts: Ts, driver: BullMqQueueDriver, wakes: WakeQueue, kind: str
+) -> None:
+    seen: list[tuple[str, Render, str | None, int]] = []
+    stop = asyncio.Event()
+
+    @job(kind, payload=Render)
+    async def render(p: Render, ctx: JobContext) -> None:
+        seen.append((ctx.id, p, ctx.tenant_id, ctx.attempts))
+        stop.set()
+
+    running = asyncio.create_task(
+        Worker(driver, [render], concurrency=1, poll_ms=LONG_POLL_MS).run(stop)
+    )
+    # The first read of the wake queue runs a stalled check: the claim poll is over then, and
+    # the worker is idle.
+    while not await wakes.checked():
+        await asyncio.sleep(0)
+    job_input = {"kind": kind, "payload": {"text": "from TS"}, "tenantId": TENANT}
+    written = await asyncio.to_thread(ts, "enqueue", json.dumps(job_input))
+    await running
+    assert seen == [(written["id"], Render(text="from TS"), TENANT, 1)]
+    assert await state(driver, written["id"]) == "succeeded"
+
+
+async def test_completes_a_python_job_on_the_ts_driver_through_its_wake_message(
+    ts: Ts, driver: BullMqQueueDriver, wakes: WakeQueue, kind: str
+) -> None:
+    job_id = await driver.enqueue(kind, {"text": "from Python"}, tenant_id=TENANT)
+    assert await wakes.waiting() == [f"{job_id}.0"]
+    taken = ts("take", kind, TAKE_MS)
+    assert taken is not None
+    assert (taken["id"], taken["kind"], taken["payload"], taken["tenantId"], taken["attempts"]) == (
+        job_id,
+        kind,
+        {"text": "from Python"},
+        TENANT,
+        1,
+    )
+    assert await state(driver, job_id) == "succeeded"
+    assert (await wakes.waiting(), await wakes.active()) == ([], [])
+
+
+async def test_adds_the_wake_message_hash_that_the_ts_driver_adds(
+    ts: Ts, driver: BullMqQueueDriver, wakes: WakeQueue, redis: Redis, kind: str
+) -> None:
+    wake = {"kind": kind, "id": str(uuid.uuid4()), "generation": 3}
+    message_id = f"{wake['id']}.3"
+    key = f"{wakes.key}:{message_id}"
+
+    ts("publish", json.dumps(wake))
+    from_ts: dict[str, str] = await redis.hgetall(key)
+    assert await wakes.waiting() == [message_id]
+    # One BullMQ id adds one message, so the message of TS goes before Python adds its own.
+    await wakes.drop()
+    await driver.wake(Wake(kind=kind, id=str(wake["id"]), generation=3))
+    from_py: dict[str, str] = await redis.hgetall(key)
+    assert await wakes.waiting() == [message_id]
+
+    for name in NOT_COMPARED:
+        assert from_ts.pop(name).isdigit()
+        assert from_py.pop(name).isdigit()
+    # BullMQ reads `opts` and `data` as JSON, so the order of their keys carries no meaning.
+    for name in ("data", "opts"):
+        assert json.loads(from_py.pop(name)) == json.loads(from_ts[name])
+    assert from_py == {k: v for k, v in from_ts.items() if k not in ("data", "opts")}
+    assert sorted(from_ts) == ["data", "delay", "name", "opts", "priority"]
+    assert (from_ts["name"], from_ts["delay"], from_ts["priority"]) == (kind, "0", "0")
+    assert json.loads(from_ts["data"]) == {"id": wake["id"], "generation": 3}
+    assert json.loads(from_ts["opts"]) == {
+        "jobId": message_id,
+        "attempts": 1,
+        "removeOnComplete": True,
+        "removeOnFail": True,
     }
 
 
-async def test_runs_a_ts_job_on_a_python_worker(
-    ts: Ts, manager: QueueManager, prefix: str, redis: Redis
+async def test_leaves_no_key_of_a_queue_per_kind_and_none_of_a_dead_letter_queue(
+    ts: Ts, driver: BullMqQueueDriver, wakes: WakeQueue, redis: Redis, prefix: str, kind: str
 ) -> None:
-    written = ts_enqueue(ts, payload={"text": "from TS"}, tenantId=TENANT, maxAttempts=3)
-    seen: list[tuple[Render, str | None, int, int]] = []
+    from_ts = ts("enqueue", json.dumps({"kind": kind, "payload": {}, "tenantId": None}))["id"]
+    in_python = await driver.wait_job(None, [kind], "py-worker", 30_000, 0)
+    assert in_python is not None
+    await driver.complete(in_python.id, "py-worker")
+    from_py = await driver.enqueue(kind, {}, tenant_id=None)
+    in_ts = ts("take", kind, TAKE_MS)
+    assert in_ts is not None
+    dying = await driver.enqueue(kind, {}, tenant_id=None)
+    [claimed] = await driver.claim([kind], "py-worker", 30_000, 1)
+    await driver.fail(claimed.id, "Error: boom", None, "py-worker")
 
-    @job(KIND, payload=Render, max_attempts=3)
-    async def render(p: Render, ctx: JobContext) -> None:
-        seen.append((p, ctx.tenant_id, ctx.attempts, ctx.max_attempts))
-
-    assert await manager.worker([render], owner="py-worker").run_once() == 1
-    assert seen == [(Render(text="from TS"), TENANT, 1, 3)]
-    assert await redis.exists(f"{prefix}:{KIND}:{written['id']}") == 0
-
-
-async def test_completes_a_python_job_on_the_ts_driver(
-    ts: Ts, driver: BullMqQueueDriver, prefix: str, redis: Redis
-) -> None:
-    job_id = await driver.enqueue(KIND, {"text": "from Python"}, tenant_id=TENANT, priority=4)
-    claimed = ts("complete", KIND)
-    assert (claimed["id"], claimed["payload"], claimed["tenantId"]) == (
-        job_id,
-        {"text": "from Python"},
-        TENANT,
-    )
-    assert (claimed["priority"], claimed["attempts"], claimed["maxAttempts"]) == (4, 1, 5)
-    assert await redis.exists(f"{prefix}:{KIND}:{job_id}") == 0
-
-
-async def test_gives_a_python_retry_to_a_ts_claim(ts: Ts, driver: BullMqQueueDriver) -> None:
-    job_id = await driver.enqueue(KIND, {"text": "retry"}, tenant_id=None, max_attempts=3)
-    [first] = await driver.claim([KIND], "py-worker", 30_000, 1)
-    retry_at = driver.clock.now() + timedelta(milliseconds=300)
-    await driver.fail(first.id, "Error: py boom", retry_at, "py-worker")
-    await driver.clock.sleep(0.5)
-    again = ts("claim", KIND)
-    assert (again["id"], again["attempts"], again["lastError"]) == (job_id, 2, "Error: py boom")
-
-
-async def test_lists_a_job_that_died_in_ts_in_python_dead_letters(
-    ts: Ts, driver: BullMqQueueDriver
-) -> None:
-    job_id = await driver.enqueue(KIND, {"text": "dies in TS"}, tenant_id=TENANT)
-    ts("fail", KIND, "Error: ts boom")
-    dead = [d for d in await driver.dead_letters(100) if d.id == job_id]
-    assert [(d.kind, d.tenant_id, d.attempts, d.last_error) for d in dead] == [
-        (KIND, TENANT, 1, "Error: ts boom")
-    ]
-
-
-async def test_lists_a_job_that_died_in_python_in_ts_dead_letters(
-    ts: Ts, driver: BullMqQueueDriver
-) -> None:
-    written = ts_enqueue(ts, payload={"text": "dies in Python"}, tenantId=TENANT)
-    [claimed] = await driver.claim([KIND], "py-worker", 30_000, 1)
-    await driver.fail(claimed.id, "Error: py boom", None, "py-worker")
-    dead = [d for d in ts("dead") if d["id"] == written["id"]]
-    assert [(d["kind"], d["tenantId"], d["attempts"], d["lastError"]) for d in dead] == [
-        (KIND, TENANT, 1, "Error: py boom")
-    ]
-
-
-async def test_returns_one_id_for_one_dedupe_key_in_both_languages(
-    ts: Ts, driver: BullMqQueueDriver
-) -> None:
-    from_ts = ts_enqueue(ts, payload={}, tenantId=None, dedupeKey="first")["id"]
-    assert await driver.enqueue(KIND, {}, tenant_id=None, dedupe_key="first") == from_ts
-    from_py = await driver.enqueue(KIND, {}, tenant_id=None, dedupe_key="second")
-    assert ts_enqueue(ts, payload={}, tenantId=None, dedupeKey="second")["id"] == from_py
-
-
-async def test_claims_the_ts_job_of_higher_priority_first(
-    ts: Ts, driver: BullMqQueueDriver
-) -> None:
-    low = ts_enqueue(ts, payload={"text": "low"}, tenantId=None, priority=1)["id"]
-    high = ts_enqueue(ts, payload={"text": "high"}, tenantId=None, priority=5)["id"]
-    claimed = await driver.claim([KIND], "py-worker", 30_000, 2)
-    assert [(c.id, c.priority) for c in claimed] == [(high, 5), (low, 1)]
-
-
-async def test_claims_a_delayed_ts_job_only_after_its_run_time(
-    ts: Ts, driver: BullMqQueueDriver
-) -> None:
-    # 2 s covers the exit of the node process between the enqueue and the first claim.
-    written = ts_enqueue(ts, payload={"text": "later"}, tenantId=None, delayMs=2_000)
-    run_at = datetime.fromisoformat(written["runAt"])
-    assert await driver.claim([KIND], "py-worker", 30_000, 1) == []
-    assert driver.clock.now() < run_at
-    await driver.clock.sleep((run_at - driver.clock.now()).total_seconds() + 0.3)
-    [claimed] = await driver.claim([KIND], "py-worker", 30_000, 1)
-    assert (claimed.id, claimed.run_at) == (written["id"], run_at)
-
-
-async def test_writes_the_job_hash_of_the_ts_driver(
-    ts: Ts, driver: BullMqQueueDriver, prefix: str, redis: Redis
-) -> None:
-    payload = {"text": "parity", "n": 1}
-    written = ts_enqueue(ts, payload=payload, tenantId=TENANT, priority=3, dedupeKey="dedupe-ts")
-    ts_id = written["id"]
-    py_id = await driver.enqueue(
-        KIND, payload, tenant_id=TENANT, priority=3, dedupe_key="dedupe-py"
-    )
-    from_ts = await redis.hgetall(f"{prefix}:{KIND}:{ts_id}")
-    from_py = await redis.hgetall(f"{prefix}:{KIND}:{py_id}")
-    assert layout(from_py, "dedupe-py", py_id) == layout(from_ts, "dedupe-ts", ts_id)
-    opts = json.loads(from_ts["opts"])
-    assert (opts["attempts"], opts["removeOnComplete"], opts["removeOnFail"]) == (1, True, True)
-    assert (opts["de"], from_ts["priority"]) == ({"id": f"{KIND}:dedupe-ts"}, str(32768 - 3))
+    assert (in_python.id, in_ts["id"], claimed.id) == (from_ts, from_py, dying)
+    assert await state(driver, dying) == "dead"
+    assert await wakes.queues() == {"wake-default"}
+    keys: list[str] = await redis.keys("*")
+    assert [k for k in keys if kind in k or "lw.dead_letter" in k] == []

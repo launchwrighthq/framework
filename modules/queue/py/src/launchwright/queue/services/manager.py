@@ -56,9 +56,9 @@ class QueueManager(Manager[QueueDriver]):
         *,
         clock: Clock | None = None,
     ) -> None:
-        """``clock`` is the app clock of the ``fake`` driver. The ``postgres`` and ``rabbitmq``
-        drivers keep the database clock, ``now()``, so replicas agree on time despite clock
-        drift."""
+        """``clock`` is the app clock of the ``fake`` driver. The ``postgres``, ``rabbitmq`` and
+        ``bullmq`` drivers keep the database clock, ``now()``, so replicas agree on time despite
+        clock drift."""
         settings = (
             config if isinstance(config, QueueSettings) else QueueSettings.model_validate(config)
         )

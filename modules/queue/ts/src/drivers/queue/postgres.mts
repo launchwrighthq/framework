@@ -91,7 +91,7 @@ export class PostgresQueueDriver extends BaseDriver implements QueueDriver {
     return sql`${this.now()} + ${Math.max(1, Math.round(leaseMs))} * interval '1 millisecond'`;
   }
 
-  /** Called after a change that made jobs claimable. The `rabbitmq` driver sends a wake message for each. */
+  /** Called after a change that made jobs claimable. The `rabbitmq` and `bullmq` drivers send a wake message for each. */
   protected woken(_wakes: Wake[]): Promise<void> {
     return Promise.resolve();
   }

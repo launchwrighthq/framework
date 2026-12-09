@@ -28,8 +28,8 @@ sources:
   - contracts/jobs/states.json
   - contracts/jobs/table.json
 synced:
-  commit: 3918d7d8d
-  hash: sha256:47e13f715e5a7f2f6127e98982cc968a250701e7b8ee7c63a51712c122fcf42e
+  commit: c93b10f78
+  hash: sha256:d5bb68d69d021afb668c1a7fe9881ef27d1f735591f1d84f3333e89f5f9869e0
 ---
 
 # Queues
@@ -134,12 +134,17 @@ the `queue_jobs` table of your database and needs no other service.
 |---|---|---|---|
 | `postgres` | TS, Python | the `db` module | `delay`, `priority`, `deadLetter`, `dedupe`, `transactional` |
 | `rabbitmq` | TS, Python | `url` and the `db` module | the same as `postgres` |
-| `bullmq` | TS, Python | `url` of a Redis | `delay`, `priority`, `deadLetter`, `dedupe` |
+| `bullmq` | TS, Python | `url` of a Redis and the `db` module | the same as `postgres` |
 | `sqs` | TS | `queueUrl`, `region` | `delay` (15 minutes at most), `deadLetter` with a dead letter queue |
 | `fake` | TS, Python | nothing | `delay`, `priority`, `deadLetter`, `dedupe` |
 
 A Node app and a Python app share jobs on `postgres`, `rabbitmq` and `bullmq`. See
 [Node and Python on One Queue](#node-and-python-on-one-queue).
+
+The `rabbitmq` and `bullmq` drivers keep every job in the `queue_jobs` table too. The broker
+carries one wake message for each job that becomes claimable, so an idle worker claims the job
+without the wait of `worker.pollMs`. The throughput of both drivers is that of `postgres`: Redis
+or RabbitMQ removes the poll delay and takes no load off the database.
 
 The `sqs` driver of the manager checks its config at boot and loads the SQS driver and the AWS SDK
 on its first call. A project on another driver loads no AWS SDK types. Import the driver class
@@ -151,6 +156,20 @@ A job or a dispatch option that needs a capability the driver lacks fails at onc
 ```ts
 queue: { default: 'bullmq', drivers: { bullmq: { url: process.env['REDIS_URL'] } } },
 ```
+
+The `bullmq` driver has these keys:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `url` | required | The Redis URL. |
+| `prefix` | `lw` | The BullMQ key prefix. |
+| `stalledIntervalMs` | 5000 | The shortest time between two stalled checks of one wake queue in one process. |
+| `pollOnly` | `[]` | Kind patterns whose jobs get no wake message (see [Lanes](#lanes)). |
+| `pollSliceMs` | 100 | The sleep between two reads of the wake queues. |
+
+The TS driver keeps the job rows in the database of `DB`. A Python app takes the database URL and
+the table names from section `db`, so a Python app on `bullmq` needs the `db` section. Without a
+database URL, its boot fails with key `queue.drivers.bullmq.dbUrl`.
 
 In a project, read the URL through `env.toml` and the config, as [Environment](../getting-started/environment.md)
 describes. See the [driver page](../reference/drivers/queue-queue.md) for the keys of each driver.
@@ -265,7 +284,7 @@ await queue.dispatch(transcodeEpisode, { episodeId: 'ep-42' }, { dedupeKey: 'epi
 ### Dispatching in a Transaction {#dispatching-in-a-transaction}
 
 Pass the transaction as `tx`, and the job exists only when the transaction commits. With the
-`postgres` driver and the `rabbitmq` driver, the job row is written in `tx`. A rollback leaves no
+`postgres`, `rabbitmq` and `bullmq` drivers, the job row is written in `tx`. A rollback leaves no
 job:
 
 ```ts
@@ -275,7 +294,7 @@ await db.transaction(async (tx) => {
 });
 ```
 
-A driver without the `transactional` capability, such as `bullmq`, cannot join your transaction.
+A driver without the `transactional` capability, such as `sqs`, cannot join your transaction.
 For these drivers, `dispatch` writes an outbox event `queue.dispatch` in `tx` and returns the
 event id. The relay enqueues the job after the commit. Before it enqueues, the relay checks that
 the kind is a registered job or has a [kind contract](#jobs-across-languages), and that the payload
@@ -287,8 +306,8 @@ enqueue.
 
 `dispatchMany(def, items, { tx })` dispatches many jobs of one kind and returns their ids in the
 order of `items`. Each item holds the `payload` and the options of `dispatch`, without `tx`. Every
-payload passes the schema check before the first job is written. The `postgres` and `rabbitmq`
-drivers write the jobs with one multi-row insert per 1,000 jobs, in `tx` when you pass it. A
+payload passes the schema check before the first job is written. The `postgres`, `rabbitmq` and
+`bullmq` drivers write the jobs with one multi-row insert per 1,000 jobs, in `tx` when you pass it. A
 dedupe key of a live job gives the id of that job. Another driver gets one `dispatch` per job:
 
 ```ts
@@ -465,8 +484,8 @@ the inbound table keeps the event, and the later wait returns at once:
 await app.get(QUEUE).dispatch(transcode, { episodeId }, { notify: `transcode.done:${episodeId}` });
 ```
 
-The `postgres`, `rabbitmq` and `fake` drivers have the capability `notify`. `bullmq` and `sqs`
-refuse it with `queue.capability`. An event that is not 1 to 200 characters fails with
+The `postgres`, `rabbitmq`, `bullmq` and `fake` drivers have the capability `notify`. `sqs`
+refuses it with `queue.capability`. An event that is not 1 to 200 characters fails with
 `queue.event.invalid`. A dedupe hit keeps the `notify` of the live job. Python takes the same
 `notify=` keyword on `enqueue`, `enqueue_sync` and the driver `enqueue`.
 
@@ -502,8 +521,8 @@ takes the job back. A lease loss is not a failure of the job: the attempt comes 
 `lease_losses` grows by 1. Then `onLeaseLoss` of the job decides. `retry` queues the job, `hold`
 makes it wait on `job.held:<job id>` until an operator releases it, and `fail` sends it to `dead`.
 At `maxLeaseLosses` (3), the job goes to `dead` with `lease lost <n> times`. A job with a
-`submitted` effect waits for the reconcile check of that effect. The `bullmq` and `sqs` drivers keep
-their own lease rules and spend an attempt.
+`submitted` effect waits for the reconcile check of that effect. The `sqs` driver keeps its own
+lease rules and spends an attempt.
 
 When another worker takes the job, `ctx.signal` aborts, and the old worker records nothing.
 
@@ -544,7 +563,28 @@ With the `rabbitmq` driver, each lane has the quorum queue `<project>.<lane>`, w
 and the dead-letter exchange `<project>.dead`. The worker claims the row and commits before it
 acknowledges the wake message. A wake whose generation is lower than the row's is dropped.
 
-A kind that only a poll claims needs no wake message. `queue.drivers.rabbitmq.pollOnly` lists kind
+With the `bullmq` driver, each lane has the BullMQ queue `wake-<lane>` under the key prefix
+`prefix`. A wake message holds `{ id, generation }`, and its BullMQ job id is
+`<job id>.<generation>`, so a second wake of one job and generation adds nothing. An idle worker
+takes one message of its lanes with a BullMQ lock of 30 seconds, claims the row and commits, then
+removes the message. A lane name with a colon fails with `queue.bullmq.lane`, because BullMQ
+refuses a colon in a queue name.
+
+| Case on `bullmq` | Behavior |
+|---|---|
+| Stale message | A wake whose generation is lower than the row's claims nothing and is removed. |
+| Poison message | Data that is not `{ id, generation }` logs `queue.bullmq.poison` and is removed. |
+| Failed claim | A database error returns the message to its queue and raises `queue.bullmq.claim`. |
+| Failed send | The log gets the warning `queue.bullmq.publish_failed`. The dispatch returns the id, because the row is saved. |
+| Failed read | `queue.bullmq.consume`. The worker logs it and polls. |
+| Dead taker | A process runs the BullMQ stalled check on a wake queue before it reads it, at most once per `stalledIntervalMs`. A message whose lock ended returns to its queue once. After its second stall, the next taker removes it and claims nothing. |
+| Lost message | The claim poll finds the job within `worker.pollMs`. |
+
+A dispatch in the caller's transaction and a job with a later `runAt` send no wake message. The
+claim poll finds them.
+
+A kind that only a poll claims needs no wake message. `pollOnly` of the `rabbitmq` driver and of
+the `bullmq` driver lists kind
 patterns whose jobs get no wake at enqueue, at a retry or at a resume. A worker still claims each
 such job by poll. The GPU broker claims its calls this way, so a project with GPU services sets
 `pollOnly: ['gpu.*']`. TS and Python read the key, and a pattern with a payload rule fails with
@@ -584,7 +624,7 @@ scheduler and sends no gauges, so it never takes a leader lock. See
 
 ## Operator Controls {#operator-controls}
 
-The `postgres`, `rabbitmq` and `fake` drivers give the operator controls:
+The `postgres`, `rabbitmq`, `bullmq` and `fake` drivers give the operator controls:
 
 | Control | Driver method | Behavior |
 |---|---|---|
@@ -614,8 +654,8 @@ the lock `queue.metrics`, sends them every `metrics.intervalMs` (30 seconds):
 | `queue.dead` | `queue` | Jobs in `dead`. |
 
 The `monitoring` rules `QueueBacklog`, `QueueStalled` and `QueueDeadLetters` read them. The
-`postgres`, `rabbitmq` and `fake` drivers give the numbers. `bullmq` and `sqs` have no `stats()`, so
-a worker on them sends no gauges.
+`postgres`, `rabbitmq`, `bullmq` and `fake` drivers give the numbers. `sqs` has no `stats()`, so a
+worker on it sends no gauges.
 
 In Python, `QueueMetrics(driver, kinds, sink).send()` sets the same gauges, for example on the
 `MetricsDriver` of `launchwright.observe`. `schedule_metrics(interval_runner, metrics, settings)`
@@ -666,7 +706,7 @@ registers, and a kind of another app keeps its own policy. `worker(on_lease_lost
 | `affinity` | `Worker`, `SyncWorker`, `manager.worker`, `manager.sync_worker` | One string (one value), a collection of strings, or a function that returns one of those or None. A collection holds 1000 values at most. A bad value raises `queue.worker.affinity` at construction. An empty collection claims only the jobs with no affinity. |
 | `ctx.state`, `ctx.save_state(data)` | job context | `save_state` writes `data` (JSON, `queue.resultMaxBytes` at most, default 64 KB) to `state_data` under the job lease. A retry or a resume runs the handler again, and `ctx.state` then holds the saved value. |
 
-The `postgres`, `rabbitmq` and `fake` drivers claim a job when its affinity is null or is one of
+The `postgres`, `rabbitmq`, `bullmq` and `fake` drivers claim a job when its affinity is null or is one of
 the values of the worker. A worker calls an affinity function before each claim, on the worker
 thread or loop. An error or a bad result logs `queue.worker.hook_failed hook=affinity` and skips
 that claim. Each poll waits for the function, so it must not do I/O. Read the set from a cache
@@ -760,12 +800,13 @@ with Session(engine) as session:
 ```
 
 `wake` runs only after the commit of a `Session` or an `AsyncSession`, and a rollback drops it. A
-connection has no commit hook, so the claim poll finds the job. `IntervalRunner(url=)` runs
+connection has no commit hook, so the claim poll finds the job. On `rabbitmq` and `bullmq`, pass
+`driver.publish_wake` as `wake` to send the wake message of the job. `IntervalRunner(url=)` runs
 periodic Python work under a leader lock, as [Scheduling](scheduling.md) describes for TS.
 
 Pass `driver=` to `enqueue_sync` or `enqueue` with the configured driver. The job then goes to the
-job table of that driver. A driver with no job rows, such as `bullmq`, raises `queue.capability`
-(`transactional`) before any SQL. Without `driver=`, the writer adds a row to the table that its
+job table of that driver: a `postgres`, a `rabbitmq` or a `bullmq` driver. A driver with no job
+rows, such as `fake`, raises `queue.capability` (`transactional`) before any SQL. Without `driver=`, the writer adds a row to the table that its
 options name.
 
 `import_effect_sync` writes one effect that is already settled or `uncertain`, for example in a
@@ -924,24 +965,14 @@ section, so give them the same `queue.default` and the same driver keys:
 |---|---|
 | `postgres` | The `queue_jobs` table of one database. |
 | `rabbitmq` | The `queue_jobs` table, and the wake messages on one broker. |
-| `bullmq` | The BullMQ queues on one Redis: one queue per job kind, and the dead queue `lw.dead_letter`. |
+| `bullmq` | The `queue_jobs` table, and the BullMQ wake queues on one Redis. |
 
-On `bullmq`, a job that one language adds runs, retries, dies and dedupes the same way in the
-other. Node `bullmq` 6.7.13 and Python `bullmq` 3.7.0 run the same Redis scripts, and a guard test
-of the module fails when one script differs. A BullMQ upgrade moves both versions together.
-
-`bullmq` keeps no job row, so a Python worker on it lacks the features of the job table:
-
-| Feature | Behavior on `bullmq` |
-|---|---|
-| `WaitFor` in a handler | The job goes to `dead`. |
-| `notify` on enqueue | `queue.capability` at enqueue. |
-| Enqueue in the caller's transaction | `queue.capability` (`transactional`) at enqueue. |
-| Affinity | `queue.capability` at enqueue. |
-| `ctx.save_state` | `queue.job.state_data`. |
-| Operator controls, gauges, effect ledger | Absent, as on the TS driver. |
-
-Pick `postgres` or `rabbitmq` when the Python worker needs one of these features.
+On `bullmq`, both languages write the same wake message to the queue `wake-<lane>`, and each takes
+the messages of the other. Every feature of the job table works on it in both languages: `notify`,
+`WaitFor`, a dispatch in the caller's transaction, affinity, `ctx.save_state`, the operator
+controls, the gauges and the effect ledger. Node `bullmq` 6.7.13 and Python `bullmq` 3.7.0 run the
+same Redis scripts, and a guard test of the module fails when one script differs. A BullMQ upgrade
+moves both versions together.
 
 The `sqs` driver has no Python worker. A TS dispatch of a kind whose owner app has
 `runtime: "python"` in `contracts/apps.json` therefore fails at once on `sqs`, before the job
@@ -1026,9 +1057,9 @@ describe('transcode job', () => {
 With the default backoff, the first retry of the second test is due after at least 2.5 seconds (5
 seconds times a random factor from 0.5 to 1), so the second `runOnce()` finds nothing. To move
 time, bind a `fakeClock()` of `@launchwrighthq/testing` with `app.instance(CLOCK, clock)` before
-`app.boot()`. The `fake`, `bullmq` and `sqs` drivers read the kernel `CLOCK` for due times and retry
-times, and so do the worker and the scheduler on them. The `postgres` and `rabbitmq` drivers read
-the database clock, `now()`, so replicas agree on time. In Python, `QueueProvider` gives the
+`app.boot()`. The `fake` and `sqs` drivers read the kernel `CLOCK` for due times and retry
+times, and so do the worker and the scheduler on them. The `postgres`, `rabbitmq` and `bullmq`
+drivers read the database clock, `now()`, so replicas agree on time. In Python, `QueueProvider` gives the
 container `Clock` to the `fake` driver and its workers.
 
 `@launchwrighthq/queue/testing` also exports `createQueueTables` and `createQueueTestDb` for a test
@@ -1037,9 +1068,9 @@ that uses the `postgres` driver on PGlite, and `queueContract` to check a driver
 provider. The
 module runs this suite on every driver, and the real brokers use recorded exchanges, so no test
 calls a live service. `QUEUE_AFFINITY_CONTRACT` of `launchwright.queue.testing` checks a claim
-with a set of affinities on the Python `fake`, `postgres` and `rabbitmq` drivers. The `bullmq`
-suites of both languages, and the tests that pass `bullmq` jobs between Node and Python, run on
-the Redis of `lw test`.
+with a set of affinities on the Python `fake`, `postgres`, `rabbitmq` and `bullmq` drivers. The
+`bullmq` suites of both languages, and the tests that pass `bullmq` jobs between Node and Python,
+run on the Redis and the worker database of `lw test`.
 
 ### Python Tests in a Rolled-Back Transaction {#python-tests-in-a-rolled-back-transaction}
 
