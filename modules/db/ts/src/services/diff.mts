@@ -6,6 +6,7 @@ import { readJsonOrNull } from '@launchwrighthq/kernel/fs';
 import type { AdoptConfig } from '../config.mts';
 import { kitAdopt, lastKitSnapshot } from './adopt.mts';
 import { type Snapshot, SNAPSHOT_VERSION, tablesFromSnapshot, writeText } from './snapshot.mts';
+import { comparableSql } from './sql-text.mts';
 
 /** The snapshot of an empty schema: the start of the first diff. */
 export const EMPTY_SNAPSHOT: Snapshot = { version: SNAPSHOT_VERSION, dialect: 'postgresql', tables: [] };
@@ -173,10 +174,26 @@ async function kitDiff(api: Kit, start: KitSchema, end: KitSchema): Promise<stri
   return out;
 }
 
-/** The SQL statements that change the drizzle-kit snapshot `prev` (see `lastKitSnapshot`) into schema `cur`. */
+/** `schema` with each check condition and each partial index condition in the form of `comparableSql`. */
+function comparable(schema: KitSchema): KitSchema {
+  const out = structuredClone(schema);
+  for (const t of Object.values(out.tables)) {
+    for (const check of Object.values(t.checkConstraints ?? {})) check.value = comparableSql(check.value, t.name);
+    for (const i of Object.values(t.indexes)) {
+      if (i.where !== undefined) i.where = comparableSql(i.where, t.name);
+    }
+  }
+  return out;
+}
+
+/**
+ * The SQL statements that change the drizzle-kit snapshot `prev` (see `lastKitSnapshot`) into schema
+ * `cur`. Both sides pass through `comparable`, so a condition that two writers print in two forms
+ * gives no statement.
+ */
 export async function diffFromKit(prev: Record<string, unknown>, cur: Snapshot): Promise<string[]> {
   const api = await kit();
-  return (await kitDiff(api, prev as unknown as KitSchema, kitJson(api, cur))).map(withoutSchema);
+  return (await kitDiff(api, comparable(prev as unknown as KitSchema), comparable(kitJson(api, cur)))).map(withoutSchema);
 }
 
 /**

@@ -170,9 +170,15 @@ UPDATE "episodes" SET "duration_seconds" = 0 WHERE "duration_seconds" IS NULL;
 ### What the Snapshot Cannot Hold {#what-the-snapshot-cannot-hold}
 
 The snapshot carries partial indexes, the column order of an index and check constraints by name. It
-does not carry row level security, generated columns, non-btree or concurrent indexes, index
-expressions or operator classes. A table that uses one fails `lw db schema` with
-`db.schema.unsupported`. Write that SQL in a migration with `lw db create`.
+also carries an identity column, such as `integer().generatedAlwaysAsIdentity()`. `lw db diff`
+writes `ADD GENERATED ... AS IDENTITY` for a column that gains an identity and `DROP IDENTITY` for
+a column that loses it.
+
+The snapshot does not carry row level security, generated columns, non-btree or concurrent
+indexes, index expressions or operator classes. It does not carry the sequence name or a sequence
+option of an identity, such as `startWith`. A table that uses one fails `lw db schema` with
+`db.schema.unsupported`, and the message names the column of the identity. Write that SQL in a
+migration with `lw db create`.
 
 ## Running Migrations {#running-migrations}
 
@@ -283,9 +289,21 @@ lw db diff add_episode_rating
 ```
 
 The first file holds only the changes after the drizzle-kit history, not a `CREATE TABLE` of every
-table. The start leaves out what the Launchwright snapshot does not carry, such as check
-constraints and enums, so the first diff does not drop them. The snapshot must have drizzle-kit
-format version 7. Another version fails with `db.adopt.snapshot`; run `drizzle-kit up` first.
+table. When your tables match the history, the first diff writes no file, and `lw db diff --check`
+exits 0.
+
+The first diff carries check constraints, identity columns and partial index conditions. It
+compares both sides in one form, so a condition that drizzle-kit prints as
+`"episodes"."rating" > 0` equals the `"rating" > 0` of the Launchwright snapshot.
+
+> [!WARNING]
+> Write each check, each identity column and each partial index of the history in its `table()`
+> file before the first diff. The first diff drops one that no `table()` file has.
+
+The start leaves out six kinds that the Launchwright snapshot does not carry: enums, sequences,
+views, roles, schemas and row level security. The first diff never names them, so it does not drop
+them. The snapshot must have drizzle-kit format version 7. Another version fails with
+`db.adopt.snapshot`; run `drizzle-kit up` first.
 
 ### The First Migrate {#the-first-migrate}
 

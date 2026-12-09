@@ -1,13 +1,14 @@
 // lw db import on a real SQLAlchemy MetaData, then lw db adopt --baseline of the database that
 // SQLAlchemy made, with the real Python importer, the real pg_dump and the test Postgres.
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { dbCommand } from '../../../src/commands/db.command.mts';
-import { createDb, renderTablesPy, type Snapshot } from '../../../src/index.mts';
+import { createDb, migrationFiles, renderTablesPy, type Snapshot } from '../../../src/index.mts';
 import { runChild } from '../../../src/services/child.mts';
+import { KIT_IDENTITY_HISTORY } from '../../support/drizzle-kit.mts';
 import { pgDumpProgram } from '../../support/pg-dump.mts';
 import { linkPackage } from '../../support/project.mts';
 import { scratchDatabase } from '../../support/scratch-database.mts';
@@ -81,6 +82,34 @@ describe('lw db import and lw db adopt --baseline', () => {
     expect(out[0]).toBe('recorded the baseline as applied: 0000_types.sql, 0001_baseline.sql');
     expect(out[1]).toMatch(/^fingerprint sha256:[0-9a-f]{64}$/);
     expect(await dbCommand.run(['pending'], opts)).toBe(0);
+    expect(err).toEqual([]);
+  });
+});
+
+describe('lw db diff after db.adopt of a drizzle-kit history', () => {
+  it('finds no change and writes no file for a history with a check, identity columns and a partial index', async () => {
+    const database = await scratchDatabase();
+    cleanups.push(database.drop);
+    const cwd = await projectDir();
+    await cp(KIT_IDENTITY_HISTORY, join(cwd, 'packages/db/drizzle'), { recursive: true });
+    const config = { db: { driver: 'pg', url: database.url, adopt: { from: 'drizzle-kit', folder: 'packages/db/drizzle' } } };
+    const out: string[] = [];
+    const err: string[] = [];
+    const sources = [resolve(import.meta.dirname, '../../support/drizzle-kit-identity.mts')];
+    const opts = { cwd, out: (l: string) => out.push(l), err: (l: string) => err.push(l), config, sources };
+
+    expect(await dbCommand.run(['migrate'], opts)).toBe(0);
+    expect(out).toEqual(['adopted the drizzle-kit history: baseline drizzle-kit:0000_init, ran 1 drizzle-kit migrations', 'no pending migrations']);
+    const db = await createDb({ driver: 'pg', url: database.url });
+    cleanups.push(() => db.close());
+    const inserted = await db.execute(sql`insert into events (kind, amount) values ('sale', 5) returning id, position`);
+    expect(inserted.rows).toEqual([{ id: 1, position: '1' }]);
+
+    expect(await dbCommand.run(['diff', '--check'], opts)).toBe(0);
+    expect(out.at(-1)).toBe('no schema change: the migrations match the schema');
+    expect(await dbCommand.run(['diff', 'first'], opts)).toBe(0);
+    expect(out.at(-1)).toBe('no schema change, no migration written');
+    expect(await migrationFiles(join(cwd, 'packages/db/migrations'))).toEqual([]);
     expect(err).toEqual([]);
   });
 });

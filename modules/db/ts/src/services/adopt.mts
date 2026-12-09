@@ -84,9 +84,10 @@ export async function readKitHistory(folder: string): Promise<KitHistory> {
 }
 
 /**
- * The drizzle-kit snapshot of the last journal entry, the start of the first `lw db diff`. It drops
- * what the Launchwright snapshot does not carry (check constraints, row level security, enums,
- * sequences, views, roles, schemas), so the first diff leaves those objects as they are.
+ * The drizzle-kit snapshot of the last journal entry, the start of the first `lw db diff`. It keeps
+ * the check constraints, the identity columns and the index conditions. It drops what the
+ * Launchwright snapshot does not carry (row level security, enums, sequences, views, roles,
+ * schemas), so the first diff leaves those objects as they are.
  */
 export async function lastKitSnapshot(folder: string): Promise<Record<string, unknown>> {
   const entries = await readJournal(folder);
@@ -107,7 +108,7 @@ export async function lastKitSnapshot(folder: string): Promise<Record<string, un
     );
   }
   const tables = Object.fromEntries(
-    Object.entries(snapshot.tables).map(([key, t]) => [key, { ...t, checkConstraints: {}, policies: {}, isRLSEnabled: false }]),
+    Object.entries(snapshot.tables).map(([key, t]) => [key, { ...t, policies: {}, isRLSEnabled: false }]),
   );
   return { ...snapshot, tables, enums: {}, sequences: {}, views: {}, roles: {}, policies: {}, schemas: {} };
 }

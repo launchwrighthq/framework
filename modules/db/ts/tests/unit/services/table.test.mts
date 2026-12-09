@@ -1,9 +1,10 @@
 import { eq, getTableColumns, getTableName } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
-import { describe, expect, it } from 'vitest';
-import { col, extend, metaOf, setTableMap, table, tableIdentifier, tableName } from '../../../src/index.mts';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import { col, extend, metaOf, openDb, setTableMap, table, tableIdentifier, tableName } from '../../../src/index.mts';
 import { tableRenames } from '../../../src/services/names.mts';
 import { mapDialect } from '../../../src/services/orm.mts';
+import { createTables } from '../../../src/testing/index.mts';
 import { users } from '../../support/auth-schema.mts';
 
 const qb = new QueryBuilder();
@@ -87,5 +88,41 @@ describe('extend', () => {
   it('keeps the base table unchanged', () => {
     extend(users, { flag: col.bool().default(false) });
     expect(Object.keys(getTableColumns(users))).not.toContain('flag');
+  });
+});
+
+describe('table name types', () => {
+  it('types the row of a join with one field per table, under the literal name of each table', async () => {
+    const a = table('app', 'a', { id: col.id(), label: col.text() });
+    const b = table('test', 'b', { id: col.id(), aId: col.ref(() => a.id) });
+    const db = openDb({ driver: 'pglite' });
+    try {
+      await createTables(db, [a, b]);
+      const [parent] = await db.insert(a).values({ label: 'first' }).returning();
+      await db.insert(b).values({ aId: parent?.id ?? '' });
+      const rows = await db.select().from(a).innerJoin(b, eq(b.aId, a.id));
+      expectTypeOf<keyof (typeof rows)[number]>().toEqualTypeOf<'a' | 'test_b'>();
+      expectTypeOf<(typeof rows)[number]['a']['id']>().toEqualTypeOf<string>();
+      expect(rows[0]?.a.id).toBe(parent?.id);
+      expect(rows[0]?.test_b.aId).toBe(parent?.id);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('types the name as the default name, keeps it in extend(), and gives string for a key that is not a literal', () => {
+    const wide = extend(users, { motto: col.text().nullable() });
+    expectTypeOf<(typeof users)['_']['name']>().toEqualTypeOf<'auth_users'>();
+    expectTypeOf<(typeof wide)['_']['name']>().toEqualTypeOf<'auth_users'>();
+    const jobs = table('ai-media', 'renderJobs', { id: col.id() });
+    expectTypeOf<(typeof jobs)['_']['name']>().toEqualTypeOf<'ai_media_render_jobs'>();
+    expect(getTableName(jobs)).toBe('ai_media_render_jobs');
+    const ids = table('app', 'userIDs2Go', { id: col.id() });
+    expectTypeOf<(typeof ids)['_']['name']>().toEqualTypeOf<'user_ids2_go'>();
+    expect(getTableName(ids)).toBe('user_ids2_go');
+    const key = 'loose' as string;
+    const loose = table('test', key, { id: col.id() });
+    expectTypeOf<(typeof loose)['_']['name']>().toEqualTypeOf<string>();
+    expect(getTableName(loose)).toBe('test_loose');
   });
 });

@@ -85,6 +85,20 @@ for the module `app`. So `episodes` is the table `episodes`, and the `users` tab
 `auth_users`. The column name in SQL is the snake case form of the key: `durationSeconds` is
 `duration_seconds`.
 
+The type of a table carries its default name as a literal: the key for the module `app`, else
+`<module>_<key>`. Drizzle keys the row of a join by that name, so each table of a join has its own
+typed field:
+
+```ts
+import { users } from '@launchwrighthq/auth/schema';
+
+const rows = await db.select().from(episodes).innerJoin(users, eq(users.tenantId, episodes.tenantId));
+rows[0]?.episodes.title;
+rows[0]?.auth_users.email;
+```
+
+The name type does not follow the table map, and `extend()` keeps the name type of its base table.
+
 `tableIdentifier(module, key)` gives the stable identifier `<module>_<key>` (here `app_episodes`).
 The identifier does not change when the map renames the table. Python uses it as the variable name
 of the generated table (see [Python Access](python-access.md)).

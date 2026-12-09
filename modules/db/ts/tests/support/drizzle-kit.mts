@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { migrate as drizzleMigrate } from 'drizzle-orm/pglite/migrator';
+import { sql } from 'drizzle-orm';
 import { index } from 'drizzle-orm/pg-core';
-import { col, type Db, table } from '../../src/index.mts';
+import { check, col, type Db, table } from '../../src/index.mts';
 import { FIXTURES } from './paths.mts';
 
 /** A drizzle-kit history of three migrations: `users`, `notes`, a check constraint and an index. */
@@ -15,6 +16,9 @@ export const KIT_TAGS = ['0000_init', '0001_note_created_at', '0002_notes_user_i
 
 /** The baseline row name that adopting KIT_HISTORY writes. */
 export const KIT_BASELINE = `drizzle-kit:${KIT_TAGS.at(-1)}`;
+
+/** A drizzle-kit history of one migration: `events`, with two identity columns, a check constraint and a partial index. */
+export const KIT_IDENTITY_HISTORY = join(FIXTURES, 'drizzle-kit-identity');
 
 /** A copy of KIT_HISTORY in the worker temp folder, for a test that changes it. */
 export async function kitHistoryCopy(): Promise<string> {
@@ -34,7 +38,7 @@ export const kitNotes = table(
   'app',
   'notes',
   { id: col.id(), userId: col.ref(() => kitUsers.id), body: col.text(), createdAt: col.createdAt(), archived: col.bool().default(false) },
-  (t) => [index('notes_user_id_index').on(t.userId)],
+  (t) => [index('notes_user_id_index').on(t.userId), check('notes_body_length', sql`length(${t.body}) > 0`)],
 );
 
 /** The one statement between the end of KIT_HISTORY and the Launchwright tables. */

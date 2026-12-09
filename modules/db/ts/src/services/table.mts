@@ -35,13 +35,42 @@ export interface TableOptions {
   softDelete?: boolean;
 }
 
-/** A drizzle table that `table()` or `extend()` made. It keeps its default name; a Db renames it under its table map. */
-export type LwTable<C extends ColumnMap = ColumnMap> = PgTableWithColumns<{
-  name: string;
+type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9';
+
+/** One character of `SqlCase`: `H` after the character `P`. */
+type SqlCaseChar<H extends string, P extends string> = H extends '-'
+  ? '_'
+  : H extends Lowercase<H>
+    ? H
+    : P extends Digit
+      ? `_${Lowercase<H>}`
+      : P extends Uppercase<P>
+        ? Lowercase<H>
+        : `_${Lowercase<H>}`;
+
+/** The type form of `sqlCase`: `renderJobs` is `render_jobs`, `ai-media` is `ai_media`. */
+export type SqlCase<S extends string, P extends string = '', Out extends string = ''> = S extends `${infer H}${infer T}` ? SqlCase<T, H, `${Out}${SqlCaseChar<H, P>}`> : Out;
+
+/**
+ * The type of the table name of `table(module, key)`, as `defaultTableName` gives it: the key for
+ * module `app`, else `<module>_<key>`. Drizzle keys the row of a join by this type. A module or a
+ * key that is not a literal gives `string`. The type does not read a table map.
+ */
+export type TableNameOf<M extends string, K extends string> = string extends M | K ? string : M extends 'app' ? SqlCase<K> : `${SqlCase<M>}_${SqlCase<K>}`;
+
+/**
+ * A drizzle table that `table()` or `extend()` made. It keeps its default name; a Db renames it
+ * under its table map. `N` is the type of the name.
+ */
+export type LwTable<C extends ColumnMap = ColumnMap, N extends string = string> = PgTableWithColumns<{
+  name: N;
   schema: undefined;
-  columns: BuildColumns<string, C, 'pg'>;
+  columns: BuildColumns<N, C, 'pg'>;
   dialect: 'pg';
 }> & { readonly [LW_TABLE]: LwTableMeta<C> };
+
+/** The type of the name of a table: a literal for a table from `table()`, else `string`. */
+export type NameOf<T extends AnyLwTable> = T['_']['name'];
 
 /** Any table from `table()` or `extend()`, whatever its columns. */
 export type AnyLwTable = PgTable & { readonly [LW_TABLE]: LwTableMeta<any> };
@@ -101,7 +130,7 @@ export function registeredTables(): readonly AnyLwTable[] {
   return registry;
 }
 
-function build<C extends ColumnMap>(meta: LwTableMeta<C>): LwTable<C> {
+function build<C extends ColumnMap, N extends string>(meta: LwTableMeta<C>): LwTable<C, N> {
   const names = nameColumns(meta.columns);
   const tenantKey = [...names].find(([, name]) => name === 'tenant_id')?.[0];
   const where = `${meta.module}.${meta.key}`;
@@ -110,7 +139,7 @@ function build<C extends ColumnMap>(meta: LwTableMeta<C>): LwTable<C> {
     return meta.softDelete ? partialUniques(self, items, meta.columns, where) : items;
   };
   if (meta.softDelete) markColumnUniques(meta.columns, resolveTableName(meta.module, meta.key));
-  const t = pgTable(resolveTableName(meta.module, meta.key), meta.columns, extra) as unknown as LwTable<C>;
+  const t = pgTable(resolveTableName(meta.module, meta.key), meta.columns, extra) as unknown as LwTable<C, N>;
   Object.defineProperty(t, LW_TABLE, { value: meta, enumerable: false });
   registry.push(t);
   return t;
@@ -127,8 +156,13 @@ function optionsOf(arg: ExtraConfig | TableOptions | undefined): TableOptions {
  * The fourth argument is the extra config (indexes and constraints, as the third argument of
  * drizzle's `pgTable`), or `{ extra, softDelete }`.
  */
-export function table<C extends ColumnMap>(module: string, key: string, columns: C, options: TableOptions & { softDelete: true }): LwTable<C & { deletedAt: DeletedAtColumn }>;
-export function table<C extends ColumnMap>(module: string, key: string, columns: C, options?: ExtraConfig | TableOptions): LwTable<C>;
+export function table<M extends string, K extends string, C extends ColumnMap>(
+  module: M,
+  key: K,
+  columns: C,
+  options: TableOptions & { softDelete: true },
+): LwTable<C & { deletedAt: DeletedAtColumn }, TableNameOf<M, K>>;
+export function table<M extends string, K extends string, C extends ColumnMap>(module: M, key: K, columns: C, options?: ExtraConfig | TableOptions): LwTable<C, TableNameOf<M, K>>;
 export function table<C extends ColumnMap>(module: string, key: string, columns: C, options?: ExtraConfig | TableOptions): AnyLwTable {
   const { extra, softDelete = false } = optionsOf(options);
   const all = softDelete ? { ...columns, ...softDeleteColumns(columns, `${module}.${key}`) } : columns;
@@ -137,11 +171,11 @@ export function table<C extends ColumnMap>(module: string, key: string, columns:
 
 /**
  * Adds columns to a framework table. The result is the same physical table with
- * the base columns and the new columns. Framework code keeps the base table.
+ * the base columns and the new columns, and the name type of the base. Framework code keeps the base table.
  * Throws `db.extend.exists` for a column that the table already has, and `db.extend.not-null`
  * for a NOT NULL column without a SQL default.
  */
-export function extend<T extends AnyLwTable, C extends ColumnMap>(base: T, columns: C): LwTable<ColumnsOf<T> & C> {
+export function extend<T extends AnyLwTable, C extends ColumnMap>(base: T, columns: C): LwTable<ColumnsOf<T> & C, NameOf<T>> {
   const meta = metaOf(base);
   const where = `${meta.module}.${meta.key}`;
   const taken = nameColumns(meta.columns);
@@ -161,7 +195,7 @@ export function extend<T extends AnyLwTable, C extends ColumnMap>(base: T, colum
       );
     }
   }
-  return build({
+  return build<ColumnsOf<T> & C, NameOf<T>>({
     module: meta.module,
     key: meta.key,
     columns: { ...meta.columns, ...columns } as ColumnsOf<T> & C,
