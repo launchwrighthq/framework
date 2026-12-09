@@ -8,7 +8,7 @@ import { redactAddress } from '../browser/index.mts';
 import type { AnalyticsConfig } from '../config.mts';
 import { type Ga4Config, GA4_SURFACES } from '../ga4/config.mts';
 import { GA4_LIMITS } from '../ga4/services/catalogue.mts';
-import { CLIENT_ID_COOKIE, gaClientId, isClientId, requestCookie } from '../services/ga4-cookies.mts';
+import { CLIENT_ID_COOKIE, consentOf, gaClientId, isClientId, requestCookie } from '../services/ga4-cookies.mts';
 import { Ga4Sessions } from '../services/ga4-sessions.mts';
 import { GA4 } from '../tokens.mts';
 
@@ -72,22 +72,26 @@ function redacted(params: Record<string, unknown> | undefined): Record<string, u
  * `POST <analytics.ga4.server.collectPath>`: up to 25 events of one page. It takes the client id
  * of `_ga`, else of `lw_cid`, else a new one in `lw_cid`, joins the cache session of that id, and
  * sends through `GA4`. It answers 204, also when consent skips the send, and 400 with the field.
+ * Without an analytics grant it checks the events, and sets no cookie and no cache session.
  */
 export async function collectGa4({ ctx }: HandlerArgs): Promise<Response> {
   const body = await readBody(ctx);
   const nowMs = ctx.get(CLOCK).now();
   const cookieId = requestCookie(ctx.req, CLIENT_ID_COOKIE);
   const known = gaClientId(requestCookie(ctx.req, '_ga')) ?? (isClientId(cookieId) ? cookieId : undefined);
-  const clientId = known ?? mintClientId(nowMs);
   const analytics = ctx.get(CONFIG).section<AnalyticsConfig>('analytics');
-  const session = await new Ga4Sessions(ctx.get(CACHE).driver(analytics.cache), () => ctx.get(CLOCK).now()).touch(clientId);
+  const fallback = analytics.ga4.consentDefault;
+  const consent = consentOf(ctx.req) ?? { analytics: fallback, ads: fallback };
+  const clientId = consent.analytics === 'granted' ? (known ?? mintClientId(nowMs)) : undefined;
+  const session = clientId === undefined ? undefined : await new Ga4Sessions(ctx.get(CACHE).driver(analytics.cache), () => ctx.get(CLOCK).now()).touch(clientId);
   const events = body.events.map((e) => ({ name: e.name, params: redacted(e.params), ...(e.at === undefined ? {} : { at: new Date(e.at) }) }));
   try {
     await ctx.get(GA4).send(events, {
       request: ctx.req,
-      clientId,
-      session,
+      consent,
       origin: 'collect',
+      ...(clientId === undefined ? {} : { clientId }),
+      ...(session === undefined ? {} : { session }),
       ...(body.surface === undefined ? {} : { surface: body.surface }),
       ...(body.user_id === undefined ? {} : { userId: body.user_id }),
       ...(ctx.ip === undefined ? {} : { ip: ctx.ip }),
@@ -97,7 +101,7 @@ export async function collectGa4({ ctx }: HandlerArgs): Promise<Response> {
     throw err;
   }
   const res = new Response(null, { status: 204 });
-  if (!isClientId(cookieId)) res.headers.append('set-cookie', `${CLIENT_ID_COOKIE}=${clientId}; Path=/; Max-Age=${CLIENT_ID_MAX_AGE_S}; HttpOnly; Secure; SameSite=Lax`);
+  if (clientId !== undefined && !isClientId(cookieId)) res.headers.append('set-cookie', `${CLIENT_ID_COOKIE}=${clientId}; Path=/; Max-Age=${CLIENT_ID_MAX_AGE_S}; HttpOnly; Secure; SameSite=Lax`);
   return res;
 }
 

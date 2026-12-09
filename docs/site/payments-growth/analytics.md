@@ -36,8 +36,8 @@ sources:
   - modules/analytics/ts/src/solid/index.mts
   - modules/analytics/ts/src/testing/contract.mts
 synced:
-  commit: 10703feac
-  hash: sha256:b72ae4cfb860ac14fa673b209240eeb5bca7671d4760e2e758ee03c7369cbe74
+  commit: 39d19c96b
+  hash: sha256:c5d6cbdf47fc2a5e729ec9f9a27e0fdd427ba684dadcf10a651d2a09efb0b122
 ---
 
 # Analytics
@@ -477,7 +477,8 @@ The consent store writes cookie `lw_consent` beside `localStorage`, so the serve
 When `analytics` is not granted, `send` returns `{ skipped: 'consent' }` and sends nothing. With
 the `observe` module, it counts `analytics_ga4_skipped_total`. The `consent` field of the request
 follows the `ads` choice. `analytics.ga4.consentDefault` (`denied`) applies to a visitor with no
-cookie.
+cookie. In `server` mode, the collect route sets no `lw_cid` cookie and writes no cache session
+until the visitor grants `analytics`.
 
 ### Loading the Tag {#loading-the-tag}
 
