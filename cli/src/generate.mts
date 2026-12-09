@@ -122,9 +122,12 @@ export function sectionLoader(root: string, installed: InstalledModule[], sectio
     const server = sourceDir === null ? null : await serverEntry(sourceDir, mod.packageName);
     const load =
       mod.packageDir !== null
-        ? [...specifiers, ...(server === null ? [] : [server.specifier])].map((s) => () => importFrom(root, s))
+        ? [...specifiers.slice(0, 1), ...(server === null ? [] : [server.specifier]), ...specifiers.slice(1)].map((s) => () => importFrom(root, s))
         : fallback !== undefined
-          ? [...specifiers.map((s) => join(fallback, 'ts', 'src', ...s.split('/').slice(2), 'index.mts')), ...(server === null ? [] : [server.file])].map((file) => () => importFile(file))
+          ? specifiers
+              .map((s) => join(fallback, 'ts', 'src', ...s.split('/').slice(2), 'index.mts'))
+              .toSpliced(1, 0, ...(server === null ? [] : [server.file]))
+              .map((file) => () => importFile(file))
           : [];
     for (const next of load) {
       const ns = await next();

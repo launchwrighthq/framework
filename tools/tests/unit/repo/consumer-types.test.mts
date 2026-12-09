@@ -37,8 +37,13 @@ describe('sortErrors', () => {
     expect(sortErrors(line, packages)).toEqual({ known: 0, errors: line });
   });
 
-  it('keeps every other error with its detail lines', () => {
-    const other = `node_modules/${manifest.name}/${inPackage}(9,3): error TS2375: Type 'A' is not assignable to type 'B'.\n  Types of property 'x' are incompatible.`;
+  it('keeps an error of another file with its detail lines', () => {
+    const other = `node_modules/${manifest.name}/src/another-file.mts(9,3): error TS2375: Type 'A' is not assignable to type 'B'.\n  Types of property 'x' are incompatible.`;
     expect(sortErrors(`${missing(inPackage, peer)}\n${other}`, packages)).toEqual({ known: 1, errors: other });
+  });
+
+  it('drops a later error of a file that holds a registered missing peer', () => {
+    const follows = `node_modules/${manifest.name}/${inPackage}(9,3): error TS18046: 'metrics' is of type 'unknown'.`;
+    expect(sortErrors(`${follows}\n${missing(inPackage, peer)}`, packages)).toEqual({ known: 1, errors: '' });
   });
 });

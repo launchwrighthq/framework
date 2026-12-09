@@ -97,7 +97,7 @@ async def verify_session(
     impersonation_idle_ms: int = IMPERSONATION_IDLE_MS,
     now: datetime | None = None,
 ) -> Actor | None:
-    """The actor of a live session token of ``transport`` and ``audience``, or None. It never writes.
+    """The actor of a live session token of ``transport`` and ``audience``, or None. No write.
 
     ``tables`` is the ``db.tables.auth`` map (table key to physical name), else ``auth_<key>``.
     ``audience`` is ``default`` or a name of ``auth.sessions.audiences`` of the TS config.

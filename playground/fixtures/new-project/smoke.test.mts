@@ -27,15 +27,33 @@ const TEST_VALUES: Record<string, Record<string, unknown>> = {
   client: { ssr: { missingBundle: 'skip' } },
 };
 
-/** The import paths that may export the provider of a module: the root, then each default submodule of its `module.toml`. */
+/** True when the nearest `package.json` at or above `from` has a `./server` export. */
+function hasServerExport(from: string): boolean {
+  let dir = from;
+  while (!existsSync(join(dir, 'package.json'))) {
+    if (dirname(dir) === dir) return false;
+    dir = dirname(dir);
+  }
+  const exported = (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { exports?: Record<string, unknown> }).exports;
+  return typeof exported?.['./server'] === 'string';
+}
+
+/**
+ * The import paths that may export the provider of a module: the root, then its `./server` export,
+ * then each default submodule of its `module.toml`. The server export comes before the submodules,
+ * because a submodule of a UI library holds files that only a browser build can load.
+ */
 async function providerPaths(name: string): Promise<string[]> {
-  let dir = dirname(createRequire(import.meta.url).resolve(`@launchwrighthq/${name}`));
+  const root = `@launchwrighthq/${name}`;
+  const entry = dirname(createRequire(import.meta.url).resolve(root));
+  const first = hasServerExport(entry) ? [root, `${root}/server`] : [root];
+  let dir = entry;
   while (!existsSync(join(dir, 'module.toml'))) {
-    if (dirname(dir) === dir) return [`@launchwrighthq/${name}`];
+    if (dirname(dir) === dir) return first;
     dir = dirname(dir);
   }
   const subs = Object.entries((await readManifest(dir)).submodules).filter(([, sub]) => sub.default === true);
-  return [`@launchwrighthq/${name}`, ...subs.map(([sub]) => `@launchwrighthq/${name}/${sub}`)];
+  return [...first, ...subs.map(([sub]) => `${root}/${sub}`)];
 }
 
 function isProvider(value: unknown): value is Provider {
