@@ -19,8 +19,8 @@ sources:
   - modules/i18n/py/src/launchwright/i18n/services/messages.py
   - modules/i18n/py/src/launchwright/i18n/services/resolver.py
 synced:
-  commit: 3918d7d8d
-  hash: sha256:e5037538714b3f78e264d1c780f8f88475cc65e248cbf214110651d22ba41b69
+  commit: 29ff05ad0
+  hash: sha256:0a018107d74b22ac8c06ee192fb6a5bfaf105d3ef50e8b0f90a51606dc52ab6a
 ---
 
 # Localization

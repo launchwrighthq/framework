@@ -25,8 +25,8 @@ sources:
   - modules/abtests/ts/src/client/services/react.tsx
   - modules/abtests/ts/src/testing/index.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:8e3196a85b178adabb7f7959e470792871c08f5af3fcfdc21c8e5122e4bcd2cb
+  commit: 29ff05ad0
+  hash: sha256:6000065752570365e9ecb0f3b8653e64b52bd8f2b94d8399df8f0c55177b75f8
 ---
 
 # A/B Tests

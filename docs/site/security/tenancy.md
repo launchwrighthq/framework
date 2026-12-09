@@ -14,8 +14,8 @@ sources:
   - modules/tenancy/ts/src/drivers/dns/fake.mts
   - modules/tenancy/ts/src/testing/index.mts
 synced:
-  commit: cabefb27f
-  hash: sha256:f3e8930fd822415950487635cabf51b21e16885bd3f1efcd48da965147114c26
+  commit: 29ff05ad0
+  hash: sha256:97f94d82264f29d647977a9edd51c4bf83262d731c78906a009ae506c64bf445
 ---
 
 # Tenancy

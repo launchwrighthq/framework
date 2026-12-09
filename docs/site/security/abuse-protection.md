@@ -17,8 +17,8 @@ sources:
   - modules/abuse/ts/src/drivers/captcha/contract.mts
   - modules/abuse/ts/src/testing/index.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:62bfd3cb963c0c2dfd74d7920aac9b106e42872ae5472b2cd3befbea45158a5d
+  commit: 29ff05ad0
+  hash: sha256:810c97917f2870c8cd6c3691d56620fd0cc9c2f9b1599a9e714e0a935b3323d5
 ---
 
 # Abuse Protection

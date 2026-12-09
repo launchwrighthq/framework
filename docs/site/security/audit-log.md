@@ -12,8 +12,8 @@ sources:
   - modules/abuse/README.md
   - modules/abuse/ts/src/provider.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:dd8e9a9b154cb5e8b8c3515b6217ae1487db410dc62b94f640656446d6b0bf50
+  commit: 29ff05ad0
+  hash: sha256:8fe117f860ad4ac33afae2ec5de43ee0150ef45f8505fdae008ae683beb02264
 ---
 
 # Audit Log

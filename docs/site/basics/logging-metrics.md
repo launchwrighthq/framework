@@ -24,8 +24,8 @@ sources:
   - modules/http/py/src/launchwright/http/services/metrics.py
   - modules/http/ts/src/provider.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:f4238d93a200982a558d603011396026d4d0c7f5dddde833f3dc02939101bb9e
+  commit: 29ff05ad0
+  hash: sha256:2e3f241cc3f4e3409a89fe6d948d83bc583305a42e7e1c610dabe5588e80f2aa
 ---
 
 # Logging and Metrics

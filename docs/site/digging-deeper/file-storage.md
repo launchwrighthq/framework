@@ -21,8 +21,8 @@ sources:
   - modules/storage/py/src/launchwright/storage/services/keys.py
   - contracts/storage-keys.schema.json
 synced:
-  commit: 1c9f602f6
-  hash: sha256:f69615135691fd4ce3770c5d00de6aa48987bd9a74302ccba4e654d88597fd1d
+  commit: 29ff05ad0
+  hash: sha256:fc953c2ada4d1d22f32dbc0566f219e044fff447147a3b0363acf3e7580ec59a
 ---
 
 # File Storage

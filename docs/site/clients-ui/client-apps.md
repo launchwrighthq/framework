@@ -37,8 +37,8 @@ sources:
   - playground/apps/client/src/root.tsx
   - playground/launchwright.config.ts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:9ccfb0035efdbf8e071c544b7a82b869ea0c1f7cd15f121428aa81fbfc387ba5
+  commit: 29ff05ad0
+  hash: sha256:92efd357d2ba290e20d202191dd4a8d8f6b2c64c0fbd4badfd3ba1a0db91557e
 ---
 
 # Client Apps

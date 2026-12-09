@@ -12,8 +12,8 @@ sources:
   - modules/http/ts/src/services/client-ip.mts
   - modules/http/ts/src/testing/index.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:40969fcd00500a31a41aed5303f973178dcc456fee8572faeecfe7122bbcdb93
+  commit: 29ff05ad0
+  hash: sha256:ee58607ede0ceff2647cd1b7d8731c644e391534ed1f72f0ebf175998a8964fa
 ---
 
 # Requests and Responses

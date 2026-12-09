@@ -13,8 +13,8 @@ sources:
   - modules/queue/py/src/launchwright/queue/services/schedule.py
   - modules/queue/py/src/launchwright/queue/services/leader.py
 synced:
-  commit: c93b10f78
-  hash: sha256:be32d4364fdedc4a256400bde840b3208eabe8b9c551a767f69a8e41f4ebca54
+  commit: 29ff05ad0
+  hash: sha256:db571e7544d23e81fd107796355aaad9b749e6b91c25fbfa189b3412b0047ba6
 ---
 
 # Scheduling

@@ -18,7 +18,7 @@ import {
   telegramWebApp,
   type TelegramWebApp,
 } from './telegram.mts';
-import type { VitePlugin } from './vite-plugin.mts';
+import type { HtmlTag, VitePlugin } from './vite-plugin.mts';
 
 /** The Telegram SDK script. */
 export const TELEGRAM_SDK_URL = 'https://telegram.org/js/telegram-web-app.js';
@@ -38,7 +38,7 @@ export function miniAppShell(opts: MiniAppShellOptions = {}): VitePlugin {
   const sdk = opts.sdk === undefined ? TELEGRAM_SDK_URL : opts.sdk;
   return {
     name: 'launchwright:mini-app-shell',
-    transformIndexHtml: () => [
+    transformIndexHtml: (): HtmlTag[] => [
       ...(sdk === false ? [] : [{ tag: 'script', attrs: { src: sdk }, injectTo: 'head-prepend' as const }]),
       { tag: 'script', attrs: { id: TELEGRAM_THEME_SCRIPT_ID }, children: telegramThemeScript(opts.attribute === undefined ? {} : { attribute: opts.attribute }), injectTo: 'head-prepend' as const },
     ],
