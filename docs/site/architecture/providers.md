@@ -121,6 +121,13 @@ const QUEUE_PEER = '@launchwrighthq/queue';
 const queue = await optionalPeer<QueuePeer>(QUEUE_PEER, () => import(/* @vite-ignore */ QUEUE_PEER));
 ```
 
+No loader transforms an import with a variable specifier. Node then loads the peer itself, and
+Node only strips types. A peer whose sources need more, such as `llm` with its constructor
+parameter properties, fails to load in a Vitest worker that runs without `tsx`. For such a peer,
+keep the literal import in a plain `.mjs` file with a `.d.mts` file beside it, as
+`services/llm-peer.mjs` of `broadcasts` does. The compiler reads only the `.d.mts` file, and each
+loader still sees the literal. The `deps` gate step lists that file in `PEER_IMPORT_ALLOW`.
+
 The kernel exports the shared shapes of two peers as types. For `queue`, they are `QueuePeer`,
 `PeerJobDef`, `PeerJobContext` and `PeerLeaderLock`. For `observe`, they are `ObservePeer`,
 `PeerMetrics` and `PeerMetricsDriver`. A module that calls more members extends the interface in

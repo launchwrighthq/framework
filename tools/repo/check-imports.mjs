@@ -245,6 +245,7 @@ export const PEER_IMPORT_ALLOW = [
   'modules/broadcasts/ts/src/console/services/broadcast.page.tsx',
   'modules/broadcasts/ts/src/console/services/broadcasts.page.tsx',
   'modules/broadcasts/ts/src/console/services/pages.mts',
+  'modules/broadcasts/ts/src/services/llm-peer.mjs',
   'modules/client/ts/src/provider.mts',
   'modules/client/ts/src/react/services/app.mts',
   'modules/client/ts/src/react/services/client.mts',
