@@ -44,3 +44,12 @@ domain            = ""
 # skip_final_snapshot defaults to true, so by default there is no snapshot and no undo.
 # Move the data first (snapshot → copy → verify → retire, see db_migrating).
 db_cluster        = ""
+
+# The source ranges of ports 80 and 443. With caddy.cloudflareOnly, the `aws` deploy target
+# passes the IPv4 ranges of cloudflare-ips.json, so leave the key out there.
+# web_ingress_cidrs = ["0.0.0.0/0"]
+
+# The compose rollout logs in over SSH as user deploy. Set both keys, or set sshHost in the
+# target to reach the box another way. 0.0.0.0/0 is refused. The key reaches a NEW box only.
+# ssh_cidrs             = ["203.0.113.10/32"]
+# deploy_ssh_public_key = "ssh-ed25519 AAAA... deploy"

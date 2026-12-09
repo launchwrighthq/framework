@@ -10,7 +10,7 @@ variable "tags" {
 }
 
 variable "mode" {
-  description = "'ec2' (app SG takes public 80/443) or 'fargate' (app SG takes app_port from the ALB SG; an ALB SG is created)."
+  description = "'ec2' (app SG takes 80/443 from web_ingress_cidrs) or 'fargate' (app SG takes app_port from the ALB SG; an ALB SG is created)."
   type        = string
   default     = "ec2"
 
@@ -47,4 +47,26 @@ variable "shared_alb_sg_id" {
   description = "Shared cluster ALB security group id (fargate joined to a cluster ALB). When set, the app SG admits app_port from it so the shared ALB can reach the tasks. null → not joined to a shared ALB."
   type        = string
   default     = null
+}
+
+variable "web_ingress_cidrs" {
+  description = "ec2 mode: the IPv4 source ranges of the rules on ports 80 and 443."
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+
+  validation {
+    condition     = length(var.web_ingress_cidrs) > 0 && alltrue([for c in var.web_ingress_cidrs : can(cidrnetmask(c))])
+    error_message = "web_ingress_cidrs must hold one IPv4 range or more. An empty list closes ports 80 and 443 to every peer."
+  }
+}
+
+variable "ssh_cidrs" {
+  description = "ec2 mode: the IPv4 source ranges of the rule on port 22. An empty list creates no rule."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = !contains(var.ssh_cidrs, "0.0.0.0/0") && alltrue([for c in var.ssh_cidrs : can(cidrnetmask(c))])
+    error_message = "ssh_cidrs must hold IPv4 ranges, and never 0.0.0.0/0: port 22 does not open to every peer."
+  }
 }

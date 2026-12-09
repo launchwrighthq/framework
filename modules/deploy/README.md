@@ -554,6 +554,47 @@ given, which adds `--clean --if-exists`. The key goes to gpg on fd 3 and the pas
 `PGPASSWORD`. `--image <image>` runs `psql` and `pg_restore` through Docker on the host network.
 The guide page is `docs/site/operations/backup-restore.md`.
 
+### The EC2 box of the aws target
+
+An `aws` target with `mode = "ec2"` applies the `ec2` root of the bundled Terraform, then rolls
+the app on the box with compose over SSH as user `deploy`. The target `vars` hold the variables
+of the root:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `web_ingress_cidrs` | `["0.0.0.0/0"]` | The IPv4 source ranges of the security group rules on ports 80 and 443. Terraform refuses an empty list. |
+| `ssh_cidrs` | `[]` | The IPv4 source ranges of the rule on port 22. An empty list creates no rule. Terraform refuses `0.0.0.0/0`. |
+| `deploy_ssh_public_key` | `""` | One `ssh-ed25519` public key line, or empty. Terraform refuses another form. |
+
+With `caddy.cloudflareOnly`, the target passes the IPv4 ranges of `cloudflare-ips.json` as
+`web_ingress_cidrs`, unless `vars` set the variable. The security group and Caddy then accept
+the same IPv4 sources. The rule has no IPv6 source. A target without the ranges file is refused
+(`deploy.target.config`).
+
+`lw deploy plan` and `lw deploy apply` throw `deploy.aws.ssh` before Terraform runs when
+`deploy_ssh_public_key` or `ssh_cidrs` is empty and the target sets no `sshHost`. Set both
+variables, or set `sshHost` when the box has another way in, for example a tailnet name.
+
+With a key, the first boot of a new box does these steps:
+
+1. It creates user `deploy` in group `docker`, with the key in its `authorized_keys`.
+2. It installs `amazon-ecr-credential-helper` and writes a Docker config with `credHelpers` for
+   the registry of the account. The instance role signs each pull, so the box holds no token.
+3. It creates `/etc/<app_name>` (mode 0750, group `deploy`) and `/srv/<app_name>`.
+
+A new box runs Ubuntu 24.04 in the architecture of `instance_type`, so `t4g.small` gets the
+arm64 image. Its root volume is encrypted. A live box keeps its image, its first-boot script and
+its volume: the instance ignores a change of `ami`, `user_data` and the `encrypted` key, so a
+plan never replaces a live box for them. To replace the box on purpose, run
+`terraform apply -replace=module.ec2.aws_instance.app` in `.lw/deploy/<target>/ec2`. To encrypt
+the volume of a live box and keep the box, encrypt a copy of its snapshot and swap the volume by
+hand.
+
+The CI role of the root (`github_deploy_role_arn`, or the CodeBuild role) can run
+`terraform plan` of the root: its policy has the statement `TerraformRefreshRead`. The root also
+outputs `instance_role_name`, `vpc_id` and `box_subnet_id`, so a project attaches its own grants
+and resources to the box.
+
 ## Server providers
 
 `ServerProvider` has `create(spec)`, `list(labels)`, `status(id)`, `destroy(id)` and, with the

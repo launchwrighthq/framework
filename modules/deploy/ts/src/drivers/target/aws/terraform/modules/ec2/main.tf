@@ -1,24 +1,33 @@
 # EC2 box:
-#   • IAM role + instance profile: AmazonSSMManagedInstanceCore (keyless access, no
-#     inbound 22) + inline read of the private S3 deploy bucket.
+#   • IAM role + instance profile: AmazonSSMManagedInstanceCore (keyless access) + inline
+#     read of the private S3 deploy bucket.
 #   • S3 deploy bucket (private), named <app>-deploy-<account>: a deploy can put the code
 #     tarball and the env file here, and the box pulls them over SSM.
-#   • Ubuntu 22.04 instance: docker + aws-cli + ssm-agent through cloud-init user-data,
-#     IMDSv2 required, gp3 root volume.
+#   • Ubuntu 24.04 instance in the architecture of instance_type: docker + aws-cli +
+#     ssm-agent through cloud-init user-data, IMDSv2 required, encrypted gp3 root volume.
+#   • With deploy_ssh_public_key: user deploy, the ECR credential helper and the app
+#     folders, for the compose rollout over SSH.
 #   • Elastic IP: allocated once and associated to the instance.
 
 data "aws_caller_identity" "current" {}
 
-# Canonical's published SSM parameter for the latest Ubuntu 22.04 amd64 AMI.
+# The instance type states its CPU architecture, and the image follows it.
+data "aws_ec2_instance_type" "app" {
+  instance_type = var.instance_type
+}
+
+# Canonical's published SSM parameter for the latest Ubuntu 24.04 AMI of that architecture.
 data "aws_ssm_parameter" "ubuntu" {
-  name = "/aws/service/canonical/ubuntu/server/22.04/stable/current/amd64/hvm/ebs-gp2/ami-id"
+  name = "/aws/service/canonical/ubuntu/server/24.04/stable/current/${local.image_arch}/hvm/ebs-gp3/ami-id"
 }
 
 locals {
   deploy_bucket = "${var.app_name}-deploy-${data.aws_caller_identity.current.account_id}"
+  image_arch    = contains(data.aws_ec2_instance_type.app.supported_architectures, "arm64") ? "arm64" : "amd64"
+  registry      = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.aws_region}.amazonaws.com"
 
   # Install script: aws-cli v2, docker CE + compose plugin, amazon-ssm-agent (snap).
-  user_data = <<-CLOUD
+  base_user_data = <<-CLOUD
     #!/bin/bash
     set -e
     export DEBIAN_FRONTEND=noninteractive
@@ -37,10 +46,30 @@ locals {
     retry apt-get update
     retry apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
     systemctl enable --now docker
-    # 22.04 ships amazon-ssm-agent pre-running; this is a best-effort belt-and-suspenders.
+    # The image ships amazon-ssm-agent pre-running; this is a best-effort belt-and-suspenders.
     snap install amazon-ssm-agent --classic 2>/dev/null || true
     systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service 2>/dev/null || systemctl enable --now amazon-ssm-agent 2>/dev/null || true
   CLOUD
+
+  # The compose rollout logs in as user deploy and pulls from ECR with the instance role.
+  # The validation of var.deploy_ssh_public_key keeps a quote out of the key line.
+  deploy_user_data = <<-CLOUD
+    id -u deploy >/dev/null 2>&1 || useradd --create-home --shell /bin/bash deploy
+    usermod -aG docker deploy
+    install -d -m 0700 -o deploy -g deploy /home/deploy/.ssh
+    printf '%s\n' '${var.deploy_ssh_public_key}' > /home/deploy/.ssh/authorized_keys
+    chown deploy:deploy /home/deploy/.ssh/authorized_keys
+    chmod 0600 /home/deploy/.ssh/authorized_keys
+    retry apt-get install -y amazon-ecr-credential-helper
+    install -d -m 0700 -o deploy -g deploy /home/deploy/.docker
+    printf '%s\n' '{"credHelpers":{"${local.registry}":"ecr-login"}}' > /home/deploy/.docker/config.json
+    chown deploy:deploy /home/deploy/.docker/config.json
+    chmod 0600 /home/deploy/.docker/config.json
+    install -d -m 0750 -o root -g deploy /etc/${var.app_name}
+    install -d -m 0755 -o deploy -g deploy /srv/${var.app_name}
+  CLOUD
+
+  user_data = var.deploy_ssh_public_key == "" ? local.base_user_data : "${local.base_user_data}${local.deploy_user_data}"
 }
 
 # ── IAM role + instance profile ──────────────────────────────────────────────
@@ -135,6 +164,7 @@ resource "aws_instance" "app" {
   root_block_device {
     volume_size           = var.root_volume_gb
     volume_type           = "gp3"
+    encrypted             = true
     delete_on_termination = true
   }
 
@@ -156,8 +186,11 @@ resource "aws_instance" "app" {
   # values (they stay in the body above) - ignore_changes only suppresses the diff
   # against an already-live instance. To deliberately reroll the box onto a new
   # AMI, do it explicitly: `terraform apply -replace=module.ec2.aws_instance.app`.
+  #
+  # `encrypted` of the root volume is ForceNew too. A box that runs with a plain root
+  # volume keeps it, and only a NEW box gets the encrypted one.
   lifecycle {
-    ignore_changes = [ami, user_data]
+    ignore_changes = [ami, user_data, root_block_device[0].encrypted]
   }
 }
 

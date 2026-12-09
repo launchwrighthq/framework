@@ -175,3 +175,36 @@ variable "github_auth" {
   default     = "connection"
   description = "ci_provider=aws only: how CodeBuild authenticates to GitHub - 'connection' (CodeConnections App, default; needs github_connection_arn) or 'token' (a PAT source credential imported once per region out-of-band)."
 }
+
+variable "web_ingress_cidrs" {
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+  description = "The IPv4 source ranges of the rules on ports 80 and 443. With caddy.cloudflareOnly, the `aws` deploy target passes the IPv4 ranges of cloudflare-ips.json."
+
+  validation {
+    condition     = length(var.web_ingress_cidrs) > 0 && alltrue([for c in var.web_ingress_cidrs : can(cidrnetmask(c))])
+    error_message = "web_ingress_cidrs must hold one IPv4 range or more. An empty list closes ports 80 and 443 to every peer."
+  }
+}
+
+variable "ssh_cidrs" {
+  type        = list(string)
+  default     = []
+  description = "The IPv4 source ranges of the rule on port 22, for the compose rollout over SSH. An empty list creates no rule."
+
+  validation {
+    condition     = !contains(var.ssh_cidrs, "0.0.0.0/0") && alltrue([for c in var.ssh_cidrs : can(cidrnetmask(c))])
+    error_message = "ssh_cidrs must hold IPv4 ranges, and never 0.0.0.0/0: port 22 does not open to every peer."
+  }
+}
+
+variable "deploy_ssh_public_key" {
+  type        = string
+  default     = ""
+  description = "One ssh-ed25519 public key line, or empty. With a key, the first boot of a new box creates user deploy with it. A change does not reach a live box."
+
+  validation {
+    condition     = var.deploy_ssh_public_key == "" || can(regex("^ssh-ed25519 [A-Za-z0-9+/]+=*( [A-Za-z0-9@._+-]+)?$", var.deploy_ssh_public_key))
+    error_message = "deploy_ssh_public_key must be empty or one ssh-ed25519 key line: the key type, the base64 key and an optional comment of letters, digits and @._+-"
+  }
+}

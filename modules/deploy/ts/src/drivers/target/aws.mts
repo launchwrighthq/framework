@@ -15,7 +15,7 @@ import { clientOptions, type SdkClient, sendAws } from '../../services/aws.mts';
 import { checkPlanTarget } from '../../services/rollout.mts';
 import type { SshClient } from '../../services/ssh.mts';
 import { CliTerraformRunner, refuseLocalState, type TerraformRunner } from '../../services/terraform.mts';
-import { type AwsTargetConfig, awsTargetConfig, TERRAFORM_SOURCE } from '../../services/aws-target-config.mts';
+import { type AwsTargetConfig, awsTargetConfig, checkEc2Ssh, ec2WebIngress, TERRAFORM_SOURCE } from '../../services/aws-target-config.mts';
 import { ComposeSshTarget } from './compose-ssh.mts';
 import {
   type ApplyHooks,
@@ -51,6 +51,7 @@ export interface AwsTargetOptions {
  * Fargate pins the task image to `repo@digest`, so ECS cannot start another build. After apply the
  * target waits for the ECS deployment, then checks that every running task reports the built
  * digest. ec2 mode applies the infrastructure, then rolls the app on the box with compose over SSH.
+ * It throws `deploy.aws.ssh` before Terraform runs when the rollout would have no SSH access.
  */
 export class AwsTarget extends BaseDriver implements DeployTarget {
   readonly cfg: AwsTargetConfig;
@@ -115,18 +116,20 @@ export class AwsTarget extends BaseDriver implements DeployTarget {
 
   private vars(release: Release): Record<string, unknown> {
     const base = { app_name: this.cfg.project, aws_region: this.cfg.region, ...this.cfg.vars };
-    if (this.cfg.mode === 'ec2') return base;
+    if (this.cfg.mode === 'ec2') return { ...base, ...ec2WebIngress(this.cfg) };
     return { ...base, image: pinnedImage(release), app_secrets: release.env ?? {} };
   }
 
   async plan(release: Release): Promise<Plan> {
     checkRelease(release);
+    checkEc2Ssh(this.cfg);
+    const vars = this.vars(release);
     const dir = await this.prepareDir();
     const tmp = await mkdtemp(join(tmpdir(), 'lw-tfplan-'));
     const planFile = join(tmp, 'lw.tfplan');
     let result;
     try {
-      result = await this.tf.plan(dir, this.vars(release), planFile);
+      result = await this.tf.plan(dir, vars, planFile);
     } catch (err) {
       await rm(tmp, { recursive: true, force: true });
       throw err;
@@ -156,6 +159,7 @@ export class AwsTarget extends BaseDriver implements DeployTarget {
   async apply(plan: Plan, hooks: ApplyHooks = {}): Promise<ApplyResult> {
     checkPlanTarget(plan, this.cfg.target, this.name);
     checkRelease(plan.release);
+    checkEc2Ssh(this.cfg);
     const d = plan.detail as { dir: string; planFile: string; planDir: string; changes: boolean } | undefined;
     if (!d?.planFile) throw new LaunchwrightError('deploy.plan.stale', `${this.cfg.target}: the plan has no Terraform plan file. Run plan again.`, { context: { target: this.cfg.target } });
     const stopped = (code: string, reason: string, outcome: 'failed' | 'skipped' = 'failed'): ApplyResult => ({

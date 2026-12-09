@@ -84,3 +84,18 @@ output "migrate_new_param" {
   description = "SSM SecureString name that holds the member database URL during the copy (null when not clustered)."
   value       = one(module.db_member[*].migrate_new_param)
 }
+
+output "instance_role_name" {
+  description = "Name of the IAM role of the box. A project attaches its own grants to it."
+  value       = module.ec2.role_name
+}
+
+output "vpc_id" {
+  description = "Id of the VPC that holds the box."
+  value       = module.network.vpc_id
+}
+
+output "box_subnet_id" {
+  description = "Id of the subnet that holds the box."
+  value       = module.network.subnet_ids[0]
+}

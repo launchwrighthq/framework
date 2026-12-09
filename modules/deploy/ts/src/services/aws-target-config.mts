@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path';
-import { z } from '@launchwrighthq/kernel';
+import { LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { awsCredentials, bothKeys } from './aws.mts';
+import { cloudflareRanges } from './cloudflare-ips.mts';
 import { composeService } from './compose.mts';
 import { TERRAFORM_TIMEOUT_MS } from './terraform.mts';
 
@@ -38,7 +39,43 @@ export const awsTargetConfig = awsCredentials
     /** ec2 mode: the SSH host of the box. Default: the `eip` output. A tailnet name works. */
     sshHost: z.string().min(1).optional(),
     services: z.record(z.string(), composeService).default({}),
+    /** ec2 mode: with `cloudflareOnly`, the IPv4 ranges also become the Terraform variable `web_ingress_cidrs`. */
+    caddy: z.object({ cloudflareOnly: z.boolean().optional(), cloudflareRanges: cloudflareRanges.optional() }).loose().optional(),
   })
   .loose()
   .superRefine(bothKeys);
 export type AwsTargetConfig = z.infer<typeof awsTargetConfig>;
+
+/**
+ * The Terraform variable `web_ingress_cidrs` of an ec2 target with `caddy.cloudflareOnly`: the
+ * IPv4 ranges that Caddy accepts. A security group rule of the root has no IPv6 source, so the
+ * IPv6 ranges stay with Caddy. Empty when the target `vars` set the variable.
+ */
+export function ec2WebIngress(cfg: AwsTargetConfig): Record<string, unknown> {
+  if (cfg.caddy?.cloudflareOnly !== true || cfg.vars.web_ingress_cidrs !== undefined) return {};
+  const ranges = cfg.caddy.cloudflareRanges;
+  if (!ranges) {
+    throw new LaunchwrightError('deploy.target.config', `${cfg.target}: caddy.cloudflareOnly needs the ranges of cloudflare-ips.json beside the targets file: run lw deploy cloudflare-ips`, {
+      context: { target: cfg.target, key: 'caddy.cloudflareOnly' },
+    });
+  }
+  return { web_ingress_cidrs: ranges.v4 };
+}
+
+/**
+ * The rollout of an ec2 target logs in over SSH. Throws `deploy.aws.ssh` when the target `vars`
+ * give the box no key of user `deploy` or no source range for port 22, and the target names no
+ * `sshHost`.
+ */
+export function checkEc2Ssh(cfg: AwsTargetConfig): void {
+  if (cfg.mode !== 'ec2' || cfg.sshHost) return;
+  const key = cfg.vars.deploy_ssh_public_key;
+  const cidrs = cfg.vars.ssh_cidrs;
+  const missing = [...(typeof key === 'string' && key.trim() ? [] : ['deploy_ssh_public_key']), ...(Array.isArray(cidrs) && cidrs.length > 0 ? [] : ['ssh_cidrs'])];
+  if (missing.length === 0) return;
+  throw new LaunchwrightError(
+    'deploy.aws.ssh',
+    `${cfg.target}: the rollout cannot log in to the ec2 box: ${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} empty. Set vars.deploy_ssh_public_key (one ssh-ed25519 key line) and vars.ssh_cidrs (the source ranges of port 22), or set sshHost.`,
+    { context: { target: cfg.target, missing } },
+  );
+}

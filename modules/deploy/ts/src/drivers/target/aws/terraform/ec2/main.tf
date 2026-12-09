@@ -21,6 +21,9 @@ module "network" {
   app_name = var.app_name
   tags     = local.tags
   mode     = "ec2"
+
+  web_ingress_cidrs = var.web_ingress_cidrs
+  ssh_cidrs         = var.ssh_cidrs
 }
 
 module "rds" {
@@ -79,4 +82,6 @@ module "ec2" {
   root_volume_gb = var.root_volume_gb
   app_sg_id      = module.network.app_sg_id
   subnet_id      = module.network.subnet_ids[0]
+
+  deploy_ssh_public_key = var.deploy_ssh_public_key
 }

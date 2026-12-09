@@ -39,6 +39,10 @@ module "deploy_policy" {
   instance_id   = module.ec2.instance_id
   deploy_bucket = module.ec2.deploy_bucket
   ecr_repo_arn  = module.ecr.repository_arn
+
+  refresh_parameter_arns = var.db_cluster == "" ? [] : [
+    "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${var.cluster_prefix}/cluster/${var.db_cluster}/members/${var.app_name}/password",
+  ]
 }
 
 data "aws_iam_policy_document" "github_trust" {

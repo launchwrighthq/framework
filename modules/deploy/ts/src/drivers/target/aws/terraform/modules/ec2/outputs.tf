@@ -12,3 +12,8 @@ output "eip" {
   description = "Elastic IP associated with the instance."
   value       = aws_eip.app.public_ip
 }
+
+output "role_name" {
+  description = "Name of the IAM role of the instance."
+  value       = aws_iam_role.app.name
+}

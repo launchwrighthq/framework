@@ -106,7 +106,8 @@ resource "aws_security_group" "db" {
 }
 
 # ── App ingress ──────────────────────────────────────────────────────────────
-# ec2: public 80/443 straight to the box (Caddy/edge terminates there).
+# ec2: 80/443 straight to the box (Caddy/edge terminates there), from web_ingress_cidrs only.
+# The resource names keep "public": a rename would destroy and create the rules of a live box.
 resource "aws_security_group_rule" "app_http_public" {
   count             = var.mode == "ec2" ? 1 : 0
   type              = "ingress"
@@ -114,7 +115,7 @@ resource "aws_security_group_rule" "app_http_public" {
   protocol          = "tcp"
   from_port         = 80
   to_port           = 80
-  cidr_blocks       = ["0.0.0.0/0"]
+  cidr_blocks       = var.web_ingress_cidrs
   description       = "HTTP"
 }
 
@@ -125,8 +126,20 @@ resource "aws_security_group_rule" "app_https_public" {
   protocol          = "tcp"
   from_port         = 443
   to_port           = 443
-  cidr_blocks       = ["0.0.0.0/0"]
+  cidr_blocks       = var.web_ingress_cidrs
   description       = "HTTPS"
+}
+
+# ec2: port 22 for the compose rollout, from ssh_cidrs only. No range, no rule.
+resource "aws_security_group_rule" "app_ssh" {
+  count             = var.mode == "ec2" && length(var.ssh_cidrs) > 0 ? 1 : 0
+  type              = "ingress"
+  security_group_id = aws_security_group.app.id
+  protocol          = "tcp"
+  from_port         = 22
+  to_port           = 22
+  cidr_blocks       = var.ssh_cidrs
+  description       = "SSH"
 }
 
 # fargate + edge alb/both: the container port is reachable from the dedicated ALB. Gated on

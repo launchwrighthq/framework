@@ -10,6 +10,24 @@ import { awsWorld, noSleep } from '../../../support/worlds.mts';
 const [r1, r2] = CONTRACT_RELEASES;
 /** The container port of the web service of the ec2 project. */
 const WEB_PORT = 8080;
+/** The address of the ec2 box: the `eip` output of the fake Terraform. */
+const BOX = '198.51.100.7';
+/** The Terraform variables that give the rollout its SSH access to the box. */
+const SSH_VARS = { deploy_ssh_public_key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyForTests deploy@ci', ssh_cidrs: ['203.0.113.10/32'] };
+const RANGES = { v4: ['173.245.48.0/20', '103.21.244.0/22'], v6: ['2400:cb00::/32'] };
+
+/** An ec2 target with fake Terraform and a fake SSH host at the address of the box. */
+function ec2World(extra: Record<string, unknown> = {}): { target: AwsTarget; tf: FakeTerraform; ssh: FakeSshClient } {
+  const root = mkdtempSync(join(tmpdir(), 'lw-deploy-ec2-'));
+  const tf = new FakeTerraform();
+  tf.outputs = { eip: BOX };
+  const ssh = new FakeSshClient([BOX]);
+  const target = new AwsTarget(
+    { region: 'eu-west-1', mode: 'ec2', root, state: { bucket: 'app-tfstate' }, privateKey: 'k', services: { web: { port: WEB_PORT, health: '/health' } }, health: { attempts: 1, intervalMs: 0 }, vars: SSH_VARS, ...extra },
+    { terraform: tf, ssh, sleep: noSleep },
+  );
+  return { target, tf, ssh };
+}
 
 describe('aws target', () => {
   it('inits the S3 backend with a DynamoDB lock and pins the image by digest', async () => {
@@ -61,25 +79,70 @@ describe('aws target', () => {
   });
 
   it('ec2 mode applies the box, then rolls the app on it with compose over SSH', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'lw-deploy-ec2-'));
-    const tf = new FakeTerraform();
-    tf.outputs = { eip: '198.51.100.7' };
-    const ssh = new FakeSshClient(['198.51.100.7']);
-    const target = new AwsTarget(
-      { region: 'eu-west-1', mode: 'ec2', root, state: { bucket: 'app-tfstate' }, privateKey: 'k', services: { web: { port: WEB_PORT, health: '/health' } }, health: { attempts: 1, intervalMs: 0 } },
-      { terraform: tf, ssh, sleep: noSleep },
-    );
+    const { target, tf, ssh } = ec2World();
     expect(target.supports('rolling')).toBe(true);
     const plan = await target.plan(r1);
     expect(plan.nodes.map((n) => `${n.node}:${n.action}`)).toEqual(['terraform:update', 'ec2:update']);
-    expect(tf.calls[1]?.vars).toEqual({ app_name: 'app', aws_region: 'eu-west-1' });
+    expect(tf.calls[1]?.vars).toEqual({ app_name: 'app', aws_region: 'eu-west-1', ...SSH_VARS });
     const result = await target.apply(plan);
     expect(result).toMatchObject({ status: 'applied', target: 'aws' });
     expect(result.nodes).toEqual([
       { node: 'terraform', outcome: 'updated' },
       { node: 'ec2', outcome: 'updated' },
     ]);
-    expect(ssh.host('198.51.100.7').running?.digest).toBe(r1.digest);
+    expect(ssh.host(BOX).running?.digest).toBe(r1.digest);
     expect((await target.status())[0]?.digest).toBe(r1.digest);
+  });
+
+  it('ec2 mode with caddy.cloudflareOnly passes the IPv4 ranges as web_ingress_cidrs', async () => {
+    const { target, tf } = ec2World({ caddy: { cloudflareOnly: true, cloudflareRanges: RANGES } });
+    await target.plan(r1);
+    expect(tf.calls[1]).toMatchObject({ verb: 'plan', vars: { app_name: 'app', aws_region: 'eu-west-1', ...SSH_VARS, web_ingress_cidrs: RANGES.v4 } });
+  });
+
+  it('ec2 mode keeps the web_ingress_cidrs of the target vars over the Cloudflare ranges', async () => {
+    const own = ['203.0.113.0/24'];
+    const { target, tf } = ec2World({ caddy: { cloudflareOnly: true, cloudflareRanges: RANGES }, vars: { ...SSH_VARS, web_ingress_cidrs: own } });
+    await target.plan(r1);
+    expect(tf.calls[1]?.vars?.web_ingress_cidrs).toEqual(own);
+  });
+
+  it('ec2 mode without caddy.cloudflareOnly leaves web_ingress_cidrs to the default of the root', async () => {
+    const { target, tf } = ec2World({ caddy: { cloudflareOnly: false, cloudflareRanges: RANGES } });
+    await target.plan(r1);
+    expect(tf.calls[1]?.vars).not.toHaveProperty('web_ingress_cidrs');
+  });
+
+  it('ec2 mode refuses caddy.cloudflareOnly without the ranges before Terraform runs', async () => {
+    const { target, tf } = ec2World({ caddy: { cloudflareOnly: true } });
+    await expect(target.plan(r1)).rejects.toMatchObject({ code: 'deploy.target.config', context: { key: 'caddy.cloudflareOnly' } });
+    expect(tf.calls).toEqual([]);
+  });
+
+  it.each([
+    ['the key and the source list', {}, ['deploy_ssh_public_key', 'ssh_cidrs']],
+    ['the key', { ssh_cidrs: SSH_VARS.ssh_cidrs }, ['deploy_ssh_public_key']],
+    ['the source list', { deploy_ssh_public_key: SSH_VARS.deploy_ssh_public_key, ssh_cidrs: [] }, ['ssh_cidrs']],
+  ])('ec2 mode refuses to plan without %s and without sshHost, before Terraform runs', async (_, vars, missing) => {
+    const { target, tf } = ec2World({ vars });
+    const refused = await target.plan(r1).catch((err: unknown) => err);
+    expect(refused).toMatchObject({ code: 'deploy.aws.ssh', context: { target: 'aws', missing } });
+    expect((refused as Error).message).toContain('deploy_ssh_public_key');
+    expect((refused as Error).message).toContain('ssh_cidrs');
+    expect(tf.calls).toEqual([]);
+  });
+
+  it('ec2 mode refuses to apply a plan without the key and the source list', async () => {
+    const { target, tf } = ec2World({ vars: {} });
+    const plan = { target: 'aws', driver: 'aws', release: r1, nodes: [{ node: 'terraform', action: 'update' as const, from: null, to: r1.digest }], notes: [], detail: { dir: '/x', planFile: '/x/lw.tfplan', planDir: '/x', changes: true } };
+    await expect(target.apply(plan)).rejects.toMatchObject({ code: 'deploy.aws.ssh' });
+    expect(tf.calls).toEqual([]);
+  });
+
+  it('ec2 mode with sshHost plans without the key and the source list', async () => {
+    const { target, tf } = ec2World({ vars: {}, sshHost: BOX });
+    const plan = await target.plan(r1);
+    expect(plan.nodes.map((n) => n.node)).toEqual(['terraform', 'ec2']);
+    expect(tf.calls[1]?.vars).toEqual({ app_name: 'app', aws_region: 'eu-west-1' });
   });
 });

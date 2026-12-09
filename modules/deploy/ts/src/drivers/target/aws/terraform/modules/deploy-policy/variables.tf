@@ -5,7 +5,7 @@
 
 variable "mode" {
   type        = string
-  description = "'ec2' (tiny: tfstate + deploy bucket + SSM SendCommand + ECR push) or 'fargate' (broad: stack-wide refresh-read + ECR + ECS + PassRole + SSM params + logs)."
+  description = "'ec2' (tfstate + refresh-read of the stack + deploy bucket + SSM SendCommand + ECR push) or 'fargate' (broad: stack-wide refresh-read + ECR + ECS + PassRole + SSM params + logs)."
 
   validation {
     condition     = contains(["ec2", "fargate"], var.mode)
@@ -45,4 +45,10 @@ variable "ecr_repo_arn" {
   type        = string
   default     = ""
   description = "ec2 mode: this app's ECR repo ARN (module.ecr.repository_arn). fargate builds it from app_name."
+}
+
+variable "refresh_parameter_arns" {
+  type        = list(string)
+  default     = []
+  description = "ec2 mode: more SSM parameter ARNs that a plan of the root reads, for example the member password of a shared cluster."
 }

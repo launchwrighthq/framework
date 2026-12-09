@@ -45,6 +45,7 @@ synced:
   - [Picking the Secret Store](#picking-the-secret-store)
 - [Describing the Fleet](#describing-the-fleet)
   - [Targets](#targets)
+  - [An EC2 Box on AWS](#aws-ec2-box)
   - [Private Ports, Mounts and Extra Keys](#ports-mounts-extra-keys)
   - [Servers and Pools](#servers-and-pools)
   - [The Release Env](#the-release-env)
@@ -205,6 +206,51 @@ A `compose-ssh` or `digitalocean` target reads more keys from `[targets.<name>]`
 | `hostEnv` | An env file that the host keeps itself, for example `/etc/app/app.env`. |
 | `requiredKeys` | Env key names that each node must hold before a rollout. |
 | `backup` | The encrypted backup unit. See [Backups](#backups). |
+
+### An EC2 Box on AWS {#aws-ec2-box}
+
+An `aws` target with `mode = "ec2"` applies one EC2 box through Terraform, then rolls the app on
+it with compose over SSH as user `deploy`. Give the box a key and a source range for port 22 in
+the target `vars`:
+
+```toml
+[targets.production]
+driver = "aws"
+mode = "ec2"
+region = "eu-west-1"
+
+[targets.production.state]
+bucket = "podcasts-tfstate"
+
+[targets.production.vars]
+instance_type = "t4g.small"
+deploy_ssh_public_key = "ssh-ed25519 AAAA... deploy"
+ssh_cidrs = ["203.0.113.10/32"]
+```
+
+| Variable | Default | What it does |
+|---|---|---|
+| `web_ingress_cidrs` | `["0.0.0.0/0"]` | The IPv4 source ranges of ports 80 and 443. Terraform refuses an empty list. |
+| `ssh_cidrs` | `[]` | The IPv4 source ranges of port 22. An empty list opens no port. Terraform refuses `0.0.0.0/0`. |
+| `deploy_ssh_public_key` | `""` | One `ssh-ed25519` public key line for user `deploy`. |
+
+`lw deploy plan` and `lw deploy apply` stop with `deploy.aws.ssh` before Terraform runs when the
+key or `ssh_cidrs` is empty. Set `sshHost` in the target when the box has another way in, for
+example a tailnet name: the check then passes without the two variables.
+
+With `caddy.cloudflareOnly`, the target passes the IPv4 ranges of `cloudflare-ips.json` as
+`web_ingress_cidrs`. The security group then refuses a peer outside Cloudflare on ports 80 and
+443, before the connection reaches Caddy.
+
+A new box runs Ubuntu 24.04 in the architecture of `instance_type`, with an encrypted root
+volume. On its first boot it creates user `deploy` with the key, a registry login through the
+instance role, and the folders `/etc/<app_name>` and `/srv/<app_name>`. A change of the key, the
+image or the encryption does not reach a live box, and a plan never replaces the box for it. To
+replace the box on purpose, run `terraform apply -replace=module.ec2.aws_instance.app` in
+`.lw/deploy/<target>/ec2`.
+
+The root outputs `instance_role_name`, `vpc_id` and `box_subnet_id` for the grants and resources
+that the project adds. Its CI role can run `terraform plan` of the root.
 
 ### Private Ports, Mounts and Extra Keys {#ports-mounts-extra-keys}
 

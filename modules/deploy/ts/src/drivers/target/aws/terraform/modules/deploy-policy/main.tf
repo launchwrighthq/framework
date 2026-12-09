@@ -19,7 +19,7 @@ locals {
   ]
 }
 
-# ── ec2: tiny. tarball over SSM; image built in CI and pushed to ECR (box pulls). ──
+# ── ec2: the plan refresh (read), tarball over SSM, image built in CI and pushed to ECR. ──
 data "aws_iam_policy_document" "ec2" {
   count = var.mode == "ec2" ? 1 : 0
 
@@ -40,6 +40,55 @@ data "aws_iam_policy_document" "ec2" {
     effect    = "Allow"
     actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:DescribeTable"]
     resources = ["arn:aws:dynamodb:${var.aws_region}:${var.account_id}:table/${local.tflock_table}"]
+  }
+  # `terraform plan` of the ec2 root refreshes (reads) each resource of the stack. Every
+  # action here reads configuration only: no object, no parameter value and no secret.
+  statement {
+    sid    = "TerraformRefreshRead"
+    effect = "Allow"
+    actions = [
+      "sts:GetCallerIdentity",
+      "ec2:Describe*",
+      "ecr:Describe*",
+      "ecr:List*",
+      "ecr:GetRepositoryPolicy",
+      "ecr:GetLifecyclePolicy",
+      "rds:Describe*",
+      "rds:ListTagsForResource",
+      "s3:ListBucket",
+      "s3:GetBucket*",
+      "s3:GetAccelerateConfiguration",
+      "s3:GetEncryptionConfiguration",
+      "s3:GetLifecycleConfiguration",
+      "s3:GetReplicationConfiguration",
+      "iam:GetRole",
+      "iam:GetRolePolicy",
+      "iam:ListRolePolicies",
+      "iam:ListAttachedRolePolicies",
+      "iam:GetPolicy",
+      "iam:GetPolicyVersion",
+      "iam:GetInstanceProfile",
+      "iam:ListInstanceProfilesForRole",
+      "iam:GetOpenIDConnectProvider",
+      "iam:ListOpenIDConnectProviders",
+      "codebuild:BatchGetProjects",
+      "ecs:Describe*",
+      "ecs:List*",
+      "ssm:DescribeParameters",
+      "ssm:ListTagsForResource",
+    ]
+    resources = ["*"]
+  }
+  # The refresh reads three parameters by name: the public image parameter of Canonical,
+  # the CI env parameter of modules/cicd, and the member password of a shared cluster.
+  statement {
+    sid     = "TerraformRefreshParameters"
+    effect  = "Allow"
+    actions = ["ssm:GetParameter", "ssm:GetParameters"]
+    resources = concat([
+      "arn:aws:ssm:${var.aws_region}::parameter/aws/service/canonical/*",
+      "arn:aws:ssm:${var.aws_region}:${var.account_id}:parameter/${var.app_name}/ci/*",
+    ], var.refresh_parameter_arns)
   }
   statement {
     sid       = "DeployBucketList"
