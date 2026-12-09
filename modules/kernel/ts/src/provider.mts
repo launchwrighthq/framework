@@ -8,7 +8,7 @@ export interface Provider {
   /** Provider names that must register and boot first. */
   requires?: string[];
   /** The config section of the module. createApp validates it and throws BootError on a bad key. */
-  config?: { section: string; schema: ZodType };
+  config?: { section: string; schema: ZodType } | undefined;
   register(app: App): void;
   boot?(app: App): void | Promise<void>;
   shutdown?(app: App): void | Promise<void>;

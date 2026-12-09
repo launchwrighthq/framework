@@ -18,7 +18,7 @@ function findLiveEnv(from: string): string | null {
 
 /** Where the live keys are: the path in `LW_TEST_LIVE_ENV`, else the first live env file in `from` or above it. */
 export interface LiveEnvSource {
-  from?: string;
+  from?: string | undefined;
   env?: Record<string, string | undefined>;
 }
 

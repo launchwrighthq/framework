@@ -43,7 +43,7 @@ export interface Ga4PublicSettings {
   vitals: boolean;
   strict: boolean;
   /** The `via` overrides of `analytics.ga4.events`. */
-  events: Record<string, { via?: Ga4Via }>;
+  events: Record<string, { via?: Ga4Via | undefined }>;
   serverContainerUrl?: string;
   collectPath: string;
   surfaces: Record<Ga4Surface, Ga4SurfaceSettings>;

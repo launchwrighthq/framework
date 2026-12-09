@@ -25,7 +25,7 @@ import type { AnyLwTable } from '../services/table.mts';
 export interface SchemaSource {
   migrations?: string;
   tables?: AnyLwTable[];
-  adopt?: AdoptConfig;
+  adopt?: AdoptConfig | undefined;
 }
 
 /** Every test session gets these settings, so a leaked lock or transaction fails with a name. */

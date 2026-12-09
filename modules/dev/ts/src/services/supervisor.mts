@@ -86,15 +86,15 @@ interface Slot {
   backoff: Backoff;
   restarts: number;
   child?: ChildProcess;
-  pgid?: number;
+  pgid?: number | undefined;
   startedAt: number;
   /** Aborts the wait before a restart. */
-  wait?: AbortController;
+  wait?: AbortController | undefined;
   /** The spec of the next start after a restart(): the process exits, then starts with it at once. */
-  reload?: ProcessSpec;
+  reload?: ProcessSpec | undefined;
   /** A reload holds it: its exit is no crash, and it stays down until `release`. */
   /** Why the surface is held, as the exit line names it, for example `the reload`. */
-  held?: string;
+  held?: string | undefined;
   /** The number of starts. A reload waits for it to grow. */
   launches: number;
   /** True while a restart() waits for the old process group to end. */

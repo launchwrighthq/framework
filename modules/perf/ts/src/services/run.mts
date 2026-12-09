@@ -77,7 +77,7 @@ interface PageJob {
 }
 
 /** Runs Lighthouse `job.runs` times on one page and writes its reports. The first failed load ends the page. */
-async function measure(job: PageJob, runner: LighthouseRunner): Promise<{ page: PageSummary; lighthouse?: string }> {
+async function measure(job: PageJob, runner: LighthouseRunner): Promise<{ page: PageSummary; lighthouse?: string | undefined }> {
   const url = `${job.origin}${job.page}`;
   const stem = pageStem(job.page, job.index);
   const reports: Lhr[] = [];

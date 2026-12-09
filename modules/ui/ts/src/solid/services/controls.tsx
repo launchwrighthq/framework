@@ -6,10 +6,10 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: ButtonVariant;
+  variant?: ButtonVariant | undefined;
   size?: ButtonSize;
   /** Marks the button busy (`aria-busy`) and blocks clicks. */
-  loading?: boolean;
+  loading?: boolean | undefined;
 }
 
 export function Button(props: ButtonProps): JSX.Element {
@@ -30,9 +30,9 @@ export function Button(props: ButtonProps): JSX.Element {
 
 export interface InputProps extends JSX.InputHTMLAttributes<HTMLInputElement> {
   label: JSX.Element;
-  hint?: string;
+  hint?: string | undefined;
   /** An error message. It sets `aria-invalid` and is announced. */
-  error?: string;
+  error?: string | undefined | undefined;
 }
 
 export function Input(props: InputProps): JSX.Element {
@@ -62,9 +62,9 @@ export function Input(props: InputProps): JSX.Element {
 
 export interface TextareaProps extends JSX.TextareaHTMLAttributes<HTMLTextAreaElement> {
   label: JSX.Element;
-  hint?: string;
+  hint?: string | undefined;
   /** An error message. It sets `aria-invalid` and is announced. */
-  error?: string;
+  error?: string | undefined;
 }
 
 export function Textarea(props: TextareaProps): JSX.Element {

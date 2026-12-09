@@ -15,7 +15,7 @@ export interface ModuleEnvApp {
   path: string;
   modules?: string[];
   /** The processes of the app. A process with `modules` starts only those. */
-  processes?: { name: string; modules?: string[] }[];
+  processes?: { name: string; modules?: string[] | undefined }[];
 }
 
 /** `from` and each parent folder up to `root`. A folder outside `root` gives itself and `root`. */

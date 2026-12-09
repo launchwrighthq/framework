@@ -7,12 +7,12 @@ export interface DeployProcess {
   name: string;
   /** The command. Empty: the default entry of the image. */
   command: string;
-  port?: boolean;
-  lanes?: string[];
+  port?: boolean | undefined;
+  lanes?: string[] | undefined;
   /** The modules of the process, a subset of the app modules. Absent: every module of the app. */
-  modules?: string[];
+  modules?: string[] | undefined;
   /** The copies of the process, as `count` of the apps contract. A target renders this many services. Absent reads as 1. */
-  count?: number;
+  count?: number | undefined;
 }
 
 /** One app of the `apps` section, in the shape of `ResolvedApp` of the kernel. */
@@ -33,6 +33,10 @@ export interface DeployApp {
 export const APPS_FILE = 'contracts/apps.json';
 
 const ssrJson = z.object({ enabled: z.boolean(), stream: z.boolean().default(true), fallback: z.enum(['shell', 'error']).optional() });
+
+function ssrOf(s: z.infer<typeof ssrJson>): ResolvedSsr {
+  return { enabled: s.enabled, stream: s.stream, ...(s.fallback === undefined ? {} : { fallback: s.fallback }) };
+}
 
 const appsJson = z.object({
   apps: z.record(
@@ -69,8 +73,8 @@ export function parseApps(text: string, path = APPS_FILE): DeployApp[] {
     modules: a.modules,
     processes: Object.entries(a.processes).map(([p, proc]) => ({ name: p, ...proc })),
     ...(a.servedBy === undefined ? {} : { servedBy: a.servedBy }),
-    ...(a.ssr === undefined ? {} : { ssr: a.ssr }),
-    ...(a.miniApp === undefined ? {} : { miniApp: a.miniApp }),
+    ...(a.ssr === undefined ? {} : { ssr: ssrOf(a.ssr) }),
+    ...(a.miniApp === undefined ? {} : { miniApp: { mount: a.miniApp.mount, ssr: ssrOf(a.miniApp.ssr) } }),
   }));
 }
 

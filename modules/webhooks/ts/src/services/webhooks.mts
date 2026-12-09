@@ -62,6 +62,9 @@ export interface EndpointInput {
   owner?: EndpointOwner | undefined;
 }
 
+/** The fields that `updateEndpoint` changes. */
+export type EndpointPatch = { [K in keyof EndpointInput]?: EndpointInput[K] | undefined };
+
 /** An event for `send`. `id` is the `id` field of the body; a new UUID v7 when absent. */
 export interface OutboundEvent {
   name: string;
@@ -106,7 +109,7 @@ export class WebhookService {
   }
 
   /** Changes the URL, the event filter, the description or `active`. A new URL passes the URL check again. */
-  updateEndpoint(actor: Actor, id: string, patch: Partial<EndpointInput>, opts: WriteOptions = {}): Promise<Endpoint> {
+  updateEndpoint(actor: Actor, id: string, patch: EndpointPatch, opts: WriteOptions = {}): Promise<Endpoint> {
     return this.endpoints.updateEndpoint(actor, id, patch, opts);
   }
 

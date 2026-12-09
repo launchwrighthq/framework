@@ -45,7 +45,7 @@ export type ProviderBody = RequestInit['body'];
 export interface ProviderFetchInit<B extends ProviderBody = ProviderBody> {
   method: string;
   headers: Record<string, string>;
-  body?: B;
+  body?: Exclude<B, undefined>;
   redirect: 'manual';
   signal?: AbortSignal;
 }

@@ -16,7 +16,7 @@ export interface TelegramWebApp {
     start_param?: string;
     auth_date?: number;
   };
-  colorScheme?: 'light' | 'dark';
+  colorScheme?: 'light' | 'dark' | undefined;
   themeParams?: Record<string, string | undefined>;
   platform?: string;
   version?: string;

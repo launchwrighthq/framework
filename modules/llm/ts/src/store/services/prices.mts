@@ -53,7 +53,7 @@ export class PriceBook {
   }
 
   /** Adds a rate. A rate of the same driver, model and `effectiveFrom` is replaced. With `opts.tx`, the row joins the caller's transaction. */
-  async set(price: Omit<Price, 'effectiveFrom'> & { effectiveFrom?: Date }, opts: WriteOptions = {}): Promise<Price> {
+  async set(price: Omit<Price, 'effectiveFrom'> & { effectiveFrom?: Date | undefined }, opts: WriteOptions = {}): Promise<Price> {
     if (!price.driver || !price.model) throw new LaunchwrightError('llm.price.invalid', 'A price needs a driver and a model.');
     const values: Record<string, unknown> = { driver: price.driver, model: price.model, effectiveFrom: price.effectiveFrom ?? new Date(this.now()), source: price.source ?? '' };
     for (const k of PRICE_KEYS) {

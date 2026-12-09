@@ -175,7 +175,7 @@ export class EntitlementService {
    * the count of all rows that match the filter. The caller checks `payments.read`.
    */
   async page(tenantId: string, filter: EntitlementFilter = {}): Promise<{ rows: Entitlement[]; total: number }> {
-    const { limit } = pageWindow({ pageSize: filter.limit }, LIST_LIMITS);
+    const { limit } = pageWindow(filter.limit === undefined ? {} : { pageSize: filter.limit }, LIST_LIMITS);
     const conditions: SQL[] = [];
     if (filter.subject) conditions.push(this.ofSubject({ tenantId, ...filter.subject }));
     if (filter.feature) conditions.push(eq(entitlements.feature, filter.feature));

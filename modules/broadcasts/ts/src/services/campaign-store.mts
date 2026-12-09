@@ -17,7 +17,7 @@ export const CAMPAIGN_PAGE = { max: 100 } as const;
 /** The limit and the offset of one page. Throws `db.page.invalid` for a page size outside 1 to 100. */
 function campaignWindow(q: CampaignQuery): { limit: number; offset: number } {
   if (q.limit === undefined && q.offset === undefined) return pageWindow(q, CAMPAIGN_PAGE);
-  return { limit: pageWindow({ pageSize: q.limit }, CAMPAIGN_PAGE).limit, offset: q.offset ?? 0 };
+  return { limit: pageWindow(q.limit === undefined ? {} : { pageSize: q.limit }, CAMPAIGN_PAGE).limit, offset: q.offset ?? 0 };
 }
 
 export const EDITABLE: readonly CampaignState[] = ['draft', 'scheduled'];

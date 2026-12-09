@@ -51,7 +51,7 @@ export interface TestCommandOptions {
   app?: unknown;
   /** Tests replace the runners, the services, the worker report, the clock and the stress loops. */
   runners?: { vitest: Runner; pytest: Runner; playwright?: Runner };
-  services?: RunOptions['services'];
+  services?: RunOptions['services'] | undefined;
   /** Loads `@launchwrighthq/dev` for the default services. Tests replace it. */
   loadDev?: ServicesOptions['loadDev'];
   workers?: WorkerReport;

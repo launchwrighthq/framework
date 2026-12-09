@@ -13,11 +13,11 @@ export const vastCostConfig = z.strictObject({
 });
 
 interface Charge {
-  type?: string | null;
-  amount?: number | null;
-  start?: number | null;
-  metadata?: { label?: string | null } | null;
-  items?: Charge[] | null;
+  type?: string | null | undefined;
+  amount?: number | null | undefined;
+  start?: number | null | undefined;
+  metadata?: { label?: string | null | undefined } | null | undefined;
+  items?: Charge[] | null | undefined;
 }
 const charge: z.ZodType<Charge> = z.lazy(() =>
   z.object({

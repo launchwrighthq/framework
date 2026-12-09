@@ -23,7 +23,7 @@ export interface ConfigCommandOptions {
   /** The project config. Section `db` opens the database; section `config` gives the machine id, channel, scopes and Python keys. */
   config?: Record<string, unknown>;
   /** The project registry. The CLI loads it from the project. */
-  registry?: ConfigRegistry;
+  registry?: ConfigRegistry | undefined;
   /** Opens the database. Default: `createDb` from config `db`. */
   connect?: (cfg: DbConfig) => Promise<Db>;
   /** The actor of `set` and `reset` when `--actor` is absent. Default `cli:<os user>`. */

@@ -103,7 +103,7 @@ export interface LockOptions {
   /** The time source of the wait. Default: `systemClock`. */
   clock?: Clock;
   /** The budget of one `ps` call that checks the holder where `/proc` is missing (`dev.limits.psTimeoutMs`). */
-  psTimeoutMs?: number;
+  psTimeoutMs?: number | undefined;
 }
 
 /**

@@ -26,7 +26,7 @@ export interface LocaleResolver {
 export interface LocaleResolverConfig {
   locales: string[];
   /** The locale when nothing else matches. The first locale when not set. */
-  defaultLocale?: string;
+  defaultLocale?: string | undefined;
   legacy?: Record<string, string>;
   /** The cookie that holds the stored choice. */
   cookie?: string;

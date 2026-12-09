@@ -112,6 +112,7 @@ describe('table name types', () => {
 
   it('types the name as the default name, keeps it in extend(), and gives string for a key that is not a literal', () => {
     const wide = extend(users, { motto: col.text().nullable() });
+    expect(metaOf(wide)).toBeDefined();
     expectTypeOf<(typeof users)['_']['name']>().toEqualTypeOf<'auth_users'>();
     expectTypeOf<(typeof wide)['_']['name']>().toEqualTypeOf<'auth_users'>();
     const jobs = table('ai-media', 'renderJobs', { id: col.id() });

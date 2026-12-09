@@ -65,7 +65,7 @@ describe('lw db', () => {
     const cwd = await project();
     const pglite = track(openDb({ driver: 'pglite' }));
     const urls: Array<string | undefined> = [];
-    const connect = async (cfg: { url?: string }): Promise<Db> => {
+    const connect = async (cfg: { url?: string | undefined }): Promise<Db> => {
       urls.push(cfg.url);
       return { ...pglite, close: async () => undefined };
     };
@@ -442,7 +442,7 @@ describe('lw db adopt --baseline', () => {
     return { ...db, execute, close: async () => undefined } as unknown as Db;
   }
 
-  function pgOptions(cwd: string, connect: (cfg: { url?: string }) => Promise<Db>) {
+  function pgOptions(cwd: string, connect: (cfg: { url?: string | undefined }) => Promise<Db>) {
     const config = { db: { driver: 'pg', url: TARGET_URL, adopt: { from: 'baseline', through: '0000_baseline.sql' } } };
     return options(cwd, { config, connect });
   }

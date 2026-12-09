@@ -29,7 +29,7 @@ export interface LoraDeps {
   /** The time source of `reviewedAt`. Without it, the system clock. */
   readonly clock?: Clock;
   /** The bus that gets the events of `events.mts` after each change. */
-  readonly events?: Pick<EventBus, 'emit'>;
+  readonly events?: Pick<EventBus, 'emit'> | undefined;
 }
 
 type Row = typeof loras.$inferSelect;

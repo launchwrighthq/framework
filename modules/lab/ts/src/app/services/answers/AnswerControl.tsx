@@ -10,7 +10,7 @@ export interface AnswerControlProps {
   kind: AnswerKind;
   /** The variants of `choice`, the labels of `label`, and the two sides of `pair` in order. */
   options: readonly AnswerOption[];
-  initial?: { value: string | number; note?: string };
+  initial?: { value: string | number; note?: string } | undefined;
   onSend(value: string | number, note: string | undefined): Promise<void>;
   /** Default "Send". */
   sendLabel?: string;

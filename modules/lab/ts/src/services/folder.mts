@@ -105,7 +105,7 @@ export async function existingExperiment(root: string, slug: string): Promise<st
  * The variants of an experiment: `meta.json` `variants`, or for a `ui` experiment without them,
  * one per file in `variants/`, `current` first.
  */
-export async function experimentVariants(dir: string, meta: Pick<LabMeta, 'variants'>): Promise<Array<{ id: string; name: string; caption?: string }>> {
+export async function experimentVariants(dir: string, meta: Pick<LabMeta, 'variants'>): Promise<Array<{ id: string; name: string; caption?: string | undefined }>> {
   if (meta.variants) return meta.variants;
   const ids = new Set(
     (await namesIn(join(dir, 'variants'), 'file')).filter((name) => VARIANT_EXTS.has(extname(name))).map((name) => name.slice(0, -extname(name).length)),

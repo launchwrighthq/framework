@@ -160,7 +160,7 @@ export class ApprovalService implements Approvals {
   }
 
   async list(actor: Actor, filter: ApprovalFilter = {}): Promise<ApprovalRequest[]> {
-    const { limit } = pageWindow({ pageSize: filter.limit }, { max: this.cfg.maxLimit, size: this.cfg.defaultLimit });
+    const { limit } = pageWindow(filter.limit === undefined ? {} : { pageSize: filter.limit }, { max: this.cfg.maxLimit, size: this.cfg.defaultLimit });
     const offset = filter.offset ?? 0;
     if (!Number.isInteger(offset) || offset < 0) {
       throw new LaunchwrightError('approvals.list.offset', 'The approvals page offset must be an integer of 0 or more.', { context: { offset } });

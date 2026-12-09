@@ -220,8 +220,8 @@ function toList(v: string | readonly string[] | undefined): readonly string[] | 
   return typeof v === 'string' ? [v] : [...v];
 }
 
-function defined<T extends object>(o: T): Partial<T> {
-  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+function defined<T extends object>(o: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
 }
 
 function mergeGroup(parent: Frame, o: GroupOptions, version?: string): Frame {

@@ -12,8 +12,8 @@ const GOOD: Record<string, Answer> = {
 };
 
 /** A fetch that answers each path from `answers` and records each URL and its redirect mode. */
-function host(answers: Record<string, Answer>): { fetch: typeof fetch; calls: Array<{ url: string; redirect?: RequestRedirect }> } {
-  const calls: Array<{ url: string; redirect?: RequestRedirect }> = [];
+function host(answers: Record<string, Answer>): { fetch: typeof fetch; calls: Array<{ url: string; redirect?: RequestRedirect | undefined }> } {
+  const calls: Array<{ url: string; redirect?: RequestRedirect | undefined }> = [];
   const fake = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
     calls.push({ url, redirect: init?.redirect });

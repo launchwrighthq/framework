@@ -30,7 +30,7 @@ function signedData(action: string, args: string[] = []): string {
 
 interface Order {
   step: 'size' | 'name' | 'confirm';
-  size?: string;
+  size?: string | undefined;
   name?: string;
 }
 
@@ -196,7 +196,7 @@ describe('wizard (security)', () => {
 
   it('signs a long button through the hash ref and still verifies it', async () => {
     const long = 'x'.repeat(60);
-    const wide = defineWizard<{ picked?: string }>({
+    const wide = defineWizard<{ picked?: string | undefined }>({
       id: 'wide',
       start: () => ({}),
       reduce: (state, event) => (event.type === 'action' && event.action === 'pick' ? { done: { picked: event.args[0] } } : { state }),

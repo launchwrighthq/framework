@@ -33,7 +33,7 @@ describe('status', () => {
 
   it('turns the address check off for the configured hosts only and follows no redirect', async () => {
     const cfg = monitoringConfig.parse(fullConfig());
-    const calls: Array<{ url: string; allowPrivate?: boolean; maxRedirects?: number; redirect?: string }> = [];
+    const calls: Array<{ url: string; allowPrivate?: boolean | undefined; maxRedirects?: number | undefined; redirect?: string | undefined }> = [];
     const fake: SafeFetch = async (url, init = {}) => {
       calls.push({ url: String(url), allowPrivate: init.allowPrivate, maxRedirects: init.maxRedirects, redirect: init.redirect });
       if (String(url).includes('logs.example.com')) return new Response('', { status: 502 });

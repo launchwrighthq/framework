@@ -66,7 +66,7 @@ export class ProxyEndpoint {
   readonly username?: string;
   readonly country?: string;
   readonly exitIp?: string;
-  readonly #password?: string;
+  readonly #password?: string | undefined;
 
   constructor(f: ProxyFields) {
     if (!PROXY_SCHEMES.includes(f.scheme)) {
@@ -199,7 +199,7 @@ export interface Replacement {
 export interface ProxyProvider extends Driver {
   readonly profile: string;
   /** The plan that `inventory()` lists, for example the Webshare `planId`. */
-  readonly plan?: string;
+  readonly plan?: string | undefined;
   /** The countries that a gateway serves. Undefined: every country, or the provider decides. */
   readonly countries?: readonly string[];
   /** The static proxies of the account. Without the capability `inventory`, an empty list. */

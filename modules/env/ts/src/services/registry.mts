@@ -17,7 +17,7 @@ export interface EnvKey {
   secret: boolean;
   required: boolean;
   default?: string;
-  enum?: string[];
+  enum?: string[] | undefined;
   /** The apps and app processes (`<app>.<process>`) that get the key besides the apps whose modules declare it. */
   apps?: string[];
   summary: string;

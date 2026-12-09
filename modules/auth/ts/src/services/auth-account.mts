@@ -55,7 +55,7 @@ export class AuthAccount {
    * audience of the actor's session, and the real user in `impersonator_id`. Writes the audit row
    * `auth.impersonate.start` as the real user.
    */
-  async impersonate(actor: Actor & { kind?: string; audience?: string }, userId: string, place: Place): Promise<{ token: string; session: SessionInfo }> {
+  async impersonate(actor: Actor & { kind?: string; audience?: string | undefined }, userId: string, place: Place): Promise<{ token: string; session: SessionInfo }> {
     if (actor.impersonatorId !== undefined || actor.kind === 'impersonation') {
       throw authError(403, 'auth.impersonate.nested', 'An impersonation cannot start another impersonation');
     }

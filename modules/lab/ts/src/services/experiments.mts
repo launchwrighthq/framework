@@ -15,16 +15,16 @@ export interface ExperimentSummary {
   type: ExperimentType | null;
   status: Status | null;
   question: string;
-  variants: Array<{ id: string; name: string; caption?: string }>;
-  picked?: string[];
-  note?: string;
-  reason?: string;
-  ref?: string;
-  spec?: string;
-  follows?: string;
-  ask?: LabMeta['ask'];
-  custom?: LabMeta['custom'];
-  extend?: LabMeta['extend'];
+  variants: Array<{ id: string; name: string; caption?: string | undefined }>;
+  picked?: string[] | undefined;
+  note?: string | undefined;
+  reason?: string | undefined;
+  ref?: string | undefined;
+  spec?: string | undefined;
+  follows?: string | undefined;
+  ask?: LabMeta['ask'] | undefined;
+  custom?: LabMeta['custom'] | undefined;
+  extend?: LabMeta['extend'] | undefined;
   /** The answer files: one per person and item. */
   answers: number;
   /** The USD of every run, summed. Null when the experiment has no run. */

@@ -6,9 +6,9 @@ import type { ConsentStore } from './consent.mts';
 
 /** Where this launch came from, in GA4 names. An empty part is left out. */
 export interface AnalyticsCampaign {
-  source?: string;
-  medium?: string;
-  name?: string;
+  source?: string | undefined;
+  medium?: string | undefined;
+  name?: string | undefined;
 }
 
 /** One tag of the page: a GA4 stream (`G-...`) or a Google Ads tag (`AW-...`). */
@@ -67,31 +67,31 @@ export interface AnalyticsOptions {
   /** Where the remembered user id lives. Default `localStorage` when the page has it. */
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
   /** Where gtag.js runs. Default `main`. */
-  loader?: Ga4Loader;
+  loader?: Ga4Loader | undefined;
   /** When the tag network starts. Default `consent`. */
-  start?: Ga4Start;
+  start?: Ga4Start | undefined;
   /** The latest start of `signal`, in milliseconds after `initAnalytics`. Default 8000. */
-  startCeilingMs?: number;
+  startCeilingMs?: number | undefined;
   /** Default `gtag`. */
   transport?: AnalyticsTransport;
   /** The collect route of the `server` transport. Default `/v1/analytics/collect`. */
-  collectPath?: string;
+  collectPath?: string | undefined;
   /** The surface of the page, sent to the collect route. */
-  surface?: Ga4Surface;
+  surface?: Ga4Surface | undefined;
   /** `analytics.ga4.mode`. With `server`, the default transport is `server`. */
-  mode?: Ga4Mode;
+  mode?: Ga4Mode | undefined;
   /** The `via` overrides of `analytics.ga4.events`. */
-  events?: Readonly<Record<string, { via?: Ga4Via }>>;
+  events?: Readonly<Record<string, { via?: Ga4Via | undefined }>> | undefined;
   /** Refuse an event name that no definition registered. */
-  strict?: boolean;
+  strict?: boolean | undefined;
   /** Send LCP, INP, CLS, FCP and TTFB as `web_vitals` events after the start. */
-  vitals?: boolean;
+  vitals?: boolean | undefined;
   /** The server-side tag container that gtag sends to. */
-  serverContainerUrl?: string;
+  serverContainerUrl?: string | undefined;
   /** Throw a catalogue or routing error. Default: `import.meta.env.DEV`. Else the error goes to `onError`. */
   dev?: boolean;
   /** The folder of the Partytown library. Default `/~partytown/`. */
-  partytownLib?: string;
+  partytownLib?: string | undefined;
   timers?: AnalyticsTimers;
   /** Default `navigator.sendBeacon`. */
   beacon?: (url: string, body: Blob) => boolean;

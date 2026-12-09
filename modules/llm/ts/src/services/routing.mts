@@ -15,7 +15,7 @@ export interface RouteLink {
 /** The routing section: the contract object plus a fallback chain. */
 export interface Routing {
   tasks: Record<string, string>;
-  overrides?: Array<{ when: { locale?: string; tenant?: string }; tasks: Record<string, string> }>;
+  overrides?: Array<{ when: { locale?: string | undefined; tenant?: string | undefined }; tasks: Record<string, string> }>;
   /** The chain of a task that has no chain of its own. */
   fallback?: string;
   /** The limits of each task, for every chain of the task. */

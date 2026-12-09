@@ -15,7 +15,7 @@ export interface LabFrameProps {
   box: { width: number; height: number };
   shot?: boolean;
   /** Gets the states that the live frame names on its `<html>` in `data-lab-states`, after each load. */
-  onStates?(states: string[]): void;
+  onStates?: ((states: string[]) => void) | undefined;
 }
 
 /** The `data-lab-states` of a loaded frame. A frame of another origin, or one that names no states, gives undefined. */

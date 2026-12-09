@@ -124,6 +124,7 @@ export class ModalEvents {
     if (opts.tx) return withTx(this, opts.tx).recordShown(tenantId, subject, req);
     const variant = await this.groupOf(tenantId, subject, req);
     const now = this.now();
+    const unseen = and(eq(modalsEvents.tenantId, tenantId), subjectIs(subject), eq(modalsEvents.shownSeen, false));
     const written = await this.db
       .insert(modalsEvents)
       .values({
@@ -147,7 +148,7 @@ export class ModalEvents {
           shownSeen: true,
           shownAt: sql`least(${modalsEvents.shownAt}, excluded.shown_at)`,
         },
-        setWhere: and(eq(modalsEvents.tenantId, tenantId), subjectIs(subject), eq(modalsEvents.shownSeen, false)),
+        ...(unseen === undefined ? {} : { setWhere: unseen }),
       })
       .returning({ id: modalsEvents.id });
     if (written.length === 0) return false;
@@ -163,13 +164,14 @@ export class ModalEvents {
     if (opts.tx) return withTx(this, opts.tx).recordClosed(tenantId, subject, req);
     const now = this.now();
     const closed = { outcome: req.outcome ?? null, face: req.face ?? null, closedAt: now };
+    const open = and(eq(modalsEvents.tenantId, tenantId), subjectIs(subject), isNull(modalsEvents.closedAt));
     const written = await this.db
       .insert(modalsEvents)
       .values({ tenantId, showId: req.showId, ...subjectColumns(subject), modal: req.modal, surface: req.surface, shownAt: now, ...closed })
       .onConflictDoUpdate({
         target: modalsEvents.showId,
         set: closed,
-        setWhere: and(eq(modalsEvents.tenantId, tenantId), subjectIs(subject), isNull(modalsEvents.closedAt)),
+        ...(open === undefined ? {} : { setWhere: open }),
       })
       .returning({ variant: modalsEvents.variant });
     const row = written[0];

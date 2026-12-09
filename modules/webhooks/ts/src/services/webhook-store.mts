@@ -69,7 +69,7 @@ export class WebhookStore {
 
   /** Checks `limit` and `offset` of a page. Throws `db.page.invalid` (the limit) or `webhooks.list.offset`. */
   checkPage(page: PageInput, defaultLimit: number): { limit: number; offset: number } {
-    const { limit } = pageWindow({ pageSize: page.limit }, { size: defaultLimit });
+    const { limit } = pageWindow(page.limit === undefined ? {} : { pageSize: page.limit }, { size: defaultLimit });
     const offset = page.offset ?? 0;
     if (!Number.isInteger(offset) || offset < 0) {
       throw new LaunchwrightError('webhooks.list.offset', 'The page offset must be an integer of 0 or more.', { context: { offset } });

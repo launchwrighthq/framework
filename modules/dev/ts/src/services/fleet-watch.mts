@@ -77,7 +77,7 @@ export interface CodeWatchOptions {
 
 /** The code watch of one run. `start` hashes the tree, then watches it. */
 export class CodeWatch {
-  private pending?: AbortController;
+  private pending?: AbortController | undefined;
   private checking: Promise<void> = Promise.resolve();
   private handle?: { stop(): void };
   private lastCode = '';

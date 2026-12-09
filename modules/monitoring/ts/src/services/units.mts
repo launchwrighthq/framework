@@ -15,9 +15,9 @@ export interface Unit {
   /** The route VictoriaMetrics scrapes, or null for a service it does not scrape. */
   metrics: string | null;
   /** The public name the proxy serves for this service. */
-  hostname?: string;
+  hostname?: string | undefined;
   /** The origin of the service on a private network (`glitchtip.url`). No proxy serves it. */
-  url?: string;
+  url?: string | undefined;
   /** True when compose publishes the port on `bind`. */
   published: boolean;
 }

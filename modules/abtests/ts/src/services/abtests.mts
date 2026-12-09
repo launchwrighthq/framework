@@ -28,7 +28,7 @@ export interface ExposureInput {
   surface: string;
   /** The group the client drew, with its proof. Absent: the server picks. */
   group?: string;
-  proof?: string;
+  proof?: string | undefined;
   subjectRef?: string;
 }
 

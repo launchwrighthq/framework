@@ -31,16 +31,16 @@ export interface ComposeService {
   source: string;
   keys?: ImageKeys;
   /** The configured keys of `dev.services.<kind>` of a built-in kind. A missing key takes its default. */
-  user?: string;
-  password?: string;
-  database?: string;
-  vhost?: string;
-  volume?: string;
-  shmSize?: string;
+  user?: string | undefined;
+  password?: string | undefined;
+  database?: string | undefined;
+  vhost?: string | undefined;
+  volume?: string | undefined;
+  shmSize?: string | undefined;
   /** MinIO: the buckets that `up` creates. */
-  buckets?: string[];
+  buckets?: string[] | undefined;
   /** Compose service keys from `extra`, written as they are. */
-  extra?: Record<string, unknown>;
+  extra?: Record<string, unknown> | undefined;
 }
 
 /**

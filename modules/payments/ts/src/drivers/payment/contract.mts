@@ -178,7 +178,7 @@ export interface PaymentEvent {
   renewal?: boolean;
   /** A dispute (chargeback) of the payment of `chargeRef`: `open` moves it to `disputed`, `won` back, `lost` to `refunded`. */
   dispute?: { ref: string; state: 'open' | 'won' | 'lost' };
-  subscription?: SubscriptionUpdate;
+  subscription?: SubscriptionUpdate | undefined;
   /** The fill transactions of a crypto payment, for `verifySettlement`. */
   chain?: { chainId: number; txHashes: string[] };
   /**

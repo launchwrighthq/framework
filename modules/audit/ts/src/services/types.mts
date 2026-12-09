@@ -18,7 +18,7 @@ export interface AuditRecordInput {
   action: string;
   /** What changed. Absent or null for a row with no entity, such as a system event. */
   entity?: string | null;
-  entityId?: string | null;
+  entityId?: string | null | undefined;
   /** The state before the write. Null or undefined for a create. */
   before: unknown;
   /** The state after the write. Null or undefined for a delete. */

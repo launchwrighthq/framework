@@ -43,7 +43,7 @@ export interface DevApi {
 
 export interface ServicesOptions {
   /** `docker compose`. Default: the real binary. */
-  runner?: ComposeRunner;
+  runner?: ComposeRunner | undefined;
   /** The machine-wide state folder. Default: `LW_CONFIG_DIR`, else `~/.config/launchwright`. */
   configDir?: string;
   /** Loads `@launchwrighthq/dev`. Tests replace it. */

@@ -6,15 +6,15 @@ export interface CorsOptions {
   /** The allowed origins, such as `https://app.example.com`, or `*` for any origin. */
   origins: readonly string[] | '*';
   /** The allowed methods. The default is GET, HEAD, POST, PUT, PATCH, DELETE. */
-  methods?: readonly string[];
+  methods?: readonly string[] | undefined;
   /** The allowed request headers. The default allows the headers that the preflight asks for. */
-  headers?: readonly string[];
+  headers?: readonly string[] | undefined;
   /** Response headers that the browser may read. The default is `x-lw-release`. */
-  exposeHeaders?: readonly string[];
+  exposeHeaders?: readonly string[] | undefined;
   /** Allow cookies and the `Authorization` header. */
-  credentials?: boolean;
+  credentials?: boolean | undefined;
   /** How long the browser may keep a preflight answer, in seconds. The default is 600. */
-  maxAge?: number;
+  maxAge?: number | undefined;
 }
 
 const DEFAULT_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];

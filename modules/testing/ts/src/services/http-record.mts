@@ -6,8 +6,8 @@ import { parse as parseToml } from 'smol-toml';
 
 /** One request and its answer in the recorded HTTP format. */
 export interface HttpExchange {
-  request: { method: string; url: string; headers: Record<string, string>; body?: string | object };
-  response: { status: number; headers: Record<string, string>; body?: string | object };
+  request: { method: string; url: string; headers: Record<string, string>; body?: string | object | undefined };
+  response: { status: number; headers: Record<string, string>; body?: string | object | undefined };
 }
 
 /** One recorded HTTP file. TS and Python read the same files. */

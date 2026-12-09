@@ -75,7 +75,7 @@ describe('providerRequest', () => {
 
   it('never sends the bearer header to a redirect target', async () => {
     const trap = await redirectTrap();
-    const realFetch: ProviderFetch = (url, init) => fetch(url, init);
+    const realFetch: ProviderFetch = (url, { body, ...init }) => fetch(url, body === undefined ? init : { ...init, body });
     await expect(providerRequest(realFetch, { area: 'ci.registry', supplier: 'ghcr', req: { url: `${trap.origin}/v2/`, headers: { authorization: TOKEN } } })).rejects.toMatchObject({
       code: 'ci.registry.redirect',
     });

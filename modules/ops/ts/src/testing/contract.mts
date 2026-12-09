@@ -37,7 +37,7 @@ async function rejection(p: Promise<unknown>): Promise<LaunchwrightError> {
  * balance or quota the healthy fixture holds. `needsPerson: false` marks a probe that proves a
  * credential only and has no answer that needs a person: the `low` parts then end without a check.
  */
-export function statusContract(opts: { arrange(d: StatusProbe, s: StatusScenario): void; healthy?: Pick<StatusReading, 'balance' | 'quota'>; needsPerson?: boolean }) {
+export function statusContract(opts: { arrange(d: StatusProbe, s: StatusScenario): void; healthy?: Pick<StatusReading, 'balance' | 'quota'> | undefined; needsPerson?: boolean }) {
   const needsPerson = opts.needsPerson ?? true;
   return defineContract<StatusProbe>('ops.status', STATUS_SPEC_VERSION, [
     {

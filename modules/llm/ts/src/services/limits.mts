@@ -6,15 +6,15 @@ import { LlmError, type LlmErrorFacts } from './errors.mts';
 /** The limits of one task. An absent field keeps the profile timeout, `retry.attempts` or no budget. */
 export interface TaskLimits {
   /** The longest time of one attempt. The shorter of it and the profile timeout applies. */
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
   /** The retries after the first attempt on one link. It replaces `retry.attempts` for the task. */
-  attempts?: number;
+  attempts?: number | undefined;
   /** The longest time of the whole call, across every link, retry and wait. */
-  budgetMs?: number;
+  budgetMs?: number | undefined;
   /** `stop` (the default) ends the call at a 400 or 422; `next` tries the next link with no retry. */
-  onInvalid?: 'stop' | 'next';
+  onInvalid?: 'stop' | 'next' | undefined;
   /** `fail` (the default) fails an answer that stopped at `max_tokens` with kind `truncated`; `accept` keeps it. */
-  onTruncated?: 'fail' | 'accept';
+  onTruncated?: 'fail' | 'accept' | undefined;
 }
 
 /** The problem of one call limit, or undefined for a good value. The same checks as the config. */

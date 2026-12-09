@@ -47,7 +47,7 @@ export interface MailMessage {
   headers?: Record<string, string>;
   attachments?: MailAttachment[];
   /** Name to value. Names and values hold letters, digits, `_` and `-`. */
-  tags?: Record<string, string>;
+  tags?: Record<string, string> | undefined;
   /** 1 to 256 printable ASCII characters. */
   idempotencyKey?: string;
   /**

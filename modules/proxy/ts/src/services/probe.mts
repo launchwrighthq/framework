@@ -48,7 +48,7 @@ export type ProbeObservation =
 export type TokenScope = 'PROVIDER' | 'SESSION' | 'TRANSIENT';
 
 /** Provider error tokens by the scope that each one sets, such as `{ PROVIDER: ['TRAFFIC_EXHAUSTED'] }`. */
-export type FaultTokens = Partial<Record<TokenScope, readonly string[]>>;
+export type FaultTokens = { [K in TokenScope]?: readonly string[] | undefined };
 
 /**
  * Per-driver rules. `refused` is the scope of a refused connection to the proxy. A token of

@@ -21,7 +21,7 @@ async function arrive(path = '/'): Promise<void> {
 
 /** A prepare that answers `answer` after `ms` of the fake clock. */
 const after =
-  (ms: number, answer: boolean): ModalCandidate['prepare'] =>
+  (ms: number, answer: boolean): NonNullable<ModalCandidate['prepare']> =>
   async () => {
     await clock.sleep(ms);
     return answer;

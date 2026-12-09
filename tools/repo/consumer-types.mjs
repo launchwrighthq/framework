@@ -60,18 +60,22 @@ function knownPeerImport([, file, code, message], packages) {
 
 /**
  * Splits the tsc output into `{ known, errors }`. `known` counts the errors of `knownPeerImport`.
- * `errors` holds every other error with its detail lines.
+ * `errors` holds every other error with its detail lines. A file with a known peer import is not
+ * judged: the absent peer leaves its values untyped, so each later error there follows from the import.
  */
 export function sortErrors(output, packages) {
+  const lines = output.split('\n');
+  const heads = lines.map((line) => ERROR_LINE.exec(line));
+  const unjudged = new Set(heads.filter((head) => head !== null && knownPeerImport(head, packages)).map((head) => head[1]));
   const errors = [];
   let known = 0;
   let keep = true;
-  for (const line of output.split('\n')) {
-    const head = ERROR_LINE.exec(line);
-    if (head !== null) keep = !knownPeerImport(head, packages);
-    if (head !== null && !keep) known += 1;
+  lines.forEach((line, i) => {
+    const head = heads[i];
+    if (head !== null) keep = !unjudged.has(head[1]);
+    if (head !== null && !keep) known += knownPeerImport(head, packages) ? 1 : 0;
     else if (keep && line.trim() !== '') errors.push(line);
-  }
+  });
   return { known, errors: errors.join('\n') };
 }
 

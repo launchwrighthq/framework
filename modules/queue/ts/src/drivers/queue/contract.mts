@@ -155,7 +155,7 @@ export interface QueueDriver extends Driver {
   /** The longest delay that `runAt` can give, for a driver with a limit (SQS: 15 minutes). */
   readonly maxDelayMs?: number | undefined;
   /** The clock that the lease, delay and retry times of the driver come from. The contract suite advances a fake clock here. */
-  readonly clock?: Clock;
+  readonly clock?: Clock | undefined;
   /** The effect ledger of the driver. With none, `ctx.effect` throws `queue.effect.ledger`. */
   readonly effects?: EffectStore | undefined;
   /** Adds a job and returns its id. */

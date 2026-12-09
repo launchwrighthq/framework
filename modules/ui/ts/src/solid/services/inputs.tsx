@@ -19,8 +19,8 @@ export interface FieldControlProps {
 
 export interface FieldProps {
   label: JSX.Element;
-  hint?: string;
-  error?: string;
+  hint?: string | undefined;
+  error?: string | undefined;
   id?: string;
   class?: string;
   /** Renders the control with the attributes that link it to the label, the hint and the error. */
@@ -297,9 +297,9 @@ export function CodeInput(props: CodeInputProps): JSX.Element {
 export interface CopyButtonProps {
   text: string;
   /** The button label. Default "Copy". */
-  label?: string;
+  label?: string | undefined;
   /** The label for 2 s after a copy. Default "Copied". */
-  copiedLabel?: string;
+  copiedLabel?: string | undefined;
   /** Writes the text. Default: `navigator.clipboard.writeText`. */
   copy?: (text: string) => Promise<void>;
   /** Called when the copy fails, for example to push an error toast. */

@@ -281,7 +281,7 @@ export async function pendingDiff(opts: { dir: string; snapshot: Snapshot; adopt
  * diff, the start is the last snapshot of the `adopt` history, else an empty schema.
  * Writes nothing and gives `file: null` when there is no change.
  */
-export async function writeDiff(opts: { dir: string; name: string; snapshot: Snapshot; adopt?: AdoptConfig }): Promise<{ file: string | null; statements: string[] }> {
+export async function writeDiff(opts: { dir: string; name: string; snapshot: Snapshot; adopt?: AdoptConfig | undefined }): Promise<{ file: string | null; statements: string[] }> {
   checkMigrationName(opts.name);
   const statements = await pendingDiff(opts);
   if (statements.length === 0) return { file: null, statements };

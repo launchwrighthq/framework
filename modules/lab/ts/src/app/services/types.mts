@@ -9,7 +9,7 @@ export type { AnswerInput, AnswerKind, AnswerRecord, ExperimentType, LabMeta, Ru
 export interface VariantInfo {
   id: string;
   name: string;
-  caption?: string;
+  caption?: string | undefined;
 }
 
 export interface ExperimentSummary {

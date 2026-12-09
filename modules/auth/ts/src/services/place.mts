@@ -58,10 +58,10 @@ export function deviceOf(userAgent: string): string | undefined {
 
 /** The header names of a trusted proxy that carry the place. */
 export interface EdgeHeaders {
-  country?: string;
-  city?: string;
-  region?: string;
-  timezone?: string;
+  country?: string | undefined;
+  city?: string | undefined;
+  region?: string | undefined;
+  timezone?: string | undefined;
 }
 
 /** The options of `placeOf`. */

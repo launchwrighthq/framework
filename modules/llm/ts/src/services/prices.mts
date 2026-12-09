@@ -7,14 +7,14 @@ export interface Price {
   driver: string;
   model: string;
   effectiveFrom: Date;
-  inputUsdPerMtok?: number | null;
-  outputUsdPerMtok?: number | null;
-  cacheReadUsdPerMtok?: number | null;
-  cacheWriteUsdPerMtok?: number | null;
-  usdPerImage?: number | null;
-  usdPerKchars?: number | null;
-  usdPerMinute?: number | null;
-  source?: string;
+  inputUsdPerMtok?: number | null | undefined;
+  outputUsdPerMtok?: number | null | undefined;
+  cacheReadUsdPerMtok?: number | null | undefined;
+  cacheWriteUsdPerMtok?: number | null | undefined;
+  usdPerImage?: number | null | undefined;
+  usdPerKchars?: number | null | undefined;
+  usdPerMinute?: number | null | undefined;
+  source?: string | undefined;
 }
 
 /** What one call used, for its cost. */
@@ -39,9 +39,9 @@ export interface Rate {
   inputPerMTok: number;
   outputPerMTok: number;
   /** Absent: cache reads bill at `inputPerMTok`. */
-  cacheReadPerMTok?: number;
+  cacheReadPerMTok?: number | undefined;
   /** Absent: cache writes bill at `inputPerMTok`. */
-  cacheWritePerMTok?: number;
+  cacheWritePerMTok?: number | undefined;
 }
 
 export const PRICE_KEYS = ['inputUsdPerMtok', 'outputUsdPerMtok', 'cacheReadUsdPerMtok', 'cacheWriteUsdPerMtok', 'usdPerImage', 'usdPerKchars', 'usdPerMinute'] as const;

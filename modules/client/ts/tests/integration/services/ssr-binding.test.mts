@@ -34,7 +34,7 @@ const LIVE_TABLE = routes((r) => {
 });
 
 /** A `createDevSsr` whose server entry is the fixture bundle. `started` gets the options of each start. */
-function fakeDevSsr(started: Array<{ root: string }>): BindPageRenderersOptions['createDevSsr'] {
+function fakeDevSsr(started: Array<{ root: string }>): NonNullable<BindPageRenderersOptions['createDevSsr']> {
   return async (o) => {
     started.push(o);
     return {

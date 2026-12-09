@@ -190,7 +190,7 @@ export class AuthService {
   }
 
   /** Starts an impersonation of `userId` by `actor`, in the audience of the actor's session. It never gives more rights than the actor holds. */
-  impersonate(actor: Actor & { kind?: string; audience?: string }, userId: string, place: Place): Promise<{ token: string; session: SessionInfo }> {
+  impersonate(actor: Actor & { kind?: string; audience?: string | undefined }, userId: string, place: Place): Promise<{ token: string; session: SessionInfo }> {
     return this.account.impersonate(actor, userId, place);
   }
 

@@ -51,7 +51,7 @@ export class FakeQueueDriver extends BaseDriver implements QueueDriver {
   /** Resume events that came before their suspend. */
   private readonly early = new Set<string>();
 
-  constructor(deps: { clock?: Clock } = {}) {
+  constructor(deps: { clock?: Clock | undefined } = {}) {
     super('fake', QUEUE_SPEC_VERSION, ['delay', 'priority', 'deadLetter', 'dedupe', 'notify']);
     this.clock = deps.clock ?? systemClock;
     this.effects = new FakeEffectStore(this.jobs, this.clock);

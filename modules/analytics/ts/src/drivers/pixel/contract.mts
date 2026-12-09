@@ -47,7 +47,7 @@ export interface PixelEvent {
   /** A money value in major units, for example 9.99. */
   value?: number;
   /** ISO 4217, for example `EUR`. Required with `value`. */
-  currency?: string;
+  currency?: string | undefined;
   /** More event parameters, sent as the network takes them (`custom_data`, `properties`, `params`). */
   properties?: Record<string, unknown>;
 }

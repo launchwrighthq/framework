@@ -20,14 +20,14 @@ export interface ManifestIcon {
  */
 export interface ManifestBrand {
   name: string;
-  title?: string;
+  title?: string | undefined;
   manifest?: {
-    shortName?: string;
-    description?: string;
-    display?: 'standalone' | 'fullscreen' | 'minimal-ui' | 'browser';
-    startUrl?: string;
-    backgroundColor?: string;
-    themeColor?: string;
+    shortName?: string | undefined;
+    description?: string | undefined;
+    display?: 'standalone' | 'fullscreen' | 'minimal-ui' | 'browser' | undefined;
+    startUrl?: string | undefined;
+    backgroundColor?: string | undefined;
+    themeColor?: string | undefined;
   };
 }
 

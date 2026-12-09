@@ -51,7 +51,7 @@ these settings:
 |---|---|
 | `@types/node` | Supported from `22.19` to major 26. The type check of the framework runs on `^22.19.0`, and the step runs on `^26.0.0`. |
 | TypeScript | `~6.0.3` |
-| Compiler flags | `strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `allowImportingTsExtensions`, `skipLibCheck`, with `module` and `moduleResolution` `NodeNext` and `target` `ES2023` |
+| Compiler flags | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`, `allowImportingTsExtensions`, `skipLibCheck`, with `module` and `moduleResolution` `NodeNext` and `target` `ES2023` |
 | Optional peers | Not installed |
 
 A project can leave `noUncheckedIndexedAccess` off. It must keep

@@ -11,13 +11,13 @@ export type ProfileText = string | { key: string };
 
 export interface BotProfile {
   /** At most 64 characters. */
-  name?: ProfileText;
+  name?: ProfileText | undefined;
   /** At most 512 characters. */
-  description?: ProfileText;
+  description?: ProfileText | undefined;
   /** At most 120 characters. */
-  shortDescription?: ProfileText;
+  shortDescription?: ProfileText | undefined;
   /** The menu button of every private chat: opens a Mini App. */
-  menuButton?: { text: ProfileText; url: string };
+  menuButton?: { text: ProfileText; url: string } | undefined;
 }
 
 export interface ProfileSyncDeps {

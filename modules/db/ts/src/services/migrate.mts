@@ -33,7 +33,7 @@ export interface MigrateOptions {
    * Config `db.adopt`. A drizzle-kit history: its baseline row comes before the files. A baseline:
    * the run refuses to start it on a database that already has tables (`db.adopt.baseline`).
    */
-  adopt?: AdoptConfig;
+  adopt?: AdoptConfig | undefined;
 }
 
 /** The line that `lw db migrate` and `lw dev` print for the `adopted` part of a `MigrateResult`. */
@@ -134,7 +134,7 @@ function checkUnchanged(files: MigrationFile[], done: Applied[]): void {
  * Drops the schema of `db` with every table in it and creates it empty, under the migration lock.
  * `lw db reset` calls it only in a local or test environment.
  */
-export async function resetSchema(db: Db, opts: { adopt?: AdoptConfig } = {}): Promise<void> {
+export async function resetSchema(db: Db, opts: { adopt?: AdoptConfig | undefined } = {}): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${MIGRATION_LOCK})`);
     await tx.execute(sql`drop schema if exists ${sql.identifier(db.schema)} cascade`);
@@ -148,7 +148,7 @@ export async function resetSchema(db: Db, opts: { adopt?: AdoptConfig } = {}): P
  * The migration files in `dir` that the database has not applied, in order. With `adopt`, the
  * baseline row (`drizzle-kit:<last tag>`) comes first while the database lacks it.
  */
-export async function pendingMigrations(db: Db, dir: string, opts: { adopt?: AdoptConfig } = {}): Promise<string[]> {
+export async function pendingMigrations(db: Db, dir: string, opts: { adopt?: AdoptConfig | undefined } = {}): Promise<string[]> {
   const files = await readMigrations(dir);
   const kit = kitAdopt(opts.adopt);
   const history = kit ? await readKitHistory(kit.folder) : undefined;
@@ -163,7 +163,7 @@ export async function pendingMigrations(db: Db, dir: string, opts: { adopt?: Ado
  * The migrations that the database holds and `dir` has no file for, in name order: the database is
  * ahead of this checkout. With `adopt`, a drizzle-kit baseline row is not one.
  */
-export async function unknownMigrations(db: Db, dir: string, opts: { adopt?: AdoptConfig } = {}): Promise<string[]> {
+export async function unknownMigrations(db: Db, dir: string, opts: { adopt?: AdoptConfig | undefined } = {}): Promise<string[]> {
   const files = new Set((await readMigrations(dir)).map((f) => f.name));
   const kit = kitAdopt(opts.adopt);
   const done = await appliedMigrations(db, migrationsTable(db.tables));

@@ -12,13 +12,13 @@ export interface ConfirmDialogProps {
   description?: JSX.Element;
   children?: JSX.Element;
   confirmLabel: string;
-  cancelLabel?: string;
+  cancelLabel?: string | undefined;
   /** A destructive action: the confirm button is red. */
-  danger?: boolean;
+  danger?: boolean | undefined;
   /** The confirm button stays off until the operator types this exact text. An empty phrase asks for none. */
-  phrase?: string;
+  phrase?: string | undefined;
   /** The label of the phrase field. Default `Type <phrase> to confirm`. */
-  phraseLabel?: string;
+  phraseLabel?: string | undefined;
   /** Called on Confirm. The dialog shows busy until the promise settles. The parent closes it. */
   onConfirm: () => void | Promise<void>;
 }

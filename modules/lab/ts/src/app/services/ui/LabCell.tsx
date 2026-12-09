@@ -14,7 +14,7 @@ export interface LabCellProps {
   state: string;
   box: { width: number; height: number };
   /** Gets the states that the live frame of the variant names. */
-  onStates?(variant: string, states: string[]): void;
+  onStates?: ((variant: string, states: string[]) => void) | undefined;
 }
 
 /** One variant on one device: the live frame, the shot, or a note that names the missing shot. */

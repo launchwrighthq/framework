@@ -9,7 +9,7 @@ export type FetchLike = (
 
 /** Options that a supplier driver takes besides its config. */
 export interface HttpOptions {
-  fetch?: FetchLike;
+  fetch?: FetchLike | undefined;
   /** The clock. Tests fix it, so a month-to-date window is stable. */
   now?: () => Date;
 }

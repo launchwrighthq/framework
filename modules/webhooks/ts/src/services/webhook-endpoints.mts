@@ -8,7 +8,7 @@ import { endpoints, type EndpointRow } from '../schema.mts';
 import { generateSecret } from './signature.mts';
 import { checkEndpointUrl } from './url.mts';
 import { endpointInput, notFound, ownerIs, publicEndpoint, secretAad, UUID, type WebhookStore } from './webhook-store.mts';
-import type { Endpoint, EndpointInput, EndpointOwner, PageInput, Paged } from './webhooks.mts';
+import type { Endpoint, EndpointInput, EndpointOwner, EndpointPatch, PageInput, Paged } from './webhooks.mts';
 
 /** The endpoints of the tenants. Each call needs `webhooks.read` or `webhooks.write` in `actor.tenantId`. */
 export class WebhookEndpoints {
@@ -44,7 +44,7 @@ export class WebhookEndpoints {
   }
 
   /** Changes the URL, the event filter, the description or `active`. A new URL passes the URL check again. */
-  async updateEndpoint(actor: Actor, id: string, patch: Partial<EndpointInput>, opts: WriteOptions = {}): Promise<Endpoint> {
+  async updateEndpoint(actor: Actor, id: string, patch: EndpointPatch, opts: WriteOptions = {}): Promise<Endpoint> {
     if (opts.tx) return this.inTx(opts.tx).updateEndpoint(actor, id, patch);
     await this.store.authorize(actor, 'webhooks.write');
     const current = await this.store.requireEndpoint(actor.tenantId, id);
@@ -121,7 +121,7 @@ export class WebhookEndpoints {
     return { rows: rows.map(publicEndpoint), total };
   }
 
-  parseInput(input: Partial<EndpointInput>): z.infer<typeof endpointInput> {
+  parseInput(input: EndpointPatch): z.infer<typeof endpointInput> {
     const parsed = endpointInput.safeParse(input);
     if (!parsed.success) {
       throw new LaunchwrightError('webhooks.endpoint.invalid', `The webhook endpoint input is invalid: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`, {

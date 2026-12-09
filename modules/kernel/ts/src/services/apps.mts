@@ -61,10 +61,10 @@ export const contractSchema = z.looseObject({ python: z.array(z.string().min(1))
 export interface AppProcess {
   name: string;
   command: string;
-  port?: boolean;
-  lanes?: string[];
-  count?: number;
-  modules?: string[];
+  port?: boolean | undefined;
+  lanes?: string[] | undefined;
+  count?: number | undefined;
+  modules?: string[] | undefined;
   /** The modules that `requires` added to the listed `modules`. Absent when it added none. */
   added?: string[];
 }
@@ -152,7 +152,7 @@ export function closeOverRequires(modules: readonly string[], requires: (m: stri
 /** The fields of an app and its processes that `processModules` reads. */
 export interface ProcessModulesSource {
   modules?: readonly string[];
-  processes?: readonly { name: string; modules?: readonly string[] }[];
+  processes?: readonly { name: string; modules?: readonly string[] | undefined }[];
 }
 
 /** The modules that process `process` of `app` starts: its own list, else the modules of the app. */

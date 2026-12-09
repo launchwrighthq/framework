@@ -136,7 +136,7 @@ export function projectSurfaces(
       if (renderer !== undefined && p.name === app.name && p.command === WEB_DEV_COMMAND) continue;
       const base = `${app.name}.${p.name}`;
       const keys = cfg.processes[base];
-      const surface: SurfaceConfig = { cmd: p.command, cwd: app.path, envSlice: app.name, tunnel: 'never', webhook: false, optional: false, foreground: false, ...keys };
+      const surface: SurfaceConfig = { cmd: p.command, cwd: app.path, envSlice: app.name, tunnel: 'never', webhook: false, optional: false, foreground: false, ...(keys as Partial<SurfaceConfig> | undefined) };
       add(app.name, base, surface, keys?.count ?? p.count ?? 1, p.port === true).forEach((name) => {
         targets[name] = { app, process: p.name, ...(replicas[name] === undefined ? {} : { replica: replicas[name] }) };
       });
@@ -147,7 +147,7 @@ export function projectSurfaces(
     if (Object.hasOwn(cfg.surfaces, m.module)) throw clash(`dev.surfaces.${m.module} has the name of module ${m.module}, which declares dev processes. Rename it.`, { surface: m.module });
     const keys = cfg.processes[m.surface];
     const cmd = m.config.runtime === 'python' ? `uv run --no-sync ${m.config.command}` : m.config.command;
-    const surface: SurfaceConfig = { cmd, cwd: '.', tunnel: m.tunnel, webhook: false, optional: m.config.optional, foreground: false, ...keys };
+    const surface: SurfaceConfig = { cmd, cwd: '.', tunnel: m.tunnel, webhook: false, optional: m.config.optional, foreground: false, ...(keys as Partial<SurfaceConfig> | undefined) };
     for (const name of add(m.module, m.surface, surface, keys?.count ?? m.config.count ?? 1, m.config.port)) processes[name] = m;
   }
   const known = new Set([...apps.flatMap((a) => a.processes.map((p) => `${a.name}.${p.name}`)), ...declared]);

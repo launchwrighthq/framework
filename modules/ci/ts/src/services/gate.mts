@@ -44,7 +44,7 @@ export interface GateOptions {
    * Carries a step green when the last record says it passed with the same command, and no file
    * changed since then touches it. The other steps run with the usual test impact.
    */
-  retryFailed?: GateRecord;
+  retryFailed?: GateRecord | undefined;
   /** The env of each step. The default is this process's env. */
   env?: NodeJS.ProcessEnv;
   /** One line per step, with its duration, and the gate's header lines. */

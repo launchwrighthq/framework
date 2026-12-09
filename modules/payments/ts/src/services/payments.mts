@@ -201,7 +201,7 @@ export class PaymentService {
   async listOrders(actor: Actor, filter: OrderFilter = {}): Promise<OrderRow[]> {
     const own = filter.subject?.type === 'user' && filter.subject.id === actor.userId && filter.subject.tenantId === actor.tenantId;
     if (!own) await this.lookups.authorize(actor, 'payments.read');
-    const { limit } = pageWindow({ pageSize: filter.limit }, LIST_LIMITS);
+    const { limit } = pageWindow(filter.limit === undefined ? {} : { pageSize: filter.limit }, LIST_LIMITS);
     return this.deps.db
       .select()
       .from(orders)
@@ -221,7 +221,7 @@ export class PaymentService {
   /** The payments of the actor's tenant, newest first, by state and driver. Needs `payments.read`. */
   async listPayments(actor: Actor, filter: PaymentFilter = {}): Promise<PaymentRow[]> {
     await this.lookups.authorize(actor, 'payments.read');
-    const { limit } = pageWindow({ pageSize: filter.limit }, LIST_LIMITS);
+    const { limit } = pageWindow(filter.limit === undefined ? {} : { pageSize: filter.limit }, LIST_LIMITS);
     return this.deps.db
       .select()
       .from(payments)

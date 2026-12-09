@@ -44,12 +44,13 @@ export async function migrationGate(root: string, config: Record<string, unknown
   const adopt = cfg.adopt?.from === 'drizzle-kit' ? { ...cfg.adopt, folder: isAbsolute(cfg.adopt.folder) ? cfg.adopt.folder : join(root, cfg.adopt.folder) } : cfg.adopt;
   const conn = await db.createDb(cfg);
   try {
+    const adoptOpts = adopt === undefined ? {} : { adopt };
     if (opts.migrate) {
-      const { applied, adopted } = await db.migrate(conn, dir, { adopt });
+      const { applied, adopted } = await db.migrate(conn, dir, adoptOpts);
       if (adopted) opts.log?.(db.adoptedLine(adopted));
       opts.log?.(applied.length > 0 ? `applied migrations ${applied.join(', ')}` : 'no pending migrations');
     }
-    const pending = await db.pendingMigrations(conn, dir, { adopt });
+    const pending = await db.pendingMigrations(conn, dir, adoptOpts);
     if (pending.length > 0) {
       throw new LaunchwrightError(
         'dev.db.pending',

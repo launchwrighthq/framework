@@ -12,9 +12,9 @@ import { cx, useKitClass } from './context.tsx';
 
 export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   label: ReactNode;
-  hint?: string;
+  hint?: string | undefined;
   /** An error message. It sets `aria-invalid` and is announced. */
-  error?: string;
+  error?: string | undefined;
 }
 
 export function Textarea({ label, hint, error, id, className, ...rest }: TextareaProps): ReactNode {
@@ -46,10 +46,10 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: ButtonVariant;
+  variant?: ButtonVariant | undefined;
   size?: ButtonSize;
   /** Marks the button busy (`aria-busy`) and blocks clicks. */
-  loading?: boolean;
+  loading?: boolean | undefined;
 }
 
 export function Button({ variant, size, loading, className, type, disabled, children, ...rest }: ButtonProps): ReactNode {
@@ -69,9 +69,9 @@ export function Button({ variant, size, loading, className, type, disabled, chil
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: ReactNode;
-  hint?: string;
+  hint?: string | undefined;
   /** An error message. It sets `aria-invalid` and is announced. */
-  error?: string;
+  error?: string | undefined | undefined;
 }
 
 export function Input({ label, hint, error, id, className, ...rest }: InputProps): ReactNode {

@@ -11,7 +11,7 @@ export interface ModuleManifest {
   summary: string;
   requires: string[];
   languages: Array<'ts' | 'py'>;
-  submodules: Record<string, { default?: boolean; requires?: string[] }>;
+  submodules: Record<string, { default?: boolean | undefined; requires?: string[] | undefined }>;
   contributes: Record<string, unknown>;
 }
 

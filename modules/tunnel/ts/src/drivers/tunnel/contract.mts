@@ -53,7 +53,7 @@ export interface TunnelInfo {
   url: string;
   name?: string;
   /** The process id of the tool, for a driver that keeps a process. */
-  pid?: number;
+  pid?: number | undefined;
 }
 
 /** Opens a public HTTPS URL to a local port. */
