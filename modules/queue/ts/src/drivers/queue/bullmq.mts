@@ -122,6 +122,10 @@ export class BullMqQueueDriver extends BaseDriver implements QueueDriver {
 
   async enqueue(j: EnqueueInput): Promise<string> {
     checkEnqueue(this, j);
+    const queue = await this.queue(j.kind);
+    // BullMQ stamps the job once its connection is ready and counts `delay` from that stamp,
+    // so the clock is read after the connection: the first enqueue of a process waits for it.
+    await queue.waitUntilReady();
     const now = this.clock.now();
     const runAt = j.runAt && j.runAt.getTime() > now ? j.runAt : new Date(now);
     const data: Data = {
@@ -135,7 +139,7 @@ export class BullMqQueueDriver extends BaseDriver implements QueueDriver {
       dedupeKey: j.dedupeKey ?? null,
       trace: enqueueTrace(j),
     };
-    const added = await (await this.queue(j.kind)).add(j.kind, data, {
+    const added = await queue.add(j.kind, data, {
       jobId: uuidv7(),
       attempts: 1,
       delay: runAt.getTime() - now,
