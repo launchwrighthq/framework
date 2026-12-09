@@ -11,6 +11,7 @@
     "@launchwrighthq/kernel": "workspace:*",
     "@launchwrighthq/qa-adapter": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
+    "consumer-types-node": "npm:@types/node@^26.0.0",
     "cssnano": "^8.0.10",
     "smol-toml": "^1.9.1",
     "typescript": "~6.0.3",

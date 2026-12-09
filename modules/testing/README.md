@@ -23,6 +23,9 @@ The guard `tests/guards/root-entry.test.mts` fails when the root reaches them ag
 both: `pnpm add -D eslint @vitest/eslint-plugin`. Without them, the `eslint` subpath fails with
 `testing.eslint` and that command.
 
+The peer range of `eslint` is `^9.0.0 || ^10.14.0`. The lint rules run on ESLint 9 and on
+ESLint 10, and `tests/unit/eslint/index.test.mts` lints one file under each major.
+
 ## Tiers
 
 The folder after `tests/` decides the tier of a test file. A test never declares its tier.

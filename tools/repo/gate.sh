@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The full framework gate: install, typecheck, every TS and Python test through lw test, the TS
 # contract suites of each module, ruff, mypy, lint (eslint and the Python test lint), the module
-# anatomy check, the harness install check and the playground gate.
+# anatomy check, the harness install check, the consumer type check and the playground gate.
 # Exit 0 only when every step passes. lw test starts the test services and gives their env to
 # Vitest and pytest.
 #
@@ -10,7 +10,7 @@
 #   tools/repo/gate.sh --skip install          every step except some
 #   tools/repo/gate.sh --modules <dir>         the contracts step reads <dir>/*/ts/tests/contract
 #
-# Steps: install deps cli typecheck test contracts ruff mypy lint docs module-check harness targets playground
+# Steps: install deps cli typecheck test contracts ruff mypy lint docs module-check harness targets consumer-types playground
 #
 # A red run prints the result record last on stdout, one entry per failed step:
 #   verify: failures {"<step>": {"code": <exit code>, "attributable": <bool>, "failedFiles": [...]}}
@@ -18,7 +18,7 @@
 set -uo pipefail
 
 root=$(git rev-parse --show-toplevel)
-steps_all=(install deps cli typecheck test contracts ruff mypy lint docs module-check harness targets playground)
+steps_all=(install deps cli typecheck test contracts ruff mypy lint docs module-check harness targets consumer-types playground)
 only=""
 skip=""
 modules_dir="$root/modules"
@@ -225,6 +225,10 @@ qa_tools() {
 # in node_modules/@launchwrighthq/devbox-client.
 step_targets() { (cd "$root" && node --import tsx tools/repo/test.mts targets sync --check); }
 
+# Each package as a project installs it: one project per packed package with the compiler flags
+# and the @types/node range of tools/fixtures/consumer-types/, and no optional peer.
+step_consumer_types() { (cd "$root" && node tools/repo/consumer-types.mjs); }
+
 # The playground gate: lw check, the test types, then lw test of the playground on the lwVitest
 # preset with the guards: every synthetic check that runs locally and the Python tests.
 # It runs from the playground root, because the config paths are relative to it. lw test of the
@@ -249,6 +253,7 @@ run_step docs step_docs
 run_step module-check step_module_check
 run_step harness step_harness
 run_step targets step_targets
+run_step consumer-types step_consumer_types
 run_step playground step_playground
 
 if [ "${#failed[@]}" -gt 0 ]; then

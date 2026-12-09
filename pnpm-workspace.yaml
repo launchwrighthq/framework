@@ -20,3 +20,8 @@ minimumReleaseAgeExclude:
 
 # A peer of a git package (qa-engine asks for auth, client and others) links the workspace copy, not npmjs.com.
 linkWorkspacePackages: true
+
+# The newest @types/node is an alias of the tools package for the consumer-types gate step. A peer
+# that pnpm resolves by itself takes the highest version of the workspace, so vite names its range.
+overrides:
+  "vite>@types/node": ^22.19.0

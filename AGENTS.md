@@ -121,6 +121,7 @@ The steps of `tools/repo/gate.sh`, in order:
 | `module-check` | `node cli/dist/main.mjs module check` | A module file sits outside the module layout, or a test sits outside its tier folder. |
 | `harness` | `node --import tsx tools/repo/harness.mts check`, then `lw harness check` in `playground/` | `.agents/harness.toml` differs from what sync writes, or an installed harness file differs from its lockfile hash (`ah check`). |
 | `targets` | `tools/repo/test.mts targets sync --check` | `.devbox/config.env` differs from what `lw test targets sync` writes, or the devbox client is not the pin (see below). |
+| `consumer-types` | `node tools/repo/consumer-types.mjs`: packs each module and theme, installs each package alone in a copy of `tools/fixtures/consumer-types/` and runs `tsc` on a file that imports its root export | The source of a root export has a type error under the `@types/node` range of the fixture, or without an optional peer. A missing optional peer passes only in a file of `PEER_IMPORT_ALLOW` of `tools/repo/check-imports.mjs`. |
 | `playground` | `lw check`, `tsc` on `playground/tests`, then `lw test --all --target local` in `playground/` on the `lwVitest` preset | Chromium, `ffmpeg` or `ffprobe` is missing, or a project file, a synthetic check or a playground test fails. |
 
 The `test` step leaves `playground/` out (`testing.exclude` in `tools/repo/framework-config.mts`).

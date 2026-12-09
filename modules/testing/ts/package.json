@@ -24,7 +24,9 @@
     "./testing": "./src/testing/contract.mts"
   },
   "launchwright": {
-    "fixtures": ["contract"]
+    "fixtures": [
+      "contract"
+    ]
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",
@@ -46,7 +48,7 @@
     "@testing-library/dom": "^10.4.0",
     "@testing-library/react": "^16.3.0",
     "@vitest/eslint-plugin": "^1.6.28",
-    "eslint": "^10.14.0",
+    "eslint": "^9.0.0 || ^10.14.0",
     "vitest": "^5.1.0"
   },
   "peerDependenciesMeta": {
@@ -87,6 +89,7 @@
     "@types/node": "^22.19.0",
     "@vitest/eslint-plugin": "^1.6.28",
     "eslint": "^10.14.0",
+    "eslint-9": "npm:eslint@^9.39.0",
     "jsdom": "^31.0.0",
     "solid-js": "~1.9.18",
     "typescript": "~6.0.3",

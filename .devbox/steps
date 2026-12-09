@@ -34,6 +34,7 @@ mypy                    -- tools/repo/gate.sh --only mypy
 lint                    -- tools/repo/gate.sh --only lint
 docs                    -- tools/repo/gate.sh --only docs
 targets                 -- tools/repo/gate.sh --only targets
+consumer-types memory=4G -- tools/repo/gate.sh --only consumer-types
 cli                     -- tools/repo/gate.sh --only cli,module-check,harness
 playground   after=ts:tools memory=9G inputs=* -- sh -c 'LW_TEST_WORKERS=4 tools/repo/gate.sh --only cli,playground'
 ts:cli       runner=vitest memory=2G dir=cli/ -- ../node_modules/.bin/vitest run --config ../vitest.config.mts --project '@launchwrighthq/cli:*'

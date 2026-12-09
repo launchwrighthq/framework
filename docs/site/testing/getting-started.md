@@ -62,7 +62,8 @@ the test targets, such as `testCommand` and `pickTarget`, are in the subpath
 pnpm add -D eslint @vitest/eslint-plugin
 ```
 
-Without them, the command fails with the code `testing.eslint`.
+Without them, the command fails with the code `testing.eslint`. The lint rules run on ESLint 9 and on
+ESLint 10: the peer range of `eslint` is `^9.0.0 || ^10.14.0`.
 
 The pytest plugin is strict in a run that `lw test` starts. A strict run fails a test file outside
 `tests/<tier>/` with `testing.layout`, and it fails a skip with `testing.skip`. A plain `pytest`
