@@ -91,7 +91,8 @@ gets a service for each kind that it names in `dev.services`. It also gets a ser
 section with the driver `pg`, and for any config section whose `default` or `driver` is `redis` or
 `rabbitmq`. A section whose `default` or `driver` is `bullmq` gets the `redis` service. MinIO
 starts only from a `dev.services.minio` entry.
-`podcasts` uses Postgres for its data and Redis for its queue, through the `bullmq` driver:
+`podcasts` uses Postgres for its data and its job rows, and Redis for the wake messages of the
+`bullmq` driver:
 
 ```ts
 modules: {
