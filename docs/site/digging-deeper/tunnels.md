@@ -19,8 +19,8 @@ sources:
   - modules/dev/ts/src/commands/tunnel.command.mts
   - modules/dev/ts/src/config.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:dd5f6ee3073488e90589780fe05d4361d243cb44be19c7c7b893e896fe93fd7d
+  commit: 3918d7d8d
+  hash: sha256:b55a21c0a0666d5082cb8b122e3575f9192e19f12379ba14941cac8593b165fe
 ---
 
 # Tunnels

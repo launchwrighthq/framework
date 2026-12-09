@@ -16,8 +16,8 @@ sources:
   - modules/telegram/ts/src/services/user-data.mts
   - modules/mail/ts/src/services/user-data-hook.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:5efdb24885fa43cc33fb32bba4b0f803f55e6623b17ad4eb83c54b616551061c
+  commit: 3918d7d8d
+  hash: sha256:600003197437ac8058b466124216e82079e55c2be07f2040955af43501aa1d86
 ---
 
 # Soft Delete and Erasure

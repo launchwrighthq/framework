@@ -23,8 +23,8 @@ sources:
   - modules/mail/ts/src/console/index.mts
   - modules/mail/ts/src/console/services/mail.page.tsx
 synced:
-  commit: 1c9f602f6
-  hash: sha256:1d1b33f3b67bc488cdee7a93061f5e6da3791132b28d68c5e88646969d184641
+  commit: 3918d7d8d
+  hash: sha256:284a1765f552ccd79f9819b05ea24371b5c420c84009de2c171e3088fdde3630
 ---
 
 # Mail

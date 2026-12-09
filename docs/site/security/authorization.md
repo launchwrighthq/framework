@@ -13,8 +13,8 @@ sources:
   - modules/api/README.md
   - modules/auth/ts/src/routes.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:fba2f60c56f0a4ae5ad16540b99f55a43c4cc50c6c57508538ed1b612a254e4a
+  commit: 3918d7d8d
+  hash: sha256:97905269cf756413420e9ed0d1938a4eedee7ba59ea45252ce6267a971a65918
 ---
 
 # Authorization

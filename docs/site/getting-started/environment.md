@@ -25,8 +25,8 @@ sources:
   - cli/src/scaffold.mts
   - contracts/env.schema.json
 synced:
-  commit: 1c9f602f6
-  hash: sha256:faae86d8006a81ef9bcb216cc42e98c0aeff4cb406f0121e1fdeb9ac1e7aad03
+  commit: 3918d7d8d
+  hash: sha256:2896e5c9fbb3a10d213fd204d024e335fbdbbfc40e00e059fba2a5e37897c319
 ---
 
 # Environment

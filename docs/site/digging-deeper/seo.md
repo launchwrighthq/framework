@@ -17,8 +17,8 @@ sources:
   - modules/seo/ts/src/services/crawler.mts
   - modules/seo/ts/src/services/page-head.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:ceff5adc87cd8eaf39e8575a6d3f1de9b6c1d4bce46f1e454cee8f0d091d6de3
+  commit: 3918d7d8d
+  hash: sha256:390548d3e7c29dce86160081b68e78e4c3f66473fcc108e6445be9cea3b91e5b
 ---
 
 # SEO

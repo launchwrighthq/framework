@@ -43,8 +43,8 @@ sources:
   - modules/telegram/ts/src/testing/index.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:db9fdad305ec75554de141beacffc42ddaf2034e6ce0633757e82bff80da6a4c
+  commit: 3918d7d8d
+  hash: sha256:c4b0b0348db8fd99ebc1d7dda4dc15106af36d7f3c05cf7084a478b50d65d615
 ---
 
 # Telegram

@@ -15,8 +15,8 @@ sources:
   - modules/perf/ts/src/services/serve.mts
   - modules/perf/harness/skills/lw-perf/SKILL.md
 synced:
-  commit: d9444a5bd
-  hash: sha256:4423b43f55375a99e673cedf8a802f27d60e13809a7ea37251079cf17b7e136d
+  commit: 3918d7d8d
+  hash: sha256:4dba8108ce58a33e45312485b777f99e9eacef83f6e91d32f4804d1c8a6b97ef
 ---
 
 # Page Speed

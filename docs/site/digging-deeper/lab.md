@@ -34,8 +34,8 @@ sources:
   - modules/lab/py/src/launchwright/lab/services/cost.py
   - modules/kernel/ts/src/services/intervals.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:cfc63b88817734c7deea37d606af2a7a6273c13e3b08fde228e9b6e75e757eae
+  commit: 3918d7d8d
+  hash: sha256:efcafb9e62699ada9bf3742bfde3edcfaa309b240b39cabe54d758e9b31b9568
 ---
 
 # Lab

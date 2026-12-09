@@ -12,8 +12,8 @@ sources:
   - skeleton/_gitignore
   - modules/http/stubs/apps/api/src/routes.mts
 synced:
-  commit: ebffd427d
-  hash: sha256:a49878ac372c9bb0d216d3b97cdf2f6995fe27196995636679d29ed736513011
+  commit: 3918d7d8d
+  hash: sha256:64d4048d5d06e630208c298c7e03dc7f9ba82c7b3357d646c42018799b3039bc
 ---
 
 # Directory Structure

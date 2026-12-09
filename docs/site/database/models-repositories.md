@@ -16,8 +16,8 @@ sources:
   - playground/apps/api/src/modules/notes/services/notes.mts
   - playground/apps/api/src/providers/app.provider.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:c1a3222c741c3dc62514dd48f35aa78672b5c9c29d58c9e365f29f6bb0ad3045
+  commit: 3918d7d8d
+  hash: sha256:1e805a2d630f637ab878687875f44075931b8ff0f0c9dbb3fd457226221c5e54
 ---
 
 # Models and Repositories

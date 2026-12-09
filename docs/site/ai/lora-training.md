@@ -18,8 +18,8 @@ sources:
   - modules/lora/py/src/launchwright/lora/drivers/trainer/fake.py
   - modules/lora/py/src/launchwright/lora/settings.py
 synced:
-  commit: 1c9f602f6
-  hash: sha256:a18f84c1950a9de894b605669c7329a2abb333cdb9319c2c4ee3d0f57b270ccd
+  commit: 3918d7d8d
+  hash: sha256:69de45ed485c02674fb3ba23dcaa0fc22605447b98db790e3dc5cd753e2dd92e
 ---
 
 # LoRA Training

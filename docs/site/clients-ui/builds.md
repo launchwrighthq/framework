@@ -23,8 +23,8 @@ sources:
   - modules/build/ts/tests/support/build.mts
   - modules/build/ts/tests/integration/services/presets.test.mts
 synced:
-  commit: d9444a5bd
-  hash: sha256:6dd91f26cc460bcdb2f3ff7f908b7b804cf09d4523650739a05382cbd163c29a
+  commit: 3918d7d8d
+  hash: sha256:0d5b47f1d36e47300cf75e2b149eadba981ab4114f56e10838554460837ba56d
 ---
 
 # Builds

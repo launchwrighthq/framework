@@ -20,8 +20,8 @@ sources:
   - modules/cache/ts/src/services/manager.mts
   - modules/cache/ts/src/testing/index.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:b841492e9f8747c074cec93348f46d2385183276418252ec3571c89c2c2364bf
+  commit: 3918d7d8d
+  hash: sha256:3df7ea8b79001db58867ff2db2bfec3bb342163f94b76a445929d89cea5b4c67
 ---
 
 # Fakes

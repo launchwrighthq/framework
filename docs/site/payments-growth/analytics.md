@@ -36,8 +36,8 @@ sources:
   - modules/analytics/ts/src/solid/index.mts
   - modules/analytics/ts/src/testing/contract.mts
 synced:
-  commit: 39d19c96b
-  hash: sha256:c5d6cbdf47fc2a5e729ec9f9a27e0fdd427ba684dadcf10a651d2a09efb0b122
+  commit: 3918d7d8d
+  hash: sha256:20e44bb52ff13a2a7c546f62bd3ad796f8bf9f5dbb4e18a4b8e14a047ac76022
 ---
 
 # Analytics
