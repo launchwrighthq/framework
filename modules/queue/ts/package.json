@@ -18,26 +18,26 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@aws-sdk/client-sqs": "^3.1160.0",
+    "@aws-sdk/client-sqs": "^3.1185.0",
     "@launchwrighthq/db": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
-    "amqplib": "^2.2.0",
+    "amqplib": "^2.4.3",
     "bullmq": "6.7.13",
-    "cron-parser": "^5.10.4",
+    "cron-parser": "^5.10.7",
     "drizzle-orm": "^0.45.4",
-    "ioredis": "^5.11.1",
+    "ioredis": "^6.1.1",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@launchwrighthq/http": "workspace:*",
     "@launchwrighthq/observe": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
-    "@types/node": "^22.19.0",
+    "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "aws-sdk-client-mock": "^4.1.0",
-    "ioredis-mock": "^8.13.1",
-    "typescript": "~6.0.3",
-    "vitest": "^5.1.0"
+    "ioredis-mock": "^9.0.0",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "@launchwrighthq/observe": "workspace:*"

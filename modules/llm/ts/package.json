@@ -20,7 +20,7 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.8.0",
+    "@anthropic-ai/sdk": "^1.17.0",
     "@launchwrighthq/kernel": "workspace:*",
     "@types/nunjucks": "^3.2.6",
     "nunjucks": "^3.2.4",
@@ -36,10 +36,10 @@
     "@launchwrighthq/rbac": "workspace:*",
     "@launchwrighthq/secrets": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
-    "@types/node": "^22.19.0",
+    "@types/node": "^26.6.11",
     "drizzle-orm": "^0.45.4",
-    "typescript": "~6.0.3",
-    "vitest": "^5.1.0"
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "@launchwrighthq/api": "workspace:*",
