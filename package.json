@@ -23,7 +23,7 @@
     "test:release": "node --import tsx tools/repo/test.mts tools/tests/integration/release"
   },
   "devDependencies": {
-    "@launchwrighthq/devbox-client": "github:launchwrighthq/devbox-client#v4.10.1",
+    "@launchwrighthq/devbox-client": "github:launchwrighthq/devbox-client#v4.10.2",
     "@launchwrighthq/testing": "workspace:*",
     "@types/node": "^22.19.0",
     "@vitest/eslint-plugin": "^1.6.28",

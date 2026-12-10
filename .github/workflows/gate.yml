@@ -46,7 +46,7 @@ env:
 jobs:
   gate:
     if: ${{ !inputs.lw_test_args }}
-    uses: launchwrighthq/devbox-client/.github/workflows/gate.yml@911b4f2612ba47b17d53d865608ae26b67a8f526 # v4.4.1
+    uses: launchwrighthq/devbox-client/.github/workflows/gate.yml@9c935fce82d2703246bb85de0bba241ac76eb14d # v4.10.2
     secrets: inherit
     with:
       runs-on: ubuntu-24.04
