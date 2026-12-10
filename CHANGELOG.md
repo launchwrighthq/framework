@@ -4,6 +4,31 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.21.0 (2026-12-10)
+
+### Features
+- tools: add the consumer-types gate step and allow ESLint 9 (48f37af)
+
+### Fixes
+- cli: try the server export of a module before its default submodules (b0a565a)
+
+### Other changes
+- typecheck every package root without its optional peers (29ff05a)
+- pass the type check with exactOptionalPropertyTypes on (3918d7d)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `analytics` | 0.21.0 | [CHANGELOG.md](modules/analytics/CHANGELOG.md) |
+| `auth` | 0.21.0 | [CHANGELOG.md](modules/auth/CHANGELOG.md) |
+| `broadcasts` | 0.21.0 | [CHANGELOG.md](modules/broadcasts/CHANGELOG.md) |
+| `build` | 0.21.0 | [CHANGELOG.md](modules/build/CHANGELOG.md) |
+| `client` | 0.21.0 | [CHANGELOG.md](modules/client/CHANGELOG.md) |
+| `db` | 0.21.0 | [CHANGELOG.md](modules/db/CHANGELOG.md) |
+| `deploy` | 0.21.0 | [CHANGELOG.md](modules/deploy/CHANGELOG.md) |
+| `http` | 0.21.0 | [CHANGELOG.md](modules/http/CHANGELOG.md) |
+| `payments` | 0.21.0 | [CHANGELOG.md](modules/payments/CHANGELOG.md) |
+| `queue` | 0.21.0 | [CHANGELOG.md](modules/queue/CHANGELOG.md) |
+
 ## 0.20.0 (2026-12-08)
 
 ### Fixes

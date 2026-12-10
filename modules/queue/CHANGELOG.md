@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.21.0 (2026-12-10)
+
+### Breaking changes
+- keep bullmq job rows in Postgres and send wake messages through BullMQ (f1c6fae)
+
+### Fixes
+- read the bullmq enqueue clock after the connection is ready (13a6d8f)
+
 ## 0.20.0 (2026-12-08)
 
 ### Features
