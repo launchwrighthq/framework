@@ -1174,8 +1174,8 @@ importers:
         specifier: ^22.19.0
         version: 22.20.5
       agent-harness:
-        specifier: github:launchwrighthq/agent-harness#v0.8.0
-        version: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/d08407d9c554e870ba1d29d6cc8ba3804fd9af08
+        specifier: github:launchwrighthq/agent-harness#v0.8.1
+        version: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/94dc7f46062488f8a1df6bf62dd2925b919defc3
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
@@ -1230,8 +1230,8 @@ importers:
         specifier: ^22.19.0
         version: 22.20.5
       agent-harness:
-        specifier: github:launchwrighthq/agent-harness#v0.8.0
-        version: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/d08407d9c554e870ba1d29d6cc8ba3804fd9af08
+        specifier: github:launchwrighthq/agent-harness#v0.8.1
+        version: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/94dc7f46062488f8a1df6bf62dd2925b919defc3
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -5357,9 +5357,9 @@ packages:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
     engines: {node: '>= 14'}
 
-  agent-harness@https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/d08407d9c554e870ba1d29d6cc8ba3804fd9af08:
-    resolution: {gitHosted: true, integrity: sha512-KEao3uZVquYvWuyY2DHoK6wX8/4bGx+62EOZ+Y25zSsVjAl+LcJZF8UbtP/mHu290rzhzmhCNntHyq9OnK6tNQ==, tarball: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/d08407d9c554e870ba1d29d6cc8ba3804fd9af08}
-    version: 0.8.0
+  agent-harness@https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/94dc7f46062488f8a1df6bf62dd2925b919defc3:
+    resolution: {gitHosted: true, integrity: sha512-rU9Ui6so+miZCN1WHWIfQsPpBnZZRkj3pzd35BNqWMpLh14c8VGpU80Xz8SNnfFRV4gx5BiPYccGbe+0CXpm2g==, tarball: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/94dc7f46062488f8a1df6bf62dd2925b919defc3}
+    version: 0.8.1
 
   ajv@6.15.0:
     resolution: {integrity: sha512-fgFx7Hfoq60ytK2c7DhnF8jIvzYgOMxfugjLOSMHjLIPgenqa7S7oaagATUq99mV6IYvN2tRmC0wnTYX6iPbMw==}
@@ -10244,7 +10244,7 @@ snapshots:
 
   agent-base@7.1.4: {}
 
-  agent-harness@https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/d08407d9c554e870ba1d29d6cc8ba3804fd9af08: {}
+  agent-harness@https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/94dc7f46062488f8a1df6bf62dd2925b919defc3: {}
 
   ajv@6.15.0:
     dependencies:
