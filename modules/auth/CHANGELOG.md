@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.21.0 (2026-12-10)
+
+### Features
+- add session audiences (209d539)
+
 ## 0.16.2 (2026-12-02)
 
 The first public release. Earlier versions were not published.

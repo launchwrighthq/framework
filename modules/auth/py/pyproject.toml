@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-auth"
-version = "0.20.0"
+version = "0.21.0"
 license = "MIT"
 description = "Launchwright auth for Python: verify_session and verify_api_key over the tables that TS writes"
 requires-python = ">=3.12"

@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.21.0 (2026-12-10)
+
+### Breaking changes
+- quote Relay through /quote/v3 and settle a fill after a refund (9f4b322)
+
 ## 0.17.0 (2026-12-04)
 
 ### Other changes

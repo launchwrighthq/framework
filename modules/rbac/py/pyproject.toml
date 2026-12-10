@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-rbac"
-version = "0.20.0"
+version = "0.21.0"
 license = "MIT"
 description = "Launchwright rbac for Python: the read side of roles and permissions over the rbac tables"
 requires-python = ">=3.12"
