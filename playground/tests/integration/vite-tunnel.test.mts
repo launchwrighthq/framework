@@ -11,6 +11,8 @@ const APPS = Object.keys(CONFIGS) as Array<keyof typeof CONFIGS>;
 
 // Names of the documentation domain: no tunnel opens in this test.
 const HOSTS = ['client.tunnel.example', 'console.tunnel.example'];
+// The value of PORT that lw dev gives a surface. Vite never listens in this test.
+const SURFACE_PORT = 4101;
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -18,10 +20,10 @@ afterEach(() => {
 });
 
 /** The `server` options of the config of `app`, loaded with these tunnel keys in the env. */
-async function serverOptions(app: keyof typeof CONFIGS, env: { url?: string; hosts?: string; port?: string }): Promise<ServerOptions> {
+async function serverOptions(app: keyof typeof CONFIGS, env: { url?: string; hosts?: string; surfacePort?: string }): Promise<ServerOptions> {
   vi.stubEnv('LW_TUNNEL_URL', env.url);
   vi.stubEnv('LW_TUNNEL_HOSTS', env.hosts);
-  vi.stubEnv('PORT', env.port);
+  vi.stubEnv('PORT', env.surfacePort);
   vi.resetModules();
   const config = (await CONFIGS[app]()).default as UserConfig;
   return config.server ?? {};
@@ -49,7 +51,7 @@ describe('the Vite configs of the playground apps', () => {
 
   it.each(APPS)('listens on 127.0.0.1 at the port that lw dev gives in %s', async (app) => {
     // A tunnel of lw dev points at 127.0.0.1, and Vite would listen on localhost, an IPv6 address on some machines.
-    const server = await serverOptions(app, { port: '4101' });
-    expect(server).toMatchObject({ host: '127.0.0.1', port: 4101, strictPort: true });
+    const server = await serverOptions(app, { surfacePort: String(SURFACE_PORT) });
+    expect(server).toMatchObject({ host: '127.0.0.1', port: SURFACE_PORT, strictPort: true });
   });
 });
