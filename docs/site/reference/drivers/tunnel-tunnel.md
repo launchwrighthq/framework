@@ -32,7 +32,7 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 |---|---|---|
 | `cloudflared` | TS | A Cloudflare quick tunnel through the `cloudflared` binary. |
 | `fake` | TS | A tunnel driver for tests. |
-| `ngrok` | TS | ngrok through the `ngrok` binary: `ngrok http <port> --log stdout --log-format json`. |
+| `ngrok` | TS | ngrok through the `ngrok` binary: `ngrok http <targetHost>:<port> --log stdout --log-format json`. |
 | `tailscale` | TS | Tailscale Serve (or Funnel) through the `tailscale` binary. |
 
 ## Pick and configure a driver {#pick-and-configure-a-driver}

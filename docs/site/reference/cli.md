@@ -138,7 +138,14 @@ The commands of the `lw` CLI, grouped by module.
 | `lw dev services status` | Show the state of the local services |
 | `lw dev services up` | Write .lw/compose.yml and start the local services; waits for their health checks |
 | `lw dev status` | Show the run of this checkout: each surface with its port, pid, restarts and tunnel URL, and the state of each service |
-| `lw dev stop` | Stop the lw dev run of this checkout (SIGTERM, then wait; never SIGKILL) |
+| `lw dev stop` | Stop the lw dev run of this checkout (asks the run to drain, then waits; never forces it) |
+| `lw dev tailnet add` | Join dev tailnet instances and print the DNS name of each (default: each tunnelInstance of the project config) |
+| `lw dev tailnet doctor` | Check the platform, the tailscale binaries, the machine file and the instances of the project, and name each fix |
+| `lw dev tailnet lan` | Turn LAN access on for listed devices of the network (lan on &lt;address> &lt;allow...>), or off |
+| `lw dev tailnet local` | Turn local access on or off: this machine opens the address of each instance in its own browser |
+| `lw dev tailnet remove` | Log the node of a dev tailnet instance out and delete its state folder |
+| `lw dev tailnet setup` | Set the dev tailnet up on this machine: the checks, the machine file tailnet.toml, the tailnet policy, then add for the project |
+| `lw dev tailnet status` | Print the machine keys, local access, LAN access and each dev tailnet instance |
 | `lw dev tunnel close` | Close the tunnels that lw dev tunnel open holds (all, or one surface or port), or stop the orphans |
 | `lw dev tunnel open` | Open a tunnel to a surface or a port and hold it until Ctrl-C or lw dev tunnel close |
 | `lw dev tunnel status` | List the open tunnels of this checkout and the orphan tunnel processes of the machine |

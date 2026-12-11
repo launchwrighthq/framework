@@ -4,10 +4,11 @@ Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.
 
 The `dev` module runs a project on the developer's machine. It gives the `lw dev` supervisor, the
 local services through Docker Compose, a machine-wide port registry, an env slice per surface,
-the pending-migration gate, tunnels, git config on start, WSL polling detection and a sleep lock
-while renting. `lw dev` is the one entry of the dev loop: it starts the services, the app
-processes, the module processes, the tunnels and the GPU fleet, and its subcommands act on a
-running run.
+the pending-migration gate, tunnels, the dev tailnet commands, git config on start, WSL polling
+detection and a sleep lock while renting. `lw dev` is the one entry of the dev loop: it starts the
+services, the app processes, the module processes, the tunnels and the GPU fleet, and its
+subcommands act on a running run. `lw dev` runs on Linux, on macOS, on native Windows and under
+WSL (see Platforms).
 
 | Side | Package | Import |
 |---|---|---|
@@ -27,9 +28,16 @@ There is no Python side. A Python surface is a shell command such as `uv run my-
 | `lw dev status [-e <env>]` | The run of this checkout: each surface with its port, pid, restart count and tunnel URL, each service with its state, and each fleet host with its pool, provider and state. |
 | `lw dev logs [names...] [-e <env>] [-f] [-n <lines>]` | Prints the last lines (default 100) of the log files of the surfaces, in time order (see Logs). `-f` follows. |
 | `lw dev services up\|down\|status\|logs [services...]` | Writes `.lw/compose.yml` and runs `docker compose` on it. `down` keeps the volumes. `logs -f` follows. |
-| `lw dev tunnel open <surface\|port>` | Opens a tunnel and holds it until Ctrl-C or `lw dev tunnel close`. `--driver <name>` replaces the default driver. |
+| `lw dev tunnel open <surface\|port>` | Opens a tunnel and holds it until Ctrl-C or `lw dev tunnel close`. The driver follows the driver rule of a consumer, with `--driver <name>` in the place of `--tunnel` (see The tunnel driver of a consumer). |
 | `lw dev tunnel close [surface\|port]`, `lw dev tunnel status` | Closes the tunnels that `lw dev tunnel open` holds, or lists the open tunnels of the checkout and the orphan tool processes of the machine. |
-| `lw dev tunnel close --orphans` | Stops the tunnel tool processes that `lw` started and no live run holds. It signals nothing else. |
+| `lw dev tunnel close --orphans` | Stops the tunnel tool processes that `lw` started and no live run holds, the `tailscaled` of a dev tailnet instance included. It signals nothing else. |
+| `lw dev tailnet setup [--local]` | The first run on a machine: the checks, the machine file, the tailnet policy, then `add` for the project (see The dev tailnet). |
+| `lw dev tailnet add [instances...]` | Joins dev tailnet instances and prints the DNS name of each. With no name, it takes each `tunnelInstance` of the project config. |
+| `lw dev tailnet remove <instance>` | Logs the node of an instance out and deletes its state folder. |
+| `lw dev tailnet status [instance] [--json]` | Prints the machine keys, local access, LAN access and each instance. It also runs outside a project. |
+| `lw dev tailnet doctor` | Checks the platform, both binaries, the machine file, and the instances and key files of the project. Exit 1 when a check fails. It also runs outside a project. |
+| `lw dev tailnet local on\|off` | Installs or removes local access: this machine opens the address of each instance in its own browser. |
+| `lw dev tailnet lan on <address> <allow...>`, `lw dev tailnet lan off` | Sets or clears LAN access for listed devices of the network. |
 
 The old names `lw ps`, `lw stop`, `lw services ...` and `lw tunnel ...` still run. They are
 hidden: `lw --help` and shell completion list `lw dev` only. A subcommand word wins over a
@@ -46,13 +54,13 @@ because it acts on staging and production fleets.
 | `--with <a,b>`, `--without <a,b>` | Adds optional surfaces or services, or leaves surfaces or services out. An app, a module or a group name stands for its surfaces. |
 | `--replace` | Stops this checkout's earlier run of the same env first (SIGTERM, wait up to 30 s, never SIGKILL). The fleet hosts of that run stay for this run (see The GPU fleet). |
 | `--no-services` | Starts no Compose service. |
-| `--tunnel <driver\|none>` | The tunnel driver. `none` turns tunnels off, and a surface with `tunnel: 'required'` then fails the run. |
+| `--tunnel <driver\|none>` | The tunnel driver of each consumer that names no `tunnelDriver` and no `tunnelInstance` (see The tunnel driver of a consumer). `none` turns tunnels off, and a surface with `tunnel: 'required'` then fails the run. |
 | `--port api=8081,admin.serve=8001` | Fixed ports, by surface name. A fixed port is strict: the run fails when it is taken. |
 | `--strict-ports` | Every preferred port is strict. |
 | `--scale api.worker=3` | Copies of a surface for this run, from 1 to 16 (see Replicas). A name is a surface, an app or a module. It wins over `count`. |
 | `--fleet <mode>` | The fleet mode: `off`, `serve`, `local` or `rent` (see The GPU fleet). |
 | `--rent speech=1,chat=2` | Rents hosts of these pools, from 1 to 100 each. It gives fleet mode `rent`. |
-| `--dry-run` | Prints one line per item of the run with its source (see What a run starts). Starts nothing and prints no value. |
+| `--dry-run`, `--plan` | Prints one line per item of the run with its source (see What a run starts). Each tunnel line names its driver and its instance. Starts nothing and prints no value. |
 
 ## Test services
 
@@ -157,6 +165,8 @@ fleet serve (environment dev-laptop)
 ```
 
 A service line names the container ports. The run takes the host ports from the port registry.
+A consumer with a tunnel adds one line with the driver that the run resolves for it:
+`tunnel client (tunnel always via tailscale, instance <instance>)`.
 
 ## Groups and defaults
 
@@ -200,6 +210,7 @@ runtime = "python"
 command = "lw-gpu-broker --config {config} --port {port}"
 port = true
 tunnel = "fleet"
+tunnelDriver = "cloudflared"
 when = "fleet != off"
 
 [dev.processes.control]
@@ -214,6 +225,7 @@ when = "fleet != off"
 | `command` | required | A shell command. `{port}`, `{envFile}` and `{config}` are replaced. |
 | `port` | `false` | `true` gives a port from the port registry, from `dev.appPortBase` on. |
 | `tunnel` | `never` | `always`, `required`, `never`, or `fleet`: `required` in fleet mode `rent`, else `never`. |
+| `tunnelDriver` | none | The tunnel driver of the process when the project config names none and `--tunnel` names none. The `gpu` module sets `cloudflared` for `broker`. |
 | `when` | `always` | `always`, `fleet != <mode>`, `fleet = <mode>`, or `<config key> is set`, such as `gpu.budget.daily is set`. A process whose `when` is false does not start. |
 | `optional` | `false` | Starts only when named or given with `--with`. |
 | `lanes` | none | The queue lanes that the process consumes. |
@@ -304,6 +316,7 @@ run before any service starts:
 | `dev.fleet.pool` | `rent` mode with no pool, a pool that the plan does not name, or a count outside 1 to 100. |
 | `dev.fleet.shared` | `local` or `rent` mode on an accepted shared database (`REMOTE_DB`). In `serve` mode the run starts no fleet process and prints one line. |
 | `dev.fleet.gpu` | `local` mode without a GPU in `nvidia-smi`, or without the `nvidia` runtime of Docker. The message names the check that failed. |
+| `dev.fleet.tailnet` | `rent` mode with the broker on `tailscale`: no `tunnelInstance`, no state folder of the instance, or an API credential file that is missing or readable by another account (see The broker on the tailnet). |
 
 The `{config}` file of `gpu.broker` and `gpu.control` (and of each module process that requires
 `gpu`) holds section `gpu` with these overrides of its planner:
@@ -312,6 +325,7 @@ The `{config}` file of `gpu.broker` and `gpu.control` (and of each module proces
 |---|---|
 | `fleet.environment` | `dev-<machine>`: the host name in lower case, with letters, digits and `-` only. |
 | `fleet.brokerUrl` | `rent`: the tunnel URL of `gpu.broker`. Else `http://127.0.0.1:<port>`. |
+| `fleet.join` | `rent` with the broker on a dev tailnet instance: `default = "tailscale"` and `drivers.tailscale` with the `credentialFile`, `loginServer`, `tags` and `keyTtlSeconds` of the machine file. The control process only. Else as the project gives it. |
 | `plan.pools.<pool>.min` | The count of `--rent` for each named pool, else 0. `max` rises to it when it is lower. A pool that `rent` mode does not name gets `max = 0`. |
 | `plan.pools.<pool>.warm` | 0. |
 | `fleet.drivers.local-docker.hosts` | `local` mode, and `rent` mode with a GPU: one host for this machine with `network = "host"`. The GPU name, count and VRAM come from `nvidia-smi`. |
@@ -342,6 +356,137 @@ the run hashes both trees:
 
 `dev.fleet.watch: false` turns the watch off. The watch never rents or releases a host. A failed
 publish prints its error, and the next change tries again.
+
+## The tunnel driver of a consumer
+
+A consumer is a surface of `dev.surfaces`, or a process of `dev.processes` such as `gpu.broker`.
+`lw dev` and `lw dev tunnel open` resolve its driver by the first step that names one
+(`consumerDriver`):
+
+1. The `tunnelDriver` of the consumer in the project config.
+2. `tailscale`, when the project config gives the consumer a `tunnelInstance`.
+3. `--tunnel <driver>` of `lw dev`, or `--driver <name>` of `lw dev tunnel open`.
+4. The `tunnelDriver` of the `[dev.processes.<name>]` table of a module process.
+   `modules/gpu/module.toml` sets `cloudflared` for `broker`.
+5. `tunnel.default`.
+
+`--tunnel none` turns each tunnel off. `lw dev --plan` prints the driver and the instance of each
+tunnel. So a phone surface goes to the tailnet with one key, and the broker stays on `cloudflared`
+until the project gives it an instance:
+
+```ts
+dev: {
+  surfaces: { client: { cmd: 'vite apps/client --port {port}', port: 5173, tunnel: 'always', tunnelInstance: 'shop' } },
+}
+```
+
+| Phone surface | Broker | Result |
+|---|---|---|
+| `tailscale` (instance) | `cloudflared` (the default) | Both open. The phone address is private. The broker address is public. |
+| `tailscale` (instance) | `tailscale` (instance) | Both open on one tailnet. The rented hosts join it (see The broker on the tailnet). |
+| `cloudflared` | `ngrok` | Both open, both public. |
+| `ngrok` | `ngrok` | The run fails with `tunnel.ngrok.limit` before a tool starts, unless `tunnel.drivers.ngrok.maxTunnels` is 2 or more. |
+
+The run reads the tunnels before it claims the checkout (`prepareTunnels`). It throws
+`tunnel.ngrok.limit`, `tunnel.tailnet.config` for a bad machine file, and `dev.fleet.tailnet`
+before a tool or a service starts. A consumer on its instance whose instance has no state folder
+fails its open with `tunnel.tailscale.socket`, and no other driver opens for that consumer.
+
+## The dev tailnet
+
+A dev tailnet instance is one user-space `tailscaled` with its own state folder (see the `tunnel`
+README). `lw dev` starts the daemon when a tunnel opens and stops it when the tunnel closes.
+`lw dev tailnet <verb>` sets the instances up. Each verb reads the machine file
+`<configDir>/tailnet.toml` and gives its values to the services of the `tunnel` module. `setup`,
+`add` and `remove` act on the project. `status`, `doctor`, `local` and `lan` also run outside one.
+
+| Verb | Behavior |
+|---|---|
+| `setup [--local]` | Runs the machine checks of `doctor` and stops with exit 1 when one fails. Writes `tailnet.toml` with each key as a comment (mode 0600) when the file is missing. Prints the tailnet policy as JSON, with `<owner>` as the placeholder of the tailnet owner. Then runs `add` for the project. `--local` also runs `local on`. A second run changes nothing. |
+| `add [instances...]` | With no name, it takes each `tunnelInstance` of `dev.surfaces` and `dev.processes`. For each: start the daemon, run `tailscale up` with the machine keys, print `<instance>` and its DNS name, stop the daemon that it started. The instance of a fleet broker process gets `fleet.brokerTags`, each other one `tags`. A node that already runs prints `already joined` and changes nothing. Then local access follows the new instances, and LAN access prints its records. |
+| `remove <instance>` | Runs the DNS hook with `remove`, logs the node out, deletes the state folder, then syncs local access. |
+| `status [instance] [--json]` | The machine file path, each machine key, local access, LAN access, then one line per instance: name, daemon (`ours`, `external` or `stopped`), backend state, DNS name, endpoint and tags. With LAN access on, one `<dns name> A <lan.address>` line per instance follows. It starts and stops nothing. |
+| `doctor` | One `ok` or `fail` line per check: the platform, `tailscale version`, `tailscaled --version`, the machine file, each instance of the project, the auth key file, and the API credential file when the broker has an instance. A failed line names its fix. A missing binary gets the install command of the platform. Exit 1 on a failure. |
+| `local on`, `local off` | Installs or removes local access through one administrator step. |
+| `lan on <address> <allow...>`, `lan off` | Checks each value, runs one administrator step, then writes or clears `lan.address` and `lan.allow` in `tailnet.toml`. A failed step leaves the file as it was. |
+
+- An instance name matches `^[a-z0-9-]{1,30}$`. A bad name, a wrong argument count, and a `lan on`
+  value that is no IPv4 address or CIDR exit 2 before any change.
+- `add` reads an auth key from the `authKeyFile` of the machine file when the file exists.
+  Without it, `tailscale up` prints a login link, and `add` waits `dev.limits.tailnetLoginMs`
+  (default 10 minutes) for the login. No output line holds the auth key.
+- On Linux and macOS, an auth key file or an API credential file with a group or other mode bit
+  stops `add` with `dev.tailnet.mode`. The message holds the mode and the `chmod 600` command.
+- `add`, `remove` and `local on` run one administrator step only when the hosts block or the
+  service differs from what the instances need. The command prints each change first, as
+  `administrator step: <change>`. With local access off, `add` and `remove` ask for nothing.
+- `local on` refuses a held address and port with `tunnel.tailnet.local.held`, and a Linux machine
+  without systemd with `tunnel.tailnet.local.unsupported`.
+- With `lan.dnsHook` set, `add` and `lan on` run `<hook> add <dns name> <address>`, and `remove`
+  runs `<hook> remove <dns name>`. A hook that fails prints its output and the record. The verb
+  still exits 0.
+- `lan on` with local access off writes the keys and prints that nothing listens yet.
+
+The skill `lw-dev-tailnet` of the `tunnel` module gives an agent these steps for a new machine.
+
+## The broker on the tailnet
+
+In fleet mode `rent`, the broker of the fleet module gets a required tunnel. Its driver follows
+the rule above, so it opens on `cloudflared` until the project gives it an instance:
+
+```ts
+dev: {
+  processes: { 'gpu.broker': { tunnelInstance: 'shop-broker' } },
+}
+```
+
+With the broker on a dev tailnet instance, each rented host of the run joins the tailnet before
+its first broker call (the host join of the `gpu` README). The run then:
+
+1. Checks the broker before any service starts (`brokerJoin`). A failure throws
+   `dev.fleet.tailnet` with the fix.
+2. Sets `fleet.brokerUrl` to the `https://` DNS name of the broker instance.
+3. Gives the fleet planner the join input from the machine file: `fleet.credentialFile`,
+   `loginServer`, `fleet.hostTags` and `fleet.keyTtlSeconds`. The planner of `gpu` writes them into
+   `gpu.fleet.join.drivers.tailscale` and selects the join driver `tailscale`.
+
+| `dev.fleet.tailnet` case | Fix in the message |
+|---|---|
+| The broker resolves to `tailscale` with no `tunnelInstance`. A rented host cannot reach the system `tailscaled`. | Set `dev.processes.<surface>.tunnelInstance` and run `lw dev tailnet add`, or give the broker a public `tunnelDriver`. |
+| The broker instance has no state folder. | `lw dev tailnet add <instance>`. |
+| The API credential file does not exist. | Make an OAuth client of the tailnet that creates keys for the host tags, and write its secret into the file with mode 0600. |
+| The API credential file has a group or other mode bit (Linux and macOS). | `chmod 600 <file>`. |
+
+The `{config}` file of the broker process never holds the join input. Only the control process
+gets it, and it reads the credential file at each key call.
+
+## Platforms
+
+`lw dev` runs on Linux, on macOS and on native Windows. WSL counts as Linux. Each process call of
+the module is a pure function with the platform name (`linux`, `darwin` or `win32`) as an
+argument (`services/process-platform.mts`), so the tests on Linux check all three. A command reads
+the platform once with `hostPlatform(c.host)` and passes it in.
+
+| Need | Linux and macOS | Native Windows |
+|---|---|---|
+| Shell of a surface and of a `dev.before` command | `/bin/sh -c <cmd>` | `cmd.exe /d /s /c "<cmd>"`, with verbatim arguments |
+| Stop of a surface or a tool | SIGTERM to the process group, SIGKILL after the stop timeout | `taskkill /PID <pid> /T`, then the same with `/F` after the stop timeout |
+| Alive check | Signal 0 to the process group | The root pid, or one of its child processes, is in the process list |
+| Start time and command line of a pid | `/proc`, else `ps` | One PowerShell query of `Win32_Process`, within `dev.limits.psTimeoutMs` |
+| `lw dev stop`, `reload`, `restart` and `tunnel close` | A signal to the run: SIGTERM or SIGHUP | A request file `<configDir>/requests/<nonce>.<request>.<id>`. The run reads the folder every `dev.limits.requestPollMs` (default 500). |
+| A surface that rents machines | Never gets SIGKILL | Gets `/F` only after the fleet stop hook ends |
+| Run guard | Signals each process group when `lw dev` is gone | Runs `taskkill` on each process tree |
+| Sleep lock | `systemd-inhibit`, or `caffeinate` | None. The run prints `no sleep lock on win32: keep this machine awake while <names> rents machines`. |
+| A `dev.before` command at an abort of the run | SIGTERM to the process group | `taskkill /PID <pid> /T /F`, because nothing sends a second step |
+
+A signal ends a Node process on Windows at once, with no drain. So a command there writes a
+request file with the nonce of the run in its name and sends no signal. `askRun` writes it, and
+`watchRunRequests` reads the folder in the run. On Linux and macOS the watch starts no timer.
+`taskkill` without `/F` asks a process to close, and a console program can ignore it. Such a
+surface ends at its stop timeout. Ctrl-C in the terminal drains the run on each platform.
+
+Where this README names SIGTERM, SIGKILL, SIGHUP or a process group, native Windows uses the
+row of this table.
 
 ## Replicas
 
@@ -442,8 +587,8 @@ export default {
 | `surfaces.<name>.port` | int | none | The preferred port. The registry gives the next free one. |
 | `surfaces.<name>.envSlice` | app name | none | Only the env.toml keys of this app. Without it, every value of the env file. |
 | `surfaces.<name>.tunnel` | `always`, `required`, `never` | `never` | `always` opens a tunnel and warns on failure. `required` fails the run without one. |
-| `surfaces.<name>.tunnelDriver` | driver name | none | The tunnel driver of this surface. It overrides `tunnel.default` and `--tunnel <driver>`. `--tunnel none` still turns it off. `lw dev tunnel open <surface>` uses it unless `--driver` names one. |
-| `surfaces.<name>.tunnelInstance` | instance name | none | The dev tailnet instance of the surface tunnel (`^[a-z0-9-]{1,30}$`). `lw dev` passes it to `open()` on the first open and on each reopen, and `lw dev tunnel open <surface>` passes it too. The `tailscale` driver serves the surface on port 443 of that instance, and fails with `tunnel.tailscale.socket` when the instance has no socket. No other driver opens for that surface. The other drivers ignore the key. |
+| `surfaces.<name>.tunnelDriver` | driver name | none | The tunnel driver of this surface: the first step of the driver rule. It overrides `tunnelInstance`, `--tunnel <driver>` and `tunnel.default`. `--tunnel none` still turns it off. `lw dev tunnel open <surface>` uses it too, and `--driver` does not replace it. |
+| `surfaces.<name>.tunnelInstance` | instance name | none | The dev tailnet instance of the surface tunnel (`^[a-z0-9-]{1,30}$`). Without a `tunnelDriver`, the surface then opens on `tailscale`. `lw dev` passes the instance to `open()` on the first open and on each reopen, and `lw dev tunnel open <surface>` passes it too. The `tailscale` driver starts the `tailscaled` of the instance, serves the surface on port 443 of that instance, and fails with `tunnel.tailscale.socket` when the instance has no state folder. No other driver opens for that surface. The other drivers ignore the key. |
 | `surfaces.<name>.webhook` | boolean | `false` | A Telegram webhook surface. Its tunnel URL must use port 443, 80, 88 or 8443, else `lw dev` fails with `tunnel.webhook.port`. |
 | `surfaces.<name>.optional` | boolean | `false` | Starts only when named or given with `--with`. |
 | `surfaces.<name>.foreground` | boolean | `false` | Output without a prefix. Its exit ends the run with its exit code. |
@@ -483,7 +628,9 @@ export default {
 | `limits.reloadTimeoutMs` | int | `300000` | The drain time of `lw dev reload` without `--timeout`. |
 | `limits.reloadSlackMs` | int | `600000` | The time beyond the drain that `lw dev reload` waits for the migrations and the restarts. |
 | `limits.runStopWaitMs` | int | `30000` | The time `lw dev stop` waits for a run that releases no host. |
-| `limits.psTimeoutMs` | int | `10000` | The time limit of one `ps` call where `/proc` is missing (macOS). `ps` reads the start time or the command line of a pid for the run registry, the port registry, the lock files and the tunnels of `lw dev`, `lw dev tunnel open`, `lw dev tunnel close` and `lw dev reload`. |
+| `limits.requestPollMs` | int | `500` | How often a run on native Windows reads its request folder for `lw dev stop`, `reload`, `restart` and `tunnel close`. Linux and macOS get a signal and do not poll. |
+| `limits.tailnetLoginMs` | int | `600000` | The time `lw dev tailnet add` and `setup` give one `tailscale up`, which waits for a login in a browser when no auth key file exists. |
+| `limits.psTimeoutMs` | int | `10000` | The time limit of one `ps` call where `/proc` is missing (macOS), and of one PowerShell query of `Win32_Process` on native Windows. `ps` reads the start time or the command line of a pid for the run registry, the port registry, the lock files and the tunnels of `lw dev`, `lw dev tunnel open`, `lw dev tunnel close` and `lw dev reload`. |
 
 `lw dev services` picks a service for each `dev.services` entry, for a `db` section with driver `pg`,
 and for any section whose `default` or `driver` is `redis` or `rabbitmq`. A section whose
@@ -533,10 +680,11 @@ Before step 1, the run reads the config, fills each flag that the command line d
 6. The port registry `ports.json` gives each surface a port. A port is free only when this
    process can bind it on every interface and on 127.0.0.1. An advisory lock file serializes the
    writers. A lease stays after the run as a hint, so the same surface gets the same port next time.
-7. Tunnels open before the surfaces, so each surface gets `LW_TUNNEL_URL`. Each surface uses its
-   `tunnelDriver`, else `--tunnel`, else `tunnel.default`, and gets its `tunnelInstance`. A tool driver resolves only after the URL
+7. Tunnels open before the surfaces, so each surface gets `LW_TUNNEL_URL`. Each consumer uses the
+   driver of the driver rule and gets its `tunnelInstance` (see The tunnel driver of a consumer). A tool driver resolves only after the URL
    answers over HTTPS (see the `tunnel` README). The registry records the pid, the start time and
-   the command line of each tool process. Every surface also gets `LW_TUNNEL_URL_<SURFACE>` for
+   the command line of each tool process, and of the `tailscaled` that the driver started for an
+   instance. Every surface also gets `LW_TUNNEL_URL_<SURFACE>` for
    each surface with a tunnel (upper case, each character outside `[A-Z0-9_]` as `_`, so
    `reports.broker` gives `LW_TUNNEL_URL_REPORTS_BROKER`), so the API surface learns the
    public host of the console, and `LW_TUNNEL_HOSTS`, the tunnel hosts as a comma list for a dev
@@ -603,12 +751,14 @@ Before step 1, the run reads the config, fills each flag that the command line d
 
 A file under `.lw/run/` can arrive with a git checkout or be edited. Thus `lw dev stop`,
 `lw dev --replace`, `lw dev reload` and `lw dev tunnel close` never signal a pid that comes only
-from the checkout. A pid gets SIGTERM (or SIGHUP for a reload) only when all of these are true:
+from the checkout. A pid gets SIGTERM (or SIGHUP for a reload) only when all of these are true. On native Windows, the same checks come
+before a request file:
 
 - The run registry in `configDir` has an entry with the same pid and the same nonce as the checkout
   file, for the same checkout (and env, or tunnel port).
 - The process runs and its start time equals the stored start time. Linux reads field 22 of
-  `/proc/<pid>/stat`. macOS reads `ps -o lstart= -p <pid>`. A missing start time means not live.
+  `/proc/<pid>/stat`. macOS reads `ps -o lstart= -p <pid>`. Native Windows reads the creation
+  time of `Win32_Process`. A missing start time means not live.
 - The command line of the process holds `lw` or the entry script that the run recorded.
 
 `lw dev ps` lists a pid file of the current folder that the registry does not confirm as `stale`.
@@ -641,6 +791,10 @@ No function and no command of this module prints or logs an env value.
 | `<configDir>/runs.json` | The run registry: each run and tunnel holder with pid, start time, nonce and entry script, the tool process of each tunnel (pid, start time, command line, driver, URL), and the fleet mode, environment and `lw-fleet` config file of a run. `lw dev ps` lists its runs. Mode 0600. |
 | `<configDir>/reload/<nonce>.json`, `<nonce>.result.json` | The request of `lw dev reload` and the answer of the run. Mode 0600. |
 | `<configDir>/handover/<nonce>` | The mark that `--replace` leaves for the old run, so it keeps its fleet hosts. Mode 0600. |
+| `<configDir>/requests/<nonce>.<request>.<id>` | Native Windows only: a `stop` or `hangup` request to the run or the tunnel holder with that nonce. The holder removes the file when it takes it. |
+| `<configDir>/tailnet.toml` | The machine file of the dev tailnet (see the `tunnel` README for its keys). `lw dev tailnet setup` writes it with each key as a comment. Mode 0600. |
+| `<configDir>/tailnet-authkey`, `<configDir>/tailnet-api-credential` | The optional auth key file of `lw dev tailnet add` and the API credential file of the host join, at their default paths. The developer writes each with mode 0600. `lw` never prints their content. |
+| `<configDir>/local-access.mjs`, `local-access.json`, `local-access-certs/`, `local-access.log` | The program copy, the config, the certificates and the log of local access. `lw dev tailnet local off` deletes them. |
 
 `configDir` has mode 0700. A `configDir` that another user owns fails with `dev.dir.unsafe`.
 `configDir` is `LW_CONFIG_DIR`, else `$XDG_CONFIG_HOME/launchwright`, else `~/.config/launchwright`.
@@ -664,6 +818,12 @@ Each error is a `LaunchwrightError`. `lw` prints `lw <command>: <code>: <message
 | `dev.services.clash`, `dev.services.port`, `dev.services.env` | A module service has a taken name, an `env` value names a port that the service lacks, or a `{env.KEY}` of `containerEnv` is not set or holds a quote or a line break. |
 | `dev.fleet.mode` | `--fleet` is not a mode, `--rent` comes with another `--fleet`, or a mode other than `off` runs without module `gpu`. |
 | `gpu.fleet.budget`, `dev.fleet.pool`, `dev.fleet.shared`, `dev.fleet.gpu` | See The GPU fleet. Each fails before any service starts. |
+| `dev.fleet.tailnet` | The broker of a `rent` run is on `tailscale` and a rented host cannot join: no instance, no state folder, or a credential file that is missing or wider than 0600. It fails before any service starts. |
+| `tunnel.ngrok.limit` | More consumers of the run open on `ngrok` than `tunnel.drivers.ngrok.maxTunnels`. `context` holds `consumers` and `maxTunnels`. No tool starts. |
+| `tunnel.tailnet.config` | The machine file `tailnet.toml` has an unknown key or a bad value. The message holds the key and the line. |
+| `dev.tailnet.mode`, `dev.tailnet.file` | An auth key file or an API credential file has a group or other mode bit (`context` holds `file` and `mode`), or its mode cannot be read. |
+| `dev.tailnet.admin`, `dev.tailnet.probe` | The administrator command does not start, or the lookup of the program on a held port does not run. |
+| `dev.request.nonce`, `dev.request.read`, `dev.request.watch` | Native Windows: the nonce of a request is no hex value, the request folder cannot be read, or the wait of the request watch failed. |
 | `gpu.fleet.plan`, `gpu.fleet.images` | `gpu.planFile` or `gpu/images.toml` cannot be read. |
 | `dev.fleet.uv`, `dev.fleet.status`, `gpu.fleet.publish` | uv is not on PATH, `lw-fleet status` failed, or `lw-gpu update` failed. |
 | `dev.replicas.option`, `dev.replicas.unknown`, `dev.replicas.count` | A `--scale` item is not `<name>=<n>` (1 to 16), a `--scale` name is no surface, app or module of the project, or a `count` is over 16. |
@@ -713,7 +873,10 @@ pnpm --filter @launchwrighthq/dev typecheck
 
 The tests spawn the Node scripts in `fixtures/project/surfaces/` as surfaces. They use a fake
 `docker compose` runner, the `fake` tunnel driver and PGlite. They start no container and open no
-real tunnel. The WSL test gives host facts with a `9p` mount, and a fake git runner and a fake
+real tunnel. The tailnet tests copy the stub `tailscale` and `tailscaled` of the `tunnel` module
+into the temp folder of the worker and give a fake administrator runner, so no test asks for a
+password. The platform tests call each function of `process-platform.mts` for `linux`, `darwin`
+and `win32`. The WSL test gives host facts with a `9p` mount, and a fake git runner and a fake
 sleep lock spawner, so no test changes a git config or the power state of the machine. The
 manifests of `fixtures/modules/` stand in for module `[dev]` tables. The fleet tests give a fake
 `fleetRunner` for `lw-fleet` and `lw-gpu`, a fake `gpuProbe` and a fake `watchTree`, so no test

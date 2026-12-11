@@ -7,6 +7,12 @@ sources:
   - modules/dev/ts/src/commands/dev.command.mts
   - modules/dev/ts/src/commands/services.command.mts
   - modules/dev/ts/src/commands/ps.command.mts
+  - modules/dev/ts/src/commands/tailnet.command.mts
+  - modules/dev/ts/src/services/tunnel-driver.mts
+  - modules/dev/ts/src/services/run-tunnels.mts
+  - modules/dev/ts/src/services/fleet-tailnet.mts
+  - modules/dev/ts/src/services/process-platform.mts
+  - modules/dev/ts/src/services/run-requests.mts
   - modules/dev/ts/src/services/compose.mts
   - modules/dev/ts/src/services/image-services.mts
   - modules/dev/ts/src/services/dev.mts
@@ -26,8 +32,8 @@ sources:
   - modules/dev/ts/src/services/envfiles.mts
   - modules/dev/ts/src/services/test-services.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:06ab2ad778000d5834971df9c3817787362477000578c3819d785a9f0a762cf6
+  commit: 10e73c36d
+  hash: sha256:6b641fb5af9cb899e3c8803a6423dd25eaa6049773396abad3b327e0e31804da
 ---
 
 # Dev Services
@@ -50,11 +56,14 @@ synced:
   - [Ports](#ports)
   - [Migrations and the Shared Database Guard](#migrations-and-the-shared-database-guard)
   - [Tunnels](#tunnels)
+  - [The Dev Tailnet](#the-dev-tailnet)
   - [Stopping Runs](#stopping-runs)
   - [Reloading a Run](#reloading-a-run)
   - [Reading the Logs](#reading-the-logs)
 - [Running the GPU Fleet](#gpu-fleet)
+  - [The Broker on the Tailnet](#broker-on-the-tailnet)
   - [Code Changes of GPU Targets](#gpu-code-watch)
+- [Platforms](#platforms)
 - [Git Config, WSL and the Sleep Lock](#git-config-wsl-sleep-lock)
 - [Test Services](#test-services)
 - [Testing](#testing)
@@ -62,7 +71,8 @@ synced:
 
 ## Introduction {#introduction}
 
-The `dev` module runs a project on your machine. `lw dev` is the one entry of the dev loop. It
+The `dev` module runs a project on your machine: Linux, macOS, native Windows or WSL. `lw dev` is
+the one entry of the dev loop. It
 starts the local services, checks that the database has no pending migration, gives each process
 a port and an env file, and keeps the processes alive. It also starts the processes of your
 modules, such as the GPU broker, and the GPU fleet. Its subcommands, such as `lw dev stop` and
@@ -259,8 +269,8 @@ dev: {
 | `port` | The preferred port. The registry gives the next free port when it is taken. |
 | `envSlice` | An app name of `env.toml`. The surface gets only the keys of that app. |
 | `tunnel` | `never` (the default), `always` or `required`. |
-| `tunnelDriver` | The tunnel driver of this surface. |
-| `tunnelInstance` | The dev tailnet instance of the surface tunnel (`tailscale` only). |
+| `tunnelDriver` | The tunnel driver of this surface. It wins over each other step of the driver rule (see [Tunnels](#tunnels)). |
+| `tunnelInstance` | The dev tailnet instance of the surface tunnel. Without a `tunnelDriver`, the surface then opens on `tailscale` (see [The Dev Tailnet](#the-dev-tailnet)). |
 | `webhook` | `true` for a Telegram webhook surface. |
 | `optional` | The surface starts only when you name it or pass `--with`. |
 | `foreground` | The output has no prefix, and the exit of this surface ends the run with its exit code. |
@@ -332,6 +342,7 @@ runtime = "python"
 command = "lw-gpu-broker --config {config} --port {port}"
 port = true
 tunnel = "fleet"
+tunnelDriver = "cloudflared"
 when = "fleet != off"
 ```
 
@@ -341,6 +352,7 @@ when = "fleet != off"
 | `command` | A shell command. `{port}`, `{envFile}` and `{config}` are replaced. |
 | `port` | `true` gives a port from the port registry. |
 | `tunnel` | `always`, `required`, `never`, or `fleet`: `required` in fleet mode `rent`, else `never`. |
+| `tunnelDriver` | The tunnel driver of the process when the project config and `--tunnel` name none. The `gpu` module sets `cloudflared` for `broker`. |
 | `when` | `always`, `fleet != <mode>`, `fleet = <mode>`, or `<config key> is set`. A process whose `when` is false does not start. |
 | `optional` | The process starts only when you name it or pass `--with`. |
 | `lanes`, `worker` | The queue lanes that the process consumes. A worker with no `lanes` consumes every lane. |
@@ -402,7 +414,9 @@ surface admin (dev.surfaces.admin, port 5177, tunnel never): vite apps/console -
 fleet off
 ```
 
-The plan prints no env value. These options change a run:
+The plan prints no env value. `--plan` is the same as `--dry-run`. When a step of the driver rule
+names a driver, the tunnel line holds the driver and the instance, such as
+`tunnel web (tunnel always via tailscale, instance podcasts)`. These options change a run:
 
 | Option | What it does |
 |---|---|
@@ -411,7 +425,7 @@ The plan prints no env value. These options change a run:
 | `--with <a,b>`, `--without <a,b>` | Adds optional surfaces or services, or leaves surfaces or services out. An app, a module or a group name stands for its surfaces. |
 | `--replace` | Stops the earlier run of this checkout and env first. It sends SIGTERM and never SIGKILL. The fleet hosts of that run stay for the new run. |
 | `--no-services` | Starts no Compose service. |
-| `--tunnel <driver\|none>` | Picks the tunnel driver. `none` turns tunnels off. |
+| `--tunnel <driver\|none>` | The tunnel driver of each consumer that names no `tunnelDriver` and no `tunnelInstance`. `none` turns tunnels off. |
 | `--port api=8081,ai.serve=8001` | Fixed ports, by surface name. A fixed port is strict: the run fails when it is taken. |
 | `--strict-ports` | Every preferred port is strict. |
 | `--scale api.worker=3` | Copies of a surface, an app or a module for this run (see [Replicas](#replicas)). |
@@ -561,6 +575,60 @@ updates the tunnel variables, and each surface whose env changes restarts. A web
 or 8443, else the run fails with `tunnel.webhook.port`. [Tunnels](../digging-deeper/tunnels.md)
 describes the drivers and `lw dev tunnel open`.
 
+A consumer of a tunnel is a surface, or a process of `dev.processes` such as `gpu.broker`. The run
+resolves the driver of each consumer by the first step that names one:
+
+1. The `tunnelDriver` of the consumer in the project config.
+2. `tailscale`, when the project config gives the consumer a `tunnelInstance`.
+3. `--tunnel <driver>` of the command line.
+4. The `tunnelDriver` of the module table of a module process. The `gpu` module sets `cloudflared`
+   for `broker`.
+5. `tunnel.default`.
+
+So the web app of `podcasts` can open on its dev tailnet instance while the API keeps a public
+`cloudflared` URL for its webhook. A run that resolves more tunnels to `ngrok` than
+`tunnel.drivers.ngrok.maxTunnels` (default 1) fails with `tunnel.ngrok.limit` before a tool
+starts. [The Driver of Each Consumer](../digging-deeper/tunnels.md#driver-of-each-consumer) has
+the table of combinations.
+
+### The Dev Tailnet {#the-dev-tailnet}
+
+A dev tailnet instance gives a surface a private `https://` address that only your devices reach.
+Give the web app of `podcasts` an instance, then set the machine up once:
+
+```ts
+dev: {
+  surfaces: {
+    web: { cmd: 'vite apps/web --port {port}', port: 5173, tunnel: 'always', tunnelInstance: 'podcasts' },
+  },
+},
+```
+
+```bash
+lw dev tailnet setup
+```
+
+`lw dev` then starts the `tailscaled` of the instance when the tunnel opens and stops it when the
+tunnel closes. An instance that the machine does not have fails the open with
+`tunnel.tailscale.socket`, and the message names `lw dev tailnet add <instance>`. No public driver
+opens in its place.
+
+| Command | What it does |
+|---|---|
+| `lw dev tailnet setup [--local]` | The first run on a machine: the checks, the machine file `tailnet.toml`, the tailnet policy, then `add` for the project. `--local` also turns local access on. |
+| `lw dev tailnet add [instances...]` | Joins instances and prints the DNS name of each. With no name, it takes each `tunnelInstance` of the project config. |
+| `lw dev tailnet remove <instance>` | Logs the node out and deletes the state folder. |
+| `lw dev tailnet status [instance] [--json]` | The machine keys, local access, LAN access and each instance. |
+| `lw dev tailnet doctor` | Checks the platform, both binaries, the machine file and the instances of the project. A failed line names its fix. Exit 1 on a failure. |
+| `lw dev tailnet local on\|off` | Lets the browser of this machine open the address of each instance. |
+| `lw dev tailnet lan on <address> <allow...>`, `lan off` | Lets listed devices of the network open the address with no Tailscale app. |
+
+`status`, `doctor`, `local` and `lan` also run outside a project. A wrong command line exits 2
+before any change. `add` waits `dev.limits.tailnetLoginMs` (default 10 minutes) for a login in
+the browser when the machine has no auth key file.
+[The Dev Tailnet](../digging-deeper/tunnels.md#the-dev-tailnet) describes the tailnet policy, the
+machine file, local access, LAN access and the administrator step.
+
 ### Stopping Runs {#stopping-runs}
 
 ```bash
@@ -672,6 +740,7 @@ These checks run before any service starts:
 | `dev.fleet.pool` | A pool that the fleet plan does not name, no pool in `rent` mode, or a count outside 1 to 100. |
 | `dev.fleet.shared` | `local` or `rent` mode on a shared database (`REMOTE_DB`). A dev broker there would claim the jobs of that database. In `serve` mode the run starts no fleet process. |
 | `dev.fleet.gpu` | `local` mode without an NVIDIA GPU or without the NVIDIA runtime of Docker. The message names the check that failed. |
+| `dev.fleet.tailnet` | `rent` mode with the broker on `tailscale`, and a rented host cannot join (see [The Broker on the Tailnet](#broker-on-the-tailnet)). |
 
 > [!WARNING]
 > A rented host costs money. Only `--rent`, `--fleet rent` or `dev.fleet.mode` rents, and the
@@ -685,6 +754,35 @@ error, and the run exits 1. The host watchdog then ends the host at its deadline
 `lw dev ps` and `lw dev status` list the hosts of each run through the `status` command of each
 hook. A run that an older `lw` started shows `unknown` until you restart it.
 
+### The Broker on the Tailnet {#broker-on-the-tailnet}
+
+In `rent` mode the broker gets a required tunnel, so a rented host reaches it. Its driver follows
+the driver rule of [Tunnels](#tunnels). The manifest of `gpu` names `cloudflared`, so the broker
+has a public address until you give it a dev tailnet instance:
+
+```ts
+dev: {
+  processes: { 'gpu.broker': { tunnelInstance: 'podcasts-broker' } },
+},
+```
+
+With the instance, the run sets `fleet.brokerUrl` to the DNS name of the broker instance. It
+also gives the control loop the host join of the machine file: the API credential file, the
+login server, the host tags and the life of a join key. Each rented host then gets a single-use
+key and joins the tailnet before its first broker call. The broker process gets no join config.
+
+`dev.fleet.tailnet` fails the run before any service starts in these cases:
+
+| Case | Fix |
+|---|---|
+| The broker is on `tailscale` with no `tunnelInstance`. A rented host cannot reach the system `tailscaled`. | Set `dev.processes.<surface>.tunnelInstance` and run `lw dev tailnet add`, or give the broker a public `tunnelDriver`. |
+| The broker instance has no state folder. | Run `lw dev tailnet add <instance>`. |
+| The API credential file does not exist. | Make an OAuth client of the tailnet that creates keys for the host tags, and write its secret into the file with mode 0600. |
+| Another account can read the API credential file (Linux and macOS). | Run `chmod 600 <file>`. |
+
+[The Broker on the Tailnet](../digging-deeper/tunnels.md#broker-on-the-tailnet) lists the setup
+steps, and [GPU Fleet](../ai/gpu-fleet.md#the-host-join) describes the host join.
+
 ### Code Changes of GPU Targets {#gpu-code-watch}
 
 In `local` and `rent` mode, the run watches the paths that the planner gives. The planner of `gpu`
@@ -697,6 +795,39 @@ seconds with no further change (`dev.fleet.watchDebounceMs`), the run acts:
 | Recipe folder | Prints `base changed for <target>: run lw gpu build <target>; hosts keep the old base`. |
 
 `dev.fleet.watch: false` turns the watch off. The watch never rents or releases a host.
+
+## Platforms {#platforms}
+
+`lw dev` runs on Linux, on macOS and on native Windows. Under WSL it runs as on Linux. The
+supervisor is the same on each platform, and only these calls differ:
+
+| Need | Linux and macOS | Native Windows |
+|---|---|---|
+| Shell of a surface and of a `dev.before` command | `/bin/sh -c <cmd>` | `cmd.exe /d /s /c "<cmd>"` |
+| Stop of a surface or a tunnel tool | SIGTERM to the process group, SIGKILL after the stop timeout | `taskkill /PID <pid> /T`, then the same with `/F` after the stop timeout |
+| Alive check | Signal 0 to the process group | The root pid, or one of its child processes, is in the process list |
+| Start time and command line of a pid | `/proc`, else `ps` | One PowerShell query of `Win32_Process`, within `dev.limits.psTimeoutMs` |
+| `lw dev stop`, `reload`, `restart` and `tunnel close` | A signal to the run | A request file with the run nonce in its name. The run reads its request folder every `dev.limits.requestPollMs` (default 500). |
+| A surface that rents machines | Never gets SIGKILL | Gets `/F` only after the fleet stop hook ends |
+| Run guard | Signals each process group when `lw dev` is gone | Runs `taskkill` on each process tree |
+| Sleep lock | `systemd-inhibit`, or `caffeinate` | None. The run prints one line that asks you to keep the machine awake. |
+
+A signal ends a Node process on Windows at once, with no drain. So a command there writes a
+request file into the private config folder and sends no signal. Where this page names SIGTERM,
+SIGKILL, SIGHUP or a process group, native Windows uses the row of this table. Ctrl-C in the
+terminal drains the run on each platform.
+
+> [!NOTE]
+> `taskkill` without `/F` asks a process to close, and a console program can ignore it. Such a
+> surface ends at its `stopTimeoutMs`.
+
+Set the poll interval in the config when a stop must arrive faster:
+
+```ts
+dev: {
+  limits: { requestPollMs: 250 },
+},
+```
 
 ## Git Config, WSL and the Sleep Lock {#git-config-wsl-sleep-lock}
 
@@ -770,7 +901,8 @@ describe('podcasts dev services', () => {
 The module has no contract suite and no driver kind. Its own tests spawn small Node scripts as
 surfaces, use a fake `docker compose` runner, the `fake` tunnel driver and PGlite. They start no
 container and open no real tunnel. The fleet tests give a fake runner for `lw-fleet` and
-`lw-gpu`, so no test rents a host.
+`lw-gpu`, so no test rents a host. Each platform call is a function with the platform name as an
+argument, so the tests on Linux also check the macOS and Windows behavior.
 
 ## Reference {#reference}
 

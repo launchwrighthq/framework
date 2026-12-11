@@ -45,10 +45,12 @@ lw dev supervisor, local services through Compose, machine-wide port registry, e
 | `limits.gitTimeoutMs` | `integer` | `60000` | The time limit of one git call of `lw dev`. |
 | `limits.killAfterMs` | `integer` | `10000` | The time from SIGTERM to SIGKILL of the surface process groups of a run that ended without a teardown. |
 | `limits.logRotateBytes` | `integer` | `10485760` | A surface log file moves to `<surface>.log.1` when it passes this size. 1024 at least. |
-| `limits.psTimeoutMs` | `integer` | `10000` | The time limit of one `ps` call where `/proc` is missing (macOS). `ps` reads the start time or the command line of a pid for the run registry, the port registry, the lock files and the tunnels of `lw dev`, `lw dev tunnel open`, `lw dev tunnel close` and `lw dev reload`. |
+| `limits.psTimeoutMs` | `integer` | `10000` | The time limit of one `ps` call where `/proc` is missing (macOS), and of one PowerShell query of `Win32_Process` on native Windows. `ps` reads the start time or the command line of a pid for the run registry, the port registry, the lock files and the tunnels of `lw dev`, `lw dev tunnel open`, `lw dev tunnel close` and `lw dev reload`. |
 | `limits.reloadSlackMs` | `integer` | `600000` | The time beyond the drain that `lw dev reload` waits for the migrations and the restarts. |
 | `limits.reloadTimeoutMs` | `integer` | `300000` | The drain time of `lw dev reload` without `--timeout`. |
+| `limits.requestPollMs` | `integer` | `500` | How often a run on native Windows reads its request folder for `lw dev stop`, `reload`, `restart` and `tunnel close`. Linux and macOS get a signal and do not poll. |
 | `limits.runStopWaitMs` | `integer` | `30000` | The time `lw dev stop` waits for a run that releases no host. |
+| `limits.tailnetLoginMs` | `integer` | `600000` | The time `lw dev tailnet add` and `setup` give one `tailscale up`, which waits for a login in a browser when no auth key file exists. |
 | `limits.tunnelCloseMs` | `integer` | `10000` | The time `lw dev tunnel close` waits for a holder to remove its tunnel. |
 | `processes.<name>` | `object` | `{}` | `<name>` is `<app>.<process>` or `<module>.<name>`. The keys `cwd`, `port`, `tunnel`, `tunnelDriver`, `tunnelInstance`, `webhook`, `optional`, `foreground`, `count` and `stopTimeoutMs` of an app or module process surface. |
 | `processes.<name>.cwd` |  |  | The folder of the process, relative to the project root. Default: the `path` of the app, or the root for a module process. A path that is absolute or outside the root fails the config check. |
@@ -86,8 +88,8 @@ lw dev supervisor, local services through Compose, machine-wide port registry, e
 | `surfaces.<name>.port` |  |  | The preferred port. The registry gives the next free one. |
 | `surfaces.<name>.stopTimeoutMs` |  |  | The time from SIGTERM to SIGKILL on a restart and in the drain. |
 | `surfaces.<name>.tunnel` |  |  | `always` opens a tunnel and warns on failure. `required` fails the run without one. |
-| `surfaces.<name>.tunnelDriver` |  |  | The tunnel driver of this surface. It overrides `tunnel.default` and `--tunnel <driver>`. `--tunnel none` still turns it off. `lw dev tunnel open <surface>` uses it unless `--driver` names one. |
-| `surfaces.<name>.tunnelInstance` |  |  | The dev tailnet instance of the surface tunnel (`^[a-z0-9-]{1,30}$`). `lw dev` passes it to `open()` on the first open and on each reopen, and `lw dev tunnel open <surface>` passes it too. The `tailscale` driver serves the surface on port 443 of that instance, and fails with `tunnel.tailscale.socket` when the instance has no socket. No other driver opens for that surface. The other drivers ignore the key. |
+| `surfaces.<name>.tunnelDriver` |  |  | The tunnel driver of this surface: the first step of the driver rule. It overrides `tunnelInstance`, `--tunnel <driver>` and `tunnel.default`. `--tunnel none` still turns it off. `lw dev tunnel open <surface>` uses it too, and `--driver` does not replace it. |
+| `surfaces.<name>.tunnelInstance` |  |  | The dev tailnet instance of the surface tunnel (`^[a-z0-9-]{1,30}$`). Without a `tunnelDriver`, the surface then opens on `tailscale`. `lw dev` passes the instance to `open()` on the first open and on each reopen, and `lw dev tunnel open <surface>` passes it too. The `tailscale` driver starts the `tailscaled` of the instance, serves the surface on port 443 of that instance, and fails with `tunnel.tailscale.socket` when the instance has no state folder. No other driver opens for that surface. The other drivers ignore the key. |
 | `surfaces.<name>.webhook` |  |  | A Telegram webhook surface. Its tunnel URL must use port 443, 80, 88 or 8443, else `lw dev` fails with `tunnel.webhook.port`. |
 | `watch.polling` | `auto \| on \| off` | `"auto"` | `auto` makes file watchers poll only under WSL with the checkout on a Windows drive. |
 
@@ -103,6 +105,13 @@ lw dev supervisor, local services through Compose, machine-wide port registry, e
 - `lw dev services up`
 - `lw dev status`
 - `lw dev stop`
+- `lw dev tailnet add`
+- `lw dev tailnet doctor`
+- `lw dev tailnet lan`
+- `lw dev tailnet local`
+- `lw dev tailnet remove`
+- `lw dev tailnet setup`
+- `lw dev tailnet status`
 - `lw dev tunnel close`
 - `lw dev tunnel open`
 - `lw dev tunnel status`

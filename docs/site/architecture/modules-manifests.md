@@ -22,8 +22,8 @@ sources:
   - cli/src/services/roles.mts
   - cli/src/services/kind-contracts.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:c94231f76e20d2e40a1d27e203a57b7e30a77f604c57d4550bb854ce3b9cda7e
+  commit: 10e73c36d
+  hash: sha256:c5199b8fdff93aa4512467d3c12a652ca01867be3ae8f5ce28030157b05c1625
 ---
 
 # Modules and Manifests
@@ -158,6 +158,7 @@ runtime = "python"
 command = "lw-gpu-broker --config {config} --port {port}"
 port = true
 tunnel = "fleet"
+tunnelDriver = "cloudflared"
 when = "fleet != off"
 ```
 

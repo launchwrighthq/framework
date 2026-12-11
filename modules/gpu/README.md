@@ -18,7 +18,7 @@ The TS side holds only the Drizzle tables (see Tables). Each Python submodule is
 
 | Submodule | Names | What it does |
 |---|---|---|
-| `fleet` | `GpuProvider`, `GpuFleetManager`, `Fleet`, `apply_env_policy` | Rents and releases hosts through the provider drivers. Applies the env policy before each `create`. |
+| `fleet` | `GpuProvider`, `GpuFleetManager`, `Fleet`, `apply_env_policy`, `HostJoin`, `HostJoinManager`, `JoinKey`, `NoneHostJoin`, `TailscaleHostJoin`, `FakeHostJoin` | Rents and releases hosts through the provider drivers. Asks the host join for one key and applies the env policy before each `create`. |
 | `broker` | `Broker`, `create_broker_app`, `mint`, `verify`, `GpuCalls`, `CallRequest`, `ObjectRef` | The FastAPI app of the hosts: register, beat, claim, renew, done, fail, weight URLs and weight write-back. Typed calls with an output check and digest reuse. |
 | `agent` | `HostAgent`, `AgentSettings`, `HttpBrokerClient`, `SubprocessSpawner`, `VramReader`, `RestartPolicy`, `HttpProbe`, `replica_services` | The host side loop: beat with the running code and the VRAM, one replica per agent entry in its family interpreter (one entry may serve several services), drain, kill on stall, readiness probe, restart backoff, take the code of the pool. The submodule requires `gpu-image` for `running_code`. |
 | `placement` | `FleetPlan`, `load_plan`, `plan_with_images`, `reconcile`, `PlacementRunner`, `PostgresLoads`, `LeaderPlacementLease`, `SuppressRules`, `QuarantineRules`, `Quarantine`, `quarantined` | Pools and shapes as TOML data. `reconcile` gives `Rent`, `Release` and `StopAll` actions; the runner applies them under the owner lease and holds the rents of a pool after repeated failed rents. `quarantined` gives the machines that a rent skips (see Machine quarantine). |
@@ -29,7 +29,7 @@ The TS side holds only the Drizzle tables (see Tables). Each Python submodule is
 | control | `FleetControl`, `ControlPass`, `RentMark` (`launchwright.gpu.services.control`) | The control loop of `lw-fleet control` and the rent mark (see Control console scripts). |
 | broker command | `lw-gpu-broker` (`launchwright.gpu.commands.broker_command:main`) | Serves `create_broker_app` with uvicorn (see Control console scripts). |
 | host commands | `agent_main`, `watchdog_main`, `run_agent`, `build_watchdog`, `host_provider`, `load_agent_settings` | The console scripts `lw-gpu-agent` and `lw-gpu-watchdog` of a host (see Host console scripts). |
-| testing | `GPU_PROVIDER_CONTRACT`, `FakeSpawner`, `FakeBrokerClient` | The contract suite and fakes. |
+| testing | `GPU_PROVIDER_CONTRACT`, `HOST_JOIN_CONTRACT`, `FakeSpawner`, `FakeBrokerClient` | The contract suites and fakes. |
 
 ## Drivers
 
@@ -85,12 +85,56 @@ Kind `GpuProvider` (config path `gpu.fleet`, spec version `1`): `env_policy`, `k
   the rent at once, and the fleet asks no other supplier. The context has
   `uncertain` (the request may have taken effect) and a short excerpt with tokens redacted.
 
+## The host join
+
+Kind `HostJoin` (config path `gpu.fleet.join`, manager kind `gpu.fleet.join`, spec version `1`):
+`key(label)` gives a `JoinKey(key, server)` for one host, or `None` when a host joins nothing. A
+host join gives a rented host a way into a private network, where the broker has no public
+address. Each call gives a key that no other call gave. A driver never logs a key and never puts
+one in an error, and the repr of `JoinKey` leaves the key out.
+
+| Driver | What `key(label)` does | Config keys |
+|---|---|---|
+| `none` | Gives `None`. The host env gets no join key. The default. | none |
+| `tailscale` | Asks the tailnet API for one auth key per host. | `apiUrl`, `credentialFile` (required), `loginServer` (required), `tags` (required, 1 or more), `keyTtlSeconds` |
+| `fake` | Gives `<keyPrefix><n>` from a counter, and records each label in `labels`. | `loginServer`, `keyPrefix`, `fail` (each call raises `gpu.join.failed`) |
+
+The join is `none` outside a dev run. Production runs with a public broker address, and no step
+of this section runs there. A `lw dev` run in fleet mode `rent` selects `tailscale` when the
+broker opens on a dev tailnet instance. It writes `credentialFile`, `loginServer`, `tags` and
+`keyTtlSeconds` from the machine file of the developer (see the `dev` and `tunnel` READMEs). Only
+the control process gets these keys. The broker gets no join config and no API credential.
+
+The `tailscale` driver:
+
+- The key request is `POST <apiUrl>/api/v2/tailnet/-/keys` with the body
+  `{ capabilities: { devices: { create: { reusable: false, ephemeral: true, preauthorized: true, tags } } }, expirySeconds }`.
+  So a key is single-use, its node is ephemeral and already authorized, and it carries the host
+  tags. The tailnet `-` is the tailnet of the credential.
+- The credential file holds one line. An OAuth client secret (prefix `tskey-client-`) buys an
+  access token at `POST <apiUrl>/api/v2/oauth/token` on each key call. The client needs the scope
+  `auth_keys` and the host tags. Any other line is an API access token and goes as the bearer
+  token.
+- The driver reads the file at each call, so a new secret needs no restart. It refuses a file
+  with a group or other mode bit, and the message names `chmod 600`. Windows has no such mode.
+- The constructor is `TailscaleHostJoin(cfg, platform=, transport=)`, with keyword arguments
+  after `cfg`. `GpuModuleProvider` builds the driver with `sys.platform`. A test gives a
+  transport with recorded HTTP.
+
+Before each `create`, the fleet calls `key(label)` of its join (`Fleet(..., join=...)`). A failed
+call raises `gpu.join.failed` before the host row and before `create`, so no host starts. The
+error context holds `driver`, and `status` and `what` for an API answer. It holds no key and no
+credential.
+
 ## The env policy
 
 Before each `create`, the fleet builds the host env: the pool `env`, plus `LW_BROKER_URL`,
-`LW_BROKER_TOKEN` and `LW_HOST_ID`. For an `untrusted` provider, `apply_env_policy` removes every
-key except those three. A kept value with a connection string, or a broker URL that is not
+`LW_BROKER_TOKEN` and `LW_HOST_ID`. With a host join that gives a key, it adds `LW_JOIN_KEY` and
+`LW_JOIN_SERVER`. A pool `env` cannot set these two keys itself: the fleet drops them from it.
+For an `untrusted` provider, `apply_env_policy` removes every key except those five
+(`UNTRUSTED_ALLOWLIST`). A kept value with a connection string, or a broker URL that is not
 https, raises `gpu.fleet.env_refused`. So a vast host never gets a database URL or a store key.
+With join driver `none`, the host env has the three broker keys only.
 
 ## The broker
 
@@ -519,8 +563,30 @@ stableSeconds = 600
 [watchdog]
 deadlineSeconds = 900   # the same as gpu.watchdog.deadlineSeconds of the control side
 checkSeconds = 60
+
+[join]                  # the binaries of the host join; the agent runs them only with LW_JOIN_KEY
+tailscale = "tailscale"
+tailscaled = "tailscaled"
+timeoutSeconds = 60     # the daemon start, and one tailscale call
 ```
 
+- The agent join. With `LW_JOIN_KEY` in its env, `run_agent` joins the network of the broker
+  before its first broker call (`TailnetJoin`). It starts
+  `tailscaled --tun=userspace-networking --state=mem: --socket=<temp folder>/tailscaled.sock --outbound-http-proxy-listen=127.0.0.1:<free port>`,
+  then runs `tailscale --socket=<path> up --auth-key=<key> --login-server=<LW_JOIN_SERVER> --hostname=lw-host-<id>`.
+  `<id>` is the last 12 letters and digits of `LW_HOST_ID`. The state is in memory, so the host
+  keeps no node key.
+- Each broker call then goes through that HTTP proxy (`HttpBrokerClient(..., proxy=...)`). A
+  download or an upload at a presigned URL of the object store goes direct.
+- A join that fails ends the agent with exit code 1 and one line, with the key as `<redacted>`.
+  At stop, the agent runs `tailscale --socket=<path> logout`, ends the daemon and deletes the
+  temp folder. A host that dies leaves an ephemeral node, which the tailnet removes by itself.
+- The two binaries get the env without `LW_JOIN_KEY` and `LW_BROKER_TOKEN`. A replica and the
+  update command never get `LW_JOIN_KEY`. A replica gets `LW_BROKER_PROXY`, the URL of the proxy,
+  and passes it as `proxy` to its own `HttpBrokerClient`. Without a host join, the key is absent
+  and the agent starts no `tailscaled`.
+- The image of a host that joins must hold the `tailscale` and `tailscaled` binaries, on `PATH`
+  or at the paths of the `join` table.
 - The agent reads `LW_BROKER_URL` and `LW_BROKER_TOKEN`, the values of the env policy. A replica
   gets the env of the agent and `LW_RELEASE_ROOT`, then the `env` of its service, then
   `LW_REPLICA_SERVICES`, `LW_REPLICA_SERVICE` and `LW_REPLICA_PROGRESS`.
@@ -642,6 +708,13 @@ is headed `Python key`.
 | `fleet.maxDestroys` | 20 | The most destroys in one placement pass or one `reap`. |
 | `fleet.brokerUrl` | none | The broker URL of the hosts. Required to rent. |
 | `fleet.publicKey` | none | An SSH public key for the hosts. |
+| `fleet.join.default` | `none` | The host join driver: `none`, `tailscale` or `fake` (see The host join). A dev run with the broker on a dev tailnet instance sets `tailscale`. |
+| `fleet.join.drivers.tailscale.apiUrl` | `https://api.tailscale.com` | The API of the tailnet. |
+| `fleet.join.drivers.tailscale.credentialFile` | none (required) | The API credential file. A dev run sets it from the machine file. |
+| `fleet.join.drivers.tailscale.loginServer` | none (required) | The control server that a host joins. A dev run sets it from the machine file. |
+| `fleet.join.drivers.tailscale.tags` | none (required) | The tags of a host that joins, 1 or more. A dev run sets them from the machine file. |
+| `fleet.join.drivers.tailscale.keyTtlSeconds` | 3600 | The life of a join key. A dev run sets it from the machine file. |
+| `fleet.join.drivers.fake.loginServer`, `.keyPrefix`, `.fail` | `https://join.example.test`, `fake-join-key-`, `false` | The server, the key prefix and the failure switch of the `fake` join. |
 | `plan` | `{}` | Inline `shapes`, `pools` and `models`. They replace those of `planFile` by name. |
 | `planFile` | none | A TOML file with `[shapes.<name>]`, `[pools.<name>]` and `[models."<service>"]`. |
 | `placement.intervalSeconds` | 30 | The time between two passes of `lw-fleet control`. |
@@ -774,7 +847,10 @@ lw --env production fleet shapes --quote
 pnpm lw-test gpu
 ```
 
-`respx` answers every provider URL from `fixtures/routes`. `local-docker` runs on
+`respx` answers every provider URL from `fixtures/routes`. Each host join driver runs the contract
+suite `HOST_JOIN_CONTRACT` (`fixtures/contract/fleet.join.cases.json`), and the `tailscale` join
+runs on the recorded routes `fixtures/routes/tailscale.json` and `tailscale-refused.json`. The
+agent join tests run stub binaries, so no test starts a real `tailscaled`. `local-docker` runs on
 `FakeDockerClient` of `launchwright.gpu_image` and the agent on `FakeSpawner` and `FakeClock`. The host client tests run the
 broker app in process: `broker_client(broker, token, urls)` of `launchwright.gpu.testing` gives an
 `HttpBrokerClient` on the ASGI transport, and `FakeStorageUrls(store)` answers the presigned URLs

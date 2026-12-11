@@ -23,8 +23,8 @@ sources:
   - modules/build/ts/tests/support/build.mts
   - modules/build/ts/tests/integration/services/presets.test.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:0d5b47f1d36e47300cf75e2b149eadba981ab4114f56e10838554460837ba56d
+  commit: 10e73c36d
+  hash: sha256:b38c92cbb92094eb089948d54942854b4fbc0a7cfda9ecf23bb542ef870b5511
 ---
 
 # Builds
@@ -204,6 +204,11 @@ an edited page shows on the next request with no restart. The hot update socket 
 HTTP server of the node app, so no second port opens. With `ssr: false` on the generated entries,
 the node app sends each page with its `fallback`, and a group or page with `ssr: true` renders. A
 web app with `ssr: false` and its own module script in `index.html` keeps its own dev process. [Dev Services](../operations/dev-services.md) lists the processes of `lw dev`.
+
+Behind a tunnel of `lw dev`, a phone opens the dev server at the tunnel host. The Vite config of
+the app then sets `server.allowedHosts` from `LW_TUNNEL_HOSTS`, and the hot update client port
+from `LW_TUNNEL_URL`, through `overrides.server`.
+[Vite Behind a Tunnel](../digging-deeper/tunnels.md#vite-behind-a-tunnel) shows the function.
 
 ## Changing a Preset {#changing-a-preset}
 

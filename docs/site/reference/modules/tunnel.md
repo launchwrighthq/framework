@@ -19,8 +19,15 @@ Tunnels to a local port: cloudflared, ngrok and tailscale drivers
 | Export | What it does |
 |---|---|
 | `TUNNEL` | The token of the `TunnelManager`. `driver()` gives the default driver, `driver(name)` a named one. |
-| `TunnelDriver.open(port, { hostname?, name?, instance?, socket? })` | Opens a tunnel to `http://127.0.0.1:<port>`. A tool driver resolves only after the URL answers over HTTPS (see Readiness). Resolves with `{ url, pid?, readiness?, closed, close() }`. `instance` and `socket` name the `tailscaled` of a `tailscale` tunnel (see Dev tailnet instances); the other drivers ignore them. |
-| `devTailnetRoot(env?, home?)`, `instanceSocket(driver, name, root)`, `INSTANCE_NAME` | The socket rule of the dev tailnet instances, for a consumer that reads the same paths. |
+| `TunnelDriver.open(port, { hostname?, name?, instance?, socket? })` | Opens a tunnel to `http://<tunnel.targetHost>:<port>`. A tool driver resolves only after the URL answers over HTTPS (see Readiness). Resolves with `{ url, pid?, readiness?, closed, close() }`. `instance` and `socket` name the `tailscaled` of a `tailscale` tunnel (see Dev tailnet instances); the other drivers ignore them. `pid` of an instance tunnel is the pid of the `tailscaled` that the driver started. |
+| `devTailnetRoot(env, home)`, `instanceRef(place, name)`, `instanceSocket(driver, name, root)`, `INSTANCE_NAME` | The path rule of the dev tailnet instances, for a consumer that reads the same paths. `devTailnetRoot` needs both arguments: it reads no process env. |
+| `hostFacts()`, `HostFacts`, `Platform`, `platformOf(name)` | The platform, the env and the home folder of this machine. A command calls `hostFacts()` once and passes the result in (see Platforms). |
+| `instanceEndpoint`, `instanceStateDir`, `daemonPidFile`, `stopStep`, `exitStopStep`, `toolSpawnOptions` | The platform functions. Each takes the platform name as an argument (see Platforms). |
+| `ensureDaemon`, `daemonStatus`, `tailnetTools`, `joinInstance`, `removeInstance`, `listInstances`, `instanceState`, `upArgs`, `renderNodeName` | The instance services behind `lw dev tailnet` (see Daemon lifecycle and Instance services). |
+| `readMachineFile`, `renderMachineFile`, `setLanAccess`, `MACHINE_FILE`, `MACHINE_DEFAULTS`, `machineName` | The machine file `tailnet.toml` (see The machine file). |
+| `handlerTarget`, `handlerAction`, `portListens` | The Serve handler check (see The Serve handler). |
+| `planLocalAccess`, `programConfig`, `serviceParts`, `adminScript`, `runAdminStep`, `checkLanAccess`, `runDnsHook` and the other names of `services/local-access-api.mts` | Local access, LAN access and the administrator step. |
+| `tailscaleConfig`, `ngrokConfig` | The config schemas of the two drivers, for a consumer that reads `maxTunnels` or the binaries. |
 | `Tunnel.closed` | A promise that resolves when the tunnel ends: after `close()` or `closeAll()`, or when the tool exits by itself. `lw dev` waits on it and opens the tunnel again (see the `dev` README). |
 | `TunnelDriver.status()` | Lists the open tunnels: `port`, `url`, `name`, `pid`. A tool that exits drops its tunnel and resolves its `closed`. |
 | `FakeTunnelDriver.drop(port)` | The `fake` driver only: ends the tunnels of a port as an exiting tool does. The next open of that port gives a new URL, `https://<name>-<port>-<n>.<domain>` after the n-th drop. |
@@ -36,6 +43,7 @@ Tunnels to a local port: cloudflared, ngrok and tailscale drivers
 | `default` | `string` | `"cloudflared"` | The driver that `driver()` gives: `cloudflared`, `ngrok`, `tailscale` or `fake`. |
 | `drivers.<name>` | `object` | `{}` | The config of each driver. Boot builds each driver and stops on a bad key. |
 | `readiness` | `string \| object` | optional | The readiness check of each tool driver that sets no `readiness` key of its own. |
+| `targetHost` | `string` | `"127.0.0.1"` | The host that each tool driver points its tunnel at. A driver with its own `targetHost` key keeps it. The `fake` driver has no target. |
 
 ## Env keys {#env-keys}
 

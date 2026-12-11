@@ -19,7 +19,7 @@ GPU fleet: providers (runpod, runpod-serverless, vast, local-docker, fake), brok
 
 | Submodule | Names | What it does |
 |---|---|---|
-| `fleet` | `GpuProvider`, `GpuFleetManager`, `Fleet`, `apply_env_policy` | Rents and releases hosts through the provider drivers. Applies the env policy before each `create`. |
+| `fleet` | `GpuProvider`, `GpuFleetManager`, `Fleet`, `apply_env_policy`, `HostJoin`, `HostJoinManager`, `JoinKey`, `NoneHostJoin`, `TailscaleHostJoin`, `FakeHostJoin` | Rents and releases hosts through the provider drivers. Asks the host join for one key and applies the env policy before each `create`. |
 | `broker` | `Broker`, `create_broker_app`, `mint`, `verify`, `GpuCalls`, `CallRequest`, `ObjectRef` | The FastAPI app of the hosts: register, beat, claim, renew, done, fail, weight URLs and weight write-back. Typed calls with an output check and digest reuse. |
 | `agent` | `HostAgent`, `AgentSettings`, `HttpBrokerClient`, `SubprocessSpawner`, `VramReader`, `RestartPolicy`, `HttpProbe`, `replica_services` | The host side loop: beat with the running code and the VRAM, one replica per agent entry in its family interpreter (one entry may serve several services), drain, kill on stall, readiness probe, restart backoff, take the code of the pool. The submodule requires `gpu-image` for `running_code`. |
 | `placement` | `FleetPlan`, `load_plan`, `plan_with_images`, `reconcile`, `PlacementRunner`, `PostgresLoads`, `LeaderPlacementLease`, `SuppressRules`, `QuarantineRules`, `Quarantine`, `quarantined` | Pools and shapes as TOML data. `reconcile` gives `Rent`, `Release` and `StopAll` actions; the runner applies them under the owner lease and holds the rents of a pool after repeated failed rents. `quarantined` gives the machines that a rent skips (see Machine quarantine). |
@@ -30,7 +30,7 @@ GPU fleet: providers (runpod, runpod-serverless, vast, local-docker, fake), brok
 | control | `FleetControl`, `ControlPass`, `RentMark` (`launchwright.gpu.services.control`) | The control loop of `lw-fleet control` and the rent mark (see Control console scripts). |
 | broker command | `lw-gpu-broker` (`launchwright.gpu.commands.broker_command:main`) | Serves `create_broker_app` with uvicorn (see Control console scripts). |
 | host commands | `agent_main`, `watchdog_main`, `run_agent`, `build_watchdog`, `host_provider`, `load_agent_settings` | The console scripts `lw-gpu-agent` and `lw-gpu-watchdog` of a host (see Host console scripts). |
-| testing | `GPU_PROVIDER_CONTRACT`, `FakeSpawner`, `FakeBrokerClient` | The contract suite and fakes. |
+| testing | `GPU_PROVIDER_CONTRACT`, `HOST_JOIN_CONTRACT`, `FakeSpawner`, `FakeBrokerClient` | The contract suites and fakes. |
 
 ## Config keys {#config-keys}
 
@@ -46,6 +46,13 @@ GPU fleet: providers (runpod, runpod-serverless, vast, local-docker, fake), brok
 | `fleet.maxDestroys` | 20 | The most destroys in one placement pass or one `reap`. |
 | `fleet.brokerUrl` | none | The broker URL of the hosts. Required to rent. |
 | `fleet.publicKey` | none | An SSH public key for the hosts. |
+| `fleet.join.default` | `none` | The host join driver: `none`, `tailscale` or `fake` (see The host join). A dev run with the broker on a dev tailnet instance sets `tailscale`. |
+| `fleet.join.drivers.tailscale.apiUrl` | `https://api.tailscale.com` | The API of the tailnet. |
+| `fleet.join.drivers.tailscale.credentialFile` | none (required) | The API credential file. A dev run sets it from the machine file. |
+| `fleet.join.drivers.tailscale.loginServer` | none (required) | The control server that a host joins. A dev run sets it from the machine file. |
+| `fleet.join.drivers.tailscale.tags` | none (required) | The tags of a host that joins, 1 or more. A dev run sets them from the machine file. |
+| `fleet.join.drivers.tailscale.keyTtlSeconds` | 3600 | The life of a join key. A dev run sets it from the machine file. |
+| `fleet.join.drivers.fake.loginServer`, `.keyPrefix`, `.fail` | `https://join.example.test`, `fake-join-key-`, `false` | The server, the key prefix and the failure switch of the `fake` join. |
 | `plan` | `{}` | Inline `shapes`, `pools` and `models`. They replace those of `planFile` by name. |
 | `planFile` | none | A TOML file with `[shapes.<name>]`, `[pools.<name>]` and `[models."<service>"]`. |
 | `placement.intervalSeconds` | 30 | The time between two passes of `lw-fleet control`. |
@@ -103,6 +110,7 @@ GPU fleet: providers (runpod, runpod-serverless, vast, local-docker, fake), brok
 ## Driver kinds {#driver-kinds}
 
 - [`gpu-provider`](/reference/drivers/gpu-gpu-provider): The `GpuProvider` driver kind.
+- [`host-join`](/reference/drivers/gpu-host-join): The `HostJoin` driver kind.
 
 ## Guides {#guides}
 

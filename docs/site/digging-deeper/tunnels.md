@@ -11,16 +11,38 @@ sources:
   - modules/tunnel/ts/src/services/manager.mts
   - modules/tunnel/ts/src/services/readiness.mts
   - modules/tunnel/ts/src/services/process.mts
+  - modules/tunnel/ts/src/services/platform.mts
+  - modules/tunnel/ts/src/services/instance.mts
+  - modules/tunnel/ts/src/services/instance-daemon.mts
+  - modules/tunnel/ts/src/services/instances.mts
+  - modules/tunnel/ts/src/services/machine-file.mts
+  - modules/tunnel/ts/src/services/serve-handler.mts
+  - modules/tunnel/ts/src/services/local-access.mts
+  - modules/tunnel/ts/src/services/service-def.mts
+  - modules/tunnel/ts/src/services/admin-step.mts
+  - modules/tunnel/ts/src/services/lan-access.mts
+  - modules/tunnel/ts/src/drivers/tunnel/tailscale.mts
+  - modules/tunnel/ts/src/drivers/tunnel/ngrok.mts
+  - modules/tunnel/harness/skills/lw-dev-tailnet/SKILL.md
   - modules/tunnel/ts/src/drivers/tunnel/contract.mts
   - modules/tunnel/ts/src/drivers/tunnel/fake.mts
   - modules/tunnel/ts/src/testing/index.mts
   - modules/tunnel/ts/src/testing/contract.mts
   - modules/tunnel/ts/tests/contract/tunnel.test.mts
   - modules/dev/ts/src/commands/tunnel.command.mts
+  - modules/dev/ts/src/commands/tailnet.command.mts
+  - modules/dev/ts/src/services/tunnel-driver.mts
+  - modules/dev/ts/src/services/run-tunnels.mts
+  - modules/dev/ts/src/services/fleet-tailnet.mts
+  - modules/dev/ts/src/services/tailnet-setup.mts
+  - modules/dev/ts/src/services/tailnet-instances.mts
+  - modules/dev/ts/src/services/tailnet-access.mts
+  - modules/dev/ts/src/services/tailnet-doctor.mts
+  - playground/apps/vite.tunnel.ts
   - modules/dev/ts/src/config.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:b55a21c0a0666d5082cb8b122e3575f9192e19f12379ba14941cac8593b165fe
+  commit: 10e73c36d
+  hash: sha256:724353c96c2d457ac83433c0e5eced92e56289289042aa02da2e0efc164d913a
 ---
 
 # Tunnels
@@ -30,8 +52,17 @@ synced:
 - [Configuration](#configuration)
   - [Choosing a Driver](#choosing-a-driver)
   - [Driver Settings](#driver-settings)
+- [The Dev Tailnet](#the-dev-tailnet)
   - [Dev Tailnet Instances](#dev-tailnet-instances)
+  - [Setting Up the Tailnet](#setting-up-the-tailnet)
+  - [The Machine File](#the-machine-file)
+  - [Local Access](#local-access)
+  - [LAN Access](#lan-access)
+  - [The Administrator Step](#the-administrator-step)
 - [Tunnels in lw dev](#tunnels-in-lw-dev)
+  - [The Driver of Each Consumer](#driver-of-each-consumer)
+  - [The Broker on the Tailnet](#broker-on-the-tailnet)
+  - [Vite Behind a Tunnel](#vite-behind-a-tunnel)
 - [Opening a Tunnel by Hand](#opening-a-tunnel-by-hand)
 - [Opening a Tunnel in Code](#opening-a-tunnel-in-code)
 - [Readiness](#readiness)
@@ -42,10 +73,13 @@ synced:
 
 ## Introduction {#introduction}
 
-The `tunnel` module opens a public HTTPS URL to a port on your machine. A development run uses it
-for a Telegram webhook, for a Mini App, and for a phone on another network. This page gives the
-`podcasts` API a public URL, so the Telegram bot of the [Telegram](telegram.md) page receives its
-updates on a laptop. The module is TypeScript only.
+The `tunnel` module opens an HTTPS URL to a port on your machine. A development run uses it
+for a Telegram webhook, for a Mini App, for a phone on another network, and for the GPU broker
+that a rented host calls. `cloudflared` and `ngrok` give a public URL, and `tailscale` gives a
+URL that only the devices of your tailnet reach. This page gives the `podcasts` API a public URL,
+so the Telegram bot of the [Telegram](telegram.md) page receives its updates on a laptop. It then
+puts the `podcasts` web app on a private dev tailnet address for your phone. The module is
+TypeScript only, and it runs on Linux, macOS and Windows.
 
 ## Adding the Module {#adding-the-module}
 
@@ -78,6 +112,7 @@ export default defineConfig({
 | `default` | `cloudflared` | The default driver: `cloudflared`, `ngrok`, `tailscale` or `fake`. |
 | `drivers.<name>` | `{}` | The settings of each driver. Boot builds each driver and stops on a bad key. |
 | `readiness` | none | The [readiness check](#readiness) of each tool driver that sets none of its own. |
+| `targetHost` | `127.0.0.1` | The host that each tool driver points its tunnel at. |
 
 ### Choosing a Driver {#choosing-a-driver}
 
@@ -101,43 +136,242 @@ Every tool driver takes these keys. The defaults below are those of `cloudflared
 |---|---|---|
 | `binary` | the tool name | The path of the binary. |
 | `timeoutMs` | `30000` | The time that `open()` waits for the URL, or that one `tailscale` run takes. |
-| `killGraceMs` | `3000` | The time that the tool gets after SIGTERM before SIGKILL. |
+| `killGraceMs` | `3000` | The time that the tool gets after SIGTERM before SIGKILL. On Windows it is the time between `taskkill` and `taskkill /F`. |
 | `exitDrainMs` | `250` | The time that the last output lines get to arrive after the tool exits. |
 | `env` | `{}` | Env vars added to the env of the tool. |
 | `readiness` | the section, else the defaults | The readiness check of this driver, or `'off'`. |
+| `targetHost` | the section key | The host that this driver points its tunnel at. |
 
 | Driver | Extra keys | What they do |
 |---|---|---|
 | `cloudflared` | none | Any other key, such as `hostname`, fails the boot. |
 | `ngrok` | `authtoken`, `hostname` | The authtoken (from `NGROK_AUTHTOKEN`) and a fixed hostname. |
+| `ngrok` | `maxTunnels` | The tunnels that one account holds at a time (default `1`, the limit of a free account). |
 | `tailscale` | `httpsPorts`, `funnel` | The HTTPS ports per `tailscaled` (default `[443, 8443, 10000]`). `funnel: true` makes the URL public. |
 | `tailscale` | `tailnetDir` | The folder of the dev tailnet instances. Default: `DEV_TAILNET_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/dev-tailscale`. |
+| `tailscale` | `daemonBinary`, `daemonTimeoutMs` | The daemon binary of an instance (default `tailscaled`), and the time that `open()` waits for a daemon that it starts (default `30000`). |
 | `fake` | `domain` | The domain of the fake URLs (default `tunnel.test`). |
-
-### Dev Tailnet Instances {#dev-tailnet-instances}
-
-A dev tailnet is a separate tailnet that holds only your own devices. Each instance is one
-user-space `tailscaled` with its own state folder and socket, and an instance serves one surface
-on port 443 of `<instance>-<machine>.<tailnet>.ts.net`. Start the instance `podcasts` once per
-machine, and the same for `podcasts-console`:
-
-```bash
-root="${DEV_TAILNET_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dev-tailscale}"
-tailscaled --tun=userspace-networking --port=0 --statedir="$root/podcasts" \
-  --socket="$root/podcasts/tailscaled.sock" &
-tailscale --socket="$root/podcasts/tailscaled.sock" up --hostname="podcasts-$(hostname -s)"
-```
-
-`open(port, { instance })` on the `tailscale` driver finds the socket at
-`<root>/<instance>/tailscaled.sock`, and every `tailscale` call of the tunnel carries
-`--socket <path>`. The root is `tailnetDir`, else `DEV_TAILNET_DIR`, else
-`${XDG_STATE_HOME:-~/.local/state}/dev-tailscale`. When the socket is missing, `open()` fails with
-`tunnel.tailscale.socket` and names the instance. No other driver opens in its place,
-so the dev server never becomes public by accident.
 
 > [!NOTE]
 > A config that names a driver that a release removed fails boot with
 > `tunnel.driver.unknown`. [Upgrade to 0.17.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.17.0.md) lists the steps.
+
+## The Dev Tailnet {#the-dev-tailnet}
+
+A dev tailnet is a tailscale.com tailnet that holds only your own devices. `lw dev tailnet` sets
+it up on Linux, macOS and Windows, and `lw dev` starts and stops the daemons. The skill
+`lw-dev-tailnet` ships with the module, so an agent in your project can run the same steps.
+
+### Dev Tailnet Instances {#dev-tailnet-instances}
+
+An instance is one user-space `tailscaled` with its own state folder. It serves one consumer on
+port 443 of its own name, `<instance>-<machine>.<tailnet>.ts.net`. The `podcasts` project uses the
+instance `podcasts` for its web app.
+
+| Platform | State folder of instance `<i>` | Endpoint |
+|---|---|---|
+| Linux, macOS | `<root>/<i>/` | The Unix socket `<root>/<i>/tailscaled.sock` |
+| Windows | `<root>\<i>\` | The named pipe `\\.\pipe\<pipePrefix><i>` |
+
+The root is `tailnetDir`, else `DEV_TAILNET_DIR`, else
+`${XDG_STATE_HOME:-~/.local/state}/dev-tailscale`. You never start the daemon by hand.
+`open(port, { instance })` on the `tailscale` driver follows this order:
+
+1. A daemon answers on the endpoint. The driver uses it and never stops it. So a `tailscaled`
+   that you run under a service manager stays up.
+2. The state folder exists and no daemon answers. The driver starts the `tailscaled` of the
+   instance in user space, with that folder and that endpoint. It waits for backend state
+   `Running`, at most `daemonTimeoutMs`. `close()` stops that daemon.
+3. No state folder exists. `open()` fails with `tunnel.tailscale.socket`, and the message names
+   `lw dev tailnet add <instance>`.
+
+No other driver opens in case 3, so the dev server never becomes public by accident. A node that
+is logged out fails with `tunnel.tailscale.down` and names the same command.
+
+Before it serves, the driver reads the Serve handler that the HTTPS port already has:
+
+| Handler on the HTTPS port | The driver |
+|---|---|
+| None | Serves. |
+| Its target is your port | Serves again. |
+| Its target is another port, and nothing listens there | Turns it off, then serves. A killed run left it. |
+| Its target is another port, and a program listens there | Fails with `tunnel.tailscale.busy`. Another live run holds the address. |
+
+### Setting Up the Tailnet {#setting-up-the-tailnet}
+
+Install `tailscale` and `tailscaled` first. The instance daemons run in user space and do not
+use the system service of the package.
+
+| Platform | Install |
+|---|---|
+| Linux | The `tailscale` package of the distribution: `curl -fsSL https://tailscale.com/install.sh \| sh`, or the package manager. |
+| macOS | `brew install --formula tailscale`. The formula holds the open source `tailscaled`. |
+| Windows | `winget install --id Tailscale.Tailscale`. |
+
+Then set the policy of the tailnet in its admin console. Put the login of the tailnet owner in
+the place of `<owner>`:
+
+```json
+{
+  "tagOwners": {
+    "tag:dev": ["<owner>"],
+    "tag:dev-broker": ["<owner>"],
+    "tag:dev-gpu": ["<owner>"]
+  },
+  "grants": [
+    { "src": ["<owner>"], "dst": ["tag:dev", "tag:dev-broker"], "ip": ["*"] },
+    { "src": ["tag:dev-gpu"], "dst": ["tag:dev-broker"], "ip": ["tcp:443"] }
+  ]
+}
+```
+
+| Node | Reaches | Reached by |
+|---|---|---|
+| A surface instance (`tag:dev`) | Nothing | Your devices |
+| The broker instance (`tag:dev-broker`) | Nothing | Your devices, and a rented host on TCP port 443 |
+| A rented host (`tag:dev-gpu`) | The broker instance on TCP port 443 | Nothing |
+
+Turn MagicDNS and HTTPS certificates on. A project that keeps the broker on a public driver
+needs the tag `tag:dev` only. Optionally make a tagged auth key with a life of 90 days at most,
+and save it as `<machine folder>/tailnet-authkey` with mode 0600. With it, `add` needs no browser.
+
+Give the web app of `podcasts` its instance, then run the setup:
+
+```ts
+dev: {
+  surfaces: {
+    web: { cmd: 'vite apps/web --port {port}', port: 5173, tunnel: 'always', tunnelInstance: 'podcasts' },
+  },
+},
+```
+
+```bash
+lw dev tailnet setup
+```
+
+`setup` runs the machine checks, writes the machine file when it is missing, prints the policy
+above with the tags of your machine file, then joins each `tunnelInstance` of the project config.
+Without an auth key file, `tailscale up` prints a login link. A second run changes nothing.
+
+| Command | What it does |
+|---|---|
+| `lw dev tailnet setup [--local]` | The first run on a machine. `--local` also turns local access on. |
+| `lw dev tailnet add [instances...]` | Joins instances and prints the DNS name of each. With no name, it takes each `tunnelInstance` of the project config. A node that already runs stays as it is. |
+| `lw dev tailnet remove <instance>` | Logs the node out and deletes the state folder. |
+| `lw dev tailnet status [instance] [--json]` | The machine keys, local access, LAN access and one line per instance: name, daemon, backend state, DNS name, endpoint and tags. |
+| `lw dev tailnet doctor` | Checks the platform, both binaries, the machine file, each instance of the project and the key files. A failed line names its fix. Exit 1 on a failure. |
+| `lw dev tailnet local on\|off` | Installs or removes [local access](#local-access). |
+| `lw dev tailnet lan on <address> <allow...>`, `lan off` | Sets or clears [LAN access](#lan-access). |
+
+`status`, `doctor`, `local` and `lan` also run outside a project. An instance name matches
+`^[a-z0-9-]{1,30}$`, and a bad name exits 2 before any change. On Linux and macOS, an auth key
+file that another account can read stops `add`, and the message holds the mode.
+
+Start `lw dev`. A phone with the Tailscale app on the same tailnet opens the printed `https://`
+address.
+
+### The Machine File {#the-machine-file}
+
+A fact of your machine or your tailnet lives in `<machine folder>/tailnet.toml`, never in the
+project repository. The machine folder is `LW_CONFIG_DIR`, else `$XDG_CONFIG_HOME/launchwright`,
+else `~/.config/launchwright`. Each key is optional. An unknown key fails the command with
+`tunnel.tailnet.config`, and the message holds the key and the line.
+
+| Key | Default | What it does |
+|---|---|---|
+| `loginServer` | `https://controlplane.tailscale.com` | The control server of `tailscale up`. |
+| `machine` | The host name to its first dot, lower case | The machine part of a node name. |
+| `nodeName` | `{instance}-{machine}` | The node name template. |
+| `tags` | `["tag:dev"]` | The tags of a surface instance. An empty list sends none. |
+| `authKeyFile` | `<machine folder>/tailnet-authkey` | The optional auth key file. |
+| `pipePrefix` | `dev-tailscale-` | The named pipe prefix (Windows only). |
+| `fleet.brokerTags` | `["tag:dev-broker"]` | The tags of a broker instance. |
+| `fleet.hostTags` | `["tag:dev-gpu"]` | The tags of a rented host that joins. |
+| `fleet.credentialFile` | `<machine folder>/tailnet-api-credential` | The API credential file of the host join. |
+| `fleet.keyTtlSeconds` | `3600` | The life of a join key. |
+| `local.address` | `127.0.0.2` | The loopback address of local access. |
+| `local.node` | The Node binary that runs `lw` | The Node binary of the local access service. |
+| `local.certMaxAgeHours` | `12` | The age at which the service asks for the certificate again. |
+| `lan.address` | none | The LAN address of this machine. `lan on` writes it. |
+| `lan.allow` | `[]` | The allowed IPv4 addresses or CIDRs. `lan on` writes it. |
+| `lan.dnsHook` | none | The absolute path of the DNS hook. |
+| `lan.firewall` | `auto` | `auto` writes the firewall rules. `none` writes no rule. |
+
+> [!NOTE]
+> Each certificate name goes to the public Certificate Transparency logs. Set `machine` to a
+> neutral name when the host name must stay private.
+
+### Local Access {#local-access}
+
+A user-space daemon gives your machine no route to its own tailnet address. Local access makes
+the browser of the dev machine open the same `https://` address as the phone:
+
+```bash
+lw dev tailnet local on
+```
+
+The command installs one service and one block in the hosts file, behind one
+[administrator step](#the-administrator-step). The service is one Node program with no
+dependency. It listens on `local.address`, reads the server name of each TLS connection, and
+sends the bytes to the Serve target of that instance, so HTTP and websockets pass. It gets the
+certificate of each name with `tailscale cert`. A name with no handler, or with a dead target
+port, gets HTTP 502 with one line that names the instance.
+
+| Platform | Service |
+|---|---|
+| Linux | A systemd system unit that runs as your account, with the capability to bind port 443 and no other privilege. |
+| macOS | A launchd daemon that runs as your account. launchd holds the sockets and starts the program once per connection. A second daemon adds `local.address` to `lo0` at boot. |
+| Windows | A Task Scheduler task at your logon, with no raised privilege. |
+
+The hosts block sits between `# launchwright tailnet begin` and `# launchwright tailnet end`,
+with one `<local.address> <dns name>` line per instance. No other line changes. `add` and `remove`
+keep the block and the service in sync, and ask for the administrator only when something
+differs. `local on` refuses an address and port that another program holds
+(`tunnel.tailnet.local.held`). On a Linux machine without systemd it fails with
+`tunnel.tailnet.local.unsupported`, and the message holds the command that starts the program by
+hand. `lw dev tailnet local off` removes the service, the block and the program copy.
+
+### LAN Access {#lan-access}
+
+LAN access lets a listed device of the same network open the address with no Tailscale app:
+
+```bash
+lw dev tailnet lan on 192.0.2.10 192.0.2.21 192.0.2.32/28
+```
+
+The first value is the LAN address of this machine. Each next value is one allowed IPv4 address
+or CIDR. A value that is neither exits 2. The command runs one administrator step, then writes
+`lan.address` and `lan.allow` into the machine file. A failed step leaves the file as it was.
+`lw dev tailnet lan off` clears both keys and each rule. LAN access needs
+[local access](#local-access): its service holds the listener.
+
+| Part | Behavior |
+|---|---|
+| Listener | The local access service also listens on `lan.address`. The loopback listener stays and has no allowlist. |
+| Allowlist | The service closes a LAN connection from an address outside `lan.allow` before TLS, and logs one line with the address. |
+| Firewall | Linux with `iptables`: one `INPUT` accept rule per entry while the service runs. Windows: one Defender Firewall rule. Each rule limits source, destination address and TCP port. macOS gets no rule: allow the Node binary in the application firewall by hand. `lan.firewall = "none"` writes no rule. |
+| DNS records | `add`, `status` and `lan on` print one `<dns name> A <lan.address>` line per instance. Add each record in the DNS of your gateway. |
+| DNS hook | With `lan.dnsHook` set, `add` and `lan on` run `<hook> add <dns name> <address>`, and `remove` runs `<hook> remove <dns name>`. A hook that fails prints its output and the record, and the command still exits 0. |
+
+> [!WARNING]
+> A device can claim an allowed address, so the allowlist stops a casual device only. A phone
+> with private DNS skips the record of your gateway.
+
+### The Administrator Step {#the-administrator-step}
+
+The hosts block, the service files and the firewall rules need the administrator. Each change
+runs as one generated script behind one prompt. The command prints what the script changes, then
+runs it:
+
+| Situation | How it runs |
+|---|---|
+| Linux or macOS with a terminal | `sudo sh <script>` |
+| Linux or macOS with no terminal, `SUDO_ASKPASS` set | `sudo -A sh <script>` |
+| Windows | PowerShell as administrator, behind the UAC prompt |
+| No terminal and no `SUDO_ASKPASS` | The command fails with `tunnel.tailnet.admin`. The message holds the script path, and the script stays for you to run. |
+
+The script installs no sudoers line and no setuid file. Nothing persistent lets your account act
+as the administrator.
 
 ## Tunnels in lw dev {#tunnels-in-lw-dev}
 
@@ -163,8 +397,8 @@ dev: {
 | Surface key | What it does |
 |---|---|
 | `tunnel` | `always` opens a tunnel and warns on failure. `required` fails the run without one. `never` is the default. |
-| `tunnelDriver` | The driver of this surface. It wins over `tunnel.default` and over `--tunnel <driver>`. |
-| `tunnelInstance` | The dev tailnet instance of this surface. `lw dev` passes it to `open()` on each open and reopen. Only `tailscale` reads it. |
+| `tunnelDriver` | The driver of this surface. It wins over each other step of the [driver rule](#driver-of-each-consumer). |
+| `tunnelInstance` | The dev tailnet instance of this surface. Without a `tunnelDriver`, the surface opens on `tailscale`. `lw dev` passes the instance to `open()` on each open and reopen. |
 | `webhook` | A Telegram webhook surface. Its tunnel URL must use port 443, 80, 88 or 8443, or `lw dev` fails with `tunnel.webhook.port`. |
 
 A process of an app of the `apps` section is a surface too, named `<app>.<process>`. Its tunnel
@@ -174,8 +408,8 @@ keys go in `dev.processes`, for example
 broker `gpu.broker`, takes the same keys in `dev.processes`. The broker gets a required tunnel in
 fleet mode `rent` only, so a rented host reaches it.
 
-`lw dev --tunnel <driver>` replaces the default driver for one run, and `--tunnel none` turns tunnels
-off. A surface with `tunnel: 'required'` then fails the run. The run puts the public host of each
+`lw dev --tunnel none` turns tunnels off. A surface with `tunnel: 'required'` then fails the
+run. The run puts the public host of each
 tunnel into the env of the other surfaces, so the API learns the public host of the console. The
 name is `LW_TUNNEL_URL_<SURFACE>`: upper case, with each character outside `[A-Z0-9_]` as `_`, so
 `api.serve` gives `LW_TUNNEL_URL_API_SERVE`.
@@ -184,6 +418,97 @@ A tunnel tool can exit while the run is up, for example after a network change. 
 the tunnel again after 1 second, and doubles the wait after each failed try up to 30 seconds. It
 prints one line for the drop and one for the reopen. A new URL updates `LW_TUNNEL_URL`,
 `LW_TUNNEL_URL_<SURFACE>` and `LW_TUNNEL_HOSTS`, and each surface whose env changes restarts.
+
+### The Driver of Each Consumer {#driver-of-each-consumer}
+
+A consumer is a surface of `dev.surfaces`, or a process of `dev.processes` such as `gpu.broker`.
+`lw dev` and `lw dev tunnel open` resolve the driver of each consumer by the first step that
+names one:
+
+1. The `tunnelDriver` of the consumer in the project config.
+2. `tailscale`, when the project config gives the consumer a `tunnelInstance`.
+3. `--tunnel <driver>` of `lw dev`, or `--driver <name>` of `lw dev tunnel open`.
+4. The `tunnelDriver` of the module table of a module process. The `gpu` module sets
+   `cloudflared` for `broker`.
+5. `tunnel.default`.
+
+So the phone surface goes to the tailnet with one key, and the broker stays on `cloudflared`
+until you give it an instance. The API of `podcasts` keeps `tunnelDriver: 'cloudflared'` for its
+webhook, and the web app opens on its instance in the same run:
+
+| Phone surface | Broker | Result |
+|---|---|---|
+| `tailscale` (instance) | `cloudflared` (the default) | Both open. The phone address is private. The broker address is public. |
+| `tailscale` (instance) | `tailscale` (instance) | Both open on one tailnet. The rented hosts join it. |
+| `cloudflared` | `ngrok` | Both open, both public. |
+| `ngrok` | `ngrok` | The run fails with `tunnel.ngrok.limit` before a tool starts, unless `tunnel.drivers.ngrok.maxTunnels` is 2 or more. |
+
+`lw dev --plan` prints the driver and the instance of each tunnel and starts nothing, for example
+`tunnel web (tunnel always via tailscale, instance podcasts)`.
+
+### The Broker on the Tailnet {#broker-on-the-tailnet}
+
+In fleet mode `rent`, a rented GPU host calls the broker. The broker opens on `cloudflared` by
+default, at a public address. To keep the broker private, give it an instance:
+
+```ts
+dev: {
+  processes: { 'gpu.broker': { tunnelInstance: 'podcasts-broker' } },
+},
+```
+
+1. Make an OAuth client of the tailnet that can create keys for `tag:dev-gpu` only. Save its
+   secret as `<machine folder>/tailnet-api-credential` with mode 0600. Another path goes into
+   `fleet.credentialFile` of the machine file.
+2. Keep `fleet.hostTags` equal to the host tag of the policy.
+3. Run `lw dev tailnet add`. The broker instance gets `fleet.brokerTags`.
+4. Run `lw dev tailnet doctor`. It also checks the credential file now.
+
+In the run, the address of the broker is the DNS name of its instance. Before each rent, the
+fleet control process asks the tailnet API for one key: single-use, ephemeral, already
+authorized, with the host tags and a life of `fleet.keyTtlSeconds`. The host joins the tailnet
+with that key before its first broker call, and reaches the broker instance on TCP port 443
+only. At stop, the host logs its node out. [GPU Fleet](../ai/gpu-fleet.md#the-host-join)
+describes the host side.
+
+The run fails with `dev.fleet.tailnet` before any service starts when the broker is on
+`tailscale` with no `tunnelInstance`, when the instance has no state folder, or when the
+credential file is missing or readable by another account. The message names the fix. The host
+join stays off outside a dev run: production has a public broker address.
+
+### Vite Behind a Tunnel {#vite-behind-a-tunnel}
+
+Vite refuses a request with a host outside `server.allowedHosts`. The page also opens its hot
+update socket on the port of the dev server, which a phone cannot reach through the tunnel. So
+the Vite config of a surface reads the two tunnel variables of the run:
+
+```ts
+import { defineConfig, type ServerOptions } from 'vite';
+
+function tunnelServer(env: Record<string, string | undefined>): ServerOptions {
+  const server: ServerOptions = {};
+  const hosts = (env['LW_TUNNEL_HOSTS'] ?? '').split(',').map((host) => host.trim()).filter((host) => host !== '');
+  if (hosts.length > 0) server.allowedHosts = hosts;
+  const address = env['LW_TUNNEL_URL'];
+  if (address !== undefined && address !== '') {
+    const url = new URL(address);
+    const secure = url.protocol === 'https:';
+    server.hmr = { protocol: secure ? 'wss' : 'ws', clientPort: url.port === '' ? (secure ? 443 : 80) : Number(url.port) };
+  }
+  return server;
+}
+
+export default defineConfig({ server: tunnelServer(process.env) });
+```
+
+| Vite key | Value | Source |
+|---|---|---|
+| `server.allowedHosts` | Each tunnel host of the run | The comma list `LW_TUNNEL_HOSTS` |
+| `server.hmr.protocol` | `wss` for an `https` tunnel, else `ws` | `LW_TUNNEL_URL` |
+| `server.hmr.clientPort` | The port of the tunnel URL, else 443 for `https` and 80 for `http` | `LW_TUNNEL_URL` |
+
+Without a tunnel, both variables are unset and the function gives no key. The apps of the
+playground keep this function in `playground/apps/vite.tunnel.ts`.
 
 ## Opening a Tunnel by Hand {#opening-a-tunnel-by-hand}
 
@@ -195,7 +520,9 @@ lw dev tunnel open 3000 --driver ngrok
 ```
 
 The argument is a surface or a port. The command prints the URL and holds the tunnel until Ctrl-C or
-`lw dev tunnel close`. `--driver` wins over the `tunnelDriver` of the surface.
+`lw dev tunnel close`. The driver follows the [driver rule](#driver-of-each-consumer), with
+`--driver` in the place of `--tunnel`. So `--driver` picks the driver of a port, and of a surface
+that names no `tunnelDriver` and no `tunnelInstance`.
 
 | Command | What it does |
 |---|---|
@@ -205,7 +532,8 @@ The argument is a surface or a port. The command prints the URL and holds the tu
 | `lw dev tunnel close --orphans` | Stops the tool processes that `lw` started and no live run holds. |
 
 `lw dev tunnel close` sends SIGTERM to each holder and waits `dev.limits.tunnelCloseMs` (default
-10000) for the tunnels to go. A tunnel that is still open then makes the command exit 1. The
+10000) for the tunnels to go. On Windows it writes a request file that the holder reads, because
+a signal ends a Node process there with no teardown. A tunnel that is still open then makes the command exit 1. The
 `--orphans` form waits the same time.
 
 The old name `lw tunnel` still runs the same commands, but `lw --help` does not list it.
@@ -223,7 +551,9 @@ console.log(tunnel.url); // https://<words>.trycloudflare.com
 await tunnel.close();
 ```
 
-`open(port, { hostname?, name? })` opens a tunnel to `http://127.0.0.1:<port>`. It resolves with
+`open(port, { hostname?, name?, instance?, socket? })` opens a tunnel to
+`http://<tunnel.targetHost>:<port>`. `instance` names a dev tailnet instance, and only `tailscale`
+reads it. It resolves with
 `{ url, pid?, readiness?, closed, close() }`. `closed` resolves when the tunnel ends: after
 `close()`, or when the tool exits by itself. A hostname needs a driver with the capability `hostname`, or
 `open` throws `tunnel.hostname.unsupported`. `status()` lists the open tunnels with `port`, `url`,
@@ -261,9 +591,11 @@ The check never asks the local resolver, so a cached NXDOMAIN answer of that res
 
 A tool process runs in its own process group. When `lw dev` dies without a teardown, such as after a
 SIGKILL, the tool can keep running. The run registry of the `dev` module keeps the pid, the start
-time and the command line of each tool process that `lw` started. `lw dev tunnel status` lists a tool
+time and the command line of each tool process that `lw` started. The `tailscaled` that the
+driver started for an instance is such a process. `lw dev tunnel status` lists a tool
 whose holder is gone as an orphan. `lw dev tunnel close --orphans` checks each one again and sends
-SIGTERM to its process group. It signals no other process.
+SIGTERM to its process group. It signals no other process. On Windows, which has no process
+group, it runs `taskkill /PID <pid> /T` on the process tree of the tool.
 
 ## Errors {#errors}
 
@@ -279,9 +611,19 @@ authtoken: a value of 8 or more characters becomes `[redacted]`.
 | `tunnel.timeout` | The tool gave no URL within `timeoutMs`, or a short command of `tailscale` did not end within `timeoutMs`. The stop of the tool after the timeout does not replace this code. |
 | `tunnel.not-ready` | The URL did not answer over HTTPS in time. The tunnel is closed. `context.stage` is `dns` or `https`. |
 | `tunnel.command.failed` | A short command of `tailscale` exited with a code other than 0. |
-| `tunnel.tailscale.down`, `tunnel.tailscale.ports` | Tailscale is not connected, or every HTTPS port in `httpsPorts` is in use. |
-| `tunnel.tailscale.socket` | The socket of the instance does not exist. Start the `tailscaled` of the instance. |
+| `tunnel.tailscale.down` | Tailscale is not connected. For an instance, the node is logged out: run `lw dev tailnet add <instance>`. |
+| `tunnel.tailscale.ports` | Every HTTPS port in `httpsPorts` is in use. |
+| `tunnel.tailscale.socket` | The instance has no state folder on this machine. Run `lw dev tailnet add <instance>`. No public driver opens in its place. |
+| `tunnel.tailscale.busy` | Another live run serves a different port on this instance. Stop that run, or give this project its own `tunnelInstance`. |
 | `tunnel.tailscale.instance` | The instance name does not match `^[a-z0-9-]{1,30}$`. |
+| `tunnel.ngrok.limit` | The run resolves more tunnels to `ngrok` than `tunnel.drivers.ngrok.maxTunnels`. Move one consumer to another driver, or raise `maxTunnels` on a paid account. |
+| `tunnel.tailnet.config` | The machine file has an unknown key or a bad value. The message holds the key and the line. |
+| `tunnel.tailnet.admin`, `tunnel.tailnet.admin.failed` | An administrator step has no terminal and no `SUDO_ASKPASS`, or its script failed. The message holds the script path. |
+| `tunnel.tailnet.local.held` | Another program holds an address and a port of local access. The message names both, and the pid when the platform gives it. |
+| `tunnel.tailnet.local.unsupported` | `local on` on a Linux machine without systemd. |
+| `tunnel.tailnet.external` | `remove` ran under a `tailscaled` that `lw` did not start. The node is logged out, and the state folder stays. |
+| `dev.fleet.tailnet` | The broker is on `tailscale` and a rented host cannot join (see [The Broker on the Tailnet](#broker-on-the-tailnet)). |
+| `gpu.join.failed` | The tailnet API gave no join key for a host. No host starts. Check the OAuth client and `fleet.hostTags` against the policy. |
 | `tunnel.driver.unknown` | The config names a driver that a release removed. The message names the upgrade page. |
 
 ## Testing {#testing}
@@ -326,7 +668,8 @@ runContract(tunnelContract, () => new MyTunnelDriver());
 ```
 
 The module tests never run a real tool. They run each real driver against a stub binary that prints
-the output lines of the real tool. `readinessStub()` gives a recorded DoH answer, a loopback HTTP
+the output lines of the real tool. Each platform choice is a function with the platform name as
+an argument, so the tests on Linux also check the macOS and Windows behavior. `readinessStub()` gives a recorded DoH answer, a loopback HTTP
 stub and a fake clock. Pass `{ readiness: stub.deps }` to a tool driver, and no test sends a DNS
 query or a request off the machine.
 
@@ -335,4 +678,6 @@ query or a request off the machine.
 - [Module tunnel](../reference/modules/tunnel.md): every config key, export and env key.
 - [Driver kind tunnel](../reference/drivers/tunnel-tunnel.md): the tunnel driver contract.
 - [Telegram](telegram.md): the webhook that needs a public URL in development.
+- [Dev Services](../operations/dev-services.md): `lw dev`, its platforms and the GPU fleet modes.
+- [GPU Fleet](../ai/gpu-fleet.md): the broker and the host join of a rented host.
 - [Configuration](../getting-started/configuration.md): the `dev` section and the driver settings.

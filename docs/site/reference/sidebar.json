@@ -364,6 +364,10 @@
         "link": "/reference/drivers/gpu-gpu-provider"
       },
       {
+        "text": "gpu host-join",
+        "link": "/reference/drivers/gpu-host-join"
+      },
+      {
         "text": "gpu-image docker",
         "link": "/reference/drivers/gpu-image-docker"
       },

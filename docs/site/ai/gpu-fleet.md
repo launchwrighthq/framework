@@ -28,6 +28,10 @@ sources:
   - modules/gpu/py/src/launchwright/gpu/fleet/services/fleet.py
   - modules/gpu/py/src/launchwright/gpu/fleet/drivers/gpu_provider/contract.py
   - modules/gpu/py/src/launchwright/gpu/fleet/drivers/gpu_provider/fake.py
+  - modules/gpu/py/src/launchwright/gpu/fleet/drivers/host_join/contract.py
+  - modules/gpu/py/src/launchwright/gpu/fleet/drivers/host_join/tailscale.py
+  - modules/gpu/py/src/launchwright/gpu/fleet/services/env.py
+  - modules/gpu/py/src/launchwright/gpu/agent/services/join.py
   - modules/gpu/py/src/launchwright/gpu/placement/services/plan.py
   - modules/gpu/py/src/launchwright/gpu/placement/services/quarantine.py
   - modules/gpu/py/src/launchwright/gpu/watchdog/services/watchdog.py
@@ -35,8 +39,8 @@ sources:
   - modules/gpu/py/src/launchwright/gpu/__init__.py
   - cli/src/commands/python.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:e0d8fc63a4f844f60013c8b14b46fcf4f33cd43684560bde9a7e471adb83aaf2
+  commit: 10e73c36d
+  hash: sha256:566997ff6df730ab1be6b905145a1dda09e9ed8dd00b80793220c4f6946a677f
 ---
 
 # GPU Fleet
@@ -49,6 +53,7 @@ synced:
 - [Configuring the Fleet](#configuring-the-fleet)
   - [Providers](#providers)
   - [The Env Policy](#the-env-policy)
+  - [The Host Join](#the-host-join)
 - [Renting and Releasing](#renting-and-releasing)
   - [Host Events](#host-events)
 - [Placement](#placement)
@@ -307,13 +312,63 @@ the machine.
 ### The Env Policy {#the-env-policy}
 
 Before each rent, the fleet builds the env of the host: the `env` of the pool, plus `LW_BROKER_URL`,
-`LW_BROKER_TOKEN` and `LW_HOST_ID`. For an `untrusted` provider, the fleet removes every key except
-those three.
+`LW_BROKER_TOKEN` and `LW_HOST_ID`. With a [host join](#the-host-join), it adds `LW_JOIN_KEY` and
+`LW_JOIN_SERVER`, and a pool `env` cannot set these two keys itself. For an `untrusted` provider,
+the fleet removes every key except those five.
 
 > [!WARNING]
 > An untrusted host is a stranger's machine. It never gets a database URL or a store key. A kept
 > value with a connection string, or a broker URL that is not `https`, fails with
 > `gpu.fleet.env_refused`.
+
+### The Host Join {#the-host-join}
+
+A host join gives a rented host a way into a private network, where the broker has no public
+address. It is the driver kind `HostJoin` at the config path `fleet.join`, with one method:
+`key(label)` gives one key for one host.
+
+| Driver | What it does |
+|---|---|
+| `none` | The default. A host joins nothing, and its env gets no join key. |
+| `tailscale` | Asks the tailnet API for one auth key per host: single-use, ephemeral, already authorized, with the host tags and a life of `keyTtlSeconds`. |
+| `fake` | Gives keys from a counter, for tests. |
+
+The join stays `none` outside a dev run, so `podcasts` in production needs no key of this
+section. A `lw dev` run in `rent` mode selects `tailscale` when the broker opens on a dev tailnet
+instance, and fills the keys from the machine file of the developer.
+[The Broker on the Tailnet](../digging-deeper/tunnels.md#broker-on-the-tailnet) shows the setup.
+
+| Key of `fleet.join.drivers.tailscale` | Default | What it does |
+|---|---|---|
+| `apiUrl` | `https://api.tailscale.com` | The API of the tailnet. |
+| `credentialFile` | none (required) | The API credential file: one line with an OAuth client secret or an API access token. |
+| `loginServer` | none (required) | The control server that a host joins. |
+| `tags` | none (required) | The tags of a host that joins, 1 or more. |
+| `keyTtlSeconds` | `3600` | The life of a join key. |
+
+The steps of one rent with a join:
+
+1. The fleet control process calls `key(label)` before the `create` of the host. A failed call
+   fails the rent of that host with `gpu.join.failed`, and no host starts.
+2. The host env gets `LW_JOIN_KEY` and `LW_JOIN_SERVER`.
+3. With `LW_JOIN_KEY` set, the agent starts a user-space `tailscaled` with its state in memory
+   and an HTTP proxy on a free loopback port. It runs `tailscale up` with the key and the server
+   before its first broker call. A join that fails ends the agent with exit code 1.
+4. Each broker call goes through that proxy. A transfer at a presigned URL of the object store
+   goes direct.
+5. At stop, the agent logs the node out. A host that dies leaves an ephemeral node, which the
+   tailnet removes by itself.
+
+The driver reads the credential file at each call and refuses a file that another account can
+read. No log line of the fleet or the agent holds a join key. The broker process gets no join
+config and no API credential. A replica never gets `LW_JOIN_KEY`. It gets `LW_BROKER_PROXY`, the
+URL of the proxy, for its own broker client. The host image must hold the `tailscale` and
+`tailscaled` binaries. The `join` table of `gpu-agent.toml` names them (`tailscale`,
+`tailscaled`) and the time limit `timeoutSeconds` (default 60).
+
+> [!WARNING]
+> The operator of a rented host can read the join key. The key is single-use and tagged, so it
+> gives one node, and the tailnet policy decides what that node reaches.
 
 ## Renting and Releasing {#renting-and-releasing}
 
@@ -902,7 +957,8 @@ for call in await client.claim(services, limit=4):
 An entry with `name` keeps one service per process. Its replica gets `LW_REPLICA_SERVICE` and
 `LW_REPLICA_SERVICES`, both with that one name.
 
-The agent reads `LW_BROKER_URL` and `LW_BROKER_TOKEN` from the env of the host. `--once` makes one
+The agent reads `LW_BROKER_URL` and `LW_BROKER_TOKEN` from the env of the host. With `LW_JOIN_KEY`
+set, it first joins the network of the broker (see [The Host Join](#the-host-join)). `--once` makes one
 pass. The exit codes of the agent are 0 (drained), 1 (failure) and 2 (bad config or env). The
 watchdog adds 3 (destroyed). [GPU Images](gpu-images.md) shows how the image gets the agent, the
 family interpreters and `/opt/lw`.
@@ -923,6 +979,11 @@ releases only its own hosts. It also writes `placement.resumeGraceSeconds` from
 `dev.fleet.resumeGraceSeconds` (900), unless the project sets it, so a laptop that wakes from a suspend does not release its hosts as silent. `rent` mode needs `budget.daily`, and fails with `gpu.fleet.budget`
 without it. Ctrl-C releases the hosts of the run. [Dev Services](../operations/dev-services.md#gpu-fleet)
 describes the modes, the checks and the code watch.
+
+In `rent` mode the broker gets a tunnel, on `cloudflared` unless the project names another
+driver. With a `tunnelInstance` on `gpu.broker`, the broker opens on the dev tailnet, and the run
+gives the planner the join values of the machine file. The planner then writes `fleet.join` with
+the driver `tailscale` into the config of the control process.
 
 The `dev` module names no `gpu` config. It reads the fleet hook that `gpu` declares in
 `[contributes.dev_fleet]` of its manifest. The hook runs `lw-fleet status --json` and
