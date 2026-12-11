@@ -3,6 +3,7 @@ import { createContainer } from '@launchwrighthq/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { tunnelConfig, TunnelManager } from '../../../src/index.mts';
 import { BIN, scratch } from '../../support/stubs.mts';
+import { HOST } from '../../support/drivers.mts';
 
 const managers: TunnelManager[] = [];
 
@@ -23,7 +24,7 @@ describe('TunnelManager', () => {
         tailscale: { binary: join(BIN, 'tailscale'), readiness: 'off', env },
       },
     });
-    const manager = new TunnelManager(config, createContainer());
+    const manager = new TunnelManager(config, createContainer(), { host: HOST });
     managers.push(manager);
     await manager.driver().open(41080);
     await manager.driver('ngrok').open(41081);

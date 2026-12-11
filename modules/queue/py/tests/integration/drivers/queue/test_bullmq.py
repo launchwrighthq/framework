@@ -358,7 +358,7 @@ async def test_gives_the_message_back_when_the_claim_fails(make: Make, wakes: Wa
     job_id = str(uuid.uuid4())
     await wakes.add("mail.send", {"id": job_id, "generation": 0}, f"{job_id}.0")
     with pytest.raises(LaunchwrightError) as caught:
-        await broken.wait_job(None, [], "w1", 5_000, 0)
+        await broken.wait_job(None, ["mail.send"], "w1", 5_000, 0)
     cause = caught.value.__cause__
     assert isinstance(cause, LaunchwrightError)
     assert (caught.value.code, cause.code) == ("queue.bullmq.claim", "queue.postgres.connect")
@@ -418,6 +418,26 @@ async def test_removes_a_message_after_its_second_stall_and_claims_nothing(
         [],
         {},
     )
+
+
+async def test_returns_a_message_to_wait_for_each_stall_up_to_max_stalls(
+    make: Make, wakes: WakeQueue, clock: FakeClock
+) -> None:
+    d = make(clock, maxStalls=2)
+    k = kind()
+    job_id = await d.enqueue(k, {}, tenant_id=None)
+    message_id = await wakes.take_and_die()
+    await wakes.stalled_check(2)
+    await wakes.stalled_check(2)
+    assert await wakes.waiting() == [message_id]
+    await wakes.take_and_die()
+    await wakes.allow_check()
+    assert await d.wait_job(None, [k], "w1", 5_000, 0) is None
+    await clock.advance(d.bullmq.stalled_interval_ms / 1000)
+    await wakes.allow_check()
+    found = await d.wait_job(None, [k], "w1", 5_000, 0)
+    assert found is not None
+    assert found.id == job_id
 
 
 @pytest.fixture
@@ -566,12 +586,17 @@ async def test_leaves_no_row_and_no_wake_message_after_a_rollback(
     assert (await driver.state(job_id), await wakes.waiting()) == (None, [])
 
 
-async def test_sends_the_wake_of_a_sync_commit_inside_an_event_loop(
-    driver: BullMqQueueDriver, wakes: WakeQueue, session: Session
+async def test_refuses_the_wake_of_a_sync_commit_inside_an_event_loop(
+    driver: BullMqQueueDriver, wakes: WakeQueue, session: Session, caplog: pytest.LogCaptureFixture
 ) -> None:
+    # A blocking send would stop the event loop for the Redis timeouts, so the commit logs the
+    # refusal and the poll finds the job.
     job_id = enqueue_sync(session, kind(), {}, driver=driver, wake=driver.publish_wake)
-    session.commit()
-    assert await wakes.waiting() == [f"{job_id}.0"]
+    with caplog.at_level(logging.WARNING, logger="launchwright.queue"):
+        session.commit()
+    assert (await row(driver, job_id))["state"] == "queued"
+    assert await wakes.waiting() == []
+    assert "queue.bullmq.loop" in caplog.text
 
 
 async def test_sends_the_wake_of_an_async_writer_after_the_commit(

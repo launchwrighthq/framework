@@ -53,10 +53,11 @@ LLM chat drivers, profiles, task routing with failover, the usage ledger, prices
 | `limits.<task>.onInvalid` |  |  | `next` sends a 400 or 422 of a link to the next link, with no retry. |
 | `limits.<task>.onTruncated` |  |  | `fail` fails an answer that stopped at `max_tokens` with kind `truncated`. `accept` keeps it. |
 | `limits.<task>.timeoutMs` |  |  | The longest time of one attempt of the task. The shorter of it and the profile `timeoutMs` applies. |
+| `maxTokensDefault` | `integer` | `4096` | The `maxTokens` of a call when neither the request nor the profile sets one. On a model that thinks on every call, the manager logs one warning per task, because thinking tokens count toward the limit. |
 | `overrides` | `array` | `[]` | `{ when: { tenant?, locale? }, tasks }`: chains for one tenant or locale. |
 | `prices.cacheMs` | `integer` | `60000` | How long a price of the table stays in memory. |
 | `prices.pageMax` | `integer` | `500` | The largest page of the console price table. A larger `pageSize` fails with `db.page.invalid`. TS only. |
-| `prices.rates` | `array` | `[]` | `{ driver, model, inputPerMTok, outputPerMTok, cacheReadPerMTok?, cacheWritePerMTok? }`: token rates in USD for a model without a row in `llm_prices`. A model id takes the rate of its longest listed prefix; model `*` is every model of the driver. An absent cache rate bills the cache tokens at the input rate. TS only: Python accepts the key and does not read it. |
+| `prices.rates` | `array` | `[]` | `{ driver, model, inputPerMTok, outputPerMTok, cacheReadPerMTok?, cacheWritePerMTok?, cacheWrite1hPerMTok?, tiers? }`: token rates in USD for a model without a row in `llm_prices`. A model id takes the rate of the same id, else of the longest listed id that it contains; model `*` is every model of the driver. An absent cache rate bills the cache tokens at the input rate, and an absent `cacheWrite1hPerMTok` bills 1-hour writes at the 5-minute rate. `tiers` is a list of `{ abovePromptTokens, inputPerMTok, outputPerMTok, ... }` (see Prices). |
 | `profiles.<name>` | `object` | optional | One provider profile, by name (keys below). |
 | `profiles.<name>.alwaysThinks` |  |  | The model refuses disabled thinking and a forced tool choice. |
 | `profiles.<name>.baseUrl` |  |  | Required for `openai-compatible`, except profiles named `deepseek`, `groq`, `openrouter`. |
@@ -65,7 +66,9 @@ LLM chat drivers, profiles, task routing with failover, the usage ledger, prices
 | `profiles.<name>.driver` |  |  | A driver name from the table above, or one that `extend` adds. |
 | `profiles.<name>.keyRef` |  |  | The name of the API key in the secrets store. Without `SECRETS` (or without `/store`), the env key of that name (`envKeys`). The service reads the key per call and keeps no copy. |
 | `profiles.<name>.maxInflight` |  |  | The most calls of the profile at once across all processes. Needs `cache`. |
-| `profiles.<name>.maxTokens` |  |  | The default `maxTokens` and the upper limit of a request value. Without both: 4096. |
+| `profiles.<name>.maxTokens` |  |  | The default `maxTokens` and the upper limit of a request value. Without both: `maxTokensDefault`. |
+| `profiles.<name>.noDisabledThinking` |  |  | `anthropic`: true sends no `thinking` field for `thinking: 'off'` on every model of the profile, false on none. Absent: the lists of `fixtures/models.json`. |
+| `profiles.<name>.noForcedTool` |  |  | `anthropic`: true sends `tool_choice: auto` for a required tool on every model of the profile, false on none. Absent: the `noForcedTool` list of `fixtures/models.json`. |
 | `profiles.<name>.noTemperature` |  |  | The driver drops `temperature`. |
 | `profiles.<name>.providerOptions` |  |  | Provider options of every call of the profile. |
 | `profiles.<name>.timeoutMs` |  |  | The timeout of one HTTP request. |

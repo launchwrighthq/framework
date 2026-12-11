@@ -13,8 +13,8 @@ sources:
   - modules/api/README.md
   - modules/auth/ts/src/routes.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:97905269cf756413420e9ed0d1938a4eedee7ba59ea45252ce6267a971a65918
+  commit: 9f0160f6a
+  hash: sha256:5109e7394301244df6c98ee2f5efa7e04e5a0a2aa4fb350371a3c1539f9ce5ce
 ---
 
 # Authorization
@@ -348,9 +348,10 @@ describe('the editor role', () => {
 ```
 
 Each method of `RbacStore` that writes (`grant`, `revoke`, `assign`, `unassign`, `createRole`,
-`deleteRole` and `ensureOwnerRole`) emits an event after the change commits, and only when a row
-changed: `roleCreated`, `roleDeleted`, `roleAssigned`, `roleUnassigned`, `permissionsGranted` and
-`permissionsRevoked`. `contracts/events/rbac.json` lists the payloads. Each method takes an
+`deleteRole` and `ensureOwnerRole`) emits an event in the transaction of the change, and only when
+a row changed: `roleCreated`, `roleDeleted`, `roleAssigned`, `roleUnassigned`, `permissionsGranted`
+and `permissionsRevoked`. The outbox row commits or rolls back with the change, and an in-process
+handler runs after the commit. `contracts/events/rbac.json` lists the payloads. Each method takes an
 optional `{ tx }`. With it, the method and its
 permission reads run in the transaction of the caller. See [Joining a
 Transaction](../architecture/kernel-container.md#joining-a-transaction).

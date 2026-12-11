@@ -27,7 +27,7 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 | Routes | `paymentsRoutes` (default export of `routes.mts`), `webhookRoutes(bodyLimit)`, `receiveWebhook` |
 | Jobs | `reconcileJob` (`payments.reconcile`), `RECONCILE_LOCK`, `eventsRetryJob` (`payments.events.retry`), `EVENTS_RETRY_LOCK` |
 | Events | `paymentSettled`, `paymentRefunded`, `subscriptionUpdated`, `paymentDisputed` |
-| Tables | `orders`, `payments`, `entitlements`, `providerEvents`, `reversals` (also from `@launchwrighthq/payments/schema`) |
+| Tables | `orders`, `payments`, `credits`, `entitlements`, `providerEvents`, `reversals` (also from `@launchwrighthq/payments/schema`) |
 | Leaves | `paymentsPermissions`: `payments.read`, `payments.refund` |
 | Account merge | `paymentsFoldHook({ settledWeight })`, `BOTH_SUBSCRIBED`, `LIVE_SUBSCRIPTION_STATES`, `SETTLED_PAYMENT_STATES`. See "Account merge". |
 | Provider | `paymentsProvider`, config schema `paymentsConfig` |
@@ -48,10 +48,11 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 | `orderTtlMs` | `integer` | `172800000` | A pending order expires after this time. A late payment still pays it. |
 | `quotes.perOrderPerHour` | `integer` | `10` | The most payment attempts of one order in one hour. More throw `payments.quote.limit`. |
 | `quotes.reuseMs` | `integer` | `1500000` | `retry` gives back an open payment of the same method younger than this. `0` turns reuse off. |
-| `reconcile.batch` | `integer` | `100` | The most payments that one pass reads. |
+| `reconcile.batch` | `integer` | `100` | The most open payments that one pass reads per driver, and the most closed payments too. |
 | `reconcile.cron` | `string` | `"* * * * *"` | The cron of the job, in UTC. |
 | `reconcile.enabled` | `boolean` | `true` | Schedules job `payments.reconcile`. |
-| `reconcile.maxAgeMs` | `integer` | `172800000` | A payment older than this is not polled. An open one of a polling driver expires. |
+| `reconcile.lateFillMaxAgeMs` | `integer` | `172800000` | A `failed` or `expired` payment of a deposit-address driver is polled for a late fill until this time after its last change (`updated_at`). |
+| `reconcile.maxAgeMs` | `integer` | `172800000` | An open payment older than this is not polled, and it expires. |
 | `webhookBodyLimit` | `integer \| string` | `"256kb"` | The body limit for `webhookRoutes(cfg.webhookBodyLimit)`. |
 
 ## Env keys {#env-keys}
@@ -75,6 +76,7 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 
 ## Tables {#tables}
 
+- `payments.credits`
 - `payments.entitlements`
 - `payments.events`
 - `payments.orders`

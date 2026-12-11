@@ -47,6 +47,12 @@ describe('compareSummaries', () => {
     expect(c.onlyA).toEqual(['/old']);
     expect(c.onlyB).toEqual(['/new']);
   });
+
+  it('gives no-spread in place of a verdict when both runs measured the page once', () => {
+    const c = compareSummaries(summary('a', { '/': [2000] }), summary('b', { '/': [2001] }));
+    expect(c.rows.find((r) => r.metric === 'lcpMs')).toMatchObject({ change: 1, spread: 0, verdict: 'no-spread' });
+    expect(c.rows.every((r) => r.verdict === 'no-spread')).toBe(true);
+  });
 });
 
 describe('readSummary', () => {
@@ -65,5 +71,13 @@ describe('readSummary', () => {
     await expect(readSummary(root, 'nope')).rejects.toMatchObject({ code: 'perf.compare.read' });
     await writeFile(join(root, 'other.json'), '{"pages": 1}');
     await expect(readSummary(root, 'other.json')).rejects.toMatchObject({ code: 'perf.compare.read' });
+  });
+
+  it('throws perf.compare.read with the path of a missing field of a cut summary', async () => {
+    const root = await tmpDir();
+    const cut = summary('a', { '/': [1000] }) as unknown as { pages: Array<{ spread: Record<string, unknown> }> };
+    delete cut.pages[0]?.spread.lcpMs;
+    await writeFile(join(root, 'cut.json'), JSON.stringify(cut));
+    await expect(readSummary(root, 'cut.json')).rejects.toMatchObject({ code: 'perf.compare.read', context: { field: 'pages.0.spread.lcpMs' } });
   });
 });

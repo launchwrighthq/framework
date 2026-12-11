@@ -12,7 +12,7 @@ The module reference is [gpu](/reference/modules/gpu).
 |---|---|---|
 | Contract | none | `modules/gpu/py/src/launchwright/gpu/fleet/drivers/host_join/contract.py` |
 | Interface | none | `HostJoin` |
-| Spec version | none | `1` |
+| Spec version | none | `2` |
 | Contract suite | none | `HOST_JOIN_CONTRACT` in `modules/gpu/py/src/launchwright/gpu/testing/join_contract.py` |
 | Suite runs in | none | `modules/gpu/py/tests/contract/test_host_join.py` |
 | Manager | none | `HostJoinManager` |

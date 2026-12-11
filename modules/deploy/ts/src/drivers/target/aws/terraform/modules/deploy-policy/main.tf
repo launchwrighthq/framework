@@ -41,8 +41,9 @@ data "aws_iam_policy_document" "ec2" {
     actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:DescribeTable"]
     resources = ["arn:aws:dynamodb:${var.aws_region}:${var.account_id}:table/${local.tflock_table}"]
   }
-  # `terraform plan` of the ec2 root refreshes (reads) each resource of the stack. Every
-  # action here reads configuration only: no object, no parameter value and no secret.
+  # `terraform plan` of the ec2 root refreshes (reads) each resource of the stack. The actions
+  # of this statement read configuration only. The role still reads secrets: the next statement
+  # reads the CI env and the member database password, and TfStateObjects reads the state.
   statement {
     sid    = "TerraformRefreshRead"
     effect = "Allow"
@@ -80,7 +81,8 @@ data "aws_iam_policy_document" "ec2" {
     resources = ["*"]
   }
   # The refresh reads three parameters by name: the public image parameter of Canonical,
-  # the CI env parameter of modules/cicd, and the member password of a shared cluster.
+  # the CI env parameter of modules/cicd, and the member password of a shared cluster. So a
+  # workflow that assumes the role reads the member database password in clear text.
   statement {
     sid     = "TerraformRefreshParameters"
     effect  = "Allow"

@@ -211,3 +211,8 @@ async def test_restarts_the_replicas_when_the_running_code_changes(tmp_path: Pat
     code.now = RunningCode("gpu", BASE, POOL_CODE, "1850-0f0f0f0")
     assert (await agent.tick()).released == POOL_CODE
     assert [p.signals for p in spawner.processes] == [["TERM"], ["TERM"]]
+
+
+def test_defaults_the_update_timeout_to_thirty_minutes() -> None:
+    settings = AgentSettings.model_validate({"families": {}, "services": []})
+    assert settings.update_timeout_seconds == 1800

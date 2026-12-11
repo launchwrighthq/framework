@@ -1,8 +1,9 @@
-// The optional peer `analytics` of modals. It loads through `optionalPeer` with a variable
-// specifier, and the interfaces list only the members that modals calls, so a project without
+// The optional peer `analytics` of modals. It loads through `optionalPeer` with a literal
+// specifier of `peer-imports.mjs`, and the interfaces list only the members that modals calls, so a project without
 // `analytics` type-checks the modals sources. `tests/unit/services/peers.test.mts` assigns the
 // real module.
 import { optionalPeer, type Token, type z } from '@launchwrighthq/kernel';
+import { importAnalytics } from './peer-imports.mjs';
 
 const ANALYTICS_PEER = '@launchwrighthq/analytics';
 
@@ -26,5 +27,5 @@ export interface AnalyticsPeer {
 
 /** `@launchwrighthq/analytics`, or undefined when it is not installed. */
 export function analyticsPeer(): Promise<AnalyticsPeer | undefined> {
-  return optionalPeer<AnalyticsPeer>(ANALYTICS_PEER, () => import(/* @vite-ignore */ ANALYTICS_PEER));
+  return optionalPeer<AnalyticsPeer>(ANALYTICS_PEER, importAnalytics);
 }

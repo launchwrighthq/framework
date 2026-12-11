@@ -4,9 +4,10 @@ import { ACCOUNT_FOLD_HOOKS, DB, dbProvider, FoldHookRegistry } from '@launchwri
 import { createTables, recordingFoldHook } from '@launchwrighthq/db/testing';
 import { buildHonoApp, httpProvider } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
-import { type App, BootError, createApp, jsonLogger, provider } from '@launchwrighthq/kernel';
+import { type App, BootError, CLOCK, createApp, jsonLogger, provider } from '@launchwrighthq/kernel';
 import { type JobContext, leader, outboxEvents, queueProvider, registeredSchedules, standaloneContext } from '@launchwrighthq/queue';
 import { PERMISSIONS, rbacProvider } from '@launchwrighthq/rbac';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   CHAIN_READER,
@@ -16,10 +17,13 @@ import {
   type FakePaymentDriver,
   PAYMENT_DRIVERS,
   PAYMENTS,
+  payments,
+  paymentsConfig,
   paymentsProvider,
   paymentsRoutes,
   RECONCILE_LOCK,
   reconcileJob,
+  transition,
 } from '../../src/index.mts';
 import { settlementTables } from '../../src/testing/index.mts';
 import { RELAY } from '../support/kits.mts';
@@ -187,6 +191,18 @@ describe('payments.reconcile job', () => {
 
     await reconcileJob.handle(undefined, context(app));
     expect((await app.get(PAYMENTS).getOrder(TENANT, order.id))?.state).toBe('paid');
+  });
+
+  it('reads the closed payments within reconcile.lateFillMaxAgeMs of the config, 48 hours by default', async () => {
+    expect(paymentsConfig.parse({}).reconcile.lateFillMaxAgeMs).toBe(48 * 3_600_000);
+    const app = await boot({ drivers: { fake: { checkout: 'deposit', polling: true } }, reconcile: { lateFillMaxAgeMs: 3_600_000 } });
+    const fake = app.get(PAYMENT_DRIVERS).driver('fake') as FakePaymentDriver;
+    const { payment } = await app.get(PAYMENTS).checkout({ subject: { tenantId: TENANT, type: 'user', id: 'u1' }, price: { currency: 'USD', minor: 999 }, title: 'Pro' });
+    await transition(app.get(DB), 'payment', payment, 'pending', 'expired');
+    // Changed 2 hours ago: outside the 1 hour of the config, inside reconcile.maxAgeMs (48 hours).
+    await app.get(DB).update(payments).set({ updatedAt: new Date(app.get(CLOCK).date().getTime() - 2 * 3_600_000) }).where(eq(payments.id, payment.id));
+    fake.setStatus(payment.providerRef as string, 'succeeded');
+    expect(await app.get(PAYMENTS).reconcile()).toMatchObject({ checked: 0, changed: 0 });
   });
 
   it('is a payments.reconcile job with one attempt', () => {

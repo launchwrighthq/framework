@@ -16,6 +16,7 @@
     { "name": "a job with a run time in the future waits, or the driver refuses it without delay" },
     { "name": "a higher priority runs first, or the driver refuses a priority without the capability" },
     { "name": "a dedupe key returns the live job, or the driver refuses it without dedupe" },
-    { "name": "an invalid kind, priority or payload fails with queue.enqueue.invalid" }
+    { "name": "an invalid kind, priority or payload fails with queue.enqueue.invalid" },
+    { "name": "a wake claim with no kinds claims nothing and leaves the job queued" }
   ]
 }

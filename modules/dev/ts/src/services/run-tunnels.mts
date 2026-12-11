@@ -46,8 +46,8 @@ export async function prepareTunnels(ctx: DevContext, p: Prepared, opts: Pick<De
   const choices = tunnelChoices(p, opts);
   checkNgrokLimit(choices, p.config);
   const onTailnet = (choice: DriverChoice | undefined): choice is DriverChoice => choice !== undefined && driverFactory(p.config, choice.driver) === INSTANCE_DRIVER;
-  if (!Object.values(choices).some(onTailnet)) return { choices, machine: {} };
   const host = tailnetHost(ctx);
+  if (!Object.values(choices).some(onTailnet)) return { choices, machine: { host: toolHost(host) } };
   const machine = (await readMachine(host)).config;
   const out: RunTunnels = { choices, machine: { host: toolHost(host), pipePrefix: machine.pipePrefix } };
   const broker = brokerSurface(p.fleet);

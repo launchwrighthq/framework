@@ -327,7 +327,9 @@ Boot fails with the key `ratelimit.quotas.<name>.limit` when
 `ConfigReader`.
 
 `quota_holder(engine, quotas)` gives the `EffectQuota` hook of `queue` on an `AsyncEngine`. Each
-of `reserve(items, owner)`, `commit(id)` and `release(id)` runs in its own transaction.
+of `reserve(items, owner)`, `commit(id)` and `release(id)` runs in its own transaction. An event
+that fails after that commit goes to the `logger` argument as `ratelimit.quota.event`, and the call
+still gives its result.
 
 `usage` gives `QuotaUsage(policy, day, limit, used, held, remaining, reset_at)`, the same numbers
 as the TS `usage` for the same rows. `day` is the local day `YYYY-MM-DD`, and `reset_at` is the

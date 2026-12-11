@@ -18,7 +18,7 @@ export const MACHINE_DEFAULTS = {
   tags: ['tag:dev'],
   authKeyFile: 'tailnet-authkey',
   pipePrefix: 'dev-tailscale-',
-  fleet: { brokerTags: ['tag:dev-broker'], hostTags: ['tag:dev-gpu'], credentialFile: 'tailnet-api-credential', keyTtlSeconds: 3600 },
+  fleet: { brokerTags: ['tag:dev-broker'], hostTags: ['tag:dev-gpu'], credentialFile: 'tailnet-api-credential', keyTtlSeconds: 900 },
   local: { address: '127.0.0.2', certMaxAgeHours: 12 },
   lan: { firewall: 'auto' },
 } as const;

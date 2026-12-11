@@ -4,7 +4,7 @@ import { type Platform, platformOf } from './platform.mts';
 /** The facts of the machine that a tool driver needs. A caller reads them once and passes them in. */
 export interface HostFacts {
   platform: Platform;
-  /** The env that holds `DEV_TAILNET_DIR` and `XDG_STATE_HOME`. */
+  /** The env that holds `DEV_TAILNET_DIR`, `XDG_STATE_HOME` and `LOCALAPPDATA`. */
   env: Record<string, string | undefined>;
   home: string;
 }

@@ -28,6 +28,8 @@ export const visitors = table(
     userId: col.ref(() => users.id, { onDelete: 'set null' }).nullable(),
     /** The user that a Telegram confirm chose for this visitor. The poll of `handoff.wait` takes it in one UPDATE. */
     pendingUserId: col.text().nullable(),
+    /** The session audience of the confirm that set `pendingUserId`. NULL: `default`. Only a poll of that audience takes it. */
+    pendingAudience: col.text().nullable(),
     firstTouch: col.json<FirstTouch>().default({}),
     /** A held referral, first touch wins. The project reads it at sign-up. */
     referral: col.json<Record<string, unknown>>().nullable(),

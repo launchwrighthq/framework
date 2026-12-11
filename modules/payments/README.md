@@ -21,7 +21,7 @@ The module is TS only.
 | Routes | `paymentsRoutes` (default export of `routes.mts`), `webhookRoutes(bodyLimit)`, `receiveWebhook` |
 | Jobs | `reconcileJob` (`payments.reconcile`), `RECONCILE_LOCK`, `eventsRetryJob` (`payments.events.retry`), `EVENTS_RETRY_LOCK` |
 | Events | `paymentSettled`, `paymentRefunded`, `subscriptionUpdated`, `paymentDisputed` |
-| Tables | `orders`, `payments`, `entitlements`, `providerEvents`, `reversals` (also from `@launchwrighthq/payments/schema`) |
+| Tables | `orders`, `payments`, `credits`, `entitlements`, `providerEvents`, `reversals` (also from `@launchwrighthq/payments/schema`) |
 | Leaves | `paymentsPermissions`: `payments.read`, `payments.refund` |
 | Account merge | `paymentsFoldHook({ settledWeight })`, `BOTH_SUBSCRIBED`, `LIVE_SUBSCRIPTION_STATES`, `SETTLED_PAYMENT_STATES`. See "Account merge". |
 | Provider | `paymentsProvider`, config schema `paymentsConfig` |
@@ -39,8 +39,9 @@ Section `payments`:
 | `drivers.<name>` | `{}` | The config of each driver. Only the default driver and the drivers named here take checkouts and webhooks. |
 | `reconcile.enabled` | `true` | Schedules job `payments.reconcile`. |
 | `reconcile.cron` | `* * * * *` | The cron of the job, in UTC. |
-| `reconcile.maxAgeMs` | 48 h | A payment older than this is not polled. An open one of a polling driver expires. |
-| `reconcile.batch` | `100` | The most payments that one pass reads. |
+| `reconcile.maxAgeMs` | 48 h | An open payment older than this is not polled, and it expires. |
+| `reconcile.lateFillMaxAgeMs` | 48 h | A `failed` or `expired` payment of a deposit-address driver is polled for a late fill until this time after its last change (`updated_at`). |
+| `reconcile.batch` | `100` | The most open payments that one pass reads per driver, and the most closed payments too. |
 | `orderTtlMs` | 48 h | A pending order expires after this time. A late payment still pays it. |
 | `webhookBodyLimit` | `256kb` | The body limit for `webhookRoutes(cfg.webhookBodyLimit)`. |
 | `quotes.reuseMs` | 25 min | `retry` gives back an open payment of the same method younger than this. `0` turns reuse off. |
@@ -102,11 +103,12 @@ Driver notes:
   `payments.provider.answer` with `status`, `errorCode` and `requestId` in the context. The stored
   checkout keeps the request id of the quote as `quoteRequestId`, for a trace at Relay. Relay
   `failure` reads as `confirming`, because Relay can still retry it, and Relay `refund` reads as
-  `failed`. The driver logs the warning `payments.relay.deprecated` once per process and path
+  `failed`. A `confirming` payment older than `reconcile.maxAgeMs` expires, and a late fill still
+  settles it. The driver logs the warning `payments.relay.deprecated` once per process and path
   when an answer has a `Deprecation` header. The webhook is a hint: the service reads
   `GET /requests/v3` for the deposit address, and `verifySettlement` sums the ERC-20 transfers of
-  the settlement token to the treasury in the fill transactions on chain. Relay's word alone never
-  pays an order. The proof needs a `CHAIN_READER` binding or `rpcUrls` for the settlement chain,
+  the settlement token to the treasury in the fill transactions on chain, with one proof part per
+  transaction (`<chain id>:<hash>`). Relay's word alone never pays an order. The proof needs a `CHAIN_READER` binding or `rpcUrls` for the settlement chain,
   else boot fails with key `payments.drivers.relay.rpcUrls`. Relay refunds the payer itself, so
   the driver has no `refunds`.
 - `telegram-stars` sells through `createInvoiceLink` in `XTR` with the payment id as the invoice
@@ -168,8 +170,10 @@ Driver notes:
 - **Outbox.** `payments.settled`, `payments.refunded` and `payments.subscription_updated` are
   written with `writeOutbox` in the transaction of the change. Listen with `outbox.on(...)`.
 - **Proof.** For a driver with `verifySettlement`, the proof is read before the transaction. One
-  proof pays one price: a batched fill that pays two orders counts what the first one took
-  (advisory lock `PROOF_LOCK` per proof).
+  fill pays one price. A settled payment records what it took from each part of its proof
+  (`SettlementProof.parts`, else the whole proof) in `payments_credits`, and the service locks each
+  part (advisory lock `PROOF_LOCK` per part ref). A later payment whose proof names the same part
+  gets only what the settled payments left of it, also when its proof names more parts.
 - **Underpaid.** Less money than the price, or another currency, leaves the payment open with
   `last_error`, and settles nothing. A store payment has no amount check (see the store drivers).
 - **Duplicate payment.** A second payment of a paid order succeeds, the order stays paid by the
@@ -259,11 +263,14 @@ consoleRoutes(app, { extensions: [paymentsConsole] });
 Job `payments.reconcile` runs `PaymentService.reconcile()` under leader lock `payments.reconcile`,
 so one replica polls. For each configured driver with `needsPolling`, it reads `fetchStatus` of
 each open payment younger than `reconcile.maxAgeMs` and applies it. For a driver that also has
-`depositAddress`, it reads the `failed` and `expired` payments of that age too, so a fill whose
-webhook was lost still pays its order. Both sets share `reconcile.batch`, and the open payments
-come first. `checked` and `changed` of the summary count both sets. A failed read is logged and
-counted, and the pass goes on. It then expires the older open payments of those drivers and the
-orders still pending after `orderTtlMs`.
+`depositAddress`, it reads the `failed` and `expired` payments too, so a fill whose
+webhook was lost still pays its order. That set holds the payments that changed within
+`reconcile.lateFillMaxAgeMs`, measured from `updated_at`, and has a batch of its own of
+`reconcile.batch`. It reads the payments that were never checked first, newest first, then the
+ones checked least recently. Each read sets `checked_at` and leaves `updated_at` as it is.
+`checked` and `changed` of the summary count both sets. A failed read is logged and counted, and
+the pass goes on. It then expires the older open payments of those drivers (`confirming` too for a
+driver with `depositAddress`) and the orders still pending after `orderTtlMs`.
 
 ## Stored events
 
@@ -290,11 +297,19 @@ every other hook) in the `db` token `ACCOUNT_FOLD_HOOKS`:
 
 ## Tables
 
-`payments_orders`, `payments_payments`, `payments_entitlements`, `payments_events` and
-`payments_reversals` (table keys `payments.orders`, `payments.payments`, `payments.entitlements`,
-`payments.events`, `payments.reversals`). Orders, payments and entitlements have `tenant_id`. A
+`payments_orders`, `payments_payments`, `payments_credits`, `payments_entitlements`,
+`payments_events` and `payments_reversals` (table keys `payments.orders`, `payments.payments`,
+`payments.credits`, `payments.entitlements`, `payments.events`, `payments.reversals`). Orders, payments and entitlements have `tenant_id`. A
 payment keeps `method` (the `PayMethod.id`) and `seller`. Settlement also writes `queue_inbound`
 and `queue_outbox`.
+
+`payments_credits` holds one row per settled payment and proof part: the driver, the part ref, the
+payment id and the amount in minor units. The backfill `ts/upgrades/0.24.0.mts` that `lw upgrade`
+runs writes the rows of the payments that settled before the table, one per ref of each proof string,
+and changes no payment row. A proof of several transactions gives each of them the whole amount,
+because the share of each is not known. The backfill needs the table: run `lw upgrade --no-backfill`,
+`lw db diff` and `lw db migrate`, then `lw upgrade --backfills-from <old version>`. Without the
+table it stops with `payments.credits.missing`.
 
 ## Example
 
@@ -335,7 +350,8 @@ const hono = buildHonoApp(app, [paymentsRoutes]); // POST /payments/webhooks/str
 provider body: the refs, the status, the amounts, the product, the subscription and the dates. It
 holds no email and no name. Some refs identify a person: the Telegram user id in the `chargeRef`
 and the subscription ref of `telegram-stars` (`<user id>:<charge id>`), the deposit address in
-the `providerRef` of `relay`, and the transaction hashes in `chain`. The table has no user id, so
+the `providerRef` of `relay`, and the transaction hashes in `chain` and in the `ref` of
+`payments_credits`. The table has no user id, so
 erasure does not reach it.
 
 ## Tests

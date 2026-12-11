@@ -1,7 +1,8 @@
 import type { Db } from '@launchwrighthq/db';
 import { jsonLogger, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { job, nextRun, registeredSchedules, schedule, Scheduler, schedulerLockName, schedules, unschedule } from '../../../src/index.mts';
+import { eq } from 'drizzle-orm';
+import { job, jobs, nextRun, PostgresQueueDriver, registeredSchedules, schedule, Scheduler, schedulerLockName, schedules, unschedule } from '../../../src/index.mts';
 import { createQueueTestDb } from '../../../src/testing/index.mts';
 
 describe('schedule and Scheduler', () => {
@@ -19,6 +20,7 @@ describe('schedule and Scheduler', () => {
     for (const stop of stops.splice(0)) await stop();
     for (const release of releases.splice(0)) release();
     await db.delete(schedules);
+    await db.delete(jobs);
   });
 
   it('nextRun reads 5 and 6 field crons in UTC and refuses a bad one', () => {
@@ -70,8 +72,8 @@ describe('schedule and Scheduler', () => {
       sent.push(o.dedupeKey);
       return 'id';
     };
-    const api = new Scheduler(db, dispatch, undefined, undefined, schedulerLockName('api'));
-    const workers = new Scheduler(db, dispatch, undefined, undefined, schedulerLockName('workers'));
+    const api = new Scheduler(db, dispatch, undefined, undefined, schedulerLockName('api'), 'transaction');
+    const workers = new Scheduler(db, dispatch, undefined, undefined, schedulerLockName('workers'), 'transaction');
     stops.push(() => api.stop(), () => workers.stop());
     expect([api.lockName, workers.lockName]).toEqual(['queue.scheduler.api', 'queue.scheduler.workers']);
     expect(await api.tick(new Date('2026-03-01T00:01:00Z'))).toBe(0);
@@ -83,7 +85,7 @@ describe('schedule and Scheduler', () => {
     expect(sent).toEqual(['schedule:shared.relay:2026-03-01T00:05:00.000Z']);
   });
 
-  it('gives a claimed slot back when its dispatch fails', async () => {
+  it('leaves the slot due when its dispatch fails', async () => {
     releases.push(schedule('flaky', '0 6 * * *', job({ kind: 'sched.flaky', schema: z.void(), async handle() {} })));
     let down = true;
     const sent: string[] = [];
@@ -103,6 +105,50 @@ describe('schedule and Scheduler', () => {
     down = false;
     expect(await scheduler.tick(new Date('2026-03-01T06:00:02Z'))).toBe(1);
     expect(sent).toEqual(['schedule:flaky:2026-03-01T06:00:00.000Z']);
+  });
+
+  it('claims the slot and enqueues its job in one transaction, so a failed dispatch leaves both undone', async () => {
+    const def = job({ kind: 'sched.atomic', schema: z.void(), async handle() {} });
+    releases.push(schedule('atomic', '0 6 * * *', def));
+    const driver = new PostgresQueueDriver(db);
+    let down = true;
+    const scheduler = new Scheduler(
+      db,
+      async (d, o) => {
+        const id = await driver.enqueue({ kind: d.kind, payload: {}, tenantId: null, dedupeKey: o.dedupeKey, ...(o.tx ? { tx: o.tx } : {}) });
+        if (down) throw new LaunchwrightError('test.queue.down', 'The process ends after the insert.');
+        return id;
+      },
+      undefined,
+      undefined,
+      schedulerLockName(),
+      'transaction',
+    );
+    stops.push(() => scheduler.stop());
+    await scheduler.tick(new Date('2026-03-01T01:00:00Z'));
+
+    await expect(scheduler.tick(new Date('2026-03-01T06:00:01Z'))).rejects.toMatchObject({ code: 'test.queue.down' });
+    const [row] = await db.select().from(schedules);
+    expect(row?.nextRunAt?.toISOString()).toBe('2026-03-01T06:00:00.000Z');
+    expect(await db.select().from(jobs).where(eq(jobs.kind, def.kind))).toEqual([]);
+
+    down = false;
+    expect(await scheduler.tick(new Date('2026-03-01T06:00:02Z'))).toBe(1);
+    expect(await db.select({ dedupeKey: jobs.dedupeKey }).from(jobs).where(eq(jobs.kind, def.kind))).toEqual([{ dedupeKey: 'schedule:atomic:2026-03-01T06:00:00.000Z' }]);
+  });
+
+  it('dispatches before it moves the row when the driver is not transactional', async () => {
+    releases.push(schedule('first', '0 6 * * *', job({ kind: 'sched.first', schema: z.void(), async handle() {} })));
+    const seen: Array<string | undefined> = [];
+    const scheduler = new Scheduler(db, async () => {
+      const [row] = await db.select().from(schedules);
+      seen.push(row?.nextRunAt?.toISOString());
+      return 'id';
+    });
+    stops.push(() => scheduler.stop());
+    await scheduler.tick(new Date('2026-03-01T01:00:00Z'));
+    expect(await scheduler.tick(new Date('2026-03-01T06:00:01Z'))).toBe(1);
+    expect(seen).toEqual(['2026-03-01T06:00:00.000Z']);
   });
 
   it('logs queue.schedule.changed when it rewrites the row of another definition', async () => {

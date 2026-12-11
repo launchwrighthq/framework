@@ -2,6 +2,7 @@
 // platform name, so one host can check Linux, macOS and Windows.
 import { posix, win32 } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { shq } from '@launchwrighthq/kernel/text';
 import { type Platform, type StopStage, type StopStep, stopStep, toolSpawnOptions } from '@launchwrighthq/tunnel';
 
 /** A program with its arguments. */
@@ -25,6 +26,27 @@ export function shellCommand(platform: Platform, cmd: string): ShellCommand {
     return { file: 'cmd.exe', args: ['/d', '/s', '/c', `"${cmd}"`], options: { ...toolSpawnOptions(platform), windowsVerbatimArguments: true } };
   }
   return { file: '/bin/sh', args: ['-c', cmd], options: { ...toolSpawnOptions(platform), windowsVerbatimArguments: false } };
+}
+
+/**
+ * One value as one argument of the shell of `shellCommand`: single quotes for `/bin/sh`, and
+ * double quotes for `cmd.exe`. `cmd.exe` has no escape for `"` inside quotes and expands `%`, so
+ * a Windows value with either is refused.
+ */
+export function shellArg(platform: Platform, value: string): string {
+  if (platform !== 'win32') return shq(value);
+  if (/["%\r\n]/.test(value)) {
+    throw new LaunchwrightError('dev.surface.path', `The path ${JSON.stringify(value)} holds a character that cmd.exe cannot quote: " % or a line break. Move the project or the temp folder.`);
+  }
+  return `"${value}"`;
+}
+
+/** The command line of a surface with `{port}`, `{envFile}` and `{config}` filled, each path quoted for the shell of `platform`. */
+export function surfaceCommand(platform: Platform, cmd: string, values: { port?: number; envFile: string; config?: string }): string {
+  return cmd
+    .replaceAll('{port}', values.port === undefined ? '' : String(values.port))
+    .replaceAll('{envFile}', shellArg(platform, values.envFile))
+    .replaceAll('{config}', values.config === undefined ? '' : shellArg(platform, values.config));
 }
 
 /** The name of a stop stage in a log line: the signal, or the `taskkill` call. */

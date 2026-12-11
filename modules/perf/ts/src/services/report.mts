@@ -43,6 +43,8 @@ export interface Finding {
   /** The Lighthouse score of the audit, 0 to 1. */
   score: number;
   hint: HintId;
+  /** True when the catalogue of `LIGHTHOUSE_VERSION` does not know the audit. The hint is then `info`. */
+  uncatalogued?: true;
   /** The largest estimated saving on LCP, FCP, TBT or INP, in milliseconds. */
   savingMs?: number;
   /** The estimated saving in KiB (1024 bytes), for an audit that counts bytes. */
@@ -117,7 +119,7 @@ function savings(a: LhrAudit): Pick<Finding, 'savingMs' | 'savingKib' | 'savingC
 /**
  * The failed audits of the performance category: a scored audit below 0.9 outside the metric and
  * hidden groups. Largest saving first: milliseconds, then KiB. An audit that the catalogue does not
- * know throws `perf.hint.unknown`.
+ * know gets hint `info` and `uncatalogued`.
  */
 export function findings(lhr: Lhr): Finding[] {
   const out: Finding[] = [];
@@ -126,12 +128,8 @@ export function findings(lhr: Lhr): Finding[] {
     const a = audit(lhr, ref.id);
     if (a === undefined || a.score === null || !SCORED_MODES.has(a.scoreDisplayMode) || a.score >= PASS_SCORE) continue;
     const hint = hintOf(ref.id);
-    if (hint === undefined) {
-      throw new LaunchwrightError('perf.hint.unknown', `perf.hint.unknown: audit ${ref.id} has no hint id; Lighthouse ${lhr.lighthouseVersion} is not the pinned version`, {
-        context: { audit: ref.id, lighthouse: lhr.lighthouseVersion },
-      });
-    }
-    out.push({ audit: ref.id, title: a.title, score: a.score, hint, ...savings(a) });
+    const known = hint === undefined ? { hint: 'info' as const, uncatalogued: true as const } : { hint };
+    out.push({ audit: ref.id, title: a.title, score: a.score, ...known, ...savings(a) });
   }
   return out.sort((x, y) => (y.savingMs ?? 0) - (x.savingMs ?? 0) || (y.savingKib ?? 0) - (x.savingKib ?? 0) || (x.audit < y.audit ? -1 : 1));
 }

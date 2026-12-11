@@ -76,7 +76,7 @@ describe('Analytics (Solid)', () => {
 
   it('follows a user id store: sets the id, then forgets it at sign-out', () => {
     const user = userStore(undefined);
-    show({ consent: createConsentStore({ storage: null }), timers: soon, userId: user });
+    show({ consent: createConsentStore({ storage: null, defaults: { analytics: 'granted' } }), timers: soon, userId: user });
     user.set('u-7');
     expect(localStorage.getItem('lw.analytics.userId')).toBe('u-7');
     user.set(null);

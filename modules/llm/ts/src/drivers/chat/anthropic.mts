@@ -3,6 +3,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { BaseDriver } from '@launchwrighthq/kernel';
 import { anthropicAnswer, checkAnswer } from '../../services/answers.mts';
 import { asLlmError, kindOfStatus, LlmError, retryAfterMsOf } from '../../services/errors.mts';
+import { modelData, refusesDisabledThinking } from '../../services/model-data.mts';
+import { listsModel } from '../../services/model-match.mts';
 import { type DriverProfile, mergedOptions, withoutOmit } from '../../services/types.mts';
 import {
   CHAT_SPEC_VERSION,
@@ -26,14 +28,19 @@ export const ANTHROPIC_BASE_URL = 'https://api.anthropic.com';
 /** The most cache breakpoints in one request, the system prompt included. */
 export const MAX_CACHE_BREAKPOINTS = 4;
 
+/** The efforts at which a model of `noDisabledThinkingAboveHigh` of `fixtures/models.json` refuses disabled thinking. */
+const ABOVE_HIGH = new Set(['xhigh', 'max']);
+
 /**
- * Models that answer HTTP 400 to disabled thinking at every effort, and models that answer HTTP 400
- * to a forced tool choice (`any` or `tool`). A model id matches when it contains an entry, so the
- * Bedrock id `anthropic.claude-opus-5-5` matches too. The Python driver holds the same lists.
+ * True when the call must send no disabled thinking: `alwaysThinks`, else the profile flag
+ * `noDisabledThinking`, else the lists of `fixtures/models.json` (with the effort of the call).
  */
-const NO_DISABLED_THINKING = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5', 'claude-mythos-5'];
-const NO_FORCED_TOOL = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-mythos-5-1', 'claude-mythos-5-2'];
-const listed = (ids: readonly string[], model: string): boolean => ids.some((id) => model.includes(id));
+function disabledThinkingRefused(call: ChatCall, profile: DriverProfile): boolean {
+  if (refusesDisabledThinking(profile, call.model)) return true;
+  if (profile.noDisabledThinking === false) return false;
+  return ABOVE_HIGH.has(call.effort ?? '') && listsModel(modelData.anthropic.noDisabledThinkingAboveHigh, call.model);
+}
+
 /** The beta that `thinking.block_binding` needs: without it the API answers HTTP 400 "Extra inputs are not permitted". */
 export const BLOCK_BINDING_BETA = 'thinking-binding-controls-2026-08-01';
 
@@ -120,10 +127,11 @@ function cacheMarks(messages: ChatMessage[]): CacheTtl[] {
 /**
  * The Messages API body of a call. Rules:
  * - No `temperature`: the SDK sends API version 2026-10-21, which refuses sampling parameters.
- * - `thinking: 'on'` sends adaptive thinking; `off` sends disabled thinking, except on a profile
- *   that `alwaysThinks` or to a model of NO_DISABLED_THINKING. `effort` goes to `output_config.effort`.
+ * - `thinking: 'on'` sends adaptive thinking; `off` sends disabled thinking, except when
+ *   `disabledThinkingRefused`. `effort` goes to `output_config.effort`.
  * - A required tool choice is `any`, or `auto` on a profile that `alwaysThinks` or to a model of
- *   NO_FORCED_TOOL. The answer check then fails an answer with no tool call.
+ *   `noForcedTool` (the profile flag, else the model file). The answer check then fails an answer
+ *   with no tool call.
  * - A bound schema goes to `output_config.format`.
  * - `providerOptions.anthropic` is merged last, over every other field, then `profileOptions` of
  *   the profile name. An `OMIT` value removes its key.
@@ -147,13 +155,12 @@ export function buildAnthropicParams(call: ChatCall, profile: DriverProfile): Re
   }
   if (call.tools?.length) {
     params['tools'] = call.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }));
-    const forcedToolRefused = profile.alwaysThinks || listed(NO_FORCED_TOOL, call.model);
+    const forcedToolRefused = profile.alwaysThinks || (profile.noForcedTool ?? listsModel(modelData.anthropic.noForcedTool, call.model));
     if (call.toolChoice === 'required') params['tool_choice'] = forcedToolRefused ? { type: 'auto' } : { type: 'any' };
     if (call.toolChoice === 'none') params['tool_choice'] = { type: 'none' };
   }
   if (call.thinking === 'on') params['thinking'] = { type: 'adaptive' };
-  const disabledRefused = profile.alwaysThinks || listed(NO_DISABLED_THINKING, call.model);
-  if (call.thinking === 'off' && !disabledRefused) params['thinking'] = { type: 'disabled' };
+  if (call.thinking === 'off' && !disabledThinkingRefused(call, profile)) params['thinking'] = { type: 'disabled' };
   const output: Record<string, unknown> = {};
   if (call.effort) output['effort'] = call.effort;
   if (call.schema && call.schemaMode === 'bind') output['format'] = { type: 'json_schema', schema: call.schema.schema };
@@ -175,6 +182,7 @@ function usageOf(u: any): ChatResult['usage'] {
   if (typeof u?.output_tokens === 'number') usage.outputTokens = u.output_tokens;
   if (typeof u?.cache_read_input_tokens === 'number') usage.cacheReadTokens = u.cache_read_input_tokens;
   if (typeof u?.cache_creation_input_tokens === 'number') usage.cacheWriteTokens = u.cache_creation_input_tokens;
+  if (typeof u?.cache_creation?.ephemeral_1h_input_tokens === 'number') usage.cacheWrite1hTokens = u.cache_creation.ephemeral_1h_input_tokens;
   if (typeof u?.output_tokens_details?.thinking_tokens === 'number') usage.thinkingTokens = u.output_tokens_details.thinking_tokens;
   return usage;
 }

@@ -352,6 +352,11 @@ def _finish_entry(
             for value_field in ("default", "example")
             if value_field in fields and not _matches_type(type_, enum, fields[value_field])
         )
+    if fields.get("required") is True and fields.get("launcher") is True:
+        problems.append(
+            f"{path}: {kind} {name}: 'required' and 'launcher' cannot both be true:"
+            " no env file holds a launcher key"
+        )
     if missing:
         return None
     return {

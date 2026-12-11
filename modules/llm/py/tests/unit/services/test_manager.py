@@ -1,6 +1,7 @@
 """The Python service: chain walk, retry-same versus failover-next, ledger rows, flags, prompts."""
 
 import inspect
+import logging
 import shutil
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -32,6 +33,7 @@ from launchwright.llm import (
     UserMessage,
     build_manager,
 )
+from launchwright.llm.services.model_data import model_data
 from launchwright.testing import FakeClock
 
 PROMPTS = Path(__file__).parents[4] / "fixtures" / "prompts"
@@ -745,3 +747,74 @@ async def test_counts_only_the_text_parts_of_a_tool_result() -> None:
     )
     text = "Summarize this." + "Shot taken.\n\nDone."
     assert ledger.rows[0].request_chars == len(text)
+
+
+USAGE = Usage(input_tokens=1000, output_tokens=200)
+
+
+def _cost(input_rate: float, output_rate: float) -> Decimal:
+    usd = Decimal(str(input_rate)) * 1000 + Decimal(str(output_rate)) * 200
+    return (usd / 1_000_000).quantize(Decimal("0.000000001"))
+
+
+async def test_prices_a_row_from_the_config_rates_when_no_price_table_is_bound() -> None:
+    rate = {"driver": "scripted", "model": "model-a", "inputPerMTok": 2, "outputPerMTok": 10}
+    m, ledger, _, fakes = setup({"prices": {"rates": [rate]}})
+    fakes["a"].push({"text": "ok", "usage": USAGE})
+    await m.chat("summarize", ASK)
+    assert ledger.rows[0].cost_usd == _cost(2, 10)
+
+
+async def test_prices_a_row_from_the_known_rates_of_the_model_file() -> None:
+    known = next(r for r in model_data().rates if r.model == "claude-opus-5-5")
+    profiles = {"a": {"driver": "anthropic", "defaultModel": f"{known.model}-20260101"}}
+    m, ledger, _, fakes = setup({"profiles": profiles, "tasks": {"summarize": "a"}})
+    m.extend("anthropic", DriverFactories(chat=lambda p: fakes["a"]))
+    fakes["a"].push({"text": "ok", "usage": USAGE})
+    await m.chat("summarize", ASK)
+    assert known.input_per_m_tok is not None
+    assert known.output_per_m_tok is not None
+    assert ledger.rows[0].cost_usd == _cost(known.input_per_m_tok, known.output_per_m_tok)
+
+
+async def test_logs_one_warning_for_a_model_that_has_no_price_in_any_source(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    m, ledger, _, _ = setup()
+    with caplog.at_level(logging.WARNING, logger="launchwright.llm"):
+        await m.chat("summarize", ASK)
+        await m.chat("summarize", ASK)
+    assert [row.cost_usd for row in ledger.rows] == [None, None]
+    assert [r.getMessage() for r in caplog.records] == [
+        "llm model has no price; its ledger rows have no cost"
+    ]
+
+
+async def test_logs_no_price_warning_for_a_model_of_the_fake_driver(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    profiles = {"a": {"driver": "fake", "defaultModel": "fake-small"}}
+    m, _, _, _ = setup({"profiles": profiles, "tasks": {"summarize": "a"}})
+    with caplog.at_level(logging.WARNING, logger="launchwright.llm"):
+        await m.chat("summarize", ASK)
+    assert [r.getMessage() for r in caplog.records] == []
+
+
+async def test_sends_max_tokens_default_and_warns_once_on_a_model_that_always_thinks(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    cfg = {
+        "maxTokensDefault": 8000,
+        "profiles": {"a": {"driver": "scripted", "defaultModel": "claude-opus-5-5"}},
+        "tasks": {"summarize": "a"},
+    }
+    m, _, _, fakes = setup(cfg)
+    with caplog.at_level(logging.WARNING, logger="launchwright.llm"):
+        await m.chat("summarize", ASK)
+        await m.chat("summarize", replace(ASK, max_tokens=300))
+        await m.chat("summarize", ASK)
+    assert [c.max_tokens for c in fakes["a"].calls] == [8000, 300, 8000]
+    warned = [r for r in caplog.records if "maxTokens" in r.getMessage()]
+    assert [(r.task, r.model, r.max_tokens) for r in warned] == [  # type: ignore[attr-defined]
+        ("summarize", "claude-opus-5-5", 8000)
+    ]

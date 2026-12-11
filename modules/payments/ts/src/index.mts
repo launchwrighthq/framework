@@ -84,6 +84,8 @@ export { paymentsPermissions } from './permissions.mts';
 export { paymentsProvider } from './provider.mts';
 export { paymentsRoutes, webhookRoutes } from './routes.mts';
 export {
+  type CreditRow,
+  credits,
   entitlements,
   type EntitlementRow,
   type FeatureGrant,

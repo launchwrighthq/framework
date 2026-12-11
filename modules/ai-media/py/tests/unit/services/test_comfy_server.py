@@ -1,3 +1,4 @@
+import stat
 import subprocess
 import threading
 from collections.abc import Iterator, Sequence
@@ -9,6 +10,7 @@ import pytest
 import respx
 from launchwright.ai_media import ComfyServer
 from launchwright.ai_media.testing import raises
+from launchwright.kernel import LaunchwrightError
 
 SETTINGS = {
     "command": ["python", "main.py", "--listen", "0.0.0.0", "--port", "8190"],
@@ -53,7 +55,7 @@ class Clock:
 def server(process: FakeProcess, clock: Clock) -> tuple[ComfyServer, list[Sequence[str]]]:
     spawned: list[Sequence[str]] = []
 
-    def spawn(command: Sequence[str]) -> FakeProcess:
+    def spawn(command: Sequence[str], **options: Any) -> FakeProcess:
         spawned.append(command)
         return process
 
@@ -172,11 +174,25 @@ class Supervised:
 RESTART = {"maxRestarts": 2, "backoffSeconds": 5, "backoffMaxSeconds": 8, "stableSeconds": 60}
 
 
-def test_start_passes_no_option_to_the_spawn_without_the_process_settings(probe: Probe) -> None:
+def test_start_keeps_the_broker_token_and_the_cloud_keys_from_the_child(probe: Probe) -> None:
     run = Supervised(Clock())
     run.comfy.start()
-    assert run.options == [{}]
+    assert run.options == [{"env": {"PATH": "/usr/bin"}}]
     assert run.comfy.state == "ready"
+
+
+def test_start_gives_the_child_every_variable_with_a_star_pass_list(probe: Probe) -> None:
+    run = Supervised(Clock(), passEnv=["*"], withholdEnv=["LW_BROKER_TOKEN"])
+    run.comfy.start()
+    assert run.options == [
+        {
+            "env": {
+                "PATH": "/usr/bin",
+                "AWS_REGION": "eu-central-1",
+                "AWS_SECRET_ACCESS_KEY": "synthetic-secret",
+            }
+        }
+    ]
 
 
 def test_start_gives_the_child_the_environment_without_the_withheld_names(probe: Probe) -> None:
@@ -196,6 +212,16 @@ def test_start_gives_the_spawn_the_working_folder_and_the_log_file(
     assert (output.name, output.mode) == (str(log_file), "ab")
     run.comfy.stop()
     assert output.closed
+
+
+def test_start_opens_the_log_file_for_its_owner_only(probe: Probe, tmp_path: Path) -> None:
+    log_file = tmp_path / "comfyui.log"
+    log_file.write_bytes(b"old\n")
+    log_file.chmod(0o644)
+    run = Supervised(Clock(), logFile=str(log_file))
+    run.comfy.start()
+    run.comfy.stop()
+    assert stat.S_IMODE(log_file.stat().st_mode) == 0o600
 
 
 def test_check_restarts_an_exited_server_after_the_backoff(probe: Probe) -> None:
@@ -339,3 +365,61 @@ def test_the_watch_thread_restarts_an_exited_server(probe: Probe) -> None:
     run.comfy.stop()
     assert len(run.processes) == 2
     assert run.comfy.state == "stopped"
+
+
+class EntryLock:
+    """The lock of a server. It sets ``attempted`` when the thread named ``starter`` asks for it."""
+
+    def __init__(self, attempted: threading.Event) -> None:
+        self._lock = threading.RLock()
+        self._attempted = attempted
+
+    def __enter__(self) -> None:
+        if threading.current_thread().name == "starter":
+            self._attempted.set()
+        self._lock.acquire()
+
+    def __exit__(self, *exc: object) -> None:
+        self._lock.release()
+
+
+def test_start_spawns_no_second_server_while_a_check_restarts_it(probe: Probe) -> None:
+    clock = Clock()
+    entered, release, seen = threading.Event(), threading.Event(), threading.Event()
+    spawned: list[FakeProcess] = []
+
+    def spawn(command: Sequence[str], **options: Any) -> FakeProcess:
+        spawned.append(FakeProcess())
+        if len(spawned) == 2:
+            entered.set()
+            release.wait(30)
+        elif len(spawned) == 3:
+            seen.set()
+        return spawned[-1]
+
+    comfy = ComfyServer(
+        {**SETTINGS, "restart": RESTART}, spawn=spawn, sleep=clock.sleep, clock=lambda: clock.now
+    )
+    comfy._lock = EntryLock(seen)  # type: ignore[assignment]
+    comfy.start()
+    spawned[0].exit_code = 1
+    assert comfy.check() == "down"
+    clock.now = RESTART["backoffSeconds"]
+    errors: list[str] = []
+
+    def start() -> None:
+        try:
+            comfy.start()
+        except LaunchwrightError as e:
+            errors.append(e.code)
+
+    checker = threading.Thread(target=comfy.check)
+    checker.start()
+    assert entered.wait(30)
+    starter = threading.Thread(target=start, name="starter")
+    starter.start()
+    assert seen.wait(30)
+    release.set()
+    checker.join()
+    starter.join()
+    assert (len(spawned), errors) == (2, ["ai-media.comfyui.running"])

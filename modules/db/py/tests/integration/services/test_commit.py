@@ -1,3 +1,4 @@
+import time
 from typing import Any
 
 import pytest
@@ -82,3 +83,29 @@ async def test_delivers_at_once_on_a_connection_without_a_transaction(
     async with committed_db.engine.connect() as conn:
         await bus.emit(NOTED, "now", conn=conn)
         assert seen == ["now"]
+
+
+#: A deferred constraint trigger runs at COMMIT, so the commit takes at least this long.
+SLOW_COMMIT_S = 0.5
+
+
+async def test_waits_for_a_slow_commit_of_an_async_connection_without_polling(
+    committed_db: CommittedDb,
+) -> None:
+    bus, seen = bus_with_log()
+    async with committed_db.engine.begin() as conn:
+        for statement in (
+            "CREATE TEMP TABLE slow_commit (id int) ON COMMIT DROP",
+            "CREATE OR REPLACE FUNCTION pg_temp.slow_commit() RETURNS trigger LANGUAGE plpgsql"
+            f" AS $$ BEGIN PERFORM pg_sleep({SLOW_COMMIT_S}); RETURN NULL; END $$",
+            "CREATE CONSTRAINT TRIGGER slow_commit AFTER INSERT ON slow_commit"
+            " DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION pg_temp.slow_commit()",
+            "INSERT INTO slow_commit VALUES (1)",
+        ):
+            await conn.execute(sa.text(statement))
+        await bus.emit(NOTED, "kept", conn=conn)
+        started = time.process_time()
+    spent = time.process_time() - started
+    await bus.settled()
+    # A delivery that polls the transaction burns CPU for the whole commit.
+    assert (seen, spent < SLOW_COMMIT_S / 2) == (["kept"], True)

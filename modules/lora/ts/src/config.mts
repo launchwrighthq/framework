@@ -8,7 +8,7 @@ export const VERSION_ATTEMPTS = 3;
 /**
  * Config section `lora`. TS reads `maxLimit`, `defaultLimit` and `versionAttempts`. The Python
  * side reads these and the other keys (`table`, `trainer`, `storage`, `bases`,
- * `transferTimeoutSeconds`) of the same section.
+ * `transferTimeoutSeconds`, `transferMaxBytes`, `transferAllowPrivate`) of the same section.
  * - `maxLimit`: the largest page that `list` gives.
  * - `defaultLimit`: the page that `list` gives when the caller names no limit.
  * - `versionAttempts`: the inserts of a register with no version, when a parallel register takes
@@ -20,6 +20,10 @@ export const loraConfig = z.strictObject({
   versionAttempts: z.number().int().min(1).default(VERSION_ATTEMPTS),
   /** Python only: the seconds without a byte before a presigned URL transfer of `UrlBlobs` fails. */
   transferTimeoutSeconds: z.number().positive().default(600),
+  /** Python only: the largest GET body of `UrlBlobs` in bytes, 2 GiB by default. */
+  transferMaxBytes: z.number().int().min(1).default(2 * 1024 ** 3),
+  /** Python only: true lets `UrlBlobs` reach a loopback, private or link-local address. */
+  transferAllowPrivate: z.boolean().default(false),
   /** Python only: the physical catalog table of the Python trainer. */
   table: z.string().min(1).optional(),
   /** Python only: the trainer drivers. The Python settings check the keys. */

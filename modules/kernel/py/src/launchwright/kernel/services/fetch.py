@@ -123,9 +123,15 @@ class RequestClient(Protocol):
         *,
         headers: Mapping[str, str],
         content: bytes | None,
-        timeout: float | None,
         follow_redirects: bool,
+        timeout: float = ...,
     ) -> ProviderAnswer: ...
+
+
+def _timeout(init: ProviderFetchInit) -> dict[str, float]:
+    """The ``timeout`` keyword of a client call. With no ``timeout_ms`` the client's
+    own timeout stands: ``httpx`` reads ``timeout=None`` as no limit at all."""
+    return {} if init.timeout_s is None else {"timeout": init.timeout_s}
 
 
 def client_send(client: RequestClient) -> ProviderSendAsync:
@@ -137,8 +143,8 @@ def client_send(client: RequestClient) -> ProviderSendAsync:
             url,
             headers=init.headers,
             content=init.body,
-            timeout=init.timeout_s,
             follow_redirects=False,
+            **_timeout(init),
         )
 
     return send
@@ -157,12 +163,6 @@ class SyncRequestClient(Protocol):
         follow_redirects: bool,
         timeout: float = ...,
     ) -> ProviderAnswer: ...
-
-
-def _timeout(init: ProviderFetchInit) -> dict[str, float]:
-    """The ``timeout`` keyword of a blocking client call. With no ``timeout_ms`` the client's
-    own timeout stands: ``httpx`` reads ``timeout=None`` as no limit at all."""
-    return {} if init.timeout_s is None else {"timeout": init.timeout_s}
 
 
 def client_send_sync(client: SyncRequestClient) -> ProviderSend:
@@ -207,8 +207,8 @@ class StreamClient(Protocol):
         *,
         headers: Mapping[str, str],
         content: bytes | None,
-        timeout: float | None,
         follow_redirects: bool,
+        timeout: float = ...,
     ) -> AbstractAsyncContextManager[StreamAnswer]: ...
 
 
@@ -221,8 +221,8 @@ def client_stream(client: StreamClient) -> ProviderStreamSend:
             url,
             headers=init.headers,
             content=init.body,
-            timeout=init.timeout_s,
             follow_redirects=False,
+            **_timeout(init),
         )
 
     return open_stream

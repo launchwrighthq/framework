@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { instanceStateDir, type Platform, PLATFORMS } from '@launchwrighthq/tunnel';
 import { describe, expect, it } from 'vitest';
@@ -63,6 +63,17 @@ describe('lw dev tailnet doctor', () => {
     const failed = out.filter((line) => line.startsWith('fail'));
     expect(failed).toHaveLength(1);
     expect(failed[0]).toMatch(/^fail {2}instance web has no state folder at .+\. Run "lw dev tailnet add web"\.$/);
+  });
+
+  it('prints skip for a key file on win32, where lw reads no file mode', async () => {
+    // A mode of 0644 fails on Linux. On Windows the mode means nothing, so the line neither passes nor fails.
+    const key = join(await tempDir(), 'tailnet-authkey');
+    await writeFile(key, 'fixture-auth-key\n', { mode: 0o644 });
+    // The instance line fails: a win32 state folder path cannot exist on this Linux machine.
+    const { out } = await doctor('win32', async (fake) => {
+      fake.files[machineFile(fake.deps.host)] = `authKeyFile = ${JSON.stringify(key)}\n`;
+    });
+    expect(out.filter((line) => line.includes('auth key file'))).toEqual([`skip  the auth key file ${key}: its access is not checked on Windows; keep it under your user profile`]);
   });
 
   it('passes with both binaries, no machine file and a joined instance', async () => {

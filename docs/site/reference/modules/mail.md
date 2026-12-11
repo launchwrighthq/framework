@@ -47,7 +47,7 @@ Mail transports (mailgun, resend, rapidmail, smtp, log), MJML templates per them
 | `outbox.backoffMs` | `array` | `[60000,300000,900000,3600000]` | The wait after each failed send. After the end of the list, the last wait repeats. |
 | `outbox.batch` | `integer` | `50` | The most rows of one run. |
 | `outbox.cron` | `string` | `"* * * * *"` | The cron (UTC) of `mail.outbox`. |
-| `outbox.enabled` | `boolean` | `false` | Schedule job `mail.outbox`. Needs the `queue` module (`mail.outbox.queue`). Mail loads `queue` through `optionalPeer` with a local interface (`src/services/peers.mts`), so a project without it type-checks the mail sources. |
+| `outbox.enabled` | `boolean` | `false` | Schedule job `mail.outbox`. Needs the `queue` module (`mail.outbox.queue`). Mail loads `queue` through `optionalPeer` with the literal specifier of `src/services/peer-imports.mjs` and a local interface (`src/services/peers.mts`), so a project without it type-checks the mail sources. |
 | `outbox.leaseMs` | `integer` | `300000` | A claimed row returns after this time, for a worker that died. |
 | `outbox.maxAttempts` | `integer` | `5` | The failed send that is final. |
 | `outbox.retentionDays` | `integer` | `30` | Job `mail.outbox.purge` deletes the `sent` and `failed` rows last changed more than this many days ago. A `pending` row stays. |

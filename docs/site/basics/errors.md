@@ -13,8 +13,8 @@ sources:
   - modules/api/ts/src/services/errors.mts
   - modules/http/ts/src/testing/index.mts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:a2ed98ccac903ed93ab939e9bf3adf7c0600e4f164d3cb5a5fa93beee663d185
+  commit: 9f0160f6a
+  hash: sha256:5ad87a6bb81a420723e63adfa335e61faeaeb448023d3524c1bd9fc962283ee5
 ---
 
 # Errors
@@ -124,7 +124,7 @@ The `http` module answers these codes without your code:
 | Status | Code | Cause |
 |---|---|---|
 | 400 | `http.body.invalid` | A body that claims to be JSON and is not. |
-| 400 | `http.input.conflict` | One input key with two values in two of the query, the body and the path. |
+| 400 | `http.input.conflict` | One input key with two values in two of the query, the body and the path, or a query name or form field repeated with two values. |
 | 400 | `http.path.ambiguous` | A path that a proxy and the router could read in two ways (config `http.strictPath`). |
 | 403 | `http.csrf.invalid`, `http.csrf.origin` | The CSRF check failed. |
 | 403 | `http.origin.denied` | A request to an origin-auth path without the edge secret. |

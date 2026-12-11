@@ -111,6 +111,16 @@ def test_runpod_logs_give_the_line_of_each_event(recorded: Recorded) -> None:
     assert logs == "model loaded\nbroker registered"
 
 
+@pytest.mark.parametrize(("given", "read"), [({}, 10), ({"logsTimeoutSeconds": 4}, 4)])
+def test_runpod_logs_read_the_stream_with_the_logs_timeout(
+    recorded: Recorded, given: dict[str, float], read: float
+) -> None:
+    router = recorded("runpod.json")
+    RunpodGpuProvider({"apiKey": RUNPOD_KEY, **given}).logs("pod-abc123", tail=10)
+    [call] = [c for c in router.calls if c.request.url.path.endswith("/logs")]
+    assert call.request.extensions["timeout"]["read"] == read
+
+
 def test_runpod_list_follows_the_cursor_to_the_last_page(recorded: Recorded) -> None:
     router = recorded("runpod.json")
     first = {

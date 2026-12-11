@@ -1,6 +1,9 @@
 """The ``bullmq`` driver without Redis and without a database: its config, its boot from section
 ``queue``, and the wake queue of each lane."""
 
+import logging
+from collections.abc import Iterator
+
 import pytest
 from launchwright.kernel import BootError, LaunchwrightError, Settings
 from launchwright.queue import (
@@ -11,8 +14,10 @@ from launchwright.queue import (
     QueueManager,
     enqueue_sync,
 )
-from launchwright.queue.drivers.queue.bullmq import wake_queue
+from launchwright.queue.drivers.queue.bullmq import WakePublisher, wake_queue
+from launchwright.queue.drivers.queue.contract import Wake
 from launchwright.queue.provider import queue_settings
+from launchwright.testing import FakeClock
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
@@ -38,6 +43,9 @@ def test_reads_the_config_keys_with_their_defaults() -> None:
         default_lane="default",
         poll_only=[],
         poll_slice_ms=100,
+        wake_lock_ms=30_000,
+        max_stalls=1,
+        connect_timeout_ms=5_000,
     )
 
 
@@ -52,6 +60,9 @@ def test_reads_the_camel_case_keys_of_the_shared_config() -> None:
             "pollSliceMs": 20,
             "defaultLane": "main",
             "inboundTable": "seen",
+            "wakeLockMs": 9_000,
+            "maxStalls": 3,
+            "connectTimeoutMs": 700,
         }
     )
     assert (given.prefix, given.stalled_interval_ms, given.poll_only, given.poll_slice_ms) == (
@@ -61,6 +72,7 @@ def test_reads_the_camel_case_keys_of_the_shared_config() -> None:
         20,
     )
     assert (given.default_lane, given.inbound_table) == ("main", "seen")
+    assert (given.wake_lock_ms, given.max_stalls, given.connect_timeout_ms) == (9_000, 3, 700)
 
 
 def test_refuses_a_config_key_that_the_driver_does_not_have() -> None:
@@ -149,3 +161,49 @@ def test_refuses_an_enqueue_in_the_callers_transaction_without_job_rows() -> Non
         "queue.capability",
         {"driver": "fake", "capability": "transactional"},
     )
+
+
+async def test_refuses_a_blocking_wake_on_a_thread_that_runs_an_event_loop() -> None:
+    driver = BullMqQueueDriver({"url": URL, "dbUrl": DB_URL})
+    with pytest.raises(LaunchwrightError) as caught:
+        driver.publish_wake(Wake(KIND, "j1", 0))
+    assert (caught.value.code, caught.value.context) == ("queue.bullmq.loop", {"id": "j1"})
+
+
+def test_logs_a_send_error_that_is_no_outage_as_an_error_with_its_stack(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # redis-py refuses a URL with an unknown scheme with ValueError before any connect.
+    driver = BullMqQueueDriver({"url": "nope://127.0.0.1:9/0", "dbUrl": DB_URL})
+    driver.publish_wake(Wake(KIND, "j1", 0))
+    driver.publish_wake(Wake(KIND, "j2", 0))
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert [r.getMessage().split(":")[0] for r in errors] == [
+        "queue.bullmq.publish_error id=j1",
+        "queue.bullmq.publish_error id=j2",
+    ]
+    assert all(r.exc_info is not None and r.exc_info[0] is ValueError for r in errors)
+
+
+@pytest.fixture
+def publisher(clock: FakeClock) -> Iterator[WakePublisher]:
+    found = WakePublisher(BullMqConfig.model_validate({"url": URL, "dbUrl": DB_URL}), clock)
+    yield found
+    found.close()
+
+
+def test_pauses_the_sends_after_an_outage_and_not_after_a_defect(publisher: WakePublisher) -> None:
+    async def fails(error: Exception) -> None:
+        raise error
+
+    async def passes() -> None:
+        return None
+
+    with pytest.raises(TypeError):
+        publisher.run(lambda _: fails(TypeError("bad option")))
+    publisher.run(lambda _: passes())
+    with pytest.raises(OSError, match="no route"):
+        publisher.run(lambda _: fails(OSError("no route")))
+    with pytest.raises(LaunchwrightError) as caught:
+        publisher.run(lambda _: passes())
+    assert caught.value.code == "queue.bullmq.down"

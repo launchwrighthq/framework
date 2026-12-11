@@ -56,8 +56,20 @@ describe('initAnalytics', () => {
     ]);
   });
 
-  it('names the next launch with the remembered user id until sign-out', () => {
+  it('keeps the user id in memory before the analytics grant, writes it at the grant and removes it at a denial', () => {
     const consent = createConsentStore({ storage: null });
+    initAnalytics({ measurementId: 'G-TEST1', consent });
+    setAnalyticsUser('u-42');
+    expect(calls()).toContainEqual(['set', { user_id: 'u-42' }]);
+    expect(localStorage.getItem('lw.analytics.userId')).toBeNull();
+    consent.set({ analytics: 'granted' });
+    expect(localStorage.getItem('lw.analytics.userId')).toBe('u-42');
+    consent.set({ analytics: 'denied' });
+    expect(localStorage.getItem('lw.analytics.userId')).toBeNull();
+  });
+
+  it('names the next launch with the remembered user id until sign-out', () => {
+    const consent = createConsentStore({ storage: null, defaults: { analytics: 'granted' } });
     initAnalytics({ measurementId: 'G-TEST1', consent });
     setAnalyticsUser('u-42');
     resetAnalytics();
@@ -158,5 +170,19 @@ describe('redactAddress', () => {
   it('replaces credential values, drops the fragment and keeps a relative address relative', () => {
     expect(redactAddress('https://app.example.com/a?code=1&b=2#x')).toBe('https://app.example.com/a?code=redacted&b=2');
     expect(redactAddress('/a?t=1', ['t'])).toBe('/a?t=redacted');
+  });
+
+  it('throws analytics.ga4.invalid for an address that is not a URL', () => {
+    expect(() => redactAddress('https://[x')).toThrow(expect.objectContaining({ code: 'analytics.ga4.invalid', context: { field: 'page_location' } }));
+  });
+});
+
+describe('pageView with a bad path', () => {
+  it('sends the error to onError and never throws into the app', () => {
+    const errors: Array<[unknown, string]> = [];
+    initAnalytics({ measurementId: 'G-TEST1', consent: createConsentStore({ storage: null }), dev: false, onError: (e, command) => errors.push([e, command]) });
+    expect(() => pageView('//[x')).not.toThrow();
+    expect(errors).toEqual([[expect.objectContaining({ code: 'analytics.ga4.invalid' }), 'page_view']]);
+    expect(calls().filter((c) => c[0] === 'event')).toEqual([]);
   });
 });

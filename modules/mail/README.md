@@ -38,7 +38,7 @@ Section `mail`:
 | `templates.cache` | boolean | `true` | Keep parsed files in memory. Set `false` while you edit templates. |
 | `templates.overrides` | boolean | `true` | Read rows of `mail_templates`. Needs a `DB` binding. |
 | `suppressions.enabled` | boolean | `true` | Check `mail_suppressions` on every `send`. Without a DB binding no check runs. |
-| `outbox.enabled` | boolean | `false` | Schedule job `mail.outbox`. Needs the `queue` module (`mail.outbox.queue`). Mail loads `queue` through `optionalPeer` with a local interface (`src/services/peers.mts`), so a project without it type-checks the mail sources. |
+| `outbox.enabled` | boolean | `false` | Schedule job `mail.outbox`. Needs the `queue` module (`mail.outbox.queue`). Mail loads `queue` through `optionalPeer` with the literal specifier of `src/services/peer-imports.mjs` and a local interface (`src/services/peers.mts`), so a project without it type-checks the mail sources. |
 | `outbox.cron` | string | `* * * * *` | The cron (UTC) of `mail.outbox`. |
 | `outbox.backoffMs` | number[] | `[60000, 300000, 900000, 3600000]` | The wait after each failed send. After the end of the list, the last wait repeats. |
 | `outbox.maxAttempts` | number | `5` | The failed send that is final. |
@@ -145,6 +145,7 @@ await db.transaction(async (tx) => {
   `failed` rows last changed more than `outbox.retentionDays` (30) days ago, 1,000 rows per
   statement. The scheduler leader dispatches it, so one replica runs it.
 - `enqueue` with a `dedupeKey` that a row holds adds no row and gives null.
+- `enqueue` with `userId` stores the user that the mail goes to (see User data).
 - `resend(id)` puts a row back to `pending` with no failed sends and adds 1 to `generation`.
   The automatic retries of one generation send one idempotency key. A resend sends a new key,
   because a provider answers a repeated key in its window (24 hours at Resend and rapidmail)
@@ -256,16 +257,20 @@ const events = await mail.inbound.verify('resend', rawBody, request.headers);
 
 ## User data
 
-`mail_outbox` keys rows by the address in `recipient`, not by a user id. `recipient` and
-`payload` are personal columns. When `auth` binds `USER_DATA`, boot registers `mailUserDataHook`.
-The erasure of `auth` reads the emails of the user before it wipes them, and gives them to the
-hook. The hook matches the rows of the user's tenant and the rows without a tenant whose
-recipient is one of those emails, bare or as `Name <address>`, in upper or lower case:
+`mail_outbox` keys rows by the address in `recipient`. A caller can also name the user with
+`enqueue(..., { userId })`, which fills the nullable column `user_id`. `recipient` and `payload`
+are personal columns. When `auth` binds `USER_DATA`, boot registers `mailUserDataHook`. The
+erasure of `auth` reads the emails of the user before it wipes them, and gives them to the hook.
+The hook matches the rows whose `user_id` is the user, and the rows whose recipient is one of
+those emails, bare or as `Name <address>`, in upper or lower case, in the user's tenant or without
+a tenant and without a `user_id`:
 
 - `erase` sets each `pending` row to `failed` with `last_error` `mail.recipient.erased`, so no
   mail goes out. Then it hashes `recipient` and sets `payload` to the JSON `null` in each row.
 - `export` gives those rows without `payload`, because a payload can hold a one-time token.
 - A row of another tenant names another account, and the hook leaves it.
+- A row without a tenant whose `user_id` names another user stays, because a user of another
+  tenant can hold the same address. Set `userId` on a mail without a tenant to keep it apart.
 
 Job `mail.outbox.purge` deletes the old `sent` and `failed` rows (see Outbox).
 `mail_suppressions` keeps an address on purpose: it stops each later send to that address.

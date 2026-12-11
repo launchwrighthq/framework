@@ -2,7 +2,7 @@ import { mkdir, readdir, rm } from 'node:fs/promises';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { pathKind, readTextOrNull } from '@launchwrighthq/kernel/fs';
 import { INSTANCE_NAME, type InstancePlace, type InstanceRef, instanceRef, missingInstance } from './instance.mts';
-import { type CliOptions, daemonStatus, ensureDaemon, loggedOut, type TailnetTools } from './instance-daemon.mts';
+import { type CliOptions, daemonStatus, ensureDaemon, loggedOut, pidAlive, type TailnetTools } from './instance-daemon.mts';
 import { isRunning } from './tailscale.mts';
 
 /** What each instance service needs: where the instances live, and the two binaries. */
@@ -41,18 +41,6 @@ export function renderNodeName(template: string, instance: string, machine: stri
   return name;
 }
 
-function pidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ESRCH') return false;
-    // EPERM means the process exists and belongs to another user.
-    if ((err as NodeJS.ErrnoException).code === 'EPERM') return true;
-    throw err;
-  }
-}
-
 /** The state of instance `name`. It starts and stops nothing. */
 export async function instanceState(name: string, deps: InstanceDeps): Promise<InstanceState> {
   const ref = instanceRef(deps, name);
@@ -83,8 +71,11 @@ export interface JoinOptions {
   hostname: string;
   /** The tags of the node. An empty list sends none. */
   tags: readonly string[];
-  /** The content of the auth key file. Without it, `tailscale up` prints a login link. */
-  authKey?: string | undefined;
+  /**
+   * The path of the auth key file. `tailscale up` reads it through `--auth-key=file:<path>`, so
+   * the key never sits in an argument list. Without it, `tailscale up` prints a login link.
+   */
+  authKeyFile?: string | undefined;
   /** The budget of `tailscale up`, which waits for a login in a browser. Default: driver key `timeoutMs`. */
   upTimeoutMs?: number | undefined;
   /** Gets each output line of `tailscale up`, such as the login link. */
@@ -98,7 +89,7 @@ export function upArgs(opts: JoinOptions): string[] {
     `--login-server=${opts.loginServer}`,
     `--hostname=${opts.hostname}`,
     ...(opts.tags.length > 0 ? [`--advertise-tags=${opts.tags.join(',')}`] : []),
-    ...(opts.authKey ? [`--auth-key=${opts.authKey}`] : []),
+    ...(opts.authKeyFile ? [`--auth-key=file:${opts.authKeyFile}`] : []),
   ];
 }
 
@@ -133,7 +124,6 @@ async function joinNode(ref: InstanceRef, opts: JoinOptions, deps: InstanceDeps)
     if (before !== undefined && isRunning(before)) return { dnsName: before.dnsName, joined: false };
     const cli: CliOptions = {};
     if (opts.upTimeoutMs !== undefined) cli.timeoutMs = opts.upTimeoutMs;
-    if (opts.authKey) cli.secrets = [opts.authKey];
     if (opts.onLine) cli.onLine = opts.onLine;
     await deps.tools.cli(ref.endpoint, upArgs(opts), cli);
     const after = await daemonStatus(deps.tools, ref.endpoint);

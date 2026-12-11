@@ -1,4 +1,8 @@
-import type { TunnelDriver } from '../../src/index.mts';
+import { homedir } from 'node:os';
+import { type HostFacts, platformOf, type TunnelDriver } from '../../src/index.mts';
+
+/** The host facts of a tool driver in a test: this platform and home, and an env with no tailnet key. */
+export const HOST: HostFacts = { platform: platformOf(process.platform), env: {}, home: homedir() };
 
 const opened: TunnelDriver[] = [];
 

@@ -54,7 +54,15 @@ describe('GithubSecretsDriver', () => {
     const api = githubApi({});
     const error = await new GithubSecretsDriver({ owner: 'acme', repo: 'shop', token: 'wrong-token' }, { fetch: api.fetch }).list('').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(LaunchwrightError);
-    expect((error as Error).message).toBe('github: GET /repos/acme/shop/actions/secrets answered 401: {"message":"Bad credentials"}');
+    expect(error).toMatchObject({ code: 'secrets.github.request', message: 'github: GET /repos/acme/shop/actions/secrets answered 401', context: { status: 401 } });
     expect((error as Error).message).not.toContain('wrong-token');
+  });
+
+  it('wraps a 2xx answer that is not JSON in the request error', async () => {
+    const fetch = async (): Promise<Response> => new Response('<html>proxy sign-in</html>', { status: 200, headers: { 'content-type': 'text/html' } });
+    const error = await new GithubSecretsDriver(ENV_CONFIG, { fetch }).list('').catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 'secrets.github.request', context: { status: 200 } });
+    expect((error as Error).message).not.toContain('proxy sign-in');
+    expect((error as Error).cause).toBeInstanceOf(SyntaxError);
   });
 });

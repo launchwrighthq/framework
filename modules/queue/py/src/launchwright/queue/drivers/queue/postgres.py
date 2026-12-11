@@ -379,7 +379,10 @@ class PostgresQueueDriver(BaseDriver):
     ) -> ClaimedJob | None:
         """Claim the job of one wake message. None when the job is not due, not of
         ``kinds``, of a paused kind, of another affinity or lane, or holds a newer generation:
-        the message is stale."""
+        the message is stale. An empty ``kinds`` claims nothing: a taker with no kind can run
+        no job."""
+        if not kinds:
+            return None
         query = self._q(
             "UPDATE {t} SET state = 'running', lease_owner = %(owner)s,"
             " lease_until = now() + %(lease)s * interval '1 millisecond',"

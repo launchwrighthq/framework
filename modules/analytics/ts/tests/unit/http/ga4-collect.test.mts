@@ -1,6 +1,6 @@
 import { CACHE, type CacheConfig, cacheProvider, CacheManager, FakeCacheDriver } from '@launchwrighthq/cache';
 import { dbProvider } from '@launchwrighthq/db';
-import { buildHonoApp, httpProvider } from '@launchwrighthq/http';
+import { buildHonoApp, HTTP_MIDDLEWARE, httpProvider } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { type App, CLOCK, CONFIG, createApp, jsonLogger, provider } from '@launchwrighthq/kernel';
 import { type FakeClock, fakeClock } from '@launchwrighthq/kernel/testing';
@@ -54,20 +54,66 @@ function cookieOf(res: Response): string {
   return (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
 }
 
+/** The client id of a signed `lw_cid` that a response sets. */
+function clientIdOf(res: Response): string {
+  return cookieOf(res).slice('lw_cid='.length).split('.').slice(0, 2).join('.');
+}
+
+/** The cache writes of a test: every `set` and `incr`. */
+function writes(cache: FakeCacheDriver): string[] {
+  return cache.calls.filter((c) => c.op === 'set' || c.op === 'incr').map((c) => c.key);
+}
+
 describe('POST /v1/analytics/collect', () => {
-  it('sets lw_cid, opens one cache session and sends one request', async () => {
+  it('sets a signed lw_cid and sends the first session with no cache write', async () => {
     const cache = new FakeCacheDriver();
     const clock = fakeClock(START);
     const { hono, fake } = await serve(cache, clock);
     const res = await hono.request(PATH, beacon({ events: [{ name: 'page_view', params: { page_location: 'https://app.example.com/a#tgWebAppData=x' } }] }));
     expect(res.status).toBe(204);
-    expect(res.headers.get('set-cookie')).toMatch(/^lw_cid=\d{10}\.\d{10}; Path=\/; Max-Age=63072000; HttpOnly; Secure; SameSite=Lax$/);
-    const cid = cookieOf(res).slice('lw_cid='.length);
-    expect(await cache.get(`analytics:ga4:session:${cid}`)).toEqual({ id: START_S, number: 1 });
+    expect(res.headers.get('set-cookie')).toMatch(/^lw_cid=\d{10}\.\d{10}\.[A-Za-z0-9_-]{43}; Path=\/; Max-Age=63072000; HttpOnly; Secure; SameSite=Lax$/);
+    const cid = clientIdOf(res);
+    expect(writes(cache)).toEqual([]);
     expect(fake.sent).toHaveLength(1);
     const body = fake.sent[0]?.request.body;
     expect(body?.client_id).toBe(cid);
     expect(body?.events[0]?.params).toMatchObject({ page_location: 'https://app.example.com/a', session_id: START_S });
+  });
+
+  it('opens the cache session of a signed lw_cid and keeps the first session id', async () => {
+    const cache = new FakeCacheDriver();
+    const clock = fakeClock(START);
+    const { hono, fake } = await serve(cache, clock);
+    const first = await hono.request(PATH, beacon({ events: [{ name: 'page_view' }] }));
+    await clock.advance(60_000);
+    const second = await hono.request(PATH, beacon({ events: [{ name: 'login' }] }, cookieOf(first)));
+    expect(second.headers.get('set-cookie')).toBeNull();
+    expect(await cache.get(`analytics:ga4:session:${clientIdOf(first)}`)).toEqual({ id: START_S, number: 1 });
+    expect(fake.sent.map((x) => x.request.body.events[0]?.params.session_id)).toEqual([START_S, START_S]);
+  });
+
+  it.each([
+    { name: 'an unsigned lw_cid', cookie: 'lw_cid=1234567890.1765101600' },
+    { name: 'a lw_cid with a forged signature', cookie: `lw_cid=1234567890.1765101600.${'A'.repeat(43)}` },
+    { name: 'a _ga cookie', cookie: '_ga=GA1.1.1234567890.1765101600' },
+  ])('writes no cache key for $name, sends its client id and signs it', async ({ cookie }) => {
+    const cache = new FakeCacheDriver();
+    const { hono, fake } = await serve(cache, fakeClock(START));
+    const res = await hono.request(PATH, beacon({ events: [{ name: 'page_view' }] }, cookie));
+    expect([res.status, writes(cache), fake.sent[0]?.request.body.client_id, clientIdOf(res)]).toEqual([204, [], '1234567890.1765101600', '1234567890.1765101600']);
+  });
+
+  it.each([
+    { name: 'a bad page_location', events: [{ name: 'page_view' }, { name: 'page_view', params: { page_location: 'https://[x' } }], field: 'events.1.params.page_location' },
+    { name: 'params that the catalogue refuses', events: [{ name: 'search', params: {} }], field: 'params.search_term' },
+  ])('answers 400 for $name and writes no cache key, also with a signed lw_cid', async ({ events, field }) => {
+    const cache = new FakeCacheDriver();
+    const { hono, fake } = await serve(cache, fakeClock(START));
+    const signed = cookieOf(await hono.request(PATH, beacon({ events: [{ name: 'page_view' }] })));
+    const res = await hono.request(PATH, beacon({ events }, signed));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: { code: 'analytics.ga4.invalid', field } });
+    expect([writes(cache), fake.sent]).toEqual([[], [expect.anything()]]);
   });
 
   it('gives one session id from two app instances on one cache', async () => {
@@ -78,15 +124,27 @@ describe('POST /v1/analytics/collect', () => {
     const first = await a.hono.request(PATH, beacon({ events: [{ name: 'page_view' }] }));
     await clock.advance(60_000);
     await b.hono.request(PATH, beacon({ events: [{ name: 'login' }] }, cookieOf(first)));
+    await clock.advance(60_000);
+    await a.hono.request(PATH, beacon({ events: [{ name: 'login' }] }, cookieOf(first)));
     const ids = [...a.fake.sent, ...b.fake.sent].map((s) => s.request.body.events[0]?.params.session_id);
-    expect(ids).toEqual([START_S, START_S]);
-    expect(b.fake.sent[0]?.request.body.client_id).toBe(cookieOf(first).slice('lw_cid='.length));
+    expect(ids).toEqual([START_S, START_S, START_S]);
+    expect(b.fake.sent[0]?.request.body.client_id).toBe(clientIdOf(first));
   });
 
   it('sends the user_id of the body raw, as the page tag does', async () => {
     const { hono, fake } = await serve(new FakeCacheDriver(), fakeClock());
     await hono.request(PATH, beacon({ surface: 'web', user_id: 'user-42', events: [{ name: 'page_view' }] }));
     expect(fake.sent[0]?.request.body.user_id).toBe('user-42');
+  });
+
+  it('answers 400 for a user_id that is not the id of the signed-in actor', async () => {
+    const { app, fake } = await serve(new FakeCacheDriver(), fakeClock());
+    app.instance(HTTP_MIDDLEWARE, [async (ctx, next) => ((ctx.actor = { id: 'user-7' }), next())]);
+    const hono = buildHonoApp(app, []);
+    const other = await hono.request(PATH, beacon({ user_id: 'user-42', events: [{ name: 'page_view' }] }));
+    expect([other.status, await other.json()]).toEqual([400, expect.objectContaining({ error: expect.objectContaining({ code: 'analytics.ga4.invalid', field: 'user_id' }) })]);
+    expect((await hono.request(PATH, beacon({ user_id: 'user-7', events: [{ name: 'page_view' }] }))).status).toBe(204);
+    expect(fake.sent.map((x) => x.request.body.user_id)).toEqual(['user-7']);
   });
 
   it('answers 400 with the field for more than 25 events', async () => {

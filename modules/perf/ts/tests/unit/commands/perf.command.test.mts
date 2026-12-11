@@ -31,6 +31,13 @@ describe('parseRunArgs', () => {
       expect(() => parseRunArgs(args)).toThrow(UsageError);
     }
   });
+
+  it('throws UsageError for an address that is not an http or https origin', () => {
+    for (const url of ['file:///etc', 'chrome://version', 'https://x.test/app?y=1', 'https://x.test/app', 'https://x.test/#top']) {
+      expect(() => parseRunArgs(['--url', url])).toThrow(UsageError);
+    }
+    expect(parseRunArgs(['--url', 'https://x.test/']).url).toBe('https://x.test/');
+  });
 });
 
 describe('perfCommand', () => {

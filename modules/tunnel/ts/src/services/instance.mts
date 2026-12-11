@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { daemonPidFile, instanceEndpoint, instanceStateDir, type Platform } from './platform.mts';
 
@@ -8,10 +8,12 @@ export const INSTANCE_NAME = /^[a-z0-9-]{1,30}$/;
 
 /**
  * The folder with one folder per dev tailnet instance: `DEV_TAILNET_DIR`, else
- * `$XDG_STATE_HOME/dev-tailscale`, else `~/.local/state/dev-tailscale`. The caller gives the env and the home.
+ * `$XDG_STATE_HOME/dev-tailscale`, else `%LOCALAPPDATA%\dev-tailscale` on Windows and
+ * `~/.local/state/dev-tailscale` on Linux and macOS. The caller gives the env, the home and the platform.
  */
-export function devTailnetRoot(env: Record<string, string | undefined>, home: string): string {
+export function devTailnetRoot(env: Record<string, string | undefined>, home: string, platform: Platform): string {
   if (env.DEV_TAILNET_DIR) return env.DEV_TAILNET_DIR;
+  if (platform === 'win32' && !env.XDG_STATE_HOME) return win32.join(env.LOCALAPPDATA || win32.join(home, 'AppData', 'Local'), 'dev-tailscale');
   return join(env.XDG_STATE_HOME || join(home, '.local', 'state'), 'dev-tailscale');
 }
 

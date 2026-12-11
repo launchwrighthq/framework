@@ -14,10 +14,10 @@ describe('framework version', () => {
   });
 
   it('publishes with the changelog section of the tag as notes', () => {
-    // The workflow and pnpm lw-publish both run tools/release/publish.mts.
+    // The workflow and pnpm lw-publish both run tools/release/publish.mts, which writes the notes.
+    // tools/release/publish-dist.mjs makes the GitHub release with them.
     expect(read('.github/workflows/publish.yml')).toContain('node --import tsx tools/release/publish.mts "$GITHUB_REF_NAME"');
-    const script = read('tools/release/publish.mts');
-    expect(script).toContain("join(o.root, 'tools/release/notes.mts'), o.tag, '--out', notes");
-    expect(script).toContain("'--notes-file', notes");
+    expect(read('tools/release/publish.mts')).toContain("join(o.root, 'tools/release/notes.mts'), o.tag, '--out', notes");
+    expect(read('tools/release/publish-dist.mjs')).toContain("'--notes-file', notes");
   });
 });

@@ -1,6 +1,6 @@
 // The shapes of the optional peers `queue` and `observe` that other modules share. A module loads
-// the peer through `optionalPeer` with a variable specifier and types the result with these, so a
-// project without the peer type-checks the module. Each interface lists only the members that the
+// the peer through `optionalPeer` and its `peer-imports.mjs` file, and types the result with these,
+// so a project without the peer type-checks the module. Each interface lists only the members that the
 // callers use. `modules/queue/ts/tests/unit/kernel-peer.test.mts` and
 // `modules/observe/ts/tests/unit/kernel-peer.test.mts` assign the real modules to them.
 import type { ZodType } from 'zod';

@@ -85,6 +85,20 @@ describe('staticFiles', () => {
   });
 });
 
+describe('staticFiles file streams', () => {
+  it('streams a large file in chunks with the length of the open file', async () => {
+    const dir = join(root, 'large');
+    const bytes = new Uint8Array(200 * 1024).fill(7);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'clip.mp4'), bytes);
+    const res = await serve('/clip.mp4', 'GET', { dir });
+    const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+    const chunks: number[] = [];
+    for (let part = await reader.read(); !part.done; part = await reader.read()) chunks.push(part.value.byteLength);
+    expect([res.headers.get('content-length'), chunks.reduce((a, b) => a + b, 0), Math.max(...chunks) < bytes.byteLength]).toEqual([String(bytes.byteLength), bytes.byteLength, true]);
+  });
+});
+
 describe('staticFiles with a fallback document', () => {
   const HTML = { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
 
@@ -168,7 +182,20 @@ describe('staticFiles with a fallback document', () => {
       [200, config, 'SAMEORIGIN'],
       [404, config, 'SAMEORIGIN'],
     ]);
-    expect(seen).toEqual(['<!doctype html>', '<!doctype html>']);
+    // The second answer reuses the headers of the first: the document did not change.
+    expect(seen).toEqual(['<!doctype html>']);
+  });
+
+  it('runs fallback.headers again when the document changes', async () => {
+    const dir = join(root, 'changing');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'index.html'), '<p>1</p>');
+    const seen: string[] = [];
+    const hono = await server({ dir, fallback: { headers: (html) => (seen.push(html), { 'x-length': String(html.length) }) } });
+    await hono.request('/a', { headers: HTML });
+    await writeFile(join(dir, 'index.html'), '<p>two</p>');
+    const res = await hono.request('/b', { headers: HTML });
+    expect([await res.text(), res.headers.get('x-length'), seen]).toEqual(['<p>two</p>', '10', ['<p>1</p>', '<p>two</p>']]);
   });
 
   it('keeps the 404 answer when the build holds no document, with fallback.headers too', async () => {

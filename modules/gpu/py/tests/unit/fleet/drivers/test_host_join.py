@@ -6,8 +6,9 @@ import json
 from pathlib import Path
 from urllib.parse import parse_qs
 
+import httpx
 import pytest
-from launchwright.gpu.fleet import JOIN_FAILED, HostJoinManager, TailscaleHostJoin
+from launchwright.gpu.fleet import JOIN_FAILED, HostJoinManager, JoinKey, TailscaleHostJoin
 from launchwright.gpu.fleet.drivers.host_join.tailscale import wide_mode
 from launchwright.kernel import LaunchwrightError
 
@@ -15,11 +16,14 @@ from ....support.routes import Recorded
 
 SECRET = "tskey-client-kTESTCLIENT-notARealSecret"
 TOKEN = "tskey-api-kTESTTOKEN-notARealToken"
+API_TOKEN = "tskey-api-kOWN-notARealToken"
 SERVER = "https://login.example.test"
 TAGS = ["tag:example-host"]
-TTL = 900
+TTL = 600
 KEYS_PATH = "/api/v2/tailnet/-/keys"
 TOKEN_PATH = "/api/v2/oauth/token"
+DEVICES_PATH = "/api/v2/tailnet/-/devices"
+API = "https://api.tailscale.com"
 
 
 def credential_file(tmp_path: Path, text: str = SECRET, mode: int = 0o600) -> Path:
@@ -158,5 +162,83 @@ def test_the_manager_builds_none_by_default_and_tailscale_from_its_keys(tmp_path
     }
     built = HostJoinManager(config, platform="win32").driver()
     assert isinstance(built, TailscaleHostJoin)
-    assert (built.platform, built.config.key_ttl_seconds) == ("win32", 3600)
+    assert (built.platform, built.config.key_ttl_seconds) == ("win32", 900)
+    assert built.config.timeout_seconds == 30
     assert built.config.api_url == "https://api.tailscale.com"
+
+
+def test_deletes_an_unused_key_by_the_id_of_its_create_reply(
+    recorded: Recorded, tmp_path: Path
+) -> None:
+    router = recorded("tailscale.json")
+    join = driver(credential_file(tmp_path, API_TOKEN))
+    made = join.key("lw-test-speech-000000000001")
+    assert made is not None
+    assert made.id == "kTEST1CNTRL"
+    join.discard(made)
+    deletes = [c.request for c in router.calls if c.request.method == "DELETE"]
+    assert [r.url.path for r in deletes] == [f"{KEYS_PATH}/kTEST1CNTRL"]
+    assert deletes[0].headers["authorization"] == f"Bearer {API_TOKEN}"
+
+
+def test_takes_a_404_on_a_key_delete_as_a_key_already_gone(
+    recorded: Recorded, tmp_path: Path
+) -> None:
+    router = recorded("tailscale.json")
+    router.route(method="DELETE", url__startswith=f"{API}{KEYS_PATH}/").mock(
+        side_effect=[httpx.Response(404, json={"message": "not found"})]
+    )
+    join = driver(credential_file(tmp_path, API_TOKEN))
+    join.discard(JoinKey("tskey-auth-kGONE-notARealKeyValue", SERVER, "kGONE"))
+    assert [c.request.url.path for c in router.calls] == [f"{KEYS_PATH}/kGONE"]
+
+
+def test_sends_no_delete_for_a_key_with_no_id(recorded: Recorded, tmp_path: Path) -> None:
+    router = recorded("tailscale.json")
+    join = driver(credential_file(tmp_path, API_TOKEN))
+    join.discard(JoinKey("tskey-auth-kNOID-notARealKeyValue", SERVER))
+    assert len(router.calls) == 0
+
+
+def test_removes_only_the_device_whose_hostname_is_the_node_name_of_the_host(
+    recorded: Recorded, tmp_path: Path
+) -> None:
+    router = recorded("tailscale.json")
+    driver(credential_file(tmp_path, API_TOKEN)).remove("lw-test-speech-000000000001")
+    assert [(c.request.method, c.request.url.path) for c in router.calls] == [
+        ("GET", DEVICES_PATH),
+        ("DELETE", "/api/v2/device/nTEST1CNTRL"),
+    ]
+
+
+def test_sends_no_delete_for_a_host_with_no_node(recorded: Recorded, tmp_path: Path) -> None:
+    router = recorded("tailscale.json")
+    driver(credential_file(tmp_path, API_TOKEN)).remove("lw-test-speech-0000000000ff")
+    assert [c.request.method for c in router.calls] == ["GET"]
+
+
+def test_fails_with_gpu_join_failed_when_the_api_refuses_the_device_list(
+    recorded: Recorded, tmp_path: Path
+) -> None:
+    router = recorded("tailscale.json")
+    router.route(method="GET", url=f"{API}{DEVICES_PATH}").mock(
+        side_effect=[httpx.Response(403, json={"message": "missing scope devices:core"})]
+    )
+    with pytest.raises(LaunchwrightError) as info:
+        driver(credential_file(tmp_path, API_TOKEN)).remove("lw-test-speech-000000000001")
+    assert (info.value.code, info.value.context["status"]) == (JOIN_FAILED, 403)
+    assert API_TOKEN not in str(info.value) + repr(info.value.context)
+
+
+def test_gives_each_tailnet_api_request_the_configured_time_limit(
+    recorded: Recorded, tmp_path: Path
+) -> None:
+    router = recorded("tailscale.json")
+    cfg = {
+        "credentialFile": str(credential_file(tmp_path, API_TOKEN)),
+        "loginServer": SERVER,
+        "tags": TAGS,
+        "timeoutSeconds": 4,
+    }
+    TailscaleHostJoin(cfg).key("lw-test-speech-1")
+    assert router.calls[0].request.extensions["timeout"]["read"] == 4

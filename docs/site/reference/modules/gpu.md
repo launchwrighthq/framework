@@ -51,8 +51,9 @@ GPU fleet: providers (runpod, runpod-serverless, vast, local-docker, fake), brok
 | `fleet.join.drivers.tailscale.credentialFile` | none (required) | The API credential file. A dev run sets it from the machine file. |
 | `fleet.join.drivers.tailscale.loginServer` | none (required) | The control server that a host joins. A dev run sets it from the machine file. |
 | `fleet.join.drivers.tailscale.tags` | none (required) | The tags of a host that joins, 1 or more. A dev run sets them from the machine file. |
-| `fleet.join.drivers.tailscale.keyTtlSeconds` | 3600 | The life of a join key. A dev run sets it from the machine file. |
-| `fleet.join.drivers.fake.loginServer`, `.keyPrefix`, `.fail` | `https://join.example.test`, `fake-join-key-`, `false` | The server, the key prefix and the failure switch of the `fake` join. |
+| `fleet.join.drivers.tailscale.keyTtlSeconds` | 900 | The life of a join key. A dev run sets it from the machine file. |
+| `fleet.join.drivers.tailscale.timeoutSeconds` | 30 | The time limit of one tailnet API request. |
+| `fleet.join.drivers.fake.loginServer`, `.keyPrefix`, `.fail`, `.failRemove` | `https://join.example.test`, `fake-join-key-`, `false`, `false` | The server, the key prefix and the two failure switches of the `fake` join. |
 | `plan` | `{}` | Inline `shapes`, `pools` and `models`. They replace those of `planFile` by name. |
 | `planFile` | none | A TOML file with `[shapes.<name>]`, `[pools.<name>]` and `[models."<service>"]`. |
 | `placement.intervalSeconds` | 30 | The time between two passes of `lw-fleet control`. |

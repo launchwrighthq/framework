@@ -75,21 +75,26 @@ export interface AuthRouteOptions {
   audience?: string;
   /** The prefix of the table, such as `/operator/auth`. Default: config `auth.routes.prefix`, else `/auth`. */
   prefix?: string;
+  /** False: this mount leaves out `handoff.start`, `handoff.claim` and `handoff.wait`. Default true. */
+  handoff?: boolean;
 }
+
+const HANDOFF_ROUTES = ['handoff.start', 'handoff.claim', 'handoff.wait'];
 
 /**
  * The route table of `auth` with config `auth.routes` applied. Mount it with
  * `buildHonoApp(app, [..., authRoutes(app)])`. With `audience`, the sign-in routes open a session
  * of that audience, and every route reads only its cookie. An app with two audiences mounts the
  * table twice, each with its own `prefix`. An audience that config does not hold throws
- * `auth.audience.unknown`.
+ * `auth.audience.unknown`. A handoff claim opens a session only in the audience of the session
+ * that started it; `handoff: false` leaves the handoff routes out of one mount.
  */
 export function authRoutes(app: App, opts: AuthRouteOptions = {}): ModuleRouteTable {
   const { routes } = app.get(CONFIG).section<AuthConfig>('auth');
   const prefix = opts.prefix ?? routes.prefix;
   const table = applyRouteConfig(authRouteTable, {
     ...(prefix !== undefined ? { prefix } : {}),
-    disable: routes.disable,
+    disable: opts.handoff === false ? [...routes.disable, ...HANDOFF_ROUTES] : routes.disable,
     replace: routes.replace,
   });
   if (opts.audience === undefined) return table;

@@ -1,4 +1,5 @@
-"""The ``[gpu-image.broker]`` table: the host token as text, or as the env key that holds it."""
+"""The ``[gpu-image.broker]`` table, the host token as text or as the env key that holds it,
+and the time limit of the restart command of ``[gpu-image.host]``."""
 
 from __future__ import annotations
 
@@ -83,3 +84,10 @@ def test_refuses_a_url_key_that_is_not_set_or_holds_no_http_url(env: dict[str, s
 def test_refuses_a_broker_table_with_a_bad_url_or_use(table: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         broker_table(**table)
+
+
+def test_defaults_the_restart_command_limit_to_five_minutes_and_reads_another() -> None:
+    section = {"repository": "registry.example.test/app"}
+    assert GpuImageSettings.model_validate(section).host.restart_seconds == 300
+    given = {**section, "host": {"restartSeconds": 30}}
+    assert GpuImageSettings.model_validate(given).host.restart_seconds == 30

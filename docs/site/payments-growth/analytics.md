@@ -36,8 +36,8 @@ sources:
   - modules/analytics/ts/src/solid/index.mts
   - modules/analytics/ts/src/testing/contract.mts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:27ac7b432e101c7907921665e308da575cb7e13024bb6888de6a57cfa1dc1b74
+  commit: 9f0160f6a
+  hash: sha256:50844946db1c60a2069f9e65cd48dafad3ee977d189e9a979ef17cd060ed6679
 ---
 
 # Analytics
@@ -460,6 +460,10 @@ send throws `analytics.ga4.client_id`, because a made-up id counts a second user
 raw, so GA4 joins it with the id that the page sets with `setAnalyticsUser`. A request carries 25
 events at most, and an event older than 72 hours throws `analytics.ga4.too_old`. With the `queue`
 module, the send queues job `analytics.ga4.send` in `tx`, and the job retries a 5xx answer.
+A send that reaches no tag with an API secret returns `{ skipped: 'no_tag' }` and counts
+`analytics_ga4_skipped_total{reason="no_tag"}`. In `server` mode, boot fails with
+`analytics.ga4.secret` when no `ga4` tag has an `apiSecret`. `GA4.check(events, context)` runs the
+checks of `send` and sends nothing, so a route can refuse a request before it writes state.
 
 `send` refuses an event that the page tag sends, with `analytics.ga4.via`. In `hybrid` mode, that
 is each event with no `via`. Give the event `via: 'server'` to send it from the server.
@@ -478,7 +482,14 @@ When `analytics` is not granted, `send` returns `{ skipped: 'consent' }` and sen
 the `observe` module, it counts `analytics_ga4_skipped_total`. The `consent` field of the request
 follows the `ads` choice. `analytics.ga4.consentDefault` (`denied`) applies to a visitor with no
 cookie. In `server` mode, the collect route sets no `lw_cid` cookie and writes no cache session
-until the visitor grants `analytics`.
+until the visitor grants `analytics`. The page keeps the id of `setAnalyticsUser` in storage only
+while `analytics` is granted.
+
+The collect route signs cookie `lw_cid` with an HMAC-SHA256 key from the API secret, and only a
+signed client id opens a cache session. An unsigned or forged `lw_cid` and a `_ga` client id send
+no session and write no cache key. A new visitor sends its first session with no cache write, so a
+flood of new client ids writes nothing to the cache. A signed-in request that sends `user_id` must send the
+id of its own user, else the route answers 400.
 
 ### Loading the Tag {#loading-the-tag}
 
@@ -561,9 +572,11 @@ import { documentCsp, WEB_DOCUMENT_HEADERS } from '@launchwrighthq/http';
 app.instance(WEB_DOCUMENT_HEADERS, (html) => ({ 'content-security-policy': documentCsp(html, ga4CspSources(cfg.ga4)) }));
 ```
 
-`server` mode gives no source. The worker loader adds `worker-src 'self' blob:`. It adds
-`'unsafe-eval'` only with `analytics.ga4.allowEval: true`, which weakens the policy of the whole
-page.
+`server` mode gives no source. The script source is `https://www.googletagmanager.com/gtag/`, so
+the policy allows gtag.js and no Tag Manager container (`gtm.js`). The worker loader adds
+`worker-src 'self' blob:`. It adds `'unsafe-eval'` only with `analytics.ga4.allowEval: true`,
+which weakens the policy of the whole page: a script that an HTML injection adds can then call
+`eval` on the main thread. Only the Partytown worker needs it.
 
 zod needs no `'unsafe-eval'` either. In a page, the kernel entry sets zod to `jitless` before any
 schema is built, so zod never calls `Function` and the policy reports no violation. A browser file

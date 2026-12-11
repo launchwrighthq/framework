@@ -3,8 +3,9 @@
 The same rules as the TS driver: no ``temperature`` (the SDK sends API version 2026-10-21, which
 refuses sampling parameters), adaptive or disabled thinking, ``output_config`` for effort and a
 bound schema, at most four cache breakpoints, and ``provider_options['anthropic']`` merged last.
-A model on a refusal list gets no disabled thinking and no forced tool choice. An answer keeps its
-content blocks as native content, and the next turn sends them back unchanged.
+A model on a refusal list of ``fixtures/models.json`` gets no disabled thinking and no forced tool
+choice. An answer keeps its content blocks as native content, and the next turn sends them back
+unchanged.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import anthropic
 from launchwright.kernel import BaseDriver
 
 from ...services.errors import LlmError, as_llm_error, kind_of_status, retry_after_ms_of
+from ...services.model_data import lists_model, model_data, refuses_disabled_thinking
 from ...services.types import DriverProfile, Usage, merged_options, without_omit
 from .contract import (
     CACHE,
@@ -52,17 +54,8 @@ from .contract import (
 
 ANTHROPIC_BASE_URL = "https://api.anthropic.com"
 MAX_CACHE_BREAKPOINTS = 4
-# The models that answer HTTP 400 to disabled thinking at every effort.
-NO_DISABLED_THINKING = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5", "claude-mythos-5")
-# The models that answer HTTP 400 to tool_choice any or tool.
-NO_FORCED_TOOL = (
-    "claude-opus-5-5",
-    "claude-sonnet-5-5",
-    "claude-fable-5-1",
-    "claude-fable-5-2",
-    "claude-mythos-5-1",
-    "claude-mythos-5-2",
-)
+# The efforts at which a model of noDisabledThinkingAboveHigh refuses disabled thinking.
+_ABOVE_HIGH = frozenset({"xhigh", "max"})
 
 
 BLOCK_BINDING_BETA = "thinking-binding-controls-2026-08-01"
@@ -77,9 +70,24 @@ def request_headers(params: Mapping[str, Any]) -> dict[str, str]:
     return {}
 
 
-def _listed(ids: Sequence[str], model: str) -> bool:
-    """A model id is listed when it contains an entry, so a Bedrock id matches too."""
-    return any(i in model for i in ids)
+def _forced_tool_refused(call: ChatCall, profile: DriverProfile) -> bool:
+    """``always_thinks``, else the profile flag ``no_forced_tool``, else the model file list."""
+    if profile.always_thinks:
+        return True
+    if profile.no_forced_tool is not None:
+        return profile.no_forced_tool
+    return lists_model(model_data().no_forced_tool, call.model)
+
+
+def _disabled_thinking_refused(call: ChatCall, profile: DriverProfile) -> bool:
+    """``always_thinks``, else the profile flag ``no_disabled_thinking``, else the model file
+    lists, with the effort of the call."""
+    if refuses_disabled_thinking(profile, call.model):
+        return True
+    if profile.no_disabled_thinking is False:
+        return False
+    above_high = model_data().no_disabled_thinking_above_high
+    return call.effort in _ABOVE_HIGH and lists_model(above_high, call.model)
 
 
 def _cache(ttl: CacheTtl) -> dict[str, str]:
@@ -203,17 +211,13 @@ def build_anthropic_params(call: ChatCall, profile: DriverProfile) -> dict[str, 
             for t in call.tools
         ]
         if call.tool_choice == "required":
-            refused = profile.always_thinks or _listed(NO_FORCED_TOOL, call.model)
+            refused = _forced_tool_refused(call, profile)
             params["tool_choice"] = {"type": "auto"} if refused else {"type": "any"}
         elif call.tool_choice == "none":
             params["tool_choice"] = {"type": "none"}
     if call.thinking == "on":
         params["thinking"] = {"type": "adaptive"}
-    elif (
-        call.thinking == "off"
-        and not profile.always_thinks
-        and not _listed(NO_DISABLED_THINKING, call.model)
-    ):
+    elif call.thinking == "off" and not _disabled_thinking_refused(call, profile):
         params["thinking"] = {"type": "disabled"}
     output: dict[str, Any] = {}
     if call.effort:
@@ -247,6 +251,7 @@ def _usage(u: Mapping[str, Any] | None) -> Usage:
         cache_read_tokens=u.get("cache_read_input_tokens"),
         cache_write_tokens=u.get("cache_creation_input_tokens"),
         thinking_tokens=details.get("thinking_tokens"),
+        cache_write_1h_tokens=(u.get("cache_creation") or {}).get("ephemeral_1h_input_tokens"),
     )
 
 
@@ -391,8 +396,9 @@ class AnthropicChatDriver(BaseDriver):
         text, model, rid, stop = "", call.model, "", None
         usage: dict[str, Any] = {}
         calls: list[ToolCall] = []
-        open_tools: dict[int, dict[str, str]] = {}
+        # The content blocks by index, and the JSON text of the input of each block.
         blocks: dict[int, dict[str, Any]] = {}
+        inputs: dict[int, str] = {}
         try:
             async for raw in events:
                 e = raw.model_dump(exclude_unset=True)
@@ -403,13 +409,7 @@ class AnthropicChatDriver(BaseDriver):
                     rid = message.get("id") or rid
                     usage = dict(message.get("usage") or {})
                 elif kind == "content_block_start":
-                    block = blocks[e["index"]] = dict(e.get("content_block") or {})
-                    if block.get("type") == "tool_use":
-                        open_tools[e["index"]] = {
-                            "id": block["id"],
-                            "name": block["name"],
-                            "json": "",
-                        }
+                    blocks[e["index"]] = dict(e.get("content_block") or {})
                 elif kind == "content_block_delta":
                     delta = e.get("delta") or {}
                     _join_delta(blocks.get(e["index"], {}), delta)
@@ -418,14 +418,18 @@ class AnthropicChatDriver(BaseDriver):
                         yield TextDelta(delta["text"])
                     elif delta.get("type") == "thinking_delta":
                         yield ThinkingDelta(delta["thinking"])
-                    elif delta.get("type") == "input_json_delta" and e["index"] in open_tools:
-                        open_tools[e["index"]]["json"] += delta.get("partial_json", "")
-                elif kind == "content_block_stop" and e.get("index") in open_tools:
-                    t = open_tools.pop(e["index"])
-                    tc = ToolCall(t["id"], t["name"], self._args(t["json"], call.model))
-                    blocks[e["index"]]["input"] = copy.deepcopy(tc.arguments)
-                    calls.append(tc)
-                    yield ToolCallEvent(tc)
+                    elif delta.get("type") == "input_json_delta":
+                        part = delta.get("partial_json", "")
+                        inputs[e["index"]] = inputs.get(e["index"], "") + part
+                elif kind == "content_block_stop" and e.get("index") in blocks:
+                    block = blocks[e["index"]]
+                    if e["index"] in inputs:
+                        block["input"] = self._args(inputs.pop(e["index"]), call.model)
+                    if block.get("type") == "tool_use":
+                        args = copy.deepcopy(block.get("input") or {})
+                        tc = ToolCall(block["id"], block["name"], args)
+                        calls.append(tc)
+                        yield ToolCallEvent(tc)
                 elif kind == "message_delta":
                     stop = (e.get("delta") or {}).get("stop_reason") or stop
                     usage.update({k: v for k, v in (e.get("usage") or {}).items() if v is not None})

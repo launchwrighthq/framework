@@ -25,8 +25,8 @@ sources:
   - cli/src/scaffold.mts
   - contracts/env.schema.json
 synced:
-  commit: b007769b8
-  hash: sha256:0cf34c8007e03fd511a529f47075a045da37e774ab1ba152d6c5e2fdd8dae958
+  commit: 9f0160f6a
+  hash: sha256:6a3fef71e0343bd0a617f1261847bc4dc929c3f7ce7bb886b5b703318cf20ba6
 ---
 
 # Environment
@@ -105,7 +105,7 @@ After the merge, every key must have `type`, `secret`, `summary` and `block`.
 | `summary` | One line. The template writes it as the comment above the key line. |
 | `block` | The header of the block in the template: one to three words, no trailing colon. |
 | `scope` | `app` (the default), `operator` or `both`: who reads the key. See [Key Scope](#key-scope). |
-| `launcher` | `true` when a launcher sets the key. No template and no env file holds it. The default is `false`. |
+| `launcher` | `true` when a launcher sets the key. No template and no env file holds it. The default is `false`. The registry refuses `launcher` with `required = true`. |
 
 A problem names the file, the key and the field, never the value. Each `lw env` command that
 loads the registry, and the boot of the `env` provider, report every problem at once.

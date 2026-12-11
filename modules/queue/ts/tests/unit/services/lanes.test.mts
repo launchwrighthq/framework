@@ -12,6 +12,15 @@ describe('Lanes', () => {
     expect(lanes.names).toEqual(['task', 'task-api', 'operator', 'maintenance', 'default']);
   });
 
+  it('reads a payload rule as Python does and matches it only with the payload', () => {
+    const rules = new Lanes({ task: ['tenant.*'], 'task-api': ['tenant.*[binding=api]'], flags: ['flag.*[on=true]'] });
+    expect(rules.laneOf('tenant.sync', { binding: 'api' })).toBe('task-api');
+    expect(rules.laneOf('tenant.sync', { binding: 'web' })).toBe('task');
+    expect(rules.laneOf('tenant.sync')).toBe('task');
+    expect(rules.laneOf('flag.set', { on: true })).toBe('flags');
+    expect(rules.laneOf('flag.set', { on: 'yes' })).toBe('default');
+  });
+
   it('refuses two patterns of equal length that match one kind', () => {
     const tie = new Lanes({ a: ['x.*'], b: ['*.y'] });
     expect(() => tie.laneOf('x.y')).toThrow(expect.objectContaining({ code: 'queue.lane.ambiguous' }));

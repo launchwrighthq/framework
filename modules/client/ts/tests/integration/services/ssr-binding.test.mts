@@ -261,8 +261,9 @@ describe('bindPageRenderers with a client-rendered web app', () => {
     const root = await consoleProject('dist/console/client');
     const inline = "document.documentElement.dataset.theme = 'dark';";
     await writeFile(join(root, 'dist/console/client/index.html'), `<!doctype html><script>${inline}</script><div id="console"></div>`);
+    const plain = await (await bootConsole(root)).hono.request('/accounts/7', { headers: HTML });
+    // A second boot: the file server keeps the document headers until the document changes.
     const { app, hono } = await bootConsole(root);
-    const plain = await hono.request('/accounts/7', { headers: HTML });
     // Bound after the boot binding ran, as a project provider that boots later does.
     app.instance(WEB_DOCUMENT_HEADERS, (html) => ({ 'content-security-policy': documentCsp(html, { media: ['https://media.example.com'] }) }));
     const [deep, asset, miss] = [await hono.request('/accounts/7', { headers: HTML }), await hono.request('/assets/console-c3.js'), await hono.request('/api/nope', { headers: HTML })];
@@ -273,7 +274,7 @@ describe('bindPageRenderers with a client-rendered web app', () => {
     expect([deep.status, deep.headers.get('cache-control'), deep.headers.get('content-security-policy')]).toEqual([
       200,
       'no-store',
-      `default-src 'self'; script-src 'self' ${hash}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: https://media.example.com; connect-src 'self'; frame-ancestors 'none'`,
+      `default-src 'self'; script-src 'self' ${hash}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: https://media.example.com; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`,
     ]);
     expect([asset.status, asset.headers.get('content-security-policy'), miss.status, miss.headers.get('content-security-policy')]).toEqual([200, config, 404, config]);
   });

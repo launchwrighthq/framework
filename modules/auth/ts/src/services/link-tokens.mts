@@ -18,6 +18,8 @@ export interface NewLinkToken {
   kind: LinkTokenKind;
   userId?: string;
   visitorId?: string;
+  /** The session audience of the minting user. A handoff claim on another audience fails. */
+  audience?: string;
   intent?: string;
   continuation?: Record<string, unknown>;
 }
@@ -43,6 +45,7 @@ export class LinkTokenService {
         kind: input.kind,
         userId: input.userId ?? null,
         visitorId: input.visitorId ?? null,
+        audience: input.audience ?? null,
         intent: input.intent ?? null,
         continuation: input.continuation ?? null,
         createdAt: now,

@@ -93,6 +93,8 @@ export const payments = table(
     expiresAt: col.timestamp().nullable(),
     settledAt: col.timestamp().nullable(),
     lastError: col.text().nullable(),
+    /** The last time the reconcile pass read the status of this payment. It leaves `updated_at` as it is. */
+    checkedAt: col.timestamp().nullable(),
     createdAt: col.createdAt(),
     updatedAt: col.updatedAt(),
   },
@@ -100,9 +102,31 @@ export const payments = table(
     uniqueIndex().on(t.driver, t.providerRef),
     index().on(t.driver, t.chargeRef),
     index().on(t.driver, t.state, t.createdAt),
+    index().on(t.driver, t.state, t.updatedAt),
     index().on(t.orderId),
     index().on(t.proof),
   ],
+);
+
+/**
+ * What one settled payment took from one piece of on-chain evidence, for example one fill
+ * transaction (`<chain id>:<transaction hash>`). A later payment that names the same evidence gets
+ * only the rest of it.
+ */
+export const credits = table(
+  'payments',
+  'credits',
+  {
+    id: col.id(),
+    driver: col.text(),
+    ref: col.text(),
+    paymentId: col.ref(() => payments.id, { onDelete: 'cascade' }),
+    /** In minor units of `currency`. */
+    amount: amount().notNull(),
+    currency: col.currency(),
+    createdAt: col.createdAt(),
+  },
+  (t) => [uniqueIndex().on(t.driver, t.ref, t.paymentId), index().on(t.paymentId)],
 );
 
 /**
@@ -175,9 +199,10 @@ export const reversals = table(
 );
 
 /** The tables of the module, in creation order. */
-export const paymentsTables = [orders, payments, entitlements, providerEvents, reversals];
+export const paymentsTables = [orders, payments, credits, entitlements, providerEvents, reversals];
 
 export type OrderRow = typeof orders.$inferSelect;
 export type PaymentRow = typeof payments.$inferSelect;
+export type CreditRow = typeof credits.$inferSelect;
 export type EntitlementRow = typeof entitlements.$inferSelect;
 export type ProviderEventRow = typeof providerEvents.$inferSelect;

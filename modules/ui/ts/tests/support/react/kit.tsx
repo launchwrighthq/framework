@@ -192,6 +192,16 @@ export const cases: Record<string, () => ReactNode> = {
   confirmHarness: () => <ConfirmHarness />,
   confirmPhraseHarness: () => <ConfirmHarness phrase={CASE_DATA.phrase} />,
   alertHarness: () => <AlertHarness />,
+  confirmTextHarness: () => (
+    <KitProvider text={CASE_DATA.text}>
+      <ConfirmHarness phrase={CASE_DATA.phrase} />
+    </KitProvider>
+  ),
+  alertTextHarness: () => (
+    <KitProvider text={CASE_DATA.text}>
+      <AlertHarness />
+    </KitProvider>
+  ),
   qr: () => <QrCode value={CASE_DATA.qr} label="Scan to sign in" size={160} />,
   sheet: () => (
     <Sheet open side="bottom" title="Filters" description="Narrow the list" closeLabel="Close filters" onClose={() => undefined}>

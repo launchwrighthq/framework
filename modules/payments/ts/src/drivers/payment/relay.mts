@@ -237,20 +237,26 @@ export class RelayPaymentDriver extends BaseDriver implements PaymentDriver {
   /**
    * Sums the ERC-20 transfers of the settlement token to the treasury in the fill transactions.
    * Null while a fill has no receipt. The amount is in minor units of the settlement currency,
-   * rounded down.
+   * rounded down. Each transaction is one part (`<chain id>:<hash>`), so the service takes credit
+   * per transaction.
    */
   async verifySettlement(event: PaymentEvent): Promise<SettlementProof | null> {
-    const hashes = [...new Set(event.chain?.chainId === this.cfg.settlement.chainId ? event.chain.txHashes.map((h) => h.toLowerCase()) : [])].sort();
+    const chainId = this.cfg.settlement.chainId;
+    const hashes = [...new Set(event.chain?.chainId === chainId ? event.chain.txHashes.map((h) => h.toLowerCase()) : [])].sort();
     if (hashes.length === 0) return null;
     let units = 0n;
+    const parts: Array<{ ref: string; received: Money }> = [];
     for (const hash of hashes) {
-      const transfers = await this.chain.readTransfers(this.cfg.settlement.chainId, hash);
+      const transfers = await this.chain.readTransfers(chainId, hash);
       if (transfers === null) return null;
+      let txUnits = 0n;
       // eslint-disable-next-line no-restricted-syntax -- an ERC-20 token address is public, not a secret
-      for (const t of transfers) if (t.token === this.cfg.settlement.token && t.to === this.cfg.treasury) units += t.value;
+      for (const t of transfers) if (t.token === this.cfg.settlement.token && t.to === this.cfg.treasury) txUnits += t.value;
+      units += txUnits;
+      parts.push({ ref: `${chainId}:${hash}`, received: money(this.cfg.settlement.currency, txUnits / this.unitsPerMinor) });
     }
     const received: Money = money(this.cfg.settlement.currency, units / this.unitsPerMinor);
-    return { received, proof: `${this.cfg.settlement.chainId}:${hashes.join(',')}` };
+    return { received, proof: `${chainId}:${hashes.join(',')}`, parts };
   }
 
   /**

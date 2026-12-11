@@ -1,13 +1,13 @@
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { type DaemonLease, DaemonLeases } from '../../services/daemon.mts';
-import { type HostFacts, hostFacts } from '../../services/host.mts';
+import type { HostFacts } from '../../services/host.mts';
 import { addCommand, devTailnetRoot, type InstanceRef, instanceRef, requireSocket } from '../../services/instance.mts';
 import { ensureDaemon, type TailnetTools, tailnetTools } from '../../services/instance-daemon.mts';
 import { MACHINE_DEFAULTS } from '../../services/machine-file.mts';
 import { runTool, targetUrl, toolConfig, type ToolSpec, toolTimes } from '../../services/process.mts';
 import { ReadinessCheck, whenReady } from '../../services/readiness.mts';
 import { checkHostname, checkPort, OpenTunnels } from '../../services/registry.mts';
-import { busyHandler, handlerAction, type HandlerTarget, handlerTarget, portListens } from '../../services/serve-handler.mts';
+import { busyHandler, CONNECT_MS, handlerAction, type HandlerTarget, handlerTarget, portListens } from '../../services/serve-handler.mts';
 import { tailscaleSelf, tailscaleServe } from '../../services/tailscale.mts';
 import type { ToolDriverDeps } from '../../services/tool-deps.mts';
 import { TUNNEL_SPEC_VERSION, type Tunnel, type TunnelDriver, type TunnelInfo, type TunnelOpenOptions } from './contract.mts';
@@ -21,11 +21,13 @@ export const tailscaleConfig = toolConfig.extend({
   daemonBinary: z.string().min(1).default('tailscaled'),
   /** The time that `open()` waits for backend state `Running` of a daemon that it starts. */
   daemonTimeoutMs: z.number().int().positive().default(DAEMON_TIMEOUT_MS),
+  /** The time that one connect to the local target of an old Serve handler gets, to see if a program listens there. */
+  handlerConnectMs: z.number().int().positive().default(CONNECT_MS),
   /** The HTTPS ports on the tailnet name. Each open tunnel of one tailscaled takes the next free one. */
   httpsPorts: z.array(z.number().int().min(1).max(65535)).min(1).default([443, 8443, 10000]),
   /** True uses `tailscale funnel` (public), false uses `tailscale serve` (tailnet only). */
   funnel: z.boolean().default(false),
-  /** The folder of the dev tailnet instances. Default: `DEV_TAILNET_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/dev-tailscale`. */
+  /** The folder of the dev tailnet instances. Default: `DEV_TAILNET_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/dev-tailscale` (`%LOCALAPPDATA%\dev-tailscale` on Windows). */
   tailnetDir: z.string().min(1).optional(),
   /** The named pipe prefix of an instance on Windows. A dev run sets it from machine key `pipePrefix`. */
   pipePrefix: z.string().min(1).default(MACHINE_DEFAULTS.pipePrefix),
@@ -60,13 +62,13 @@ export class TailscaleTunnelDriver extends BaseDriver implements TunnelDriver {
   private readonly tools: TailnetTools;
   private readonly listens: (target: HandlerTarget) => Promise<boolean>;
 
-  constructor(cfg: Record<string, unknown> = {}, deps: ToolDriverDeps = {}) {
+  constructor(cfg: Record<string, unknown>, deps: ToolDriverDeps) {
     super('tailscale', TUNNEL_SPEC_VERSION, ['stable']);
     this.cfg = tailscaleConfig.parse(cfg);
     this.readiness = new ReadinessCheck(this.name, this.cfg.readiness, deps.readiness);
-    this.host = deps.host ?? hostFacts();
+    this.host = deps.host;
     this.tools = tailnetTools(this.cfg, this.host.platform);
-    this.listens = deps.listens ?? portListens;
+    this.listens = deps.listens ?? ((target) => portListens(target, this.cfg.handlerConnectMs));
   }
 
   async open(port: number, opts?: TunnelOpenOptions): Promise<Tunnel> {
@@ -149,12 +151,12 @@ export class TailscaleTunnelDriver extends BaseDriver implements TunnelDriver {
     }
     if (instance === undefined) return { socket: undefined, instance, lease: undefined };
     const ref = this.ref(instance);
-    const lease = await this.leases.acquire(ref.endpoint, () => ensureDaemon(ref, this.tools, { platform: this.host.platform, goal: 'running', driver: this.name }));
+    const lease = await this.leases.acquire(ref.endpoint, () => ensureDaemon(ref, this.tools, { platform: this.host.platform, goal: 'running', driver: this.name, lockWaitMs: 2 * this.cfg.daemonTimeoutMs }));
     return { socket: ref.endpoint, instance, lease };
   }
 
   private ref(instance: string): InstanceRef {
-    const root = this.cfg.tailnetDir ?? devTailnetRoot(this.host.env, this.host.home);
+    const root = this.cfg.tailnetDir ?? devTailnetRoot(this.host.env, this.host.home, this.host.platform);
     return instanceRef({ platform: this.host.platform, root, pipePrefix: this.cfg.pipePrefix }, instance, this.name);
   }
 

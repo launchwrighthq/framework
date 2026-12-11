@@ -5,15 +5,17 @@ its state in memory, runs ``tailscale up`` with the key, and sends each broker c
 HTTP proxy of the daemon. At stop it logs the node out and ends the daemon. A host that dies
 leaves an ephemeral node, which the network removes by itself.
 
-The key is a secret. No log line and no error holds it: the text of a failed command passes
-``redact`` first, and an error never chains a ``subprocess`` error, whose text holds the argv.
+The key is a secret. ``tailscale up`` reads it from a 0600 file (``--auth-key=file:<path>``), so
+no process list shows it, and the file goes when ``up`` ends. No log line and no error holds it:
+the text of a failed command passes ``redact`` first, and an error never chains a ``subprocess``
+error.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import re
+import os
 import shutil
 import socket
 import subprocess
@@ -33,24 +35,21 @@ log = logging.getLogger("launchwright.gpu.agent")
 REDACTED = "<redacted>"
 #: The pause between two looks for the socket of the daemon.
 POLL_SECONDS = 0.1
-#: The longest wait for the daemon to end after its stop signal.
-DAEMON_STOP_SECONDS = 10.0
+#: The file of the join key in the folder of the join, which only the agent user can open.
+KEY_FILE = "auth-key"
 
 
 class JoinTools(BaseModel):
     """Table ``join`` of the agent config: the two binaries, each a name on ``PATH`` or a path,
-    and the time limit of the daemon start and of one ``tailscale`` call."""
+    the time limit of the daemon start and of one ``tailscale`` call, and the longest wait for
+    the daemon to end after its stop signal."""
 
     model_config = ConfigDict(extra="forbid", alias_generator=to_camel, populate_by_name=True)
 
     tailscale: str = Field(default="tailscale", min_length=1)
     tailscaled: str = Field(default="tailscaled", min_length=1)
     timeout_seconds: float = Field(default=60.0, gt=0)
-
-
-def node_name(host_id: str) -> str:
-    """The node name of a host: ``lw-host-`` and the last 12 letters and digits of its id."""
-    return "lw-host-" + re.sub(r"[^a-z0-9]", "", host_id.lower())[-12:]
+    daemon_stop_seconds: float = Field(default=10.0, gt=0)
 
 
 def daemon_argv(binary: str, socket_path: Path, port: int) -> list[str]:
@@ -63,12 +62,14 @@ def daemon_argv(binary: str, socket_path: Path, port: int) -> list[str]:
     ]
 
 
-def up_argv(binary: str, socket_path: Path, key: str, server: str, hostname: str) -> list[str]:
+def up_argv(
+    binary: str, socket_path: Path, key_file: Path, server: str, hostname: str
+) -> list[str]:
     return [
         binary,
         f"--socket={socket_path}",
         "up",
-        f"--auth-key={key}",
+        f"--auth-key=file:{key_file}",
         f"--login-server={server}",
         f"--hostname={hostname}",
     ]
@@ -76,6 +77,13 @@ def up_argv(binary: str, socket_path: Path, key: str, server: str, hostname: str
 
 def logout_argv(binary: str, socket_path: Path) -> list[str]:
     return [binary, f"--socket={socket_path}", "logout"]
+
+
+def write_key_file(path: Path, key: str) -> None:
+    """Write ``key`` to a new file that only the owner can read (mode 0600)."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
+        out.write(key)
 
 
 def redact(text: str, secret: str) -> str:
@@ -203,10 +211,13 @@ class TailnetJoin:
         raise join_failed(f"{what} {fault}", binary=self.tools.tailscale, node=self.hostname)
 
     def _up(self) -> None:
-        argv = up_argv(
-            self.tools.tailscale, self.socket_path, self._key, self.server, self.hostname
-        )
-        self._run(argv, f"the join of this host ({self.tools.tailscale} up)")
+        key_file = self.socket_path.parent / KEY_FILE
+        argv = up_argv(self.tools.tailscale, self.socket_path, key_file, self.server, self.hostname)
+        try:
+            write_key_file(key_file, self._key)
+            self._run(argv, f"the join of this host ({self.tools.tailscale} up)")
+        finally:
+            key_file.unlink(missing_ok=True)
 
     async def stop(self) -> None:
         """Log the node out, end the daemon and delete the socket folder. Safe to call twice."""
@@ -216,7 +227,7 @@ class TailnetJoin:
                 await self._logout()
             daemon.terminate()
             try:
-                await asyncio.to_thread(daemon.wait, DAEMON_STOP_SECONDS)
+                await asyncio.to_thread(daemon.wait, self.tools.daemon_stop_seconds)
             except subprocess.TimeoutExpired:
                 daemon.kill()
                 await asyncio.to_thread(daemon.wait)

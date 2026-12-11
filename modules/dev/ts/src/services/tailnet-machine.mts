@@ -41,15 +41,18 @@ export async function readMachine(host: TailnetHost, read: (path: string) => Pro
 
 /** Where the instances of the machine live. `tailnetDir` is driver key `tunnel.drivers.tailscale.tailnetDir`. */
 export function tailnetPlace(host: TailnetHost, machine: MachineConfig, tailnetDir: string | undefined): InstancePlace {
-  return { platform: host.platform, root: tailnetDir ?? devTailnetRoot(host.env, host.home), pipePrefix: machine.pipePrefix };
+  return { platform: host.platform, root: tailnetDir ?? devTailnetRoot(host.env, host.home, host.platform), pipePrefix: machine.pipePrefix };
 }
 
-/** A file that holds a key: absent, private, or readable by another account, with its mode such as `0644`. */
-export type SecretFile = { state: 'missing' } | { state: 'private' } | { state: 'wide'; mode: string };
+/**
+ * A file that holds a key: absent, private, readable by another account with its mode such as
+ * `0644`, or `unchecked` on Windows.
+ */
+export type SecretFile = { state: 'missing' } | { state: 'private' } | { state: 'wide'; mode: string } | { state: 'unchecked' };
 
 /**
  * The state of a key file or a credential file. On Linux and macOS a mode with a group or other
- * bit is `wide`. Windows has no such mode, so a file there is `private`.
+ * bit is `wide`. Windows has no such mode and `lw` reads no ACL, so a file there is `unchecked`.
  */
 export async function secretFile(file: string, platform: Platform): Promise<SecretFile> {
   let mode: number;
@@ -59,6 +62,7 @@ export async function secretFile(file: string, platform: Platform): Promise<Secr
     if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return { state: 'missing' };
     throw new LaunchwrightError('dev.tailnet.file', `Cannot read the mode of ${file}.`, { cause, context: { file } });
   }
-  if (platform === 'win32' || (mode & 0o077) === 0) return { state: 'private' };
+  if (platform === 'win32') return { state: 'unchecked' };
+  if ((mode & 0o077) === 0) return { state: 'private' };
   return { state: 'wide', mode: `0${mode.toString(8)}` };
 }

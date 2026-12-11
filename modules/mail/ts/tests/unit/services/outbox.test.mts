@@ -151,6 +151,14 @@ describe('MailOutbox', () => {
     expect((await outbox.list()).total).toBe(1);
   });
 
+  it('stores the user that the caller names on the row', async () => {
+    const { outbox } = await setup();
+    const named = await outbox.enqueue('invite', {}, { recipient: 'ada@example.com', userId: 'user-ada' });
+    const plain = await outbox.enqueue('invite', {}, { recipient: 'bob@example.com' });
+    expect(await outbox.get(named!)).toMatchObject({ userId: 'user-ada', tenantId: null });
+    expect(await outbox.get(plain!)).toMatchObject({ userId: null });
+  });
+
   it('refuses a kind without a build hook', async () => {
     const { outbox } = await setup();
     await expect(outbox.enqueue('unknown', {}, { recipient: 'ada@example.com' })).rejects.toMatchObject({ code: 'mail.outbox.kind.unknown' });

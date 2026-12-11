@@ -2,10 +2,10 @@
 // `provider_request_async` or a `provider_stream` form in Python. They follow no redirect, give
 // one timeout and map each status to one error code. A module with a `drivers` folder in TS or
 // Python has provider drivers. This check finds a direct call in each `drivers` and `services`
-// folder of those modules: a call of `fetch`, an httpx client or urllib. A TS `ui` or `browser`
-// folder is browser code that calls the app's own API, so the check skips it. A fetch adapter
-// that forwards its own arguments, `(url, init) => fetch(url, ...)`, is not a call: the call is
-// where the adapter runs.
+// folder of those modules: a call of `fetch`, an httpx client, urllib or `http.client`. A TS `ui`
+// or `browser` folder is browser code that calls the app's own API, so the check skips it. A
+// fetch adapter that forwards its own arguments, `(url, init) => fetch(url, ...)`, is not a call:
+// the call is where the adapter runs.
 // tools/fixtures/provider-http/allowed.txt lists the files that hold one for a lasting reason, as
 // `<path> <reason>`. The list only shrinks. A reason that starts with "not moved yet" fails.
 //   node --import tsx tools/repo/provider-http.mts     check the tree
@@ -28,6 +28,7 @@ const PY_CALLS = [
   /\burlopen\s*\(/,
   /^\s*(?:import\s+urllib\.request|from\s+urllib\.request\s+import|from\s+urllib\s+import\s+request)\b/,
   /\bhttpx\.(?:get|post|put|patch|delete|head|options|request|stream)\s*\(/,
+  /\bhttp\.client\.HTTPS?Connection\b/,
   /\b\w*(?:client|http)\w*(?:\(\))?\.(?:request|send|stream|get|post|put|patch|delete)\s*\((?!\s*\))/,
 ];
 

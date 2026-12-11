@@ -152,6 +152,14 @@ describe('loadEnvRegistry', () => {
     ]);
   });
 
+  it('refuses a key or a family that is both required and set by a launcher', async () => {
+    const family = '[families."SHARD_<N>_PORT"]\ntype = "int"\nsecret = false\nblock = "Shards"\nsummary = "s"\nrequired = true\nlauncher = true\n';
+    expect(await problems(`${DECLARED}required = true\nlauncher = true\n\n${family}`)).toEqual([
+      "<0>: key PORT: 'required' and 'launcher' cannot both be true: no env file holds a launcher key",
+      "<0>: family SHARD_<N>_PORT: 'required' and 'launcher' cannot both be true: no env file holds a launcher key",
+    ]);
+  });
+
   it('gives a family member the example and the launcher flag of its family', async () => {
     const registry = await loadEnvRegistry(files('[families."SHARD_<N>_PORT"]\ntype = "int"\nsecret = false\nblock = "Shards"\nsummary = "s"\nexample = "7000"\nlauncher = true\n'));
     expect(declaredKey(registry, 'SHARD_EU_PORT')).toMatchObject({ example: '7000', launcher: true, family: 'SHARD_<N>_PORT' });

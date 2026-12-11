@@ -196,6 +196,11 @@ export interface SettlementProof {
   received: Money;
   /** A stable id of the evidence, for example the fill transaction hashes. Two payments never consume one proof twice. */
   proof: string;
+  /**
+   * What each piece of the evidence carried, for example one entry per fill transaction with ref
+   * `<chain id>:<hash>`. Credit is taken and locked per ref. Absent: one piece, `proof` with `received`.
+   */
+  parts?: Array<{ ref: string; received: Money }>;
 }
 
 export interface RefundRequest {

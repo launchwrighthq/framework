@@ -181,14 +181,15 @@ that cannot start raises `ai-media.comfyui.spawn`. `stop()` sends SIGTERM, then 
 seconds, and `with server:` starts and stops it. `ServedEngine` and `ComfyServer` share one spawn,
 wait and stop code path (`services/process.py`).
 
-The process and supervision keys. Each one keeps the earlier behavior when it is not set:
+The process and supervision keys:
 
 | Key | Default | Behavior |
 |---|---|---|
-| `withholdEnv` | `[]` | The server gets the environment of this process without each listed name and without each name that starts with a listed prefix. A prefix ends in `*`, for example `["LW_BROKER_TOKEN", "AWS_*"]`. |
+| `passEnv` | `PATH`, `HOME`, `LANG`, `LC_*`, `TMPDIR`, `LD_LIBRARY_PATH`, `PYTHONPATH`, `VIRTUAL_ENV`, `CUDA_*`, `NVIDIA_*`, `HF_*` | The variables of this process that the server gets: a name, or a prefix that ends in `*`. Custom nodes are third-party code, so the default keeps out the broker token, the join key and every cloud key. `["*"]` passes every variable. |
+| `withholdEnv` | `[]` | The server does not get a variable of `passEnv` that this list names. A name that ends in `*` is a prefix, for example `["HF_TOKEN"]`. |
 | `env` | `{}` | Variables for the server, added after `withholdEnv`. |
 | `cwd` | none | The server starts in this folder. A missing folder raises `ai-media.comfyui.spawn`. |
-| `logFile` | none | The stdout and stderr of the server are appended to this file, and the parent folder is made. Without the key, the output goes to the output of this process. |
+| `logFile` | none | The stdout and stderr of the server are appended to this file, and the parent folder is made. The file has mode 0600, because it holds prompts and file names. The operator rotates it. Without the key, the output goes to the output of this process. |
 | `restart.maxRestarts` | `0` | The restarts after a failure. `0` restarts nothing. |
 | `restart.backoffSeconds` | `5` | The wait before the first restart. Each further restart doubles it. |
 | `restart.backoffMaxSeconds` | `300` | The longest wait before a restart. |
@@ -213,7 +214,7 @@ is a child of one replica process, so each replica supervises its own.
 server = ComfyServer({
     "command": ["python", "main.py", "--listen", "127.0.0.1", "--port", "8188"],
     "cwd": "/opt/comfyui",
-    "withholdEnv": ["LW_BROKER_TOKEN", "AWS_*"],
+    "withholdEnv": ["HF_TOKEN"],
     "logFile": "/var/log/podcasts/comfyui.log",
     "restart": {"maxRestarts": 5},
     "watchSeconds": 10,

@@ -4,8 +4,9 @@ import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 /**
  * More sources of a document policy. A host source is an `http` or `https` origin, such as
  * `https://media.example.com`, or an origin with one leading wildcard label, such as
- * `https://*.google-analytics.com`. `worker` also takes `'self'` and `blob:`, and `script` takes
- * `'unsafe-eval'`.
+ * `https://*.google-analytics.com`. A `script` source may also hold a path, such as
+ * `https://www.googletagmanager.com/gtag/`. `worker` also takes `'self'` and `blob:`, and `script`
+ * takes `'unsafe-eval'`.
  */
 export interface DocumentCspSources {
   img?: readonly string[];
@@ -20,6 +21,10 @@ const HAS_SRC = /(^|\s)src\s*=/i;
 const WILDCARD = '*.';
 const IP_HOST = /^(\[.*\]|[\d.]+)$/;
 const KEYWORDS: Readonly<Record<string, readonly string[]>> = { 'script-src': ["'unsafe-eval'"], 'worker-src': ["'self'", 'blob:'] };
+/** The directives whose sources may hold a path. A path narrows a host to its scripts under that path. */
+const PATH_DIRECTIVES: ReadonlySet<string> = new Set(['script-src']);
+/** The last directives of every document policy. `securityHeadersConfig` holds the same `object-src` and `base-uri`. */
+const DOCUMENT_CSP_FIXED = Object.freeze(["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'"]);
 
 /** The `sha256` source of each inline script of `html`, in document order. A script with `src` and an empty script give none. */
 function inlineScriptHashes(html: string): string[] {
@@ -34,15 +39,16 @@ function inlineScriptHashes(html: string): string[] {
 function refuse(directive: string, source: string): never {
   const keywords = (KEYWORDS[directive] ?? []).join(', ');
   const also = keywords === '' ? '' : `, or one of ${keywords}`;
-  throw new LaunchwrightError('http.csp.invalid', `Source "${source}" of ${directive} is not an http or https origin, such as https://media.example.com or https://*.example.com${also}`, {
+  const path = PATH_DIRECTIVES.has(directive) ? ' with an optional path' : '';
+  throw new LaunchwrightError('http.csp.invalid', `Source "${source}" of ${directive} is not an http or https origin${path}, such as https://media.example.com or https://*.example.com${also}`, {
     context: { directive, source },
   });
 }
 
 /**
- * `source` as an origin. A wildcard is allowed only as the whole first label of a domain with two
- * labels or more. Throws `http.csp.invalid` for another scheme, credentials, a path, a query, a
- * fragment or a wildcard elsewhere.
+ * `source` as an origin, with its path for a directive of `PATH_DIRECTIVES`. A wildcard is allowed
+ * only as the whole first label of a domain with two labels or more. Throws `http.csp.invalid` for
+ * another scheme, credentials, a path elsewhere, a query, a fragment or a wildcard elsewhere.
  */
 function origin(directive: string, source: string): string {
   const at = source.indexOf('://');
@@ -50,10 +56,12 @@ function origin(directive: string, source: string): string {
   const bare = wild ? `${source.slice(0, at + 3)}${source.slice(at + 3 + WILDCARD.length)}` : source;
   const url = !bare.includes('*') && URL.canParse(bare) ? new URL(bare) : undefined;
   const plain = url !== undefined && (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== '' && url.username === '' && url.password === '';
-  if (url === undefined || !plain || url.pathname !== '/' || url.search !== '' || url.hash !== '' || /[\s;,'"]/.test(source)) refuse(directive, source);
-  if (!wild) return url.origin;
+  const pathOk = url !== undefined && (url.pathname === '/' || PATH_DIRECTIVES.has(directive));
+  if (url === undefined || !plain || !pathOk || url.search !== '' || url.hash !== '' || /[\s;,'"]/.test(source)) refuse(directive, source);
+  const path = url.pathname === '/' ? '' : url.pathname;
+  if (!wild) return `${url.origin}${path}`;
   if (!url.hostname.includes('.') || IP_HOST.test(url.hostname)) refuse(directive, source);
-  return `${url.protocol}//${WILDCARD}${url.host}`;
+  return `${url.protocol}//${WILDCARD}${url.host}${path}`;
 }
 
 function sources(directive: string, list: readonly string[] | undefined): string {
@@ -67,7 +75,8 @@ function sources(directive: string, list: readonly string[] | undefined): string
  * from `data:` and `blob:`, media from `blob:`, and no frame around the document. `extra` adds
  * sources to `script-src`, `img-src`, `media-src` and `connect-src`. `extra.worker` adds a
  * `worker-src` directive with exactly its sources; with no worker source the policy has none.
- * The hash covers the text of the script as the document holds it, so compute the policy from
+ * Every policy ends with `DOCUMENT_CSP_FIXED`: no frame, no plugin, and the base URL and form
+ * targets of the origin only. The hash covers the text of the script as the document holds it, so compute the policy from
  * the document that the answer sends.
  */
 export function documentCsp(html: string, extra: DocumentCspSources = {}): string {
@@ -83,6 +92,6 @@ export function documentCsp(html: string, extra: DocumentCspSources = {}): strin
     `media-src 'self' blob:${sources('media-src', extra.media)}`,
     `connect-src 'self'${sources('connect-src', extra.connect)}`,
     ...(worker === '' ? [] : [`worker-src${worker}`]),
-    "frame-ancestors 'none'",
+    ...DOCUMENT_CSP_FIXED,
   ].join('; ');
 }

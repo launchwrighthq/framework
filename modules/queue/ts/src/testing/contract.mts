@@ -283,4 +283,17 @@ export const queueContract = defineContract<QueueDriver>('queue', QUEUE_SPEC_VER
       expect(await codeOf(d.enqueue({ kind: kind(), payload: {}, tenantId: null, maxAttempts: 0 }))).toBe('queue.enqueue.invalid');
     },
   },
+  {
+    name: 'a wake claim with no kinds claims nothing and leaves the job queued',
+    async run(d) {
+      const k = kind();
+      const id = await d.enqueue({ kind: k, payload: {}, tenantId: null });
+      if (d.takeWake) expect(await d.takeWake([], [], 'w1', 5000, 0)).toBeNull();
+      const one = (d as { claimOne?: (id: string, generation: number, kinds: string[], owner: string, leaseMs: number) => Promise<ClaimedJob | null> }).claimOne;
+      if (one) expect(await one.call(d, id, 0, [], 'w1', 5000)).toBeNull();
+      const [job] = await claimUntil(d, [k], 1);
+      expect(job).toMatchObject({ id, attempts: 1 });
+      await d.complete(id);
+    },
+  },
 ], { casesFile: moduleFixture(import.meta.url, 'contract/queue.cases.json') });

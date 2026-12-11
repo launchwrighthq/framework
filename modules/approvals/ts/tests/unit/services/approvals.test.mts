@@ -406,3 +406,36 @@ describe('ApprovalService in the transaction of a caller', () => {
     expect(await auditActions(created.id)).toEqual(['approvals.request']);
   });
 });
+
+describe('ApprovalService: events in the transaction of the change', () => {
+  /** An emit that throws stands for an outbox write that fails in the transaction of the change. */
+  function failingEvents(): ApprovalService {
+    const service = new ApprovalService({
+      db,
+      rbac,
+      audit,
+      events: {
+        emit: async () => {
+          throw new Error('outbox write failed');
+        },
+      },
+    });
+    service.register(sendBroadcast);
+    return service;
+  }
+
+  it('stores no request when its event write fails', async () => {
+    expect(await failure(failingEvents().request('broadcasts.send', { text: 'lost' }, actor('author')))).toMatchObject({ message: 'outbox write failed' });
+    expect(await approvals.count(actor('rev1'))).toBe(0);
+  });
+
+  it('keeps the request pending when the event write of a review or a cancel fails', async () => {
+    const created = await approvals.request('broadcasts.send', { text: 'kept' }, actor('author'));
+    const service = failingEvents();
+    await failure(service.review(created.id, 'approve', actor('rev1')));
+    await failure(service.review(created.id, 'reject', actor('rev1')));
+    await failure(service.cancel(created.id, actor('author')));
+    expect(await approvals.get(actor('rev1'), created.id)).toMatchObject({ state: 'pending', reviewedBy: null });
+    expect(await effectNotes()).toEqual([]);
+  });
+});

@@ -1,5 +1,4 @@
 import { BaseDriver, z } from '@launchwrighthq/kernel';
-import { hostFacts } from '../../services/host.mts';
 import type { Platform } from '../../services/platform.mts';
 import { startTool, targetAddress, toolConfig, type ToolSpec, toolTimes } from '../../services/process.mts';
 import { ReadinessCheck, whenReady } from '../../services/readiness.mts';
@@ -45,12 +44,12 @@ export class NgrokTunnelDriver extends BaseDriver implements TunnelDriver {
   private readonly warn: ((line: string) => void) | undefined;
   private readonly platform: Platform;
 
-  constructor(cfg: Record<string, unknown> = {}, deps: ToolDriverDeps = {}) {
+  constructor(cfg: Record<string, unknown>, deps: ToolDriverDeps) {
     super('ngrok', TUNNEL_SPEC_VERSION, ['hostname']);
     this.cfg = ngrokConfig.parse(cfg);
     this.readiness = new ReadinessCheck(this.name, this.cfg.readiness, deps.readiness);
     this.warn = deps.warn;
-    this.platform = (deps.host ?? hostFacts()).platform;
+    this.platform = deps.host.platform;
   }
 
   async open(port: number, opts?: TunnelOpenOptions): Promise<Tunnel> {

@@ -27,8 +27,8 @@ sources:
   - modules/proxy/py/src/launchwright/proxy/services/events.py
   - contracts/events/proxy.json
 synced:
-  commit: 29ff05ad0
-  hash: sha256:0aa6cc0aa811140c0aade8684cda35a0550fde37cfad41bc5011eee29a74caac
+  commit: 9f0160f6a
+  hash: sha256:97c91a6af39047b541e46aa2c3c38f8511d6e74216503e5d6b9626e66d8ac37a
 ---
 
 # Proxies
@@ -278,6 +278,10 @@ A rotating session gives a new exit per request, so two targets disagree by desi
 target for a rotating profile. To keep each probe answer, wrap `probeFetch` (Python
 `probe_fetch`) of the driver and store what it returns under your own policy.
 
+The default probe fetch reads the first 4096 bytes of an answer (`PROBE_BODY_MAX_BYTES`) and drops
+the rest, because the answer comes through a third-party proxy. A probe compares IPv6 addresses in
+their canonical form, so `2001:DB8:0:0::7` and `2001:db8::7` are one exit.
+
 ## Choosing an Exit {#choosing-an-exit}
 
 `assign` runs the same steps in TypeScript and Python, on the same tables:
@@ -383,7 +387,9 @@ A failed driver call throws `ProxyFault` with a scope. The scope says how far th
 Both languages classify a probe by the same rules. A 407 from the proxy or the target, and a 401,
 402 or 403 from the proxy, is `PROVIDER`. A 429 or a 5xx is `TRANSIENT`. Another proxy status is
 `SESSION`, and so is an exit address that is not the expected exit. A refused connection is
-`SESSION` for an inventory proxy and `PROVIDER` for a gateway or a daemon. A timeout and any other
+`SESSION` for an inventory proxy and `PROVIDER` for a gateway or a daemon. A refused connection
+carries the code `ECONNREFUSED`. An error text with only the word `refused` is `TRANSIENT`. A
+timeout and any other
 error is `TRANSIENT`. A JSON answer with `country`, `country_code` or `countryCode` gives the exit
 country.
 

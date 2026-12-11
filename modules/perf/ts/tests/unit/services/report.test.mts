@@ -59,11 +59,11 @@ describe('findings', () => {
     expect(findings(lhr).map((f) => f.audit)).not.toContain('max-potential-fid');
   });
 
-  it('throws perf.hint.unknown for a failed audit that the catalogue does not know', () => {
+  it('marks a failed audit that the catalogue does not know as an uncatalogued info finding', () => {
     const lhr = recordedReport();
     lhr.audits['new-insight'] = { id: 'new-insight', title: 'New', score: 0, scoreDisplayMode: 'numeric' };
     lhr.categories.performance?.auditRefs.push({ id: 'new-insight', group: 'insights' });
-    expect(() => findings(lhr)).toThrow(expect.objectContaining({ code: 'perf.hint.unknown' }));
+    expect(findings(lhr).find((f) => f.audit === 'new-insight')).toEqual({ audit: 'new-insight', title: 'New', score: 0, hint: 'info', uncatalogued: true });
   });
 });
 

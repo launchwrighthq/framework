@@ -31,8 +31,9 @@ from pika.exceptions import (  # type: ignore[import-untyped]
 from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
+from ...services.effect_page import MAX_PAGE_LIMIT
 from ...services.lanes import DEFAULT_LANE, LaneRoutes, Lanes
-from .contract import ClaimAffinity, ClaimedJob, Wake, wake_ids
+from .contract import MAX_RESULT_BYTES, ClaimAffinity, ClaimedJob, Wake, wake_ids
 from .postgres import Connect, PostgresConfig, PostgresQueueDriver, poll_only_patterns
 
 log = logging.getLogger("launchwright.queue.rabbitmq")
@@ -250,7 +251,11 @@ class RabbitMqQueueDriver(PostgresQueueDriver):
         connect: Connect | None = None,
         *,
         wake: WakeConnect | None = None,
+        result_max_bytes: int = MAX_RESULT_BYTES,
+        effect_page_max: int = MAX_PAGE_LIMIT,
     ) -> None:
+        """``result_max_bytes`` and ``effect_page_max`` are the limits of the ``postgres``
+        driver: settings ``queue.resultMaxBytes`` and ``queue.effects.pageMax``."""
         config = RabbitMqConfig.model_validate(dict(cfg))
         super().__init__(
             PostgresConfig(
@@ -262,6 +267,8 @@ class RabbitMqQueueDriver(PostgresQueueDriver):
             ),
             connect,
             name="rabbitmq",
+            result_max_bytes=result_max_bytes,
+            effect_page_max=effect_page_max,
         )
         self.rabbit = config
         self._lanes = Lanes(config.lanes, config.default_lane)

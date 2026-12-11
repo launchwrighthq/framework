@@ -56,6 +56,8 @@ describe('monitoringProvider', () => {
     [{ targets: { default: 'compose-ssh' } }, 'monitoring.targets.drivers.compose-ssh.host'],
     [{ targets: { default: 'compose-ssh', drivers: { 'compose-ssh': { host: 'ops-1' } } } }, 'monitoring.targets.drivers.compose-ssh.privateKey'],
     [{ targets: { default: 'compose-ssh', drivers: { 'compose-ssh': { host: 'ops-1', privateKey: 'k', dir: 'opt' } } } }, 'monitoring.targets.drivers.compose-ssh.dir'],
+    [{ targets: { default: 'compose-ssh', drivers: { 'compose-ssh': { host: 'ops-1', privateKey: 'k', hostKeys: { 'ops-1': 'MD5:00' } } } } }, 'monitoring.targets.drivers.compose-ssh.hostKeys.ops-1'],
+    [{ targets: { default: 'compose-ssh', drivers: { 'compose-ssh': { host: 'ops-1', privateKey: 'k', readyTimeoutMs: -1 } } } }, 'monitoring.targets.drivers.compose-ssh.readyTimeoutMs'],
     [{ targets: { default: 'nowhere' } }, 'monitoring.targets.default'],
   ])('a missing or bad target key fails boot with BootError that names the key (%#)', async (config, key) => {
     expect(await bootFailure(config, key)).toEqual({ key, namesKey: true, namesEnvFile: true });

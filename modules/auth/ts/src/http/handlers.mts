@@ -129,7 +129,8 @@ export function actorOf(ctx: RequestContext): SessionActor {
  * holds another account.
  */
 export function endedSessionCookies(ctx: RequestContext, actor: SessionActor): string[] {
-  return actor.pinned === true ? [] : [ctx.get(SESSIONS).clearCookie(actor.audience)];
+  const cookie = actor.pinned === true ? undefined : ctx.get(SESSIONS).clearCookie(actor.audience);
+  return cookie === undefined ? [] : [cookie];
 }
 
 /** An impersonation swaps the session cookie, so an actor that the account header picked gets 409 `auth.account.pinned`. */

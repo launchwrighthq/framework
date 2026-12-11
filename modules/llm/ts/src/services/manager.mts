@@ -9,6 +9,7 @@ import type { ConcurrencyCap } from './concurrency.mts';
 import { LlmError } from './errors.mts';
 import type { LedgerSink } from './ledger.mts';
 import type { TaskLimits } from './limits.mts';
+import { MaxTokensDefault } from './max-tokens.mts';
 import type { PriceSource } from './prices.mts';
 import { DEFAULT_LLM_POLICIES, type LlmPolicies } from './policies.mts';
 import { ProfileDrivers } from './profile-drivers.mts';
@@ -169,12 +170,14 @@ export class LlmManager {
   private readonly profileDrivers: ProfileDrivers;
   private readonly loop: AttemptLoop;
   private readonly policies: LlmPolicies;
+  private readonly maxTokens: MaxTokensDefault;
 
   constructor(
     readonly config: LlmConfig,
     private readonly deps: LlmDeps = {},
   ) {
     this.policies = { ...DEFAULT_LLM_POLICIES, ...deps.policies };
+    this.maxTokens = new MaxTokensDefault(config.maxTokensDefault, deps.log);
     this.profiles = new Map(Object.entries(config.profiles).map(([name, cfg]) => [name, buildProfile(name, cfg, deps.fetch)]));
     this.routing = { tasks: config.tasks, overrides: config.overrides, limits: config.limits, ...(config.fallback ? { fallback: config.fallback } : {}) };
     this.profileDrivers = new ProfileDrivers(this.profiles, deps.keys);
@@ -268,8 +271,9 @@ export class LlmManager {
     return this.profileDrivers.apiKeyOf(p);
   }
   /** The driver call of a chat request on one link, with the route flags and the profile applied. */
-  private chatCall(req: ChatRequest, a: Attempt): ChatCall {
+  private chatCall(task: string, req: ChatRequest, a: Attempt): ChatCall {
     const signal = a.signal;
+    const maxTokens = this.maxTokens.of(task, req.maxTokens || undefined, a);
     const flags = new Set(a.link.flags);
     const { system, messages, schema } = assemble(req);
     let thinking = req.thinking;
@@ -285,7 +289,7 @@ export class LlmManager {
       messages: noCache ? messages.map((m) => (m.role === 'user' && typeof m.content !== 'string' ? { ...m, content: m.content.map(({ cache: _c, ...p }) => p as ContentPart) } : m)) : messages,
       ...(req.tools ? { tools: req.tools } : {}),
       ...(req.toolChoice ? { toolChoice: req.toolChoice } : {}),
-      ...(req.maxTokens ? { maxTokens: req.maxTokens } : {}),
+      ...(maxTokens ? { maxTokens } : {}),
       ...(req.temperature !== undefined && !flags.has('notemp') ? { temperature: req.temperature } : {}),
       ...(schema ? { schema, schemaMode: a.profile.bindsSchema && !flags.has('json') ? 'bind' : 'prompt' } : {}),
       ...(thinking ? { thinking } : {}),
@@ -337,7 +341,7 @@ export class LlmManager {
       base,
       (d) => d.chat,
       async (driver, a): Promise<Outcome<ChatAnswer>> => {
-        const call = this.chatCall(req, a);
+        const call = this.chatCall(task, req, a);
         const result = await driver.chat(call);
         return { value: { result, call }, usage: result.usage, model: result.model, responseChars: result.text.length, stopReason: result.stopReason };
       },
@@ -360,15 +364,15 @@ export class LlmManager {
     const { value, route } = yield* this.loop.attempts(
       base,
       (d) => (d.chat?.supports('stream') ? d.chat : undefined),
-      (driver, a) => this.streamSteps(req, driver, a),
+      (driver, a) => this.streamSteps(task, req, driver, a),
       (answer, a, limits) => this.checkChat(answer, a, limits, undefined),
     );
     yield { type: 'finish', result: { ...value.result, ...(value.json === undefined ? {} : { json: value.json }), route } };
   }
 
   /** The steps of one stream attempt: the driver events, then the answer of `finish`. */
-  private async *streamSteps(req: ChatRequest, driver: ChatDriver, a: Attempt): AsyncGenerator<StreamEvent, Outcome<ChatAnswer> | undefined> {
-    const call = this.chatCall(req, a);
+  private async *streamSteps(task: string, req: ChatRequest, driver: ChatDriver, a: Attempt): AsyncGenerator<StreamEvent, Outcome<ChatAnswer> | undefined> {
+    const call = this.chatCall(task, req, a);
     for await (const ev of driver.stream(call)) {
       if (ev.type === 'finish') {
         const final = ev.result;

@@ -25,7 +25,7 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 | `access.provider` | `config \| db` | `"config"` | `db` binds `DbRoleProvider` and adds `/grant`, `/revoke` and `/roles`. |
 | `access.roles.<name>` | `array` | `{}` | The config roles. |
 | `accounts.identityWeight` | `integer` | `10` | The keeper weight of a user with a Telegram identity when two users merge. `0` gives none. |
-| `alerts.windowMs` | `integer` | `300000` | The mute window of a repeated alert. The project passes it to `AdminAlertSink` as `windowMs`. |
+| `alerts.windowMs` | `integer` | `300000` | The mute window of a repeated alert of a sink that `TELEGRAM_ALERTS` makes. |
 | `apiUrl` | `string` | `"https://api.telegram.org"` | The Bot API. |
 | `bots.<name>` | `object` | `{}` | One bot, by name. The keys below configure it. |
 | `bots.<name>.checklist` |  |  | BotFather row key to on or off, for `lw tg checklist`. |

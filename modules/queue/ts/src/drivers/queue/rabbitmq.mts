@@ -123,7 +123,7 @@ export class RabbitMqQueueDriver extends PostgresQueueDriver {
     if (this.cfg.pollOnly.some((p) => kindMatches(p, wake.kind))) return;
     try {
       const ch = await this.channel();
-      const queue = this.queueOf(this.lanes.laneOf(wake.kind));
+      const queue = this.queueOf(this.lanes.laneOf(wake.kind, wake.payload));
       await this.declare(ch, queue);
       ch.sendToQueue(queue, Buffer.from(JSON.stringify({ id: wake.id, generation: wake.generation })), { contentType: 'application/json', persistent: true });
     } catch (err) {
@@ -139,7 +139,7 @@ export class RabbitMqQueueDriver extends PostgresQueueDriver {
     const id = await super.enqueue(j);
     const due = j.runAt === undefined || j.runAt.getTime() <= (this.clock ?? systemClock).now();
     // A new row has generation 0. A dedupe hit holds its own generation, so this wake is stale there and dropped.
-    if (due && j.tx === undefined) await this.publish({ kind: j.kind, id, generation: 0 });
+    if (due && j.tx === undefined) await this.publish({ kind: j.kind, id, generation: 0, payload: j.payload });
     return id;
   }
 
@@ -149,7 +149,7 @@ export class RabbitMqQueueDriver extends PostgresQueueDriver {
     const now = (this.clock ?? systemClock).now();
     for (const [i, j] of list.entries()) {
       const id = ids[i];
-      if (id !== undefined && (j.runAt === undefined || j.runAt.getTime() <= now)) await this.publish({ kind: j.kind, id, generation: 0 });
+      if (id !== undefined && (j.runAt === undefined || j.runAt.getTime() <= now)) await this.publish({ kind: j.kind, id, generation: 0, payload: j.payload });
     }
     return ids;
   }

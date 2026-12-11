@@ -101,3 +101,24 @@ async def test_emits_one_event_per_reserve_commit_and_release_that_moves_a_hold(
         ),
         ("ratelimit.quota_committed", {"reservationId": taken.id}),
     ]
+
+
+async def test_returns_each_committed_change_when_an_event_handler_fails(
+    engine: AsyncEngine, caplog: pytest.LogCaptureFixture
+) -> None:
+    def down(_payload: object) -> None:
+        raise RuntimeError("handler down")
+
+    bus = EventBus()
+    for event in (QUOTA_RESERVED, QUOTA_COMMITTED):
+        bus.on(event, down)
+    holder = quota_holder(engine, quotas(), events=bus)
+    with caplog.at_level("ERROR", logger="launchwright.ratelimit"):
+        held = await holder.reserve([ITEM], "effect:1")
+        assert isinstance(held, QuotaHeld)
+        await holder.commit(held.id)
+    assert await state(engine) == (1, 0, ["committed"])
+    assert [r.getMessage() for r in caplog.records if r.name == "launchwright.ratelimit"] == [
+        f"ratelimit.quota.event: event ratelimit.quota_reserved of reservation {held.id} failed",
+        f"ratelimit.quota.event: event ratelimit.quota_committed of reservation {held.id} failed",
+    ]

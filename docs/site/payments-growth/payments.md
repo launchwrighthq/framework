@@ -18,6 +18,9 @@ sources:
   - modules/payments/ts/src/services/payment-lookups.mts
   - modules/payments/ts/src/services/payment-settlement.mts
   - modules/payments/ts/src/services/payment-webhooks.mts
+  - modules/payments/ts/src/services/payment-reconcile.mts
+  - modules/payments/ts/src/services/proof-credits.mts
+  - modules/payments/ts/src/services/credit-backfill.mts
   - modules/payments/ts/src/services/entitlements.mts
   - modules/payments/ts/src/services/transition.mts
   - modules/payments/ts/src/services/money.mts
@@ -30,8 +33,8 @@ sources:
   - modules/payments/ts/src/testing/index.mts
   - modules/payments/ts/src/testing/contract.mts
 synced:
-  commit: c8ee6147f
-  hash: sha256:ec5374f24f631752dd360ed2117a33fae9723562c924aeaa605a69e6b7e6085b
+  commit: 2a8fa7438
+  hash: sha256:b94e3a01497d5c9450e278f6be57dec6e0bfbd2291ec3d0a3ba4fbd3dc6d6ffe
 ---
 
 # Payments
@@ -140,14 +143,19 @@ The [driver reference](../reference/drivers/payments-payment.md) lists the keys 
 
 ### Creating the Tables {#creating-the-tables}
 
-The module adds five tables: `payments_orders`, `payments_payments`, `payments_entitlements`,
-`payments_events` and `payments_reversals`. Generate the migration with the schema merge of the
+The module adds six tables: `payments_orders`, `payments_payments`, `payments_credits`,
+`payments_entitlements`, `payments_events` and `payments_reversals`. Generate the migration with the schema merge of the
 project, then apply it. [Migrations](../database/migrations.md) shows both steps:
 
 ```bash
 lw db diff payments
 lw db migrate
 ```
+
+The backfill of payments 0.24.0 writes one row of `payments_credits` per fill transaction of each
+payment that settled before. It needs the table, so an upgrade from an older release runs
+`lw upgrade --no-backfill`, then the two commands above, then `lw upgrade --backfills-from <old version>`.
+Without the table the backfill stops with `payments.credits.missing` and writes nothing.
 
 ## Receiving Webhooks {#receiving-webhooks}
 
@@ -349,16 +357,25 @@ A second payment of a paid order succeeds. The order stays paid by the first one
 A driver with `needsPolling` treats a webhook as a hint. The service reads the real state with
 `fetchStatus` before it acts. The job `payments.reconcile` polls every open payment that is younger
 than `reconcile.maxAgeMs` (48 hours), under the leader lock `payments.reconcile`, so one replica
-polls. For a driver that also has `depositAddress`, the pass reads the `failed` and `expired`
-payments of that age too, so a fill with a lost webhook still pays its order. Both sets share
-`reconcile.batch`, and the open payments come first. The same pass expires old open payments and
-orders that stay `pending` after `orderTtlMs`.
-`reconcile.cron` sets the schedule, and `reconcile.enabled: false` turns the job off.
+polls. For a driver that also has `depositAddress`, the pass also reads the `failed` and `expired`
+payments that changed within `reconcile.lateFillMaxAgeMs` (48 hours), so a fill with a lost webhook
+still pays its order. The window counts from `updated_at`, the last change of the payment, so a
+payment that expired after 48 hours is still read for 48 more. Each set reads up to
+`reconcile.batch` payments. The closed set reads the payments that were never checked first, newest
+first, then the one checked least recently (`checked_at`), so each pass reads other rows. A check
+leaves `updated_at` as it is.
+
+The same pass expires old open payments and orders that stay `pending` after `orderTtlMs`. For a
+driver with `depositAddress`, a `confirming` payment older than `reconcile.maxAgeMs` expires too.
+Its late fill still settles it. `reconcile.cron` sets the schedule, and `reconcile.enabled: false`
+turns the job off.
 
 The `relay` driver takes crypto. Its word alone never pays an order: `verifySettlement` reads the
 token transfers to your treasury on the chain. The proof needs a `CHAIN_READER` binding or the key
-`rpcUrls` of the driver, else boot fails with `payments.drivers.relay.rpcUrls`. One proof pays one
-price, so a batched fill that pays two orders counts what the first one took.
+`rpcUrls` of the driver, else boot fails with `payments.drivers.relay.rpcUrls`. One fill pays one
+price. The service records what each settled payment took from each fill transaction in
+`payments_credits`, and locks each transaction while it settles. A second payment whose proof names
+the same transaction gets only the rest, also when it names one more transaction.
 
 The driver quotes through `POST /quote/v3` of Relay, and takes a deposit address of type `strict`
 only. A quote with another address type, another recovery address or another order throws
@@ -375,7 +392,8 @@ Use it for a trace at Relay, never as a lookup key.
 | `failure` | `confirming` |
 | `refund` | `failed` |
 
-Relay can retry a `failure`, so it is not an end state. The driver logs the warning
+Relay can retry a `failure`, so it is not an end state. A payment that stays `confirming` past
+`reconcile.maxAgeMs` expires, and a late fill still settles it. The driver logs the warning
 `payments.relay.deprecated` once per process and path when a Relay answer has a `Deprecation`
 header. The line names the path and the `Sunset` value.
 

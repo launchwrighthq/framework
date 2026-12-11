@@ -11,6 +11,13 @@ export const MAX_RUNS = 20;
 /** How long `perf.serve` waits for its `ready` address, in milliseconds. */
 export const DEFAULT_SERVE_TIMEOUT_MS = 60_000;
 
+/** An `http` or `https` origin, such as `https://staging.example.com`. A path other than `/`, a query or a fragment fails. */
+export const originUrl = z.url({ protocol: /^https?$/ }).refine((url) => {
+  if (!URL.canParse(url)) return false;
+  const parsed = new URL(url);
+  return parsed.pathname === '/' && parsed.search === '' && parsed.hash === '';
+}, 'an origin with no path, query or fragment, such as https://example.com');
+
 /** A page path of the app, such as `/` or `/pricing?plan=pro`. */
 export const pagePath = z.string().regex(/^\/[^\s]*$/, 'a page path that starts with "/", such as /pricing');
 
@@ -47,7 +54,7 @@ export type PerfServe = z.infer<typeof perfServe>;
 export const perfConfig = z
   .strictObject({
     /** The origin to measure, such as `https://staging.example.com`. `--url` overrides it. */
-    url: z.url({ protocol: /^https?$/ }).optional(),
+    url: originUrl.optional(),
     serve: perfServe.optional(),
     pages: z.array(pagePath).min(1).default(['/']),
     runs: z.number().int().min(1).max(MAX_RUNS).default(DEFAULT_RUNS),

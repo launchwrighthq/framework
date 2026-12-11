@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { handlerAction, type HandlerTarget, handlerTarget } from '../../../src/index.mts';
+import { type AddressInfo, createServer, type Server } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import { handlerAction, type HandlerTarget, handlerTarget, portListens } from '../../../src/index.mts';
 
 /** Local ports of the handler targets: text of the status output, which no test binds. */
 const OURS = 41070;
@@ -61,5 +62,23 @@ describe('handlerAction', () => {
 
   it('refuses a handler of another port where a program listens', async () => {
     expect(await handlerAction(other, OURS, async () => true)).toBe('busy');
+  });
+});
+
+describe('portListens', () => {
+  const servers: Server[] = [];
+  afterEach(async () => {
+    await Promise.all(servers.splice(0).map((s) => new Promise((resolve) => s.close(resolve))));
+  });
+
+  it('finds a loopback listener within the given connect budget', async () => {
+    const server = createServer((socket) => socket.end());
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    expect(await portListens({ host: '127.0.0.1', port }, 5000)).toBe(true);
+    await new Promise((resolve) => server.close(resolve));
+    servers.length = 0;
+    expect(await portListens({ host: '127.0.0.1', port }, 5000)).toBe(false);
   });
 });

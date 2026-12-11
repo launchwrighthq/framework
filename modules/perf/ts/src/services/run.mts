@@ -58,7 +58,7 @@ export function pageStem(page: string, index: number): string {
 /** The origin to measure: `--url`, else `perf.url`, else the server that `perf.serve` starts. */
 async function target(root: string, cfg: PerfConfig, req: PerfRunRequest, deps: PerfRunDeps): Promise<{ origin: string; served: Served | null }> {
   const url = req.url ?? cfg.url;
-  if (url !== undefined) return { origin: url.replace(/\/+$/, ''), served: null };
+  if (url !== undefined) return { origin: new URL(url).origin, served: null };
   if (cfg.serve !== undefined) {
     const served = await startServer(cfg.serve, root, deps.serve);
     return { origin: served.origin, served };

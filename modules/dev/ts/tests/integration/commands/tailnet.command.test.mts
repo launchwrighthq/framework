@@ -61,8 +61,8 @@ async function bench(driver: Record<string, unknown> = {}): Promise<Bench> {
   };
 }
 
-const up = (instance: string, tags: readonly string[], key?: string): string =>
-  [`up --login-server=${MACHINE_DEFAULTS.loginServer}`, `--hostname=${instance}-${MACHINE}`, `--advertise-tags=${tags.join(',')}`, ...(key === undefined ? [] : [`--auth-key=${key}`])].join(' ');
+const up = (instance: string, tags: readonly string[], keyFile?: string): string =>
+  [`up --login-server=${MACHINE_DEFAULTS.loginServer}`, `--hostname=${instance}-${MACHINE}`, `--advertise-tags=${tags.join(',')}`, ...(keyFile === undefined ? [] : [`--auth-key=file:${keyFile}`])].join(' ');
 
 describe('lw dev tailnet setup', () => {
   it('writes the machine file, prints the policy and joins each instance, and a second run changes nothing', async () => {
@@ -101,7 +101,7 @@ describe('lw dev tailnet add', () => {
     expect(existsSync(b.tailnetDir)).toBe(false);
   });
 
-  it('stops on an auth key file that another account can read, and sends the key of a private file', async () => {
+  it('stops on an auth key file that another account can read, and passes a private file by path with no key in argv', async () => {
     const b = await bench();
     const key = 'fixture-auth-key-0001';
     await mkdir(b.machineDir, { recursive: true });
@@ -114,7 +114,8 @@ describe('lw dev tailnet add', () => {
 
     await chmod(file, 0o600);
     expect(await b.run('add', ['web'])).toBe(0);
-    expect(await b.ups()).toEqual([up('web', MACHINE_DEFAULTS.tags, key)]);
+    expect(await b.ups()).toEqual([up('web', MACHINE_DEFAULTS.tags, file)]);
+    expect((await stubCalls(b.argsFile)).join('\n')).not.toContain(key);
     expect(b.err.join('\n')).not.toContain(key);
   });
 
@@ -282,6 +283,18 @@ describe('lw dev tailnet lan', () => {
 
     expect(await b.run('lan', ['off'])).toBe(0);
     expect(await readFile(file, 'utf8')).not.toContain('address');
+  });
+
+  it('prints one line when lan.firewall is auto and the machine has no iptables', async () => {
+    const b = await bench();
+    expect(await b.run('add', ['web'])).toBe(0);
+    expect(await b.run('local', ['on'])).toBe(0);
+    // The fake machine has every path but the iptables binaries.
+    b.fake.deps.exists = (path) => !path.endsWith('/iptables');
+    expect(await b.run('lan', ['on', LAN.address, LAN.allow])).toBe(0);
+    expect(b.err.filter((line) => line.includes('iptables'))).toEqual([
+      'lw dev tailnet: lan.firewall is "auto", but no iptables is at /usr/sbin/iptables, /sbin/iptables, /usr/bin/iptables, so LAN access gets no firewall rule. Install iptables, or set lan.firewall to "none".',
+    ]);
   });
 
   it('runs the DNS hook with add for each instance on lan on', async () => {

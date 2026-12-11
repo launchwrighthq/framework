@@ -52,7 +52,7 @@ describe('GA4.send', () => {
 });
 
 describe('POST /v1/analytics/collect', () => {
-  it('takes a server event of the page and sets the lw_cid cookie', async () => {
+  it('takes a server event of the page and sets a signed lw_cid cookie', async () => {
     const res = await booted.hono.request(GA4_COLLECT_PATH, {
       method: 'POST',
       // The route checks the origin, and the page posts a JSON Blob with sendBeacon.
@@ -60,7 +60,8 @@ describe('POST /v1/analytics/collect', () => {
       body: JSON.stringify({ surface: 'web', events: [{ name: 'purchase', params: PURCHASE }] }),
     });
     expect(res.status).toBe(204);
-    expect(res.headers.getSetCookie().filter((c) => /^lw_cid=\d{10}\.\d{10}; /.test(c))).toHaveLength(1);
+    // The value is `<client id>.<signature>`: the signature is a base64url HMAC-SHA256, 43 characters.
+    expect(res.headers.getSetCookie().filter((c) => /^lw_cid=\d{10}\.\d{10}\.[A-Za-z0-9_-]{43}; /.test(c))).toHaveLength(1);
   });
 });
 
