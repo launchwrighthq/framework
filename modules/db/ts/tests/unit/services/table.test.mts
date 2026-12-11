@@ -2,7 +2,7 @@ import { eq, getTableColumns, getTableName } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { col, extend, metaOf, openDb, setTableMap, table, tableIdentifier, tableName } from '../../../src/index.mts';
-import { tableRenames } from '../../../src/services/names.mts';
+import { checkDefaultNames, tableRenames } from '../../../src/services/names.mts';
 import { mapDialect } from '../../../src/services/orm.mts';
 import { createTables } from '../../../src/testing/index.mts';
 import { users } from '../../support/auth-schema.mts';
@@ -36,6 +36,28 @@ describe('table names', () => {
   it('refuses a new name that is the default name of another renamed table', () => {
     expect(() => tableRenames({ auth: { users: 'auth_sessions', sessions: 'sessions' } })).toThrow(expect.objectContaining({ code: 'db.table.chain' }));
     expect([...tableRenames({ auth: { users: 'auth_sessions' } })]).toEqual([['auth_users', 'auth_sessions']]);
+  });
+
+  it('refuses two table identities with one default name and names both', () => {
+    const appTelegramUsers = table('app', 'telegram_users', { id: col.id() });
+    const telegramUsers = table('telegram', 'users', { id: col.id() });
+    expect(() => checkDefaultNames([telegramUsers, appTelegramUsers].map(metaOf))).toThrow(
+      expect.objectContaining({ code: 'db.table.ambiguous', context: { name: 'telegram_users', tables: ['app.telegram_users', 'telegram.users'] } }),
+    );
+  });
+
+  it('passes a base table and its extension, which share one identity', () => {
+    const base = table('shop', 'carts', { id: col.id() });
+    const wide = extend(base, { note: col.text().nullable() });
+    expect(() => checkDefaultNames([base, wide, users].map(metaOf))).not.toThrow();
+  });
+
+  it('keeps the name of a table that the map of a Db does not rename', () => {
+    const orders = table('app', 'orders', { id: col.id() });
+    const telegramUsers = table('telegram', 'users', { id: col.id() });
+    const renamed = new QueryBuilder(mapDialect(tableRenames({ telegram: { users: 'telegram_module_users' } })));
+    expect(renamed.select().from(orders).toSQL().sql).toBe('select "id" from "orders"');
+    expect(renamed.select().from(telegramUsers).toSQL().sql).toBe('select "id" from "telegram_module_users"');
   });
 });
 

@@ -25,7 +25,7 @@ import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { RUNTIME_DEFAULTS } from './columns.mts';
 import { addEnum, enumOf } from './enums.mts';
 import { type JsonNull, jsonNullOf, type RuntimeDefault, runtimeDefaultOf } from './runtime.mts';
-import { defaultTableName, resolveTableName, type TableMap, tableIdentifier } from './names.mts';
+import { checkDefaultNames, defaultTableName, resolveTableName, type TableMap, tableIdentifier } from './names.mts';
 import { type PersonalWipe, personalOf, uniqueColumnNames, wipeOf } from './personal.mts';
 import { normalizeSql } from './sql-text.mts';
 import { type AnyLwTable, isLwTable, metaOf } from './table.mts';
@@ -366,7 +366,8 @@ function mergeEntries(a: SnapshotTable, b: SnapshotTable): SnapshotTable {
 
 /**
  * Builds the snapshot of a set of tables. A base table and its extensions merge into one entry.
- * Names come from `map` (default: the empty map, so every table keeps its default name).
+ * Names come from `map` (default: the empty map, so every table keeps its default name). Two
+ * identities with one default name throw `db.table.ambiguous`, also when the map renames one.
  */
 export function buildSnapshot(tables: Iterable<AnyLwTable>, map: TableMap = {}): Snapshot {
   const byIdentity = new Map<string, SnapshotTable>();
@@ -383,6 +384,7 @@ export function buildSnapshot(tables: Iterable<AnyLwTable>, map: TableMap = {}):
     byIdentity.set(id, prev ? mergeEntries(prev, entry) : entry);
   }
   const list = [...byIdentity.values()].sort((a, b) => (a.identifier < b.identifier ? -1 : a.identifier > b.identifier ? 1 : 0));
+  checkDefaultNames(list);
   const names = new Map<string, SnapshotTable>();
   for (const t of list) {
     const other = names.get(t.name);

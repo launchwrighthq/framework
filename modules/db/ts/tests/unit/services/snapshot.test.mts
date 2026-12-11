@@ -212,6 +212,30 @@ describe('snapshot', () => {
     const t = table('billing', 'users', { id: col.id() });
     expect(() => buildSnapshot([users, t], { billing: { users: 'auth_users' } })).toThrow(expect.objectContaining({ code: 'db.table.duplicate' }));
   });
+
+  it.each([
+    ['no map', {}],
+    ['a map that renames one of them', { telegram: { users: 'telegram_module_users' } }],
+  ])('refuses two identities with one default name under %s', (_, map) => {
+    const appTelegramUsers = table('app', 'telegram_users', { id: col.id() });
+    const telegramUsers = table('telegram', 'users', { id: col.id() });
+    expect(() => buildSnapshot([telegramUsers, appTelegramUsers], map)).toThrow(
+      expect.objectContaining({
+        code: 'db.table.ambiguous',
+        message: 'Tables app.telegram_users and telegram.users share the default name telegram_users. Rename the key of one table.',
+      }),
+    );
+  });
+
+  it('keeps the default name of a table that a map does not rename', () => {
+    const orders = table('app', 'orders', { id: col.id() });
+    const telegramUsers = table('telegram', 'users', { id: col.id() });
+    const snapshot = buildSnapshot([orders, telegramUsers], { telegram: { users: 'telegram_module_users' } });
+    expect(snapshot.tables.map((t) => [`${t.module}.${t.key}`, t.name])).toEqual([
+      ['app.orders', 'orders'],
+      ['telegram.users', 'telegram_module_users'],
+    ]);
+  });
 });
 
 describe('diffSnapshots', () => {
