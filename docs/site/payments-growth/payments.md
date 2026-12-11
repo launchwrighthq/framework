@@ -33,8 +33,8 @@ sources:
   - modules/payments/ts/src/testing/index.mts
   - modules/payments/ts/src/testing/contract.mts
 synced:
-  commit: 2a8fa7438
-  hash: sha256:b94e3a01497d5c9450e278f6be57dec6e0bfbd2291ec3d0a3ba4fbd3dc6d6ffe
+  commit: a21128851
+  hash: sha256:22f2c148a17fc8c370ce18ecf49135f09c48058d0e142915f1cad40e6cff8e82
 ---
 
 # Payments
@@ -144,8 +144,8 @@ The [driver reference](../reference/drivers/payments-payment.md) lists the keys 
 ### Creating the Tables {#creating-the-tables}
 
 The module adds six tables: `payments_orders`, `payments_payments`, `payments_credits`,
-`payments_entitlements`, `payments_events` and `payments_reversals`. Generate the migration with the schema merge of the
-project, then apply it. [Migrations](../database/migrations.md) shows both steps:
+`payments_entitlements`, `payments_events` and `payments_reversals`. Generate the migration with
+the schema merge of the project, then apply it. [Migrations](../database/migrations.md) shows both steps:
 
 ```bash
 lw db diff payments
@@ -154,7 +154,8 @@ lw db migrate
 
 The backfill of payments 0.24.0 writes one row of `payments_credits` per fill transaction of each
 payment that settled before. It needs the table, so an upgrade from an older release runs
-`lw upgrade --no-backfill`, then the two commands above, then `lw upgrade --backfills-from <old version>`.
+`lw upgrade --no-backfill`, then the two commands above, then
+`lw upgrade --backfills-from <old version>`.
 Without the table the backfill stops with `payments.credits.missing` and writes nothing.
 
 ## Receiving Webhooks {#receiving-webhooks}
@@ -376,6 +377,10 @@ token transfers to your treasury on the chain. The proof needs a `CHAIN_READER` 
 price. The service records what each settled payment took from each fill transaction in
 `payments_credits`, and locks each transaction while it settles. A second payment whose proof names
 the same transaction gets only the rest, also when it names one more transaction.
+
+A crypto driver of your own gives this split in `SettlementProof.parts`: one entry per transaction,
+with a `ref` such as `<chain id>:<hash>` and what that transaction carried. A proof without `parts`
+counts as one part, with `proof` as its ref and `received` as its amount.
 
 The driver quotes through `POST /quote/v3` of Relay, and takes a deposit address of type `strict`
 only. A quote with another address type, another recovery address or another order throws
