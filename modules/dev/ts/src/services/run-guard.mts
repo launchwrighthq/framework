@@ -14,16 +14,24 @@ import { guardLine } from './process-platform.mts';
 
 // Plain JavaScript for `node -e`. A line `+<pgid>` adds a group, `-<pgid>` removes one, `exit`
 // ends the guard and signals nothing. The end of stdin without `exit` means `lw dev` died.
-// A line `+<pid> <json>` adds a process tree with its stop steps `ask` and `force`.
+// A line `+<pid> <json>` adds a process tree with its stop steps `ask` and `force`. A group
+// leaves the guard on ESRCH (it ended) or EPERM (no longer a group of this user) only. Any other
+// error keeps the group and writes one line to stderr, the terminal of the run.
 const GUARD_SCRIPT = `
 const { spawnSync } = require('node:child_process');
 const groups = new Map();
 const killAfterMs = Number(process.argv[1]);
 let buffer = '';
 let closed = false;
+let stderrOpen = true;
+process.stderr.on('error', () => { stderrOpen = false; });
+const report = (line) => {
+  if (stderrOpen) process.stderr.write('lw dev run guard: ' + line + '\\n');
+};
 const run = (step) => {
-  if (step.kind === 'signal') process.kill(step.pid, step.signal);
-  else spawnSync(step.file, step.args, { stdio: 'ignore', windowsHide: true, timeout: killAfterMs });
+  if (step.kind === 'signal') return process.kill(step.pid, step.signal);
+  const r = spawnSync(step.file, step.args, { stdio: 'ignore', windowsHide: true, timeout: killAfterMs });
+  if (r.error) throw r.error;
 };
 const send = (stage) => {
   for (const [g, steps] of groups) {
@@ -32,7 +40,8 @@ const send = (stage) => {
       else if (steps) run(steps[stage]);
       else process.kill(-g, stage === 'force' ? 'SIGKILL' : 'SIGTERM');
     } catch (cause) {
-      groups.delete(g); // ESRCH: the group ended; EPERM: it is no longer a group of this user.
+      if (cause.code === 'ESRCH' || cause.code === 'EPERM') groups.delete(g);
+      else report('the ' + stage + ' step of ' + g + ' failed: ' + cause.message);
     }
   }
 };
@@ -42,7 +51,8 @@ const parseSteps = (text) => {
     const s = JSON.parse(text);
     return s && s.ask && s.force ? s : null;
   } catch (cause) {
-    return null; // A line that is no JSON holds a process group.
+    if (cause instanceof SyntaxError) return null; // A line that is no JSON holds a process group.
+    throw cause;
   }
 };
 process.stdin.setEncoding('utf8');
@@ -102,7 +112,8 @@ export function guardArgs(killAfterMs = KILL_AFTER_MS): string[] {
  */
 export function startRunGuard(onError: (line: string) => void, killAfterMs = KILL_AFTER_MS, platform: Platform = hostPlatform()): RunGuard {
   // No timeout: the guard lives as long as the run, and ends itself when its groups end.
-  const child: ChildProcess = spawn(process.execPath, guardArgs(killAfterMs), { detached: true, windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
+  // stderr is the terminal of the run, so a failed stop step after a crash still shows.
+  const child: ChildProcess = spawn(process.execPath, guardArgs(killAfterMs), { detached: true, windowsHide: true, stdio: ['pipe', 'ignore', 'inherit'] });
   let failed = false;
   const fail = (cause: Error): void => {
     if (failed) return;

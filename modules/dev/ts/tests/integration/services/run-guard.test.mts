@@ -80,6 +80,23 @@ describe('the guard script with the stop steps of a process tree', () => {
     expect(await readFile(log, 'utf8')).toBe('ask\nforce\n');
   });
 
+  it('keeps a tree whose ask step fails, reports the error on stderr, and runs its force step', async () => {
+    const log = join(await tempDir(), 'steps.log');
+    const tree = group(IGNORES_TERM);
+    const g = spawn(process.execPath, guardArgs(300), { detached: true, stdio: ['pipe', 'ignore', 'pipe'] });
+    children.push(g);
+    const exit = once(g, 'exit');
+    let stderr = '';
+    g.stderr!.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
+    // An unknown signal name makes process.kill throw ERR_UNKNOWN_SIGNAL, an error that is neither ESRCH nor EPERM.
+    const ask = { kind: 'signal', pid: tree, signal: 'SIGNOPE' };
+    g.stdin!.end(`+${tree} ${JSON.stringify({ ask, force: recordedStep(log, 'force', tree) })}\n`);
+    expect(await exit).toEqual([0, null]);
+    await until(() => (!alive(tree) ? true : undefined), 'the tree to end');
+    expect(await readFile(log, 'utf8')).toBe('force\n');
+    expect(stderr).toContain(`lw dev run guard: the ask step of ${tree} failed: `);
+  });
+
   it('runs no step for a tree that the run removed', async () => {
     const log = join(await tempDir(), 'steps.log');
     const kept = group();

@@ -1,5 +1,10 @@
 import { EventEmitter } from 'node:events';
+import { homedir } from 'node:os';
+import { platformOf } from '@launchwrighthq/tunnel';
 import type { GpuProbe, HostFacts, LockProcess } from '../../src/index.mts';
+
+/** The machine facts that a test gives the tool drivers of `tunnelManager`: this platform, and an env with no tailnet key. */
+export const TUNNEL_MACHINE = { host: { platform: platformOf(process.platform), env: {}, home: homedir() } };
 
 /** The host name of the test machine: its fleet environment is `dev-test-box`. */
 export const TEST_HOST = 'Test.Box';

@@ -32,8 +32,8 @@ async function portOf(c: DevContext, target: string, surfaces: Record<string, { 
 
 /** The machine facts of a tunnel on the dev tailnet. Another driver reads no machine file. */
 async function machineOf(c: DevContext, config: Record<string, unknown>, driver: string | undefined): Promise<TunnelMachine> {
-  if (driver === undefined || driverFactory(config, driver) !== INSTANCE_DRIVER) return {};
   const host = tailnetHost(c);
+  if (driver === undefined || driverFactory(config, driver) !== INSTANCE_DRIVER) return { host: toolHost(host) };
   return { host: toolHost(host), pipePrefix: (await readMachine(host)).config.pipePrefix };
 }
 
@@ -135,7 +135,7 @@ async function closeOrphans(c: DevContext, at: Placement): Promise<number> {
   for (const o of orphans) {
     if (!toolAlive(o)) continue;
     try {
-      if (platform === 'win32') surfaceHost(platform, { log: c.err }).stop(stopStep(platform, o.tool.pid, 'ask'));
+      if (platform === 'win32') (c.surfaceHost ?? surfaceHost(platform, { log: c.err })).stop(stopStep(platform, o.tool.pid, 'ask'));
       else kill(-o.tool.pid, 'SIGTERM');
     } catch (cause) {
       if ((cause as NodeJS.ErrnoException).code === 'ESRCH') continue;

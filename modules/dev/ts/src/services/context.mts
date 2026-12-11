@@ -13,6 +13,7 @@ import type { LockSpawner } from './sleep-lock.mts';
 import type { LoadDb } from './migrations.mts';
 import type { Checkout } from './project.mts';
 import type { SupervisorOptions } from './supervisor.mts';
+import type { SurfaceHost } from './surface-host.mts';
 
 export interface DevContext extends Checkout {
   /** The machine-wide state folder: `ports.json`, `runs.json`. The CLI gives `~/.config/launchwright` or `LW_CONFIG_DIR`. */
@@ -37,6 +38,8 @@ export interface DevContext extends Checkout {
   supervisor?: Pick<SupervisorOptions, 'backoff' | 'killAfterMs' | 'out'>;
   /** Sends a signal to another `lw` process (`lw stop`, `lw tunnel close`). Default: `process.kill`. */
   kill?: (pid: number, sig: NodeJS.Signals) => void;
+  /** Runs the stop steps of `lw tunnel close --orphans` on Windows. Default: `surfaceHost` of the host platform. */
+  surfaceHost?: SurfaceHost;
   /** The time `lw stop` and `--replace` wait for a run to exit. Default 30 s, and 300 s for `lw stop` of a run in fleet mode `local` or `rent`. */
   stopWaitMs?: number;
   /** The time the `drain` process of a fleet hook gets to end its pass on a stop before the release starts. Default 60 s. */

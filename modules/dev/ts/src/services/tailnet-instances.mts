@@ -1,5 +1,5 @@
 // The instance verbs of `lw dev tailnet`: add, remove and status.
-import { readFile } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { pathKind } from '@launchwrighthq/kernel/fs';
 import {
@@ -26,27 +26,29 @@ import { secretFile } from './tailnet-machine.mts';
  * What `tailscale up` gets for one instance from the machine keys: the login server, the node
  * name, and the tags of its role. Throws `tunnel.tailnet.node-name` for a name that is no DNS label.
  */
-export function joinOptions(machine: MachineConfig, instance: ProjectInstance, authKey?: string): JoinOptions {
+export function joinOptions(machine: MachineConfig, instance: ProjectInstance, authKeyFile?: string): JoinOptions {
   return {
     loginServer: machine.loginServer,
     hostname: renderNodeName(machine.nodeName, instance.name, machine.machine),
     tags: instance.broker ? machine.fleet.brokerTags : machine.tags,
-    ...(authKey === undefined ? {} : { authKey }),
+    ...(authKeyFile === undefined ? {} : { authKeyFile }),
   };
 }
 
 /** Throws `dev.tailnet.mode` when another account can read `file`. The message holds the mode. */
-async function requirePrivate(t: Tailnet, file: string, what: string): Promise<'missing' | 'private'> {
+async function requirePrivate(t: Tailnet, file: string, what: string): Promise<'missing' | 'private' | 'unchecked'> {
   const found = await secretFile(file, t.host.platform);
   if (found.state !== 'wide') return found.state;
   throw new LaunchwrightError('dev.tailnet.mode', `The ${what} file ${file} has mode ${found.mode}, so another account can read it. Run "chmod 600 ${file}".`, { context: { file, mode: found.mode } });
 }
 
-/** The auth key of machine key `authKeyFile`, or undefined without the file. `tailscale up` then prints a login link. */
-async function authKeyOf(t: Tailnet, machine: MachineConfig): Promise<string | undefined> {
+/**
+ * The path of machine key `authKeyFile`, or undefined without the file or with an empty one.
+ * `tailscale up` then prints a login link. `lw` never reads the key itself.
+ */
+async function authKeyFileOf(t: Tailnet, machine: MachineConfig): Promise<string | undefined> {
   if ((await requirePrivate(t, machine.authKeyFile, 'auth key')) === 'missing') return undefined;
-  const key = (await readFile(machine.authKeyFile, 'utf8')).trim();
-  return key === '' ? undefined : key;
+  return (await stat(machine.authKeyFile)).size === 0 ? undefined : machine.authKeyFile;
 }
 
 /** The instances of an `add`: the named ones with the role that the project gives each, or each instance of the project. */
@@ -69,13 +71,13 @@ export async function addVerb(t: Tailnet, names: readonly string[]): Promise<num
     t.c.err('lw dev tailnet add: the project config names no tunnelInstance. Name an instance, or set tunnelInstance of a surface or a process.');
     return 1;
   }
-  const authKey = await authKeyOf(t, machine);
+  const authKeyFile = await authKeyFileOf(t, machine);
   if (wanted.some((w) => w.broker)) await requirePrivate(t, machine.fleet.credentialFile, 'API credential');
   // Each node name is checked before the first join, so a bad one changes nothing.
-  const joins = wanted.map((instance) => ({ instance, options: joinOptions(machine, instance, authKey) }));
+  const joins = wanted.map((instance) => ({ instance, options: joinOptions(machine, instance, authKeyFile) }));
   const added: LocalInstance[] = [];
   for (const { instance, options } of joins) {
-    const onLine = (line: string): void => t.c.err(authKey === undefined ? line : line.replaceAll(authKey, '[redacted]'));
+    const onLine = (line: string): void => t.c.err(line);
     const node = await joinInstance(instance.name, { ...options, upTimeoutMs: l.limits.tailnetLoginMs, onLine }, l.instances);
     const dnsName = checkHostsName(node.dnsName);
     t.c.out(`${instance.name}\t${dnsName}${node.joined ? '' : '\talready joined'}`);

@@ -1,6 +1,9 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpDir } from '@launchwrighthq/testing';
 import { Command } from 'commander';
 import { describe, expect, it } from 'vitest';
-import { CliError, type CommandSpec, registerCommands } from '../../src/registry.mts';
+import { CliError, type CommandSpec, registerCommands, serverEntry } from '../../src/registry.mts';
 
 interface Call {
   name: string;
@@ -70,5 +73,31 @@ describe('registerCommands', () => {
       { name: 'dev stop', summary: 'b', run },
     ];
     expect(() => registerCommands(new Command('lw'), twice)).toThrow(CliError);
+  });
+});
+
+describe('serverEntry', () => {
+  const withExports = async (exports: unknown): Promise<string> => {
+    const dir = await tmpDir();
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ name: '@launchwrighthq/gpu', exports }));
+    return dir;
+  };
+
+  it('finds a ./server export that is a plain path', async () => {
+    const dir = await withExports({ '.': './src/index.mts', './server': './src/server.mts' });
+    expect(await serverEntry(dir, '@launchwrighthq/gpu')).toEqual({ specifier: '@launchwrighthq/gpu/server', file: join(dir, 'src/server.mts') });
+  });
+
+  it('finds a ./server export of conditions, as the pack writes a compiled package', async () => {
+    const dir = await withExports({
+      './server': { source: './src/server.mts', import: { types: './dist/server.d.ts', default: './dist/server.mjs' }, require: { types: './dist/server.d.cts', default: './dist/server.cjs' } },
+    });
+    expect(await serverEntry(dir, '@launchwrighthq/gpu')).toEqual({ specifier: '@launchwrighthq/gpu/server', file: join(dir, 'src/server.mts') });
+    const built = await withExports({ './server': { import: { types: './dist/server.d.ts', default: './dist/server.mjs' } } });
+    expect(await serverEntry(built, '@launchwrighthq/gpu')).toEqual({ specifier: '@launchwrighthq/gpu/server', file: join(built, 'dist/server.mjs') });
+  });
+
+  it('gives null for a package with no ./server export', async () => {
+    expect(await serverEntry(await withExports({ '.': './src/index.mts' }), '@launchwrighthq/gpu')).toBeNull();
   });
 });

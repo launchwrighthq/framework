@@ -402,7 +402,7 @@ README). `lw dev` starts the daemon when a tunnel opens and stops it when the tu
 
 | Verb | Behavior |
 |---|---|
-| `setup [--local]` | Runs the machine checks of `doctor` and stops with exit 1 when one fails. Writes `tailnet.toml` with each key as a comment (mode 0600) when the file is missing. Prints the tailnet policy as JSON, with `<owner>` as the placeholder of the tailnet owner. Then runs `add` for the project. `--local` also runs `local on`. A second run changes nothing. |
+| `setup [--local]` | Runs the machine checks of `doctor` and stops with exit 1 when one fails. Writes `tailnet.toml` with each key as a comment (mode 0600) when the file is missing. Prints the tailnet policy as JSON, with `<owner>` as the placeholder of the tailnet owner. A rented host gets each port of the `tailscale` driver key `httpsPorts` on the broker, because the broker takes the next free one. Then runs `add` for the project. `--local` also runs `local on`. A second run changes nothing. |
 | `add [instances...]` | With no name, it takes each `tunnelInstance` of `dev.surfaces` and `dev.processes`. For each: start the daemon, run `tailscale up` with the machine keys, print `<instance>` and its DNS name, stop the daemon that it started. The instance of a fleet broker process gets `fleet.brokerTags`, each other one `tags`. A node that already runs prints `already joined` and changes nothing. Then local access follows the new instances, and LAN access prints its records. |
 | `remove <instance>` | Runs the DNS hook with `remove`, logs the node out, deletes the state folder, then syncs local access. |
 | `status [instance] [--json]` | The machine file path, each machine key, local access, LAN access, then one line per instance: name, daemon (`ours`, `external` or `stopped`), backend state, DNS name, endpoint and tags. With LAN access on, one `<dns name> A <lan.address>` line per instance follows. It starts and stops nothing. |
@@ -412,16 +412,21 @@ README). `lw dev` starts the daemon when a tunnel opens and stops it when the tu
 
 - An instance name matches `^[a-z0-9-]{1,30}$`. A bad name, a wrong argument count, and a `lan on`
   value that is no IPv4 address or CIDR exit 2 before any change.
-- `add` reads an auth key from the `authKeyFile` of the machine file when the file exists.
-  Without it, `tailscale up` prints a login link, and `add` waits `dev.limits.tailnetLoginMs`
-  (default 10 minutes) for the login. No output line holds the auth key.
+- `add` passes the `authKeyFile` of the machine file as `--auth-key=file:<path>` when the file
+  exists and is not empty. `tailscale` reads the key, so the key is in no argument list and no
+  output line. Without the file, `tailscale up` prints a login link, and `add` waits
+  `dev.limits.tailnetLoginMs` (default 10 minutes) for the login.
 - On Linux and macOS, an auth key file or an API credential file with a group or other mode bit
   stops `add` with `dev.tailnet.mode`. The message holds the mode and the `chmod 600` command.
+  Windows has no file mode, and `lw` reads no ACL: `doctor` prints `skip` for each key file
+  there. Keep the key files under your user profile.
 - `add`, `remove` and `local on` run one administrator step only when the hosts block or the
   service differs from what the instances need. The command prints each change first, as
   `administrator step: <change>`. With local access off, `add` and `remove` ask for nothing.
 - `local on` refuses a held address and port with `tunnel.tailnet.local.held`, and a Linux machine
   without systemd with `tunnel.tailnet.local.unsupported`.
+- `lan.dnsHook` is an executable file that runs with no shell: on Windows an `.exe`, never a
+  `.cmd`, `.bat` or `.ps1` file.
 - With `lan.dnsHook` set, `add` and `lan on` run `<hook> add <dns name> <address>`, and `remove`
   runs `<hook> remove <dns name>`. A hook that fails prints its output and the record. The verb
   still exits 0.
@@ -797,7 +802,7 @@ No function and no command of this module prints or logs an env value.
 | `<configDir>/local-access.mjs`, `local-access.json`, `local-access-certs/`, `local-access.log` | The program copy, the config, the certificates and the log of local access. `lw dev tailnet local off` deletes them. |
 
 `configDir` has mode 0700. A `configDir` that another user owns fails with `dev.dir.unsafe`.
-`configDir` is `LW_CONFIG_DIR`, else `$XDG_CONFIG_HOME/launchwright`, else `~/.config/launchwright`.
+`configDir` is `LW_CONFIG_DIR`, else `$XDG_CONFIG_HOME/launchwright`, else `%LOCALAPPDATA%\launchwright` on Windows and `~/.config/launchwright` on Linux and macOS.
 The CLI gives it; the module reads no env variable.
 
 ## Errors

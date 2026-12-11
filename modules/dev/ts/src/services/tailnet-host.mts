@@ -8,7 +8,7 @@ import { hostPlatform } from './host.mts';
 /** What the tailnet services get about the machine. A command reads it once. Tests give their own. */
 export interface TailnetHost {
   platform: Platform;
-  /** The env that holds `DEV_TAILNET_DIR`, `XDG_STATE_HOME`, `SUDO_ASKPASS` and `SystemRoot`. */
+  /** The env that holds `DEV_TAILNET_DIR`, `XDG_STATE_HOME`, `LOCALAPPDATA`, `SUDO_ASKPASS` and `SystemRoot`. */
   env: Record<string, string | undefined>;
   home: string;
   /** The machine folder: it holds `tailnet.toml` and the files of local access. */

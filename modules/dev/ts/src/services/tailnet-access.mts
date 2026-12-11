@@ -109,6 +109,9 @@ export async function syncAccess(t: Tailnet, l: Loaded, o: SyncOptions): Promise
   if (o.goal === 'sync' && !present) return 'off';
   const instances = await resolvedInstances(t, l, o.known);
   const settings: LocalAccessSettings = { platform, user: t.host.user, machineDir, ports: l.settings.httpsPorts, iptables: platform === 'linux' ? IPTABLES_PATHS.find(t.exists) : undefined, env: t.host.env };
+  if (platform === 'linux' && o.goal !== 'off' && machine.lan.address !== undefined && machine.lan.firewall === 'auto' && settings.iptables === undefined) {
+    t.c.err(`lw dev tailnet: lan.firewall is "auto", but no iptables is at ${IPTABLES_PATHS.join(', ')}, so LAN access gets no firewall rule. Install iptables, or set lan.firewall to "none".`);
+  }
   if (o.goal === 'on' && !present) {
     const service = serviceSettings(machine, settings);
     if (platform === 'linux' && !hasSystemd(t.exists)) throw localUnsupported(service);
