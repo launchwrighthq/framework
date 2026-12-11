@@ -1,7 +1,8 @@
-// The optional peer `modals` of abtests. It loads through `optionalPeer` with a variable specifier,
-// and the interface lists only the members that abtests reads, so a project without `modals`
+// The optional peer `modals` of abtests. It loads through `optionalPeer` with a literal specifier
+// of `peer-imports.mjs`, and the interface lists only the members that abtests reads, so a project without `modals`
 // type-checks the abtests sources. `tests/unit/services/peers.test.mts` assigns the real module.
 import { optionalPeer, type Token } from '@launchwrighthq/kernel';
+import { importModals } from './peer-imports.mjs';
 
 const MODALS_PEER = '@launchwrighthq/modals';
 
@@ -15,5 +16,5 @@ export interface ModalsPeer {
 
 /** `@launchwrighthq/modals`, or undefined when it is not installed. */
 export function modalsPeer(): Promise<ModalsPeer | undefined> {
-  return optionalPeer<ModalsPeer>(MODALS_PEER, () => import(/* @vite-ignore */ MODALS_PEER));
+  return optionalPeer<ModalsPeer>(MODALS_PEER, importModals);
 }

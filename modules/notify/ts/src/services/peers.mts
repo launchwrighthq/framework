@@ -1,8 +1,9 @@
 // The optional peer `telegram` of notify. The package and its `bot-api` subpath load through
-// `optionalPeer` with variable specifiers, and the interfaces list only the members that notify
+// `optionalPeer` with the literal specifiers of `peer-imports.mjs`, and the interfaces list only the members that notify
 // uses, so a project without `telegram` type-checks the notify sources.
 // `tests/unit/services/peers.test.mts` assigns the real modules.
 import { optionalPeer, type Token } from '@launchwrighthq/kernel';
+import { importBotApi, importTelegram } from './peer-imports.mjs';
 import type { RecipientResolver } from './recipients.mts';
 
 const TELEGRAM_PEER = '@launchwrighthq/telegram';
@@ -54,10 +55,10 @@ export interface TelegramPeer<U = unknown> {
 
 /** `@launchwrighthq/telegram`, or undefined when it is not installed. */
 export function telegramPeer(): Promise<TelegramPeer | undefined> {
-  return optionalPeer<TelegramPeer>(TELEGRAM_PEER, () => import(/* @vite-ignore */ TELEGRAM_PEER));
+  return optionalPeer<TelegramPeer>(TELEGRAM_PEER, importTelegram);
 }
 
 /** `@launchwrighthq/telegram/bot-api`, or undefined when `telegram` is not installed. */
 export function botApiPeer(): Promise<BotApiPeer | undefined> {
-  return optionalPeer<BotApiPeer>(BOT_API_PEER, () => import(/* @vite-ignore */ BOT_API_PEER));
+  return optionalPeer<BotApiPeer>(BOT_API_PEER, importBotApi);
 }

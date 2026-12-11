@@ -6,6 +6,7 @@ import { DB, TENANT_SCOPE } from '@launchwrighthq/db';
 import type { HandlerArgs, HttpError, RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
 import { identityUnlinked } from '../events.mts';
+import { DEFAULT_AUDIENCE } from '../services/audiences.mts';
 import { authError, parseInput } from '../services/errors.mts';
 import { attachSession } from '../services/guard.mts';
 import { type LinkOutcome, type LinkPlan, linkRefused } from '../services/linker.mts';
@@ -88,7 +89,8 @@ export async function startLink({ ctx, input }: HandlerArgs): Promise<Response> 
   if (method === 'telegram' || method === 'app') {
     const template = method === 'telegram' ? auth.config.handoff.telegram : auth.config.handoff.app;
     if (template === undefined) throw authError(400, 'auth.handoff.target', `Config auth.handoff.${method} is not set`);
-    const { token, row } = await ctx.get(LINK_TOKENS).mint({ tenantId: actor.tenantId, kind: method === 'telegram' ? 'connect' : 'app-link', userId: actor.userId, intent: 'link' });
+    const kind = method === 'telegram' ? 'connect' : 'app-link';
+    const { token, row } = await ctx.get(LINK_TOKENS).mint({ tenantId: actor.tenantId, kind, userId: actor.userId, audience: actor.audience ?? DEFAULT_AUDIENCE, intent: 'link' });
     return Response.json({ url: template.replace('{token}', token), expiresAt: row.expiresAt.toISOString() });
   }
   const driver = auth.methods.method(method);
@@ -166,7 +168,7 @@ export async function confirmLink({ ctx, input }: HandlerArgs): Promise<Record<s
   if (spent === null) throw invalidLink();
   if (plan.action === 'sign-in') {
     if (spent.visitorId === null) throw invalidLink();
-    await ctx.get(VISITORS).setPending(actor.tenantId, spent.visitorId, actor.userId);
+    await ctx.get(VISITORS).setPending(actor.tenantId, spent.visitorId, actor.userId, { audience: actor.audience ?? DEFAULT_AUDIENCE });
     return { action: 'handed-off', userId: actor.userId };
   }
   const done = await ctx.get(ACCOUNT_LINKER).run(actor.tenantId, actor.userId, plan, 'link', actor.userId, actor.sessionId);

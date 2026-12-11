@@ -103,7 +103,8 @@ A password-only app sets `methods.default: 'password'`, `passwordReset: false` a
 project without `mail`, and `lw add auth` prints the line `auth: the mail features need lw add mail`.
 
 The optional peers `mail`, `queue`, `notify` and `telegram` load through `optionalPeer` of the kernel with
-a variable specifier. `src/services/peers.mts` holds a local interface of each peer with only the
+the literal specifiers of `src/services/peer-imports.mjs`, so the loader of a bundled app gives one
+copy of each peer. `src/services/peers.mts` holds a local interface of each peer with only the
 members that auth calls, so a consumer without a peer type-checks the auth sources. The
 `TelegramMiniApp` type is that interface: a consumer that needs another member of
 `@launchwrighthq/telegram/miniapp` imports it itself.
@@ -231,13 +232,14 @@ auth: {
 | Route group | `r.group({ auth: 'session', middleware: [sessionAudience('operator')] }, ...)`. A group without it uses `default`. The inner group wins. An unknown name throws `auth.audience.unknown` when the routes are built. |
 | Request | The session reader of a route reads only the cookie of its audience and accepts only a session row of that audience. A bearer token of another audience answers 401. |
 | Sign-in | `authRoutes(app, { audience: 'operator', prefix: '/operator/auth' })` gives the table whose sign-in routes open a session of that audience. Mount one table for each audience. |
+| Handoff | A link token keeps the audience of the session that mints it (`auth_link_tokens.audience`). A claim on the mount of another audience answers 410 `auth.handoff.invalid` and spends nothing. A token with no audience is claimable in `default` only. A Telegram confirm keeps the audience of the Mini App session (`auth_visitors.pending_audience`), and only a poll of that audience takes it. `authRoutes(app, { ..., handoff: false })` leaves the three handoff routes out of one mount. |
 | Lifetimes | A user session ends at the idle and the absolute lifetime of its own audience. An impersonation keeps `impersonation.idleMs` and `impersonation.absoluteMs`. |
 | Second factor | With `totpRequired: true`, a session of a user without a second factor reaches only `totp.enroll`, `totp.verify`, `session.current` and `sign-out`. Every other session route answers 403 `auth.totp.required`. `totp.requiredFor` still applies in every audience. |
 | Sign-out | Ends the session of the audience of the route and clears its cookie. The cookies of the other audiences stay. |
 | Same device | A sign-in ends the old session of the same user, device and audience as `replaced`. A user can hold one session of each audience in one browser. |
 | Other cookies | Another audience than `default` keeps `__Host-lw_origin_<audience>` and `__Host-lw_accounts_<audience>`. |
 | Console | Each row of `GET /v1/console/sessions` holds `audience`. |
-| Service | `create({ audience })`, `verify(token, { audience })`, `cookie(token, session)`, `cookieName(audience)` and `clearCookie(audience)` of `SessionService`. `SessionInfo.audience` and `ctx.actor.audience` hold the name. |
+| Service | `create({ audience })`, `verify(token, { audience })`, `cookie(token, session)`, `cookieName(audience)` and `clearCookie(audience)` of `SessionService`. `clearCookie` gives undefined for an audience that config no longer holds. `SessionInfo.audience` and `ctx.actor.audience` hold the name. |
 
 `sessionGuardFor(audiences)` is the session guard that `authProvider` binds. `routeAudience(route)`
 gives the audience of a route, for a project handler that reads a session cookie itself.
@@ -448,8 +450,8 @@ Prefix `/auth`:
 | `devices.seen` | `POST /devices/seen` `{ deviceKey, surface, timezone?, locale?, appVersion?, tgPlatform? }` | none: the user's device with a session, else the visitor's; `{ deviceId, isNew }`. With no `appVersion` in the body, the version of a valid `x-lw-client` header (`ios/1.4.0/1842-a1b2c3d` gives `1.4.0`); a malformed header is ignored |
 | `link.peek` | `GET /link/peek?token=` | none or session: `{ action, reason?, target }` with a masked email |
 | `handoff.start` | `POST /handoff` `{ target }` (`web`, `telegram`, `pwa`, `app`) | session, or a visitor for `telegram` and `pwa`: `{ url }` |
-| `handoff.claim` | `POST /handoff/claim` `{ token }` | none: spends a `web-login` or `pwa-claim` token and opens a session here |
-| `handoff.wait` | `GET /handoff/wait` | the visitor cookie: the session after a Telegram confirm, else `{ waiting: true }` |
+| `handoff.claim` | `POST /handoff/claim` `{ token }` | none: spends a `web-login` or `pwa-claim` token of the audience of the route and opens a session here |
+| `handoff.wait` | `GET /handoff/wait` | the visitor cookie: the session after a Telegram confirm of the audience of the route, else `{ waiting: true }` |
 | `visitor.touch`, `visitor.claim` | `POST /visitor` `{ surface?, channel?, utm?, referrer?, clickId? }`, `POST /visitor/claim` `{ claim }` | none |
 | `invites.peek` | `GET /invites/peek?token=` | none |
 | `sessions.end-all` | `POST /sessions/end-all` | session: ends every session, this one too |
@@ -678,16 +680,20 @@ async with session(engine) as s:
     caller = await verify_api_key(s, bearer_key)                       # actor with key_id | None
 ```
 
-- `verify_session(session, token, *, transport="cookie", audience="default", tables=None, idle_ms=..., impersonation_idle_ms=..., now=None)`
+- `verify_session(session, token, *, transport="cookie", audience="default", config=None, tables=None, idle_ms=None, impersonation_idle_ms=None, now=None)`
   has the rules of the TS `verify`, but it never writes `last_seen_at`. A `bearer` session counts
-  only with `transport="bearer"`. A session counts only in its own `audience`, and `idle_ms` is the
-  `idleMs` of that audience. The caller reads the token from `Authorization: Session <token>`
-  or from the cookie.
+  only with `transport="bearer"`. A session counts only in its own `audience`. The caller reads
+  the token from `Authorization: Session <token>` or from the cookie.
+- `config` is the `auth` config section. It gives the `idleMs` and `totpRequired` of the audience
+  and `impersonation.idleMs`. An audience other than `default` needs it (else
+  `auth.sessions.config`), and an audience that it does not hold raises `auth.audience.unknown`.
+- With `totpRequired`, a user session of a user without a confirmed row in the `totp` table raises
+  `auth.totp.required`, as the TS session guard answers 403. An impersonation is not checked.
+  Python does not read `totp.requiredFor` or a project second-factor driver.
 - `tables` is the `db.tables.auth` map (table key to physical name), else `auth_<key>`. An
   unknown key raises `auth.tables.unknown`.
-- `idle_ms` and `impersonation_idle_ms` are `auth.sessions.idleMs` and
-  `auth.impersonation.idleMs` of the TS config. The defaults are those of TS: 7 days and 30
-  minutes. A value of 0 or less raises `auth.sessions.idle`.
+- `idle_ms` and `impersonation_idle_ms` override the config. Without both, the defaults are those
+  of TS: 7 days and 30 minutes. A value of 0 or less raises `auth.sessions.idle`.
 - The actor is the `Actor` of `launchwright.kernel`: `user_id`, `tenant_id`, `via='session'`
   and `impersonator_id`.
 - `verify_api_key(session, key, *, table="api_keys", now=None)` has the rules of the TS

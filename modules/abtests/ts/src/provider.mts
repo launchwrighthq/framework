@@ -7,6 +7,7 @@ import { abtestsPermissions } from './permissions.mts';
 import { AbtestService } from './services/abtests.mts';
 import { AbtestCatalog } from './services/catalog.mts';
 import { abtestsFoldHook } from './services/fold.mts';
+import { importQueue } from './services/peer-imports.mjs';
 import { modalsPeer, type PeerProofCheck } from './services/peers.mts';
 import { ProofSigner } from './services/proof.mts';
 import { ABTEST_CATALOG, ABTESTS } from './tokens.mts';
@@ -69,7 +70,7 @@ export const abtestsProvider = provider({
 async function schedulePrune(app: App): Promise<void> {
   const { pruneCron } = app.get(CONFIG).section<AbtestsConfig>('abtests');
   if (pruneCron === null) return;
-  const queue = await optionalPeer<QueuePeer>(QUEUE_PEER, () => import(/* @vite-ignore */ QUEUE_PEER));
+  const queue = await optionalPeer<QueuePeer>(QUEUE_PEER, importQueue);
   if (queue === undefined || !app.has(queue.QUEUE)) return;
   const { pruneJob } = await import('./jobs/prune.job.mts');
   unschedulePrune.set(app, queue.schedule('abtests.prune', pruneCron, pruneJob));

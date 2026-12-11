@@ -6,14 +6,36 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+import pytest
 import sqlalchemy as sa
 from launchwright.auth import verify_session
 from launchwright.db import create_engine, load_tables, session
-from launchwright.kernel import Actor
+from launchwright.kernel import Actor, LaunchwrightError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 MODULE = Path(__file__).parents[3]
 ROOT = MODULE.parents[1]
 WRITER = MODULE / "ts" / "tests" / "support" / "cross-writer.mts"
+
+
+async def _check_operator_case(
+    s: AsyncSession, case: dict[str, Any], config: dict[str, Any], tables: dict[str, str]
+) -> None:
+    """One operator session: Python refuses or accepts it as the TS session guard does."""
+    verify = verify_session(s, case["token"], audience="operator", config=config, tables=tables)
+    if case["refused"]:
+        with pytest.raises(LaunchwrightError) as caught:
+            await verify
+        assert caught.value.code == "auth.totp.required", case["name"]
+        return
+    actor = await verify
+    expected = case["ts"]
+    if expected is None:
+        assert actor is None, case["name"]
+        return
+    assert actor == Actor(
+        user_id=expected["userId"], tenant_id=expected["tenantId"], via="session"
+    ), case["name"]
 
 
 async def test_python_checks_the_sessions_that_ts_wrote(tmp_path: Path, db_url: str) -> None:
@@ -31,7 +53,7 @@ async def test_python_checks_the_sessions_that_ts_wrote(tmp_path: Path, db_url: 
     cases: list[dict[str, Any]] = out["cases"]
 
     loaded = load_tables(tmp_path / "snapshot.json")
-    tables = {key: loaded[f"auth_{key}"].name for key in ("users", "sessions")}
+    tables = {key: loaded[f"auth_{key}"].name for key in ("users", "sessions", "totp")}
     assert tables["sessions"] == f"lwauth_sessions_{suffix}"
     engine = create_engine(db_url)
     try:
@@ -63,6 +85,12 @@ async def test_python_checks_the_sessions_that_ts_wrote(tmp_path: Path, db_url: 
         assert as_cookie is None
         assert as_bearer is not None
         assert as_bearer.user_id == out["bearerTs"]
+
+        refused = {c["name"]: c["refused"] for c in out["operator"]}
+        assert refused == {"opNoFactor": True, "opFactor": False, "opIdle": False}
+        async with session(engine) as s:
+            for c in out["operator"]:
+                await _check_operator_case(s, c, out["authConfig"], tables)
     finally:
         names = ", ".join(f'"{t.name}"' for t in loaded.values())
         async with engine.begin() as conn:

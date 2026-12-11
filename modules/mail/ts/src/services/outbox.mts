@@ -32,6 +32,8 @@ export interface EnqueueOptions {
   /** The recipient, for the console list. */
   recipient: string;
   tenantId?: string | null;
+  /** The user that the mail goes to. Set it on a mail without a tenant, so the erasure of another user with the address keeps it. */
+  userId?: string | null;
   /** A second enqueue with the same key adds no row and gives null. */
   dedupeKey?: string;
   /** The caller's transaction: the mail exists only when it commits. */
@@ -128,6 +130,7 @@ export class MailOutbox {
       .values({
         id: uuidv7(),
         tenantId: opts.tenantId ?? null,
+        userId: opts.userId ?? null,
         kind,
         payload,
         recipient: opts.recipient,

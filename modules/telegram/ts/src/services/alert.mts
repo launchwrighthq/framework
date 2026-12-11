@@ -33,13 +33,19 @@ export interface AdminAlertSinkDeps {
   store: StateStore;
   /** The locale of an admin without one. */
   defaultLocale: string;
-  /** How long a repeated alert of one name is muted. Pass config `telegram.alerts.windowMs`. Default 5 minutes. */
+  /** How long a repeated alert of one name is muted. `TELEGRAM_ALERTS` passes config `telegram.alerts.windowMs`. Default 5 minutes. */
   windowMs?: number;
   clock?: AlertClock;
   log?: Logger;
 }
 
 export const DEFAULT_WINDOW_MS = 5 * 60_000;
+
+/** What a project passes to the factory of `TELEGRAM_ALERTS`. A missing `store` is the state store of `telegram`. */
+export type AdminAlertSinkInput = Omit<AdminAlertSinkDeps, 'windowMs' | 'store'> & { store?: StateStore };
+
+/** The factory that `TELEGRAM_ALERTS` binds: a sink with `windowMs` from config `telegram.alerts.windowMs`. */
+export type AdminAlertSinkFactory = (deps: AdminAlertSinkInput) => AdminAlertSink;
 
 /** The store key of one alert name. */
 export function alertKey(name: string): string {

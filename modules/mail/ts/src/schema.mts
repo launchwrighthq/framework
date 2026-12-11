@@ -75,6 +75,11 @@ export const mailOutbox = table(
     id: col.id(),
     /** NULL: a mail without a tenant. */
     tenantId: uuid(),
+    /**
+     * The user that the mail goes to, when the caller names one. The erasure of another user with
+     * the same address keeps a row without a tenant that names its user.
+     */
+    userId: col.text().nullable(),
     kind: col.text(),
     payload: col.json<Record<string, unknown>>().personal().default({}),
     /** The recipient, for the console list. The `build` hook gives the real message. */

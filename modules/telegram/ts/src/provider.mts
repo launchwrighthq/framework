@@ -12,6 +12,7 @@ import { managedBotsFeature } from './bots/services/managed.mts';
 import { BotRegistry, type StaticBot } from './bots/services/registry.mts';
 import { BotSync } from './bots/services/sync.mts';
 import { REACH_PROBE_LOCK, reachProbeJob } from './jobs/reach-probe.job.mts';
+import { AdminAlertSink } from './services/alert.mts';
 import { DbBlockedSet } from './services/blocked.mts';
 import { ChatStore, membersFeature } from './services/chats.mts';
 import { telegramFoldHook } from './services/fold.mts';
@@ -38,6 +39,7 @@ import { BotUserStore } from './services/users.mts';
 import {
   TELEGRAM,
   TELEGRAM_ACCESS,
+  TELEGRAM_ALERTS,
   TELEGRAM_BLOCKED,
   TELEGRAM_BOT_SYNC,
   TELEGRAM_BOTS,
@@ -106,6 +108,7 @@ function bindStores(app: App, cfg: TelegramConfig, bots: StaticBot[], tokens: Re
   app.singleton(TELEGRAM_SESSIONS, (c) => new SessionManager(sharedSet(cfg.sessions, c), c));
   app.singleton(TELEGRAM_RATE_GATE, (c) => new RateGateManager(sharedSet(cfg.rateGate, c), c));
   app.singleton(TELEGRAM_STATE, (c) => new StateManager(sharedSet(cfg.state, c), c));
+  app.singleton(TELEGRAM_ALERTS, (c) => (deps) => new AdminAlertSink({ store: c.get(TELEGRAM_STATE).driver(), clock: c.get(CLOCK), ...logOpt(app), ...deps, windowMs: cfg.alerts.windowMs }));
   app.singleton(TELEGRAM_VAULT, (c) => new VaultManager(cfg.vault, c, tokens));
   app.singleton(TELEGRAM_FEATURES, () => new FeatureRegistry());
   app.singleton(TELEGRAM_ACCESS, () => new DefaultAccessPolicy());

@@ -33,7 +33,7 @@ export type SessionView = z.infer<typeof sessionSchema>;
  * A JSON answer of `body` with `Set-Cookie` headers. `endpoint()` sends a `Response` as it is, and
  * the output schema of the endpoint still documents `body`, so the type stays `T`.
  */
-export function withBody<T>(body: T, cookies: string[]): T {
+export function withBody<T>(body: T, cookies: ReadonlyArray<string | undefined>): T {
   return withCookies(Response.json(body), cookies) as unknown as T;
 }
 

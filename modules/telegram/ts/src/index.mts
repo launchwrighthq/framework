@@ -57,7 +57,15 @@ export { versionFeature, type VersionFeatureOptions, versionText } from './servi
 export { type WhoamiFeatureOptions, type WhoamiInfo, whoamiFeature, whoamiText } from './services/whoami.mts';
 export { type PingFeatureOptions, pingFeature } from './services/ping.mts';
 export { type CancelFeatureOptions, cancelFeature } from './services/cancel.mts';
-export { AdminAlertSink, type AdminAlertSinkDeps, type AlertAdmin, type AlertClock, alertKey } from './services/alert.mts';
+export {
+  AdminAlertSink,
+  type AdminAlertSinkDeps,
+  type AdminAlertSinkFactory,
+  type AdminAlertSinkInput,
+  type AlertAdmin,
+  type AlertClock,
+  alertKey,
+} from './services/alert.mts';
 export { MAINTENANCE_KEY, type MaintenanceFlag, maintenanceFeature, maintenanceMiddleware, type MaintenanceOptions, StateMaintenanceFlag } from './services/maintenance.mts';
 export { ADMISSION_BUSY, AdmissionLimiter, type AdmissionOptions, DEFAULT_ADMISSION_QUEUE, isAdmissionBusy } from './services/admission.mts';
 export { scrubLogger, type ScrubLoggerOptions, scrubSecrets } from './services/log-scrub.mts';

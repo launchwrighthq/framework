@@ -1,10 +1,11 @@
 // Visitors: the person before sign-in. A visitor has a cookie, a first touch, an
 // attach at sign-in, the claim in a PWA manifest and the pending user of a Telegram confirm. The table holds the SHA-256 of the cookie.
-import { and, eq, isNotNull, isNull, lt } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, or, type SQL } from 'drizzle-orm';
 import { type Db, deleteInChunks, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import { devices, type FirstTouch, visitors } from '../schema/index.mts';
 import type { AuthActivity } from './activity.mts';
+import { DEFAULT_AUDIENCE } from './audiences.mts';
 import { readCookie, setCookie } from './cookies.mts';
 import { randomToken, sha256Hex, signValue, verifySigned } from './crypto.mts';
 import { visitorAttached } from '../events.mts';
@@ -22,6 +23,12 @@ export interface VisitorSettings {
 }
 
 const VALUE = /^[A-Za-z0-9_-]{43}$/;
+
+/** The rows whose pending user a confirm of `audience` set. NULL is `default`. */
+function pendingIn(audience: string): SQL | undefined {
+  const named = eq(visitors.pendingAudience, audience);
+  return audience === DEFAULT_AUDIENCE ? or(named, isNull(visitors.pendingAudience)) : named;
+}
 
 export class VisitorService {
   constructor(
@@ -125,22 +132,29 @@ export class VisitorService {
     return setCookie(this.settings.cookie, fresh, { maxAge: this.settings.cookieMs / 1000 });
   }
 
-  /** Sets the user that a Telegram confirm chose for a visitor. */
-  async setPending(tenantId: string, visitorId: string, userId: string, tx: Db = this.db): Promise<void> {
-    await tx
+  /**
+   * Sets the user that a Telegram confirm chose for a visitor. `audience` is the session audience
+   * of the confirm, default `default`: only a poll of that audience takes the user.
+   */
+  async setPending(tenantId: string, visitorId: string, userId: string, opts: WriteOptions & { audience?: string } = {}): Promise<void> {
+    await (opts.tx ?? this.db)
       .update(visitors)
-      .set({ pendingUserId: userId })
+      .set({ pendingUserId: userId, pendingAudience: opts.audience ?? DEFAULT_AUDIENCE })
       .where(and(eq(visitors.tenantId, tenantId), eq(visitors.id, visitorId)));
   }
 
-  /** Takes the pending user of a visitor under a row lock, so two polls never both win. */
-  async takePending(tenantId: string, visitorId: string, opts: WriteOptions = {}): Promise<string | null> {
-    if (opts.tx) return withTx(this, opts.tx).takePending(tenantId, visitorId);
+  /**
+   * Takes the pending user of a visitor under a row lock, so two polls never both win. A user
+   * that a confirm of another session audience than `audience` (default `default`) set stays.
+   */
+  async takePending(tenantId: string, visitorId: string, opts: WriteOptions & { audience?: string } = {}): Promise<string | null> {
+    const audience = opts.audience ?? DEFAULT_AUDIENCE;
+    if (opts.tx) return withTx(this, opts.tx).takePending(tenantId, visitorId, { audience });
     return this.db.transaction(async (tx) => {
-      const where = and(eq(visitors.tenantId, tenantId), eq(visitors.id, visitorId), isNotNull(visitors.pendingUserId));
+      const where = and(eq(visitors.tenantId, tenantId), eq(visitors.id, visitorId), isNotNull(visitors.pendingUserId), pendingIn(audience));
       const [row] = await tx.select({ pending: visitors.pendingUserId }).from(visitors).where(where).limit(1).for('update');
       if (row?.pending == null) return null;
-      await tx.update(visitors).set({ pendingUserId: null }).where(where);
+      await tx.update(visitors).set({ pendingUserId: null, pendingAudience: null }).where(where);
       return row.pending;
     });
   }

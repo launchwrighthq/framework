@@ -80,11 +80,57 @@ async def test_the_transport_must_match() -> None:
     assert await check(OneRow(row(transport=None))) is not None
 
 
+OPERATOR = {"cookie": "__Host-lw_operator", "idleMs": 15 * 60_000}
+
+
+def config(**operator: Any) -> dict[str, Any]:
+    return {"sessions": {"audiences": {"operator": {**OPERATOR, **operator}}}}
+
+
 async def test_the_audience_must_match() -> None:
     operator = row(audience="operator")
     assert await check(OneRow(operator)) is None
-    assert await check(OneRow(operator), audience="operator") is not None
-    assert await check(OneRow(row()), audience="operator") is None
+    assert await check(OneRow(operator), audience="operator", config=config()) is not None
+    assert await check(OneRow(row()), audience="operator", config=config()) is None
+
+
+async def test_refuses_a_named_audience_without_the_auth_config() -> None:
+    with pytest.raises(LaunchwrightError) as caught:
+        await check(OneRow(row(audience="operator")), audience="operator")
+    assert caught.value.code == "auth.sessions.config"
+
+
+async def test_refuses_an_audience_that_the_auth_config_does_not_hold() -> None:
+    with pytest.raises(LaunchwrightError) as caught:
+        await check(OneRow(row(audience="partner")), audience="partner", config=config())
+    assert caught.value.code == "auth.audience.unknown"
+
+
+async def test_applies_the_idle_ttl_of_the_audience_from_the_config() -> None:
+    seen = NOW - timedelta(milliseconds=OPERATOR["idleMs"] + 1)
+    idle = row(audience="operator", last_seen_at=seen)
+    assert await check(OneRow(idle), audience="operator", config=config()) is None
+    assert await check(OneRow(idle), audience="operator", config=config(idleMs=None)) is not None
+    plain = {"sessions": {"idleMs": OPERATOR["idleMs"]}}
+    assert await check(OneRow(row(last_seen_at=seen)), config=plain) is None
+
+
+async def test_refuses_a_user_without_a_second_factor_in_a_totp_audience() -> None:
+    db = OneRow(row(audience="operator", factor=False))
+    tables = {"totp": "app_totp"}
+    with pytest.raises(LaunchwrightError) as caught:
+        await check(db, audience="operator", config=config(totpRequired=True), tables=tables)
+    assert caught.value.code == "auth.totp.required"
+    assert "app_totp" in db.sql[0]
+    enrolled = OneRow(row(audience="operator", factor=True))
+    assert await check(enrolled, audience="operator", config=config(totpRequired=True)) is not None
+
+
+async def test_accepts_an_impersonation_without_a_second_factor_in_a_totp_audience() -> None:
+    imp = row(audience="operator", kind="impersonation", impersonator_id="admin", factor=False)
+    actor = await check(OneRow(imp), audience="operator", config=config(totpRequired=True))
+    assert actor is not None
+    assert actor.impersonator_id == "admin"
 
 
 async def test_the_idle_ttl_of_the_kind_applies() -> None:

@@ -546,8 +546,12 @@ export class SessionService {
     return setCookie(this.cookieName(session.audience), token, { maxAge: (session.expiresAt.getTime() - this.now().getTime()) / 1000 });
   }
 
-  /** The `Set-Cookie` value that removes the session cookie of an audience. */
-  clearCookie(audience: string = DEFAULT_AUDIENCE): string {
-    return clearCookie(this.cookieName(audience));
+  /**
+   * The `Set-Cookie` value that removes the session cookie of an audience. Undefined for an
+   * audience that config no longer holds: its cookie name is unknown, and its sessions are not live.
+   */
+  clearCookie(audience: string = DEFAULT_AUDIENCE): string | undefined {
+    const found = this.audience(audience);
+    return found === undefined ? undefined : clearCookie(found.cookie);
   }
 }
