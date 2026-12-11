@@ -595,7 +595,7 @@ dev: {
    secret as `<machine folder>/tailnet-api-credential` with mode 0600. Another path goes into
    `fleet.credentialFile` of the machine file.
 2. Keep `fleet.hostTags` equal to the host tag of the policy.
-3. Run `lw dev tailnet add`. The broker instance gets `fleet.brokerTags`.
+3. Run `lw dev tailnet add`. The broker instance gets `fleet.brokerTags`. A broker process of the project that no fleet hook names sets `tunnelBroker: true` in `dev.processes`.
 4. Run `lw dev tailnet doctor`. It also checks the credential file now.
 
 In the run, the address of the broker is the DNS name of its instance. Before each rent, the

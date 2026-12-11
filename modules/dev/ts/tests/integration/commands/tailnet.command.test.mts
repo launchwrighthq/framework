@@ -12,7 +12,7 @@ import { stubCalls, stubTailscale } from '../../support/tailnet.mts';
 const MACHINE = 'bench';
 
 /** A project with a surface on the instance `web` and the fleet broker on the instance `broker`, on the stub binaries. */
-async function bench() {
+async function bench(processes: Record<string, Record<string, unknown>> = { 'gpu.broker': { tunnelInstance: 'broker' } }) {
   const t = await testProject();
   await installModules(t.root, ['gpu']);
   const scratch = await tempDir();
@@ -21,7 +21,7 @@ async function bench() {
   const driver = stubTailscale(tailnetDir, { STUB_MODE: 'needs-login', STUB_ARGS_FILE: argsFile });
   const config = {
     modules: { gpu: {} },
-    dev: { project: 'fixture', surfaces: { web: { cmd: 'node web.mjs', tunnel: 'always', tunnelInstance: 'web' } }, processes: { 'gpu.broker': { tunnelInstance: 'broker' } } },
+    dev: { project: 'fixture', surfaces: { web: { cmd: 'node web.mjs', tunnel: 'always', tunnelInstance: 'web' } }, processes },
     tunnel: { default: 'fake', drivers: { tailscale: driver } },
   };
   const fake = fakeTailnetDeps(t.configDir);
@@ -41,6 +41,14 @@ describe('tailnetCommands', () => {
     expect(await b.run('add')).toBe(0);
     const tags = (instance: string, list: readonly string[]): string => `--hostname=${instance}-${MACHINE} --advertise-tags=${list.join(',')}`;
     expect(await b.ups()).toEqual([`up --login-server=${MACHINE_DEFAULTS.loginServer} ${tags('web', MACHINE_DEFAULTS.tags)}`, `up --login-server=${MACHINE_DEFAULTS.loginServer} ${tags('broker', MACHINE_DEFAULTS.fleet.brokerTags)}`]);
+  });
+
+  it('gives the broker tags to the instance of a process that sets tunnelBroker', async () => {
+    // A project can run a broker of its own that no fleet hook names, here gpu.control in place of gpu.broker.
+    const b = await bench({ 'gpu.control': { tunnelInstance: 'own-broker', tunnelBroker: true } });
+    expect(await b.run('add')).toBe(0);
+    const ups = await b.ups();
+    expect(ups.find((line) => line.includes('--hostname=own-broker-'))).toContain(`--advertise-tags=${MACHINE_DEFAULTS.fleet.brokerTags.join(',')}`);
   });
 
   it('prints the error of a verb with the command name and its code, and exits 1', async () => {

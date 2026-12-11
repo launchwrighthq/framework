@@ -85,6 +85,8 @@ export const processSurfaceConfig = z.strictObject({
   tunnel: z.enum(TUNNEL_MODES).optional(),
   tunnelDriver: z.string().min(1).optional(),
   tunnelInstance: tunnelInstance.optional(),
+  /** The process is a GPU fleet broker that no fleet hook names: its instance gets the broker tags. */
+  tunnelBroker: z.boolean().optional(),
   webhook: z.boolean().optional(),
   optional: z.boolean().optional(),
   foreground: z.boolean().optional(),

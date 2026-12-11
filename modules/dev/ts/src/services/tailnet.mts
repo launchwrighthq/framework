@@ -27,9 +27,14 @@ async function brokerSurfaces(c: DevContext, config: Record<string, unknown>): P
   return out;
 }
 
-/** Each `tunnelInstance` of `dev.surfaces` and `dev.processes`, once per name, in config order. */
+/**
+ * Each `tunnelInstance` of `dev.surfaces` and `dev.processes`, once per name, in config order. A
+ * process instance is a broker one when a fleet hook names the process or it sets `tunnelBroker`.
+ */
 async function projectInstances(c: DevContext, config: Record<string, unknown>, dev: DevConfig): Promise<TailnetInstance[]> {
-  const ofProcesses = Object.entries(dev.processes).flatMap(([surface, keys]) => (keys.tunnelInstance === undefined ? [] : [{ surface, name: keys.tunnelInstance }]));
+  const ofProcesses = Object.entries(dev.processes).flatMap(([surface, keys]) =>
+    keys.tunnelInstance === undefined ? [] : [{ surface, name: keys.tunnelInstance, broker: keys.tunnelBroker === true }],
+  );
   const brokers = ofProcesses.length === 0 ? new Set<string>() : await brokerSurfaces(c, config);
   const out: TailnetInstance[] = [];
   const add = (name: string, broker: boolean): void => {
@@ -38,7 +43,7 @@ async function projectInstances(c: DevContext, config: Record<string, unknown>, 
     else known.broker ||= broker;
   };
   for (const s of Object.values(dev.surfaces)) if (s.tunnelInstance !== undefined) add(s.tunnelInstance, false);
-  for (const p of ofProcesses) add(p.name, brokers.has(p.surface));
+  for (const p of ofProcesses) add(p.name, p.broker || brokers.has(p.surface));
   return out;
 }
 

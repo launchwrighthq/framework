@@ -99,7 +99,7 @@ config order, then the module processes, then the surfaces of `dev.surfaces`. A 
 - A process with `port: true` gets a port from the port registry. The preferred port of the first
   one is `dev.appPortBase` (default 4100), and each next one asks for the next port.
 - `dev.processes.<app>.<process>` sets `cwd`, `port`, `tunnel`, `tunnelDriver`, `tunnelInstance`,
-  `webhook`, `optional`, `foreground`, `count` and `stopTimeoutMs` of one app surface, and of each copy of it.
+  `tunnelBroker`, `webhook`, `optional`, `foreground`, `count` and `stopTimeoutMs` of one app surface, and of each copy of it.
   An entry that names no app process and no module process fails with `dev.surface.unknown`.
 - `cwd` is the folder of the process, relative to the project root, such as `cwd: '.'` for a
   command that runs from the root. Without it, the process runs in the folder of its app. A
@@ -238,7 +238,7 @@ when = "fleet != off"
 - The env slice of a module process holds the keys that the env.toml of its module and of each
   module it requires declares.
 - `dev.processes.<module>.<name>` sets `port`, `tunnel`, `tunnelDriver`, `tunnelInstance`,
-  `webhook`, `optional`, `foreground`, `count` and `stopTimeoutMs`, as for an app process. It may name a process whose
+  `tunnelBroker`, `webhook`, `optional`, `foreground`, `count` and `stopTimeoutMs`, as for an app process. It may name a process whose
   `when` is false. A `count` key in the `[dev.processes.<name>]` table of the manifest gives the
   copies of the process.
 - The run finds a manifest through `node_modules/@launchwrighthq/<module>`, from the project root
@@ -411,7 +411,7 @@ instances of the machine (see the `tunnel` README).
 | Verb | Behavior |
 |---|---|
 | `setup [--local] [--retarget]` | Runs the machine checks of `doctor` and stops with exit 1 when one fails. When `tailnet.toml` is missing, it adopts the instances that already run on one tailnet, or writes each key as a comment (mode 0600). Prints the dev policy as JSON, with `autogroup:member` as the owner. A rented host gets each port of the `tailscale` driver key `httpsPorts` on the broker, because the broker takes the next free one. Then runs `add` for the project, and writes machine key `tailnet` when the file has none. `--retarget` moves a recorded `tailnet`. `--local` also runs `local on`. A second run changes nothing. |
-| `add [instances...]` | With no name, it takes each `tunnelInstance` of `dev.surfaces` and `dev.processes`. For each: start the daemon, run `tailscale up` with the machine keys, print `<instance>` and its DNS name, stop the daemon that it started. The instance of a fleet broker process gets `fleet.brokerTags`, each other one `tags`. A node that already runs prints `already joined` and changes nothing. An instance on another tailnet than machine key `tailnet` fails with `tunnel.tailnet.other`. Then local access follows the new instances, and LAN access prints its records. |
+| `add [instances...]` | With no name, it takes each `tunnelInstance` of `dev.surfaces` and `dev.processes`. For each: start the daemon, run `tailscale up` with the machine keys, print `<instance>` and its DNS name, stop the daemon that it started. The instance of a fleet broker process gets `fleet.brokerTags`, each other one `tags`. A fleet broker process is the broker that a fleet hook names, or a process with `tunnelBroker: true`. A node that already runs prints `already joined` and changes nothing. An instance on another tailnet than machine key `tailnet` fails with `tunnel.tailnet.other`. Then local access follows the new instances, and LAN access prints its records. |
 | `remove <instance>` | Runs the DNS hook with `remove`, logs the node out, deletes the state folder, then syncs local access. |
 | `status [instance] [--json]` | The machine file path, each machine key, local access, LAN access, then one line per instance: name, daemon (`ours`, `external` or `stopped`), backend state, DNS name, endpoint and tags. With LAN access on, one `<dns name> A <lan.address>` line per instance follows. It starts and stops nothing. |
 | `doctor` | One `ok`, `warn`, `skip` or `fail` line per check: the platform, `tailscale version`, `tailscaled --version`, the machine file, the recorded tailnet, each instance of the project with its tailnet, the auth key file, and the API credential file when the broker has an instance. A failed line names its fix. A missing binary gets the install command of the platform. Exit 1 on a `fail` line. |
