@@ -106,6 +106,9 @@ describe('contracts/', () => {
     expect(validate('env.schema.json', { keys: { A: { apps: ['a.b.c'] } } })).toBe(false);
     for (const scope of ['app', 'operator', 'both']) expect(validate('env.schema.json', { keys: { A: { scope } }, families: { 'B_<N>': { scope } } })).toBe(true);
     expect(validate('env.schema.json', { keys: { A: { scope: 'ci' } } })).toBe(false);
+    expect(validate('env.schema.json', { keys: { A: { example: '3000', launcher: true } }, families: { 'B_<N>': { example: 'x', launcher: false } } })).toBe(true);
+    expect(validate('env.schema.json', { keys: { A: { launcher: 'yes' } } })).toBe(false);
+    expect(validate('env.schema.json', { keys: { A: { example: 'a\nb' } } })).toBe(false);
   });
 
   it('jobs/table: has exactly the job columns, each with an SQL type', () => {

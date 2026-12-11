@@ -13,6 +13,8 @@ DATABASE_POOL_MAX=25
 LOG_LEVEL=info
 # Write log lines as JSON
 LOG_JSON=true
+# Share of debug lines that are written
+LOG_SAMPLE_RATE=0.25
 
 # LLM providers
 # API key of the anthropic profile

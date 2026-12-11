@@ -17,6 +17,8 @@ export interface EnvKey {
   secret: boolean;
   required: boolean;
   default?: string;
+  /** A value that the templates show when the key has no default. The loader and the release env never read it. */
+  example?: string;
   enum?: string[] | undefined;
   /** The apps and app processes (`<app>.<process>`) that get the key besides the apps whose modules declare it. */
   apps?: string[];
@@ -24,6 +26,8 @@ export interface EnvKey {
   block: string;
   /** Absent means `app`. */
   scope?: EnvKeyScope;
+  /** True when a launcher sets the key. No template and no env file holds it. */
+  launcher?: boolean;
   /** The family that this key is a member of, for example `BOT_TOKEN_<SLUG>`. */
   family?: string;
 }
@@ -76,7 +80,7 @@ const INT = /^-?[0-9]+$/;
 const DECIMAL = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/;
 const FLOAT = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
 const URL_VALUE = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\x00-\x20\x7f]+$/;
-const FIELDS = ['type', 'secret', 'required', 'default', 'enum', 'apps', 'summary', 'block', 'scope'] as const;
+const FIELDS = ['type', 'secret', 'required', 'default', 'example', 'enum', 'apps', 'summary', 'block', 'scope', 'launcher'] as const;
 const FAMILY_FIELDS = [...FIELDS, 'members'] as const;
 const REQUIRED_FIELDS = ['type', 'secret', 'summary', 'block'] as const;
 const TABLES = ['keys', 'families', 'environments'];
@@ -96,8 +100,10 @@ function fieldProblem(field: Field, value: unknown): string | undefined {
       return TYPES.includes(value as EnvKeyType) ? undefined : `must be one of ${TYPES.join(', ')}`;
     case 'secret':
     case 'required':
+    case 'launcher':
       return typeof value === 'boolean' ? undefined : 'must be a boolean';
     case 'default':
+    case 'example':
       return isOneLine(value) ? undefined : 'must be one line of text';
     case 'enum':
       return isStringList(value, isOneLine) ? undefined : 'must be a list of one-line strings';
@@ -179,9 +185,11 @@ export function declaredKey(reg: EnvRegistry, name: string): EnvKey | undefined 
 function memberKey(family: Omit<EnvFamily, 'members'> & { members?: string[] }, name: string): EnvKey {
   const key: EnvKey = { name, type: family.type, secret: family.secret, required: family.required, summary: family.summary, block: family.block, family: family.name };
   if (family.default !== undefined) key.default = family.default;
+  if (family.example !== undefined) key.example = family.example;
   if (family.enum !== undefined) key.enum = [...family.enum];
   if (family.apps !== undefined) key.apps = [...family.apps];
   if (family.scope !== undefined) key.scope = family.scope;
+  if (family.launcher !== undefined) key.launcher = family.launcher;
   return key;
 }
 
@@ -274,15 +282,20 @@ function finishEntry(kind: 'key' | 'family', name: string, { path, fields }: Dec
     problems.push(`${path}: ${kind} ${name}: type 'enum' needs a non-empty 'enum' list`);
   } else if (fields.type !== undefined && fields.type !== 'enum' && fields.enum !== undefined) {
     problems.push(`${path}: ${kind} ${name}: field 'enum' is set but the type is '${fields.type}'`);
-  } else if (fields.type !== undefined && fields.default !== undefined && !matchesType({ type: fields.type, enum: fields.enum }, fields.default)) {
-    problems.push(`${path}: ${kind} ${name}: default does not match type '${fields.type}'`);
+  } else if (fields.type !== undefined) {
+    for (const field of ['default', 'example'] as const) {
+      const value = fields[field];
+      if (value !== undefined && !matchesType({ type: fields.type, enum: fields.enum }, value)) problems.push(`${path}: ${kind} ${name}: ${field} does not match type '${fields.type}'`);
+    }
   }
   if (missing.length > 0) return undefined;
   const key: Omit<EnvKey, 'name'> = { type: fields.type!, secret: fields.secret!, required: fields.required ?? false, summary: fields.summary!, block: fields.block! };
   if (fields.default !== undefined) key.default = fields.default;
+  if (fields.example !== undefined) key.example = fields.example;
   if (fields.enum !== undefined) key.enum = [...fields.enum];
   if (fields.apps !== undefined) key.apps = [...fields.apps];
   if (fields.scope !== undefined) key.scope = fields.scope;
+  if (fields.launcher !== undefined) key.launcher = fields.launcher;
   return key;
 }
 

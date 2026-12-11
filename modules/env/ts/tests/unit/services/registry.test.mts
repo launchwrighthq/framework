@@ -139,6 +139,24 @@ describe('loadEnvRegistry', () => {
     expect(found.join('\n')).not.toContain('secret-value-1');
   });
 
+  it('checks an example against the type like a default, and never prints the value', async () => {
+    const found = await problems(`${DECLARED}default = "8080"\nexample = "secret-value-3"\n`);
+    expect(found).toEqual(["<0>: key PORT: example does not match type 'int'"]);
+    expect(found.join('\n')).not.toContain('secret-value-3');
+  });
+
+  it('refuses an example of more than one line and a launcher that is not a boolean', async () => {
+    expect(await problems(`${DECLARED}example = """a\nb"""\nlauncher = "yes"\n`)).toEqual([
+      "<0>: key PORT: field 'example' must be one line of text",
+      "<0>: key PORT: field 'launcher' must be a boolean",
+    ]);
+  });
+
+  it('gives a family member the example and the launcher flag of its family', async () => {
+    const registry = await loadEnvRegistry(files('[families."SHARD_<N>_PORT"]\ntype = "int"\nsecret = false\nblock = "Shards"\nsummary = "s"\nexample = "7000"\nlauncher = true\n'));
+    expect(declaredKey(registry, 'SHARD_EU_PORT')).toMatchObject({ example: '7000', launcher: true, family: 'SHARD_<N>_PORT' });
+  });
+
   it('rejects an environment value for an undeclared key or of the wrong type, and never prints the value', async () => {
     const found = await problems(DECLARED, '[environments.local]\nPORT = "secret-value-2"\nOTHER = "x"\n\n[environments.ci]\nPORT = 80\n');
     expect(found).toEqual([

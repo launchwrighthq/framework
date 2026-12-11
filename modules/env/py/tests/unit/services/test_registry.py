@@ -212,6 +212,31 @@ def test_enum_and_default_checks_never_print_the_value(tmp_path: Path) -> None:
     assert "secret-value-1" not in "\n".join(found)
 
 
+def test_checks_an_example_against_the_type_like_a_default(tmp_path: Path) -> None:
+    found = problems(tmp_path, f'{DECLARED}default = "8080"\nexample = "secret-value-3"\n')
+    assert found == ["<0>: key PORT: example does not match type 'int'"]
+    assert "secret-value-3" not in "\n".join(found)
+
+
+def test_refuses_a_multiline_example_and_a_launcher_that_is_not_a_boolean(
+    tmp_path: Path,
+) -> None:
+    assert problems(tmp_path, f'{DECLARED}example = """a\nb"""\nlauncher = "yes"\n') == [
+        "<0>: key PORT: field 'example' must be one line of text",
+        "<0>: key PORT: field 'launcher' must be a boolean",
+    ]
+
+
+def test_gives_a_family_member_the_example_and_launcher_of_its_family(tmp_path: Path) -> None:
+    text = (
+        '[families."SHARD_<N>_PORT"]\ntype = "int"\nsecret = false\nblock = "Shards"\n'
+        'summary = "s"\nexample = "7000"\nlauncher = true\n'
+    )
+    member = declared_key(load_env_registry(files(tmp_path, text)), "SHARD_EU_PORT")
+    assert member is not None
+    assert (member.example, member.launcher, member.family) == ("7000", True, "SHARD_<N>_PORT")
+
+
 def test_environment_values_never_print_the_value(tmp_path: Path) -> None:
     found = problems(
         tmp_path,
