@@ -116,8 +116,6 @@ Queue drivers (postgres, bullmq, rabbitmq, sqs, fake), jobs with lease, heartbea
 - [Configuration](/getting-started/configuration)
 - [Environment](/getting-started/environment)
 - [Events](/digging-deeper/events)
-- [Events](/digging-deeper/events)
-- [Events](/digging-deeper/events)
 - [Project Structure](/getting-started/project-structure)
 - [Queues](/digging-deeper/queues)
 - [Request IDs and Tracing](/basics/tracing)

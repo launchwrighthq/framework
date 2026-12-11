@@ -69,6 +69,4 @@ Outbound webhooks with HMAC signatures, SSRF guard, Retry-After, delivery log an
 ## Guides {#guides}
 
 - [TypeScript and Python](/architecture/typescript-python)
-- [TypeScript and Python](/architecture/typescript-python)
-- [TypeScript and Python](/architecture/typescript-python)
 - [Webhooks](/digging-deeper/webhooks)
