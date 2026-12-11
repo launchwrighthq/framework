@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { llmConfig, profileConfig } from '../../src/config.mts';
+import { llmConfig, MAX_TOKENS_DEFAULT, profileConfig } from '../../src/config.mts';
 
 const CONTRACT = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../../contracts/llm-routing.schema.json', import.meta.url)), 'utf8')) as {
   properties: { effort: { additionalProperties: { enum: string[] } } };
@@ -53,6 +53,18 @@ describe('llmConfig', () => {
   it('accepts a prices rate with cache read and write rates', () => {
     const rate = { driver: 'anthropic', model: 'claude-opus-5-5', inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2, cacheWritePerMTok: 5 };
     expect(llmConfig.parse({ prices: { rates: [rate] } }).prices.rates).toEqual([rate]);
+  });
+
+  it('accepts a prices rate with a 1-hour cache write rate and a prompt tier', () => {
+    const rate = { driver: 'anthropic', model: 'm', inputPerMTok: 1, outputPerMTok: 5, cacheWrite1hPerMTok: 2, tiers: [{ abovePromptTokens: 100_000, inputPerMTok: 5, outputPerMTok: 25 }] };
+    expect(llmConfig.parse({ prices: { rates: [rate] } }).prices.rates).toEqual([rate]);
+  });
+
+  it('defaults maxTokensDefault to the old constant and reads the profile overrides', () => {
+    const parsed = llmConfig.parse({ profiles: { p: { driver: 'anthropic', noForcedTool: 'false' } } });
+    expect(parsed.maxTokensDefault).toBe(MAX_TOKENS_DEFAULT);
+    expect(parsed.profiles['p']).toMatchObject({ noForcedTool: false });
+    expect(parsed.profiles['p']?.noDisabledThinking).toBeUndefined();
   });
 
   it('refuses a prices rate with a negative cache rate', () => {

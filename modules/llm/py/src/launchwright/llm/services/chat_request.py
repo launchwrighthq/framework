@@ -107,9 +107,9 @@ def _without_cache(messages: list[ChatMessage]) -> list[ChatMessage]:
     ]
 
 
-def chat_call(req: ChatRequest, a: Attempt) -> ChatCall:
+def chat_call(req: ChatRequest, a: Attempt, max_tokens: int | None) -> ChatCall:
     """The driver call of a chat request on one link, with the route flags and the profile
-    applied."""
+    applied. ``max_tokens`` comes from ``MaxTokensDefault.of``."""
     flags = set(a.link.flags)
     system, messages, schema = assemble(req)
     thinking = req.thinking
@@ -126,7 +126,7 @@ def chat_call(req: ChatRequest, a: Attempt) -> ChatCall:
         system_cache=None if no_cache else req.system_cache,
         tools=req.tools,
         tool_choice=req.tool_choice,
-        max_tokens=req.max_tokens,
+        max_tokens=max_tokens,
         temperature=None if "notemp" in flags else req.temperature,
         schema=schema,
         schema_mode=("bind" if a.profile.binds_schema and "json" not in flags else "prompt")

@@ -1,4 +1,5 @@
 import type { Driver } from '@launchwrighthq/kernel';
+import { MAX_TOKENS_DEFAULT } from '../../config.mts';
 import { LlmError } from '../../services/errors.mts';
 import type { CallBase, ProfileOptions, ProviderMetadata, Usage } from '../../services/types.mts';
 
@@ -153,7 +154,7 @@ export function systemWithSchema(call: ChatCall): string | undefined {
 }
 
 /** The effective max tokens: the request value capped by the profile, or the profile value, or `fallback`. */
-export function clampMaxTokens(requested: number | undefined, cap: number | undefined, fallback = 4096): number {
+export function clampMaxTokens(requested: number | undefined, cap: number | undefined, fallback = MAX_TOKENS_DEFAULT): number {
   if (requested === undefined) return cap ?? fallback;
   return cap === undefined ? requested : Math.min(requested, cap);
 }

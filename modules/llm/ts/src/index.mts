@@ -46,7 +46,7 @@ export {
   type RouteInfo,
 } from './services/manager.mts';
 export { envKeys, LLM_PRESETS, llmEnvConfig, type LlmEnvOptions } from './services/env-config.mts';
-export { KNOWN_RATES_DATE, knownRates } from './services/known-rates.mts';
+export { KNOWN_RATES_DATE, knownRates } from './services/model-data.mts';
 export { costOf, type Metered, type Price, type PriceSource, type Rate, staticPrices } from './services/prices.mts';
 export {
   type AnswerCheck,

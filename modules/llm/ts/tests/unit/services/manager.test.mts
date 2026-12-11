@@ -269,6 +269,28 @@ describe('the ledger row', () => {
     expect(fromTable.ledger.rows[0]?.costUsd).toBe(costAt(table));
   });
 
+  it('logs one warning for a model that has no price in any source', async () => {
+    const warned: string[] = [];
+    const log = { debug: () => undefined, info: () => undefined, warn: (msg: string) => void warned.push(msg), error: () => undefined, child: () => log };
+    const { m, ledger } = setup({}, { log });
+    await m.chat('summarize', ask);
+    await m.chat('summarize', ask);
+    expect(ledger.rows.map((row) => row.costUsd)).toEqual([null, null]);
+    expect(warned).toEqual(['llm model has no price; its ledger rows have no cost']);
+  });
+
+  it('sends llm.maxTokensDefault when no maxTokens is set and warns once on a model that always thinks', async () => {
+    const warned: Array<{ msg: string; fields: unknown }> = [];
+    const log = { debug: () => undefined, info: () => undefined, warn: (msg: string, fields?: unknown) => void warned.push({ msg, fields }), error: () => undefined, child: () => log };
+    const cfg = { maxTokensDefault: 8000, profiles: { a: { driver: 'scripted', defaultModel: 'claude-opus-5-5' } }, tasks: { summarize: 'a' } };
+    const { m, fakes } = setup(cfg, { log });
+    await m.chat('summarize', ask);
+    await m.chat('summarize', { ...ask, maxTokens: 300 });
+    await m.chat('summarize', ask);
+    expect(fakes.a?.calls.map((c) => c.maxTokens)).toEqual([cfg.maxTokensDefault, 300, cfg.maxTokensDefault]);
+    expect(warned.filter((w) => w.msg.includes('maxTokens')).map((w) => w.fields)).toEqual([{ task: 'summarize', profile: 'a', model: 'claude-opus-5-5', maxTokens: cfg.maxTokensDefault }]);
+  });
+
   it('logs a ledger write failure and keeps the answer', async () => {
     const logged: string[] = [];
     const log = { debug: () => undefined, info: () => undefined, warn: () => undefined, error: (msg: string) => void logged.push(msg), child: () => log };

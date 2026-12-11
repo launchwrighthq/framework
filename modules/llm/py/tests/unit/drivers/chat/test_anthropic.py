@@ -31,6 +31,8 @@ FIXTURES = Path(__file__).parents[5] / "fixtures"
 HTTP = FIXTURES / "http"
 NATIVE = HTTP / "anthropic-native-py-interleaved.json"
 CITATIONS = HTTP / "anthropic-native-py-citations.json"
+# The TS driver test reads the same file.
+SERVER_TOOL = HTTP / "anthropic-native-server-tool.json"
 REQUEST_CASES: list[dict[str, Any]] = json.loads(
     (FIXTURES / "anthropic-request-cases.json").read_text()
 )["cases"]
@@ -214,14 +216,7 @@ def test_merges_the_options_of_its_profile_last_and_removes_omit() -> None:
     assert "service_tier" not in params
 
 
-@pytest.mark.parametrize(
-    "case",
-    REQUEST_CASES,
-    ids=lambda c: f"{c['model']}-{c['thinking']}-{c['toolChoice']}-{c['alwaysThinks']}",
-)
-def test_sends_the_thinking_and_tool_choice_fields_that_the_model_accepts(
-    case: dict[str, Any],
-) -> None:
+def _request_fields(case: dict[str, Any]) -> dict[str, Any]:
     params = build_anthropic_params(
         ChatCall(
             model=case["model"],
@@ -229,13 +224,27 @@ def test_sends_the_thinking_and_tool_choice_fields_that_the_model_accepts(
             tools=[WEATHER],
             thinking=case["thinking"],
             tool_choice=case["toolChoice"],
+            effort=case.get("effort"),
         ),
-        DriverProfile("p", always_thinks=case["alwaysThinks"]),
+        DriverProfile(
+            "p",
+            always_thinks=case["alwaysThinks"],
+            no_forced_tool=case.get("noForcedTool"),
+            no_disabled_thinking=case.get("noDisabledThinking"),
+        ),
     )
-    expected = {"thinking": case["thinkingField"], "tool_choice": case["toolChoiceField"]}
-    assert {k: params[k] for k in expected if k in params} == {
-        k: v for k, v in expected.items() if v is not None
-    }
+    return {k: params[k] for k in ("thinking", "tool_choice") if k in params}
+
+
+def test_sends_the_thinking_and_tool_choice_fields_that_each_model_and_flag_accepts() -> None:
+    # The table has more rows than a parametrize may hold, so one test checks every row.
+    failed = []
+    for case in REQUEST_CASES:
+        expected = {"thinking": case["thinkingField"], "tool_choice": case["toolChoiceField"]}
+        want = {k: v for k, v in expected.items() if v is not None}
+        if (got := _request_fields(case)) != want:
+            failed.append((case, got))
+    assert failed == []
 
 
 def _native_driver(fixture: Path = NATIVE) -> tuple[AnthropicChatDriver, Replay]:
@@ -316,6 +325,28 @@ async def test_replays_the_native_blocks_of_a_streamed_answer_in_the_next_reques
         "role": "assistant",
         "content": _recorded_native(),
     }
+
+
+@pytest.mark.parametrize("streamed", [False, True], ids=["chat", "stream"])
+async def test_keeps_the_input_of_a_server_tool_block_and_the_1_hour_cache_tokens(
+    streamed: bool,
+) -> None:
+    exchanges = load_exchanges(SERVER_TOOL)
+    answer = next(e for e in exchanges if "json" in e["response"])["response"]["json"]
+    driver, _ = _native_driver(SERVER_TOOL)
+    if streamed:
+        events = [e async for e in driver.stream(_call(UserMessage("[case:stream-server-tool]")))]
+        last = events[-1]
+        assert isinstance(last, Finish)
+        result = last.result
+    else:
+        result = await driver.chat(_call(UserMessage("[case:server-tool]")))
+    assert result.native == NativeContent("anthropic", answer["content"])
+    usage = answer["usage"]
+    assert (result.usage.cache_write_tokens, result.usage.cache_write_1h_tokens) == (
+        usage["cache_creation_input_tokens"],
+        usage["cache_creation"]["ephemeral_1h_input_tokens"],
+    )
 
 
 def test_rebuilds_an_assistant_message_whose_native_content_is_of_another_driver() -> None:
