@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.23.0 (2026-12-11)
+
+### Features
+- reseal values sealed with a fixed AAD (3fcea2f)
+
 ## 0.17.0 (2026-12-04)
 
 ### Features
