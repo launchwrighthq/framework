@@ -6,7 +6,7 @@ import { defineTemplate, type RenderNode, type Template, type TemplateContext } 
 export const WIDE = { width: 1600, height: 900 } as const;
 
 /** The version of every library template. Change it when a drawing changes, so the hashes and URLs change. */
-export const OG_VERSION = '1';
+export const OG_VERSION = '2';
 
 /**
  * Defines the template `id` at 1200x630 and, with `wide`, the template `<id>.wide` at 1600x900.
