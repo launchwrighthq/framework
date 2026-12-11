@@ -24,8 +24,8 @@ sources:
   - modules/http/py/src/launchwright/http/services/metrics.py
   - modules/http/ts/src/provider.mts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:2e3f241cc3f4e3409a89fe6d948d83bc583305a42e7e1c610dabe5588e80f2aa
+  commit: 9f0160f6a
+  hash: sha256:85ae7c778c16f7a3635ec52ba15dce652d5f866bdf3a442d0639b32a3d294c4f
 ---
 
 # Logging and Metrics
@@ -329,6 +329,10 @@ the app of the target as its default `service`. The `victoriametrics` driver add
 `instance` with `<app>.<process>@<host>`, so two processes of one app on one host write two
 series. A `service` or a `labels.instance` of the config wins, and a container without an app adds
 no label.
+
+A TS app does the same with the app that `createApp` runs: the default `service` is the app name,
+and the default `instance` is `<app>@<host>`. A TS process does not know its process name, so give
+two TS processes of one app on one host their own `labels.instance`.
 
 ### Request Metrics {#request-metrics}
 

@@ -25,8 +25,8 @@ sources:
   - modules/api/README.md
   - playground/launchwright.config.ts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:32e0a9b354da34d60760624ecb9acd67ecb27f489a98117cb5ad4f43ee21692c
+  commit: 9f0160f6a
+  hash: sha256:2fe8f734605348867c84bf7bf52b134f9c91c75b0623f4b1fe814673e1765e9b
 ---
 
 # Rate Limiting
@@ -324,8 +324,12 @@ await db.transaction(async (tx) => {
 `Quotas` emits an event on the kernel event bus after each change of a window, because `usage`
 and the console show the windows. A refused reserve, a second commit and a release that finds no
 open hold emit nothing. The rate limiter emits no event: its counters change on every request.
-With `{ tx }`, the event joins your transaction: the outbox row commits with the holds, and an
+Each event joins the transaction of its change: the outbox row commits with the holds, and an
 in-process handler runs after the commit (see [Events](../digging-deeper/events.md#inside-a-transaction)).
+Without `{ tx }`, `Quotas` opens that transaction itself. It logs a handler that fails after its
+commit as `ratelimit.quota.event`, and the call still gives its result, so a caller always gets the
+id of a hold that exists. With `{ tx }`, the handler failure reaches the commit of your
+transaction.
 
 | Event | TS constant | Payload |
 |---|---|---|
@@ -359,9 +363,10 @@ session.commit()
 give `True` when a hold moved. `quota_holder(engine, quotas, events=bus)` gives the quota hook of
 the Python queue worker. It runs each call in its own transaction and emits `QUOTA_RESERVED`,
 `QUOTA_COMMITTED` and `QUOTA_RELEASED` on `bus` after the commit, with the payload keys of the TS
-events. Without `events`, it emits nothing. `quota.usage_sync(session, quotas, policy,
-subject, tz=...)` and `await quota.usage(...)` give the same numbers as the TS `usage`, with
-`reset_at` in milliseconds.
+events. Without `events`, it emits nothing. An event that fails after the commit goes to the
+`logger=` argument (default `launchwright.ratelimit`) as `ratelimit.quota.event`, and the call
+still gives its result. `quota.usage_sync(session, quotas, policy, subject, tz=...)` and
+`await quota.usage(...)` give the same numbers as the TS `usage`, with `reset_at` in milliseconds.
 
 A `{ config }` limit is read for one item. An item takes `scope`, the id of each config scope of the
 read, such as `{"tenant": tenant_id}`. The read of a parent quota gets the item of the child.

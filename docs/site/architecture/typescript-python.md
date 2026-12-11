@@ -29,8 +29,8 @@ sources:
   - modules/auth/py/src/launchwright/auth/__init__.py
   - modules/webhooks/py/src/launchwright/webhooks/__init__.py
 synced:
-  commit: 3918d7d8d
-  hash: sha256:4997b58bbf0fa446071b7516f51291ac2985724c75de1e282a18979cb7a1d2ae
+  commit: 9f0160f6a
+  hash: sha256:fc6eec4d0e4f1f831e1f435121bf894f68d93827089f6dbd44746285d6127a51
 ---
 
 # TypeScript and Python
@@ -395,9 +395,9 @@ The Python kernel has the shared helpers of the TS kernel: `provider_request` (w
 `check_timestamp` and `parse_signature_header`. `provider_request(send, call, options)` takes the
 send function, so the kernel needs no HTTP client: `urllib_send` follows no redirect, and
 `client_send(client)` sends through an `httpx.AsyncClient` with no redirect. `client_send_sync(client)`
-does the same through a blocking `httpx.Client`, and keeps the timeout of the client when the call
-sets no `timeout_ms`. The error codes are the codes of `providerRequest`. `expect="raw"` gives the
-answer of the send function unread, for a caller that needs its bytes or its headers. A streamed
+does the same through a blocking `httpx.Client`. Both, and `client_stream`, keep the timeout of the
+client when the call sets no `timeout_ms`. The error codes are the codes of `providerRequest`.
+`expect="raw"` gives the answer of the send function unread, for a caller that needs its bytes or its headers. A streamed
 answer, such as server-sent events, uses `expect: 'stream'` in TS and
 `provider_stream(client_stream(client), call, options)` in Python, or
 `provider_stream_sync(client_stream_sync(client), call, options)` with a blocking client. Each gives

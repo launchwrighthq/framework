@@ -16,8 +16,8 @@ sources:
   - modules/telegram/ts/src/services/user-data.mts
   - modules/mail/ts/src/services/user-data-hook.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:600003197437ac8058b466124216e82079e55c2be07f2040955af43501aa1d86
+  commit: 9f0160f6a
+  hash: sha256:b5a7ae49f5bd4ced65691adbe870f749757de57ad224c49a40c861b693951467
 ---
 
 # Soft Delete and Erasure
@@ -200,7 +200,7 @@ The framework binds these hooks, in run order:
 | `auth` | 10 | Deletes the sessions and the trusted browsers and the magic links and email codes sent to the user's emails, sets the places of the devices and the security events to `{}`, and sets the status `erased`. Restore sets `active`. Export gives the magic links and the email codes without their hashes. |
 | `telegram` | 50 | Deletes the `telegram_users` rows of the user, the blocked entry of each private chat, the deep link tokens, and each role whose Telegram user no other row of the tenant names. A group chat bound to the user loses its binding. Export gives the roles and the bound chats. |
 | `notify` | 60 | Deletes the push subscriptions, the pending deliveries, the digest items, the inbox and the quiet window, and wipes the address and the payload of the other deliveries. It matches the user id alone, because a notification without a tenant has a NULL `tenant_id`. Export gives those rows. |
-| `mail` | 70 | Matches the `mail_outbox` rows of the tenant, and the rows without a tenant, whose recipient is one of the user's emails, bare or as `Name <address>`. Sets each `pending` row to `failed` with `last_error` `mail.recipient.erased`, so no mail goes out, then hashes the recipient and sets the payload to the JSON `null`. Export gives those rows without the payload, which can hold a one-time token. |
+| `mail` | 70 | Matches the `mail_outbox` rows whose `user_id` is the user, and the rows whose recipient is one of the user's emails, bare or as `Name <address>`, in the tenant, or with no tenant and no `user_id`. A row with no tenant that names another user stays, because the address can belong to a user of another tenant. Sets each `pending` row to `failed` with `last_error` `mail.recipient.erased`, so no mail goes out, then hashes the recipient and sets the payload to the JSON `null`. Export gives those rows without the payload, which can hold a one-time token. |
 | `audit` | 90 | Keeps each audit row and replaces the actor id with `erasedActor(userId)`, a one-way hash that is the same for each row of the user. A row of a request that the user sent loses `ip` and the `place` key of `before` and `after`. |
 
 The `notify`, `telegram` and `mail` hooks have no `restore`: a user who comes back subscribes and

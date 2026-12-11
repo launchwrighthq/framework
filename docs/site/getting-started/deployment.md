@@ -34,8 +34,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: b007769b8
-  hash: sha256:f2d10665cbc5d39aab2c7c9ee90b87813bf8928af0532790b78797eb25e17b8a
+  commit: 9f0160f6a
+  hash: sha256:37bf7e9da06d2f0d65c78ee59c15337bb4bc02d5cb43e8128c8a18862a2cf524
 ---
 
 # Deployment
@@ -231,7 +231,7 @@ ssh_cidrs = ["203.0.113.10/32"]
 | Variable | Default | What it does |
 |---|---|---|
 | `web_ingress_cidrs` | `["0.0.0.0/0"]` | The IPv4 source ranges of ports 80 and 443. Terraform refuses an empty list. |
-| `ssh_cidrs` | `[]` | The IPv4 source ranges of port 22. An empty list opens no port. Terraform refuses `0.0.0.0/0`. |
+| `ssh_cidrs` | `[]` | The IPv4 source ranges of port 22. An empty list opens no port. Terraform refuses a range with a prefix shorter than `/8`, such as `0.0.0.0/0` or `0.0.0.0/1`. |
 | `deploy_ssh_public_key` | `""` | One `ssh-ed25519` public key line for user `deploy`. |
 
 `lw deploy plan` and `lw deploy apply` stop with `deploy.aws.ssh` before Terraform runs when the
@@ -245,12 +245,20 @@ With `caddy.cloudflareOnly`, the target passes the IPv4 ranges of `cloudflare-ip
 A new box runs Ubuntu 24.04 in the architecture of `instance_type`, with an encrypted root
 volume. On its first boot it creates user `deploy` with the key, a registry login through the
 instance role, and the folders `/etc/<app_name>` and `/srv/<app_name>`. A change of the key, the
-image or the encryption does not reach a live box, and a plan never replaces the box for it. To
+image or the encryption does not reach a live box, and a plan never replaces the box for it. The
+plan prints a warning of the check `box_first_boot` when the live box ran older first-boot user
+data or has a plain root volume. Such a box can lack user `deploy` or keep a removed key. To
 replace the box on purpose, run `terraform apply -replace=module.ec2.aws_instance.app` in
 `.lw/deploy/<target>/ec2`.
 
 The root outputs `instance_role_name`, `vpc_id` and `box_subnet_id` for the grants and resources
-that the project adds. Its CI role can run `terraform plan` of the root.
+that the project adds. Its CI role can run `terraform plan` of the root. A plan refreshes the
+member password parameter of a shared cluster (`db_cluster`), and the state holds the password
+too, so the CI role reads the member database password.
+
+> [!WARNING]
+> Any workflow of `github_repo` that runs on `github_deploy_branch` can assume the CI role, so it
+> can read the member database password.
 
 ### Private Ports, Mounts and Extra Keys {#ports-mounts-extra-keys}
 
@@ -439,7 +447,8 @@ no route answers gets `index.html` with `cache-control: no-store`, and a path un
 its 404. When the node app binds `WEB_DOCUMENT_HEADERS` of `@launchwrighthq/http`, the document
 also carries the headers of that function, for example
 `app.instance(WEB_DOCUMENT_HEADERS, (html) => ({ 'content-security-policy': documentCsp(html) }))`.
-`documentCsp` names the sha256 hash of each inline script of the document. A file answer gets none
+`documentCsp` names the sha256 hash of each inline script of the document, and always holds
+`object-src 'none'`, `base-uri 'self'` and `form-action 'self'`. A file answer gets none
 of these headers. The image must hold that build. The `images` step adds the folder of the web app to the
 build inputs of the node app. It refuses a Dockerfile with no `lw build` line for the app and no
 `COPY` of `<app path>/dist` or `dist/<app>`, with `deploy.images.web_build`:

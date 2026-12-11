@@ -27,8 +27,8 @@ sources:
   - modules/ui/ts/src/solid/services/wayfinding.tsx
   - modules/ui/ts/src/solid/services/qr.tsx
 synced:
-  commit: 3918d7d8d
-  hash: sha256:c85800c0ac789ad3afa98604d7ce8f580522a9ae5b6057db71bfeca43ff72fd7
+  commit: 9f0160f6a
+  hash: sha256:67493283680379cc5d279531ca1fb39ca79cafa98b75a72725a11427b14d7900
 ---
 
 # UI Kit
@@ -177,8 +177,9 @@ on the backdrop, and the parent sets `open` to false.
 focus starts on Cancel. With `danger`, the confirm button is red. The confirm button shows busy
 until the promise of `onConfirm` settles, and the parent closes the dialog. With `phrase`, the
 dialog shows a text field, and the confirm button stays off until the typed text equals the phrase.
-This is the episode
-screen of `podcasts`. It deletes an episode and raises the `saved` toast:
+The default label of the field is `Type <phrase> to confirm`. The words Cancel and the field label
+come from the `text` of `KitProvider`, so an app in another language sets them once (see
+[Styling the Components](#styling-the-components)). This is the episode screen of `podcasts`. It deletes an episode and raises the `saved` toast:
 
 ```tsx
 // apps/console/src/pages/episode.page.tsx
@@ -215,7 +216,8 @@ export function EpisodeScreen(props: { title: string; remove: () => Promise<void
 }
 ```
 
-`AlertDialog` has one button. It calls `onClose`, and `okLabel` (default `OK`) names it.
+`AlertDialog` has one button. It calls `onClose`, and `okLabel` names it. The default label is
+`ok` of the kit text, `OK` in English.
 
 ### Asking for a Reason {#asking-for-a-reason}
 
@@ -386,6 +388,18 @@ import { KitProvider } from '@launchwrighthq/ui/react';
 :::
 
 The override classes come after the kit classes. `KIT_PARTS` lists the parts of each component.
+
+The `text` prop of `KitProvider` replaces the English default words of the kit. It takes a part
+of `KitText`: `cancel`, `ok` and `typeToConfirm(phrase)`. A prop of a component, such as
+`cancelLabel`, `okLabel` or `phraseLabel`, still wins over the kit text. `useKitText` reads the
+words of the nearest `KitProvider`, and `DEFAULT_KIT_TEXT` holds the English words.
+
+```tsx
+<KitProvider text={{ cancel: 'Abbrechen', typeToConfirm: (p) => `${p} eingeben` }}>
+  <App />
+</KitProvider>;
+```
+
 `useKitClass` and `cx` build the classes of your own components in the same way.
 
 ## Testing {#testing}

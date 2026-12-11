@@ -15,8 +15,8 @@ sources:
   - modules/perf/ts/src/services/serve.mts
   - modules/perf/harness/skills/lw-perf/SKILL.md
 synced:
-  commit: 3918d7d8d
-  hash: sha256:4dba8108ce58a33e45312485b777f99e9eacef83f6e91d32f4804d1c8a6b97ef
+  commit: 9f0160f6a
+  hash: sha256:93381029cf425e85326c13919d75d502c0bde74ec5b29ae8edac3d7d6d45017b
 ---
 
 # Page Speed
@@ -79,8 +79,9 @@ the two middle scores. `app` only names the app in `summary.json`.
 
 ### The Server {#the-server}
 
-The run measures `--url`, else `perf.url`, else the server of `perf.serve`. The `podcasts` project
-starts its production server for each run:
+The run measures `--url`, else `perf.url`, else the server of `perf.serve`. `--url` takes an
+`http` or `https` origin with no path, query or fragment, else it is a usage error. The `podcasts`
+project starts its production server for each run:
 
 ```ts
 perf: {
@@ -92,14 +93,18 @@ perf: {
 ```
 
 The run starts `serve.command` in a shell and waits until `serve.ready` answers 200. The origin of
-`ready` is the measured origin. At the end, the run stops the process group. A server that is not
-ready within `serve.timeoutMs` (60000) fails with `perf.serve.timeout`. A process that exits first
-fails with `perf.serve.exit` and its last output. No address at all fails with
-`perf.target.missing`.
+`ready` is the measured origin. A `serve.ready` address that answers before the start fails with
+`perf.serve.busy`, because another server holds the port and the run would measure it. A server
+that is not ready within `serve.timeoutMs` (60000) fails with `perf.serve.timeout`. A process that
+exits first fails with `perf.serve.exit` and its last output, also when `ready` answers 200 after
+the exit. No address at all fails with `perf.target.missing`.
+
+At the end, the run stops the process group of the server. A SIGINT or SIGTERM of `lw`, such as
+Ctrl-C, sends SIGTERM to that process group before the command exits.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `url` | none | The origin to measure, such as `https://staging.example.com`. |
+| `url` | none | The origin to measure, such as `https://staging.example.com`. A path other than `/`, a query or a fragment fails. |
 | `serve` | none | `{ command, ready, timeoutMs }` of the production server. |
 | `pages` | `['/']` | The page paths. |
 | `runs` | `3` | Runs per page, 1 to 20. |
@@ -176,7 +181,10 @@ lw perf compare 20261207-101500 20261207-103000
 A run is a run folder, its `summary.json` or a run id under `.lw/perf/`. For each page and metric,
 the command prints a, b, the change, the spread and a verdict. The spread is the larger of the two
 spreads (max minus min). A change smaller than the spread is `noise`. Any other change is `better`
-or `worse`. The exit code is 0. A missing run fails with `perf.compare.read`.
+or `worse`. When both runs measured the page once, no spread exists. The verdict is then
+`no-spread` in `--json`, and the table prints `no spread (1 run)`. Pass `--runs 3` or more for a
+verdict. The exit code is 0. A missing run, or a `summary.json` with a missing or wrong field,
+fails with `perf.compare.read`, and the message names the field.
 
 > [!NOTE]
 > A noisy page needs more runs, such as `--runs 5`. A looser rule hides real losses.
@@ -202,9 +210,10 @@ or `worse`. The exit code is 0. A missing run fails with `perf.compare.read`.
 | `metric`, `info` | Never a finding. |
 | `report-only` | The other categories. The skill fixes nothing there. |
 
-A failed audit with no hint fails the run with `perf.hint.unknown`. A test reads a recorded
-13.7.0 report and fails on an audit id without a hint, so a Lighthouse upgrade must extend the
-map first.
+A failed audit with no hint gets hint `info` and `uncatalogued: true` in the summary, and the run
+prints a warning with the audit id and the two Lighthouse versions. The run goes on. A test reads
+a recorded 13.7.0 report and fails on an audit id without a hint, so a Lighthouse upgrade must
+extend the map first.
 
 ## The Fix Loop {#the-fix-loop}
 
