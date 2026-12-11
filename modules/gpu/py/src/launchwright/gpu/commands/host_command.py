@@ -45,10 +45,11 @@ from pydantic import ValidationError
 
 from ..agent.services.agent import UPDATE_TIMEOUT, AgentSettings, HostAgent
 from ..agent.services.client import BROKER_PROXY, HttpBrokerClient
-from ..agent.services.join import TailnetJoin, free_port, node_name
+from ..agent.services.join import TailnetJoin, free_port
 from ..agent.services.process import ProcessSpawner, SubprocessSpawner
 from ..agent.services.vram import VramReader, VramReading, run_tool
 from ..fleet.drivers.gpu_provider.contract import SELF_DESTROY, GpuProvider, HostKeys
+from ..fleet.drivers.host_join.contract import node_name
 from ..fleet.services.env import BROKER_TOKEN, HOST_ID, JOIN_KEY, JOIN_SERVER
 from ..fleet.services.manager import GpuFleetManager
 from ..watchdog.services.watchdog import BeatFile, HostWatchdog

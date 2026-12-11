@@ -6,15 +6,20 @@ const HOME = '/home/dev';
 
 describe('devTailnetRoot', () => {
   it('takes DEV_TAILNET_DIR before XDG_STATE_HOME', () => {
-    expect(devTailnetRoot({ DEV_TAILNET_DIR: '/srv/tailnet', XDG_STATE_HOME: '/state' }, HOME)).toBe('/srv/tailnet');
+    expect(devTailnetRoot({ DEV_TAILNET_DIR: '/srv/tailnet', XDG_STATE_HOME: '/state' }, HOME, 'linux')).toBe('/srv/tailnet');
   });
 
   it('puts dev-tailscale under XDG_STATE_HOME when it is set', () => {
-    expect(devTailnetRoot({ XDG_STATE_HOME: '/state' }, HOME)).toBe('/state/dev-tailscale');
+    expect(devTailnetRoot({ XDG_STATE_HOME: '/state' }, HOME, 'linux')).toBe('/state/dev-tailscale');
   });
 
-  it('falls back to the local state folder of the home', () => {
-    expect(devTailnetRoot({ DEV_TAILNET_DIR: '', XDG_STATE_HOME: '' }, HOME)).toBe(join(HOME, '.local', 'state', 'dev-tailscale'));
+  it.each(['linux', 'darwin'] as const)('falls back to the local state folder of the home on %s', (platform) => {
+    expect(devTailnetRoot({ DEV_TAILNET_DIR: '', XDG_STATE_HOME: '' }, HOME, platform)).toBe(join(HOME, '.local', 'state', 'dev-tailscale'));
+  });
+
+  it('puts dev-tailscale under LOCALAPPDATA on win32, else under AppData\\Local of the profile', () => {
+    expect(devTailnetRoot({ LOCALAPPDATA: 'C:\\Users\\Dev\\AppData\\Local' }, 'C:\\Users\\Dev', 'win32')).toBe('C:\\Users\\Dev\\AppData\\Local\\dev-tailscale');
+    expect(devTailnetRoot({}, 'C:\\Users\\Dev', 'win32')).toBe('C:\\Users\\Dev\\AppData\\Local\\dev-tailscale');
   });
 });
 

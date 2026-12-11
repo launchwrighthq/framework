@@ -1,7 +1,8 @@
 import { stat, utimes, writeFile } from 'node:fs/promises';
+import { connect, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/kernel/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   admits,
   allows,
@@ -9,12 +10,15 @@ import {
   certAction,
   certArgs,
   checkConfig,
+  configReader,
   createLocalAccess,
   findInstance,
   parseArgs,
   parseLanEntry,
   type ProgramConfig,
   serveTarget,
+  serveTargets,
+  TARGET_CACHE_MS,
 } from '../../../src/services/local-access-program.mjs';
 import { rejection } from '../../support/stubs.mts';
 
@@ -23,7 +27,7 @@ const LAN = { address: '192.0.2.10', allow: ['192.0.2.20', '198.51.100.0/24'] };
 const HOUR_MS = 3_600_000;
 
 /** Local access on a fake `tailscale`, with the lines that it logs and the calls that it runs. */
-async function makeAccess(run?: (args: string[]) => Promise<void>): Promise<{ access: ReturnType<typeof createLocalAccess>; config: ProgramConfig; logs: string[]; calls: string[][]; clock: { now: number } }> {
+async function makeAccess(run?: (args: string[]) => Promise<void>, platform: 'linux' | 'win32' = 'linux'): Promise<{ access: ReturnType<typeof createLocalAccess>; config: ProgramConfig; logs: string[]; calls: string[][]; clock: { now: number } }> {
   const config: ProgramConfig = { tailscale: 'tailscale', certDir: join(await tmpDir(), 'certs'), certMaxAgeHours: 12, instances: [SHOP], lan: LAN };
   const logs: string[] = [];
   const calls: string[][] = [];
@@ -36,7 +40,7 @@ async function makeAccess(run?: (args: string[]) => Promise<void>): Promise<{ ac
     },
     now: () => clock.now,
     log: (line) => logs.push(line),
-    platform: 'linux',
+    platform,
   });
   return { access, config, logs, calls, clock };
 }
@@ -125,6 +129,15 @@ describe('createLocalAccess', () => {
     expect((await stat(files.key)).mode & 0o777).toBe(0o600);
   });
 
+  it('leaves the key file mode as tailscale cert wrote it on win32', async () => {
+    const writeKey = async (args: string[]): Promise<void> => {
+      for (const arg of args.filter((a) => a.startsWith('--cert-file=') || a.startsWith('--key-file='))) await writeFile(arg.slice(arg.indexOf('=') + 1), 'pem', { mode: 0o640 });
+    };
+    const { access, config } = await makeAccess(writeKey, 'win32');
+    const files = await access.certificateFiles(config, SHOP);
+    expect((await stat(files.key)).mode & 0o777).toBe(0o640);
+  });
+
   it('keeps a certificate below the max age and asks again at the max age', async () => {
     const { access, config, calls, clock } = await makeAccess(writeCertificate);
     const files = await access.certificateFiles(config, SHOP);
@@ -159,6 +172,99 @@ describe('createLocalAccess', () => {
       throw new Error('the control server did not answer');
     });
     expect((await rejection(access.certificateFiles(config, SHOP))).message).toBe('the control server did not answer');
+  });
+});
+
+describe('serveTargets', () => {
+  const TARGET_PORT = 41080;
+  const TARGET = { host: '127.0.0.1', port: TARGET_PORT };
+  const STATUS = JSON.stringify({ Web: { 'shop-bench.tailnet.test:443': { Handlers: { '/': { Proxy: `http://${TARGET.host}:${TARGET.port}` } } } } });
+
+  function targets() {
+    const clock = { now: 0 };
+    const calls: string[][] = [];
+    let fails = false;
+    const t = serveTargets({
+      run: async (_file, args) => {
+        calls.push(args);
+        if (fails) throw new Error('daemon down');
+        return STATUS;
+      },
+      now: () => clock.now,
+    });
+    return { t, clock, calls, fail: (on: boolean) => (fails = on) };
+  }
+
+  const config = { tailscale: 'tailscale', certDir: '/certs', certMaxAgeHours: 12, instances: [SHOP] };
+
+  it('runs one tailscale serve status for many connections of one port within the cache time', async () => {
+    const { t, clock, calls } = targets();
+    const all = await Promise.all([1, 2, 3].map(() => t.get(config, SHOP, 443)));
+    expect(all).toEqual([1, 2, 3].map(() => TARGET));
+    clock.now = TARGET_CACHE_MS - 1;
+    await t.get(config, SHOP, 443);
+    expect(calls).toHaveLength(1);
+    clock.now = TARGET_CACHE_MS;
+    await t.get(config, SHOP, 443);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('asks again after a failed call and after a drop', async () => {
+    const { t, calls, fail } = targets();
+    fail(true);
+    await expect(t.get(config, SHOP, 443)).rejects.toThrow('daemon down');
+    fail(false);
+    expect(await t.get(config, SHOP, 443)).toEqual(TARGET);
+    t.drop(SHOP, 443);
+    await t.get(config, SHOP, 443);
+    expect(calls).toHaveLength(3);
+  });
+});
+
+describe('configReader', () => {
+  it('parses the config file again only when its mtime changes', async () => {
+    const file = join(await tmpDir(), 'config.json');
+    const first = { tailscale: 'tailscale', certDir: '/certs', certMaxAgeHours: 12, instances: [SHOP] };
+    await writeFile(file, JSON.stringify(first));
+    await utimes(file, 1000, 1000);
+    const read = configReader(file);
+    expect(read()).toEqual(first);
+    // Same mtime: the reader keeps the parsed copy and never reads the new text.
+    await writeFile(file, JSON.stringify({ ...first, certMaxAgeHours: 6 }));
+    await utimes(file, 1000, 1000);
+    expect(read().certMaxAgeHours).toBe(12);
+    await utimes(file, 2000, 2000);
+    expect(read().certMaxAgeHours).toBe(6);
+  });
+});
+
+describe('createLocalAccess listen', () => {
+  const sockets: Socket[] = [];
+  const closers: Array<() => Promise<void>> = [];
+  afterEach(async () => {
+    for (const s of sockets.splice(0)) s.destroy();
+    await Promise.all(closers.splice(0).map((close) => close()));
+  });
+
+  it('closes each connection past maxConnections of a listener at once', async () => {
+    const access = createLocalAccess(() => ({ tailscale: 'tailscale', certDir: '/certs', certMaxAgeHours: 12, instances: [SHOP] }), {
+      run: async () => '',
+      now: () => 0,
+      log: () => undefined,
+      platform: 'linux',
+      maxConnections: 1,
+    });
+    closers.push(() => access.close());
+    const [bound] = await access.listen([{ address: '127.0.0.1', port: 0 }]);
+    const open = (): Promise<Socket> =>
+      new Promise((resolve) => {
+        const s = connect({ host: '127.0.0.1', port: bound!.port }, () => resolve(s));
+        sockets.push(s);
+      });
+    const first = await open();
+    const second = await open();
+    await new Promise((resolve) => second.once('close', resolve));
+    expect({ first: first.destroyed, second: second.destroyed }).toEqual({ first: false, second: true });
   });
 });
 

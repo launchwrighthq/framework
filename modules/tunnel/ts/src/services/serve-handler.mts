@@ -8,8 +8,8 @@ const serveStatus = z.looseObject({
     .nullish(),
 });
 
-/** The time that one connect to a handler target gets. A loopback port answers or refuses at once. */
-const CONNECT_MS = 1000;
+/** The time that one connect to a handler target gets: the default of driver key `handlerConnectMs`. A loopback port answers or refuses at once. */
+export const CONNECT_MS = 1000;
 
 /** The local server that a Serve handler sends its requests to. */
 export interface HandlerTarget {
@@ -71,15 +71,15 @@ export function busyHandler(driver: string, daemon: string, httpsPort: number, t
   );
 }
 
-/** True when a program accepts a TCP connection at `target`. */
-export function portListens(target: HandlerTarget): Promise<boolean> {
+/** True when a program accepts a TCP connection at `target` within `timeoutMs`. */
+export function portListens(target: HandlerTarget, timeoutMs = CONNECT_MS): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = connect({ host: target.host, port: target.port });
     const done = (open: boolean): void => {
       socket.destroy();
       resolve(open);
     };
-    socket.setTimeout(CONNECT_MS, () => done(false));
+    socket.setTimeout(timeoutMs, () => done(false));
     socket.once('connect', () => done(true));
     // A refused or unreachable target has no listener, which is the answer and no failure.
     socket.once('error', () => done(false));

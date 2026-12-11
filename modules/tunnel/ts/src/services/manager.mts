@@ -29,7 +29,7 @@ export class TunnelManager extends Manager<TunnelDriver> {
   constructor(
     config: ManagerConfig & { readiness?: ReadinessConfig | undefined; targetHost?: string | undefined },
     container: Container,
-    private readonly deps: ToolDriverDeps = {},
+    private readonly deps: ToolDriverDeps,
   ) {
     super(config, container);
   }

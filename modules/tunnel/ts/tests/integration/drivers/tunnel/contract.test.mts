@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CloudflaredTunnelDriver, NgrokTunnelDriver, TailscaleTunnelDriver, type TunnelDriver } from '../../../../src/index.mts';
 import { readinessStub, type ReadinessStub, type ReadinessStubOptions, tunnelContract } from '../../../../src/testing/index.mts';
 import { BIN, ended, rejection } from '../../../support/stubs.mts';
+import { HOST } from '../../../support/drivers.mts';
 
 // Each real driver runs the contract against a stub binary from fixtures/bin. A stub is a child
 // process, so these runs are integration tests. tests/contract/tunnel.test.mts runs the fake driver. The readiness
@@ -14,9 +15,9 @@ const FIRST_FAILS: ReadinessStubOptions = { nxdomainFirst: 1, failFirst: 1 };
 type Make = (stub: ReadinessStub, cfg?: Record<string, unknown>) => TunnelDriver;
 
 const DRIVERS: Array<[string, Make]> = [
-  ['cloudflared', (stub, cfg = {}) => new CloudflaredTunnelDriver({ binary: join(BIN, 'cloudflared'), timeoutMs: 5000, ...cfg }, { readiness: stub.deps })],
-  ['ngrok', (stub, cfg = {}) => new NgrokTunnelDriver({ binary: join(BIN, 'ngrok'), timeoutMs: 5000, ...cfg }, { readiness: stub.deps })],
-  ['tailscale', (stub, cfg = {}) => new TailscaleTunnelDriver({ binary: join(BIN, 'tailscale'), timeoutMs: 5000, ...cfg }, { readiness: stub.deps })],
+  ['cloudflared', (stub, cfg = {}) => new CloudflaredTunnelDriver({ binary: join(BIN, 'cloudflared'), timeoutMs: 5000, ...cfg }, { host: HOST, readiness: stub.deps })],
+  ['ngrok', (stub, cfg = {}) => new NgrokTunnelDriver({ binary: join(BIN, 'ngrok'), timeoutMs: 5000, ...cfg }, { host: HOST, readiness: stub.deps })],
+  ['tailscale', (stub, cfg = {}) => new TailscaleTunnelDriver({ binary: join(BIN, 'tailscale'), timeoutMs: 5000, ...cfg }, { host: HOST, readiness: stub.deps })],
 ];
 
 for (const [name, make] of DRIVERS) {
@@ -70,7 +71,7 @@ describe('readiness of each tool driver', () => {
     const stub = await readinessStub({ always: 530 });
     try {
       let pid: number | undefined;
-      const d = new CloudflaredTunnelDriver({ binary: join(BIN, 'cloudflared'), timeoutMs: 5000, readiness: { timeoutMs: 1000 } }, {
+      const d = new CloudflaredTunnelDriver({ binary: join(BIN, 'cloudflared'), timeoutMs: 5000, readiness: { timeoutMs: 1000 } }, { host: HOST,
         readiness: {
           ...stub.deps,
           clock: {

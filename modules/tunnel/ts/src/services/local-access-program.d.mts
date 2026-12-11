@@ -50,6 +50,14 @@ export interface ProgramDeps {
   log(line: string): void;
   /** A `process.platform` value. `win32` gets no file mode on the key file. */
   platform: string;
+  /** The open connections of one listener. Default `MAX_CONNECTIONS`. */
+  maxConnections?: number;
+}
+
+/** The Serve target of each instance and port, cached for `ttlMs`. */
+export interface ServeTargets {
+  get(config: ProgramConfig, instance: ProgramInstance, port: number): Promise<{ host: string; port: number } | undefined>;
+  drop(instance: ProgramInstance, port: number): void;
 }
 
 export interface CertificateFiles {
@@ -79,4 +87,8 @@ export function certArgs(endpoint: string | undefined, files: CertificateFiles, 
 export function badGateway(instance: string, reason: string): string;
 export function checkConfig(raw: unknown): ProgramConfig;
 export function createLocalAccess(readConfig: () => ProgramConfig, deps: ProgramDeps): LocalAccess;
+export const TARGET_CACHE_MS: number;
+export const MAX_CONNECTIONS: number;
+export function serveTargets(deps: Pick<ProgramDeps, 'run' | 'now'>, ttlMs?: number): ServeTargets;
+export function configReader(file: string): () => ProgramConfig;
 export function main(argv: readonly string[]): Promise<void>;

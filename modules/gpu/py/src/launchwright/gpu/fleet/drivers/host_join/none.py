@@ -22,3 +22,9 @@ class NoneHostJoin(BaseDriver):
 
     def key(self, label: str) -> JoinKey | None:
         return None
+
+    def discard(self, key: JoinKey) -> None:
+        return None
+
+    def remove(self, label: str) -> None:
+        return None

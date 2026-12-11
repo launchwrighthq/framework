@@ -60,25 +60,28 @@ function shPart(part: ServicePart): string[] {
 
 const psLines = (text: string): string => `@(${text.replace(/\n$/, '').split('\n').map(psq).join(', ')})`;
 
+/** UTF-8 with no byte order mark: the hosts file keeps each line outside the block as it was. */
+const PS_UTF8 = '(New-Object System.Text.UTF8Encoding $false)';
+
 function psHosts(change: HostsChange): string[] {
   return [
     `$hosts = ${psq(change.path)}`,
     '$kept = @()',
     '$skip = $false',
-    'foreach ($line in @(Get-Content -LiteralPath $hosts)) {',
+    `foreach ($line in [System.IO.File]::ReadAllLines($hosts, ${PS_UTF8})) {`,
     `  if ($line -ceq ${psq(HOSTS_BEGIN)}) { $skip = $true }`,
     '  if (-not $skip) { $kept += $line }',
     `  if ($line -ceq ${psq(HOSTS_END)}) { $skip = $false }`,
     '}',
     ...(change.block === undefined ? [] : [`$kept += ${psLines(change.block)}`]),
-    'Set-Content -LiteralPath $hosts -Value $kept -Encoding ascii',
+    `[System.IO.File]::WriteAllLines($hosts, [string[]]$kept, ${PS_UTF8})`,
   ];
 }
 
 function psPart(part: ServicePart): string[] {
   const path = psq(part.path);
   if (part.text === undefined) return [...part.remove.before, `Remove-Item -LiteralPath ${path} -Force -ErrorAction SilentlyContinue`, ...part.remove.after];
-  return [...part.install.before, `[System.IO.File]::WriteAllLines(${path}, [string[]]${psLines(part.text)}, (New-Object System.Text.UTF8Encoding $false))`, ...part.install.after];
+  return [...part.install.before, `[System.IO.File]::WriteAllLines(${path}, [string[]]${psLines(part.text)}, ${PS_UTF8})`, ...part.install.after];
 }
 
 const WHAT = 'It changes the hosts block, the files of the local access service and its firewall rules, and nothing else.';
