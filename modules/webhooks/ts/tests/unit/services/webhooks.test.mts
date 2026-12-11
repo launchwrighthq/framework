@@ -71,6 +71,33 @@ describe('endpoints', () => {
   });
 });
 
+describe('endpoint events in the transaction of the change', () => {
+  /** A transport that throws stands for an outbox write that fails in the transaction of the change. */
+  function failOutbox(w: World): void {
+    w.app.events.setTransport(async () => {
+      throw new Error('outbox write failed');
+    });
+  }
+
+  it('stores no endpoint when the event write of its create fails', async () => {
+    const w = await start(() => new Response(null));
+    failOutbox(w);
+    await expect(w.webhooks.createEndpoint(SYSTEM_A, { url: 'https://hooks.example/in', events: ['*'] })).rejects.toThrow('outbox write failed');
+    expect(await w.db.select().from(endpoints)).toEqual([]);
+  });
+
+  it('keeps the endpoint as it was when the event write of a change fails', async () => {
+    const w = await start(() => new Response(null));
+    const { endpoint } = await w.webhooks.createEndpoint(SYSTEM_A, { url: 'https://hooks.example/in', events: ['*'] });
+    const [before] = await w.db.select().from(endpoints);
+    failOutbox(w);
+    await expect(w.webhooks.updateEndpoint(SYSTEM_A, endpoint.id, { active: false })).rejects.toThrow('outbox write failed');
+    await expect(w.webhooks.rotateSecret(SYSTEM_A, endpoint.id)).rejects.toThrow('outbox write failed');
+    await expect(w.webhooks.deleteEndpoint(SYSTEM_A, endpoint.id)).rejects.toThrow('outbox write failed');
+    expect(await w.db.select().from(endpoints)).toEqual([before]);
+  });
+});
+
 describe('publish and delivery', () => {
   it('fans out to the active endpoints whose filter takes the event, and signs each attempt', async () => {
     const w = await start(() => new Response('ok', { status: 200 }));

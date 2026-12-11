@@ -60,3 +60,11 @@ async def test_signs_with_the_session_token_and_the_service_of_the_driver() -> N
     assert request.headers["x-amz-security-token"] == "fixture-session"
     assert f"/{REGION}/secretsmanager/aws4_request" in request.headers["authorization"]
     assert "x-amz-security-token" in request.headers["authorization"]
+
+
+async def test_sends_each_request_with_the_timeout_seconds_of_the_config() -> None:
+    cloud = StubCloud({"A": "1"})
+    driver = _ssm(cloud, timeoutSeconds=42, **STATIC_CREDENTIALS)
+    assert await driver.get("A") == "1"
+    timeout = cloud.requests[0].extensions["timeout"]
+    assert timeout == {"connect": 42.0, "read": 42.0, "write": 42.0, "pool": 42.0}

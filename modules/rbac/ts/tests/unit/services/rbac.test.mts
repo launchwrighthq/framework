@@ -421,3 +421,43 @@ describe('RbacStore: events', () => {
     ]);
   });
 });
+
+describe('RbacStore: events in the transaction of the change', () => {
+  /** An emit that throws stands for an outbox write that fails in the transaction of the change. */
+  function failingStore(): RbacStore {
+    const events: Pick<EventBus, 'emit'> = {
+      emit: async () => {
+        throw new Error('outbox write failed');
+      },
+    };
+    return new RbacStore(db, registry, { events });
+  }
+
+  it('rolls back a created role when its event write fails', async () => {
+    expect(await failure(failingStore().createRole(SYSTEM, { slug: 'editor', label: 'Editor' }))).toMatchObject({ message: 'outbox write failed' });
+    expect(await db.$count(roles)).toBe(0);
+  });
+
+  it('rolls back a grant and a revoke when their event write fails', async () => {
+    const editor = await role('editor', ['notes.read']);
+    const store = failingStore();
+    await failure(store.grant(SYSTEM, editor, ['notes.write']));
+    await failure(store.revoke(SYSTEM, editor, ['notes.read']));
+    expect((await db.select().from(rolePermissions)).map((r) => r.permission)).toEqual(['notes.read']);
+  });
+
+  it('rolls back an assign and an unassign when their event write fails', async () => {
+    const editor = await role('editor', ['notes.read']);
+    await rbac.assign(SYSTEM, 'u1', editor, TENANT_A);
+    const store = failingStore();
+    await failure(store.assign(SYSTEM, 'u2', editor, TENANT_A));
+    await failure(store.unassign(SYSTEM, 'u1', editor, TENANT_A));
+    expect((await db.select().from(userRoles)).map((r) => r.userId)).toEqual(['u1']);
+  });
+
+  it('rolls back a deleted role when its event write fails', async () => {
+    const editor = await role('editor', ['notes.read']);
+    await failure(failingStore().deleteRole(SYSTEM, editor));
+    expect(await db.$count(roles)).toBe(1);
+  });
+});
