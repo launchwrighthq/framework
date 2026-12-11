@@ -30,8 +30,8 @@ sources:
   - modules/payments/ts/src/testing/index.mts
   - modules/payments/ts/src/testing/contract.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:2d55b686186fdffba6ad1f80eb86d05448a5c1d89d0bf7ce9b8b25ff85e23205
+  commit: c8ee6147f
+  hash: sha256:ec5374f24f631752dd360ed2117a33fae9723562c924aeaa605a69e6b7e6085b
 ---
 
 # Payments
