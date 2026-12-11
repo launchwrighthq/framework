@@ -51,8 +51,8 @@ sources:
   - playground/apps/vite.tunnel.ts
   - modules/dev/ts/src/config.mts
 synced:
-  commit: bf0f154dc
-  hash: sha256:ef046e521f8747ddf348331ce8102f956420e65921cb887afc4a6a49f6eed5f1
+  commit: "3400e7124"
+  hash: sha256:c13dc097e041df2d5f0fc850d4d8b7f227de70920e89490ab1333aac72648584
 ---
 
 # Tunnels
