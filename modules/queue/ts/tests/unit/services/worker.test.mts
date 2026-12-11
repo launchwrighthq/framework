@@ -170,6 +170,22 @@ describe('worker on the postgres driver', () => {
     expect(ran).toEqual([a.kind]);
   });
 
+  it('takes no wake message while it has no job kind', async () => {
+    const clock = fakeClock();
+    const fake = new FakeQueueDriver({ clock });
+    const takeWake = vi.fn(async () => {
+      await clock.sleep(100);
+      return null;
+    });
+    const woken = Object.assign(fake, { takeWake });
+    const w = new QueueWorker({ driver: woken, jobs: () => new Map(), container: createContainer(), log }, { concurrency: 1, pollMs: 100 });
+    w.start();
+    // Two poll intervals: the idle loop runs at least twice.
+    await clock.advance(250);
+    await w.stop();
+    expect(takeWake).not.toHaveBeenCalled();
+  });
+
   it('refuses a concurrency below 1', () => {
     expect(() => new QueueWorker({ driver: new FakeQueueDriver(), jobs: () => new Map(), container: createContainer(), log }, { concurrency: 0 })).toThrow(LaunchwrightError);
   });

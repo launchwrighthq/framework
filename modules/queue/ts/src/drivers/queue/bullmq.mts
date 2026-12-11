@@ -10,12 +10,6 @@ import { PostgresQueueDriver, pythonTableKeys } from './postgres.mts';
 /** How long `takeWake` sleeps between two reads of its queues: the default of key `pollSliceMs`. */
 const POLL_SLICE_MS = 100;
 
-/** The BullMQ lock of a taken wake message, in milliseconds. A taker that dies holds the message for this long. */
-const WAKE_LOCK_MS = 30_000;
-
-/** The longest wait for the TCP connect to Redis, for the first connect result and for the answer to one command, in milliseconds. */
-const CONNECT_TIMEOUT_MS = 5_000;
-
 /**
  * Config of the `bullmq` driver.
  * - `url`: the Redis URL. Required.
@@ -24,6 +18,9 @@ const CONNECT_TIMEOUT_MS = 5_000;
  * - `lanes`, `defaultLane`: the lane map; the queue manager fills them from `queue.lanes` and `queue.defaultLane`.
  * - `pollOnly`: kind patterns, without a payload rule, whose jobs get no wake message. A worker claims them by poll. Default `[]`.
  * - `pollSliceMs`: how long `takeWake` sleeps between two reads of its queues. Default 100.
+ * - `wakeLockMs`: the BullMQ lock of a taken wake message. A taker that dies holds the message for this long. Default 30000.
+ * - `maxStalls`: the stalls of one wake message after which BullMQ marks it failed. Default 1.
+ * - `connectTimeoutMs`: the longest wait for the TCP connect to Redis, for the first connect result and for the answer to one command. Default 5000.
  */
 export const bullMqQueueConfig = z.strictObject({
   url: z.string().min(1),
@@ -33,6 +30,9 @@ export const bullMqQueueConfig = z.strictObject({
   defaultLane: z.string().min(1).default(DEFAULT_LANE),
   pollOnly: z.array(z.string().min(1)).default([]),
   pollSliceMs: z.number().int().positive().default(POLL_SLICE_MS),
+  wakeLockMs: z.number().int().positive().default(30_000),
+  maxStalls: z.number().int().positive().default(1),
+  connectTimeoutMs: z.number().int().positive().default(5_000),
   /** The database URL of the Python driver. */
   dbUrl: z.string().min(1).optional(),
   ...pythonTableKeys,
@@ -135,7 +135,8 @@ export class BullMqQueueDriver extends PostgresQueueDriver {
     this.sdk ??= Promise.all([import('bullmq'), import('ioredis')]).then(([bull, redis]) => {
       // BullMQ needs maxRetriesPerRequest null. Without the offline queue, a command fails at once while the connection is down.
       // commandTimeout fails a command that gets no answer, and socketTimeout ends the silent connection, so the next command fails at once.
-      const limits = { connectTimeout: CONNECT_TIMEOUT_MS, commandTimeout: CONNECT_TIMEOUT_MS, socketTimeout: CONNECT_TIMEOUT_MS };
+      const timeout = this.cfg.connectTimeoutMs;
+      const limits = { connectTimeout: timeout, commandTimeout: timeout, socketTimeout: timeout };
       const connection = this.given ?? new redis.Redis(this.cfg.url, { lazyConnect: true, maxRetriesPerRequest: null, enableOfflineQueue: false, ...limits });
       if (this.given === undefined) connection.on('error', (err) => this.redisError(err));
       return { Queue: bull.Queue, Worker: bull.Worker, connection, first: this.bounded(firstConnect(connection)) };
@@ -143,11 +144,12 @@ export class BullMqQueueDriver extends PostgresQueueDriver {
     return this.sdk;
   }
 
-  /** The result of `first`, or a `queue.bullmq.connect` error when `first` is open after `CONNECT_TIMEOUT_MS` on the driver clock. */
+  /** The result of `first`, or a `queue.bullmq.connect` error when `first` is open after `connectTimeoutMs` on the driver clock. */
   private async bounded(first: Promise<unknown>): Promise<unknown> {
     const stop = new AbortController();
-    const late = (this.clock ?? systemClock).sleep(CONNECT_TIMEOUT_MS, stop.signal).then(
-      () => new LaunchwrightError('queue.bullmq.connect', `Redis gave no connect result in ${CONNECT_TIMEOUT_MS} ms.`, { context: { key: 'url' } }),
+    const timeout = this.cfg.connectTimeoutMs;
+    const late = (this.clock ?? systemClock).sleep(timeout, stop.signal).then(
+      () => new LaunchwrightError('queue.bullmq.connect', `Redis gave no connect result in ${timeout} ms.`, { context: { key: 'url' } }),
       () => undefined,
     );
     try {
@@ -187,10 +189,10 @@ export class BullMqQueueDriver extends PostgresQueueDriver {
         connection: sdk.connection,
         prefix: this.cfg.prefix,
         autorun: false,
-        lockDuration: WAKE_LOCK_MS,
+        lockDuration: this.cfg.wakeLockMs,
         stalledInterval: this.cfg.stalledIntervalMs,
-        // A stalled message returns to wait once. BullMQ marks it failed on the second stall, and `next` removes it.
-        maxStalledCount: 1,
+        // With the default 1, a stalled message returns to wait once. BullMQ marks it failed on the next stall, and `next` removes it.
+        maxStalledCount: this.cfg.maxStalls,
         // A message of another producer may carry no remove option.
         removeOnComplete: { count: 0 },
         removeOnFail: { count: 0 },
@@ -211,7 +213,7 @@ export class BullMqQueueDriver extends PostgresQueueDriver {
   async publish(wake: Wake): Promise<void> {
     if (this.cfg.pollOnly.some((p) => kindMatches(p, wake.kind))) return;
     try {
-      const queue = await this.queue(this.lanes.laneOf(wake.kind));
+      const queue = await this.queue(this.lanes.laneOf(wake.kind, wake.payload));
       // A second wake of one job and generation has the same BullMQ id, so it adds nothing.
       await queue.add(wake.kind, { id: wake.id, generation: wake.generation }, { jobId: `${wake.id}.${wake.generation}`, attempts: 1, removeOnComplete: true, removeOnFail: true });
     } catch (err) {
@@ -228,7 +230,7 @@ export class BullMqQueueDriver extends PostgresQueueDriver {
     const id = await super.enqueue(j);
     const due = j.runAt === undefined || j.runAt.getTime() <= (this.clock ?? systemClock).now();
     // A new row has generation 0. A dedupe hit holds its own generation, so this wake is stale there and dropped.
-    if (due && j.tx === undefined) await this.publish({ kind: j.kind, id, generation: 0 });
+    if (due && j.tx === undefined) await this.publish({ kind: j.kind, id, generation: 0, payload: j.payload });
     return id;
   }
 
@@ -238,7 +240,7 @@ export class BullMqQueueDriver extends PostgresQueueDriver {
     const now = (this.clock ?? systemClock).now();
     for (const [i, j] of list.entries()) {
       const id = ids[i];
-      if (id !== undefined && (j.runAt === undefined || j.runAt.getTime() <= now)) await this.publish({ kind: j.kind, id, generation: 0 });
+      if (id !== undefined && (j.runAt === undefined || j.runAt.getTime() <= now)) await this.publish({ kind: j.kind, id, generation: 0, payload: j.payload });
     }
     return ids;
   }

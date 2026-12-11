@@ -198,9 +198,11 @@ export class PostgresQueueDriver extends BaseDriver implements QueueDriver {
 
   /**
    * Claims the job of one wake message. Null when the job is not due, not of `kinds`,
-   * of a paused kind, or holds a newer generation: the message is stale.
+   * of a paused kind, or holds a newer generation: the message is stale. An empty `kinds`
+   * claims nothing: a taker with no kind can run no job.
    */
   async claimOne(id: string, generation: number, kinds: string[], owner: string, leaseMs: number): Promise<ClaimedJob | null> {
+    if (kinds.length === 0) return null;
     const [row] = rowsOf<RawJob>(
       await this.db.execute(sql`update ${jobs} set state = 'running', lease_owner = ${owner}, lease_until = ${this.leaseEnd(leaseMs)},
           attempts = attempts + 1, updated_at = ${this.now()}

@@ -9,9 +9,28 @@ export function kindMatches(pattern: string, kind: string): boolean {
   return re.test(kind);
 }
 
+/** A kind pattern with an optional payload rule, `tenant.*[binding=api]`, as Python parses it. */
+const PAYLOAD_RULE = /^(?<kind>[^[\]]+)(?:\[(?<field>[a-z_][a-z0-9_]*)=(?<value>[^[\]]*)\])?$/;
+
+/** A payload value as Postgres `payload->>field` gives it: text as it is, JSON for the rest, null for none. */
+function fieldText(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
+/** True when the job matches `pattern`. A payload rule needs `payload`, and its field must read the value. */
+function patternMatches(pattern: string, kind: string, payload: unknown): boolean {
+  const rule = PAYLOAD_RULE.exec(pattern)?.groups;
+  if (rule === undefined || !kindMatches(rule.kind as string, kind)) return false;
+  if (rule.field === undefined) return true;
+  if (typeof payload !== 'object' || payload === null) return false;
+  return fieldText((payload as Record<string, unknown>)[rule.field]) === rule.value;
+}
+
 /**
  * The lane map of config `queue.lanes` and `queue.defaultLane`. The longest pattern that matches a
- * kind wins. A kind that matches no pattern goes to the default lane. The Python queue has the same rules.
+ * job wins. A job that matches no pattern goes to the default lane. The Python queue has the same rules,
+ * payload rules included: a pattern `tenant.*[binding=api]` matches only with the payload.
  */
 export class Lanes {
   constructor(
@@ -25,11 +44,14 @@ export class Lanes {
     return names.includes(this.defaultLane) ? names : [...names, this.defaultLane];
   }
 
-  /** The lane of `kind`. Throws `queue.lane.ambiguous` when two lanes have matching patterns of the same length. */
-  laneOf(kind: string): string {
+  /**
+   * The lane of a job of `kind` with `payload`. Without a payload, a payload rule matches nothing.
+   * Throws `queue.lane.ambiguous` when two lanes have matching patterns of the same length.
+   */
+  laneOf(kind: string, payload?: unknown): string {
     const best = new Map<string, number>();
     for (const [lane, patterns] of Object.entries(this.patterns)) {
-      for (const p of patterns) if (kindMatches(p, kind)) best.set(lane, Math.max(best.get(lane) ?? -1, p.length));
+      for (const p of patterns) if (patternMatches(p, kind, payload)) best.set(lane, Math.max(best.get(lane) ?? -1, p.length));
     }
     if (best.size === 0) return this.defaultLane;
     const top = Math.max(...best.values());

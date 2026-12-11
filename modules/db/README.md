@@ -613,6 +613,13 @@ generate_tables_py("contracts/db/snapshot.json", "src/app_ai/tables.py")
   `default=unix_seconds` or `default=json_default(<value>)`, and the file imports them from `launchwright.db`. A JSON column with `nullAs` `sql` gets `none_as_null=True`.
   `nullAs` `sql` on a column that is not `json` or `jsonb` fails with `db.snapshot.invalid`. The generated `tables.py` starts with `# ruff: noqa: E501, RUF022`, because a
   generated line can be longer than the line limit.
+- `after_commit(conn, deliver)` keeps `deliver` until `conn` commits, and drops it on a
+  rollback. `conn` is a `Session`, an `AsyncSession` or an `AsyncConnection` on psycopg. It
+  returns True when it keeps `deliver`, None when `conn` holds no open transaction, and False for
+  any other type, such as a sync `Connection`. A session gets one pair of listeners for all its
+  commits. An `AsyncConnection` delivers after its commit ends: the hook waits on the commit lock
+  of the psycopg connection and never polls. `launchwright.db` adds it to the kernel `EventBus`
+  at import, and the queue writers send the wake of a job through it.
 - `libpq_url(url)` of `launchwright.kernel` turns a SQLAlchemy URL (`postgresql+psycopg://`) into
   the `postgresql://` URL that psycopg and libpq read. The `queue`, `secrets` and test database
   code of Python call it before each `psycopg.connect`.

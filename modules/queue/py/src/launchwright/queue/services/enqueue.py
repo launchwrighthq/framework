@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+import psycopg
 from launchwright.db import lock_class
 from launchwright.kernel import BaseDriver, Driver, LaunchwrightError, trace_carrier
 from sqlalchemy.engine import Connection
@@ -33,7 +34,7 @@ from ..drivers.queue.contract import (
     check_enqueue,
     check_job_id,
 )
-from .runner import Row, after_commit, run_async, run_sync, text
+from .runner import Row, after_commit, run_async, run_psycopg, run_sync, text
 
 DEDUPE_LOCK = lock_class("queue.dedupe")
 """The advisory lock class ``queue.dedupe`` of the ``db`` lock registry, the same as in TS."""
@@ -154,6 +155,21 @@ def _rows_options(driver: Driver | None, options: dict[str, Any]) -> dict[str, A
             context={"driver": driver.name, "capability": "transactional"},
         )
     return {"table": found.table, **options}
+
+
+async def enqueue_psycopg(
+    conn: psycopg.AsyncConnection[Any],
+    kind: str,
+    payload: dict[str, Any],
+    *,
+    driver: Driver,
+    **options: Any,
+) -> Enqueued:
+    """Add one job in the open transaction of a psycopg ``AsyncConnection``, in the job table of
+    ``driver``. It sends no wake: the row is not visible before the commit, so the claim poll
+    finds it. A driver without job rows raises ``queue.capability``."""
+    statements = build_enqueue(kind, payload, **_rows_options(driver, options))
+    return enqueued(await run_psycopg(conn, statements))
 
 
 def _wake_after_commit(

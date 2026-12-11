@@ -262,8 +262,9 @@ class Worker:
 
     async def _idle(self, stop: asyncio.Event) -> ClaimedJob | None:
         """Wait one poll interval, or less when ``stop`` is set. On the ``rabbitmq`` driver,
-        ``wait_job`` waits instead and returns the job of a wake message."""
-        wait_job = getattr(self.driver, "wait_job", None)
+        ``wait_job`` waits instead and returns the job of a wake message. A worker with no job
+        takes no wake message."""
+        wait_job = getattr(self.driver, "wait_job", None) if self.jobs else None
         try:
             ready = False
             affinity: ClaimAffinity | None = None

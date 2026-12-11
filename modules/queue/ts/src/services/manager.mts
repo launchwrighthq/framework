@@ -473,10 +473,11 @@ export class QueueManager extends Manager<QueueDriver> {
     const scheduler = useScheduler
       ? new Scheduler(
           this.container.get(DB),
-          (def, o) => this.dispatch(def, undefined, this.driver().supports('dedupe') || this.driver().supports('exactlyOnceWindow') ? o : {}),
+          (def, o) => this.dispatch(def, undefined, this.driver().supports('dedupe') || this.driver().supports('exactlyOnceWindow') ? o : o.tx ? { tx: o.tx } : {}),
           this.log,
           this.driver().clock,
           this.settings.scheduler.lock ?? schedulerLockName(appName),
+          this.driver().supports('transactional') ? 'transaction' : 'dispatch-first',
         )
       : undefined;
     return new QueueWorker(
