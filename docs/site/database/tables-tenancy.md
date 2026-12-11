@@ -13,8 +13,8 @@ sources:
   - playground/packages/db/src/schema/notes.mts
   - playground/packages/db/src/extend/auth.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:e8f8b9381ac261ca38973ce71e2c7bfd0657d67e7afa69580a1f0c3a22f760d3
+  commit: b007769b8
+  hash: sha256:07b5c8c62dbfef8419e81bb04f8817a2d30922bfe532fe133f6feccaab82e128
 ---
 
 # Tables and Tenancy
@@ -256,6 +256,22 @@ db.tableName('queue', 'jobs'); // 'podcast_jobs'
 `tableName(module, key)` from `@launchwrighthq/db` gives the default name (`queue_jobs`). A `Db`
 with a map renames that name in each query, also inside `sql.identifier()`, so SQL that you write
 by hand can use it as an identifier.
+
+Two tables cannot share one default name. `table('app', 'queue_jobs')` and `table('queue', 'jobs')`
+both have the default name `queue_jobs`. A `Db` renames a table by its default name in the SQL
+text, so the map above would also send each query on the app table to `podcast_jobs`. Such a pair
+fails with `db.table.ambiguous`, with or without a map. `lw db schema` and `lw db diff` fail with
+it, and so does the boot of `dbProvider`. The message names both tables and the shared name:
+
+```text
+Tables app.queue_jobs and queue.jobs share the default name queue_jobs. Rename the key of one table.
+```
+
+Rename the key of your own table, then run `lw db diff <name>`. The module and the key identify a
+table, so the file holds a `DROP TABLE` of the old name and a `CREATE TABLE` of the new one. To keep
+the rows, replace the two statements with `ALTER TABLE "<old>" RENAME TO "<new>";` and a rename of
+each index and constraint whose name starts with the old name. A table that does not share its
+default name keeps it under any map.
 
 ### One Map per App {#one-map-per-app}
 

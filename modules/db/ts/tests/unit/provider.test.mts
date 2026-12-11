@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BootError, createApp } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { DB, dbProvider, DEFAULT_TENANT_ID, scopedQuery, TENANT_SCOPE, tenantScope } from '../../src/index.mts';
+import { col, DB, dbProvider, DEFAULT_TENANT_ID, scopedQuery, table, TENANT_SCOPE, tenantScope } from '../../src/index.mts';
 import { users } from '../support/auth-schema.mts';
 import { KIT_BASELINE, KIT_HISTORY } from '../support/drizzle-kit.mts';
 
@@ -39,6 +39,15 @@ describe('dbProvider', () => {
     expect(app.get(DB).tableName('auth', 'users')).toBe('members');
     expect(app.get(DB).select().from(users).toSQL().sql).toContain('from "members"');
     expect(app.bindings().find((b) => b.token === 'db')).toMatchObject({ boundBy: 'db', lifetime: 'singleton' });
+    await app.shutdown();
+  });
+
+  it('keeps the name of an app table when the map renames a module table', async () => {
+    const orders = table('app', 'orders', { id: col.id() });
+    const telegramUsers = table('telegram', 'users', { id: col.id() });
+    const app = await boot({ db: { driver: 'pglite', tables: { telegram: { users: 'telegram_module_users' } } } });
+    expect(app.get(DB).select().from(orders).toSQL().sql).toBe('select "id" from "orders"');
+    expect(app.get(DB).select().from(telegramUsers).toSQL().sql).toBe('select "id" from "telegram_module_users"');
     await app.shutdown();
   });
 

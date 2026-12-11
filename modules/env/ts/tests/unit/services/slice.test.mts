@@ -23,6 +23,12 @@ describe('sliceEnv', () => {
     }
   });
 
+  it('leaves a key with only an example unset, as lw dev gets it', async () => {
+    const registry = await loadEnvRegistry(FIXTURE_PATHS);
+    expect(registry.keys.find((k) => k.name === 'LOG_SAMPLE_RATE')?.example).toBe('0.25');
+    expect(sliceEnv(registry, 'api', registry.environments.local!)).not.toHaveProperty('LOG_SAMPLE_RATE');
+  });
+
   it('drops a value whose key the registry does not declare', async () => {
     const registry = await loadEnvRegistry(FIXTURE_PATHS);
     expect(sliceEnv(registry, 'ai', { UNDECLARED: 'x', LOG_JSON: 'false' })).toEqual({ LOG_JSON: 'false' });

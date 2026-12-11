@@ -3,11 +3,17 @@
 import { renderEnvFile } from './envfile.mts';
 import { type EnvKey, type EnvRegistry, scopeOf } from './registry.mts';
 
+/** A key that a launcher sets. No template lists it. */
+export const launcherKey = (key: EnvKey): boolean => key.launcher === true;
+
 /** A key that an app reads: scope `app` or `both`. The app templates list only these. */
-const appKey = (key: EnvKey): boolean => scopeOf(key) !== 'operator';
+const appKey = (key: EnvKey): boolean => scopeOf(key) !== 'operator' && !launcherKey(key);
 
 /** A key that the deploy run and CI read: scope `operator` or `both`. */
 export const operatorKey = (key: EnvKey): boolean => scopeOf(key) !== 'app';
+
+/** The value that a template shows: the default, else the example, else nothing. */
+const shownValue = (key: EnvKey): string => key.default ?? key.example ?? '';
 
 /** One key line of a hand-written `.env.ci.example` that the registry does not give, with its block title. */
 export interface CiExtraLine {
@@ -19,25 +25,27 @@ export interface CiExtraLine {
 /**
  * The template of one environment: a plain file in the layout of the master (L4), with every
  * app key of the registry. A secret key is blank. Another key holds its `[environments.<env>]`
- * value, else its default, else nothing. It is the checklist an operator fills for that environment.
+ * value, else its default, else its example, else nothing. It is the checklist an operator fills
+ * for that environment.
  */
 export function renderEnvTemplate(reg: EnvRegistry, env: string): string {
   const values: Record<string, string> = {};
   const own = reg.environments[env] ?? {};
-  for (const key of reg.keys.filter(appKey)) values[key.name] = key.secret ? '' : (own[key.name] ?? key.default ?? '');
+  for (const key of reg.keys.filter(appKey)) values[key.name] = key.secret ? '' : (own[key.name] ?? shownValue(key));
   return renderEnvFile(reg, values);
 }
 
 /**
  * `.env.ci.example`: a plain file of the operator and both keys, with the blocks and the order of
- * the declarations. A secret key is blank, another key holds its default. `extra` holds the key
- * lines of an existing file that the registry gives no operator scope: each stays in its block,
- * after the declared keys of that block, or in a block of its own at the end.
+ * the declarations. A secret key is blank, another key holds its default, else its example. A
+ * launcher key is left out. `extra` holds the key lines of an existing file that the registry
+ * gives no operator scope: each stays in its block, after the declared keys of that block, or in
+ * a block of its own at the end.
  */
 export function renderCiTemplate(reg: EnvRegistry, extra: CiExtraLine[] = []): string {
   const values: Record<string, string> = {};
-  const keys = reg.keys.filter(operatorKey);
-  for (const key of keys) values[key.name] = key.secret ? '' : (key.default ?? '');
+  const keys = reg.keys.filter((key) => operatorKey(key) && !launcherKey(key));
+  for (const key of keys) values[key.name] = key.secret ? '' : shownValue(key);
   const declared = renderEnvFile({ keys, environments: {} }, values);
   if (extra.length === 0) return declared;
   const blocks = new Map<string, string[]>();
@@ -58,13 +66,13 @@ export const TEMPLATE_TOP = [
 
 /**
  * One block per registry block, in the order of first declaration, for the app keys only. Each key
- * has its summary on the line above it. A key's value is its default. With `secretsBlank`, a
- * secret key is always blank. Environment values never go into the template.
+ * has its summary on the line above it. A key's value is its default, else its example. With
+ * `secretsBlank`, a secret key is always blank. Environment values never go into the template.
  */
 export function renderTemplate(reg: EnvRegistry, opts: { secretsBlank: boolean }): string {
   const blocks = new Map<string, string[]>();
   for (const key of reg.keys.filter(appKey)) {
-    const value = opts.secretsBlank && key.secret ? '' : (key.default ?? '');
+    const value = opts.secretsBlank && key.secret ? '' : shownValue(key);
     const lines = blocks.get(key.block) ?? [`# ${key.block}`];
     lines.push(`# ${key.summary}`, `${key.name}=${value}`);
     blocks.set(key.block, lines);

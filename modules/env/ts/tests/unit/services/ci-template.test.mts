@@ -19,6 +19,11 @@ describe('ciExtraLines', () => {
       { key: 'SENTRY_AUTH_TOKEN', block: 'Sentry', line: 'SENTRY_AUTH_TOKEN=' },
     ]);
   });
+
+  it('drops the line of a launcher key, so a rewrite leaves it out', () => {
+    const reg: EnvRegistry = { keys: [...REGISTRY.keys, key('WORKER_INDEX', 'Server', { launcher: true })], environments: {} };
+    expect(ciExtraLines(reg, '# Server\nPORT=3000\nWORKER_INDEX=0\n')).toEqual([{ key: 'PORT', block: 'Server', line: 'PORT=3000' }]);
+  });
 });
 
 describe('ciTemplateText', () => {

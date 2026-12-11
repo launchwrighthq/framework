@@ -36,6 +36,20 @@ describe('renderTemplate', () => {
     expect(text.endsWith('\n')).toBe(true);
   });
 
+  it('shows the example of a key without a default, and the default of a key with both', async () => {
+    const text = renderTemplate(await loadEnvRegistry(FIXTURE_PATHS), { secretsBlank: true });
+    expect(text).toContain('\nLOG_SAMPLE_RATE=0.25\n');
+    expect(text).toContain('\nLOG_JSON=true\n');
+  });
+
+  it('leaves a launcher key out, so a plain file that holds it fails L4', async () => {
+    const master = renderTemplate(await loadEnvRegistry(FIXTURE_PATHS), { secretsBlank: false });
+    expect(master).not.toContain('LOG_INSTANCE');
+    expect(checkLayout('# Logging\nLOG_LEVEL=info\nLOG_INSTANCE=web-1\n', master)).toEqual([
+      { line: 3, key: 'LOG_INSTANCE', rule: 'L4', message: 'key LOG_INSTANCE is not in the master' },
+    ]);
+  });
+
   it('leaves an operator-only key out and keeps a key of scope both', () => {
     const text = renderTemplate(SCOPED, { secretsBlank: true });
     expect(text).not.toContain('GHCR_TOKEN');
@@ -71,6 +85,14 @@ describe('renderCiTemplate', () => {
     expect(checkLayout(text, undefined, { plain: true })).toEqual([]);
   });
 
+  it('shows the example of an operator key and leaves an operator launcher key out', () => {
+    const reg: EnvRegistry = {
+      keys: [key('DEPLOY_HOST', 'Deploy', { scope: 'operator', example: 'node-1.example.test' }), key('DEPLOY_SLOT', 'Deploy', { scope: 'operator', launcher: true })],
+      environments: {},
+    };
+    expect(renderCiTemplate(reg)).toBe('# Deploy\nDEPLOY_HOST=node-1.example.test\n');
+  });
+
   it('writes an empty file for a registry with no operator key', () => {
     expect(renderCiTemplate({ keys: [key('PORT', 'Server')], environments: {} })).toBe('');
   });
@@ -79,5 +101,18 @@ describe('renderCiTemplate', () => {
 describe('renderEnvTemplate', () => {
   it('lists the app keys with the environment values and leaves an operator-only key out', () => {
     expect(renderEnvTemplate(SCOPED, 'production')).toBe('# Server\nPORT=8080\n\n# AWS\nAWS_REGION=\n');
+  });
+
+  it('shows the example where the key has no environment value and no default, and leaves a launcher key out', () => {
+    const reg: EnvRegistry = {
+      keys: [
+        key('PORT', 'Server', { example: '3000' }),
+        key('HOST', 'Server', { example: 'example.test' }),
+        key('API_TOKEN', 'Server', { secret: true, example: 'not-in-a-template' }),
+        key('WORKER_INDEX', 'Server', { launcher: true, default: '0' }),
+      ],
+      environments: { production: { HOST: 'app.example.test' } },
+    };
+    expect(renderEnvTemplate(reg, 'production')).toBe('# Server\nPORT=3000\nHOST=app.example.test\nAPI_TOKEN=\n');
   });
 });

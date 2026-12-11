@@ -25,8 +25,8 @@ sources:
   - cli/src/scaffold.mts
   - contracts/env.schema.json
 synced:
-  commit: 3918d7d8d
-  hash: sha256:2896e5c9fbb3a10d213fd204d024e335fbdbbfc40e00e059fba2a5e37897c319
+  commit: b007769b8
+  hash: sha256:0cf34c8007e03fd511a529f47075a045da37e774ab1ba152d6c5e2fdd8dae958
 ---
 
 # Environment
@@ -34,6 +34,7 @@ synced:
 - [Introduction](#introduction)
 - [Declaring Keys](#declaring-keys)
   - [Key Fields](#key-fields)
+  - [Examples and Launcher Keys](#examples-and-launcher-keys)
   - [Removing Unused Keys](#removing-unused-keys)
   - [Key Families](#key-families)
   - [Key Scope](#key-scope)
@@ -98,11 +99,13 @@ After the merge, every key must have `type`, `secret`, `summary` and `block`.
 | `secret` | `true` for a credential. A secret is blank in a template, and no command prints it. |
 | `required` | `true` when the app cannot boot without a value. The default is `false`. |
 | `default` | The value when the env file has none. It must match the type. |
+| `example` | A value that the templates show when the key has no `default`. It must match the type. Nothing reads it as a value. See [Examples and Launcher Keys](#examples-and-launcher-keys). |
 | `enum` | The allowed values of an `enum` key. |
 | `apps` | The apps, or the processes as `<app>.<process>`, that get the key in their slice beside the apps of its modules. |
 | `summary` | One line. The template writes it as the comment above the key line. |
 | `block` | The header of the block in the template: one to three words, no trailing colon. |
 | `scope` | `app` (the default), `operator` or `both`: who reads the key. See [Key Scope](#key-scope). |
+| `launcher` | `true` when a launcher sets the key. No template and no env file holds it. The default is `false`. |
 
 A problem names the file, the key and the field, never the value. Each `lw env` command that
 loads the registry, and the boot of the `env` provider, report every problem at once.
@@ -110,6 +113,32 @@ loads the registry, and the boot of the `env` provider, report every problem at 
 `LW_VERSION`, `LW_RELEASE`, `LW_COMMIT` and `LW_BUILT_AT` are build keys (`BUILD_KEYS`). The CI run
 sets them, so no env file holds them, and a declaration of one is a registry problem. See
 [Versioning and Releases](../operations/versioning.md#reading-the-stamp).
+
+### Examples and Launcher Keys {#examples-and-launcher-keys}
+
+A `default` is a real value: the Python loader and the release env of `lw deploy` fall back to it.
+To help the reader fill a file without such a fallback, give the key an `example`:
+
+```toml
+[keys.PODCAST_INDEX_URL]
+type = "url"
+secret = false
+required = true
+block = "Podcast index"
+apps = ["api"]
+summary = "Base URL of the podcast directory"
+example = "https://api.podcastindex.example/v1"
+```
+
+`.env.example` and `.env.staging.example` show the example as the value of the key. A key with
+both fields shows its `default`, and a secret key stays blank. The loader, `lw dev` and the release
+env never read `example`. So `PODCAST_INDEX_URL` stays unset until an env file sets it, and the
+release env refuses the release with `deploy.env.missing`.
+
+Some keys come from the program that starts a process, such as a worker index that a process
+manager exports. Mark such a key `launcher = true`. Every template leaves it out, and a plain env
+file that holds it fails layout rule L4, because the master does not hold it. A module `env.toml`
+and a key family take both fields.
 
 ### Removing Unused Keys {#removing-unused-keys}
 
@@ -279,7 +308,8 @@ PODCAST_INDEX_KEY=
 Edit `env.toml`, never the template. `lw env template` prints the master, with every secret
 blank, and `lw env template --write` writes it to `.env.example`. `lw env template --env staging
 --write` writes `.env.staging.example`. That file holds every key in the layout of the master. A
-secret stays blank, and every other key gets its `[environments.staging]` value or its default.
+secret stays blank, and every other key gets its `[environments.staging]` value, else its default,
+else its example.
 
 `lw env check` compares `.env.example` with the template of `env.toml`, line by line. The first
 line that differs is the finding `env.master.drift`. It names a key, never a value:
@@ -288,7 +318,8 @@ line that differs is the finding `env.master.drift`. It names a key, never a val
 /srv/podcasts/.env.example:12 env.master.drift the value of REDIS_URL differs from lw env template; run lw env template --write
 ```
 
-The master leaves out every `operator` key, so no app env file asks for one.
+The master leaves out every `operator` key, so no app env file asks for one. No template holds a
+`launcher` key.
 
 ### The Operator Template {#the-operator-template}
 

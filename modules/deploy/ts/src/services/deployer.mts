@@ -4,7 +4,7 @@ import { CLOCK, type Clock, CONFIG, type Container, DEV_RELEASE, LaunchwrightErr
 import { SECRETS, type SecretsDriver } from '@launchwrighthq/secrets';
 import type { AppRelease, ApplyHooks, ApplyResult, DeployTarget, NodePrepareResult, NodeStatus, Plan, Release } from '../drivers/target/contract.mts';
 import type { DeployConfig } from '../config.mts';
-import { type AppSlice, appSlice, reachesApp, targetKeyApps } from './app-env.mts';
+import { type AppSlice, appSlice, operatorOnly, reachesApp, targetKeyApps } from './app-env.mts';
 import { type ImageRef, releaseImages } from './app-release.mts';
 import { appServices, checkProcessApps, type DeployApp, deployableApp, deployedProcesses, processesOf, readApps } from './apps.mts';
 import { composeSettings } from './compose.mts';
@@ -256,11 +256,12 @@ export class DeployService {
 
   /**
    * The env key names each node must hold for `app`: the required keys of the app in the env
-   * registry, and `targetKeys`, the target-level keys that `targetKeyApps` gives the app.
+   * registry that are not operator-only, and `targetKeys`, the target-level keys that
+   * `targetKeyApps` gives the app.
    */
   private requiredKeys(app: string, slice: AppSlice | undefined, targetKeys: string[]): string[] {
     const keys = new Set(targetKeys);
-    for (const k of this.registry?.keys ?? []) if (k.required && reachesApp(k, app, slice)) keys.add(k.name);
+    for (const k of this.registry?.keys ?? []) if (k.required && reachesApp(k, app, slice) && !operatorOnly(k, slice)) keys.add(k.name);
     return [...keys].sort();
   }
 

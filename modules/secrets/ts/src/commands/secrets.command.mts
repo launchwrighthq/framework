@@ -36,10 +36,11 @@ export interface SecretsCommandOptions {
 }
 
 const USAGE = [
-  'usage: lw secrets reseal --table T --column C --from LEGACY --aad TEMPLATE [--id COLUMN] [--plain utf8|base32|hex|base64] [--dry-run]',
+  'usage: lw secrets reseal --table T --column C --from LEGACY --aad TEMPLATE [--aad-fixed] [--id COLUMN] [--plain utf8|base32|hex|base64] [--dry-run]',
   '       lw secrets reseal --plan MODULE:ATTR --app APP[.PROCESS] [--columns MODULE:ATTR] [--sync] [--dry-run] [--batch-size N]',
   '  Opens each foreign v1. value of T.C with the legacy reader secrets.legacy.LEGACY and seals it again with SealedBox.',
   '  TEMPLATE holds {id}, the row id, for example integrations.api_token:{id}. --plain says how the opened bytes become text (default utf8).',
+  '  --aad-fixed seals every row with TEMPLATE as one fixed AAD, for values that an app sealed so. TEMPLATE then holds no {id}.',
   '  --plan runs the plan MODULE:ATTR in Python in the Python app APP, with the env slice of APP.',
   '  The plan runs with uv run --no-sync, so the venv of APP stays as it is. --sync syncs the venv first.',
   '  --batch-size N reads N rows per fetch (default 1000). The batch_size of a ResealTable wins.',
@@ -109,6 +110,7 @@ async function sqlTarget(config: Record<string, unknown> | undefined, column: Re
 }
 
 type PlanFlags = { [flag in (typeof COLUMN_FLAGS)[number] | 'plan' | 'app' | 'columns' | 'batch-size']?: string | undefined } & {
+  'aad-fixed'?: boolean | undefined;
   'dry-run'?: boolean | undefined;
   sync?: boolean | undefined;
 };
@@ -121,7 +123,7 @@ function batchSize(text: string | undefined): number | undefined {
 
 /** `--plan MODULE:ATTR --app APP`: the Python reseal of a project plan. Python prints the report. */
 async function planCommand(values: PlanFlags, opts: SecretsCommandOptions): Promise<number> {
-  const mixed = COLUMN_FLAGS.filter((flag) => values[flag] !== undefined);
+  const mixed = [...COLUMN_FLAGS.filter((flag) => values[flag] !== undefined), ...(values['aad-fixed'] ? ['aad-fixed'] : [])];
   if (mixed.length > 0) throw usageError(`--plan does not take ${mixed.map((f) => `--${f}`).join(', ')}`);
   if (values.plan === undefined || !isPlanRef(values.plan)) throw usageError(`--plan must be MODULE:ATTR, for example ${ROTATE_PLAN}`);
   if (values.app === undefined || !isAppName(values.app)) throw usageError('--app must name a Python app of the apps section, or APP.PROCESS');
@@ -145,10 +147,11 @@ async function planCommand(values: PlanFlags, opts: SecretsCommandOptions): Prom
 }
 
 async function resealCommand(args: string[], opts: SecretsCommandOptions): Promise<number> {
-  const parsed = parseCommandArgs({ values: [...COLUMN_FLAGS, 'plan', 'app', 'columns', 'batch-size'], switches: ['dry-run', 'sync'] }, args);
+  const parsed = parseCommandArgs({ values: [...COLUMN_FLAGS, 'plan', 'app', 'columns', 'batch-size'], switches: ['aad-fixed', 'dry-run', 'sync'] }, args);
   if (parsed.positionals.length > 0) throw usageError(`unknown argument ${parsed.positionals[0]}`);
   const values: PlanFlags = {
     ...parsed.values,
+    ...(parsed.switches.has('aad-fixed') ? { 'aad-fixed': true } : {}),
     ...(parsed.switches.has('dry-run') ? { 'dry-run': true } : {}),
     ...(parsed.switches.has('sync') ? { sync: true } : {}),
   };
@@ -161,13 +164,17 @@ async function resealCommand(args: string[], opts: SecretsCommandOptions): Promi
   };
   if (!values.from) throw usageError('--from is required: the name of a reader in config secrets.legacy');
   if (!values.aad) throw usageError('--aad is required, for example integrations.api_token:{id}');
+  const fixedAad = values['aad-fixed'] === true;
+  if (fixedAad && values.aad.includes('{id}')) throw usageError(`--aad-fixed takes a fixed AAD without {id}, not ${values.aad}`);
   const plain = (values.plain ?? 'utf8') as PlainEncoding;
   if (!PLAIN_ENCODINGS.includes(plain)) throw usageError(`--plain must be one of ${PLAIN_ENCODINGS.join(', ')}`);
   const cfg = secretsConfig.parse(opts.config?.secrets ?? {});
   if (!cfg.sealed) throw new LaunchwrightError('secrets.sealed.unconfigured', 'config secrets.sealed is not set, so there is no sealed box', { context: { key: 'secrets.sealed.key' } });
   const legacy = legacyBoxOf(cfg.legacy, values.from);
   const box = new SealedBox(sealedOptionsFromEnv(cfg.sealed, opts.processEnv ?? process.env));
-  const aad = aadTemplate(values.aad);
+  const template = values.aad;
+  const aad = fixedAad ? () => template : aadTemplate(template);
+  if (fixedAad) opts.err('warning: a fixed AAD lets a sealed value move between rows');
   const target = await (opts.target ?? ((c: ResealColumn) => sqlTarget(opts.config, c)))(column);
   try {
     const dryRun = values['dry-run'] === true;

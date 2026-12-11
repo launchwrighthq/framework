@@ -221,6 +221,14 @@ process. A Db without `tables` uses the default names. No map lives in the proce
 table name into a value, such as `to_regclass($1)` or a lock key, reads `db.tableName(module, key)`.
 `setTableMap` and `getTableMap` are deprecated: the first only checks the map, the second gives `{}`.
 
+A Db renames a table by its default name in the SQL text. Two identities with one default name,
+such as `table('app', 'telegram_users')` and `table('telegram', 'users')`, fail with
+`db.table.ambiguous`, with or without a map. `buildSnapshot` runs the check before its
+`db.table.duplicate` check, so `lw db schema` and `lw db diff` fail with it. The `boot` of
+`dbProvider` runs it over `registeredTables()`. The message names both identities and the shared
+name, and says to rename the key of one table. A table with no shared default name keeps its name
+under a map that renames another table.
+
 ## Tenant scope
 
 `scopedQuery(db, table, scope?)` is the repository helper. For a table with `tenant_id`:

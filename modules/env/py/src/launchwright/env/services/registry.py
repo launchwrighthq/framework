@@ -33,7 +33,19 @@ TYPES: tuple[str, ...] = (
     "decimal",
     "path",
 )
-FIELDS = ("type", "secret", "required", "default", "enum", "apps", "summary", "block", "scope")
+FIELDS = (
+    "type",
+    "secret",
+    "required",
+    "default",
+    "example",
+    "enum",
+    "apps",
+    "summary",
+    "block",
+    "scope",
+    "launcher",
+)
 FAMILY_FIELDS = (*FIELDS, "members")
 REQUIRED_FIELDS = ("type", "secret", "summary", "block")
 TABLES = ("keys", "families", "environments")
@@ -69,6 +81,10 @@ class EnvKey:
     # The family that this key is a member of, for example BOT_TOKEN_<SLUG>.
     family: str | None = None
     scope: EnvKeyScope | None = None
+    # A value that the templates show when the key has no default. The loader never reads it.
+    example: str | None = None
+    # True when a launcher sets the key. No template and no env file holds it.
+    launcher: bool | None = None
 
 
 @dataclass
@@ -86,6 +102,8 @@ class EnvFamily:
     apps: list[str] | None = None
     members: list[str] = field(default_factory=list)
     scope: EnvKeyScope | None = None
+    example: str | None = None
+    launcher: bool | None = None
 
 
 @dataclass
@@ -127,6 +145,8 @@ def _member_key(family: EnvFamily, name: str) -> EnvKey:
         apps=list(family.apps) if family.apps is not None else None,
         family=family.name,
         scope=family.scope,
+        example=family.example,
+        launcher=family.launcher,
     )
 
 
@@ -189,9 +209,9 @@ def _field_problem(name: str, value: object) -> str | None:
     """Why a field value has the wrong shape, or None when it is right."""
     if name == "type":
         return None if value in TYPES else f"must be one of {', '.join(TYPES)}"
-    if name in ("secret", "required"):
+    if name in ("secret", "required", "launcher"):
         return None if isinstance(value, bool) else "must be a boolean"
-    if name == "default":
+    if name in ("default", "example"):
         return None if _one_line(value) else "must be one line of text"
     if name == "enum":
         ok = isinstance(value, list) and all(_one_line(entry) for entry in value)
@@ -326,8 +346,12 @@ def _finish_entry(
         problems.append(f"{path}: {kind} {name}: type 'enum' needs a non-empty 'enum' list")
     elif type_ is not None and type_ != "enum" and enum is not None:
         problems.append(f"{path}: {kind} {name}: field 'enum' is set but the type is '{type_}'")
-    elif type_ is not None and default is not None and not _matches_type(type_, enum, default):
-        problems.append(f"{path}: {kind} {name}: default does not match type '{type_}'")
+    elif type_ is not None:
+        problems.extend(
+            f"{path}: {kind} {name}: {value_field} does not match type '{type_}'"
+            for value_field in ("default", "example")
+            if value_field in fields and not _matches_type(type_, enum, fields[value_field])
+        )
     if missing:
         return None
     return {
@@ -340,6 +364,8 @@ def _finish_entry(
         "enum": list(enum) if enum is not None else None,
         "apps": list(fields["apps"]) if "apps" in fields else None,
         "scope": cast(EnvKeyScope, fields["scope"]) if "scope" in fields else None,
+        "example": fields.get("example"),
+        "launcher": fields.get("launcher"),
     }
 
 

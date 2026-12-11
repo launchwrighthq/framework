@@ -94,6 +94,28 @@ export function tableRenames(map: TableMap): ReadonlyMap<string, string> {
 }
 
 /**
+ * Throws `db.table.ambiguous` when two identities have one default name. A Db renames a table by
+ * its default name in the SQL text, so no map can tell such a pair apart. Base tables and their
+ * extensions share one identity and pass.
+ */
+export function checkDefaultNames(tables: Iterable<TableIdentity>): void {
+  const byName = new Map<string, TableIdentity>();
+  for (const { module, key } of tables) {
+    const name = defaultTableName(module, key);
+    const other = byName.get(name);
+    if (other === undefined) {
+      byName.set(name, { module, key });
+      continue;
+    }
+    if (other.module === module && other.key === key) continue;
+    const pair = [`${other.module}.${other.key}`, `${module}.${key}`].sort();
+    throw new LaunchwrightError('db.table.ambiguous', `Tables ${pair.join(' and ')} share the default name ${name}. Rename the key of one table.`, {
+      context: { name, tables: pair },
+    });
+  }
+}
+
+/**
  * The map of code that names no Db: the empty map, so every table keeps its default name.
  * @deprecated Read `db.tables` or the app's `TABLE_MAP`.
  */

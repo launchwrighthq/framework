@@ -6,7 +6,7 @@ import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { parse, TomlError } from 'smol-toml';
 import { declaredKey, type EnvRegistry } from './registry.mts';
 import { environmentSuffix } from './run-keys.mts';
-import { type CiExtraLine, operatorKey, renderCiTemplate } from './template.mts';
+import { type CiExtraLine, launcherKey, operatorKey, renderCiTemplate } from './template.mts';
 
 export const CI_TEMPLATE = '.env.ci.example';
 
@@ -24,11 +24,11 @@ function keyLines(text: string): CiExtraLine[] {
   return out;
 }
 
-/** The key lines of an existing `.env.ci.example` that are not operator or both keys of the registry. */
+/** The key lines of an existing `.env.ci.example` that are not operator, both or launcher keys of the registry. */
 export function ciExtraLines(reg: EnvRegistry, text: string): CiExtraLine[] {
   return keyLines(text).filter(({ key }) => {
     const declared = declaredKey(reg, key);
-    return declared === undefined || !operatorKey(declared);
+    return declared === undefined || (!operatorKey(declared) && !launcherKey(declared));
   });
 }
 

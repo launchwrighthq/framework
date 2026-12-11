@@ -36,7 +36,26 @@
       "secret": false,
       "required": false,
       "default": "true",
+      "example": "false",
       "summary": "Write log lines as JSON",
+      "block": "Logging"
+    },
+    {
+      "name": "LOG_SAMPLE_RATE",
+      "type": "float",
+      "secret": false,
+      "required": false,
+      "example": "0.25",
+      "summary": "Share of debug lines that are written",
+      "block": "Logging"
+    },
+    {
+      "name": "LOG_INSTANCE",
+      "type": "string",
+      "secret": false,
+      "required": false,
+      "launcher": true,
+      "summary": "Instance name that the process launcher sets",
       "block": "Logging"
     },
     {

@@ -3,7 +3,8 @@ import { BootError, CONFIG, LaunchwrightError, LOGGER, messageOf, provider } fro
 import { type DbConfig, dbConfig } from './config.mts';
 import { openDb } from './services/client.mts';
 import { pendingMigrations } from './services/migrate.mts';
-import { checkTableMap } from './services/names.mts';
+import { checkDefaultNames, checkTableMap } from './services/names.mts';
+import { metaOf, registeredTables } from './services/table.mts';
 import { DEFAULT_TENANT_ID, missingTenantScope, tenantScope } from './services/tenant.mts';
 import { DB, TABLE_MAP, TENANT_SCOPE } from './tokens.mts';
 
@@ -12,7 +13,8 @@ import { DB, TABLE_MAP, TENANT_SCOPE } from './tokens.mts';
  * `DB` names each table under the map of its app, so two apps with two maps work in one process.
  * Code outside a query reads a name with `db.tableName()` or from `TABLE_MAP`.
  * The `observe` vitals line starts the vitals of `DB` with `watchDbVitals`.
- * `boot` runs `select 1`, so a bad URL fails at boot, and fails on a pending migration when
+ * `boot` fails with `db.table.ambiguous` when two tables of the process have one default name. It
+ * runs `select 1`, so a bad URL fails at boot, and fails on a pending migration when
  * `db.migrations` is set.
  */
 export const dbProvider = provider({
@@ -32,6 +34,12 @@ export const dbProvider = provider({
   async boot(app) {
     const cfg = app.get(CONFIG).section<DbConfig>('db');
     const envFile = app.config.envFile;
+    try {
+      checkDefaultNames(registeredTables().map(metaOf));
+    } catch (cause) {
+      if (!(cause instanceof LaunchwrightError)) throw cause;
+      throw new BootError(cause.code, `Boot failed in module "db": ${cause.message}`, { cause, context: { ...cause.context, module: 'db', key: 'db.tables', envFile } });
+    }
     const db = app.get(DB);
     const key = cfg.driver === 'pg' ? 'db.url' : 'db.dataDir';
     try {

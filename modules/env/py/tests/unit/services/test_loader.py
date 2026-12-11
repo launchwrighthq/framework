@@ -261,6 +261,34 @@ def test_names_a_required_key_without_a_value_and_no_value(root: Path) -> None:
     assert "pepper-test" not in caught.value.message
 
 
+EXAMPLE_KEY = """[keys.WORKER_QUEUE]
+type = "string"
+secret = false
+block = "Worker"
+example = "reports-high"
+apps = ["reports.worker"]
+summary = "Queue that the worker reads"
+"""
+
+
+def test_leaves_a_key_with_only_an_example_unset(root: Path) -> None:
+    (root / "env.toml").write_text(DB_KEYS + AUTH_KEYS + EXAMPLE_KEY + PROJECT_KEYS, "utf-8")
+    loaded = load_settings(
+        "reports.worker", root=root, environ={}, module_files=module_files(root)
+    )
+    assert "WORKER_QUEUE" not in loaded.values
+    assert loaded.values["WORKER_LIMIT"] == "2"
+
+
+def test_refuses_a_required_key_that_has_only_an_example(root: Path) -> None:
+    required = EXAMPLE_KEY.replace("secret = false\n", "secret = false\nrequired = true\n")
+    (root / "env.toml").write_text(DB_KEYS + AUTH_KEYS + required + PROJECT_KEYS, "utf-8")
+    with pytest.raises(LaunchwrightError) as caught:
+        load_settings("reports.worker", root=root, environ={}, module_files=module_files(root))
+    assert caught.value.code == "env.settings.missing"
+    assert caught.value.context == {"keys": ["WORKER_QUEUE"], "env_file": ".env.local"}
+
+
 def test_reports_an_invalid_product_field_without_its_value(root: Path) -> None:
     with pytest.raises(LaunchwrightError) as caught:
         load_settings(

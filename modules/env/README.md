@@ -35,6 +35,34 @@ DATABASE_URL = "postgres://lw:lw@127.0.0.1:5432/app"
 `.env.ci.example` only: the deploy run and CI read it, and a release env refuses it with
 `deploy.env.operator`. A `both` key goes into the two templates.
 
+Two more fields control what the templates show:
+
+```toml
+[keys.SUPPORT_EMAIL]
+type = "string"
+secret = false
+block = "App"
+summary = "Address that support mail comes from"
+example = "support@example.test"   # shown in the templates, never a value
+
+[keys.WORKER_INDEX]
+type = "int"
+secret = false
+block = "Worker"
+summary = "Index of this worker process"
+launcher = true                    # a launcher sets it; no env file holds it
+```
+
+| Field | Type | Loader, `lw dev` and release env | Templates | Layout check |
+|---|---|---|---|---|
+| `example` | The type of the key. The registry checks it like `default`. | Never read. A key with only an example stays unset. The loader and the release env report a required one as missing. | Shown when the key has no `default`. A key with both shows the `default`. A secret key stays blank. | No change. |
+| `launcher` | Boolean, default false. | No change. | Left out of `.env.example`, `.env.<env>.example` and `.env.ci.example`. | A plain env file that holds the key fails L4, because the master does not hold it. |
+
+Use `example` for a value that helps the reader fill the file. Use `default` only for a value that
+production may run with: the loader, `lw dev` and the release env fall back to `default`. Use
+`launcher` for a key that a process launcher exports, such as a worker index. A module env.toml
+and a family take both fields, and a family member gets them from its family.
+
 A key family declares every key whose name fills one `<PART>` placeholder, for example one bot
 token per tenant:
 
@@ -61,7 +89,7 @@ name, so the app and the release env get it.
 
 The loader merges the files in order: module files first, the project file last. A later file wins
 for each field and each value. After the merge, every key must have `type`, `secret`, `summary` and
-`block`. A default and an environment value must match the type. An empty value matches every
+`block`. A default, an example and an environment value must match the type. An empty value matches every
 type. A problem names the file, the key and the field, never the value.
 
 | Type | Accepts | Field type of a product model |
@@ -122,8 +150,8 @@ plain keys.
 | TS | Python | What it does |
 |---|---|---|
 | `loadEnvRegistry(paths)` | `load_env_registry(paths)` | Merges the files. Throws `EnvRegistryError` (`.problems`) with every problem. It is a `LaunchwrightError` with code `env.registry.invalid`. |
-| `renderTemplate(reg, { secretsBlank })` | | Writes the master `.env.example`: a generated top block, one block per `block`, the summary above each key. It leaves out a key of scope `operator`. |
-| `renderCiTemplate(reg, extra)`, `ciTemplateText(reg, existing)` | | Writes `.env.ci.example`: the `operator` and `both` keys, header and key lines only. `ciTemplateText` keeps the extra key lines of an existing file. |
+| `renderTemplate(reg, { secretsBlank })` | | Writes the master `.env.example`: a generated top block, one block per `block`, the summary above each key. A key shows its `default`, else its `example`. It leaves out a key of scope `operator` and a `launcher` key. |
+| `renderCiTemplate(reg, extra)`, `ciTemplateText(reg, existing)` | | Writes `.env.ci.example`: the `operator` and `both` keys, header and key lines only, without a `launcher` key. `ciTemplateText` keeps the extra key lines of an existing file, except the line of a `launcher` key. |
 | `appOperatorKeys(root, app, find)` | | The key and family names that the module env.toml files of an app give scope `operator`. The deploy module refuses them in a release env. |
 | `scopeOf(key)`, `operatorKey(key)` | | The scope of a key, `app` when it sets none, and whether the deploy run reads it: scope `operator` or `both`. |
 | `runKeySet({ file, shell, environment })` | | The key set of a deploy run: `values`, the `sources` of each key, `shellReplaced`, `environmentReplaced` and `operatorKeys`, the keys whose values a run masks. It never prints a value. |
@@ -139,7 +167,7 @@ plain keys.
 | `findModuleEnv(root, module, appDir)`, `findModuleFile(root, module, appDir, name)` | | The `env.toml` (or the file `name`) of the package `@launchwrighthq/<module>` that Node finds from `appDir` up to `root`. A release package carries it, and a framework checkout has it beside the `ts/` folder. Null when no folder holds the package or the package has no such file. A read error other than a missing file throws `env.module.read`. |
 | `appModuleKeys(root, app, find, process?)` | | The key and family names that the env.toml files of `app.modules` declare, for `sliceEnv(..., { moduleKeys })`. With `process`, the modules of that process when it lists them (`apps.<app>.processes.<p>.modules`). `find` is a `ModuleEnvFinder`, such as `findModuleEnv` with the project root. `lw dev`, `lw python` and `lw deploy` use it, so they give one slice. |
 | `BUILD_KEYS` | `BUILD_KEYS` | The four stamp variables that no env.toml may declare. |
-| `renderEnvTemplate(reg, env)` | | The template of one environment (`.env.<env>.example`). |
+| `renderEnvTemplate(reg, env)` | | The template of one environment (`.env.<env>.example`), without a `launcher` key. |
 | `envSelector(config)` | | The variable that names the environment: `env.selector` of a project config or its sections, over `modules.env.selector`, default `LW_ENV`. A name that is not UPPER_SNAKE_CASE throws `env.config.invalid`. `lw` and `lw dev` use it. |
 | `diffFiles(a, b)`, `statusTable(reg, files)`, `projectEnvFiles(dir)` | | The questions of `lw env diff`, `status` and `where`. They return key names and states, never a value. |
 | | `load_settings(app_or_process, *, sections, environments, product, root, environ, module_files)` | The settings of one process. See "Settings loader (Python)". |
@@ -203,8 +231,8 @@ kernel. A contract without `environments` loads as before.
    `make_sync_container` does. A process module that its app does not list raises
    `env.apps.invalid`. Every other key is absent, a key with no `apps` list that no
    module declares too. A product key names its apps in its `apps` list.
-5. A key in the slice with no value takes its default. A required key with neither raises
-   `env.settings.missing`, which names the keys and never a value.
+5. A key in the slice with no value takes its default, never its example. A required key with
+   no value and no default raises `env.settings.missing`, which names the keys and never a value.
 6. Each `EnvRef(KEY)` in `sections` becomes the value of KEY. A key with no value leaves the
    field out, so the section default applies. A key that is not `required` and whose value is
    empty (`KEY=` in the env file) reads the same way: the setting stays unset and never gets the
@@ -244,13 +272,13 @@ An `apps` list of env.toml may name a process as `<app>.<process>`. The TS regis
 | Command | What it does |
 |---|---|
 | `lw env check [DIR ...]` | Prints one line per finding, `path:line Ln message`. When DIR holds `env.toml` and `.env.example`, it also renders `lw env template` and reports the first line that differs as `env.master.drift`, with no value. When DIR holds `.env.ci.example`, it reports its first differing line as `env.ci.drift`, and lists each kept key that is no operator or both key as `env.ci.extra`. A `<KEY>_<ENVIRONMENT>` key of a declared key and an environment of `deploy/environments.toml` is no extra. Exit 1 on a finding, 0 on none, 2 for a DIR that does not exist. An `env.ci.extra` line alone does not fail. |
-| `lw env template [FILE ...] [--write]` | Prints the master template from the env.toml files (default `./env.toml`). Secrets are always blank. `--write` writes it to `.env.example`, and writes `.env.ci.example` when a key has scope `operator` or `both` or the file exists. The master leaves out the `operator` keys. |
+| `lw env template [FILE ...] [--write]` | Prints the master template from the env.toml files (default `./env.toml`). Secrets are always blank. `--write` writes it to `.env.example`, and writes `.env.ci.example` when a key has scope `operator` or `both` or the file exists. The master leaves out the `operator` keys and the `launcher` keys, and shows the `example` of a key with no `default`. |
 | `lw env template --ci [FILE ...] [--write]` | Prints the operator template: the `operator` and `both` keys in the blocks and order of the declarations, header and key lines only, a secret blank. The key lines of a hand-written `.env.ci.example` that the registry does not give stay in their blocks. `--write` writes `.env.ci.example` only. |
 | `lw env keys [--app APP]` | Prints one line per registry key: name, type, `secret` or `plain`, `required` or `optional`, and the apps. `--app reports.worker` lists the keys whose `apps` names `reports` or `reports.worker`, as the Python loader slices them. |
 | `lw env diff [--all]` | Prints `KEY: only in the file`, `KEY: only in the store` or `KEY: differs` for each secret key. Exit 1 on a difference. |
 | `lw env push [--all] [--dry-run] [--marker NAME]` | Sends the secret keys of the env file to the secret store, or every key with `--env ci`. It skips a key whose stored value is equal. |
 | `lw env pull [--all] [--marker NAME]` | Writes the secret keys of the store into the env file. It keeps the other keys of the file. |
-| `lw env template --env NAME [--write]` | Prints the template of one environment: every `app` and `both` key in the layout of the master, a secret blank, another key with its `[environments.NAME]` value, else its default. `--write` writes `.env.NAME.example`. |
+| `lw env template --env NAME [--write]` | Prints the template of one environment: every `app` and `both` key in the layout of the master, a secret blank, another key with its `[environments.NAME]` value, else its default, else its example. It leaves out the `launcher` keys. `--write` writes `.env.NAME.example`. |
 
 ### The env engine
 

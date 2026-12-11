@@ -56,6 +56,15 @@ describe('reseal', () => {
     expect(await reseal(target, { legacy, box: rotated, aad })).toEqual({ resealed: [], current: 1, empty: 0, failed: [] });
   });
 
+  it('seals every row under one fixed AAD when the AAD function ignores the row id', async () => {
+    const target = memory([
+      { id: '1', value: sealIvTagBody('JBSWY3DP') },
+      { id: '2', value: sealIvTagBody('GEZDGNBV') },
+    ]);
+    expect(await reseal(target, { legacy, box, aad: () => 'totp' })).toEqual({ resealed: ['1', '2'], current: 0, empty: 0, failed: [] });
+    expect([box.open(target.rows.get('1') as string, 'totp'), box.open(target.rows.get('2') as string, 'totp')]).toEqual(['JBSWY3DP', 'GEZDGNBV']);
+  });
+
   it('reports a row that opens with neither box by its error code only', async () => {
     const target = memory([
       { id: '1', value: sealIvTagBody('x', Buffer.alloc(32, 9)) },
@@ -70,8 +79,13 @@ describe('reseal', () => {
 });
 
 describe('aadTemplate', () => {
-  it('refuses a template without the row id', () => {
-    expect(() => aadTemplate('integrations.api_token')).toThrow(expect.objectContaining({ code: 'secrets.reseal.aad' }));
+  it('refuses a template without the row id and names the fixed AAD flag', () => {
+    expect(() => aadTemplate('integrations.api_token')).toThrow(
+      expect.objectContaining({
+        code: 'secrets.reseal.aad',
+        message: 'the AAD template must hold {id}, so each row gets its own AAD: integrations.api_token; for values sealed with one fixed AAD, pass --aad-fixed',
+      }),
+    );
   });
 });
 

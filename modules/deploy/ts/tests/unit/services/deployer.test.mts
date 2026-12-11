@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ENV_REGISTRY } from '@launchwrighthq/env';
+import { ENV_REGISTRY, type EnvKey } from '@launchwrighthq/env';
 import { createApp, devStamp, type ResolvedApp, resolveApps, type Stamp } from '@launchwrighthq/kernel';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { describe, expect, it } from 'vitest';
@@ -36,7 +36,7 @@ health = "/health"
 [servers.h1]
 host = "h1"
 `;
-const key = (name: string, apps: string[]) => ({ name, type: 'string' as const, secret: true, required: true, summary: 's', block: 'App', apps });
+const key = (name: string, apps: string[], extra: Partial<EnvKey> = {}): EnvKey => ({ name, type: 'string', secret: true, required: true, summary: 's', block: 'App', apps, ...extra });
 const REGISTRY = { keys: [key('ADMIN_KEY', ['admin']), key('WORKER_KEY', ['processing'])], environments: {} };
 const appImage = (app: string, tag: string, c: string) => ({ image: `ghcr.io/acme/apps/${app}:${tag}`, digest: `sha256:${c.repeat(64)}` });
 const BUILD = { version: '1.4.0', commit: COMMIT };
@@ -44,9 +44,13 @@ const BUILD = { version: '1.4.0', commit: COMMIT };
 /**
  * A project with a compose target that deploys the apps admin and processing on host h1. `apps`
  * is config section apps, which wins over `contracts/apps.json`, and `queueKey` gives module queue
- * an env.toml that declares QUEUE_KEY.
+ * an env.toml that declares QUEUE_KEY. `queueOperator` gives QUEUE_KEY scope operator in that
+ * env.toml and makes it required in the project registry. `keys` adds project keys, and `values`
+ * replaces the values of the store.
  */
-async function appsProject(opts: { apps?: ResolvedApp[]; queueKey?: boolean; driver?: string; scaleToml?: string } = {}) {
+async function appsProject(
+  opts: { apps?: ResolvedApp[]; queueKey?: boolean; queueOperator?: boolean; driver?: string; scaleToml?: string; keys?: EnvKey[]; values?: Record<string, string> } = {},
+) {
   const root = mkdtempSync(join(tmpdir(), 'lw-deploy-apps-'));
   mkdirSync(join(root, 'deploy'));
   mkdirSync(join(root, 'contracts'));
@@ -57,15 +61,17 @@ async function appsProject(opts: { apps?: ResolvedApp[]; queueKey?: boolean; dri
     const queue = join(root, 'node_modules', '@launchwrighthq', 'queue');
     mkdirSync(queue, { recursive: true });
     writeFileSync(join(queue, 'package.json'), '{"name":"@launchwrighthq/queue"}\n');
-    writeFileSync(join(queue, 'env.toml'), '[keys.QUEUE_KEY]\ntype = "string"\nsecret = true\nblock = "Queue"\nsummary = "A key of module queue"\n');
+    const scope = opts.queueOperator ? 'scope = "operator"\n' : '';
+    writeFileSync(join(queue, 'env.toml'), `[keys.QUEUE_KEY]\ntype = "string"\nsecret = true\nblock = "Queue"\nsummary = "A key of module queue"\n${scope}`);
   }
-  const values = { ADMIN_KEY: 'admin-sekret', WORKER_KEY: 'worker-sekret', QUEUE_KEY: 'queue-sekret' };
+  const values = opts.values ?? { ADMIN_KEY: 'admin-sekret', WORKER_KEY: 'worker-sekret', QUEUE_KEY: 'queue-sekret' };
   const app = createApp({
     providers: [secretsProvider, deployProvider],
     config: { deploy: { root }, secrets: { default: 'fake', drivers: { fake: { values } } }, ...(opts.apps ? { apps: opts.apps } : {}) },
   });
-  const queueKey = { name: 'QUEUE_KEY', type: 'string' as const, secret: true, required: false, summary: 's', block: 'Queue' };
-  app.instance(ENV_REGISTRY, opts.queueKey ? { ...REGISTRY, keys: [...REGISTRY.keys, queueKey] } : REGISTRY);
+  const queueKey: EnvKey = { name: 'QUEUE_KEY', type: 'string', secret: true, required: opts.queueOperator === true, summary: 's', block: 'Queue' };
+  const keys = [...REGISTRY.keys, ...(opts.queueKey ? [queueKey] : []), ...(opts.keys ?? [])];
+  app.instance(ENV_REGISTRY, { ...REGISTRY, keys });
   await app.boot();
   const ssh = new FakeSshClient(['h1']);
   app.get(DEPLOY_TARGETS).extend('compose-ssh', (cfg) => new ComposeSshTarget({ ...cfg, privateKey: 'ssh-key' }, { ssh, sleep: noSleep }));
@@ -171,6 +177,33 @@ class AppsFixtureTarget extends FakeTarget {
     super({ target: 'production', nodes: ['h1'] });
   }
 }
+
+describe('DeployService with operator keys', () => {
+  const r1 = { admin: appImage('admin', 'r1', '1'), processing: appImage('processing', 'r1', '2') };
+
+  it('leaves a required operator key out of the release key list and rolls out without it', async () => {
+    // The node holds no host env file, so OPS_KEY is on neither side of the key check.
+    const keys = [key('OPS_KEY', ['admin'], { scope: 'operator' }), key('REGION_KEY', ['admin'], { scope: 'both' })];
+    const { svc } = await appsProject({ keys, values: { ADMIN_KEY: 'admin-sekret', WORKER_KEY: 'worker-sekret', REGION_KEY: 'eu-central-1' } });
+    const { plan, result } = await svc.apply('production', { apps: r1, build: BUILD });
+    expect(result.status).toBe('applied');
+    expect(plan.release.requiredKeys).toEqual(['ADMIN_KEY', 'REGION_KEY']);
+    expect(plan.release.apps?.admin?.requiredKeys).toEqual(['ADMIN_KEY', 'REGION_KEY']);
+  });
+
+  it('leaves out a required key that a module of the app scopes as operator', async () => {
+    const { svc } = await appsProject({ queueKey: true, queueOperator: true, values: { ADMIN_KEY: 'admin-sekret', WORKER_KEY: 'worker-sekret' } });
+    const { plan, result } = await svc.apply('production', { apps: r1, build: BUILD });
+    expect(result.status).toBe('applied');
+    expect(plan.release.apps?.processing).toMatchObject({ env: { WORKER_KEY: 'worker-sekret' }, requiredKeys: ['WORKER_KEY'] });
+  });
+
+  it('stops the release when a required key of scope both has no value', async () => {
+    const keys = [key('REGION_KEY', ['admin'], { scope: 'both' })];
+    const { svc } = await appsProject({ keys, values: { ADMIN_KEY: 'admin-sekret', WORKER_KEY: 'worker-sekret' } });
+    await expect(svc.apply('production', { apps: r1, build: BUILD })).rejects.toMatchObject({ code: 'deploy.env.missing', context: { app: 'admin', keys: ['REGION_KEY'] } });
+  });
+});
 
 describe('DeployService with apps on a driver of the project', () => {
   it('gives the app services to a driver that declares the apps capability', async () => {

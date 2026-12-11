@@ -69,7 +69,10 @@ export function plainText(bytes: Buffer, encoding: PlainEncoding): string {
 /** An AAD template with `{id}`, for example `integrations.api_token:{id}`. A template without `{id}` throws. */
 export function aadTemplate(template: string): (id: string) => string {
   if (!template.includes('{id}')) {
-    throw new LaunchwrightError('secrets.reseal.aad', `the AAD template must hold {id}, so each row gets its own AAD: ${template}`);
+    throw new LaunchwrightError(
+      'secrets.reseal.aad',
+      `the AAD template must hold {id}, so each row gets its own AAD: ${template}; for values sealed with one fixed AAD, pass --aad-fixed`,
+    );
   }
   return (id) => template.replaceAll('{id}', id);
 }

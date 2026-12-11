@@ -34,8 +34,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:41e6f148f1dd593dd0f312c62be611233ae29ee58a7aaeba4145178bb261f04d
+  commit: b007769b8
+  hash: sha256:f2d10665cbc5d39aab2c7c9ee90b87813bf8928af0532790b78797eb25e17b8a
 ---
 
 # Deployment
@@ -332,7 +332,9 @@ lw env push --env production
 
 Before the first write, each node must hold every required key of the app, in the release env or
 in its `hostEnv` file. The keys of `requiredKeys` count too. A node that lacks one stops the
-rollout with `deploy.rollout.keys`, and the message names the keys, never a value.
+rollout with `deploy.rollout.keys`, and the message names the keys, never a value. The check
+leaves out the [operator keys](#operator-keys), because no container reads them. A key of scope
+`both` stays in the check.
 
 ## Giving Credentials {#giving-credentials}
 
@@ -728,8 +730,9 @@ lw env template --write
 The command writes `.env.ci.example` from each key of scope `operator` or `both`. `DEPLOY_SSH_KEY`,
 `GHCR_USER`, `GHCR_TOKEN` and `TAILSCALE_AUTHKEY` are `operator` keys. The AWS keys are `both`,
 because the secret store of the release reads them too. A release env that holds an `operator`
-key fails with `deploy.env.operator`. [Environment](environment.md#key-scope) shows the `scope`
-field. The `migrate` step requires `DATABASE_URL`, an `app` key, so add it to `.env.ci` too.
+key fails with `deploy.env.operator`. A required `operator` key is not required in the release env
+or on a node, so it never stops a rollout. [Environment](environment.md#key-scope) shows the
+`scope` field. The `migrate` step requires `DATABASE_URL`, an `app` key, so add it to `.env.ci` too.
 
 The run takes each key from three sources, and a later source wins:
 
