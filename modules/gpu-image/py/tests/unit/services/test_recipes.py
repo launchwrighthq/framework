@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 from launchwright.gpu_image import (
+    base_manifest,
     builtin_bases,
     load_recipes,
     lock_problems,
@@ -292,6 +293,28 @@ def test_a_target_without_a_script_family_renders_no_build_shell(script_project:
     assert "bld-" not in text
 
 
+TAILNET = "registry.invalid/net/tailnet@sha256:" + "cd" * 32
+COPY = f'[[target.x.copy]]\nfrom = "{TAILNET}"\n'
+
+
+def test_deps_stage_copies_each_path_of_a_copy_entry_from_its_pinned_image(
+    script_project: Path,
+) -> None:
+    images = script_project / "gpu" / "images.toml"
+    paths = 'paths = ["/usr/local/bin/tailscale", "/usr/local/bin/tailscaled"]\n'
+    entry = f'[[target.gpu.copy]]\nfrom = "{TAILNET}"\n{paths}'
+    plain = load_recipes(script_project)
+    images.write_text(images.read_text(encoding="utf-8") + entry, encoding="utf-8")
+    recipes = load_recipes(script_project)
+    text = render_dockerfile(recipes, "gpu", ["src"], base_hash=B, code_hash=C)
+    deps = text.split("FROM system AS deps\n", 1)[1].split("FROM system AS code", 1)[0]
+    for name in ("tailscale", "tailscaled"):
+        path = f"/usr/local/bin/{name}"
+        assert f'COPY --from={TAILNET} ["{path}", "{path}"]' in deps.splitlines()
+    # The base hash covers the rendered deps stages, so a copy entry moves it.
+    assert base_manifest(recipes, "gpu") != base_manifest(plain, "gpu")
+
+
 BUILDER = "builders/flash-attn.toml"
 COMFYUI = "families/comfyui.toml"
 SCRIPT = 'script = "comfyui.sh"\n'
@@ -317,6 +340,25 @@ def test_a_bad_script_recipe_names_the_problem(
     script_project: Path, file: str, text: str, problem: str
 ) -> None:
     (script_project / "gpu" / file).write_text(text, encoding="utf-8")
+    with pytest.raises(LaunchwrightError) as info:
+        load_recipes(script_project)
+    assert info.value.code == "gpu-image.recipe.invalid"
+    assert problem in info.value.message
+
+
+@pytest.mark.parametrize(
+    ("entry", "problem"),
+    [
+        ('[[target.x.copy]]\nfrom = "a/b:1"\npaths = ["/x"]\n', "sha256"),
+        (COPY + 'paths = ["bin/x"]\n', "absolute file path"),
+        (COPY + 'paths = ["/bin/*"]\n', "absolute file path"),
+        (COPY + 'paths = ["/a/../x"]\n', "absolute file path"),
+        (COPY + 'paths = ["/x", "/x"]\n', "path twice"),
+        (COPY + "paths = []\n", "paths"),
+    ],
+)
+def test_a_bad_copy_entry_names_the_problem(script_project: Path, entry: str, problem: str) -> None:
+    (script_project / "gpu" / "images.toml").write_text(TARGET + entry, encoding="utf-8")
     with pytest.raises(LaunchwrightError) as info:
         load_recipes(script_project)
     assert info.value.code == "gpu-image.recipe.invalid"

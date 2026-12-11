@@ -140,6 +140,24 @@ paths = ["src/app/speech"]          # code paths of the service, relative to the
 An `env` name matches `^[A-Z][A-Z0-9_]{0,63}$` and does not start with `LW_`. A value that holds a
 connection string raises `gpu-image.recipe.invalid`.
 
+### Files from another image
+
+A target takes a program that `apt` does not hold from another image. Each `copy` entry names one
+image pinned by digest and a list of absolute file paths. The `deps` stage copies each file to the
+same path, with one `COPY --from=<image>` line per path. A path holds no glob, no space, no `..`
+and no end slash, so one path is one file. The copied file must run on the base line: a static
+binary does.
+
+```toml
+# gpu/images.toml
+[[target.gpu.copy]]
+from = "tailscale/tailscale@sha256:<64 hex>"   # a digest is required
+paths = ["/usr/local/bin/tailscale", "/usr/local/bin/tailscaled"]
+```
+
+The entry is part of the rendered `deps` stage, so a new or changed entry moves `B`. A host that
+joins a tailnet needs these two binaries (see The host join in the README of `gpu`).
+
 ### Variants of one target
 
 A pool that rents a source image and a bytecode image names both in one target:
@@ -198,7 +216,7 @@ One target gives one Dockerfile at `<out>/<target>.Dockerfile` with these stages
 | `bld-<name>` | one builder that a family of the target uses | |
 | `system` | the base line and the apt packages of the target and its families; with a script family, the shell functions and the torch pins | |
 | `fam-<name>` | one family venv | |
-| `deps` | the venvs, `/opt/lw/image.json` (`target`, `base`), the weights lock of a target with `weightsLock`, `PYTHONPATH`, labels, entrypoint | `base-<B>` |
+| `deps` | the venvs, the files of each `copy` entry, `/opt/lw/image.json` (`target`, `base`), the weights lock of a target with `weightsLock`, `PYTHONPATH`, labels, entrypoint | `base-<B>` |
 | `code` | the code paths; for an untrusted target, `compileall -b` and no `.py` | |
 | `image` | `deps` plus the release `/opt/lw/releases/<C>`, `/opt/lw/current`, `/opt/lw/image.json` with `code` and `release`, and the target `check` | `img-<B>-<C>` |
 

@@ -48,6 +48,8 @@ PIN = r"^[0-9][0-9A-Za-z.+!-]*$"
 APT = re.compile(r"^[a-z0-9][a-z0-9+.:~=-]*$")
 #: An image reference pinned by digest, as a builder ``from`` must be.
 DIGEST_REF = re.compile(r"^[^\s@]+@sha256:[0-9a-f]{64}$")
+#: A path of a ``copy`` entry: no glob, no space and no end slash, so one entry copies one file.
+COPY_PATH = re.compile(r"^(/[A-Za-z0-9._-]+)+$")
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 #: A connection string with a password. The gpu env policy (``fleet/services/env.py``) uses it too.
 SECRET_VALUE = re.compile(
@@ -229,6 +231,33 @@ class BuilderRecipe(BaseModel):
         return unique_paths(value)
 
 
+class CopyRecipe(BaseModel):
+    """Files that a target takes from another image, such as a program that apt does not hold."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    image: str = Field(alias="from")
+    #: Absolute paths in ``image``. Each one lands at the same path of the target image.
+    paths: list[str] = Field(min_length=1)
+
+    @field_validator("image")
+    @classmethod
+    def _image(cls, value: str) -> str:
+        if not DIGEST_REF.match(value):
+            raise ValueError(f"'{value}' must be pinned by digest: <image>@sha256:<64 hex>")
+        return value
+
+    @field_validator("paths")
+    @classmethod
+    def _paths(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("names a path twice")
+        for item in value:
+            if ".." in PurePosixPath(item).parts or not COPY_PATH.match(item):
+                raise ValueError(f"'{item}' must be an absolute file path without '..'")
+        return value
+
+
 #: The variants of a target. The ``untrusted`` one holds bytecode and no ``.py`` of the code.
 type Variant = Literal["trusted", "untrusted"]
 
@@ -257,6 +286,8 @@ class ImageTarget(BaseModel):
     apt: list[str] = []
     #: Non-secret variables of the image, set in the ``deps`` stage.
     env: dict[str, str] = {}
+    #: Files from other images, copied in the ``deps`` stage.
+    copy_from: list[CopyRecipe] = Field(default=[], alias="copy")
 
     @field_validator("apt")
     @classmethod
@@ -699,6 +730,8 @@ def render_deps(
     deps.append(
         f"RUN mkdir -p {RELEASES} \\\n && printf '%s\\n' {shlex.quote(image_file)} > {IMAGE_FILE}"
     )
+    for entry in target.copy_from:
+        deps += [_copy(path, path, stage=entry.image) for path in entry.paths]
     if target.weights_lock:
         deps.append(_copy(weights_file, WEIGHTS_FILE))
     if target.pythonpath:
