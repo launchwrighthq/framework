@@ -1,0 +1,16 @@
+[
+  { "name": "no analytics section", "sections": {}, "worker": [] },
+  { "name": "no GA4 tag", "sections": { "analytics": { "ga4": {} } }, "worker": [] },
+  { "name": "the short form with the default loaders", "sections": { "analytics": { "ga4": { "measurementId": "G-WEB1234567" } } }, "worker": ["web"] },
+  { "name": "the short form in server mode", "sections": { "analytics": { "ga4": { "measurementId": "G-WEB1234567", "mode": "server" } } }, "worker": [] },
+  { "name": "the short form with the worker on both surfaces", "sections": { "analytics": { "ga4": { "measurementId": "G-WEB1234567", "loader": { "mini": "worker" } } } }, "worker": ["web", "mini"] },
+  { "name": "the short form with the web loader off", "sections": { "analytics": { "ga4": { "measurementId": "G-WEB1234567", "loader": { "web": "off" } } } }, "worker": [] },
+  {
+    "name": "a web tag on the default loader and a mini tag on its own worker loader",
+    "sections": { "analytics": { "ga4": { "tags": { "web": { "measurementId": "G-WEB1234567", "surfaces": ["web"] }, "mini": { "measurementId": "G-MINI123456", "surfaces": ["mini"], "loader": "worker" } } } } },
+    "worker": ["web", "mini"]
+  },
+  { "name": "a mini tag only, on the default mini loader", "sections": { "analytics": { "ga4": { "tags": { "mini": { "measurementId": "G-MINI123456", "surfaces": ["mini"] } } } } }, "worker": [] },
+  { "name": "a tag on both surfaces with its own main loader", "sections": { "analytics": { "ga4": { "tags": { "all": { "measurementId": "G-WEB1234567", "loader": "main" } } } } }, "worker": [] },
+  { "name": "a tag with no surfaces and the worker on mini", "sections": { "analytics": { "ga4": { "loader": { "mini": "worker" }, "tags": { "all": { "measurementId": "G-WEB1234567" } } } } }, "worker": ["web", "mini"] }
+]

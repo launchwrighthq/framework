@@ -48,11 +48,13 @@ export {
   type Ga4SendResult,
   Ga4Service,
   type Ga4ServiceDeps,
+  type Ga4SkipReason,
   type Ga4TagResult,
 } from './services/ga4.mts';
 export {
   CLIENT_ID_COOKIE,
   consentOf,
+  cookieClientId,
   type CookieSource,
   gaClientId,
   parseStreamCookie,
@@ -62,7 +64,7 @@ export {
 } from './services/ga4-cookies.mts';
 export { type Ga4DriverDeps, Ga4DriverManager } from './services/ga4-drivers.mts';
 export { checkGa4Routing, explicitVia, resolveVia } from './services/ga4-routing.mts';
-export { Ga4Sessions, SESSION_COUNT_TTL_MS, SESSION_IDLE_MS } from './services/ga4-sessions.mts';
+export { firstSession, Ga4Sessions, SESSION_COUNT_TTL_MS, SESSION_IDLE_MS } from './services/ga4-sessions.mts';
 export { type MpBody, type MpConsent, type MpEvent, type MpUserProperty } from './services/ga4-wire.mts';
 export { AdPixelManager, type PixelManagerDeps, type PixelsConfig } from './services/pixels.mts';
 export { normalEmail, phoneDigits, phoneE164, sha256 } from './services/pixel-wire.mts';

@@ -98,42 +98,105 @@ function relativeFile(pathname: string, prefix: string): string | undefined {
   return decoded.split('/').some((s) => s === '' || s === '.' || s === '..') ? undefined : decoded;
 }
 
-/** The size of a regular file, or undefined when the path holds no file. */
-async function fileSize(file: string): Promise<number | undefined> {
-  // A dynamic import: the edge bundle holds this module and has no file system.
-  const { stat } = await import('node:fs/promises');
-  try {
-    const st = await stat(file);
-    return st.isFile() ? st.size : undefined;
-  } catch (err) {
-    const code = (err as { code?: string }).code;
-    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
-    throw err;
-  }
+type FileHandle = import('node:fs/promises').FileHandle;
+
+/** One open regular file and its size and change time from `fstat` of the same handle. */
+interface OpenFile {
+  handle: FileHandle;
+  size: number;
+  mtimeMs: number;
 }
 
-/** The answer with the bytes of `file`, or with no body for HEAD. */
-async function fileResponse(file: string, method: string, headers: Record<string, string>): Promise<Response> {
-  if (method === 'HEAD') return new Response(null, { status: 200, headers });
-  const { readFile } = await import('node:fs/promises');
-  return new Response(new Uint8Array(await readFile(file)), { status: 200, headers });
+/** The bytes that one read of a file stream takes. */
+const CHUNK_BYTES = 64 * 1024;
+
+/** Opens a regular file, or gives undefined when the path holds no file. The caller closes the handle. */
+async function openFile(file: string): Promise<OpenFile | undefined> {
+  // A dynamic import: the edge bundle holds this module and has no file system.
+  const { open } = await import('node:fs/promises');
+  let handle: FileHandle;
+  try {
+    handle = await open(file, 'r');
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') return undefined;
+    throw err;
+  }
+  try {
+    const st = await handle.stat();
+    if (st.isFile()) return { handle, size: st.size, mtimeMs: st.mtimeMs };
+  } catch (err) {
+    await handle.close();
+    throw err;
+  }
+  await handle.close();
+  return undefined;
+}
+
+/** The first `size` bytes of the open file as a stream that closes the handle at its end, on an error and on a cancel. */
+function fileStream({ handle, size }: OpenFile): ReadableStream<Uint8Array> {
+  let position = 0;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const want = Math.min(CHUNK_BYTES, size - position);
+        const { bytesRead, buffer } = want <= 0 ? { bytesRead: 0, buffer: new Uint8Array(0) } : await handle.read(new Uint8Array(want), 0, want, position);
+        if (bytesRead === 0) {
+          await handle.close();
+          controller.close();
+          return;
+        }
+        position += bytesRead;
+        controller.enqueue(buffer.subarray(0, bytesRead));
+      } catch (err) {
+        await handle.close();
+        throw err;
+      }
+    },
+    cancel: () => handle.close(),
+  });
+}
+
+/** The answer that streams the open file, or has no body for HEAD. `Content-Length` is the size of the same handle. */
+async function fileResponse(open: OpenFile, method: string, headers: Record<string, string>): Promise<Response> {
+  const all = { ...headers, 'content-length': String(open.size) };
+  if (method === 'HEAD') {
+    await open.handle.close();
+    return new Response(null, { status: 200, headers: all });
+  }
+  return new Response(fileStream(open), { status: 200, headers: all });
+}
+
+/** The bytes of a document and the headers that `fallback.headers` gave for them, for one change time and size. */
+interface DocumentEntry {
+  mtimeMs: number;
+  size: number;
+  bytes: Uint8Array<ArrayBuffer>;
+  extra: Record<string, string>;
 }
 
 /**
  * The document answer: `no-store`, and the headers that `more` gives for the text of the document.
- * Undefined when the path holds no file.
+ * Undefined when the path holds no file. `cache` keeps the last read with `more`, so a document
+ * with the same change time and size is not read and hashed again. Each replica keeps its own.
  */
-async function documentResponse(file: string, method: string, more: DocumentHeaders | undefined): Promise<Response | undefined> {
+async function documentResponse(file: string, method: string, more: DocumentHeaders | undefined, cache: { entry?: DocumentEntry }): Promise<Response | undefined> {
   const fixed = { 'content-type': TYPES.html as string, 'cache-control': 'no-store' };
-  if (more === undefined) {
-    const length = await fileSize(file);
-    return length === undefined ? undefined : fileResponse(file, method, { ...fixed, 'content-length': String(length) });
+  const open = await openFile(file);
+  if (open === undefined) return undefined;
+  if (more === undefined) return fileResponse(open, method, fixed);
+  let entry = cache.entry;
+  try {
+    if (entry === undefined || entry.mtimeMs !== open.mtimeMs || entry.size !== open.size) {
+      const bytes = new Uint8Array(await open.handle.readFile());
+      const extra = Object.fromEntries(Object.entries(more(new TextDecoder().decode(bytes))).map(([name, value]) => [name.toLowerCase(), value]));
+      entry = { mtimeMs: open.mtimeMs, size: open.size, bytes, extra };
+      cache.entry = entry;
+    }
+  } finally {
+    await open.handle.close();
   }
-  if ((await fileSize(file)) === undefined) return undefined;
-  const { readFile } = await import('node:fs/promises');
-  const bytes = new Uint8Array(await readFile(file));
-  const extra = Object.fromEntries(Object.entries(more(new TextDecoder().decode(bytes))).map(([name, value]) => [name.toLowerCase(), value]));
-  return new Response(method === 'HEAD' ? null : bytes, { status: 200, headers: { ...extra, ...fixed, 'content-length': String(bytes.byteLength) } });
+  return new Response(method === 'HEAD' ? null : entry.bytes, { status: 200, headers: { ...entry.extra, ...fixed, 'content-length': String(entry.bytes.byteLength) } });
 }
 
 /** True for a path at or under one of `prefixes`, such as `/api` and `/api/users` for `/api`. */
@@ -158,8 +221,10 @@ function acceptsHtml(req: Request): boolean {
  * With `fallback`, a request under `prefix` that accepts `text/html` and that no route answers
  * gets the document with `Cache-Control: no-store` in place of the 404 answer. A path that a
  * route owns keeps the answer of the route, a forward route too, and a path under
- * `fallback.except` keeps its 404. The document is read on each request. `fallback.headers` adds
- * headers to the document answer only, never to a file answer.
+ * `fallback.except` keeps its 404. The document is opened on each request. `fallback.headers` adds
+ * headers to the document answer only, never to a file answer, and runs again only when the change
+ * time or the size of the document changes. A file answer streams from one open handle, and its
+ * `Content-Length` comes from that handle.
  */
 export function staticFiles(opts: StaticFilesOptions): Middleware {
   const root = opts.dir.replace(/\/+$/, '');
@@ -172,17 +237,18 @@ export function staticFiles(opts: StaticFilesOptions): Middleware {
   const document = opts.fallback === undefined ? undefined : `${root}/${opts.fallback.file ?? 'index.html'}`;
   const except = opts.fallback?.except ?? DEFAULT_EXCEPT;
   const navigation = (pathname: string, req: Request): boolean => (pathname.startsWith(prefix) || `${pathname}/` === prefix) && !underAny(pathname, except) && acceptsHtml(req);
+  const documentCache: { entry?: DocumentEntry } = {};
   return async (ctx, next) => {
     const method = ctx.req.method;
     if (method !== 'GET' && method !== 'HEAD') return next();
     const rel = relativeFile(ctx.url.pathname, prefix);
-    const size = rel === undefined || exclude.has(rel) ? undefined : await fileSize(`${root}/${rel}`);
-    if (rel !== undefined && size !== undefined) {
-      return fileResponse(`${root}/${rel}`, method, { 'content-type': contentType(rel), 'content-length': String(size), 'cache-control': cacheControl(rel) });
+    const open = rel === undefined || exclude.has(rel) ? undefined : await openFile(`${root}/${rel}`);
+    if (rel !== undefined && open !== undefined) {
+      return fileResponse(open, method, { 'content-type': contentType(rel), 'cache-control': cacheControl(rel) });
     }
     if (document === undefined || !navigation(ctx.url.pathname, ctx.req)) return next();
     const res = await next();
     if (res.status !== 404 || ctx.route !== undefined) return res;
-    return (await documentResponse(document, method, opts.fallback?.headers)) ?? res;
+    return (await documentResponse(document, method, opts.fallback?.headers, documentCache)) ?? res;
   };
 }

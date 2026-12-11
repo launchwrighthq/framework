@@ -12,7 +12,7 @@ function deps(runner: FakeRunner, started: string[] = []): PerfRunDeps & { stopp
   const proc: ServedProcess = { exited: new Promise(() => undefined), tail: () => '', stop: async () => void (stopped += 1) };
   return {
     runner: async () => runner,
-    serve: { start: (command) => (started.push(command), proc), probe: async () => 200, clock: fakeClock(START) },
+    serve: { start: (command) => (started.push(command), proc), probe: async () => (started.length === 0 ? 0 : 200), clock: fakeClock(START) },
     clock: fakeClock(START),
     host: 'devbox-1',
     stopped: () => stopped,
@@ -83,6 +83,23 @@ describe('runPerf', () => {
     expect(runner.requests[0]?.url).toBe('http://127.0.0.1:4173/');
     expect(summary.origin).toBe('http://127.0.0.1:4173');
     expect(d.stopped()).toBe(1);
+  });
+
+  it('keeps the run and writes summary.json when a failed audit is not in the catalogue', async () => {
+    const report = makeReport();
+    report.audits['new-insight'] = { id: 'new-insight', title: 'New', score: 0, scoreDisplayMode: 'numeric' };
+    report.categories.performance?.auditRefs.push({ id: 'new-insight', group: 'insights' });
+    const { summary, dir, exitCode } = await runPerf(await tmpDir(), perfConfig.parse({ url: 'http://127.0.0.1:4000', runs: 1 }), {}, deps(fakeRunner([report])));
+    expect(exitCode).toBe(0);
+    expect((summary.pages[0] as MeasuredPage).findings).toContainEqual(expect.objectContaining({ audit: 'new-insight', hint: 'info', uncatalogued: true }));
+    expect(JSON.parse(await readFile(join(dir, 'summary.json'), 'utf8'))).toEqual(summary);
+  });
+
+  it('measures the origin of a --url that ends in a slash', async () => {
+    const runner = fakeRunner([makeReport()]);
+    const { summary } = await runPerf(await tmpDir(), perfConfig.parse({ runs: 1, pages: ['/pricing'] }), { url: 'https://x.test/' }, deps(runner));
+    expect(summary.origin).toBe('https://x.test');
+    expect(runner.requests[0]?.url).toBe('https://x.test/pricing');
   });
 
   it('refuses a run with no address and no serve command', async () => {

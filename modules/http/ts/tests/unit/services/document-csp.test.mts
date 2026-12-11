@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { type DocumentCspSources, documentCsp } from '../../../src/index.mts';
+import { type DocumentCspSources, documentCsp, securityHeadersConfig } from '../../../src/index.mts';
 
 const sha = (script: string): string => `'sha256-${createHash('sha256').update(script, 'utf8').digest('base64')}'`;
 
@@ -12,8 +12,16 @@ const HTML = `<!doctype html><html><head><script>${THEME}</script><script type="
 describe('documentCsp', () => {
   it('names the sha256 hash of each inline script, and none for a script with src or with no text', () => {
     expect(documentCsp(HTML)).toBe(
-      `default-src 'self'; script-src 'self' ${sha(THEME)} ${sha(BOOT)}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'`,
+      `default-src 'self'; script-src 'self' ${sha(THEME)} ${sha(BOOT)}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`,
     );
+  });
+
+  it('holds every directive of the default http.securityHeaders policy except a looser frame-ancestors', () => {
+    // A bound document policy replaces the default one, so it must not drop a directive of it.
+    const directives = documentCsp('<!doctype html>').split('; ');
+    const defaults = (securityHeadersConfig.parse(undefined).contentSecurityPolicy as string).split(';').map((d) => d.trim());
+    expect(defaults.filter((d) => !d.startsWith('frame-ancestors') && !directives.includes(d))).toEqual([]);
+    expect(directives).toEqual(expect.arrayContaining(["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'"]));
   });
 
   it('gives a policy with no hash for a document with no inline script', () => {
@@ -43,7 +51,7 @@ describe('documentCsp', () => {
 });
 
 describe('documentCsp script and worker sources', () => {
-  const DEFAULT = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
+  const DEFAULT = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
 
   it('gives the default policy for empty script and worker lists', () => {
     expect(documentCsp('<!doctype html>', { script: [], worker: [], img: [], connect: [] })).toBe(DEFAULT);
@@ -52,7 +60,7 @@ describe('documentCsp script and worker sources', () => {
   it('adds script sources after the inline hashes and a worker-src directive before frame-ancestors', () => {
     const policy = documentCsp(`<!doctype html><script>${THEME}</script>`, { script: ['https://www.googletagmanager.com'], worker: ["'self'", 'blob:'] });
     expect(policy).toBe(
-      `default-src 'self'; script-src 'self' ${sha(THEME)} https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'`,
+      `default-src 'self'; script-src 'self' ${sha(THEME)} https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`,
     );
   });
 
@@ -68,11 +76,21 @@ describe('documentCsp script and worker sources', () => {
       `connect-src 'self' ${wild} https://*.analytics.google.com`,
       `worker-src ${wild}`,
       "frame-ancestors 'none'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
     ]);
   });
 
   it('keeps the port of a wildcard host', () => {
     expect(documentCsp('<!doctype html>', { connect: ['http://*.example.test:8080'] })).toContain("connect-src 'self' http://*.example.test:8080;");
+  });
+
+  it('keeps the path of a script source and refuses a query on it', () => {
+    expect(documentCsp('<!doctype html>', { script: ['https://www.googletagmanager.com/gtag/', 'https://*.example.com/js/app.js'] })).toContain(
+      "script-src 'self' https://www.googletagmanager.com/gtag/ https://*.example.com/js/app.js;",
+    );
+    expect(() => documentCsp('<!doctype html>', { script: ['https://www.googletagmanager.com/gtag/js?id=G-X'] })).toThrow(expect.objectContaining({ code: 'http.csp.invalid' }));
   });
 
   it('adds unsafe-eval to script-src when the caller passes it', () => {

@@ -5,6 +5,8 @@ import { type Ga4Config, type Ga4Surface, GA4_SURFACES } from '../config.mts';
 import { type Ga4PageSettings, type Ga4PublicSettings, type Ga4SurfaceSettings, ga4PublicSettings } from './settings.mts';
 
 const TAG_MANAGER = 'https://www.googletagmanager.com';
+/** The scripts of gtag.js only. A source of the whole host would also allow `gtm.js`, a Tag Manager container of any account. */
+const TAG_SCRIPTS = `${TAG_MANAGER}/gtag/`;
 /** The hosts of the collect requests and the pixel fallback of gtag.js. */
 const COLLECT_HOSTS = Object.freeze(['https://*.google-analytics.com', 'https://*.analytics.google.com', TAG_MANAGER]);
 /** Partytown runs a service worker of the origin and a worker from a `blob:` address. */
@@ -50,7 +52,7 @@ export function ga4CspSources(input: Ga4CspInput, options: Ga4CspOptions = {}): 
   };
   for (const s of surfacesOf(input, options.surface)) {
     if (s.loader === 'off' || s.tags.length === 0) continue;
-    add(out.script, [TAG_MANAGER]);
+    add(out.script, [TAG_SCRIPTS]);
     add(out.connect, COLLECT_HOSTS);
     add(out.img, COLLECT_HOSTS);
     if (input.serverContainerUrl !== undefined) add(out.connect, [new URL(input.serverContainerUrl).origin]);

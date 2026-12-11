@@ -213,6 +213,8 @@ export const cases: Record<string, () => JSX.Element> = {
   ),
   confirmHarness: () => confirmHarness(),
   confirmPhraseHarness: () => confirmHarness(CASE_DATA.phrase),
+  confirmTextHarness: () => <KitProvider text={CASE_DATA.text}>{confirmHarness(CASE_DATA.phrase)}</KitProvider>,
+  alertTextHarness: () => <KitProvider text={CASE_DATA.text}>{cases.alertHarness?.()}</KitProvider>,
   alertHarness: () => {
     const [open, setOpen] = createSignal(true);
     return (

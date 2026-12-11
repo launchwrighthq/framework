@@ -1,7 +1,27 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { BootError, createConfigStore } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
 import { analyticsConfig } from '../../../src/config.mts';
-import { ga4Config, ga4SurfaceLoader, ga4Tags } from '../../../src/ga4/index.mts';
+import { GA4_SURFACES, ga4Config, ga4SurfaceLoader, ga4Tags } from '../../../src/ga4/index.mts';
+
+/** The cases that `partytownTargets` of the `build` module runs too: a loader rule change here must change them. */
+const PARTYTOWN_CASES = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'fixtures', 'ga4', 'partytown-cases.json'), 'utf8')) as Array<{
+  name: string;
+  sections: { analytics?: unknown };
+  worker: string[];
+}>;
+
+describe('ga4SurfaceLoader with the shared Partytown cases', () => {
+  it('gives the worker surfaces of each case that the build module also runs', () => {
+    const workerSurfaces = (sections: { analytics?: unknown }): string[] => {
+      const ga4 = analyticsConfig.parse(sections.analytics ?? {}).ga4;
+      if (ga4.mode === 'server') return [];
+      return GA4_SURFACES.filter((s) => ga4Tags(ga4).some((t) => t.surfaces.includes(s)) && ga4SurfaceLoader(ga4, s) === 'worker');
+    };
+    expect(PARTYTOWN_CASES.map((c) => [c.name, workerSurfaces(c.sections)])).toEqual(PARTYTOWN_CASES.map((c) => [c.name, c.worker]));
+  });
+});
 
 const TAGS = {
   web: { measurementId: 'G-WEB1234567', surfaces: ['web'], apiSecret: 'web-secret', loader: 'worker' },

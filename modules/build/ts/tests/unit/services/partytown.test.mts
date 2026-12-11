@@ -1,40 +1,19 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { partytownLib, partytownTargets } from '../../../src/index.mts';
 import { listFiles, outDir, viteBuild } from '../../support/build.mts';
 
-const WEB = 'G-WEB1234567';
-const MINI = 'G-MINI123456';
+/** The cases that the `analytics` module checks against its own loader rules, so a rule change there fails here too. */
+const CASES = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '..', '..', '..', 'analytics', 'fixtures', 'ga4', 'partytown-cases.json'), 'utf8')) as Array<{
+  name: string;
+  sections: Record<string, unknown>;
+  worker: string[];
+}>;
 
 describe('partytownTargets', () => {
-  it.each([
-    ['no analytics section', {}, []],
-    ['no GA4 tag', { analytics: { ga4: {} } }, []],
-    ['the short form with the default loaders', { analytics: { ga4: { measurementId: WEB } } }, ['web']],
-    ['the short form in server mode', { analytics: { ga4: { measurementId: WEB, mode: 'server' } } }, []],
-    ['the short form with the worker on both surfaces', { analytics: { ga4: { measurementId: WEB, loader: { mini: 'worker' } } } }, ['web', 'mini']],
-    ['the short form with the web loader off', { analytics: { ga4: { measurementId: WEB, loader: { web: 'off' } } } }, []],
-    [
-      'a web tag on the default loader and a mini tag on its own worker loader',
-      { analytics: { ga4: { tags: { web: { measurementId: WEB, surfaces: ['web'] }, mini: { measurementId: MINI, surfaces: ['mini'], loader: 'worker' } } } } },
-      ['web', 'mini'],
-    ],
-    [
-      'a mini tag only, on the default mini loader',
-      { analytics: { ga4: { tags: { mini: { measurementId: MINI, surfaces: ['mini'] } } } } },
-      [],
-    ],
-    [
-      'a tag on both surfaces with its own main loader',
-      { analytics: { ga4: { tags: { all: { measurementId: WEB, loader: 'main' } } } } },
-      [],
-    ],
-  ])('derives the worker targets for %s', (_name, sections, targets) => {
-    expect(partytownTargets(sections)).toEqual(targets);
-  });
-
-  it('takes a tag with no surfaces as a tag of both surfaces', () => {
-    expect(partytownTargets({ analytics: { ga4: { loader: { mini: 'worker' }, tags: { all: { measurementId: WEB } } } } })).toEqual(['web', 'mini']);
+  it('derives the worker targets of each shared GA4 loader case as the analytics module does', () => {
+    expect(CASES.map((c) => [c.name, partytownTargets(c.sections)])).toEqual(CASES.map((c) => [c.name, c.worker]));
   });
 });
 
