@@ -33,8 +33,8 @@ sources:
   - modules/dev/ts/src/services/envfiles.mts
   - modules/dev/ts/src/services/test-services.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:fdba0304d05aee09aedd415878b2fc76d8bfb3af16db370c3843764840601cdc
+  commit: bf0f154dc
+  hash: sha256:09c8b3832af0853b902f801b56a07d62fe3a695f93d11670f85e212c0ae2fd52
 ---
 
 # Dev Services

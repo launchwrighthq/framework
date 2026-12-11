@@ -109,6 +109,7 @@ lw dev supervisor, local services through Compose, machine-wide port registry, e
 - `lw dev tailnet doctor`
 - `lw dev tailnet lan`
 - `lw dev tailnet local`
+- `lw dev tailnet policy`
 - `lw dev tailnet remove`
 - `lw dev tailnet setup`
 - `lw dev tailnet status`

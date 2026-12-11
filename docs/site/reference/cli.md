@@ -143,6 +143,7 @@ The commands of the `lw` CLI, grouped by module.
 | `lw dev tailnet doctor` | Check the platform, the tailscale binaries, the machine file and the instances of the project, and name each fix |
 | `lw dev tailnet lan` | Turn LAN access on for listed devices of the network (lan on &lt;address> &lt;allow...>), or off |
 | `lw dev tailnet local` | Turn local access on or off: this machine opens the address of each instance in its own browser |
+| `lw dev tailnet policy` | Print the dev policy and its difference to the live policy; --apply writes it when the live policy holds only dev items |
 | `lw dev tailnet remove` | Log the node of a dev tailnet instance out and delete its state folder |
 | `lw dev tailnet setup` | Set the dev tailnet up on this machine: the checks, the machine file tailnet.toml, the tailnet policy, then add for the project |
 | `lw dev tailnet status` | Print the machine keys, local access, LAN access and each dev tailnet instance |
