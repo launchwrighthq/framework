@@ -249,8 +249,8 @@ describe('lw dev', () => {
     expect(t.lines.out).toEqual([
       `project fixture (${t.root}), env local, env file ${join(t.root, 'fixture.env')}`,
       'service postgres (dev.services.postgres, port 5432, image postgres:17)',
-      'tunnel web (tunnel always)',
-      'tunnel admin (tunnel required)',
+      'tunnel web (tunnel always via fake)',
+      'tunnel admin (tunnel required via fake)',
       'surface api (dev.surfaces.api, port 48000, tunnel never, env slice api): node surfaces/server.mjs',
       'surface web (dev.surfaces.web, port 47200, tunnel always, env slice web): node --env-file={envFile} surfaces/server.mjs',
       'surface admin (dev.surfaces.admin, port 47300, tunnel required): node surfaces/server.mjs',
@@ -490,18 +490,19 @@ describe('tunnel driver per surface and webhook ports', () => {
     }
   });
 
-  it('lw tunnel open <surface> uses the surface driver unless --driver names one', async () => {
+  it('lw tunnel open <surface> uses the surface driver, and --driver names the driver of a surface that has none', async () => {
     const t = await testProject();
     const ports = await surfacePorts();
     const cfg = config(ports, { web: { tunnelDriver: 'public' } });
-    for (const [opts, url] of [
-      [{}, `https://fixture-web-${ports.web}.public.test`],
-      [{ driver: 'fake' }, `https://fixture-web-${ports.web}.tunnel.test`],
+    for (const [target, opts, url] of [
+      ['web', {}, `https://fixture-web-${ports.web}.public.test`],
+      ['web', { driver: 'fake' }, `https://fixture-web-${ports.web}.public.test`],
+      ['admin', { driver: 'public' }, `https://fixture-admin-${ports.admin}.public.test`],
     ] as const) {
       const controller = new AbortController();
       aborts.push(controller);
       const ctx = t.ctx({ config: cfg, tunnels: managerOf(cfg), signal: controller.signal });
-      const opening = command(ctx, 'tunnel open').run(['web'], opts);
+      const opening = command(ctx, 'tunnel open').run([target], opts);
       await until(() => (t.lines.out.includes(url) ? true : undefined), url);
       controller.abort();
       expect(await opening).toBe(0);

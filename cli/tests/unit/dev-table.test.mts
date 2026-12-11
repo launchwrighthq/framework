@@ -6,7 +6,7 @@ const messages = (dev: unknown): string[] => checkDevTable(dev).map((f) => f.mes
 /** The `[dev]` table, as a module manifest would give it. */
 const GOOD = {
   processes: {
-    broker: { runtime: 'python', command: 'lw-gpu-broker --config {config} --port {port}', port: true, tunnel: 'fleet', when: 'fleet != off' },
+    broker: { runtime: 'python', command: 'lw-gpu-broker --config {config} --port {port}', port: true, tunnel: 'fleet', tunnelDriver: 'cloudflared', when: 'fleet != off' },
     control: { runtime: 'python', command: 'lw-fleet --config {config} control', when: 'fleet = rent', optional: true },
     watch: { runtime: 'node', command: 'node watch.mjs', when: 'gpu.budget.daily is set' },
     mailer: { runtime: 'node', command: 'node mailer.mjs', lanes: ['mail'], worker: true, count: 2 },
@@ -41,7 +41,7 @@ describe('checkDevTable', () => {
       '[dev.processes.echo].port must be true or false',
       '[dev.processes.echo].tunnel must be one of "always", "required", "never", "fleet"',
       '[dev.processes.echo].when must be "always", "fleet != off", "fleet = <mode>" or "<config key> is set"',
-      '[dev.processes.echo].colour is not a key; use runtime, command, port, tunnel, when, optional, lanes, worker, count',
+      '[dev.processes.echo].colour is not a key; use runtime, command, port, tunnel, tunnelDriver, when, optional, lanes, worker, count',
     ]);
   });
 

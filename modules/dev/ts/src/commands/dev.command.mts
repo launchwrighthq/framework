@@ -37,13 +37,14 @@ export function devCommand(ctx: ContextFactory, subcommands: string[] = []): Dev
       { flags: '--without <surfaces>', summary: 'leave these surfaces or groups out (comma separated)' },
       { flags: '--replace', summary: "stop this checkout's earlier run of the same env first" },
       { flags: '--no-services', summary: 'do not start the local services' },
-      { flags: '--tunnel <driver>', summary: 'tunnel driver (cloudflared, ngrok, tailscale) or none' },
+      { flags: '--tunnel <driver>', summary: 'tunnel driver (cloudflared, ngrok, tailscale) of each consumer that names no driver and no instance, or none' },
       { flags: '--port <list>', summary: 'fixed ports, as api=8081,web=5174; a fixed port is strict' },
       { flags: '--strict-ports', summary: 'fail when a preferred port is taken' },
       { flags: '--scale <list>', summary: 'copies of a surface, app or module for this run, as api.worker=3 (1 to 16); wins over count, each copy gets LW_REPLICA' },
       { flags: '--fleet <mode>', summary: `GPU fleet mode: ${FLEET_MODES.join(', ')} (default serve with a module that has a fleet hook, else off)` },
       { flags: '--rent <list>', summary: 'rent hosts of these pools, as speech=1,chat=2 (1 to 100 each); implies --fleet rent' },
       { flags: '--dry-run', summary: 'print what would start and start nothing' },
+      { flags: '--plan', summary: 'the same as --dry-run: each item of the run, with the driver and the instance of each tunnel' },
     ],
     run: (args, opts) =>
       guarded(ctx, 'dev', async (c) => {
@@ -62,7 +63,7 @@ export function devCommand(ctx: ContextFactory, subcommands: string[] = []): Dev
           scale: parseScale(typeof opts.scale === 'string' ? opts.scale : undefined),
           ...(typeof opts.fleet === 'string' ? { fleet: parseFleet(opts.fleet) } : {}),
           rent: parseRent(typeof opts.rent === 'string' ? opts.rent : undefined),
-          dryRun: opts.dryRun === true,
+          dryRun: opts.dryRun === true || opts.plan === true,
         });
       }),
   };

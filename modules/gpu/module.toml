@@ -33,6 +33,7 @@ runtime = "python"
 command = "lw-gpu-broker --config {config} --port {port}"
 port = true
 tunnel = "fleet"            # required in rent mode, never otherwise
+tunnelDriver = "cloudflared" # the driver of the broker when the project config and --tunnel name none
 when = "fleet != off"
 
 [dev.processes.control]

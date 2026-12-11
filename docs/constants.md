@@ -82,6 +82,8 @@ default of the key against the "Key default" column.
 | dev | `GIT_TIMEOUT_MS` | `modules/dev/ts/src/config.mts` | 60000 | policy | `dev.limits.gitTimeoutMs` | 60000 |
 | dev | `PS_TIMEOUT_MS` | `modules/dev/ts/src/config.mts` | 10000 | policy | `dev.limits.psTimeoutMs` | 10000 |
 | dev | `KILL_AFTER_MS` | `modules/dev/ts/src/config.mts` | 10000 | policy | `dev.limits.killAfterMs` | 10000 |
+| dev | `REQUEST_POLL_MS` | `modules/dev/ts/src/config.mts` | 500 | policy | `dev.limits.requestPollMs` | 500 |
+| dev | `TAILNET_LOGIN_MS` | `modules/dev/ts/src/config.mts` | 600000 | policy | `dev.limits.tailnetLoginMs` | 600000 |
 | dev | `DEFAULT_RELOAD_TIMEOUT_MS` | `modules/dev/ts/src/config.mts` | 300000 | policy | `dev.limits.reloadTimeoutMs` | 300000 |
 | dev | `RELOAD_SLACK_MS` | `modules/dev/ts/src/config.mts` | 600000 | policy | `dev.limits.reloadSlackMs` | 600000 |
 | dev | `CONTROL_STOP_MS` | `modules/dev/ts/src/config.mts` | 60000 | policy | `dev.fleet.controlStopMs` | 60000 |

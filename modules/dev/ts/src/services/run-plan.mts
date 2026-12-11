@@ -7,6 +7,8 @@ import { fleetLine } from './fleet.mts';
 import { readHostFacts, watchPolling } from './host.mts';
 import { laneWarning, unconsumedLanes } from './lanes.mts';
 import type { Prepared } from './prepare.mts';
+import { tunnelChoices } from './run-tunnels.mts';
+import type { DriverChoice } from './tunnel-driver.mts';
 
 /** Where a surface comes from: `app <app>`, `module <module>` or `dev.surfaces.<name>`. */
 function surfaceSource(p: Prepared, name: string): string {
@@ -23,6 +25,12 @@ function serviceLine(s: ComposeService): string {
 
 function tunnelText(s: SurfaceConfig): string {
   return `tunnel ${s.tunnel}${s.tunnelDriver && s.tunnel !== 'never' ? ` via ${s.tunnelDriver}` : ''}`;
+}
+
+// The tunnel of a surface with the driver that the run resolves for it, and its dev tailnet instance.
+function tunnelLine(name: string, s: SurfaceConfig, choice: DriverChoice | undefined): string {
+  const via = choice === undefined ? '' : ` via ${choice.driver}${choice.instance === undefined ? '' : `, instance ${choice.instance}`}`;
+  return `tunnel ${name} (tunnel ${s.tunnel}${via})`;
 }
 
 function surfaceLine(p: Prepared, name: string, port: number | undefined): string {
@@ -52,7 +60,8 @@ export function plan(ctx: DevContext, p: Prepared, opts: DevOptions): void {
   }
   for (const b of p.dev.before) ctx.out(`before ${b.name}: ${b.cmd} (cwd ${b.cwd}${b.env ? `, env slice ${b.env}` : ''})`);
   const portOf = (name: string): number | undefined => opts.ports?.[name] ?? p.dev.surfaces[name]!.port;
-  for (const name of p.names.filter((n) => p.dev.surfaces[n]!.tunnel !== 'never')) ctx.out(`tunnel ${name} (${tunnelText(p.dev.surfaces[name]!)})`);
+  const choices = tunnelChoices(p, opts);
+  for (const name of p.names.filter((n) => p.dev.surfaces[n]!.tunnel !== 'never')) ctx.out(tunnelLine(name, p.dev.surfaces[name]!, choices[name]));
   for (const name of p.names) ctx.out(surfaceLine(p, name, portOf(name)));
   ctx.out(fleetLine(p.fleet));
   for (const lane of unconsumedLanes(p.config, p.names, p)) ctx.err(laneWarning(lane));

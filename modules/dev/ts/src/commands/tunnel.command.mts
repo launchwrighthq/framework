@@ -1,12 +1,19 @@
 // `lw dev tunnel open|close|status`: a tunnel to a surface or a port without a full `lw dev` run.
 import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { stopStep } from '@launchwrighthq/tunnel';
 import { type ContextFactory, type DevCommandSpec, guarded, type Placement, placed, UNDER_DEV } from '../services/command.mts';
 import type { DevContext } from '../services/context.mts';
+import { hostPlatform } from '../services/host.mts';
 import { verifiedProcess } from '../services/process.mts';
 import { configSurfaces } from '../services/prepare.mts';
 import { devConfigOf, parseDevConfig, projectConfig, projectName } from '../services/project.mts';
+import { askRun, requestLabel, watchRunRequests } from '../services/run-requests.mts';
 import { checkoutRuns, RunRegistry, toolAlive } from '../services/runs.mts';
-import { tunnelManager, type TunnelRecord, TunnelState } from '../services/tunnels.mts';
+import { surfaceHost } from '../services/surface-host.mts';
+import { tailnetHost, toolHost } from '../services/tailnet-host.mts';
+import { readMachine } from '../services/tailnet-machine.mts';
+import { consumerDriver, driverFactory, INSTANCE_DRIVER, tunnelDefault } from '../services/tunnel-driver.mts';
+import { type TunnelMachine, tunnelManager, type TunnelRecord, TunnelState } from '../services/tunnels.mts';
 
 /** The port of a target: a number, or a surface (the port of this checkout's live run, else the config port). */
 async function portOf(c: DevContext, target: string, surfaces: Record<string, { port?: number | undefined }>): Promise<number> {
@@ -23,6 +30,13 @@ async function portOf(c: DevContext, target: string, surfaces: Record<string, { 
   return surface.port;
 }
 
+/** The machine facts of a tunnel on the dev tailnet. Another driver reads no machine file. */
+async function machineOf(c: DevContext, config: Record<string, unknown>, driver: string | undefined): Promise<TunnelMachine> {
+  if (driver === undefined || driverFactory(config, driver) !== INSTANCE_DRIVER) return {};
+  const host = tailnetHost(c);
+  return { host: toolHost(host), pipePrefix: (await readMachine(host)).config.pipePrefix };
+}
+
 async function open(c: DevContext, at: Placement, target: string | undefined, driverName: string | undefined): Promise<number> {
   if (target === undefined) {
     c.err(`usage: lw ${at.prefix}tunnel open <surface|port> [--driver <name>]`);
@@ -30,20 +44,28 @@ async function open(c: DevContext, at: Placement, target: string | undefined, dr
   }
   const config = await projectConfig(c);
   const dev = parseDevConfig(config);
-  const { surfaces } = await configSurfaces(c, config, dev);
+  const { surfaces, processes } = await configSurfaces(c, config, dev);
   const port = await portOf(c, target, surfaces);
-  // --driver wins, then the surface's tunnelDriver, then tunnel.default.
-  const name = driverName ?? surfaces[target]?.tunnelDriver;
-  const driver = (c.tunnels ? c.tunnels(name) : tunnelManager(config, name)).driver();
-  const instance = surfaces[target]?.tunnelInstance;
+  // The driver rule of `lw dev`, with --driver in the place of --tunnel.
+  const choice = consumerDriver(surfaces[target] ?? {}, { flag: driverName, moduleDriver: processes[target]?.config.tunnelDriver, fallback: tunnelDefault(config) });
+  const driver = (c.tunnels ? c.tunnels(choice?.driver) : tunnelManager(config, choice?.driver, await machineOf(c, config, choice?.driver))).driver();
+  const instance = choice?.instance;
   const tunnel = await driver.open(port, { name: `${projectName(dev, c)}-${target}`, ...(instance ? { instance } : {}) });
   const state = new TunnelState(c.root, new RunRegistry(c.configDir, dev.limits.psTimeoutMs));
+  const closing = new AbortController();
+  const close = (): void => closing.abort();
+  c.signal.addEventListener('abort', close, { once: true });
+  let endRequests: (() => Promise<void>) | undefined;
   try {
-    await state.add({ target, port, url: tunnel.url, driver: driver.name, holder: 'tunnel' }, tunnel.pid);
+    const nonce = await state.add({ target, port, url: tunnel.url, driver: driver.name, holder: 'tunnel' }, tunnel.pid);
+    // Windows sends no signal: `lw dev tunnel close` leaves a request file for this holder.
+    endRequests = watchRunRequests({ platform: hostPlatform(c.host), configDir: c.configDir, nonce, pollMs: dev.limits.requestPollMs, log: c.err, on: close, ...(c.clock ? { clock: c.clock } : {}) });
     c.out(tunnel.url);
     c.err(`tunnel to port ${port} is open; Ctrl-C or lw ${at.prefix}tunnel close ${target} closes it`);
-    if (!c.signal.aborted) await new Promise((resolve) => c.signal.addEventListener('abort', resolve, { once: true }));
+    if (!c.signal.aborted && !closing.signal.aborted) await new Promise((resolve) => closing.signal.addEventListener('abort', resolve, { once: true }));
   } finally {
+    c.signal.removeEventListener('abort', close);
+    await endRequests?.();
     await tunnel.close();
     await state.remove(port);
   }
@@ -54,7 +76,10 @@ function matches(t: TunnelRecord, target: string | undefined): boolean {
   return target === undefined || t.target === target || String(t.port) === target;
 }
 
-/** Closes tunnels. Only a holder that the run registry confirms, with a verified process, gets SIGTERM. */
+/**
+ * Closes tunnels. Only a holder that the run registry confirms, with a verified process, gets
+ * SIGTERM. On Windows the holder gets a request file and no signal.
+ */
 async function close(c: DevContext, at: Placement, target: string | undefined): Promise<number> {
   const { limits } = await devConfigOf(c);
   const state = new TunnelState(c.root, new RunRegistry(c.configDir, limits.psTimeoutMs));
@@ -63,6 +88,7 @@ async function close(c: DevContext, at: Placement, target: string | undefined): 
     c.err(`lw ${at.prefix}tunnel close: ${target === undefined ? 'no open tunnel in this checkout' : `no open tunnel for ${target}`}`);
     return 1;
   }
+  const platform = hostPlatform(c.host);
   let code = 0;
   for (const t of found) {
     if (t.holder === 'dev') {
@@ -71,7 +97,7 @@ async function close(c: DevContext, at: Placement, target: string | undefined): 
       continue;
     }
     if (!verifiedProcess(t.pid, t.start, t.entry, limits.psTimeoutMs)) continue;
-    (c.kill ?? ((pid, sig) => process.kill(pid, sig)))(t.pid, 'SIGTERM');
+    await askRun({ pid: t.pid, nonce: t.nonce }, 'stop', { platform, configDir: c.configDir, ...(c.kill ? { kill: c.kill } : {}) });
   }
   const holders = found.filter((t) => t.holder === 'tunnel');
   const clock = c.clock ?? systemClock;
@@ -81,7 +107,7 @@ async function close(c: DevContext, at: Placement, target: string | undefined): 
     const left = (await state.list()).filter((t) => holders.some((h) => h.nonce === t.nonce));
     if (left.length === 0) break;
     if (clock.now() > until) {
-      c.err(`lw ${at.prefix}tunnel close: ${left.map((t) => `${t.target} (pid ${t.pid})`).join(', ')} still open ${waitMs / 1000} s after SIGTERM`);
+      c.err(`lw ${at.prefix}tunnel close: ${left.map((t) => `${t.target} (pid ${t.pid})`).join(', ')} still open ${waitMs / 1000} s after ${requestLabel(platform, 'stop')}`);
       return 1;
     }
     await clock.sleep(50);
@@ -93,7 +119,8 @@ async function close(c: DevContext, at: Placement, target: string | undefined): 
 /**
  * Stops the orphans of the machine: tunnel tool processes that lw started and no live run holds.
  * Each orphan passes `toolAlive` (registry entry, start time, command line, `verifiedProcess`) right
- * before its process group gets SIGTERM. No other process gets a signal.
+ * before its process group gets SIGTERM. No other process gets a signal. On Windows the process
+ * tree of each orphan gets `taskkill`.
  */
 async function closeOrphans(c: DevContext, at: Placement): Promise<number> {
   const registry = new RunRegistry(c.configDir);
@@ -102,12 +129,14 @@ async function closeOrphans(c: DevContext, at: Placement): Promise<number> {
     c.out('no orphan tunnel processes');
     return 0;
   }
+  const platform = hostPlatform(c.host);
   const kill = c.kill ?? ((pid, sig) => process.kill(pid, sig));
   const sent: typeof orphans = [];
   for (const o of orphans) {
     if (!toolAlive(o)) continue;
     try {
-      kill(-o.tool.pid, 'SIGTERM');
+      if (platform === 'win32') surfaceHost(platform, { log: c.err }).stop(stopStep(platform, o.tool.pid, 'ask'));
+      else kill(-o.tool.pid, 'SIGTERM');
     } catch (cause) {
       if ((cause as NodeJS.ErrnoException).code === 'ESRCH') continue;
       throw new LaunchwrightError('dev.tunnel.orphan', `Cannot stop the orphan ${o.tool.driver} process group ${o.tool.pid}.`, { cause, context: { pid: o.tool.pid } });
@@ -121,7 +150,7 @@ async function closeOrphans(c: DevContext, at: Placement): Promise<number> {
     const left = sent.filter((o) => toolAlive(o));
     if (left.length === 0) break;
     if (clock.now() > until) {
-      c.err(`lw ${at.prefix}tunnel close: ${left.map((o) => `${o.tool.driver} pid ${o.tool.pid}`).join(', ')} still runs ${waitMs} ms after SIGTERM`);
+      c.err(`lw ${at.prefix}tunnel close: ${left.map((o) => `${o.tool.driver} pid ${o.tool.pid}`).join(', ')} still runs ${waitMs} ms after ${platform === 'win32' ? 'taskkill' : 'SIGTERM'}`);
       return 1;
     }
     await clock.sleep(50);
@@ -149,7 +178,7 @@ export function tunnelCommands(ctx: ContextFactory, at: Placement = UNDER_DEV): 
       name: 'tunnel open',
       summary: 'Open a tunnel to a surface or a port and hold it until Ctrl-C or lw dev tunnel close',
       args: target,
-      options: [{ flags: '--driver <name>', summary: 'tunnel driver (default: config tunnel.default)' }],
+      options: [{ flags: '--driver <name>', summary: 'tunnel driver of a target that names no driver and no instance (default: the module table, then config tunnel.default)' }],
       run: (args, opts) => guarded(ctx, `${at.prefix}tunnel open`, (c) => open(c, at, args[0], typeof opts.driver === 'string' ? opts.driver : undefined)),
     }),
     placed(at, {

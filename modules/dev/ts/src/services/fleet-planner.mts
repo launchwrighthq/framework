@@ -6,6 +6,7 @@ import { LaunchwrightError, resolveImport } from '@launchwrighthq/kernel';
 import type { FleetMode } from '../config.mts';
 import type { RunnerResult } from './compose.mts';
 import type { LocalGpu } from './fleet-host.mts';
+import type { FleetJoin } from './fleet-tailnet.mts';
 
 export type Table = Record<string, unknown>;
 
@@ -37,6 +38,8 @@ export interface FleetRun {
   codes: Record<string, string>;
   /** `dev.fleet.resumeGraceSeconds`: the resume grace of a planner whose section does not set one. */
   resumeGraceSeconds: number;
+  /** The host join of a run whose broker opens on a dev tailnet instance: each rented host joins the tailnet with its own key. */
+  join?: FleetJoin;
 }
 
 /**

@@ -50,4 +50,6 @@ for (const entry of await readdir(join(repo, 'modules'), { withFileTypes: true }
 for (const name of ['skeleton', 'codemods']) {
   if (await exists(join(repo, name))) await cp(join(repo, name), join(out, name), { recursive: true });
 }
+// `lw dev tailnet local on` copies this program to the machine. The bundle holds its functions only.
+await cp(join(repo, 'modules', 'tunnel', 'ts', 'src', 'services', 'local-access-program.mjs'), join(cli, 'dist', 'local-access-program.mjs'));
 process.stdout.write(`wrote ${out}\n`);

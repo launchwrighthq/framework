@@ -1,11 +1,15 @@
 // The supervisor of `lw dev`: one process group per surface, restart with backoff, and a drain
-// that never sends SIGKILL to a surface that rents machines.
+// that never sends SIGKILL to a surface that rents machines. On Windows a surface is a process
+// tree, and `process-platform.mts` holds each difference.
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Clock, LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kernel';
-import { groupAlive } from './process.mts';
+import { type StopStage, stopStep } from '@launchwrighthq/tunnel';
 import { childLines } from '@launchwrighthq/kernel/args';
+import { hostPlatform } from './host.mts';
+import { forceAllowed, rentingNote, stopLabel, sweepStep } from './process-platform.mts';
+import { type SurfaceHost, surfaceHost } from './surface-host.mts';
 
 /** One process that the supervisor runs. `cmd` is a shell command. */
 export interface ProcessSpec {
@@ -77,6 +81,8 @@ export interface SupervisorOptions {
   /** Called after each exit of a surface, with the pid of its process group leader. */
   onEnd?: (name: string, pid: number) => void;
   shell?: string;
+  /** The shell, the stop and the alive check of a surface. Default: `surfaceHost` of the platform of this machine. */
+  host?: SurfaceHost;
   /** The time source of the restart waits and the drain. Default: `systemClock`. */
   clock?: Clock;
 }
@@ -88,6 +94,8 @@ interface Slot {
   child?: ChildProcess;
   pgid?: number | undefined;
   startedAt: number;
+  /** When the current process exited. The alive check on Windows reads it. */
+  exitedAt?: number | undefined;
   /** Aborts the wait before a restart. */
   wait?: AbortController | undefined;
   /** The spec of the next start after a restart(): the process exits, then starts with it at once. */
@@ -119,6 +127,8 @@ export class Supervisor {
   private readonly out: NonNullable<SupervisorOptions['out']>;
   private readonly log: (line: string) => void;
   private readonly clock: Clock;
+  private readonly host: SurfaceHost;
+  private fleetStopDone = false;
   private stopping: Promise<void> | null = null;
   private exitCode = 0;
   private crashLoop: LaunchwrightError | undefined;
@@ -132,6 +142,7 @@ export class Supervisor {
     this.out = opts.out ?? terminalOut;
     this.log = opts.log ?? ((line) => process.stderr.write(`lw dev: ${line}\n`));
     this.clock = opts.clock ?? systemClock;
+    this.host = opts.host ?? surfaceHost(hostPlatform(), { log: this.log });
     this.done = new Promise((resolve) => {
       this.resolveDone = resolve;
     });
@@ -169,6 +180,14 @@ export class Supervisor {
 
   isRenting(name: string): boolean {
     return this.renting.has(name) || (this.opts.markDir !== undefined && existsSync(this.markFile(name)));
+  }
+
+  /**
+   * Records that the fleet stop hook of the run ended. On Windows a renting surface that is past
+   * its stop timeout then gets the forced stop. Linux and macOS never force a renting surface.
+   */
+  fleetStopEnded(): void {
+    this.fleetStopDone = true;
   }
 
   /** The surfaces that rent machines now and still run or drain. */
@@ -223,11 +242,11 @@ export class Supervisor {
         slot.wait = undefined;
         slot.state = 'drained';
       } else if (slot.state === 'running' && slot.pgid !== undefined) {
-        killGroup(slot.pgid, 'SIGTERM');
+        this.send(slot.pgid, 'ask');
       }
     }
     // A surface has ended when its shell exited and no process of its group is left.
-    const running = (s: Slot): boolean => s.state === 'running' || (s.pgid !== undefined && groupAlive(s.pgid));
+    const running = (s: Slot): boolean => s.state === 'running' || this.alive(s);
     const until = this.clock.now() + timeoutMs;
     let waiting = slots.filter(running);
     while (waiting.length > 0 && !this.stopping && this.clock.now() < until) {
@@ -246,7 +265,7 @@ export class Supervisor {
       const slot = this.slot(name);
       slot.held = undefined;
       if (slot.state !== 'drained' || this.stopping) continue;
-      if (slot.pgid !== undefined && groupAlive(slot.pgid)) {
+      if (this.alive(slot)) {
         this.log(`${name}: a process of its group still runs, so it stays down; lw dev stop ends it`);
         continue;
       }
@@ -284,20 +303,34 @@ export class Supervisor {
     return slot.spec.stopTimeoutMs ?? this.killAfterMs;
   }
 
+  /** True while the process group of the slot has a process, or its process tree on Windows. */
+  private alive(slot: Slot): boolean {
+    return slot.pgid !== undefined && this.host.alive(slot.pgid, slot.exitedAt);
+  }
+
+  private send(pgid: number, stage: StopStage): void {
+    this.host.stop(stopStep(this.host.platform, pgid, stage));
+  }
+
+  private forceLine(slot: Slot, limit: number): string {
+    const { platform } = this.host;
+    return `${slot.spec.name} still runs ${duration(limit)} after ${stopLabel(platform, 'ask')}; sending ${stopLabel(platform, 'force')}`;
+  }
+
   /** SIGTERM to the group, SIGKILL after the stop timeout, then the start with `slot.reload`. */
   private async cycle(slot: Slot, pgid: number): Promise<void> {
     slot.cycling = true;
     try {
-      killGroup(pgid, 'SIGTERM');
+      this.send(pgid, 'ask');
       const limit = this.stopTimeout(slot);
       const until = this.clock.now() + limit;
-      while (groupAlive(pgid) && this.clock.now() < until && !this.stopping) await this.clock.sleep(50);
+      while (this.alive(slot) && this.clock.now() < until && !this.stopping) await this.clock.sleep(50);
       if (this.stopping) return;
-      if (groupAlive(pgid)) {
-        this.log(`${slot.spec.name} still runs ${duration(limit)} after SIGTERM; sending SIGKILL`);
-        killGroup(pgid, 'SIGKILL');
+      if (this.alive(slot)) {
+        this.log(this.forceLine(slot, limit));
+        this.send(pgid, 'force');
         const reapBy = this.clock.now() + 2000;
-        while (groupAlive(pgid) && this.clock.now() < reapBy) await this.clock.sleep(20);
+        while (this.alive(slot) && this.clock.now() < reapBy) await this.clock.sleep(20);
       }
       await slot.exited;
       if (this.stopping || !slot.reload) return;
@@ -318,9 +351,11 @@ export class Supervisor {
     const { spec } = slot;
     const env = { ...spec.env, ...(this.opts.markDir ? { LW_RENT_MARK: this.markFile(spec.name) } : {}) };
     // No timeout: a surface is a dev server that runs until the run stops it.
-    const child = spawn(this.opts.shell ?? '/bin/sh', ['-c', spec.cmd], { cwd: spec.cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const shell = this.host.shell(spec.cmd);
+    const child = spawn(this.opts.shell ?? shell.file, shell.args, { cwd: spec.cwd, env, ...shell.options, stdio: ['ignore', 'pipe', 'pipe'] });
     slot.child = child;
     slot.pgid = child.pid;
+    slot.exitedAt = undefined;
     slot.startedAt = this.clock.now();
     slot.launches += 1;
     slot.state = 'running';
@@ -332,6 +367,7 @@ export class Supervisor {
     const end = (code: number | null, sig: NodeJS.Signals | null): void => {
       if (ended) return;
       ended = true;
+      if (slot.child === child) slot.exitedAt = this.clock.now();
       exited();
       if (child.pid !== undefined) this.opts.onEnd?.(spec.name, child.pid);
       this.onExit(slot, code, sig);
@@ -350,7 +386,8 @@ export class Supervisor {
     const how = sig ? `signal ${sig}` : `code ${code ?? 'unknown'}`;
     if (this.stopping) return;
     // The shell exited; a child it left behind in the group must not keep the port.
-    if (slot.pgid !== undefined) killGroup(slot.pgid, 'SIGTERM');
+    const sweep = slot.pgid === undefined ? null : sweepStep(this.host.platform, slot.pgid);
+    if (sweep !== null) this.host.stop(sweep);
     // A held exit is no crash: it neither restarts nor counts toward `failFast`.
     if (slot.held) {
       slot.state = 'drained';
@@ -422,9 +459,9 @@ export class Supervisor {
     for (const slot of this.slots.values()) {
       slot.wait?.abort();
       slot.wait = undefined;
-      if (slot.pgid !== undefined && groupAlive(slot.pgid)) {
+      if (slot.pgid !== undefined && this.alive(slot)) {
         slot.state = 'stopping';
-        killGroup(slot.pgid, 'SIGTERM');
+        this.send(slot.pgid, 'ask');
         live.push(slot);
       } else {
         slot.state = 'stopped';
@@ -435,24 +472,25 @@ export class Supervisor {
     let waiting = live;
     let lastNote = 0;
     for (;;) {
-      waiting = waiting.filter((s) => groupAlive(s.pgid!));
+      waiting = waiting.filter((s) => this.alive(s));
       if (waiting.length === 0) break;
-      const due = waiting.filter((s) => overdue(s) && !this.isRenting(s.spec.name));
+      const mayForce = (s: Slot): boolean => forceAllowed(this.host.platform, { renting: this.isRenting(s.spec.name), fleetStopEnded: this.fleetStopDone });
+      const due = waiting.filter((s) => overdue(s) && mayForce(s));
       for (const slot of due) {
-        this.log(`${slot.spec.name} still runs ${duration(this.stopTimeout(slot))} after SIGTERM; sending SIGKILL`);
-        killGroup(slot.pgid!, 'SIGKILL');
+        this.log(this.forceLine(slot, this.stopTimeout(slot)));
+        this.send(slot.pgid!, 'force');
       }
       if (due.length > 0) {
         // A killed process is gone once its parent reaps it. Wait for that, so `done` means gone.
         const reapBy = this.clock.now() + 2000;
-        while (due.some((s) => groupAlive(s.pgid!)) && this.clock.now() < reapBy) await this.clock.sleep(20);
+        while (due.some((s) => this.alive(s)) && this.clock.now() < reapBy) await this.clock.sleep(20);
         waiting = waiting.filter((s) => !due.includes(s));
         continue;
       }
       const held = waiting.filter(overdue);
       if (held.length > 0 && this.clock.now() - lastNote >= 30_000) {
         lastNote = this.clock.now();
-        this.log(`waiting for ${held.map((s) => s.spec.name).join(', ')}: it rents machines, so it is never killed`);
+        this.log(rentingNote(this.host.platform, held.map((s) => s.spec.name)));
       }
       await this.clock.sleep(held.length === waiting.length ? 200 : 50);
     }
@@ -465,14 +503,4 @@ export class Supervisor {
 /** `250 ms` below one second, else `1.5 s`. */
 function duration(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
-}
-
-function killGroup(pgid: number, sig: NodeJS.Signals): void {
-  try {
-    process.kill(-pgid, sig);
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== 'ESRCH') {
-      throw new LaunchwrightError('dev.process.signal', `Cannot send ${sig} to process group ${pgid}.`, { cause });
-    }
-  }
 }

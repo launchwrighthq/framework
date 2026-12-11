@@ -1,8 +1,11 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { guardArgs, startRunGuard } from '../../../src/services/run-guard.mts';
 import { alive, until } from '../../support/process.mts';
+import { tempDir } from '../../support/project.mts';
 
 const IDLE = 'setInterval(() => {}, 1000)';
 const IGNORES_TERM = `process.on('SIGTERM', () => {}); ${IDLE}`;
@@ -54,6 +57,40 @@ describe('guardArgs', () => {
     g.stdin!.end(`+${kept}\n-${kept}\n`);
     expect(await exit).toEqual([0, null]);
     expect(alive(kept)).toBe(true);
+  });
+});
+
+/**
+ * A stop step that stands for `taskkill`: it appends its stage to `log`. The request does
+ * nothing more, as for a console program, and the forced stage ends the process group of `pid`.
+ */
+function recordedStep(log: string, stage: 'ask' | 'force', pid: number) {
+  const script = "require('node:fs').appendFileSync(process.argv[1], process.argv[2] + '\\n'); if (process.argv[2] === 'force') process.kill(-Number(process.argv[3]), 'SIGKILL');";
+  return { kind: 'run', file: process.execPath, args: ['-e', script, log, stage, String(pid)] };
+}
+
+describe('the guard script with the stop steps of a process tree', () => {
+  it('runs the ask step of each tree when the run is gone, then the force step after the wait', async () => {
+    const log = join(await tempDir(), 'steps.log');
+    const tree = group(IGNORES_TERM);
+    const { g, exit } = guard(300);
+    g.stdin!.end(`+${tree} ${JSON.stringify({ ask: recordedStep(log, 'ask', tree), force: recordedStep(log, 'force', tree) })}\n`);
+    expect(await exit).toEqual([0, null]);
+    await until(() => (!alive(tree) ? true : undefined), 'the tree to end');
+    expect(await readFile(log, 'utf8')).toBe('ask\nforce\n');
+  });
+
+  it('runs no step for a tree that the run removed', async () => {
+    const log = join(await tempDir(), 'steps.log');
+    const kept = group();
+    const { g, exit } = guard(300);
+    g.stdin!.end(`+${kept} ${JSON.stringify({ ask: recordedStep(log, 'ask', kept), force: recordedStep(log, 'force', kept) })}\n-${kept}\n`);
+    expect(await exit).toEqual([0, null]);
+    const text = await readFile(log, 'utf8').catch((cause: NodeJS.ErrnoException) => {
+      if (cause.code === 'ENOENT') return '';
+      throw cause;
+    });
+    expect({ text, kept: alive(kept) }).toEqual({ text: '', kept: true });
   });
 });
 

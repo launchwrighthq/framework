@@ -3,10 +3,11 @@
 // when the run registry holds its pid with the same nonce.
 import { join } from 'node:path';
 import { type Clock, createContainer, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
-import { tunnelConfig, TunnelManager } from '@launchwrighthq/tunnel';
+import { type HostFacts, tunnelConfig, TunnelManager } from '@launchwrighthq/tunnel';
 import { readJson, withFileLock, writeAtomic } from './files.mts';
 import { entryPath, processArgs, processStart, sameProcess } from './process.mts';
 import { newNonce, type RunRegistry, type TunnelTool } from './runs.mts';
+import { driverFactory, INSTANCE_DRIVER } from './tunnel-driver.mts';
 
 /**
  * One open tunnel. `pid` and `start` name the process that holds it: `lw tunnel open` (holder
@@ -26,11 +27,29 @@ export interface TunnelRecord {
   openedAt: string;
 }
 
+/** The facts of the machine that the tool drivers of a run get. The command reads them at its edge. */
+export interface TunnelMachine {
+  /** The platform, the env and the home of the machine. Default: the drivers read this machine. */
+  host?: HostFacts;
+  /** Machine key `pipePrefix`: the named pipe prefix of a dev tailnet instance on Windows. */
+  pipePrefix?: string;
+}
+
+/** `drivers` with `pipePrefix` in each entry that builds the `tailscale` driver. */
+function withPipePrefix(config: Record<string, unknown>, drivers: Record<string, Record<string, unknown>>, pipePrefix: string): Record<string, Record<string, unknown>> {
+  const out: Record<string, Record<string, unknown>> = { [INSTANCE_DRIVER]: {}, ...drivers };
+  for (const [name, entry] of Object.entries(out)) {
+    if (driverFactory(config, name) === INSTANCE_DRIVER) out[name] = { ...entry, pipePrefix };
+  }
+  return out;
+}
+
 /**
  * The tunnel manager of config section `tunnel`. `driver` replaces the default driver; without a
- * `tunnel` section it is the only driver, with no driver config.
+ * `tunnel` section it is the only driver, with no driver config. `machine` gives the tool drivers
+ * the facts of the machine.
  */
-export function tunnelManager(config: Record<string, unknown>, driver?: string): TunnelManager {
+export function tunnelManager(config: Record<string, unknown>, driver?: string, machine: TunnelMachine = {}): TunnelManager {
   const raw = (config.tunnel ?? (driver ? { default: driver } : undefined)) as Record<string, unknown> | undefined;
   if (raw === undefined) {
     throw new LaunchwrightError('dev.tunnel.config', 'The project config has no tunnel section. Add tunnel.default, or pass --tunnel <driver>.');
@@ -40,7 +59,8 @@ export function tunnelManager(config: Record<string, unknown>, driver?: string):
     const keys = parsed.error.issues.map((i) => `tunnel.${i.path.map(String).join('.')} ${i.message}`);
     throw new LaunchwrightError('dev.tunnel.config', `Config section tunnel is invalid: ${keys.join('; ')}`, { context: { keys } });
   }
-  return new TunnelManager(parsed.data, createContainer());
+  const drivers = machine.pipePrefix === undefined ? parsed.data.drivers : withPipePrefix(config, parsed.data.drivers, machine.pipePrefix);
+  return new TunnelManager({ ...parsed.data, drivers }, createContainer(), machine.host ? { host: machine.host } : {});
 }
 
 /** The tool record of `pid`, or undefined when the process is already gone. */
@@ -76,10 +96,11 @@ export class TunnelState {
 
   /**
    * Records a tunnel that this process holds, in the registry first and then in the checkout.
-   * `toolPid` is the process of the tunnel tool: the registry keeps its start time and command line,
-   * so `lw tunnel close --orphans` can stop it when this process dies without a teardown.
+   * `toolPid` is the process of the tunnel tool, or the tailscaled that the `tailscale` driver
+   * started: the registry keeps its start time and command line, so `lw tunnel close --orphans` can
+   * stop it when this process dies without a teardown. Gives the nonce of the record.
    */
-  async add(entry: Omit<TunnelRecord, 'pid' | 'start' | 'nonce' | 'entry' | 'openedAt'>, toolPid?: number): Promise<void> {
+  async add(entry: Omit<TunnelRecord, 'pid' | 'start' | 'nonce' | 'entry' | 'openedAt'>, toolPid?: number): Promise<string> {
     const record: TunnelRecord = { ...entry, pid: process.pid, start: processStart(process.pid, this.registry.psTimeoutMs), nonce: newNonce(), entry: entryPath(), openedAt: this.clock.date().toISOString() };
     const tool = toolPid === undefined ? undefined : toolOf(toolPid, entry.driver, entry.url, this.registry.psTimeoutMs);
     await this.registry.putTunnel({
@@ -92,6 +113,7 @@ export class TunnelState {
       ...(tool ? { tool } : {}),
     });
     await this.update((list) => [...list.filter((t) => !(t.pid === record.pid && t.port === record.port)), record]);
+    return record.nonce;
   }
 
   /** Removes the tunnels that this process holds on `port`, or all of them. */

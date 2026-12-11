@@ -2,7 +2,9 @@ import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fakeClock } from '@launchwrighthq/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { StopStep } from '@launchwrighthq/tunnel';
 import { type ProcessSpec, Supervisor } from '../../../src/index.mts';
+import { type SurfaceHost, surfaceHost } from '../../../src/services/surface-host.mts';
 import { driveUntil } from '../../support/clock.mts';
 import { alive, until } from '../../support/process.mts';
 import { report, SURFACES, tempDir } from '../../support/project.mts';
@@ -249,4 +251,70 @@ describe('Supervisor', () => {
     expect(second.pid).not.toBe(first.pid);
     expect(sup.status()[0]).toMatchObject({ state: 'running', restarts: 0 });
   });
+
+  it('stops a surface on win32 with taskkill, then with taskkill /F after its stop timeout', async () => {
+    const clock = fakeClock();
+    const win = windowsHost();
+    const s = await spec('stubborn-win', 'stubborn.mjs');
+    const { sup, log } = make({ clock, host: win.host });
+    sup.start([s]);
+    await until(() => report<{ pid: number }>(s.out, 'stubborn-win'), 'the report');
+    const root = sup.status()[0]!.pid!;
+    const stopping = sup.stop();
+    await clock.advance(399);
+    expect(win.steps).toEqual([taskkill(root)]);
+    await driveUntil(clock, stopping);
+    expect({ steps: win.steps, log, alive: alive(root) }).toEqual({
+      steps: [taskkill(root), taskkill(root, '/F')],
+      log: ['stubborn-win still runs 400 ms after taskkill; sending taskkill /F'],
+      alive: false,
+    });
+  });
+
+  it('gives a renting surface on win32 no taskkill /F before the fleet stop ends', async () => {
+    const clock = fakeClock();
+    const win = windowsHost();
+    const s = await spec('renter-win', 'stubborn.mjs');
+    const { sup, log } = make({ clock, host: win.host });
+    sup.start([s]);
+    await until(() => report<{ pid: number }>(s.out, 'renter-win'), 'the report');
+    const root = sup.status()[0]!.pid!;
+    sup.markRenting('renter-win', true);
+    const stopping = sup.stop();
+    await clock.advance(1200);
+    expect({ steps: win.steps, log, alive: alive(root) }).toEqual({
+      steps: [taskkill(root)],
+      log: ['waiting for renter-win: it rents machines, so it gets no taskkill /F before the fleet stop ends'],
+      alive: true,
+    });
+    sup.fleetStopEnded();
+    await driveUntil(clock, stopping);
+    expect({ steps: win.steps, last: log.at(-1), alive: alive(root) }).toEqual({
+      steps: [taskkill(root), taskkill(root, '/F')],
+      last: 'renter-win still runs 400 ms after taskkill; sending taskkill /F',
+      alive: false,
+    });
+  });
 });
+
+const taskkill = (pid: number, ...more: string[]): StopStep => ({ kind: 'run', file: 'taskkill', args: ['/PID', String(pid), '/T', ...more] });
+
+/**
+ * The surface host of win32 on this Linux machine: it records each stop step and runs the surface
+ * with the Linux shell. The request without `/F` does nothing, as for a console program, and
+ * `/F` ends the process group.
+ */
+function windowsHost(): { host: SurfaceHost; steps: StopStep[] } {
+  const steps: StopStep[] = [];
+  const linux = surfaceHost('linux');
+  const host: SurfaceHost = {
+    platform: 'win32',
+    shell: linux.shell,
+    alive: (pid) => linux.alive(pid),
+    stop(step) {
+      steps.push(step);
+      if (step.kind === 'run' && step.args.includes('/F')) process.kill(-Number(step.args[1]), 'SIGKILL');
+    },
+  };
+  return { host, steps };
+}

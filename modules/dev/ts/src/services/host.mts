@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { platform, release } from 'node:os';
 import { sep } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { type Platform, platformOf } from '@launchwrighthq/tunnel';
 
 /** What `lw dev` reads about the machine. Tests give their own. */
 export interface HostFacts {
@@ -35,6 +36,14 @@ export function readHostFacts(): HostFacts {
     procVersion: os === 'linux' ? procText('/proc/version') : '',
     mounts: os === 'linux' ? procText('/proc/mounts') : '',
   };
+}
+
+/**
+ * The platform name that picks the process behavior of `lw dev`: the shell, the stop, the alive
+ * check, the identity query and the request to a run. Without `host` it reads this machine.
+ */
+export function hostPlatform(host?: Pick<HostFacts, 'platform'>): Platform {
+  return platformOf(host?.platform ?? platform());
 }
 
 /** True on Linux under WSL 1 or WSL 2. */

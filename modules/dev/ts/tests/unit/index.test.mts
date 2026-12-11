@@ -23,6 +23,13 @@ describe('devCommands', () => {
       'dev tunnel open',
       'dev tunnel close',
       'dev tunnel status',
+      'dev tailnet setup',
+      'dev tailnet add',
+      'dev tailnet remove',
+      'dev tailnet status',
+      'dev tailnet doctor',
+      'dev tailnet local',
+      'dev tailnet lan',
     ]);
   });
 

@@ -21,6 +21,8 @@ export const TWO_GPUS: GpuProbe = {
 };
 
 export const LINUX: HostFacts = { platform: 'linux', osRelease: '6.1.0-10-generic', procVersion: 'Linux version 6.1.0-10-generic', mounts: '' };
+/** Native Windows: no `/proc`, and a run gets request files in place of signals. */
+export const WIN32: HostFacts = { platform: 'win32', osRelease: '10.0.26100', procVersion: '', mounts: '' };
 export const WSL2: HostFacts = {
   platform: 'linux',
   osRelease: '6.6.0-microsoft-standard-WSL2',

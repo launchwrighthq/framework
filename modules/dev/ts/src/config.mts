@@ -54,7 +54,7 @@ export const surfaceConfig = z.strictObject({
   tunnel: z.enum(TUNNEL_MODES).default('never'),
   /** The tunnel driver of this surface. It overrides `tunnel.default` and `--tunnel <driver>`. */
   tunnelDriver: z.string().min(1).optional(),
-  /** The dev tailnet instance of the surface tunnel: `lw dev` passes it to `open()` on each open (`tailscale` only). */
+  /** The dev tailnet instance of the surface tunnel. Without `tunnelDriver`, the surface then opens on `tailscale`. */
   tunnelInstance: tunnelInstance.optional(),
   /** A Telegram webhook surface: its tunnel URL must use port 443, 80, 88 or 8443. */
   webhook: z.boolean().default(false),
@@ -166,6 +166,8 @@ export const moduleProcessConfig = z
     /** `true` gives a port from the port registry. */
     port: z.boolean().default(false),
     tunnel: z.enum(PROCESS_TUNNEL_MODES).default('never'),
+    /** The tunnel driver of the process when the project config and `--tunnel` name none. */
+    tunnelDriver: z.string().min(1).optional(),
     when: z.string().regex(PROCESS_WHEN, 'must be "always", "fleet != <mode>", "fleet = <mode>" or "<config key> is set"').default('always'),
     optional: z.boolean().default(false),
     /** The queue lanes the process consumes. */
@@ -253,6 +255,10 @@ export const RELOAD_SLACK_MS = 600_000;
 const RUN_STOP_WAIT_MS = 30_000;
 /** The budget of one `ps` call that reads the start time or the command line of a pid where `/proc` is missing (macOS). */
 export const PS_TIMEOUT_MS = 10_000;
+/** How often a run on Windows reads its request folder, where `lw dev stop`, `reload` and `tunnel close` send no signal. */
+export const REQUEST_POLL_MS = 500;
+/** The time `lw dev tailnet add` gives `tailscale up`, which waits for a login in a browser without an auth key. */
+export const TAILNET_LOGIN_MS = 600_000;
 /** The grace after a gap of a `lw dev` control process, because a laptop suspends. */
 export const DEV_RESUME_GRACE_SECONDS = 900;
 /** A code change publishes the overlay after this much quiet. */
@@ -288,6 +294,10 @@ export const devLimits = z.strictObject({
   runStopWaitMs: ms.default(RUN_STOP_WAIT_MS),
   /** The budget of one `ps` call where `/proc` is missing (macOS): the start time or the command line of a pid. */
   psTimeoutMs: ms.default(PS_TIMEOUT_MS),
+  /** How often a run on Windows reads its request folder. Linux and macOS get a signal and do not poll. */
+  requestPollMs: ms.default(REQUEST_POLL_MS),
+  /** The time `lw dev tailnet add` and `setup` give one `tailscale up`: a login in a browser takes minutes. */
+  tailnetLoginMs: ms.default(TAILNET_LOGIN_MS),
 });
 export type DevLimits = z.infer<typeof devLimits>;
 

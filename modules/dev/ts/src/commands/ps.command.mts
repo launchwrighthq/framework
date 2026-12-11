@@ -8,6 +8,7 @@ import { envName } from '../services/envfiles.mts';
 import { runStopWaitMs } from '../services/fleet.mts';
 import { DEFAULT_RELOAD_TIMEOUT_MS } from '../config.mts';
 import { fleetHosts, fleetRunner, type RunFleetHook } from '../services/fleet-runner.mts';
+import { hostPlatform } from '../services/host.mts';
 import { followLogs, type LogLine, loggedSurfaces, pickLogs, tailLogs } from '../services/log-reader.mts';
 import { devConfigOf } from '../services/project.mts';
 import { requestReload } from '../services/reload-request.mts';
@@ -68,7 +69,7 @@ export function psCommands(ctx: ContextFactory, at: Placement = UNDER_DEV): DevC
     }),
     placed(at, {
       name: 'stop',
-      summary: 'Stop the lw dev run of this checkout (SIGTERM, then wait; never SIGKILL)',
+      summary: 'Stop the lw dev run of this checkout (asks the run to drain, then waits; never forces it)',
       options: [
         { flags: '-e, --env <name>', summary: 'only the run of this env' },
         { flags: '--all', summary: 'every lw dev run on this machine' },
@@ -84,7 +85,7 @@ export function psCommands(ctx: ContextFactory, at: Placement = UNDER_DEV): DevC
           }
           const dev = c.stopWaitMs === undefined ? await devConfigOf(c) : undefined;
           for (const run of runs) {
-            await stopRun(run, registry, { waitMs: c.stopWaitMs ?? runStopWaitMs(run, dev!), log: c.err, ...(c.kill ? { kill: c.kill } : {}), ...(c.clock ? { clock: c.clock } : {}) });
+            await stopRun(run, registry, { waitMs: c.stopWaitMs ?? runStopWaitMs(run, dev!), log: c.err, platform: hostPlatform(c.host), ...(c.kill ? { kill: c.kill } : {}), ...(c.clock ? { clock: c.clock } : {}) });
             c.out(`stopped ${run.project} ${run.env} pid ${run.pid}`);
           }
           return 0;
@@ -168,7 +169,7 @@ export function reloadCommand(ctx: ContextFactory): DevCommandSpec {
         let ok = true;
         for (const run of runs) {
           c.out(`reloading ${run.project} ${run.env} pid ${run.pid}`);
-          const result = await requestReload(run, registry, { configDir: c.configDir, timeoutMs, slackMs: limits.reloadSlackMs, ...(c.kill ? { kill: c.kill } : {}), ...(c.clock ? { clock: c.clock } : {}) });
+          const result = await requestReload(run, registry, { configDir: c.configDir, timeoutMs, slackMs: limits.reloadSlackMs, platform: hostPlatform(c.host), ...(c.kill ? { kill: c.kill } : {}), ...(c.clock ? { clock: c.clock } : {}) });
           for (const l of result.lines) c.out(l);
           ok &&= result.ok;
         }

@@ -1,11 +1,14 @@
 // The handshake of `lw dev reload`. The command writes a request file in the private
 // config dir, sends SIGHUP to the run, and waits for the result file of the run. Both files carry
-// the run nonce in their names, so a file of an older run never matches.
+// the run nonce in their names, so a file of an older run never matches. On Windows a hangup
+// request file stands for the SIGHUP.
 import { join } from 'node:path';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import type { Platform } from '@launchwrighthq/tunnel';
 import { RELOAD_SLACK_MS } from '../config.mts';
 import { privateDir, readJson, removeFile, writeAtomic } from './files.mts';
-import { signal } from './process.mts';
+import { hostPlatform } from './host.mts';
+import { askRun } from './run-requests.mts';
 import { newNonce, runAlive, type RunRecord, type RunRegistry } from './runs.mts';
 
 export interface ReloadRequest {
@@ -46,6 +49,8 @@ export interface RequestOptions {
   slackMs?: number;
   kill?: (pid: number, sig: NodeJS.Signals) => void;
   clock?: Clock;
+  /** Picks the SIGHUP or the hangup request file. Default: the platform of this machine. */
+  platform?: Platform;
 }
 
 /**
@@ -63,8 +68,8 @@ export async function requestReload(run: RunRecord, registry: RunRegistry, opts:
   await privateDir(join(opts.configDir, 'reload'));
   await removeFile(result);
   await writeAtomic(request, `${JSON.stringify({ id, timeoutMs: opts.timeoutMs } satisfies ReloadRequest)}\n`, 0o600);
-  if (opts.kill) opts.kill(trusted.pid, 'SIGHUP');
-  else if (!signal(trusted.pid, 'SIGHUP')) throw new LaunchwrightError('dev.reload.ended', `lw dev pid ${trusted.pid} ended before the reload.`, { context: { pid: trusted.pid } });
+  const asked = await askRun(trusted, 'hangup', { platform: opts.platform ?? hostPlatform(), configDir: opts.configDir, ...(opts.kill ? { kill: opts.kill } : {}) });
+  if (!asked) throw new LaunchwrightError('dev.reload.ended', `lw dev pid ${trusted.pid} ended before the reload.`, { context: { pid: trusted.pid } });
   const slackMs = opts.slackMs ?? RELOAD_SLACK_MS;
   const until = clock.now() + opts.timeoutMs + slackMs;
   for (;;) {

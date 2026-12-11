@@ -6,7 +6,8 @@ import type { DevConfig, FleetMode, ModuleFleetHook } from '../config.mts';
 import type { DevContext } from './context.mts';
 import { devEnvironment, type LocalGpu, localGpu, requireLocalGpu, systemGpuProbe } from './fleet-host.mts';
 import { type FleetOptions, fleetMode, rentCounts } from './fleet-mode.mts';
-import { checkRentPools, type FleetPlanInput, type FleetPlanner, importPlanner, isTable, type Table } from './fleet-planner.mts';
+import { checkRentPools, type FleetPlanInput, type FleetPlanner, type FleetRun, importPlanner, isTable, type Table } from './fleet-planner.mts';
+import type { FleetJoin } from './fleet-tailnet.mts';
 import { type FleetRunner, fleetRunner, hookArgv, releaseFleet, type RunFleetHook } from './fleet-runner.mts';
 import { takeHandover } from './handover.mts';
 import { plain } from './module-config.mts';
@@ -169,9 +170,13 @@ export function brokerSurface(f: PreparedFleet): string | undefined {
   return owner === undefined ? undefined : `${owner.module}.${owner.planner.broker}`;
 }
 
-/** `config` with the section of each planner of the run. `codes` holds the code of a pool after a code watch publish. */
-export function withFleet(config: Record<string, unknown>, f: PreparedFleet, brokerUrl: string | undefined, codes: Record<string, string>): Record<string, unknown> {
-  const run = { mode: f.mode, rent: f.rent, environment: f.environment, resumeGraceSeconds: f.settings.resumeGraceSeconds, ...(brokerUrl ? { brokerUrl } : {}), ...(f.localHost ? { localHost: f.localHost } : {}), codes };
+/**
+ * `config` with the section of each planner of the run. `codes` holds the code of a pool after a
+ * code watch publish. `join` is the host join: the process that rents the hosts gets it, and the
+ * broker never does.
+ */
+export function withFleet(config: Record<string, unknown>, f: PreparedFleet, brokerUrl: string | undefined, codes: Record<string, string>, join?: FleetJoin): Record<string, unknown> {
+  const run: FleetRun = { mode: f.mode, rent: f.rent, environment: f.environment, resumeGraceSeconds: f.settings.resumeGraceSeconds, ...(brokerUrl ? { brokerUrl } : {}), ...(f.localHost ? { localHost: f.localHost } : {}), codes, ...(join ? { join } : {}) };
   const out = { ...config };
   for (const { planner, plan } of f.planned) {
     const section = out[planner.section];

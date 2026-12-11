@@ -6,7 +6,7 @@ languages = ["ts"]
 
 [contributes]
 providers = ["devProvider"]
-commands  = ["lw dev", "lw dev stop", "lw dev reload", "lw dev restart", "lw dev ps", "lw dev status", "lw dev logs", "lw dev services up", "lw dev services down", "lw dev services status", "lw dev services logs", "lw dev tunnel open", "lw dev tunnel close", "lw dev tunnel status"]
+commands  = ["lw dev", "lw dev stop", "lw dev reload", "lw dev restart", "lw dev ps", "lw dev status", "lw dev logs", "lw dev services up", "lw dev services down", "lw dev services status", "lw dev services logs", "lw dev tunnel open", "lw dev tunnel close", "lw dev tunnel status", "lw dev tailnet setup", "lw dev tailnet add", "lw dev tailnet remove", "lw dev tailnet status", "lw dev tailnet doctor", "lw dev tailnet local", "lw dev tailnet lan"]
 
 [testing]
 binaries = ["sh", "sleep"]

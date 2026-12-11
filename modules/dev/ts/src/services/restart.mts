@@ -5,7 +5,8 @@ import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { readTextOrNull } from '@launchwrighthq/kernel/fs';
 import type { DevContext } from './context.mts';
 import { removeFile, writeAtomic } from './files.mts';
-import { signal } from './process.mts';
+import { hostPlatform } from './host.mts';
+import { askRun } from './run-requests.mts';
 import { parseDevConfig, projectConfig } from './project.mts';
 import { standsFor } from './replicas.mts';
 import { checkoutRuns, readRun, runAlive, RunRegistry } from './runs.mts';
@@ -59,7 +60,7 @@ async function longestStop(c: DevContext): Promise<number> {
 
 /**
  * `lw dev restart`: finds the run of `env` of this checkout in the run registry, writes the request
- * file and sends SIGHUP to the run. A group of `dev.groups` stands for its members. Resolves with
+ * file and sends SIGHUP to the run, or a hangup request file on Windows. A group of `dev.groups` stands for its members. Resolves with
  * the restarted surfaces once each has a new pid. Throws `dev.run.none`, `dev.surface.unknown` (before the signal), `dev.restart.failed` when the
  * run ends first, or `dev.restart.timeout`.
  */
@@ -75,8 +76,7 @@ export async function requestRestart(c: DevContext, names: string[], env: string
   const targets = restartTargets(names.flatMap((n) => (members(n).length > 0 ? members(n) : [n])), run);
   const before = new Map(current.surfaces.map((s) => [s.name, s.pid]));
   await writeRestartRequest(restartFile(c.root, env), targets);
-  if (c.kill) c.kill(live.run.pid, 'SIGHUP');
-  else signal(live.run.pid, 'SIGHUP');
+  await askRun(live.run, 'hangup', { platform: hostPlatform(c.host), configDir: c.configDir, ...(c.kill ? { kill: c.kill } : {}) });
   const clock = c.clock ?? systemClock;
   const until = clock.now() + (await longestStop(c)) + (c.stopWaitMs ?? 30_000);
   for (;;) {

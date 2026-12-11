@@ -50,6 +50,7 @@ const PROCESS_KEYS: Record<string, Check> = {
   command: text,
   port: flag,
   tunnel: oneOf('always', 'required', 'never', 'fleet'),
+  tunnelDriver: text,
   when: matching(PROCESS_WHEN, '"always", "fleet != off", "fleet = <mode>" or "<config key> is set"'),
   optional: flag,
   lanes: (v) => (Array.isArray(v) && v.every((l) => text(l) === null) ? null : 'must be a list of lane names'),

@@ -2,6 +2,7 @@
 import { devCommand, restartCommand } from './commands/dev.command.mts';
 import { logsCommand, psCommands, reloadCommand, statusCommand } from './commands/ps.command.mts';
 import { servicesCommands } from './commands/services.command.mts';
+import { tailnetCommands } from './commands/tailnet.command.mts';
 import { tunnelCommands } from './commands/tunnel.command.mts';
 import { type ContextFactory, type DevCommandSpec, OLD_NAME, subcommandWords } from './services/command.mts';
 
@@ -50,7 +51,7 @@ export { devEnvironment, type GpuProbe, type LocalGpu, localGpu, machineName, pa
 export { type FleetHost, fleetHosts, type FleetRunner, fleetRunner, hookArgv, parseHosts, releaseFleet, type RunFleetHook, uvFleetRunner } from './services/fleet-runner.mts';
 export { type FleetCodeWatch, type FleetPlanInput, type FleetPlanner, type FleetRun, importPlanner, type PlannerLoader } from './services/fleet-planner.mts';
 export { CodeWatch, type CodeWatchOptions, fsTreeWatcher, type TreeWatcher, type WatchPaths } from './services/fleet-watch.mts';
-export { type HostFacts, isWsl, POLLING_ENV, type PollingMode, readHostFacts, watchPolling, windowsMount } from './services/host.mts';
+export { type HostFacts, hostPlatform, isWsl, POLLING_ENV, type PollingMode, readHostFacts, watchPolling, windowsMount } from './services/host.mts';
 export { inhibitCommand, type LockProcess, type LockSpawner, SleepLock, type SleepLockOptions, spawnLock } from './services/sleep-lock.mts';
 export { type GateOptions, loadDb, type LoadDb, migrationGate } from './services/migrations.mts';
 export { isPortFree, type PortLease, PortRegistry, type PortRequest, portsFile } from './services/ports.mts';
@@ -62,7 +63,14 @@ export { reloadRun, type ReloadPlan } from './services/reload.mts';
 export { type ReloadRequest, requestReload, type ReloadResult, takeReloadRequest, writeReloadResult } from './services/reload-request.mts';
 export { parseScale, standsFor } from './services/replicas.mts';
 export { logFile, logsDir, logsTracked, SurfaceLogs, type SurfaceLogsOptions } from './services/surface-logs.mts';
-export { tunnelManager, type TunnelRecord, TunnelState } from './services/tunnels.mts';
+export { type TunnelMachine, tunnelManager, type TunnelRecord, TunnelState } from './services/tunnels.mts';
+export { checkNgrokLimit, type ConsumerKeys, consumerDriver, type DriverChoice, type DriverRule, type DriverSource } from './services/tunnel-driver.mts';
+export type { FleetJoin } from './services/fleet-tailnet.mts';
+export { askRun, type RunRequest, watchRunRequests } from './services/run-requests.mts';
+export { type SurfaceHost, surfaceHost } from './services/surface-host.mts';
+export type { TailnetDepsFactory } from './commands/tailnet.command.mts';
+export type { AdminStepRunner, TailnetDeps } from './services/tailnet.mts';
+export { type TailnetHost, tailnetHost } from './services/tailnet-host.mts';
 export { watchFile, type WatchFileOptions } from './services/watch.mts';
 export {
   checkoutId,
@@ -81,11 +89,12 @@ export { renderTestImages, type TestImage, testImageServices } from './services/
 
 /**
  * Every command of the module, for `lw` to register: `dev`, then its subcommands
- * `dev <word> ...`, then the hidden old names `ps`, `stop`, `services *` and `tunnel *`. A new
+ * `dev <word> ...`, then the hidden old names `ps`, `stop`, `services *` and `tunnel *`. The
+ * commands `dev tailnet *` have no old name. A new
  * subcommand joins `subcommands`, and `lw dev` then gives its word precedence over a surface name.
  */
 export function devCommands(ctx: ContextFactory): DevCommandSpec[] {
-  const subcommands = [...psCommands(ctx), statusCommand(ctx), reloadCommand(ctx), restartCommand(ctx), logsCommand(ctx), ...servicesCommands(ctx), ...tunnelCommands(ctx)];
+  const subcommands = [...psCommands(ctx), statusCommand(ctx), reloadCommand(ctx), restartCommand(ctx), logsCommand(ctx), ...servicesCommands(ctx), ...tunnelCommands(ctx), ...tailnetCommands(ctx)];
   const oldNames = [...psCommands(ctx, OLD_NAME), ...servicesCommands(ctx, OLD_NAME), ...tunnelCommands(ctx, OLD_NAME)];
   return [devCommand(ctx, subcommandWords(subcommands)), ...subcommands, ...oldNames];
 }

@@ -44,6 +44,8 @@ describe('dev config', () => {
         reloadSlackMs: 600_000,
         runStopWaitMs: 30_000,
         psTimeoutMs: 10_000,
+        requestPollMs: 500,
+        tailnetLoginMs: 600_000,
       },
       before: [],
       groups: {},

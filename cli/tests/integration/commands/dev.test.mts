@@ -42,7 +42,7 @@ describe('lw dev commands', () => {
     const io = capture();
     expect(await main(['dev', '--help'], { cwd: root, configDir: join(dir, 'config'), host: LINUX })).toBe(0);
     const commands = io.out.join('').split('Commands:')[1]?.split('\n').map((l) => /^ {2}([a-z]+)/.exec(l)?.[1]).filter((w) => w !== undefined);
-    expect(commands).toEqual(['ps', 'stop', 'status', 'reload', 'restart', 'logs', 'services', 'tunnel']);
+    expect(commands).toEqual(['ps', 'stop', 'status', 'reload', 'restart', 'logs', 'services', 'tunnel', 'tailnet']);
   });
 
   it('runs lw dev stop and the old lw stop, each with the -e option after its name', async () => {

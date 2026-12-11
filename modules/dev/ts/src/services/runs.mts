@@ -7,10 +7,13 @@ import { mkdir, open, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { type Clock, LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
 import { readTextOrNull } from '@launchwrighthq/kernel/fs';
+import type { Platform } from '@launchwrighthq/tunnel';
 import { privateDir, readJson, removeFile, withFileLock, writeAtomic } from './files.mts';
 import type { RunFleetHook } from './fleet-runner.mts';
 import { clearHandover, markHandover } from './handover.mts';
-import { processArgs, signal, verifiedProcess } from './process.mts';
+import { hostPlatform } from './host.mts';
+import { processArgs, verifiedProcess } from './process.mts';
+import { askRun, requestLabel } from './run-requests.mts';
 
 export interface RunSurface {
   name: string;
@@ -222,6 +225,8 @@ export interface ClaimOptions {
   kill?: (pid: number, sig: NodeJS.Signals) => void;
   /** The time source of the wait. Default: `systemClock`. */
   clock?: Clock;
+  /** Picks the signal or the request file of the stop. Default: the platform of this machine. */
+  platform?: Platform;
 }
 
 /**
@@ -270,7 +275,13 @@ async function claimFile(file: string, record: RunRecord, registry: RunRegistry,
     // The replaced run keeps its fleet hosts: the control process of this run adopts them.
     await markHandover(registry.dir, holder.nonce);
     try {
-      await stopRun(holder, registry, { waitMs: opts.replaceWaitMs ?? 30_000, ...(opts.log ? { log: opts.log } : {}), ...(opts.kill ? { kill: opts.kill } : {}), ...(opts.clock ? { clock: opts.clock } : {}) });
+      await stopRun(holder, registry, {
+        waitMs: opts.replaceWaitMs ?? 30_000,
+        ...(opts.log ? { log: opts.log } : {}),
+        ...(opts.kill ? { kill: opts.kill } : {}),
+        ...(opts.clock ? { clock: opts.clock } : {}),
+        ...(opts.platform ? { platform: opts.platform } : {}),
+      });
     } finally {
       await clearHandover(registry.dir, holder.nonce);
     }
@@ -278,16 +289,22 @@ async function claimFile(file: string, record: RunRecord, registry: RunRegistry,
   throw new LaunchwrightError('dev.run.claim', `Another lw dev of this checkout started at the same moment (${file}).`, { context: { file } });
 }
 
+export interface StopOptions {
+  waitMs?: number;
+  log?: (line: string) => void;
+  kill?: (pid: number, sig: NodeJS.Signals) => void;
+  clock?: Clock;
+  /** Default: the platform of this machine. */
+  platform?: Platform;
+}
+
 /**
- * Sends SIGTERM to a run and waits up to `waitMs` for it to end. The run must be in `registry` with
+ * Sends SIGTERM to a run and waits up to `waitMs` for it to end. On Windows it writes a stop
+ * request file, which the run reads, and sends no signal. The run must be in `registry` with
  * the same pid and nonce, and its process must be verified, else it gets no signal. Throws
  * `dev.run.stop.timeout` when it still runs. It never sends SIGKILL.
  */
-export async function stopRun(
-  run: RunRecord,
-  registry: RunRegistry,
-  opts: { waitMs?: number; log?: (line: string) => void; kill?: (pid: number, sig: NodeJS.Signals) => void; clock?: Clock } = {},
-): Promise<void> {
+export async function stopRun(run: RunRecord, registry: RunRegistry, opts: StopOptions = {}): Promise<void> {
   const waitMs = opts.waitMs ?? 30_000;
   const trusted = await registry.trusted(run, { checkout: run.checkout, env: run.env });
   if (!trusted) {
@@ -295,12 +312,12 @@ export async function stopRun(
     return;
   }
   opts.log?.(`stopping lw dev pid ${trusted.pid} (${trusted.checkout}, env ${trusted.env})`);
-  if (opts.kill) opts.kill(trusted.pid, 'SIGTERM');
-  else if (!signal(trusted.pid, 'SIGTERM')) return;
+  const platform = opts.platform ?? hostPlatform();
+  if (!(await askRun(trusted, 'stop', { platform, configDir: registry.dir, ...(opts.kill ? { kill: opts.kill } : {}) }))) return;
   if (await waitForEnd(trusted, waitMs, opts.clock ?? systemClock, registry.psTimeoutMs)) return;
   throw new LaunchwrightError(
     'dev.run.stop.timeout',
-    `lw dev pid ${trusted.pid} still runs ${Math.round(waitMs / 1000)} s after SIGTERM. It was not killed: stop it in its own shell.`,
+    `lw dev pid ${trusted.pid} still runs ${Math.round(waitMs / 1000)} s after ${requestLabel(platform, 'stop')}. It was not killed: stop it in its own shell.`,
     { context: { pid: trusted.pid } },
   );
 }

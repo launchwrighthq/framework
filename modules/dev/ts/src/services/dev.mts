@@ -18,9 +18,11 @@ import { startCodeWatch } from './fleet-code.mts';
 import type { FleetMode } from './fleet-mode.mts';
 import { restartFile, takeRestartRequest } from './restart.mts';
 import { type RunGuard, startRunGuard } from './run-guard.mts';
+import { watchRunRequests } from './run-requests.mts';
+import { prepareTunnels, type RunTunnels } from './run-tunnels.mts';
 import { type HeldTunnel, watchTunnels } from './tunnel-watch.mts';
 import { applyGitConfig, gitRunner } from './git-config.mts';
-import { type HostFacts, POLLING_ENV, readHostFacts, watchPolling } from './host.mts';
+import { type HostFacts, hostPlatform, POLLING_ENV, readHostFacts, watchPolling } from './host.mts';
 import { checkSharedDb, ensureDatabase, runDatabaseUrl } from './database.mts';
 import { isWorker, laneWarning, unconsumedLanes } from './lanes.mts';
 import { migrationGate } from './migrations.mts';
@@ -96,6 +98,8 @@ export async function runDev(ctx: DevContext, given: DevOptions = {}): Promise<n
     plan(ctx, p, opts);
     return 0;
   }
+  // The driver of each tunnel, and its refusals, before the run claims the checkout or starts anything.
+  const tunnels = await prepareTunnels(ctx, p, opts);
   const record: RunRecord = {
     pid: process.pid,
     start: processStart(process.pid),
@@ -114,6 +118,7 @@ export async function runDev(ctx: DevContext, given: DevOptions = {}): Promise<n
     ...(opts.replace ? { replace: true } : {}),
     replaceWaitMs: ctx.stopWaitMs ?? 30_000,
     log: ctx.err,
+    platform: hostPlatform(ctx.host),
     ...(ctx.kill ? { kill: ctx.kill } : {}),
     ...(ctx.clock ? { clock: ctx.clock } : {}),
   });
@@ -122,7 +127,7 @@ export async function runDev(ctx: DevContext, given: DevOptions = {}): Promise<n
   const held: Held = { open: [], watch: new AbortController(), tunnelState: new TunnelState(ctx.root, registry, clock), slices: null, logs: null, guard: null, ports, registry, file, nonce: record.nonce };
   let code: number;
   try {
-    code = await supervise(ctx, opts, p, record, held);
+    code = await supervise(ctx, opts, p, record, held, tunnels);
   } catch (error) {
     await teardown(ctx, held);
     throw error;
@@ -154,6 +159,12 @@ interface Started {
   registryOfEnv: EnvRegistry | null;
 }
 
+/** What the tunnels of a run open with: the options of the run and the driver of each consumer. */
+interface TunnelPlan {
+  opts: DevOptions;
+  tunnels: RunTunnels;
+}
+
 /** The state of a run that the watches change: the env values and the specs that run. */
 interface Live {
   values: Record<string, string>;
@@ -177,13 +188,13 @@ interface Running {
   restartChanged: (why: string) => Promise<void>;
 }
 
-async function supervise(ctx: DevContext, opts: DevOptions, p: Prepared, record: RunRecord, held: Held): Promise<number> {
+async function supervise(ctx: DevContext, opts: DevOptions, p: Prepared, record: RunRecord, held: Held, tunnels: RunTunnels): Promise<number> {
   if (ctx.signal.aborted) return 0;
   const started = await startRun(ctx, p, held);
   const portOf = await claimPorts(ctx, opts, p, held.ports);
-  const { urls, guardTunnel } = await startTunnels(ctx, p, opts, portOf, held);
+  const { urls, guardTunnel } = await startTunnels(ctx, p, { opts, tunnels }, portOf, held);
   const live: Live = { values: p.values, current: [], urls };
-  const specs = await specBuilder(ctx, p, held, started, portOf, live);
+  const specs = await specBuilder(ctx, p, held, { ...started, join: tunnels.join }, portOf, live);
   live.current = await specs.build();
   record.surfaces = live.current.map(({ name }) => ({ name, ...(portOf(name) !== undefined ? { port: portOf(name)! } : {}), ...(urls[name] ? { url: urls[name] } : {}), restarts: 0 }));
   const hooks = runHooks(p.fleet, specs.fleetFiles);
@@ -295,12 +306,12 @@ async function claimPorts(ctx: DevContext, opts: DevOptions, p: Prepared, ports:
 async function startTunnels(
   ctx: DevContext,
   p: Prepared,
-  opts: DevOptions,
+  plan: TunnelPlan,
   portOf: (n: string) => number | undefined,
   held: Held,
 ): Promise<{ urls: Record<string, string>; guardTunnel: (h: HeldTunnel) => void }> {
   held.guard = startRunGuard(ctx.err, p.dev.limits.killAfterMs);
-  const urls = await openTunnels(ctx, p, opts, portOf, held.open, held.tunnelState);
+  const urls = await openTunnels(ctx, p, plan, portOf, held.open, held.tunnelState);
   const tunnelPids = new Map<string, number>();
   const guardTunnel = (h: HeldTunnel): void => {
     const old = tunnelPids.get(h.surface);
@@ -321,7 +332,7 @@ async function specBuilder(
   ctx: DevContext,
   p: Prepared,
   held: Held,
-  started: Started,
+  started: Started & { join: RunTunnels['join'] },
   portOf: (n: string) => number | undefined,
   live: Live,
 ): Promise<{ build: () => Promise<ProcessSpec[]>; fleetFiles: Record<string, string>; fleetCodes: Record<string, string> }> {
@@ -342,7 +353,9 @@ async function specBuilder(
   const fleetCodes: Record<string, string> = {};
   const configOf = (proc: ModuleProcess, values: Record<string, string>): Record<string, unknown> => {
     const config = moduleConfig(p.config, proc, values, stampOf());
-    return usesFleet(proc, p.fleet) ? withFleet(config, p.fleet, brokerUrl(), fleetCodes) : config;
+    if (!usesFleet(proc, p.fleet)) return config;
+    // The broker gets no host join: only the process that rents the hosts reads the API credential file.
+    return withFleet(config, p.fleet, brokerUrl(), fleetCodes, proc.surface === brokerSurface(p.fleet) ? undefined : started.join);
   };
   const fleetProcs = fleetProcesses(Object.values(p.processes), p.fleet);
   const fleetFiles: Record<string, string> = {};
@@ -447,6 +460,7 @@ function stopper(
           released = false;
         }
       }
+      supervisor.fleetStopEnded();
       await supervisor.stop();
     })());
   return { end, ending: () => ending, released: () => released };
@@ -500,6 +514,16 @@ async function startWatches(run: Running, fleetCodes: Record<string, string>, re
       })
     : undefined;
   const stopHangups = (ctx.hangups ?? processHangups)(() => void run.enqueue('SIGHUP', () => onHangup(run, requests)));
+  // Windows sends no signal: `lw dev stop`, `reload` and `restart` leave a request file instead.
+  const stopRequests = watchRunRequests({
+    platform: hostPlatform(ctx.host),
+    configDir: ctx.configDir,
+    nonce: run.record.nonce,
+    pollMs: p.dev.limits.requestPollMs,
+    log: ctx.err,
+    ...(ctx.clock ? { clock: ctx.clock } : {}),
+    on: (request) => void (request === 'stop' ? run.end() : run.enqueue('SIGHUP', () => onHangup(run, requests))),
+  });
   const tunnels = watchTunnels(held.open, {
     project: p.project,
     clock: ctx.clock ?? systemClock,
@@ -518,6 +542,7 @@ async function startWatches(run: Running, fleetCodes: Record<string, string>, re
     async stop() {
       await tunnels;
       stopHangups();
+      await stopRequests();
       envWatch?.stop();
       await codeWatch?.stop();
     },
@@ -633,11 +658,12 @@ function watchRenting(ctx: DevContext, host: HostFacts, supervisor: Supervisor):
 async function openTunnels(
   ctx: DevContext,
   p: Prepared,
-  opts: DevOptions,
+  plan: TunnelPlan,
   portOf: (n: string) => number | undefined,
   open: HeldTunnel[],
   state: TunnelState,
 ): Promise<Record<string, string>> {
+  const { opts, tunnels } = plan;
   const urls: Record<string, string> = {};
   const wanting = p.names.filter((n) => p.dev.surfaces[n]!.tunnel !== 'never');
   if (wanting.length === 0) return urls;
@@ -647,13 +673,13 @@ async function openTunnels(
     if (need.length > 0) throw new LaunchwrightError('dev.tunnel.required', `Surface ${need.join(', ')} needs a tunnel, and --tunnel none turns tunnels off.`);
     return urls;
   }
-  // A surface driver overrides the run driver. Without section tunnel and --tunnel, the first
-  // surface driver is the default.
-  const surfaceDriver = (n: string): string | undefined => p.dev.surfaces[n]!.tunnelDriver;
-  const driverName = opts.tunnel ?? (p.config.tunnel === undefined ? wanting.map(surfaceDriver).find((d) => d !== undefined) : undefined);
+  // Each consumer names its driver. Without section tunnel and --tunnel, the first driver that a
+  // consumer resolves is the default of the manager.
+  const first = wanting.map((n) => tunnels.choices[n]?.driver).find((d) => d !== undefined);
+  const driverName = opts.tunnel ?? (p.config.tunnel === undefined ? first : undefined);
   let manager: TunnelManager;
   try {
-    manager = ctx.tunnels ? ctx.tunnels(driverName) : tunnelManager(p.config, driverName);
+    manager = ctx.tunnels ? ctx.tunnels(driverName) : tunnelManager(p.config, driverName, tunnels.machine);
   } catch (cause) {
     if (wanting.some(required)) throw cause;
     ctx.err(`no tunnels: ${messageOf(cause)}`);
@@ -663,8 +689,9 @@ async function openTunnels(
     const port = portOf(name);
     if (port === undefined) throw new LaunchwrightError('dev.tunnel.port', `Surface ${name} has a tunnel but no port. Set dev.surfaces.${name}.port.`);
     try {
-      const driver = manager.driver(surfaceDriver(name));
-      const instance = p.dev.surfaces[name]!.tunnelInstance;
+      const choice = tunnels.choices[name];
+      const driver = manager.driver(choice?.driver);
+      const instance = choice?.instance;
       const tunnel = await driver.open(port, { name: `${p.project}-${name}`, ...(instance ? { instance } : {}) });
       const check = p.dev.surfaces[name]!.webhook ? (url: string) => checkWebhookPort(name, driver.name, url) : undefined;
       open.push({ surface: name, port, driver, tunnel, ...(instance ? { instance } : {}), ...(check ? { check } : {}) });
