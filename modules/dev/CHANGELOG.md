@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.22.0 (2026-12-11)
+
+### Features
+- pick a tunnel driver per consumer and run on native Windows (723b1c7)
+
 ## 0.20.0 (2026-12-08)
 
 ### Features
