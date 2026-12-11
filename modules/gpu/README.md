@@ -586,7 +586,9 @@ timeoutSeconds = 60     # the daemon start, and one tailscale call
   and passes it as `proxy` to its own `HttpBrokerClient`. Without a host join, the key is absent
   and the agent starts no `tailscaled`.
 - The image of a host that joins must hold the `tailscale` and `tailscaled` binaries, on `PATH`
-  or at the paths of the `join` table.
+  or at the paths of the `join` table. A `copy` entry of the target in `gpu/images.toml` adds
+  both from the Tailscale image, pinned by digest (see Files from another image in the README of
+  `gpu-image`).
 - The agent reads `LW_BROKER_URL` and `LW_BROKER_TOKEN`, the values of the env policy. A replica
   gets the env of the agent and `LW_RELEASE_ROOT`, then the `env` of its service, then
   `LW_REPLICA_SERVICES`, `LW_REPLICA_SERVICE` and `LW_REPLICA_PROGRESS`.

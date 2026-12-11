@@ -39,8 +39,8 @@ sources:
   - modules/gpu/py/src/launchwright/gpu/__init__.py
   - cli/src/commands/python.mts
 synced:
-  commit: 10e73c36d
-  hash: sha256:566997ff6df730ab1be6b905145a1dda09e9ed8dd00b80793220c4f6946a677f
+  commit: 42fd2da1c
+  hash: sha256:7f5c2ac063ff6c17defe78dc9a4446ae448b33dddabd8757267fedee5ec02500
 ---
 
 # GPU Fleet
@@ -365,6 +365,16 @@ config and no API credential. A replica never gets `LW_JOIN_KEY`. It gets `LW_BR
 URL of the proxy, for its own broker client. The host image must hold the `tailscale` and
 `tailscaled` binaries. The `join` table of `gpu-agent.toml` names them (`tailscale`,
 `tailscaled`) and the time limit `timeoutSeconds` (default 60).
+
+A `copy` entry of the target adds both binaries to the image. Take the digest from the registry
+page of the Tailscale image, and see [Files from Another Image](./gpu-images.md#files-from-another-image).
+
+```toml
+# gpu/images.toml
+[[target.gpu.copy]]
+from = "tailscale/tailscale@sha256:<64 hex>"   # a digest is required
+paths = ["/usr/local/bin/tailscale", "/usr/local/bin/tailscaled"]
+```
 
 > [!WARNING]
 > The operator of a rented host can read the join key. The key is single-use and tagged, so it

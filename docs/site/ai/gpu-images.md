@@ -37,6 +37,7 @@ synced:
   - [Targets](#targets)
   - [Variants of One Target](#variants)
   - [The Weights Lock in the Base](#weights-lock-in-the-base)
+  - [Files from Another Image](#files-from-another-image)
   - [A Target Check](#target-check)
 - [Building an Image](#building-an-image)
   - [How a Tag Is Made](#how-a-tag-is-made)
@@ -258,6 +259,27 @@ from launchwright.weights import load_lock, with_meta
 
 lock = with_meta(load_lock("/opt/lw/weights.lock"), load_lock("/opt/lw/current/weights.lock"))
 ```
+
+### Files from Another Image {#files-from-another-image}
+
+A target takes a program that `apt` does not hold from another image. Each `copy` entry names one
+image pinned by digest and a list of absolute file paths:
+
+```toml
+# gpu/images.toml
+[[target.gpu.copy]]
+from = "tailscale/tailscale@sha256:<64 hex>"   # a digest is required
+paths = ["/usr/local/bin/tailscale", "/usr/local/bin/tailscaled"]
+```
+
+The `deps` stage copies each file to the same path of the target image. A path holds no glob, no
+space, no `..` and no end slash, so one path is one file. An image with no digest, or a path of
+another shape, fails with `gpu-image.recipe.invalid`. The copied file must run on the base line,
+as a static binary does.
+
+A new or changed entry moves `B`, because the base manifest covers the rendered `deps` stage. A
+host that joins a tailnet needs the two binaries of the example (see
+[The Host Join](./gpu-fleet.md#the-host-join)).
 
 ### A Target Check {#target-check}
 

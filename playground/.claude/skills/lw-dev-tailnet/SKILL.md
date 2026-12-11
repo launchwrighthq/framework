@@ -206,6 +206,15 @@ in a dev run in fleet mode `rent` only.
 3. Keep `fleet.hostTags` equal to the host tag of the policy. The default is `["tag:dev-gpu"]`.
 4. Run `lw dev tailnet add`. The broker instance gets `fleet.brokerTags`.
 5. Run `lw dev tailnet doctor`. It also checks the credential file now.
+6. Put the two binaries into the host image. Add a `copy` entry to the target in
+   `gpu/images.toml`, with the digest from the registry page of the Tailscale image, then build
+   the image again with `lw-gpu build`:
+
+   ```toml
+   [[target.<target>.copy]]
+   from = "tailscale/tailscale@sha256:<64 hex>"
+   paths = ["/usr/local/bin/tailscale", "/usr/local/bin/tailscaled"]
+   ```
 
 In the run, each rented host gets a single-use key, joins the tailnet before its first broker
 call, and reaches the broker instance on TCP port 443 only. The broker on `tailscale` with no
