@@ -21,8 +21,8 @@ sources:
   - modules/cache/fixtures/contract/cache.cases.json
   - cli/src/commands/make.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:dc12f8c50fc5755842b5637b021f0e9718d3c028d2aca6105c4ece5563edcad9
+  commit: 54b8a7846
+  hash: sha256:c300c48927e679cd2b29923cd0ef91d43006739df0b2db64e8c113d4c545a498
 ---
 
 # Drivers and Contracts
@@ -76,6 +76,10 @@ Every driver implements `Driver` of the kernel:
 `BaseDriver` implements the four required members. A driver class extends it and passes the name, the spec
 version and the capabilities to `super`. Each kind adds its own methods. The `CacheDriver` of the
 `cache` module adds `get`, `set`, `del`, `delPrefix` and `incr`, and an optional `close`.
+
+The subpath `@launchwrighthq/kernel/driver` exports `Driver` and `BaseDriver` alone. A driver that
+must load without the kernel root imports them from there. The captcha drivers of `abuse` do this,
+so the `@launchwrighthq/abuse/checks` entry runs in an app without the kernel app.
 
 ### Capabilities {#capabilities}
 
