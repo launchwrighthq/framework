@@ -3,7 +3,7 @@
 import { jsonLogger, LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
 import { FakeChainReader, money, RelayPaymentDriver } from '../../../../src/index.mts';
-import { CHAIN_ID, seedChain } from '../../../../src/testing/index.mts';
+import { CHAIN_ID, CHAIN_PAYER, CHAIN_TOKEN, CHAIN_TREASURY, seedChain } from '../../../../src/testing/index.mts';
 import { clock, fixture, jsonOf } from '../../../support/http.mts';
 import { DEPOSIT, FILL, RELAY, RELAY_QUOTE_URL, relayDriver, relayHttp, relayKit } from '../../../support/kits.mts';
 
@@ -83,7 +83,23 @@ describe('RelayPaymentDriver', () => {
     const driver = relayDriver(relayHttp('relay/requests.refund-then-fill.json'));
     const event = await driver.fetchStatus(DEPOSIT);
     expect(event).toMatchObject({ providerRef: DEPOSIT, status: 'succeeded', chain: { chainId: CHAIN_ID, txHashes: [FILL] } });
-    expect(await driver.verifySettlement(event)).toEqual({ received: money('USD', 999), proof: `${CHAIN_ID}:${FILL}` });
+    expect(await driver.verifySettlement(event)).toEqual({ received: money('USD', 999), proof: `${CHAIN_ID}:${FILL}`, parts: [{ ref: `${CHAIN_ID}:${FILL}`, received: money('USD', 999) }] });
+  });
+
+  it('gives one proof part per fill transaction with what that transaction carried', async () => {
+    const second = `0x${'d'.repeat(64)}`;
+    const chain = seedChain(new FakeChainReader());
+    chain.set(CHAIN_ID, second, [{ token: CHAIN_TOKEN, from: CHAIN_PAYER, to: CHAIN_TREASURY, value: 5_000_000n, logIndex: 1 }]);
+    const event = { providerRef: DEPOSIT, status: 'succeeded' as const, chain: { chainId: CHAIN_ID, txHashes: [second, FILL] }, occurredAt: clock.date(), raw: {} };
+    // 9_990_000 and 5_000_000 USDC base units (6 decimals) are 999 and 500 US cents.
+    expect(await relayDriver(relayHttp(), chain).verifySettlement(event)).toEqual({
+      received: money('USD', 1499),
+      proof: `${CHAIN_ID}:${FILL},${second}`,
+      parts: [
+        { ref: `${CHAIN_ID}:${FILL}`, received: money('USD', 999) },
+        { ref: `${CHAIN_ID}:${second}`, received: money('USD', 500) },
+      ],
+    });
   });
 
   it('logs payments.relay.deprecated once for two answers of one path that carry a Deprecation header', async () => {

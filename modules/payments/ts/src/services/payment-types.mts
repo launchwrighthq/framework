@@ -30,7 +30,8 @@ export interface StoredEventsConfig {
 }
 
 export interface PaymentServiceConfig {
-  reconcile: { maxAgeMs: number; batch: number };
+  /** `lateFillMaxAgeMs` absent: `maxAgeMs`. */
+  reconcile: { maxAgeMs: number; lateFillMaxAgeMs?: number; batch: number };
   orderTtlMs: number;
   /** `retry`: the reuse window of an open quote and the cap of new quotes per order per hour. */
   quotes?: { reuseMs: number; perOrderPerHour: number };

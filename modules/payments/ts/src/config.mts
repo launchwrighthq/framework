@@ -19,12 +19,17 @@ export const paymentsConfig = z.strictObject({
       enabled: z.boolean().default(true),
       /** A cron in UTC, 5 fields or 6 with seconds first. */
       cron: z.string().min(1).default('* * * * *'),
-      /** Payments older than this are not polled, and a pending one expires. */
+      /** Open payments older than this are not polled, and they expire. */
       maxAgeMs: z.number().int().positive().default(48 * HOUR_MS),
-      /** The most payments that one run reads. */
+      /**
+       * A `failed` or `expired` payment of a deposit-address driver is polled for a late fill until
+       * this time after its last change (`updated_at`).
+       */
+      lateFillMaxAgeMs: z.number().int().positive().default(48 * HOUR_MS),
+      /** The most open payments that one run reads, and the most closed payments too. */
       batch: z.number().int().positive().default(100),
     })
-    .default({ enabled: true, cron: '* * * * *', maxAgeMs: 48 * HOUR_MS, batch: 100 }),
+    .default({ enabled: true, cron: '* * * * *', maxAgeMs: 48 * HOUR_MS, lateFillMaxAgeMs: 48 * HOUR_MS, batch: 100 }),
   orderTtlMs: z.number().int().positive().default(48 * HOUR_MS),
   /**
    * `PaymentService.retry`: an open payment of the same method younger than `reuseMs` is given
