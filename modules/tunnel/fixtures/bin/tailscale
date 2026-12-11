@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # A stub of the tailscale CLI (1.90) for the tests. It prints what the real tool prints for
 # `status --json`, `serve status --json`, `serve --bg`, `serve ... off`, `up` and `logout`.
+# `version` prints a version line.
 # STUB_MODE: ok (default), fail (serve is refused, exit 1), stopped (the backend is stopped),
 # needs-login (the node has no login), up-fail (`up` prints its arguments on stderr, exit 1),
 # no-https (the control server has no HTTPS certificates: the error on stdout, a blank stderr line, exit 1).
 # STUB_ARGS_FILE: append the arguments of each call that reaches a daemon.
 # STUB_SERVE_FILE: the file that `serve status --json` prints. Without it, the answer is `{}`.
 # STUB_STARTING_CALLS: the first N `status` calls of an instance give the backend state Starting.
+# STUB_SUFFIX: the MagicDNS suffix of the tailnet (default tail1234.ts.net). A `suffix` file in an
+# instance folder gives that instance its own suffix.
 #
 # A leading `--socket <dir>/<instance>/tailscaled.sock` names the host `<instance>-devbox`. A daemon
 # answers there when the socket file holds `external` or the pid of a live process, as the stub
@@ -16,6 +19,7 @@ set -u
 mode="${STUB_MODE:-ok}"
 host=devbox
 dir=""
+suffix="${STUB_SUFFIX:-tail1234.ts.net}"
 if [[ "${1:-}" == "--socket" ]]; then
   dir="$(dirname "$2")"
   owner="$(cat "$2" 2>/dev/null || true)"
@@ -25,11 +29,16 @@ if [[ "${1:-}" == "--socket" ]]; then
   fi
   host="$(basename "$dir")-devbox"
   [[ -f "$dir/hostname" ]] && host="$(cat "$dir/hostname")"
+  [[ -f "$dir/suffix" ]] && suffix="$(cat "$dir/suffix")"
 fi
 [[ -n "${STUB_ARGS_FILE:-}" ]] && printf '%s\n' "$*" >>"$STUB_ARGS_FILE"
 [[ -n "$dir" ]] && shift 2
 
 case "${1:-}" in
+  version)
+    printf '1.90.0\n  tailscale commit: 1234abcd\n'
+    exit 0
+    ;;
   status)
     state=Running
     [[ "$mode" == "stopped" ]] && state=Stopped
@@ -44,7 +53,7 @@ case "${1:-}" in
         ((calls <= STUB_STARTING_CALLS)) && state=Starting
       fi
     fi
-    dns="${host}.tail1234.ts.net."
+    dns="${host}.${suffix}."
     [[ "$state" != "Running" ]] && dns=""
     cat <<JSON
 {
@@ -60,8 +69,8 @@ case "${1:-}" in
     "Tags": [${tags}],
     "Online": true
   },
-  "MagicDNSSuffix": "tail1234.ts.net",
-  "CurrentTailnet": { "Name": "example.github", "MagicDNSSuffix": "tail1234.ts.net", "MagicDNSEnabled": true }
+  "MagicDNSSuffix": "${suffix}",
+  "CurrentTailnet": { "Name": "example.github", "MagicDNSSuffix": "${suffix}", "MagicDNSEnabled": true }
 }
 JSON
     exit 0
@@ -108,12 +117,12 @@ JSON
     fi
     https=443
     for a in "$@"; do [[ "$a" == --https=* ]] && https="${a#--https=}"; done
-    suffix=""
-    [[ "$https" != 443 ]] && suffix=":$https"
+    port=""
+    [[ "$https" != 443 ]] && port=":$https"
     cat <<TXT
 Available within your tailnet:
 
-https://${host}.tail1234.ts.net${suffix}/
+https://${host}.${suffix}${port}/
 |-- proxy ${last}
 
 Serve started and running in the background.

@@ -1,15 +1,16 @@
-// The outside effects of `lw dev tailnet` on this machine: the administrator command, a program
+// The outside effects of the tailnet verbs on this machine: the administrator command, a program
 // run to its end, and the probe of a held port.
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { readTextOrNull } from '@launchwrighthq/kernel/fs';
-import { connectProbe, holderLookup, holderPid, type HookRunner, type Platform, type PortProbe } from '@launchwrighthq/tunnel';
-import type { DevContext } from './context.mts';
+import type { HookRunner } from './lan-access.mts';
+import { connectProbe, holderLookup, holderPid, type PortProbe } from './local-access.mts';
+import type { Platform } from './platform.mts';
 import type { AdminStepRunner, TailnetDeps } from './tailnet.mts';
-import { tailnetHost } from './tailnet-host.mts';
+import type { TailnetHost } from './tailnet-host.mts';
 
-/** Runs the administrator command with the terminal of `lw`, so `sudo` or the UAC prompt can ask there. */
+/** Runs the administrator command with the terminal of the caller, so `sudo` or the UAC prompt can ask there. */
 export const adminRunner: AdminStepRunner = (file, args) =>
   new Promise((resolve, reject) => {
     const child = spawn(file, args, { stdio: 'inherit' });
@@ -43,8 +44,7 @@ export function portProbe(platform: Platform, run: HookRunner): PortProbe {
   });
 }
 
-/** The outside effects of the tailnet verbs on this machine. */
-export function systemTailnet(c: DevContext): TailnetDeps {
-  const host = tailnetHost(c);
+/** The outside effects of the tailnet verbs on the machine of `host`. */
+export function systemTailnetDeps(host: TailnetHost): TailnetDeps {
   return { host, admin: adminRunner, run: programRunner, probe: portProbe(host.platform, programRunner), exists: existsSync, readText: readTextOrNull };
 }

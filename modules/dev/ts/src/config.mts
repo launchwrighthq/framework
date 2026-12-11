@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import { isServiceKind, SERVICE_KINDS, type ServiceKind, z } from '@launchwrighthq/kernel';
-import { INSTANCE_NAME } from '@launchwrighthq/tunnel';
+import { INSTANCE_NAME, TAILNET_LOGIN_MS } from '@launchwrighthq/tunnel';
 
 /** A surface, service or project name: lower case, digits, `-` and `_`. */
 const NAME = /^[a-z][a-z0-9_-]*$/;
@@ -257,8 +257,6 @@ const RUN_STOP_WAIT_MS = 30_000;
 export const PS_TIMEOUT_MS = 10_000;
 /** How often a run on Windows reads its request folder, where `lw dev stop`, `reload` and `tunnel close` send no signal. */
 export const REQUEST_POLL_MS = 500;
-/** The time `lw dev tailnet add` gives `tailscale up`, which waits for a login in a browser without an auth key. */
-export const TAILNET_LOGIN_MS = 600_000;
 /** The grace after a gap of a `lw dev` control process, because a laptop suspends. */
 export const DEV_RESUME_GRACE_SECONDS = 900;
 /** A code change publishes the overlay after this much quiet. */

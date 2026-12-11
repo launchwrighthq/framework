@@ -83,7 +83,6 @@ default of the key against the "Key default" column.
 | dev | `PS_TIMEOUT_MS` | `modules/dev/ts/src/config.mts` | 10000 | policy | `dev.limits.psTimeoutMs` | 10000 |
 | dev | `KILL_AFTER_MS` | `modules/dev/ts/src/config.mts` | 10000 | policy | `dev.limits.killAfterMs` | 10000 |
 | dev | `REQUEST_POLL_MS` | `modules/dev/ts/src/config.mts` | 500 | policy | `dev.limits.requestPollMs` | 500 |
-| dev | `TAILNET_LOGIN_MS` | `modules/dev/ts/src/config.mts` | 600000 | policy | `dev.limits.tailnetLoginMs` | 600000 |
 | dev | `DEFAULT_RELOAD_TIMEOUT_MS` | `modules/dev/ts/src/config.mts` | 300000 | policy | `dev.limits.reloadTimeoutMs` | 300000 |
 | dev | `RELOAD_SLACK_MS` | `modules/dev/ts/src/config.mts` | 600000 | policy | `dev.limits.reloadSlackMs` | 600000 |
 | dev | `CONTROL_STOP_MS` | `modules/dev/ts/src/config.mts` | 60000 | policy | `dev.fleet.controlStopMs` | 60000 |
@@ -218,6 +217,7 @@ default of the key against the "Key default" column.
 | tunnel | `ATTEMPT_MS` | `modules/tunnel/ts/src/services/readiness.mts` | 10000 | policy | `<tunnel.readiness or a tool driver readiness>.attemptMs` | 10000 |
 | tunnel | `KILL_GRACE_MS` | `modules/tunnel/ts/src/services/process.mts` | 3000 | policy | `tunnel.drivers.<tool driver>.killGraceMs` | 3000 |
 | tunnel | `EXIT_DRAIN_MS` | `modules/tunnel/ts/src/services/process.mts` | 250 | policy | `tunnel.drivers.<tool driver>.exitDrainMs` | 250 |
+| tunnel | `TAILNET_LOGIN_MS` | `modules/tunnel/ts/src/services/tailnet.mts` | 600000 | policy | `dev.limits.tailnetLoginMs` | 600000 |
 | ui | `STALE_SETTLED_MS` | `modules/ui/ts/src/services/stale-reload.mts` | 15000 | policy | `client.staleBundle.settledMs` | 15000 |
 | webhooks | `RETRY_AFTER_CAP_MS` | `modules/webhooks/ts/src/services/attempt.mts` | 86400000 | policy | `webhooks.retryAfterCapMs` | 86400000 |
 | webhooks | `DEFAULT_LIMIT` | `modules/webhooks/ts/src/config.mts` | 50 | policy | `webhooks.defaultLimit` | 50 |

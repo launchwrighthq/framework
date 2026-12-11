@@ -2,8 +2,7 @@
 // the join input that each rented host of the run gets through the fleet planner.
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { pathKind } from '@launchwrighthq/kernel/fs';
-import { addCommand, type InstancePlace, instanceRef, type MachineConfig } from '@launchwrighthq/tunnel';
-import { secretFile } from './tailnet-machine.mts';
+import { addCommand, type InstancePlace, instanceRef, type MachineConfig, secretFile } from '@launchwrighthq/tunnel';
 import type { DriverChoice } from './tunnel-driver.mts';
 
 /** What the fleet control process needs to make one join key per rented host. */

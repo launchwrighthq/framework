@@ -56,10 +56,13 @@ export {
   MACHINE_FILE,
   type MachineConfig,
   type MachineFacts,
+  type MachineKey,
   machineName,
   readMachineFile,
   renderMachineFile,
   setLanAccess,
+  setMachineKey,
+  TAILNET_SUFFIX,
   type TomlParser,
 } from './services/machine-file.mts';
 export {
@@ -77,6 +80,7 @@ export {
 } from './services/platform.mts';
 export { type HandlerAction, handlerAction, type HandlerTarget, handlerTarget, portListens } from './services/serve-handler.mts';
 export * from './services/local-access-api.mts';
+export * from './services/tailnet-api.mts';
 export { parseStatus, type TailscaleStatus } from './services/tailscale.mts';
 export { TunnelManager } from './services/manager.mts';
 export { tunnelConfig, type TunnelConfig } from './config.mts';

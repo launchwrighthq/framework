@@ -3,7 +3,7 @@
 // when the run registry holds its pid with the same nonce.
 import { join } from 'node:path';
 import { type Clock, createContainer, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
-import { type HostFacts, tunnelConfig, TunnelManager } from '@launchwrighthq/tunnel';
+import { type HostFacts, type MachineConfig, tunnelConfig, TunnelManager } from '@launchwrighthq/tunnel';
 import { readJson, withFileLock, writeAtomic } from './files.mts';
 import { entryPath, processArgs, processStart, sameProcess } from './process.mts';
 import { newNonce, type RunRegistry, type TunnelTool } from './runs.mts';
@@ -33,13 +33,22 @@ export interface TunnelMachine {
   host: HostFacts;
   /** Machine key `pipePrefix`: the named pipe prefix of a dev tailnet instance on Windows. */
   pipePrefix?: string;
+  /** Machine key `tailnet`: the MagicDNS suffix of the dev tailnet. An instance on another tailnet does not serve. */
+  tailnet?: string;
 }
 
-/** `drivers` with `pipePrefix` in each entry that builds the `tailscale` driver. */
-function withPipePrefix(config: Record<string, unknown>, drivers: Record<string, Record<string, unknown>>, pipePrefix: string): Record<string, Record<string, unknown>> {
+/** The machine facts of a run on the dev tailnet: the host and the machine keys that the `tailscale` driver reads. */
+export function tailnetMachine(host: HostFacts, machine: Pick<MachineConfig, 'pipePrefix' | 'tailnet'>): TunnelMachine {
+  return { host, pipePrefix: machine.pipePrefix, ...(machine.tailnet === undefined ? {} : { tailnet: machine.tailnet }) };
+}
+
+/** `drivers` with the machine keys `pipePrefix` and `tailnet` in each entry that builds the `tailscale` driver. */
+function withMachineKeys(config: Record<string, unknown>, drivers: Record<string, Record<string, unknown>>, machine: TunnelMachine): Record<string, Record<string, unknown>> {
+  const keys = { ...(machine.pipePrefix === undefined ? {} : { pipePrefix: machine.pipePrefix }), ...(machine.tailnet === undefined ? {} : { tailnet: machine.tailnet }) };
+  if (Object.keys(keys).length === 0) return drivers;
   const out: Record<string, Record<string, unknown>> = { [INSTANCE_DRIVER]: {}, ...drivers };
   for (const [name, entry] of Object.entries(out)) {
-    if (driverFactory(config, name) === INSTANCE_DRIVER) out[name] = { ...entry, pipePrefix };
+    if (driverFactory(config, name) === INSTANCE_DRIVER) out[name] = { ...entry, ...keys };
   }
   return out;
 }
@@ -59,7 +68,7 @@ export function tunnelManager(config: Record<string, unknown>, driver: string | 
     const keys = parsed.error.issues.map((i) => `tunnel.${i.path.map(String).join('.')} ${i.message}`);
     throw new LaunchwrightError('dev.tunnel.config', `Config section tunnel is invalid: ${keys.join('; ')}`, { context: { keys } });
   }
-  const drivers = machine.pipePrefix === undefined ? parsed.data.drivers : withPipePrefix(config, parsed.data.drivers, machine.pipePrefix);
+  const drivers = withMachineKeys(config, parsed.data.drivers, machine);
   return new TunnelManager({ ...parsed.data, drivers }, createContainer(), { host: machine.host });
 }
 

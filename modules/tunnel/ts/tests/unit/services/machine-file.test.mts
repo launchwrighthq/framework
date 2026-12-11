@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { type MachineConfig, type MachineFacts, machineName, renderMachineFile, setLanAccess } from '../../../src/index.mts';
+import { type MachineConfig, type MachineFacts, machineName, renderMachineFile, setLanAccess, setMachineKey } from '../../../src/index.mts';
 import { readMachine } from '../../support/machine-file.mts';
 import { rejection } from '../../support/stubs.mts';
 
 const FACTS: MachineFacts = { machineDir: '/cfg/launchwright', hostName: 'Dev_Box.example.test', nodeBinary: '/opt/node/bin/node', platform: 'linux' };
 
 const FULL = `loginServer = "https://control.example.test"
+tailnet = "example-tailnet.ts.net"
 machine = "bench"
 nodeName = "{machine}-{instance}"
 tags = ["tag:one", "tag:two"]
 authKeyFile = "/keys/auth"
+policyCredentialFile = "/keys/policy"
 pipePrefix = "lw-"
 
 [fleet]
@@ -43,10 +45,12 @@ describe('readMachineFile', () => {
   it('gives the default of each key for a file that does not exist', async () => {
     expect((await read(null))).toEqual({
       loginServer: 'https://controlplane.tailscale.com',
+      tailnet: undefined,
       machine: 'dev-box',
       nodeName: '{instance}-{machine}',
       tags: ['tag:dev'],
       authKeyFile: '/cfg/launchwright/tailnet-authkey',
+      policyCredentialFile: '/cfg/launchwright/tailnet-policy-credential',
       pipePrefix: 'dev-tailscale-',
       fleet: { brokerTags: ['tag:dev-broker'], hostTags: ['tag:dev-gpu'], credentialFile: '/cfg/launchwright/tailnet-api-credential', keyTtlSeconds: 900 },
       local: { address: '127.0.0.2', node: '/opt/node/bin/node', certMaxAgeHours: 12 },
@@ -61,10 +65,12 @@ describe('readMachineFile', () => {
   it('reads each key that the file sets', async () => {
     expect((await read(FULL))).toEqual({
       loginServer: 'https://control.example.test',
+      tailnet: 'example-tailnet.ts.net',
       machine: 'bench',
       nodeName: '{machine}-{instance}',
       tags: ['tag:one', 'tag:two'],
       authKeyFile: '/keys/auth',
+      policyCredentialFile: '/keys/policy',
       pipePrefix: 'lw-',
       fleet: { brokerTags: ['tag:broker'], hostTags: [], credentialFile: '/keys/api', keyTtlSeconds: 600 },
       local: { address: '127.0.0.9', node: '/usr/bin/node', certMaxAgeHours: 6 },
@@ -91,6 +97,12 @@ describe('readMachineFile', () => {
     expect((await rejection(read('tags = []\nlan.hook = "/x"\n'))).context).toMatchObject({ key: 'lan.hook', line: 2 });
   });
 
+  it('fails on a tailnet with a leading dot with the key and its line', async () => {
+    const err = await rejection(read('machine = "bench"\ntailnet = ".example-tailnet.ts.net"\n'));
+    expect(err.code).toBe('tunnel.tailnet.config');
+    expect(err.context).toMatchObject({ key: 'tailnet', line: 2 });
+  });
+
   it('fails on a value of the wrong type with the key and its line', async () => {
     const err = (await rejection(read('machine = "bench"\ntags = "tag:dev"\n')));
     expect(err.code).toBe('tunnel.tailnet.config');
@@ -111,7 +123,7 @@ describe('renderMachineFile', () => {
     expect((await read(text))).toEqual(defaults);
     const keys = text.split('\n').flatMap((line) => /^# ([A-Za-z.]+) = /.exec(line)?.[1] ?? []);
     expect(keys).toEqual([
-      'loginServer', 'machine', 'nodeName', 'tags', 'authKeyFile', 'pipePrefix',
+      'loginServer', 'tailnet', 'machine', 'nodeName', 'tags', 'authKeyFile', 'policyCredentialFile', 'pipePrefix',
       'fleet.brokerTags', 'fleet.hostTags', 'fleet.credentialFile', 'fleet.keyTtlSeconds',
       'local.address', 'local.node', 'local.certMaxAgeHours',
       'lan.address', 'lan.allow', 'lan.dnsHook', 'lan.firewall',
@@ -163,5 +175,24 @@ describe('setLanAccess', () => {
     const text = setLanAccess(source, { address: undefined, allow: [] });
     expect(text).toBe('machine = "bench"\nlan.dnsHook = "/hooks/dns"\n');
     expect((await read(text)).lan).toEqual({ address: undefined, allow: [], dnsHook: '/hooks/dns', firewall: 'auto' });
+  });
+});
+
+describe('setMachineKey', () => {
+  it('puts the key line after its comment line in a rendered file', async () => {
+    const text = setMachineKey(renderMachineFile(await read(null)), 'tailnet', 'example-tailnet.ts.net');
+    expect(text).toContain('# tailnet = "<suffix>"\ntailnet = "example-tailnet.ts.net"\n');
+    expect((await read(text)).tailnet).toBe('example-tailnet.ts.net');
+  });
+
+  it('replaces the line that sets the key and keeps each other line', () => {
+    const text = setMachineKey('# mine\ntailnet = "old.ts.net"\n\n[lan]\nfirewall = "none"\n', 'tailnet', 'example-tailnet.ts.net');
+    expect(text).toBe('# mine\ntailnet = "example-tailnet.ts.net"\n\n[lan]\nfirewall = "none"\n');
+  });
+
+  it('puts a new top key before the first table', async () => {
+    const text = setMachineKey('[fleet]\nkeyTtlSeconds = 60\n', 'machine', 'bench');
+    expect(text).toBe('machine = "bench"\n\n[fleet]\nkeyTtlSeconds = 60\n');
+    expect(await read(text)).toMatchObject({ machine: 'bench', fleet: { keyTtlSeconds: 60 } });
   });
 });

@@ -69,8 +69,7 @@ export type { FleetJoin } from './services/fleet-tailnet.mts';
 export { askRun, type RunRequest, watchRunRequests } from './services/run-requests.mts';
 export { type SurfaceHost, surfaceHost } from './services/surface-host.mts';
 export type { TailnetDepsFactory } from './commands/tailnet.command.mts';
-export type { AdminStepRunner, TailnetDeps } from './services/tailnet.mts';
-export { type TailnetHost, tailnetHost } from './services/tailnet-host.mts';
+export { tailnetHost } from './services/tailnet-host.mts';
 export { watchFile, type WatchFileOptions } from './services/watch.mts';
 export {
   checkoutId,

@@ -5,6 +5,7 @@ import { runTool, type ToolSpec } from './process.mts';
 const statusJson = z.looseObject({
   BackendState: z.string(),
   Self: z.looseObject({ DNSName: z.string(), TailscaleIPs: z.array(z.string()).nullish(), Tags: z.array(z.string()).nullish() }),
+  CurrentTailnet: z.looseObject({ MagicDNSSuffix: z.string().nullish() }).nullish(),
 });
 
 /** A line of `tailscale serve` or `tailscale funnel` when the control server gives no HTTPS certificates. */
@@ -33,6 +34,14 @@ export async function tailscaleServe(spec: ToolSpec): Promise<string> {
 export interface TailscaleSelf {
   dnsName: string;
   ipv4: string | undefined;
+  /** The MagicDNS suffix of the tailnet, such as `example-tailnet.ts.net`. Undefined without a login. */
+  suffix: string | undefined;
+}
+
+/** The suffix of `CurrentTailnet`, else the part of the DNS name after its first label. */
+function suffixOf(current: string | null | undefined, dnsName: string): string | undefined {
+  const suffix = (current ?? '').replace(/^\.|\.$/g, '') || dnsName.slice(dnsName.indexOf('.') + 1);
+  return suffix === '' || suffix === dnsName ? undefined : suffix.toLowerCase();
 }
 
 /** What `tailscale status --json` says about a tailscaled: the backend state, and the node when it has one. */
@@ -61,9 +70,11 @@ export function parseStatus(out: string, driver: string): TailscaleStatus {
     });
   }
   const { BackendState: state, Self: self } = parsed.data;
+  const dnsName = self.DNSName.replace(/\.$/, '');
   return {
     state,
-    dnsName: self.DNSName.replace(/\.$/, ''),
+    dnsName,
+    suffix: suffixOf(parsed.data.CurrentTailnet?.MagicDNSSuffix, dnsName),
     ipv4: (self.TailscaleIPs ?? []).find((ip) => /^\d+\.\d+\.\d+\.\d+$/.test(ip)),
     tags: self.Tags ?? [],
   };
@@ -81,7 +92,7 @@ export function requireRunning(status: TailscaleStatus, driver: string, fix = 'R
       context: { driver, state: status.state },
     });
   }
-  return { dnsName: status.dnsName, ipv4: status.ipv4 };
+  return { dnsName: status.dnsName, ipv4: status.ipv4, suffix: status.suffix };
 }
 
 /**

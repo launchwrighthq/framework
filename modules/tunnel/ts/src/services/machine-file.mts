@@ -17,6 +17,7 @@ export const MACHINE_DEFAULTS = {
   nodeName: '{instance}-{machine}',
   tags: ['tag:dev'],
   authKeyFile: 'tailnet-authkey',
+  policyCredentialFile: 'tailnet-policy-credential',
   pipePrefix: 'dev-tailscale-',
   fleet: { brokerTags: ['tag:dev-broker'], hostTags: ['tag:dev-gpu'], credentialFile: 'tailnet-api-credential', keyTtlSeconds: 900 },
   local: { address: '127.0.0.2', certMaxAgeHours: 12 },
@@ -26,13 +27,18 @@ export const MACHINE_DEFAULTS = {
 const text = z.string().min(1);
 const list = z.array(text);
 
+/** A MagicDNS suffix such as `example-tailnet.ts.net`: DNS labels in lower case, with no leading or trailing dot. */
+export const TAILNET_SUFFIX = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+
 /** The keys of `tailnet.toml`. Each is optional, and an unknown key fails. */
 const machineFile = z.strictObject({
   loginServer: text.optional(),
+  tailnet: z.string().regex(TAILNET_SUFFIX, 'expected a MagicDNS suffix in lower case, such as "example-tailnet.ts.net", with no leading or trailing dot').optional(),
   machine: text.optional(),
   nodeName: text.optional(),
   tags: list.optional(),
   authKeyFile: text.optional(),
+  policyCredentialFile: text.optional(),
   pipePrefix: text.optional(),
   fleet: z.strictObject({ brokerTags: list.optional(), hostTags: list.optional(), credentialFile: text.optional(), keyTtlSeconds: z.number().int().positive().optional() }).optional(),
   local: z.strictObject({ address: text.optional(), node: text.optional(), certMaxAgeHours: z.number().positive().optional() }).optional(),
@@ -43,6 +49,8 @@ const machineFile = z.strictObject({
 export interface MachineConfig {
   /** The control server of `tailscale up`. */
   loginServer: string;
+  /** The MagicDNS suffix of the dev tailnet. Undefined until `setup` writes it: no command then checks the tailnet of an instance. */
+  tailnet: string | undefined;
   /** The machine part of a node name. */
   machine: string;
   /** The node name template, with `{instance}` and `{machine}`. */
@@ -51,6 +59,8 @@ export interface MachineConfig {
   tags: string[];
   /** The optional auth key file. */
   authKeyFile: string;
+  /** The file of the OAuth client secret that reads and writes the tailnet policy, mode `0600`. */
+  policyCredentialFile: string;
   /** The named pipe prefix (Windows only). */
   pipePrefix: string;
   fleet: {
@@ -174,10 +184,12 @@ export function readMachineFile(source: string | null, facts: MachineFacts, pars
   const inDir = (name: string): string => path.join(facts.machineDir, name);
   return {
     loginServer: set.loginServer ?? MACHINE_DEFAULTS.loginServer,
+    tailnet: set.tailnet,
     machine: set.machine ?? machineName(facts.hostName),
     nodeName: set.nodeName ?? MACHINE_DEFAULTS.nodeName,
     tags: set.tags ?? [...MACHINE_DEFAULTS.tags],
     authKeyFile: set.authKeyFile ?? inDir(MACHINE_DEFAULTS.authKeyFile),
+    policyCredentialFile: set.policyCredentialFile ?? inDir(MACHINE_DEFAULTS.policyCredentialFile),
     pipePrefix: set.pipePrefix ?? MACHINE_DEFAULTS.pipePrefix,
     fleet: {
       brokerTags: set.fleet?.brokerTags ?? [...MACHINE_DEFAULTS.fleet.brokerTags],
@@ -210,10 +222,12 @@ const tomlValue = (value: string | number | readonly string[]): string =>
 export function renderMachineFile(defaults: MachineConfig): string {
   const keys: Array<[string, string | number | readonly string[], string]> = [
     ['loginServer', defaults.loginServer, 'The control server of "tailscale up".'],
+    ['tailnet', defaults.tailnet ?? '<suffix>', 'The MagicDNS suffix of the dev tailnet. "setup" writes it after the first join.'],
     ['machine', defaults.machine, 'The machine part of a node name.'],
     ['nodeName', defaults.nodeName, 'The node name template.'],
     ['tags', defaults.tags, 'The tags of a surface instance. An empty list sends none.'],
     ['authKeyFile', defaults.authKeyFile, 'The optional auth key file.'],
+    ['policyCredentialFile', defaults.policyCredentialFile, 'The OAuth client secret file of "policy --apply", mode 0600.'],
     ['pipePrefix', defaults.pipePrefix, 'The named pipe prefix (Windows only).'],
     ['fleet.brokerTags', defaults.fleet.brokerTags, 'The tags of a broker instance.'],
     ['fleet.hostTags', defaults.fleet.hostTags, 'The tags of a host that joins.'],
@@ -240,6 +254,27 @@ function valueEnd(lines: readonly string[], at: number): number {
     if (depth <= 0) return i + 1;
   }
   return lines.length;
+}
+
+/** A top key that a command writes. */
+export type MachineKey = 'tailnet' | 'machine';
+
+/**
+ * The text of `tailnet.toml` with the top key `key` set to `value`. A line that sets the key gets
+ * the new value. Else the new line goes after the comment line of the key, else before the first
+ * table, else at the end. Each other line stays as it is.
+ */
+export function setMachineKey(source: string, key: MachineKey, value: string): string {
+  const lines = source === '' ? [] : source.replace(/\n$/, '').split('\n');
+  const line = `${key} = ${tomlValue(value)}`;
+  const set = linePaths(lines.join('\n')).findIndex((path) => path?.length === 1 && path[0] === key);
+  const comment = lines.findIndex((l) => l.startsWith(`# ${key} = `));
+  const firstTable = lines.findIndex((l) => TABLE.test(l));
+  if (set >= 0) lines[set] = line;
+  else if (comment >= 0 && (firstTable < 0 || comment < firstTable)) lines.splice(comment + 1, 0, line);
+  else if (firstTable >= 0) lines.splice(firstTable, 0, line, '');
+  else lines.push(line);
+  return `${lines.join('\n')}\n`;
 }
 
 /** LAN access as `lan on` sets it. An undefined address clears both keys, as `lan off` does. */

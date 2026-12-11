@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { absoluteBinary } from '../../../src/services/tailnet-access.mts';
+import { absoluteBinary } from '../../../src/index.mts';
 
 describe('absoluteBinary', () => {
   it('gives the first folder of PATH that holds the binary', () => {

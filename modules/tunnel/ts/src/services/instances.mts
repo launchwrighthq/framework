@@ -96,6 +96,8 @@ export function upArgs(opts: JoinOptions): string[] {
 /** The node of an instance after a join. `joined` is false when the node already ran and nothing changed. */
 export interface JoinResult {
   dnsName: string;
+  /** The MagicDNS suffix of the tailnet of the node. */
+  suffix: string | undefined;
   joined: boolean;
 }
 
@@ -121,14 +123,14 @@ async function joinNode(ref: InstanceRef, opts: JoinOptions, deps: InstanceDeps)
   const daemon = await ensureDaemon(ref, deps.tools, { platform: deps.platform, goal: 'answers' });
   try {
     const before = await daemonStatus(deps.tools, ref.endpoint);
-    if (before !== undefined && isRunning(before)) return { dnsName: before.dnsName, joined: false };
+    if (before !== undefined && isRunning(before)) return { dnsName: before.dnsName, suffix: before.suffix, joined: false };
     const cli: CliOptions = {};
     if (opts.upTimeoutMs !== undefined) cli.timeoutMs = opts.upTimeoutMs;
     if (opts.onLine) cli.onLine = opts.onLine;
     await deps.tools.cli(ref.endpoint, upArgs(opts), cli);
     const after = await daemonStatus(deps.tools, ref.endpoint);
     if (after === undefined || !isRunning(after)) throw loggedOut('tailscale', ref, after?.state ?? 'unknown');
-    return { dnsName: after.dnsName, joined: true };
+    return { dnsName: after.dnsName, suffix: after.suffix, joined: true };
   } finally {
     await daemon.stop();
   }

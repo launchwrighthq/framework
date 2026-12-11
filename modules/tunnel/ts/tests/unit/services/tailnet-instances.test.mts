@@ -1,7 +1,6 @@
-import { MACHINE_DEFAULTS, readMachineFile, upArgs } from '@launchwrighthq/tunnel';
 import { parse } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
-import { joinOptions } from '../../../src/services/tailnet-instances.mts';
+import { joinOptions, MACHINE_DEFAULTS, readMachineFile, upArgs } from '../../../src/index.mts';
 
 const FACTS = { machineDir: '/machine', hostName: 'Bench.example.test', nodeBinary: '/usr/bin/node', platform: 'linux' as const };
 

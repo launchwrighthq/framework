@@ -30,6 +30,7 @@ describe('devCommands', () => {
       'dev tailnet doctor',
       'dev tailnet local',
       'dev tailnet lan',
+      'dev tailnet policy',
     ]);
   });
 

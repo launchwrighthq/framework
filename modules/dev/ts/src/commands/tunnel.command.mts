@@ -1,6 +1,6 @@
 // `lw dev tunnel open|close|status`: a tunnel to a surface or a port without a full `lw dev` run.
 import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
-import { stopStep } from '@launchwrighthq/tunnel';
+import { readMachine, stopStep, toolHost } from '@launchwrighthq/tunnel';
 import { type ContextFactory, type DevCommandSpec, guarded, type Placement, placed, UNDER_DEV } from '../services/command.mts';
 import type { DevContext } from '../services/context.mts';
 import { hostPlatform } from '../services/host.mts';
@@ -10,10 +10,9 @@ import { devConfigOf, parseDevConfig, projectConfig, projectName } from '../serv
 import { askRun, requestLabel, watchRunRequests } from '../services/run-requests.mts';
 import { checkoutRuns, RunRegistry, toolAlive } from '../services/runs.mts';
 import { surfaceHost } from '../services/surface-host.mts';
-import { tailnetHost, toolHost } from '../services/tailnet-host.mts';
-import { readMachine } from '../services/tailnet-machine.mts';
+import { tailnetHost } from '../services/tailnet-host.mts';
 import { consumerDriver, driverFactory, INSTANCE_DRIVER, tunnelDefault } from '../services/tunnel-driver.mts';
-import { type TunnelMachine, tunnelManager, type TunnelRecord, TunnelState } from '../services/tunnels.mts';
+import { tailnetMachine, type TunnelMachine, tunnelManager, type TunnelRecord, TunnelState } from '../services/tunnels.mts';
 
 /** The port of a target: a number, or a surface (the port of this checkout's live run, else the config port). */
 async function portOf(c: DevContext, target: string, surfaces: Record<string, { port?: number | undefined }>): Promise<number> {
@@ -34,7 +33,7 @@ async function portOf(c: DevContext, target: string, surfaces: Record<string, { 
 async function machineOf(c: DevContext, config: Record<string, unknown>, driver: string | undefined): Promise<TunnelMachine> {
   const host = tailnetHost(c);
   if (driver === undefined || driverFactory(config, driver) !== INSTANCE_DRIVER) return { host: toolHost(host) };
-  return { host: toolHost(host), pipePrefix: (await readMachine(host)).config.pipePrefix };
+  return tailnetMachine(toolHost(host), (await readMachine(host)).config);
 }
 
 async function open(c: DevContext, at: Placement, target: string | undefined, driverName: string | undefined): Promise<number> {

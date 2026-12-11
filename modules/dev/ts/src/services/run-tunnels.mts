@@ -1,14 +1,14 @@
 // The tunnels of a `lw dev` run, read before anything starts: the driver of each consumer, the
 // ngrok limit, the machine facts of the dev tailnet and the host join of a broker on an instance.
+import { readMachine, tailnetPlace, toolHost } from '@launchwrighthq/tunnel';
 import type { DevContext } from './context.mts';
 import type { DevOptions } from './dev.mts';
 import { brokerSurface } from './fleet.mts';
 import { brokerJoin, type FleetJoin } from './fleet-tailnet.mts';
 import type { Prepared } from './prepare.mts';
-import { tailnetHost, toolHost } from './tailnet-host.mts';
-import { readMachine, tailnetPlace } from './tailnet-machine.mts';
+import { tailnetHost } from './tailnet-host.mts';
 import { checkNgrokLimit, type DriverChoice, driverFactory, INSTANCE_DRIVER, runDrivers } from './tunnel-driver.mts';
-import type { TunnelMachine } from './tunnels.mts';
+import { tailnetMachine, type TunnelMachine } from './tunnels.mts';
 
 export interface RunTunnels {
   /** The driver of each surface of the run that wants a tunnel, by surface. `--tunnel none` gives none. */
@@ -49,7 +49,7 @@ export async function prepareTunnels(ctx: DevContext, p: Prepared, opts: Pick<De
   const host = tailnetHost(ctx);
   if (!Object.values(choices).some(onTailnet)) return { choices, machine: { host: toolHost(host) } };
   const machine = (await readMachine(host)).config;
-  const out: RunTunnels = { choices, machine: { host: toolHost(host), pipePrefix: machine.pipePrefix } };
+  const out: RunTunnels = { choices, machine: tailnetMachine(toolHost(host), machine) };
   const broker = brokerSurface(p.fleet);
   const choice = broker === undefined ? undefined : choices[broker];
   if (broker !== undefined && onTailnet(choice)) {

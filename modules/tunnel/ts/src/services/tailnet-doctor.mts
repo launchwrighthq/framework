@@ -1,10 +1,12 @@
-// `lw dev tailnet doctor`: the checks of the machine and of the project, each with its fix.
+// `doctor`: the checks of the machine and of the instances of the scope, each with its fix.
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { pathKind } from '@launchwrighthq/kernel/fs';
-import { addCommand, daemonStatus, instanceRef, type Platform } from '@launchwrighthq/tunnel';
-import { type Loaded, loadWith, type Tailnet } from './tailnet.mts';
+import { instanceRef } from './instance.mts';
+import { daemonStatus } from './instance-daemon.mts';
+import type { Platform } from './platform.mts';
+import { type Loaded, loadWith, machineScope, type Tailnet } from './tailnet.mts';
+import { otherTailnetFix } from './tailnet-check.mts';
 import { defaultMachine, type Machine, machineFile, readMachine, secretFile } from './tailnet-machine.mts';
-import { INSTANCE_DRIVER } from './tunnel-driver.mts';
 
 /** One check. A failed line names what is wrong and the fix. */
 export interface DoctorLine {
@@ -13,10 +15,12 @@ export interface DoctorLine {
   fix?: string;
   /** True for a check that this platform cannot make. The line prints `skip` and does not fail. */
   skipped?: true;
+  /** True for a passed check with a fix to make. The line prints `warn` and does not fail. */
+  warn?: true;
 }
 
-/** `machine`: the platform, both binaries and the machine file. `project`: also each instance and file of the project. */
-export type DoctorScope = 'machine' | 'project';
+/** `machine`: the platform, both binaries and the machine file. `instances`: also each instance of the scope and each key file. */
+export type DoctorScope = 'machine' | 'instances';
 
 /** The command that installs `tailscale` and `tailscaled` on a platform, as the supplier documents it. */
 export function installCommand(platform: Platform): string {
@@ -29,7 +33,8 @@ export function installCommand(platform: Platform): string {
 const RUNNING = 'Running';
 
 async function binaryLine(t: Tailnet, key: string, binary: string, args: string[]): Promise<DoctorLine> {
-  const fix = `Install it with "${installCommand(t.host.platform)}", or set tunnel.drivers.${INSTANCE_DRIVER}.${key} to its path.`;
+  const where = machineScope(t) ? 'or put it on PATH' : `or set tunnel.drivers.tailscale.${key} to its path`;
+  const fix = `Install it with "${installCommand(t.host.platform)}", ${where}.`;
   let result: { code: number; output: string };
   try {
     result = await t.run(binary, args);
@@ -52,14 +57,24 @@ async function machineLine(t: Tailnet): Promise<{ machine: Machine; line: Doctor
   }
 }
 
-async function instanceLine(l: Loaded, name: string): Promise<DoctorLine> {
+async function instanceLine(t: Tailnet, l: Loaded, name: string): Promise<DoctorLine> {
   const ref = instanceRef(l.instances, name);
-  const fix = `Run "${addCommand(name)}".`;
+  const fix = `Run "${t.command} add ${name}".`;
   if ((await pathKind(ref.stateDir)) !== 'dir') return { ok: false, what: `instance ${name} has no state folder at ${ref.stateDir}`, fix };
   const status = await daemonStatus(l.instances.tools, ref.endpoint);
-  if (status === undefined) return { ok: true, what: `instance ${name}: its daemon is stopped, and lw dev starts it` };
+  const starter = machineScope(t) ? 'a tunnel open starts it' : 'lw dev starts it';
+  if (status === undefined) return { ok: true, what: `instance ${name}: its daemon is stopped, and ${starter}` };
   if (status.state !== RUNNING) return { ok: false, what: `instance ${name} is not connected (state ${status.state})`, fix };
-  return { ok: true, what: `instance ${name} runs as ${status.dnsName}` };
+  const tailnet = l.machine.config.tailnet;
+  const on = `instance ${name} runs as ${status.dnsName} on the tailnet ${status.suffix ?? '(unknown)'}`;
+  if (tailnet !== undefined && status.suffix !== tailnet) return { ok: false, what: `${on}, and the machine file names the tailnet ${tailnet} (tunnel.tailnet.other)`, fix: otherTailnetFix(t.command, name) };
+  return { ok: true, what: on };
+}
+
+/** The line of a machine file that names no tailnet: no command then checks the tailnet of an instance. */
+function tailnetLine(t: Tailnet, machine: Machine): DoctorLine[] {
+  if (machine.config.tailnet !== undefined) return [{ ok: true, what: `the machine file names the tailnet ${machine.config.tailnet}` }];
+  return [{ ok: true, warn: true, what: 'the machine file names no tailnet, so no command checks the tailnet of an instance', fix: `Run "${t.command} setup": it writes the tailnet of the instances.` }];
 }
 
 /** A key file or a credential file. `required` makes a missing file a failure. */
@@ -82,9 +97,10 @@ export async function doctorLines(t: Tailnet, scope: DoctorScope): Promise<Docto
     line,
   ];
   if (scope === 'machine') return lines;
-  for (const instance of l.projectInstances) lines.push(await instanceLine(l, instance.name));
+  lines.push(...tailnetLine(t, machine));
+  for (const instance of l.scoped) lines.push(await instanceLine(t, l, instance.name));
   lines.push(...(await secretLine(t, 'auth key', machine.config.authKeyFile, undefined)));
-  if (l.projectInstances.some((i) => i.broker)) {
+  if (l.scoped.some((i) => i.broker)) {
     const fix = `Make an OAuth client of the tailnet that creates keys for ${machine.config.fleet.hostTags.join(', ')}, and write its secret into that file with mode 0600.`;
     lines.push(...(await secretLine(t, 'API credential', machine.config.fleet.credentialFile, fix)));
   }
@@ -93,11 +109,15 @@ export async function doctorLines(t: Tailnet, scope: DoctorScope): Promise<Docto
 
 /** Prints each line and gives true when no check failed. */
 export function printDoctor(t: Tailnet, lines: readonly DoctorLine[]): boolean {
-  for (const l of lines) t.c.out(l.skipped ? `skip  ${l.what}` : l.ok ? `ok    ${l.what}` : `fail  ${l.what}. ${l.fix ?? ''}`.trimEnd());
+  for (const l of lines) {
+    if (l.skipped) t.out(`skip  ${l.what}`);
+    else if (l.ok && !l.warn) t.out(`ok    ${l.what}`);
+    else t.out(`${l.ok ? 'warn' : 'fail'}  ${l.what}. ${l.fix ?? ''}`.trimEnd());
+  }
   return lines.every((l) => l.ok);
 }
 
-/** `lw dev tailnet doctor`: exit 1 when a check fails. */
+/** `doctor`: exit 1 when a check fails. */
 export async function doctorVerb(t: Tailnet): Promise<number> {
-  return printDoctor(t, await doctorLines(t, 'project')) ? 0 : 1;
+  return printDoctor(t, await doctorLines(t, 'instances')) ? 0 : 1;
 }

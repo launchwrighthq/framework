@@ -4,19 +4,15 @@ import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { UsageError } from '@launchwrighthq/kernel/args';
+import { type AdminChanges, adminSummary, runAdminStep, writeAdminScript } from './admin-step.mts';
+import { checkHostsName, hostsPath } from './hosts-block.mts';
+import { instanceRef } from './instance.mts';
+import { daemonStatus, ensureDaemon } from './instance-daemon.mts';
+import { listInstances } from './instances.mts';
+import { checkLanAccess, dnsRecords, type NamedInstance, runDnsHook } from './lan-access.mts';
 import {
-  type AdminChanges,
-  adminSummary,
-  checkHostsName,
-  checkLanAccess,
   checkPortsFree,
-  daemonStatus,
-  dnsRecords,
-  ensureDaemon,
   hasSystemd,
-  hostsPath,
-  instanceRef,
-  listInstances,
   localAccessProgram,
   type LocalAccessGoal,
   localAccessPaths,
@@ -24,20 +20,15 @@ import {
   type LocalInstance,
   localInstances,
   localUnsupported,
-  type MachineConfig,
-  type NamedInstance,
-  type Platform,
   planLocalAccess,
   programConfig,
   recordedInstances,
-  runAdminStep,
-  runDnsHook,
-  servicePaths,
   serviceSettings,
-  setLanAccess,
-  writeAdminScript,
-} from '@launchwrighthq/tunnel';
-import { privateDir, writeAtomic } from './files.mts';
+} from './local-access.mts';
+import { type MachineConfig, setLanAccess } from './machine-file.mts';
+import type { Platform } from './platform.mts';
+import { privateDir, writeAtomic } from './private-files.mts';
+import { servicePaths } from './service-def.mts';
 import { type Loaded, loadTailnet, type Tailnet } from './tailnet.mts';
 
 /** Where a Linux distribution keeps `iptables`. */
@@ -56,7 +47,7 @@ export type SyncResult = 'changed' | 'same' | 'off';
 
 /** Prints what the script changes, then runs it as the administrator. A script that fails or cannot run stays in its temp folder. */
 async function adminStep(t: Tailnet, changes: AdminChanges): Promise<void> {
-  for (const line of adminSummary(changes)) t.c.err(`administrator step: ${line}`);
+  for (const line of adminSummary(changes)) t.err(`administrator step: ${line}`);
   const dir = await mkdtemp(join(tmpdir(), 'lw-tailnet-'));
   const script = await writeAdminScript(dir, changes);
   await runAdminStep(script, { platform: t.host.platform, isTTY: t.host.isTTY, askpass: Boolean(t.host.env.SUDO_ASKPASS) }, (file, args) => t.admin(file, args, changes));
@@ -125,7 +116,7 @@ export async function syncAccess(t: Tailnet, l: Loaded, o: SyncOptions): Promise
   const instances = await resolvedInstances(t, l, o.known);
   const settings: LocalAccessSettings = { platform, user: t.host.user, machineDir, ports: l.settings.httpsPorts, iptables: platform === 'linux' ? IPTABLES_PATHS.find(t.exists) : undefined, env: t.host.env };
   if (platform === 'linux' && o.goal !== 'off' && machine.lan.address !== undefined && machine.lan.firewall === 'auto' && settings.iptables === undefined) {
-    t.c.err(`lw dev tailnet: lan.firewall is "auto", but no iptables is at ${IPTABLES_PATHS.join(', ')}, so LAN access gets no firewall rule. Install iptables, or set lan.firewall to "none".`);
+    t.err(`${t.command}: lan.firewall is "auto", but no iptables is at ${IPTABLES_PATHS.join(', ')}, so LAN access gets no firewall rule. Install iptables, or set lan.firewall to "none".`);
   }
   if (o.goal === 'on' && !present) {
     const service = serviceSettings(machine, settings);
@@ -160,44 +151,44 @@ export async function lanRecords(t: Tailnet, machine: MachineConfig, instances: 
   if (machine.lan.dnsHook !== undefined) {
     for (const instance of instances) {
       const result = await runDnsHook(machine.lan.dnsHook, { verb: 'add', dnsName: instance.dnsName, address }, t.run);
-      for (const line of result.lines) t.c.err(line);
+      for (const line of result.lines) t.err(line);
     }
   }
-  for (const line of dnsRecords(instances, address)) t.c.out(line);
+  for (const line of dnsRecords(instances, address)) t.out(line);
 }
 
-function stateOf(verb: string, state: string | undefined): 'on' | 'off' {
+function stateOf(t: Tailnet, verb: string, state: string | undefined): 'on' | 'off' {
   if (state === 'on' || state === 'off') return state;
-  throw new UsageError(`usage: lw dev tailnet ${verb} on|off`);
+  throw new UsageError(`usage: ${t.command} ${verb} on|off`);
 }
 
-/** `lw dev tailnet local on|off`: installs or removes local access. */
+/** `local on|off`: installs or removes local access. */
 export async function localVerb(t: Tailnet, state: string | undefined): Promise<number> {
-  const goal = stateOf('local', state);
+  const goal = stateOf(t, 'local', state);
   const l = await loadTailnet(t);
   const result = await syncAccess(t, l, { goal });
   const address = l.machine.config.local.address;
-  t.c.out(goal === 'on' ? `local access is on at ${address}${result === 'same' ? ' (nothing to change)' : ''}` : `local access is off${result === 'same' ? ' (nothing to change)' : ''}`);
+  t.out(goal === 'on' ? `local access is on at ${address}${result === 'same' ? ' (nothing to change)' : ''}` : `local access is off${result === 'same' ? ' (nothing to change)' : ''}`);
   return 0;
 }
 
 /**
- * `lw dev tailnet lan on <address> <allow...>` and `lan off`. The machine file changes only
- * after the administrator step passes, so a failed step leaves it as it was.
+ * `lan on <address> <allow...>` and `lan off`. The machine file changes only after the
+ * administrator step passes, so a failed step leaves it as it was.
  */
 export async function lanVerb(t: Tailnet, state: string | undefined, values: readonly string[]): Promise<number> {
-  const goal = stateOf('lan', state);
+  const goal = stateOf(t, 'lan', state);
   const lan = goal === 'on' ? checkLanAccess(values[0] ?? '', values.slice(1)) : { address: undefined, allow: [] };
   const l = await loadTailnet(t);
   const machine: MachineConfig = { ...l.machine.config, lan: { ...l.machine.config.lan, address: lan.address, allow: [...lan.allow] } };
   const result = await syncAccess(t, l, { goal: 'sync', machine });
   if (goal === 'on' || l.machine.source !== null) await writeAtomic(l.machine.file, setLanAccess(l.machine.source ?? '', lan), 0o600);
   if (goal === 'off') {
-    t.c.out('LAN access is off');
+    t.out('LAN access is off');
     return 0;
   }
-  t.c.out(`LAN access is on at ${lan.address} for ${lan.allow.join(', ')}`);
-  if (result === 'off') t.c.err('local access is off, so nothing listens on that address: run "lw dev tailnet local on"');
+  t.out(`LAN access is on at ${lan.address} for ${lan.allow.join(', ')}`);
+  if (result === 'off') t.err(`local access is off, so nothing listens on that address: run "${t.command} local on"`);
   await lanRecords(t, machine, await namedInstances(t, l));
   return 0;
 }

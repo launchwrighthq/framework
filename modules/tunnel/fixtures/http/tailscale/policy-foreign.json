@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "driver": "tailscale",
+  "recorded": "2026-12-11",
+  "source": "The shapes of the Tailscale API v2 as in policy-dev-only.json. The live policy holds a group, a host alias, a tag outside the dev set and an SSH rule outside the default one. The secret, the token and the ETag are fixture values.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.tailscale.com/api/v2/oauth/token",
+        "headers": { "content-type": "application/x-www-form-urlencoded" },
+        "body": "client_id=kFIXTURE&client_secret=tskey-client-kFIXTURE-notARealSecret0123&grant_type=client_credentials"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": { "access_token": "tskey-api-kFIXTURE-notARealToken4567", "token_type": "Bearer", "expires_in": 3600, "scope": "policy_file" }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.tailscale.com/api/v2/tailnet/-/acl",
+        "headers": { "accept": "application/json", "authorization": "Bearer tskey-api-kFIXTURE-notARealToken4567" }
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json", "etag": "\"9a8b7c6d5e4f30211203f4e5d6c7b8a9\"" },
+        "body": {
+          "groups": { "group:ops": ["ops@example.com"] },
+          "hosts": { "db": "192.0.2.40" },
+          "tagOwners": { "tag:dev": ["autogroup:member"], "tag:prod": ["group:ops"] },
+          "acls": [
+            { "action": "accept", "src": ["autogroup:member"], "dst": ["tag:dev:*"] },
+            { "action": "accept", "src": ["group:ops"], "dst": ["tag:prod:22", "db:5432"] }
+          ],
+          "ssh": [{ "action": "accept", "src": ["group:ops"], "dst": ["tag:prod"], "users": ["root"] }]
+        }
+      }
+    }
+  ]
+}

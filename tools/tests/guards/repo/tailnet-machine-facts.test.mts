@@ -1,10 +1,11 @@
-// The dev tailnet skill installs into every project, and the tunnel docs are public. So none of
-// them holds a fact of one machine or one tailnet: an address outside the documentation ranges, a
-// tailnet name without a placeholder, or a home folder. The skill also keeps its setup steps in
-// order and acts through `lw` commands only.
+// The dev tailnet skill installs into every project, and the tunnel docs and the help of
+// `lw-tailnet` are public. So none of them holds a fact of one machine or one tailnet: an address
+// outside the documentation ranges, a tailnet name without a placeholder, or a home folder. The
+// skill also keeps its setup steps in order and names `lw-tailnet <verb>` for each verb.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { TAILNET_COMMANDS, tailnetHelp } from '../../../../modules/tunnel/ts/src/commands/lw-tailnet.mts';
 import { ROOT } from '../../../repo/framework-config.mts';
 
 const SKILL_DIR = 'modules/tunnel/harness/skills/lw-dev-tailnet';
@@ -49,17 +50,33 @@ describe('the dev tailnet skill', () => {
     expect(readdirSync(join(ROOT, SKILL_DIR), { recursive: true, encoding: 'utf8' })).toEqual(['SKILL.md']);
   });
 
-  it('runs only lw commands in its shell blocks', () => {
+  it('runs only lw-tailnet and lw commands in its shell blocks', () => {
     const blocks = [...read(SKILL).matchAll(/^ *```bash\n([\s\S]*?)^ *```$/gm)].map((m) => m[1] as string);
     const lines = blocks.flatMap((block) => block.split('\n')).map((line) => line.trim());
-    expect(lines.filter((line) => line !== '' && !line.startsWith('lw '))).toEqual([]);
-    expect(lines.filter((line) => line.startsWith('lw dev tailnet ')).length).toBeGreaterThan(0);
+    expect(lines.filter((line) => line !== '' && !line.startsWith('lw-tailnet ') && !line.startsWith('lw '))).toEqual([]);
+    expect(lines.filter((line) => line.startsWith('lw-tailnet ')).length).toBeGreaterThan(0);
+  });
+
+  it('names lw-tailnet with each verb of its dispatch table', () => {
+    const text = read(SKILL);
+    expect(Object.keys(TAILNET_COMMANDS).filter((verb) => !text.includes(`lw-tailnet ${verb}`))).toEqual([]);
   });
 });
 
 describe('machine facts in the tailnet skill and the tunnel docs', () => {
   it.each(PAGES)('finds no machine fact in %s', (page) => {
     expect(machineFacts(read(page))).toEqual([]);
+  });
+
+  it('finds no machine fact in the help of lw-tailnet', () => {
+    const help = tailnetHelp().join('\n');
+    expect(Object.keys(TAILNET_COMMANDS).filter((verb) => !help.includes(`\n  ${verb}`))).toEqual([]);
+    expect(machineFacts(help)).toEqual([]);
+  });
+
+  it('finds a home path in a help line that a verb adds', () => {
+    const help = tailnetHelp({ ...TAILNET_COMMANDS, extra: { usage: '', summary: 'state in /home/someone/state', run: async () => 0 } }).join('\n');
+    expect(machineFacts(help)).toEqual(['/home/someone']);
   });
 
   it('finds a real-looking address in a copy of the skill', () => {

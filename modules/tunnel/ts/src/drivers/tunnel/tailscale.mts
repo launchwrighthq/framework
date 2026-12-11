@@ -3,11 +3,12 @@ import { type DaemonLease, DaemonLeases } from '../../services/daemon.mts';
 import type { HostFacts } from '../../services/host.mts';
 import { addCommand, devTailnetRoot, type InstanceRef, instanceRef, requireSocket } from '../../services/instance.mts';
 import { ensureDaemon, type TailnetTools, tailnetTools } from '../../services/instance-daemon.mts';
-import { MACHINE_DEFAULTS } from '../../services/machine-file.mts';
+import { MACHINE_DEFAULTS, TAILNET_SUFFIX } from '../../services/machine-file.mts';
 import { runTool, targetUrl, toolConfig, type ToolSpec, toolTimes } from '../../services/process.mts';
 import { ReadinessCheck, whenReady } from '../../services/readiness.mts';
 import { checkHostname, checkPort, OpenTunnels } from '../../services/registry.mts';
 import { busyHandler, CONNECT_MS, handlerAction, type HandlerTarget, handlerTarget, portListens } from '../../services/serve-handler.mts';
+import { requireTailnet } from '../../services/tailnet-check.mts';
 import { tailscaleSelf, tailscaleServe } from '../../services/tailscale.mts';
 import type { ToolDriverDeps } from '../../services/tool-deps.mts';
 import { TUNNEL_SPEC_VERSION, type Tunnel, type TunnelDriver, type TunnelInfo, type TunnelOpenOptions } from './contract.mts';
@@ -31,7 +32,12 @@ export const tailscaleConfig = toolConfig.extend({
   tailnetDir: z.string().min(1).optional(),
   /** The named pipe prefix of an instance on Windows. A dev run sets it from machine key `pipePrefix`. */
   pipePrefix: z.string().min(1).default(MACHINE_DEFAULTS.pipePrefix),
+  /** The MagicDNS suffix of the dev tailnet. A dev run sets it from machine key `tailnet`. An instance on another tailnet does not serve. */
+  tailnet: z.string().regex(TAILNET_SUFFIX).optional(),
 });
+
+/** The command that the fix of an instance on another tailnet names: it runs in any folder. */
+const MACHINE_COMMAND = 'lw-tailnet';
 
 /** The tailscaled of one tunnel: the system one (no socket), a socket that the caller named, or an instance. */
 interface Daemon {
@@ -106,6 +112,7 @@ export class TailscaleTunnelDriver extends BaseDriver implements TunnelDriver {
   private async serve(daemon: Daemon, port: number, httpsPort: number, name: string | undefined): Promise<Tunnel> {
     const fix = daemon.instance === undefined ? undefined : `Run "${addCommand(daemon.instance)}".`;
     const self = await tailscaleSelf(this.spec(daemon, ['status', '--json']), fix);
+    if (daemon.instance !== undefined) requireTailnet(MACHINE_COMMAND, daemon.instance, self.suffix, this.cfg.tailnet);
     await this.clearHandler(daemon, port, httpsPort);
     await tailscaleServe(this.spec(daemon, [this.mode(), '--bg', `--https=${httpsPort}`, targetUrl(this.cfg.targetHost, port)]));
     const url = httpsPort === 443 ? `https://${self.dnsName}` : `https://${self.dnsName}:${httpsPort}`;

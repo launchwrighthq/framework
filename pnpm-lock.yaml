@@ -2549,6 +2549,12 @@ importers:
       '@launchwrighthq/kernel':
         specifier: workspace:*
         version: link:../../kernel/ts
+      smol-toml:
+        specifier: ^1.9.1
+        version: 1.9.1
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
     devDependencies:
       '@types/node':
         specifier: ^22.19.0

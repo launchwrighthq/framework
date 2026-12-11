@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "driver": "tailscale",
+  "recorded": "2026-12-11",
+  "source": "The shape of a refused OAuth token request of the Tailscale API v2. The secret is a fixture value.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.tailscale.com/api/v2/oauth/token",
+        "headers": { "content-type": "application/x-www-form-urlencoded" },
+        "body": "client_id=kFIXTURE&client_secret=tskey-client-kFIXTURE-notARealSecret0123&grant_type=client_credentials"
+      },
+      "response": {
+        "status": 401,
+        "headers": { "content-type": "application/json" },
+        "body": { "message": "invalid client secret" }
+      }
+    }
+  ]
+}

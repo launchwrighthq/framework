@@ -3,6 +3,9 @@
   "version": "0.24.0",
   "license": "MIT",
   "type": "module",
+  "bin": {
+    "lw-tailnet": "./bin/lw-tailnet.mjs"
+  },
   "exports": {
     ".": "./src/index.mts",
     "./testing": "./src/testing/index.mts"
@@ -15,7 +18,9 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@launchwrighthq/kernel": "workspace:*"
+    "@launchwrighthq/kernel": "workspace:*",
+    "smol-toml": "^1.9.1",
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",

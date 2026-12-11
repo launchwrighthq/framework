@@ -193,6 +193,26 @@ describe('tailscale driver on an instance', () => {
     await expect(readFile(join(stateDir, 'lw-daemon.pid'), 'utf8')).rejects.toThrow(/ENOENT/);
   });
 
+  it('refuses an instance of another tailnet with tunnel.tailnet.other before it serves', async () => {
+    const s = await scratch();
+    const dir = await external('shop');
+    const socket = join(dir, 'shop', 'tailscaled.sock');
+    const d = closing(new TailscaleTunnelDriver({ binary, daemonBinary, readiness: 'off', tailnetDir: dir, tailnet: 'example-tailnet.ts.net', env: { STUB_ARGS_FILE: s.argsFile } }, { host: HOST }));
+    const err = await rejection(d.open(41070, { instance: 'shop' }));
+    expect(err.code).toBe('tunnel.tailnet.other');
+    expect(err.message).toBe(
+      'Instance shop is on the tailnet tail1234.ts.net, and the machine file names the tailnet example-tailnet.ts.net. Run "lw-tailnet remove shop", then "lw-tailnet add shop".',
+    );
+    expect(await s.args()).toEqual([`--socket ${socket} status --json`, `--socket ${socket} status --json`]);
+    expect(await d.status()).toEqual([]);
+  });
+
+  it('serves an instance on the tailnet that the machine file names', async () => {
+    const dir = await external('shop');
+    const d = closing(new TailscaleTunnelDriver({ binary, daemonBinary, readiness: 'off', tailnetDir: dir, tailnet: 'tail1234.ts.net' }, { host: HOST }));
+    expect((await d.open(41071, { instance: 'shop' })).url).toBe('https://shop-devbox.tail1234.ts.net');
+  });
+
   it('starts a daemon over a socket file that no daemon answers', async () => {
     const dir = await tailnet(['shop'], 'stale');
     const d = closing(new TailscaleTunnelDriver({ binary, daemonBinary, readiness: 'off', tailnetDir: dir }, { host: HOST }));

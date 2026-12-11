@@ -1,7 +1,6 @@
-import { MACHINE_DEFAULTS, readMachineFile } from '@launchwrighthq/tunnel';
 import { parse } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
-import { POLICY_OWNER, tailnetPolicy } from '../../../src/services/tailnet-setup.mts';
+import { MACHINE_DEFAULTS, POLICY_OWNER, readMachineFile, tailnetPolicy } from '../../../src/index.mts';
 
 const FACTS = { machineDir: '/machine', hostName: 'bench', nodeBinary: '/usr/bin/node', platform: 'linux' as const };
 

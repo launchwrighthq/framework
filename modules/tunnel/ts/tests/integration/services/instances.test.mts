@@ -36,7 +36,7 @@ describe('joinInstance', () => {
     const result = await joinInstance('shop', { loginServer: 'https://control.example.test', hostname: 'shop-bench', tags: ['tag:dev'], onLine: (line) => lines.push(line) }, deps);
     const stateDir = join(deps.root, 'shop');
     const socket = join(stateDir, 'tailscaled.sock');
-    expect(result).toEqual({ dnsName: 'shop-bench.tail1234.ts.net', joined: true });
+    expect(result).toEqual({ dnsName: 'shop-bench.tail1234.ts.net', suffix: 'tail1234.ts.net', joined: true });
     expect((await readFile(s.pidFile, 'utf8')).trim()).toBe(`--tun=userspace-networking --statedir=${stateDir} --socket=${socket} --port=0`);
     expect(await s.args()).toContain(`--socket ${socket} up --login-server=https://control.example.test --hostname=shop-bench --advertise-tags=tag:dev`);
     expect(lines).toContain('\thttps://login.tailscale.com/a/1234abcd5678');

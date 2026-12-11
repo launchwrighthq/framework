@@ -92,7 +92,7 @@ describe('joinInstance', () => {
     const lines: string[] = [];
     const result = await joinInstance('shop', { ...JOIN, authKeyFile: '/cfg/tailnet-authkey', upTimeoutMs: 600_000, onLine: (line) => lines.push(line) }, t.deps);
     const socket = t.socket('shop');
-    expect(result).toEqual({ dnsName: 'shop-bench.tailnet.test', joined: true });
+    expect(result).toEqual({ dnsName: 'shop-bench.tailnet.test', suffix: 'tailnet.test', joined: true });
     expect(t.tools.started).toEqual([socket]);
     expect(t.tools.stopped).toEqual([socket]);
     expect(t.tools.calls).toContain(`${socket} up --login-server=https://control.example.test --hostname=shop-bench --advertise-tags=tag:dev --auth-key=file:/cfg/tailnet-authkey`);
@@ -105,7 +105,7 @@ describe('joinInstance', () => {
   it('changes nothing for a node that already runs', async () => {
     const t = await tailnet('shop');
     t.tools.node(t.socket('shop'), { answers: true, state: 'Running', hostname: 'old-name' });
-    expect(await joinInstance('shop', JOIN, t.deps)).toEqual({ dnsName: 'old-name.tailnet.test', joined: false });
+    expect(await joinInstance('shop', JOIN, t.deps)).toEqual({ dnsName: 'old-name.tailnet.test', suffix: 'tailnet.test', joined: false });
     expect(t.tools.calls.filter((c) => c.includes(' up '))).toEqual([]);
     expect(t.tools.started).toEqual([]);
   });

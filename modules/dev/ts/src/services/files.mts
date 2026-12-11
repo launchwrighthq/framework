@@ -1,9 +1,11 @@
 // An advisory file lock and JSON state files that a crash cannot leave half written.
-import { chmod, mkdir, open, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, rename, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { readTextOrNull } from '@launchwrighthq/kernel/fs';
 import { processStart, sameProcess } from './process.mts';
+
+export { privateDir, writeAtomic } from '@launchwrighthq/tunnel';
 
 function errno(cause: unknown): string | undefined {
   return (cause as NodeJS.ErrnoException).code;
@@ -29,40 +31,7 @@ export async function readJson<T>(path: string, empty: T): Promise<T> {
   }
 }
 
-/**
- * Creates `dir` with mode 0700, or sets 0700 on it. Fails with `dev.dir.unsafe` when another user
- * owns it: the run registry in it decides which pids `lw` may signal.
- */
-export async function privateDir(dir: string): Promise<void> {
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  let info;
-  try {
-    info = await stat(dir);
-  } catch (cause) {
-    throw new LaunchwrightError('dev.dir.unsafe', `Cannot read ${dir}.`, { cause });
-  }
-  const uid = process.getuid?.();
-  if (uid !== undefined && info.uid !== uid) {
-    throw new LaunchwrightError('dev.dir.unsafe', `${dir} belongs to another user. Remove it, or set LW_CONFIG_DIR to a folder of your own.`, { context: { dir } });
-  }
-  if ((info.mode & 0o077) !== 0) await chmod(dir, 0o700);
-}
-
 let tmpCount = 0;
-
-/** Writes `path` through a temp file and a rename, so a reader never sees half a file. */
-export async function writeAtomic(path: string, text: string, mode = 0o644): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  tmpCount += 1;
-  const tmp = `${path}.${process.pid}-${tmpCount}.tmp`;
-  try {
-    await writeFile(tmp, text, { mode });
-    await rename(tmp, path);
-  } catch (cause) {
-    await removeFile(tmp);
-    throw new LaunchwrightError('dev.file.write', `Cannot write ${path}.`, { cause });
-  }
-}
 
 /**
  * Takes over the stale lock file `path` whose text is `stale`: the pid and start time of a holder

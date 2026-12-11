@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # A stub of tailscaled for the tests. It writes its pid to the path of `--socket=`, which the stub
 # tailscale reads as a daemon that answers, and runs until a signal. It opens no connection.
+# `--version` prints a version line and exits.
 # STUB_DAEMON_MODE: ok (default), fail (one line on stderr, exit 1), mute (it runs and never answers).
 # STUB_DAEMON_ARGS_FILE: append the arguments of each start.
 # A SIGTERM removes the socket file. A SIGKILL leaves it, as a real daemon that dies leaves its socket.
 set -u
+if [[ "${1:-}" == "--version" ]]; then
+  echo "1.90.0"
+  exit 0
+fi
 mode="${STUB_DAEMON_MODE:-ok}"
 [[ -n "${STUB_DAEMON_ARGS_FILE:-}" ]] && printf '%s\n' "$*" >>"$STUB_DAEMON_ARGS_FILE"
 sock=""

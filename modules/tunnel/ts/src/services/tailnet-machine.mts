@@ -4,8 +4,10 @@ import { stat } from 'node:fs/promises';
 import { posix, win32 } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { readTextOrNull } from '@launchwrighthq/kernel/fs';
-import { devTailnetRoot, type InstancePlace, MACHINE_FILE, type MachineConfig, type MachineFacts, type Platform, readMachineFile } from '@launchwrighthq/tunnel';
 import { parse } from 'smol-toml';
+import { devTailnetRoot, type InstancePlace } from './instance.mts';
+import { MACHINE_FILE, type MachineConfig, type MachineFacts, readMachineFile } from './machine-file.mts';
+import type { Platform } from './platform.mts';
 import type { TailnetHost } from './tailnet-host.mts';
 
 /** The machine file as a command reads it. `source` is null when the file does not exist. */
@@ -52,7 +54,7 @@ export type SecretFile = { state: 'missing' } | { state: 'private' } | { state: 
 
 /**
  * The state of a key file or a credential file. On Linux and macOS a mode with a group or other
- * bit is `wide`. Windows has no such mode and `lw` reads no ACL, so a file there is `unchecked`.
+ * bit is `wide`. Windows has no such mode and no ACL is read, so a file there is `unchecked`.
  */
 export async function secretFile(file: string, platform: Platform): Promise<SecretFile> {
   let mode: number;
