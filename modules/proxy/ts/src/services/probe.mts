@@ -28,16 +28,22 @@ export const defaultProbeFetch: ProbeFetch = async (url, proxy, init) => {
   }
 };
 
+/** The reader of a byte stream, in a shape that the Node and the browser stream types both fit. */
+interface ByteReader {
+  read(): Promise<{ done: boolean; value?: Uint8Array }>;
+  cancel(): Promise<void>;
+}
+
 /** The first `max` bytes of a body. It cancels the rest of the stream. */
-async function readCapped(body: ReadableStream | null, max: number): Promise<Uint8Array<ArrayBuffer>> {
+async function readCapped(body: { getReader(): ByteReader } | null, max: number): Promise<Uint8Array<ArrayBuffer>> {
   if (body === null) return new Uint8Array();
-  const reader: ReadableStreamDefaultReader<Uint8Array> = body.getReader();
+  const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
     while (size < max) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done || value === undefined) break;
       chunks.push(value);
       size += value.byteLength;
     }
