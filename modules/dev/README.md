@@ -814,6 +814,7 @@ Each error is a `LaunchwrightError`. `lw` prints `lw <command>: <code>: <message
 | `dev.config.load`, `dev.config.invalid` | `launchwright.config.ts` does not load, or section `dev` has a bad key. The message names each key. |
 | `dev.surface.unknown`, `dev.surface.none` | A named surface, app or module does not exist, a `dev.processes` entry or a `dev.groups` member names no app or module process, or the selection is empty. |
 | `dev.surface.clash` | A `dev.surfaces` entry has the name of an app or of a module with processes, or an app has the name of such a module. |
+| `dev.surface.path` | On Windows, a `{envFile}` or `{config}` path of a surface command holds a double quote, a `%`, a CR or an LF, which `cmd.exe` cannot quote. |
 | `dev.group.clash` | A group of `dev.groups` has the name of a surface, an app or a module. |
 | `dev.surface.crashloop` | With `dev.failFast`, a surface exited `crashes` times within `withinMs`. The run stops. |
 | `dev.before.failed` | A command of `dev.before` failed. The message names it, and no surface started. |
