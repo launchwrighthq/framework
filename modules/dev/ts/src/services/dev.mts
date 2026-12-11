@@ -384,11 +384,12 @@ async function specBuilder(
       if (port !== undefined) extra.PORT = String(port);
       if (urls[name]) extra.LW_TUNNEL_URL = urls[name];
       const cmd = surfaceCommand(hostPlatform(ctx.host), s.cmd, { envFile, ...(port === undefined ? {} : { port }), ...(config === undefined ? {} : { config }) });
+      const cwd = isAbsolute(s.cwd) ? s.cwd : join(ctx.root, s.cwd);
       out.push({
         name,
         cmd,
-        cwd: isAbsolute(s.cwd) ? s.cwd : join(ctx.root, s.cwd),
-        env: childEnv(ctx.env, values, slice, extra, ctx.root),
+        cwd,
+        env: childEnv(ctx.env, values, slice, extra, ctx.root, cwd),
         foreground: s.foreground,
         ...(s.stopTimeoutMs !== undefined ? { stopTimeoutMs: s.stopTimeoutMs } : {}),
       });

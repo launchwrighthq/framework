@@ -69,10 +69,9 @@ const PROGRAM_PLIST = `${PLIST_HEAD}  <key>Label</key><string>dev.launchwright.t
 const ADDRESS_PLIST = `${PLIST_HEAD}  <key>Label</key><string>dev.launchwright.tailnet.address</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/sbin/ifconfig</string>
-    <string>lo0</string>
-    <string>alias</string>
-    <string>127.0.0.2</string>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>/sbin/ifconfig lo0 alias 127.0.0.2; /bin/launchctl bootout system/dev.launchwright.tailnet 2&gt;/dev/null; /bin/launchctl bootstrap system /Library/LaunchDaemons/dev.launchwright.tailnet.plist</string>
   </array>
   <key>RunAtLoad</key><true/>
 </dict>
@@ -178,18 +177,27 @@ describe('serviceParts', () => {
     ]);
   });
 
-  it('gives the address daemon before the program daemon on darwin', () => {
-    const [address, program] = serviceParts(makeService('darwin'));
+  it('writes the program daemon first and lets the address daemon load it on darwin', () => {
+    const [program, address] = serviceParts(makeService('darwin'));
+    // launchd binds the sockets of the program when it loads it, so only the address daemon loads it, after the alias.
+    expect(program).toEqual({
+      path: '/Library/LaunchDaemons/dev.launchwright.tailnet.plist',
+      text: PROGRAM_PLIST,
+      install: { before: ['launchctl bootout system/dev.launchwright.tailnet 2>/dev/null || true'], after: [] },
+      remove: { before: ['launchctl bootout system/dev.launchwright.tailnet 2>/dev/null || true'], after: [] },
+    });
     expect(address).toEqual({
       path: '/Library/LaunchDaemons/dev.launchwright.tailnet.address.plist',
       text: ADDRESS_PLIST,
       install: {
         before: ['launchctl bootout system/dev.launchwright.tailnet.address 2>/dev/null || true'],
-        after: ["launchctl bootstrap system '/Library/LaunchDaemons/dev.launchwright.tailnet.address.plist'"],
+        after: [
+          "launchctl bootstrap system '/Library/LaunchDaemons/dev.launchwright.tailnet.address.plist'",
+          "for i in 1 2 3 4 5 6 7 8 9 10; do /usr/sbin/netstat -an -p tcp | grep -q '127.0.0.2.443 ' && break; sleep 1; done",
+        ],
       },
       remove: { before: ['launchctl bootout system/dev.launchwright.tailnet.address 2>/dev/null || true'], after: ['/sbin/ifconfig lo0 -alias 127.0.0.2 2>/dev/null || true'] },
     });
-    expect(program).toMatchObject({ path: '/Library/LaunchDaemons/dev.launchwright.tailnet.plist', text: PROGRAM_PLIST });
   });
 
   it('gives the logon task and the record of the Defender rule on win32', () => {
