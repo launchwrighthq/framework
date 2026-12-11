@@ -387,11 +387,12 @@ async function specBuilder(
         .replaceAll('{port}', port === undefined ? '' : String(port))
         .replaceAll('{envFile}', shq(envFile))
         .replaceAll('{config}', config === undefined ? '' : shq(config));
+      const cwd = isAbsolute(s.cwd) ? s.cwd : join(ctx.root, s.cwd);
       out.push({
         name,
         cmd,
-        cwd: isAbsolute(s.cwd) ? s.cwd : join(ctx.root, s.cwd),
-        env: childEnv(ctx.env, values, slice, extra, ctx.root),
+        cwd,
+        env: childEnv(ctx.env, values, slice, extra, ctx.root, cwd),
         foreground: s.foreground,
         ...(s.stopTimeoutMs !== undefined ? { stopTimeoutMs: s.stopTimeoutMs } : {}),
       });

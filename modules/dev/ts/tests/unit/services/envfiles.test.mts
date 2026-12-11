@@ -59,6 +59,16 @@ describe('env slices', () => {
     expect(childEnv({ PATH: '/bin' }, {}, {}, {}, root).PATH).toBe(`${join(root, '.venv', 'bin')}:/bin`);
   });
 
+  it('puts the node_modules/.bin folders of the surface and the project before the .venv/bin folder', async () => {
+    const root = await tempDir();
+    const app = join(root, 'apps', 'web');
+    const folders = [join(app, 'node_modules', '.bin'), join(root, 'node_modules', '.bin'), join(root, '.venv', 'bin')];
+    for (const folder of folders) await mkdir(folder, { recursive: true });
+    expect(childEnv({ PATH: '/bin' }, {}, {}, {}, root, app).PATH).toBe([...folders, '/bin'].join(':'));
+    // The surface folder of a surface that runs in the project root adds no second copy.
+    expect(childEnv({}, {}, {}, {}, root, root).PATH).toBe(folders.slice(1).join(':'));
+  });
+
   it('writes each slice to a 0600 file in a 0700 folder and removes the folder', async () => {
     const dir = await SliceDir.create();
     const file = await dir.write('api', { A: 'plain', B: 'two words', C: 'q"uote' });
