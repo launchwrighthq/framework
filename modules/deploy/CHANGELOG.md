@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.23.0 (2026-12-11)
+
+### Fixes
+- leave operator keys out of the node key check (64000b3)
+
 ## 0.21.0 (2026-12-10)
 
 ### Breaking changes

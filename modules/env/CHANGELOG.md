@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.23.0 (2026-12-11)
+
+### Features
+- add the example and launcher key fields (b007769)
+
 ## 0.18.0 (2026-12-06)
 
 ### Features
