@@ -27,20 +27,78 @@ const HANDLER_NAME = /^(?:on[A-Z:]|on:|handle[A-Z])/;
 /** `module`: top-level code. `render`: a component body. `skip`: code that never runs on the server, or that the rules do not read. */
 type Mode = 'module' | 'render' | 'skip';
 
-/**
- * Each name that the file binds itself: imports, variables, parameters, functions and classes. Such
- * a name shadows the browser global of the same name, such as `location` of a router hook.
- */
-function boundNames(ts: TypeScript, source: TS.SourceFile): Set<string> {
+/** Adds each name of a binding: an identifier, or every name of an object or array pattern. */
+function addBinding(ts: TypeScript, name: TS.BindingName, out: Set<string>): void {
+  if (ts.isIdentifier(name)) {
+    out.add(name.text);
+    return;
+  }
+  for (const element of name.elements) if (!ts.isOmittedExpression(element)) addBinding(ts, element.name, out);
+}
+
+/** Adds each `var` name below `node` that no inner function holds: a `var` belongs to the whole function. */
+function addVars(ts: TypeScript, node: TS.Node, out: Set<string>): void {
+  ts.forEachChild(node, (child) => {
+    if (isFunctionLike(ts, child)) return;
+    if (ts.isVariableDeclarationList(child) && (child.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0) {
+      for (const d of child.declarations) addBinding(ts, d.name, out);
+    }
+    addVars(ts, child, out);
+  });
+}
+
+/** Adds the names that one statement of a block declares: variables, functions, classes, enums and imports. */
+function addStatement(ts: TypeScript, s: TS.Statement, out: Set<string>): void {
+  if (ts.isVariableStatement(s)) for (const d of s.declarationList.declarations) addBinding(ts, d.name, out);
+  else if ((ts.isFunctionDeclaration(s) || ts.isClassDeclaration(s) || ts.isEnumDeclaration(s)) && s.name !== undefined) out.add(s.name.text);
+  else if (ts.isImportEqualsDeclaration(s)) out.add(s.name.text);
+  else if (ts.isImportDeclaration(s) && s.importClause !== undefined) {
+    const { name, namedBindings } = s.importClause;
+    if (name !== undefined) out.add(name.text);
+    if (namedBindings !== undefined && ts.isNamespaceImport(namedBindings)) out.add(namedBindings.name.text);
+    else if (namedBindings !== undefined) for (const e of namedBindings.elements) out.add(e.name.text);
+  }
+}
+
+/** The names that scope `node` declares itself, or undefined when `node` opens no scope. */
+function scopeNames(ts: TypeScript, node: TS.Node): Set<string> | undefined {
   const out = new Set<string>();
-  const visit = (node: TS.Node): void => {
-    const named = node as { name?: TS.Node };
-    const binds = ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isImportSpecifier(node) || ts.isImportClause(node) || ts.isNamespaceImport(node) || ts.isBindingElement(node);
-    if (binds && named.name !== undefined && ts.isIdentifier(named.name)) out.add(named.name.text);
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
+  if (isFunctionLike(ts, node)) {
+    const fn = node as TS.FunctionLikeDeclaration;
+    for (const p of fn.parameters) addBinding(ts, p.name, out);
+    if (ts.isFunctionExpression(fn) && fn.name !== undefined) out.add(fn.name.text);
+    if (fn.body !== undefined) addVars(ts, fn.body, out);
+    return out;
+  }
+  if (ts.isCatchClause(node)) {
+    if (node.variableDeclaration !== undefined) addBinding(ts, node.variableDeclaration.name, out);
+    return out;
+  }
+  if (ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)) {
+    if (node.initializer !== undefined && ts.isVariableDeclarationList(node.initializer)) for (const d of node.initializer.declarations) addBinding(ts, d.name, out);
+    return out;
+  }
+  if (ts.isClassExpression(node)) {
+    if (node.name !== undefined) out.add(node.name.text);
+    return out;
+  }
+  if (ts.isCaseBlock(node)) for (const clause of node.clauses) for (const s of clause.statements) addStatement(ts, s, out);
+  else if (ts.isSourceFile(node) || ts.isBlock(node) || ts.isModuleBlock(node)) for (const s of node.statements) addStatement(ts, s, out);
+  else return undefined;
+  if (ts.isSourceFile(node)) addVars(ts, node, out);
   return out;
+}
+
+/**
+ * True when a scope around `id` declares its name, such as `location` of a router hook. Such a
+ * binding shadows the browser global of the same name there, and only there.
+ */
+function isShadowed(ts: TypeScript, id: TS.Identifier, cache: Map<TS.Node, Set<string> | undefined>): boolean {
+  for (let node: TS.Node | undefined = id.parent; node !== undefined; node = node.parent) {
+    if (!cache.has(node)) cache.set(node, scopeNames(ts, node));
+    if (cache.get(node)?.has(id.text) === true) return true;
+  }
+  return false;
 }
 
 /** The name that a function gets from where it stands: its own name, the variable, the property or the JSX attribute. */
@@ -139,7 +197,7 @@ const STATE_FIX = 'every request of a server-rendered app shares it. Make it ins
 export function ssrHits(file: string, text: string): SsrHit[] {
   const ts = typescript();
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-  const bound = boundNames(ts, source);
+  const scopes = new Map<TS.Node, Set<string> | undefined>();
   const hits = new Map<string, SsrHit>();
   const add = (node: TS.Node, rule: SsrRule, message: string): void => {
     const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
@@ -156,7 +214,7 @@ export function ssrHits(file: string, text: string): SsrHit[] {
     }
     const state = mode === 'module' ? stateOf(ts, node) : undefined;
     if (state !== undefined && !isConstantLookup(ts, source, node)) add(node, 'ssr.module-state', `${state} at module scope: ${STATE_FIX}`);
-    if (ts.isIdentifier(node) && BROWSER_GLOBALS.has(node.text) && !bound.has(node.text) && isRead(ts, node)) {
+    if (ts.isIdentifier(node) && BROWSER_GLOBALS.has(node.text) && isRead(ts, node) && !isShadowed(ts, node, scopes)) {
       const where = mode === 'module' ? 'at module scope' : 'in a component body';
       add(node, 'ssr.browser-global', `reads ${node.text} ${where}, which runs on the server. Read it in onMount, an effect or an event handler`);
     }

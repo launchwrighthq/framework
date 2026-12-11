@@ -36,6 +36,15 @@ export function isClientId(value: string | undefined): value is string {
   return value !== undefined && CLIENT_ID.test(value);
 }
 
+/**
+ * The client id of a `lw_cid` value: `111.222`, or `111.222.<signature>` as the collect route
+ * sets it. This reads the id only and checks no signature. Undefined for another form.
+ */
+export function cookieClientId(value: string | undefined): string | undefined {
+  if (isClientId(value)) return value;
+  return /^(\d{1,20}\.\d{1,20})\.[A-Za-z0-9_-]{43}$/.exec(value ?? '')?.[1];
+}
+
 /** The client id of a `_ga` value: `GA1.1.111.222` gives `111.222`. Undefined for another form. */
 export function gaClientId(value: string | undefined): string | undefined {
   const m = /^GA\d\.\d+\.(\d{1,20}\.\d{1,20})$/.exec(value ?? '');

@@ -2,9 +2,9 @@
 // `PaymentService` is the facade over the composed parts in `payment-*.mts`. To change one method,
 // wrap the service with `container.decorate(PAYMENTS, ...)`.
 import { pageWindow, scopedQuery, tenantScope, type WriteOptions } from '@launchwrighthq/db';
-import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { Actor } from '@launchwrighthq/rbac';
-import { and, asc, desc, eq, gt, inArray, isNotNull, lte } from 'drizzle-orm';
+import { and, desc } from 'drizzle-orm';
 import type { PaymentDriver, PaymentEvent, StorePurchase } from '../drivers/payment/contract.mts';
 import { type OrderRow, orders, type PaymentRow, payments } from '../schema.mts';
 import { LIST_LIMITS } from './entitlements.mts';
@@ -12,6 +12,7 @@ import { money } from './money.mts';
 import { PaymentCheckout } from './payment-checkout.mts';
 import { PaymentEvents } from './payment-events.mts';
 import { PaymentLookups } from './payment-lookups.mts';
+import { PaymentReconcile } from './payment-reconcile.mts';
 import { jsonRow, REFUNDABLE } from './payment-rules.mts';
 import { PaymentSettlement } from './payment-settlement.mts';
 import type {
@@ -30,7 +31,6 @@ import type {
   SubscribeRequest,
 } from './payment-types.mts';
 import { PaymentWebhooks } from './payment-webhooks.mts';
-import type { PaymentState } from './transition.mts';
 
 export { CHARGE_LOCK } from './payment-events.mts';
 export { jsonRow, normalizeHeaders, notSettled } from './payment-rules.mts';
@@ -58,6 +58,7 @@ export class PaymentService {
   private readonly events: PaymentEvents;
   private readonly webhooks: PaymentWebhooks;
   private readonly checkouts: PaymentCheckout;
+  private readonly reconciler: PaymentReconcile;
 
   constructor(deps: PaymentDeps, cfg?: PaymentServiceConfig) {
     this.lookups = new PaymentLookups(deps, cfg);
@@ -65,14 +66,11 @@ export class PaymentService {
     this.events = new PaymentEvents(this.lookups, this.settlement);
     this.webhooks = new PaymentWebhooks(this.lookups, this.events);
     this.checkouts = new PaymentCheckout(this.lookups);
+    this.reconciler = new PaymentReconcile(this.lookups, this.events);
   }
 
   private get deps(): PaymentDeps {
     return this.lookups.deps;
-  }
-
-  private get cfg(): PaymentServiceConfig {
-    return this.lookups.cfg;
   }
 
   /** A configured driver. Throws `payments.driver.unknown` for any other name. */
@@ -238,64 +236,11 @@ export class PaymentService {
     return { rows, total };
   }
 
-  /** The payments of one driver in `states` that are younger than `since` and have a provider ref, oldest first. */
-  private polled(name: string, states: PaymentState[], since: Date, limit: number): Promise<PaymentRow[]> {
-    if (limit <= 0) return Promise.resolve([]);
-    return this.deps.db
-      .select()
-      .from(payments)
-      .where(and(eq(payments.driver, name), inArray(payments.state, states), isNotNull(payments.providerRef), gt(payments.createdAt, since)))
-      .orderBy(asc(payments.createdAt))
-      .limit(limit);
-  }
-
   /**
-   * One reconcile pass: reads `fetchStatus` of each open payment of a `needsPolling` driver younger
-   * than `reconcile.maxAgeMs` and applies it, expires older open payments of those drivers, and
-   * expires orders still pending after `orderTtlMs`. For a driver that also has `depositAddress`,
-   * the pass reads the `failed` and `expired` payments of that age too, in what the open payments
-   * leave of `reconcile.batch`: the address still takes money, and a webhook can be lost. A failed
-   * read is logged and counted, and the pass goes on. The job `payments.reconcile` runs it under a
-   * leader lock.
+   * One reconcile pass over the payments of the `needsPolling` drivers and the stale orders. See
+   * `PaymentReconcile.reconcile`. The job `payments.reconcile` runs it under a leader lock.
    */
-  async reconcile(now: Date = this.lookups.now()): Promise<ReconcileSummary> {
-    const summary: ReconcileSummary = { checked: 0, changed: 0, errors: 0, expiredPayments: 0, expiredOrders: 0 };
-    const since = new Date(now.getTime() - this.cfg.reconcile.maxAgeMs);
-    const { batch } = this.cfg.reconcile;
-    for (const name of this.deps.drivers.configured()) {
-      const driver = this.deps.drivers.driver(name);
-      if (!driver.supports('needsPolling')) continue;
-      const open = await this.polled(name, ['pending', 'confirming'], since, batch);
-      const closed = driver.supports('depositAddress') ? await this.polled(name, ['failed', 'expired'], since, batch - open.length) : [];
-      for (const row of [...open, ...closed]) {
-        summary.checked += 1;
-        try {
-          const outcome = await this.apply(name, await driver.fetchStatus(row.providerRef as string, { chargeRef: row.chargeRef, seller: row.seller }));
-          if (outcome === 'settled' || outcome === 'updated' || outcome === 'refunded') summary.changed += 1;
-        } catch (error) {
-          summary.errors += 1;
-          this.deps.log?.warn('payments.reconcile.failed', {
-            driver: name,
-            paymentId: row.id,
-            code: error instanceof LaunchwrightError ? error.code : 'error',
-            error: messageOf(error),
-          });
-        }
-      }
-      const stale = await this.deps.db
-        .select()
-        .from(payments)
-        .where(and(eq(payments.driver, name), inArray(payments.state, ['created', 'pending']), lte(payments.createdAt, since)))
-        .limit(this.cfg.reconcile.batch);
-      for (const row of stale) summary.expiredPayments += (await this.lookups.expire('payment', row, ['created', 'pending'])) ? 1 : 0;
-    }
-    const orderCutoff = new Date(now.getTime() - this.cfg.orderTtlMs);
-    const pending = await this.deps.db
-      .select()
-      .from(orders)
-      .where(and(eq(orders.state, 'pending'), lte(orders.createdAt, orderCutoff)))
-      .limit(this.cfg.reconcile.batch);
-    for (const row of pending) summary.expiredOrders += (await this.lookups.expire('order', row, ['pending'])) ? 1 : 0;
-    return summary;
+  reconcile(now: Date = this.lookups.now()): Promise<ReconcileSummary> {
+    return this.reconciler.reconcile(now);
   }
 }

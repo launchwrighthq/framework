@@ -155,6 +155,15 @@ async function bootGa4(app: App, queue: AnalyticsQueuePeer | undefined): Promise
   }
   const onSkip = await skipCounter(app);
   if (onSkip !== undefined) extra.onSkip = onSkip;
-  app.instance(GA4, ga4Service(app, drivers, extra));
+  const service = ga4Service(app, drivers, extra);
+  if (ga4.mode === 'server' && service.sendingTags().length === 0) {
+    const envFile = config.envFile;
+    throw new BootError(
+      'analytics.ga4.secret',
+      `Boot failed in module "analytics": analytics.ga4.mode is "server" and no ga4 tag has an API secret, so every event would drop. Map GA4_API_SECRET to analytics.ga4.drivers.<driver>.apiSecret, or set analytics.ga4.tags.<name>.apiSecret. Check ${envFile}.`,
+      { context: { module: 'analytics', key: 'analytics.ga4.tags', envFile } },
+    );
+  }
+  app.instance(GA4, service);
   if (app.has(HTTP_MODULE_ROUTES)) app.instance(HTTP_MODULE_ROUTES, [...app.get(HTTP_MODULE_ROUTES), ga4CollectRoutes(ga4)]);
 }

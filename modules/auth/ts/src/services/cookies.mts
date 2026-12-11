@@ -38,9 +38,10 @@ export function clearCookie(name: string): string {
 }
 
 /** A copy of `res` with more `Set-Cookie` headers. */
-export function withCookies(res: Response, cookies: string[]): Response {
-  if (cookies.length === 0) return res;
+export function withCookies(res: Response, cookies: ReadonlyArray<string | undefined>): Response {
+  const set = cookies.filter((c): c is string => c !== undefined);
+  if (set.length === 0) return res;
   const copy = new Response(res.body, res);
-  for (const c of cookies) copy.headers.append('set-cookie', c);
+  for (const c of set) copy.headers.append('set-cookie', c);
   return copy;
 }

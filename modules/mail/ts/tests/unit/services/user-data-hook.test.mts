@@ -72,6 +72,18 @@ describe('mailUserDataHook', () => {
     expect((await rows()).filter((r) => r.recipient === ANN.email).map((r) => r.dedupeKey)).toEqual(['other']);
   });
 
+  it('keeps a row without a tenant that names another user of the address', async () => {
+    const row = { kind: 'invite', payload: { name: ANN.name }, availableAt: NOW, tenantId: null, recipient: ANN.email };
+    await db.insert(mailOutbox).values([
+      { ...row, userId: 'ann-of-b', dedupeKey: 'b-system' },
+      { ...row, userId: 'ann', recipient: 'old-ann@example.com', dedupeKey: 'ann-moved' },
+    ]);
+    await erase([ANN.email]);
+    const after = await rows();
+    expect(after.find((r) => r.dedupeKey === 'b-system')).toMatchObject({ state: 'pending', recipient: ANN.email, payload: { name: ANN.name } });
+    expect(after.find((r) => r.dedupeKey === 'ann-moved')).toMatchObject({ state: 'failed', lastError: 'mail.recipient.erased', payload: null });
+  });
+
   it('exports the rows sent to the emails of the user without the payload', async () => {
     const out = (await db.transaction((tx) => mailUserDataHook.export!({ tx, tenantId: TENANT, userId: 'ann', now: NOW, emails: [ANN.email] }))) as { outbox: Array<Record<string, unknown>> };
     expect(out.outbox.map((r) => r.dedupe_key).sort()).toEqual(['ann-1', 'ann-2', 'ann-3']);

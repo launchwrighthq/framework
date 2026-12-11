@@ -102,6 +102,8 @@ class RunpodConfig(BaseModel):
     graphql_url: str = "https://api.runpod.io/graphql"
     logs_url: str = "https://api.runpod.io/v2"
     timeout_seconds: float = Field(default=30.0, gt=0)
+    #: A pause of the log stream this long ends ``logs``: every line of the tail arrived.
+    logs_timeout_seconds: float = Field(default=10.0, gt=0)
     registry: RegistryLogin | None = None
 
 
@@ -385,7 +387,11 @@ class RunpodGpuProvider(BaseDriver):
         url = f"{self.config.logs_url}/pods/{quote(machine_id, safe='')}/logs"
         call = provider_call("GET", url, params={"tail": tail})
         options = provider_options(
-            self.name, "RunPod logs", allow=REFUSALS, accept="text/event-stream", timeout_ms=10_000
+            self.name,
+            "RunPod logs",
+            allow=REFUSALS,
+            accept="text/event-stream",
+            timeout_ms=round(self.config.logs_timeout_seconds * 1000),
         )
         try:
             with provider_stream_sync(client_stream_sync(self._http), call, options) as response:

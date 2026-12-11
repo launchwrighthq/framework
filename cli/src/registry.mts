@@ -148,16 +148,31 @@ export function providerSpecifiers(packageName: string, manifest: ModuleManifest
   return [packageName, ...subs.map(([name]) => `${packageName}/${name}`)];
 }
 
+/** The conditions of an export target that name a file, in the order a source checkout prefers. */
+const TARGET_CONDITIONS = ['source', 'import', 'default', 'require', 'node'];
+
+/** The file of an export target: the string itself, or the first file of its conditions, as a compiled package writes them. */
+function targetFile(target: unknown): string | undefined {
+  if (typeof target === 'string') return target;
+  if (typeof target !== 'object' || target === null) return undefined;
+  for (const condition of TARGET_CONDITIONS) {
+    const file = targetFile((target as Record<string, unknown>)[condition]);
+    if (file !== undefined) return file;
+  }
+  return undefined;
+}
+
 /**
- * The `./server` export of the package in `dir`: its import specifier and its file. A module with
- * a browser-safe root keeps its provider there. Null when `dir` holds no such export.
+ * The `./server` export of the package in `dir`: its import specifier and its file. The target is
+ * a path, or an object of conditions as a compiled package writes it. A module with a
+ * browser-safe root keeps its provider there. Null when `dir` holds no such export.
  */
 export async function serverEntry(dir: string, packageName: string): Promise<{ specifier: string; file: string } | null> {
   const file = join(dir, 'package.json');
   if ((await pathKind(file)) !== 'file') return null;
   const exported = (JSON.parse(await readFile(file, 'utf8')) as { exports?: unknown }).exports;
-  const target = typeof exported === 'object' && exported !== null ? (exported as Record<string, unknown>)['./server'] : undefined;
-  return typeof target === 'string' ? { specifier: `${packageName}/server`, file: join(dir, target) } : null;
+  const target = typeof exported === 'object' && exported !== null ? targetFile((exported as Record<string, unknown>)['./server']) : undefined;
+  return target === undefined ? null : { specifier: `${packageName}/server`, file: join(dir, target) };
 }
 
 /** Reads and parses `<dir>/module.toml`. Throws `CliError` when the file is not a valid manifest. */

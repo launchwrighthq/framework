@@ -206,13 +206,23 @@ describe('renderStack', () => {
     expect(compose(s.files).services.glitchtip?.environment?.GLITCHTIP_DOMAIN).toBe(`https://${host}`);
   });
 
-  it('leaves a tls internal site out of the blackbox probes, because blackbox does not trust that CA', () => {
+  it('leaves a tls internal site out of the HTTPS probes, because blackbox does not trust that CA', () => {
     const host = 'errors.internal.example';
     const scrape = (cfg: MonitoringInput): string => renderStack(cfg).files[SCRAPE_FILE] as string;
     const plain = internalGlitchtip(host) as { glitchtip: Record<string, unknown> };
     delete plain.glitchtip.tls;
     const probe = `https://${host}/health`;
     expect([scrape(plain as MonitoringInput).includes(probe), scrape(internalGlitchtip(host)).includes(probe)]).toEqual([true, false]);
+  });
+
+  it('probes a tls internal GlitchTip over plain HTTP inside the compose network', () => {
+    const s = renderStack(internalGlitchtip('errors.internal.example'));
+    const jobs = (parse(s.files[SCRAPE_FILE] as string) as { scrape_configs: Array<{ job_name: string; params?: { module: string[] }; static_configs: Array<{ targets: string[] }> }> }).scrape_configs;
+    const http = jobs.find((j) => j.job_name === 'blackbox-http');
+    expect([http?.params?.module, http?.static_configs[0]?.targets]).toEqual([['http_2xx'], ['http://glitchtip:8000/_health/']]);
+    const modules = (parse(s.files['blackbox/blackbox.yml'] as string) as { modules: Record<string, { http: Record<string, unknown> }> }).modules;
+    expect([modules.http_2xx?.http.fail_if_not_ssl, modules.https_2xx?.http.fail_if_not_ssl]).toEqual([undefined, true]);
+    expect((renderStack(fullConfig()).files[SCRAPE_FILE] as string).includes('job_name: blackbox-http\n')).toBe(false);
   });
 
   it('renders no tls directive and no root certificate without glitchtip.tls', () => {

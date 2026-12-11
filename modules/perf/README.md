@@ -46,7 +46,7 @@ perf: {
 
 | Key | Default | Meaning |
 |---|---|---|
-| `url` | none | The origin to measure, such as `https://staging.example.com`. |
+| `url` | none | The origin to measure, such as `https://staging.example.com`. A path other than `/`, a query or a fragment fails. |
 | `serve.command` | none | A shell command that serves the production build. |
 | `serve.ready` | none | The address that answers 200 when the server is ready. Its origin is the measured origin. |
 | `serve.timeoutMs` | `60000` | How long the run waits for `ready`. |
@@ -63,10 +63,13 @@ Every object is strict, so a typo fails boot and fails the command with `perf.co
 lw perf run [app] [--url <origin>] [--pages /,/pricing] [--form mobile|desktop] [--runs 3] [--all] [--out <dir>] [--json]
 ```
 
-- The server: `--url`, else `perf.url`, else `perf.serve`. The run starts `serve.command` in a
-  shell, waits until `serve.ready` answers 200, and stops the process group at the end. A server
-  that is not ready in time fails with `perf.serve.timeout`. A process that exits first fails with
-  `perf.serve.exit` and its last output.
+- The server: `--url`, else `perf.url`, else `perf.serve`. `--url` takes an `http` or `https`
+  origin with no path, query or fragment, else it is a usage error. The run starts `serve.command`
+  in a shell, waits until `serve.ready` answers 200, and stops the process group at the end. A
+  `serve.ready` address that answers before the start fails with `perf.serve.busy`, because another
+  server holds the port. A server that is not ready in time fails with `perf.serve.timeout`. A
+  process that exits first, also while the probe answers 200, fails with `perf.serve.exit` and its
+  last output. A SIGINT or SIGTERM of `lw` sends SIGTERM to the process group of the server.
 - The pages: `--pages`, else `perf.pages`, else `/`.
 - Each page gets `--runs` runs (default 3). Lighthouse uses simulated throttling, the mobile form
   by default, and the performance category only. `--all` adds every other category to run 1.
@@ -129,8 +132,10 @@ A run is a run folder, its `summary.json`, or a run id under `.lw/perf/`. For ea
 runs measured and each metric of the table, the command prints a, b, the change `b - a`, the spread
 and a verdict. The spread is the larger of the two spreads (max minus min). A change of 0, or a
 change smaller than the spread, is `noise`. Any other change is `better` or `worse`: a higher score
-is better, and a lower value of each other metric is better. A page of one run only prints
-`only in <run>`. The exit code is 0, and the skill reads the words.
+is better, and a lower value of each other metric is better. When both runs measured the page once,
+no spread exists: the verdict is `no-spread` in `--json`, and the table prints `no spread (1 run)`.
+Pass `--runs 3` or more for a verdict. A page of one run only prints `only in <run>`. A
+`summary.json` that fails its shape fails with `perf.compare.read` and the path of the bad field. The exit code is 0, and the skill reads the words.
 
 ## The fix catalogue
 
@@ -154,8 +159,9 @@ has one section per hint id.
 | `info` | The audits that only report data, such as `network-requests`. Never a finding. |
 | `report-only` | Every audit of the accessibility, best practices, SEO and agentic browsing categories. |
 
-A failed audit that the catalogue does not know fails the run with `perf.hint.unknown`. The hint
-coverage test reads the recorded report `fixtures/lighthouse/static-page.json` and fails on an
+A failed audit that the catalogue does not know gets hint `info` and `uncatalogued: true` in
+`summary.json`, and the run prints one warning line with the audit and both Lighthouse versions. The
+run goes on. The hint coverage test reads the recorded report `fixtures/lighthouse/static-page.json` and fails on an
 audit id without a hint, so a Lighthouse upgrade must extend the catalogue first.
 
 ## Testing
@@ -171,9 +177,9 @@ once with every category on a small static page, and save the JSON report over t
 |---|---|
 | `perf.chromium.missing` | No Chromium in `CHROME_PATH` or in the Playwright browsers folder. |
 | `perf.target.missing` | No `--url`, no `perf.url` and no `perf.serve`. |
+| `perf.serve.busy` | `serve.ready` answered before the serve command started. |
 | `perf.serve.timeout` | `serve.ready` did not answer 200 within `serve.timeoutMs`. |
 | `perf.serve.exit` | The serve command ended before it was ready. |
 | `perf.config.invalid` | The `perf` section fails its schema. |
-| `perf.compare.read` | A compare argument names no `summary.json`. |
-| `perf.hint.unknown` | A failed audit has no hint id. |
+| `perf.compare.read` | A compare argument names no `summary.json`, or the file fails its shape. |
 | `perf.report.invalid` | A report without a performance score reached the metrics reader. |

@@ -23,8 +23,8 @@ sources:
   - modules/mail/ts/src/console/index.mts
   - modules/mail/ts/src/console/services/mail.page.tsx
 synced:
-  commit: 3918d7d8d
-  hash: sha256:284a1765f552ccd79f9819b05ea24371b5c420c84009de2c171e3088fdde3630
+  commit: 9f0160f6a
+  hash: sha256:92ac8fd30296b2a2e42d844d812f54c04d017a97010fd9fecac50b7db4bf24c3
 ---
 
 # Mail
@@ -337,8 +337,9 @@ wait comes from `stepBackoffMs` of the `queue` module, so `MailOutbox.runDue` th
 `mail.outbox.queue` when it claims a row and `queue` is not installed. An error with `context.retryable` set to `false`, a suppressed recipient, an
 invalid message or an unknown kind fails the row at once.
 
-`queue` is an optional peer of `mail`. Mail loads it through `optionalPeer` with a local interface,
-so a project without `queue` type-checks the mail sources.
+`queue` is an optional peer of `mail`. Mail loads it through `optionalPeer` with the literal
+specifier of `peer-imports.mjs` and a local interface, so a project without `queue` type-checks the
+mail sources, and a bundled app loads one copy of `queue`.
 
 `enqueue` with a `dedupeKey` that a row already holds adds no row and returns `null`.
 `resend(id)` puts a failed row back to `pending`. The automatic retries of one row send one
@@ -350,9 +351,13 @@ With `mail.outbox.enabled`, the daily job `mail.outbox.purge` (03:53 UTC) delete
 `failed` rows last changed more than `outbox.retentionDays` (30) days ago. A `pending` row stays.
 The scheduler leader dispatches the job, so one replica runs it.
 
-`recipient` and `payload` are personal columns. The erasure of a user reaches the outbox rows sent
-to the user's emails through the mail user data hook. See
-[Soft Delete and Erasure](../database/soft-delete-erasure.md#user-data-hooks).
+`recipient` and `payload` are personal columns. The erasure of a user reaches the outbox rows of
+the user through the mail user data hook. See
+[Soft Delete and Erasure](../database/soft-delete-erasure.md#user-data-hooks). The hook matches the
+rows whose `user_id` names the user, and the rows sent to one of the user's emails in the user's
+tenant or without a tenant. `enqueue(..., { userId })` fills the nullable column `user_id`. Set it
+on a mail without a tenant: a row without a tenant whose `user_id` names another user stays,
+because a user of another tenant can hold the same address.
 
 The console page Mail outbox (`/mail`) lists the rows of the tenant of the operator, newest first,
 with a state filter. An operator with `mail.send` gets "Send again" on a failed row, which calls
@@ -411,6 +416,7 @@ app.events.on(transcriptReady, async ({ episodeId, userId }, scope) => {
   const user = await findUser(scope.get(DB), userId);
   await scope.get(MAIL).outbox.enqueue('podcasts.transcript_ready', { episodeId }, {
     recipient: user.email,
+    userId: user.id,
     dedupeKey: `transcript:${episodeId}`,
   });
 });

@@ -19,6 +19,7 @@ from launchwright.gpu.fleet import (
     NoneHostJoin,
     TailscaleHostJoin,
 )
+from launchwright.gpu.services.errors import CAPACITY, REFUSED
 from launchwright.kernel import LaunchwrightError
 
 from ....support.fleet import Clock, fleet, plan
@@ -27,6 +28,97 @@ from ....support.routes import Recorded
 SERVER = "https://join.example.test"
 UNTRUSTED = {"fake": {"policy": "untrusted"}}
 POOL_ENV = {"LW_POOL": "speech", "HF_TOKEN": "hf-not-a-token"}
+REFUSING = {"fake": {"createError": REFUSED, "createStatus": 400}}
+
+
+def tailscale_join(tmp_path: Path) -> TailscaleHostJoin:
+    file = tmp_path / "tailnet-api-credential"
+    file.write_text("tskey-api-kOWN-notARealToken\n", encoding="utf-8")
+    file.chmod(0o600)
+    return TailscaleHostJoin(
+        {"credentialFile": str(file), "loginServer": SERVER, "tags": ["tag:example-host"]}
+    )
+
+
+async def test_removes_the_node_of_a_released_host() -> None:
+    join = FakeHostJoin()
+    f = fleet(plan(), Clock(), join=join)
+    [host] = await f.rent("speech")
+    await f.release(host.id)
+    assert join.removed == [host.label]
+
+
+async def test_removes_the_node_of_a_reaped_machine() -> None:
+    join = FakeHostJoin()
+    f = fleet(plan(), Clock(), join=join)
+    [host] = await f.rent("speech")
+    assert host.machine_id is not None
+    cast(FakeGpuProvider, f.manager.driver("fake")).set_state(host.machine_id, "dead")
+    assert await f.reap() == [host.machine_id]
+    assert join.removed == [host.label]
+
+
+async def test_ends_the_release_and_logs_an_error_when_the_node_removal_fails(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    f = fleet(plan(), Clock(), join=FakeHostJoin({"failRemove": True}))
+    [host] = await f.rent("speech")
+    with caplog.at_level(logging.ERROR, logger="launchwright.gpu.fleet"):
+        released = await f.release(host.id)
+    assert released.state == "released"
+    errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert [vars(r)["label"] for r in errors] == [host.label]
+
+
+async def test_discards_the_key_of_a_create_that_the_supplier_refused() -> None:
+    join = FakeHostJoin()
+    f = fleet(plan(), Clock(), drivers=REFUSING, join=join)
+    with pytest.raises(LaunchwrightError):
+        await f.rent("speech")
+    assert join.discarded == ["fake-key-id-1"]
+
+
+async def test_discards_the_key_of_each_offer_without_capacity() -> None:
+    join = FakeHostJoin()
+    f = fleet(plan(), Clock(), drivers={"fake": {"createError": CAPACITY}}, join=join)
+    with pytest.raises(LaunchwrightError):
+        await f.rent("speech")
+    assert join.discarded == ["fake-key-id-1", "fake-key-id-2"]
+
+
+async def test_keeps_the_key_of_a_create_that_may_have_made_a_machine() -> None:
+    # The machine may run with the key; the reaper destroys it and removes its node.
+    join = FakeHostJoin()
+    drivers = {"fake": {"createError": REFUSED, "createStatus": 502, "createUncertain": True}}
+    f = fleet(plan(), Clock(), drivers=drivers, join=join)
+    with pytest.raises(LaunchwrightError):
+        await f.rent("speech")
+    assert join.discarded == []
+
+
+async def test_sends_the_key_delete_to_the_tailnet_api_after_a_refused_create(
+    recorded: Recorded, tmp_path: Path
+) -> None:
+    router = recorded("tailscale.json")
+    f = fleet(plan(), Clock(), drivers=REFUSING, join=tailscale_join(tmp_path))
+    with pytest.raises(LaunchwrightError) as info:
+        await f.rent("speech")
+    assert info.value.code == REFUSED
+    assert [(c.request.method, c.request.url.path) for c in router.calls] == [
+        ("POST", "/api/v2/tailnet/-/keys"),
+        ("DELETE", "/api/v2/tailnet/-/keys/kTEST1CNTRL"),
+    ]
+
+
+async def test_asks_the_tailnet_api_for_the_node_of_a_released_host(
+    recorded: Recorded, tmp_path: Path
+) -> None:
+    router = recorded("tailscale.json")
+    f = fleet(plan(), Clock(), join=tailscale_join(tmp_path))
+    [host] = await f.rent("speech")
+    await f.release(host.id)
+    devices = [c.request for c in router.calls if c.request.url.path.endswith("/devices")]
+    assert len(devices) == 1
 
 
 def host_envs(provider: FakeGpuProvider) -> list[dict[str, str]]:

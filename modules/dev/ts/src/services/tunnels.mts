@@ -29,8 +29,8 @@ export interface TunnelRecord {
 
 /** The facts of the machine that the tool drivers of a run get. The command reads them at its edge. */
 export interface TunnelMachine {
-  /** The platform, the env and the home of the machine. Default: the drivers read this machine. */
-  host?: HostFacts;
+  /** The platform, the env and the home of the machine, from the context of the command. */
+  host: HostFacts;
   /** Machine key `pipePrefix`: the named pipe prefix of a dev tailnet instance on Windows. */
   pipePrefix?: string;
 }
@@ -49,7 +49,7 @@ function withPipePrefix(config: Record<string, unknown>, drivers: Record<string,
  * `tunnel` section it is the only driver, with no driver config. `machine` gives the tool drivers
  * the facts of the machine.
  */
-export function tunnelManager(config: Record<string, unknown>, driver?: string, machine: TunnelMachine = {}): TunnelManager {
+export function tunnelManager(config: Record<string, unknown>, driver: string | undefined, machine: TunnelMachine): TunnelManager {
   const raw = (config.tunnel ?? (driver ? { default: driver } : undefined)) as Record<string, unknown> | undefined;
   if (raw === undefined) {
     throw new LaunchwrightError('dev.tunnel.config', 'The project config has no tunnel section. Add tunnel.default, or pass --tunnel <driver>.');
@@ -60,7 +60,7 @@ export function tunnelManager(config: Record<string, unknown>, driver?: string, 
     throw new LaunchwrightError('dev.tunnel.config', `Config section tunnel is invalid: ${keys.join('; ')}`, { context: { keys } });
   }
   const drivers = machine.pipePrefix === undefined ? parsed.data.drivers : withPipePrefix(config, parsed.data.drivers, machine.pipePrefix);
-  return new TunnelManager({ ...parsed.data, drivers }, createContainer(), machine.host ? { host: machine.host } : {});
+  return new TunnelManager({ ...parsed.data, drivers }, createContainer(), { host: machine.host });
 }
 
 /** The tool record of `pid`, or undefined when the process is already gone. */

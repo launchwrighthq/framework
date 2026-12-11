@@ -18,7 +18,9 @@ module (spec 2.33).
 
 Both kits have the same components under the same names and props (Solid takes `class`, React
 `className`). Each kit component has the same classes (`kitClass`), so `KIT_CSS` styles both
-kits. `KitProvider` adds the classes of a theme's `components` map.
+kits. `KitProvider` adds the classes of a theme's `components` map. Its `text` prop replaces the
+English default words of the kit (`KitText`: `cancel`, `ok` and `typeToConfirm(phrase)`), such as
+for an app in another language. `useKitText` reads them, and `DEFAULT_KIT_TEXT` holds the defaults.
 
 The state and the keyboard rules of `SearchableSelect`, `Menu`, `Tabs`, `Popover`, `Tooltip`,
 `CopyButton` and the Escape and Tab rule of every overlay live once, in the state machines of
@@ -39,9 +41,10 @@ reason has `minLength` characters (default 1), and `onConfirm` gets the trimmed 
 `ConfirmDialog` and `AlertDialog` are `Dialog` with `role="alertdialog"`. `ConfirmDialog` has
 Cancel and a confirm button (`danger` makes it red), the focus starts on Cancel, and the confirm
 button shows busy until the promise of `onConfirm` settles. With `phrase`, the dialog shows a
-text field (`phraseLabel`, default `Type <phrase> to confirm`) that takes the focus, and the
+text field (`phraseLabel`, default `typeToConfirm` of the kit text) that takes the focus, and the
 confirm button stays off until the typed text equals the phrase exactly. `AlertDialog` has one button
-(`okLabel`, default `OK`) that calls `onClose`. `Dialog` takes `role` (`dialog` or `alertdialog`).
+(`okLabel`, default `ok` of the kit text) that calls `onClose`. The Cancel label is `cancelLabel`,
+default `cancel` of the kit text. `Dialog` takes `role` (`dialog` or `alertdialog`).
 The tab list of `Tabs` keeps one row and scrolls inside itself when its tabs overflow. The items
 of a `ToggleGroup` wrap in a narrow parent.
 `QrCode` draws `value` as one SVG image (`role="img"`, `aria-label` from `label`), dark modules on

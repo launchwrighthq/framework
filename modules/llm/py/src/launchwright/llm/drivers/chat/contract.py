@@ -206,7 +206,14 @@ def system_with_schema(call: ChatCall) -> str | None:
     return f"{call.system}\n\n{instruction}" if call.system else instruction
 
 
-def clamp_max_tokens(requested: int | None, cap: int | None, fallback: int = 4096) -> int:
+MAX_TOKENS_DEFAULT = 4096
+"""The ``max_tokens`` of a call when neither the request nor its profile sets one: the default of
+``llm.maxTokensDefault``."""
+
+
+def clamp_max_tokens(
+    requested: int | None, cap: int | None, fallback: int = MAX_TOKENS_DEFAULT
+) -> int:
     """The request value capped by the profile, or the profile value, or ``fallback``."""
     if requested is None:
         return cap if cap is not None else fallback

@@ -1,6 +1,7 @@
 // @launchwrighthq/ui/react: the React 19 kit. Style it with the theme CSS (`lw theme build`),
 // which holds the `--lw-*` variables and the kit classes.
-export { KitProvider, useKitClass, cx } from './services/context.tsx';
+export { KitProvider, useKitClass, useKitText, cx } from './services/context.tsx';
+export { DEFAULT_KIT_TEXT, type KitText } from '../services/text.mts';
 export { FactsProvider, useLocale, useMounted, useNow, useTimeZone, useViewport } from './services/facts.tsx';
 export type { FactsProviderProps, NowOptions } from './services/facts.tsx';
 /** The server facts of a page payload. */

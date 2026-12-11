@@ -194,6 +194,20 @@ resource "aws_instance" "app" {
   }
 }
 
+# A plan warns when the live box missed a change that ignore_changes keeps from it. The state
+# holds the sha1 of the user data (the aws provider hashes it), so the first assert compares
+# hashes.
+check "box_first_boot" {
+  assert {
+    condition     = aws_instance.app.user_data == sha1(local.user_data)
+    error_message = "The live box ran older first-boot user data, so it can lack user deploy, its current SSH key or the registry helper. Replace the box: terraform apply -replace=module.ec2.aws_instance.app"
+  }
+  assert {
+    condition     = aws_instance.app.root_block_device[0].encrypted
+    error_message = "The live box has a plain root volume. Replace the box (terraform apply -replace=module.ec2.aws_instance.app), or encrypt a copy of its snapshot and swap the volume."
+  }
+}
+
 # ── Elastic IP (allocate once, associate) ────────────────────────────────────
 resource "aws_eip" "app" {
   domain = "vpc"

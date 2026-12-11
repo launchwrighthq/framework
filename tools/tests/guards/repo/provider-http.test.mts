@@ -28,6 +28,11 @@ describe('directCalls', () => {
     expect(unexplained).toEqual([]);
     expect(deferred).toEqual([]);
   });
+
+  it('keeps the allow list at or below its size of 21 entries', () => {
+    // The list only shrinks: lower this number when an entry goes, never raise it.
+    expect(parseAllowList(readFileSync(join(ROOT, ALLOW_LIST), 'utf8')).size).toBeLessThanOrEqual(21);
+  });
 });
 
 describe('compareAllowList', () => {

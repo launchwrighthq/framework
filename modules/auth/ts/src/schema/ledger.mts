@@ -20,6 +20,11 @@ export const linkTokens = table(
     /** The user that minted the token, or the user it signs in. */
     userId: col.text().nullable(),
     visitorId: col.text().nullable(),
+    /**
+     * The session audience of the user that minted the token. A handoff claim opens a session
+     * only in this audience. NULL: a token without one, claimable in `default` only.
+     */
+    audience: col.text().nullable(),
     /** What the token is for, for example `link` or `sign-in`. */
     intent: col.text().nullable(),
     /** Where the client goes after the spend, and the data of an invite. */

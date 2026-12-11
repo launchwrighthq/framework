@@ -260,7 +260,7 @@ function mountClientBuild(b: BindContext, served: readonly ResolvedApp[], render
     b.app.get(LOGGER).info('client.web_build.missing', { app: web.name, dirs });
     return;
   }
-  // Read per request: a project may bind the token after this provider boots.
+  // Read at the first answer of each document version: a project may bind the token after this provider boots.
   const headers = (html: string): Record<string, string> => (b.app.has(WEB_DOCUMENT_HEADERS) ? b.app.get(WEB_DOCUMENT_HEADERS)(html) : {});
   b.httpMiddleware.push(staticFiles({ dir, exclude: BUNDLE_EXCLUDE, fallback: { headers } }));
 }

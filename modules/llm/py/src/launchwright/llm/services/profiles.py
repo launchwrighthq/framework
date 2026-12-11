@@ -67,6 +67,8 @@ def build_profile(
         else cfg.driver in _BINDS_SCHEMA,
         always_thinks=cfg.always_thinks,
         no_temperature=cfg.no_temperature,
+        no_forced_tool=cfg.no_forced_tool,
+        no_disabled_thinking=cfg.no_disabled_thinking,
         provider_options=cfg.provider_options,
         transport=transport,
         sdk_transport=sdk_transport,

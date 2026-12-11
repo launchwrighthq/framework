@@ -242,6 +242,28 @@ async def test_waits_one_poll_interval_after_wait_job_fails() -> None:
     assert calls == [0]
 
 
+async def test_takes_no_wake_message_while_it_has_no_job() -> None:
+    driver = FakeQueueDriver()
+    calls: list[list[str]] = []
+
+    async def wait_job(
+        lanes: list[str] | None,
+        kinds: list[str],
+        owner: str,
+        lease_ms: int,
+        timeout_s: float,
+        **filters: Any,
+    ) -> ClaimedJob | None:
+        calls.append(kinds)
+        return None
+
+    driver.wait_job = wait_job  # type: ignore[attr-defined]
+    worker = Worker(driver, [], poll_ms=1)
+    stop = asyncio.Event()
+    assert await worker._idle(stop) is None
+    assert calls == []
+
+
 async def test_kills_a_job_whose_result_is_not_json() -> None:
     driver = FakeQueueDriver()
 

@@ -22,8 +22,8 @@ sources:
   - cli/src/services/roles.mts
   - cli/src/services/kind-contracts.mts
 synced:
-  commit: 10e73c36d
-  hash: sha256:c5199b8fdff93aa4512467d3c12a652ca01867be3ae8f5ce28030157b05c1625
+  commit: 9f0160f6a
+  hash: sha256:3440808059a3f9253bbeca445559db282c26198e417bae6f2dc8bf4627bb8755
 ---
 
 # Modules and Manifests
@@ -103,7 +103,7 @@ second side only for its `surface`. The `ts` side is the package
 `./schema`, `./testing` and one path for each submodule. [TypeScript and Python](typescript-python.md)
 covers the two sides.
 
-A package loads an optional peer through `optionalPeer` with a local interface, as [Providers](providers.md#boot) shows, and the `deps` step refuses a new literal import of an optional peer in `src/`.
+A package loads an optional peer through `optionalPeer` and a loader file `services/peer-imports.mjs`, as [Providers](providers.md#boot) shows. The `deps` step refuses a literal import of an optional peer in any other file of `src/`.
 
 Each package also carries the `fixtures/` folders that its code reads at run time. The npm package
 lists them in `launchwright.fixtures` of `ts/package.json`. The wheel lists them in the hatch

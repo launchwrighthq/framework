@@ -16,6 +16,7 @@ import {
   REACH_PROBE_LOCK,
   reachProbeJob,
   TELEGRAM,
+  TELEGRAM_ALERTS,
   TELEGRAM_BOTS,
   TELEGRAM_FEATURES,
   TELEGRAM_RATE_GATE,
@@ -114,6 +115,25 @@ describe('telegramProvider', () => {
     // The manager bot gets the managed bot feature.
     const manager = (await app.get(TELEGRAM_BOTS).get(BOT_B.id))!;
     expect(app.get(TELEGRAM).allowedUpdates(manager)).toContain('managed_bot');
+  });
+
+  it('makes alert sinks that mute a repeated alert for config alerts.windowMs', async () => {
+    const windowMs = 60_000;
+    const app = await boot({ ...good, alerts: { windowMs } });
+    let now = 0;
+    const sent: number[] = [];
+    const sink = app.get(TELEGRAM_ALERTS)({
+      admins: async () => [{ userId: 7 }],
+      dm: async () => void sent.push(now),
+      render: (_locale, key) => key,
+      defaultLocale: 'en',
+      clock: { now: () => now },
+    });
+    for (const at of [0, windowMs - 1, windowMs]) {
+      now = at;
+      await sink.alert('render', 'bot.alert.render_failed');
+    }
+    expect(sent).toEqual([0, windowMs]);
   });
 
   it('selects the db driver for sessions, rate gate and state when db is bound', async () => {

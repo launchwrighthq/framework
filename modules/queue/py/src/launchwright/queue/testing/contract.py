@@ -256,6 +256,20 @@ async def invalid_input(d: QueueDriver) -> None:
     assert await _code(bad_attempts) == "queue.enqueue.invalid"
 
 
+async def wake_claim_without_kinds(d: QueueDriver) -> None:
+    k = _kind()
+    job_id = await d.enqueue(k, {}, tenant_id=None)
+    wait_job = getattr(d, "wait_job", None)
+    if wait_job is not None:
+        assert await wait_job(None, [], "w1", 5_000, 0) is None
+    claim_one = getattr(d, "claim_one", None)
+    if claim_one is not None:
+        assert await claim_one(job_id, 0, [], "w1", 5_000) is None
+    [job] = await _claim_until(d, [k], 1)
+    assert (job.id, job.attempts) == (job_id, 1)
+    await d.complete(job_id)
+
+
 CASES = module_fixture("launchwright.queue", "contract")
 
 QUEUE_CONTRACT = define_contract(
@@ -302,6 +316,10 @@ QUEUE_CONTRACT = define_contract(
         ),
         ContractCase(
             "an invalid kind, priority or payload fails with queue.enqueue.invalid", invalid_input
+        ),
+        ContractCase(
+            "a wake claim with no kinds claims nothing and leaves the job queued",
+            wake_claim_without_kinds,
         ),
     ],
     cases_file=CASES / "queue.cases.json",

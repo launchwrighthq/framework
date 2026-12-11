@@ -39,6 +39,7 @@ from .concurrency import ConcurrencyCap
 from .errors import LlmError
 from .ledger import LedgerSink
 from .limits import TaskLimits, call_limits
+from .max_tokens import MaxTokensDefault
 from .policies import LlmPolicies
 from .profile_drivers import KeyResolver, ProfileDrivers
 from .profiles import DriverFactories, Profile, build_profile
@@ -135,7 +136,8 @@ class LlmManager:
         self.policies = policies or LlmPolicies()
         time: Clock = clock or SystemClock()
         self._drivers = ProfileDrivers(self.profiles, keys)
-        rows = AttemptLedger(self.ledger, prices, self.log, time)
+        self._max_tokens = MaxTokensDefault(self.settings.max_tokens_default, self.log)
+        rows = AttemptLedger(self.ledger, prices, self.log, time, self.settings.prices.rates)
         deps = AttemptLoopDeps(time, sleep or time.sleep, rand or random.random, self.policies, cap)
         self._loop = AttemptLoop(self.settings, self.routing, self._drivers, rows, deps)
 
@@ -255,7 +257,7 @@ class LlmManager:
         base = RowBase(task, request_chars(system, messages), opts, req.prompt)
 
         async def run(driver: ChatDriver, a: Attempt) -> Outcome:
-            call = chat_call(req, a)
+            call = chat_call(req, a, self._max_tokens.of(task, req.max_tokens, a))
             result = await driver.chat(call)
             return Outcome(
                 (result, call), result.usage, result.model, len(result.text), result.stop_reason
@@ -284,7 +286,7 @@ class LlmManager:
         base = RowBase(task, request_chars(system, messages), opts, req.prompt)
 
         async def steps(driver: ChatDriver, a: Attempt) -> AsyncGenerator[Any]:
-            call = chat_call(req, a)
+            call = chat_call(req, a, self._max_tokens.of(task, req.max_tokens, a))
             async for ev in driver.stream(call):
                 if isinstance(ev, Finish):
                     result = ev.result

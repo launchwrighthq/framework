@@ -8,6 +8,7 @@ import { type ModalsConfig, modalsConfig } from './config.mts';
 import { modalsPermissions } from './permissions.mts';
 import { ModalEvents } from './services/events.mts';
 import { modalsFoldHook } from './services/fold-hook.mts';
+import { importQueue } from './services/peer-imports.mjs';
 import { analyticsPeer } from './services/peers.mts';
 import { MODAL_EVENTS, MODALS_PROOF_CHECK } from './tokens.mts';
 
@@ -78,7 +79,7 @@ async function bindAnalytics(app: App): Promise<void> {
 
 /** With the `queue` module, job `modals.prune` runs daily. */
 async function bindQueue(app: App): Promise<void> {
-  const queue = await optionalPeer<QueuePeer>(QUEUE_PEER, () => import(/* @vite-ignore */ QUEUE_PEER));
+  const queue = await optionalPeer<QueuePeer>(QUEUE_PEER, importQueue);
   if (queue === undefined || !app.has(queue.QUEUE)) return;
   const { pruneJob } = await import('./jobs/prune.job.mts');
   unschedulePrune.set(app, queue.schedule(PRUNE_SCHEDULE, PRUNE_CRON, pruneJob));

@@ -1,10 +1,11 @@
 // The optional peers of auth: `mail`, `queue`, `notify` and `telegram/miniapp`. Each one loads
-// through `optionalPeer` with a variable specifier, and each interface lists only the members that
-// auth calls. A consumer without the peer then type-checks the auth sources.
+// through `optionalPeer` with a literal specifier of `peer-imports.mjs`, and each interface lists
+// only the members that auth calls. A consumer without the peer then type-checks the auth sources.
 // The test `tests/unit/services/peers.test.mts` assigns each real peer module to its interface.
 import type { Db } from '@launchwrighthq/db';
 import type { RequestContext } from '@launchwrighthq/http';
 import { type Container, type Logger, optionalPeer, type Token, type z } from '@launchwrighthq/kernel';
+import { importMail, importNotify, importQueue, importTelegramMiniApp } from './peer-imports.mjs';
 import type { AuthRecipientResolver } from './recipients.mts';
 
 const MAIL_PEER = '@launchwrighthq/mail';
@@ -99,20 +100,20 @@ export interface TelegramMiniAppPeer {
 
 /** `@launchwrighthq/mail`, or undefined when it is not installed. */
 export function mailPeer(): Promise<MailPeer | undefined> {
-  return optionalPeer<MailPeer>(MAIL_PEER, () => import(/* @vite-ignore */ MAIL_PEER));
+  return optionalPeer<MailPeer>(MAIL_PEER, importMail);
 }
 
 /** `@launchwrighthq/queue`, or undefined when it is not installed. */
 export function queuePeer(): Promise<QueuePeer | undefined> {
-  return optionalPeer<QueuePeer>(QUEUE_PEER, () => import(/* @vite-ignore */ QUEUE_PEER));
+  return optionalPeer<QueuePeer>(QUEUE_PEER, importQueue);
 }
 
 /** `@launchwrighthq/notify`, or undefined when it is not installed. */
 export function notifyPeer(): Promise<NotifyPeer | undefined> {
-  return optionalPeer<NotifyPeer>(NOTIFY_PEER, () => import(/* @vite-ignore */ NOTIFY_PEER));
+  return optionalPeer<NotifyPeer>(NOTIFY_PEER, importNotify);
 }
 
 /** `@launchwrighthq/telegram/miniapp`, or undefined when the `telegram` package is not installed. */
 export function telegramMiniAppPeer(): Promise<TelegramMiniAppPeer | undefined> {
-  return optionalPeer<TelegramMiniAppPeer>(TELEGRAM_MINIAPP_PEER, () => import(/* @vite-ignore */ TELEGRAM_MINIAPP_PEER));
+  return optionalPeer<TelegramMiniAppPeer>(TELEGRAM_MINIAPP_PEER, importTelegramMiniApp);
 }

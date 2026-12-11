@@ -104,7 +104,7 @@ export interface RbacAuditSink {
 export interface RbacStoreOptions {
   /** The audit log, or undefined when `audit` is not installed. Read at each audited write. */
   audit?: () => RbacAuditSink | undefined;
-  /** The bus that gets the events of `events.mts` after each change commits. */
+  /** The bus that gets the events of `events.mts`. Each emit joins the transaction of its change. */
   events?: Pick<EventBus, 'emit'>;
 }
 
@@ -143,52 +143,57 @@ export class RbacStore implements RbacService {
     if (opts.tx) return withTx(this, opts.tx).grant(actor, roleId, perms);
     const role = await this.editableRole(actor, roleId, perms, 'grant');
     if (perms.length === 0) return;
-    const added = await this.db
-      .insert(rolePermissions)
-      .values([...new Set(perms)].map((permission) => ({ roleId: role.id, permission })))
-      .onConflictDoNothing()
-      .returning({ permission: rolePermissions.permission });
-    if (added.length > 0) await this.opts.events?.emit(permissionsGranted, { roleId: role.id, permissions: added.map((r) => r.permission) }, { tx: this.db });
+    await this.db.transaction(async (tx) => {
+      const added = await tx
+        .insert(rolePermissions)
+        .values([...new Set(perms)].map((permission) => ({ roleId: role.id, permission })))
+        .onConflictDoNothing()
+        .returning({ permission: rolePermissions.permission });
+      if (added.length > 0) await this.opts.events?.emit(permissionsGranted, { roleId: role.id, permissions: added.map((r) => r.permission) }, { tx });
+    });
   }
 
   async revoke(actor: Actor, roleId: string, perms: string[], opts: WriteOptions = {}): Promise<void> {
     if (opts.tx) return withTx(this, opts.tx).revoke(actor, roleId, perms);
     const role = await this.editableRole(actor, roleId, perms, 'revoke');
     if (perms.length === 0) return;
-    const removed = await this.db
-      .delete(rolePermissions)
-      .where(and(eq(rolePermissions.roleId, role.id), inArray(rolePermissions.permission, perms)))
-      .returning({ permission: rolePermissions.permission });
-    if (removed.length > 0) await this.opts.events?.emit(permissionsRevoked, { roleId: role.id, permissions: removed.map((r) => r.permission) }, { tx: this.db });
+    await this.db.transaction(async (tx) => {
+      const removed = await tx
+        .delete(rolePermissions)
+        .where(and(eq(rolePermissions.roleId, role.id), inArray(rolePermissions.permission, perms)))
+        .returning({ permission: rolePermissions.permission });
+      if (removed.length > 0) await this.opts.events?.emit(permissionsRevoked, { roleId: role.id, permissions: removed.map((r) => r.permission) }, { tx });
+    });
   }
 
   async assign(actor: Actor, userId: string, roleId: string, tenantId?: string, opts: WriteOptions = {}): Promise<void> {
     if (opts.tx) return withTx(this, opts.tx).assign(actor, userId, roleId, tenantId);
     if (roleId === OWNER_ROLE_ID) await this.ensureOwnerRole();
     const { role, tenant } = await this.assignable(actor, roleId, tenantId, 'assign');
-    const added = await this.db.transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       const tenantFilter = tenant ? eq(userRoles.tenantId, tenant) : isNull(userRoles.tenantId);
       const found = await tx
         .select({ id: userRoles.id })
         .from(userRoles)
         .where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, role.id), tenantFilter))
         .limit(1);
-      if (found.length > 0) return false;
+      if (found.length > 0) return;
       await tx.insert(userRoles).values({ userId, roleId: role.id, tenantId: tenant });
-      return true;
+      await this.opts.events?.emit(roleAssigned, { userId, roleId: role.id, tenantId: tenant }, { tx });
     });
-    if (added) await this.opts.events?.emit(roleAssigned, { userId, roleId: role.id, tenantId: tenant }, { tx: this.db });
   }
 
   async unassign(actor: Actor, userId: string, roleId: string, tenantId?: string, opts: WriteOptions = {}): Promise<void> {
     if (opts.tx) return withTx(this, opts.tx).unassign(actor, userId, roleId, tenantId);
     const { role, tenant } = await this.assignable(actor, roleId, tenantId, 'unassign');
     const tenantFilter = tenant ? eq(userRoles.tenantId, tenant) : isNull(userRoles.tenantId);
-    const removed = await this.db
-      .delete(userRoles)
-      .where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, role.id), tenantFilter))
-      .returning({ id: userRoles.id });
-    if (removed.length > 0) await this.opts.events?.emit(roleUnassigned, { userId, roleId: role.id, tenantId: tenant }, { tx: this.db });
+    await this.db.transaction(async (tx) => {
+      const removed = await tx
+        .delete(userRoles)
+        .where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, role.id), tenantFilter))
+        .returning({ id: userRoles.id });
+      if (removed.length > 0) await this.opts.events?.emit(roleUnassigned, { userId, roleId: role.id, tenantId: tenant }, { tx });
+    });
   }
 
   async assignCheck(actor: Actor, roleId: string, tenantId?: string): Promise<{ role: Role; missing: string[] } | undefined> {
@@ -226,9 +231,9 @@ export class RbacStore implements RbacService {
       }
       const [row] = await tx.insert(roles).values({ slug: input.slug, label: input.label, tenantId }).returning();
       if (!row) throw new LaunchwrightError('rbac.role.insert', `The insert of role "${input.slug}" returned no row.`);
+      await this.opts.events?.emit(roleCreated, { roleId: row.id, slug: row.slug, tenantId: row.tenantId }, { tx });
       return { id: row.id, slug: row.slug, label: row.label, tenantId: row.tenantId, permissions: [] };
     });
-    await this.opts.events?.emit(roleCreated, { roleId: created.id, slug: created.slug, tenantId: created.tenantId }, { tx: this.db });
     return created;
   }
 
@@ -324,8 +329,8 @@ export class RbacStore implements RbacService {
         },
         { db: tx },
       );
+      await this.opts.events?.emit(roleDeleted, { roleId: role.id, slug: role.slug, tenantId: role.tenantId }, { tx });
     });
-    await this.opts.events?.emit(roleDeleted, { roleId: role.id, slug: role.slug, tenantId: role.tenantId }, { tx: this.db });
   }
 
   /** Creates the owner role row when it is missing. `assign` calls it for `OWNER_ROLE_ID`. */

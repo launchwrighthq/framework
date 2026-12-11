@@ -227,6 +227,22 @@ def test_refuses_a_multiline_example_and_a_launcher_that_is_not_a_boolean(
     ]
 
 
+def test_refuses_a_key_or_a_family_that_is_both_required_and_set_by_a_launcher(
+    tmp_path: Path,
+) -> None:
+    family = (
+        '[families."SHARD_<N>_PORT"]\ntype = "int"\nsecret = false\nblock = "Shards"\n'
+        'summary = "s"\nrequired = true\nlauncher = true\n'
+    )
+    found = problems(tmp_path, f"{DECLARED}required = true\nlauncher = true\n\n{family}")
+    assert found == [
+        "<0>: key PORT: 'required' and 'launcher' cannot both be true:"
+        " no env file holds a launcher key",
+        "<0>: family SHARD_<N>_PORT: 'required' and 'launcher' cannot both be true:"
+        " no env file holds a launcher key",
+    ]
+
+
 def test_gives_a_family_member_the_example_and_launcher_of_its_family(tmp_path: Path) -> None:
     text = (
         '[families."SHARD_<N>_PORT"]\ntype = "int"\nsecret = false\nblock = "Shards"\n'

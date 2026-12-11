@@ -11,6 +11,9 @@ describe('the optional peer interfaces of monitoring', () => {
     const deploy: DeployPeer = real;
     expectTypeOf<SshClient>().toExtend<PeerSshClient>();
     expect(Object.keys(composeSshTargetConfig.shape)).toEqual(expect.arrayContaining(Object.keys(real.sshCredentials.shape)));
+    // Each SSH key except `user` is only accepted here: the rule of deploy is the one check.
+    const sshKeys = Object.keys(real.sshCredentials.shape).filter((k) => k !== 'user');
+    expect(sshKeys.filter((k) => composeSshTargetConfig.shape[k as keyof typeof composeSshTargetConfig.shape].safeParse(Symbol('any')).success === false)).toEqual([]);
     expect(typeof deploy.writeRemote).toBe('function');
   });
 });

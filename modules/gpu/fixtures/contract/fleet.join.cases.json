@@ -1,9 +1,11 @@
 {
   "kind": "gpu.fleet.join",
-  "specVersion": "1",
+  "specVersion": "2",
   "cases": [
     { "name": "key gives a key and a server, or none" },
     { "name": "each call gives another key" },
-    { "name": "the repr of a key leaves the key out" }
+    { "name": "the repr of a key leaves the key out" },
+    { "name": "discard takes a key of this driver and a key with no id" },
+    { "name": "remove takes a joined host and a host with no node" }
   ]
 }

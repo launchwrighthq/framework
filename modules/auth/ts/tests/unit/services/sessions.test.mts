@@ -154,3 +154,11 @@ describe('sessions', () => {
     expect(deviceOf('curl/8.0')).toBeUndefined();
   });
 });
+
+describe('SessionService.clearCookie', () => {
+  it('gives no cookie for an audience that config does not hold', () => {
+    const sessions = t.app.get(SESSIONS);
+    expect(sessions.clearCookie('gone')).toBeUndefined();
+    expect(sessions.clearCookie()).toBe(`${sessions.cookieName()}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`);
+  });
+});

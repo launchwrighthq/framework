@@ -9,7 +9,7 @@ import { checkWebhookPort, devCommands, type DevContext, type HostFacts, newNonc
 import { entryPath, processArgs, processStart } from '../../../src/services/process.mts';
 import { pidFile } from '../../../src/services/runs.mts';
 import { driveUntil } from '../../support/clock.mts';
-import { fakeSpawner, WSL2 } from '../../support/host.mts';
+import { fakeSpawner, TUNNEL_MACHINE, WSL2 } from '../../support/host.mts';
 import { freePorts } from '../../support/ports.mts';
 import { alive, DEAD_PID, rejection, until } from '../../support/process.mts';
 import { installModules } from '../../support/modules.mts';
@@ -403,7 +403,7 @@ class PortDriver extends FakeTunnelDriver {
 /** The tunnel manager of `config` with two more drivers: `public` (domain public.test) and `port10000`. */
 function managerOf(config: Record<string, unknown>) {
   return (driver?: string) =>
-    tunnelManager(config, driver)
+    tunnelManager(config, driver, TUNNEL_MACHINE)
       .extend('public', () => new FakeTunnelDriver({ domain: 'public.test' }))
       .extend('port10000', () => new PortDriver(10000));
 }
@@ -865,7 +865,7 @@ describe('lw dev before, tunnels, counts and services', () => {
       },
       tunnel: { default: 'fake' },
     };
-    const tunnels = (driver?: string) => tunnelManager(config, driver).extend('drop', () => fake);
+    const tunnels = (driver?: string) => tunnelManager(config, driver, TUNNEL_MACHINE).extend('drop', () => fake);
     const run = runDev(t.ctx({ config, tunnels, clock }), { services: false });
     const web = await until(() => report<Report>(t.out, 'web'), 'the web report');
     await until(() => report<Report>(t.out, 'api'), 'the api report');
@@ -897,7 +897,7 @@ describe('lw dev before, tunnels, counts and services', () => {
     const [tgPort, webPort] = await freePorts(2);
     const surface = (port: number | undefined, tunnelInstance: string) => ({ cmd: 'node surfaces/server.mjs', port, tunnel: 'always', tunnelDriver: 'record', tunnelInstance });
     const config = { dev: { project: 'fixture', envFiles: ENV_FILES, surfaces: { tg: surface(tgPort, 'fixture'), web: surface(webPort, 'fixture-web') } }, tunnel: { default: 'fake' } };
-    const tunnels = (driver?: string) => tunnelManager(config, driver).extend('record', () => fake);
+    const tunnels = (driver?: string) => tunnelManager(config, driver, TUNNEL_MACHINE).extend('record', () => fake);
     const run = runDev(t.ctx({ config, tunnels, clock }), { services: false });
     await until(() => report<Report>(t.out, 'web'), 'the web report');
     await rm(join(t.out, 'web.json'));

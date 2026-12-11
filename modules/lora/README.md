@@ -19,7 +19,7 @@ system LoRAs that every tenant reads, and LoRAs of one tenant or one user. A new
 | Table | `loras` (`lora.loras`, physical name `lora_loras`) | `lora_table(name)` |
 | Catalog | `LoraService`: `register`, `review`, `list`, `get`; token `LORA` | `LoraCatalog`: `register`, `list`, `get`, `usable` |
 | Permissions | `loraPermissions`: `lora.read`, `lora.write`, `lora.review` | none |
-| Events | `loraRegistered`, `loraReviewed` (`contracts/events/lora.json`), emitted after the change | none |
+| Events | `loraRegistered`, `loraReviewed` (`contracts/events/lora.json`), emitted in the transaction of the change: a failed event write rolls the change back | none |
 | Trainers | none | `TrainerManager`, `AiToolkitTrainer`, `MusubiTunerTrainer`, `FakeTrainer` |
 | Train and register | none | `LoraTraining.train` |
 | Dataset builder | none | `build_dataset`, `check_dataset`, `DatasetImage`, `Dataset` |
@@ -165,7 +165,11 @@ again. When the copied bytes differ from the sha256, step 8 deletes the key and 
 `lora.call.output`.
 
 `url_get` and `url_put` use the standard library and wait 600 seconds without a byte at most.
-`UrlBlobs.of(settings)` gives `get` and `put` with the wait of `lora.transferTimeoutSeconds`. An
+`UrlBlobs.of(settings)` gives `get` and `put` with the `lora.transfer*` keys. A transfer resolves
+the host once and connects to the checked address. It refuses a host with a loopback, private,
+link-local, CGNAT, multicast or reserved address unless `transferAllowPrivate` is true. It
+follows no redirect, and a GET body over `transferMaxBytes` fails. Each refusal raises
+`lora.call.transfer` with `reason` `private_address`, `redirect` or `too_large` in its context. An
 error holds the method and the HTTP status, never the URL. Replace them with any `get(url) -> bytes` and `put(url, path)`, for example
 `get_object` and `put_object` of `HttpBrokerClient`, which raise `gpu.call.transfer`.
 
@@ -211,6 +215,8 @@ Section `lora`. TS reads `maxLimit`, `defaultLimit` and `versionAttempts`. Pytho
 | `defaultLimit` | `50` | The page of `list` when the caller names no limit. |
 | `versionAttempts` | `3` | The inserts of a register with no version, when a parallel register takes the same next version. Then it fails with `lora.version.exists`. |
 | `transferTimeoutSeconds` | `600` | Python only: the seconds without a byte before a transfer of `UrlBlobs.of(settings)` fails. |
+| `transferMaxBytes` | `2147483648` (2 GiB) | Python only: the largest GET body of `UrlBlobs.of(settings)`. The body is held in memory. |
+| `transferAllowPrivate` | `false` | Python only: true lets `UrlBlobs.of(settings)` reach a loopback, private or link-local address, for example a MinIO store on the host network. |
 | `table` | `lora_loras` | Python only: the physical table name. Set it when `db.tables.lora.loras` renames the table. |
 | `trainer`, `storage`, `bases` | none | Python only. The TS schema accepts them, and the Python settings check their keys (below). |
 

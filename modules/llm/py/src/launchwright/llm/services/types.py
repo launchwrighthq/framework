@@ -28,6 +28,8 @@ class Usage:
     cache_read_tokens: int | None = None
     cache_write_tokens: int | None = None
     thinking_tokens: int | None = None
+    cache_write_1h_tokens: int | None = None
+    """The part of ``cache_write_tokens`` written with a 1-hour lifetime."""
 
 
 @dataclass
@@ -46,6 +48,8 @@ class DriverProfile:
     binds_schema: bool = True
     always_thinks: bool = False
     no_temperature: bool = False
+    no_forced_tool: bool | None = None
+    no_disabled_thinking: bool | None = None
     provider_options: ProviderOptions = field(default_factory=dict)
     transport: Any = None
     sdk_transport: Any = None

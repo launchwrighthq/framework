@@ -2629,6 +2629,15 @@
           "default": null
         },
         {
+          "key": "audience",
+          "name": "audience",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "intent",
           "name": "intent",
           "type": "text",
@@ -3625,6 +3634,15 @@
         {
           "key": "pendingUserId",
           "name": "pending_user_id",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "pendingAudience",
+          "name": "pending_audience",
           "type": "text",
           "notNull": false,
           "primaryKey": false,
@@ -5806,6 +5824,15 @@
           "default": null
         },
         {
+          "key": "userId",
+          "name": "user_id",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "kind",
           "name": "kind",
           "type": "text",
@@ -7514,6 +7541,112 @@
     },
     {
       "module": "payments",
+      "key": "credits",
+      "identifier": "payments_credits",
+      "name": "payments_credits",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "driver",
+          "name": "driver",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "ref",
+          "name": "ref",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "paymentId",
+          "name": "payment_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "amount",
+          "name": "amount",
+          "type": "bigint",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "currency",
+          "name": "currency",
+          "type": "char(3)",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "driver",
+            "ref",
+            "payment_id"
+          ],
+          "unique": true
+        },
+        {
+          "name": null,
+          "columns": [
+            "payment_id"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "payment_id"
+          ],
+          "table": "payments_payments",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ]
+    },
+    {
+      "module": "payments",
       "key": "entitlements",
       "identifier": "payments_entitlements",
       "name": "payments_entitlements",
@@ -8215,6 +8348,15 @@
           "default": null
         },
         {
+          "key": "checkedAt",
+          "name": "checked_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "createdAt",
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -8264,6 +8406,15 @@
             "driver",
             "state",
             "created_at"
+          ],
+          "unique": false
+        },
+        {
+          "name": null,
+          "columns": [
+            "driver",
+            "state",
+            "updated_at"
           ],
           "unique": false
         },

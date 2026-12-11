@@ -12,8 +12,8 @@ sources:
   - modules/http/ts/src/services/client-ip.mts
   - modules/http/ts/src/testing/index.mts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:ee58607ede0ceff2647cd1b7d8731c644e391534ed1f72f0ebf175998a8964fa
+  commit: 9f0160f6a
+  hash: sha256:7a611ce76ab351f49f1b1044310c84b3695c61c2ac93b324a70048f5a9c1e213
 ---
 
 # Requests and Responses
@@ -112,6 +112,7 @@ can come from two sources only when the values are equal. Two values answer 400
 | A key in one source only. | Merged. |
 | A key in two sources with equal values. A body value is equal when it is a string, a number or a boolean whose `String()` form equals the query or path string. | Merged. |
 | A key in two sources with other values, or a body object, array or `null` against a string. | 400 `http.input.conflict`. The message names the key and the two sources, and no value. The answer also has `key` and `sources`. |
+| A query name or a form field repeated with two values, such as `?id=1&id=2`. A repeat with one value is merged. | 400 `http.input.conflict`. The message names the key and its source, and no value. `sources` names that source twice. |
 | A JSON body that is not an object. | `input` is the body. No compare runs. |
 
 The handler also gets `body`: the parsed JSON or form body alone, or `undefined` when the request

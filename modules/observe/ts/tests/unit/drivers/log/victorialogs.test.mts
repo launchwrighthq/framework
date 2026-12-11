@@ -1,6 +1,6 @@
 import type { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { driverLogger, VictoriaLogsDriver } from '../../../../src/index.mts';
+import { driverLogger, type FetchLike, VictoriaLogsDriver } from '../../../../src/index.mts';
 import { recorded } from '../../../support/recorded.mts';
 import { stalledFetch } from '../../../support/stalled.mts';
 
@@ -39,5 +39,32 @@ describe('VictoriaLogsDriver on a stalled endpoint', () => {
     );
     expect(err?.code).toBe('observe.log.send');
     expect((err?.cause as LaunchwrightError | undefined)?.code).toBe('observe.http.unavailable');
+  });
+});
+
+describe('VictoriaLogsDriver service', () => {
+  /** The `service` of each line that a driver with `cfg` and `target` sends. */
+  async function sentServices(cfg: Record<string, unknown>, target?: { app?: string }): Promise<unknown[]> {
+    const bodies: string[] = [];
+    const fetch: FetchLike = async (_url, init) => {
+      bodies.push(init.body);
+      return new Response(null, { status: 204 });
+    };
+    const d = new VictoriaLogsDriver({ url: 'http://victorialogs:9428', ...cfg }, { fetch, ...(target !== undefined ? { target } : {}) });
+    await d.write({ level: 'info', msg: 'x' });
+    await d.flush();
+    return bodies.flatMap((b) => b.trim().split('\n')).map((line) => (JSON.parse(line) as { service: unknown }).service);
+  }
+
+  it('labels each line with the app of its target', async () => {
+    expect(await sentServices({}, { app: 'acme' })).toEqual(['acme']);
+  });
+
+  it('keeps the service of the config over the target', async () => {
+    expect(await sentServices({ service: 'billing' }, { app: 'acme' })).toEqual(['billing']);
+  });
+
+  it('keeps the service app without a target or without an app', async () => {
+    expect([await sentServices({}), await sentServices({}, {})]).toEqual([['app'], ['app']]);
   });
 });

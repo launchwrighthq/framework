@@ -1,9 +1,9 @@
 """Schedules: a job kind that runs on a cron, dispatched by one leader.
 
 TS twin: ``services/schedule.mts``. Both sides use the table ``queue_schedules`` and the leader
-lock ``queue.scheduler.<app>`` (``queue.scheduler`` without an app). A leader claims a due slot in
-the row before it dispatches, and both sides name a slot the same way in the dedupe key, so one
-slot runs once even when two apps or a TS and a Python scheduler share the database.
+lock ``queue.scheduler.<app>`` (``queue.scheduler`` without an app). A leader moves the row past a
+due slot only while the row still names it, and both sides name a slot the same way in the dedupe
+key, so one slot runs once even when two apps or a TS and a Python scheduler share the database.
 """
 
 from __future__ import annotations
@@ -149,6 +149,10 @@ class Schedule:
 #: Dispatch one job of ``kind`` with the dedupe key of its slot. Return the job id.
 type ScheduleDispatch = Callable[[str, str], Awaitable[str]]
 
+#: Dispatch one job of ``kind`` with the dedupe key of its slot on ``conn``, the open transaction
+#: of the slot claim, for example ``manager.dispatch(job, {}, dedupe_key=key, conn=conn)``.
+type ScheduleTxDispatch = Callable[[str, str, psycopg.AsyncConnection[DictRow]], Awaitable[str]]
+
 type Connect = Callable[[], Awaitable[psycopg.AsyncConnection[DictRow]]]
 
 
@@ -164,6 +168,10 @@ class Scheduler:
     ``lock`` replaces that lock. Two apps on one database hold two locks, so each app runs its own
     schedules. A new schedule first runs at its next due time, not at once. A missed slot runs
     once, then the schedule moves to the next due time after now.
+
+    With ``dispatch_in``, the claim of a slot and its job commit in one transaction (a driver with
+    job rows in the schedule database). Without it, ``dispatch`` runs first with the dedupe key of
+    the slot and the row moves after it, so a crash between the two runs the slot again.
     """
 
     def __init__(
@@ -176,9 +184,11 @@ class Scheduler:
         lock: LeaderLock | None = None,
         connect: Connect | None = None,
         logger: logging.Logger | None = None,
+        dispatch_in: ScheduleTxDispatch | None = None,
     ) -> None:
         self._url = url
         self._dispatch = dispatch
+        self._dispatch_in = dispatch_in
         self._table = sql.Identifier(table)
         self.lock = lock or LeaderLock(scheduler_lock_name(app), url)
         self._connect = connect
@@ -277,26 +287,27 @@ class Scheduler:
     async def _run(
         self, conn: psycopg.AsyncConnection[DictRow], s: Schedule, row: DictRow, now: datetime
     ) -> bool:
-        """Claim the due slot of ``row``, then dispatch it. False when another leader claimed it.
+        """Dispatch the due slot of ``row`` and move the row to its next due time after ``now``,
+        only while the row still names the slot. False when another leader moved it first.
 
-        The claim moves the row to its next due time after ``now`` only while the row still names
-        the slot. A failed dispatch gives the slot back, so the next tick dispatches it again.
+        A failed or cancelled dispatch leaves the slot due, so the next tick dispatches it again.
         """
         slot: datetime = row["next_run_at"]
-        nxt = next_run(s.cron, now)
+        key = slot_key(s.name, slot)
         move = self._q(
             "UPDATE {t} SET last_run_at = %(last)s, next_run_at = %(to)s, updated_at = now()"
             " WHERE name = %(name)s AND next_run_at = %(at)s RETURNING name"
         )
-        cur = await conn.execute(move, {"last": slot, "to": nxt, "name": s.name, "at": slot})
-        if await cur.fetchone() is None:
-            return False
-        try:
-            await self._dispatch(s.kind, slot_key(s.name, slot))
-        except Exception:
-            back = {"last": row["last_run_at"], "to": slot, "name": s.name, "at": nxt}
-            await conn.execute(move, back)
-            raise
+        params = {"last": slot, "to": next_run(s.cron, now), "name": s.name, "at": slot}
+        if self._dispatch_in is not None:
+            async with conn.transaction():
+                if await (await conn.execute(move, params)).fetchone() is None:
+                    return False
+                await self._dispatch_in(s.kind, key, conn)
+        else:
+            await self._dispatch(s.kind, key)
+            if await (await conn.execute(move, params)).fetchone() is None:
+                return False
         self._log.debug("queue.schedule.dispatched schedule=%s kind=%s", s.name, s.kind)
         return True
 

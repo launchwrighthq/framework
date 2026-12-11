@@ -28,8 +28,8 @@ sources:
   - contracts/jobs/states.json
   - contracts/jobs/table.json
 synced:
-  commit: 29ff05ad0
-  hash: sha256:efbaff1a221f0d2b90a9a52bc5a17c474875f32a0619ab008ba578a63249dc46
+  commit: 2a8fa7438
+  hash: sha256:d80b28fc6bff93a8528e405e0b51889432d40834a01a388106d92755c35623c8
 ---
 
 # Queues
@@ -166,6 +166,9 @@ The `bullmq` driver has these keys:
 | `stalledIntervalMs` | 5000 | The shortest time between two stalled checks of one wake queue in one process. |
 | `pollOnly` | `[]` | Kind patterns whose jobs get no wake message (see [Lanes](#lanes)). |
 | `pollSliceMs` | 100 | The sleep between two reads of the wake queues. |
+| `wakeLockMs` | 30000 | The BullMQ lock of a taken wake message. A taker that dies holds the message for this long. |
+| `maxStalls` | 1 | The stalls of one wake message after which BullMQ marks it failed. |
+| `connectTimeoutMs` | 5000 | The connect timeout and the timeout of one Redis command. |
 
 The TS driver keeps the job rows in the database of `DB`. A Python app takes the database URL and
 the table names from section `db`, so a Python app on `bullmq` needs the `db` section. Without a
@@ -566,8 +569,8 @@ acknowledges the wake message. A wake whose generation is lower than the row's i
 With the `bullmq` driver, each lane has the BullMQ queue `wake-<lane>` under the key prefix
 `prefix`. A wake message holds `{ id, generation }`, and its BullMQ job id is
 `<job id>.<generation>`, so a second wake of one job and generation adds nothing. An idle worker
-takes one message of its lanes with a BullMQ lock of 30 seconds, claims the row and commits, then
-removes the message. A lane name with a colon fails with `queue.bullmq.lane`, because BullMQ
+takes one message of its lanes with a BullMQ lock of `wakeLockMs` (30 seconds), claims the row
+and commits, then removes the message. A worker with no job kind takes no message. A lane name with a colon fails with `queue.bullmq.lane`, because BullMQ
 refuses a colon in a queue name.
 
 | Case on `bullmq` | Behavior |
@@ -575,9 +578,9 @@ refuses a colon in a queue name.
 | Stale message | A wake whose generation is lower than the row's claims nothing and is removed. |
 | Poison message | Data that is not `{ id, generation }` logs `queue.bullmq.poison` and is removed. |
 | Failed claim | A database error returns the message to its queue and raises `queue.bullmq.claim`. |
-| Failed send | The log gets the warning `queue.bullmq.publish_failed`. The dispatch returns the id, because the row is saved. |
+| Failed send | A Redis outage logs the warning `queue.bullmq.publish_failed`. Python logs any other error as the error `queue.bullmq.publish_error` with its stack. The dispatch returns the id, because the row is saved. |
 | Failed read | `queue.bullmq.consume`. The worker logs it and polls. |
-| Dead taker | A process runs the BullMQ stalled check on a wake queue before it reads it, at most once per `stalledIntervalMs`. A message whose lock ended returns to its queue once. After its second stall, the next taker removes it and claims nothing. |
+| Dead taker | A process runs the BullMQ stalled check on a wake queue before it reads it, at most once per `stalledIntervalMs`. A message whose lock ended returns to its queue `maxStalls` times (1). After the next stall, the next taker removes it and claims nothing. |
 | Lost message | The claim poll finds the job within `worker.pollMs`. |
 
 A dispatch in the caller's transaction and a job with a later `runAt` send no wake message. The
@@ -600,8 +603,9 @@ queue: {
 
 A Python lane pattern may end with one payload rule. `podcasts.*[tier=paid]` matches a job of a
 matching kind whose payload field `tier` reads `paid`, as Postgres `payload->>'tier'` reads it.
-The longest pattern wins, so `podcasts.*[tier=paid]` beats `podcasts.*`. TS reads such a pattern
-as a kind pattern that matches no kind, so enqueue the jobs of a payload lane from Python.
+The longest pattern wins, so `podcasts.*[tier=paid]` beats `podcasts.*`. The `rabbitmq` and
+`bullmq` drivers of TS and Python send the wake of such a job to the queue of the payload lane.
+The TS claim reads no lane route, so a TS worker claims a job of its kinds in any lane.
 
 ### Process Roles {#process-roles}
 
@@ -758,7 +762,9 @@ A thread renews the lease every `worker.heartbeatMs`. A lost lease makes the nex
 `queue.job.cancelled`. `SyncWorker(heartbeat_ms=None)` starts no heartbeat thread, and the lease
 then ends after `lease_ms`. A driver with `shares_connection = True`, such as the driver of
 `bind_queue`, refuses a heartbeat thread with `queue.worker.heartbeat`. SIGTERM and SIGHUP stop the claim, and the running job gets
-`worker.drainSeconds` (60) to end. `process_lanes` reads the lanes of a process from
+`worker.drainSeconds` (60) to end. After that, the worker interrupts the handler with a Python
+exception, so a handler in one long C call ends only when that call returns. A handler that
+returns at the deadline is never interrupted. `process_lanes` reads the lanes of a process from
 `contracts/apps.json`. An `async def` handler raises `queue.job.handler`.
 
 To build a worker yourself, pass the settings and hooks as one object:
@@ -799,9 +805,11 @@ with Session(engine) as session:
     session.commit()
 ```
 
-`wake` runs only after the commit of a `Session` or an `AsyncSession`, and a rollback drops it. A
-connection has no commit hook, so the claim poll finds the job. On `rabbitmq` and `bullmq`, pass
-`driver.publish_wake` as `wake` to send the wake message of the job. `IntervalRunner(url=)` runs
+`wake` runs only after the commit of a `Session`, an `AsyncSession` or the transaction of an
+`AsyncConnection`, and a rollback drops it. A sync `Connection` has no commit hook, so the claim
+poll finds the job. On `rabbitmq` and `bullmq`, pass `driver.publish_wake` as `wake` of a sync
+writer to send the wake message of the job, and `driver.wake` to an async writer. On a thread that
+runs an event loop, `publish_wake` of `bullmq` raises `queue.bullmq.loop` and sends nothing. `IntervalRunner(url=)` runs
 periodic Python work under a leader lock, as [Scheduling](scheduling.md) describes for TS.
 
 Pass `driver=` to `enqueue_sync` or `enqueue` with the configured driver. The job then goes to the
@@ -858,11 +866,17 @@ from launchwright.queue import Outbox, Scheduler, retention_job, schedule_retent
 prune = retention_job(manager, Outbox(url))
 worker = manager.worker([prune, transcode_episode])
 defs = {prune.kind: prune}
-scheduler = Scheduler(url, lambda kind, key: manager.dispatch(defs[kind], {}, dedupe_key=key))
+scheduler = Scheduler(
+    url,
+    lambda kind, key: manager.dispatch(defs[kind], {}, dedupe_key=key),
+    dispatch_in=lambda kind, key, conn: manager.dispatch(defs[kind], {}, dedupe_key=key, conn=conn),
+)
 schedule_retention(scheduler, manager.settings)
 ```
 
-The dispatch takes the job definition, so the job gets 3 attempts, as in TS.
+The dispatch takes the job definition, so the job gets 3 attempts, as in TS. `dispatch_in` writes
+the job in the transaction that claims the slot, as [Scheduling](scheduling.md#how-a-slot-runs)
+describes.
 
 The job runs the deletes of the TS job with the same SQL and the same `retention` keys. It deletes
 settled effects of ended jobs after `effectsDays` (30), ended jobs and delivered or dead outbox

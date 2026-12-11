@@ -56,7 +56,7 @@ launcher = true                    # a launcher sets it; no env file holds it
 | Field | Type | Loader, `lw dev` and release env | Templates | Layout check |
 |---|---|---|---|---|
 | `example` | The type of the key. The registry checks it like `default`. | Never read. A key with only an example stays unset. The loader and the release env report a required one as missing. | Shown when the key has no `default`. A key with both shows the `default`. A secret key stays blank. | No change. |
-| `launcher` | Boolean, default false. | No change. | Left out of `.env.example`, `.env.<env>.example` and `.env.ci.example`. | A plain env file that holds the key fails L4, because the master does not hold it. |
+| `launcher` | Boolean, default false. The registry refuses it with `required = true`. | No change. | Left out of `.env.example`, `.env.<env>.example` and `.env.ci.example`. | A plain env file that holds the key fails L4, because the master does not hold it. |
 
 Use `example` for a value that helps the reader fill the file. Use `default` only for a value that
 production may run with: the loader, `lw dev` and the release env fall back to `default`. Use

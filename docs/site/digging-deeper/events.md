@@ -17,8 +17,8 @@ sources:
   - modules/*/ts/src/events.mts
   - tools/repo/event-register.mts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:d4c72cb69ba747e54e936a37ef8499d9fc317e865defad0a2826a6b144c86602
+  commit: 2a8fa7438
+  hash: sha256:86799d3fca5ce1ba784e7d9a0f09f14babe1ed313be21735ccec662741cb72a1
 ---
 
 # Events
@@ -414,7 +414,8 @@ bus.set_transport(outbox.publish)
 the row joins it and a rollback drops it. A SQLAlchemy `AsyncConnection` or `AsyncSession` and a
 psycopg `AsyncConnection` work. Without a transport, the bus runs the handlers after `conn`
 commits, and never after a rollback. `launchwright.db` adds that commit hook for a SQLAlchemy
-`AsyncConnection`, `AsyncSession` or `Session`. A handler that fails after the commit is logged
+`AsyncConnection` on psycopg, an `AsyncSession` or a `Session`. The hook of an `AsyncConnection`
+waits for the end of its commit and never polls. A handler that fails after the commit is logged
 as `kernel.event.handler`, and `await bus.settled()` waits for the handlers that a commit started:
 
 ```python

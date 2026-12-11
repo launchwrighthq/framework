@@ -2,7 +2,7 @@ import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { Batch, reportToStderr } from '../../services/batch.mts';
 import { type FetchLike, globalFetch, type HttpOptions, httpConfig, post, request } from '../../services/http.mts';
 import { batchConfig, type LogLine, toLine } from '../../services/records.mts';
-import { type DriverStamp, type StampOption, stampOf } from '../../services/stamp.mts';
+import { type DriverStamp, type StampOption, stampOf, type TargetOption } from '../../services/stamp.mts';
 import { LOG_SPEC_VERSION, type LogDriver, type LogEntry, type LogQuery, type LogRecord } from './contract.mts';
 
 export const victoriaLogsConfig = z.strictObject({
@@ -10,7 +10,7 @@ export const victoriaLogsConfig = z.strictObject({
   url: z.url(),
   /** True: LogManager leaves this driver out when `url` is absent or empty. */
   optional: z.boolean().default(false),
-  /** The value of the `service` field of each line. */
+  /** The value of the `service` field of each line. Default: the app of the target, else `app`. */
   service: z.string().min(1).default('app'),
   /** Fields that name the log stream (`_stream_fields`). */
   streamFields: z.array(z.string().min(1)).default(['service']),
@@ -31,6 +31,7 @@ const QUERY_RESERVED = new Set(['_msg', '_time', 'level', '_stream', '_stream_id
 /**
  * Sends lines to the VictoriaLogs JSON line ingest API (`POST /insert/jsonline`).
  * Each line holds `_msg`, `_time`, `level`, `service`, `version`, `release` and the redacted fields.
+ * Without a `service` in the config, `service` is the app of `target`, else `app`.
  */
 export class VictoriaLogsDriver extends BaseDriver implements LogDriver {
   private readonly cfg: VictoriaLogsConfig;
@@ -38,9 +39,10 @@ export class VictoriaLogsDriver extends BaseDriver implements LogDriver {
   private readonly batch: Batch<LogLine>;
   private readonly stamp: DriverStamp;
 
-  constructor(cfg: Record<string, unknown>, opts: HttpOptions & StampOption = {}) {
+  constructor(cfg: Record<string, unknown>, opts: HttpOptions & StampOption & TargetOption = {}) {
     super('victorialogs', LOG_SPEC_VERSION, ['batch', 'query']);
-    this.cfg = victoriaLogsConfig.parse(cfg);
+    const app = opts.target?.app;
+    this.cfg = victoriaLogsConfig.parse(app === undefined ? cfg : { service: app, ...cfg });
     this.fetchFn = opts.fetch ?? globalFetch;
     this.stamp = stampOf(opts);
     this.batch = new Batch((lines) => this.send(lines), this.cfg.batchSize, this.cfg.flushMs, reportToStderr('victorialogs'), 'victorialogs', opts.limits);

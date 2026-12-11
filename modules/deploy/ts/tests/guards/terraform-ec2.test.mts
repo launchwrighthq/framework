@@ -56,9 +56,13 @@ describe('ssh_cidrs of the ec2 root', () => {
     expect(network.match(/from_port\s*=\s*22\n/g)).toHaveLength(1);
   });
 
-  it('refuses 0.0.0.0/0 in the root and in the network module', () => {
+  it('refuses a range wider than /8 in the root and in the network module', () => {
     for (const text of [rootVars, networkVars]) {
-      expect(hclBlock(hclBlock(text, 'variable "ssh_cidrs"'), 'validation')).toContain('!contains(var.ssh_cidrs, "0.0.0.0/0")');
+      const validation = hclBlock(hclBlock(text, 'variable "ssh_cidrs"'), 'validation');
+      const prefix = /can\(cidrnetmask\(c\)\) && can\(regex\("([^"]+)", c\)\)/.exec(validation);
+      const re = new RegExp(prefix?.[1] ?? '(?!)');
+      expect(['0.0.0.0/0', '0.0.0.0/1', '128.0.0.0/1', '10.0.0.0/7'].filter((c) => re.test(c))).toEqual([]);
+      expect(['10.0.0.0/8', '100.64.0.0/10', '203.0.113.10/32'].filter((c) => !re.test(c))).toEqual([]);
     }
   });
 });
@@ -119,6 +123,13 @@ describe('the instance of the ec2 root', () => {
     expect(hclBlock(instance, 'lifecycle')).toMatch(/ignore_changes\s*=\s*\[ami, user_data, root_block_device\[0\]\.encrypted\]/);
   });
 
+  it('warns at plan when the live box ran older user data or has a plain root volume', () => {
+    const check = hclBlock(box, 'check "box_first_boot"');
+    expect(check).toMatch(/condition\s*=\s*aws_instance\.app\.user_data == sha1\(local\.user_data\)\n/);
+    expect(check).toMatch(/condition\s*=\s*aws_instance\.app\.root_block_device\[0\]\.encrypted\n/);
+    expect(check.match(/terraform apply -replace=module\.ec2\.aws_instance\.app/g)).toHaveLength(2);
+  });
+
   it('takes the Ubuntu 24.04 image in the architecture that the instance type reports', () => {
     expect(hclBlock(box, 'data "aws_ec2_instance_type" "app"')).toMatch(/instance_type\s*=\s*var\.instance_type/);
     expect(box).toMatch(/image_arch\s*=\s*contains\(data\.aws_ec2_instance_type\.app\.supported_architectures, "arm64"\) \? "arm64" : "amd64"/);
@@ -145,6 +156,11 @@ describe('the CI policy of the ec2 root', () => {
     const refresh = statements.find((s) => s.sid === 'TerraformRefreshRead');
     expect(refresh?.actions).toEqual(expect.arrayContaining(['ec2:Describe*', 'rds:Describe*', 'iam:GetRole', 'iam:GetInstanceProfile', 's3:GetBucket*']));
     expect(refresh?.actions.filter((a) => !/^[a-z0-9-]+:(Describe|List|Get|BatchGet)/.test(a))).toEqual([]);
+  });
+
+  it('says that the CI role reads the member database password', () => {
+    const variable = hclBlock(read('modules', 'deploy-policy', 'variables.tf'), 'variable "refresh_parameter_arns"');
+    expect(variable).toContain('a workflow that assumes it reads the member database password, which the state holds too');
   });
 
   it('reads a parameter value by name only, never on every resource', () => {

@@ -38,6 +38,8 @@ export function buildProfile(name: string, cfg: ProfileConfig, fetchFn?: typeof 
     bindsSchema: cfg.bindsSchema ?? BINDS_SCHEMA.has(cfg.driver),
     alwaysThinks: cfg.alwaysThinks,
     noTemperature: cfg.noTemperature,
+    ...(cfg.noForcedTool === undefined ? {} : { noForcedTool: cfg.noForcedTool }),
+    ...(cfg.noDisabledThinking === undefined ? {} : { noDisabledThinking: cfg.noDisabledThinking }),
     ...(cfg.maxInflight ? { maxInflight: cfg.maxInflight } : {}),
     ...(cfg.providerOptions ? { providerOptions: cfg.providerOptions } : {}),
     ...(fetchFn ? { fetch: fetchFn } : {}),

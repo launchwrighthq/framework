@@ -5,7 +5,7 @@
 //   node local-access.mjs --config <file> --listen <address>:<port> [--listen ...] [--log <file>]
 //   node local-access.mjs --config <file> --inetd [--log <file>]     one connection on stdin (launchd)
 // The config file is JSON: { tailscale, certDir, certMaxAgeHours, instances: [{ name, dnsName,
-// endpoint }], lan?: { address, allow } }. The program reads it again for each connection.
+// endpoint }], lan?: { address, allow } }. The program reads it again when its mtime changes.
 import { execFile } from 'node:child_process';
 import { appendFileSync, chmodSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import net from 'node:net';
@@ -18,6 +18,10 @@ const HOUR_MS = 3_600_000;
 const CERT_RETRY_MS = 60_000;
 /** The time that one tailscale call gets. `tailscale cert` waits for the certificate authority. */
 const RUN_TIMEOUT_MS = 120_000;
+/** The time that one answer of `tailscale serve status` serves the connections of its port. */
+export const TARGET_CACHE_MS = 5_000;
+/** The open connections of one listener. Past it, the listener closes each new connection at once. */
+export const MAX_CONNECTIONS = 256;
 
 /** An error with a code, so a caller and a test can tell the faults apart. */
 function fail(code, message) {
@@ -198,8 +202,42 @@ function certificateStore(deps) {
   return { files, context };
 }
 
+/**
+ * The Serve target of each instance and port, from one `tailscale serve status` per `ttlMs`. Many
+ * connections at once share one call. A failed call is not kept.
+ */
+export function serveTargets(deps, ttlMs = TARGET_CACHE_MS) {
+  const cache = new Map();
+  const keyOf = (instance, port) => `${instance.endpoint ?? ''}\n${port}`;
+  return {
+    get(config, instance, port) {
+      const key = keyOf(instance, port);
+      const held = cache.get(key);
+      if (held !== undefined && deps.now() - held.at < ttlMs) return held.target;
+      const target = deps.run(config.tailscale, [...daemonArgs(instance.endpoint), 'serve', 'status', '--json']).then((out) => serveTarget(out, port));
+      cache.set(key, { at: deps.now(), target });
+      target.catch(() => cache.delete(key));
+      return target;
+    },
+    /** Forgets the target of a port whose program did not answer: the next connection asks again. */
+    drop(instance, port) {
+      cache.delete(keyOf(instance, port));
+    },
+  };
+}
+
+/** The checked config of `file`, read again only when its mtime changes. */
+export function configReader(file) {
+  let held;
+  return () => {
+    const mtime = statSync(file).mtimeMs;
+    if (held === undefined || held.mtime !== mtime) held = { mtime, config: checkConfig(JSON.parse(readFileSync(file, 'utf8'))) };
+    return held.config;
+  };
+}
+
 /** Sends the bytes of an open TLS connection to the Serve target of its instance, or answers 502. */
-async function forward(socket, config, deps) {
+async function forward(socket, config, deps, targets) {
   const instance = findInstance(config.instances, socket.servername);
   const refuse = (reason) => {
     socket.resume();
@@ -207,14 +245,17 @@ async function forward(socket, config, deps) {
   };
   let target;
   try {
-    target = serveTarget(await deps.run(config.tailscale, [...daemonArgs(instance.endpoint), 'serve', 'status', '--json']), socket.localPort);
+    target = await targets.get(config, instance, socket.localPort);
   } catch (err) {
     deps.log(`local access: no Serve status of the instance ${instance.name}: ${err.message}`);
     return refuse('has no daemon that answers. Start its dev run');
   }
   if (target === undefined) return refuse(`has no Serve handler on port ${socket.localPort}. Start its dev run`);
   const upstream = net.connect(target);
-  upstream.once('error', () => refuse(`has a Serve handler for port ${target.port}, and no program listens there. Start its dev run`));
+  upstream.once('error', () => {
+    targets.drop(instance, socket.localPort);
+    refuse(`has a Serve handler for port ${target.port}, and no program listens there. Start its dev run`);
+  });
   upstream.once('connect', () => {
     upstream.removeAllListeners('error');
     upstream.on('error', () => socket.destroy());
@@ -226,11 +267,13 @@ async function forward(socket, config, deps) {
 
 /**
  * Local access on the given parts. `readConfig()` gives the checked config for each connection.
- * `deps` holds `run(file, args)` (resolves with stdout), `now()`, `log(line)` and `platform`.
- * `accept(socket)` takes one TCP connection: it closes a LAN peer outside the allowlist, else starts TLS.
+ * `deps` holds `run(file, args)` (resolves with stdout), `now()`, `log(line)`, `platform` and an
+ * optional `maxConnections`. `accept(socket)` takes one TCP connection: it closes a LAN peer
+ * outside the allowlist, else starts TLS.
  */
 export function createLocalAccess(readConfig, deps) {
   const certificates = certificateStore(deps);
+  const targets = serveTargets(deps);
   const servers = [];
   const tlsServer = tls.createServer({
     SNICallback(serverName, done) {
@@ -255,7 +298,7 @@ export function createLocalAccess(readConfig, deps) {
   tlsServer.on('secureConnection', (socket) => {
     socket.on('error', () => socket.destroy());
     Promise.resolve()
-      .then(() => forward(socket, readConfig(), deps))
+      .then(() => forward(socket, readConfig(), deps, targets))
       .catch((err) => {
         deps.log(`local access: a connection for ${socket.servername} failed: ${err.message}`);
         socket.destroy();
@@ -284,6 +327,7 @@ export function createLocalAccess(readConfig, deps) {
     const bound = [];
     for (const { address, port } of listeners) {
       const server = net.createServer(accept);
+      server.maxConnections = deps.maxConnections ?? MAX_CONNECTIONS;
       servers.push(server);
       await new Promise((resolve, reject) => {
         server.once('error', reject);
@@ -317,7 +361,7 @@ export async function main(argv) {
   // Under launchd, stdout and stderr are the connection, so a line goes to the log file or nowhere.
   const print = args.inetd ? () => undefined : (line) => console.log(line);
   const log = args.log === undefined ? print : (line) => appendFileSync(args.log, `${new Date().toISOString()} ${line}\n`);
-  const access = createLocalAccess(() => checkConfig(JSON.parse(readFileSync(args.config, 'utf8'))), { run: runTool, now: () => Date.now(), log, platform: process.platform });
+  const access = createLocalAccess(configReader(args.config), { run: runTool, now: () => Date.now(), log, platform: process.platform });
   if (args.inetd) {
     const socket = new net.Socket({ fd: 0, readable: true, writable: true });
     socket.once('close', () => process.exit(0));

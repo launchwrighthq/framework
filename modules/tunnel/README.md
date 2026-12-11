@@ -67,7 +67,7 @@ exists when its state folder exists. `lw dev tailnet add <instance>` makes it.
 | Windows | `<root>\<i>\` | The named pipe `\\.\pipe\<pipePrefix><i>` |
 
 The root is driver key `tailnetDir`, else `DEV_TAILNET_DIR`, else
-`${XDG_STATE_HOME:-~/.local/state}/dev-tailscale`. `pipePrefix` is a driver key with the default
+`${XDG_STATE_HOME:-~/.local/state}/dev-tailscale` (`%LOCALAPPDATA%\dev-tailscale` on Windows). `pipePrefix` is a driver key with the default
 `dev-tailscale-`, and a dev run sets it from the machine file. `open(port, { socket })` takes an
 endpoint as it is, and the driver starts no daemon for it. Every `tailscale` call of an instance
 tunnel carries `--socket <endpoint>`. Each endpoint has its own HTTPS ports, so the first tunnel
@@ -86,7 +86,10 @@ Local access).
 2. The state folder exists and no daemon answers. The driver starts
    `<daemonBinary> --tun=userspace-networking --statedir=<folder> --socket=<endpoint> --port=0`.
    It waits for backend state `Running`, at most `daemonTimeoutMs`. It writes the pid into
-   `<folder>/lw-daemon.pid`.
+   `<folder>/lw-daemon.pid`. The start lock `<folder>/lw-daemon.lock` covers the check, the start
+   and the pid file, so two runs that start at once start one daemon. The second run waits at
+   most twice `daemonTimeoutMs`, then uses that daemon. A lock of a process that no longer runs
+   is removed. A lock that a live process holds past the wait gives `tunnel.tailscale.busy`.
 3. No state folder exists. `open()` rejects with `tunnel.tailscale.socket`. The message names the
    instance, the folder and `lw dev tailnet add <instance>`.
 
@@ -125,19 +128,19 @@ that is not the expected JSON gives `tunnel.tailscale.status`.
 | Function | What it does |
 |---|---|
 | `ensureDaemon(ref, tools, { platform, goal })` | Gives the daemon of an instance by the three cases above. Goal `running` waits for backend state `Running`. Goal `answers` waits only until the daemon takes a call. `owner` is `ours` or `external`, and `stop()` leaves an external daemon up. |
-| `joinInstance(name, opts, deps)` | Makes the state folder (mode 0700), starts the daemon, runs `tailscale up --login-server=<url> --hostname=<node name>` with `--advertise-tags` and `--auth-key` when given, and stops a daemon that it started. `joined` is false for a node that already runs. A new folder goes when the join fails. |
+| `joinInstance(name, opts, deps)` | Makes the state folder (mode 0700), starts the daemon, runs `tailscale up --login-server=<url> --hostname=<node name>` with `--advertise-tags` and `--auth-key=file:<path>` when given, and stops a daemon that it started. `joined` is false for a node that already runs. A new folder goes when the join fails. |
 | `removeInstance(name, deps)` | Logs the node out and deletes the state folder. Under a daemon that `lw` did not start, it logs the node out, keeps the folder and throws `tunnel.tailnet.external`. |
 | `listInstances(deps)`, `instanceState(name, deps)` | The state of each instance: `daemon` (`ours`, `external` or `stopped`), `backendState`, `dnsName`, `endpoint` and `tags`. They start and stop nothing. |
 | `renderNodeName(template, instance, machine)` | The node name from the `nodeName` template. A result that is no DNS label throws `tunnel.tailnet.node-name`. |
 
-An auth key is a value in `JoinOptions.authKey`. An error of `tailscale up` shows it as
-`[redacted]`.
+An auth key is a file path in `JoinOptions.authKeyFile`. `tailscale up` gets
+`--auth-key=file:<path>` and reads the key itself, so the key is in no process argument list.
 
 ## The machine file
 
 A fact of one machine or one tailnet lives in `<machine folder>/tailnet.toml`, never in a project
 repository. The machine folder is the config folder of `lw`: `LW_CONFIG_DIR`, else
-`$XDG_CONFIG_HOME/launchwright`, else `~/.config/launchwright`. The command layer reads the file
+`$XDG_CONFIG_HOME/launchwright`, else `%LOCALAPPDATA%\launchwright` on Windows and `~/.config/launchwright` on Linux and macOS. The command layer reads the file
 and gives the values to the services. `readMachineFile(source, facts, parse)` takes the file text
 (null for a missing file), the facts of the machine and a TOML parser, such as `parse` of
 `smol-toml`.
@@ -156,17 +159,17 @@ Each key is optional. An unknown key, a bad value or text that is not TOML throw
 | `fleet.brokerTags` | `["tag:dev-broker"]` | The tags of a broker instance. |
 | `fleet.hostTags` | `["tag:dev-gpu"]` | The tags of a rented host that joins (see the `gpu` README). |
 | `fleet.credentialFile` | `<machine folder>/tailnet-api-credential` | The API credential file of the host join. |
-| `fleet.keyTtlSeconds` | `3600` | The life of a join key. |
+| `fleet.keyTtlSeconds` | `900` | The life of a join key. |
 | `local.address` | `127.0.0.2` | The loopback address of local access. |
 | `local.node` | The Node binary that runs `lw` | The Node binary of the local access service. |
 | `local.certMaxAgeHours` | `12` | The age at which the program asks for the certificate again. |
 | `lan.address` | none | The LAN address of this machine. `lw dev tailnet lan on` writes it. |
 | `lan.allow` | `[]` | The allowed IPv4 addresses or CIDRs. `lw dev tailnet lan on` writes it. |
-| `lan.dnsHook` | none | The absolute path of the DNS hook. |
+| `lan.dnsHook` | none | The absolute path of the DNS hook: an executable file. `lw` runs it with no shell, so on Windows it is an `.exe`. A `.cmd`, `.bat` or `.ps1` file does not start there. |
 | `lan.firewall` | `auto` | `auto` writes the firewall rules of LAN access. `none` writes no rule. |
 
 `renderMachineFile(defaults)` gives the text of a new file: each key as a comment line in dotted
-form with its default, such as `# fleet.keyTtlSeconds = 3600`. The text sets no key.
+form with its default, such as `# fleet.keyTtlSeconds = 900`. The text sets no key.
 `setLanAccess(source, lan)` sets or removes `lan.address` and `lan.allow` and keeps each other
 line.
 
@@ -179,8 +182,8 @@ and one block in the hosts file.
 
 | Part | Behavior |
 |---|---|
-| Program | `services/local-access-program.mjs`, one file with Node built-ins only. `local on` copies it to `<machine folder>/local-access.mjs`. For each TLS connection it reads the server name, finds the instance with that DNS name, and reads the target port from `tailscale serve status --json` of that instance. It pipes bytes both ways, so HTTP and websockets pass. |
-| Config | `<machine folder>/local-access.json`: the `tailscale` binary, the instances with their endpoints, the certificate folder and `lan.allow`. The program reads it again for each connection, so a new instance or a new allowlist needs no restart and no administrator. |
+| Program | `services/local-access-program.mjs`, one file with Node built-ins only. `local on` copies it to `<machine folder>/local-access.mjs`. For each TLS connection it reads the server name, finds the instance with that DNS name, and reads the target port from `tailscale serve status --json` of that instance. One answer serves each connection of that port for 5 seconds, and a target that does not answer is asked again at the next connection. It pipes bytes both ways, so HTTP and websockets pass. Each listener holds 256 open connections at most and closes each new one past that. |
+| Config | `<machine folder>/local-access.json`: the `tailscale` binary, the instances with their endpoints, the certificate folder and `lan.allow`. The program reads it again when its mtime changes, so a new instance or a new allowlist needs no restart and no administrator. |
 | Certificate | The program runs `tailscale cert` for a name with no certificate, or with one older than `local.certMaxAgeHours`. The files are in `<machine folder>/local-access-certs`. The key file has mode 0600 on Linux and macOS. |
 | No target | A name with no handler, or with a dead target port, gets HTTP 502 with the line `local access: the instance <name> <reason>.` |
 | Hosts block | One block between `# launchwright tailnet begin` and `# launchwright tailnet end`, with one `<local.address> <dns name>` line per instance. No other line changes. The file is `/etc/hosts`, or `%SystemRoot%\System32\drivers\etc\hosts` on Windows. A name with a character outside `[a-z0-9.-]` throws `tunnel.tailnet.hosts.name`. |
@@ -226,7 +229,7 @@ IPv4 address or CIDR.
 |---|---|
 | Listener | The service also listens on `lan.address`, on the same ports. The loopback listener stays and has no allowlist. |
 | Allowlist | A connection to an address outside `127.0.0.0/8` is a LAN connection. The program closes it before TLS unless its peer is in `lan.allow`. The log line is `local access: closed a LAN connection from <address>, which lan.allow does not hold.` |
-| Firewall, Linux | With `lan.firewall = "auto"` and `iptables` on the machine, the unit inserts one `INPUT` accept rule per entry at start (`ExecStartPre=+`) and deletes each at stop. A rule limits source, destination address and TCP port, and carries the comment `launchwright-tailnet`. Only `iptables` runs as root. |
+| Firewall, Linux | `iptables` is found at `/usr/sbin/iptables`, `/sbin/iptables` or `/usr/bin/iptables` only. With `lan.firewall = "auto"` and no `iptables` there, `lw dev tailnet` prints one line and writes no rule. With `lan.firewall = "auto"` and `iptables` on the machine, the unit inserts one `INPUT` accept rule per entry at start (`ExecStartPre=+`) and deletes each at stop. A rule limits source, destination address and TCP port, and carries the comment `launchwright-tailnet`. Only `iptables` runs as root. |
 | Firewall, Windows | One Defender Firewall rule named `launchwright-tailnet` with the same three limits. The machine folder keeps its text as `launchwright-tailnet-firewall.ps1`. |
 | Firewall, macOS | No rule. Allow the Node binary in the application firewall by hand. |
 | DNS records | `dnsRecords(instances, address)` gives one `<dns name> A <lan.address>` line per instance. The developer adds each record in the DNS of the gateway. |
@@ -262,7 +265,8 @@ administrator.
 Each platform choice is a pure function with the platform name (`linux`, `darwin` or `win32`) as
 an argument, so a test on Linux checks all three. `platformOf(name)` gives `linux` for each other
 POSIX system. No service reads `process.platform` or the process env. The provider and each
-command call `hostFacts()` at their edge, and a tool driver takes it as `deps.host`.
+command call `hostFacts()` at their edge, and a tool driver takes it as `deps.host`. `deps.host` is
+required: a tool driver and `TunnelManager` built without it is a type error.
 
 | Function | Linux and macOS | Windows |
 |---|---|---|
@@ -329,7 +333,7 @@ Each error is a `LaunchwrightError`.
 | `tunnel.tailscale.down` | Tailscale is not connected. For an instance, the message names the instance, the backend state and `lw dev tailnet add <instance>`. |
 | `tunnel.tailscale.ports` | Each HTTPS port in `httpsPorts` is in use. |
 | `tunnel.tailscale.socket` | The instance has no state folder, or the `socket` path does not exist. For an instance, the message names the folder and `lw dev tailnet add <instance>`. `context` holds `instance`, `stateDir` and `socket`. |
-| `tunnel.tailscale.busy` | The HTTPS port of the daemon serves another local port, and a program listens there. `context` holds `daemon`, `httpsPort` and `port`. |
+| `tunnel.tailscale.busy` | The HTTPS port of the daemon serves another local port, and a program listens there. `context` holds `daemon`, `httpsPort` and `port`. Also: another live process holds the start lock of the instance past the wait. `context` then holds `instance` and `path`. |
 | `tunnel.tailscale.status` | `tailscale status --json` or `tailscale serve status --json` did not print the expected JSON. |
 | `tunnel.tailscale.instance` | The instance name does not match `^[a-z0-9-]{1,30}$`. |
 | `tunnel.ngrok.limit` | A dev run resolves more tunnels to `ngrok` than `drivers.ngrok.maxTunnels`. The `dev` module throws it before a tool starts. `context` holds `consumers` and `maxTunnels`. |
@@ -393,9 +397,10 @@ Keys of one driver:
 | `ngrok` | `authtoken`, `hostname` | The authtoken (given as `NGROK_AUTHTOKEN`) and a fixed hostname (`--url`). |
 | `ngrok` | `maxTunnels` | The tunnels that one account holds at a time (default `1`, the limit of a free account). A dev run with more `ngrok` tunnels fails with `tunnel.ngrok.limit` before a tool starts. |
 | `tailscale` | `httpsPorts`, `funnel` | The HTTPS ports to use per `tailscaled` (default `[443, 8443, 10000]`). `funnel: true` makes the URL public. |
-| `tailscale` | `tailnetDir` | The folder of the dev tailnet instances. Default: `DEV_TAILNET_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/dev-tailscale`. |
+| `tailscale` | `tailnetDir` | The folder of the dev tailnet instances. Default: `DEV_TAILNET_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/dev-tailscale`, or `%LOCALAPPDATA%\dev-tailscale` on Windows. |
 | `tailscale` | `daemonBinary` | The daemon binary of an instance: a name on `PATH`, or a path (default `tailscaled`). |
 | `tailscale` | `daemonTimeoutMs` | The time that `open()` waits for backend state `Running` of a daemon that it starts (default `30000`). |
+| `tailscale` | `handlerConnectMs` | The time that one connect to the local target of an old Serve handler gets, to see if a program listens there (default `1000`). |
 | `tailscale` | `pipePrefix` | The named pipe prefix of an instance on Windows (default `dev-tailscale-`). A dev run sets it from the machine key `pipePrefix`. |
 | `fake` | `domain` | The domain of the fake URLs (default `tunnel.test`). |
 

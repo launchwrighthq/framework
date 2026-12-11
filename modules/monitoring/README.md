@@ -56,7 +56,7 @@ LogsQL rules against VictoriaLogs. Both send to Alertmanager. Without Alertmanag
 | `vmalert/rules/logs/errors.yml` | The LogsQL rules, in groups of `type: vlogs`. |
 | `alertmanager/alertmanager.yml` | Routes, grouping, inhibit rules and receivers. |
 | `caddy/Caddyfile` | One site per hostname, with basic auth. `caddy/monitoring.caddy` in `external` mode. |
-| `blackbox/blackbox.yml` | The `https_2xx` probe module. |
+| `blackbox/blackbox.yml` | The `https_2xx` probe module, and the `http_2xx` module for a `tls internal` site. |
 | `grafana/provisioning/datasources/victoriametrics.yml` | The VictoriaMetrics datasource. |
 | `.lw-files` | The list of files the last write put there. The next write removes a file that went away. |
 
@@ -206,7 +206,7 @@ Section `monitoring`. Every key has a default except the ones a component needs 
 | `alertmanager.groupBy`, `.groupWait`, `.groupInterval`, `.repeatInterval` | `[alertname, service, job]`, `30s`, `5m`, `4h` | Grouping. |
 | `glitchtip.hostname` or `glitchtip.url`, `.secretKey`, `.postgres` | none | Required when GlitchTip is on. `postgres` is `{ mode: bundled, password }` or `{ mode: external, url }`. |
 | `glitchtip.url` | none | The origin of GlitchTip on a private network, in place of `hostname`. `GLITCHTIP_DOMAIN` is the url, and no proxy serves it. An `http://` url names a host in `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `127.0.0.0/8` or `fc00::/7`, or a `*.ts.net` name. An `https://` url takes any host. |
-| `glitchtip.tls` | none | `internal`: the bundled Caddy serves `glitchtip.hostname` with `tls internal`, a certificate of its own CA, for a private name with no public ACME issuer. It needs `hostname` and `proxy.mode: bundled`. `lw monitoring render` prints the root certificate path, `/data/caddy/pki/authorities/local/root.crt` in the `caddy` container (`CADDY_ROOT_CERT`, `rootCertificate(cfg)`, `RenderedStack.rootCertificate`). Install that file in each browser, and in each process that sends events. Blackbox does not probe the site. |
+| `glitchtip.tls` | none | `internal`: the bundled Caddy serves `glitchtip.hostname` with `tls internal`, a certificate of its own CA, for a private name with no public ACME issuer. It needs `hostname` and `proxy.mode: bundled`. `lw monitoring render` prints the root certificate path, `/data/caddy/pki/authorities/local/root.crt` in the `caddy` container (`CADDY_ROOT_CERT`, `rootCertificate(cfg)`, `RenderedStack.rootCertificate`). Install that file in each browser, and in each process that sends events. Blackbox does not trust that CA, so the job `blackbox-http` probes `http://glitchtip:8000/_health/` inside the compose network in place of the site. |
 | `glitchtip.redis` | `{ mode: none }` | `none` sets `VALKEY_URL` empty (Postgres does the cache and queue), `bundled` or `{ mode: external, url }`. |
 | `glitchtip.emailUrl`, `.fromEmail` | none | `EMAIL_URL` and `DEFAULT_FROM_EMAIL`. |
 | `glitchtip.retentionDays`, `.eventRetentionDays`, `.openRegistration` | `30`, `7`, `false` | GlitchTip retention and sign-up. |

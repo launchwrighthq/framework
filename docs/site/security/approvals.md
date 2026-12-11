@@ -11,8 +11,8 @@ sources:
   - modules/approvals/ts/src/console/index.mts
   - modules/approvals/ts/src/console/http/approvals.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:92669d3aee87f14a371faff51d22ccce6ce5ae3438b8a396e48c9a96946c4e46
+  commit: 9f0160f6a
+  hash: sha256:071275f1931ee438b1f7aa45711ccb1394e3bd65522f594bfa82b72b1ed6601e
 ---
 
 # Approvals
@@ -111,8 +111,8 @@ A payload that fails the schema throws `approvals.payload.invalid`. An unknown k
 `approvals.kind.unknown`. The requester can cancel a pending request with `cancel(id, actor)`. Anyone
 else gets `approvals.cancel.denied`.
 
-`request` and `cancel` take `{ tx }` as their last argument. The request row and its audit row
-then join the transaction of the caller, and a rollback there removes both. See
+`request` and `cancel` take `{ tx }` as their last argument. The request row, its audit row and
+its event then join the transaction of the caller, and a rollback there removes all three. See
 [Joining a Transaction](../architecture/kernel-container.md#joining-a-transaction).
 
 ## Reviewing a Request {#reviewing-a-request}
@@ -149,10 +149,12 @@ the old state match. Of two reviewers that race, one wins. The other gets
 `approvals.transition.conflict` with the current state in the context. A request moves from `pending`
 to `approved`, `rejected` or `cancelled` and nowhere else.
 
-`ApprovalService` emits an event on the kernel event bus after each change commits:
-`requestCreated`, `requestApproved`, `requestRejected` and `requestCancelled`. The payload holds
-`requestId`, `tenantId`, `kind`, `state`, `requestedBy` and `reviewedBy`. `requestApproved` comes
-after the `apply` of the kind committed with the approval.
+`ApprovalService` emits an event on the kernel event bus in the transaction of each change:
+`requestCreated`, `requestApproved`, `requestRejected` and `requestCancelled`. The outbox row
+commits or rolls back with the change, and an in-process handler runs after the commit. The
+payload holds `requestId`, `tenantId`, `kind`, `state`, `requestedBy` and `reviewedBy`.
+`requestApproved` goes into the transaction of the approval after the `apply` of the kind returns,
+so a failed `apply` emits no event.
 
 ## Reading the Queue {#reading-the-queue}
 

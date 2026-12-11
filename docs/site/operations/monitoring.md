@@ -21,8 +21,8 @@ sources:
   - modules/monitoring/ts/src/services/app-metrics.mts
   - modules/monitoring/ts/src/testing/index.mts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:29c75e478d1e8d56affc70e1031b14b221d56d89900961e111ef6b62599de3f1
+  commit: 9f0160f6a
+  hash: sha256:947d15a5010b92c8988368ce4a3eeb63a22e2bd467a65c5459e54ceedd972b4b
 ---
 
 # Monitoring
@@ -156,7 +156,8 @@ and `proxy.mode: 'bundled'`. `lw monitoring render` prints the path of the root 
 `/data/caddy/pki/authorities/local/root.crt` in the `caddy` container. Copy it from the box with
 `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .` in the stack folder. Install
 that file in each browser, and in each process that sends events. The browser then sends the
-secure cookie of GlitchTip. Blackbox does not probe this site.
+secure cookie of GlitchTip. Blackbox does not trust that CA, so the scrape job `blackbox-http`
+probes `http://glitchtip:8000/_health/` inside the compose network in place of the site.
 
 ### Secrets {#secrets}
 
@@ -237,7 +238,9 @@ A target is a driver of the kind `monitoring.targets`. `up` takes `--target`, el
 | `fake` | Keeps the files and the env in memory, for tests. |
 
 The `compose-ssh` target takes the SSH keys of the `deploy` module: `host` (required), `privateKey`
-(required), `port`, `user`, `passphrase`, `hostKeys` and `acceptUnknownHostKeys`. The module
+(required), `port`, `user`, `passphrase`, `hostKeys`, `acceptUnknownHostKeys` and
+`readyTimeoutMs`. The `sshCredentials` schema of `deploy` is the one check of the SSH keys: the
+provider parses the driver config with it when it builds the target at boot. The module
 `deploy` is an optional peer. Without it, a config that names `compose-ssh` fails the boot. The
 target uploads each file, removes the files that the last apply listed in `.lw-files` and runs
 `docker compose --project-name <project> up -d --remove-orphans`. No command line holds a file

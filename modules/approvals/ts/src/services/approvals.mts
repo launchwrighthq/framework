@@ -115,9 +115,8 @@ export class ApprovalService implements Approvals {
       if (!row) throw new LaunchwrightError('approvals.request.insert', `The insert of an approval request of kind "${def.kind}" returned no row.`);
       const request = toRequest(row);
       await this.audit('approvals.request', actor, null, request, tx);
-      return request;
+      return this.changed(requestCreated, request, tx);
     });
-    await this.changed(requestCreated, created, opts.tx ?? this.deps.db);
     return created as ApprovalRequest<P>;
   }
 
@@ -130,13 +129,12 @@ export class ApprovalService implements Approvals {
     const kind = this.registry.get(before.kind);
     await this.authorize(actor, kind, before);
     const changes: Changes = { reviewedBy: actor.userId, reason: reason ?? null };
-    if (decision === 'approve') return this.changed(requestApproved, await this.approve(kind, before, actor, changes), this.deps.db);
-    const rejected = await this.deps.db.transaction(async (tx) => {
+    if (decision === 'approve') return this.approve(kind, before, actor, changes);
+    return this.deps.db.transaction(async (tx) => {
       const after = await this.transition(tx, id, 'pending', 'rejected', actor, changes);
       await this.audit('approvals.reject', actor, before, after, tx);
-      return after;
+      return this.changed(requestRejected, after, tx);
     });
-    return this.changed(requestRejected, rejected, this.deps.db);
   }
 
   async cancel(id: string, actor: Actor, opts: WriteOptions = {}): Promise<ApprovalRequest> {
@@ -145,12 +143,11 @@ export class ApprovalService implements Approvals {
     if (before.requestedBy !== actor.userId) {
       throw new LaunchwrightError('approvals.cancel.denied', `Only the requester can cancel approval request ${id}.`, { context: { id, userId: actor.userId } });
     }
-    const cancelled = await db.transaction(async (tx) => {
+    return db.transaction(async (tx) => {
       const after = await this.transition(tx, id, 'pending', 'cancelled', actor);
       await this.audit('approvals.cancel', actor, before, after, tx);
-      return after;
+      return this.changed(requestCancelled, after, tx);
     });
-    return this.changed(requestCancelled, cancelled, db);
   }
 
   async get(actor: Actor, id: string): Promise<ApprovalRequest | undefined> {
@@ -217,7 +214,7 @@ export class ApprovalService implements Approvals {
   }
 
   /**
-   * Moves the request to `approved`, runs `apply` and writes the audit row in one transaction. When
+   * Moves the request to `approved`, runs `apply`, writes the audit row and emits in one transaction. When
    * `apply` throws, the transaction rolls back, the request stays `pending` with a safe summary of
    * the error in `last_error`, and this throws `approvals.apply.failed`. Only `cause` holds the raw
    * error. A failed audit row rolls back too, and throws `approvals.audit.failed`.
@@ -233,7 +230,7 @@ export class ApprovalService implements Approvals {
         await kind.apply(payload, { db: tx, actor, tenantId: approved.tenantId, request: approved });
         applying = false;
         await this.audit('approvals.approve', actor, before, approved, tx);
-        return approved;
+        return this.changed(requestApproved, approved, tx);
       });
     } catch (cause) {
       if (!applying) throw cause;

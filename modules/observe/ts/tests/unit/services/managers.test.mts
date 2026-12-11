@@ -1,7 +1,8 @@
-import { BootError, createApp } from '@launchwrighthq/kernel';
+import { hostname } from 'node:os';
+import { BootError, createApp, parseProjectConfig } from '@launchwrighthq/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BATCHES_DROPPED_METRIC, type FakeLogDriver, type FakeMetricsDriver, LOGS, METRICS, observeProvider, sendLimits } from '../../../src/index.mts';
-import { UNCONFIGURED_EVENT } from '../../../src/services/managers.mts';
+import { appTarget, UNCONFIGURED_EVENT } from '../../../src/services/managers.mts';
 
 const apps: Array<ReturnType<typeof createApp>> = [];
 
@@ -95,5 +96,14 @@ describe('MetricsManager', () => {
     );
     expect(err).toBeInstanceOf(BootError);
     expect((err as BootError).context.key).toBe('observe.metrics.drivers.victoriametrics.url');
+  });
+});
+
+describe('appTarget', () => {
+  it('gives the app and its instance on this host, and nothing outside an app', () => {
+    const project = parseProjectConfig({ apps: { api: { runtime: 'node' } } });
+    const named = createApp({ providers: [], config: {}, app: 'api', project });
+    const bare = createApp({ providers: [], config: {} });
+    expect([appTarget(named), appTarget(bare)]).toEqual([{ app: 'api', instance: `api@${hostname()}` }, {}]);
   });
 });

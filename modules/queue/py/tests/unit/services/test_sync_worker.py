@@ -228,6 +228,35 @@ def test_gives_up_a_job_that_outlasts_the_drain(
     assert "queue.worker.drain_timeout" in caplog.text
 
 
+def test_never_interrupts_a_handler_that_returned_at_the_drain_deadline(
+    clock: FakeClock, build: Build
+) -> None:
+    driver = FakeQueueDriver(clock)
+
+    @job("sync.edge")
+    def edge(p: dict[str, Any], ctx: SyncJobContext) -> dict[str, int]:
+        worker.stop()
+        clock.set("2026-01-01T00:00:06Z")
+        return {"done": 1}
+
+    worker = build(driver, [edge], drain_s=5, heartbeat_ms=None)
+    job_id = enqueue(worker, "sync.edge", {})
+    worker.run_once()
+    interrupted = worker._interrupt_handler()
+    stored = driver.jobs[job_id]
+    assert (interrupted, stored.state, stored.result) == (False, "succeeded", {"done": 1})
+
+
+def test_logs_an_interrupt_that_reaches_no_thread(
+    clock: FakeClock, build: Build, caplog: pytest.LogCaptureFixture
+) -> None:
+    worker = build(FakeQueueDriver(clock), [])
+    # No thread has this id, so the interrupt reaches nothing.
+    worker._handler_thread = 2**40
+    assert worker._interrupt_handler() is False
+    assert "queue.worker.interrupt_failed" in caplog.text
+
+
 def test_sets_lease_lost_when_the_lease_runs_out_without_a_renewal(
     clock: FakeClock, build: Build
 ) -> None:
@@ -307,6 +336,32 @@ def test_waits_one_poll_interval_after_wait_job_fails(clock: FakeClock, build: B
     worker._stopping = Recorded()
     worker._idle()
     assert waits == [worker.poll_ms / 1000]
+
+
+def test_takes_no_wake_message_while_it_has_no_job(clock: FakeClock, build: Build) -> None:
+    driver = FakeQueueDriver(clock)
+    worker = build(driver, [])
+    calls: list[list[str]] = []
+
+    async def wait_job(
+        lanes: list[str] | None,
+        kinds: list[str],
+        owner: str,
+        lease_ms: int,
+        timeout_s: float,
+        **filters: Any,
+    ) -> ClaimedJob | None:
+        calls.append(kinds)
+        return None
+
+    class Instant(threading.Event):
+        def wait(self, timeout: float | None = None) -> bool:
+            return super().wait(0)
+
+    driver.wait_job = wait_job  # type: ignore[attr-defined]
+    worker._stopping = Instant()
+    worker._idle()
+    assert calls == []
 
 
 def test_skips_the_claim_while_before_claim_returns_false(clock: FakeClock, build: Build) -> None:

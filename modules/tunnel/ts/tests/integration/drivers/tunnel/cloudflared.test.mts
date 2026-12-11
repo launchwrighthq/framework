@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CloudflaredTunnelDriver } from '../../../../src/index.mts';
-import { closeDrivers, closing } from '../../../support/drivers.mts';
+import { closeDrivers, closing, HOST } from '../../../support/drivers.mts';
 import { alive, BIN, ended, pidIn, rejection, scratch } from '../../../support/stubs.mts';
 
 const binary = join(BIN, 'cloudflared');
@@ -10,7 +10,7 @@ const binary = join(BIN, 'cloudflared');
 const NAMED_PORT = 41019;
 
 function driver(cfg: Record<string, unknown> = {}, env: Record<string, string> = {}): CloudflaredTunnelDriver {
-  return closing(new CloudflaredTunnelDriver({ binary, readiness: 'off', timeoutMs: 5000, ...cfg, env }));
+  return closing(new CloudflaredTunnelDriver({ binary, readiness: 'off', timeoutMs: 5000, ...cfg, env }, { host: HOST }));
 }
 
 afterEach(closeDrivers);
@@ -105,14 +105,14 @@ describe('cloudflared driver', () => {
   });
 
   it('rejects with tunnel.binary.missing when the binary does not exist', async () => {
-    const err = await rejection(new CloudflaredTunnelDriver({ binary: join(BIN, 'no-such-tool') }).open(41017));
+    const err = await rejection(new CloudflaredTunnelDriver({ binary: join(BIN, 'no-such-tool') }, { host: HOST }).open(41017));
     expect(err.code).toBe('tunnel.binary.missing');
     expect(err.message).toContain('tunnel.drivers.cloudflared.binary');
   });
 
   it('prints that the local server is public at each open', async () => {
     const lines: string[] = [];
-    const d = closing(new CloudflaredTunnelDriver({ binary, readiness: 'off', timeoutMs: 5000 }, { warn: (l) => lines.push(l) }));
+    const d = closing(new CloudflaredTunnelDriver({ binary, readiness: 'off', timeoutMs: 5000 }, { host: HOST, warn: (l) => lines.push(l) }));
     const a = await d.open(41018);
     await a.close();
     const b = await d.open(41018);

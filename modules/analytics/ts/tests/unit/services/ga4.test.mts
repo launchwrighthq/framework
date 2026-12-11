@@ -110,6 +110,26 @@ describe('Ga4Service.send', () => {
     expect(fake.sent).toHaveLength(1);
   });
 
+  it('skips a send that no ga4 tag with an API secret takes, and counts the skip', async () => {
+    const skips: string[] = [];
+    const { svc, fake } = make({ drivers: { fake: {} }, consentDefault: 'granted' }, { onSkip: (r) => skips.push(r) });
+    expect(await svc.send(purchase, { clientId: '111.222' })).toMatchObject({ ok: true, skipped: 'no_tag', queued: false, results: [] });
+    expect([skips, fake.sent]).toEqual([['no_tag'], []]);
+  });
+
+  it('reads the client id of a signed lw_cid cookie', async () => {
+    const { svc, fake } = make({ consentDefault: 'granted' });
+    await svc.send(purchase, { request: request(`lw_cid=111.222.${'a'.repeat(43)}`) });
+    expect(fake.sent[0]?.request.body.client_id).toBe('111.222');
+  });
+
+  it('checks the events of a send and sends nothing', () => {
+    const { svc, fake } = make({ consentDefault: 'granted' });
+    expect(() => svc.check({ name: 'search', params: {} }, { clientId: '111.222' })).toThrow(expect.objectContaining({ code: 'analytics.ga4.via' }));
+    expect(() => svc.check(purchase, { clientId: '111.222' })).not.toThrow();
+    expect(fake.sent).toEqual([]);
+  });
+
   it('refuses every send in client mode', async () => {
     const { svc } = make({ mode: 'client' });
     await expect(svc.send(purchase, { clientId: '111.222' })).rejects.toMatchObject({ code: 'analytics.ga4.via' });

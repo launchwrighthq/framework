@@ -6,7 +6,7 @@ import type { ConsentState } from '../browser/services/consent.mts';
 import type { Ga4DriverResult, Ga4Request, Ga4ValidationMessage } from '../drivers/ga4/contract.mts';
 import { type Ga4Config, type Ga4Surface, GA4_DEFAULT_TAG, GA4_SURFACES, type Ga4Tag, ga4Tags } from '../ga4/config.mts';
 import { checkGa4Params, type Ga4Event, type Ga4Registry, ga4Registry } from '../ga4/services/catalogue.mts';
-import { CLIENT_ID_COOKIE, consentOf, type CookieSource, gaClientId, isClientId, requestCookie, type StreamSession, streamCookieName } from './ga4-cookies.mts';
+import { CLIENT_ID_COOKIE, consentOf, cookieClientId, type CookieSource, gaClientId, requestCookie, type StreamSession, streamCookieName } from './ga4-cookies.mts';
 import type { Ga4DriverManager } from './ga4-drivers.mts';
 import { adConsent, type CheckedEvent, type TagBody, tagBodies, tagSession, userPropertiesOf } from './ga4-request.mts';
 import { explicitVia, resolveVia } from './ga4-routing.mts';
@@ -50,12 +50,15 @@ export interface Ga4TagResult extends Ga4DriverResult {
   tag: string;
 }
 
-/** The outcome of a send. `skipped: 'consent'`: analytics is not granted, and nothing went out. */
+/** Why a send sent nothing: analytics is not granted, or no ga4 tag with an API secret takes the events. */
+export type Ga4SkipReason = 'consent' | 'no_tag';
+
+/** The outcome of a send. `skipped`: nothing went out, for that reason. */
 export interface Ga4SendResult {
   ok: boolean;
   retry: boolean;
   status: number | null;
-  skipped?: 'consent';
+  skipped?: Ga4SkipReason;
   /** True when the queue job `analytics.ga4.send` carries the requests. */
   queued: boolean;
   results: Ga4TagResult[];
@@ -77,7 +80,7 @@ export interface Ga4ServiceDeps {
   /** Queues one request (job `analytics.ga4.send`). Absent: the service sends at once. */
   dispatch?: (payload: Ga4JobPayload, tx: Db | undefined) => Promise<unknown>;
   /** Counts a skipped send (`analytics_ga4_skipped_total`). */
-  onSkip?: (reason: 'consent') => void;
+  onSkip?: (reason: Ga4SkipReason) => void;
 }
 
 /** Who asks for a check: a server send, the collect route for the page, or the validate command. */
@@ -100,16 +103,23 @@ export class Ga4Service {
     return this.deps.drivers;
   }
 
+  /**
+   * Runs the checks of `send` and sends nothing: the mode, each event, and with an analytics grant
+   * the surface. Throws what `send` throws, so a caller can refuse a request before it writes state.
+   */
+  check(events: Ga4SendEvent | readonly Ga4SendEvent[], context: Ga4SendContext = {}): void {
+    this.checkMode();
+    this.checkAll(events, context.origin ?? 'server');
+    if (this.consentOf(context).analytics === 'granted') this.targets(context);
+  }
+
   async send(events: Ga4SendEvent | readonly Ga4SendEvent[], context: Ga4SendContext = {}): Promise<Ga4SendResult> {
-    const cfg = this.deps.config;
-    if (cfg.mode === 'client') throw fail('analytics.ga4.via', 'analytics.ga4.mode is "client": the server sends no GA4 event. Set mode "hybrid" or "server".', { mode: cfg.mode });
+    this.checkMode();
     const checked = this.checkAll(events, context.origin ?? 'server');
-    const consent = context.consent ?? consentOf(context.request) ?? { analytics: cfg.consentDefault, ads: cfg.consentDefault };
-    if (consent.analytics !== 'granted') {
-      this.deps.onSkip?.('consent');
-      return { ok: true, retry: false, status: null, skipped: 'consent', queued: false, results: [] };
-    }
+    const consent = this.consentOf(context);
+    if (consent.analytics !== 'granted') return this.skip('consent');
     const bodies = tagBodies(this.targets(context), checked, this.visitor(context, consent), (t) => tagSession(t, context.request, context.session));
+    if (bodies.length === 0) return this.skip('no_tag');
     if (this.deps.validate) await this.validateBodies(bodies);
     const dispatch = this.deps.dispatch;
     if (dispatch !== undefined) {
@@ -149,6 +159,21 @@ export class Ga4Service {
       .filter((t) => t.apiSecret !== undefined);
   }
 
+  private checkMode(): void {
+    const mode = this.deps.config.mode;
+    if (mode === 'client') throw fail('analytics.ga4.via', 'analytics.ga4.mode is "client": the server sends no GA4 event. Set mode "hybrid" or "server".', { mode });
+  }
+
+  private consentOf(context: Ga4SendContext): ConsentState {
+    const fallback = this.deps.config.consentDefault;
+    return context.consent ?? consentOf(context.request) ?? { analytics: fallback, ads: fallback };
+  }
+
+  private skip(reason: Ga4SkipReason): Ga4SendResult {
+    this.deps.onSkip?.(reason);
+    return { ok: true, retry: false, status: null, skipped: reason, queued: false, results: [] };
+  }
+
   private request(b: TagBody): Ga4Request {
     return { measurementId: b.tag.measurementId, apiSecret: b.tag.apiSecret as string, body: b.body };
   }
@@ -156,10 +181,10 @@ export class Ga4Service {
   private checkAll(events: Ga4SendEvent | readonly Ga4SendEvent[], origin: CheckOrigin): CheckedEvent[] {
     const list: readonly Ga4SendEvent[] = Array.isArray(events) ? events : [events as Ga4SendEvent];
     if (list.length === 0) throw fail('analytics.ga4.invalid', 'GA4 events: a send needs one event or more', { field: 'events' });
-    return list.map((e) => this.check(e, origin));
+    return list.map((e) => this.checkEvent(e, origin));
   }
 
-  private check(e: Ga4SendEvent, origin: CheckOrigin): CheckedEvent {
+  private checkEvent(e: Ga4SendEvent, origin: CheckOrigin): CheckedEvent {
     const cfg = this.deps.config;
     const registry = this.deps.registry ?? ga4Registry;
     const name = typeof e.name === 'string' ? e.name : e.name.name;
@@ -194,8 +219,7 @@ export class Ga4Service {
   /** `context.clientId`, else the `_ga` cookie, else `lw_cid`. A made-up id would count a second user. */
   private clientIdOf(context: Ga4SendContext): string {
     const fromCookie = gaClientId(requestCookie(context.request, '_ga'));
-    const lw = requestCookie(context.request, CLIENT_ID_COOKIE);
-    const id = context.clientId ?? fromCookie ?? (isClientId(lw) ? lw : undefined);
+    const id = context.clientId ?? fromCookie ?? cookieClientId(requestCookie(context.request, CLIENT_ID_COOKIE));
     if (id === undefined || id === '') {
       throw fail('analytics.ga4.client_id', 'GA4 needs a client id: pass context.clientId, or a request with the _ga or lw_cid cookie.', { field: 'client_id' });
     }

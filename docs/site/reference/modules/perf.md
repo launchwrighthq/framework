@@ -40,7 +40,7 @@ Page speed of a production build: Lighthouse runs with the median of N, budgets,
 | `serve.command` | `string` | optional | A shell command that serves the production build. |
 | `serve.ready` | `string` | optional | The address that answers 200 when the server is ready. Its origin is the measured origin. |
 | `serve.timeoutMs` | `integer` | `60000` | How long the run waits for `ready`. |
-| `url` | `string` | optional | The origin to measure, such as `https://staging.example.com`. |
+| `url` | `string` | optional | The origin to measure, such as `https://staging.example.com`. A path other than `/`, a query or a fragment fails. |
 
 ## Commands {#commands}
 

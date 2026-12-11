@@ -291,6 +291,19 @@ describe.each(kits)('%s kit keyboard', (_kit, mount) => {
     expect(log).toEqual(['confirm']);
   });
 
+  it('ConfirmDialog: takes its cancel and phrase words from the text of KitProvider', async () => {
+    unmount = await mount('confirmTextHarness', container);
+    const dialog = $('[role="alertdialog"]');
+    const field = dialog.querySelector('input') as HTMLInputElement;
+    expect(field.labels?.[0]?.textContent).toBe(CASE_DATA.text.typeToConfirm(CASE_DATA.phrase));
+    expect(Array.from(dialog.querySelectorAll('button')).map((b) => b.textContent)).toContain(CASE_DATA.text.cancel);
+  });
+
+  it('AlertDialog: takes its button word from the text of KitProvider', async () => {
+    unmount = await mount('alertTextHarness', container);
+    expect(Array.from($('[role="alertdialog"]').querySelectorAll('button')).map((b) => b.textContent)).toEqual([CASE_DATA.text.ok]);
+  });
+
   it('AlertDialog: an alertdialog with one button that closes it', async () => {
     unmount = await mount('alertHarness', container);
     const dialog = $('[role="alertdialog"]');

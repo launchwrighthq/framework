@@ -207,8 +207,9 @@ export function peerGuard(findings, allow) {
 }
 
 /**
- * The files that keep a literal import of an optional peer. A file leaves this list when its
- * import moves to `optionalPeer`.
+ * The files that keep a literal import of an optional peer. A `peer-imports.mjs` or `llm-peer.mjs`
+ * file keeps it on purpose: the literal goes through the loader of the app, so the app gets one copy
+ * of the peer. Any other file leaves this list when its import moves to a loader file.
  */
 export const PEER_IMPORT_ALLOW = [
   'modules/abtests/ts/src/client/services/react.tsx',
@@ -217,6 +218,8 @@ export const PEER_IMPORT_ALLOW = [
   'modules/abtests/ts/src/console/index.mts',
   'modules/abtests/ts/src/console/services/abtests.page.tsx',
   'modules/abtests/ts/src/console/services/pages.mts',
+  'modules/abtests/ts/src/services/peer-imports.mjs',
+  'modules/abuse/ts/src/services/peer-imports.mjs',
   'modules/approvals/ts/src/console/http/approvals.mts',
   'modules/approvals/ts/src/console/index.mts',
   'modules/auth/ts/src/console/http/accounts.mts',
@@ -225,6 +228,7 @@ export const PEER_IMPORT_ALLOW = [
   'modules/auth/ts/src/console/http/user-data.mts',
   'modules/auth/ts/src/console/http/users.mts',
   'modules/auth/ts/src/console/index.mts',
+  'modules/auth/ts/src/services/peer-imports.mjs',
   'modules/auth/ts/src/ui/services/react/account.tsx',
   'modules/auth/ts/src/ui/services/react/magic-link.tsx',
   'modules/auth/ts/src/ui/services/react/parts.tsx',
@@ -318,6 +322,7 @@ export const PEER_IMPORT_ALLOW = [
   'modules/console/ts/src/react/services/theme-switch.tsx',
   'modules/console/ts/src/react/services/user-tabs.tsx',
   'modules/console/ts/src/react/services/widgets.tsx',
+  'modules/console/ts/src/services/peer-imports.mjs',
   'modules/console/ts/src/vite/services/bundle-guard.mts',
   'modules/console/ts/src/vite/services/page-discovery.mts',
   'modules/console/ts/src/vite/services/tenant.mts',
@@ -343,15 +348,18 @@ export const PEER_IMPORT_ALLOW = [
   'modules/mail/ts/src/console/index.mts',
   'modules/mail/ts/src/console/services/mail.page.tsx',
   'modules/mail/ts/src/console/services/pages.mts',
+  'modules/mail/ts/src/services/peer-imports.mjs',
   'modules/modals/ts/src/console/http/modals.mts',
   'modules/modals/ts/src/console/index.mts',
   'modules/modals/ts/src/console/services/modals.page.tsx',
   'modules/modals/ts/src/console/services/pages.mts',
   'modules/modals/ts/src/console/services/user-modals.page.tsx',
   'modules/modals/ts/src/react/services/arbiter.mts',
+  'modules/modals/ts/src/services/peer-imports.mjs',
   'modules/modals/ts/src/solid/services/arbiter.mts',
   'modules/notify/ts/src/console/http/notifications.mts',
   'modules/notify/ts/src/console/index.mts',
+  'modules/notify/ts/src/services/peer-imports.mjs',
   'modules/notify/ts/src/ui/services/react/bind.mts',
   'modules/notify/ts/src/ui/services/react/notifications.tsx',
   'modules/notify/ts/src/ui/services/solid/bind.mts',

@@ -336,6 +336,10 @@ class ImageTarget(BaseModel):
                 raise ValueError(error.message) from error
         if len(set(value.values())) != len(value):
             raise ValueError("names one repository for two variants")
+        # A pool of the target rents on both policies: a missing variant leaves the pool on an
+        # old repository with the new halves, a tag that no build pushed.
+        if value and len(value) != 2:
+            raise ValueError("variants needs both trusted and untrusted")
         return dict(sorted(value.items()))
 
     @model_validator(mode="after")

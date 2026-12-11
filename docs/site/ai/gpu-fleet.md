@@ -39,8 +39,8 @@ sources:
   - modules/gpu/py/src/launchwright/gpu/__init__.py
   - cli/src/commands/python.mts
 synced:
-  commit: 42fd2da1c
-  hash: sha256:7f5c2ac063ff6c17defe78dc9a4446ae448b33dddabd8757267fedee5ec02500
+  commit: 9f0160f6a
+  hash: sha256:ea60c443dd241bd61c7f8bb934327108d1197d5835c1827c3345665ce850cdca
 ---
 
 # GPU Fleet
@@ -287,7 +287,7 @@ live. `store: "sql"` is the default and needs `db.url`. `store: "memory"` is for
 
 | Driver | Env policy | Notes |
 |---|---|---|
-| `runpod` | `trusted` (`SECURE`) or `untrusted` (`COMMUNITY`) | Rents pods over REST v2 (`api.runpod.io/v2`). A pod gets no ports. A spot shape is refused. Takes a pull credential source. |
+| `runpod` | `trusted` (`SECURE`) or `untrusted` (`COMMUNITY`) | Rents pods over REST v2 (`api.runpod.io/v2`). A pod gets no ports. A spot shape is refused. Takes a pull credential source. `logsTimeoutSeconds` (default 10) is the pause of the log stream that ends a `logs` read. |
 | `runpod-serverless` | as `runpod` | Serverless endpoints. Extra keys: `workersMax`, `idleTimeoutSeconds`, `executionTimeoutSeconds`, `flashboot`, `restUrl`. Makes one endpoint over REST v2 (`/v2/serverless`). It offers a GPU type only when the type is in a serverless pool. |
 | `vast` | `untrusted` | Searches verified hosts. An offer that is gone between the search and the create is a capacity refusal. Takes a pull credential source. |
 | `local-docker` | `trusted` | Docker hosts that you own. Needs `hosts`. Its machines cost nothing. A host with `network = "host"` runs its container on the host network, so it reaches a broker on `127.0.0.1`. |
@@ -324,14 +324,15 @@ the fleet removes every key except those five.
 ### The Host Join {#the-host-join}
 
 A host join gives a rented host a way into a private network, where the broker has no public
-address. It is the driver kind `HostJoin` at the config path `fleet.join`, with one method:
-`key(label)` gives one key for one host.
+address. It is the driver kind `HostJoin` at the config path `fleet.join`, with three methods.
+`key(label)` gives one key for one host. `discard(key)` deletes a key that no host used.
+`remove(label)` removes the node of a host from the network.
 
 | Driver | What it does |
 |---|---|
 | `none` | The default. A host joins nothing, and its env gets no join key. |
-| `tailscale` | Asks the tailnet API for one auth key per host: single-use, ephemeral, already authorized, with the host tags and a life of `keyTtlSeconds`. |
-| `fake` | Gives keys from a counter, for tests. |
+| `tailscale` | Asks the tailnet API for one auth key per host: single-use, ephemeral, already authorized, with the host tags and a life of `keyTtlSeconds`. It deletes keys and devices through the same API. |
+| `fake` | Gives keys from a counter, and records each discard and each removal, for tests. |
 
 The join stays `none` outside a dev run, so `podcasts` in production needs no key of this
 section. A `lw dev` run in `rent` mode selects `tailscale` when the broker opens on a dev tailnet
@@ -344,27 +345,53 @@ instance, and fills the keys from the machine file of the developer.
 | `credentialFile` | none (required) | The API credential file: one line with an OAuth client secret or an API access token. |
 | `loginServer` | none (required) | The control server that a host joins. |
 | `tags` | none (required) | The tags of a host that joins, 1 or more. |
-| `keyTtlSeconds` | `3600` | The life of a join key. |
+| `keyTtlSeconds` | `900` | The life of a join key, about the boot time of a host. |
+| `timeoutSeconds` | `30` | The time limit of one tailnet API request. |
+
+An OAuth client in the credential file needs the scopes `auth_keys` and `devices:core`, and the
+host tags.
 
 The steps of one rent with a join:
 
 1. The fleet control process calls `key(label)` before the `create` of the host. A failed call
    fails the rent of that host with `gpu.join.failed`, and no host starts.
 2. The host env gets `LW_JOIN_KEY` and `LW_JOIN_SERVER`.
-3. With `LW_JOIN_KEY` set, the agent starts a user-space `tailscaled` with its state in memory
-   and an HTTP proxy on a free loopback port. It runs `tailscale up` with the key and the server
-   before its first broker call. A join that fails ends the agent with exit code 1.
-4. Each broker call goes through that proxy. A transfer at a presigned URL of the object store
+3. A `create` that fails with no `uncertain` flag made no machine, so the fleet discards its key
+   and tries the next offer. An uncertain create keeps its key: the reaper finds the machine.
+4. With `LW_JOIN_KEY` set, the agent starts a user-space `tailscaled` with its state in memory
+   and an HTTP proxy on a free loopback port. It writes the key to a 0600 file and runs
+   `tailscale up --auth-key=file:<path>` before its first broker call. The file goes when `up`
+   ends, so the process list never shows the key. A join that fails ends the agent with exit
+   code 1.
+5. Each broker call goes through that proxy. A transfer at a presigned URL of the object store
    goes direct.
-5. At stop, the agent logs the node out. A host that dies leaves an ephemeral node, which the
+6. At stop, the agent logs the node out. A host that dies leaves an ephemeral node, which the
    tailnet removes by itself.
+7. After each destroy, by a release or the reaper, the fleet removes the node of the host. A
+   failed removal logs an error with the host label, and the release still ends.
+
+The owner of a rented host can keep `tailscaled` running after the destroy. So the tailnet ACL
+gives the host tags a reach to the broker address and port only. With the host tag
+`tag:podcasts-host` and the broker on `tag:podcasts-broker` port 8787:
+
+```json
+{
+  "grants": [
+    { "src": ["tag:podcasts-host"], "dst": ["tag:podcasts-broker"], "ip": ["tcp:8787"] }
+  ]
+}
+```
+
+A tailnet with the default allow-all policy lets a former host reach every service of the
+tailnet. Replace that policy before the first rent.
 
 The driver reads the credential file at each call and refuses a file that another account can
 read. No log line of the fleet or the agent holds a join key. The broker process gets no join
 config and no API credential. A replica never gets `LW_JOIN_KEY`. It gets `LW_BROKER_PROXY`, the
 URL of the proxy, for its own broker client. The host image must hold the `tailscale` and
 `tailscaled` binaries. The `join` table of `gpu-agent.toml` names them (`tailscale`,
-`tailscaled`) and the time limit `timeoutSeconds` (default 60).
+`tailscaled`), the time limit `timeoutSeconds` (default 60) and `daemonStopSeconds` (default
+10), the longest wait for `tailscaled` to end after its stop signal.
 
 A `copy` entry of the target adds both binaries to the image. Take the digest from the registry
 page of the Tailscale image, and see [Files from Another Image](./gpu-images.md#files-from-another-image).

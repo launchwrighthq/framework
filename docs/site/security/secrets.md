@@ -23,8 +23,8 @@ sources:
   - modules/secrets/ts/src/drivers/store/contract.mts
   - modules/secrets/ts/src/testing/index.mts
 synced:
-  commit: b007769b8
-  hash: sha256:e4a5f91404877bcac22673347743ead4c1e534838528248dbc66f25667d2fb19
+  commit: 9f0160f6a
+  hash: sha256:8cb271094ce4f896fdeff7755d233fc2a7b860a8cf23dc916310a8c746bb9ba3
 ---
 
 # Secrets
@@ -130,6 +130,11 @@ import { AwsSecretsManagerDriver, AwsSsmDriver } from '@launchwrighthq/secrets/a
 The `github` driver writes GitHub Actions secrets of a repository or of one environment. GitHub never
 returns a value, so the store has the capability `writeOnly`: `get` gives `undefined` for every key,
 and `list` gives the names. A name that GitHub refuses (`GITHUB_*`) throws `secrets.github.name`.
+
+A failed call of the `github` driver throws `secrets.github.request`, and a failed call of the
+`infisical` driver throws `secrets.infisical.<op>`. Each error names the key and the HTTP status,
+and holds no text of the response body. A GitHub answer that is not JSON also
+throws `secrets.github.request`.
 
 See the [store driver page](../reference/drivers/secrets-store.md) for the contract and for writing a
 driver.

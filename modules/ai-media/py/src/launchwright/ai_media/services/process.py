@@ -32,21 +32,25 @@ def client_host(host: str) -> str:
     return "127.0.0.1" if host in ANY_HOST else host
 
 
-def child_env(
-    base: Mapping[str, str], withhold: Sequence[str], extra: Mapping[str, str]
-) -> dict[str, str]:
-    """The environment of a child: ``base`` without the names of ``withhold``, then ``extra``.
+def env_matcher(entries: Sequence[str]) -> Callable[[str], bool]:
+    """A test for a variable name. An entry is a name, or a prefix that ends in ``*``:
+    ``AWS_*`` matches every name that starts with ``AWS_``, and ``*`` matches every name."""
+    names = {entry for entry in entries if not entry.endswith("*")}
+    prefixes = tuple(entry[:-1] for entry in entries if entry.endswith("*"))
+    return lambda name: name in names or name.startswith(prefixes)
 
-    An entry of ``withhold`` is a name, or a prefix that ends in ``*``: ``AWS_*`` withholds
-    every name that starts with ``AWS_``.
-    """
-    names = {entry for entry in withhold if not entry.endswith("*")}
-    prefixes = tuple(entry[:-1] for entry in withhold if entry.endswith("*"))
-    kept = {
-        name: value
-        for name, value in base.items()
-        if name not in names and not name.startswith(prefixes)
-    }
+
+def child_env(
+    base: Mapping[str, str],
+    withhold: Sequence[str],
+    extra: Mapping[str, str],
+    allow: Sequence[str] = ("*",),
+) -> dict[str, str]:
+    """The environment of a child: the names of ``base`` that ``allow`` matches, without the
+    names that ``withhold`` matches, then ``extra``. Both take the entries of ``env_matcher``."""
+    allowed = env_matcher(allow)
+    withheld = env_matcher(withhold)
+    kept = {name: value for name, value in base.items() if allowed(name) and not withheld(name)}
     return {**kept, **extra}
 
 

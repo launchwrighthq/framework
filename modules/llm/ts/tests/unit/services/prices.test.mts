@@ -1,6 +1,24 @@
 // The cost of a call and the prices without a database.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { costOf, knownRates, staticPrices } from '../../../src/index.mts';
+import { costOf, knownRates, staticPrices, type Usage } from '../../../src/index.mts';
+
+interface PriceCase {
+  name: string;
+  driver: string;
+  model: string;
+  usage: Usage;
+  cost: number | null;
+}
+
+// The Python price test runs the same cases.
+const PRICE_CASES = (JSON.parse(readFileSync(new URL('../../../../fixtures/price-cases.json', import.meta.url), 'utf8')) as { cases: PriceCase[] }).cases;
+
+describe('price cases of both runtimes', () => {
+  it.each(PRICE_CASES)('costs the case where $name', async (c) => {
+    expect(costOf(await staticPrices(knownRates).priceFor(c.driver, c.model), { usage: c.usage })).toBe(c.cost);
+  });
+});
 
 describe('costOf', () => {
   const at = new Date(0);
@@ -47,6 +65,19 @@ describe('staticPrices', () => {
     expect(costOf(price, { usage: { cacheReadTokens: 1_000_000, cacheWriteTokens: 1_000_000 } })).toBe(rate.cacheReadPerMTok + rate.cacheWritePerMTok);
   });
 
+  it('bills a 1-hour cache write at the 5-minute rate when the rate has no 1-hour rate', async () => {
+    const rate = { driver: 'anthropic', model: 'own-model', inputPerMTok: 3, outputPerMTok: 15, cacheWritePerMTok: 3.75 };
+    const price = await staticPrices([rate]).priceFor('anthropic', 'own-model');
+    expect(costOf(price, { usage: { cacheWriteTokens: 1_000_000, cacheWrite1hTokens: 1_000_000 } })).toBe(rate.cacheWritePerMTok);
+  });
+
+  it('bills a prompt above a tier of a config rate at the rates of that tier', async () => {
+    const tier = { abovePromptTokens: 1000, inputPerMTok: 6, outputPerMTok: 30 };
+    const price = await staticPrices([{ driver: 'anthropic', model: 'own-model', inputPerMTok: 3, outputPerMTok: 15, tiers: [tier] }]).priceFor('anthropic', 'own-model');
+    expect(costOf(price, { usage: { inputTokens: 1000, outputTokens: 1000 } })).toBe((1000 * 3 + 1000 * 15) / 1_000_000);
+    expect(costOf(price, { usage: { inputTokens: 1001, outputTokens: 1000 } })).toBe((1001 * tier.inputPerMTok + 1000 * tier.outputPerMTok) / 1_000_000);
+  });
+
   it('bills cache tokens at the input rate when the rate has no cache rates', async () => {
     const price = await staticPrices(rates).priceFor('anthropic', 'claude-haiku-4-5');
     expect(price?.cacheReadUsdPerMtok).toBeUndefined();
@@ -86,9 +117,9 @@ describe('knownRates', () => {
     expect(costOf(price, { usage: { inputTokens: 1_000_000, outputTokens: 1_000_000 } })).toBe(2 + 10);
   });
 
-  it('gives every anthropic row a cache read rate and a cache write rate', () => {
+  it('gives every anthropic row a cache read rate and both cache write rates', () => {
     for (const r of knownRates.filter((k) => k.driver === 'anthropic')) {
-      expect(r, r.model).toMatchObject({ cacheReadPerMTok: expect.any(Number), cacheWritePerMTok: expect.any(Number) });
+      expect(r, r.model).toMatchObject({ cacheReadPerMTok: expect.any(Number), cacheWritePerMTok: expect.any(Number), cacheWrite1hPerMTok: r.inputPerMTok * 2 });
     }
   });
 

@@ -1,6 +1,8 @@
 // The data that the Solid and the React fixtures share.
 
 export const CASE_DATA = {
+  /** Kit words in another language, for the KitProvider text case. */
+  text: { cancel: 'Abbrechen', ok: 'Gut', typeToConfirm: (phrase: string) => `${phrase} eingeben` },
   plans: [
     { value: 'free', label: 'Free' },
     { value: 'pro', label: 'Pro' },

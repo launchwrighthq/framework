@@ -66,6 +66,10 @@ describe('adminScript', () => {
     const script = adminScript(install('win32'));
     expect(script.split('\r\n').slice(0, 3)).toEqual([expect.stringMatching(/^# Written by "lw dev tailnet"\./), "$ErrorActionPreference = 'Stop'", "$hosts = 'C:\\Windows\\System32\\drivers\\etc\\hosts'"]);
     expect(script).toContain(`$kept += @('${HOSTS_BEGIN}', '127.0.0.2 shop-bench.tailnet.test', '${HOSTS_END}')\r\n`);
+    // The hosts file stays UTF-8 with no byte order mark, so a line outside the block keeps a character outside ASCII.
+    expect(script).toContain('foreach ($line in [System.IO.File]::ReadAllLines($hosts, (New-Object System.Text.UTF8Encoding $false))) {');
+    expect(script).toContain('[System.IO.File]::WriteAllLines($hosts, [string[]]$kept, (New-Object System.Text.UTF8Encoding $false))');
+    expect(script).not.toContain('-Encoding ascii');
     expect(script).toContain("[System.IO.File]::WriteAllLines('C:\\machine\\launchwright-tailnet-task.xml', [string[]]@('<Task version=");
     expect(script).toContain("Register-ScheduledTask -TaskName 'launchwright-tailnet'");
     expect(script).toContain("\r\nNew-NetFirewallRule -DisplayName 'launchwright-tailnet' -Direction Inbound");

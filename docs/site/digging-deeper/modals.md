@@ -17,8 +17,8 @@ sources:
   - modules/modals/ts/src/http/events.mts
   - modules/modals/ts/src/testing/index.mts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:2416d2ed322e49955cd1099622a3e204216e60aa56a625628f1447deff8ec25d
+  commit: 9f0160f6a
+  hash: sha256:05bb9452c2f11b2cde8a9ec51cd6d54d25466078191c8fabed8870287b85cbfb
 ---
 
 # Modals

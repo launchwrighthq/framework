@@ -16,7 +16,9 @@ from launchwright.kernel import (
     ProviderStreamSend,
     StreamAnswer,
     SyncStreamAnswer,
+    client_send,
     client_send_sync,
+    client_stream,
     client_stream_sync,
     provider_request,
     provider_request_async,
@@ -109,6 +111,24 @@ class SyncClient:
             yield self.streamed
         finally:
             self.streamed.closed = True
+
+
+@dataclass
+class AsyncClient:
+    """The ``request`` and ``stream`` methods of ``httpx.AsyncClient``. It keeps each keyword."""
+
+    reply: Reply = field(default_factory=Reply)
+    streamed: Streamed = field(default_factory=lambda: Streamed(200, ""))
+    sent: list[dict[str, Any]] = field(default_factory=list)
+
+    async def request(self, method: str, url: str, **kwargs: Any) -> ProviderAnswer:
+        self.sent.append({"method": method, "url": url, **kwargs})
+        return self.reply
+
+    @asynccontextmanager
+    async def stream(self, method: str, url: str, **kwargs: Any) -> AsyncIterator[StreamAnswer]:
+        self.sent.append({"method": method, "url": url, **kwargs})
+        yield self.streamed
 
 
 def stream_of(answer: Streamed) -> ProviderStreamSend:
@@ -290,6 +310,27 @@ def test_client_send_sync_follows_no_redirect_and_keeps_the_client_timeout() -> 
     timed = ProviderOptions(area="deploy.server", supplier="hetzner", timeout_ms=2500)
     provider_request(client_send_sync(client), CALL, timed)
     assert client.sent[0]["follow_redirects"] is False
+    assert "timeout" not in client.sent[0]
+    assert client.sent[1]["timeout"] == 2.5
+
+
+async def test_client_send_keeps_the_client_timeout_when_the_call_sets_none() -> None:
+    client = AsyncClient()
+    await provider_request_async(client_send(client), CALL, OPTIONS)
+    timed = ProviderOptions(area="deploy.server", supplier="hetzner", timeout_ms=2500)
+    await provider_request_async(client_send(client), CALL, timed)
+    assert client.sent[0]["follow_redirects"] is False
+    assert "timeout" not in client.sent[0]
+    assert client.sent[1]["timeout"] == 2.5
+
+
+async def test_client_stream_keeps_the_client_timeout_when_the_call_sets_none() -> None:
+    client = AsyncClient()
+    async with provider_stream(client_stream(client), CALL, OPTIONS):
+        pass
+    timed = ProviderOptions(area="deploy.server", supplier="hetzner", timeout_ms=2500)
+    async with provider_stream(client_stream(client), CALL, timed):
+        pass
     assert "timeout" not in client.sent[0]
     assert client.sent[1]["timeout"] == 2.5
 

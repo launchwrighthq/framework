@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ga4Config, ga4CspSources, ga4PageSettings, ga4PublicSettings } from '../../../../src/ga4/index.mts';
 
 const COLLECT = ['https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://www.googletagmanager.com'];
-const MAIN = { script: ['https://www.googletagmanager.com'], worker: [], connect: COLLECT, img: COLLECT };
+const GTAG = 'https://www.googletagmanager.com/gtag/';
+const MAIN = { script: [GTAG], worker: [], connect: COLLECT, img: COLLECT };
 const WORKER = { ...MAIN, worker: ["'self'", 'blob:'] };
 const NONE = { script: [], worker: [], connect: [], img: [] };
 
@@ -56,12 +57,12 @@ describe('ga4CspSources', () => {
   it('adds unsafe-eval to script only when allowEval is true and the loader is worker', () => {
     const allowed = cfg({ allowEval: true, loader: { web: 'worker', mini: 'main' } });
     expect([ga4CspSources(allowed, { surface: 'web' }).script, ga4CspSources(allowed, { surface: 'mini' }).script, ga4CspSources(cfg({ loader: { web: 'worker', mini: 'main' } })).script]).toEqual([
-      ['https://www.googletagmanager.com', "'unsafe-eval'"],
-      ['https://www.googletagmanager.com'],
-      ['https://www.googletagmanager.com'],
+      [GTAG, "'unsafe-eval'"],
+      [GTAG],
+      [GTAG],
     ]);
     const settings = ga4PublicSettings(allowed);
-    expect([ga4CspSources(settings).script, ga4CspSources(settings, { allowEval: true }).script]).toEqual([['https://www.googletagmanager.com'], ['https://www.googletagmanager.com', "'unsafe-eval'"]]);
+    expect([ga4CspSources(settings).script, ga4CspSources(settings, { allowEval: true }).script]).toEqual([[GTAG], [GTAG, "'unsafe-eval'"]]);
   });
 
   it('adds the origin of the server container to connect', () => {

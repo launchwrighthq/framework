@@ -69,8 +69,18 @@ export function unschedule(name: string): void {
   holders.delete(name);
 }
 
-/** The dispatch that the scheduler uses. `dedupeKey` names the due time, so one slot runs once. */
-export type ScheduleDispatch = (def: JobDef<void>, opts: { dedupeKey: string }) => Promise<string>;
+/**
+ * The dispatch that the scheduler uses. `dedupeKey` names the due time, so one slot runs once.
+ * `tx` is the transaction of the slot claim, given only in claim mode `transaction`.
+ */
+export type ScheduleDispatch = (def: JobDef<void>, opts: { dedupeKey: string; tx?: Db }) => Promise<string>;
+
+/**
+ * How a leader claims a due slot. `transaction`: the claim of the row and the dispatch commit in one
+ * transaction, for a driver with `transactional`. `dispatch-first`: the dispatch runs with the dedupe
+ * key of the slot, then the row moves, so a crash between the two runs the slot again, never zero times.
+ */
+export type ScheduleClaimMode = 'transaction' | 'dispatch-first';
 
 /** The leader lock name of the scheduler of `app`: `queue.scheduler.<app>`, or `queue.scheduler` without an app. */
 export function schedulerLockName(app?: string): string {
@@ -80,7 +90,8 @@ export function schedulerLockName(app?: string): string {
 /**
  * Dispatches due schedules. Only the holder of leader lock `lockName` dispatches. Two apps on one
  * database hold two locks, so each app runs its own schedules. Two leaders that register one name
- * share its row: a leader claims a due slot in the row before it dispatches, so one slot runs once.
+ * share its row: a leader moves the row past a due slot only while the row still names it, so one
+ * slot runs once. The claim mode decides the order of the move and the dispatch.
  * A new schedule first runs at its next due time, not at once. A missed slot runs once, then the
  * schedule moves to the next due time after now.
  */
@@ -93,6 +104,7 @@ export class Scheduler {
     private readonly log?: Logger,
     private readonly clock: Clock = systemClock,
     lockName: string = schedulerLockName(),
+    private readonly mode: ScheduleClaimMode = 'dispatch-first',
   ) {
     this.lock = leader(lockName, db);
   }
@@ -121,7 +133,7 @@ export class Scheduler {
     for (const s of registered) {
       const row = byName.get(s.name);
       if (!row || row.cron !== s.cron || row.kind !== s.def.kind || row.nextRunAt === null) await this.store(s, row, now);
-      else if (row.nextRunAt.getTime() <= now.getTime()) dispatched += await this.run(s, row.nextRunAt, row.lastRunAt, now);
+      else if (row.nextRunAt.getTime() <= now.getTime()) dispatched += await this.run(s, row.nextRunAt, now);
     }
     return dispatched;
   }
@@ -142,27 +154,31 @@ export class Scheduler {
   }
 
   /**
-   * Claims the due `slot` of `s` (the row moves to its next due time after `now` only while it still
-   * names `slot`), then dispatches it. Returns 0 when another leader claimed the slot first. A failed
-   * dispatch gives the slot back, so the next tick dispatches it again.
+   * Runs the due `slot` of `s` and moves the row to its next due time after `now`, only while the row
+   * still names `slot`. Returns 0 when another leader moved the row first. A failed dispatch leaves
+   * the slot due, so the next tick dispatches it again.
    */
-  private async run(s: Schedule, slot: Date, lastRunAt: Date | null, now: Date): Promise<number> {
+  private async run(s: Schedule, slot: Date, now: Date): Promise<number> {
     const next = nextRun(s.cron, now);
-    const claimed = await this.db
-      .update(schedules)
-      .set({ lastRunAt: slot, nextRunAt: next })
-      .where(and(eq(schedules.name, s.name), eq(schedules.nextRunAt, slot)))
-      .returning({ name: schedules.name });
-    if (claimed.length === 0) return 0;
-    try {
-      await this.dispatch(s.def, { dedupeKey: `schedule:${s.name}:${slot.toISOString()}` });
-    } catch (cause) {
-      await this.db
+    const dedupeKey = `schedule:${s.name}:${slot.toISOString()}`;
+    const claim = (db: Db) =>
+      db
         .update(schedules)
-        .set({ lastRunAt, nextRunAt: slot })
-        .where(and(eq(schedules.name, s.name), eq(schedules.nextRunAt, next)));
-      throw cause;
+        .set({ lastRunAt: slot, nextRunAt: next })
+        .where(and(eq(schedules.name, s.name), eq(schedules.nextRunAt, slot)))
+        .returning({ name: schedules.name });
+    let claimed: number;
+    if (this.mode === 'transaction') {
+      claimed = await this.db.transaction(async (tx) => {
+        const rows = await claim(tx);
+        if (rows.length > 0) await this.dispatch(s.def, { dedupeKey, tx });
+        return rows.length;
+      });
+    } else {
+      await this.dispatch(s.def, { dedupeKey });
+      claimed = (await claim(this.db)).length;
     }
+    if (claimed === 0) return 0;
     this.log?.debug('queue.schedule.dispatched', { schedule: s.name, kind: s.def.kind, slot: slot.toISOString() });
     return 1;
   }

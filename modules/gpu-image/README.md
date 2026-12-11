@@ -175,6 +175,7 @@ untrusted = "ghcr.io/acme/app-gpu/gpu-pool-rented"
 | Case | Behavior |
 |---|---|
 | `variants` with `trusted` or `repository` on the same target | `gpu-image.recipe.invalid`. |
+| `variants` with one of `trusted` and `untrusted` | `gpu-image.recipe.invalid` ("variants needs both trusted and untrusted"). A pool of the target rents on both policies, and a missing variant would leave the pool on an old repository with the new halves. |
 | Render | Both variants share every stage up to `deps`, so they share one `B`. The `code` and `image` stages render once per variant, to `<out>/<target>.<variant>.Dockerfile`. The label `dev.launchwright.trusted` sits in the `image` stage. |
 | `image.json` | `target` is the target name in each variant. |
 | Guard | The `trusted` variant gets the trusted policy, and the `untrusted` variant the untrusted policy. |

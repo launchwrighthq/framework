@@ -27,19 +27,21 @@ export class WebhookEndpoints {
     const url = await this.checkUrl(parsed.url);
     const id = uuidv7();
     const secret = generateSecret();
-    const [row] = await this.store.endpointsOf(this.store.deps.db, actor.tenantId).insert({
-      id,
-      url: url.href,
-      events: [...new Set(parsed.events)],
-      description: parsed.description ?? null,
-      active: parsed.active ?? true,
-      secret: this.store.deps.box.seal(secret, secretAad(id)),
-      createdBy: actor.userId,
-      ownerKind: parsed.owner?.kind ?? null,
-      ownerId: parsed.owner?.id ?? null,
+    const row = await this.store.deps.db.transaction(async (tx) => {
+      const [inserted] = await this.store.endpointsOf(tx, actor.tenantId).insert({
+        id,
+        url: url.href,
+        events: [...new Set(parsed.events)],
+        description: parsed.description ?? null,
+        active: parsed.active ?? true,
+        secret: this.store.deps.box.seal(secret, secretAad(id)),
+        createdBy: actor.userId,
+        ownerKind: parsed.owner?.kind ?? null,
+        ownerId: parsed.owner?.id ?? null,
+      });
+      if (!inserted) throw new LaunchwrightError('webhooks.endpoint.insert', 'The insert of a webhook endpoint returned no row.');
+      return this.changed(endpointCreated, inserted, tx);
     });
-    if (!row) throw new LaunchwrightError('webhooks.endpoint.insert', 'The insert of a webhook endpoint returned no row.');
-    await this.changed(endpointCreated, row);
     return { endpoint: publicEndpoint(row), secret };
   }
 
@@ -57,9 +59,11 @@ export class WebhookEndpoints {
     // Turning an endpoint on again clears the mark of the service.
     if (changes.active === true) Object.assign(changes, { disabledAt: null, disabledReason: null });
     if (Object.keys(changes).length === 0) return publicEndpoint(current);
-    const [row] = await this.store.endpointsOf(this.store.deps.db, actor.tenantId).update(changes, eq(endpoints.id, id));
-    if (!row) throw notFound('endpoint', id, actor.tenantId);
-    await this.changed(endpointUpdated, row);
+    const row = await this.store.deps.db.transaction(async (tx) => {
+      const [updated] = await this.store.endpointsOf(tx, actor.tenantId).update(changes, eq(endpoints.id, id));
+      if (!updated) throw notFound('endpoint', id, actor.tenantId);
+      return this.changed(endpointUpdated, updated, tx);
+    });
     return publicEndpoint(row);
   }
 
@@ -67,10 +71,12 @@ export class WebhookEndpoints {
   async deleteEndpoint(actor: Actor, id: string, opts: WriteOptions = {}): Promise<void> {
     if (opts.tx) return this.inTx(opts.tx).deleteEndpoint(actor, id);
     await this.store.authorize(actor, 'webhooks.write');
-    const rows = UUID.test(id) ? await this.store.endpointsOf(this.store.deps.db, actor.tenantId).delete(eq(endpoints.id, id)) : [];
-    const [row] = rows;
-    if (row === undefined) throw notFound('endpoint', id, actor.tenantId);
-    await this.changed(endpointDeleted, row);
+    if (!UUID.test(id)) throw notFound('endpoint', id, actor.tenantId);
+    await this.store.deps.db.transaction(async (tx) => {
+      const [row] = await this.store.endpointsOf(tx, actor.tenantId).delete(eq(endpoints.id, id));
+      if (row === undefined) throw notFound('endpoint', id, actor.tenantId);
+      await this.changed(endpointDeleted, row, tx);
+    });
   }
 
   /** Replaces the signing secret and returns the new one. The old secret stops working at once. */
@@ -79,14 +85,17 @@ export class WebhookEndpoints {
     await this.store.authorize(actor, 'webhooks.write');
     await this.store.requireEndpoint(actor.tenantId, id);
     const secret = generateSecret();
-    const [row] = await this.store.endpointsOf(this.store.deps.db, actor.tenantId).update({ secret: this.store.deps.box.seal(secret, secretAad(id)) }, eq(endpoints.id, id));
-    if (row !== undefined) await this.changed(secretRotated, row);
+    await this.store.deps.db.transaction(async (tx) => {
+      const [row] = await this.store.endpointsOf(tx, actor.tenantId).update({ secret: this.store.deps.box.seal(secret, secretAad(id)) }, eq(endpoints.id, id));
+      if (row !== undefined) await this.changed(secretRotated, row, tx);
+    });
     return secret;
   }
 
-  /** Emits `event` for an endpoint whose change committed. */
-  private async changed(event: EventDef<EndpointChangedPayload>, row: EndpointRow): Promise<void> {
-    await this.store.deps.events?.emit(event, { endpointId: row.id, tenantId: row.tenantId, url: row.url, events: row.events, active: row.active }, { tx: this.store.deps.db });
+  /** Emits `event` for an endpoint whose change commits in `tx`, and gives the row back. */
+  private async changed(event: EventDef<EndpointChangedPayload>, row: EndpointRow, tx: Db): Promise<EndpointRow> {
+    await this.store.deps.events?.emit(event, { endpointId: row.id, tenantId: row.tenantId, url: row.url, events: row.events, active: row.active }, { tx });
+    return row;
   }
 
   /** The endpoints of the tenant, newest first. `opts.owner` narrows to the endpoints of one owner. */

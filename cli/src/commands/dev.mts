@@ -1,5 +1,4 @@
-import { join } from 'node:path';
-import { type DevCommandSpec, type DevContext, devCommands, FLEET_MODES, type LoadDb } from '@launchwrighthq/dev';
+import { defaultConfigDir, type DevCommandSpec, type DevContext, devCommands, FLEET_MODES, type LoadDb } from '@launchwrighthq/dev';
 import { ensureTypeScript, importFrom } from '../loader.mts';
 import { findProjectCheckout, findProjectRoot } from '../project.mts';
 import { envNames, poolNames, surfaceNames } from '../project-data.mts';
@@ -13,13 +12,9 @@ export function runsWithoutProject(argv: string[]): boolean {
   return NO_PROJECT_COMMANDS.some((name) => name.split(' ').every((word, i) => argv[i] === word));
 }
 
-/**
- * The machine-wide state folder: `LW_CONFIG_DIR`, else `$XDG_CONFIG_HOME/launchwright`, else
- * `~/.config/launchwright`. It holds `ports.json` and `runs.json`.
- */
+/** The machine-wide state folder of `defaultConfigDir`. It holds `ports.json` and `runs.json`. */
 export function configDir(ctx: CliContext, env: NodeJS.ProcessEnv = process.env): string {
-  if (env['LW_CONFIG_DIR']) return env['LW_CONFIG_DIR'];
-  return join(env['XDG_CONFIG_HOME'] || join(ctx.home, '.config'), 'launchwright');
+  return defaultConfigDir(env, ctx.home);
 }
 
 /**

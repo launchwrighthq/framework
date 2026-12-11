@@ -1,10 +1,10 @@
 // The settlement part of `PaymentService`: one provider status applied to one locked payment in
 // the transaction of the caller. Every state change goes through `transition()`, and every event
 // goes into the outbox in the same transaction.
-import { type Db, lockClass, scopedQuery, tenantScope } from '@launchwrighthq/db';
+import { type Db, scopedQuery, tenantScope } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { writeOutbox } from '@launchwrighthq/queue';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { PaymentEvent, SettlementProof, SubscriptionUpdate } from '../drivers/payment/contract.mts';
 import {
   paymentDisputed,
@@ -22,10 +22,10 @@ import { money, moneyJson } from './money.mts';
 import type { PaymentLookups } from './payment-lookups.mts';
 import { addDays, REFUNDABLE, SETTLED, subjectOf } from './payment-rules.mts';
 import type { ApplyOutcome } from './payment-types.mts';
+import { claimProof, type ProofCredit, recordCredits } from './proof-credits.mts';
 import { canTransition, type OrderState, type PaymentState, transition } from './transition.mts';
 
-/** The advisory lock class of one on-chain proof, so two payments never consume one fill twice. */
-export const PROOF_LOCK = lockClass('payments.proof');
+export { PROOF_LOCK } from './proof-credits.mts';
 
 export class PaymentSettlement {
   constructor(private readonly base: PaymentLookups) {}
@@ -60,7 +60,8 @@ export class PaymentSettlement {
     const late = payment.state === 'failed';
     if (late && !this.takesLateFill(name, payment, proof)) return 'ignored';
     const checkout = payment.checkout;
-    const stored = checkout?.kind === 'store' ? await this.storeReceived(tx, name, payment, checkout.productId, event) : await this.moneyReceived(tx, name, payment, event, proof);
+    const take: ProofCredit[] = [];
+    const stored = checkout?.kind === 'store' ? await this.storeReceived(tx, name, payment, checkout.productId, event) : await this.moneyReceived(tx, name, payment, event, proof, take);
     if (stored === 'underpaid' || stored === 'mismatch') {
       if (late) this.base.deps.log?.warn('payments.event.refused', { driver: name, paymentId: payment.id, reason: 'the proof does not cover the price' });
       return stored;
@@ -73,6 +74,7 @@ export class PaymentSettlement {
       settledAt: now,
       lastError: null,
     });
+    await recordCredits(tx, name, paid.id, paid.currency, take);
     const order = await this.base.lockOrder(tx, paid.orderId);
     if (!order) throw new LaunchwrightError('payments.not-found', `Payment ${paid.id} has no order.`, { context: { paymentId: paid.id } });
     let duplicate = true;
@@ -120,16 +122,18 @@ export class PaymentSettlement {
 
   /**
    * The amount that a settlement records, from the event or the proof, or `underpaid` when less
-   * than the price or another currency arrived. With a proof, the payment records the price, so a
-   * batched fill pays each order once.
+   * than the price or another currency arrived. With a proof, the payment records the price and
+   * pushes onto `take` what it takes from each piece of the evidence, so a batched fill pays each
+   * order once.
    */
-  async moneyReceived(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent, proof: SettlementProof | undefined): Promise<bigint | null | 'underpaid'> {
+  async moneyReceived(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent, proof: SettlementProof | undefined, take: ProofCredit[] = []): Promise<bigint | null | 'underpaid'> {
     const received = proof?.received ?? event.amount;
     if (!received) return null;
     let available = received.minor;
     if (received.currency === payment.currency && proof) {
-      await tx.execute(sql`select pg_advisory_xact_lock(${PROOF_LOCK}::int4, hashtext(${proof.proof}))`);
-      available -= await this.base.creditedElsewhere(tx, name, payment.id, proof.proof);
+      const claim = await claimProof(tx, name, payment.id, payment.currency, payment.amount, proof);
+      available = claim.available;
+      take.push(...claim.take);
     }
     if (received.currency === payment.currency && available >= payment.amount) return proof ? payment.amount : received.minor;
     await this.noteUnsettled(tx, payment, `received ${available} ${received.currency}, expected ${payment.amount} ${payment.currency}`);
@@ -149,7 +153,9 @@ export class PaymentSettlement {
     return 'mismatch';
   }
 
+  /** Writes `last_error`. The same note again writes nothing, so a repeated poll keeps `updated_at`. */
   async noteUnsettled(tx: Db, payment: PaymentRow, note: string): Promise<void> {
+    if (payment.lastError === note) return;
     await scopedQuery(tx, payments, tenantScope(payment.tenantId)).update({ lastError: note }, eq(payments.id, payment.id));
   }
 

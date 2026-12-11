@@ -222,4 +222,18 @@ describe('events', () => {
       ['lora.lora_reviewed', { ...payload, reviewStatus: 'approved' }],
     ]);
   });
+
+  it('rolls back a register and a review when their event write fails', async () => {
+    const row = await catalog.register(actor('admin1'), input());
+    // An emit that throws stands for an outbox write that fails in the transaction of the change.
+    const events: Pick<EventBus, 'emit'> = {
+      emit: async () => {
+        throw new Error('outbox write failed');
+      },
+    };
+    const failing = new LoraService({ db, rbac, events }, { maxLimit: 20 });
+    expect(await failure(failing.register(actor('admin1'), input({ name: 'second' })))).toMatchObject({ message: 'outbox write failed' });
+    expect(await failure(failing.review(actor('admin1'), row.id, 'approved'))).toMatchObject({ message: 'outbox write failed' });
+    expect((await db.select().from(loras)).map((r) => [r.name, r.reviewStatus])).toEqual([['poster-style', 'pending']]);
+  });
 });

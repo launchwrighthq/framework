@@ -1,7 +1,8 @@
-// The optional peer `audit` of abuse. It loads through `optionalPeer` with a variable specifier,
-// and the interface lists only the members that abuse calls, so a project without `audit`
+// The optional peer `audit` of abuse. It loads through `optionalPeer` with a literal specifier
+// of `peer-imports.mjs`, and the interface lists only the members that abuse calls, so a project without `audit`
 // type-checks the abuse sources. `tests/unit/services/peers.test.mts` assigns the real module.
 import { optionalPeer, type Token } from '@launchwrighthq/kernel';
+import { importAudit } from './peer-imports.mjs';
 
 const AUDIT_PEER = '@launchwrighthq/audit';
 
@@ -18,5 +19,5 @@ export interface AuditPeer {
 
 /** `@launchwrighthq/audit`, or undefined when it is not installed. */
 export function auditPeer(): Promise<AuditPeer | undefined> {
-  return optionalPeer<AuditPeer>(AUDIT_PEER, () => import(/* @vite-ignore */ AUDIT_PEER));
+  return optionalPeer<AuditPeer>(AUDIT_PEER, importAudit);
 }

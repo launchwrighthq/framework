@@ -232,7 +232,7 @@ describe('BullMqQueueDriver', () => {
     const d = driver({}, broken);
     const id = '0190f0f0-0000-7000-8000-000000000001';
     await probe.add('wake.claim', { id, generation: 0 }, { jobId: `${id}.0` });
-    await expect(d.takeWake([], [], 'w1', 5_000, 0)).rejects.toMatchObject({ code: 'queue.bullmq.claim', context: { id } });
+    await expect(d.takeWake([], ['wake.claim'], 'w1', 5_000, 0)).rejects.toMatchObject({ code: 'queue.bullmq.claim', context: { id } });
     expect(await probe.getJobCounts('wait', 'active')).toEqual({ wait: 1, active: 0 });
   });
 
@@ -250,26 +250,38 @@ describe('BullMqQueueDriver', () => {
     expect(await messages()).toBe(0);
   });
 
+  /** A dead taker takes the message of `id`, and two stalled checks after its lock ends return it to wait. */
+  async function stall(d: BullMqQueueDriver, id: string, clock: ReturnType<typeof fakeClock>): Promise<void> {
+    await deadTaker().getNextJob(`dead:${randomUUID()}`, { block: false });
+    await expire(`${id}.0`, clock);
+    await d.recoverStalled();
+    await expire(`${id}.0`, clock);
+    await d.recoverStalled();
+  }
+
   it('removes the message of a dead taker after its second stall and claims nothing for it', async () => {
     const clock = fakeClock();
     const d = driver({ stalledIntervalMs: STALLED_MS }, db, clock);
     const k = kind();
     const id = await d.enqueue(input(k));
-    const dead = deadTaker();
-    const stall = async (): Promise<void> => {
-      await dead.getNextJob(`dead:${randomUUID()}`, { block: false });
-      await expire(`${id}.0`, clock);
-      await d.recoverStalled();
-      await expire(`${id}.0`, clock);
-      await d.recoverStalled();
-    };
-    await stall();
+    await stall(d, id, clock);
     expect(await probe.getJobCounts('wait', 'active')).toEqual({ wait: 1, active: 0 });
-    await stall();
+    await stall(d, id, clock);
     expect(await d.takeWake([], [k], 'w1', 5_000, 0)).toBeNull();
     expect(await messages()).toBe(0);
     expect(await redis.exists(`${prefix}:wake-default:${id}.0`)).toBe(0);
     expect((await row(id))?.state).toBe('queued');
+  });
+
+  it('lets the next taker claim the job after a second stall when key maxStalls is 2', async () => {
+    const clock = fakeClock();
+    const d = driver({ stalledIntervalMs: STALLED_MS, maxStalls: 2 }, db, clock);
+    const k = kind();
+    const id = await d.enqueue(input(k));
+    await stall(d, id, clock);
+    await stall(d, id, clock);
+    expect(await d.takeWake([], [k], 'w1', 5_000, 0)).toMatchObject({ id, attempts: 1 });
+    expect(await messages()).toBe(0);
   });
 
   it('runs one stalled check per stalledIntervalMs in a process', async () => {

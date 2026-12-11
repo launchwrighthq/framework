@@ -453,6 +453,11 @@ def test_refuses_a_render_when_the_variant_does_not_fit_the_target(pool_project:
             'trusted = "registry.invalid/acme/pool-rented"',
             "one repository for two variants",
         ),
+        (
+            'untrusted = "registry.invalid/acme/pool-rented"\n',
+            "",
+            "variants needs both trusted and untrusted",
+        ),
     ],
 )
 def test_a_bad_pool_target_names_the_problem(

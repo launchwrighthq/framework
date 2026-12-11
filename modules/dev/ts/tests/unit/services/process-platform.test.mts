@@ -8,10 +8,12 @@ import {
   parseProcessRows,
   type ProcessRow,
   rentingNote,
+  shellArg,
   shellCommand,
   splitCommandLine,
   stopLabel,
   surfaceAlive,
+  surfaceCommand,
   sweepStep,
   treeAlive,
   win32ProcessQuery,
@@ -54,6 +56,46 @@ describe('shellCommand', () => {
       args: ['/d', '/s', '/c', '"node "C:\\My Apps\\shop\\server.mjs" --port 1"'],
       options: { detached: false, windowsHide: true, windowsVerbatimArguments: true },
     });
+  });
+});
+
+describe('surfaceCommand', () => {
+  const cmd = 'lw-gpu-broker --config {config} --env {envFile} --port {port}';
+  const brokerPort = 4100;
+  const fill = { port: brokerPort };
+
+  it.each(POSIX)('quotes the env file and the config path in single quotes on %s', (platform) => {
+    expect(surfaceCommand(platform, cmd, { envFile: "/tmp/my run/a'b.env", config: '/tmp/my run/gpu.json', ...fill })).toBe(
+      "lw-gpu-broker --config '/tmp/my run/gpu.json' --env '/tmp/my run/a'\\''b.env' --port 4100",
+    );
+  });
+
+  it('quotes a path with a space in double quotes on win32, so cmd.exe passes it as one argument', () => {
+    const line = surfaceCommand('win32', cmd, { envFile: 'C:\\Users\\Dev One\\AppData\\Local\\Temp\\lw\\api.env', config: 'C:\\Users\\Dev One\\gpu.json', ...fill });
+    expect(line).toBe('lw-gpu-broker --config "C:\\Users\\Dev One\\gpu.json" --env "C:\\Users\\Dev One\\AppData\\Local\\Temp\\lw\\api.env" --port 4100');
+    expect(splitCommandLine(line)).toEqual([
+      'lw-gpu-broker',
+      '--config',
+      'C:\\Users\\Dev One\\gpu.json',
+      '--env',
+      'C:\\Users\\Dev One\\AppData\\Local\\Temp\\lw\\api.env',
+      '--port',
+      '4100',
+    ]);
+  });
+
+  it('leaves the config and the port empty when the surface has none', () => {
+    expect(surfaceCommand('win32', 'node app.mjs {envFile} {config}{port}', { envFile: 'C:\\a.env' })).toBe('node app.mjs "C:\\a.env" ');
+  });
+});
+
+describe('shellArg', () => {
+  it.each(['C:\\100%\\a.env', 'C:\\say "hi"\\a.env'])('refuses a win32 path that cmd.exe cannot quote: %s', (path) => {
+    expect(() => shellArg('win32', path)).toThrow(expect.objectContaining({ code: 'dev.surface.path' }));
+  });
+
+  it('keeps a percent sign in a POSIX path inside single quotes', () => {
+    expect(shellArg('linux', '/tmp/100%/a.env')).toBe("'/tmp/100%/a.env'");
   });
 });
 

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { type ReactNode, useEffect, useState } from 'react';
-import { useKitClass } from './context.tsx';
+import { useKitClass, useKitText } from './context.tsx';
 import { Button, Input } from './controls.tsx';
 import { Dialog } from './overlays.tsx';
 
@@ -12,12 +12,13 @@ export interface ConfirmDialogProps {
   description?: ReactNode;
   children?: ReactNode;
   confirmLabel: string;
+  /** The label of the cancel button. Default `cancel` of the kit text: `Cancel`. */
   cancelLabel?: string | undefined;
   /** A destructive action: the confirm button is red. */
   danger?: boolean | undefined;
   /** The confirm button stays off until the operator types this exact text. An empty phrase asks for none. */
   phrase?: string | undefined;
-  /** The label of the phrase field. Default `Type <phrase> to confirm`. */
+  /** The label of the phrase field. Default `typeToConfirm` of the kit text: `Type <phrase> to confirm`. */
   phraseLabel?: string | undefined;
   /** Called on Confirm. The dialog shows busy until the promise settles. The parent closes it. */
   onConfirm: () => void | Promise<void>;
@@ -29,6 +30,7 @@ export interface ConfirmDialogProps {
  */
 export function ConfirmDialog(props: ConfirmDialogProps): ReactNode {
   const k = useKitClass('confirm');
+  const text = useKitText();
   const [busy, setBusy] = useState(false);
   const [typed, setTyped] = useState('');
   const phrase = props.phrase ?? '';
@@ -51,7 +53,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): ReactNode {
         {props.children}
         {phrase === '' ? null : (
           <Input
-            label={props.phraseLabel ?? `Type ${phrase} to confirm`}
+            label={props.phraseLabel ?? text.typeToConfirm(phrase)}
             value={typed}
             autoComplete="off"
             autoCapitalize="off"
@@ -61,7 +63,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): ReactNode {
         )}
         <div className={k('actions')}>
           <Button variant="ghost" onClick={props.onClose}>
-            {props.cancelLabel ?? 'Cancel'}
+            {props.cancelLabel ?? text.cancel}
           </Button>
           <Button variant={props.danger ? 'danger' : 'primary'} disabled={typed !== phrase} loading={busy} onClick={() => void confirm()}>
             {props.confirmLabel}
@@ -79,20 +81,21 @@ export interface AlertDialogProps {
   title: ReactNode;
   description?: ReactNode;
   children?: ReactNode;
-  /** The label of the one button. Default `OK`. */
+  /** The label of the one button. Default `ok` of the kit text: `OK`. */
   okLabel?: string;
 }
 
 /** A dialog that tells one fact and has one button: `role="alertdialog"`. */
 export function AlertDialog(props: AlertDialogProps): ReactNode {
   const k = useKitClass('confirm');
+  const text = useKitText();
   return (
     <Dialog role="alertdialog" open={props.open} onClose={props.onClose} title={props.title} description={props.description}>
       <div className={k('root')}>
         {props.children}
         <div className={k('actions')}>
           <Button variant="primary" onClick={props.onClose}>
-            {props.okLabel ?? 'OK'}
+            {props.okLabel ?? text.ok}
           </Button>
         </div>
       </div>

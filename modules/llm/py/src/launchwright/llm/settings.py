@@ -12,7 +12,7 @@ from launchwright.kernel import SectionModel
 from pydantic import BeforeValidator, ConfigDict, Field, Strict, model_validator
 from pydantic.alias_generators import to_camel
 
-from .drivers.chat.contract import Effort
+from .drivers.chat.contract import MAX_TOKENS_DEFAULT, Effort
 
 _CONFIG = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
@@ -45,6 +45,10 @@ class ProfileSettings(SectionModel):
     binds_schema: Flag | None = None
     always_thinks: Flag = False
     no_temperature: Flag = False
+    no_forced_tool: Flag | None = None
+    """True or false replaces the forced tool list of ``fixtures/models.json``."""
+    no_disabled_thinking: Flag | None = None
+    """True or false replaces the disabled thinking lists of ``fixtures/models.json``."""
     max_inflight: Count | None = None
     provider_options: dict[str, dict[str, Any]] = {}
 
@@ -109,11 +113,42 @@ class LedgerSettings(SectionModel):
     """The TS job ``llm.ledger.purge`` deletes the rows older than this. Python runs no purge."""
 
 
+class TokenRateSettings(SectionModel):
+    """Token rates in USD per million tokens. An absent cache rate bills at the input rate, and an
+    absent ``cache_write_1h_per_m_tok`` at ``cache_write_per_m_tok``."""
+
+    model_config = _CONFIG
+
+    input_per_m_tok: float = Field(ge=0)
+    output_per_m_tok: float = Field(ge=0)
+    cache_read_per_m_tok: float | None = Field(default=None, ge=0)
+    cache_write_per_m_tok: float | None = Field(default=None, ge=0)
+    # The alias generator writes "1H"; the TS key is cacheWrite1hPerMTok.
+    cache_write_1h_per_m_tok: float | None = Field(default=None, ge=0, alias="cacheWrite1hPerMTok")
+
+
+class RateTierSettings(TokenRateSettings):
+    """The rates of a prompt with more than ``above_prompt_tokens`` tokens."""
+
+    above_prompt_tokens: int = Field(ge=0)
+
+
+class RateSettings(TokenRateSettings):
+    """One rate of ``prices.rates`` or of ``fixtures/models.json``. ``model`` is a model id, a part
+    of model ids, or a star for every model of the driver."""
+
+    driver: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    tiers: list[RateTierSettings] | None = None
+
+
 class PricesSettings(SectionModel):
     model_config = _CONFIG
-    ts_keys = frozenset({"pageMax", "rates"})
+    ts_keys = frozenset({"pageMax"})
 
     cache_ms: int = Field(default=60_000, ge=0)
+    rates: list[RateSettings] = []
+    """Token rates for a model without a row in ``llm_prices``. The known rates come after them."""
 
 
 class PromptsSettings(SectionModel):
@@ -137,6 +172,8 @@ class LlmSettings(SectionModel):
     limits: dict[str, LimitSettings] = {}
     effort: dict[str, Effort] = {}
     """The effort of a task when its request sets none."""
+    max_tokens_default: int = Field(default=MAX_TOKENS_DEFAULT, gt=0)
+    """The ``max_tokens`` of a call when neither the request nor its profile sets one."""
     retry: RetrySettings = RetrySettings()
     concurrency: ConcurrencySettings = ConcurrencySettings()
     hold: list[str] = []

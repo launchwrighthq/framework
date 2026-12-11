@@ -10,6 +10,13 @@
     { "model": "claude-opus-4-8", "alwaysThinks": false, "thinking": "off", "toolChoice": "required", "thinkingField": { "type": "disabled" }, "toolChoiceField": { "type": "any" } },
     { "model": "claude-opus-4-8", "alwaysThinks": true, "thinking": "off", "toolChoice": "required", "thinkingField": null, "toolChoiceField": { "type": "auto" } },
     { "model": "claude-opus-5-5", "alwaysThinks": false, "thinking": "on", "toolChoice": "none", "thinkingField": { "type": "adaptive" }, "toolChoiceField": { "type": "none" } },
-    { "model": "claude-opus-5-5", "alwaysThinks": false, "thinking": "auto", "toolChoice": "auto", "thinkingField": null, "toolChoiceField": null }
+    { "model": "claude-opus-5-5", "alwaysThinks": false, "thinking": "auto", "toolChoice": "auto", "thinkingField": null, "toolChoiceField": null },
+    { "model": "claude-opus-5", "alwaysThinks": false, "effort": "xhigh", "thinking": "off", "toolChoice": "required", "thinkingField": null, "toolChoiceField": { "type": "any" } },
+    { "model": "claude-haiku-5-5", "alwaysThinks": false, "effort": "max", "thinking": "off", "toolChoice": "auto", "thinkingField": null, "toolChoiceField": null },
+    { "model": "us.anthropic.claude-haiku-5-5", "alwaysThinks": false, "effort": "high", "thinking": "off", "toolChoice": "auto", "thinkingField": { "type": "disabled" }, "toolChoiceField": null },
+    { "model": "claude-opus-4-8", "alwaysThinks": false, "effort": "max", "thinking": "off", "toolChoice": "auto", "thinkingField": { "type": "disabled" }, "toolChoiceField": null },
+    { "model": "claude-opus-4-8", "alwaysThinks": false, "noDisabledThinking": true, "noForcedTool": true, "thinking": "off", "toolChoice": "required", "thinkingField": null, "toolChoiceField": { "type": "auto" } },
+    { "model": "claude-opus-5-5", "alwaysThinks": false, "noDisabledThinking": false, "noForcedTool": false, "thinking": "off", "toolChoice": "required", "thinkingField": { "type": "disabled" }, "toolChoiceField": { "type": "any" } },
+    { "model": "claude-opus-5", "alwaysThinks": false, "noDisabledThinking": false, "effort": "max", "thinking": "off", "toolChoice": "auto", "thinkingField": { "type": "disabled" }, "toolChoiceField": null }
   ]
 }

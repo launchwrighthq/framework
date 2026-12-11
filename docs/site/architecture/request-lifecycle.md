@@ -19,8 +19,8 @@ sources:
   - modules/cache/ts/src/provider.mts
   - modules/cache/ts/src/services/manager.mts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:7c89c9e16fbd937bffa1797301fc3c2376e1ecf31bf4a3c78c25024e0cb90b0d
+  commit: 9f0160f6a
+  hash: sha256:c2ba05a3e178cbca3bb874221d6f935190d774affecc63afedcbb75dfda05291
 ---
 
 # Request Lifecycle
@@ -232,8 +232,9 @@ guards, a route that sets `auth` and has no actor fails with 401 `auth.required`
 
 The last step reads the input and calls the handler. `input` is the query, the JSON or form body
 and the path parameters in one object. One key with two values in two sources answers 400
-`http.input.conflict`. The handler gets `{ ctx, input, body }`, where `body` is the parsed body
-alone. The return value becomes the response:
+`http.input.conflict`. A query name or a form field repeated with two values, such as
+`?id=1&id=2`, answers the same 400. The handler gets `{ ctx, input, body }`, where `body` is the
+parsed body alone. The return value becomes the response:
 
 | Return value | Response |
 |---|---|

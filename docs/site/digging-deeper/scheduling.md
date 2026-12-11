@@ -13,8 +13,8 @@ sources:
   - modules/queue/py/src/launchwright/queue/services/schedule.py
   - modules/queue/py/src/launchwright/queue/services/leader.py
 synced:
-  commit: 29ff05ad0
-  hash: sha256:db571e7544d23e81fd107796355aaad9b749e6b91c25fbfa189b3412b0047ba6
+  commit: 2a8fa7438
+  hash: sha256:0ad43d648f381dcef733ca2ba4ed33a88d3857aec8de6a2f7320bc744a0e28ff
 ---
 
 # Scheduling
@@ -126,7 +126,7 @@ modules: {
 ```
 
 Both apps register the built-in schedules, such as `queue.outbox_relay`, so both leaders tick
-their row. A leader claims a due slot in the row before it dispatches the job, so a slot runs once.
+their row. A leader claims a due slot in the row, so a slot runs once.
 Give one name one cron and one job in every app. A leader that rewrites the row of another cron or
 kind logs `queue.schedule.changed`, and a log that repeats means that two apps disagree.
 
@@ -138,14 +138,22 @@ this:
 1. It takes the scheduler lock of its app. A worker without the lock returns.
 2. It reads the rows of every registered schedule in `queue_schedules` with one query. A new schedule, or a changed cron or
    kind, gets its next due time and does not run at once.
-3. For a due schedule, it claims the slot: it moves the row to the next due time, but only while
-   the row still names the slot. Another leader that claimed it first wins, and this one skips it.
-4. It dispatches the job with the dedupe key `schedule:<name>:<slot>`, where `<slot>` is the due
-   time in ISO format. A failed dispatch moves the row back to the slot, so the next tick tries again.
+3. For a due schedule, it claims the slot and dispatches the job with the dedupe key
+   `schedule:<name>:<slot>`, where `<slot>` is the due time in ISO format. The claim moves the row
+   to the next due time, but only while the row still names the slot. Another leader that claimed
+   it first wins, and this one skips it.
+
+The order of the claim and the dispatch depends on the default queue driver:
+
+| Driver | Order | A failed dispatch |
+|---|---|---|
+| With `transactional` (`postgres`, `rabbitmq`, `bullmq`) | One transaction claims the slot and writes the job. The job gets no wake message, so the claim poll finds it. | Rolls back both. The slot stays due, and the next tick tries again. |
+| Without it (`sqs`, `fake`) | The dispatch runs first, then the claim. | Leaves the slot due, and the next tick tries again. |
 
 The dedupe key means that two schedulers never run one slot twice, also when a lock changes hands.
 The key needs a queue driver with `dedupe` or `exactlyOnceWindow`. On a driver without them, the
-scheduler dispatches without a key.
+scheduler dispatches without a key. `new Scheduler(db, dispatch, log, clock, lock, mode)` takes the
+mode `'transaction'` or `'dispatch-first'` (the default) when you build it outside the manager.
 
 ### Missed Slots {#missed-slots}
 
@@ -256,17 +264,22 @@ leader lock never waits: it returns `false` at once.
 `launchwright.queue` has the same scheduler, with the same table `queue_schedules`, the same slot
 claim and the same dedupe key. A TS scheduler and a Python scheduler never run one slot twice.
 `Scheduler(url, dispatch, app="podcasts")` takes lock `queue.scheduler.podcasts`, and `lock=` takes
-another `LeaderLock`:
+another `LeaderLock`. With `dispatch_in=`, the Python scheduler claims the slot and writes the job
+on one connection in one transaction. Without it, it dispatches first and then claims the slot:
 
 ```python
 from datetime import UTC, datetime
 
 from launchwright.queue import LeaderLock, Scheduler, next_run
+from psycopg import AsyncConnection
 
 async def dispatch(kind: str, dedupe_key: str) -> str:
     return await manager.dispatch(kind, {}, dedupe_key=dedupe_key)
 
-scheduler = Scheduler(url, dispatch)
+async def dispatch_in(kind: str, dedupe_key: str, conn: AsyncConnection) -> str:
+    return await manager.dispatch(kind, {}, dedupe_key=dedupe_key, conn=conn)
+
+scheduler = Scheduler(url, dispatch, dispatch_in=dispatch_in)
 scheduler.add("podcasts.refresh_feeds", "0 * * * *", "podcasts.refresh_feeds")
 await scheduler.tick(datetime.now(UTC))
 

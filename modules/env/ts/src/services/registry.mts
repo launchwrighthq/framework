@@ -288,6 +288,9 @@ function finishEntry(kind: 'key' | 'family', name: string, { path, fields }: Dec
       if (value !== undefined && !matchesType({ type: fields.type, enum: fields.enum }, value)) problems.push(`${path}: ${kind} ${name}: ${field} does not match type '${fields.type}'`);
     }
   }
+  if (fields.required === true && fields.launcher === true) {
+    problems.push(`${path}: ${kind} ${name}: 'required' and 'launcher' cannot both be true: no env file holds a launcher key`);
+  }
   if (missing.length > 0) return undefined;
   const key: Omit<EnvKey, 'name'> = { type: fields.type!, secret: fields.secret!, required: fields.required ?? false, summary: fields.summary!, block: fields.block! };
   if (fields.default !== undefined) key.default = fields.default;

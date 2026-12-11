@@ -1,6 +1,7 @@
 import { z } from '@launchwrighthq/kernel';
 import { BufferedMetricsDriver, type Series } from '../../services/aggregate.mts';
 import { type FetchLike, globalFetch, type HttpOptions, httpConfig, post } from '../../services/http.mts';
+import type { TargetOption } from '../../services/stamp.mts';
 import type { Tags } from './contract.mts';
 
 export const victoriaMetricsConfig = z.strictObject({
@@ -11,7 +12,7 @@ export const victoriaMetricsConfig = z.strictObject({
   url: z.url(),
   /** True: MetricsManager leaves this driver out when `url` is absent or empty. */
   optional: z.boolean().default(false),
-  /** Labels on every series, for example `{ job: 'api', instance: 'api-1' }`. Give each process its own `instance`. */
+  /** Labels on every series, for example `{ job: 'api', instance: 'api-1' }`. Without `instance`, the instance of the target serves. */
   labels: z.record(z.string(), z.string()).default({}),
   /** The whole `Authorization` header, for example `Bearer <token>`, when a proxy needs one. */
   authorization: z.string().min(1).optional(),
@@ -41,18 +42,23 @@ function labels(tags: Tags): string {
  * - a gauge is the last value of the interval;
  * - a histogram is a summary: `<name>{quantile="0"}` is the minimum and `<name>{quantile="1"}` the
  *   maximum of the interval, `<name>_sum` and `<name>_count` are running totals.
- * The driver sends only the series that changed in the interval.
+ * The driver sends only the series that changed in the interval. Without an `instance` label in
+ * the config, each series takes `<app>@<host>` of `target`, so two hosts of one app write two series.
  */
 export class VictoriaMetricsDriver extends BufferedMetricsDriver {
   private readonly cfg: VictoriaMetricsConfig;
+  /** The labels on every series: the instance of the target, then `labels` of the config. */
+  private readonly labels: Record<string, string>;
   private readonly fetchFn: FetchLike;
   /** Running totals per series key: counters, and the sum and count of summaries. */
   private readonly totals = new Map<string, { value: number; sum: number; count: number }>();
 
-  constructor(cfg: Record<string, unknown>, opts: HttpOptions = {}) {
+  constructor(cfg: Record<string, unknown>, opts: HttpOptions & TargetOption = {}) {
     const parsed = victoriaMetricsConfig.parse(cfg);
     super('victoriametrics', ['export'], parsed.intervalMs, undefined, opts.limits);
     this.cfg = parsed;
+    const instance = opts.target?.instance;
+    this.labels = { ...(instance !== undefined ? { instance } : {}), ...parsed.labels };
     this.fetchFn = opts.fetch ?? globalFetch;
   }
 
@@ -63,7 +69,7 @@ export class VictoriaMetricsDriver extends BufferedMetricsDriver {
     const next = new Map<string, { value: number; sum: number; count: number }>();
     for (const s of series) {
       const name = metricName(s.name);
-      const tags = { ...this.cfg.labels, ...s.tags };
+      const tags = { ...this.labels, ...s.tags };
       const key = JSON.stringify([s.type, name, labels(tags)]);
       const prev = next.get(key) ?? this.totals.get(key) ?? { value: 0, sum: 0, count: 0 };
       const type = s.type === 'histogram' ? 'summary' : s.type;

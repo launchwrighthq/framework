@@ -2,11 +2,12 @@
 // with Postgres 17, RabbitMQ 4 and MinIO, one Redis 7 per checkout, and the test images of each
 // checkout in a project of its own. Ports come from the port registry.
 import { existsSync, realpathSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, win32 } from 'node:path';
 import { LaunchwrightError, SERVICE_KINDS, type ServiceKind } from '@launchwrighthq/kernel';
 import { sha256 } from '@launchwrighthq/kernel/fs';
 import { type ComposeRunner, dockerCompose, MINIO_IMAGE, MINIO_LOCAL, type RunnerResult } from './compose.mts';
 import { privateDir, withFileLock, writeAtomic } from './files.mts';
+import { hostPlatform } from './host.mts';
 import { PortRegistry, portsFile, type PortRequest } from './ports.mts';
 import { imageServiceEnv } from './service-env.mts';
 import { renderTestImages, type TestImage, testImageOwner, testImageServices } from './test-images.mts';
@@ -80,9 +81,13 @@ export function checkoutId(root: string): string {
   return sha256(canonical(root)).slice(0, 8);
 }
 
-/** The machine-wide state folder: `LW_CONFIG_DIR`, else `$XDG_CONFIG_HOME/launchwright`, else `~/.config/launchwright`. */
-export function defaultConfigDir(env: Record<string, string | undefined>, home: string): string {
+/**
+ * The machine-wide state folder: `LW_CONFIG_DIR`, else `$XDG_CONFIG_HOME/launchwright`, else
+ * `%LOCALAPPDATA%\launchwright` on Windows and `~/.config/launchwright` on Linux and macOS.
+ */
+export function defaultConfigDir(env: Record<string, string | undefined>, home: string, platform = hostPlatform()): string {
   if (env.LW_CONFIG_DIR) return env.LW_CONFIG_DIR;
+  if (platform === 'win32' && !env.XDG_CONFIG_HOME) return win32.join(env.LOCALAPPDATA || win32.join(home, 'AppData', 'Local'), 'launchwright');
   return join(env.XDG_CONFIG_HOME || join(home, '.config'), 'launchwright');
 }
 

@@ -8,8 +8,8 @@ sources:
   - modules/http/ts/src/services/context.mts
   - modules/http/ts/src/testing/index.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:fe6b2b9a01cc0587510606c169a7868db5084491e665c967b006b71684343689
+  commit: 9f0160f6a
+  hash: sha256:909bc22081bace6ca2d39b17e981b91f4a79d6c2b6e7279e82e103ab887ae40b
 ---
 
 # Validation
@@ -68,8 +68,13 @@ for a public endpoint. [Guards](guards.md) explains permissions.
 ### Where Input Comes From {#where-input-comes-from}
 
 The schema parses one object that merges the query, the JSON or form body and the path parameters.
-A path parameter wins over the body, and the body wins over the query. So the schema of
-`POST /v1/episodes/:id/publish` lists `id` next to the body fields.
+So the schema of `POST /v1/episodes/:id/publish` lists `id` next to the body fields.
+
+One key in two sources with two values is refused with 400 `http.input.conflict`, so a body field
+never replaces a path parameter. A query name or a form field repeated with two values, such as
+`?page=1&page=2`, is refused with the same code. A proxy that reads the first value and a handler
+that reads the last would act on two inputs. The message names the key and holds no value.
+[Requests and Responses](requests-responses.md#reading-input) lists each case.
 
 ### Defaults and Text Values {#defaults-and-text-values}
 

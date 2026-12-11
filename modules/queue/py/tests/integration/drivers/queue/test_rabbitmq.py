@@ -202,7 +202,7 @@ async def test_leaves_the_message_unacknowledged_when_the_claim_fails() -> None:
     body = json.dumps({"id": str(uuid.uuid4()), "generation": 0}).encode()
     stub.channel().publish("lwt.task", body)
     with pytest.raises(LaunchwrightError) as caught:
-        await broken.wait_job(["task"], [], "w1", 5_000, 1)
+        await broken.wait_job(["task"], ["tenant.sync"], "w1", 5_000, 1)
     assert caught.value.code == "queue.postgres.connect"
     assert ([t.outcome for t in stub.taken], stub.sent("lwt.task")) == (["release"], [body])
 

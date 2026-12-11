@@ -124,11 +124,19 @@ export class GithubSecretsDriver extends BaseDriver implements SecretsDriver {
     }
     const text = res.body as string;
     if (res.status >= 400) {
-      throw new LaunchwrightError('secrets.github.request', `github: ${where} answered ${res.status}: ${text.slice(0, 200)}`, {
+      throw new LaunchwrightError('secrets.github.request', `github: ${where} answered ${res.status}`, {
         context: { status: res.status, ...keyContext },
       });
     }
-    return text === '' ? null : (JSON.parse(text) as unknown);
+    if (text === '') return null;
+    try {
+      return JSON.parse(text) as unknown;
+    } catch (cause) {
+      throw new LaunchwrightError('secrets.github.request', `github: ${where} answered ${res.status} with a body that is not JSON`, {
+        cause,
+        context: { status: res.status, ...keyContext },
+      });
+    }
   }
 }
 

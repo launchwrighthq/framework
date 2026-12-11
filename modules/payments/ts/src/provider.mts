@@ -74,7 +74,7 @@ export const paymentsProvider = provider({
             },
           },
           {
-            reconcile: { maxAgeMs: cfg.reconcile.maxAgeMs, batch: cfg.reconcile.batch },
+            reconcile: { maxAgeMs: cfg.reconcile.maxAgeMs, lateFillMaxAgeMs: cfg.reconcile.lateFillMaxAgeMs, batch: cfg.reconcile.batch },
             orderTtlMs: cfg.orderTtlMs,
             quotes: cfg.quotes,
             events: { store: cfg.events.store, maxAttempts: cfg.events.maxAttempts, backoffMs: cfg.events.backoffMs, batch: cfg.events.batch },

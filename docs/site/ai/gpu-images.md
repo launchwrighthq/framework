@@ -21,8 +21,8 @@ sources:
   - modules/gpu-image/py/src/launchwright/gpu_image/testing/containers.py
   - cli/src/commands/python.mts
 synced:
-  commit: 14848def6
-  hash: sha256:5b3eb6b6eb4c2c0fc38b57c0bff691d4c0e772c4391db9cfa1ca7066e71a6737
+  commit: 9f0160f6a
+  hash: sha256:22326d9fd31e0e52633ede95e0533cac6db856aa1d77cf0b5e2d1535a1817ec5
 ---
 
 # GPU Images
@@ -233,6 +233,7 @@ untrusted = "ghcr.io/podcasts/app-gpu-rented"
 | Case | Behavior |
 |---|---|
 | `variants` beside `repository` or `trusted`, `trusted = false` included | `gpu-image.recipe.invalid`. |
+| `variants` with only one of `trusted` and `untrusted` | `gpu-image.recipe.invalid`. A pool of the target rents on both policies, so it needs both repositories. |
 | Render | Both variants share every stage up to `deps`, so they share one `B` and one `C`. The `code` and `image` stages render once per variant, to `<out>/<target>.<variant>.Dockerfile`. The label `dev.launchwright.trusted` sits in the `image` stage. |
 | `image.json` | `target` holds the target name in each variant. |
 | Guard | The `trusted` variant gets the trusted policy, and the `untrusted` variant the untrusted policy. |

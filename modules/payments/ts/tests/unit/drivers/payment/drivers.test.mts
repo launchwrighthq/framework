@@ -296,7 +296,11 @@ describe('relay', () => {
 
   it('proves the settlement from the ERC-20 transfers to the treasury, in minor units of USD', async () => {
     const event = await relayDriver().fetchStatus(DEPOSIT);
-    expect(await relayDriver().verifySettlement(event)).toEqual({ received: money('USD', 999), proof: `${CHAIN_ID}:${FILL}` });
+    expect(await relayDriver().verifySettlement(event)).toEqual({
+      received: money('USD', 999),
+      proof: `${CHAIN_ID}:${FILL}`,
+      parts: [{ ref: `${CHAIN_ID}:${FILL}`, received: money('USD', 999) }],
+    });
     const empty = new FakeChainReader();
     expect(await relayDriver(relayHttp(), empty).verifySettlement(event)).toBeNull();
     expect(await relayDriver(relayHttp(), seedChain(new FakeChainReader())).verifySettlement({ ...event, chain: { chainId: 1, txHashes: [FILL] } })).toBeNull();

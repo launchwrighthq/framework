@@ -20,6 +20,7 @@ export type ProviderMetadata = Record<string, Record<string, unknown>>;
  * - `inputTokens`: input tokens that the cache did not serve.
  * - `outputTokens`: all output tokens, thinking tokens included.
  * - `cacheReadTokens`, `cacheWriteTokens`: input tokens read from or written to the prompt cache.
+ * - `cacheWrite1hTokens`: the part of `cacheWriteTokens` written with a 1-hour lifetime.
  * - `thinkingTokens`: the part of `outputTokens` that the model spent on thinking.
  * A count that the provider does not give is absent, never 0.
  */
@@ -29,6 +30,7 @@ export interface Usage {
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
   thinkingTokens?: number;
+  cacheWrite1hTokens?: number;
 }
 
 /** The settings of one profile that a driver reads. The service builds it from config `llm.profiles.<name>`. */
@@ -47,6 +49,10 @@ export interface DriverProfile {
   alwaysThinks: boolean;
   /** The model refuses `temperature`. */
   noTemperature: boolean;
+  /** True or false replaces the forced tool list of `fixtures/models.json` for every model of the profile. */
+  noForcedTool?: boolean | undefined;
+  /** True or false replaces the disabled thinking lists of `fixtures/models.json` for every model of the profile. */
+  noDisabledThinking?: boolean | undefined;
   /** Extra provider options of the profile, merged under the request `providerOptions`. */
   providerOptions?: ProviderOptions;
   /** The fetch function. Tests pass a fixture replay. Default: the global fetch. */
