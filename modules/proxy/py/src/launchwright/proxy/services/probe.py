@@ -18,6 +18,9 @@ from launchwright.proxy.services.redact import scrub
 #: The default probe target: it answers ``{"ip":"<exit address>"}``.
 DEFAULT_PROBE_URL = "https://api.ipify.org/?format=json"
 DEFAULT_PROBE_TIMEOUT_MS = 10_000
+#: The default probe fetch reads this many bytes of an answer at most. The answer comes through
+#: a third-party proxy, so its size is not known.
+PROBE_BODY_MAX_BYTES = 4096
 
 #: Sends one GET to ``url`` through ``proxy`` with a timeout in seconds. Tests replace it.
 type ProbeFetch = Callable[[str, Proxy, float], Awaitable[httpx.Response]]
@@ -33,6 +36,7 @@ type TokenScope = Literal["PROVIDER", "SESSION", "TRANSIENT"]
 
 _PROVIDER_STATUSES = frozenset({401, 402, 403, 407})
 _STATUS_PREFIX = re.compile(r"^\s*(\d{3})\b")
+_ECONNREFUSED = re.compile(r"\bECONNREFUSED\b")
 _TOKEN_SCOPES: tuple[TokenScope, ...] = ("PROVIDER", "SESSION", "TRANSIENT")
 #: The values of a ``loc=`` line that name no country.
 _NO_COUNTRY = frozenset({"XX", "T1"})
@@ -78,9 +82,32 @@ def fault_token(text: str, tokens: FaultTokens | None) -> Observation | None:
 
 
 async def default_probe_fetch(url: str, proxy: Proxy, timeout: float) -> httpx.Response:
-    """GET through the proxy with httpx. A ``socks5`` proxy needs ``httpx[socks]``."""
-    async with httpx.AsyncClient(proxy=proxy.url(), timeout=timeout) as client:
-        return await client.get(url)
+    """GET through the proxy with httpx, and keep the first ``PROBE_BODY_MAX_BYTES`` of the
+    body. A ``socks5`` proxy needs ``httpx[socks]``."""
+    async with (
+        httpx.AsyncClient(proxy=proxy.url(), timeout=timeout) as client,
+        client.stream("GET", url) as response,
+    ):
+        body = bytearray()
+        async for chunk in response.aiter_bytes():
+            body += chunk
+            if len(body) >= PROBE_BODY_MAX_BYTES:
+                break
+        return httpx.Response(
+            response.status_code,
+            headers={"content-type": response.headers.get("content-type", "text/plain")},
+            content=bytes(body[:PROBE_BODY_MAX_BYTES]),
+            request=response.request,
+        )
+
+
+def canonical_ip(text: str) -> str:
+    """The canonical text of an address, so that two forms of one IPv6 address compare equal.
+    Text that is no address stays as it is."""
+    try:
+        return str(ipaddress.ip_address(text))
+    except ValueError:
+        return text
 
 
 def classify_probe(
@@ -88,7 +115,7 @@ def classify_probe(
 ) -> ProbeResult:
     """The result of an observation. See the TS ``classifyProbe``; the rules are the same."""
     if obs.kind == "exit":
-        if expected_exit is not None and obs.ip != expected_exit:
+        if expected_exit is not None and obs.ip != canonical_ip(expected_exit):
             reason = f"exit {obs.ip} is not {expected_exit}"
             return ProbeResult(False, "SESSION", obs.ip, reason)
         return ProbeResult(True, exit_ip=obs.ip, country=obs.country)
@@ -125,7 +152,7 @@ def _refused(error: BaseException) -> bool:
         ):
             return True
         text = str(seen)
-        if "refused" in text.lower() or f"[Errno {errno.ECONNREFUSED}]" in text:
+        if _ECONNREFUSED.search(text) or f"[Errno {errno.ECONNREFUSED}]" in text:
             return True
         seen = seen.__cause__ or seen.__context__
     return False

@@ -8,6 +8,8 @@ import { scrub } from './redact.mts';
 /** The default probe target: it answers `{"ip":"<exit address>"}`. */
 export const DEFAULT_PROBE_URL = 'https://api.ipify.org/?format=json';
 export const DEFAULT_PROBE_TIMEOUT_MS = 10_000;
+/** The default probe fetch reads this many bytes of an answer at most: the answer comes through a third-party proxy. */
+export const PROBE_BODY_MAX_BYTES = 4096;
 
 /**
  * Sends one GET to `url` through `proxy`. The default uses the `fetch` of undici with
@@ -19,12 +21,37 @@ export const defaultProbeFetch: ProbeFetch = async (url, proxy, init) => {
   const dispatcher = proxyAgent(proxy);
   try {
     const res = await undiciFetch(url, { signal: init.signal, dispatcher });
-    const body = await res.text();
+    const body = await readCapped(res.body, PROBE_BODY_MAX_BYTES);
     return new Response(body, { status: res.status, headers: { 'content-type': res.headers.get('content-type') ?? 'text/plain' } });
   } finally {
-    await dispatcher.close();
+    await dispatcher.destroy();
   }
 };
+
+/** The first `max` bytes of a body. It cancels the rest of the stream. */
+async function readCapped(body: ReadableStream<Uint8Array> | null, max: number): Promise<Uint8Array> {
+  if (body === null) return new Uint8Array();
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (size < max) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      size += value.byteLength;
+    }
+  } finally {
+    await reader.cancel();
+  }
+  return Buffer.concat(chunks).subarray(0, max);
+}
+
+/** The canonical text of an address, so that two forms of one IPv6 address compare equal. */
+function canonicalIp(text: string): string {
+  if (isIP(text) !== 6 || text.includes('%')) return text;
+  return new URL(`http://[${text}]/`).hostname.slice(1, -1);
+}
 
 /**
  * What a probe saw, in the same words in both languages (`fixtures/cases/shared.json`).
@@ -83,7 +110,7 @@ const PROVIDER_STATUSES = new Set([401, 402, 403, 407]);
 export function classifyProbe(obs: ProbeObservation, rules: ProbeRules, expectedExit?: string): ProbeResult {
   switch (obs.kind) {
     case 'exit':
-      if (expectedExit !== undefined && obs.ip !== expectedExit) {
+      if (expectedExit !== undefined && obs.ip !== canonicalIp(expectedExit)) {
         return { ok: false, fault: 'SESSION', exitIp: obs.ip, reason: `exit ${obs.ip} is not ${expectedExit}` };
       }
       return { ok: true, exitIp: obs.ip, ...(obs.country !== undefined ? { country: obs.country } : {}) };
@@ -186,6 +213,7 @@ export async function observeResponse(res: Response, tokens?: FaultTokens): Prom
     ({ ip, country } = traceFields(text));
   }
   if (!isIP(ip)) return { kind: 'invalid' };
+  ip = canonicalIp(ip);
   return country !== undefined ? { kind: 'exit', ip, country } : { kind: 'exit', ip };
 }
 

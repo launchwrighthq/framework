@@ -157,6 +157,27 @@
       "tokens": { "TRANSIENT": ["NO_RAY"] },
       "answers": [{ "status": 407, "text": "Proxy Authentication Required" }],
       "expect": { "ok": false, "fault": "PROVIDER", "reason": "proxy status 407", "status": 407 }
+    },
+    {
+      "name": "two forms of one IPv6 exit give one canonical address",
+      "answers": [{ "status": 200, "body": { "ip": "2001:DB8:0:0::7" } }, { "status": 200, "text": "2001:db8::7" }],
+      "expect": { "ok": true, "exitIp": "2001:db8::7" }
+    },
+    {
+      "name": "an expected IPv6 exit matches in another form",
+      "expectedExit": "2001:0db8:0000::7",
+      "answers": [{ "status": 200, "text": "ip=2001:db8::7" }],
+      "expect": { "ok": true, "exitIp": "2001:db8::7" }
+    },
+    {
+      "name": "an ECONNREFUSED error is a refused connection",
+      "answers": [{ "error": "connect ECONNREFUSED 198.51.100.1:8080" }],
+      "expect": { "ok": false, "fault": "SESSION", "reason": "connection refused" }
+    },
+    {
+      "name": "another error text with the word refused is a failed request",
+      "answers": [{ "error": "upstream refused the request" }],
+      "expect": { "ok": false, "fault": "TRANSIENT", "reason": "request failed" }
     }
   ],
   "dialIpv4": {

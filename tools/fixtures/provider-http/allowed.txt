@@ -15,7 +15,7 @@ modules/http/ts/src/services/client.mts the typed client of the app's own API, n
 modules/http/ts/src/services/entries.mts `hono.fetch` gives an incoming request to the app, not an outgoing call
 modules/http/ts/src/services/forward.mts forwards a request to an upstream of the app, not to a provider API
 modules/http/ts/src/services/safe-fetch.mts the SSRF-safe fetch of the http module itself, which checks each resolved address
-modules/lora/py/src/launchwright/lora/services/url_blobs.py reads a blob at a URL that the caller gives, not a provider API
+modules/lora/py/src/launchwright/lora/services/url_blobs.py reads and writes a presigned URL that the caller gives, through its own private address check and a connection pinned to the checked address, not a provider API
 modules/monitoring/ts/src/services/status.mts probes the status URL of a monitored target and reads every status
 modules/proxy/ts/src/services/probe.mts measures the proxy itself: a GET through the proxy dispatcher that reads every status and tunnel error
 modules/proxy/py/src/launchwright/proxy/services/probe.py measures the proxy itself: a GET through the proxy that reads every status and tunnel error

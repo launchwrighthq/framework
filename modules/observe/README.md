@@ -22,7 +22,8 @@ a record. A log budget limits the lines per key in a time window.
 - `stdout`: one JSON line per record: `level`, `time`, `msg`, `version`, `release`, then the
   fields. The kernel logger uses the same format.
 - `victorialogs`: `POST <url>/insert/jsonline`. Each line holds `_msg`, `_time`, `level`, `service`
-  and the fields. The stream fields are `streamFields`.
+  and the fields. The stream fields are `streamFields`. Without `service` in the config, a process
+  of an app sends the app name, else `app`. TS and Python use the same rule.
 - `datadog`: `POST https://http-intake.logs.<site>/api/v2/logs` with the `DD-API-KEY` header.
 - `otlp`: OTLP/HTTP in the JSON encoding, `POST <endpoint>/v1/metrics`. A counter is a monotonic
   delta sum, a gauge is a gauge, a histogram is an explicit-bucket delta histogram.
@@ -31,8 +32,8 @@ a record. A log budget limits the lines per key in a time window.
   `rate()` and `increase()` work. A gauge is the last value. A histogram is a summary:
   `quantile="0"` is the minimum and `quantile="1"` the maximum of the interval, `_sum` and `_count`
   are running totals. A name keeps letters, digits, `_`, `:` and `.`; VictoriaMetrics accepts a dot.
-  Give each process its own `instance` label, so two processes do not write one series. A Python
-  process in a container gets that label by default (see "Python").
+  Give each process its own `instance` label, so two processes do not write one series. A process
+  of an app gets that label by default: `<app>@<host>` in TS, `<app>.<process>@<host>` in Python.
 - `datadog` (metrics): the metrics API v2, `POST https://api.<site>/api/v2/series` with the
   `DD-API-KEY` header. A counter is a `count`, a gauge a `gauge`. A histogram is four series:
   `<name>.count` and `<name>.sum` as `count`, `<name>.min` and `<name>.max` as `gauge`.

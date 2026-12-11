@@ -86,7 +86,6 @@ export class LoraService implements LoraCatalog {
     const ownerId = owner.kind === 'system' ? SYSTEM_OWNER : owner.kind === 'tenant' ? actor.tenantId : (owner.userId ?? actor.userId);
     if (ownerId.length === 0) throw invalid('owner.userId', 'A user LoRA needs a user id.');
     await this.authorize(actor, 'lora.write', tenantId);
-    const table = scopedQuery(this.deps.db, loras, tenantScope(tenantId));
     const same = and(eq(loras.tenantId, tenantId), eq(loras.ownerKind, owner.kind), eq(loras.ownerId, ownerId), eq(loras.name, input.name));
     const values = {
       ownerKind: owner.kind,
@@ -106,9 +105,13 @@ export class LoraService implements LoraCatalog {
     for (let attempt = 1; ; attempt += 1) {
       const version = input.version ?? sql<number>`(select coalesce(max(${loras.version}), 0) + 1 from ${loras} where ${same})`;
       try {
-        const [row] = await table.insert({ ...values, version: version as number });
-        if (!row) throw new LaunchwrightError('lora.register.failed', `The insert of LoRA "${input.name}" returned no row.`);
-        return await this.changed(loraRegistered, toEntry(row));
+        // One transaction per attempt: a savepoint inside a caller transaction, so a unique
+        // violation leaves the caller transaction usable for the next attempt.
+        return await this.deps.db.transaction(async (tx) => {
+          const [row] = await scopedQuery(tx, loras, tenantScope(tenantId)).insert({ ...values, version: version as number });
+          if (!row) throw new LaunchwrightError('lora.register.failed', `The insert of LoRA "${input.name}" returned no row.`);
+          return this.changed(tx, loraRegistered, toEntry(row));
+        });
       } catch (error) {
         if (!isUniqueViolation(error)) throw error;
         if (attempt < attempts) continue;
@@ -128,18 +131,20 @@ export class LoraService implements LoraCatalog {
     const found = await this.find(actor, id);
     if (!found) throw new LaunchwrightError('lora.not-found', `LoRA ${id} does not exist in this tenant or in the system catalog.`, { context: { id, tenantId: actor.tenantId } });
     await this.authorize(actor, 'lora.review', found.tenantId);
-    const [row] = await scopedQuery(this.deps.db, loras, tenantScope(found.tenantId)).update(
-      { reviewStatus: decision, reviewedBy: actor.userId, reviewReason: reason ?? null, reviewedAt: (this.deps.clock ?? systemClock).date() },
-      eq(loras.id, id),
-    );
-    if (!row) throw new LaunchwrightError('lora.not-found', `LoRA ${id} was deleted during the review.`, { context: { id } });
-    return this.changed(loraReviewed, toEntry(row));
+    return this.deps.db.transaction(async (tx) => {
+      const [row] = await scopedQuery(tx, loras, tenantScope(found.tenantId)).update(
+        { reviewStatus: decision, reviewedBy: actor.userId, reviewReason: reason ?? null, reviewedAt: (this.deps.clock ?? systemClock).date() },
+        eq(loras.id, id),
+      );
+      if (!row) throw new LaunchwrightError('lora.not-found', `LoRA ${id} was deleted during the review.`, { context: { id } });
+      return this.changed(tx, loraReviewed, toEntry(row));
+    });
   }
 
-  /** Emits `event` for an entry whose change committed, and gives the entry back. */
-  private async changed(event: EventDef<LoraChangedPayload>, e: LoraEntry): Promise<LoraEntry> {
+  /** Emits `event` in `tx`, the transaction of the change, and gives the entry back. */
+  private async changed(tx: Db, event: EventDef<LoraChangedPayload>, e: LoraEntry): Promise<LoraEntry> {
     const payload = { loraId: e.id, tenantId: e.tenantId, ownerKind: e.ownerKind, ownerId: e.ownerId, name: e.name, version: e.version, reviewStatus: e.reviewStatus };
-    await this.deps.events?.emit(event, payload, { tx: this.deps.db });
+    await this.deps.events?.emit(event, payload, { tx });
     return e;
   }
 

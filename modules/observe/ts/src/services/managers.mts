@@ -1,4 +1,5 @@
-import { CLOCK, type Container, LaunchwrightError, type Logger, Manager, type ManagerConfig, messageOf, systemClock } from '@launchwrighthq/kernel';
+import { hostname } from 'node:os';
+import { CLOCK, type Container, LaunchwrightError, type Logger, Manager, type ManagerConfig, messageOf, RUNNING_APP, systemClock } from '@launchwrighthq/kernel';
 import type { ObserveConfig } from '../config.mts';
 import type { ErrorTracker } from '../drivers/errors/contract.mts';
 import { FakeErrorTracker } from '../drivers/errors/fake.mts';
@@ -19,7 +20,7 @@ import { OtlpMetricsDriver } from '../drivers/metrics/otlp.mts';
 import { VictoriaMetricsDriver } from '../drivers/metrics/victoriametrics.mts';
 import { LOGS, METRICS } from '../tokens.mts';
 import { logBudget } from './budget.mts';
-import { appStamp } from './stamp.mts';
+import { type AppTarget, appStamp } from './stamp.mts';
 import { driverLogger } from './logger.mts';
 import { DEFAULT_MAX_PENDING_BATCHES, type SendLimits } from './send-queue.mts';
 
@@ -29,6 +30,12 @@ export const BATCHES_DROPPED_METRIC = 'observe_batches_dropped_total';
 /** The send limits of the drivers of `container`: the cap, and a drop that counts on the default metrics driver. */
 export function sendLimits(container: Container, maxPending = DEFAULT_MAX_PENDING_BATCHES): SendLimits {
   return { maxPending, onDrop: (driver) => container.get(METRICS).driver().counter(BATCHES_DROPPED_METRIC, 1, { driver }) };
+}
+
+/** The target of the app that `c` runs: its name, and the instance `<app>@<host>`. */
+export function appTarget(c: Container): AppTarget {
+  const app = c.has(RUNNING_APP) ? c.get(RUNNING_APP).name : undefined;
+  return app === undefined ? {} : { app, instance: `${app}@${hostname()}` };
 }
 
 /** The message of the log line that names a driver that `withoutUnconfigured` left out. */
@@ -88,7 +95,7 @@ export class LogManager extends Manager<LogDriver> {
   protected readonly kind = 'observe.logs';
   protected readonly drivers = {
     stdout: (cfg: Record<string, unknown>, c: Container) => new StdoutLogDriver(cfg, { stamp: appStamp(c) }),
-    victorialogs: (cfg: Record<string, unknown>, c: Container) => new VictoriaLogsDriver(cfg, { stamp: appStamp(c), limits: this.limits }),
+    victorialogs: (cfg: Record<string, unknown>, c: Container) => new VictoriaLogsDriver(cfg, { stamp: appStamp(c), limits: this.limits, target: appTarget(c) }),
     datadog: (cfg: Record<string, unknown>, c: Container) => new DatadogLogDriver(cfg, { stamp: appStamp(c), limits: this.limits }),
     fake: (cfg: Record<string, unknown>, c: Container) => new FakeLogDriver(cfg, { stamp: appStamp(c) }),
   };
@@ -156,7 +163,7 @@ export class MetricsManager extends Manager<MetricsDriver> {
   protected readonly kind = 'observe.metrics';
   protected readonly drivers = {
     otlp: (cfg: Record<string, unknown>) => new OtlpMetricsDriver(cfg, { limits: this.limits }),
-    victoriametrics: (cfg: Record<string, unknown>) => new VictoriaMetricsDriver(cfg, { limits: this.limits }),
+    victoriametrics: (cfg: Record<string, unknown>, c: Container) => new VictoriaMetricsDriver(cfg, { limits: this.limits, target: appTarget(c) }),
     datadog: (cfg: Record<string, unknown>) => new DatadogMetricsDriver(cfg, { limits: this.limits }),
     emf: (cfg: Record<string, unknown>) => new EmfMetricsDriver(cfg),
     log: (cfg: Record<string, unknown>, c: Container) => {

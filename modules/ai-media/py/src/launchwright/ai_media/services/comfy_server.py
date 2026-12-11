@@ -26,8 +26,8 @@ from pydantic.alias_generators import to_camel
 from .http import HttpApi
 from .process import Process, child_env, client_host, spawn_process, stop_process, wait_ready
 
-#: Starts the command. ``ComfyServer`` passes ``env``, ``cwd`` and ``log`` by keyword, and each
-#: one only when its setting is set, so a spawn that takes the command alone serves the rest.
+#: Starts the command. ``ComfyServer`` passes ``env`` by keyword, and ``cwd`` and ``log`` only
+#: when their setting is set.
 type Spawn = Callable[..., Process]
 
 SPAWN: Spawn = partial(spawn_process, code="ai-media.comfyui.spawn")
@@ -38,6 +38,21 @@ SPAWN: Spawn = partial(spawn_process, code="ai-media.comfyui.spawn")
 type ServerState = Literal["stopped", "starting", "ready", "down", "failed"]
 
 _log = logging.getLogger("launchwright.ai_media")
+
+#: The variables of this process that a ComfyUI server gets by default.
+PASS_ENV = (
+    "PATH",
+    "HOME",
+    "LANG",
+    "LC_*",
+    "TMPDIR",
+    "LD_LIBRARY_PATH",
+    "PYTHONPATH",
+    "VIRTUAL_ENV",
+    "CUDA_*",
+    "NVIDIA_*",
+    "HF_*",
+)
 
 
 class RestartSettings(BaseModel):
@@ -56,7 +71,8 @@ class RestartSettings(BaseModel):
 
 class ComfyServerSettings(BaseModel):
     """One ComfyUI server. ``command`` is the argv, for example
-    ``["python", "/opt/comfyui/main.py", "--listen", "0.0.0.0", "--port", "8188"]``."""
+    ``["python", "/opt/comfyui/main.py", "--listen", "127.0.0.1", "--port", "8188"]``. ComfyUI has
+    no authentication, so it listens on loopback."""
 
     model_config = ConfigDict(extra="forbid", alias_generator=to_camel, populate_by_name=True)
 
@@ -68,8 +84,12 @@ class ComfyServerSettings(BaseModel):
     poll_seconds: float = Field(default=2.0, ge=0)
     #: The folder that the server starts in. None: the folder of this process.
     cwd: str | None = Field(default=None, min_length=1)
-    #: Variables that the server gets on top of the environment of this process.
+    #: Variables that the server gets on top of the variables that ``pass_env`` keeps.
     env: dict[str, str] = Field(default_factory=dict)
+    #: Variables of this process that the server gets: a name, or a prefix that ends in ``*``.
+    #: ``["*"]`` passes every variable. Custom nodes are third-party code, so the default keeps
+    #: out the broker token, the join key and every cloud key.
+    pass_env: list[str] = Field(default_factory=lambda: list(PASS_ENV))
     #: Variables of this process that the server does not get: a name, or a prefix that ends
     #: in ``*``, for example ``["LW_BROKER_TOKEN", "AWS_*"]``.
     withhold_env: list[str] = Field(default_factory=list)
@@ -135,14 +155,22 @@ class ComfyServer:
         wait stops the process. With ``watchSeconds`` above 0, a daemon thread then runs
         ``check`` at that interval until ``stop``, or until the server is ``failed``.
         """
-        if self.process is not None and self.process.poll() is None:
-            raise self._error("ai-media.comfyui.running", "the ComfyUI server runs")
-        self._stopped.clear()
-        self.restarts = 0
         s = self.settings
+        # The lock of ``check``: a watch thread that restarts the server spawns no second one.
+        with self._lock:
+            if self.process is not None and self.process.poll() is None:
+                raise self._error("ai-media.comfyui.running", "the ComfyUI server runs")
+            self._stopped.clear()
+            self.restarts = 0
+            try:
+                process = self._launch()
+            except BaseException:
+                self._stopped.set()
+                self._halt(30.0)
+                raise
         try:
             wait_ready(
-                self._launch(),
+                process,
                 self.ready,
                 timeout=s.startup_timeout,
                 poll_seconds=s.poll_seconds,
@@ -220,11 +248,14 @@ class ComfyServer:
         if watcher is not None and watcher is not threading.current_thread():
             watcher.join()
         with self._lock:
-            self._end(grace)
-            self.state = "stopped"
-            if self._output is not None:
-                self._output.close()
-                self._output = None
+            self._halt(grace)
+
+    def _halt(self, grace: float) -> None:
+        self._end(grace)
+        self.state = "stopped"
+        if self._output is not None:
+            self._output.close()
+            self._output = None
 
     def __enter__(self) -> ComfyServer:
         self.start()
@@ -241,10 +272,8 @@ class ComfyServer:
     def _launch(self) -> Process:
         s = self.settings
         self.state = "starting"
-        options: dict[str, Any] = {}
-        if s.env or s.withhold_env:
-            base = os.environ if self._environ is None else self._environ
-            options["env"] = child_env(base, s.withhold_env, s.env)
+        base = os.environ if self._environ is None else self._environ
+        options: dict[str, Any] = {"env": child_env(base, s.withhold_env, s.env, s.pass_env)}
         if s.cwd is not None:
             options["cwd"] = s.cwd
         if s.log_file is not None:
@@ -258,7 +287,7 @@ class ComfyServer:
             path = Path(log_file)
             try:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                self._output = path.open("ab")
+                self._output = open(path, "ab", opener=_private_file)  # noqa: SIM115
             except OSError as e:
                 raise self._error(
                     "ai-media.comfyui.spawn",
@@ -298,3 +327,11 @@ class ComfyServer:
 
     def _error(self, code: str, message: str, **context: Any) -> LaunchwrightError:
         return LaunchwrightError(code, message, context={"url": self.base_url, **context})
+
+
+def _private_file(path: str, flags: int) -> int:
+    # The output holds prompts and file names, so only the owner reads it, also a file that an
+    # older release made with the mode of the umask.
+    fd = os.open(path, flags, 0o600)
+    os.fchmod(fd, 0o600)
+    return fd
