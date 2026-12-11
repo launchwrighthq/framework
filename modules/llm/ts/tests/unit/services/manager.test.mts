@@ -279,6 +279,14 @@ describe('the ledger row', () => {
     expect(warned).toEqual(['llm model has no price; its ledger rows have no cost']);
   });
 
+  it('logs no price warning for a model of the fake driver', async () => {
+    const warned: string[] = [];
+    const log = { debug: () => undefined, info: () => undefined, warn: (msg: string) => void warned.push(msg), error: () => undefined, child: () => log };
+    const { m } = setup({ profiles: { a: { driver: 'fake', defaultModel: 'fake-small' } }, tasks: { summarize: 'a' } }, { log });
+    await m.chat('summarize', ask);
+    expect(warned).toEqual([]);
+  });
+
   it('sends llm.maxTokensDefault when no maxTokens is set and warns once on a model that always thinks', async () => {
     const warned: Array<{ msg: string; fields: unknown }> = [];
     const log = { debug: () => undefined, info: () => undefined, warn: (msg: string, fields?: unknown) => void warned.push({ msg, fields }), error: () => undefined, child: () => log };

@@ -50,9 +50,10 @@ export class AttemptLedger {
     return cost;
   }
 
+  /** The `fake` driver has no price by design, so it logs nothing. */
   private warnUnpriced(driver: string, model: string): void {
     const key = `${driver}\n${model}`;
-    if (this.unpriced.has(key)) return;
+    if (driver === 'fake' || this.unpriced.has(key)) return;
     this.unpriced.add(key);
     this.deps.log?.warn('llm model has no price; its ledger rows have no cost', { driver, model });
   }

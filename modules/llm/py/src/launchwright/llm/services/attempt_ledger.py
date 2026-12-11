@@ -48,7 +48,8 @@ class AttemptLedger:
         driver = at.profile.driver
         try:
             price = await self._prices(driver, at.model, started_at)
-            if price is None and (driver, at.model) not in self._unpriced:
+            # The fake driver has no price by design, so it logs nothing.
+            if price is None and driver != "fake" and (driver, at.model) not in self._unpriced:
                 self._unpriced.add((driver, at.model))
                 self._log.warning(
                     "llm model has no price; its ledger rows have no cost",

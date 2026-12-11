@@ -790,6 +790,17 @@ async def test_logs_one_warning_for_a_model_that_has_no_price_in_any_source(
     ]
 
 
+async def test_logs_no_price_warning_for_a_model_of_the_fake_driver(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    m, _, _, _ = setup(
+        {"profiles": {"a": {"driver": "fake", "defaultModel": "fake-small"}}, "tasks": {"summarize": "a"}}
+    )
+    with caplog.at_level(logging.WARNING, logger="launchwright.llm"):
+        await m.chat("summarize", ASK)
+    assert [r.getMessage() for r in caplog.records] == []
+
+
 async def test_sends_max_tokens_default_and_warns_once_on_a_model_that_always_thinks(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
