@@ -1,0 +1,233 @@
+import { stat, utimes, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpDir } from '@launchwrighthq/kernel/testing';
+import { describe, expect, it } from 'vitest';
+import {
+  admits,
+  allows,
+  badGateway,
+  certAction,
+  certArgs,
+  checkConfig,
+  createLocalAccess,
+  findInstance,
+  parseArgs,
+  parseLanEntry,
+  type ProgramConfig,
+  serveTarget,
+} from '../../../src/services/local-access-program.mjs';
+import { rejection } from '../../support/stubs.mts';
+
+const SHOP = { name: 'shop', dnsName: 'shop-bench.tailnet.test', endpoint: '/state/shop/tailscaled.sock' };
+const LAN = { address: '192.0.2.10', allow: ['192.0.2.20', '198.51.100.0/24'] };
+const HOUR_MS = 3_600_000;
+
+/** Local access on a fake `tailscale`, with the lines that it logs and the calls that it runs. */
+async function makeAccess(run?: (args: string[]) => Promise<void>): Promise<{ access: ReturnType<typeof createLocalAccess>; config: ProgramConfig; logs: string[]; calls: string[][]; clock: { now: number } }> {
+  const config: ProgramConfig = { tailscale: 'tailscale', certDir: join(await tmpDir(), 'certs'), certMaxAgeHours: 12, instances: [SHOP], lan: LAN };
+  const logs: string[] = [];
+  const calls: string[][] = [];
+  const clock = { now: 0 };
+  const access = createLocalAccess(() => config, {
+    async run(_file, args) {
+      calls.push(args);
+      await run?.(args);
+      return '';
+    },
+    now: () => clock.now,
+    log: (line) => logs.push(line),
+    platform: 'linux',
+  });
+  return { access, config, logs, calls, clock };
+}
+
+/** Writes the two files that `tailscale cert` writes for the arguments `args`. */
+async function writeCertificate(args: string[]): Promise<void> {
+  for (const arg of args.filter((a) => a.startsWith('--cert-file=') || a.startsWith('--key-file='))) await writeFile(arg.slice(arg.indexOf('=') + 1), 'pem');
+}
+
+describe('parseArgs', () => {
+  it('reads the config file, each listener and the log file', () => {
+    const args = parseArgs(['--config', '/machine/local-access.json', '--listen', '127.0.0.2:443', '--listen', '192.0.2.10:8443', '--log', '/machine/local-access.log']);
+    expect(args).toMatchObject({ config: '/machine/local-access.json', inetd: false, log: '/machine/local-access.log' });
+    expect(args.listen.map((l) => `${l.address} ${l.port}`)).toEqual(['127.0.0.2 443', '192.0.2.10 8443']);
+  });
+
+  it('reads the inetd flag with no listener', () => {
+    expect(parseArgs(['--inetd', '--config', '/machine/local-access.json'])).toEqual({ config: '/machine/local-access.json', listen: [], inetd: true, log: undefined });
+  });
+
+  it.each([[['--listen', '127.0.0.2:443']], [['--config', '/c.json']], [['--config', '/c.json', '--listen', '127.0.0.2']], [['--config', '/c.json', '--port', '443']], [['--config']]])(
+    'refuses the arguments %j as a usage fault',
+    (argv) => {
+      expect(() => parseArgs(argv)).toThrow(expect.objectContaining({ code: 'local-access.usage' }));
+    },
+  );
+});
+
+describe('allows', () => {
+  it.each([
+    ['192.0.2.20', true],
+    ['::ffff:192.0.2.20', true],
+    ['192.0.2.21', false],
+    ['198.51.100.0', true],
+    ['198.51.100.255', true],
+    ['198.51.101.0', false],
+    ['2001:db8::1', false],
+    [undefined, false],
+  ])('answers for the peer %s with %s', (address, allowed) => {
+    expect(allows(LAN.allow, address)).toBe(allowed);
+  });
+
+  it('takes a /0 entry as each address and skips an entry that is no address', () => {
+    expect(allows(['0.0.0.0/0'], '203.0.113.9')).toBe(true);
+    expect(allows(['phone.example.test', '192.0.2.0/33'], '192.0.2.20')).toBe(false);
+  });
+});
+
+describe('parseLanEntry', () => {
+  it.each(['192.0.2.300', '192.0.2', '192.0.2.0/33', '192.0.2.0/', '192.0.2.0/24/1', 'phone.example.test', ''])('gives undefined for %j', (entry) => {
+    expect(parseLanEntry(entry)).toBeUndefined();
+  });
+});
+
+describe('admits', () => {
+  it('admits each peer of a loopback connection, with or without LAN access', () => {
+    expect(admits({ localAddress: '127.0.0.2', remoteAddress: '127.0.0.1' }, undefined)).toBe(true);
+    expect(admits({ localAddress: '::ffff:127.0.0.2', remoteAddress: '127.0.0.1' }, LAN)).toBe(true);
+  });
+
+  it('admits a LAN peer in the allowlist and refuses each other one', () => {
+    expect(admits({ localAddress: '192.0.2.10', remoteAddress: '198.51.100.7' }, LAN)).toBe(true);
+    expect(admits({ localAddress: '192.0.2.10', remoteAddress: '192.0.2.99' }, LAN)).toBe(false);
+  });
+
+  it('refuses each LAN peer when the config has no LAN access', () => {
+    expect(admits({ localAddress: '192.0.2.10', remoteAddress: '192.0.2.20' }, undefined)).toBe(false);
+  });
+});
+
+describe('createLocalAccess', () => {
+  it('closes a LAN connection from a peer outside the allowlist before TLS, with one log line', async () => {
+    const { access, logs, calls } = await makeAccess();
+    let destroyed = 0;
+    access.accept({ localAddress: '192.0.2.10', remoteAddress: '::ffff:192.0.2.99', destroy: () => (destroyed += 1) });
+    expect(destroyed).toBe(1);
+    expect(logs).toEqual(['local access: closed a LAN connection from 192.0.2.99, which lan.allow does not hold.']);
+    expect(calls).toEqual([]);
+  });
+
+  it('asks tailscale cert for a name with no certificate, and gives the key file mode 0600', async () => {
+    const { access, config, calls } = await makeAccess(writeCertificate);
+    const files = await access.certificateFiles(config, SHOP);
+    expect(files).toEqual({ cert: join(config.certDir, 'shop-bench.tailnet.test.crt'), key: join(config.certDir, 'shop-bench.tailnet.test.key') });
+    expect(calls).toEqual([['--socket', SHOP.endpoint, 'cert', `--cert-file=${files.cert}`, `--key-file=${files.key}`, SHOP.dnsName]]);
+    expect((await stat(files.key)).mode & 0o777).toBe(0o600);
+  });
+
+  it('keeps a certificate below the max age and asks again at the max age', async () => {
+    const { access, config, calls, clock } = await makeAccess(writeCertificate);
+    const files = await access.certificateFiles(config, SHOP);
+    const written = (await stat(files.cert)).mtimeMs;
+    clock.now = written + config.certMaxAgeHours * HOUR_MS - 1;
+    await access.certificateFiles(config, SHOP);
+    expect(calls).toHaveLength(1);
+    clock.now = written + config.certMaxAgeHours * HOUR_MS;
+    await access.certificateFiles(config, SHOP);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('keeps an old certificate and logs one line when tailscale cert fails', async () => {
+    let fails = false;
+    const { access, config, logs, calls, clock } = await makeAccess(async (args) => {
+      if (fails) throw new Error('the control server did not answer');
+      await writeCertificate(args);
+    });
+    const files = await access.certificateFiles(config, SHOP);
+    await utimes(files.cert, 0, 0);
+    fails = true;
+    clock.now = 13 * HOUR_MS;
+    expect(await access.certificateFiles(config, SHOP)).toEqual(files);
+    expect(logs).toEqual(['local access: tailscale cert failed for the instance shop, and the old certificate stays: the control server did not answer']);
+    // A second connection inside one minute does not ask again.
+    await access.certificateFiles(config, SHOP);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('fails for a name with no certificate when tailscale cert fails', async () => {
+    const { access, config } = await makeAccess(async () => {
+      throw new Error('the control server did not answer');
+    });
+    expect((await rejection(access.certificateFiles(config, SHOP))).message).toBe('the control server did not answer');
+  });
+});
+
+describe('findInstance', () => {
+  it('finds the instance of a server name, with any case and a last dot', () => {
+    expect(findInstance([SHOP], 'Shop-Bench.tailnet.test.')).toBe(SHOP);
+    expect(findInstance([{ ...SHOP, dnsName: 'shop-bench.tailnet.test.' }], 'shop-bench.tailnet.test')?.name).toBe('shop');
+  });
+
+  it.each(['api-bench.tailnet.test', '', false, undefined] as const)('finds no instance for the server name %j', (name) => {
+    expect(findInstance([SHOP], name)).toBeUndefined();
+  });
+});
+
+describe('serveTarget', () => {
+  const status = JSON.stringify({
+    TCP: { '443': { HTTPS: true }, '8443': { HTTPS: true } },
+    Web: {
+      'shop-bench.tailnet.test:443': { Handlers: { '/': { Proxy: 'http://127.0.0.1:5173' } } },
+      'shop-bench.tailnet.test:8443': { Handlers: { '/': { Proxy: 'http://localhost:8080' } } },
+    },
+  });
+
+  it('gives the proxy target of the handler on the port of the connection', () => {
+    expect(Object.values(serveTarget(status, 443) ?? {})).toEqual(['127.0.0.1', 5173]);
+    expect(Object.values(serveTarget(status, 8443) ?? {})).toEqual(['localhost', 8080]);
+  });
+
+  it.each([status, '{}', ''])('gives undefined for a port with no handler in %j', (out) => {
+    expect(serveTarget(out, 10000)).toBeUndefined();
+  });
+});
+
+describe('certAction', () => {
+  it('renews an absent certificate and one at the max age, and keeps a newer one', () => {
+    expect(certAction(undefined, 0, 12)).toBe('renew');
+    expect(certAction(1000, 1000 + 12 * HOUR_MS, 12)).toBe('renew');
+    expect(certAction(1000, 999 + 12 * HOUR_MS, 12)).toBe('keep');
+  });
+});
+
+describe('certArgs', () => {
+  it('leaves the socket out for the system daemon', () => {
+    expect(certArgs(undefined, { cert: '/c/a.crt', key: '/c/a.key' }, 'a.tailnet.test')).toEqual(['cert', '--cert-file=/c/a.crt', '--key-file=/c/a.key', 'a.tailnet.test']);
+  });
+});
+
+describe('badGateway', () => {
+  it('gives an HTTP 502 answer with one line that names the instance', () => {
+    const line = 'local access: the instance shop has no Serve handler on port 443.\n';
+    expect(badGateway('shop', 'has no Serve handler on port 443')).toBe(
+      `HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${line.length}\r\nConnection: close\r\n\r\n${line}`,
+    );
+  });
+});
+
+describe('checkConfig', () => {
+  it('gives a full config back', () => {
+    const config = { tailscale: 'tailscale', certDir: '/c', certMaxAgeHours: 12, instances: [SHOP], lan: LAN };
+    expect(checkConfig(config)).toBe(config);
+  });
+
+  it.each([
+    [{ certDir: '/c', certMaxAgeHours: 12, instances: [] }],
+    [{ tailscale: 'tailscale', certDir: '/c', certMaxAgeHours: 0, instances: [] }],
+    [{ tailscale: 'tailscale', certDir: '/c', certMaxAgeHours: 12, instances: [{ name: 'shop' }] }],
+    [{ tailscale: 'tailscale', certDir: '/c', certMaxAgeHours: 12, instances: [], lan: { address: '192.0.2.10' } }],
+    [null],
+  ])('refuses the config %j', (raw) => {
+    expect(() => checkConfig(raw)).toThrow(expect.objectContaining({ code: 'local-access.config' }));
+  });
+});

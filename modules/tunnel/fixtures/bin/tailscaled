@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# A stub of tailscaled for the tests. It writes its pid to the path of `--socket=`, which the stub
+# tailscale reads as a daemon that answers, and runs until a signal. It opens no connection.
+# STUB_DAEMON_MODE: ok (default), fail (one line on stderr, exit 1), mute (it runs and never answers).
+# STUB_DAEMON_ARGS_FILE: append the arguments of each start.
+# A SIGTERM removes the socket file. A SIGKILL leaves it, as a real daemon that dies leaves its socket.
+set -u
+mode="${STUB_DAEMON_MODE:-ok}"
+[[ -n "${STUB_DAEMON_ARGS_FILE:-}" ]] && printf '%s\n' "$*" >>"$STUB_DAEMON_ARGS_FILE"
+sock=""
+for a in "$@"; do [[ "$a" == --socket=* ]] && sock="${a#--socket=}"; done
+
+if [[ "$mode" == "fail" ]]; then
+  echo "tailscaled: cannot open the state folder" >&2
+  exit 1
+fi
+
+sleep 300 &
+child=$!
+stop() {
+  [[ "$mode" != "mute" ]] && rm -f "$sock"
+  kill "$child" 2>/dev/null
+  exit 0
+}
+trap stop TERM INT
+echo "logtail started" >&2
+[[ "$mode" != "mute" ]] && printf '%s\n' "$$" >"$sock"
+wait "$child"

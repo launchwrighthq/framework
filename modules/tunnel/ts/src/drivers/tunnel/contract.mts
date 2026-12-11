@@ -18,10 +18,10 @@ export interface TunnelOpenOptions {
   name?: string;
   /**
    * The dev tailnet instance of the tunnel (`tailscale` only): a user-space `tailscaled` with its
-   * socket at `<root>/<instance>/tailscaled.sock`. The other drivers ignore it.
+   * state in `<root>/<instance>`. The driver starts it when none answers. The other drivers ignore it.
    */
   instance?: string;
-  /** The `tailscaled` socket of the tunnel (`tailscale` only). It wins over the path of `instance`. */
+  /** The `tailscaled` socket or named pipe of the tunnel (`tailscale` only). It wins over `instance`, and the driver starts no daemon for it. */
   socket?: string;
 }
 
@@ -35,7 +35,7 @@ export interface TunnelReadiness {
 /** One open tunnel. `close()` stops it. A second `close()` does nothing. */
 export interface Tunnel {
   readonly url: string;
-  /** The process id of the tool, for a driver that keeps a process. */
+  /** The process id of the tool, or of the `tailscaled` that the driver started for an instance. */
   readonly pid?: number;
   /** The result of the readiness check. Undefined when the driver skips it or `readiness` is `off`. */
   readonly readiness?: TunnelReadiness;
@@ -52,18 +52,18 @@ export interface TunnelInfo {
   port: number;
   url: string;
   name?: string;
-  /** The process id of the tool, for a driver that keeps a process. */
+  /** The process id of the tool, or of the `tailscaled` that the driver started for an instance. */
   pid?: number | undefined;
 }
 
 /** Opens a public HTTPS URL to a local port. */
 export interface TunnelDriver extends Driver {
   /**
-   * Opens a tunnel to `http://127.0.0.1:<port>` and resolves with its public URL. A tool driver
+   * Opens a tunnel to `http://<tunnel.targetHost>:<port>` and resolves with its public URL. A tool driver
    * resolves only after the URL answers over HTTPS (the readiness check).
    * Rejects with LaunchwrightError: `tunnel.port.invalid`, `tunnel.hostname.unsupported`,
    * `tunnel.binary.missing`, `tunnel.exited`, `tunnel.timeout`, `tunnel.command.failed`,
-   * `tunnel.not-ready` or `tunnel.tailscale.socket`.
+   * `tunnel.not-ready`, `tunnel.tailscale.socket`, `tunnel.tailscale.down` or `tunnel.tailscale.busy`.
    */
   open(port: number, opts?: TunnelOpenOptions): Promise<Tunnel>;
   /** The tunnels of this driver that are open now. A tool that exits drops its tunnel and resolves its `closed`. */

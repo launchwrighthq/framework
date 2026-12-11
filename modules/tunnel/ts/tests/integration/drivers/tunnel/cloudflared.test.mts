@@ -24,6 +24,13 @@ describe('cloudflared driver', () => {
     expect(await s.args()).toEqual(['tunnel --url http://127.0.0.1:41010']);
   });
 
+  it('points the tunnel at the target host of the config', async () => {
+    const s = await scratch();
+    const d = driver({ targetHost: '192.0.2.10' }, { STUB_ARGS_FILE: s.argsFile });
+    await d.open(41009);
+    expect(await s.args()).toEqual(['tunnel --url http://192.0.2.10:41009']);
+  });
+
   it('refuses a hostname with tunnel.hostname.unsupported before running the tool', async () => {
     const s = await scratch();
     const d = driver({}, { STUB_ARGS_FILE: s.argsFile });

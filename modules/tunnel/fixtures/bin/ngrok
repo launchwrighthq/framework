@@ -14,7 +14,9 @@ child() {
   [[ -n "${STUB_PIDFILE:-}" ]] && printf '%s\n' "$!" >"$STUB_PIDFILE"
 }
 
-port="${2:-}"
+# The target is `<host>:<port>`.
+target="${2:-}"
+port="${target##*:}"
 url=""
 prev=""
 for a in "$@"; do

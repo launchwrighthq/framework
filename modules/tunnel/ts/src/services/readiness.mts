@@ -54,13 +54,6 @@ export interface ReadinessDeps {
   clock?: Clock;
 }
 
-/** The second constructor argument of each tool driver. */
-export interface ToolDriverDeps {
-  readiness?: ReadinessDeps;
-  /** Gets the line of a public tunnel at each open. Default: a line on stderr. */
-  warn?: (line: string) => void;
-}
-
 interface Pin {
   address: string;
   family: 4 | 6;

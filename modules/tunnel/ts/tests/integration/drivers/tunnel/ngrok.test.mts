@@ -9,12 +9,20 @@ const binary = join(BIN, 'ngrok');
 afterEach(closeDrivers);
 
 describe('ngrok driver', () => {
-  it('spawns ngrok http <port> with the JSON log on stdout and parses the started tunnel URL', async () => {
+  it('spawns ngrok http <host>:<port> with the JSON log on stdout and parses the started tunnel URL', async () => {
     const s = await scratch();
     const d = closing(new NgrokTunnelDriver({ binary, readiness: 'off', env: { STUB_ARGS_FILE: s.argsFile } }));
     const t = await d.open(41020);
     expect(t.url).toBe('https://1a2b-203-0-113-7-41020.ngrok-free.app');
-    expect(await s.args()).toEqual(['http 41020 --log stdout --log-format json']);
+    expect(await s.args()).toEqual(['http 127.0.0.1:41020 --log stdout --log-format json']);
+  });
+
+  it('points the tunnel at the target host of the config', async () => {
+    const s = await scratch();
+    const d = closing(new NgrokTunnelDriver({ binary, readiness: 'off', targetHost: '192.0.2.10', env: { STUB_ARGS_FILE: s.argsFile } }));
+    const t = await d.open(41024);
+    expect(t.url).toBe('https://1a2b-203-0-113-7-41024.ngrok-free.app');
+    expect(await s.args()).toEqual(['http 192.0.2.10:41024 --log stdout --log-format json']);
   });
 
   it('passes a hostname as --url', async () => {
@@ -22,7 +30,7 @@ describe('ngrok driver', () => {
     const d = closing(new NgrokTunnelDriver({ binary, readiness: 'off', hostname: 'lw.ngrok.app', env: { STUB_ARGS_FILE: s.argsFile } }));
     const t = await d.open(41021);
     expect(t.url).toBe('https://lw.ngrok.app');
-    expect(await s.args()).toEqual(['http 41021 --log stdout --log-format json --url https://lw.ngrok.app']);
+    expect(await s.args()).toEqual(['http 127.0.0.1:41021 --log stdout --log-format json --url https://lw.ngrok.app']);
   });
 
   it('gives the authtoken as NGROK_AUTHTOKEN and redacts it from the error of an early exit', async () => {

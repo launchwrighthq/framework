@@ -1,5 +1,6 @@
 import { CONFIG, type ManagerConfig, provider } from '@launchwrighthq/kernel';
 import { tunnelConfig } from './config.mts';
+import { hostFacts } from './services/host.mts';
 import { TunnelManager } from './services/manager.mts';
 import { TUNNEL } from './tokens.mts';
 
@@ -9,7 +10,7 @@ export const tunnelProvider = provider({
   requires: ['kernel'],
   config: { section: 'tunnel', schema: tunnelConfig },
   register(app) {
-    app.singleton(TUNNEL, (c) => new TunnelManager(c.get(CONFIG).section<ManagerConfig>('tunnel'), c));
+    app.singleton(TUNNEL, (c) => new TunnelManager(c.get(CONFIG).section<ManagerConfig>('tunnel'), c, { host: hostFacts() }));
   },
   boot(app) {
     app.get(TUNNEL).checkDrivers();

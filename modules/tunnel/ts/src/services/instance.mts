@@ -1,46 +1,91 @@
 import { stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { daemonPidFile, instanceEndpoint, instanceStateDir, type Platform } from './platform.mts';
 
 /** A dev tailnet instance name: the first part of the host name of the instance. */
 export const INSTANCE_NAME = /^[a-z0-9-]{1,30}$/;
 
 /**
  * The folder with one folder per dev tailnet instance: `DEV_TAILNET_DIR`, else
- * `$XDG_STATE_HOME/dev-tailscale`, else `~/.local/state/dev-tailscale`.
+ * `$XDG_STATE_HOME/dev-tailscale`, else `~/.local/state/dev-tailscale`. The caller gives the env and the home.
  */
-export function devTailnetRoot(env: Record<string, string | undefined> = process.env, home: string = homedir()): string {
+export function devTailnetRoot(env: Record<string, string | undefined>, home: string): string {
   if (env.DEV_TAILNET_DIR) return env.DEV_TAILNET_DIR;
   return join(env.XDG_STATE_HOME || join(home, '.local', 'state'), 'dev-tailscale');
 }
 
-/** The socket of instance `name`: `<root>/<name>/tailscaled.sock`. Throws `tunnel.tailscale.instance` for a bad name. */
-export function instanceSocket(driver: string, name: string, root: string): string {
+/** Throws `tunnel.tailscale.instance` for a name outside `INSTANCE_NAME`. */
+export function checkInstanceName(driver: string, name: string): void {
   if (!INSTANCE_NAME.test(name)) {
     throw new LaunchwrightError('tunnel.tailscale.instance', `${driver}: the instance name "${name}" must match ${INSTANCE_NAME.source}.`, {
       context: { driver, instance: name },
     });
   }
-  return join(root, name, 'tailscaled.sock');
+}
+
+/** The socket of instance `name` on Linux and macOS: `<root>/<name>/tailscaled.sock`. Throws `tunnel.tailscale.instance` for a bad name. */
+export function instanceSocket(driver: string, name: string, root: string): string {
+  checkInstanceName(driver, name);
+  return instanceEndpoint('linux', root, name, '');
+}
+
+/** The paths of one instance on one platform. */
+export interface InstanceRef {
+  name: string;
+  /** The state folder. An instance exists when this folder exists. */
+  stateDir: string;
+  /** The Unix socket or the named pipe of its tailscaled. */
+  endpoint: string;
+  /** The file with the pid of a tailscaled that `lw` started. */
+  pidFile: string;
+}
+
+/** Where the instances of a machine live. */
+export interface InstancePlace {
+  platform: Platform;
+  /** The folder of `devTailnetRoot`, or driver key `tailnetDir`. */
+  root: string;
+  /** The named pipe prefix. Only Windows reads it. */
+  pipePrefix: string;
+}
+
+/** The paths of instance `name`. Throws `tunnel.tailscale.instance` for a bad name. */
+export function instanceRef(place: InstancePlace, name: string, driver = 'tailscale'): InstanceRef {
+  checkInstanceName(driver, name);
+  return {
+    name,
+    stateDir: instanceStateDir(place.platform, place.root, name),
+    endpoint: instanceEndpoint(place.platform, place.root, name, place.pipePrefix),
+    pidFile: daemonPidFile(place.platform, place.root, name),
+  };
+}
+
+/** The command that makes instance `name`. Each message about a missing or logged-out instance names it. */
+export function addCommand(name: string): string {
+  return `lw dev tailnet add ${name}`;
 }
 
 /**
- * Throws `tunnel.tailscale.socket` when nothing is at `socket`. The message names the path and the
- * instance to start. No other driver opens in its place: a fallback to a public
- * tunnel would publish the dev server.
+ * The `tunnel.tailscale.socket` error of an instance with no state folder. No other driver opens
+ * in its place: a fallback to a public tunnel would publish the dev server.
  */
-export async function requireSocket(driver: string, socket: string, instance: string | undefined): Promise<void> {
+export function missingInstance(driver: string, ref: InstanceRef): LaunchwrightError {
+  return new LaunchwrightError('tunnel.tailscale.socket', `${driver}: no dev tailnet instance ${ref.name} at ${ref.stateDir}: run "${addCommand(ref.name)}".`, {
+    context: { driver, instance: ref.name, stateDir: ref.stateDir, socket: ref.endpoint },
+  });
+}
+
+/** Throws `tunnel.tailscale.socket` when nothing is at the Unix socket `socket` that the caller named. */
+export async function requireSocket(driver: string, socket: string): Promise<void> {
   try {
     await stat(socket);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
       throw new LaunchwrightError('tunnel.tailscale.socket', `${driver}: cannot read the tailscaled socket ${socket}.`, { cause: err, context: { driver, socket } });
     }
-    const fix = instance === undefined ? 'start the tailscaled of that socket' : `start the tailscaled of instance ${instance}`;
-    const what = instance === undefined ? 'no tailscaled socket' : `no dev tailnet instance ${instance}`;
-    throw new LaunchwrightError('tunnel.tailscale.socket', `${driver}: ${what} at ${socket}: ${fix}.`, {
-      context: { driver, socket, ...(instance === undefined ? {} : { instance }) },
+    throw new LaunchwrightError('tunnel.tailscale.socket', `${driver}: no tailscaled socket at ${socket}: start the tailscaled of that socket.`, {
+      context: { driver, socket },
     });
   }
 }

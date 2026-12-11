@@ -6,3 +6,4 @@ languages = ["ts"]
 
 [contributes]
 providers = ["tunnelProvider"]
+harness   = ["skills/lw-dev-tailnet"]

@@ -1,25 +1,51 @@
 #!/usr/bin/env bash
 # A stub of the tailscale CLI (1.90) for the tests. It prints what the real tool prints for
-# `status --json`, `serve --bg` and `serve ... off`, and changes nothing.
+# `status --json`, `serve status --json`, `serve --bg`, `serve ... off`, `up` and `logout`.
 # STUB_MODE: ok (default), fail (serve is refused, exit 1), stopped (the backend is stopped),
+# needs-login (the node has no login), up-fail (`up` prints its arguments on stderr, exit 1),
 # no-https (the control server has no HTTPS certificates: the error on stdout, a blank stderr line, exit 1).
-# STUB_ARGS_FILE: append the arguments of each call.
-# A leading `--socket <dir>/<instance>/tailscaled.sock` names the host `<instance>-devbox`.
+# STUB_ARGS_FILE: append the arguments of each call that reaches a daemon.
+# STUB_SERVE_FILE: the file that `serve status --json` prints. Without it, the answer is `{}`.
+# STUB_STARTING_CALLS: the first N `status` calls of an instance give the backend state Starting.
+#
+# A leading `--socket <dir>/<instance>/tailscaled.sock` names the host `<instance>-devbox`. A daemon
+# answers there when the socket file holds `external` or the pid of a live process, as the stub
+# tailscaled writes it. Else the call fails as the real tool does without a daemon. The instance
+# folder keeps what `up` and `logout` change: `backend-state`, `hostname` and `tags`.
 set -u
 mode="${STUB_MODE:-ok}"
-[[ -n "${STUB_ARGS_FILE:-}" ]] && printf '%s\n' "$*" >>"$STUB_ARGS_FILE"
 host=devbox
+dir=""
 if [[ "${1:-}" == "--socket" ]]; then
-  instance="$(basename "$(dirname "$2")")"
-  host="${instance}-devbox"
-  shift 2
+  dir="$(dirname "$2")"
+  owner="$(cat "$2" 2>/dev/null || true)"
+  if [[ "$owner" != "external" ]] && ! { [[ "$owner" =~ ^[0-9]+$ ]] && kill -0 "$owner" 2>/dev/null; }; then
+    echo "failed to connect to local tailscaled; it doesn't appear to be running (sudo systemctl start tailscaled ?)" >&2
+    exit 1
+  fi
+  host="$(basename "$dir")-devbox"
+  [[ -f "$dir/hostname" ]] && host="$(cat "$dir/hostname")"
 fi
+[[ -n "${STUB_ARGS_FILE:-}" ]] && printf '%s\n' "$*" >>"$STUB_ARGS_FILE"
+[[ -n "$dir" ]] && shift 2
 
 case "${1:-}" in
   status)
     state=Running
+    [[ "$mode" == "stopped" ]] && state=Stopped
+    [[ "$mode" == "needs-login" ]] && state=NeedsLogin
+    tags=""
+    if [[ -n "$dir" ]]; then
+      [[ -f "$dir/backend-state" ]] && state="$(cat "$dir/backend-state")"
+      [[ -f "$dir/tags" ]] && tags="\"$(sed 's/,/","/g' "$dir/tags")\""
+      if [[ -n "${STUB_STARTING_CALLS:-}" ]]; then
+        calls=$(($(cat "$dir/status-calls" 2>/dev/null || echo 0) + 1))
+        echo "$calls" >"$dir/status-calls"
+        ((calls <= STUB_STARTING_CALLS)) && state=Starting
+      fi
+    fi
     dns="${host}.tail1234.ts.net."
-    if [[ "$mode" == "stopped" ]]; then state=Stopped; dns=""; fi
+    [[ "$state" != "Running" ]] && dns=""
     cat <<JSON
 {
   "Version": "1.90.0-t1234abcd",
@@ -31,6 +57,7 @@ case "${1:-}" in
     "DNSName": "${dns}",
     "OS": "linux",
     "TailscaleIPs": ["100.64.0.5", "fd7a:115c:a1e0::5"],
+    "Tags": [${tags}],
     "Online": true
   },
   "MagicDNSSuffix": "tail1234.ts.net",
@@ -39,8 +66,34 @@ case "${1:-}" in
 JSON
     exit 0
     ;;
+  up)
+    if [[ "$mode" == "up-fail" ]]; then
+      echo "backend error: invalid key: $*" >&2
+      exit 1
+    fi
+    key=""
+    for a in "$@"; do
+      [[ "$a" == --hostname=* && -n "$dir" ]] && printf '%s' "${a#--hostname=}" >"$dir/hostname"
+      [[ "$a" == --advertise-tags=* && -n "$dir" ]] && printf '%s' "${a#--advertise-tags=}" >"$dir/tags"
+      [[ "$a" == --auth-key=* ]] && key="${a#--auth-key=}"
+    done
+    if [[ -z "$key" ]]; then
+      printf '\nTo authenticate, visit:\n\n\thttps://login.tailscale.com/a/1234abcd5678\n\n' >&2
+    fi
+    [[ -n "$dir" ]] && printf 'Running' >"$dir/backend-state"
+    echo "Success." >&2
+    exit 0
+    ;;
+  logout)
+    [[ -n "$dir" ]] && printf 'NeedsLogin' >"$dir/backend-state"
+    exit 0
+    ;;
   serve | funnel)
     last="${*: -1}"
+    if [[ "${2:-}" == "status" ]]; then
+      if [[ -n "${STUB_SERVE_FILE:-}" ]]; then cat "$STUB_SERVE_FILE"; else echo "{}"; fi
+      exit 0
+    fi
     if [[ "$last" == "off" ]]; then exit 0; fi
     if [[ "$mode" == "fail" ]]; then
       echo "Serve is not enabled on your tailnet." >&2
