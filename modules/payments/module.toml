@@ -21,4 +21,5 @@ services = ["postgres"]
 
 [testing.live]
 whop  = ["sandbox-api.whop.com"]
-relay = ["api.testnets.relay.link"]
+relay = ["api.relay.link"]
+relay-testnets = ["api.testnets.relay.link"]
