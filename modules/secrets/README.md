@@ -140,6 +140,19 @@ id is opened and sealed again with the current key. A value that `SealedBox` ope
 current key id stays. The command prints row ids and counts, never a value, and exits 1 when a row
 fails. It needs the `db` module.
 
+A template without `{id}` fails with `secrets.reseal.aad`, and the message names `--aad-fixed`.
+Some apps sealed a column with one fixed AAD for every row. For such a column, pass `--aad-fixed`:
+
+```bash
+lw secrets reseal --table users --column totp_seed --from legacy-a --aad totp --aad-fixed
+```
+
+The command then seals each row with the template as its AAD, and prints one line on stderr:
+`warning: a fixed AAD lets a sealed value move between rows`. A value sealed with a fixed AAD
+opens in every row of the column, so prefer a template with `{id}` for new data. `--aad-fixed`
+with a template that holds `{id}` is a usage error and exits 2. `--plan` does not take
+`--aad-fixed`.
+
 Both forms of `lw secrets reseal` read section `db` as `lw db` does. When a `pg` section has no
 `url` (the shell has no `DATABASE_URL`), the `DATABASE_URL` of the env file of `--env` fills it.
 `lw --env local` reads `.env.local`, and `lw --env staging` reads the file of `dev.envFiles.named`.

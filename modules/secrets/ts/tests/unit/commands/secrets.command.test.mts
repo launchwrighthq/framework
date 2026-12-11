@@ -82,6 +82,29 @@ describe('lw secrets reseal', () => {
     expect((await lw(args, keyed)).out).toEqual(['resealed 0 values of tenants.smtp_password, 1 already sealed, 0 empty, 0 failed']);
   });
 
+  it('refuses a template without the row id and names --aad-fixed', async () => {
+    const r = await lw(['reseal', '--table', 'otp', '--column', 'seed', '--from', 'legacy-b', '--aad', 'totp']);
+    expect([r.code, r.out, r.err]).toEqual([
+      1,
+      [],
+      ['secrets.reseal.aad: the AAD template must hold {id}, so each row gets its own AAD: totp; for values sealed with one fixed AAD, pass --aad-fixed'],
+    ]);
+  });
+
+  it('reseals each row under the fixed AAD with --aad-fixed and warns once on stderr', async () => {
+    await query(sql`create table otp_seeds (id integer primary key, seed text)`);
+    await query(sql`insert into otp_seeds values (1, ${sealNonceBodyTag('JBSWY3DP')}), (2, ${sealNonceBodyTag('GEZDGNBV')})`);
+    const r = await lw(['reseal', '--table', 'otp_seeds', '--column', 'seed', '--from', 'legacy-b', '--aad', 'totp', '--aad-fixed']);
+    expect([r.code, r.err]).toEqual([0, ['warning: a fixed AAD lets a sealed value move between rows']]);
+    const rows = await query<{ seed: string }>(sql`select seed from otp_seeds order by id`);
+    expect(rows.map((row) => box.open(row.seed, 'totp'))).toEqual(['JBSWY3DP', 'GEZDGNBV']);
+  });
+
+  it('refuses --aad-fixed with a template that holds the row id', async () => {
+    const r = await lw(['reseal', '--table', 'otp', '--column', 'seed', '--from', 'legacy-b', '--aad', 'row:{id}', '--aad-fixed']);
+    expect([r.code, r.err[0]]).toEqual([2, '--aad-fixed takes a fixed AAD without {id}, not row:{id}']);
+  });
+
   it('refuses a column name that is not a SQL name', async () => {
     const r = await lw(['reseal', '--table', 'services; drop table services', '--column', 'token', '--from', 'legacy-a', '--aad', 'x:{id}']);
     expect(r.code).toBe(2);
@@ -162,6 +185,7 @@ describe('lw secrets reseal --plan', () => {
     };
     expect(await first(['--plan', ROTATE_PLAN])).toEqual(usage('--app must name a Python app of the apps section, or APP.PROCESS'));
     expect(await first(['--plan', ROTATE_PLAN, '--app', 'worker', '--table', 't'])).toEqual(usage('--plan does not take --table'));
+    expect(await first(['--plan', ROTATE_PLAN, '--app', 'worker', '--aad-fixed'])).toEqual(usage('--plan does not take --aad-fixed'));
     expect(await first(['--plan', 'app.sealed', '--app', 'worker'])).toEqual(usage(`--plan must be MODULE:ATTR, for example ${ROTATE_PLAN}`));
     expect(await first(['--plan', ROTATE_PLAN, '--app', 'worker'])).toEqual(usage(`${ROTATE_PLAN} needs --columns MODULE:ATTR, the plan of the sealed columns`));
     expect(await first(['--plan', ROTATE_PLAN, '--app', 'worker', '--columns', 'app.sealed'])).toEqual(usage('--columns must be MODULE:ATTR, the plan of the sealed columns'));

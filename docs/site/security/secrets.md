@@ -283,6 +283,18 @@ AAD of the row (`{id}` is the row id). It writes the row only when the row still
 value with an older key id is opened and sealed again with the current key. It prints row ids and
 counts, never a value, and exits 1 when a row fails. It needs the `db` module.
 
+A template without `{id}` fails with `secrets.reseal.aad`, and the message names `--aad-fixed`.
+When an app sealed a column with one fixed AAD for every row, pass `--aad-fixed`:
+
+```bash
+lw secrets reseal --table listeners --column totp_seed --from legacy --aad totp --aad-fixed
+```
+
+The command seals each row with the template as its AAD. It prints one line on stderr:
+`warning: a fixed AAD lets a sealed value move between rows`. A value under a fixed AAD opens in
+every row of the column, so use a template with `{id}` for new data. `--aad-fixed` with a template
+that holds `{id}` is a usage error, exit 2.
+
 Both forms of the command read the database as `lw db` does. When section `db` has no `url`
 because the shell has no `DATABASE_URL`, the `DATABASE_URL` of the env file of `--env` fills it.
 `lw --env local` reads `.env.local`. The command never prints the URL.
