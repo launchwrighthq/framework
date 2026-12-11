@@ -43,7 +43,7 @@ Claude Code loads the rule files by itself. Codex does not load `.claude/rules/`
 | QA testability: a persona or a fact for every state, a trigger for every state union, no QA flag in a component | `apps/client/**`, `apps/api/**`, `packages/**`, `qa/**`, `**/*.world.mts`, `**/*.feature.mts` | `.claude/rules/lw/qa-testability.md` |
 | Tests: tiers, names, the rules for test content, timeouts and workers, and how to run lw test | `**/tests/**`, `**/testing/**` | `.claude/rules/lw/testing.md` |
 
-Skills: `lw-spec-write`, `lw-spec-audit`, `lw-spec-reconcile`, `lw-goal-spec`, `lw-work-status`, `lw-branch-audit`, `lw-land`, `lw-env`, `lw-deploy-status`, `lw-spec-mockup`, `lw-brand`, `lw-deploy-compose-ssh`, `lw-deploy-aws`, `lw-deploy-digitalocean`, `lw-deploy-digitalocean-app`, `lw-lab`, `lw-monitoring`, `lw-infra-cost`, `lw-fleet-billing`, `lw-perf`, `lw-qa-pass`, `lw-qa-worktree`, `lw-qa-device`, `lw-qa-intake`, `lw-qa-world`, `lw-telegram-setup`, `lw-testing`. Claude Code runs one as `/<name>`, Codex as `$<name>`.
+Skills: `lw-spec-write`, `lw-spec-audit`, `lw-spec-reconcile`, `lw-goal-spec`, `lw-work-status`, `lw-branch-audit`, `lw-land`, `lw-env`, `lw-deploy-status`, `lw-spec-mockup`, `lw-brand`, `lw-deploy-compose-ssh`, `lw-deploy-aws`, `lw-deploy-digitalocean`, `lw-deploy-digitalocean-app`, `lw-lab`, `lw-monitoring`, `lw-infra-cost`, `lw-fleet-billing`, `lw-perf`, `lw-qa-pass`, `lw-qa-worktree`, `lw-qa-device`, `lw-qa-intake`, `lw-qa-world`, `lw-telegram-setup`, `lw-testing`, `lw-dev-tailnet`. Claude Code runs one as `/<name>`, Codex as `$<name>`.
 A skill reads project facts from `.agents/harness.toml` and free-text notes from `.claude/adapters/<skill name without lw->/`.
 
 <!-- lw-harness:end -->

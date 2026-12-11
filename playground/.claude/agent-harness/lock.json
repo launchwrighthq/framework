@@ -42,6 +42,10 @@
     {
       "name": "testing",
       "file": ".claude/agent-harness/manifests/testing/harness.toml"
+    },
+    {
+      "name": "tunnel",
+      "file": ".claude/agent-harness/manifests/tunnel/harness.toml"
     }
   ],
   "files": {
@@ -80,6 +84,7 @@
     ".claude/agent-harness/manifests/testing/assets/hooks/test-lint.mjs": "0b48ddba08857a205d06fc5b1f1bc01c923ca1d6d7801c32303f07ce17520691",
     ".claude/agent-harness/manifests/testing/assets/hooks/test-runner-guard.mjs": "2641ab739bd24464583fed3e33778505bfb46e2f4b70a957ad3cbf4da057edfc",
     ".claude/agent-harness/manifests/testing/harness.toml": "61c1400ea9c84042915ee1f26abb4d0b95e2b0f5973f46c611b6fef18ebdd0bd",
+    ".claude/agent-harness/manifests/tunnel/harness.toml": "c1c368e931e4a2b868a710422719293697bd78f4c9c577dd9b80ec190c4c31bc",
     ".claude/agent-harness/rules/anti-slop.md": "0405dbf96ab5c3473bc8a8d7a46f988ff3b298c75d6b9ad4273e1619ccf05f9e",
     ".claude/agent-harness/rules/code-limits.md": "960935d8f2e97223ec6f980d7f8d4f0a826c49dcad3b2f37a4d15586f2ea6726",
     ".claude/agent-harness/rules/codex.md": "f526f513144e72bf5d818d63006a53021ea301b3c4b093f9b8d86e2e911aa7dc",
@@ -200,6 +205,7 @@
     ".claude/skills/lw-deploy-digitalocean-app/SKILL.md": "6b1c09e1dd218a56c55f283e2e5954eb4d0923a8782b589aed08f97eb0818779",
     ".claude/skills/lw-deploy-digitalocean/SKILL.md": "9b823116918d4e2a159a79fad74f2241e3d76b2985ce0a8c8f4a59b6c877f2b7",
     ".claude/skills/lw-deploy-status/SKILL.md": "621ab0b644c635c72f0fd3e20f25c6421da76858acc5e9de3ce2d35eb6ec8f54",
+    ".claude/skills/lw-dev-tailnet/SKILL.md": "063ed01799a15d2adf30932711c013bb891a89b102ebfd69de31a13045da36b3",
     ".claude/skills/lw-env/SKILL.md": "da37fc5adeba67f05ca18b288b1c0fd715866d2ebabe4e498d6906db45587a38",
     ".claude/skills/lw-fleet-billing/SKILL.md": "65b0ee1f2aa92bea77995103b914ddca2a9de0fb4a6049ccee964bcc5c57a5d3",
     ".claude/skills/lw-goal-spec/SKILL.md": "744aabc89e0430450f9ae0bed54824d3e6bd38db20d289d39445027938202920",
@@ -286,6 +292,7 @@
     "lw-deploy-digitalocean",
     "lw-deploy-digitalocean-app",
     "lw-deploy-status",
+    "lw-dev-tailnet",
     "lw-env",
     "lw-fleet-billing",
     "lw-goal-spec",
@@ -315,6 +322,7 @@
     ".agents/skills/lw-deploy-digitalocean",
     ".agents/skills/lw-deploy-digitalocean-app",
     ".agents/skills/lw-deploy-status",
+    ".agents/skills/lw-dev-tailnet",
     ".agents/skills/lw-env",
     ".agents/skills/lw-fleet-billing",
     ".agents/skills/lw-goal-spec",
