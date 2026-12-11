@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-queue"
-version = "0.21.0"
+version = "0.22.0"
 license = "MIT"
 description = "Launchwright queue for Python: the postgres queue driver and a worker over the job table that TS writes"
 requires-python = ">=3.12"
