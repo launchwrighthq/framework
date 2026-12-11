@@ -53,12 +53,13 @@ describe('adminScript', () => {
     );
   });
 
-  it('loads the address daemon before the program daemon on darwin', () => {
+  it('writes the program daemon before it loads the address daemon on darwin', () => {
     const script = adminScript(install('darwin'));
+    const program = script.indexOf('/Library/LaunchDaemons/dev.launchwright.tailnet.plist');
     const address = script.indexOf("launchctl bootstrap system '/Library/LaunchDaemons/dev.launchwright.tailnet.address.plist'");
-    const program = script.indexOf("launchctl bootstrap system '/Library/LaunchDaemons/dev.launchwright.tailnet.plist'");
-    expect(address).toBeGreaterThan(0);
-    expect(program).toBeGreaterThan(address);
+    expect(program).toBeGreaterThan(0);
+    expect(address).toBeGreaterThan(program);
+    expect(script).not.toContain("launchctl bootstrap system '/Library/LaunchDaemons/dev.launchwright.tailnet.plist'");
   });
 
   it('gives a PowerShell script on win32 with the hosts block, the task and the Defender rule', () => {
@@ -104,8 +105,8 @@ describe('adminSummary', () => {
   it('names the hosts file and each file that the script writes', () => {
     expect(adminSummary(install('darwin'))).toEqual([
       'writes the launchwright block in /etc/hosts',
-      'writes /Library/LaunchDaemons/dev.launchwright.tailnet.address.plist',
       'writes /Library/LaunchDaemons/dev.launchwright.tailnet.plist',
+      'writes /Library/LaunchDaemons/dev.launchwright.tailnet.address.plist',
     ]);
   });
 });

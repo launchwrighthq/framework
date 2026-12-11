@@ -15,6 +15,8 @@ export const SERVICE_PLACES = {
   launchdProgram: { label: 'dev.launchwright.tailnet', path: '/Library/LaunchDaemons/dev.launchwright.tailnet.plist' },
   launchdAddress: { label: 'dev.launchwright.tailnet.address', path: '/Library/LaunchDaemons/dev.launchwright.tailnet.address.plist' },
   ifconfig: '/sbin/ifconfig',
+  launchctl: '/bin/launchctl',
+  netstat: '/usr/sbin/netstat',
   loopback: 'lo0',
   taskRecord: `${SERVICE_NAME}-task.xml`,
   firewallRecord: `${SERVICE_NAME}-firewall.ps1`,
@@ -190,11 +192,22 @@ export function launchdProgramPlist(s: ServiceSettings): string {
   ]);
 }
 
-/** The launchd daemon that adds the loopback address to `lo0` at boot. */
+/**
+ * The launchd daemon that adds the loopback address to `lo0`, then loads the program daemon
+ * again. launchd binds the sockets of a daemon when it loads it, and a bind to an address that
+ * `lo0` does not hold yet leaves the daemon with no listener. At boot launchd loads both files in
+ * no fixed order.
+ */
 export function launchdAddressPlist(s: ServiceSettings): string {
+  const program = SERVICE_PLACES.launchdProgram;
+  const steps = [
+    `${SERVICE_PLACES.ifconfig} ${SERVICE_PLACES.loopback} alias ${s.address}`,
+    `${SERVICE_PLACES.launchctl} bootout system/${program.label} 2>/dev/null`,
+    `${SERVICE_PLACES.launchctl} bootstrap system ${program.path}`,
+  ].join('; ');
   return plist([
     `<key>Label</key><string>${SERVICE_PLACES.launchdAddress.label}</string>`,
-    ...plistArray('ProgramArguments', [SERVICE_PLACES.ifconfig, SERVICE_PLACES.loopback, 'alias', s.address]),
+    ...plistArray('ProgramArguments', ['/bin/sh', '-c', steps]),
     '<key>RunAtLoad</key><true/>',
   ]);
 }
@@ -238,13 +251,20 @@ function linuxParts(s: ServiceSettings): ServicePart[] {
 }
 
 function darwinParts(s: ServiceSettings): ServicePart[] {
-  const part = (place: { label: string; path: string }, text: string, removed: string[]): ServicePart => {
+  const part = (place: { label: string; path: string }, text: string, after: string[], removed: string[]): ServicePart => {
     const bootout = quiet(`launchctl bootout system/${place.label}`);
-    return { path: place.path, text, install: { before: [bootout], after: [`launchctl bootstrap system ${shq(place.path)}`] }, remove: { before: [bootout], after: removed } };
+    return { path: place.path, text, install: { before: [bootout], after }, remove: { before: [bootout], after: removed } };
   };
+  const address = SERVICE_PLACES.launchdAddress;
   const alias = quiet(`${SERVICE_PLACES.ifconfig} ${SERVICE_PLACES.loopback} -alias ${s.address}`);
-  // The address comes first: launchd binds the sockets of the program when it loads the second file.
-  return [part(SERVICE_PLACES.launchdAddress, launchdAddressPlist(s), [alias]), part(SERVICE_PLACES.launchdProgram, launchdProgramPlist(s), [])];
+  // The program file comes first: the address daemon loads it. The script then waits up to 10 s
+  // for the listener, so the command after it finds the service ready.
+  const listener = shq(`${s.address}.${s.ports[0] ?? 443} `);
+  const ready = `for i in 1 2 3 4 5 6 7 8 9 10; do ${SERVICE_PLACES.netstat} -an -p tcp | grep -q ${listener} && break; sleep 1; done`;
+  return [
+    part(SERVICE_PLACES.launchdProgram, launchdProgramPlist(s), [], []),
+    part(address, launchdAddressPlist(s), [`launchctl bootstrap system ${shq(address.path)}`, ready], [alias]),
+  ];
 }
 
 function windowsParts(s: ServiceSettings): ServicePart[] {
@@ -288,6 +308,6 @@ export function serviceRemoval(s: ServiceSettings): ServicePart[] {
 /** The path of each file that the service of a platform can hold. The command reads them before a sync. */
 export function servicePaths(platform: Platform, machineDir: string): string[] {
   if (platform === 'linux') return [SERVICE_PLACES.systemdUnit];
-  if (platform === 'darwin') return [SERVICE_PLACES.launchdAddress.path, SERVICE_PLACES.launchdProgram.path];
+  if (platform === 'darwin') return [SERVICE_PLACES.launchdProgram.path, SERVICE_PLACES.launchdAddress.path];
   return [win32.join(machineDir, SERVICE_PLACES.taskRecord), win32.join(machineDir, SERVICE_PLACES.firewallRecord)];
 }
