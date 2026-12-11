@@ -19,8 +19,8 @@ sources:
   - modules/api/ts/src/commands/contract.command.mts
   - playground/apps/ai/src/playground_ai/jobs.py
 synced:
-  commit: 3918d7d8d
-  hash: sha256:536c7c26c1999a34f807c0733b86f5e57931ecdf9793825d20875b63eb624baf
+  commit: b007769b8
+  hash: sha256:b7b28e49ef88a766ded4eccbdf0c2266a9ba3edc48a675983d7a42a75c771a8a
 ---
 
 # Python Access

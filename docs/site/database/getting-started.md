@@ -13,8 +13,8 @@ sources:
   - modules/db/ts/src/services/listen.mts
   - modules/db/ts/src/services/vitals.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:68e90a27779490f66da3da9a585edce541b2504a5e8391a8c34a600ed237c7a7
+  commit: b007769b8
+  hash: sha256:3b084f40e5c4008052fc21b7d5789db906c2ff38d9a54923a712dc0c032ed610
 ---
 
 # Getting Started

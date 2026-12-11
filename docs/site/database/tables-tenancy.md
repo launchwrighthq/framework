@@ -13,8 +13,8 @@ sources:
   - playground/packages/db/src/schema/notes.mts
   - playground/packages/db/src/extend/auth.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:e8f8b9381ac261ca38973ce71e2c7bfd0657d67e7afa69580a1f0c3a22f760d3
+  commit: b007769b8
+  hash: sha256:07b5c8c62dbfef8419e81bb04f8817a2d30922bfe532fe133f6feccaab82e128
 ---
 
 # Tables and Tenancy
