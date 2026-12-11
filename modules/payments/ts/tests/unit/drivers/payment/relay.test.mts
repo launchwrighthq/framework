@@ -1,5 +1,5 @@
 // The Relay quote, its error answer, the status map and the deprecation warning, over recorded
-// answers. The answers follow the shapes of the Relay API reference.
+// answers. The quote fixtures are a real v3 answer with the deposit address and amounts replaced.
 import { jsonLogger, LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
 import { FakeChainReader, money, RelayPaymentDriver } from '../../../../src/index.mts';
