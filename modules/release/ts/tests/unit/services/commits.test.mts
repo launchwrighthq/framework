@@ -5,16 +5,21 @@ const sha = (n: number): string => `${String(n).repeat(7)}${'0'.repeat(33)}`;
 
 describe('parseCommit', () => {
   it('reads the type, scope, breaking mark and description', () => {
-    expect(parseCommit(sha(1), 'feat(api)!: remove the v1 route')).toEqual({ sha: sha(1), type: 'feat', scope: 'api', breaking: true, description: 'remove the v1 route' });
-    expect(parseCommit(sha(2), 'fix: keep the locale')).toEqual({ sha: sha(2), type: 'fix', scope: null, breaking: false, description: 'keep the locale' });
+    expect(parseCommit(sha(1), 'feat(api)!: remove the v1 route')).toEqual({ sha: sha(1), type: 'feat', scope: 'api', breaking: true, unmarked: false, description: 'remove the v1 route' });
+    expect(parseCommit(sha(2), 'fix: keep the locale')).toEqual({ sha: sha(2), type: 'fix', scope: null, breaking: false, unmarked: false, description: 'keep the locale' });
   });
 
   it('marks a commit with a BREAKING CHANGE footer as breaking', () => {
     expect(parseCommit(sha(1), 'refactor(db): rename a column', 'Body.\n\nBREAKING CHANGE: the column is gone\n').breaking).toBe(true);
   });
 
+  it('marks a BREAKING CHANGE footer without a ! in the subject as unmarked', () => {
+    const footer = 'Body.\n\nBREAKING CHANGE: the column is gone\n';
+    expect([parseCommit(sha(1), 'refactor(db): rename a column', footer).unmarked, parseCommit(sha(2), 'refactor(db)!: rename a column', footer).unmarked]).toEqual([true, false]);
+  });
+
   it('keeps a subject in another form as its description', () => {
-    expect(parseCommit(sha(3), 'Merge the docs')).toEqual({ sha: sha(3), type: null, scope: null, breaking: false, description: 'Merge the docs' });
+    expect(parseCommit(sha(3), 'Merge the docs')).toEqual({ sha: sha(3), type: null, scope: null, breaking: false, unmarked: false, description: 'Merge the docs' });
   });
 });
 

@@ -10,6 +10,8 @@ export interface Commit {
   scope: string | null;
   /** A `!` after the type or scope, or a `BREAKING CHANGE:` footer. */
   breaking: boolean;
+  /** A `BREAKING CHANGE:` footer with no `!` in the subject. */
+  unmarked: boolean;
   /** The subject without its type and scope. */
   description: string;
 }
@@ -22,12 +24,14 @@ const FOOTER = /^BREAKING[ -]CHANGE: /m;
 /** Parses a commit subject and body. */
 export function parseCommit(sha: string, subject: string, body = ''): Commit {
   const match = HEADER.exec(subject.trim());
-  if (match === null) return { sha, type: null, scope: null, breaking: FOOTER.test(body), description: subject.trim() };
+  const footer = FOOTER.test(body);
+  if (match === null) return { sha, type: null, scope: null, breaking: footer, unmarked: footer, description: subject.trim() };
   return {
     sha,
     type: (match[1] as string).toLowerCase(),
     scope: match[2]?.trim() ?? null,
-    breaking: match[3] === '!' || FOOTER.test(body),
+    breaking: match[3] === '!' || footer,
+    unmarked: footer && match[3] !== '!',
     description: (match[4] as string).trim(),
   };
 }

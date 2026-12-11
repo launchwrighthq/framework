@@ -141,7 +141,8 @@ the commits since the last `v*` tag and refuses when there are none (`release.co
 The release writes `VERSION` and every copy, and refreshes the lockfiles. It writes the changelog
 section, then runs the verify command. A failed verify restores every file and commits nothing
 (`release.verify`). Then the release commits `chore(release): vX.Y.Z` and creates the annotated tag
-`vX.Y.Z`.
+`vX.Y.Z`. A failed tag, such as a signing key that does not answer, keeps the commit and stops with
+`release.tag`. The message holds the `git tag -a` command to run after you fix the cause.
 
 Each shell command of the release, the verify command included, has `release.shellTimeoutMs`
 (default 2 hours). A command that runs longer gets SIGTERM, and the release restores every file and
@@ -188,6 +189,10 @@ The framework layout also needs an upgrade note for a breaking release. When a c
 last tag is breaking and `docs/upgrading/X.Y.Z.md` does not exist, the release refuses
 (`release.upgrade.missing`). The message names the file and each breaking commit, and the release
 writes nothing. `--dry-run` refuses too. Write and commit the note, then run the release again.
+
+A breaking commit of the framework also carries a `!` in its subject. When a commit holds a
+`BREAKING CHANGE:` footer and no `!`, the release refuses with `release.breaking.unmarked` and
+names each commit. Reword each subject to `type(scope)!:`, then run the release again.
 
 An upgrade note of a later version blocks a smaller release. With `docs/upgrading/0.8.0.md`
 committed, `pnpm lw-release patch` at 0.7.3 refuses with `release.upgrade.ahead`. The base branch

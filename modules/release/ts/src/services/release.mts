@@ -134,6 +134,16 @@ function checkUpgradeNote(root: string, version: string, commits: Commit[]): voi
   });
 }
 
+/** A framework commit with a `BREAKING CHANGE:` footer has a `!` in its subject too, so the log shows it. */
+function checkBreakingMarks(commits: Commit[]): void {
+  const unmarked = commits.filter((c) => c.unmarked);
+  if (unmarked.length === 0) return;
+  const listed = unmarked.map((c) => `${c.sha.slice(0, 7)} ${c.description}`).join('; ');
+  fail('release.breaking.unmarked', `${unmarked.length} commits hold a BREAKING CHANGE footer and no ! in the subject (${listed}); reword each subject to type(scope)!: and run the release again`, {
+    unmarked: unmarked.map((c) => c.sha.slice(0, 7)),
+  });
+}
+
 /**
  * An upgrade note of a later version means that the base branch holds the breaking work of that
  * version, also when its commits carry no breaking marker. A smaller release would ship it as a patch.
@@ -165,6 +175,7 @@ export function planRelease(opts: ReleaseOptions): ReleasePlan {
   const remote = checkTag(opts, tag);
   if ((opts.layout ?? 'project') === 'framework') {
     checkNotesAhead(opts.root, next.version);
+    checkBreakingMarks(commits);
     checkUpgradeNote(opts.root, next.version, commits);
   }
   const notes = releaseNotes(opts.root, opts.layout ?? 'project', next.version, opts.now.toISOString().slice(0, 10), commits);
@@ -190,7 +201,11 @@ function restore(root: string, saved: Map<string, string | null>, staged: boolea
   }
 }
 
-/** Steps 5 to 8: the files, the lockfiles, verify, the commit and the tag. Restores every file on a failure. */
+/**
+ * Steps 5 to 8: the files, the lockfiles, verify, the commit and the tag. Restores every file on a
+ * failure before the commit. A failed tag keeps the commit and throws `release.tag` with the tag
+ * command, so the next run does not count the release commit as new work.
+ */
 function apply(opts: ReleaseOptions, plan: ReleasePlan): void {
   const run = opts.run ?? shellRunner;
   const files = [...new Set([VERSION_FILE, ...plan.copies.map((c) => c.file), ...plan.notes.writes.map((w) => w.file), ...LOCKFILES])];
@@ -211,7 +226,13 @@ function apply(opts: ReleaseOptions, plan: ReleasePlan): void {
     restore(opts.root, saved, staged, opts.gitTimeoutMs);
     throw err;
   }
-  git(opts.root, ['tag', '-a', plan.tag, '-m', plan.tag], opts.gitTimeoutMs);
+  const tagArgs = ['tag', '-a', plan.tag, '-m', plan.tag];
+  try {
+    git(opts.root, tagArgs, opts.gitTimeoutMs);
+  } catch (cause) {
+    const command = ['git', ...tagArgs].join(' ');
+    throw new LaunchwrightError('release.tag', `${command} failed after the commit chore(release): ${plan.tag}; fix the cause, then run ${command}`, { cause, context: { command } });
+  }
 }
 
 /** Runs `lw release`. A dry run stops after the plan. */

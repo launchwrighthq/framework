@@ -81,6 +81,23 @@ describe('runRelease', () => {
     expect(r.git('tag', '--list', 'v1.5.0')).toBe('');
   });
 
+  it('keeps the release commit and names the tag command when git tag fails', async () => {
+    const r = await released();
+    // A signed tag with a gpg program that always fails makes git tag -a fail after the commit.
+    r.git('config', 'tag.gpgSign', 'true');
+    r.git('config', 'gpg.program', 'false');
+    const opts = options(r);
+    expect(() => runRelease(opts)).toThrow(
+      expect.objectContaining({
+        code: 'release.tag',
+        message: 'git tag -a v1.5.0 -m v1.5.0 failed after the commit chore(release): v1.5.0; fix the cause, then run git tag -a v1.5.0 -m v1.5.0',
+      }),
+    );
+    expect(r.git('log', '-1', '--format=%s')).toBe('chore(release): v1.5.0');
+    expect(r.git('tag', '--list', 'v1.5.0')).toBe('');
+    expect(r.git('status', '--porcelain')).toBe('');
+  });
+
   it('prints the plan and changes nothing on a dry run', async () => {
     const r = await released();
     const opts = options(r, { dryRun: true, bump: 'major' });
@@ -178,6 +195,23 @@ describe('runRelease upgrade note', () => {
       }),
     );
     expect([r.read('VERSION'), r.git('rev-parse', 'HEAD'), r.git('tag', '--list', 'v0.5.0'), opts.commands]).toEqual(['0.4.1\n', head, '', []]);
+  });
+
+  it('refuses a framework release with a BREAKING CHANGE footer and no ! in the subject', async () => {
+    const r = await repo('0.4.1');
+    r.git('tag', '-a', 'v0.4.1', '-m', 'v0.4.1');
+    r.commit('docs: add the 0.5.0 upgrade note', { 'docs/upgrading/0.5.0.md': '# Upgrade to 0.5.0\n' });
+    r.commit('feat(http): refuse a repeated key\n\nBREAKING CHANGE: a repeated key answers 400', { 'modules/http/a.txt': 'a\n' });
+    const head = r.git('rev-parse', 'HEAD');
+    const opts = options(r, { layout: 'framework' });
+    expect(() => runRelease(opts)).toThrow(
+      expect.objectContaining({
+        code: 'release.breaking.unmarked',
+        message: `1 commits hold a BREAKING CHANGE footer and no ! in the subject (${sha7(r, 'HEAD')} refuse a repeated key); reword each subject to type(scope)!: and run the release again`,
+        context: { unmarked: [sha7(r, 'HEAD')] },
+      }),
+    );
+    expect([r.read('VERSION'), r.git('rev-parse', 'HEAD')]).toEqual(['0.4.1\n', head]);
   });
 
   it('releases a breaking change once its upgrade note is committed', async () => {
