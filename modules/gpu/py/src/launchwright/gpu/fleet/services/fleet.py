@@ -4,9 +4,9 @@
 ``Shape.order = "listed"`` it takes them in order, and the offers of each supplier cheapest
 first. With ``"price"`` it asks every supplier and takes the offers cheapest first across them
 (``rank_offers``). A capacity refusal moves to the next offer. Each supplier rents the image of
-its trust level (``Pool.variant``). Before each ``create``, the fleet mints a broker token, builds
-the host env and applies the env policy of the provider. An untrusted host gets the broker URL,
-the broker token and its host id, and nothing else.
+its trust level (``Pool.variant``). Before each ``create``, the fleet mints a broker token, asks
+the host join for a key (a failed call ends the rent), builds the host env and applies the env
+policy of the provider. An untrusted host gets the broker keys and the join keys only.
 
 Ownership. A host label is ``<labelPrefix><environment>-<pool>-<id>`` (``own_prefix``), and the
 fleet lists, reaps and destroys only machines under its own prefix. Before it destroys the
@@ -57,7 +57,8 @@ from ..drivers.gpu_provider.contract import (
     Quote,
     Shape,
 )
-from .env import BROKER_TOKEN, BROKER_URL, HOST_ID, apply_env_policy
+from ..drivers.host_join.contract import HostJoin
+from .env import BROKER_TOKEN, BROKER_URL, HOST_ID, JOIN_KEY, JOIN_SERVER, apply_env_policy
 from .images import pool_image
 from .manager import GpuFleetManager
 
@@ -151,6 +152,7 @@ class Fleet:
         clock: Callable[[], datetime] = now_utc,
         images: Registry | None = None,
         quarantine: QuarantineRules | None = None,
+        join: HostJoin | None = None,
     ) -> None:
         self.manager = manager
         self.store = store
@@ -163,6 +165,8 @@ class Fleet:
         self.images = images
         #: A rent skips each offer on a machine that these rules hold in quarantine.
         self.quarantine = quarantine or QuarantineRules()
+        #: Gives each host its join key. None: a host joins nothing.
+        self.join = join
         #: The first time ``reap`` saw each orphan label.
         self.first_seen: dict[str, datetime] = {}
         self._destroys: int | None = None
@@ -223,12 +227,20 @@ class Fleet:
                 "gpu.fleet.brokerUrl is not set; a host cannot reach the broker",
                 context={"key": "gpu.fleet.brokerUrl"},
             )
+        own = {k: v for k, v in pool.env.items() if k not in (JOIN_KEY, JOIN_SERVER)}
         return {
-            **pool.env,
+            **own,
             BROKER_URL: self.settings.broker_url,
             BROKER_TOKEN: token,
             HOST_ID: host_id,
         }
+
+    async def _join_env(self, label: str) -> dict[str, str]:
+        """The join keys of the host ``label``: a new key and its server, or nothing."""
+        if self.join is None:
+            return {}
+        key = await asyncio.to_thread(self.join.key, label)
+        return {} if key is None else {JOIN_KEY: key.key, JOIN_SERVER: key.server}
 
     async def rent(self, pool_name: str, *, count: int = 1) -> list[HostRecord]:
         """Rent ``count`` hosts for a pool. Raise ``gpu.budget.over`` at the daily cap."""
@@ -366,13 +378,14 @@ class Fleet:
         host_id = uuid7()
         token = mint(host_id)
         policy = provider.env_policy()
-        host_env = apply_env_policy(self.host_env(pool, host_id, token.token), policy)
+        label = f"{self.settings.own_prefix}{pool.name}-{host_id[-12:]}"
+        env = {**self.host_env(pool, host_id, token.token), **await self._join_env(label)}
+        host_env = apply_env_policy(env, policy)
         if host_env.stripped:
             log.info(
                 "host env stripped for an untrusted provider",
                 extra={"provider": supplier, "keys": list(host_env.stripped)},
             )
-        label = f"{self.settings.own_prefix}{pool.name}-{host_id[-12:]}"
         host = HostRecord(
             id=host_id,
             label=label,

@@ -17,6 +17,15 @@ CALL_URL_SECONDS = 3600
 _CONFIG = ConfigDict(extra="forbid", alias_generator=to_camel, populate_by_name=True)
 
 
+class JoinSettings(ManagerConfig, SectionModel):
+    """The ``HostJoin`` drivers: ``none``, ``tailscale`` and ``fake``. With ``none``, a host joins
+    nothing and its env gets no join key."""
+
+    model_config = _CONFIG
+
+    default: str = "none"
+
+
 class FleetSettings(ManagerConfig, SectionModel):
     """The ``GpuProvider`` drivers. ``default`` serves a shape that names no supplier."""
 
@@ -49,6 +58,8 @@ class FleetSettings(ManagerConfig, SectionModel):
     broker_url: str | None = None
     #: An SSH public key for the hosts, or none.
     public_key: str | None = None
+    #: The host join: how a host reaches a broker that has no public address.
+    join: JoinSettings = JoinSettings()
 
 
 class WeightUrlSettings(SectionModel):

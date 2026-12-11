@@ -1,0 +1,9 @@
+{
+  "kind": "gpu.fleet.join",
+  "specVersion": "1",
+  "cases": [
+    { "name": "key gives a key and a server, or none" },
+    { "name": "each call gives another key" },
+    { "name": "the repr of a key leaves the key out" }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "source": "Tailscale API answer shapes, from the OpenAPI schema of api.tailscale.com/api/v2 (schema Key) and the OAuth client page",
+  "routes": [
+    {
+      "method": "POST",
+      "url": "https://api.tailscale.com/api/v2/oauth/token",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "access_token": "tskey-api-kTESTTOKEN-notARealToken",
+            "token_type": "Bearer",
+            "expires_in": 3600,
+            "scope": "auth_keys"
+          }
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "url": "https://api.tailscale.com/api/v2/tailnet/-/keys",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "kTEST1CNTRL",
+            "key": "tskey-auth-kTEST1CNTRL-notARealKeyValue1",
+            "created": "2026-01-01T00:00:00Z",
+            "expires": "2026-01-01T01:00:00Z",
+            "capabilities": {
+              "devices": {
+                "create": { "reusable": false, "ephemeral": true, "preauthorized": true, "tags": ["tag:example-host"] }
+              }
+            }
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "kTEST2CNTRL",
+            "key": "tskey-auth-kTEST2CNTRL-notARealKeyValue2",
+            "created": "2026-01-01T00:00:00Z",
+            "expires": "2026-01-01T01:00:00Z",
+            "capabilities": {
+              "devices": {
+                "create": { "reusable": false, "ephemeral": true, "preauthorized": true, "tags": ["tag:example-host"] }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

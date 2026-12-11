@@ -51,6 +51,11 @@ export interface FleetRun {
   codes: Record<string, string>;
   /** The resume grace when section `gpu` sets no `placement.resumeGraceSeconds`. */
   resumeGraceSeconds: number;
+  /**
+   * The host join of a run whose broker is on a tailnet: the values of the machine file. With
+   * it, the section selects the join driver `tailscale`. `apiUrl` is optional.
+   */
+  join?: { credentialFile: string; loginServer: string; tags: string[]; keyTtlSeconds: number; apiUrl?: string };
 }
 
 function tables(value: unknown): Record<string, Table> {
@@ -83,6 +88,16 @@ export function checkBudget(gpu: Table): void {
   throw new LaunchwrightError('gpu.fleet.budget', 'Fleet mode rent needs a daily cap. Set gpu.budget.daily, for example { USD: 500 } for 5 dollars a day.', { context: { key: 'gpu.budget.daily' } });
 }
 
+/** `fleet.join` of the run: the driver `tailscale` with the keys of `join` over those of the project. */
+function joinSection(fleet: Table, join: NonNullable<FleetRun['join']>): Table {
+  const given = isTable(fleet.join) ? fleet.join : {};
+  const drivers = isTable(given.drivers) ? given.drivers : {};
+  const own = isTable(drivers.tailscale) ? drivers.tailscale : {};
+  const keys: Table = { credentialFile: join.credentialFile, loginServer: join.loginServer, tags: [...join.tags], keyTtlSeconds: join.keyTtlSeconds };
+  if (join.apiUrl !== undefined) keys.apiUrl = join.apiUrl;
+  return { ...given, default: 'tailscale', drivers: { ...drivers, tailscale: { ...own, ...keys } } };
+}
+
 /** The pool of the run: `min`, `max` and `warm` of the mode, and the code of a publish. */
 function runPool(name: string, pool: Table, run: FleetRun): Table {
   const out: Table = { ...pool, min: 0, warm: 0 };
@@ -101,11 +116,13 @@ function runPool(name: string, pool: Table, run: FleetRun): Table {
  * `min`, `max` and `warm` of the mode, and the `local-docker` host of this machine. `local` mode
  * gives each shape the supplier `local-docker` only, so it rents no machine of a supplier.
  * `placement.resumeGraceSeconds` is `run.resumeGraceSeconds` (`dev.fleet.resumeGraceSeconds`)
- * unless the project sets it.
+ * unless the project sets it. With `run.join`, `fleet.join` selects the driver `tailscale` with
+ * the keys of the run. Without it, `fleet.join` stays as the project gives it.
  */
 export function fleetSection(gpu: Table, plan: PlanTables, run: FleetRun): Table {
   const fleet: Table = { ...(isTable(gpu.fleet) ? gpu.fleet : {}), environment: run.environment };
   if (run.brokerUrl !== undefined) fleet.brokerUrl = run.brokerUrl;
+  if (run.join !== undefined) fleet.join = joinSection(fleet, run.join);
   if (run.localHost !== undefined) {
     const drivers = isTable(fleet.drivers) ? fleet.drivers : {};
     const local = isTable(drivers['local-docker']) ? drivers['local-docker'] : {};

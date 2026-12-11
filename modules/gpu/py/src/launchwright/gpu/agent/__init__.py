@@ -9,7 +9,8 @@ from .services.agent import (
     TickResult,
     WatchdogTiming,
 )
-from .services.client import BrokerClient, HttpBrokerClient
+from .services.client import BROKER_PROXY, BrokerClient, HttpBrokerClient
+from .services.join import JoinTools, TailnetJoin
 from .services.process import (
     PROGRESS_ENV,
     SERVICE_ENV,
@@ -25,6 +26,7 @@ from .services.readiness import HttpProbe, Probe, RestartPolicy, restart_delay
 from .services.vram import VramReader, VramReading, parse_nvidia_smi
 
 __all__ = [
+    "BROKER_PROXY",
     "PROGRESS_ENV",
     "SERVICES_ENV",
     "SERVICE_ENV",
@@ -33,6 +35,7 @@ __all__ = [
     "HostAgent",
     "HttpBrokerClient",
     "HttpProbe",
+    "JoinTools",
     "Probe",
     "ProcessSpawner",
     "Replica",
@@ -42,6 +45,7 @@ __all__ = [
     "ServiceSpec",
     "SubprocessReplica",
     "SubprocessSpawner",
+    "TailnetJoin",
     "TickResult",
     "VramReader",
     "VramReading",

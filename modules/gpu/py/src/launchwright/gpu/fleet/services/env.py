@@ -1,9 +1,10 @@
 """The env policy of a host.
 
-An ``untrusted`` host (``vast``, RunPod community cloud) is a stranger's machine. It gets three
-keys and nothing else: the broker URL, the broker token and its host id. It never gets a database
-URL, a store key or any other credential. The fleet applies this policy to every env before it
-calls ``create``, so a later change to the env builder cannot ship a credential silently.
+An ``untrusted`` host (``vast``, RunPod community cloud) is a stranger's machine. It gets the
+broker URL, the broker token and its host id. With a host join, it also gets the join key and
+the join server. It gets nothing else: no database URL, no store key, no other credential. The
+fleet applies this policy to every env before it calls ``create``, so a later change to the env
+builder cannot ship a credential silently.
 """
 
 from __future__ import annotations
@@ -20,8 +21,11 @@ from ..drivers.gpu_provider.contract import EnvPolicy
 BROKER_URL = "LW_BROKER_URL"
 BROKER_TOKEN = "LW_BROKER_TOKEN"
 HOST_ID = "LW_HOST_ID"
+#: The key that lets one host into the network of the broker, and the server that takes it.
+JOIN_KEY = "LW_JOIN_KEY"
+JOIN_SERVER = "LW_JOIN_SERVER"
 #: The only keys that an untrusted host gets.
-UNTRUSTED_ALLOWLIST = frozenset({BROKER_URL, BROKER_TOKEN, HOST_ID})
+UNTRUSTED_ALLOWLIST = frozenset({BROKER_URL, BROKER_TOKEN, HOST_ID, JOIN_KEY, JOIN_SERVER})
 #: A value that holds a connection string with a password, or a known secret prefix.
 SECRET_VALUE = re.compile(
     r"(postgres(ql)?|mysql|redis|rediss|amqps?|mongodb(\+srv)?)://|://[^/\s:@]+:[^/\s@]+@",

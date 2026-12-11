@@ -81,3 +81,25 @@ def test_reads_the_upload_limit_of_the_broker() -> None:
 def test_refuses_an_upload_limit_of_zero() -> None:
     with pytest.raises(ValidationError):
         GpuSettings.model_validate({"broker": {"weights": {"uploadMaxBytes": 0}}})
+
+
+def test_defaults_the_host_join_to_none() -> None:
+    join = GpuSettings().fleet.join
+    assert (join.default, join.drivers) == ("none", {})
+
+
+def test_reads_the_tailscale_keys_of_the_host_join() -> None:
+    tailscale = {
+        "apiUrl": "https://api.example.test",
+        "credentialFile": "/run/example/tailnet-api-credential",
+        "loginServer": "https://login.example.test",
+        "tags": ["tag:example-host"],
+        "keyTtlSeconds": 900,
+    }
+    settings = GpuSettings.model_validate(
+        {"fleet": {"join": {"default": "tailscale", "drivers": {"tailscale": tailscale}}}}
+    )
+    assert settings.fleet.join.default == "tailscale"
+    assert settings.fleet.join.drivers == {"tailscale": tailscale}
+    with pytest.raises(ValidationError):
+        GpuSettings.model_validate({"fleet": {"join": {"credentialFile": "/x"}}})

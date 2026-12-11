@@ -9,13 +9,17 @@ import httpx
 from launchwright.gpu_image import DockerClient
 from launchwright.kernel import DriverFactory, Manager
 
-from ...settings import FleetSettings
+from ...settings import FleetSettings, JoinSettings
 from ..drivers.gpu_provider.contract import GpuProvider, PullCredentials
 from ..drivers.gpu_provider.fake import FakeGpuProvider
 from ..drivers.gpu_provider.local_docker import LocalDockerGpuProvider
 from ..drivers.gpu_provider.runpod import RunpodGpuProvider
 from ..drivers.gpu_provider.runpod_serverless import RunpodServerlessGpuProvider
 from ..drivers.gpu_provider.vast import VastGpuProvider
+from ..drivers.host_join.contract import HostJoin
+from ..drivers.host_join.fake import FakeHostJoin
+from ..drivers.host_join.none import NoneHostJoin
+from ..drivers.host_join.tailscale import TailscaleHostJoin
 
 
 class GpuFleetManager(Manager[GpuProvider]):
@@ -66,3 +70,33 @@ class GpuFleetManager(Manager[GpuProvider]):
             self.extend("runpod", lambda cfg: RunpodGpuProvider(cfg, credentials=credentials))
         if docker is not None:
             self.extend("local-docker", lambda cfg: LocalDockerGpuProvider(cfg, docker=docker))
+
+
+class HostJoinManager(Manager[HostJoin]):
+    """Drivers ``none``, ``tailscale`` and ``fake``. Its kind is its config path.
+
+    ``platform`` is the platform name of this process (``linux``, ``darwin`` or ``win32``): the
+    caller reads it once. ``transport`` replaces the HTTP transport of ``tailscale``.
+    """
+
+    kind: ClassVar[str] = "gpu.fleet.join"
+    drivers: ClassVar[dict[str, DriverFactory[Any]]] = {
+        "none": NoneHostJoin,
+        "tailscale": TailscaleHostJoin,
+        "fake": FakeHostJoin,
+    }
+
+    def __init__(
+        self,
+        config: JoinSettings | Mapping[str, Any],
+        *,
+        platform: str,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        super().__init__(
+            config if isinstance(config, JoinSettings) else JoinSettings.model_validate(config)
+        )
+        self.extend(
+            "tailscale",
+            lambda cfg: TailscaleHostJoin(cfg, platform=platform, transport=transport),
+        )

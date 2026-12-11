@@ -50,6 +50,7 @@ from ...broker.services.wire import MAX_SERVICES, SERVICE_VERSION, CodeReport, S
 from ...fleet.services.env import SECRET_VALUE
 from ...watchdog.services.watchdog import BeatFile
 from .client import BrokerClient
+from .join import JoinTools
 from .process import ProcessSpawner, ReplicaProcess, ReplicaSpec
 from .readiness import (
     PROBE_TIMEOUT_SECONDS,
@@ -184,6 +185,8 @@ class AgentSettings(BaseModel):
     vram_torch_ttl_seconds: float = Field(default=TORCH_TTL_SECONDS, ge=0)
     watchdog: WatchdogTiming = Field(default_factory=WatchdogTiming)
     restart: RestartPolicy = Field(default_factory=RestartPolicy)
+    #: The binaries of the host join. The agent runs them only with a join key.
+    join: JoinTools = Field(default_factory=JoinTools)
 
     @model_validator(mode="after")
     def _families(self) -> AgentSettings:

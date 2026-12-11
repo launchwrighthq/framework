@@ -1,0 +1,15 @@
+{
+  "source": "Tailscale API answer shapes: a credential without the scope auth_keys",
+  "routes": [
+    {
+      "method": "POST",
+      "url": "https://api.tailscale.com/api/v2/tailnet/-/keys",
+      "responses": [
+        {
+          "status": 403,
+          "json": { "message": "calling actor does not have enough permissions to perform this function" }
+        }
+      ]
+    }
+  ]
+}

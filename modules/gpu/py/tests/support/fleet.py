@@ -7,7 +7,7 @@ from typing import Any
 
 from launchwright.gpu.budget import Budget
 from launchwright.gpu.cost import CostMeter
-from launchwright.gpu.fleet import Fleet, GpuFleetManager
+from launchwright.gpu.fleet import Fleet, GpuFleetManager, HostJoin
 from launchwright.gpu.placement import FleetPlan, QuarantineRules, parse_plan
 from launchwright.gpu.services.store import MemoryFleetStore
 from launchwright.gpu.settings import FleetSettings
@@ -70,6 +70,7 @@ def fleet(
     daily: dict[str, int] | None = None,
     fleet_settings: dict[str, Any] | None = None,
     quarantine: QuarantineRules | None = None,
+    join: HostJoin | None = None,
 ) -> Fleet:
     settings = FleetSettings.model_validate(
         {
@@ -91,4 +92,5 @@ def fleet(
         budget=budget,
         clock=clock,
         quarantine=quarantine,
+        join=join,
     )

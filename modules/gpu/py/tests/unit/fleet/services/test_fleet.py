@@ -12,7 +12,6 @@ from launchwright.gpu.fleet import (
     BROKER_TOKEN,
     BROKER_URL,
     HOST_ID,
-    UNTRUSTED_ALLOWLIST,
     FakeGpuProvider,
     Fleet,
     PullCredential,
@@ -47,7 +46,7 @@ async def test_an_untrusted_vast_host_gets_no_database_url_and_no_store_key(
     [host] = await f.rent("speech")
     create = next(c for c in router.calls if c.request.url.path.startswith("/api/v0/asks/"))
     sent = json.loads(create.request.content)
-    assert set(sent["env"]) == UNTRUSTED_ALLOWLIST
+    assert set(sent["env"]) == {BROKER_URL, BROKER_TOKEN, HOST_ID}
     assert sent["env"][BROKER_URL] == BROKER
     assert sent["env"][HOST_ID] == host.id
     assert sent["env"][BROKER_TOKEN].startswith(f"lwb.{host.id}.")
@@ -75,7 +74,7 @@ async def test_an_untrusted_fake_host_is_stripped_too() -> None:
     f = fleet(plan(env=PROJECT_ENV), Clock(), drivers={"fake": {"policy": "untrusted"}})
     [host] = await f.rent("speech")
     driver = cast(FakeGpuProvider, f.manager.driver("fake"))
-    assert set(driver.machines[host.machine_id or ""].env) == UNTRUSTED_ALLOWLIST
+    assert set(driver.machines[host.machine_id or ""].env) == {BROKER_URL, BROKER_TOKEN, HOST_ID}
 
 
 def test_the_policy_refuses_a_connection_string_in_an_allowed_key() -> None:

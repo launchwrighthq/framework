@@ -35,6 +35,9 @@ from .vram import VramReading
 
 #: Bytes of one read or write of a transfer.
 CHUNK = 1 << 20
+#: The env key of a replica that names the HTTP proxy of the host join. A replica passes
+#: its value as ``proxy``. Without a host join, the key is absent.
+BROKER_PROXY = "LW_BROKER_PROXY"
 
 
 class BrokerClient(Protocol):
@@ -107,13 +110,16 @@ class HttpBrokerClient:
         timeout: float = 30.0,
         storage_transport: httpx.AsyncBaseTransport | None = None,
         transfer_timeout: float = 600.0,
+        proxy: str | None = None,
     ) -> None:
-        """``transfer_timeout``: seconds without a byte before a GET or PUT of an object fails."""
+        """``transfer_timeout``: seconds without a byte before a GET or PUT of an object fails.
+        ``proxy``: the HTTP proxy of the broker calls. The presigned URLs never use it."""
         self._http = httpx.AsyncClient(
             base_url=url.rstrip("/"),
             headers={"Authorization": f"Bearer {token}"},
             transport=transport,
             timeout=timeout,
+            proxy=proxy,
         )
         self._objects = httpx.AsyncClient(transport=storage_transport, timeout=transfer_timeout)
 

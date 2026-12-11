@@ -1,5 +1,5 @@
-"""Test helpers of launchwright-gpu: the provider contract, fake processes, and a host client
-on the broker app in process with a fake store behind the presigned URLs.
+"""Test helpers of launchwright-gpu: the provider and host join contracts, fake processes, and
+a host client on the broker app in process with a fake store behind the presigned URLs.
 
 The fake docker driver of ``local-docker`` is ``launchwright.gpu_image.FakeDockerClient``."""
 
@@ -14,6 +14,7 @@ from .contract import (
     SHAPE,
 )
 from .copies import FakeCopyHosts
+from .join_contract import HOST_JOIN_CONTRACT
 from .processes import FakeBrokerClient, FakeProbe, FakeProcess, FakeSpawner
 from .storage_urls import BROKER_URL, FakeStorageUrls, broker_client
 
@@ -22,6 +23,7 @@ __all__ = [
     "CHEAP",
     "ENV",
     "GPU_PROVIDER_CONTRACT",
+    "HOST_JOIN_CONTRACT",
     "IMAGE",
     "LABEL",
     "MISSING",

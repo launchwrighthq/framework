@@ -7,7 +7,7 @@ Both read the agent config: ``--config``, else ``LW_AGENT_CONFIG``, else
 ``<LW_RELEASE_ROOT or /opt/lw>/current/gpu-agent.toml``. A ``.json`` file is read as JSON, any
 other file as TOML. The keys are those of ``AgentSettings`` (``families``, ``services``,
 ``beatSeconds``, ``drainSeconds``, ``stateDir``, ``releaseRoot``, ``updateCommand``,
-``watchdog``).
+``watchdog``, ``join``).
 
 The agent takes ``LW_BROKER_URL`` and ``LW_BROKER_TOKEN`` from the env, the only project values
 that an untrusted host gets. The replicas inherit the env of the agent, so they reach the broker
@@ -44,10 +44,12 @@ from launchwright.kernel import LaunchwrightError
 from pydantic import ValidationError
 
 from ..agent.services.agent import UPDATE_TIMEOUT, AgentSettings, HostAgent
-from ..agent.services.client import HttpBrokerClient
+from ..agent.services.client import BROKER_PROXY, HttpBrokerClient
+from ..agent.services.join import TailnetJoin, free_port, node_name
 from ..agent.services.process import ProcessSpawner, SubprocessSpawner
 from ..agent.services.vram import VramReader, VramReading, run_tool
 from ..fleet.drivers.gpu_provider.contract import SELF_DESTROY, GpuProvider, HostKeys
+from ..fleet.services.env import BROKER_TOKEN, HOST_ID, JOIN_KEY, JOIN_SERVER
 from ..fleet.services.manager import GpuFleetManager
 from ..watchdog.services.watchdog import BeatFile, HostWatchdog
 from .signals import stop_on_signals
@@ -183,6 +185,28 @@ def host_provider(
     return provider, machine
 
 
+def host_join(
+    settings: AgentSettings, env: Mapping[str, str], port: Callable[[], int] = free_port
+) -> TailnetJoin | None:
+    """The join of this host, or None without ``LW_JOIN_KEY``. ``LW_JOIN_SERVER`` is the server,
+    and ``LW_HOST_ID`` gives the node name. The two binaries get the env without the join key
+    and the broker token. The agent joins before its first broker call, sends each broker call
+    through the HTTP proxy of the join, and gives a replica the proxy URL as ``LW_BROKER_PROXY``.
+    A join that fails ends the agent with exit code 1. At stop, the agent logs the node out."""
+    key = env.get(JOIN_KEY)
+    if not key:
+        return None
+    tools_env = {k: v for k, v in env.items() if k not in (JOIN_KEY, BROKER_TOKEN)}
+    return TailnetJoin(
+        key,
+        _required(env, JOIN_SERVER),
+        node_name(_required(env, HOST_ID)),
+        settings.join,
+        env=tools_env,
+        port=port,
+    )
+
+
 async def run_agent(
     settings: AgentSettings,
     env: Mapping[str, str],
@@ -192,28 +216,18 @@ async def run_agent(
     spawner: ProcessSpawner | None = None,
     stop: asyncio.Event | None = None,
     vram: Callable[[], VramReading] | None = None,
+    join_port: Callable[[], int] = free_port,
 ) -> HostAgent:
-    """Runs the agent until ``stop`` and the drain end, or for one tick with ``once``."""
-    client = HttpBrokerClient(
-        _required(env, "LW_BROKER_URL"), _required(env, "LW_BROKER_TOKEN"), transport=transport
-    )
-    if spawner is None:
-        current = settings.current
-        spawner = SubprocessSpawner(dict(env), cwd=str(current) if current.is_dir() else None)
-    update = (
-        CommandUpdate(settings.update_command, env, settings.update_timeout_seconds)
-        if settings.update_command
-        else None
-    )
-    agent = HostAgent(
-        client,
-        spawner,
-        settings,
-        replica_env={"LW_RELEASE_ROOT": settings.release_root},
-        update=update,
-        vram=vram_reader(settings) if vram is None else vram,
-    )
+    """Runs the agent until ``stop`` and the drain end, or for one tick with ``once``.
+    ``join_port`` gives the port of the HTTP proxy of a host join."""
+    url, token = _required(env, "LW_BROKER_URL"), _required(env, "LW_BROKER_TOKEN")
+    join = host_join(settings, env, join_port)
+    # A replica and the update command never see the join key.
+    own_env = {k: v for k, v in env.items() if k != JOIN_KEY}
+    proxy = await join.start() if join is not None else None
+    client = HttpBrokerClient(url, token, transport=transport, proxy=proxy)
     try:
+        agent = _host_agent(settings, own_env, client, spawner, vram, proxy)
         if once:
             await agent.start()
             await agent.tick()
@@ -225,6 +239,37 @@ async def run_agent(
         return agent
     finally:
         await client.close()
+        if join is not None:
+            await join.stop()
+
+
+def _host_agent(
+    settings: AgentSettings,
+    env: Mapping[str, str],
+    client: HttpBrokerClient,
+    spawner: ProcessSpawner | None,
+    vram: Callable[[], VramReading] | None,
+    proxy: str | None,
+) -> HostAgent:
+    if spawner is None:
+        current = settings.current
+        spawner = SubprocessSpawner(dict(env), cwd=str(current) if current.is_dir() else None)
+    update = (
+        CommandUpdate(settings.update_command, env, settings.update_timeout_seconds)
+        if settings.update_command
+        else None
+    )
+    replica_env = {"LW_RELEASE_ROOT": settings.release_root}
+    if proxy is not None:
+        replica_env[BROKER_PROXY] = proxy
+    return HostAgent(
+        client,
+        spawner,
+        settings,
+        replica_env=replica_env,
+        update=update,
+        vram=vram_reader(settings) if vram is None else vram,
+    )
 
 
 def build_watchdog(

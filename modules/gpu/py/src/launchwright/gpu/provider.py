@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -27,7 +28,7 @@ from .broker.services.submit import GpuCalls
 from .budget.services.budget import Budget
 from .cost.services.cost import CostMeter
 from .fleet.services.fleet import Fleet
-from .fleet.services.manager import GpuFleetManager
+from .fleet.services.manager import GpuFleetManager, HostJoinManager
 from .placement.services.copies import CopyHosts, CopyRules
 from .placement.services.lease import LeaderPlacementLease
 from .placement.services.loads import LoadSource, queue_loads
@@ -232,6 +233,7 @@ class GpuModuleProvider(Provider):
             clock=clock.now,
             images=registry,
             quarantine=quarantine_rules(settings),
+            join=HostJoinManager(settings.fleet.join, platform=sys.platform).driver(),
         )
 
     @provide

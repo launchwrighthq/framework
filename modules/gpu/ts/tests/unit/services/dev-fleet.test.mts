@@ -87,6 +87,25 @@ describe('fleetSection', () => {
     expect(out.placement).toEqual({ intervalSeconds: 10, resumeGraceSeconds: 120 });
   });
 
+  it('selects the tailscale host join with the keys of the run', () => {
+    const join = { credentialFile: '/run/example/tailnet-api-credential', loginServer: 'https://login.example.test', tags: ['tag:example-host'], keyTtlSeconds: 900 };
+    const out = fleetSection(GPU, plan, run({ mode: 'rent', brokerUrl: 'https://broker.example.test', join }));
+    expect((out.fleet as { join: unknown }).join).toEqual({ default: 'tailscale', drivers: { tailscale: join } });
+  });
+
+  it('puts the join keys of the run over those of the project and keeps the other ones', () => {
+    const join = { credentialFile: '/run/example/credential', loginServer: 'https://login.example.test', tags: ['tag:example-host'], keyTtlSeconds: 900, apiUrl: 'https://api.example.test' };
+    const project = { default: 'none', drivers: { tailscale: { keyTtlSeconds: 60, apiUrl: 'https://old.example.test' }, fake: { fail: true } } };
+    const out = fleetSection({ ...GPU, fleet: { ...GPU.fleet, join: project } }, plan, run({ join }));
+    expect((out.fleet as { join: unknown }).join).toEqual({ default: 'tailscale', drivers: { tailscale: join, fake: { fail: true } } });
+  });
+
+  it('leaves the host join of the project alone without a join of the run', () => {
+    expect((fleetSection(GPU, plan, run({})).fleet as { join?: unknown }).join).toBeUndefined();
+    const fleet = { ...GPU.fleet, join: { default: 'fake' } };
+    expect((fleetSection({ ...GPU, fleet }, plan, run({})).fleet as { join: unknown }).join).toEqual({ default: 'fake' });
+  });
+
   it('keeps a resume grace that the project sets', () => {
     const out = fleetSection({ ...GPU, placement: { resumeGraceSeconds: 60 } }, plan, run({}));
     expect(out.placement).toEqual({ resumeGraceSeconds: 60 });
