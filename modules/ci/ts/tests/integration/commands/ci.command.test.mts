@@ -259,6 +259,7 @@ describe('lw ci', () => {
       'written  .github/workflows/release.yml',
       'written  apps/api/Dockerfile',
       'written  apps/ai/Dockerfile',
+      'written  .dockerignore',
     ]);
     expect(readFileSync(join(repo.root, 'apps/ai/Dockerfile'), 'utf8')).toMatch(/^CMD \["python", "-m", "ai"\]$/m);
     const gate = parse(readFileSync(join(repo.root, '.github/workflows/gate.yml'), 'utf8')) as { jobs: { verify: { 'runs-on': unknown } } };

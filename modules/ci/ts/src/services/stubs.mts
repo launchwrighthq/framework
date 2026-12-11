@@ -138,6 +138,9 @@ export async function writeStubs(cfg: Pick<CiConfig, 'runner' | 'labels' | 'test
  */
 export const DOCKERFILE_STUB = 'apps/api/Dockerfile';
 
+/** The ignore file of the image build context, the project root. `lw new` copies it there too. */
+export const DOCKERIGNORE_STUB = '.dockerignore';
+
 /** The image stub of a runtime, relative to the stubs folder of the module. */
 function runtimeStub(stubsDir: string, runtime: ImageApp['runtime']): string {
   return join(stubsDir, '..', '..', '@runtime', runtime, 'Dockerfile');
@@ -146,17 +149,26 @@ function runtimeStub(stubsDir: string, runtime: ImageApp['runtime']): string {
 /**
  * Writes `<app path>/Dockerfile` for each app with an image, by the rules of `writeStubs`: the
  * image stub of its runtime. In the stub of a Python app, `APP_MODULE_PLACEHOLDER` becomes the app
- * name with each `-` as `_`, the module of its default process.
+ * name with each `-` as `_`, the module of its default process. With one app or more, it also
+ * writes `.dockerignore` at the root, the build context of every image.
  */
 export async function writeDockerfiles(root: string, apps: ImageApp[], opts: Pick<WriteStubsOptions, 'force' | 'check' | 'stubsDir'> = {}): Promise<Array<{ file: string; state: StubState }>> {
   const out: Array<{ file: string; state: StubState }> = [];
+  const stubs = opts.stubsDir ?? STUBS_DIR;
   for (const app of apps) {
-    const stub = runtimeStub(opts.stubsDir ?? STUBS_DIR, app.runtime);
-    const text = await readFile(stub, 'utf8').catch((cause: unknown) => {
-      throw new LaunchwrightError('ci.stubs.read', `cannot read the Dockerfile stub ${stub}`, { cause });
-    });
+    const text = await readStub(runtimeStub(stubs, app.runtime));
     const file = `${app.path}/Dockerfile`;
     out.push({ file, state: await writeStub(join(root, file), text.replaceAll(APP_MODULE_PLACEHOLDER, app.name.replaceAll('-', '_')), opts) });
   }
+  if (apps.length > 0) {
+    const text = await readStub(join(stubs, '..', '..', DOCKERIGNORE_STUB));
+    out.push({ file: DOCKERIGNORE_STUB, state: await writeStub(join(root, DOCKERIGNORE_STUB), text, opts) });
+  }
   return out;
+}
+
+async function readStub(stub: string): Promise<string> {
+  return readFile(stub, 'utf8').catch((cause: unknown) => {
+    throw new LaunchwrightError('ci.stubs.read', `cannot read the stub ${stub}`, { cause });
+  });
 }

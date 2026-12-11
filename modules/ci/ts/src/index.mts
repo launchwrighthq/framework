@@ -19,6 +19,7 @@ export {
   DEFAULT_IMAGE_APPS,
   DEPLOY_WORKFLOW,
   DOCKERFILE_STUB,
+  DOCKERIGNORE_STUB,
   type ImageApp,
   imageApps,
   renderStub,

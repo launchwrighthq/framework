@@ -24,6 +24,7 @@ sources:
   - modules/ci/stubs/apps/api/Dockerfile
   - modules/ci/stubs/@runtime/node/Dockerfile
   - modules/ci/stubs/@runtime/python/Dockerfile
+  - modules/ci/stubs/.dockerignore
 synced:
   commit: 3918d7d8d
   hash: sha256:d61f15b83047dd107fecb2de17588ad556b5d57311368c8c0a90d6753bb8f3f0
@@ -124,6 +125,11 @@ app of the `apps` section when it is missing, from the image stub of the runtime
 `python -m <app>` by default, with each `-` of the app name as `_`. Run
 `lw ci workflows --force` after a change to the `apps` section, so the build matrix of `images.yml`
 follows it.
+
+The build context of every image is the project root. `lw new` and `lw ci workflows` write
+`.dockerignore` there. It keeps out `node_modules`, `.venv`, `__pycache__`, `.git`, the `.lw`
+folder of the root and every `.env` file except `.env.example`. So the image installs its own
+packages, and no local secret reaches it.
 
 The files belong to the project after you write them. Change a stub when the project has another
 default app.
