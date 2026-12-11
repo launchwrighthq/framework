@@ -61,6 +61,32 @@ describe('releaseEnv', () => {
     await expect(releaseEnv({ registry, store, app: 'api', env: 'production', slice })).rejects.toMatchObject({ code: 'deploy.env.operator', context: { keys: ['GHCR_TOKEN'] } });
   });
 
+  it('passes over a required operator-only key with no value', async () => {
+    const registry = { ...SCOPED, keys: [key('DEPLOY_SSH_KEY', { scope: 'operator', required: true }), key('PORT', { required: true })] };
+    expect(await releaseEnv({ registry, store: new FakeSecretsDriver(), app: 'api', env: 'production' })).toEqual({ PORT: '8080' });
+  });
+
+  it('passes over a required key with no value that a module of the app scopes as operator', async () => {
+    const registry = { keys: [key('GHCR_TOKEN', { required: true }), key('PORT', { required: true })], environments: { production: { PORT: '8080' } } };
+    const slice = { processes: ['web'], moduleKeys: new Set(['GHCR_TOKEN', 'PORT']), operatorKeys: new Set(['GHCR_TOKEN']) };
+    expect(await releaseEnv({ registry, store: new FakeSecretsDriver(), app: 'api', env: 'production', slice })).toEqual({ PORT: '8080' });
+  });
+
+  it('still requires a key of scope both and a key with no scope', async () => {
+    const registry = { keys: [key('DEPLOY_SSH_KEY', { scope: 'operator', required: true }), key('AWS_REGION', { scope: 'both', required: true }), key('PORT', { required: true })], environments: {} };
+    const err = await releaseEnv({ registry, store: new FakeSecretsDriver(), app: 'api', env: 'production' }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'deploy.env.missing', context: { app: 'api', env: 'production', keys: ['AWS_REGION', 'PORT'] } });
+  });
+
+  it('never takes the example value of a key as its value', async () => {
+    // example is a placeholder for the reader of a template; only default is a fallback.
+    const store = new FakeSecretsDriver({ values: { PORT: '8080' } });
+    const optional = { keys: [key('PORT'), key('SENTRY_DSN', { example: 'https://key@sentry.example/1' })], environments: {} };
+    expect(await releaseEnv({ registry: optional, store, app: 'api', env: 'production' })).toEqual({ PORT: '8080' });
+    const required = { keys: [key('PORT'), key('SENTRY_DSN', { required: true, example: 'https://key@sentry.example/1' })], environments: {} };
+    await expect(releaseEnv({ registry: required, store, app: 'api', env: 'production' })).rejects.toMatchObject({ code: 'deploy.env.missing', context: { keys: ['SENTRY_DSN'] } });
+  });
+
   it('lets the project scope of a key win over the operator scope of a module', async () => {
     const store = new FakeSecretsDriver({ values: { GHCR_TOKEN: 'ghcr-value' } });
     const registry = { keys: [key('GHCR_TOKEN', { scope: 'both' })], environments: {} };

@@ -19,8 +19,9 @@ export interface ReleaseEnvInput {
 /**
  * The env values of one app in one environment. A plain value from the registry's
  * `[environments.<env>]` applies first. A value in the store wins. A family member that no
- * `members` list names comes in too. A required key with no value throws `deploy.env.missing`, and
- * an operator-only key with a value throws `deploy.env.operator`. Each names the keys and never a value.
+ * `members` list names comes in too. A required key with no value throws `deploy.env.missing`,
+ * except an operator-only key, which the app never reads. An operator-only key with a value throws
+ * `deploy.env.operator`. Each error names the keys and never a value.
  */
 export async function releaseEnv(input: ReleaseEnvInput): Promise<Record<string, string>> {
   const { registry, store } = input;
@@ -46,7 +47,7 @@ export async function releaseEnv(input: ReleaseEnvInput): Promise<Record<string,
   }
   const operator = keys.filter((k) => values[k.name] !== undefined && operatorOnly(k, input.slice)).map((k) => k.name);
   if (operator.length > 0) throw operatorError(operator, `app ${input.app}`, input.env, input.store.name, { app: input.app });
-  const missing = keys.filter((k) => k.required && (values[k.name] === undefined || values[k.name] === '')).map((k) => k.name);
+  const missing = keys.filter((k) => k.required && !operatorOnly(k, input.slice) && (values[k.name] ?? '') === '').map((k) => k.name);
   if (missing.length > 0) throw missingError(missing, input);
   return input.slice ? values : sliceEnv(registry, input.app, values);
 }
