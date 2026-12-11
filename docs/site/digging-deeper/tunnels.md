@@ -34,10 +34,20 @@ sources:
   - modules/dev/ts/src/services/tunnel-driver.mts
   - modules/dev/ts/src/services/run-tunnels.mts
   - modules/dev/ts/src/services/fleet-tailnet.mts
-  - modules/dev/ts/src/services/tailnet-setup.mts
-  - modules/dev/ts/src/services/tailnet-instances.mts
-  - modules/dev/ts/src/services/tailnet-access.mts
-  - modules/dev/ts/src/services/tailnet-doctor.mts
+  - modules/dev/ts/src/services/tailnet.mts
+  - modules/tunnel/ts/bin/lw-tailnet.mjs
+  - modules/tunnel/ts/src/commands/lw-tailnet.mts
+  - modules/tunnel/ts/src/commands/lw-tailnet-policy.mts
+  - modules/tunnel/ts/src/commands/lw-tailnet-skill.mts
+  - modules/tunnel/ts/src/services/tailnet-setup.mts
+  - modules/tunnel/ts/src/services/tailnet-adopt.mts
+  - modules/tunnel/ts/src/services/tailnet-check.mts
+  - modules/tunnel/ts/src/services/tailnet-instances.mts
+  - modules/tunnel/ts/src/services/tailnet-access.mts
+  - modules/tunnel/ts/src/services/tailnet-doctor.mts
+  - modules/tunnel/ts/src/services/tailnet-policy.mts
+  - modules/tunnel/ts/src/services/tailnet-policy-verb.mts
+  - modules/tunnel/ts/src/services/tailnet-skill.mts
   - playground/apps/vite.tunnel.ts
   - modules/dev/ts/src/config.mts
 synced:
@@ -55,6 +65,10 @@ synced:
 - [The Dev Tailnet](#the-dev-tailnet)
   - [Dev Tailnet Instances](#dev-tailnet-instances)
   - [Setting Up the Tailnet](#setting-up-the-tailnet)
+  - [The lw-tailnet Command](#the-lw-tailnet-command)
+  - [The Recorded Tailnet](#the-recorded-tailnet)
+  - [The Policy Command](#the-policy-command)
+  - [The Skill in Every Project](#the-skill-in-every-project)
   - [The Machine File](#the-machine-file)
   - [Local Access](#local-access)
   - [LAN Access](#lan-access)
@@ -151,6 +165,7 @@ Every tool driver takes these keys. The defaults below are those of `cloudflared
 | `tailscale` | `tailnetDir` | The folder of the dev tailnet instances. Default: `DEV_TAILNET_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/dev-tailscale`, or `%LOCALAPPDATA%\dev-tailscale` on Windows. |
 | `tailscale` | `daemonBinary`, `daemonTimeoutMs` | The daemon binary of an instance (default `tailscaled`), and the time that `open()` waits for a daemon that it starts (default `30000`). |
 | `tailscale` | `handlerConnectMs` | The time that one connect to the local target of an old Serve handler gets, to see if a program listens there (default `1000`). |
+| `tailscale` | `tailnet` | The MagicDNS suffix of the dev tailnet. `lw dev` sets it from the machine file. An instance on another tailnet fails with `tunnel.tailnet.other`. |
 | `fake` | `domain` | The domain of the fake URLs (default `tunnel.test`). |
 
 > [!NOTE]
@@ -159,9 +174,12 @@ Every tool driver takes these keys. The defaults below are those of `cloudflared
 
 ## The Dev Tailnet {#the-dev-tailnet}
 
-A dev tailnet is a tailscale.com tailnet that holds only your own devices. `lw dev tailnet` sets
-it up on Linux, macOS and Windows, and `lw dev` starts and stops the daemons. The skill
-`lw-dev-tailnet` ships with the module, so an agent in your project can run the same steps.
+A dev tailnet is a tailscale.com tailnet that holds only your own devices. A machine has one dev
+tailnet, and every project on the machine puts its instances on it. The command `lw-tailnet` of
+the module sets it up on Linux, macOS and Windows, in any project. In a Launchwright project,
+`lw dev tailnet` runs the same verbs with the instances of the project config, and `lw dev` starts
+and stops the daemons. The skill `lw-dev-tailnet` ships with the module, so an agent in your
+project can run the same steps.
 
 ### Dev Tailnet Instances {#dev-tailnet-instances}
 
@@ -211,35 +229,11 @@ use the system service of the package.
 | macOS | `brew install --formula tailscale`. The formula holds the open source `tailscaled`. |
 | Windows | `winget install --id Tailscale.Tailscale`. |
 
-Then set the policy of the tailnet in its admin console. Put the login of the tailnet owner in
-the place of `<owner>`:
-
-```json
-{
-  "tagOwners": {
-    "tag:dev": ["<owner>"],
-    "tag:dev-broker": ["<owner>"],
-    "tag:dev-gpu": ["<owner>"]
-  },
-  "grants": [
-    { "src": ["<owner>"], "dst": ["tag:dev", "tag:dev-broker"], "ip": ["*"] },
-    { "src": ["tag:dev-gpu"], "dst": ["tag:dev-broker"], "ip": ["tcp:443", "tcp:8443", "tcp:10000"] }
-  ]
-}
-```
-
-The ports are the `httpsPorts` of the `tailscale` driver. The broker gets the next free port of
-its daemon, so the policy grants each of them.
-
-| Node | Reaches | Reached by |
-|---|---|---|
-| A surface instance (`tag:dev`) | Nothing | Your devices |
-| The broker instance (`tag:dev-broker`) | Nothing | Your devices, and a rented host on the HTTPS ports |
-| A rented host (`tag:dev-gpu`) | The broker instance on the HTTPS ports | Nothing |
-
-Turn MagicDNS and HTTPS certificates on. A project that keeps the broker on a public driver
-needs the tag `tag:dev` only. Optionally make a tagged auth key with a life of 90 days at most,
-and save it as `<machine folder>/tailnet-authkey` with mode 0600. With it, `add` needs no browser.
+Use one tailnet for the dev instances of the machine only, never a tailnet that holds production
+nodes. Turn MagicDNS and HTTPS certificates on in its admin console. Optionally make a tagged auth
+key with a life of 90 days at most, and save it as `<machine folder>/tailnet-authkey` with mode
+0600. With it, `add` needs no browser. [The Policy Command](#the-policy-command) writes the access
+policy of the tailnet.
 
 Give the web app of `podcasts` its instance, then run the setup:
 
@@ -255,21 +249,36 @@ dev: {
 lw dev tailnet setup
 ```
 
-`setup` runs the machine checks, writes the machine file when it is missing, prints the policy
-above with the tags of your machine file, then joins each `tunnelInstance` of the project config.
-Without an auth key file, `tailscale up` prints a login link. A second run changes nothing.
+`setup` runs the machine checks and finds or writes the machine file. It prints the dev policy
+with the tags of your machine file. Then it joins each `tunnelInstance` of the project config, and
+records the tailnet of the instances in the machine file. Without an auth key file,
+`tailscale up` prints a login link. A second run changes nothing.
+
+With no machine file, `setup` first asks the daemon of each state folder under the instance root
+for its node. It starts no daemon and joins no node:
+
+| Instances that answer | What `setup` does |
+|---|---|
+| None | Writes the machine file with each key as a comment. |
+| One or more, on one tailnet | Adopts them: writes the keys `tailnet` and `machine` from them, and prints `adopted` with each instance. |
+| Instances on two tailnets | Fails with `tunnel.tailnet.adopt`, lists each instance with its tailnet, and writes nothing. |
+
+So the first project on a machine sets the dev tailnet up, and each later project only adds its
+own instances. A state folder with no answering daemon stays as it is.
 
 | Command | What it does |
 |---|---|
-| `lw dev tailnet setup [--local]` | The first run on a machine. `--local` also turns local access on. |
+| `lw dev tailnet setup [--local] [--retarget]` | The first run on a machine. `--local` also turns local access on. `--retarget` moves a [recorded tailnet](#the-recorded-tailnet). |
 | `lw dev tailnet add [instances...]` | Joins instances and prints the DNS name of each. With no name, it takes each `tunnelInstance` of the project config. A node that already runs stays as it is. |
 | `lw dev tailnet remove <instance>` | Logs the node out and deletes the state folder. |
 | `lw dev tailnet status [instance] [--json]` | The machine keys, local access, LAN access and one line per instance: name, daemon, backend state, DNS name, endpoint and tags. |
-| `lw dev tailnet doctor` | Checks the platform, both binaries, the machine file, each instance of the project and the key files. A failed line names its fix. Exit 1 on a failure. |
+| `lw dev tailnet doctor` | Checks the platform, both binaries, the machine file, the recorded tailnet, each instance of the project and the key files. A failed line names its fix. Exit 1 on a failure. |
 | `lw dev tailnet local on\|off` | Installs or removes [local access](#local-access). |
 | `lw dev tailnet lan on <address> <allow...>`, `lan off` | Sets or clears [LAN access](#lan-access). |
+| `lw dev tailnet policy [--apply] [--json]` | Prints the dev policy and its difference to the live policy, and writes it with `--apply` (see [The Policy Command](#the-policy-command)). |
 
-`status`, `doctor`, `local` and `lan` also run outside a project. An instance name matches
+Outside a Launchwright project, `lw dev tailnet` fails with `dev.tailnet.project` and names
+`lw-tailnet` (see [The lw-tailnet Command](#the-lw-tailnet-command)). An instance name matches
 `^[a-z0-9-]{1,30}$`, and a bad name exits 2 before any change. On Linux and macOS, an auth key
 file that another account can read stops `add`, and the message holds the mode. On Windows,
 `doctor` prints `skip` for each key file, because `lw` reads no ACL. Keep the key files under your
@@ -278,6 +287,117 @@ sits in the process list.
 
 Start `lw dev`. A phone with the Tailscale app on the same tailnet opens the printed `https://`
 address.
+
+### The lw-tailnet Command {#the-lw-tailnet-command}
+
+A project with no Launchwright config uses the command `lw-tailnet` of the
+`@launchwrighthq/tunnel` package. It runs in any folder, and each verb works on the instances of
+the machine: each state folder under the instance root.
+
+```bash
+lw-tailnet setup podcasts
+lw-tailnet add podcasts
+lw-tailnet doctor
+```
+
+| Command | What it does |
+|---|---|
+| `lw-tailnet setup [<instance> ...] [--local] [--retarget]` | The machine checks, the machine file, the dev policy, then `add` for each named instance. With no name, no instance joins. |
+| `lw-tailnet add <instance> [<instance> ...]` | Joins each instance. With no name, it exits 2. |
+| `lw-tailnet remove <instance>`, `status [<instance>] [--json]`, `doctor` | As the verbs of `lw dev tailnet`, on the instances of the machine. |
+| `lw-tailnet local on\|off`, `lan on <address> <allow> ...`, `lan off` | Local access and LAN access. |
+| `lw-tailnet policy [--apply] [--json]` | See [The Policy Command](#the-policy-command). |
+| `lw-tailnet skill install\|check <folder>` | See [The Skill in Every Project](#the-skill-in-every-project). |
+
+`lw-tailnet` uses the defaults of the `tailscale` driver: `tailscale` and `tailscaled` on `PATH`,
+and the instance root of `DEV_TAILNET_DIR` or its default. It reads the same machine file as
+`lw`. A failure exits 1 with `lw-tailnet <verb>: <code>: <message>`, and a wrong command line
+exits 2. `lw-tailnet --help` lists the verbs. `lw dev tailnet` calls the same verb functions, so
+the two commands never drift apart.
+
+### The Recorded Tailnet {#the-recorded-tailnet}
+
+The machine key `tailnet` holds the MagicDNS suffix of the dev tailnet, such as
+`<tailnet>.ts.net`. `setup` writes it after the first join, or from the instances that
+already run. From then on, these commands refuse an instance of another tailnet with
+`tunnel.tailnet.other`:
+
+| Command | What happens |
+|---|---|
+| `add` | The check runs after the join. Local access, the DNS hook and the LAN records do not change, and the instances after it do not join. The message names both suffixes and the fix: `remove <instance>`, then `add <instance>`. |
+| A tunnel open | `lw dev` gives the `tailscale` driver the key `tailnet`. The driver checks the node before it serves, so the instance serves nothing. |
+| `doctor` | Prints the tailnet of each running instance. An instance of another tailnet is a `fail` line. A machine file with no `tailnet` gives a `warn` line that names `setup`. |
+
+`setup` never changes a recorded `tailnet` by itself. When the owner renames the tailnet, run
+`lw dev tailnet setup --retarget`, or `lw-tailnet setup --retarget`. It moves the key to the
+suffix of the instances.
+
+### The Policy Command {#the-policy-command}
+
+The dev policy gives each member device of the tailnet access to the dev nodes. It comes from the
+tags of your machine file:
+
+```json
+{
+  "tagOwners": {
+    "tag:dev": ["autogroup:member"],
+    "tag:dev-broker": ["autogroup:member"],
+    "tag:dev-gpu": ["autogroup:member"]
+  },
+  "grants": [
+    { "src": ["autogroup:member"], "dst": ["tag:dev", "tag:dev-broker"], "ip": ["*"] },
+    { "src": ["tag:dev-gpu"], "dst": ["tag:dev-broker"], "ip": ["tcp:443", "tcp:8443", "tcp:10000"] }
+  ]
+}
+```
+
+The ports are the `httpsPorts` of the `tailscale` driver. The broker gets the next free port of
+its daemon, so the policy grants each of them. A project that keeps the broker on a public driver
+needs the tag `tag:dev` only.
+
+| Node | Reaches | Reached by |
+|---|---|---|
+| A surface instance (`tag:dev`) | Nothing | The member devices of the tailnet |
+| The broker instance (`tag:dev-broker`) | Nothing | The member devices, and a rented host on the HTTPS ports |
+| A rented host (`tag:dev-gpu`) | The broker instance on the HTTPS ports | Nothing |
+
+```bash
+lw dev tailnet policy
+lw dev tailnet policy --apply
+```
+
+`policy` reads the live policy through the Tailscale API. It prints the dev policy, then one `-` or
+`+` line for each item that a write removes or adds. It writes nothing. `policy --apply`
+validates the dev policy through the API, writes it, and prints the new policy hash. The write
+replaces the whole live policy, the default rules of a new tailnet included.
+
+`--apply` writes only when each item of the live policy is a dev item: an owner entry of a dev
+tag, a rule between `autogroup:member`, `*` and the dev tags, or a default rule of a new tailnet.
+Another tag, a group, a host alias, another SSH rule or another section is a foreign item. Then
+the command fails with `tunnel.tailnet.policy.foreign`, lists each foreign item, and sends no write
+call. So it cannot change a tailnet that holds production nodes. `--json` prints the policy, the
+difference, the verdict, the foreign items and the written hash as one object.
+
+Each run needs an OAuth client of the dev tailnet with the scope `policy_file` (write). Make it on
+the Trust credentials page of the admin console, and save its secret as
+`<machine folder>/tailnet-policy-credential` with mode 0600. Another path goes into the machine key
+`policyCredentialFile`. A file that is missing, empty or readable by another account fails with
+`tunnel.tailnet.policy.credential`. No output line and no error holds the secret.
+
+### The Skill in Every Project {#the-skill-in-every-project}
+
+The skill `lw-dev-tailnet` is one file of the package. A Launchwright project gets it from
+`lw harness sync`. Any other project installs it with one command:
+
+```bash
+lw-tailnet skill install .claude/skills
+lw-tailnet skill check .claude/skills
+```
+
+`skill install` writes `.claude/skills/lw-dev-tailnet/SKILL.md` from the installed package.
+`skill check` exits 1 and names the fix when the copy differs from the package or is missing.
+Run it in the checks of the project, so the copy follows each package update. The skill and the
+help of `lw-tailnet` name no project, no machine and no tailnet.
 
 ### The Machine File {#the-machine-file}
 
@@ -290,10 +410,12 @@ key is optional. An unknown key fails the command with
 | Key | Default | What it does |
 |---|---|---|
 | `loginServer` | `https://controlplane.tailscale.com` | The control server of `tailscale up`. |
+| `tailnet` | none | The MagicDNS suffix of the dev tailnet. `setup` writes it (see [The Recorded Tailnet](#the-recorded-tailnet)). |
 | `machine` | The host name to its first dot, lower case | The machine part of a node name. |
 | `nodeName` | `{instance}-{machine}` | The node name template. |
 | `tags` | `["tag:dev"]` | The tags of a surface instance. An empty list sends none. |
 | `authKeyFile` | `<machine folder>/tailnet-authkey` | The optional auth key file. |
+| `policyCredentialFile` | `<machine folder>/tailnet-policy-credential` | The OAuth client secret of `policy` (see [The Policy Command](#the-policy-command)). |
 | `pipePrefix` | `dev-tailscale-` | The named pipe prefix (Windows only). |
 | `fleet.brokerTags` | `["tag:dev-broker"]` | The tags of a broker instance. |
 | `fleet.hostTags` | `["tag:dev-gpu"]` | The tags of a rented host that joins. |
@@ -634,6 +756,12 @@ authtoken: a value of 8 or more characters becomes `[redacted]`.
 | `tunnel.tailnet.local.held` | Another program holds an address and a port of local access. The message names both, and the pid when the platform gives it. |
 | `tunnel.tailnet.local.unsupported` | `local on` on a Linux machine without systemd. |
 | `tunnel.tailnet.external` | `remove` ran under a `tailscaled` that `lw` did not start. The node is logged out, and the state folder stays. |
+| `tunnel.tailnet.other` | The instance sits on another tailnet than the machine file names. Nothing else changed. Run `remove <instance>`, then `add <instance>`, or `setup --retarget` when the machine file is wrong. |
+| `tunnel.tailnet.adopt` | `setup` found instances on two tailnets and wrote nothing. Remove each instance of the wrong tailnet, then run `setup` again. |
+| `tunnel.tailnet.policy.foreign` | The live policy holds an item outside the dev set. No write call went out. The message lists each item. |
+| `tunnel.tailnet.policy.credential` | The policy credential file is missing, empty or readable by another account. |
+| `tunnel.tailnet.policy.invalid`, `tunnel.tailnet.policy.changed` | The API refused the dev policy, or the live policy changed between the read and the write. Run the command again for a change. |
+| `dev.tailnet.project` | `lw dev tailnet` ran outside a Launchwright project. Run the same verb as `lw-tailnet <verb>`. |
 | `dev.fleet.tailnet` | The broker is on `tailscale` and a rented host cannot join (see [The Broker on the Tailnet](#broker-on-the-tailnet)). |
 | `gpu.join.failed` | The tailnet API gave no join key for a host. No host starts. Check the OAuth client and `fleet.hostTags` against the policy. |
 | `tunnel.driver.unknown` | The config names a driver that a release removed. The message names the upgrade page. |
@@ -685,6 +813,29 @@ an argument, so the tests on Linux also check the macOS and Windows behavior. `r
 stub and a fake clock. Pass `{ host: hostFacts(), readiness: stub.deps }` to a tool driver, and
 no test sends a DNS query or a request off the machine. `deps.host` is required: a tool driver or
 a `TunnelManager` built without it is a type error.
+
+A test of a dev tailnet verb gives `fakeTailnetDeps(machineDir)` from
+`@launchwrighthq/tunnel/testing`. It keeps the hosts file and the service files in memory, and it
+records each administrator step and each program run. `NO_DAEMON` stands for a machine where no
+daemon answers:
+
+```ts
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { tailnetVerbs } from '@launchwrighthq/tunnel';
+import { fakeTailnetDeps, NO_DAEMON } from '@launchwrighthq/tunnel/testing';
+import { expect, it } from 'vitest';
+
+it('lists no instance on a new machine', async () => {
+  const { deps } = fakeTailnetDeps(await mkdtemp(join(tmpdir(), 'podcasts-')));
+  const out: string[] = [];
+  const t = { ...deps, tools: () => NO_DAEMON, command: 'lw-tailnet', out: (line: string) => out.push(line), err: () => {} };
+
+  expect(await tailnetVerbs.status(t, undefined, 'text')).toBe(0);
+  expect(out).toContain('no instances');
+});
+```
 
 ## Reference {#reference}
 

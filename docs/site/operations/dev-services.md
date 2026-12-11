@@ -8,6 +8,7 @@ sources:
   - modules/dev/ts/src/commands/services.command.mts
   - modules/dev/ts/src/commands/ps.command.mts
   - modules/dev/ts/src/commands/tailnet.command.mts
+  - modules/dev/ts/src/services/tailnet.mts
   - modules/dev/ts/src/services/tunnel-driver.mts
   - modules/dev/ts/src/services/run-tunnels.mts
   - modules/dev/ts/src/services/fleet-tailnet.mts
@@ -616,20 +617,25 @@ opens in its place.
 
 | Command | What it does |
 |---|---|
-| `lw dev tailnet setup [--local]` | The first run on a machine: the checks, the machine file `tailnet.toml`, the tailnet policy, then `add` for the project. `--local` also turns local access on. |
-| `lw dev tailnet add [instances...]` | Joins instances and prints the DNS name of each. With no name, it takes each `tunnelInstance` of the project config. |
+| `lw dev tailnet setup [--local] [--retarget]` | The first run on a machine: the checks, the machine file `tailnet.toml` (adopted from the instances that already run), the dev policy, `add` for the project, then the record of the tailnet. `--local` also turns local access on. `--retarget` moves a recorded tailnet. |
+| `lw dev tailnet add [instances...]` | Joins instances and prints the DNS name of each. With no name, it takes each `tunnelInstance` of the project config. An instance on another tailnet fails with `tunnel.tailnet.other`. |
 | `lw dev tailnet remove <instance>` | Logs the node out and deletes the state folder. |
 | `lw dev tailnet status [instance] [--json]` | The machine keys, local access, LAN access and each instance. |
-| `lw dev tailnet doctor` | Checks the platform, both binaries, the machine file and the instances of the project. A failed line names its fix. Exit 1 on a failure. |
+| `lw dev tailnet doctor` | Checks the platform, both binaries, the machine file, the recorded tailnet and the instances of the project. A failed line names its fix. Exit 1 on a failure. |
 | `lw dev tailnet local on\|off` | Lets the browser of this machine open the address of each instance. |
 | `lw dev tailnet lan on <address> <allow...>`, `lan off` | Lets listed devices of the network open the address with no Tailscale app. |
+| `lw dev tailnet policy [--apply] [--json]` | Prints the dev policy and its difference to the live policy. `--apply` writes it when the live policy holds only dev items. |
 
-`status`, `doctor`, `local` and `lan` also run outside a project. A wrong command line exits 2
-before any change. `add` passes the auth key file of the machine file to `tailscale up` as
-`--auth-key=file:<path>`, so the key is in no argument list and no output line. Without that file,
-`add` waits `dev.limits.tailnetLoginMs` (default 10 minutes) for a login in the browser.
-[The Dev Tailnet](../digging-deeper/tunnels.md#the-dev-tailnet) describes the tailnet policy, the
-machine file, local access, LAN access and the administrator step.
+`lw dev tailnet` gives each verb the instances of the project config, and calls the same verb as
+the command `lw-tailnet` of the `tunnel` package. A machine has one dev tailnet, so a second
+project on the machine only runs `add`. Outside a project, each verb fails with
+`dev.tailnet.project` and names `lw-tailnet <verb>`, which runs in any folder. A wrong command
+line exits 2 before any change. `add` passes the auth key file of the machine file to
+`tailscale up` as `--auth-key=file:<path>`, so the key is in no argument list and no output line.
+Without that file, `add` waits `dev.limits.tailnetLoginMs` (default 10 minutes) for a login in the
+browser. [The Dev Tailnet](../digging-deeper/tunnels.md#the-dev-tailnet) describes `lw-tailnet`,
+the recorded tailnet, the policy command, the skill install, the machine file, local access, LAN
+access and the administrator step.
 
 ### Stopping Runs {#stopping-runs}
 

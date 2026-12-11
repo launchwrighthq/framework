@@ -31,13 +31,14 @@ There is no Python side. A Python surface is a shell command such as `uv run my-
 | `lw dev tunnel open <surface\|port>` | Opens a tunnel and holds it until Ctrl-C or `lw dev tunnel close`. The driver follows the driver rule of a consumer, with `--driver <name>` in the place of `--tunnel` (see The tunnel driver of a consumer). |
 | `lw dev tunnel close [surface\|port]`, `lw dev tunnel status` | Closes the tunnels that `lw dev tunnel open` holds, or lists the open tunnels of the checkout and the orphan tool processes of the machine. |
 | `lw dev tunnel close --orphans` | Stops the tunnel tool processes that `lw` started and no live run holds, the `tailscaled` of a dev tailnet instance included. It signals nothing else. |
-| `lw dev tailnet setup [--local]` | The first run on a machine: the checks, the machine file, the tailnet policy, then `add` for the project (see The dev tailnet). |
+| `lw dev tailnet setup [--local] [--retarget]` | The first run on a machine: the checks, the machine file, the tailnet policy, then `add` for the project and the record of the tailnet (see The dev tailnet). |
 | `lw dev tailnet add [instances...]` | Joins dev tailnet instances and prints the DNS name of each. With no name, it takes each `tunnelInstance` of the project config. |
 | `lw dev tailnet remove <instance>` | Logs the node of an instance out and deletes its state folder. |
-| `lw dev tailnet status [instance] [--json]` | Prints the machine keys, local access, LAN access and each instance. It also runs outside a project. |
-| `lw dev tailnet doctor` | Checks the platform, both binaries, the machine file, and the instances and key files of the project. Exit 1 when a check fails. It also runs outside a project. |
+| `lw dev tailnet status [instance] [--json]` | Prints the machine keys, local access, LAN access and each instance. |
+| `lw dev tailnet doctor` | Checks the platform, both binaries, the machine file, the recorded tailnet, and the instances and key files of the project. Exit 1 when a check fails. |
 | `lw dev tailnet local on\|off` | Installs or removes local access: this machine opens the address of each instance in its own browser. |
 | `lw dev tailnet lan on <address> <allow...>`, `lw dev tailnet lan off` | Sets or clears LAN access for listed devices of the network. |
+| `lw dev tailnet policy [--apply] [--json]` | Prints the dev policy and its difference to the live policy. `--apply` writes it when the live policy holds only dev items. |
 
 The old names `lw ps`, `lw stop`, `lw services ...` and `lw tunnel ...` still run. They are
 hidden: `lw --help` and shell completion list `lw dev` only. A subcommand word wins over a
@@ -396,19 +397,27 @@ fails its open with `tunnel.tailscale.socket`, and no other driver opens for tha
 
 A dev tailnet instance is one user-space `tailscaled` with its own state folder (see the `tunnel`
 README). `lw dev` starts the daemon when a tunnel opens and stops it when the tunnel closes.
-`lw dev tailnet <verb>` sets the instances up. Each verb reads the machine file
-`<configDir>/tailnet.toml` and gives its values to the services of the `tunnel` module. `setup`,
-`add` and `remove` act on the project. `status`, `doctor`, `local` and `lan` also run outside one.
+`lw dev tailnet <verb>` sets the instances up. It is a wrapper: each verb calls the one
+implementation of the `tunnel` package (`tailnetVerbs`), which the command `lw-tailnet` of that
+package calls too. `lw dev tailnet` gives the verb the scope of the project: each
+`tunnelInstance` of the project config, the driver entry `tunnel.drivers.tailscale` and
+`dev.limits.tailnetLoginMs`. Each verb reads the machine file `<configDir>/tailnet.toml`, so every
+project of the machine uses the one dev tailnet that the file names.
+
+Outside a Launchwright project, every verb fails with exit 1 and `dev.tailnet.project`, and the
+message names `lw-tailnet <verb>`. `lw-tailnet` runs the same verbs in any folder, on the
+instances of the machine (see the `tunnel` README).
 
 | Verb | Behavior |
 |---|---|
-| `setup [--local]` | Runs the machine checks of `doctor` and stops with exit 1 when one fails. Writes `tailnet.toml` with each key as a comment (mode 0600) when the file is missing. Prints the tailnet policy as JSON, with `<owner>` as the placeholder of the tailnet owner. A rented host gets each port of the `tailscale` driver key `httpsPorts` on the broker, because the broker takes the next free one. Then runs `add` for the project. `--local` also runs `local on`. A second run changes nothing. |
-| `add [instances...]` | With no name, it takes each `tunnelInstance` of `dev.surfaces` and `dev.processes`. For each: start the daemon, run `tailscale up` with the machine keys, print `<instance>` and its DNS name, stop the daemon that it started. The instance of a fleet broker process gets `fleet.brokerTags`, each other one `tags`. A node that already runs prints `already joined` and changes nothing. Then local access follows the new instances, and LAN access prints its records. |
+| `setup [--local] [--retarget]` | Runs the machine checks of `doctor` and stops with exit 1 when one fails. When `tailnet.toml` is missing, it adopts the instances that already run on one tailnet, or writes each key as a comment (mode 0600). Prints the dev policy as JSON, with `autogroup:member` as the owner. A rented host gets each port of the `tailscale` driver key `httpsPorts` on the broker, because the broker takes the next free one. Then runs `add` for the project, and writes machine key `tailnet` when the file has none. `--retarget` moves a recorded `tailnet`. `--local` also runs `local on`. A second run changes nothing. |
+| `add [instances...]` | With no name, it takes each `tunnelInstance` of `dev.surfaces` and `dev.processes`. For each: start the daemon, run `tailscale up` with the machine keys, print `<instance>` and its DNS name, stop the daemon that it started. The instance of a fleet broker process gets `fleet.brokerTags`, each other one `tags`. A node that already runs prints `already joined` and changes nothing. An instance on another tailnet than machine key `tailnet` fails with `tunnel.tailnet.other`. Then local access follows the new instances, and LAN access prints its records. |
 | `remove <instance>` | Runs the DNS hook with `remove`, logs the node out, deletes the state folder, then syncs local access. |
 | `status [instance] [--json]` | The machine file path, each machine key, local access, LAN access, then one line per instance: name, daemon (`ours`, `external` or `stopped`), backend state, DNS name, endpoint and tags. With LAN access on, one `<dns name> A <lan.address>` line per instance follows. It starts and stops nothing. |
-| `doctor` | One `ok` or `fail` line per check: the platform, `tailscale version`, `tailscaled --version`, the machine file, each instance of the project, the auth key file, and the API credential file when the broker has an instance. A failed line names its fix. A missing binary gets the install command of the platform. Exit 1 on a failure. |
+| `doctor` | One `ok`, `warn`, `skip` or `fail` line per check: the platform, `tailscale version`, `tailscaled --version`, the machine file, the recorded tailnet, each instance of the project with its tailnet, the auth key file, and the API credential file when the broker has an instance. A failed line names its fix. A missing binary gets the install command of the platform. Exit 1 on a `fail` line. |
 | `local on`, `local off` | Installs or removes local access through one administrator step. |
 | `lan on <address> <allow...>`, `lan off` | Checks each value, runs one administrator step, then writes or clears `lan.address` and `lan.allow` in `tailnet.toml`. A failed step leaves the file as it was. |
+| `policy [--apply] [--json]` | Prints the dev policy and its difference to the live policy of the tailnet. `--apply` validates and writes the dev policy when the live policy holds only dev items, and refuses another with `tunnel.tailnet.policy.foreign`. It reads the OAuth client secret of machine key `policyCredentialFile`. |
 
 - An instance name matches `^[a-z0-9-]{1,30}$`. A bad name, a wrong argument count, and a `lan on`
   value that is no IPv4 address or CIDR exit 2 before any change.
@@ -432,7 +441,8 @@ README). `lw dev` starts the daemon when a tunnel opens and stops it when the tu
   still exits 0.
 - `lan on` with local access off writes the keys and prints that nothing listens yet.
 
-The skill `lw-dev-tailnet` of the `tunnel` module gives an agent these steps for a new machine.
+The `tunnel` README describes the recorded tailnet, adoption and the policy command. The skill
+`lw-dev-tailnet` of the `tunnel` module gives an agent these steps for a new machine.
 
 ## The broker on the tailnet
 
@@ -797,8 +807,8 @@ No function and no command of this module prints or logs an env value.
 | `<configDir>/reload/<nonce>.json`, `<nonce>.result.json` | The request of `lw dev reload` and the answer of the run. Mode 0600. |
 | `<configDir>/handover/<nonce>` | The mark that `--replace` leaves for the old run, so it keeps its fleet hosts. Mode 0600. |
 | `<configDir>/requests/<nonce>.<request>.<id>` | Native Windows only: a `stop` or `hangup` request to the run or the tunnel holder with that nonce. The holder removes the file when it takes it. |
-| `<configDir>/tailnet.toml` | The machine file of the dev tailnet (see the `tunnel` README for its keys). `lw dev tailnet setup` writes it with each key as a comment. Mode 0600. |
-| `<configDir>/tailnet-authkey`, `<configDir>/tailnet-api-credential` | The optional auth key file of `lw dev tailnet add` and the API credential file of the host join, at their default paths. The developer writes each with mode 0600. `lw` never prints their content. |
+| `<configDir>/tailnet.toml` | The machine file of the dev tailnet (see the `tunnel` README for its keys). `lw dev tailnet setup` or `lw-tailnet setup` writes it, adopted from the instances that run or with each key as a comment. Mode 0600. |
+| `<configDir>/tailnet-authkey`, `<configDir>/tailnet-api-credential`, `<configDir>/tailnet-policy-credential` | The optional auth key file of `lw dev tailnet add`, the API credential file of the host join and the OAuth client secret of `lw dev tailnet policy`, at their default paths. The developer writes each with mode 0600. `lw` never prints their content. |
 | `<configDir>/local-access.mjs`, `local-access.json`, `local-access-certs/`, `local-access.log` | The program copy, the config, the certificates and the log of local access. `lw dev tailnet local off` deletes them. |
 
 `configDir` has mode 0700. A `configDir` that another user owns fails with `dev.dir.unsafe`.
@@ -827,6 +837,8 @@ Each error is a `LaunchwrightError`. `lw` prints `lw <command>: <code>: <message
 | `dev.fleet.tailnet` | The broker of a `rent` run is on `tailscale` and a rented host cannot join: no instance, no state folder, or a credential file that is missing or wider than 0600. It fails before any service starts. |
 | `tunnel.ngrok.limit` | More consumers of the run open on `ngrok` than `tunnel.drivers.ngrok.maxTunnels`. `context` holds `consumers` and `maxTunnels`. No tool starts. |
 | `tunnel.tailnet.config` | The machine file `tailnet.toml` has an unknown key or a bad value. The message holds the key and the line. |
+| `dev.tailnet.project` | `lw dev tailnet <verb>` ran in a folder with no `launchwright.config.ts`. The message names `lw-tailnet <verb>`. `context.root` holds the folder. |
+| `tunnel.tailnet.other`, `tunnel.tailnet.adopt` | An instance sits on another tailnet than the machine file names, or `setup` found instances on two tailnets (see the `tunnel` README). |
 | `dev.tailnet.mode`, `dev.tailnet.file` | An auth key file or an API credential file has a group or other mode bit (`context` holds `file` and `mode`), or its mode cannot be read. |
 | `dev.tailnet.admin`, `dev.tailnet.probe` | The administrator command does not start, or the lookup of the program on a held port does not run. |
 | `dev.request.nonce`, `dev.request.read`, `dev.request.watch` | Native Windows: the nonce of a request is no hex value, the request folder cannot be read, or the wait of the request watch failed. |
@@ -881,7 +893,9 @@ The tests spawn the Node scripts in `fixtures/project/surfaces/` as surfaces. Th
 `docker compose` runner, the `fake` tunnel driver and PGlite. They start no container and open no
 real tunnel. The tailnet tests copy the stub `tailscale` and `tailscaled` of the `tunnel` module
 into the temp folder of the worker and give a fake administrator runner, so no test asks for a
-password. The platform tests call each function of `process-platform.mts` for `linux`, `darwin`
+password. A recording implementation of `tailnetVerbs` checks that each `lw dev tailnet` verb
+passes its input and the project scope, and that each one fails with `dev.tailnet.project`
+outside a project. The `tunnel` module tests the verbs themselves. The platform tests call each function of `process-platform.mts` for `linux`, `darwin`
 and `win32`. The WSL test gives host facts with a `9p` mount, and a fake git runner and a fake
 sleep lock spawner, so no test changes a git config or the power state of the machine. The
 manifests of `fixtures/modules/` stand in for module `[dev]` tables. The fleet tests give a fake
