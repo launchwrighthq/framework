@@ -29,9 +29,9 @@ export const defaultProbeFetch: ProbeFetch = async (url, proxy, init) => {
 };
 
 /** The first `max` bytes of a body. It cancels the rest of the stream. */
-async function readCapped(body: ReadableStream<Uint8Array> | null, max: number): Promise<Uint8Array> {
+async function readCapped(body: ReadableStream | null, max: number): Promise<Uint8Array<ArrayBuffer>> {
   if (body === null) return new Uint8Array();
-  const reader = body.getReader();
+  const reader: ReadableStreamDefaultReader<Uint8Array> = body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
@@ -44,7 +44,7 @@ async function readCapped(body: ReadableStream<Uint8Array> | null, max: number):
   } finally {
     await reader.cancel();
   }
-  return Buffer.concat(chunks).subarray(0, max);
+  return new Uint8Array(Buffer.concat(chunks).subarray(0, max));
 }
 
 /** The canonical text of an address, so that two forms of one IPv6 address compare equal. */
