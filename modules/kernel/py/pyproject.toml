@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-kernel"
-version = "0.20.0"
+version = "0.21.0"
 license = "MIT"
 description = "Launchwright kernel for Python: drivers, managers, events, settings and the dishka container."
 requires-python = ">=3.12"

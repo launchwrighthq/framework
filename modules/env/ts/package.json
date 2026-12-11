@@ -1,6 +1,6 @@
 {
   "name": "@launchwrighthq/env",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -17,7 +17,7 @@
   "devDependencies": {
     "@launchwrighthq/secrets": "workspace:*",
     "@types/node": "^22.19.0",
-    "agent-harness": "github:launchwrighthq/agent-harness#v0.8.0",
+    "agent-harness": "github:launchwrighthq/agent-harness#v0.8.1",
     "ajv": "^8.20.0",
     "typescript": "~6.0.3",
     "vitest": "^5.1.0"

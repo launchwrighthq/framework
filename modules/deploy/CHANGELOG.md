@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.21.0 (2026-12-10)
+
+### Breaking changes
+- make the EC2 box reachable, closed and encrypted (e2f46f9)
+
 ## 0.19.2 (2026-12-07)
 
 ### Fixes

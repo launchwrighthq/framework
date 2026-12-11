@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-cache"
-version = "0.20.0"
+version = "0.21.0"
 license = "MIT"
 description = "Launchwright cache: redis, memory and database drivers, wrap with single flight, a miss on an outage"
 requires-python = ">=3.12"
