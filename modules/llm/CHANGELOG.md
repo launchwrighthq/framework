@@ -4,6 +4,13 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.24.0 (2026-12-11)
+
+### Fixes
+- read the probe body through a structural reader and wrap a long test line (b858841)
+- log no price warning for a model of the fake driver (02a68cd)
+- price 1-hour cache writes and long prompts, and share the model data with Python (f049ee4)
+
 ## 0.18.2 (2026-12-07)
 
 ### Fixes

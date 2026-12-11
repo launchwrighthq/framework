@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-llm"
-version = "0.23.0"
+version = "0.24.0"
 license = "MIT"
 description = "Launchwright llm for Python: chat drivers, task routing, the usage ledger, prices and prompt files"
 requires-python = ">=3.12"

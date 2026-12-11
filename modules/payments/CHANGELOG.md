@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.24.0 (2026-12-11)
+
+### Breaking changes
+- settle late fills of closed payments and lock credit per transaction (22d8a17)
+
 ## 0.21.0 (2026-12-10)
 
 ### Breaking changes

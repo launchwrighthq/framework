@@ -4,6 +4,12 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.24.0 (2026-12-11)
+
+### Fixes
+- write a .dockerignore beside the image stubs (c8ee614)
+- publish only a tag of main and refuse an unmarked breaking commit (21a3234)
+
 ## 0.20.0 (2026-12-08)
 
 ### Features

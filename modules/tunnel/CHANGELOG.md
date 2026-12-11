@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.24.0 (2026-12-11)
+
+### Breaking changes
+- remove a released host from the tailnet and keep its key out of argv (95b03ab)
+
+### Fixes
+- bind the macOS local access sockets after the loopback alias (bcd03ee)
+
 ## 0.22.0 (2026-12-11)
 
 ### Breaking changes

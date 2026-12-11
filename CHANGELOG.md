@@ -4,6 +4,48 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.24.0 (2026-12-11)
+
+### Breaking changes
+- dev,cli: quote surface paths for cmd.exe and resolve browser globals by scope (04090fd)
+
+### Fixes
+- playground: listen on 127.0.0.1 at the port of lw dev in Vite (aff7f83)
+
+### Other changes
+- Revert "docs: regenerate the module reference pages after the merge" (3539708)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `abuse` | 0.24.0 | [CHANGELOG.md](modules/abuse/CHANGELOG.md) |
+| `ai-media` | 0.24.0 | [CHANGELOG.md](modules/ai-media/CHANGELOG.md) |
+| `analytics` | 0.24.0 | [CHANGELOG.md](modules/analytics/CHANGELOG.md) |
+| `approvals` | 0.24.0 | [CHANGELOG.md](modules/approvals/CHANGELOG.md) |
+| `auth` | 0.24.0 | [CHANGELOG.md](modules/auth/CHANGELOG.md) |
+| `ci` | 0.24.0 | [CHANGELOG.md](modules/ci/CHANGELOG.md) |
+| `db` | 0.24.0 | [CHANGELOG.md](modules/db/CHANGELOG.md) |
+| `deploy` | 0.24.0 | [CHANGELOG.md](modules/deploy/CHANGELOG.md) |
+| `dev` | 0.24.0 | [CHANGELOG.md](modules/dev/CHANGELOG.md) |
+| `env` | 0.24.0 | [CHANGELOG.md](modules/env/CHANGELOG.md) |
+| `gpu` | 0.24.0 | [CHANGELOG.md](modules/gpu/CHANGELOG.md) |
+| `gpu-image` | 0.24.0 | [CHANGELOG.md](modules/gpu-image/CHANGELOG.md) |
+| `http` | 0.24.0 | [CHANGELOG.md](modules/http/CHANGELOG.md) |
+| `kernel` | 0.24.0 | [CHANGELOG.md](modules/kernel/CHANGELOG.md) |
+| `llm` | 0.24.0 | [CHANGELOG.md](modules/llm/CHANGELOG.md) |
+| `lora` | 0.24.0 | [CHANGELOG.md](modules/lora/CHANGELOG.md) |
+| `mail` | 0.24.0 | [CHANGELOG.md](modules/mail/CHANGELOG.md) |
+| `payments` | 0.24.0 | [CHANGELOG.md](modules/payments/CHANGELOG.md) |
+| `perf` | 0.24.0 | [CHANGELOG.md](modules/perf/CHANGELOG.md) |
+| `proxy` | 0.24.0 | [CHANGELOG.md](modules/proxy/CHANGELOG.md) |
+| `queue` | 0.24.0 | [CHANGELOG.md](modules/queue/CHANGELOG.md) |
+| `ratelimit` | 0.24.0 | [CHANGELOG.md](modules/ratelimit/CHANGELOG.md) |
+| `rbac` | 0.24.0 | [CHANGELOG.md](modules/rbac/CHANGELOG.md) |
+| `release` | 0.24.0 | [CHANGELOG.md](modules/release/CHANGELOG.md) |
+| `secrets` | 0.24.0 | [CHANGELOG.md](modules/secrets/CHANGELOG.md) |
+| `telegram` | 0.24.0 | [CHANGELOG.md](modules/telegram/CHANGELOG.md) |
+| `tunnel` | 0.24.0 | [CHANGELOG.md](modules/tunnel/CHANGELOG.md) |
+| `webhooks` | 0.24.0 | [CHANGELOG.md](modules/webhooks/CHANGELOG.md) |
+
 ## 0.23.0 (2026-12-11)
 
 | Module | Version | Changelog |

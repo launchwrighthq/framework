@@ -4,6 +4,15 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.24.0 (2026-12-11)
+
+### Breaking changes
+- quote surface paths for cmd.exe and resolve browser globals by scope (04090fd)
+
+### Fixes
+- write the absolute tailscale path into the local access config (c14ea23)
+- put the node_modules/.bin folders of a surface on its PATH (e6cc2ec)
+
 ## 0.22.0 (2026-12-11)
 
 ### Features

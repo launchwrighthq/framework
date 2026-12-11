@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-config"
-version = "0.23.0"
+version = "0.24.0"
 license = "MIT"
 description = "Launchwright config for Python: a reader of the dynamic config overrides with the same precedence as TS"
 requires-python = ">=3.12"
