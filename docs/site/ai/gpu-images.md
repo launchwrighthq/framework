@@ -21,8 +21,8 @@ sources:
   - modules/gpu-image/py/src/launchwright/gpu_image/testing/containers.py
   - cli/src/commands/python.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:733e855ee09a598e78c58d3552dbcb10196587626eb220a02450415d0c7a38c7
+  commit: 14848def6
+  hash: sha256:5b3eb6b6eb4c2c0fc38b57c0bff691d4c0e772c4391db9cfa1ca7066e71a6737
 ---
 
 # GPU Images
@@ -233,10 +233,12 @@ untrusted = "ghcr.io/podcasts/app-gpu-rented"
 | Case | Behavior |
 |---|---|
 | `variants` beside `repository` or `trusted`, `trusted = false` included | `gpu-image.recipe.invalid`. |
-| Render | Both variants share every stage up to `deps`, so they share one `B` and one `C`. The `code` and `image` stages render once per variant, to `<out>/<target>.<variant>.Dockerfile`. |
+| Render | Both variants share every stage up to `deps`, so they share one `B` and one `C`. The `code` and `image` stages render once per variant, to `<out>/<target>.<variant>.Dockerfile`. The label `dev.launchwright.trusted` sits in the `image` stage. |
+| `image.json` | `target` holds the target name in each variant. |
 | Guard | The `trusted` variant gets the trusted policy, and the `untrusted` variant the untrusted policy. |
-| `build` | Builds and guards each variant, then pushes both tags to the repository of each variant. `--variant <name>` builds one. |
+| `build` | Builds and guards each variant. The push starts after each variant passes the guard, and sends both tags to the repository of each variant. `--variant <name>` builds one. The output line names the variant, for example `pushed gpu untrusted ...`. |
 | `pull` | `lw-gpu pull <target> --variant <name>` pulls the image of one variant. |
+| `prune` | Prunes the repository of each variant. The key of a result is `<target>.<variant>`. |
 | `update <target>` | A target with an `untrusted` variant needs `overlay.bytecode = true`. One overlay serves both variants. |
 | `GpuImages.tags(target)` | Needs `variant=` for such a target, else `gpu-image.target.variant` with the variant names. `GpuImages.variants(target)` gives the names. |
 
@@ -249,7 +251,9 @@ at `/opt/lw/weights.lock`, without the `meta` of its sets. The base manifest gai
 
 The command writes the stripped lock to `<out>/<target>.weights.lock`, and the `deps` stage copies
 it. A root `.dockerignore` that excludes that file fails the build with `gpu-image.recipe.invalid`
-and the path. Add the line `!<out>/<target>.weights.lock`.
+and the path. Add the line `!<out>/<target>.weights.lock`, or `!<out>`. `GpuImages` reads the
+lock for you. A direct call of `image_tags` or `base_manifest` for such a target takes the lock as
+`weights=`, and fails with `gpu-image.target.weights` without it.
 
 The `meta` reaches a host as code. List the lock in `gpu-image.code`, and join the two files on
 the host:
@@ -311,9 +315,9 @@ The command writes the Dockerfile to `.lw/gpu-image/gpu.Dockerfile`. It has thes
 | `bld-<name>` | One builder that a family uses. | |
 | `system` | The base line and the apt packages. With a script family, also `/build/lw/family.sh` and the torch pins. | |
 | `fam-<name>` | One family venv. | |
-| `deps` | The venvs, `/opt/lw/image.json` (`target`, `base`), `PYTHONPATH`, labels and the entrypoint. | `base-<B>` |
+| `deps` | The venvs, the files of each `copy` entry, `/opt/lw/image.json` (`target`, `base`), the weights lock of a target with `weightsLock`, `PYTHONPATH`, labels and the entrypoint. | `base-<B>` |
 | `code` | The code paths. An untrusted target gets bytecode and no `.py`. | |
-| `image` | `deps` plus the release `/opt/lw/releases/<C>`, `/opt/lw/current`, and `/opt/lw/image.json` with `code` and `release`. | `img-<B>-<C>` |
+| `image` | `deps` plus the release `/opt/lw/releases/<C>`, `/opt/lw/current`, `/opt/lw/image.json` with `code` and `release`, and the target `check`. | `img-<B>-<C>` |
 
 No image keeps the `code` stage, so no layer of the image holds the sources of an untrusted target.
 
@@ -336,7 +340,9 @@ message.
 sha256 of each family lock, and the inputs of each script. A family script adds a
 `script <sha256> <path>` line and a `file <sha256> <x|-> <path>` line for each of its files. A
 builder that a family uses adds `builder <sha256 of the stage> <name>` and the same script and file
-lines. A target with no script family has the same `B` as before. `C` is the same over the code
+lines. A target with `weightsLock` adds the line `weights <sha256>` over the digest of each set
+(see [The Weights Lock in the Base](#weights-lock-in-the-base)). A target with no script family
+has the same `B` as before. `C` is the same over the code
 manifest: one line for each file of
 the code paths, with the sha256 of its bytes and its executable bit. Change a line of
 `src/app/host.py` and rebuild. Only the code half moves:

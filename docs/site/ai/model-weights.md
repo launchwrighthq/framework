@@ -13,8 +13,8 @@ sources:
   - modules/weights/py/src/launchwright/weights/services/sources.py
   - cli/src/commands/python.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:ff45e66b7e97c5267063d175b5a73f8abf7f5161d2a95a17c13920f6f8e2cf3c
+  commit: 14848def6
+  hash: sha256:9373decaacf32ad037e2cd46995cd5715e13e42b6aa958a7309b3154cc1f3177
 ---
 
 # Model Weights
@@ -107,7 +107,8 @@ set that it locks again. A `weights` package older than 0.9.0 refuses a lock wit
 the package on every host before you add the table.
 
 `strip_meta(lock)` returns the lock with no `meta`, and `with_meta(lock, source)` returns it with
-the `meta` of the same sets in `source`. `with_meta` raises `weights.lock.meta_mismatch` when
+the `meta` of the same sets in `source`. A set that `source` lacks keeps its own `meta`. Every
+digest stays. `with_meta` raises `weights.lock.meta_mismatch` when
 `source` holds a set that the lock lacks, or a set with another digest. A GPU image bakes the lock
 without `meta`, see [GPU Images](gpu-images.md#weights-lock-in-the-base).
 

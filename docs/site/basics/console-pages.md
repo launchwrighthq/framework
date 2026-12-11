@@ -23,8 +23,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: 1c9f602f6
-  hash: sha256:b9108b4f72731424c0e515d61d04e9b4dd15995534a25ce1cc677b0647871bad
+  commit: 14848def6
+  hash: sha256:7c6600cf2524303db4715548c7e6d52b7e69c6d0a9491840502e6ac203e8d2e8
 ---
 
 # Console Pages

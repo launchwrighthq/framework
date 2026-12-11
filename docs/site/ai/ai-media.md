@@ -24,8 +24,8 @@ sources:
   - modules/ai-media/py/src/launchwright/ai_media/testing/__init__.py
   - modules/ai-media/fixtures/models.toml
 synced:
-  commit: 1c9f602f6
-  hash: sha256:ca3a06299575f293917cfec8075800517da603a5b340212e9b24eb8872c94594
+  commit: 14848def6
+  hash: sha256:fe27f3b59c5765c4a38250733ea6cc5fd53ad061a71290d94922f9ddd3b2a64c
 ---
 
 # AI Media
@@ -523,17 +523,26 @@ The server can run with its own environment and under supervision:
 | `withholdEnv` | `[]` | The server gets the environment of this process without each listed name. A name that ends in `*` is a prefix, for example `["LW_BROKER_TOKEN", "AWS_*"]`. |
 | `env` | `{}` | Variables for the server, added after `withholdEnv`. |
 | `cwd` | none | The server starts in this folder. A missing folder raises `ai-media.comfyui.spawn`. |
-| `logFile` | none | The output of the server is appended to this file. Without the key, it goes to the output of this process. |
-| `restart` | `maxRestarts` `0` | `maxRestarts`, `backoffSeconds` (`5`), `backoffMaxSeconds` (`300`) and `stableSeconds` (`600`). `0` restarts nothing. |
-| `watchSeconds` | `0` | Above 0: a daemon thread runs `check()` at this interval. |
+| `logFile` | none | The stdout and stderr of the server are appended to this file, and the parent folder is made. Without the key, the output goes to the output of this process. |
+| `restart.maxRestarts` | `0` | The restarts after a failure. `0` restarts nothing. |
+| `restart.backoffSeconds` | `5` | The wait before the first restart. Each further restart doubles it. |
+| `restart.backoffMaxSeconds` | `300` | The longest wait before a restart. |
+| `restart.stableSeconds` | `600` | A server that stayed ready this long starts its restart count again. |
+| `watchSeconds` | `0` | Above 0: after `start()`, a daemon thread runs `check()` at this interval until `stop()` or state `failed`. |
 
 `check()` is one supervision pass. It returns the `state`: `stopped`, `starting`, `ready`, `down`
 or `failed`. It marks a `ready` server `down` when its process exited or its ready probe fails,
-and starts it again after the backoff. `check()` waits for nothing: the server is `starting`
-until a later `check()` sees it ready. A server that went down more than `maxRestarts` times is
-`failed` at once and stays down until the next `start()`. `require()` raises
-`ai-media.comfyui.unavailable` unless the state is `ready`. Its context holds `retryable: true`, so
-the caller can try again later or on another host:
+and it ends that process. It starts a `down` server again after the backoff. The server is then
+`starting` until a later `check()` sees it ready, exited or over `startupTimeout`. A server that
+went down more than `maxRestarts` times is `failed` and stays down until the next `start()`.
+
+Each change to `down` or `failed` logs `ai-media.comfyui.down` on the logger
+`launchwright.ai_media`, with `reason`, `state` and `restarts`. `check()` reads the injected
+`clock` and sleeps nothing, so a test steps it. Without `watchSeconds`, the caller runs `check()`.
+The server is a child of one replica process, so each replica supervises its own.
+
+`require()` raises `ai-media.comfyui.unavailable` unless the state is `ready`. Its context holds
+`state` and `retryable: true`, so the caller can try again later or on another host:
 
 ```python
 comfy = ComfyServer({

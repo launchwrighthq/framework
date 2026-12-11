@@ -20,8 +20,8 @@ sources:
   - modules/queue/py/src/launchwright/queue/services/kinds.py
   - modules/db/ts/src/services/tables-split.mts
 synced:
-  commit: c93b10f78
-  hash: sha256:22f5278db2590b46221f931e4b816c89e6274a94b03977591ba1abb12ebc117f
+  commit: 14848def6
+  hash: sha256:3d5358deeb7ea82e0a0752cffaf0c8c3291c783ff32bdef6e476bec43f107886
 ---
 
 # Project Structure
@@ -573,6 +573,12 @@ accepts `domain.toml`, the entry file, `routes.mts`, `permissions.mts` and `<nam
 Any other folder or root file gives `anatomy.module`. A module provider goes in
 `providers/<name>.provider.mts`, because the loader finds a provider only there. A `provider.mts`
 at the module root gives `anatomy.module` with that path.
+
+At the source root of the node app, `lw check` accepts `main.mts`, `routes.mts`,
+`permissions.mts` and `<name>.main.mts`. A `<name>.main.mts` file is the entry of one more process
+of the app, such as `bot.main.mts`. Any other root file gives `anatomy.file`. The `http/` and
+`middleware/` folders hold files only. A file in a subfolder gives `anatomy.nested`, and the
+message names the flat path: `http/v1/users.mts` moves to `http/v1-users.mts`.
 
 A project command may export `needs`, as a module command does. The CLI then boots the app with
 the project providers and gives `app` to `run`. Two project commands with one word, or a project
