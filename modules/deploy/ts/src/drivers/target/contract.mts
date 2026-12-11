@@ -140,7 +140,8 @@ export interface PlanNode {
 
 /**
  * What apply() will do. `nodes` is in rollout order. `notes` are lines for an operator.
- * `detail` holds driver data that apply() reads back, for example the Terraform plan file.
+ * `detail` holds driver data that apply() reads back, for example the bytes of a Terraform plan.
+ * It can hold secret input values, so no output prints it.
  */
 export interface Plan {
   target: string;
