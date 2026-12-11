@@ -16,8 +16,8 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@aws-sdk/client-ec2": "~3.1165.0",
-    "@aws-sdk/client-ecs": "~3.1165.0",
+    "@aws-sdk/client-ec2": "~3.1186.0",
+    "@aws-sdk/client-ecs": "~3.1186.0",
     "@launchwrighthq/env": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
     "@launchwrighthq/secrets": "workspace:*",
@@ -26,10 +26,10 @@
     "ssh2": "^1.17.0"
   },
   "devDependencies": {
-    "@types/node": "^22.19.0",
+    "@types/node": "^26.6.11",
     "@launchwrighthq/testing": "workspace:*",
     "pg": "^8.23.1",
-    "typescript": "~6.0.3",
-    "vitest": "^5.1.0"
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
   }
 }
