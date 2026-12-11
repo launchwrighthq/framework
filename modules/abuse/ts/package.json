@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.mts",
+    "./checks": "./src/checks/index.mts",
     "./testing": "./src/testing/index.mts"
   },
   "launchwright": {
@@ -15,25 +16,41 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@launchwrighthq/cache": "workspace:*",
-    "@launchwrighthq/db": "workspace:*",
-    "@launchwrighthq/http": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
-    "@launchwrighthq/queue": "workspace:*",
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
     "@launchwrighthq/audit": "workspace:*",
+    "@launchwrighthq/cache": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
     "@types/node": "^22.19.0",
     "typescript": "~6.0.3",
     "vitest": "^5.1.0"
   },
   "peerDependencies": {
-    "@launchwrighthq/audit": "workspace:*"
+    "@launchwrighthq/audit": "workspace:*",
+    "@launchwrighthq/cache": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@launchwrighthq/audit": {
+      "optional": true
+    },
+    "@launchwrighthq/cache": {
+      "optional": true
+    },
+    "@launchwrighthq/db": {
+      "optional": true
+    },
+    "@launchwrighthq/http": {
+      "optional": true
+    },
+    "@launchwrighthq/queue": {
       "optional": true
     }
   }

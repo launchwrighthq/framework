@@ -1,4 +1,4 @@
-import { z } from '@launchwrighthq/kernel';
+import { z } from '@launchwrighthq/kernel/zod-mode';
 
 /** Large mail providers. Many honest sign-ups share them, so `domain_velocity` skips them. */
 export const COMMON_DOMAINS = [

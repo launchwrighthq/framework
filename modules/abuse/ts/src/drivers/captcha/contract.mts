@@ -1,4 +1,4 @@
-import type { Driver } from '@launchwrighthq/kernel';
+import type { Driver } from '@launchwrighthq/kernel/driver';
 
 /** The version of the CaptchaVerifier interface. A breaking change bumps it. */
 export const CAPTCHA_SPEC_VERSION = '1';

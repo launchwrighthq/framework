@@ -5,6 +5,7 @@ sources:
   - modules/abuse/env.toml
   - modules/abuse/ts/src/config.mts
   - modules/abuse/ts/src/index.mts
+  - modules/abuse/ts/src/checks/index.mts
   - modules/abuse/ts/src/provider.mts
   - modules/abuse/ts/src/services/risk.mts
   - modules/abuse/ts/src/services/bots.mts
@@ -17,8 +18,8 @@ sources:
   - modules/abuse/ts/src/drivers/captcha/contract.mts
   - modules/abuse/ts/src/testing/index.mts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:810c97917f2870c8cd6c3691d56620fd0cc9c2f9b1599a9e714e0a935b3323d5
+  commit: 54b8a7846
+  hash: sha256:7e615a606bbd4838181fc71265915cd5b0262f7a716c5bd2e62860319dc4b92a
 ---
 
 # Abuse Protection
@@ -37,6 +38,7 @@ synced:
 - [Disposable Email Domains](#disposable-email-domains)
 - [Retention](#retention)
 - [A Protected Sign-Up Route](#a-protected-sign-up-route)
+- [Checks Without the Framework](#checks-without-the-framework)
 - [Testing](#testing)
 - [Reference](#reference)
 
@@ -56,7 +58,8 @@ lw add abuse
 ```
 
 `abuseProvider` needs the `db`, `cache` and `queue` providers. The `http` provider is needed only
-for `botGuard`. The env keys of the captcha verifiers are `TURNSTILE_SECRET_KEY` and
+for `botGuard`. `lw add abuse` installs those packages, which are optional peers of the npm
+package. The env keys of the captcha verifiers are `TURNSTILE_SECRET_KEY` and
 `HCAPTCHA_SECRET`. Both are secret and go to the `api` app.
 
 ## Bot Detection {#bot-detection}
@@ -258,6 +261,25 @@ export const table = routes((r) =>
 ```
 
 A `review` decision lets the sign-up go on and marks it for a person to check.
+
+## Checks Without the Framework {#checks-without-the-framework}
+
+The `podcasts` newsletter form runs on a small server of its own, without the kernel app. It
+imports `@launchwrighthq/abuse/checks`. That entry gives the risk score, the disposable list and the
+captcha drivers. It loads no file of `db`, `cache`, `queue` or `http`, so an npm install of the
+package brings only the kernel and `drizzle-orm`.
+
+```ts
+import { abuseConfig, DisposableDomains, RiskService, TurnstileVerifier } from '@launchwrighthq/abuse/checks';
+
+const { risk } = abuseConfig.parse({});
+const scores = new RiskService({ disposable: new DisposableDomains(), cache: counters }, risk);
+const captcha = new TurnstileVerifier({ secret: turnstileSecret, hostnames: ['podcasts.example.com'] });
+```
+
+`counters` is any object with `incr(key, by, ttlMs)` and `get(key)`, for example a table of the
+server. Without it, the velocity signals do not fire. The other signals, the thresholds and
+`defineRiskSignal` work as in a framework project.
 
 ## Testing {#testing}
 

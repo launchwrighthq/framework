@@ -1,4 +1,5 @@
-import { BaseDriver, z } from '@launchwrighthq/kernel';
+import { BaseDriver } from '@launchwrighthq/kernel/driver';
+import { z } from '@launchwrighthq/kernel/zod-mode';
 import { CAPTCHA_SPEC_VERSION, type CaptchaResult, type CaptchaVerifier, MAX_TOKEN_LENGTH } from './contract.mts';
 
 /** Config of the `fake` verifier. */

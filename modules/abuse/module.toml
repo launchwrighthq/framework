@@ -4,6 +4,11 @@ requires = ["kernel", "db", "cache", "queue", "http"]
 role = "ts"
 languages = ["ts"]
 
+# `checks` (`@launchwrighthq/abuse/checks`) holds the disposable list, the risk score and the
+# captcha drivers with the kernel only. The root export adds the provider, which needs the rest.
+[submodules]
+checks = { default = true }
+
 [contributes]
 providers = ["abuseProvider"]
 jobs      = ["abuse.retention"]

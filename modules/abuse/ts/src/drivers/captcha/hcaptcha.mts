@@ -1,4 +1,5 @@
-import { BaseDriver, z } from '@launchwrighthq/kernel';
+import { BaseDriver } from '@launchwrighthq/kernel/driver';
+import { z } from '@launchwrighthq/kernel/zod-mode';
 import { isResult, judge, precheck, siteverify } from '../../services/siteverify.mts';
 import { CAPTCHA_SPEC_VERSION, type CaptchaReason, type CaptchaResult, type CaptchaVerifier } from './contract.mts';
 

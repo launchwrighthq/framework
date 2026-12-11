@@ -2,11 +2,14 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type SafeFetch, safeFetch } from '@launchwrighthq/http';
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel/args';
 import { abuseConfig } from '../config.mts';
 import { BUNDLED_LIST, DEFAULT_LIST_URL, parseList, renderList } from '../services/disposable.mts';
+import { needPeer, peers } from '../services/peers.mts';
+
+/** The fetch of the list download, in the shape of `SafeFetch` of `http`. */
+export type ListFetch = (url: URL, init: { timeoutMs: number }) => Promise<Response>;
 
 export interface AbuseCommandOptions {
   /** The directory that `lw` runs in. Relative paths resolve against it. */
@@ -14,7 +17,7 @@ export interface AbuseCommandOptions {
   out: (line: string) => void;
   err: (line: string) => void;
   /** The fetch of the download. Default: `safeFetch` of `http`, which refuses private addresses. */
-  fetch?: SafeFetch;
+  fetch?: ListFetch;
   /** The config sections of the project. Section `abuse` gives `disposable.downloadTimeoutMs`. */
   config?: Record<string, unknown>;
 }
@@ -37,7 +40,7 @@ function parseFlags(args: string[]): Flags {
   return values;
 }
 
-async function download(url: string, fetchFn: SafeFetch, timeoutMs: number): Promise<string> {
+async function download(url: string, fetchFn: ListFetch, timeoutMs: number): Promise<string> {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -64,7 +67,7 @@ async function update(flags: Flags, opts: AbuseCommandOptions): Promise<number> 
   if (!Number.isInteger(min) || min < 1) throw new UsageError('--min must be a positive integer');
   const file = flags.out === undefined ? fileURLToPath(BUNDLED_LIST) : isAbsolute(flags.out) ? flags.out : join(opts.cwd, flags.out);
   const { downloadTimeoutMs } = abuseConfig.parse(opts.config?.['abuse'] ?? {}).disposable;
-  const text = renderList(await download(from, opts.fetch ?? safeFetch, downloadTimeoutMs), from, min);
+  const text = renderList(await download(from, opts.fetch ?? needPeer(peers.http, 'http').safeFetch, downloadTimeoutMs), from, min);
   try {
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, text);

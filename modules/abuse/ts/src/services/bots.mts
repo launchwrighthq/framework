@@ -1,33 +1,19 @@
 // Bot detection from request headers, with hooks, and the middleware that tags or blocks.
-import type { Middleware, RequestContext } from '@launchwrighthq/http';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError, type Token } from '@launchwrighthq/kernel';
 import { BOT_DETECTOR } from '../tokens.mts';
+import { isAutomationAgent, isCrawlerAgent } from './agents.mts';
 
-/** HTTP clients and automation tools. A browser never sends these names. */
-const AUTOMATION = [
-  /\bcurl\//i,
-  /\bwget\//i,
-  /python-requests|python-urllib|aiohttp|httpx|\bscrapy\b/i,
-  /\bgo-http-client\b/i,
-  /^java\/|apache-httpclient|okhttp/i,
-  /libwww-perl|\bphp\/|guzzlehttp/i,
-  /node-fetch|\baxios\/|\bundici\b/i,
-  /headlesschrome|phantomjs|\bselenium\b|puppeteer|playwright|\bslimerjs\b/i,
-  /^postmanruntime\/|^insomnia\/|^httpie\//i,
-];
-
-/** Search engine and social crawlers. They say who they are. */
-const CRAWLERS = /googlebot|bingbot|duckduckbot|baiduspider|yandex(bot|images)|applebot|facebookexternalhit|twitterbot|linkedinbot|slackbot|discordbot|telegrambot|petalbot|ahrefsbot|semrushbot|gptbot|claudebot|ccbot|\bbot\b|crawler|spider/i;
-
-/** True when the user agent names an HTTP library or a headless or automated browser. */
-export function isAutomationAgent(userAgent: string): boolean {
-  return AUTOMATION.some((re) => re.test(userAgent));
+/** The part of a `RequestContext` of `http` that the bot middleware reads. `http` is an optional peer. */
+export interface BotRequestContext {
+  readonly req: Request;
+  readonly url: URL;
+  readonly ip?: string | undefined;
+  readonly vars: Map<string, unknown>;
+  get<T>(t: Token<T>): T;
 }
 
-/** True when the user agent names a crawler. */
-export function isCrawlerAgent(userAgent: string): boolean {
-  return CRAWLERS.test(userAgent);
-}
+/** A middleware in the shape of `Middleware` of `http`. */
+export type BotMiddleware = (ctx: BotRequestContext, next: () => Promise<Response>) => Promise<Response>;
 
 /**
  * Reasons of a verdict.
@@ -124,7 +110,7 @@ export class BotDetector {
 }
 
 /** The verdict that `botGuard` stored for this request, or undefined. */
-export function botVerdict(ctx: Pick<RequestContext, 'vars'>): BotVerdict | undefined {
+export function botVerdict(ctx: Pick<BotRequestContext, 'vars'>): BotVerdict | undefined {
   return ctx.vars.get(BOT_VERDICT) as BotVerdict | undefined;
 }
 
@@ -133,7 +119,7 @@ export function botVerdict(ctx: Pick<RequestContext, 'vars'>): BotVerdict | unde
  * `abuse.bot`. With action `block`, a bot gets 403 `{ error: { code: 'abuse.bot', message } }`.
  * Without `detector`, it uses `BOT_DETECTOR` of the request container, which `abuseProvider` binds.
  */
-export function botGuard(detector?: BotDetector): Middleware {
+export function botGuard(detector?: BotDetector): BotMiddleware {
   return async (ctx, next) => {
     const d = detector ?? ctx.get(BOT_DETECTOR);
     const verdict = await d.detect({ headers: ctx.req.headers, method: ctx.req.method, path: ctx.url.pathname, ip: ctx.ip });

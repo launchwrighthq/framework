@@ -265,6 +265,16 @@ importers:
 
   modules/abuse/ts:
     dependencies:
+      '@launchwrighthq/kernel':
+        specifier: workspace:*
+        version: link:../../kernel/ts
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+    devDependencies:
+      '@launchwrighthq/audit':
+        specifier: workspace:*
+        version: link:../../audit/ts
       '@launchwrighthq/cache':
         specifier: workspace:*
         version: link:../../cache/ts
@@ -274,19 +284,9 @@ importers:
       '@launchwrighthq/http':
         specifier: workspace:*
         version: link:../../http/ts
-      '@launchwrighthq/kernel':
-        specifier: workspace:*
-        version: link:../../kernel/ts
       '@launchwrighthq/queue':
         specifier: workspace:*
         version: link:../../queue/ts
-      drizzle-orm:
-        specifier: ^0.45.4
-        version: 0.45.4(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
-    devDependencies:
-      '@launchwrighthq/audit':
-        specifier: workspace:*
-        version: link:../../audit/ts
       '@launchwrighthq/testing':
         specifier: workspace:*
         version: link:../../testing/ts

@@ -15,11 +15,52 @@ verifiers, bot detection middleware for `http`, and data retention jobs. Spec se
 | Bot detection | token `BOT_DETECTOR` (`BotDetector`), `botGuard`, `botVerdict`, `headerVerdict` |
 | Retention | token `RETENTION` (`RetentionService`), job `retentionJob` (`abuse.retention`), `RETENTION_LOCK` |
 | Command | `abuseCommand`: `lw abuse disposable update` |
+| Checks | `@launchwrighthq/abuse/checks`: the risk score, the disposable list and the captcha drivers without the framework app. See "Checks without the framework" |
 | Testing | `@launchwrighthq/abuse/testing`: `captchaContract`, `captchaTokens`, `FakeCaptchaVerifier` |
 
 The provider `abuseProvider` needs the `db`, `cache` and `queue` providers. The `http` package
-gives `safeFetch`, the address parser and the middleware type. The `http` provider is necessary
-only for `botGuard`.
+gives `safeFetch` and `RATE_POLICIES`. The `http` provider is necessary only for `botGuard`.
+
+`db`, `cache`, `queue`, `http` and `audit` are optional peer dependencies of the npm package.
+`lw add abuse` installs the first four, because `module.toml` requires them. The package root
+loads each one through `optionalPeer` once, when the root loads. A missing peer throws
+`abuse.peer.missing` with the package name when the provider, `RetentionService.runExclusive` or
+the command needs it.
+
+## Checks without the framework
+
+`@launchwrighthq/abuse/checks` is for an app that does not run the kernel app, such as a backend
+with its own server and database. It loads no file of `db`, `cache`, `queue` or `http`. Of the
+kernel it loads only the subpaths `clock`, `driver`, `errors`, `fetch`, `ip` and `zod-mode`. An npm
+install of `@launchwrighthq/abuse` gets `@launchwrighthq/kernel` (with `zod` 4 and `smol-toml`) and
+`drizzle-orm`, and no optional peer. The kernel peer `vitest` is optional too.
+
+| Part | Exports of `./checks` |
+|---|---|
+| Disposable domains | `isDisposable`, `DisposableDomains`, `domainOf`, `withParents`, `isDomainName`, `parseList`, `renderList`, `BUNDLED_LIST`, `DEFAULT_LIST_URL` |
+| Risk score | `RiskService`, `builtinSignals`, `decide`, `defineRiskSignal`, `defineMismatchSignal`, `subnetOf`, and the types `RiskConfig`, `RiskCounter`, `RiskPolicies`, `RiskInput`, `RiskScore` and more |
+| Captcha | `TurnstileVerifier`, `HcaptchaVerifier`, `FakeCaptchaVerifier`, their config schemas and reason maps, `CAPTCHA_REASONS`, `MAX_TOKEN_LENGTH` |
+| User agents | `isAutomationAgent`, `isCrawlerAgent` |
+| Config | `abuseConfig`, `COMMON_DOMAINS` |
+
+The root export `.` gives the same names, plus the provider, the tokens, `botGuard`, retention and
+the command. Use `.` in a framework project and `./checks` everywhere else.
+
+```ts
+import { abuseConfig, DisposableDomains, RiskService, TurnstileVerifier } from '@launchwrighthq/abuse/checks';
+
+const { risk } = abuseConfig.parse({ risk: { thresholds: { review: 40 } } });
+const scores = new RiskService({ disposable: new DisposableDomains(), cache: counters }, risk);
+const captcha = new TurnstileVerifier({ secret: turnstileSecret, hostnames: ['app.example.com'] });
+
+const verdict = await captcha.verify(token, ip);
+const score = await scores.score({ ip, email, userAgent });
+```
+
+`cache` is any object with `incr(key, by, ttlMs)` and `get(key)` (`RiskCounter`), for example a
+table in your own database. Without it, the velocity signals do not fire. `policies` takes an
+object with `has`, `take` and `peek` (`RiskPolicies`). The config schema uses the `zod` 4 of the
+kernel, so a project on `zod` 3 parses with `abuseConfig` and never mixes the two schemas.
 
 ## Risk score
 

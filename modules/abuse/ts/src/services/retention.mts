@@ -1,8 +1,15 @@
 // Data retention: policies that delete old rows in batches, run by one leader at a time.
-import { type Db } from '@launchwrighthq/db';
 import { type Clock, LaunchwrightError, type Logger, systemClock } from '@launchwrighthq/kernel';
-import { leader } from '@launchwrighthq/queue';
 import { type AnyColumn, getTableColumns, getTableName, type SQL, sql, type Table } from 'drizzle-orm';
+import { needPeer, peers } from './peers.mts';
+
+/** The part of a `Db` of `db` that a table policy and the leader lock of `queue` read. */
+export interface RetentionDb {
+  readonly dialect: string;
+  readonly orm: object;
+  execute(query: SQL): Promise<unknown>;
+  reserve(): Promise<unknown>;
+}
 
 const DAY = 86_400_000;
 
@@ -77,7 +84,7 @@ export class RetentionService {
   private readonly registry = new Map<string, Registered>();
 
   constructor(
-    private readonly deps: { db: Db; log?: Logger | undefined; clock?: Clock },
+    private readonly deps: { db: RetentionDb; log?: Logger | undefined; clock?: Clock },
     readonly config: RetentionConfig,
   ) {}
 
@@ -135,9 +142,12 @@ export class RetentionService {
     return { ran: true, policies: out };
   }
 
-  /** `run()` under leader lock `abuse.retention`. Gives `ran: false` when another process holds it. */
+  /**
+   * `run()` under leader lock `abuse.retention` of `queue`. Gives `ran: false` when another process
+   * holds it. Throws `abuse.peer.missing` when `@launchwrighthq/queue` is not installed.
+   */
   async runExclusive(opts: { signal?: AbortSignal } = {}): Promise<RetentionReport> {
-    const lock = leader(RETENTION_LOCK, this.deps.db);
+    const lock = needPeer(peers.queue, 'queue').leader(RETENTION_LOCK, this.deps.db);
     if (!(await lock.acquire())) {
       this.deps.log?.info('abuse.retention.skipped', { reason: 'another process holds the leader lock' });
       return { ran: false, policies: [] };

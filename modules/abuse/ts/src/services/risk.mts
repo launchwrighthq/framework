@@ -1,8 +1,9 @@
 // The sign-up risk score: 0 to 100 from pluggable signals, with the reasons and a decision.
-import type { CacheDriver } from '@launchwrighthq/cache';
-import { formatIp, parseIp, type RatePolicies, unmapIp } from '@launchwrighthq/http';
-import { type Clock, LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kernel';
-import { isAutomationAgent } from './bots.mts';
+// It imports only kernel subpaths, so the `checks` entry loads no `cache` and no `http`.
+import { type Clock, systemClock } from '@launchwrighthq/kernel/clock';
+import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel/errors';
+import { formatIp, parseIp, unmapIp } from '@launchwrighthq/kernel/ip';
+import { isAutomationAgent } from './agents.mts';
 import type { DisposableDomains } from './disposable.mts';
 import { domainOf } from './disposable.mts';
 
@@ -178,14 +179,35 @@ interface Count {
 
 const NO_COUNT: Count = { hits: null, over: null };
 
+/** The part of a `CacheDriver` of `cache` that the velocity counters call. */
+export interface RiskCounter {
+  /** Adds `by` and gives the new count, or null when the cache keeps nothing. */
+  incr(key: string, by?: number, ttlMs?: number): Promise<number | null>;
+  get<T = unknown>(key: string): Promise<T | undefined>;
+}
+
+/** The part of a `RateTake` of `http` that the velocity signals read. */
+export interface RiskTake {
+  ok: boolean;
+  limit: number;
+  remaining: number;
+}
+
+/** The part of `RatePolicies` of `http` that the velocity signals call. */
+export interface RiskPolicies {
+  has(name: string): boolean;
+  take(name: string, subject: Readonly<Record<string, string | undefined>>): Promise<RiskTake>;
+  peek(name: string, subject: Readonly<Record<string, string | undefined>>): Promise<RiskTake>;
+}
+
 export interface RiskDeps {
-  /** The cache of the velocity counters. Absent: the velocity signals never fire. */
-  cache?: CacheDriver | undefined;
+  /** The cache of the velocity counters, such as a driver of `cache`. Absent: the velocity signals never fire. */
+  cache?: RiskCounter | undefined;
   /**
    * The named policies of the `ratelimit` module (`RATE_POLICIES` of `http`). Policy
    * `abuse.<ip|subnet|domain>-velocity` replaces the hourly counter of that dimension.
    */
-  policies?: (() => RatePolicies | undefined) | undefined;
+  policies?: (() => RiskPolicies | undefined) | undefined;
   disposable: DisposableDomains;
   /** The time source. Default: `systemClock`. The provider binds `CLOCK`. */
   clock?: Clock;

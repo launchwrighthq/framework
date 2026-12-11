@@ -217,6 +217,7 @@ export const PEER_IMPORT_ALLOW = [
   'modules/abtests/ts/src/console/index.mts',
   'modules/abtests/ts/src/console/services/abtests.page.tsx',
   'modules/abtests/ts/src/console/services/pages.mts',
+  'modules/abuse/ts/src/services/peer-imports.mjs',
   'modules/approvals/ts/src/console/http/approvals.mts',
   'modules/approvals/ts/src/console/index.mts',
   'modules/auth/ts/src/console/http/accounts.mts',

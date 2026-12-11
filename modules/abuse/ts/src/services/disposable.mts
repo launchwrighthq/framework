@@ -1,7 +1,7 @@
 // Disposable email domains: the bundled data file, a project file, and the list format of
 // `lw abuse disposable update`.
 import { readFileSync } from 'node:fs';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 
 /** The data file that ships with the module. `lw abuse disposable update` writes it by default. */
 export const BUNDLED_LIST = new URL('./disposable-domains.txt', import.meta.url);

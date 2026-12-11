@@ -13,8 +13,8 @@ sources:
   - modules/mail/ts/src/services/peers.mts
   - modules/cache/ts/src/services/peers.mts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:4cf73274416aaf49cedecfb0bf134fc73178432945cb76009c46be175bd1c221
+  commit: 54b8a7846
+  hash: sha256:4237c7777b408e6a0a7b95dc1783a44fa12dbf7630c352f69c00918919b34c24
 ---
 
 # Providers

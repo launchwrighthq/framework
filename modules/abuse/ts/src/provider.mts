@@ -1,14 +1,11 @@
-import { CACHE } from '@launchwrighthq/cache';
-import { DB } from '@launchwrighthq/db';
-import { RATE_POLICIES } from '@launchwrighthq/http';
 import { type App, BootError, CLOCK, CONFIG, type Container, LOGGER, provider } from '@launchwrighthq/kernel';
-import { schedule } from '@launchwrighthq/queue';
 import { type AbuseConfig, abuseConfig } from './config.mts';
 import { retentionJob } from './jobs/retention.job.mts';
 import { BotDetector } from './services/bots.mts';
 import { CaptchaManager } from './services/captcha.mts';
 import { DisposableDomains } from './services/disposable.mts';
-import { auditPeer } from './services/peers.mts';
+import { auditPeer, needPeer, peers } from './services/peers.mts';
+import type { RiskPolicies } from './services/risk.mts';
 import { RetentionService } from './services/retention.mts';
 import { RiskService } from './services/risk.mts';
 import { BOT_DETECTOR, CAPTCHA, DISPOSABLE, RETENTION, RISK } from './tokens.mts';
@@ -20,6 +17,12 @@ export const AUDIT_POLICY = 'audit.log';
 const unscheduleRetention = new WeakMap<App, () => void>();
 
 const cfgOf = (c: Container): AbuseConfig => c.get(CONFIG).section<AbuseConfig>('abuse');
+
+/** The policies of `ratelimit` behind `RATE_POLICIES` of `http`, when `http` is installed and the token is bound. */
+function ratePolicies(c: Container): RiskPolicies | undefined {
+  const http = peers.http;
+  return http !== undefined && c.has(http.RATE_POLICIES) ? c.get(http.RATE_POLICIES) : undefined;
+}
 
 function bootFailure(app: App, key: string, reason: string, cause: unknown): BootError {
   const envFile = app.get(CONFIG).envFile;
@@ -60,22 +63,21 @@ export const abuseProvider = provider({
     });
     app.singleton(RISK, (c) => {
       const a = cfgOf(c);
-      return new RiskService(
-        { cache: c.get(CACHE).driver(a.cache), disposable: c.get(DISPOSABLE), policies: () => (c.has(RATE_POLICIES) ? c.get(RATE_POLICIES) : undefined), clock: c.get(CLOCK) },
-        a.risk,
-      );
+      const cache = c.get(needPeer(peers.cache, 'cache').CACHE).driver(a.cache);
+      return new RiskService({ cache, disposable: c.get(DISPOSABLE), policies: () => ratePolicies(c), clock: c.get(CLOCK) }, a.risk);
     });
     app.singleton(CAPTCHA, (c) => new CaptchaManager(cfgOf(c).captcha, c));
     app.singleton(BOT_DETECTOR, (c) => new BotDetector(cfgOf(c).bot));
     app.singleton(RETENTION, (c) => {
       const r = cfgOf(c).retention;
-      return new RetentionService({ db: c.get(DB), log: c.get(LOGGER), clock: c.get(CLOCK) }, { batch: r.batch, days: r.days });
+      return new RetentionService({ db: c.get(needPeer(peers.db, 'db').DB), log: c.get(LOGGER), clock: c.get(CLOCK) }, { batch: r.batch, days: r.days });
     });
   },
   async boot(app) {
     const cfg = cfgOf(app);
+    const cacheToken = needPeer(peers.cache, 'cache').CACHE;
     try {
-      app.get(CACHE).driver(cfg.cache);
+      app.get(cacheToken).driver(cfg.cache);
     } catch (cause) {
       throw bootFailure(app, 'abuse.cache', `names cache driver "${String(cfg.cache)}", which the cache module cannot build`, cause);
     }
@@ -84,8 +86,9 @@ export const abuseProvider = provider({
     app.get(BOT_DETECTOR);
     app.get(RETENTION);
     if (cfg.retention.enabled) {
+      const queue = needPeer(peers.queue, 'queue');
       try {
-        unscheduleRetention.set(app, schedule('abuse.retention', cfg.retention.cron, retentionJob));
+        unscheduleRetention.set(app, queue.schedule('abuse.retention', cfg.retention.cron, retentionJob));
       } catch (cause) {
         throw bootFailure(app, 'abuse.retention.cron', `is not a valid cron ("${cfg.retention.cron}")`, cause);
       }
