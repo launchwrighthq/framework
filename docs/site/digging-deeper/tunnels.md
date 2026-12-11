@@ -41,8 +41,8 @@ sources:
   - playground/apps/vite.tunnel.ts
   - modules/dev/ts/src/config.mts
 synced:
-  commit: 42fd2da1c
-  hash: sha256:708877fbad7f467c64d78fe251aa7ee1f39bc69c4c048003222b7c4dce37a431
+  commit: 9f0160f6a
+  hash: sha256:d62f10ceef1908ecf6de91ddc4c32b3c2d7786a7e79eb42b65e770c3897bc43b
 ---
 
 # Tunnels
@@ -148,8 +148,9 @@ Every tool driver takes these keys. The defaults below are those of `cloudflared
 | `ngrok` | `authtoken`, `hostname` | The authtoken (from `NGROK_AUTHTOKEN`) and a fixed hostname. |
 | `ngrok` | `maxTunnels` | The tunnels that one account holds at a time (default `1`, the limit of a free account). |
 | `tailscale` | `httpsPorts`, `funnel` | The HTTPS ports per `tailscaled` (default `[443, 8443, 10000]`). `funnel: true` makes the URL public. |
-| `tailscale` | `tailnetDir` | The folder of the dev tailnet instances. Default: `DEV_TAILNET_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/dev-tailscale`. |
+| `tailscale` | `tailnetDir` | The folder of the dev tailnet instances. Default: `DEV_TAILNET_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/dev-tailscale`, or `%LOCALAPPDATA%\dev-tailscale` on Windows. |
 | `tailscale` | `daemonBinary`, `daemonTimeoutMs` | The daemon binary of an instance (default `tailscaled`), and the time that `open()` waits for a daemon that it starts (default `30000`). |
+| `tailscale` | `handlerConnectMs` | The time that one connect to the local target of an old Serve handler gets, to see if a program listens there (default `1000`). |
 | `fake` | `domain` | The domain of the fake URLs (default `tunnel.test`). |
 
 > [!NOTE]
@@ -174,14 +175,16 @@ instance `podcasts` for its web app.
 | Windows | `<root>\<i>\` | The named pipe `\\.\pipe\<pipePrefix><i>` |
 
 The root is `tailnetDir`, else `DEV_TAILNET_DIR`, else
-`${XDG_STATE_HOME:-~/.local/state}/dev-tailscale`. You never start the daemon by hand.
-`open(port, { instance })` on the `tailscale` driver follows this order:
+`${XDG_STATE_HOME:-~/.local/state}/dev-tailscale`, or `%LOCALAPPDATA%\dev-tailscale` on Windows.
+You never start the daemon by hand. `open(port, { instance })` on the `tailscale` driver follows this order:
 
 1. A daemon answers on the endpoint. The driver uses it and never stops it. So a `tailscaled`
    that you run under a service manager stays up.
 2. The state folder exists and no daemon answers. The driver starts the `tailscaled` of the
    instance in user space, with that folder and that endpoint. It waits for backend state
-   `Running`, at most `daemonTimeoutMs`. `close()` stops that daemon.
+   `Running`, at most `daemonTimeoutMs`. `close()` stops that daemon. The start lock
+   `lw-daemon.lock` in the state folder lets one run at a time start the daemon. A second run
+   that starts at the same time waits, then uses the daemon of the first run.
 3. No state folder exists. `open()` fails with `tunnel.tailscale.socket`, and the message names
    `lw dev tailnet add <instance>`.
 
@@ -220,16 +223,19 @@ the place of `<owner>`:
   },
   "grants": [
     { "src": ["<owner>"], "dst": ["tag:dev", "tag:dev-broker"], "ip": ["*"] },
-    { "src": ["tag:dev-gpu"], "dst": ["tag:dev-broker"], "ip": ["tcp:443"] }
+    { "src": ["tag:dev-gpu"], "dst": ["tag:dev-broker"], "ip": ["tcp:443", "tcp:8443", "tcp:10000"] }
   ]
 }
 ```
 
+The ports are the `httpsPorts` of the `tailscale` driver. The broker gets the next free port of
+its daemon, so the policy grants each of them.
+
 | Node | Reaches | Reached by |
 |---|---|---|
 | A surface instance (`tag:dev`) | Nothing | Your devices |
-| The broker instance (`tag:dev-broker`) | Nothing | Your devices, and a rented host on TCP port 443 |
-| A rented host (`tag:dev-gpu`) | The broker instance on TCP port 443 | Nothing |
+| The broker instance (`tag:dev-broker`) | Nothing | Your devices, and a rented host on the HTTPS ports |
+| A rented host (`tag:dev-gpu`) | The broker instance on the HTTPS ports | Nothing |
 
 Turn MagicDNS and HTTPS certificates on. A project that keeps the broker on a public driver
 needs the tag `tag:dev` only. Optionally make a tagged auth key with a life of 90 days at most,
@@ -265,7 +271,10 @@ Without an auth key file, `tailscale up` prints a login link. A second run chang
 
 `status`, `doctor`, `local` and `lan` also run outside a project. An instance name matches
 `^[a-z0-9-]{1,30}$`, and a bad name exits 2 before any change. On Linux and macOS, an auth key
-file that another account can read stops `add`, and the message holds the mode.
+file that another account can read stops `add`, and the message holds the mode. On Windows,
+`doctor` prints `skip` for each key file, because `lw` reads no ACL. Keep the key files under your
+user profile there. `add` passes the auth key file as `--auth-key=file:<path>`, so the key never
+sits in the process list.
 
 Start `lw dev`. A phone with the Tailscale app on the same tailnet opens the printed `https://`
 address.
@@ -274,7 +283,8 @@ address.
 
 A fact of your machine or your tailnet lives in `<machine folder>/tailnet.toml`, never in the
 project repository. The machine folder is `LW_CONFIG_DIR`, else `$XDG_CONFIG_HOME/launchwright`,
-else `~/.config/launchwright`. Each key is optional. An unknown key fails the command with
+else `%LOCALAPPDATA%\launchwright` on Windows and `~/.config/launchwright` on Linux and macOS. Each
+key is optional. An unknown key fails the command with
 `tunnel.tailnet.config`, and the message holds the key and the line.
 
 | Key | Default | What it does |
@@ -288,13 +298,13 @@ else `~/.config/launchwright`. Each key is optional. An unknown key fails the co
 | `fleet.brokerTags` | `["tag:dev-broker"]` | The tags of a broker instance. |
 | `fleet.hostTags` | `["tag:dev-gpu"]` | The tags of a rented host that joins. |
 | `fleet.credentialFile` | `<machine folder>/tailnet-api-credential` | The API credential file of the host join. |
-| `fleet.keyTtlSeconds` | `3600` | The life of a join key. |
+| `fleet.keyTtlSeconds` | `900` | The life of a join key. |
 | `local.address` | `127.0.0.2` | The loopback address of local access. |
 | `local.node` | The Node binary that runs `lw` | The Node binary of the local access service. |
 | `local.certMaxAgeHours` | `12` | The age at which the service asks for the certificate again. |
 | `lan.address` | none | The LAN address of this machine. `lan on` writes it. |
 | `lan.allow` | `[]` | The allowed IPv4 addresses or CIDRs. `lan on` writes it. |
-| `lan.dnsHook` | none | The absolute path of the DNS hook. |
+| `lan.dnsHook` | none | The absolute path of the DNS hook: an executable file. `lw` runs it with no shell, so on Windows it is an `.exe`. A `.cmd`, `.bat` or `.ps1` file does not start there. |
 | `lan.firewall` | `auto` | `auto` writes the firewall rules. `none` writes no rule. |
 
 > [!NOTE]
@@ -315,7 +325,9 @@ The command installs one service and one block in the hosts file, behind one
 dependency. It listens on `local.address`, reads the server name of each TLS connection, and
 sends the bytes to the Serve target of that instance, so HTTP and websockets pass. It gets the
 certificate of each name with `tailscale cert`. A name with no handler, or with a dead target
-port, gets HTTP 502 with one line that names the instance.
+port, gets HTTP 502 with one line that names the instance. One `tailscale serve status` answer
+serves the connections of a port for 5 seconds, and each listener holds 256 open connections at
+most.
 
 | Platform | Service |
 |---|---|
@@ -349,7 +361,7 @@ or CIDR. A value that is neither exits 2. The command runs one administrator ste
 |---|---|
 | Listener | The local access service also listens on `lan.address`. The loopback listener stays and has no allowlist. |
 | Allowlist | The service closes a LAN connection from an address outside `lan.allow` before TLS, and logs one line with the address. |
-| Firewall | Linux with `iptables`: one `INPUT` accept rule per entry while the service runs. Windows: one Defender Firewall rule. Each rule limits source, destination address and TCP port. macOS gets no rule: allow the Node binary in the application firewall by hand. `lan.firewall = "none"` writes no rule. |
+| Firewall | Linux with `iptables` at `/usr/sbin`, `/sbin` or `/usr/bin`: one `INPUT` accept rule per entry while the service runs. Without it, `lw dev tailnet` prints one line and writes no rule. Windows: one Defender Firewall rule. Each rule limits source, destination address and TCP port. macOS gets no rule: allow the Node binary in the application firewall by hand. `lan.firewall = "none"` writes no rule. |
 | DNS records | `add`, `status` and `lan on` print one `<dns name> A <lan.address>` line per instance. Add each record in the DNS of your gateway. |
 | DNS hook | With `lan.dnsHook` set, `add` and `lan on` run `<hook> add <dns name> <address>`, and `remove` runs `<hook> remove <dns name>`. A hook that fails prints its output and the record, and the command still exits 0. |
 
@@ -467,8 +479,8 @@ dev: {
 In the run, the address of the broker is the DNS name of its instance. Before each rent, the
 fleet control process asks the tailnet API for one key: single-use, ephemeral, already
 authorized, with the host tags and a life of `fleet.keyTtlSeconds`. The host joins the tailnet
-with that key before its first broker call, and reaches the broker instance on TCP port 443
-only. At stop, the host logs its node out. [GPU Fleet](../ai/gpu-fleet.md#the-host-join)
+with that key before its first broker call, and reaches the broker instance on the HTTPS ports
+of the policy only. At stop, the host logs its node out. [GPU Fleet](../ai/gpu-fleet.md#the-host-join)
 describes the host side.
 
 The run fails with `dev.fleet.tailnet` before any service starts when the broker is on
@@ -614,7 +626,7 @@ authtoken: a value of 8 or more characters becomes `[redacted]`.
 | `tunnel.tailscale.down` | Tailscale is not connected. For an instance, the node is logged out: run `lw dev tailnet add <instance>`. |
 | `tunnel.tailscale.ports` | Every HTTPS port in `httpsPorts` is in use. |
 | `tunnel.tailscale.socket` | The instance has no state folder on this machine. Run `lw dev tailnet add <instance>`. No public driver opens in its place. |
-| `tunnel.tailscale.busy` | Another live run serves a different port on this instance. Stop that run, or give this project its own `tunnelInstance`. |
+| `tunnel.tailscale.busy` | Another live run serves a different port on this instance. Stop that run, or give this project its own `tunnelInstance`. The code also comes when another live process holds the start lock of the instance for more than twice `daemonTimeoutMs`. |
 | `tunnel.tailscale.instance` | The instance name does not match `^[a-z0-9-]{1,30}$`. |
 | `tunnel.ngrok.limit` | The run resolves more tunnels to `ngrok` than `tunnel.drivers.ngrok.maxTunnels`. Move one consumer to another driver, or raise `maxTunnels` on a paid account. |
 | `tunnel.tailnet.config` | The machine file has an unknown key or a bad value. The message holds the key and the line. |
@@ -670,8 +682,9 @@ runContract(tunnelContract, () => new MyTunnelDriver());
 The module tests never run a real tool. They run each real driver against a stub binary that prints
 the output lines of the real tool. Each platform choice is a function with the platform name as
 an argument, so the tests on Linux also check the macOS and Windows behavior. `readinessStub()` gives a recorded DoH answer, a loopback HTTP
-stub and a fake clock. Pass `{ readiness: stub.deps }` to a tool driver, and no test sends a DNS
-query or a request off the machine.
+stub and a fake clock. Pass `{ host: hostFacts(), readiness: stub.deps }` to a tool driver, and
+no test sends a DNS query or a request off the machine. `deps.host` is required: a tool driver or
+a `TunnelManager` built without it is a type error.
 
 ## Reference {#reference}
 

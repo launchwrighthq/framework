@@ -1,11 +1,11 @@
 // The optional peers of abuse: `audit`, and `cache`, `db`, `http` and `queue`, which only the
-// package root needs. `audit` loads with a variable specifier, the other four through the literal
-// imports of `peer-imports.mjs`. The interfaces list only the members that abuse calls, so a
-// project without the peers type-checks the abuse sources. `tests/unit/services/peers.test.mts`
-// assigns the real modules.
+// package root needs. Each loads through `optionalPeer` with a literal specifier of
+// `peer-imports.mjs`. The interfaces list only the members that abuse calls, so a project without
+// the peers type-checks the abuse sources. `tests/unit/services/peers.test.mts` assigns the real
+// modules.
 import { LaunchwrightError, optionalPeer, type PeerLeaderLock, type QueuePeer, type Token } from '@launchwrighthq/kernel';
 import type { ListFetch } from '../commands/abuse.command.mts';
-import { importCache, importDb, importHttp, importQueue } from './peer-imports.mjs';
+import { importAudit, importCache, importDb, importHttp, importQueue } from './peer-imports.mjs';
 import type { RetentionDb } from './retention.mts';
 import type { RiskCounter, RiskPolicies } from './risk.mts';
 
@@ -58,7 +58,7 @@ export interface AbusePeers {
 
 /** `@launchwrighthq/audit`, or undefined when it is not installed. */
 export function auditPeer(): Promise<AuditPeer | undefined> {
-  return optionalPeer<AuditPeer>(AUDIT_PEER, () => import(/* @vite-ignore */ AUDIT_PEER));
+  return optionalPeer<AuditPeer>(AUDIT_PEER, importAudit);
 }
 
 async function loadPeers(): Promise<AbusePeers> {

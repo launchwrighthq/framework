@@ -18,8 +18,8 @@ sources:
   - modules/lora/py/src/launchwright/lora/drivers/trainer/fake.py
   - modules/lora/py/src/launchwright/lora/settings.py
 synced:
-  commit: 3918d7d8d
-  hash: sha256:69de45ed485c02674fb3ba23dcaa0fc22605447b98db790e3dc5cd753e2dd92e
+  commit: 9f0160f6a
+  hash: sha256:cc139681f2675e1770076ec84a6a7f13c244cdfe1e8147d64ae5fbb9cb70daf5
 ---
 
 # LoRA Training
@@ -105,7 +105,8 @@ const approved = await catalog.list(actor, { baseModel: 'flux-dev', reviewStatus
 
 `register` writes a `pending` row and emits `loraRegistered`. Each `review` emits `loraReviewed`
 with the new status, so a listener can load an approved LoRA without polling the catalog. These
-events come from the TS service only. Without `version`, the row gets the next version of its owner
+events come from the TS service only. Each emit joins the transaction of its change, so a failed
+event write rolls the change back. Without `version`, the row gets the next version of its owner
 and name. A taken version fails with `lora.version.exists`. `review` takes `'approved'` or
 `'rejected'` and an optional reason. A later decision replaces an earlier one, so a reviewer can
 withdraw an approval. `review` of an id that the tenant and the system catalog do not hold fails
@@ -270,7 +271,11 @@ the trainer. It puts the LoRA file in slot 0 and a `TrainSummary` in slot 1, and
 the sha256 and the size of each. `url_get` and `url_put` of `launchwright.lora` fit `get` and `put`
 too. They use the standard library, and an error holds the method and the HTTP status, never the
 URL. `UrlBlobs.of(settings)` gives the same `get` and `put` with the wait of
-`transferTimeoutSeconds` (default 600 seconds without a byte). When the call is done, the control side registers the row with
+`transferTimeoutSeconds` (default 600 seconds without a byte). A transfer resolves the host once
+and connects to the checked address. It refuses a host with a loopback, private, link-local,
+CGNAT, multicast or reserved address unless `transferAllowPrivate` is true. It follows no
+redirect, and a GET body over `transferMaxBytes` fails. Each refusal raises `lora.call.transfer`
+with `reason` `private_address`, `redirect` or `too_large` in its context. When the call is done, the control side registers the row with
 `TrainCallRegistrar(storage, catalog).register(call, result["outputs"], ...)`. The registrar checks
 the summary, copies the file to the catalog key and registers a `pending` row.
 
@@ -333,6 +338,8 @@ below:
 | Key | Default | Meaning |
 |---|---|---|
 | `transferTimeoutSeconds` | `600` | The seconds without a byte before a transfer of `UrlBlobs.of(settings)` fails. |
+| `transferMaxBytes` | `2147483648` (2 GiB) | The largest GET body of `UrlBlobs.of(settings)`. The body is held in memory. |
+| `transferAllowPrivate` | `false` | True lets `UrlBlobs.of(settings)` reach a loopback, private or link-local address, for example a MinIO store on the host network. |
 | `table` | `lora_loras` | The table name for Python. Set it when `db.tables.lora.loras` renames the table. |
 | `trainer.default` | `fake` | The trainer that `TrainerManager.driver()` gives. |
 | `trainer.drivers.<name>.command` | per driver | The argv prefix of the tool. |

@@ -40,7 +40,7 @@ Kind `GpuProvider` (config path `gpu.fleet`, spec version `1`): `env_policy`, `k
 
 | Driver | Env policy | Capabilities | Config keys |
 |---|---|---|---|
-| `runpod` | `trusted` (`SECURE`), `untrusted` (`COMMUNITY`) | `logs`, `registryAuth`, `selfDestroy`; `pullCredential` with a credential source | `apiKey` (required), `cloudType`, `restUrl`, `graphqlUrl`, `logsUrl`, `timeoutSeconds`, `registry` |
+| `runpod` | `trusted` (`SECURE`), `untrusted` (`COMMUNITY`) | `logs`, `registryAuth`, `selfDestroy`; `pullCredential` with a credential source | `apiKey` (required), `cloudType`, `restUrl`, `graphqlUrl`, `logsUrl`, `timeoutSeconds`, `logsTimeoutSeconds` (10: a pause of the log stream this long ends `logs`), `registry` |
 | `runpod-serverless` | as `runpod` | `serverless`, `registryAuth` | the `runpod` keys, `workersMax`, `idleTimeoutSeconds`, `executionTimeoutSeconds`, `flashboot` |
 | `vast` | `untrusted` | `logs`, `selfDestroy`; `pullCredential` with a credential source | `apiKey` (required), `baseUrl`, `timeoutSeconds`, `registry` |
 | `local-docker` | `trusted` | `logs`, `registryAuth` | `hosts` (required): `name`, `dockerHost`, `gpus`, `vramGb`, `gpuCount`, `gpuName`, `volumes`, `network`; `currency`, `registry` |
@@ -87,17 +87,22 @@ Kind `GpuProvider` (config path `gpu.fleet`, spec version `1`): `env_policy`, `k
 
 ## The host join
 
-Kind `HostJoin` (config path `gpu.fleet.join`, manager kind `gpu.fleet.join`, spec version `1`):
-`key(label)` gives a `JoinKey(key, server)` for one host, or `None` when a host joins nothing. A
-host join gives a rented host a way into a private network, where the broker has no public
-address. Each call gives a key that no other call gave. A driver never logs a key and never puts
-one in an error, and the repr of `JoinKey` leaves the key out.
+Kind `HostJoin` (config path `gpu.fleet.join`, manager kind `gpu.fleet.join`, spec version `2`).
+A host join gives a rented host a way into a private network, where the broker has no public
+address. A driver never logs a key and never puts one in an error, and the repr of `JoinKey`
+leaves the key out.
 
-| Driver | What `key(label)` does | Config keys |
+| Method | Does |
+|---|---|
+| `key(label)` | Gives a `JoinKey(key, server, id)` for one host, or `None` when a host joins nothing. Each call gives a key that no other call gave. `id` is the id of the key at the network, or `None`. |
+| `discard(key)` | Deletes a key that no host used. A key that the network no longer holds, or a key with no `id`, is no error. |
+| `remove(label)` | Removes the node of the host `label` from the network. The node name is `node_name(label)`: `lw-host-` and the last 12 hex digits of the host id. A host with no node is no error. |
+
+| Driver | What it does | Config keys |
 |---|---|---|
-| `none` | Gives `None`. The host env gets no join key. The default. | none |
-| `tailscale` | Asks the tailnet API for one auth key per host. | `apiUrl`, `credentialFile` (required), `loginServer` (required), `tags` (required, 1 or more), `keyTtlSeconds` |
-| `fake` | Gives `<keyPrefix><n>` from a counter, and records each label in `labels`. | `loginServer`, `keyPrefix`, `fail` (each call raises `gpu.join.failed`) |
+| `none` | Gives `None`, and `discard` and `remove` do nothing. The host env gets no join key. The default. | none |
+| `tailscale` | Asks the tailnet API for one auth key per host, and deletes keys and devices through it. | `apiUrl`, `credentialFile` (required), `loginServer` (required), `tags` (required, 1 or more), `keyTtlSeconds`, `timeoutSeconds` |
+| `fake` | Gives `<keyPrefix><n>` with the id `fake-key-id-<n>` from a counter. It records each label of `key` in `labels`, each key id of `discard` in `discarded` and each label of `remove` in `removed`. | `loginServer`, `keyPrefix`, `fail` (each `key` call raises `gpu.join.failed`), `failRemove` (each `remove` and `discard` call raises it) |
 
 The join is `none` outside a dev run. Production runs with a public broker address, and no step
 of this section runs there. A `lw dev` run in fleet mode `rent` selects `tailscale` when the
@@ -110,11 +115,18 @@ The `tailscale` driver:
 - The key request is `POST <apiUrl>/api/v2/tailnet/-/keys` with the body
   `{ capabilities: { devices: { create: { reusable: false, ephemeral: true, preauthorized: true, tags } } }, expirySeconds }`.
   So a key is single-use, its node is ephemeral and already authorized, and it carries the host
-  tags. The tailnet `-` is the tailnet of the credential.
+  tags. The tailnet `-` is the tailnet of the credential. A key lives `keyTtlSeconds` (900, about
+  the boot time of a host).
+- `discard` is `DELETE <apiUrl>/api/v2/tailnet/-/keys/<id>`, with the `id` of the key create
+  reply.
+- `remove` reads `GET <apiUrl>/api/v2/tailnet/-/devices` and deletes each device whose `hostname`
+  is the node name of the host, with `DELETE <apiUrl>/api/v2/device/<nodeId>`.
+- A 404 on a delete means that the key or the device is already gone. Each tailnet API request
+  has the time limit `timeoutSeconds` (30).
 - The credential file holds one line. An OAuth client secret (prefix `tskey-client-`) buys an
-  access token at `POST <apiUrl>/api/v2/oauth/token` on each key call. The client needs the scope
-  `auth_keys` and the host tags. Any other line is an API access token and goes as the bearer
-  token.
+  access token at `POST <apiUrl>/api/v2/oauth/token` on each call. The client needs the scopes
+  `auth_keys` and `devices:core`, and the host tags. Any other line is an API access token and
+  goes as the bearer token.
 - The driver reads the file at each call, so a new secret needs no restart. It refuses a file
   with a group or other mode bit, and the message names `chmod 600`. Windows has no such mode.
 - The constructor is `TailscaleHostJoin(cfg, platform=, transport=)`, with keyword arguments
@@ -125,6 +137,34 @@ Before each `create`, the fleet calls `key(label)` of its join (`Fleet(..., join
 call raises `gpu.join.failed` before the host row and before `create`, so no host starts. The
 error context holds `driver`, and `status` and `what` for an API answer. It holds no key and no
 credential.
+
+The fleet ends the life of each key and each node:
+
+- A `create` that fails without `uncertain` in its error context made no machine. The fleet calls
+  `discard(key)` before it tries the next offer. A rent that walks 10 offers so leaves no live
+  key. An `uncertain` create keeps its key, because a machine may run with it. The reaper
+  destroys that machine and removes its node.
+- After each destroy, by `release`, `reap` or a host released while its create ran, the fleet
+  calls `remove(label)`. It runs before the pull credential goes back.
+- The machine is already gone at that point, so a failed `remove` does not stop the release. It
+  logs an error with the `label`, and the operator deletes the node in the tailnet admin console.
+  A failed `discard` logs a warning, and the key expires after `keyTtlSeconds`.
+
+A rented host is the machine of a stranger, who can keep `tailscaled` running after the destroy.
+The tailnet ACL is the second line of defence. Give the host tags a reach to the broker address
+and port only, and to nothing else of the tailnet. For example, with the host tag
+`tag:example-host` and the broker on `tag:example-broker` port 8787:
+
+```json
+{
+  "grants": [
+    { "src": ["tag:example-host"], "dst": ["tag:example-broker"], "ip": ["tcp:8787"] }
+  ]
+}
+```
+
+A tailnet with the default allow-all policy lets a former host reach every service of the
+tailnet. Replace that policy before the first rent.
 
 ## The env policy
 
@@ -568,19 +608,22 @@ checkSeconds = 60
 tailscale = "tailscale"
 tailscaled = "tailscaled"
 timeoutSeconds = 60     # the daemon start, and one tailscale call
+daemonStopSeconds = 10  # the longest wait for tailscaled to end after its stop signal
 ```
 
 - The agent join. With `LW_JOIN_KEY` in its env, `run_agent` joins the network of the broker
   before its first broker call (`TailnetJoin`). It starts
   `tailscaled --tun=userspace-networking --state=mem: --socket=<temp folder>/tailscaled.sock --outbound-http-proxy-listen=127.0.0.1:<free port>`,
-  then runs `tailscale --socket=<path> up --auth-key=<key> --login-server=<LW_JOIN_SERVER> --hostname=lw-host-<id>`.
+  then runs `tailscale --socket=<path> up --auth-key=file:<temp folder>/auth-key --login-server=<LW_JOIN_SERVER> --hostname=lw-host-<id>`.
   `<id>` is the last 12 letters and digits of `LW_HOST_ID`. The state is in memory, so the host
   keeps no node key.
+- The key file has mode 0600 in the temp folder, and the agent deletes it when `up` ends. So the
+  process list of the host never shows the key.
 - Each broker call then goes through that HTTP proxy (`HttpBrokerClient(..., proxy=...)`). A
   download or an upload at a presigned URL of the object store goes direct.
 - A join that fails ends the agent with exit code 1 and one line, with the key as `<redacted>`.
   At stop, the agent runs `tailscale --socket=<path> logout`, ends the daemon and deletes the
-  temp folder. A host that dies leaves an ephemeral node, which the tailnet removes by itself.
+  temp folder. A daemon that runs `daemonStopSeconds` after its stop signal is killed. A host that dies leaves an ephemeral node, which the tailnet removes by itself.
 - The two binaries get the env without `LW_JOIN_KEY` and `LW_BROKER_TOKEN`. A replica and the
   update command never get `LW_JOIN_KEY`. A replica gets `LW_BROKER_PROXY`, the URL of the proxy,
   and passes it as `proxy` to its own `HttpBrokerClient`. Without a host join, the key is absent
@@ -715,8 +758,9 @@ is headed `Python key`.
 | `fleet.join.drivers.tailscale.credentialFile` | none (required) | The API credential file. A dev run sets it from the machine file. |
 | `fleet.join.drivers.tailscale.loginServer` | none (required) | The control server that a host joins. A dev run sets it from the machine file. |
 | `fleet.join.drivers.tailscale.tags` | none (required) | The tags of a host that joins, 1 or more. A dev run sets them from the machine file. |
-| `fleet.join.drivers.tailscale.keyTtlSeconds` | 3600 | The life of a join key. A dev run sets it from the machine file. |
-| `fleet.join.drivers.fake.loginServer`, `.keyPrefix`, `.fail` | `https://join.example.test`, `fake-join-key-`, `false` | The server, the key prefix and the failure switch of the `fake` join. |
+| `fleet.join.drivers.tailscale.keyTtlSeconds` | 900 | The life of a join key. A dev run sets it from the machine file. |
+| `fleet.join.drivers.tailscale.timeoutSeconds` | 30 | The time limit of one tailnet API request. |
+| `fleet.join.drivers.fake.loginServer`, `.keyPrefix`, `.fail`, `.failRemove` | `https://join.example.test`, `fake-join-key-`, `false`, `false` | The server, the key prefix and the two failure switches of the `fake` join. |
 | `plan` | `{}` | Inline `shapes`, `pools` and `models`. They replace those of `planFile` by name. |
 | `planFile` | none | A TOML file with `[shapes.<name>]`, `[pools.<name>]` and `[models."<service>"]`. |
 | `placement.intervalSeconds` | 30 | The time between two passes of `lw-fleet control`. |

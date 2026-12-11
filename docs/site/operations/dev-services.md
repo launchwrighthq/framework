@@ -32,8 +32,8 @@ sources:
   - modules/dev/ts/src/services/envfiles.mts
   - modules/dev/ts/src/services/test-services.mts
 synced:
-  commit: 10e73c36d
-  hash: sha256:6b641fb5af9cb899e3c8803a6423dd25eaa6049773396abad3b327e0e31804da
+  commit: 9f0160f6a
+  hash: sha256:fdba0304d05aee09aedd415878b2fc76d8bfb3af16db370c3843764840601cdc
 ---
 
 # Dev Services
@@ -531,7 +531,8 @@ describes env slices.
 ### Ports {#ports}
 
 The registry file `ports.json` in the config folder (`LW_CONFIG_DIR`, else
-`$XDG_CONFIG_HOME/launchwright`, else `~/.config/launchwright`) holds a lease for each port. A port is
+`$XDG_CONFIG_HOME/launchwright`, else `%LOCALAPPDATA%\launchwright` on Windows and `~/.config/launchwright`
+elsewhere) holds a lease for each port. A port is
 free when the process can bind it on every interface and on `127.0.0.1`. A lease stays after the run,
 so a surface gets the same port next time. When the preferred port is taken, the registry gives
 the next free port from it. A strict port fails the run with `dev.port.taken`, and a run that finds no
@@ -624,8 +625,9 @@ opens in its place.
 | `lw dev tailnet lan on <address> <allow...>`, `lan off` | Lets listed devices of the network open the address with no Tailscale app. |
 
 `status`, `doctor`, `local` and `lan` also run outside a project. A wrong command line exits 2
-before any change. `add` waits `dev.limits.tailnetLoginMs` (default 10 minutes) for a login in
-the browser when the machine has no auth key file.
+before any change. `add` passes the auth key file of the machine file to `tailscale up` as
+`--auth-key=file:<path>`, so the key is in no argument list and no output line. Without that file,
+`add` waits `dev.limits.tailnetLoginMs` (default 10 minutes) for a login in the browser.
 [The Dev Tailnet](../digging-deeper/tunnels.md#the-dev-tailnet) describes the tailnet policy, the
 machine file, local access, LAN access and the administrator step.
 
@@ -804,6 +806,7 @@ supervisor is the same on each platform, and only these calls differ:
 | Need | Linux and macOS | Native Windows |
 |---|---|---|
 | Shell of a surface and of a `dev.before` command | `/bin/sh -c <cmd>` | `cmd.exe /d /s /c "<cmd>"` |
+| The paths of `{envFile}` and `{config}` in a command | Single quotes | Double quotes. A path with `"`, `%` or a line break fails the run with `dev.surface.path`. |
 | Stop of a surface or a tunnel tool | SIGTERM to the process group, SIGKILL after the stop timeout | `taskkill /PID <pid> /T`, then the same with `/F` after the stop timeout |
 | Alive check | Signal 0 to the process group | The root pid, or one of its child processes, is in the process list |
 | Start time and command line of a pid | `/proc`, else `ps` | One PowerShell query of `Win32_Process`, within `dev.limits.psTimeoutMs` |
@@ -815,7 +818,8 @@ supervisor is the same on each platform, and only these calls differ:
 A signal ends a Node process on Windows at once, with no drain. So a command there writes a
 request file into the private config folder and sends no signal. Where this page names SIGTERM,
 SIGKILL, SIGHUP or a process group, native Windows uses the row of this table. Ctrl-C in the
-terminal drains the run on each platform.
+terminal drains the run on each platform. A run guard step that fails for a process that still
+runs writes one line to the terminal of the run, and the guard keeps that process.
 
 > [!NOTE]
 > `taskkill` without `/F` asks a process to close, and a console program can ignore it. Such a

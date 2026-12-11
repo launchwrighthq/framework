@@ -10,6 +10,7 @@ import {
   ciConfig,
   DEFAULT_IMAGE_APPS,
   DOCKERFILE_STUB,
+  DOCKERIGNORE_STUB,
   imageApps,
   parseWorkflow,
   renderStubs,
@@ -199,6 +200,7 @@ describe('the workflow stubs', () => {
     expect(await writeDockerfiles(dir, apps)).toEqual([
       { file: 'apps/api/Dockerfile', state: 'written' },
       { file: 'apps/admin/Dockerfile', state: 'written' },
+      { file: DOCKERIGNORE_STUB, state: 'written' },
     ]);
     for (const file of ['apps/api/Dockerfile', 'apps/admin/Dockerfile']) {
       const text = readFileSync(join(dir, file), 'utf8');
@@ -211,6 +213,7 @@ describe('the workflow stubs', () => {
     expect(await writeDockerfiles(dir, apps, { check: true })).toEqual([
       { file: 'apps/api/Dockerfile', state: 'same' },
       { file: 'apps/admin/Dockerfile', state: 'same' },
+      { file: DOCKERIGNORE_STUB, state: 'same' },
     ]);
   });
 
@@ -218,7 +221,25 @@ describe('the workflow stubs', () => {
     const dir = mkdtempSync(join(tmpdir(), 'lw-ci-docker-'));
     mkdirSync(join(dir, 'apps', 'api'), { recursive: true });
     copyFileSync(join(STUBS_DIR, '..', '..', DOCKERFILE_STUB), join(dir, DOCKERFILE_STUB));
-    expect(await writeDockerfiles(dir, [{ name: 'api', runtime: 'node', path: 'apps/api' }], { check: true })).toEqual([{ file: DOCKERFILE_STUB, state: 'same' }]);
+    copyFileSync(join(STUBS_DIR, '..', '..', DOCKERIGNORE_STUB), join(dir, DOCKERIGNORE_STUB));
+    expect(await writeDockerfiles(dir, [{ name: 'api', runtime: 'node', path: 'apps/api' }], { check: true })).toEqual([
+      { file: DOCKERFILE_STUB, state: 'same' },
+      { file: DOCKERIGNORE_STUB, state: 'same' },
+    ]);
+  });
+
+  it('keeps the installed packages, the lw state and every env file but the example out of the build context', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lw-ci-docker-'));
+    await writeDockerfiles(dir, [{ name: 'api', runtime: 'node', path: 'apps/api' }]);
+    const rules = readFileSync(join(dir, DOCKERIGNORE_STUB), 'utf8')
+      .split('\n')
+      .filter((line) => line !== '' && !line.startsWith('#'));
+    expect(rules).toEqual(['**/node_modules', '**/.venv', '**/__pycache__', '.git', '.lw', '.env', '.env.*', '**/.env', '**/.env.*', '!**/.env.example']);
+  });
+
+  it('writes no ignore file for a project with no image app', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lw-ci-docker-'));
+    expect(await writeDockerfiles(dir, [])).toEqual([]);
   });
 
   it('release.yml creates the release with the changelog section of the tag as its notes', async () => {

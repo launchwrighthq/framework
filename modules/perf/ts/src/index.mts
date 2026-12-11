@@ -3,6 +3,7 @@ export {
   DEFAULT_RUNS,
   DEFAULT_SERVE_TIMEOUT_MS,
   MAX_RUNS,
+  originUrl,
   pagePath,
   PERF_FORMS,
   type PerfBudget,
@@ -37,6 +38,6 @@ export { type BudgetBreach, budgetLine, budgetOf, checkBudget } from './services
 export { type CompareRow, compareSummaries, type Comparison, readSummary, type Verdict, verdict } from './services/compare.mts';
 export { CHROMIUM_INSTALL, type ChromiumSource, findChromium, playwrightBrowsers } from './services/chromium.mts';
 export { type LighthouseRequest, type LighthouseRunner, lighthouseRunner } from './services/lighthouse.mts';
-export { PROBE_INTERVAL_MS, probeStatus, type Served, type ServeDeps, type ServedProcess, startServer, startShell } from './services/serve.mts';
+export { PROBE_INTERVAL_MS, probeStatus, type Served, type ServeDeps, type ServedProcess, type SignalHost, startServer, startShell, stopOnSignals } from './services/serve.mts';
 export { PERF_DIR, pageStem, type PerfRunDeps, type PerfRunRequest, type PerfRunResult, runIdOf, runPerf } from './services/run.mts';
 export { compareLines, runLines, table } from './services/print.mts';

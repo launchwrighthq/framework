@@ -83,8 +83,9 @@ export function surfaceValues(
 /**
  * The env of a surface process: `base`, without every env file key that the slice leaves out,
  * plus the slice and `extra`. So a key that the shell exported does not leak into a surface that must not see it.
- * With `root`, `<root>/.venv/bin` comes first on `PATH` when that folder exists, so a Python
- * command of the project runs without `uv run`.
+ * With `root`, the tool folders come first on `PATH`, each one only when it exists:
+ * `<cwd>/node_modules/.bin`, `<root>/node_modules/.bin`, then `<root>/.venv/bin`. So a Node or
+ * Python command of the project, such as `vite`, runs without `pnpm exec` or `uv run`.
  */
 export function childEnv(
   base: Record<string, string | undefined>,
@@ -92,13 +93,17 @@ export function childEnv(
   slice: Record<string, string>,
   extra: Record<string, string>,
   root?: string,
+  cwd?: string,
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(base)) if (value !== undefined) env[key] = value;
   for (const key of Object.keys(fileValues)) if (!Object.hasOwn(slice, key)) delete env[key];
   const out = { ...env, ...slice, ...extra };
-  const venv = root === undefined ? undefined : join(root, '.venv', 'bin');
-  if (venv !== undefined && existsSync(venv)) out.PATH = out.PATH ? `${venv}${delimiter}${out.PATH}` : venv;
+  if (root === undefined) return out;
+  const folders = [cwd, root].filter((dir) => dir !== undefined).map((dir) => join(dir, 'node_modules', '.bin'));
+  folders.push(join(root, '.venv', 'bin'));
+  const tools = [...new Set(folders)].filter((dir) => existsSync(dir));
+  if (tools.length > 0) out.PATH = [...tools, ...(out.PATH ? [out.PATH] : [])].join(delimiter);
   return out;
 }
 

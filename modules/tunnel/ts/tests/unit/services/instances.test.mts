@@ -34,13 +34,13 @@ describe('renderNodeName', () => {
 });
 
 describe('upArgs', () => {
-  it('sends the login server, the node name, the tags and the auth key', () => {
-    expect(upArgs({ ...JOIN, tags: ['tag:dev', 'tag:web'], authKey: 'tskey-auth-fake-0001' })).toEqual([
+  it('sends the login server, the node name, the tags and the path of the auth key file', () => {
+    expect(upArgs({ ...JOIN, tags: ['tag:dev', 'tag:web'], authKeyFile: '/cfg/tailnet-authkey' })).toEqual([
       'up',
       '--login-server=https://control.example.test',
       '--hostname=shop-bench',
       '--advertise-tags=tag:dev,tag:web',
-      '--auth-key=tskey-auth-fake-0001',
+      '--auth-key=file:/cfg/tailnet-authkey',
     ]);
   });
 
@@ -90,13 +90,13 @@ describe('joinInstance', () => {
   it('makes the state folder, starts the daemon, runs tailscale up and stops the daemon', async () => {
     const t = await tailnet();
     const lines: string[] = [];
-    const result = await joinInstance('shop', { ...JOIN, authKey: 'tskey-auth-fake-0001', upTimeoutMs: 600_000, onLine: (line) => lines.push(line) }, t.deps);
+    const result = await joinInstance('shop', { ...JOIN, authKeyFile: '/cfg/tailnet-authkey', upTimeoutMs: 600_000, onLine: (line) => lines.push(line) }, t.deps);
     const socket = t.socket('shop');
     expect(result).toEqual({ dnsName: 'shop-bench.tailnet.test', joined: true });
     expect(t.tools.started).toEqual([socket]);
     expect(t.tools.stopped).toEqual([socket]);
-    expect(t.tools.calls).toContain(`${socket} up --login-server=https://control.example.test --hostname=shop-bench --advertise-tags=tag:dev --auth-key=tskey-auth-fake-0001`);
-    expect(t.tools.options.find((o) => o.secrets)).toMatchObject({ secrets: ['tskey-auth-fake-0001'], timeoutMs: 600_000 });
+    expect(t.tools.calls).toContain(`${socket} up --login-server=https://control.example.test --hostname=shop-bench --advertise-tags=tag:dev --auth-key=file:/cfg/tailnet-authkey`);
+    expect(t.tools.options.find((o) => o.timeoutMs === 600_000)).toBeDefined();
     expect(lines).toEqual(['To authenticate, visit: https://login.example.test/a/1']);
     expect(await exists(join(t.root, 'shop'))).toBe(true);
     expect(await exists(join(t.root, 'shop', 'lw-daemon.pid'))).toBe(false);

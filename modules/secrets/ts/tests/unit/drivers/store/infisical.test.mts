@@ -52,6 +52,18 @@ describe('InfisicalSecretsDriver', () => {
     expect((error as Error).message).not.toContain('wrong-client-secret');
   });
 
+  it('keeps the response body out of every error of the cause chain', async () => {
+    cloud.reset({});
+    const d = new InfisicalSecretsDriver({ siteUrl: cloud.url, ...INFISICAL, clientSecret: 'wrong-client-secret' });
+    const error = await d.get('KEY_A').catch((err: unknown) => err);
+    const chain: unknown[] = [];
+    for (let at: unknown = error; at instanceof Error; at = at.cause) chain.push({ message: at.message, context: (at as LaunchwrightError).context });
+    expect(chain).toHaveLength(2);
+    // The stub answers the failed login with error "UnauthorizedError" and message "Invalid credentials".
+    expect(JSON.stringify(chain)).not.toMatch(/UnauthorizedError|Invalid credentials/);
+    expect(chain[1]).toMatchObject({ context: { status: 401 } });
+  });
+
   it('refuses a redirect and sends the bearer token to no other host', async () => {
     cloud.reset({ KEY_A: 'a' });
     const trap = await redirectTrap();

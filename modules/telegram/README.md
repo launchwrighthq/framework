@@ -158,7 +158,7 @@ Section `telegram`:
 | `confirm.ttlMs` | 10 min | The life of a `confirm` dialog without its own `ttlMs`. |
 | `wizards.ttlMs` | 30 min | The life of a wizard session when the wizard has no `ttlMs`. |
 | `loader.cadenceMs` | 1500 | The ms between the animation edits of a `loader` without its own `cadenceMs`. A loader backs off at most `transport.floodCapSec`. |
-| `alerts.windowMs` | 5 min | The mute window of a repeated alert. The project passes it to `AdminAlertSink` as `windowMs`. |
+| `alerts.windowMs` | 5 min | The mute window of a repeated alert of a sink that `TELEGRAM_ALERTS` makes. |
 
 ## Bots added at run time
 

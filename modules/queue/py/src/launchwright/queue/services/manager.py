@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
+import psycopg
 from launchwright.kernel import (
     BootError,
     Clock,
@@ -29,6 +30,7 @@ from ..settings import QueueSettings
 from .affinity import Affinity
 from .effect_store import EffectStore, effect_store
 from .effects import Done, EffectQuota, NotDone
+from .enqueue import enqueue_psycopg
 from .job import Backoff, JobDef
 from .kinds import KindContracts, RemoteJob
 from .lanes import LaneRoutes, Lanes
@@ -68,6 +70,12 @@ class QueueManager(Manager[QueueDriver]):
         self.lanes = Lanes(settings.lanes, settings.default_lane)
         result_max, page_max = settings.result_max_bytes, settings.effects.page_max
         self._factories["postgres"] = lambda cfg: PostgresQueueDriver(
+            cfg, result_max_bytes=result_max, effect_page_max=page_max
+        )
+        self._factories["rabbitmq"] = lambda cfg: RabbitMqQueueDriver(
+            cfg, result_max_bytes=result_max, effect_page_max=page_max
+        )
+        self._factories["bullmq"] = lambda cfg: BullMqQueueDriver(
             cfg, result_max_bytes=result_max, effect_page_max=page_max
         )
         self._factories["fake"] = lambda cfg: FakeQueueDriver(
@@ -137,13 +145,15 @@ class QueueManager(Manager[QueueDriver]):
         id: str | None = None,
         affinity: str | None = None,
         notify: str | None = None,
+        conn: psycopg.AsyncConnection[Any] | None = None,
     ) -> str:
         """Enqueue a job on the default driver and return its id. A model goes in as JSON.
         ``id`` is a caller job id (a UUID), and ``affinity`` limits the claim to a worker of
         that affinity. ``notify`` is a resume event that the end of the job resumes. A
         ``remote_job`` reference is checked against its kind contract: ``queue.kind.unknown``,
         ``queue.kind.owner.missing`` and ``queue.payload.invalid``. With no kinds folder, its
-        payload goes as it is."""
+        payload goes as it is. ``conn`` is an open psycopg transaction: the row commits with it
+        and gets no wake, and a driver without job rows raises ``queue.capability``."""
         kind = job if isinstance(job, str) else job.kind
         max_attempts = job.max_attempts if isinstance(job, JobDef) else self.settings.max_attempts
         if isinstance(job, JobDef) and job.payload is not None and isinstance(payload, dict):
@@ -152,18 +162,19 @@ class QueueManager(Manager[QueueDriver]):
         contracts = self.kinds() if isinstance(job, RemoteJob) else None
         if contracts is not None:
             contracts.check_dispatch(kind, data, load_apps(self.kinds_root()))
-        return await self.driver().enqueue(
-            kind,
-            data,
-            notify=notify,
-            tenant_id=tenant_id,
-            run_at=run_at,
-            priority=priority,
-            dedupe_key=dedupe_key,
-            max_attempts=max_attempts,
-            id=id,
-            affinity=affinity,
-        )
+        options: dict[str, Any] = {
+            "notify": notify,
+            "tenant_id": tenant_id,
+            "run_at": run_at,
+            "priority": priority,
+            "dedupe_key": dedupe_key,
+            "max_attempts": max_attempts,
+            "id": id,
+            "affinity": affinity,
+        }
+        if conn is not None:
+            return (await enqueue_psycopg(conn, kind, data, driver=self.driver(), **options)).id
+        return await self.driver().enqueue(kind, data, **options)
 
     def _lanes(self, lanes: list[str] | None) -> list[str] | None:
         """The lanes of a worker: the argument, else settings ``worker.lanes``."""

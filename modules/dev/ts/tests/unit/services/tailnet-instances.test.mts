@@ -23,10 +23,15 @@ const FULL_FILE = [
 ].join('\n');
 
 describe('joinOptions', () => {
-  it('sends the login server, the node name, the tags and the auth key of a full machine file', () => {
+  it('sends the login server, the node name, the tags and the auth key file of a full machine file', () => {
     const machine = readMachineFile(FULL_FILE, FACTS, parse);
-    const key = 'fixture-auth-key';
-    expect(upArgs(joinOptions(machine, { name: 'web', broker: false }, key))).toEqual(['up', `--login-server=${FULL.loginServer}`, `--hostname=dev-web-${FULL.machine}`, `--advertise-tags=${FULL.tags[0]}`, `--auth-key=${key}`]);
+    expect(upArgs(joinOptions(machine, { name: 'web', broker: false }, machine.authKeyFile))).toEqual([
+      'up',
+      `--login-server=${FULL.loginServer}`,
+      `--hostname=dev-web-${FULL.machine}`,
+      `--advertise-tags=${FULL.tags[0]}`,
+      `--auth-key=file:${machine.authKeyFile}`,
+    ]);
     expect(upArgs(joinOptions(machine, { name: 'hub', broker: true }))).toEqual(['up', `--login-server=${FULL.loginServer}`, `--hostname=dev-hub-${FULL.machine}`, `--advertise-tags=${FULL.brokerTags[0]}`]);
   });
 

@@ -53,18 +53,23 @@ describe('adminScript', () => {
     );
   });
 
-  it('loads the address daemon before the program daemon on darwin', () => {
+  it('writes the program daemon before it loads the address daemon on darwin', () => {
     const script = adminScript(install('darwin'));
+    const program = script.indexOf('/Library/LaunchDaemons/dev.launchwright.tailnet.plist');
     const address = script.indexOf("launchctl bootstrap system '/Library/LaunchDaemons/dev.launchwright.tailnet.address.plist'");
-    const program = script.indexOf("launchctl bootstrap system '/Library/LaunchDaemons/dev.launchwright.tailnet.plist'");
-    expect(address).toBeGreaterThan(0);
-    expect(program).toBeGreaterThan(address);
+    expect(program).toBeGreaterThan(0);
+    expect(address).toBeGreaterThan(program);
+    expect(script).not.toContain("launchctl bootstrap system '/Library/LaunchDaemons/dev.launchwright.tailnet.plist'");
   });
 
   it('gives a PowerShell script on win32 with the hosts block, the task and the Defender rule', () => {
     const script = adminScript(install('win32'));
     expect(script.split('\r\n').slice(0, 3)).toEqual([expect.stringMatching(/^# Written by "lw dev tailnet"\./), "$ErrorActionPreference = 'Stop'", "$hosts = 'C:\\Windows\\System32\\drivers\\etc\\hosts'"]);
     expect(script).toContain(`$kept += @('${HOSTS_BEGIN}', '127.0.0.2 shop-bench.tailnet.test', '${HOSTS_END}')\r\n`);
+    // The hosts file stays UTF-8 with no byte order mark, so a line outside the block keeps a character outside ASCII.
+    expect(script).toContain('foreach ($line in [System.IO.File]::ReadAllLines($hosts, (New-Object System.Text.UTF8Encoding $false))) {');
+    expect(script).toContain('[System.IO.File]::WriteAllLines($hosts, [string[]]$kept, (New-Object System.Text.UTF8Encoding $false))');
+    expect(script).not.toContain('-Encoding ascii');
     expect(script).toContain("[System.IO.File]::WriteAllLines('C:\\machine\\launchwright-tailnet-task.xml', [string[]]@('<Task version=");
     expect(script).toContain("Register-ScheduledTask -TaskName 'launchwright-tailnet'");
     expect(script).toContain("\r\nNew-NetFirewallRule -DisplayName 'launchwright-tailnet' -Direction Inbound");
@@ -104,8 +109,8 @@ describe('adminSummary', () => {
   it('names the hosts file and each file that the script writes', () => {
     expect(adminSummary(install('darwin'))).toEqual([
       'writes the launchwright block in /etc/hosts',
-      'writes /Library/LaunchDaemons/dev.launchwright.tailnet.address.plist',
       'writes /Library/LaunchDaemons/dev.launchwright.tailnet.plist',
+      'writes /Library/LaunchDaemons/dev.launchwright.tailnet.address.plist',
     ]);
   });
 });

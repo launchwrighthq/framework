@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from launchwright.db import uuidv7
 from sqlalchemy.dialects import postgresql
 
-__all__ = ['metadata', 'abtests_events', 'analytics_dirty_hours', 'analytics_events', 'analytics_rollup_state', 'analytics_rollups', 'analytics_snapshots', 'analytics_stat_buckets', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audit_log', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_hosts', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_message', 'payments_entitlements', 'payments_events', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'webhooks_deliveries', 'webhooks_endpoints']
+__all__ = ['metadata', 'abtests_events', 'analytics_dirty_hours', 'analytics_events', 'analytics_rollup_state', 'analytics_rollups', 'analytics_snapshots', 'analytics_stat_buckets', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audit_log', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_hosts', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_message', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'webhooks_deliveries', 'webhooks_endpoints']
 
 metadata = sa.MetaData()
 
@@ -374,6 +374,7 @@ auth_link_tokens = sa.Table(
     sa.Column('kind', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=True),
     sa.Column('visitor_id', sa.Text(), nullable=True),
+    sa.Column('audience', sa.Text(), nullable=True),
     sa.Column('intent', sa.Text(), nullable=True),
     sa.Column('continuation', postgresql.JSONB(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
@@ -517,6 +518,7 @@ auth_visitors = sa.Table(
     sa.Column('cookie_hash', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Uuid(as_uuid=False), nullable=True),
     sa.Column('pending_user_id', sa.Text(), nullable=True),
+    sa.Column('pending_audience', sa.Text(), nullable=True),
     sa.Column('first_touch', postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
     sa.Column('referral', postgresql.JSONB(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
@@ -815,6 +817,7 @@ mail_outbox = sa.Table(
     metadata,
     sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
     sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=True),
+    sa.Column('user_id', sa.Text(), nullable=True),
     sa.Column('kind', sa.Text(), nullable=False),
     sa.Column('payload', postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb"), info={'personal': 'json-null'}),
     sa.Column('recipient', sa.Text(), nullable=False, info={'personal': 'hash'}),
@@ -1051,6 +1054,21 @@ ops_status_message = sa.Table(
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
 )
 
+payments_credits = sa.Table(
+    'payments_credits',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('driver', sa.Text(), nullable=False),
+    sa.Column('ref', sa.Text(), nullable=False),
+    sa.Column('payment_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('amount', sa.BigInteger(), nullable=False),
+    sa.Column('currency', sa.CHAR(3), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.ForeignKeyConstraint(['payment_id'], ['payments_payments.id'], name='payments_credits_payment_id_payments_payments_id_fk', ondelete='CASCADE', onupdate='NO ACTION'),
+    sa.Index('payments_credits_driver_ref_payment_id_index', 'driver', 'ref', 'payment_id', unique=True),
+    sa.Index('payments_credits_payment_id_index', 'payment_id', unique=False),
+)
+
 payments_entitlements = sa.Table(
     'payments_entitlements',
     metadata,
@@ -1142,6 +1160,7 @@ payments_payments = sa.Table(
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('settled_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('last_error', sa.Text(), nullable=True),
+    sa.Column('checked_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
     sa.ForeignKeyConstraint(['order_id'], ['payments_orders.id'], name='payments_payments_order_id_payments_orders_id_fk', ondelete='CASCADE', onupdate='NO ACTION'),
@@ -1149,6 +1168,7 @@ payments_payments = sa.Table(
     sa.Index('payments_payments_driver_provider_ref_index', 'driver', 'provider_ref', unique=True),
     sa.Index('payments_payments_driver_charge_ref_index', 'driver', 'charge_ref', unique=False),
     sa.Index('payments_payments_driver_state_created_at_index', 'driver', 'state', 'created_at', unique=False),
+    sa.Index('payments_payments_driver_state_updated_at_index', 'driver', 'state', 'updated_at', unique=False),
     sa.Index('payments_payments_order_id_index', 'order_id', unique=False),
     sa.Index('payments_payments_proof_index', 'proof', unique=False),
 )

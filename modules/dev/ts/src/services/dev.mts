@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { appModuleKeys, type EnvRegistry, findModuleEnv, type SliceOptions } from '@launchwrighthq/env';
 import { LaunchwrightError, messageOf, projectStamp, type Stamp, systemClock } from '@launchwrighthq/kernel';
-import { shq } from '@launchwrighthq/kernel/text';
+import { surfaceCommand } from './process-platform.mts';
 import type { TunnelManager } from '@launchwrighthq/tunnel';
 import { type DevLimits, WEBHOOK_PORTS } from '../config.mts';
 import { appSurfaceEnv, forwardTargets } from './app-surfaces.mts';
@@ -383,15 +383,13 @@ async function specBuilder(
       if (replica !== undefined) extra.LW_REPLICA = String(replica);
       if (port !== undefined) extra.PORT = String(port);
       if (urls[name]) extra.LW_TUNNEL_URL = urls[name];
-      const cmd = s.cmd
-        .replaceAll('{port}', port === undefined ? '' : String(port))
-        .replaceAll('{envFile}', shq(envFile))
-        .replaceAll('{config}', config === undefined ? '' : shq(config));
+      const cmd = surfaceCommand(hostPlatform(ctx.host), s.cmd, { envFile, ...(port === undefined ? {} : { port }), ...(config === undefined ? {} : { config }) });
+      const cwd = isAbsolute(s.cwd) ? s.cwd : join(ctx.root, s.cwd);
       out.push({
         name,
         cmd,
-        cwd: isAbsolute(s.cwd) ? s.cwd : join(ctx.root, s.cwd),
-        env: childEnv(ctx.env, values, slice, extra, ctx.root),
+        cwd,
+        env: childEnv(ctx.env, values, slice, extra, ctx.root, cwd),
         foreground: s.foreground,
         ...(s.stopTimeoutMs !== undefined ? { stopTimeoutMs: s.stopTimeoutMs } : {}),
       });

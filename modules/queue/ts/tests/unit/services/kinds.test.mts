@@ -97,9 +97,14 @@ describe('KindContracts', () => {
     );
   });
 
-  it.each(['postgres', 'rabbitmq', 'bullmq', 'fake'])('passes a Python owner app on driver %s', async (driver) => {
+  it.each(['postgres', 'rabbitmq', 'bullmq'])('passes a Python owner app on driver %s', async (driver) => {
     const contracts = await loaded([TRANSCRIBE]);
     expect(contracts.checkDriver('media.transcribe', driver, [{ name: 'ai', runtime: 'python' }])).toBeUndefined();
+  });
+
+  it('refuses the fake driver for a Python owner app, because no Python worker reads its memory', async () => {
+    const contracts = await loaded([TRANSCRIBE]);
+    expect(codeOf(() => contracts.checkDriver('media.transcribe', 'fake', [{ name: 'ai', runtime: 'python' }]))).toBe('queue.kind.driver');
   });
 
   it('passes any driver for a node owner app or an owner with no runtime', async () => {

@@ -117,9 +117,17 @@ export class InfisicalSecretsDriver extends BaseDriver implements SecretsDriver 
       if (!(cause instanceof LaunchwrightError)) throw cause;
       const status = cause.context.status;
       if (status === 401 || status === 403) this.token = undefined;
-      throw this.fail(op, key, failureReason(cause.code, status), cause);
+      throw this.fail(op, key, failureReason(cause.code, status), withoutDetail(cause, status));
     }
   }
+}
+
+/** The kernel error without its provider message, which quotes the response body. */
+function withoutDetail(error: LaunchwrightError, status: unknown): LaunchwrightError {
+  if (error.context.detail === undefined) return error;
+  const context = { ...error.context };
+  delete context.detail;
+  return new LaunchwrightError(error.code, `infisical: HTTP ${String(status)}`, { context });
 }
 
 /** The reason in the message of a failed call, from the kernel error code and the status. */

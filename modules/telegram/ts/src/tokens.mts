@@ -13,6 +13,7 @@ import type { InboundDedupe } from './engine/services/transport.mts';
 import type { MenuSync } from './menu/services/menu-sync.mts';
 import type { ProfileSync } from './menu/services/profile-sync.mts';
 import type { ReleaseMenuSync } from './menu/services/release-sync.mts';
+import type { AdminAlertSinkFactory } from './services/alert.mts';
 import type { BlockedSet } from './services/blocked.mts';
 import type { RateGateManager, SessionManager, StateManager, VaultManager } from './services/managers.mts';
 import type { ChatStore } from './services/chats.mts';
@@ -58,3 +59,5 @@ export const TELEGRAM_LINKS = token<TelegramLinks>('telegram.links');
 export const TELEGRAM_REACH = token<ReachProbe>('telegram.reach');
 /** The webhook, menu and profile duties of a bot that the registry adds or adopts. */
 export const TELEGRAM_BOT_SYNC = token<BotSync>('telegram.botSync');
+/** Makes an `AdminAlertSink` with the mute window of config `telegram.alerts.windowMs`, the state store, the clock and the log. */
+export const TELEGRAM_ALERTS = token<AdminAlertSinkFactory>('telegram.alerts');

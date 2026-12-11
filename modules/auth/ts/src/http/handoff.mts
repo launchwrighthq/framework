@@ -1,9 +1,10 @@
 // The handoff between devices and surfaces, and the visitor routes:
 // web login, the PWA claim, the visitor poll and the visitor claim of a PWA manifest.
 import { TENANT_SCOPE } from '@launchwrighthq/db';
-import type { HandlerArgs, RequestContext } from '@launchwrighthq/http';
+import type { HandlerArgs, HttpError, RequestContext } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
 import type { FirstTouch } from '../schema/index.mts';
+import { DEFAULT_AUDIENCE, routeAudience } from '../services/audiences.mts';
 import { withCookies } from '../services/cookies.mts';
 import { authError, parseInput } from '../services/errors.mts';
 import { attachSession } from '../services/guard.mts';
@@ -38,7 +39,8 @@ export async function startHandoff({ ctx, input }: HandlerArgs): Promise<Respons
   const tenantId = ctx.get(TENANT_SCOPE).tenantId;
   if (actor !== undefined) {
     const kinds: Record<typeof target, LinkTokenKind> = { web: 'web-login', pwa: 'pwa-claim', telegram: 'connect', app: 'app-link' };
-    const { token, row } = await tokens.mint({ tenantId, kind: kinds[target], userId: actor.userId, intent: target === 'web' || target === 'pwa' ? 'sign-in' : 'link' });
+    const intent = target === 'web' || target === 'pwa' ? 'sign-in' : 'link';
+    const { token, row } = await tokens.mint({ tenantId, kind: kinds[target], userId: actor.userId, audience: actor.audience ?? DEFAULT_AUDIENCE, intent });
     return Response.json({ url: handoffUrl(ctx, target, token), expiresAt: row.expiresAt.toISOString() });
   }
   if (target !== 'telegram' && target !== 'pwa') throw authError(401, 'auth.unauthenticated', 'Sign in first');
@@ -67,19 +69,29 @@ async function openFor(ctx: RequestContext, userId: string, method: string): Pro
 /**
  * `POST /auth/handoff/claim` `{ token }`: spends a `web-login` or `pwa-claim` token and opens a
  * session of its user here. It serves `claimSession` of `client`. A spent, expired or unknown
- * token gives 410 `auth.handoff.invalid`.
+ * token, and a token minted in another session audience than the route's, give 410
+ * `auth.handoff.invalid`. A token of another audience stays unspent.
  */
 export async function claimHandoff({ ctx, input }: HandlerArgs): Promise<Response> {
   const { token } = parseInput(z.object({ token: z.string().min(1) }), input);
-  const row = await ctx.get(LINK_TOKENS).spend(ctx.get(TENANT_SCOPE).tenantId, token, ['web-login', 'pwa-claim']);
-  if (row?.userId == null) throw authError(410, 'auth.handoff.invalid', 'The link is not valid. Start again');
+  const tokens = ctx.get(LINK_TOKENS);
+  const tenantId = ctx.get(TENANT_SCOPE).tenantId;
+  const kinds = ['web-login', 'pwa-claim'] as const;
+  const live = await tokens.peek(tenantId, token, kinds);
+  if (live === null || (live.audience ?? DEFAULT_AUDIENCE) !== routeAudience(ctx.route)) throw invalidHandoff();
+  const row = await tokens.spend(tenantId, token, kinds);
+  if (row?.userId == null) throw invalidHandoff();
   return openFor(ctx, row.userId, 'handoff');
+}
+
+function invalidHandoff(): HttpError {
+  return authError(410, 'auth.handoff.invalid', 'The link is not valid. Start again');
 }
 
 /**
  * `GET /auth/handoff/wait`: the poll of a visitor browser after a Telegram confirm. The first poll
  * after the confirm takes the pending user in one locked update and gets the session; every other
- * poll gets `{ waiting: true }`.
+ * poll gets `{ waiting: true }`. Only a poll in the session audience of the confirm takes the user.
  */
 export async function waitHandoff({ ctx }: HandlerArgs): Promise<Response> {
   const visitors = ctx.get(VISITORS);
@@ -87,7 +99,7 @@ export async function waitHandoff({ ctx }: HandlerArgs): Promise<Response> {
   const value = visitors.cookieOf(ctx.req);
   const visitor = value === undefined ? undefined : await visitors.find(tenantId, value);
   if (visitor === undefined) return Response.json({ waiting: true });
-  const userId = await visitors.takePending(tenantId, visitor.id);
+  const userId = await visitors.takePending(tenantId, visitor.id, { audience: routeAudience(ctx.route) });
   if (userId === null) return Response.json({ waiting: true });
   return openFor(ctx, userId, 'handoff');
 }

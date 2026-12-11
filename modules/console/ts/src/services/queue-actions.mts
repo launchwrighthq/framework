@@ -7,6 +7,7 @@ import type { AuditLog } from '@launchwrighthq/audit';
 import type { Db } from '@launchwrighthq/db';
 import { type Actor, LaunchwrightError, optionalPeer } from '@launchwrighthq/kernel';
 import { type SQL, sql } from 'drizzle-orm';
+import { importQueue } from './peer-imports.mjs';
 import { effectsTable, jobsTable, type QueueScope, rowsOf, visible } from './queue-read.mts';
 import { actionApplies, heldEvent, type JobAction, type QueueJobState, settledEvent } from './queue-rules.mts';
 import type { EffectDecisionView, QueueActionView } from './queue-wire.mts';
@@ -80,7 +81,7 @@ async function requeue(tx: Db, action: 'replay' | 'release', id: string): Promis
 const QUEUE_PACKAGE = '@launchwrighthq/queue';
 
 /** The part of the `queue` module that the cancel action calls. A project without the peer type-checks console with this. */
-interface QueuePackage {
+export interface QueuePackage {
   cancelJob(db: Db, id: string, now: SQL): Promise<{ outcome: 'cancelled' | 'requested'; wakes: readonly WokenJob[] }>;
 }
 
@@ -90,7 +91,7 @@ interface QueuePackage {
  * running job keeps its event until its worker ends it.
  */
 async function cancel(tx: Db, id: string): Promise<Changed> {
-  const queue = await optionalPeer<QueuePackage>(QUEUE_PACKAGE, () => import(/* @vite-ignore */ QUEUE_PACKAGE) as Promise<QueuePackage>);
+  const queue = await optionalPeer<QueuePackage>(QUEUE_PACKAGE, importQueue);
   if (queue === undefined) {
     throw new LaunchwrightError('console.queue.peer', `The cancel action needs the package ${QUEUE_PACKAGE}. Install the queue module.`, { context: { package: QUEUE_PACKAGE } });
   }

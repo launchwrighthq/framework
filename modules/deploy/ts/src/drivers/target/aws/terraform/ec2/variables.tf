@@ -193,8 +193,8 @@ variable "ssh_cidrs" {
   description = "The IPv4 source ranges of the rule on port 22, for the compose rollout over SSH. An empty list creates no rule."
 
   validation {
-    condition     = !contains(var.ssh_cidrs, "0.0.0.0/0") && alltrue([for c in var.ssh_cidrs : can(cidrnetmask(c))])
-    error_message = "ssh_cidrs must hold IPv4 ranges, and never 0.0.0.0/0: port 22 does not open to every peer."
+    condition     = alltrue([for c in var.ssh_cidrs : can(cidrnetmask(c)) && can(regex("/([89]|[12][0-9]|3[0-2])$", c))])
+    error_message = "ssh_cidrs must hold IPv4 ranges with a prefix of /8 or longer: port 22 never opens to a wide range such as 0.0.0.0/0 or 0.0.0.0/1."
   }
 }
 

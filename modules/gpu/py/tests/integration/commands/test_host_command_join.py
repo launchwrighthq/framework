@@ -46,14 +46,23 @@ while True:
 """
 
 CLI_STUB = """#!{python}
-import os, pathlib, sys
+import os, pathlib, stat, sys
 log = pathlib.Path({log!r})
 with log.open("a") as out:
     out.write("tailscale " + " ".join(sys.argv[1:]) + "\\n")
     own = sorted(k for k in os.environ if k.startswith("LW_"))
     out.write("tailscale env " + ",".join(own) + "\\n")
+    if "up" in sys.argv:
+        given = next(a for a in sys.argv if a.startswith("--auth-key=")).split("=", 1)[1]
+        file = pathlib.Path(given.removeprefix("file:"))
+        key = file.read_text()
+        mode = stat.S_IMODE(file.stat().st_mode)
+        out.write(f"tailscale key file {{mode:o}} {{key == {key!r}}}\\n")
+    if "logout" in sys.argv:
+        socket = next(a for a in sys.argv if a.startswith("--socket=")).split("=", 1)[1]
+        gone = not (pathlib.Path(socket).parent / "auth-key").exists()
+        out.write(f"tailscale key file gone {{gone}}\\n")
 if "up" in sys.argv and pathlib.Path({fail!r}).exists():
-    key = next(a for a in sys.argv if a.startswith("--auth-key=")).split("=", 1)[1]
     sys.stderr.write("backend error: invalid key " + key + "\\n")
     sys.exit(1)
 """
@@ -69,7 +78,9 @@ class Stubs:
         self.tailscale = self._write(folder / "tailscale", CLI_STUB)
 
     def _write(self, path: Path, text: str) -> str:
-        script = text.format(python=sys.executable, log=str(self.log), fail=str(self.fail))
+        script = text.format(
+            python=sys.executable, log=str(self.log), fail=str(self.fail), key=KEY
+        )
         path.write_text(script, encoding="utf-8")
         path.chmod(0o755)
         return str(path)
@@ -169,17 +180,29 @@ async def test_joins_before_the_first_broker_call_and_sends_each_call_through_th
         f"{BROKER}/v1/hosts/register",
         f"{BROKER}/v1/hosts/beat",
     ]
-    daemon, up, up_env = proxy.seen[0][1]
+    daemon, up, up_env, key_file = proxy.seen[0][1]
     socket = next(a for a in daemon.split() if a.startswith("--socket="))
+    folder = Path(socket.split("=", 1)[1]).parent
     assert daemon == (
         f"tailscaled --tun=userspace-networking --state=mem: {socket} "
         f"--outbound-http-proxy-listen=127.0.0.1:{proxy.port}"
     )
-    assert up == f"tailscale {socket} up --auth-key={KEY} --login-server={SERVER} --hostname={NODE}"
+    assert up == (
+        f"tailscale {socket} up --auth-key=file:{folder / 'auth-key'} "
+        f"--login-server={SERVER} --hostname={NODE}"
+    )
+    assert KEY not in up
+    # The stub read the key from a file with mode 0600.
+    assert key_file == "tailscale key file 600 True"
     # The binaries get no join key and no broker token in their env.
     assert up_env == "tailscale env LW_BROKER_URL,LW_HOST_ID,LW_JOIN_SERVER"
-    assert stubs.lines()[3::2] == [f"tailscale {socket} logout", "tailscaled stopped"]
-    assert not Path(socket.split("=", 1)[1]).parent.exists()
+    assert stubs.lines()[4:] == [
+        f"tailscale {socket} logout",
+        up_env,
+        "tailscale key file gone True",
+        "tailscaled stopped",
+    ]
+    assert not folder.exists()
     replica_env = spawner.processes[0].spec.env
     assert replica_env[BROKER_PROXY] == f"http://127.0.0.1:{proxy.port}"
     assert "LW_JOIN_KEY" not in replica_env

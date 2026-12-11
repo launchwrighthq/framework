@@ -13,7 +13,7 @@
     "./store/testing": "./src/store/testing/index.mts"
   },
   "launchwright": {
-    "fixtures": ["contract"]
+    "fixtures": ["contract", "models.json"]
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",

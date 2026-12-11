@@ -22,8 +22,9 @@ lw deploy rollback aws --to v41
    `state.bucket` the target refuses to plan.
 4. `terraform plan` with `app_name`, `aws_region`, the image pinned as `repo@digest`, and the
    release env as `app_secrets`. Variables reach Terraform through a mode 0600 var file in a
-   temp folder, never the command line. The plan file is in a temp folder too.
-5. `apply` runs that plan file. Fargate: the target waits until the ECS deployment is
+   temp folder, never the command line. The plan file holds those values, so the target reads
+   it into memory and deletes its temp folder before `plan` returns.
+5. `apply` writes the plan to a new private temp folder, runs it, and deletes the folder. Fargate: the target waits until the ECS deployment is
    `COMPLETED` and every task runs the build digest. A `FAILED` deployment (the circuit breaker)
    stops with `deploy.rollout.unhealthy`. ec2 mode: after Terraform, the app rolls out on the
    box with compose over SSH, as `lw-deploy-compose-ssh` describes.

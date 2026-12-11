@@ -18,3 +18,17 @@ export function stampOf(opts: StampOption): DriverStamp {
 export function appStamp(c: Container): DriverStamp {
   return c.get(CONFIG).section<Stamp>('stamp');
 }
+
+/**
+ * The app of this process and its `instance` label, `<app>@<host>`, as the Python `Target`
+ * gives them. Both are absent outside an app. The Victoria drivers take their defaults from it.
+ */
+export interface AppTarget {
+  app?: string;
+  instance?: string;
+}
+
+/** The driver option `target`. The managers pass `appTarget` of the container. */
+export interface TargetOption {
+  target?: AppTarget;
+}

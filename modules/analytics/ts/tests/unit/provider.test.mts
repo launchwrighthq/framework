@@ -86,6 +86,13 @@ describe('analyticsProvider', () => {
     expect(tiktok.context.key).toBe('analytics.pixels.drivers.tiktok.accessToken');
   });
 
+  it('fails boot in GA4 server mode when no ga4 tag has an API secret', async () => {
+    const err = await bootError({ ga4: { mode: 'server', measurementId: 'G-ABC123XYZ9', drivers: { fake: {} } } });
+    expect(err).toMatchObject({ code: 'analytics.ga4.secret', context: { module: 'analytics', key: 'analytics.ga4.tags', envFile: '.env.local' } });
+    const ok = await boot({ ga4: { mode: 'server', measurementId: 'G-ABC123XYZ9', drivers: { fake: { apiSecret: 'fake-secret' } } } });
+    await ok.shutdown();
+  });
+
   it('fails boot for an unknown pixel driver, a bad analytics key and an unknown cache driver', async () => {
     expect((await bootError({ pixels: { default: 'snap' } })).context.key).toBe('analytics.pixels.default');
     const bad = await bootError({ presence: { slotMs: 5 } });

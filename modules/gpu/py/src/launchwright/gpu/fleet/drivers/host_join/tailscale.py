@@ -1,12 +1,14 @@
 """The ``tailscale`` host join: one auth key per host from the tailnet API.
 
-- A key is ``POST /api/v2/tailnet/-/keys``: not reusable, ephemeral, preauthorized, with the host
-  tags and ``expirySeconds``. The tailnet ``-`` is the tailnet of the credential.
-- The credential file holds one line. An OAuth client secret (``tskey-client-...``) buys an
-  access token at ``POST /api/v2/oauth/token`` first; the client needs the scope ``auth_keys``
-  and the host tags. Any other line is an API access token and goes as the bearer token.
-- The driver reads the file at each call, so a new secret needs no restart. It refuses a file
-  that the group or others can read, except on Windows, where a mode says nothing.
+- A key is ``POST /api/v2/tailnet/-/keys`` (the tailnet ``-`` is that of the credential): not
+  reusable, ephemeral, preauthorized, with the host tags and ``expirySeconds``.
+- ``discard`` deletes ``/api/v2/tailnet/-/keys/<id>``. ``remove`` deletes ``/api/v2/device/<id>``
+  for each device of ``GET /api/v2/tailnet/-/devices`` with the node name of the host. A 404 is
+  no error.
+- The credential file holds one line, read at each call. An OAuth client secret
+  (``tskey-client-...``) buys an access token at ``POST /api/v2/oauth/token`` first, with the
+  scopes ``auth_keys`` and ``devices:core`` and the host tags. Other text is an API access token.
+- The driver refuses a file that the group or others can read, except on Windows (no mode).
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ import stat
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 from launchwright.kernel import (
@@ -29,13 +31,16 @@ from launchwright.kernel import (
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-from .contract import HOST_JOIN_SPEC_VERSION, JoinKey, join_error
+from .contract import HOST_JOIN_SPEC_VERSION, JoinKey, join_error, node_name
 
 DRIVER = "tailscale"
 OAUTH_PREFIX = "tskey-client-"
 TOKEN_PATH = "/api/v2/oauth/token"
 KEYS_PATH = "/api/v2/tailnet/-/keys"
-TIMEOUT_MS = 30_000
+DEVICES_PATH = "/api/v2/tailnet/-/devices"
+DEVICE_PATH = "/api/v2/device/"
+#: A delete of a key or a device that the network no longer holds.
+GONE = (404,)
 
 
 class TailscaleJoinConfig(BaseModel):
@@ -47,7 +52,10 @@ class TailscaleJoinConfig(BaseModel):
     login_server: str = Field(min_length=1)
     #: A key that an OAuth client makes must carry tags.
     tags: tuple[str, ...] = Field(min_length=1)
-    key_ttl_seconds: int = Field(default=3600, ge=1)
+    #: About the boot time of a host: an unused key stays valid no longer than that.
+    key_ttl_seconds: int = Field(default=900, ge=1)
+    #: The time limit of one tailnet API request.
+    timeout_seconds: float = Field(default=30.0, gt=0)
 
 
 def wide_mode(mode: int, platform: str) -> bool:
@@ -109,9 +117,13 @@ class TailscaleHostJoin(BaseDriver):
         self.platform = platform
         self._client = httpx.Client(transport=transport)
 
-    def _post(self, what: str, call: ProviderCall) -> Any:
+    def _post(self, what: str, call: ProviderCall, allow: tuple[int, ...] = ()) -> Any:
         options = ProviderOptions(
-            area="gpu.join", supplier=self.name, what=what, timeout_ms=TIMEOUT_MS
+            area="gpu.join",
+            supplier=self.name,
+            what=what,
+            allow=allow,
+            timeout_ms=round(self.config.timeout_seconds * 1000),
         )
         try:
             return provider_request(client_send_sync(self._client), call, options).body
@@ -142,13 +154,16 @@ class TailscaleHostJoin(BaseDriver):
             )
         return token
 
+    def _bearer(self) -> dict[str, str]:
+        token = self._access_token(read_credential(self.config.credential_file, self.platform))
+        return {"authorization": f"Bearer {token}"}
+
     def key(self, label: str) -> JoinKey | None:
         config = self.config
-        token = self._access_token(read_credential(config.credential_file, self.platform))
         call = ProviderCall(
             url=self._url(KEYS_PATH),
             method="POST",
-            headers={"authorization": f"Bearer {token}"},
+            headers=self._bearer(),
             json=key_body(config.tags, config.key_ttl_seconds),
         )
         reply = self._post("the join key create", call)
@@ -157,4 +172,29 @@ class TailscaleHostJoin(BaseDriver):
             raise join_error(
                 "the tailnet API gave no join key", driver=self.name, what="join key", host=label
             )
-        return JoinKey(key, config.login_server)
+        key_id = reply.get("id")
+        return JoinKey(key, config.login_server, key_id if isinstance(key_id, str) else None)
+
+    def discard(self, key: JoinKey) -> None:
+        if key.id is None:
+            return
+        url = self._url(f"{KEYS_PATH}/{quote(key.id, safe='')}")
+        call = ProviderCall(url=url, method="DELETE", headers=self._bearer())
+        self._post("the join key delete", call, GONE)
+
+    def remove(self, label: str) -> None:
+        headers = self._bearer()
+        name = node_name(label)
+        listed = self._post(
+            "the device list", ProviderCall(url=self._url(DEVICES_PATH), headers=headers)
+        )
+        devices = listed.get("devices") if isinstance(listed, dict) else None
+        for device in devices if isinstance(devices, list) else []:
+            if not isinstance(device, dict) or device.get("hostname") != name:
+                continue
+            device_id = device.get("nodeId") or device.get("id")
+            if not isinstance(device_id, str) or not device_id:
+                continue
+            url = self._url(DEVICE_PATH + quote(device_id, safe=""))
+            call = ProviderCall(url=url, method="DELETE", headers=headers)
+            self._post("the device delete", call, GONE)

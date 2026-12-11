@@ -44,6 +44,17 @@ function send(command: string, ...args: unknown[]): void {
   }
 }
 
+/** Keeps the user id in storage only with an analytics grant: it writes the id with one and removes it without. */
+function syncStoredUser(s: State): void {
+  try {
+    const storage = storageOf(s.opts);
+    if (!s.opts.consent.allowed('analytics')) storage?.removeItem(USER_KEY);
+    else if (s.user) storage?.setItem(USER_KEY, s.user);
+  } catch (error) {
+    if (!(error instanceof DOMException)) throw error;
+  }
+}
+
 function remembered(s: State): string | null {
   try {
     return storageOf(s.opts)?.getItem(USER_KEY) ?? null;
@@ -55,9 +66,13 @@ function remembered(s: State): string | null {
 
 /**
  * The address with each credential query value replaced by `redacted`, and no fragment: a Mini App
- * carries its signed launch data there. A relative address stays relative.
+ * carries its signed launch data there. A relative address stays relative. An address that `URL`
+ * cannot parse throws `analytics.ga4.invalid` with field `page_location`.
  */
 export function redactAddress(address: string, secret: readonly string[] = SECRET_PARAMS): string {
+  if (!URL.canParse(address, 'https://redact.invalid')) {
+    throw new LaunchwrightError('analytics.ga4.invalid', 'GA4 page_location: the address is not a URL', { context: { field: 'page_location' } });
+  }
   const url = new URL(address, 'https://redact.invalid');
   for (const key of secret) if (url.searchParams.has(key)) url.searchParams.set(key, 'redacted');
   url.hash = '';
@@ -140,6 +155,7 @@ export function initAnalytics(opts: AnalyticsOptions): void {
     watching: false,
   };
   setState(s);
+  s.stops.push(opts.consent.subscribe(() => syncStoredUser(s)));
   if (transport === 'gtag' && s.loader === 'off') {
     if (s.dev) report(s, new LaunchwrightError('analytics.ga4.off', 'The GA4 loader of this surface is "off", so every analytics call is a no-op.', { context: { tags: tags.map((t) => t.measurementId) } }), 'init');
     return;
@@ -205,10 +221,18 @@ function emit(s: State, event: string | Ga4Event, params: Record<string, unknown
 export function pageView(path: string, title?: string): void {
   const s = state();
   if (s === undefined) return;
+  let pagePath: string;
+  try {
+    pagePath = redactAddress(path, s.secret);
+  } catch (error) {
+    if (!(error instanceof LaunchwrightError)) throw error;
+    report(s, error, 'page_view');
+    return;
+  }
   const address = here(s);
   const page = { ...(address ? { page_location: address } : {}), ...(title ? { page_title: title } : {}) };
   if (Object.keys(page).length > 0) send('set', page);
-  emit(s, 'page_view', page, { own: true, extra: { page_path: redactAddress(path, s.secret) } });
+  emit(s, 'page_view', page, { own: true, extra: { page_path: pagePath } });
 }
 
 /**
@@ -222,17 +246,17 @@ export function track(event: string | Ga4Event, params: object = {}): void {
   if (s !== undefined) emit(s, event, params as Record<string, unknown>, {});
 }
 
-/** The app's own opaque user id, also kept for the next launch. Never a provider id such as a Telegram id. */
+/**
+ * The app's own opaque user id. Never a provider id such as a Telegram id. With an analytics grant
+ * it is also kept in storage for the next launch. Before the grant it stays in memory, and a later
+ * grant writes it.
+ */
 export function setAnalyticsUser(userId: string): void {
   const s = state();
   if (!userId || s === undefined) return;
   s.user = userId;
   send('set', { user_id: userId });
-  try {
-    storageOf(s.opts)?.setItem(USER_KEY, userId);
-  } catch (error) {
-    if (!(error instanceof DOMException)) throw error;
-  }
+  syncStoredUser(s);
 }
 
 /** Forgets the user of this device, at sign-out. */

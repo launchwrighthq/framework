@@ -85,7 +85,8 @@ function surfaceTags(ga4: Record<string, unknown>): SurfaceTag[] {
  * sections of the project. It reads `analytics.ga4` as the `analytics` module resolves it, without
  * an import of that module: a surface with a tag, outside mode `server`, whose loader is `worker`.
  * The loader of a surface is the loader that one of its tags sets, else `loader.<surface>` (default
- * `web: worker`, `mini: main`).
+ * `web: worker`, `mini: main`). `modules/analytics/fixtures/ga4/partytown-cases.json` holds the
+ * cases that the tests of both modules run, so a rule change in `analytics` fails here too.
  */
 export function partytownTargets(sections: Record<string, unknown>): BuildTarget[] {
   const ga4 = record(record(sections.analytics).ga4);

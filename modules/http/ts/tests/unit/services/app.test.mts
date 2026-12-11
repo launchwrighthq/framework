@@ -103,6 +103,25 @@ describe('buildHonoApp: handlers', () => {
     expect(calls).toBe(0);
   });
 
+  it.each([
+    ['a query name', '/items/9?q=1&q=2', { method: 'POST' }, 'query'],
+    ['a form field', '/items/9', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'q=1&q=2' }, 'body'],
+  ])('answers 400 http.input.conflict for %s repeated with two values', async (_name, path, init, source) => {
+    const app = await bootApp({ http: { csrf: false } });
+    let calls = 0;
+    const hono = buildHonoApp(app, [routes((r) => r.post('/items/:id', () => void (calls += 1)))]);
+    const res = await hono.request(path, init);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: { code: 'http.input.conflict', message: `The input key "q" has two values in the ${source}.`, key: 'q', sources: [source, source] } });
+    expect(calls).toBe(0);
+  });
+
+  it('accepts a query name repeated with one value', async () => {
+    const app = await bootApp({ http: { csrf: false } });
+    const hono = buildHonoApp(app, [routes((r) => r.post('/items/:id', ({ input }) => input))]);
+    expect(await (await hono.request('/items/9?q=1&q=1', { method: 'POST' })).json()).toEqual({ q: '1', id: '9' });
+  });
+
   it('keeps a JSON body that is not an object as the input and compares nothing', async () => {
     const app = await bootApp({ http: { csrf: false } });
     const hono = buildHonoApp(app, [routes((r) => r.post('/items/:id', ({ input, body }) => ({ input, body })))]);

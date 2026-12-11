@@ -1,5 +1,5 @@
 {
-  "source": "Tailscale API answer shapes, from the OpenAPI schema of api.tailscale.com/api/v2 (schema Key) and the OAuth client page",
+  "source": "Tailscale API answer shapes, from the OpenAPI schema of api.tailscale.com/api/v2 (schemas Key and Device) and the OAuth client page",
   "routes": [
     {
       "method": "POST",
@@ -49,6 +49,45 @@
           }
         }
       ]
+    },
+    {
+      "method": "DELETE",
+      "url_prefix": "https://api.tailscale.com/api/v2/tailnet/-/keys/",
+      "responses": [{ "status": 200, "text": "" }]
+    },
+    {
+      "method": "GET",
+      "url": "https://api.tailscale.com/api/v2/tailnet/-/devices",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "devices": [
+              {
+                "id": "1000000000000001",
+                "nodeId": "nTEST1CNTRL",
+                "name": "lw-host-000000000001.tail-example.ts.net",
+                "hostname": "lw-host-000000000001",
+                "tags": ["tag:example-host"],
+                "addresses": ["100.64.0.11"]
+              },
+              {
+                "id": "1000000000000002",
+                "nodeId": "nTEST2CNTRL",
+                "name": "lw-broker.tail-example.ts.net",
+                "hostname": "lw-broker",
+                "tags": ["tag:example-broker"],
+                "addresses": ["100.64.0.2"]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "url_prefix": "https://api.tailscale.com/api/v2/device/",
+      "responses": [{ "status": 200, "text": "" }]
     }
   ]
 }

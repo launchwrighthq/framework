@@ -13,8 +13,8 @@ sources:
   - modules/mail/ts/src/services/peers.mts
   - modules/cache/ts/src/services/peers.mts
 synced:
-  commit: 54b8a7846
-  hash: sha256:4237c7777b408e6a0a7b95dc1783a44fa12dbf7630c352f69c00918919b34c24
+  commit: d7dc6c804
+  hash: sha256:29326bb9a95929124ae210ea69d04830c90f621c06c8b438f38f5fed3b2f243f
 ---
 
 # Providers
@@ -111,22 +111,26 @@ the kernel. It returns `undefined` when the package is not installed. Any other 
 
 A package ships its `.mts` sources, and `skipLibCheck` covers only `.d.ts` files. So a consumer's
 `tsc` checks the sources of each package that it imports. A literal `import('<peer>')` or
-`typeof import('<peer>')` then fails that check when the peer is absent. `auth`, `mail` and `cache`
-show the safe form: a variable specifier in `load`, and a local interface with only the members
-that the module calls. A job file of such a module exports a plain job definition typed with the
-local interface, and `schedule()` of the queue registers it.
+`typeof import('<peer>')` then fails that check when the peer is absent. The safe form keeps each
+literal import in a plain `services/peer-imports.mjs` file with a `peer-imports.d.mts` file beside
+it, as `auth`, `mail` and `notify` do. The compiler reads only the `.d.mts` file, which types the
+result with a local interface that lists only the members that the module calls. A job file of
+such a module exports a plain job definition typed with the local interface, and `schedule()` of
+the queue registers it.
 
-```ts
-const QUEUE_PEER = '@launchwrighthq/queue';
-const queue = await optionalPeer<QueuePeer>(QUEUE_PEER, () => import(/* @vite-ignore */ QUEUE_PEER));
+```js
+// services/peer-imports.mjs
+export const importQueue = () => import('@launchwrighthq/queue');
 ```
 
-No loader transforms an import with a variable specifier. Node then loads the peer itself, and
-Node only strips types. A peer whose sources need more, such as `llm` with its constructor
-parameter properties, fails to load in a Vitest worker that runs without `tsx`. For such a peer,
-keep the literal import in a plain `.mjs` file with a `.d.mts` file beside it, as
-`services/llm-peer.mjs` of `broadcasts` does. The compiler reads only the `.d.mts` file, and each
-loader still sees the literal. The `deps` gate step lists that file in `PEER_IMPORT_ALLOW`.
+```ts
+const queue = await optionalPeer<QueuePeer>('@launchwrighthq/queue', importQueue);
+```
+
+The literal goes through the loader of the app (tsx, Vite or a bundler), so the app gets one copy
+of the peer and its tokens. A variable specifier skips that loader: Node then loads a second copy
+from `node_modules`, and a token of that copy never matches the token that the app binds. The
+`deps` gate step lists each loader file in `PEER_IMPORT_ALLOW`.
 
 The kernel exports the shared shapes of two peers as types. For `queue`, they are `QueuePeer`,
 `PeerJobDef`, `PeerJobContext` and `PeerLeaderLock`. For `observe`, they are `ObservePeer`,

@@ -86,8 +86,8 @@ export interface ContractApp {
   runtime?: string;
 }
 
-/** The queue drivers that a Python worker runs. */
-const PYTHON_QUEUE_DRIVERS: readonly string[] = ['postgres', 'rabbitmq', 'bullmq', 'fake'];
+/** The queue drivers whose jobs a Python worker reads. The `fake` driver keeps its jobs in the memory of one process. */
+const PYTHON_QUEUE_DRIVERS: readonly string[] = ['postgres', 'rabbitmq', 'bullmq'];
 
 /** The apps of `contracts/apps.json` under `root` with their runtime, or undefined when the file is absent. */
 export function contractApps(root: string): ContractApp[] | undefined {

@@ -15,8 +15,8 @@ sources:
   - modules/db/ts/src/services/client.mts
   - modules/db/py/src/launchwright/db/services/commit.py
 synced:
-  commit: 54b8a7846
-  hash: sha256:33ff757a005c2d109f2ab3877710e7f1aa435510ccb595c63b4cc2cb43faab86
+  commit: 2a8fa7438
+  hash: sha256:f39c04c44b62e0ba33849ce2d64c0840951d96caa035a7130584f06de395a0c4
 ---
 
 # Kernel and Container
@@ -358,8 +358,8 @@ drops it. Outside a transaction, it runs `fn` at once. A failed `fn` makes `tran
 `@launchwrighthq/db/testing` runs each test in a transaction that never commits, so there a
 `db.transaction()` of the test acts as the outermost commit.
 
-In Python, `launchwright.db` adds the commit hook of a SQLAlchemy `AsyncConnection`, `AsyncSession`
-or `Session` when it is imported. A psycopg connection has no commit hook, so an in-process `emit`
+In Python, `launchwright.db` adds the commit hook of a SQLAlchemy `AsyncConnection` on psycopg, an
+`AsyncSession` or a `Session` when it is imported. A psycopg connection has no commit hook, so an in-process `emit`
 with one throws `kernel.event.executor`. A handler that fails after the commit is logged as
 `kernel.event.handler`. `await events.settled()` waits for the handlers that a commit started.
 

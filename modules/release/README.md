@@ -79,7 +79,9 @@ and a folder with no commit (`release.stamp.git`). Without CI, each of these giv
    `style` commits stay out, unless they are breaking. An empty group stays out.
 7. Run `release.verify`. A failure restores every file it wrote and commits nothing
    (`release.verify`).
-8. Commit `chore(release): vX.Y.Z` and create the annotated tag `vX.Y.Z`.
+8. Commit `chore(release): vX.Y.Z` and create the annotated tag `vX.Y.Z`. A failed tag keeps
+   the commit and stops with `release.tag`. The message holds the `git tag -a` command to run
+   after you fix the cause.
 9. With `--push`, run `git push --atomic origin <base> refs/tags/vX.Y.Z`. A refused push moves
    neither the branch nor the tag on `origin` (`release.push`). Without `--push`, print that command.
 
@@ -113,6 +115,9 @@ framework repo:
 - `layout: 'framework'` also refuses a release with a breaking change when the commits hold no
   upgrade note `docs/upgrading/X.Y.Z.md` (`release.upgrade.missing`). The message names the
   file and each breaking commit, and nothing is written. A dry run refuses too.
+- `layout: 'framework'` also refuses a release when a commit holds a `BREAKING CHANGE:` footer
+  and no `!` in its subject (`release.breaking.unmarked`). The message names each commit. Reword
+  the subject to `type(scope)!:`, so that the log shows the breaking change.
 - `layout: 'framework'` also refuses a release older than an upgrade note in `docs/upgrading/`
   (`release.upgrade.ahead`). The note means that the base branch holds the work of that
   version, so a patch would ship it. Release that version, or move the note out first.

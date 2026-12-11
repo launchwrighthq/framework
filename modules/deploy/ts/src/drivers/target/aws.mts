@@ -1,4 +1,4 @@
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import {
@@ -35,6 +35,23 @@ export type EcsCommand = DescribeServicesCommand | ListTasksCommand | DescribeTa
 export type EcsOutput = DescribeServicesCommandOutput | ListTasksCommandOutput | DescribeTasksCommandOutput;
 /** The part of the ECS client the target uses. Tests pass a stub. */
 export type EcsLike = SdkClient<EcsCommand, EcsOutput>;
+
+/** The `detail` of an aws plan: the Terraform folder, the plan bytes and whether it changes anything. */
+type PlanDetail = {
+  dir: string;
+  plan: Uint8Array;
+  changes: boolean;
+};
+
+/** Runs `use` with a plan file path in a new private temp folder, and removes the folder after it. */
+async function inPlanFolder<T>(use: (planFile: string) => Promise<T>): Promise<T> {
+  const tmp = await mkdtemp(join(tmpdir(), 'lw-tfplan-'));
+  try {
+    return await use(join(tmp, 'lw.tfplan'));
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
 
 export interface AwsTargetOptions {
   terraform?: TerraformRunner;
@@ -120,22 +137,21 @@ export class AwsTarget extends BaseDriver implements DeployTarget {
     return { ...base, image: pinnedImage(release), app_secrets: release.env ?? {} };
   }
 
+  /**
+   * The Terraform plan file holds the input values, such as `app_secrets` and the database
+   * password. It stays on disk only while Terraform writes it: the plan keeps its bytes in memory.
+   */
   async plan(release: Release): Promise<Plan> {
     checkRelease(release);
     checkEc2Ssh(this.cfg);
     const vars = this.vars(release);
     const dir = await this.prepareDir();
-    const tmp = await mkdtemp(join(tmpdir(), 'lw-tfplan-'));
-    const planFile = join(tmp, 'lw.tfplan');
-    let result;
-    try {
-      result = await this.tf.plan(dir, vars, planFile);
-    } catch (err) {
-      await rm(tmp, { recursive: true, force: true });
-      throw err;
-    }
+    const { result, bytes } = await inPlanFolder(async (planFile) => {
+      const planned = await this.tf.plan(dir, vars, planFile);
+      return { result: planned, bytes: await readFile(planFile) };
+    });
     const notes = [`terraform ${this.cfg.mode}: ${result.summary}`];
-    const detail = { dir, planFile, planDir: tmp, changes: result.changes };
+    const detail: PlanDetail = { dir, plan: bytes, changes: result.changes };
     if (this.cfg.mode === 'ec2') {
       const box = await this.box().catch((err: unknown) => {
         if (err instanceof LaunchwrightError && err.code === 'deploy.aws.host') return null;
@@ -160,8 +176,8 @@ export class AwsTarget extends BaseDriver implements DeployTarget {
     checkPlanTarget(plan, this.cfg.target, this.name);
     checkRelease(plan.release);
     checkEc2Ssh(this.cfg);
-    const d = plan.detail as { dir: string; planFile: string; planDir: string; changes: boolean } | undefined;
-    if (!d?.planFile) throw new LaunchwrightError('deploy.plan.stale', `${this.cfg.target}: the plan has no Terraform plan file. Run plan again.`, { context: { target: this.cfg.target } });
+    const d = plan.detail as PlanDetail | undefined;
+    if (!(d?.plan instanceof Uint8Array)) throw new LaunchwrightError('deploy.plan.stale', `${this.cfg.target}: the plan has no Terraform plan. Run plan again.`, { context: { target: this.cfg.target } });
     const stopped = (code: string, reason: string, outcome: 'failed' | 'skipped' = 'failed'): ApplyResult => ({
       target: this.cfg.target,
       release: plan.release.id,
@@ -171,22 +187,20 @@ export class AwsTarget extends BaseDriver implements DeployTarget {
       nodes: plan.nodes.map((n) => ({ node: n.node, outcome })),
     });
     if (plan.nodes.every((n) => n.action === 'keep')) {
-      await rm(d.planDir, { recursive: true, force: true });
       return { target: this.cfg.target, release: plan.release.id, status: 'applied', nodes: plan.nodes.map((n) => ({ node: n.node, outcome: 'unchanged' })) };
     }
-    try {
-      if (d.changes) {
-        try {
-          await this.tf.apply(d.dir, d.planFile);
-          hooks.onEvent?.({ node: null, step: 'terraform', ok: true });
-        } catch (err) {
-          const msg = messageOf(err);
-          hooks.onEvent?.({ node: null, step: 'terraform', ok: false, detail: msg });
-          return stopped('deploy.rollout.terraform', msg);
-        }
+    if (d.changes) {
+      try {
+        await inPlanFolder(async (planFile) => {
+          await writeFile(planFile, d.plan, { mode: 0o600 });
+          await this.tf.apply(d.dir, planFile);
+        });
+        hooks.onEvent?.({ node: null, step: 'terraform', ok: true });
+      } catch (err) {
+        const msg = messageOf(err);
+        hooks.onEvent?.({ node: null, step: 'terraform', ok: false, detail: msg });
+        return stopped('deploy.rollout.terraform', msg);
       }
-    } finally {
-      await rm(d.planDir, { recursive: true, force: true });
     }
     if (this.cfg.mode === 'ec2') {
       const box = await this.box();

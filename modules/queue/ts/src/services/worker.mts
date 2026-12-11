@@ -172,9 +172,13 @@ export class QueueWorker implements Worker {
     }
   }
 
-  /** Waits for work: a wake message of the lanes (`takeWake`), a driver `wait`, or the poll interval. */
+  /**
+   * Waits for work: a wake message of the lanes (`takeWake`), a driver `wait`, or the poll interval.
+   * A worker with no kind takes no wake message, because it can run none of their jobs.
+   */
   private async idle(signal: AbortSignal): Promise<void> {
     const { driver } = this.deps;
+    if (this.kinds().length === 0) return this.pause(signal);
     try {
       if (driver.takeWake) {
         const job = await driver.takeWake(this.opts.lanes ?? [], this.kinds(), this.owner, this.leaseMs, this.pollMs);

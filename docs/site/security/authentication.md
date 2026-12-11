@@ -34,8 +34,8 @@ sources:
   - modules/auth/py/src/launchwright/auth/services/api_keys.py
   - modules/auth/ts/src/services/mail-rule.mts
 synced:
-  commit: 14848def6
-  hash: sha256:4e10a32b45c14557b4699676dd68dd24546aa88d75f95bfe5ac5e77f2e8fc793
+  commit: 9f0160f6a
+  hash: sha256:a4f4fcf14967e1e997a71c2a8b4dae0b8abaf6dd4edb608ef35ffa7036780b8e
 ---
 
 # Authentication
@@ -663,6 +663,20 @@ auth: {
 },
 ```
 
+A handoff never moves a session to another [audience](#session-audiences):
+
+- A link token keeps the audience of the session that mints it, in column `auth_link_tokens.audience`.
+- A claim on the mount of another audience gives 410 `auth.handoff.invalid` and leaves the token
+  unspent. A token with no audience, such as one minted before the upgrade, is claimable on the
+  audience `default` only.
+- A Telegram confirm keeps the audience of the Mini App session, in column
+  `auth_visitors.pending_audience`. Only a poll on the mount of that audience gets the session.
+- `authRoutes(app, { audience: 'editor', prefix: '/studio/auth', handoff: false })` leaves
+  `handoff.start`, `handoff.claim` and `handoff.wait` out of one mount.
+
+The migration adds the two nullable columns and deletes no token. Run `lw db diff` and
+`lw db migrate` after the upgrade.
+
 ## The UI Screens {#the-ui-screens}
 
 The `ui` submodule gives the sign-in screens for Solid and React. They use the `ui` kit and the
@@ -783,18 +797,25 @@ async with session(engine) as s:
 
 | Function | Gives |
 |---|---|
-| `verify_session(session, token, *, transport="cookie", audience="default", tables=None, idle_ms=..., impersonation_idle_ms=..., now=None)` | The `Actor` of `launchwright.kernel` (`user_id`, `tenant_id`, `via='session'`, `impersonator_id`), or `None`. It follows the rules of the TypeScript `verify`. |
+| `verify_session(session, token, *, transport="cookie", audience="default", config=None, tables=None, idle_ms=None, impersonation_idle_ms=None, now=None)` | The `Actor` of `launchwright.kernel` (`user_id`, `tenant_id`, `via='session'`, `impersonator_id`), or `None`. It follows the rules of the TypeScript `verify`. |
 | `verify_api_key(session, key, *, table="api_keys", now=None, key_format=None)` | An `Actor` with `via='api-key'`, `scopes` and `key_id`, or `None` for a malformed, unknown, revoked or expired key. It follows the rules of `ApiKeyService.verify` of the `api` module. |
 
 - The caller reads the token from the header `Authorization: Session <token>` or from the
   cookie, and passes `transport`. A `bearer` session counts only with `transport="bearer"`.
 - `audience` names the [session audience](#session-audiences). A session of another audience
-  gives `None`. Pass the `idleMs` of that audience as `idle_ms`.
+  gives `None`.
+- `config` is the `auth` section of the shared config, for example `settings["auth"]`. It gives
+  the `idleMs` and `totpRequired` of the audience and `impersonation.idleMs`. An audience other
+  than `default` needs it, else the call raises `auth.sessions.config`. An audience that the
+  section does not hold raises `auth.audience.unknown`.
+- In an audience with `totpRequired`, a user session of a user without a confirmed TOTP secret
+  raises `auth.totp.required`, where the TS session guard answers 403. An impersonation is not
+  checked. Python reads the `totp` table of the built-in second factor only, and does not read
+  `totp.requiredFor`.
 - `tables` is the `db.tables.auth` map of the config, from table key to physical name. Without
   it, the names are `auth_<key>`. An unknown key raises `auth.tables.unknown`.
-- `idle_ms` and `impersonation_idle_ms` are `auth.sessions.idleMs` and `auth.impersonation.idleMs`
-  of the TS config. The defaults are those of TS: 7 days and 30 minutes. A value of 0 or less
-  raises `auth.sessions.idle`.
+- `idle_ms` and `impersonation_idle_ms` override the config. Without both, the defaults are those
+  of TS: 7 days and 30 minutes. A value of 0 or less raises `auth.sessions.idle`.
 - `table` is `db.tables.api.keys` of the config. `verify_api_key` finds the row by the stored
   lookup part and compares the SHA-256 hex of the key with `safe_equal`.
 - `key_format` is `ApiKeyFormat.from_config(keys)`, where `keys` is the `api.keys` section of the

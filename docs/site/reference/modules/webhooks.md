@@ -27,7 +27,7 @@ Outbound webhooks with HMAC signatures, SSRF guard, Retry-After, delivery log an
 | URL check | `checkEndpointUrl`, `endpointUrlShape`, `MAX_URL_LENGTH` |
 | Inbound | `verifyInbound`, `receiveInbound`, `lwSignature`, `hmacSha256Hex`, `standardWebhooks`, `InboundVerifier`, `dedupeInbound` (from `queue`) |
 | Tables | `endpoints`, `deliveries` (also from `@launchwrighthq/webhooks/schema`) |
-| Events | `endpointFailing` (`webhooks.endpoint_failing`), `endpointCreated`, `endpointUpdated`, `endpointDeleted`, `secretRotated` (`contracts/events/webhooks.json`). The endpoint events go through the kernel event bus after the change commits and never hold the secret. |
+| Events | `endpointFailing` (`webhooks.endpoint_failing`), `endpointCreated`, `endpointUpdated`, `endpointDeleted`, `secretRotated` (`contracts/events/webhooks.json`). The endpoint events go through the kernel event bus in the transaction of the change and never hold the secret. The outbox row commits with the change, and an in-process handler runs after the commit. |
 | Provider | `webhooksProvider` (requires `db`, `queue`, `secrets`, `rbac`), config schema `webhooksConfig` |
 | Leaves | `webhooksPermissions`: `webhooks.read`, `webhooks.write` |
 | Testing | `@launchwrighthq/webhooks/testing`: `webhooksTables`, `createWebhookTables(db)`, `recordingFetch(answer)` |

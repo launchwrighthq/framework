@@ -1,3 +1,4 @@
+import { readFile, writeFile } from 'node:fs/promises';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { Server } from '../drivers/server/contract.mts';
 import type { LoadSignal } from '../services/autoscaler.mts';
@@ -5,33 +6,36 @@ import type { RecordSet } from '../services/dns-sync.mts';
 import type { TerraformPlan, TerraformRunner } from '../services/terraform.mts';
 
 /**
- * Terraform in memory. plan() reports changes when the vars differ from the applied vars.
- * apply() keeps the planned vars and calls `onApply`. `outputs` is what output() answers.
+ * Terraform in memory. plan() writes the vars as JSON to the plan file, as Terraform writes the
+ * input values into its plan, and reports changes when they differ from the applied vars. apply()
+ * reads the vars back from the plan file it gets and calls `onApply`. `outputs` is what output()
+ * answers. `calls` records the plan file path of each plan and apply.
  */
 export class FakeTerraform implements TerraformRunner {
-  readonly calls: Array<{ verb: string; dir: string; backend?: Record<string, string>; vars?: Record<string, unknown> }> = [];
+  readonly calls: Array<{ verb: string; dir: string; backend?: Record<string, string>; vars?: Record<string, unknown>; planFile?: string }> = [];
   outputs: Record<string, unknown> = {};
   applied: Record<string, unknown> | null = null;
   failApply = false;
   onApply?: (vars: Record<string, unknown>) => void;
-  private readonly planned = new Map<string, Record<string, unknown>>();
 
   async init(dir: string, backend: Record<string, string>): Promise<void> {
     this.calls.push({ verb: 'init', dir, backend });
   }
 
   async plan(dir: string, vars: Record<string, unknown>, planFile: string): Promise<TerraformPlan> {
-    this.calls.push({ verb: 'plan', dir, vars });
-    this.planned.set(planFile, vars);
+    this.calls.push({ verb: 'plan', dir, vars, planFile });
+    await writeFile(planFile, JSON.stringify(vars));
     const changes = JSON.stringify(vars) !== JSON.stringify(this.applied);
     return { changes, summary: changes ? 'Plan: 0 to add, 1 to change, 0 to destroy.' : 'No changes.' };
   }
 
   async apply(dir: string, planFile: string): Promise<void> {
-    this.calls.push({ verb: 'apply', dir });
+    this.calls.push({ verb: 'apply', dir, planFile });
     if (this.failApply) throw new LaunchwrightError('deploy.terraform.apply', `terraform apply in ${dir} failed (exit 1): Error: creating ECS Service`, { context: { dir } });
-    const vars = this.planned.get(planFile);
-    if (!vars) throw new LaunchwrightError('deploy.terraform.apply', `no plan file ${planFile}`, { context: { dir } });
+    const text = await readFile(planFile, 'utf8').catch((cause: unknown) => {
+      throw new LaunchwrightError('deploy.terraform.apply', `no plan file ${planFile}`, { cause, context: { dir } });
+    });
+    const vars = JSON.parse(text) as Record<string, unknown>;
     this.applied = vars;
     this.onApply?.(vars);
   }

@@ -16,8 +16,8 @@ sources:
   - cli/src/commands/completion.mts
   - modules/harness/README.md
 synced:
-  commit: 3918d7d8d
-  hash: sha256:6ed6a31d42aa0e350461feb83b4383ab6dd0e684c2fc28bf02f4f462b895bcf5
+  commit: 9f0160f6a
+  hash: sha256:a0e358e2c86b61422f5a3455494fbaa00c4d8737fcd90dee2ae366f973366293
 ---
 
 # The lw CLI
@@ -149,6 +149,10 @@ A constant lookup is a `const` that holds `new Map([...])` or `new Set([...])` w
 literal, that the file does not export, and on which the file calls no `add`, `set`, `delete` or
 `clear`. The rule accepts it. A read inside `setTimeout` or `setInterval` in a component body is
 still a finding, because a timer that a render sets also runs on the server.
+
+A name that the file binds itself, such as `location` of a router hook, hides the browser global
+only in the scope that declares it. A `location` parameter of one function does not hide a read of
+the global `location` in another function.
 
 Keep state per reader in `requestState`
 ([Client Apps](../clients-ui/client-apps.md#state-per-request)), and read the browser after mount.

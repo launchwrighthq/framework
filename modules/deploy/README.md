@@ -565,7 +565,7 @@ of the root:
 | Variable | Default | What it does |
 |---|---|---|
 | `web_ingress_cidrs` | `["0.0.0.0/0"]` | The IPv4 source ranges of the security group rules on ports 80 and 443. Terraform refuses an empty list. |
-| `ssh_cidrs` | `[]` | The IPv4 source ranges of the rule on port 22. An empty list creates no rule. Terraform refuses `0.0.0.0/0`. |
+| `ssh_cidrs` | `[]` | The IPv4 source ranges of the rule on port 22. An empty list creates no rule. Terraform refuses a range with a prefix shorter than `/8`, so `0.0.0.0/0` and `0.0.0.0/1` fail. |
 | `deploy_ssh_public_key` | `""` | One `ssh-ed25519` public key line, or empty. Terraform refuses another form. |
 
 With `caddy.cloudflareOnly`, the target passes the IPv4 ranges of `cloudflare-ips.json` as
@@ -587,15 +587,22 @@ With a key, the first boot of a new box does these steps:
 A new box runs Ubuntu 24.04 in the architecture of `instance_type`, so `t4g.small` gets the
 arm64 image. Its root volume is encrypted. A live box keeps its image, its first-boot script and
 its volume: the instance ignores a change of `ami`, `user_data` and the `encrypted` key, so a
-plan never replaces a live box for them. To replace the box on purpose, run
+plan never replaces a live box for them. A plan prints the warning of the check
+`box_first_boot` when the live box ran older user data or has a plain root volume. Such a box can
+lack user `deploy` or keep a removed key. To replace the box on purpose, run
 `terraform apply -replace=module.ec2.aws_instance.app` in `.lw/deploy/<target>/ec2`. To encrypt
 the volume of a live box and keep the box, encrypt a copy of its snapshot and swap the volume by
 hand.
 
 The CI role of the root (`github_deploy_role_arn`, or the CodeBuild role) can run
-`terraform plan` of the root: its policy has the statement `TerraformRefreshRead`. The root also
-outputs `instance_role_name`, `vpc_id` and `box_subnet_id`, so a project attaches its own grants
-and resources to the box.
+`terraform plan` of the root: its policy has the statement `TerraformRefreshRead`. A plan
+refreshes the member password parameter of a shared cluster (`db_cluster`), so the statement
+`TerraformRefreshParameters` lets the role read that value. The state, which the role reads and
+writes, holds the password too. So any workflow of `github_repo` that runs on
+`github_deploy_branch` can assume the GitHub OIDC role and read the member database password.
+
+The root also outputs `instance_role_name`, `vpc_id` and `box_subnet_id`, so a project attaches
+its own grants and resources to the box.
 
 ## Server providers
 

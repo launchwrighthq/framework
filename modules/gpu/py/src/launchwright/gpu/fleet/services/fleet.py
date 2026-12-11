@@ -57,7 +57,7 @@ from ..drivers.gpu_provider.contract import (
     Quote,
     Shape,
 )
-from ..drivers.host_join.contract import HostJoin
+from ..drivers.host_join.contract import HostJoin, JoinKey
 from .env import BROKER_TOKEN, BROKER_URL, HOST_ID, JOIN_KEY, JOIN_SERVER, apply_env_policy
 from .images import pool_image
 from .manager import GpuFleetManager
@@ -190,14 +190,41 @@ class Fleet:
         self._destroys += 1
 
     async def _destroy(self, provider: GpuProvider, machine_id: str, label: str) -> None:
-        """Destroy one machine, then hand back its pull credential."""
+        """Destroy one machine, then remove its node and hand back its pull credential."""
         self._count_destroy(label)
         await asyncio.to_thread(provider.destroy, machine_id)
         await self._revoke(provider, label)
 
     async def _revoke(self, provider: GpuProvider, label: str) -> None:
+        await self._leave(label)
         if provider.supports(PULL_CREDENTIAL) and isinstance(provider, CredentialedProvider):
             await asyncio.to_thread(provider.revoke_credential, label)
+
+    async def _leave(self, label: str) -> None:
+        """Remove the node of a destroyed host. The machine is gone, so a failure cannot stop
+        the release: it logs an error, and the operator removes the node by hand."""
+        if self.join is None:
+            return
+        try:
+            await asyncio.to_thread(self.join.remove, label)
+        except LaunchwrightError as error:
+            log.error(
+                "the node of a destroyed host stays in the network; remove it by hand",
+                extra={"label": label, "code": error.code, "reason": error.message},
+            )
+
+    async def _discard(self, key: JoinKey | None, label: str) -> None:
+        """Delete the key of a create that made no machine. A failure logs a warning: the key
+        expires after ``keyTtlSeconds`` anyway."""
+        if key is None or self.join is None:
+            return
+        try:
+            await asyncio.to_thread(self.join.discard, key)
+        except LaunchwrightError as error:
+            log.warning(
+                "the unused join key was not deleted; it expires by itself",
+                extra={"label": label, "code": error.code, "reason": error.message},
+            )
 
     def owns(self, label: str) -> bool:
         """True for ``<own prefix><pool>-<12 hex>`` with a pool of the plan."""
@@ -235,12 +262,11 @@ class Fleet:
             HOST_ID: host_id,
         }
 
-    async def _join_env(self, label: str) -> dict[str, str]:
-        """The join keys of the host ``label``: a new key and its server, or nothing."""
+    async def _join_key(self, label: str) -> JoinKey | None:
+        """A new join key for the host ``label``, or None."""
         if self.join is None:
-            return {}
-        key = await asyncio.to_thread(self.join.key, label)
-        return {} if key is None else {JOIN_KEY: key.key, JOIN_SERVER: key.server}
+            return None
+        return await asyncio.to_thread(self.join.key, label)
 
     async def rent(self, pool_name: str, *, count: int = 1) -> list[HostRecord]:
         """Rent ``count`` hosts for a pool. Raise ``gpu.budget.over`` at the daily cap."""
@@ -379,7 +405,10 @@ class Fleet:
         token = mint(host_id)
         policy = provider.env_policy()
         label = f"{self.settings.own_prefix}{pool.name}-{host_id[-12:]}"
-        env = {**self.host_env(pool, host_id, token.token), **await self._join_env(label)}
+        env = self.host_env(pool, host_id, token.token)
+        key = await self._join_key(label)
+        if key is not None:
+            env = {**env, JOIN_KEY: key.key, JOIN_SERVER: key.server}
         host_env = apply_env_policy(env, policy)
         if host_env.stripped:
             log.info(
@@ -422,6 +451,8 @@ class Fleet:
                 release_reason=f"{CREATE_FAILED}{error.code}"
                 + (" (uncertain)" if uncertain else ""),
             )
+            if not uncertain:
+                await self._discard(key, label)
             raise
         started = await self.store.update_host_if(
             host_id,

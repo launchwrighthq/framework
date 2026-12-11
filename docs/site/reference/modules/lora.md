@@ -22,7 +22,7 @@ LoRA catalog with system and per-tenant rows and review status, trainer drivers 
 | Table | `loras` (`lora.loras`, physical name `lora_loras`) | `lora_table(name)` |
 | Catalog | `LoraService`: `register`, `review`, `list`, `get`; token `LORA` | `LoraCatalog`: `register`, `list`, `get`, `usable` |
 | Permissions | `loraPermissions`: `lora.read`, `lora.write`, `lora.review` | none |
-| Events | `loraRegistered`, `loraReviewed` (`contracts/events/lora.json`), emitted after the change | none |
+| Events | `loraRegistered`, `loraReviewed` (`contracts/events/lora.json`), emitted in the transaction of the change: a failed event write rolls the change back | none |
 | Trainers | none | `TrainerManager`, `AiToolkitTrainer`, `MusubiTunerTrainer`, `FakeTrainer` |
 | Train and register | none | `LoraTraining.train` |
 | Dataset builder | none | `build_dataset`, `check_dataset`, `DatasetImage`, `Dataset` |
@@ -42,6 +42,8 @@ LoRA catalog with system and per-tenant rows and review status, trainer drivers 
 | `storage` | `custom` | optional | Python only. The TS schema accepts them, and the Python settings check their keys (below). |
 | `table` | `string` | optional | Python only: the physical table name. Set it when `db.tables.lora.loras` renames the table. |
 | `trainer` | `custom` | optional | Python only. The TS schema accepts them, and the Python settings check their keys (below). |
+| `transferAllowPrivate` | `boolean` | `false` | Python only: true lets `UrlBlobs.of(settings)` reach a loopback, private or link-local address, for example a MinIO store on the host network. |
+| `transferMaxBytes` | `integer` | `2147483648` | Python only: the largest GET body of `UrlBlobs.of(settings)`. The body is held in memory. |
 | `transferTimeoutSeconds` | `number` | `600` | Python only: the seconds without a byte before a transfer of `UrlBlobs.of(settings)` fails. |
 | `versionAttempts` | `integer` | `3` | The inserts of a register with no version, when a parallel register takes the same next version. Then it fails with `lora.version.exists`. |
 

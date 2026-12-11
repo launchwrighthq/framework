@@ -18,7 +18,10 @@ sources:
   - modules/llm/ts/src/store/schema.mts
   - modules/llm/ts/src/services/ledger.mts
   - modules/llm/ts/src/services/prices.mts
-  - modules/llm/ts/src/services/known-rates.mts
+  - modules/llm/ts/src/services/model-data.mts
+  - modules/llm/ts/src/services/model-match.mts
+  - modules/llm/ts/src/services/max-tokens.mts
+  - modules/llm/fixtures/models.json
   - modules/llm/ts/src/services/env-config.mts
   - modules/llm/ts/src/services/concurrency.mts
   - modules/llm/ts/src/services/limits.mts
@@ -36,8 +39,8 @@ sources:
   - modules/kernel/ts/src/services/env-grammar.mts
   - modules/kernel/ts/src/services/args.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:98792e9060fdc9ef90363b508cb463e7703d47b7c99192ac43ee190ce88ee3e3
+  commit: 2a8fa7438
+  hash: sha256:db169a5dbace87f2eda0fcb390a1835a8f76609657d045fb2c113375322c8c8d
 ---
 
 # LLM Calls
@@ -180,7 +183,9 @@ provider takes its key from the family `LLM_<NAME>_API_KEY` (see
 A profile sets `defaultModel`, the chat model when a link names none. A link of a chain can name
 another model. `timeoutMs` is the timeout of one HTTP
 request and defaults to `60000`. `maxTokens` is the default output limit and the upper limit of a
-request value. Without it, the limit is 4096.
+request value. Without it, the limit is `llm.maxTokensDefault`, which defaults to 4096. Thinking
+tokens count toward the limit, so a call that falls back to it on a model that thinks on every call
+logs one warning per task.
 
 Three flags describe a model that is odd. `bindsSchema: false` makes the driver ask for JSON in the
 system prompt, because the endpoint does not enforce a schema. `alwaysThinks: true` marks a model
@@ -188,17 +193,21 @@ that refuses disabled thinking and a forced tool choice. `noTemperature: true` m
 drop `temperature`.
 
 The `anthropic` driver also knows the models that refuse these settings, so a profile that serves
-old and new models needs no flag. A model id matches an entry when it contains it, so the Bedrock id
-`anthropic.claude-opus-5-5` matches `claude-opus-5-5`. TS and Python hold the same lists:
+old and new models needs no flag. TS and Python read the lists from one file,
+`modules/llm/fixtures/models.json`, which the npm package and the wheel both ship. A model id
+matches an entry when it contains it, so the Bedrock id `anthropic.claude-opus-5-5` matches
+`claude-opus-5-5`:
 
 | List | Entries | Effect |
 |---|---|---|
-| No disabled thinking | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-fable-5`, `claude-mythos-5` | `thinking: 'off'` and the `nothink` flag send no `thinking` field. |
-| No forced tool | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-fable-5-1`, `claude-fable-5-2`, `claude-mythos-5-1`, `claude-mythos-5-2` | `toolChoice: 'required'` sends `tool_choice: {type: 'auto'}`, and the answer check fails an answer with no tool call. |
+| `noDisabledThinking` | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-fable-5`, `claude-mythos-5` | `thinking: 'off'` and the `nothink` flag send no `thinking` field. |
+| `noDisabledThinkingAboveHigh` | `claude-opus-5`, `claude-haiku-5-5` | The same, at effort `xhigh` or `max` only. At `high` or below, `off` sends disabled thinking. |
+| `noForcedTool` | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-fable-5-1`, `claude-fable-5-2`, `claude-mythos-5-1`, `claude-mythos-5-2` | `toolChoice: 'required'` sends `tool_choice: {type: 'auto'}`, and the answer check fails an answer with no tool call. |
 
-Claude Opus 5 and Claude Haiku 5.5 take disabled thinking only at effort `high` or below, so they
-are on no list. With effort `xhigh` or `max`, `thinking: 'off'` gets the provider's 400. A new model
-that refuses a setting gets the 400 until a row is added, so set `alwaysThinks` on its profile.
+The profile flags `noDisabledThinking` and `noForcedTool` replace the lists for one profile. `true`
+gives the change to every model of the profile, `false` to none. Without the flag, the lists
+decide. A new model that refuses a setting gets the provider's 400 until the file lists it, so set
+the flag on its profile until then.
 
 ### Keys {#keys}
 
@@ -269,8 +278,8 @@ llm_env = env_profiles(os.environ, "LLM", tasks=["summarize"], refs={"API_KEY": 
 - `providerOptions` and the other object fields stay in `launchwright.config.ts`.
 
 An env value is a string. The fields `timeoutMs`, `maxTokens` and `maxInflight` take a string of
-digits, and the flags `bindsSchema`, `alwaysThinks` and `noTemperature` take exactly `"true"` or
-`"false"`. Any other string fails boot. [Configuration](../getting-started/configuration.md#env-profiles)
+digits, and the flags `bindsSchema`, `alwaysThinks`, `noTemperature`, `noForcedTool` and
+`noDisabledThinking` take exactly `"true"` or `"false"`. Any other string fails boot. [Configuration](../getting-started/configuration.md#env-profiles)
 gives the full grammar and its errors.
 
 `llmEnvConfig(process.env, { prefix: 'LLM' })` of `@launchwrighthq/llm` reads a short grammar
@@ -747,30 +756,38 @@ pass it through `libpq_url` of `launchwright.kernel`, also when a caller builds 
 `llm_prices` holds one rate per driver, model and start date, in USD. The newest rate at or before
 a call prices it. A model without a row there takes the rate of `prices.rates` in the config, then
 the rate of `knownRates`, a dated table of Anthropic and DeepSeek token rates in the root. A model
-without a rate in any of them gives a null `cost_usd`, never 0. A bot without `/store` gets its
-cost from the last two.
+without a rate in any of them gives a null `cost_usd`, never 0, and the service logs one warning
+per driver and model. A bot without `/store` gets its cost from the last two. TS and Python take
+the same sources, and `knownRates` lives in `modules/llm/fixtures/models.json`.
 
-A rate of `prices.rates` can carry `cacheReadPerMTok` and `cacheWritePerMTok`. Without them, the
-cache tokens bill at the input rate. `knownRates` is dated `KNOWN_RATES_DATE` (2026-12-05). Its
-`anthropic` rows come from the Claude API model reference of that date, and each has both cache
-rates. A cache read costs 0.1 times the input rate and a 5-minute cache write 1.25 times, except
-where the reference lists a cache-read price. A model id takes the row of its longest listed
-prefix, so `claude-fable-5-1` and `claude-mythos-5-1` have rows of their own. In USD per million
-tokens:
+A rate of `prices.rates` can carry `cacheReadPerMTok`, `cacheWritePerMTok` and
+`cacheWrite1hPerMTok`. Without them, the cache tokens bill at the input rate, and 1-hour cache
+writes bill at the 5-minute rate. The table `llm_prices` has no 1-hour column. A rate can also
+carry `tiers`, a list of `{ abovePromptTokens, inputPerMTok, outputPerMTok, ... }`. The prompt of
+a call is its input, cache-read and cache-write tokens, and a prompt above a threshold bills every
+token at the rates of the highest tier that it passes.
 
-| Model | Input | Output | Cache read | Cache write (5 min) |
-|---|---|---|---|---|
-| `claude-opus-5-5` | 4 | 20 | 0.20 | 5 |
-| `claude-opus-5` | 5 | 25 | 0.50 | 6.25 |
-| `claude-sonnet-5-5` | 2 | 10 | 0.10 | 2.50 |
-| `claude-sonnet-5` | 2 | 10 | 0.20 | 2.50 |
-| `claude-haiku-5-5` | 0.10 | 0.50 | 0.01 | 0.125 |
-| `claude-fable-5-2`, `claude-mythos-5-2` | 8 | 40 | 0.20 | 10 |
-| `claude-fable-5-1`, `claude-mythos-5-1` | 10 | 50 | 0.25 | 12.50 |
-| `claude-fable-5`, `claude-mythos-5` | 10 | 50 | 1 | 12.50 |
-| `claude-opus-4-8`, `claude-opus-4-7`, `claude-opus-4-6` | 5 | 25 | 0.50 | 6.25 |
-| `claude-sonnet-4-6` | 3 | 15 | 0.30 | 3.75 |
-| `claude-haiku-4-5` | 1 | 5 | 0.10 | 1.25 |
+`knownRates` is dated `KNOWN_RATES_DATE` (2026-12-05). Its `anthropic` rows come from the Claude
+API model reference of that date, and each has the three cache rates. A cache read costs 0.1 times
+the input rate, a 5-minute cache write 1.25 times and a 1-hour cache write 2 times, except where
+the reference lists a cache-read price. A model id takes the row of the same id, else of the
+longest listed id that it contains, so `claude-fable-5-1` has a row of its own and
+`us.anthropic.claude-opus-5-5-v1:0` takes the `claude-opus-5-5` row. In USD per million tokens:
+
+| Model | Input | Output | Cache read | Cache write (5 min) | Cache write (1 h) |
+|---|---|---|---|---|---|
+| `claude-opus-5-5` | 4 | 20 | 0.20 | 5 | 8 |
+| `claude-opus-5` | 5 | 25 | 0.50 | 6.25 | 10 |
+| `claude-sonnet-5-5` | 2 | 10 | 0.10 | 2.50 | 4 |
+| `claude-sonnet-5` | 2 | 10 | 0.20 | 2.50 | 4 |
+| `claude-haiku-5-5`, prompt of 100,000 tokens or fewer | 0.10 | 0.50 | 0.01 | 0.125 | 0.20 |
+| `claude-haiku-5-5`, prompt above 100,000 tokens | 0.50 | 2.50 | 0.05 | 0.625 | 1 |
+| `claude-fable-5-2`, `claude-mythos-5-2` | 8 | 40 | 0.20 | 10 | 16 |
+| `claude-fable-5-1`, `claude-mythos-5-1` | 10 | 50 | 0.25 | 12.50 | 20 |
+| `claude-fable-5`, `claude-mythos-5` | 10 | 50 | 1 | 12.50 | 20 |
+| `claude-opus-4-8`, `claude-opus-4-7`, `claude-opus-4-6` | 5 | 25 | 0.50 | 6.25 | 10 |
+| `claude-sonnet-4-6` | 3 | 15 | 0.30 | 3.75 | 6 |
+| `claude-haiku-4-5` | 1 | 5 | 0.10 | 1.25 | 2 |
 
 Set a rate of the table with `lw`:
 
@@ -802,7 +819,7 @@ measurement asks for it.
 | What changes | What to do |
 |---|---|
 | Claude Opus 5.5 runs at effort `medium` when the request sets no `effort`. Claude Opus 4.8 and Claude Opus 5 run at `high`. | Set the level of a task in `llm.effort` (see [Default Effort per Task](#default-effort)), or set `effort` per call. Compare the levels per task on cost and on the answers. |
-| Thinking tokens count toward `max_tokens`. A model that thinks more can stop before its answer ends. The cut-off answer fails with the kind `truncated`, and the next link runs. | Count the rows with `stop_reason = 'max_tokens'` per task (first query below). Raise `maxTokens` where the share grows. |
+| Thinking tokens count toward `max_tokens`. A model that thinks more can stop before its answer ends. The cut-off answer fails with the kind `truncated`, and the next link runs. A call with no `maxTokens` sends `llm.maxTokensDefault`, with one warning per task on a model that thinks on every call. | Count the rows with `stop_reason = 'max_tokens'` per task (first query below). Raise `maxTokens` or `llm.maxTokensDefault` where the share grows. |
 | `timeoutMs` of the profile (60 s by default) covers one HTTP request. A long answer with no stream can pass it. | Read `latency_ms` per task (second query below). Use `stream` for a long answer, or raise `timeoutMs`. |
 | The text that Claude Opus 5.5 writes between tool calls comes back in thinking blocks with empty text. | Set `providerOptions.anthropic.thinking.display` to `updates` or `summarized`. Add `type: 'adaptive'` to the same object (see [Options per Profile](#options-per-profile)). |
 | A refusal fails the attempt with the kind `refusal`, and the next link runs. | Give a task with one link a second link. Without one, a refusal ends the call. |
@@ -864,8 +881,8 @@ code is 1 when a chain is bad, a schema call fails or a default model is not in 
 
 The Python distribution `launchwright-llm` has the same chat drivers, the same chain syntax and the
 same methods. It writes the same `llm_calls` table. Python takes the config keys in camel case or
-snake case. It accepts `prices.rates` and does not read it, because its prices come from the
-`llm_prices` table through `PostgresPrices` only. The Python secrets module has no store drivers, so the app passes `keys`, an async
+snake case. Its prices come from the same three sources as TS: the `llm_prices` table through
+`PostgresPrices`, `prices.rates` and the known rates of `models.json`. The Python secrets module has no store drivers, so the app passes `keys`, an async
 function from a key reference to the key.
 
 ::: code-group

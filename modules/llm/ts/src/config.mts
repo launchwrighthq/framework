@@ -4,6 +4,8 @@ import { z } from '@launchwrighthq/kernel';
 export const PRICE_PAGE_MAX = 500;
 /** The most rows that the total of a ledger page counts: the default of `llm.ledger.countCap`. */
 export const COUNT_CAP = 10_000;
+/** The `max_tokens` of a call when neither the request nor its profile sets one: the default of `llm.maxTokensDefault`. */
+export const MAX_TOKENS_DEFAULT = 4096;
 
 const providerOptions = z.record(z.string(), z.record(z.string(), z.unknown()));
 
@@ -21,6 +23,8 @@ const flag = z.preprocess((v) => (v === 'true' ? true : v === 'false' ? false : 
  *   `keys` option. The key is read per call, never kept.
  * - `defaultModel`: the chat model when a link names none.
  * - `bindsSchema`, `alwaysThinks`, `noTemperature`: capability flags (see the README).
+ * - `noForcedTool`, `noDisabledThinking`: true or false replaces the answer of the model lists of
+ *   `fixtures/models.json` for every model of the profile. Absent: the lists decide.
  * - `maxInflight`: the most calls of this profile at once across all processes (needs `cache`).
  */
 export const profileConfig = z.strictObject({
@@ -33,10 +37,28 @@ export const profileConfig = z.strictObject({
   bindsSchema: flag.optional(),
   alwaysThinks: flag.default(false),
   noTemperature: flag.default(false),
+  noForcedTool: flag.optional(),
+  noDisabledThinking: flag.optional(),
   maxInflight: count.optional(),
   providerOptions: providerOptions.optional(),
 });
 export type ProfileConfig = z.infer<typeof profileConfig>;
+
+const tokenRates = {
+  inputPerMTok: z.number().min(0),
+  outputPerMTok: z.number().min(0),
+  cacheReadPerMTok: z.number().min(0).optional(),
+  cacheWritePerMTok: z.number().min(0).optional(),
+  cacheWrite1hPerMTok: z.number().min(0).optional(),
+};
+
+/** One token rate: `llm.prices.rates` and the rates of `fixtures/models.json`. */
+export const rateConfig = z.strictObject({
+  driver: z.string().min(1),
+  model: z.string().min(1),
+  ...tokenRates,
+  tiers: z.array(z.strictObject({ abovePromptTokens: z.number().int().min(0), ...tokenRates })).optional(),
+});
 
 const chain = z.string();
 const tasks = z.record(z.string(), chain);
@@ -50,6 +72,7 @@ const tasks = z.record(z.string(), chain);
  *   `onInvalid` (`next` sends a 400 or 422 to the next link) and `onTruncated` (`accept` keeps an
  *   answer that stopped at `max_tokens`). `CallOptions.limits` replaces them for one call.
  * - `effort.<task>`: the effort of a call of the task that sets no `effort` of its own.
+ * - `maxTokensDefault`: the `max_tokens` of a call when neither the request nor its profile sets one.
  * - `retry`: the retries of one link on a 429, a 5xx, a timeout or a network error.
  * - `concurrency`: how long a call waits for a free slot of a capped profile.
  * - `hold`: the tasks that throw `llm.capacity.held` on a full profile and try no next link.
@@ -60,8 +83,10 @@ const tasks = z.record(z.string(), chain);
  * - `prices.cacheMs`: how long a price of the table stays in memory.
  * - `prices.pageMax`: the largest page of the console price table.
  * - `prices.rates`: token rates in USD per million tokens, for a model without a row in the price
- *   table. A model id takes the rate of its longest listed prefix. `knownRates` comes after them.
- *   `cacheReadPerMTok` and `cacheWritePerMTok` are optional; an absent one bills at the input rate.
+ *   table. A model id takes the rate of the longest listed id that it contains. `knownRates` comes
+ *   after them. The cache rates are optional: an absent one bills at the input rate, and an absent
+ *   `cacheWrite1hPerMTok` at `cacheWritePerMTok`. `tiers` replace the rates when the prompt has more
+ *   tokens than `abovePromptTokens`.
  * - `prompts`: the prompt folder and the override layer.
  */
 export const llmConfig = z.strictObject({
@@ -92,6 +117,7 @@ export const llmConfig = z.strictObject({
     )
     .default({}),
   effort: z.record(z.string(), z.enum(['low', 'medium', 'high', 'xhigh', 'max'])).default({}),
+  maxTokensDefault: z.number().int().positive().default(MAX_TOKENS_DEFAULT),
   retry: z
     .strictObject({
       /** Retries after the first attempt on the same link. */
@@ -119,18 +145,7 @@ export const llmConfig = z.strictObject({
     .strictObject({
       cacheMs: z.number().int().min(0).default(60_000),
       pageMax: z.number().int().positive().default(PRICE_PAGE_MAX),
-      rates: z
-        .array(
-          z.strictObject({
-            driver: z.string().min(1),
-            model: z.string().min(1),
-            inputPerMTok: z.number().min(0),
-            outputPerMTok: z.number().min(0),
-            cacheReadPerMTok: z.number().min(0).optional(),
-            cacheWritePerMTok: z.number().min(0).optional(),
-          }),
-        )
-        .default([]),
+      rates: z.array(rateConfig).default([]),
     })
     .prefault({}),
   /**

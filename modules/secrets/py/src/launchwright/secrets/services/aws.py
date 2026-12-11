@@ -212,7 +212,7 @@ class AwsJsonClient:
             what=op,
             allow=_ANY_STATUS,
             expect="raw",
-            timeout_ms=int(TIMEOUT_SECONDS * 1000),
+            timeout_ms=int(self._cfg.timeout_seconds * 1000),
         )
         answer = await provider_request_async(client_send(self._client), call, options)
         response: httpx.Response = answer.body

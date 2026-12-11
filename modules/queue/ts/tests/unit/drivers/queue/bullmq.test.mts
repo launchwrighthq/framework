@@ -11,7 +11,7 @@ const url = 'redis://redis.invalid';
 
 describe('bullMqQueueConfig', () => {
   it('gives the defaults of every key but url', () => {
-    expect(bullMqQueueConfig.parse({ url })).toEqual({ url, prefix: 'lw', stalledIntervalMs: 5_000, lanes: {}, defaultLane: 'default', pollOnly: [], pollSliceMs: 100 });
+    expect(bullMqQueueConfig.parse({ url })).toEqual({ url, prefix: 'lw', stalledIntervalMs: 5_000, lanes: {}, defaultLane: 'default', pollOnly: [], pollSliceMs: 100, wakeLockMs: 30_000, maxStalls: 1, connectTimeoutMs: 5_000 });
   });
 
   it('refuses a section with no url, and an unknown key', () => {

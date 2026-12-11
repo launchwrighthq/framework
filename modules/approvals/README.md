@@ -14,7 +14,7 @@ function per state machine) describe it. The module is TS only.
 |---|---|
 | Kinds | `defineApprovalKind`, `ApprovalKind`, `ApprovalKindDefinition`, `ApplyContext`, `KindRegistry`, `KIND` |
 | Queue | token `APPROVALS`, `Approvals`, `ApprovalService`, `ApprovalDeps`, `ApprovalRequest`, `ApprovalFilter`, `ApprovalState`, `ReviewDecision`, `TRANSITIONS`, `AUDIT_ENTITY` |
-| Events | `requestCreated`, `requestApproved`, `requestRejected`, `requestCancelled` (`contracts/events/approvals.json`). `ApprovalService` emits each one after the change commits. |
+| Events | `requestCreated`, `requestApproved`, `requestRejected`, `requestCancelled` (`contracts/events/approvals.json`). `ApprovalService` emits each one in the transaction of the change. The outbox row commits with the change, and an in-process handler runs after the commit. |
 | Table | `requests` (also from `@launchwrighthq/approvals/schema`) |
 | Provider | `approvalsProvider` (requires `db`, `rbac`, `audit`), config schema `approvalsConfig` |
 | Leaves | `approvalsPermissions`: `approvals.read`, `approvals.review` |
@@ -84,8 +84,8 @@ Indexes: `(tenant_id)`, `(tenant_id, state, kind)`, `(tenant_id, created_at)`.
 - **Audit.** Each change writes one row through `AUDIT`: action `approvals.request`,
   `approvals.approve`, `approvals.reject` or `approvals.cancel`, entity `approvals.request`, the
   request as `before` and `after`, and `meta.kind`. A failed `apply` writes no audit row. The
-  audit write runs after the commit, because `AuditLog.record` writes through its own `Db`. When it
-  fails, the change stays stored and the call throws `approvals.audit.failed`.
+  audit row goes in the transaction of the change. When it fails, the change rolls back and the
+  call throws `approvals.audit.failed`.
 - `request` does not check a permission. The endpoint or the module that files the request does.
 - **Reads.** `get`, `list` and `pendingCount` take the acting `Actor` and read `actor.tenantId`.
   An actor with `approvals.read` in that tenant sees every request of it. An actor without it

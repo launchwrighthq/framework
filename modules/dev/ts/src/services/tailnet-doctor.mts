@@ -11,6 +11,8 @@ export interface DoctorLine {
   ok: boolean;
   what: string;
   fix?: string;
+  /** True for a check that this platform cannot make. The line prints `skip` and does not fail. */
+  skipped?: true;
 }
 
 /** `machine`: the platform, both binaries and the machine file. `project`: also each instance and file of the project. */
@@ -65,6 +67,7 @@ async function secretLine(t: Tailnet, what: string, file: string, required: stri
   const found = await secretFile(file, t.host.platform);
   if (found.state === 'wide') return [{ ok: false, what: `the ${what} file ${file} has mode ${found.mode}`, fix: `Run "chmod 600 ${file}".` }];
   if (found.state === 'private') return [{ ok: true, what: `the ${what} file ${file}` }];
+  if (found.state === 'unchecked') return [{ ok: true, skipped: true, what: `the ${what} file ${file}: its access is not checked on Windows; keep it under your user profile` }];
   return required === undefined ? [] : [{ ok: false, what: `the ${what} file ${file} does not exist`, fix: required }];
 }
 
@@ -90,7 +93,7 @@ export async function doctorLines(t: Tailnet, scope: DoctorScope): Promise<Docto
 
 /** Prints each line and gives true when no check failed. */
 export function printDoctor(t: Tailnet, lines: readonly DoctorLine[]): boolean {
-  for (const l of lines) t.c.out(l.ok ? `ok    ${l.what}` : `fail  ${l.what}. ${l.fix ?? ''}`.trimEnd());
+  for (const l of lines) t.c.out(l.skipped ? `skip  ${l.what}` : l.ok ? `ok    ${l.what}` : `fail  ${l.what}. ${l.fix ?? ''}`.trimEnd());
   return lines.every((l) => l.ok);
 }
 

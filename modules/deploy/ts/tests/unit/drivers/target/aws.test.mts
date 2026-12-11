@@ -57,6 +57,19 @@ describe('aws target', () => {
     expect(() => refuseLocalState(join(root, '.lw', 'deploy', 'aws', 'fargate'))).toThrow(/migrate-state/);
   });
 
+  it('keeps no Terraform plan file on disk after a plan alone, and applies the plan it holds in memory', async () => {
+    const { target, tf } = awsWorld();
+    const plan = await target.plan(r1);
+    const planned = tf.calls.find((c) => c.verb === 'plan');
+    expect(existsSync(planned?.planFile ?? '')).toBe(false);
+    expect(JSON.stringify(plan.detail)).not.toContain(String(planned?.planFile));
+
+    await target.apply(plan);
+    const applied = tf.calls.find((c) => c.verb === 'apply');
+    expect(tf.applied).toEqual(planned?.vars);
+    expect(existsSync(applied?.planFile ?? '')).toBe(false);
+  });
+
   it('a failed terraform apply stops the rollout', async () => {
     const { target, tf } = awsWorld();
     tf.failApply = true;
@@ -134,7 +147,7 @@ describe('aws target', () => {
 
   it('ec2 mode refuses to apply a plan without the key and the source list', async () => {
     const { target, tf } = ec2World({ vars: {} });
-    const plan = { target: 'aws', driver: 'aws', release: r1, nodes: [{ node: 'terraform', action: 'update' as const, from: null, to: r1.digest }], notes: [], detail: { dir: '/x', planFile: '/x/lw.tfplan', planDir: '/x', changes: true } };
+    const plan = { target: 'aws', driver: 'aws', release: r1, nodes: [{ node: 'terraform', action: 'update' as const, from: null, to: r1.digest }], notes: [], detail: { dir: '/x', plan: new Uint8Array([1]), changes: true } };
     await expect(target.apply(plan)).rejects.toMatchObject({ code: 'deploy.aws.ssh' });
     expect(tf.calls).toEqual([]);
   });

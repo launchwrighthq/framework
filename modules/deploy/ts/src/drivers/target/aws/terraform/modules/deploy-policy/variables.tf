@@ -50,5 +50,5 @@ variable "ecr_repo_arn" {
 variable "refresh_parameter_arns" {
   type        = list(string)
   default     = []
-  description = "ec2 mode: more SSM parameter ARNs that a plan of the root reads, for example the member password of a shared cluster."
+  description = "ec2 mode: more SSM parameter ARNs that a plan of the root reads, for example the member password of a shared cluster. The CI role reads each value: a workflow that assumes it reads the member database password, which the state holds too."
 }

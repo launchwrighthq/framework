@@ -16,4 +16,11 @@ describe('perfConfig', () => {
     expect(perfConfig.safeParse({ budgets: { default: { inp: 200 } } }).success).toBe(false);
     expect(perfConfig.safeParse({ budgets: { pricing: { score: 90 } } }).success).toBe(false);
   });
+
+  it('refuses a perf.url with a path, a query or a scheme other than http and https', () => {
+    expect(perfConfig.safeParse({ url: 'https://staging.example.com/app' }).success).toBe(false);
+    expect(perfConfig.safeParse({ url: 'https://staging.example.com/?x=1' }).success).toBe(false);
+    expect(perfConfig.safeParse({ url: 'file:///etc' }).success).toBe(false);
+    expect(perfConfig.parse({ url: 'https://staging.example.com/' }).url).toBe('https://staging.example.com/');
+  });
 });

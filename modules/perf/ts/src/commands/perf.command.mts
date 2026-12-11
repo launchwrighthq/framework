@@ -2,7 +2,7 @@
 import { homedir, hostname } from 'node:os';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
-import { MAX_RUNS, PERF_FORMS, type PerfConfig, perfConfig, type PerfForm } from '../config.mts';
+import { MAX_RUNS, originUrl, PERF_FORMS, type PerfConfig, perfConfig, type PerfForm } from '../config.mts';
 import { findChromium } from '../services/chromium.mts';
 import { compareSummaries, readSummary } from '../services/compare.mts';
 import { lighthouseRunner, type LighthouseRunner } from '../services/lighthouse.mts';
@@ -48,7 +48,7 @@ export function parseRunArgs(args: readonly string[]): PerfRunRequest & { json: 
   if (parsed.positionals.length > 1) throw new UsageError(`one app at most, got ${parsed.positionals.join(', ')}`);
   const { url, pages, form, runs, out } = parsed.values;
   if (form !== undefined && !(PERF_FORMS as readonly string[]).includes(form)) throw new UsageError(`--form takes ${PERF_FORMS.join(' or ')}, got ${form}`);
-  if (url !== undefined && !URL.canParse(url)) throw new UsageError(`--url takes an origin such as https://example.com, got ${url}`);
+  if (url !== undefined && !originUrl.safeParse(url).success) throw new UsageError(`--url takes an http or https origin with no path, such as https://example.com; got ${url}`);
   const list = pages?.split(',').map((p) => p.trim()).filter((p) => p !== '');
   if (list !== undefined && (list.length === 0 || list.some((p) => !p.startsWith('/')))) throw new UsageError(`--pages takes paths that start with "/", such as /,/pricing; got ${pages}`);
   const [app] = parsed.positionals;

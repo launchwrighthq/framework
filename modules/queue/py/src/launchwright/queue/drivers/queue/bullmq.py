@@ -24,20 +24,12 @@ from launchwright.kernel import Clock, LaunchwrightError, SectionModel, SystemCl
 from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
+from ...services.effect_page import MAX_PAGE_LIMIT
 from ...services.lanes import DEFAULT_LANE, LaneRoutes, Lanes
-from .contract import ClaimAffinity, ClaimedJob, Wake, wake_ids
+from .contract import MAX_RESULT_BYTES, ClaimAffinity, ClaimedJob, Wake, wake_ids
 from .postgres import Connect, PostgresConfig, PostgresQueueDriver, poll_only_patterns
 
 log = logging.getLogger("launchwright.queue.bullmq")
-
-#: The BullMQ lock of a taken wake message, in ms. A message whose taker died stalls after it.
-LOCK_MS = 30_000
-
-#: The stalls of one wake message after which BullMQ marks it as failed.
-MAX_STALLS = 1
-
-#: The connect and the read timeout of a Redis call, in seconds.
-REDIS_TIMEOUT_S = 5.0
 
 _TABLE = r"^[a-z_][a-z0-9_]{0,62}$"
 
@@ -51,7 +43,10 @@ class BullMqConfig(SectionModel):
     ``lanes`` and ``defaultLane`` come from settings ``queue.lanes`` and ``queue.defaultLane``.
     ``stalledIntervalMs`` is the shortest time between two stalled checks of one wake queue.
     ``pollOnly`` holds kind patterns, without a payload rule, whose jobs get no wake message.
-    ``pollSliceMs`` is the sleep between two reads of the wake queues.
+    ``pollSliceMs`` is the sleep between two reads of the wake queues. ``wakeLockMs`` is the
+    BullMQ lock of a taken wake message: a message whose taker died stalls after it.
+    ``maxStalls`` is the stalls of one wake message after which BullMQ marks it failed.
+    ``connectTimeoutMs`` is the connect and the read timeout of a Redis call.
     """
 
     model_config = ConfigDict(extra="forbid", alias_generator=to_camel, populate_by_name=True)
@@ -68,6 +63,9 @@ class BullMqConfig(SectionModel):
     default_lane: str = DEFAULT_LANE
     poll_only: list[str] = Field(default_factory=list)
     poll_slice_ms: int = Field(default=100, gt=0)
+    wake_lock_ms: int = Field(default=30_000, gt=0)
+    max_stalls: int = Field(default=1, gt=0)
+    connect_timeout_ms: int = Field(default=5_000, gt=0)
 
     def rows(self) -> PostgresConfig:
         """The config of the job rows."""
@@ -77,10 +75,16 @@ class BullMqConfig(SectionModel):
         )
 
 
+def outage_errors() -> tuple[type[Exception], ...]:
+    """The errors of a Redis server that does not answer: those of ``redis`` and a socket
+    error."""
+    return (importlib.import_module("redis.exceptions").RedisError, OSError)
+
+
 def redis_errors() -> tuple[type[Exception], ...]:
-    """The errors of a Redis call: those of ``redis``, a socket error, a URL that ``redis``
-    refuses, and the ``TypeError`` that Python ``bullmq`` raises when a script refuses."""
-    return (importlib.import_module("redis.exceptions").RedisError, OSError, ValueError, TypeError)
+    """The errors of a Redis read: an outage, a URL that ``redis`` refuses, and the
+    ``TypeError`` that Python ``bullmq`` raises when a script refuses."""
+    return (*outage_errors(), ValueError, TypeError)
 
 
 def wake_queue(lane: str) -> str:
@@ -98,14 +102,17 @@ class WakeRedis:
         no_backoff = importlib.import_module("redis.backoff").NoBackoff
         self._bullmq = importlib.import_module("bullmq")
         self._prefix = config.prefix
+        self._lock_ms = config.wake_lock_ms
+        self._max_stalls = config.max_stalls
         self._queues: dict[str, Any] = {}
+        timeout_s = config.connect_timeout_ms / 1000
         # One retry with no wait: a dead idle connection opens again, and a dead server fails
         # within the timeouts.
         self.client = redis.from_url(
             config.url,
             decode_responses=True,
-            socket_connect_timeout=REDIS_TIMEOUT_S,
-            socket_timeout=REDIS_TIMEOUT_S,
+            socket_connect_timeout=timeout_s,
+            socket_timeout=timeout_s,
             retry=retry(no_backoff(), 1),
         )
 
@@ -138,13 +145,14 @@ class WakeRedis:
         """Move the next message of ``lane`` to active under ``token``, without blocking.
         None when the queue has none."""
         queue = self.queue(lane)
-        found, job_id, _, _ = await queue.backend.moveToActive(token, {"lockDuration": LOCK_MS})
+        options = {"lockDuration": self._lock_ms}
+        found, job_id, _, _ = await queue.backend.moveToActive(token, options)
         return self._bullmq.Job.fromJSON(queue, found, job_id) if found else None
 
     async def recover(self, lane: str, interval_ms: int) -> None:
         """Run the BullMQ stalled check of ``lane``. A message whose lock ended returns to
         wait."""
-        await self.queue(lane).backend.moveStalledJobsToWait(MAX_STALLS, interval_ms)
+        await self.queue(lane).backend.moveStalledJobsToWait(self._max_stalls, interval_ms)
 
     async def close(self) -> None:
         await self.client.aclose()
@@ -181,7 +189,7 @@ class WakePublisher:
                 self._loop = asyncio.new_event_loop()
             try:
                 self._loop.run_until_complete(call(self._redis))
-            except redis_errors():
+            except outage_errors():
                 self._down_until = self._clock.timestamp() + pause_ms / 1000
                 raise
 
@@ -231,9 +239,19 @@ class BullMqQueueDriver(PostgresQueueDriver):
         connect: Connect | None = None,
         *,
         clock: Clock | None = None,
+        result_max_bytes: int = MAX_RESULT_BYTES,
+        effect_page_max: int = MAX_PAGE_LIMIT,
     ) -> None:
+        """``result_max_bytes`` and ``effect_page_max`` are the limits of the ``postgres``
+        driver: settings ``queue.resultMaxBytes`` and ``queue.effects.pageMax``."""
         config = BullMqConfig.model_validate(dict(cfg))
-        super().__init__(config.rows(), connect, name="bullmq")
+        super().__init__(
+            config.rows(),
+            connect,
+            name="bullmq",
+            result_max_bytes=result_max_bytes,
+            effect_page_max=effect_page_max,
+        )
         self.bullmq = config
         self._lanes = Lanes(config.lanes, config.default_lane)
         for lane in self._lanes.names:
@@ -259,23 +277,43 @@ class BullMqQueueDriver(PostgresQueueDriver):
         """Send the wake message of ``wake`` to the wake queue of its lane. Blocking. A failure
         is a warning: the poll finds the job instead. A writer runner takes it as its ``wake``.
         A wake with no payload goes to the lane of its kind alone. A ``pollOnly`` kind gets
-        none."""
+        none. A thread that runs an event loop gets ``queue.bullmq.loop``: the send would block
+        the loop, so async code awaits ``wake``."""
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            pass
+        else:
+            raise LaunchwrightError(
+                "queue.bullmq.loop",
+                "publish_wake blocks, and this thread runs an event loop; pass driver.wake to an"
+                " async writer runner",
+                context={"id": wake.id},
+            )
         if any(fnmatchcase(wake.kind, pattern) for pattern in self.poll_only):
             return
-        off_loop(lambda: self._send(wake))
+        self._send(wake)
 
     def _send(self, wake: Wake) -> None:
-        failures: tuple[type[Exception], ...] = (LaunchwrightError, *redis_errors())
+        """Send one wake message. An outage is a warning. Any other error is a defect of the
+        wake path, logged as an error with its stack. Neither fails the write: the row is
+        saved, and the poll finds the job."""
+        outage: tuple[type[Exception], ...] = (LaunchwrightError, *outage_errors())
         try:
             lane = self._lanes.lane_of(wake.kind, wake.payload)
             self._publisher.run(lambda redis: redis.add(lane, wake))
-        except failures as error:
+        except outage as error:
             code = f"{error.code}: " if isinstance(error, LaunchwrightError) else ""
             log.warning(
                 "queue.bullmq.publish_failed id=%s: the poll finds the job instead (%s%r)",
                 wake.id,
                 code,
                 error,
+            )
+        except Exception:
+            # The row is saved, so a defect of the send only logs.
+            log.exception(
+                "queue.bullmq.publish_error id=%s: the poll finds the job instead", wake.id
             )
 
     async def wake(self, wake: Wake) -> None:

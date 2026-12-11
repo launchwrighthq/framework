@@ -2,7 +2,7 @@
 // the instances, behind one administrator step, and the DNS hook.
 import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { UsageError } from '@launchwrighthq/kernel/args';
 import {
   type AdminChanges,
@@ -26,6 +26,7 @@ import {
   localUnsupported,
   type MachineConfig,
   type NamedInstance,
+  type Platform,
   planLocalAccess,
   programConfig,
   recordedInstances,
@@ -95,6 +96,20 @@ export async function resolvedInstances(t: Tailnet, l: Loaded, known: readonly L
 }
 
 /**
+ * The absolute path of `binary` on the `PATH` of `env`, or `binary` when no folder holds it. The
+ * service of local access runs with the short `PATH` of its service manager, which lacks a
+ * folder such as the Homebrew one.
+ */
+export function absoluteBinary(binary: string, platform: Platform, env: Record<string, string | undefined>, exists: (path: string) => boolean): string {
+  const path = platform === 'win32' ? win32 : posix;
+  if (path.isAbsolute(binary)) return binary;
+  const names = platform === 'win32' && path.extname(binary) === '' ? [`${binary}.exe`, binary] : [binary];
+  const folders = (env.PATH ?? env.Path ?? '').split(platform === 'win32' ? ';' : ':').filter((dir) => dir !== '');
+  for (const dir of folders) for (const name of names) if (exists(path.join(dir, name))) return path.join(dir, name);
+  return binary;
+}
+
+/**
  * Makes the hosts block and the service match the instances and the machine config. A difference
  * runs one administrator step, and no difference asks for nothing. Throws the errors of the
  * administrator step, `tunnel.tailnet.local.held` and `tunnel.tailnet.local.unsupported`.
@@ -109,13 +124,16 @@ export async function syncAccess(t: Tailnet, l: Loaded, o: SyncOptions): Promise
   if (o.goal === 'sync' && !present) return 'off';
   const instances = await resolvedInstances(t, l, o.known);
   const settings: LocalAccessSettings = { platform, user: t.host.user, machineDir, ports: l.settings.httpsPorts, iptables: platform === 'linux' ? IPTABLES_PATHS.find(t.exists) : undefined, env: t.host.env };
+  if (platform === 'linux' && o.goal !== 'off' && machine.lan.address !== undefined && machine.lan.firewall === 'auto' && settings.iptables === undefined) {
+    t.c.err(`lw dev tailnet: lan.firewall is "auto", but no iptables is at ${IPTABLES_PATHS.join(', ')}, so LAN access gets no firewall rule. Install iptables, or set lan.firewall to "none".`);
+  }
   if (o.goal === 'on' && !present) {
     const service = serviceSettings(machine, settings);
     if (platform === 'linux' && !hasSystemd(t.exists)) throw localUnsupported(service);
     await checkPortsFree(service, t.probe);
   }
   const changes = planLocalAccess({ goal: o.goal, settings, machine, instances, hosts: await t.readText(hostsPath(platform, t.host.env)), installed });
-  const config = programConfig(l.settings.binary, paths, machine, instances);
+  const config = programConfig(absoluteBinary(l.settings.binary, platform, t.host.env, t.exists), paths, machine, instances);
   if (o.goal === 'on') {
     // The service starts in the administrator step, so its program and config are in place first.
     await privateDir(machineDir);

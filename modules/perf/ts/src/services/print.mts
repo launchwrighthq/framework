@@ -1,6 +1,7 @@
 // The printed lines of `lw perf run` and `lw perf compare`.
 import { budgetLine } from './budgets.mts';
 import type { Comparison } from './compare.mts';
+import { LIGHTHOUSE_VERSION } from './hints.mts';
 import type { Finding, LcpFacts, MetricName } from './report.mts';
 import type { MeasuredPage, Summary } from './summary.mts';
 
@@ -62,7 +63,10 @@ export function runLines(summary: Summary): string[] {
     const others = Object.entries(p.categories).filter(([name]) => name !== 'performance');
     if (others.length > 0) out.push(`  other categories (run 1): ${others.map(([name, score]) => `${name} ${score}`).join(', ')}`);
     if (p.findings.length === 0) out.push('  no failed audit');
-    for (const f of p.findings) out.push(`  finding ${f.audit}: ${f.title}; saving ${saving(f)}; hint ${f.hint}`);
+    for (const f of p.findings) {
+      out.push(`  finding ${f.audit}: ${f.title}; saving ${saving(f)}; hint ${f.hint}`);
+      if (f.uncatalogued === true) out.push(`  warning: audit ${f.audit} is not in the hint catalogue of Lighthouse ${LIGHTHOUSE_VERSION}; the report comes from Lighthouse ${summary.lighthouse}`);
+    }
   }
   if (summary.budgets.length > 0) out.push('', ...summary.budgets.map(budgetLine));
   return out;
@@ -71,7 +75,7 @@ export function runLines(summary: Summary): string[] {
 /** The lines of a comparison: one row per page and metric, then the pages of one run only. */
 export function compareLines(c: Comparison): string[] {
   const out = [`lw perf compare ${c.a} -> ${c.b}`];
-  if (c.rows.length > 0) out.push(...table([['Page', 'Metric', 'A', 'B', 'Change', 'Spread', 'Verdict'], ...c.rows.map((r) => [r.page, r.metric, String(r.a), String(r.b), `${r.change > 0 ? '+' : ''}${r.change}`, String(r.spread), r.verdict])]));
+  if (c.rows.length > 0) out.push(...table([['Page', 'Metric', 'A', 'B', 'Change', 'Spread', 'Verdict'], ...c.rows.map((r) => [r.page, r.metric, String(r.a), String(r.b), `${r.change > 0 ? '+' : ''}${r.change}`, String(r.spread), r.verdict === 'no-spread' ? 'no spread (1 run)' : r.verdict])]));
   else out.push('no page that both runs measured');
   for (const page of c.onlyA) out.push(`${page}: only in ${c.a}`);
   for (const page of c.onlyB) out.push(`${page}: only in ${c.b}`);

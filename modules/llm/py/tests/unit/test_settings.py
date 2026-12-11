@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from launchwright.llm.drivers.chat.contract import MAX_TOKENS_DEFAULT
 from launchwright.llm.settings import LlmSettings, ProfileSettings
 from pydantic import ValidationError
 
@@ -107,13 +108,36 @@ def test_refuses_any_other_string(field: str, value: Any) -> None:
         ProfileSettings.model_validate({"driver": "openai", field: value})
 
 
-def test_accepts_the_price_rates_that_only_the_ts_side_reads() -> None:
+def test_reads_the_price_rates_with_both_cache_write_rates_and_a_tier() -> None:
+    tier = {"abovePromptTokens": 100_000, "inputPerMTok": 10, "outputPerMTok": 50}
     rate = {
         "driver": "anthropic",
         "model": "claude-opus-5-5",
         "inputPerMTok": 5,
         "outputPerMTok": 25,
         "cacheReadPerMTok": 0.5,
+        "cacheWrite1hPerMTok": 10,
+        "tiers": [tier],
     }
     s = LlmSettings.model_validate({"prices": {"cacheMs": 1000, "rates": [rate]}})
     assert s.prices.cache_ms == 1000
+    read = s.prices.rates[0]
+    assert (read.model, read.input_per_m_tok, read.cache_write_1h_per_m_tok) == (
+        rate["model"],
+        rate["inputPerMTok"],
+        rate["cacheWrite1hPerMTok"],
+    )
+    assert read.tiers is not None
+    assert read.tiers[0].above_prompt_tokens == tier["abovePromptTokens"]
+
+
+def test_defaults_max_tokens_to_the_old_constant_and_reads_the_profile_overrides() -> None:
+    s = LlmSettings.model_validate(
+        {
+            "maxTokensDefault": 9000,
+            "profiles": {"p": {"driver": "anthropic", "noForcedTool": "false"}},
+        }
+    )
+    assert LlmSettings().max_tokens_default == MAX_TOKENS_DEFAULT
+    assert s.max_tokens_default == 9000
+    assert (s.profiles["p"].no_forced_tool, s.profiles["p"].no_disabled_thinking) == (False, None)

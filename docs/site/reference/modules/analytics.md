@@ -21,7 +21,7 @@ Tracked events, hourly and daily rollups, realtime counters and presence on the 
 | `cache` | `string` | optional | The cache driver for presence, counters and pixel dedupe. An unknown name fails boot with key `analytics.cache`. |
 | `counters.keep` | `integer` | `48` | The windows of each length that the cache keeps. |
 | `counters.windows` | `array` | `["minute","hour","day"]` | The windows of `counters.incr`. |
-| `ga4.allowEval` | `boolean` | `false` | Add `'unsafe-eval'` to the script sources of the worker loader. |
+| `ga4.allowEval` | `boolean` | `false` | Add `'unsafe-eval'` to the script sources of the worker loader. The directive covers the whole document, so a script that an HTML injection adds can then call `eval` on the main thread too. Only the Partytown worker needs it. |
 | `ga4.consentDefault` | `denied \| granted` | `"denied"` | The consent state of a visitor with no `lw_consent` cookie. |
 | `ga4.default` | `string` | `"fake"` | The ga4 driver: `measurement-protocol` or `fake`. |
 | `ga4.drivers.<name>` | `object` | `{}` | The config of each ga4 driver. |

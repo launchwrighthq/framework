@@ -42,10 +42,11 @@ interface WakeRow {
   id: string;
   kind: string;
   generation: number;
+  payload?: unknown;
 }
 
 function wakesOf(rows: WakeRow[]): Wake[] {
-  return rows.map((r) => ({ id: String(r.id), kind: r.kind, generation: Number(r.generation) }));
+  return rows.map((r) => ({ id: String(r.id), kind: r.kind, generation: Number(r.generation), ...(r.payload === undefined ? {} : { payload: r.payload }) }));
 }
 
 /**
@@ -61,7 +62,7 @@ export async function resumeEvent(db: Db, event: string, now: SQL = sql`now()`):
       await tx.execute(sql`with woken as (
           update ${jobs} set state = 'queued', run_at = ${now}, lease_owner = null, lease_until = null,
             generation = generation + 1, updated_at = ${now}
-          where state = 'waiting' and lease_owner = ${event} returning id, kind, generation
+          where state = 'waiting' and lease_owner = ${event} returning id, kind, generation, payload
         ), held as (
           update ${jobs} set paused_from = 'queued', lease_owner = null, lease_until = null, updated_at = ${now}
           where state = 'paused' and paused_from = 'waiting' and lease_owner = ${event} returning id
@@ -70,7 +71,7 @@ export async function resumeEvent(db: Db, event: string, now: SQL = sql`now()`):
           select ${RESUME_SOURCE}, ${event}, ${now} where not exists (select 1 from woken) and not exists (select 1 from held)
           on conflict (source, external_id) do update set received_at = excluded.received_at returning 1
         )
-        select id, kind, generation from woken`),
+        select id, kind, generation, payload from woken`),
     );
     return wakesOf(rows);
   });

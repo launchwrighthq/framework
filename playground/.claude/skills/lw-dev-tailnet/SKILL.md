@@ -88,7 +88,7 @@ below, with the login of the tailnet owner in place of `<owner>`:
   },
   "grants": [
     { "src": ["<owner>"], "dst": ["tag:dev", "tag:dev-broker"], "ip": ["*"] },
-    { "src": ["tag:dev-gpu"], "dst": ["tag:dev-broker"], "ip": ["tcp:443"] }
+    { "src": ["tag:dev-gpu"], "dst": ["tag:dev-broker"], "ip": ["tcp:443", "tcp:8443", "tcp:10000"] }
   ]
 }
 ```
@@ -96,8 +96,8 @@ below, with the login of the tailnet owner in place of `<owner>`:
 | Node | Reaches | Reached by |
 |---|---|---|
 | A surface instance (`tag:dev`) | Nothing | The developer's devices |
-| The broker instance (`tag:dev-broker`) | Nothing | The developer's devices, and a host on TCP port 443 |
-| A rented host (`tag:dev-gpu`) | The broker instance on TCP port 443 | Nothing |
+| The broker instance (`tag:dev-broker`) | Nothing | The developer's devices, and a host on each port of `httpsPorts` |
+| A rented host (`tag:dev-gpu`) | The broker instance on each port of `httpsPorts` | Nothing |
 
 The switches of the tailnet:
 
@@ -217,7 +217,7 @@ in a dev run in fleet mode `rent` only.
    ```
 
 In the run, each rented host gets a single-use key, joins the tailnet before its first broker
-call, and reaches the broker instance on TCP port 443 only. The broker on `tailscale` with no
+call, and reaches the broker instance on the ports of `httpsPorts` only. The broker on `tailscale` with no
 `tunnelInstance` fails the run.
 
 ## 7. Fix an error

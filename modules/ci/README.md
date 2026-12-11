@@ -19,7 +19,7 @@ TS only. The module needs the kernel and `testing`, which owns `lw test`.
 
 | Command | What it does |
 |---|---|
-| `lw ci workflows [--force \| --check]` | Writes `gate.yml`, `release.yml` and `images.yml` to `ci.workflows`, `deploy.yml` from `deploy/environments.toml` (see "The deploy workflow"), and `<app path>/Dockerfile` for each node and python app of the apps section (see "Images"). It writes a missing file and keeps a file that the project changed. `--force` overwrites it. `--check` writes nothing and exits 1 when a file is missing or differs. It never deletes a workflow file. |
+| `lw ci workflows [--force \| --check]` | Writes `gate.yml`, `release.yml` and `images.yml` to `ci.workflows`, `deploy.yml` from `deploy/environments.toml` (see "The deploy workflow"), and `<app path>/Dockerfile` for each node and python app of the apps section with `.dockerignore` at the root (see "Images"). It writes a missing file and keeps a file that the project changed. `--force` overwrites it. `--check` writes nothing and exits 1 when a file is missing or differs. It never deletes a workflow file. |
 | `lw ci prune [--apply] [--registry <driver>]` | Plans the retention of `ci.registry.repositories` and prints one line per manifest. `--apply` deletes the stale manifests. Exit 1 on a registry error. |
 | `lw ci run <workflow> [--job <id>] [--event <name>] [--base-ref <ref>] [--keep]` | Runs a workflow on this machine. `<workflow>` is a name in `ci.workflows` or a path. `--job` runs one job and the jobs it needs. `--keep` keeps the temp workspace. |
 | `lw ci doctor` | Names each key that a CI environment requires and the repository secrets lack, a billing block in the last runs of `deploy.yml`, and a missing Ubicloud GitHub App. It reads names and states through `gh`, never a value. Exit 1 on a problem. |
@@ -177,6 +177,10 @@ section `apps` (`resolveApps` of the kernel, the default apps without one) and w
   `stubs/@runtime/python/Dockerfile`. The Python stub runs `python -m <app>` by default, each `-`
   of the app name as `_`: the default process of a Python app. `lw new` copies the node stub to
   `apps/api/Dockerfile`, so `lw ci workflows` finds that file the same.
+- `.dockerignore` at the project root, the build context of every image, from `stubs/.dockerignore`.
+  It keeps out `node_modules`, `.venv`, `__pycache__`, `.git`, the `.lw` folder of the root and
+  every `.env` file except `.env.example`, so no local secret reaches an image. `lw new` copies it
+  too.
 - the build matrix of `images.yml`: one `{ name, path }` entry per app. `lw new` writes the matrix
   of `apps/api` only. Run `lw ci workflows --force` after a change to the apps section.
 

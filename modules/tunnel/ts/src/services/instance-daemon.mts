@@ -1,6 +1,7 @@
-import { rm, writeFile } from 'node:fs/promises';
-import { type Clock, LaunchwrightError } from '@launchwrighthq/kernel';
-import { pathKind } from '@launchwrighthq/kernel/fs';
+import { open, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { pathKind, readTextOrNull } from '@launchwrighthq/kernel/fs';
 import { type DaemonProbe, type DaemonProcess, type HeldDaemon, startDaemon } from './daemon.mts';
 import { addCommand, type InstanceRef, missingInstance } from './instance.mts';
 import type { Platform } from './platform.mts';
@@ -88,6 +89,58 @@ export interface EnsureDaemonOptions {
   goal: DaemonGoal;
   /** The driver name, for messages. Default `tailscale`. */
   driver?: string;
+  /** The time to wait for another process that starts the daemon of the instance. Default `START_LOCK_WAIT_MS`. */
+  lockWaitMs?: number;
+  /** The time source of that wait. Default: `systemClock`. */
+  clock?: Clock;
+}
+
+/** The lock file in the state folder: one process at a time checks for a daemon, starts one and writes its pid file. */
+export const START_LOCK = 'lw-daemon.lock';
+/** The wait for the start lock: twice the default of driver key `daemonTimeoutMs`, the longest start of the holder. */
+export const START_LOCK_WAIT_MS = 60_000;
+const START_LOCK_POLL_MS = 100;
+
+/** True while a process with this pid runs. EPERM means it runs as another user. */
+export function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ESRCH') return false;
+    if ((err as NodeJS.ErrnoException).code === 'EPERM') return true;
+    throw err;
+  }
+}
+
+/** Takes the start lock of `ref`. A lock of a process that no longer runs is removed. Throws `tunnel.tailscale.busy` past `waitMs`. */
+async function takeStartLock(ref: InstanceRef, driver: string, waitMs: number, clock: Clock): Promise<string> {
+  const path = join(ref.stateDir, START_LOCK);
+  const until = clock.now() + waitMs;
+  for (;;) {
+    try {
+      const handle = await open(path, 'wx', 0o600);
+      try {
+        await handle.writeFile(`${process.pid}\n`);
+      } finally {
+        await handle.close();
+      }
+      return path;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw new LaunchwrightError('tunnel.tailscale.socket', `${driver}: cannot create ${path}.`, { cause: err, context: { driver, instance: ref.name } });
+    }
+    const holder = Number((await readTextOrNull(path))?.trim());
+    if (Number.isInteger(holder) && holder > 0 && !pidAlive(holder)) {
+      await rm(path, { force: true });
+      continue;
+    }
+    if (clock.now() > until) {
+      throw new LaunchwrightError('tunnel.tailscale.busy', `${driver}: pid ${holder} still starts the daemon of instance ${ref.name} after ${waitMs} ms. Try again, or remove ${path} when that process does not run.`, {
+        context: { driver, instance: ref.name, path },
+      });
+    }
+    await clock.sleep(START_LOCK_POLL_MS);
+  }
 }
 
 /** A daemon in use. `owner` is `ours` when this call started it, and `stop()` then ends it. */
@@ -103,17 +156,32 @@ async function hasStateDir(ref: InstanceRef): Promise<boolean> {
  * Gives the tailscaled of an instance. A daemon that answers on the endpoint stays in use, and
  * `stop()` leaves it up. With a state folder and no daemon, this starts one. With no state
  * folder it throws `tunnel.tailscale.socket`. A node that is not logged in throws
- * `tunnel.tailscale.down` when the goal is `running`.
+ * `tunnel.tailscale.down` when the goal is `running`. The start lock covers the check, the start
+ * and the pid file, so two processes never start two daemons on one state folder.
  */
 export async function ensureDaemon(ref: InstanceRef, tools: TailnetTools, opts: EnsureDaemonOptions): Promise<InstanceDaemon> {
   const driver = opts.driver ?? 'tailscale';
   const hasState = await hasStateDir(ref);
   // A Unix socket lives in the state folder, so no folder means no daemon. A named pipe does not.
   if (!hasState && opts.platform !== 'win32') throw missingInstance(driver, ref);
-  if ((await daemonStatus(tools, ref.endpoint, driver)) !== undefined) {
-    return { owner: 'external', pid: undefined, stop: async () => undefined };
-  }
+  if ((await daemonStatus(tools, ref.endpoint, driver)) !== undefined) return externalDaemon();
   if (!hasState) throw missingInstance(driver, ref);
+  const lock = await takeStartLock(ref, driver, opts.lockWaitMs ?? START_LOCK_WAIT_MS, opts.clock ?? systemClock);
+  try {
+    // Another process may have started the daemon while this one waited for the lock.
+    if ((await daemonStatus(tools, ref.endpoint, driver)) !== undefined) return externalDaemon();
+    return await startInstanceDaemon(ref, tools, opts, driver);
+  } finally {
+    await rm(lock, { force: true });
+  }
+}
+
+function externalDaemon(): InstanceDaemon {
+  return { owner: 'external', pid: undefined, stop: async () => undefined };
+}
+
+/** Starts the daemon of `ref` and writes its pid file. The caller holds the start lock. */
+async function startInstanceDaemon(ref: InstanceRef, tools: TailnetTools, opts: EnsureDaemonOptions, driver: string): Promise<InstanceDaemon> {
   await rm(ref.pidFile, { force: true });
   const proc = await tools.daemon(ref, async () => {
     const status = await daemonStatus(tools, ref.endpoint, driver);

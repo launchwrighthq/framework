@@ -48,7 +48,7 @@ describe('readMachineFile', () => {
       tags: ['tag:dev'],
       authKeyFile: '/cfg/launchwright/tailnet-authkey',
       pipePrefix: 'dev-tailscale-',
-      fleet: { brokerTags: ['tag:dev-broker'], hostTags: ['tag:dev-gpu'], credentialFile: '/cfg/launchwright/tailnet-api-credential', keyTtlSeconds: 3600 },
+      fleet: { brokerTags: ['tag:dev-broker'], hostTags: ['tag:dev-gpu'], credentialFile: '/cfg/launchwright/tailnet-api-credential', keyTtlSeconds: 900 },
       local: { address: '127.0.0.2', node: '/opt/node/bin/node', certMaxAgeHours: 12 },
       lan: { address: undefined, allow: [], dnsHook: undefined, firewall: 'auto' },
     });
@@ -121,7 +121,7 @@ describe('renderMachineFile', () => {
   });
 
   it('gives a key line that sets the key when its comment mark goes', async () => {
-    const text = renderMachineFile((await read(null))).replace('# fleet.keyTtlSeconds = 3600', 'fleet.keyTtlSeconds = 60');
+    const text = renderMachineFile((await read(null))).replace('# fleet.keyTtlSeconds = 900', 'fleet.keyTtlSeconds = 60');
     expect((await read(text)).fleet.keyTtlSeconds).toBe(60);
   });
 });

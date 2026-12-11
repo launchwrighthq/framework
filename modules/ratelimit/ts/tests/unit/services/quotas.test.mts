@@ -1,11 +1,11 @@
 // Quotas on PGlite: the daily window, the parent ceiling, commit, release and the hold sweep.
 import type { Db } from '@launchwrighthq/db';
 import { createTestDb } from '@launchwrighthq/db/testing';
-import { type EventDef, LaunchwrightError } from '@launchwrighthq/kernel';
+import { createApp, type EventDef, jsonLogger, LaunchwrightError } from '@launchwrighthq/kernel';
 import { type FakeClock, fakeClock } from '@launchwrighthq/testing';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type QuotaReserve, Quotas, quotaReservations, quotaWindows, ratelimitConfig } from '../../../src/index.mts';
+import { quotaCommitted, type QuotaReserve, quotaReserved, Quotas, quotaReservations, quotaWindows, ratelimitConfig } from '../../../src/index.mts';
 
 const config = ratelimitConfig.parse({
   quotas: {
@@ -184,6 +184,42 @@ describe('Quotas events', () => {
       ['ratelimit.quota_reserved', { reservationId: dropped, owner: 'o2', items }],
       ['ratelimit.quota_committed', { reservationId: kept }],
       ['ratelimit.quota_released', { reservationId: dropped }],
+    ]);
+  });
+});
+
+describe('Quotas events in the transaction of the change', () => {
+  it('leaves no hold when the event write of a reserve fails', async () => {
+    const failing = new Quotas(config, db, {
+      clock,
+      events: {
+        emit: async () => {
+          throw new Error('outbox write failed');
+        },
+      },
+    });
+    await expect(failing.reserve([exportItem('a1')], 'o1')).rejects.toThrow('outbox write failed');
+    expect({ rows: await db.select().from(quotaReservations), usage: await quotas.usage('exports.daily', 'a1') }).toMatchObject({ rows: [], usage: { held: 0 } });
+  });
+
+  it('returns each committed change and logs a handler that fails after the commit', async () => {
+    const lines: string[] = [];
+    const log = jsonLogger({ write: (line) => void lines.push(line) });
+    const app = createApp({ providers: [], config: {}, logger: log });
+    app.events.on(quotaReserved, () => {
+      throw new Error('handler down');
+    });
+    app.events.on(quotaCommitted, () => {
+      throw new Error('handler down');
+    });
+    const holder = new Quotas(config, db, { clock, events: app.events, log });
+    const id = idOf(await holder.reserve([exportItem('a1')], 'o1'));
+    await holder.commit(id);
+    expect(await quotas.usage('exports.daily', 'a1')).toMatchObject({ used: 1, held: 0 });
+    const errors = lines.map((l) => JSON.parse(l) as { level: string; msg: string; op?: string; reservation?: string }).filter((l) => l.level === 'error');
+    expect(errors.map((l) => [l.msg, l.op, l.reservation])).toEqual([
+      ['ratelimit.quota.event', 'reserve', id],
+      ['ratelimit.quota.event', 'commit', id],
     ]);
   });
 });

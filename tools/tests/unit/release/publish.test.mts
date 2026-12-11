@@ -74,8 +74,8 @@ const named = (cmd: string, first: string): Call[] => calls.filter((c) => c.cmd 
 
 describe('publishArgs', () => {
   it('reads the tag and the two options', () => {
-    expect(publishArgs([TAG])).toEqual({ tag: TAG, gate: true, dryRun: false });
-    expect(publishArgs(['--no-gate', TAG, '--dry-run'])).toEqual({ tag: TAG, gate: false, dryRun: true });
+    expect(publishArgs([TAG])).toEqual({ tag: TAG, gate: true, dryRun: false, packOnly: false });
+    expect(publishArgs(['--no-gate', TAG, '--dry-run', '--pack-only'])).toEqual({ tag: TAG, gate: false, dryRun: true, packOnly: true });
   });
 
   it('refuses a missing or malformed tag and an unknown option', () => {
@@ -173,6 +173,47 @@ describe('publish', () => {
     answers['git rev-parse HEAD'] = { status: 0, stdout: `${HEAD}\n` };
     answers['git ls-remote'] = { status: 0, stdout: '' };
     expect(() => publish(options())).toThrow(`origin has no tag ${TAG}`);
+    expect(named('npm', 'publish')).toEqual([]);
+  });
+
+  it('refuses a tag whose commit is not in the history of origin/main', () => {
+    // git merge-base --is-ancestor exits 1 when the first commit is no ancestor of the second.
+    answers['git merge-base'] = { status: 1, stdout: '' };
+    expect(() => publish(options())).toThrow(`tag ${TAG} is not on origin/main; tag a commit of main`);
+    expect(named('git', 'fetch')[0]?.args).toEqual(['fetch', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main']);
+    expect(named('git', 'merge-base')[0]?.args).toEqual(['merge-base', '--is-ancestor', `${TAG}^{commit}`, 'refs/remotes/origin/main']);
+    expect(named('sh', '-c')).toEqual([]);
+    expect(named('npm', 'publish')).toEqual([]);
+  });
+
+  it('stops when git cannot answer the ancestor check', () => {
+    answers['git merge-base'] = { status: 128, stdout: '' };
+    expect(() => publish(options())).toThrow(`git merge-base --is-ancestor ${TAG} refs/remotes/origin/main exited with 128`);
+    expect(named('npm', 'publish')).toEqual([]);
+  });
+
+  it('resolves the tag with uv and gives uv and git no GitHub token', () => {
+    publish(options({ env: { GH_TOKEN: 'env-token' } }));
+    const [resolve] = named('uv', 'pip');
+    expect(resolve?.env).toEqual({});
+    expect(JSON.stringify(resolve)).not.toContain('env-token');
+  });
+
+  it('packs with --pack-only and publishes nothing, so the publish job can take the files', () => {
+    publish(options({ gate: false, packOnly: true }));
+    expect(calls.some((c) => c.args.some((a) => a.endsWith('tools/release/pack.mjs')))).toBe(true);
+    const notes = calls.find((c) => c.args.some((a) => a.endsWith('tools/release/notes.mts')));
+    expect(notes?.args.at(-1)).toBe(join(root, 'dist/release/release-notes.md'));
+    expect(named('npm', 'whoami')).toEqual([]);
+    expect(named('npm', 'publish')).toEqual([]);
+    expect(named('gh', 'release')).toEqual([]);
+    expect(named('gh', 'auth')).toEqual([]);
+    expect(lines.at(-1)).toBe(`packed ${TAG} in dist/release`);
+  });
+
+  it('refuses a tarball whose version is not the version of the tag', () => {
+    answers[`tar -xzOf ${join(root, 'dist/release/tarballs/a.tgz')}`] = { status: 0, stdout: JSON.stringify({ name: '@launchwrighthq/a', version: '1.2.2' }) };
+    expect(() => publish(options())).toThrow(`a.tgz holds @launchwrighthq/a@1.2.2, not version 1.2.3 of tag ${TAG}`);
     expect(named('npm', 'publish')).toEqual([]);
   });
 

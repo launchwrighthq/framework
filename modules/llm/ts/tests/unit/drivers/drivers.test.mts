@@ -1,7 +1,7 @@
 // What each real driver sends and how it reads what is not in the contract suite.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { redirectTrap } from '@launchwrighthq/kernel/testing';
+import { redirectTrap, sweep } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
 import { AnthropicChatDriver, BLOCK_BINDING_BETA, buildAnthropicParams } from '../../../src/drivers/chat/anthropic.mts';
 import {
@@ -41,6 +41,9 @@ async function failure(p: Promise<unknown>): Promise<LlmError> {
 interface RequestCase {
   model: string;
   alwaysThinks: boolean;
+  noDisabledThinking?: boolean;
+  noForcedTool?: boolean;
+  effort?: ChatCall['effort'];
   thinking: NonNullable<ChatCall['thinking']>;
   toolChoice: NonNullable<ChatCall['toolChoice']>;
   thinkingField: unknown;
@@ -51,11 +54,41 @@ interface RequestCase {
 const REQUEST_CASES = (JSON.parse(readFileSync(fileURLToPath(new URL('../../../../fixtures/anthropic-request-cases.json', import.meta.url)), 'utf8')) as { cases: RequestCase[] }).cases;
 
 describe('buildAnthropicParams request cases', () => {
-  it.each(REQUEST_CASES)('sends the thinking and tool_choice fields that $model accepts (alwaysThinks $alwaysThinks, $thinking, $toolChoice)', (c) => {
+  it('sends the thinking and tool_choice fields that each model, effort and profile flag accepts', async () => {
     const tools = [{ name: 't', description: 'd', parameters: {} }];
-    const p = buildAnthropicParams(call('x', { model: c.model, thinking: c.thinking, toolChoice: c.toolChoice, tools }), { ...base, alwaysThinks: c.alwaysThinks });
-    expect(p['thinking'] ?? null).toEqual(c.thinkingField);
-    expect(p['tool_choice'] ?? null).toEqual(c.toolChoiceField);
+    await sweep(REQUEST_CASES, (c) => {
+      const { alwaysThinks, noDisabledThinking, noForcedTool } = c;
+      const profile = { ...base, alwaysThinks, ...(noDisabledThinking === undefined ? {} : { noDisabledThinking }), ...(noForcedTool === undefined ? {} : { noForcedTool }) };
+      const p = buildAnthropicParams(call('x', { model: c.model, thinking: c.thinking, toolChoice: c.toolChoice, tools, ...(c.effort ? { effort: c.effort } : {}) }), profile);
+      expect(p['thinking'] ?? null).toEqual(c.thinkingField);
+      expect(p['tool_choice'] ?? null).toEqual(c.toolChoiceField);
+    });
+  });
+});
+
+// The Python driver test reads the same file.
+describe('anthropic server tool blocks and 1-hour cache writes', () => {
+  const exchanges = http('anthropic-native-server-tool');
+  const answer = exchanges.find((e) => e.name === 'server-tool-hand-written')?.response.json as {
+    content: unknown[];
+    usage: { cache_creation_input_tokens: number; cache_creation: { ephemeral_1h_input_tokens: number } };
+  };
+  const recorded = answer.content;
+
+  it.each([
+    ['chat', '[case:server-tool]'],
+    ['stream', '[case:stream-server-tool]'],
+  ] as const)('keeps the input of a server tool block and the 1-hour cache tokens of a %s answer', async (mode, ask) => {
+    const d = new AnthropicChatDriver({ ...base, fetch: replay(exchanges).fetch });
+    let res: ChatResult;
+    if (mode === 'chat') res = await d.chat(call(ask));
+    else {
+      const finish = (await collect(d.stream(call(ask)))).at(-1);
+      if (finish?.type !== 'finish') throw new Error('the stream has no finish event');
+      res = finish.result;
+    }
+    expect(res.native).toEqual({ driver: 'anthropic', content: recorded });
+    expect(res.usage).toMatchObject({ cacheWriteTokens: answer.usage.cache_creation_input_tokens, cacheWrite1hTokens: answer.usage.cache_creation.ephemeral_1h_input_tokens });
   });
 });
 
@@ -207,7 +240,7 @@ describe('anthropic', () => {
 
   it('reads usage with cache and thinking tokens, and streams tool calls', async () => {
     const d = new AnthropicChatDriver({ ...base, fetch: replay(http('anthropic')).fetch });
-    expect((await d.chat(call('[case:text]'))).usage).toEqual({ inputTokens: 14, outputTokens: 11, cacheReadTokens: 2048, cacheWriteTokens: 0, thinkingTokens: 0 });
+    expect((await d.chat(call('[case:text]'))).usage).toEqual({ inputTokens: 14, outputTokens: 11, cacheReadTokens: 2048, cacheWriteTokens: 0, cacheWrite1hTokens: 0, thinkingTokens: 0 });
     const events = await collect(d.stream(call('[case:stream-tools]', { tools: [{ name: 'get_weather', description: 'd', parameters: {} }] })));
     expect(events.filter((e) => e.type === 'tool-call')).toEqual([{ type: 'tool-call', call: { id: 'toolu_01FAKE000000000000000001', name: 'get_weather', arguments: { city: 'Paris' } } }]);
     const streamed = await collect(d.stream(call('[case:stream]')));

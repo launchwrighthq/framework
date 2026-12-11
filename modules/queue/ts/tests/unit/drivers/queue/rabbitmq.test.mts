@@ -45,6 +45,21 @@ describe('RabbitMqQueueDriver', () => {
     expect(stub.closed).toBe(true);
   });
 
+  it('sends the wake of an enqueue and of a resume to the lane of a payload rule, as Python does', async () => {
+    const stub = new AmqpStub();
+    const d = new RabbitMqQueueDriver({ ...cfg, lanes: { ...LANES, 'task-api': ['tenant.*[binding=api]'] } }, db, stub.connect, fakeClock());
+    const api = await d.enqueue({ kind: 'tenant.routed', payload: { binding: 'api' }, tenantId: null });
+    expect(await d.claim(['tenant.routed'], 'w1', 5_000, 1)).toMatchObject([{ id: api }]);
+    const plain = await d.enqueue({ kind: 'tenant.routed', payload: { binding: 'web' }, tenantId: null });
+    await d.suspend(api, 'payload.lane:1', null, 'w1');
+    await d.resume('payload.lane:1');
+    expect(stub.sent).toEqual([
+      { queue: 'acme.task-api', body: { id: api, generation: 0 } },
+      { queue: 'acme.task', body: { id: plain, generation: 0 } },
+      { queue: 'acme.task-api', body: { id: api, generation: 1 } },
+    ]);
+  });
+
   it('gives each lane only the jobs of its kinds, and claims before it acknowledges', async () => {
     const stub = new AmqpStub();
     const d = driver(stub);

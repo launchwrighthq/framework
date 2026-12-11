@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { type ComposeRunner, MINIO_IMAGE, MINIO_LOCAL } from '../../../src/services/compose.mts';
 import { portsFile, PortRegistry } from '../../../src/services/ports.mts';
 import type { TestImage } from '../../../src/services/test-images.mts';
-import { checkoutId, TEST_PROJECT, TestServices } from '../../../src/services/test-services.mts';
+import { checkoutId, defaultConfigDir, TEST_PROJECT, TestServices } from '../../../src/services/test-services.mts';
 
 interface Call {
   args: string[];
@@ -275,5 +275,19 @@ describe('TestServices with test images', () => {
     await services.up([], [mailpit]);
     await services.down();
     expect(calls.at(-1)!.args).toEqual(['-f', services.imageFile, '-p', `lw-test-${checkoutId(checkout)}`, 'down']);
+  });
+});
+
+describe('defaultConfigDir', () => {
+  it('takes LW_CONFIG_DIR, then XDG_CONFIG_HOME, then ~/.config on linux and darwin', () => {
+    expect(defaultConfigDir({ LW_CONFIG_DIR: '/x', XDG_CONFIG_HOME: '/xdg' }, '/home/u', 'linux')).toBe('/x');
+    expect(defaultConfigDir({ XDG_CONFIG_HOME: '/xdg' }, '/home/u', 'darwin')).toBe('/xdg/launchwright');
+    expect(defaultConfigDir({}, '/home/u', 'darwin')).toBe('/home/u/.config/launchwright');
+  });
+
+  it('puts the state folder under LOCALAPPDATA on win32, else under AppData\\Local of the profile', () => {
+    expect(defaultConfigDir({ LOCALAPPDATA: 'D:\\Local' }, 'C:\\Users\\Dev', 'win32')).toBe('D:\\Local\\launchwright');
+    expect(defaultConfigDir({}, 'C:\\Users\\Dev', 'win32')).toBe('C:\\Users\\Dev\\AppData\\Local\\launchwright');
+    expect(defaultConfigDir({ LW_CONFIG_DIR: 'E:\\lw' }, 'C:\\Users\\Dev', 'win32')).toBe('E:\\lw');
   });
 });

@@ -66,14 +66,22 @@ class _DrainTimeout(BaseException):
     error does not catch it."""
 
 
-def _interrupt(thread_id: int) -> None:
-    """Raise ``_DrainTimeout`` in the thread ``thread_id`` at its next Python instruction.
+def _interrupt(thread_id: int) -> bool:
+    """Raise ``_DrainTimeout`` in the thread ``thread_id`` at its next Python instruction. False
+    when no thread has that id.
 
     ``_thread.interrupt_main`` does nothing when the process ignores SIGINT, as a process that a
-    shell starts in the background does."""
-    ctypes.pythonapi.PyThreadState_SetAsyncExc(
+    shell starts in the background does. A handler inside one long C call gets the exception
+    only when that call returns."""
+    found: int = ctypes.pythonapi.PyThreadState_SetAsyncExc(
         ctypes.c_ulong(thread_id), ctypes.py_object(_DrainTimeout)
     )
+    return found == 1
+
+
+def _clear_interrupt(thread_id: int) -> None:
+    """Drop a ``_DrainTimeout`` that ``_interrupt`` set and the thread has not raised yet."""
+    ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread_id), None)
 
 
 @dataclass(frozen=True)
@@ -155,7 +163,10 @@ class SyncWorker:
         self._policies = lease_policies(self.jobs.values())
         self._stopping = threading.Event()
         self._drain_deadline: float | None = None
-        self._handler_thread = threading.get_ident()
+        # The thread of the running handler, None between handlers. The lock makes the check and
+        # the interrupt of the heartbeat one step against the end of the handler.
+        self._handler_thread: int | None = None
+        self._interrupt_lock = threading.Lock()
 
     @property
     def stopping(self) -> bool:
@@ -237,7 +248,8 @@ class SyncWorker:
         return {signum: signal.signal(signum, drain) for signum in DRAIN_SIGNALS}
 
     def _idle(self) -> None:
-        wait_job = getattr(self.driver, "wait_job", None)
+        # A worker with no job takes no wake message: it can run none of their jobs.
+        wait_job = getattr(self.driver, "wait_job", None) if self.jobs else None
         try:
             ready = False
             affinity: ClaimAffinity | None = None
@@ -288,27 +300,57 @@ class SyncWorker:
 
     def _execute_in(self, j: ClaimedJob) -> None:
         ctx = self._context(j)
-        self._handler_thread = threading.get_ident()
+        with self._interrupt_lock:
+            self._handler_thread = threading.get_ident()
         done = threading.Event()
         beat = self._start_heartbeat(j, ctx, done)
         definition = self.jobs.get(j.kind)
         failure: BaseException | None = None
         result: Any = None
+        returned = [False]
         try:
-            if definition is None:
-                raise unknown_job(j.kind)
-            result = definition.handle(definition.parse(j.payload), ctx)
-        except Exception as error:  # noqa: BLE001 - every handler error is recorded on the job
-            failure = error
-        finally:
-            done.set()
-            if beat is not None:
-                beat.join()
+            try:
+                if definition is None:
+                    raise unknown_job(j.kind)
+                result = definition.handle(definition.parse(j.payload), ctx)
+            except Exception as error:  # noqa: BLE001 - every handler error is recorded on the job
+                failure = error
+            returned[0] = True
+            self._end_handler(done, beat)
+        except _DrainTimeout:
+            # An interrupt that the heartbeat sent as the handler returned arrives late: the
+            # handler ended, so its outcome is recorded.
+            self._end_handler(done, beat)
+            if not returned[0]:
+                raise
         lost = ctx.lease_lost.is_set()
         ended = finish(
             self, j, definition, failure, result, cancelled=ctx.cancel_requested, lease_lost=lost
         )
         self.runner.run(ended)
+
+    def _end_handler(self, done: threading.Event, beat: threading.Thread | None) -> None:
+        """Mark the handler as ended, so the heartbeat never interrupts it, and stop the
+        heartbeat thread."""
+        with self._interrupt_lock:
+            if self._handler_thread is not None:
+                _clear_interrupt(self._handler_thread)
+            self._handler_thread = None
+        done.set()
+        if beat is not None:
+            beat.join()
+
+    def _interrupt_handler(self) -> bool:
+        """Interrupt the running handler after the drain. False when no handler runs, or when
+        the interrupt reaches no thread (logged as ``queue.worker.interrupt_failed``)."""
+        with self._interrupt_lock:
+            thread = self._handler_thread
+            if thread is None:
+                return False
+            if _interrupt(thread):
+                return True
+        self.log.error("queue.worker.interrupt_failed owner=%s thread=%d", self.owner, thread)
+        return False
 
     def _start_heartbeat(
         self, j: ClaimedJob, ctx: SyncJobContext, done: threading.Event
@@ -335,9 +377,8 @@ class SyncWorker:
     ) -> None:
         while not done.wait(every_ms / 1000):
             if self._past_drain():
-                # The interrupt is pending before the handler wakes, so it stops the handler.
-                _interrupt(self._handler_thread)
-                ctx.lease_lost.set()
+                if self._interrupt_handler():
+                    ctx.lease_lost.set()
                 return
             try:
                 if self.runner.run(self.driver.heartbeat(j.id, self.lease_ms, self.owner)):

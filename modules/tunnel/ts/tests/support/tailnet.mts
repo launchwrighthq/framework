@@ -24,6 +24,8 @@ export class FakeTailnet implements TailnetTools {
   readonly stopped: string[] = [];
   /** When set, `up` fails with this message. */
   upError: string | undefined;
+  /** When set, a daemon start waits for it before the daemon answers. */
+  startGate: (() => Promise<void>) | undefined;
 
   /** Adds the node of `endpoint`. Without `answers`, its daemon is down until `daemon()` starts it. */
   node(endpoint: string, node: Partial<FakeNode> = {}): FakeNode {
@@ -55,8 +57,9 @@ export class FakeTailnet implements TailnetTools {
 
   async daemon(ref: { endpoint: string }, probe: () => Promise<'ready' | 'wait'>): ReturnType<TailnetTools['daemon']> {
     const node = this.nodes.get(ref.endpoint) ?? this.node(ref.endpoint);
-    node.answers = true;
     this.started.push(ref.endpoint);
+    await this.startGate?.();
+    node.answers = true;
     const stop = async (): Promise<void> => {
       node.answers = false;
       this.stopped.push(ref.endpoint);

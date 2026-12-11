@@ -43,8 +43,8 @@ sources:
   - modules/telegram/ts/src/testing/index.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:c4b0b0348db8fd99ebc1d7dda4dc15106af36d7f3c05cf7084a478b50d65d615
+  commit: 9f0160f6a
+  hash: sha256:09579b7a3de3af0f2982383126d0faf6116a0d15ad82cf716b99fcf8e10aa0d3
 ---
 
 # Telegram
@@ -670,14 +670,16 @@ notice when the condition clears. The mute lives in the state store, so two repl
 DM goes out.
 
 ```ts
-import { AdminAlertSink } from '@launchwrighthq/telegram';
+import { TELEGRAM_ALERTS } from '@launchwrighthq/telegram';
 
-const alerts = new AdminAlertSink({ admins, dm, render, store, defaultLocale: 'en' });
+const alerts = app.get(TELEGRAM_ALERTS)({ admins, dm, render, defaultLocale: 'en' });
 await alerts.alert('render', 'bot.alert.render_failed');
 ```
 
-The window is `windowMs`, 5 minutes by default. Pass the config key `alerts.windowMs` to set it from
-config: `windowMs: app.config.section<TelegramConfig>('telegram').alerts.windowMs`.
+The factory of `TELEGRAM_ALERTS` sets the window from the config key `alerts.windowMs`, 5 minutes by
+default. It also passes the state store of `telegram`, the clock and the log, unless the call gives
+its own `store`, `clock` or `log`. `new AdminAlertSink({ ..., store, windowMs })` makes a sink with
+no config.
 
 The maintenance switch drops non-admin traffic when on. `maintenanceMiddleware` reads the flag from
 the state store, so a switch on one replica holds on all of them; `maintenanceFeature` adds the

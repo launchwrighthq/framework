@@ -3,10 +3,10 @@
 import { type Db, scopedQuery, tenantScope } from '@launchwrighthq/db';
 import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import type { Actor } from '@launchwrighthq/rbac';
-import { and, desc, eq, inArray, ne, type SQL } from 'drizzle-orm';
+import { and, desc, eq, type SQL } from 'drizzle-orm';
 import type { PaymentDriver, PaymentEvent } from '../drivers/payment/contract.mts';
 import { type OrderRow, orders, type PaymentRow, payments } from '../schema.mts';
-import { SETTLED, unknownDriver, UUID } from './payment-rules.mts';
+import { unknownDriver, UUID } from './payment-rules.mts';
 import type { OrderFilter, PaymentDeps, PaymentFilter, PaymentServiceConfig } from './payment-types.mts';
 import { type OrderState, type PaymentState, transition } from './transition.mts';
 
@@ -101,15 +101,6 @@ export class PaymentLookups {
     }
     const ref = event.subscription?.ref;
     return ref ? read(and(eq(orders.driver, name), eq(orders.subscriptionRef, ref)) as SQL) : undefined;
-  }
-
-  /** What other settled payments already took from the same proof (a batched fill pays several orders). */
-  async creditedElsewhere(tx: Db, name: string, paymentId: string, proof: string): Promise<bigint> {
-    const rows = await tx
-      .select({ received: payments.received })
-      .from(payments)
-      .where(and(eq(payments.driver, name), eq(payments.proof, proof), ne(payments.id, paymentId), inArray(payments.state, [...SETTLED])));
-    return rows.reduce((sum, r) => sum + (r.received ?? 0n), 0n);
   }
 
   orderWhere(filter: OrderFilter): SQL[] {

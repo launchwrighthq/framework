@@ -97,7 +97,7 @@ export const ratelimitProvider = provider({
     });
     app.singleton(RATELIMIT, (c) => new RateLimiter(cfgOf(c), c.get(RATE_STORES), { log: c.get(LOGGER).child({ module: 'ratelimit' }), clock: c.get(CLOCK) }));
     app.singleton(RATE_POLICIES, (c) => c.get(RATELIMIT));
-    app.singleton(QUOTAS, (c) => new Quotas(cfgOf(c), c.get(DB), { clock: c.get(CLOCK), events: c.get(EVENTS) }));
+    app.singleton(QUOTAS, (c) => new Quotas(cfgOf(c), c.get(DB), { clock: c.get(CLOCK), events: c.get(EVENTS), log: c.get(LOGGER).child({ module: 'ratelimit' }) }));
   },
   async boot(app) {
     const cfg = cfgOf(app);

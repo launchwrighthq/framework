@@ -204,11 +204,24 @@ export async function readBody(ctx: RequestContext): Promise<unknown> {
       throw new HttpError(400, 'http.body.invalid', 'The request body is not valid JSON', { cause });
     }
   }
-  if (type.startsWith('application/x-www-form-urlencoded')) return Object.fromEntries(new URLSearchParams(await ctx.req.clone().text()));
+  if (type.startsWith('application/x-www-form-urlencoded')) return singleValues(new URLSearchParams(await ctx.req.clone().text()), 'body');
   return undefined;
 }
 
 type InputSource = 'query' | 'body' | 'path';
+
+/**
+ * The fields of `params`, one value per name. A name repeated with two values throws 400
+ * `http.input.conflict`, because a proxy that reads the first value and a handler that reads the
+ * last would act on two inputs. The message holds no value.
+ */
+function singleValues(params: URLSearchParams, source: InputSource): Record<string, string> {
+  for (const key of new Set(params.keys())) {
+    if (new Set(params.getAll(key)).size < 2) continue;
+    throw new HttpError(400, 'http.input.conflict', `The input key ${JSON.stringify(key)} has two values in the ${source}.`, { fields: { key, sources: [source, source] } });
+  }
+  return Object.fromEntries(params);
+}
 
 /** A body value equals a query or path string when it is a string, a number or a boolean with that `String()` form. */
 function sameInputValue(a: unknown, b: unknown): boolean {
@@ -234,10 +247,12 @@ function refuseConflicts(sources: ReadonlyArray<readonly [InputSource, Record<st
 
 /**
  * The handler input from the query, `body` (see `readBody`) and the path parameters. One key in
- * two sources with two values throws 400 `http.input.conflict`. A JSON body that is not an object
- * is the input as it is, and no compare runs.
+ * two sources with two values, or a query name repeated with two values, throws 400
+ * `http.input.conflict`. A JSON body that is not an object is the input as it is, and no compare
+ * runs.
  */
 export function mergeInput(ctx: RequestContext, body: unknown): unknown {
+  singleValues(ctx.url.searchParams, 'query');
   if (body !== undefined && (typeof body !== 'object' || body === null || Array.isArray(body))) return body;
   const fields = (body ?? {}) as Record<string, unknown>;
   refuseConflicts([

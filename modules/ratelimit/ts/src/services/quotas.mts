@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
-import { type Clock, type EventBus, type EventDef, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { type Clock, type EventBus, type EventDef, LaunchwrightError, type Logger, systemClock } from '@launchwrighthq/kernel';
 import type { SQL } from 'drizzle-orm';
 import type { RatelimitConfig } from '../config.mts';
 import { quotaCommitted, quotaReleased, quotaReserved, type QuotaSettledPayload } from '../events.mts';
@@ -43,15 +43,20 @@ export class Quotas {
   private settings: SettingsReader | undefined;
   private readonly clock: Clock;
   private readonly events: Pick<EventBus, 'emit'> | undefined;
+  private readonly log: Logger | undefined;
 
-  /** `events` gets the events of `events.mts` after each change of a window commits. */
+  /**
+   * `events` gets the events of `events.mts` in the transaction of each change of a window. `log`
+   * gets a handler failure after that commit, which the caller of the change does not see.
+   */
   constructor(
     private readonly config: RatelimitConfig,
     private readonly db: Db,
-    opts: { clock?: Clock; events?: Pick<EventBus, 'emit'> } = {},
+    opts: { clock?: Clock; events?: Pick<EventBus, 'emit'>; log?: Logger } = {},
   ) {
     this.clock = opts.clock ?? systemClock;
     this.events = opts.events;
+    this.log = opts.log;
   }
 
   /** Sets the reader of dynamic config for the `{ config }` limits. */
@@ -81,11 +86,13 @@ export class Quotas {
     const now = this.clock.now();
     const id = randomUUID();
     await this.rows('reserve', ensureWindowsSql(lines, now));
-    const rows = await this.rows<ReserveRow>('reserve', reserveSql(id, owner, lines, lines.map((l) => l.holdSeconds), now));
-    if (rows[0]?.ok === true && rows[0].added === lines.length) {
-      await this.events?.emit(quotaReserved, { reservationId: id, owner, items: items.map((i) => ({ policy: i.policy, subject: i.subject, cost: i.cost ?? 1 })) }, { tx: this.db });
-      return { id };
-    }
+    const payload = { reservationId: id, owner, items: items.map((i) => ({ policy: i.policy, subject: i.subject, cost: i.cost ?? 1 })) };
+    const rows = await this.change('reserve', id, async (q, tx) => {
+      const found = await q.rows<ReserveRow>('reserve', reserveSql(id, owner, lines, lines.map((l) => l.holdSeconds), now));
+      if (found[0]?.ok === true && found[0].added === lines.length) await q.events?.emit(quotaReserved, payload, { tx });
+      return found;
+    });
+    if (rows[0]?.ok === true && rows[0].added === lines.length) return { id };
     const refused = rows.filter((r) => !r.fits);
     if (refused.length === 0) {
       throw new LaunchwrightError('ratelimit.quota.window', `A quota reserve found ${String(rows.length)} of ${String(lines.length)} windows.`, { context: { owner } });
@@ -145,14 +152,34 @@ export class Quotas {
   }
 
   private async settle(op: string, id: string, query: SQL, event: EventDef<QuotaSettledPayload>): Promise<void> {
-    const moved = (await this.rows<{ moved: number }>(op, query))[0]?.moved ?? 0;
-    if (moved > 0) {
-      await this.events?.emit(event, { reservationId: id }, { tx: this.db });
-      return;
-    }
+    const moved = await this.change(op, id, async (q, tx) => {
+      const n = (await q.rows<{ moved: number }>(op, query))[0]?.moved ?? 0;
+      if (n > 0) await q.events?.emit(event, { reservationId: id }, { tx });
+      return n;
+    });
+    if (moved > 0) return;
     const states = await this.rows<{ state: string }>(op, statesSql(id));
     if (states.length === 0) {
       throw new LaunchwrightError('ratelimit.quota.reservation.unknown', `No quota reservation "${id}".`, { context: { reservation: id, op } });
+    }
+  }
+
+  /**
+   * Runs `fn` and its emit in one transaction, so a failed outbox write rolls the change back. A
+   * handler failure after the commit (`db.after_commit`) is logged, and the result goes back.
+   */
+  private async change<T>(op: string, id: string, fn: (q: Quotas, tx: Db) => Promise<T>): Promise<T> {
+    let done: { value: T } | undefined;
+    try {
+      return await this.db.transaction(async (tx) => {
+        const value = await fn(withTx(this, tx), tx);
+        done = { value };
+        return value;
+      });
+    } catch (err) {
+      if (done === undefined || !(err instanceof LaunchwrightError) || err.code !== 'db.after_commit') throw err;
+      this.log?.error('ratelimit.quota.event', { op, reservation: id, error: err.message });
+      return done.value;
     }
   }
 

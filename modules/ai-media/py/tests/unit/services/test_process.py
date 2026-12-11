@@ -29,3 +29,8 @@ def test_child_env_keeps_the_base_mapping_unchanged() -> None:
     base = dict(BASE)
     child_env(base, ["PATH"], {"COMFY_MODE": "gpu"})
     assert base == BASE
+
+
+def test_child_env_keeps_only_the_allowed_names_and_prefixes() -> None:
+    env = child_env(BASE, [], {"COMFY_MODE": "gpu"}, ["PATH", "AWS_R*"])
+    assert env == {"PATH": "/usr/bin", "AWS_REGION": "eu-central-1", "COMFY_MODE": "gpu"}

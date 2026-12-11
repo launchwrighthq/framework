@@ -131,7 +131,7 @@ imports no Node module and no kernel code.
 | Part | Exports | Behavior |
 |---|---|---|
 | Consent | `createConsentStore({ defaults?, storage?, key?, cookie? })`, `googleConsent(state)`, `CONSENT_COOKIE`, `formatConsentCookie(state)` | Purposes `analytics` and `ads`, each `granted`, `denied` or `unset`. The choice lives in `localStorage` key `lw.consent`; a blocked storage keeps it for the page. The store mirrors the state to cookie `lw_consent` (see [Consent on the server](#consent-on-the-server)). `subscribe` tells each change once. `whenGranted(purpose, fn)` runs `fn` once. |
-| GA4 | `initAnalytics({ measurementId, consent, campaign?, debug?, secretParams?, onError?, storage?, ... })` (the GA4 options are in [Google Analytics 4](#google-analytics-4)), `pageView(path, title?)`, `track(event, params)`, `setAnalyticsUser(id)`, `forgetAnalyticsUser()`, `redactAddress(address)`, `resetAnalytics()` | `dataLayer` and the `gtag` shim at once, `consent default` from the store, `config` with `send_page_view: false`. The tag script loads when `analytics` is granted; each change sends `consent update`. Every event names `send_to`. The address loses its fragment and the values of `t`, `token`, `code` and `secretParams`. The user id is kept in `lw.analytics.userId` for the next launch. A throw of `gtag` goes to `onError` and never into the app. |
+| GA4 | `initAnalytics({ measurementId, consent, campaign?, debug?, secretParams?, onError?, storage?, ... })` (the GA4 options are in [Google Analytics 4](#google-analytics-4)), `pageView(path, title?)`, `track(event, params)`, `setAnalyticsUser(id)`, `forgetAnalyticsUser()`, `redactAddress(address)`, `resetAnalytics()` | `dataLayer` and the `gtag` shim at once, `consent default` from the store, `config` with `send_page_view: false`. The tag script loads when `analytics` is granted; each change sends `consent update`. Every event names `send_to`. The address loses its fragment and the values of `t`, `token`, `code` and `secretParams`. The user id is kept in `lw.analytics.userId` for the next launch while `analytics` is granted; a denial removes it. `redactAddress` throws `analytics.ga4.invalid` for an address that is no URL, and `pageView` sends that to `onError`. A throw of `gtag` goes to `onError` and never into the app. |
 | Pixels | `createPixels({ consent, meta?, tiktok?, google?, names?, storage?, onError? })`, `newEventId()` | `conversion({ eventId, name, value?, currency?, contentIds? })` fires once per `eventId` (kept in `sessionStorage` key `lw.pixels.fired`): Meta `trackSingle` with `eventID`, TikTok `ttq.instance(code).track` with `event_id`, Google Ads `conversion` with `transaction_id`. No script loads before `ads` is granted; a waiting conversion fires at the grant. Each loaded pixel gets the state of the store and every change: the ads tag `consent default` and `consent update` from `googleConsent`, Meta `fbq('consent', 'grant' or 'revoke')`, TikTok `grantConsent()` or `revokeConsent()`. After a revoke, a new conversion waits for the next grant. |
 
 One conversion has one `eventId`. Send the same id to the server with `AD_PIXELS.send({ eventId })`,
@@ -207,7 +207,7 @@ server send of a `client` event throws `analytics.ga4.via` too.
 
 | Request field | Source |
 |---|---|
-| `client_id` | `context.clientId`, else the `_ga` cookie of `context.request` (`GA1.1.<a>.<b>` gives `<a>.<b>`), else cookie `lw_cid`. With none, the send throws `analytics.ga4.client_id`. |
+| `client_id` | `context.clientId`, else the `_ga` cookie of `context.request` (`GA1.1.<a>.<b>` gives `<a>.<b>`), else cookie `lw_cid` (signed or unsigned). With none, the send throws `analytics.ga4.client_id`. |
 | `session_id` | The `_ga_<stream id>` cookie of each tag, in the `GS1` and `GS2` formats. Without it, the event joins no session. |
 | `user_id` | `context.userId`, raw. The page sets the same id with `setAnalyticsUser`. |
 | `user_properties` | `context.userProperties`, 25 at most. |
@@ -224,7 +224,11 @@ server send of a `client` event throws `analytics.ga4.via` too.
   when it is given. The job retries no answer and a 5xx answer. Without the queue, `send` posts at
   once with `analytics.ga4.timeoutMs`.
 - The result is `{ ok, retry, status, queued, results, skipped? }`. `results` has one entry per
-  tag.
+  tag. A send that reaches no tag with an `apiSecret` returns `{ skipped: 'no_tag' }` and counts
+  `analytics_ga4_skipped_total{reason="no_tag"}`.
+- `check(events, context)` runs the checks of `send` and sends nothing, so a caller can refuse a
+  request before it writes state.
+- In `server` mode, boot fails with `analytics.ga4.secret` when no `ga4` tag has an `apiSecret`.
 - With `analytics.ga4.validate` true, the driver asks `/debug/mp/collect` first. A validation
   message throws `analytics.ga4.invalid` with its text. Absent, the server validates when the env
   is `local` or `test`.
@@ -264,10 +268,19 @@ In `server` and `hybrid` modes with a tag, boot adds the route `ga4.collect` at
   events. `at` is Unix milliseconds. The origin check of `http` needs `application/json`.
 - Each client gets `analytics.ga4.server.ratePerMinute` (120) requests a minute, in the
   `ratelimit` store when the app has one.
-- The route takes the client id of `_ga`, else of `lw_cid`, else makes one and sets cookie
-  `lw_cid` (`<10 digits>.<Unix seconds>`, 2 years, `HttpOnly`, `Secure`, `SameSite=Lax`).
-- It keeps the session in the cache: key `analytics:ga4:session:<cid>`, 30 minutes after the last
-  event. Every replica reads the same key, so two replicas agree on `session_id`.
+- The route takes the client id of `_ga`, else of `lw_cid`, else makes one. Cookie `lw_cid` holds
+  `<10 digits>.<Unix seconds>.<signature>` (2 years, `HttpOnly`, `Secure`, `SameSite=Lax`). The
+  signature is an HMAC-SHA256 with a key from the first `apiSecret` of the sending tags, in sort order.
+  The route sets a signed cookie when the request has none.
+- Only the client id of a signed `lw_cid` opens or joins the cache session: key
+  `analytics:ga4:session:<cid>`, 30 minutes after the last event. Every replica reads the same
+  key, so two replicas agree on `session_id`. One replica starts a session (key
+  `analytics:ga4:session-start:<cid>`, 5 seconds), and the others wait for it. Key
+  `analytics:ga4:sessions:<cid>` counts the sessions for 30 days after the last session start.
+- A new client id sends its first session with no cache write. An unsigned or forged `lw_cid` and
+  a `_ga` client id send no session and write no cache key. Every check runs before a cache write.
+- A signed-in request that sends `user_id` must send the id of its actor, else 400 with field
+  `user_id`. A bad `page_location` answers 400 with field `events.<i>.params.page_location`.
 - It redacts `page_location` with `redactAddress` and sends through `GA4`. It answers 204, also
   when consent skips the send, and 400 `{ error: { code, message, field } }` to a bad request.
 - Without an analytics grant (cookie `lw_consent`, else `analytics.ga4.consentDefault`), it checks
@@ -380,7 +393,7 @@ one page.
 
 | Mode and loader | Sources |
 |---|---|
-| `client` or `hybrid`, `main` | `script`: `https://www.googletagmanager.com`. `connect` and `img`: `https://*.google-analytics.com`, `https://*.analytics.google.com`, `https://www.googletagmanager.com`. |
+| `client` or `hybrid`, `main` | `script`: `https://www.googletagmanager.com/gtag/`, the gtag.js scripts only, so a Tag Manager container (`gtm.js`) of any account does not load. `connect` and `img`: `https://*.google-analytics.com`, `https://*.analytics.google.com`, `https://www.googletagmanager.com`. |
 | `client` or `hybrid`, `worker` | The `main` sources, `worker`: `'self'` and `blob:`. `'unsafe-eval'` in `script` only with `allowEval` true. |
 | `server`, loader `off`, a surface with no tag | None. |
 
@@ -474,7 +487,7 @@ Section `analytics`:
 | `ga4.strict` | `false` | Refuse a GA4 event name without a definition. |
 | `ga4.events.<name>` | `{}` | `{ via }`: the transport of one event, over its definition. |
 | `ga4.consentDefault` | `denied` | The consent state of a visitor with no `lw_consent` cookie. |
-| `ga4.allowEval` | `false` | Add `'unsafe-eval'` to the script sources of the worker loader. |
+| `ga4.allowEval` | `false` | Add `'unsafe-eval'` to the script sources of the worker loader. The directive covers the whole document, so a script that an HTML injection adds can then call `eval` on the main thread too. Only the Partytown worker needs it. |
 | `ga4.serverContainerUrl` | none | The HTTPS address of a server-side tag container that gtag sends to. |
 | `ga4.validate` | env `local` or `test` | Ask the GA4 validation endpoint before each server send. |
 | `ga4.timeoutMs` | `5000` | The timeout of a server send. |

@@ -57,6 +57,8 @@ export interface Wake {
   kind: string;
   id: string;
   generation: number;
+  /** The job payload, when the writer has it. A lane with a payload rule reads it. */
+  payload?: unknown;
 }
 
 /** The most bytes of the JSON result of a handler (contracts/jobs/states.json `x-rules.result`). */

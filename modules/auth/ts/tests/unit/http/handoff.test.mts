@@ -1,8 +1,8 @@
 // The handoff between surfaces: web login, PWA claim, the Telegram confirm of a
 // visitor and its poll, and the bearer session of a Mini App or a native app.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SESSIONS, USERS } from '../../../src/index.mts';
-import { Jar, lastLinkToken, TENANT, type TestApp, testApp } from '../../support/app.mts';
+import { authRoutes, LINK_TOKENS, SESSIONS, USERS } from '../../../src/index.mts';
+import { closeApps, Jar, lastLinkToken, TENANT, type TestApp, testApp } from '../../support/app.mts';
 
 let t: TestApp;
 
@@ -90,5 +90,72 @@ describe('bearer sessions', () => {
     const token = browser.cookies.get('__Host-lw_session') ?? '';
     expect((await t.request('/auth/session', { headers: { authorization: `Session ${token}` } })).status).toBe(401);
     expect((await t.app.get(SESSIONS).verify(token)) !== null).toBe(true);
+  });
+});
+
+describe('handoff across session audiences', () => {
+  const OPERATOR = '/operator/auth';
+  let two: TestApp;
+
+  beforeEach(async () => {
+    two = await testApp({
+      auth: { handoff: { telegram: 'https://t.me/test_bot/app?startapp=link_{token}' }, sessions: { audiences: { operator: { cookie: '__Host-lw_operator' } } } },
+      mount: (app) => [authRoutes(app, { audience: 'operator', prefix: OPERATOR })],
+    });
+  });
+
+  afterEach(closeApps);
+
+  async function webToken(jar: Jar): Promise<string> {
+    await jar.post(two, '/auth/magic-link', { email: 'ada@example.com' });
+    await jar.openLink(two, lastLinkToken(two));
+    const { url } = (await (await jar.post(two, '/auth/handoff', { target: 'web' })).json()) as { url: string };
+    return tokenOf(url, 'lw_login');
+  }
+
+  async function codeOf(res: Response): Promise<string | undefined> {
+    return ((await res.json()) as { error?: { code?: string } }).error?.code;
+  }
+
+  it('refuses a token of a default session on the operator mount and leaves it unspent', async () => {
+    const token = await webToken(new Jar());
+    const operator = new Jar();
+    const refused = await operator.post(two, `${OPERATOR}/handoff/claim`, { token });
+    expect(refused.status).toBe(410);
+    expect(await codeOf(refused)).toBe('auth.handoff.invalid');
+    expect(operator.cookies.has('__Host-lw_operator')).toBe(false);
+    expect((await new Jar().post(two, '/auth/handoff/claim', { token })).status).toBe(200);
+  });
+
+  it('claims a token that has no audience on the default mount only', async () => {
+    const user = await two.app.get(USERS).create(TENANT, { email: 'old@example.com' });
+    const { token } = await two.app.get(LINK_TOKENS).mint({ tenantId: TENANT, kind: 'web-login', userId: user.id, intent: 'sign-in' });
+    expect((await new Jar().post(two, `${OPERATOR}/handoff/claim`, { token })).status).toBe(410);
+    expect((await new Jar().post(two, '/auth/handoff/claim', { token })).status).toBe(200);
+  });
+
+  it('gives the user of a default Mini App confirm only to a poll of the default mount', async () => {
+    const visitor = new Jar();
+    const { url } = (await (await visitor.post(two, `${OPERATOR}/handoff`, { target: 'telegram' })).json()) as { url: string };
+    const token = (new URL(url).searchParams.get('startapp') ?? '').replace(/^link_/, '');
+    const miniApp = new Jar();
+    await miniApp.post(two, '/auth/magic-link', { email: 'tg@example.com' });
+    await miniApp.openLink(two, lastLinkToken(two));
+    expect(await (await miniApp.post(two, '/auth/link/confirm', { token })).json()).toMatchObject({ action: 'handed-off' });
+    expect(await (await visitor.get(two, `${OPERATOR}/handoff/wait`)).json()).toEqual({ waiting: true });
+    expect(visitor.cookies.has('__Host-lw_operator')).toBe(false);
+    expect(await (await visitor.get(two, '/auth/handoff/wait')).json()).toMatchObject({ claimed: true });
+  });
+
+  it('leaves the handoff routes out of a mount with handoff false', async () => {
+    const plain = await testApp({
+      auth: { sessions: { audiences: { operator: { cookie: '__Host-lw_operator' } } } },
+      mount: (app) => [authRoutes(app, { audience: 'operator', prefix: OPERATOR, handoff: false })],
+    });
+    const ids = authRoutes(plain.app, { audience: 'operator', prefix: OPERATOR, handoff: false }).routes.map((r) => r.id);
+    expect(ids).not.toContain('handoff.claim');
+    expect(ids).toContain('magic-link.request');
+    expect((await new Jar().post(plain, `${OPERATOR}/handoff/claim`, { token: 'x'.repeat(32) })).status).toBe(404);
+    expect((await new Jar().post(plain, '/auth/handoff/claim', { token: 'x'.repeat(32) })).status).toBe(410);
   });
 });

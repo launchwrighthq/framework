@@ -12,17 +12,18 @@ export const POLICY_OWNER = '<owner>';
 
 /**
  * The tailnet policy for the tags of the machine config. The developer's devices reach a surface
- * instance and the broker instance. A rented host reaches the broker instance on `brokerPort`
- * only, and nothing reaches a rented host.
+ * instance and the broker instance. A rented host reaches the broker instance on `brokerPorts`
+ * only, and nothing reaches a rented host. The broker can get any HTTPS port of the driver: an
+ * open tunnel of its daemon takes the next free one.
  */
-export function tailnetPolicy(machine: MachineConfig, brokerPort: number): Record<string, unknown> {
+export function tailnetPolicy(machine: MachineConfig, brokerPorts: readonly number[]): Record<string, unknown> {
   const { brokerTags, hostTags } = machine.fleet;
   const owned = [...new Set([...machine.tags, ...brokerTags, ...hostTags])];
   return {
     tagOwners: Object.fromEntries(owned.map((tag) => [tag, [POLICY_OWNER]])),
     grants: [
       { src: [POLICY_OWNER], dst: [...new Set([...machine.tags, ...brokerTags])], ip: ['*'] },
-      { src: [...hostTags], dst: [...brokerTags], ip: [`tcp:${brokerPort}`] },
+      { src: [...hostTags], dst: [...brokerTags], ip: [...new Set(brokerPorts)].map((port) => `tcp:${port}`) },
     ],
   };
 }
@@ -45,7 +46,7 @@ export async function setupVerb(t: Tailnet, opts: SetupOptions): Promise<number>
     t.c.err(`wrote ${l.machine.file}: each key is a comment with its default`);
   }
   t.c.err(`the tailnet policy for these tags (put the owner in the place of ${POLICY_OWNER}):`);
-  t.c.out(JSON.stringify(tailnetPolicy(l.machine.config, l.settings.httpsPorts[0]!), null, 2));
+  t.c.out(JSON.stringify(tailnetPolicy(l.machine.config, l.settings.httpsPorts), null, 2));
   if (l.projectInstances.length === 0) t.c.err('the project config names no tunnelInstance, so no instance joins');
   else {
     const code = await addVerb(t, []);

@@ -98,4 +98,25 @@ describe('ssrHits', () => {
     const text = ['export default function Page() {', '  const location = useLocation();', '  return location.pathname;', '}'].join('\n');
     expect(rulesOf(text)).toEqual([]);
   });
+
+  it('reports the browser global outside the scope of a local binding of the same name', () => {
+    const text = [
+      'function titleOf(document: { title: string }) { return document.title; }',
+      'export default function Page() {',
+      '  const title = document.title;',
+      '  return titleOf({ title });',
+      '}',
+    ].join('\n');
+    expect(ssrHits('a.tsx', text).map((h) => [h.line, h.message.split(',')[0]])).toEqual([[3, 'reads document in a component body']]);
+  });
+
+  it('leaves an imported name, a destructured name and a catch variable alone in their scope', () => {
+    const text = [
+      "import { navigator } from './nav';",
+      'export default function Page({ window }: { window: number }) {',
+      '  try { return navigator.go(window); } catch (document) { return String(document); }',
+      '}',
+    ].join('\n');
+    expect(rulesOf(text)).toEqual([]);
+  });
 });
