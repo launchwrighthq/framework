@@ -86,4 +86,6 @@ Mail transports (mailgun, resend, rapidmail, smtp, log), MJML templates per them
 
 - [Mail](/digging-deeper/mail)
 - [Providers](/architecture/providers)
+- [Providers](/architecture/providers)
+- [Providers](/architecture/providers)
 - [Soft Delete and Erasure](/database/soft-delete-erasure)

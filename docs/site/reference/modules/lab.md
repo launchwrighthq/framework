@@ -45,3 +45,5 @@ Offline experiments in lab/: one Lab app with ui, data, model and review views, 
 
 - [Lab](/digging-deeper/lab)
 - [TypeScript and Python](/architecture/typescript-python)
+- [TypeScript and Python](/architecture/typescript-python)
+- [TypeScript and Python](/architecture/typescript-python)
