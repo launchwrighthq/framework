@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-lab"
-version = "0.25.0"
+version = "0.25.1"
 license = "MIT"
 description = "Launchwright lab for Python: the meta, answer and run models, and the lw-lab runner of model and Python data experiments"
 requires-python = ">=3.12"

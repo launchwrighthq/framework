@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-ratelimit"
-version = "0.25.0"
+version = "0.25.1"
 license = "MIT"
 description = "Launchwright ratelimit: take on named policies with the memory, redis and database stores"
 requires-python = ">=3.12"
