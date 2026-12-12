@@ -19,6 +19,7 @@ from launchwright.env.services.registry import (
     declared_key,
     family_key,
     family_member,
+    key_in_environment,
     load_env_registry,
     slice_env,
 )
@@ -44,6 +45,7 @@ __all__ = [
     "declared_key",
     "family_key",
     "family_member",
+    "key_in_environment",
     "load_env_registry",
     "load_settings",
     "module_env_file",

@@ -14,6 +14,7 @@ from launchwright.env import (
     EnvRegistry,
     EnvRegistryError,
     declared_key,
+    key_in_environment,
     load_env_registry,
     slice_env,
 )
@@ -251,6 +252,51 @@ def test_gives_a_family_member_the_example_and_launcher_of_its_family(tmp_path: 
     member = declared_key(load_env_registry(files(tmp_path, text)), "SHARD_EU_PORT")
     assert member is not None
     assert (member.example, member.launcher, member.family) == ("7000", True, "SHARD_<N>_PORT")
+
+
+def test_keeps_the_environments_list_of_a_key_and_of_a_family_member() -> None:
+    registry = load_env_registry(FIXTURE_PATHS)
+    rate = next(key for key in registry.keys if key.name == "LOG_SAMPLE_RATE")
+    assert rate.environments == ["local", "staging"]
+    assert (key_in_environment(rate, "staging"), key_in_environment(rate, "production")) == (
+        True,
+        False,
+    )
+    log_json = next(key for key in registry.keys if key.name == "LOG_JSON")
+    assert key_in_environment(log_json, "production")
+    families = load_env_registry([FIXTURES / "registry" / "families" / "env.toml"])
+    member = declared_key(families, "LLM_ANTHROPIC_API_KEY")
+    assert member is not None
+    assert member.environments == ["local", "production"]
+
+
+@pytest.mark.parametrize("value", ['"production"', "[]", '["Production"]', "[1]"])
+def test_refuses_an_environments_field_that_is_not_a_list_of_names(
+    tmp_path: Path, value: str
+) -> None:
+    assert problems(tmp_path, f"{DECLARED}environments = {value}\n") == [
+        "<0>: key PORT: field 'environments' must be a non-empty list of environment names",
+    ]
+
+
+def test_refuses_a_value_in_an_environment_that_the_list_leaves_out(tmp_path: Path) -> None:
+    family = (
+        '[families."SHARD_<N>_URL"]\ntype = "string"\nsecret = true\nblock = "Shards"\n'
+        'summary = "s"\nenvironments = ["production"]\n'
+    )
+    found = problems(
+        tmp_path,
+        f'{DECLARED}environments = ["production", "staging"]\n\n{family}',
+        '[environments.local]\nPORT = "secret-value-4"\nSHARD_EU_URL = "secret-value-5"\n\n'
+        '[environments.staging]\nPORT = "8080"\n',
+    )
+    assert found == [
+        "<1>: environment 'local': key PORT: its 'environments' list leaves out this environment",
+        "<1>: environment 'local': key SHARD_EU_URL: its 'environments' list leaves out this"
+        " environment",
+    ]
+    assert "secret-value-4" not in "\n".join(found)
+    assert "secret-value-5" not in "\n".join(found)
 
 
 def test_environment_values_never_print_the_value(tmp_path: Path) -> None:

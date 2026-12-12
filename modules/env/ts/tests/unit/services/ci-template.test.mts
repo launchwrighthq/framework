@@ -20,6 +20,14 @@ describe('ciExtraLines', () => {
     ]);
   });
 
+  it('keeps the comment line directly above an extra key, and reads a header only where a block opens', () => {
+    const text = '# Database\n# Postgres URL\nDATABASE_URL=\n# Staging copy\nDATABASE_URL_STAGING=\n\n# Sentry\nSENTRY_AUTH_TOKEN=\n';
+    expect(ciExtraLines(REGISTRY, text)).toEqual([
+      { key: 'DATABASE_URL_STAGING', block: 'Database', line: 'DATABASE_URL_STAGING=', comment: '# Staging copy' },
+      { key: 'SENTRY_AUTH_TOKEN', block: 'Sentry', line: 'SENTRY_AUTH_TOKEN=' },
+    ]);
+  });
+
   it('drops the line of a launcher key, so a rewrite leaves it out', () => {
     const reg: EnvRegistry = { keys: [...REGISTRY.keys, key('WORKER_INDEX', 'Server', { launcher: true })], environments: {} };
     expect(ciExtraLines(reg, '# Server\nPORT=3000\nWORKER_INDEX=0\n')).toEqual([{ key: 'PORT', block: 'Server', line: 'PORT=3000' }]);
@@ -28,9 +36,14 @@ describe('ciExtraLines', () => {
 
 describe('ciTemplateText', () => {
   it('writes the declared keys, then keeps the extra keys of the existing file', () => {
-    expect(ciTemplateText(REGISTRY)).toBe('# Database\nDATABASE_URL=\n\n# Registry\nGHCR_TOKEN=\n');
+    expect(ciTemplateText(REGISTRY)).toBe('# Database\n# s\nDATABASE_URL=\n\n# Registry\n# s\nGHCR_TOKEN=\n');
     const existing = '# Database\nDATABASE_URL_STAGING=\nDATABASE_URL=\n\n# Sentry\nSENTRY_AUTH_TOKEN=\n';
-    expect(ciTemplateText(REGISTRY, existing)).toBe('# Database\nDATABASE_URL=\nDATABASE_URL_STAGING=\n\n# Registry\nGHCR_TOKEN=\n\n# Sentry\nSENTRY_AUTH_TOKEN=\n');
+    expect(ciTemplateText(REGISTRY, existing)).toBe('# Database\n# s\nDATABASE_URL=\nDATABASE_URL_STAGING=\n\n# Registry\n# s\nGHCR_TOKEN=\n\n# Sentry\nSENTRY_AUTH_TOKEN=\n');
+  });
+
+  it('gives back the same text on a rewrite of its own output with a commented extra key', () => {
+    const existing = '# Database\n# s\nDATABASE_URL=\n# Staging copy\nDATABASE_URL_STAGING=\n\n# Registry\n# s\nGHCR_TOKEN=\n\n# Sentry\n# Token of the release upload\nSENTRY_AUTH_TOKEN=\n';
+    expect(ciTemplateText(REGISTRY, existing)).toBe(existing);
   });
 });
 

@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-from launchwright.env import EnvRef, load_settings
+from launchwright.env import EnvRef, LoadedSettings, load_settings
 from launchwright.kernel import LaunchwrightError
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
@@ -287,6 +287,34 @@ def test_refuses_a_required_key_that_has_only_an_example(root: Path) -> None:
         load_settings("reports.worker", root=root, environ={}, module_files=module_files(root))
     assert caught.value.code == "env.settings.missing"
     assert caught.value.context == {"keys": ["WORKER_QUEUE"], "env_file": ".env.local"}
+
+
+PRODUCTION_KEY = EXAMPLE_KEY.replace(
+    'example = "reports-high"\n', 'required = true\nenvironments = ["production"]\n'
+)
+
+
+def load_in(root: Path, environment: str) -> LoadedSettings:
+    (root / "env.toml").write_text(DB_KEYS + AUTH_KEYS + PRODUCTION_KEY + PROJECT_KEYS, "utf-8")
+    url = "postgres://u@127.0.0.1/runtime"
+    return load_settings(
+        "reports.worker",
+        root=root,
+        environ={"LW_ENV": environment, "LW_ENV_FILE": "none", "DATABASE_URL": url},
+        module_files=module_files(root),
+    )
+
+
+def test_boots_without_a_required_key_that_its_environments_leave_out(root: Path) -> None:
+    loaded = load_in(root, "staging")
+    assert "WORKER_QUEUE" not in loaded.values
+
+
+def test_refuses_a_required_key_without_a_value_in_its_own_environment(root: Path) -> None:
+    with pytest.raises(LaunchwrightError) as caught:
+        load_in(root, "production")
+    assert caught.value.code == "env.settings.missing"
+    assert caught.value.context["keys"] == ["WORKER_QUEUE"]
 
 
 def test_reports_an_invalid_product_field_without_its_value(root: Path) -> None:

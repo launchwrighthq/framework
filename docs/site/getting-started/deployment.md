@@ -34,8 +34,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: 54267bb4f
-  hash: sha256:41e8f573501698f1fb8756bae511f50faa3c8c235df83c0390ded2466c0d85a5
+  commit: 2a7aee93e
+  hash: sha256:57a6ff8a07d8488493bb7a12b437d7bee007e9eddf2b22d630f3e3450effa058
 ---
 
 # Deployment
@@ -343,6 +343,14 @@ in its `hostEnv` file. The keys of `requiredKeys` count too. A node that lacks o
 rollout with `deploy.rollout.keys`, and the message names the keys, never a value. The check
 leaves out the [operator keys](#operator-keys), because no container reads them. A key of scope
 `both` stays in the check.
+
+A key with an [`environments` list](environment.md#values-per-environment) belongs only to the
+environments that the list names. The environment of a target is its `env` field, default
+`production`. In another environment, the release env leaves the key out: the deploy neither
+requires the key nor carries its value, also when the store holds one. The key check of each node
+leaves it out too. A key with no list belongs to every environment, and a family member follows
+the list of its family. The keys of the target's `requiredKeys` and `extraEnv` do not follow the
+list, because the target names them itself.
 
 ## Giving Credentials {#giving-credentials}
 

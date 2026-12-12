@@ -63,6 +63,31 @@ production may run with: the loader, `lw dev` and the release env fall back to `
 `launcher` for a key that a process launcher exports, such as a worker index. A module env.toml
 and a family take both fields, and a family member gets them from its family.
 
+`environments` limits a key to some environments:
+
+```toml
+[keys.STRIPE_LIVE_KEY]
+type = "string"
+secret = true
+required = true
+block = "Payments"
+summary = "Live API key of the payment provider"
+environments = ["production"]   # absent: every environment
+```
+
+The list holds one name or more, each of `[a-z][a-z0-9_-]*`. A key with no list belongs to every
+environment. A family takes the field too, and each member gets the list of its family.
+
+| Where | A key whose list leaves out environment E |
+|---|---|
+| `.env.E.example` (`lw env template --env E`) | Left out. |
+| `.env.example` and `.env.ci.example` | Listed, as every key. |
+| `[environments.E]` of an env.toml | A value of the key there is a registry problem (`env.registry.invalid`): `<path>: environment 'E': key <KEY>: its 'environments' list leaves out this environment`. The message holds no value. |
+| The release env of `deploy` for E | Left out: not required and no value, also when the store holds one. |
+
+`keyInEnvironment(key, env)` (TS) and `key_in_environment(key, environment)` (Python) give the
+answer: true when the list names the environment or the key has no list.
+
 A key family declares every key whose name fills one `<PART>` placeholder, for example one bot
 token per tenant:
 
@@ -129,9 +154,16 @@ keys are `both`, because the autoscaler of the `api` app reads them too.
 
 `.env.ci` holds the values of the operator keys for `lw deploy run`. `lw env template --write`
 writes `.env.ci.example` beside `.env.example` when a key has scope `operator` or `both`, or when
-the file exists. It keeps the blocks and the order of the declarations.
-A hand-written `.env.ci.example` keeps each extra key line in its block. `lw env check` reports the
-first line that differs from the template as `env.ci.drift`, and each extra key as `env.ci.extra`.
+the file exists. It keeps the blocks and the order of the declarations, and writes the summary of
+each key as a `# <summary>` line above the key line, as in the master. A key with an empty summary
+gets no comment line. `.env.ci.example` is the example of the `.env.ci` pair, so the layout check
+accepts one comment line directly above a key line there. The plain `.env.ci` holds header and key
+lines only, and a comment line in it fails L3.
+
+A hand-written `.env.ci.example` keeps each extra key line in its block, with the comment line
+directly above it. `lw env check` reports the first line that differs from the template as
+`env.ci.drift`, and each extra key as `env.ci.extra`. An older `.env.ci.example` without the
+summary lines reports `env.ci.drift` until you run `lw env template --write`.
 
 `lw deploy run` builds its key set with `runKeySet`. The env file comes first (`.env.ci`, or the
 file of `--env-file`), then `LW_CI_SECRETS`, the JSON object that a CI job passes, then the shell.
@@ -151,13 +183,14 @@ plain keys.
 |---|---|---|
 | `loadEnvRegistry(paths)` | `load_env_registry(paths)` | Merges the files. Throws `EnvRegistryError` (`.problems`) with every problem. It is a `LaunchwrightError` with code `env.registry.invalid`. |
 | `renderTemplate(reg, { secretsBlank })` | | Writes the master `.env.example`: a generated top block, one block per `block`, the summary above each key. A key shows its `default`, else its `example`. It leaves out a key of scope `operator` and a `launcher` key. |
-| `renderCiTemplate(reg, extra)`, `ciTemplateText(reg, existing)` | | Writes `.env.ci.example`: the `operator` and `both` keys, header and key lines only, without a `launcher` key. `ciTemplateText` keeps the extra key lines of an existing file, except the line of a `launcher` key. |
+| `renderCiTemplate(reg, extra)`, `ciTemplateText(reg, existing)` | | Writes `.env.ci.example`: the `operator` and `both` keys, the summary above each key, without a `launcher` key. `ciTemplateText` keeps the extra key lines of an existing file, each with the comment line directly above it, except the line of a `launcher` key. |
 | `appOperatorKeys(root, app, find)` | | The key and family names that the module env.toml files of an app give scope `operator`. The deploy module refuses them in a release env. |
 | `scopeOf(key)`, `operatorKey(key)` | | The scope of a key, `app` when it sets none, and whether the deploy run reads it: scope `operator` or `both`. |
 | `runKeySet({ file, shell, environment })` | | The key set of a deploy run: `values`, the `sources` of each key, `shellReplaced`, `environmentReplaced` and `operatorKeys`, the keys whose values a run masks. It never prints a value. |
 | `parseCiSecrets(text)`, `CI_SECRETS_KEY`, `environmentSuffix(environment)` | | The values of `LW_CI_SECRETS`, which throws `env.ci-secrets.invalid` with no cause, and the suffix of the keys of an environment. |
 | `isEnvironmentKey(reg, name, environments)`, `deployEnvironments(root)` | | Whether `name` is `<KEY>_<ENVIRONMENT>` of a declared key, and the environment names of `deploy/environments.toml` (none for a missing file). |
-| `checkLayout(text, master?)` | | Checks one file against L1 to L7. With `master`, the text is a plain file and L4 applies. |
+| `checkLayout(text, master?, { plain, pairExample, public })` | | Checks one file against L1 to L7. With `master`, the text is a plain file and L4 applies. `pairExample: true` checks the example of a pair, such as `.env.ci.example`: one comment line directly above a key line passes, and a comment line anywhere else fails L6. |
+| `keyInEnvironment(key, env)` | `key_in_environment(key, environment)` | True when the `environments` list of the key names the environment, or the key has no list. |
 | `checkDir(dir)`, `runLayoutCheck(dirs, io)` | | Checks every `.env*` file in a directory against the layout rules L1 to L7. |
 | `sliceEnv(reg, app, values, { process, moduleKeys })` | `slice_env(reg, app, values)` | Returns only the values of the app's keys, in registry order. With `process` or `moduleKeys` (the result of `moduleKeys(registries)`), it is the slice of one process: a key with no `apps` list that no module of the app declares is absent. Without both, such a key reaches every app. |
 | `readValue(file, key)` | | Reads one value from an env file. It writes nothing to stdout or a log. A read error throws `EnvFileError`, a `LaunchwrightError` with code `env.file.read`. |
@@ -271,14 +304,40 @@ An `apps` list of env.toml may name a process as `<app>.<process>`. The TS regis
 
 | Command | What it does |
 |---|---|
-| `lw env check [DIR ...]` | Prints one line per finding, `path:line Ln message`. When DIR holds `env.toml` and `.env.example`, it also renders `lw env template` and reports the first line that differs as `env.master.drift`, with no value. When DIR holds `.env.ci.example`, it reports its first differing line as `env.ci.drift`, and lists each kept key that is no operator or both key as `env.ci.extra`. A `<KEY>_<ENVIRONMENT>` key of a declared key and an environment of `deploy/environments.toml` is no extra. Exit 1 on a finding, 0 on none, 2 for a DIR that does not exist. An `env.ci.extra` line alone does not fail. |
+| `lw env check [DIR ...]` | Prints one line per finding, `path:line Ln message`. When DIR holds `env.toml` and `.env.example`, it also renders `lw env template` and reports the first line that differs as `env.master.drift`, with no value. When DIR holds `.env.ci.example`, it reports its first differing line as `env.ci.drift`, and lists each kept key that is no operator or both key as `env.ci.extra`. A `<KEY>_<ENVIRONMENT>` key of a declared key and an environment of `deploy/environments.toml` is no extra. Then it reports `env.file.misplaced` for each file outside the DIRs whose name starts with `.env` (see "Misplaced env files"). Exit 1 on a finding, 0 on none, 2 for a DIR that does not exist. An `env.ci.extra` line alone does not fail. |
 | `lw env template [FILE ...] [--write]` | Prints the master template from the env.toml files (default `./env.toml`). Secrets are always blank. `--write` writes it to `.env.example`, and writes `.env.ci.example` when a key has scope `operator` or `both` or the file exists. The master leaves out the `operator` keys and the `launcher` keys, and shows the `example` of a key with no `default`. |
-| `lw env template --ci [FILE ...] [--write]` | Prints the operator template: the `operator` and `both` keys in the blocks and order of the declarations, header and key lines only, a secret blank. The key lines of a hand-written `.env.ci.example` that the registry does not give stay in their blocks. `--write` writes `.env.ci.example` only. |
+| `lw env template --ci [FILE ...] [--write]` | Prints the operator template: the `operator` and `both` keys in the blocks and order of the declarations, a `# <summary>` line above each key, a secret blank. The key lines of a hand-written `.env.ci.example` that the registry does not give stay in their blocks, each with the comment line directly above it. `--write` writes `.env.ci.example` only. |
 | `lw env keys [--app APP]` | Prints one line per registry key: name, type, `secret` or `plain`, `required` or `optional`, and the apps. `--app reports.worker` lists the keys whose `apps` names `reports` or `reports.worker`, as the Python loader slices them. |
 | `lw env diff [--all]` | Prints `KEY: only in the file`, `KEY: only in the store` or `KEY: differs` for each secret key. Exit 1 on a difference. |
 | `lw env push [--all] [--dry-run] [--marker NAME]` | Sends the secret keys of the env file to the secret store, or every key with `--env ci`. It skips a key whose stored value is equal. |
 | `lw env pull [--all] [--marker NAME]` | Writes the secret keys of the store into the env file. It keeps the other keys of the file. |
-| `lw env template --env NAME [--write]` | Prints the template of one environment: every `app` and `both` key in the layout of the master, a secret blank, another key with its `[environments.NAME]` value, else its default, else its example. It leaves out the `launcher` keys. `--write` writes `.env.NAME.example`. |
+| `lw env template --env NAME [--write]` | Prints the template of one environment: every `app` and `both` key that NAME holds (see `environments`) in the layout of the master, a secret blank, another key with its `[environments.NAME]` value, else its default, else its example. It leaves out the `launcher` keys. `--write` writes `.env.NAME.example`. |
+
+### Misplaced env files
+
+After the layout and drift checks, `lw env check` asks git for the file names of the project:
+`git ls-files -z --cached --others --exclude-standard`, run in the current directory. It fails each
+env file in a folder that is none of the DIRs. The default DIR is the current directory. An env
+file is a file whose name starts with `.env`: `.env`, `.env.NAME`, an example, and also `.envrc`
+or `.env-prod`. `env.toml` and `app.env` are not env files to this check.
+
+| File | Result |
+|---|---|
+| Tracked by git, outside the DIRs | Fails, also when `.gitignore` names it. |
+| Untracked and not ignored, outside the DIRs | Fails. |
+| Ignored by git | Passes. |
+| In a DIR | Passes. |
+
+Each finding is one line, with the path from the current directory and no value:
+
+```text
+apps/api/.env env.file.misplaced the file is outside the folders that lw env check covers (.); move it into one of them, delete it, or name its folder in lw env check DIR
+```
+
+The check reads file names only, never the text of a file. Outside a git repository it prints
+`lw env check: <dir> is in no git repository, so the check for misplaced env files did not run`
+and adds no finding. Without git on `PATH` it throws `env.git.missing`. Another git failure throws
+`env.git.list`, and so does a git run longer than 60 seconds.
 
 ### The env engine
 

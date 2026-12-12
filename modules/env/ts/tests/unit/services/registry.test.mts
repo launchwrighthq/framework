@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { BUILD_KEYS, declaredKey, EnvRegistryError, loadEnvRegistry } from '../../../src/index.mts';
-import { FIXTURE_PATHS, FIXTURES } from '../../support/paths.mts';
+import { BUILD_KEYS, declaredKey, EnvRegistryError, keyInEnvironment, loadEnvRegistry } from '../../../src/index.mts';
+import { FAMILIES_PATH, FIXTURE_PATHS, FIXTURES } from '../../support/paths.mts';
 
 
 const DECLARED = `[keys.PORT]
@@ -163,6 +163,31 @@ describe('loadEnvRegistry', () => {
   it('gives a family member the example and the launcher flag of its family', async () => {
     const registry = await loadEnvRegistry(files('[families."SHARD_<N>_PORT"]\ntype = "int"\nsecret = false\nblock = "Shards"\nsummary = "s"\nexample = "7000"\nlauncher = true\n'));
     expect(declaredKey(registry, 'SHARD_EU_PORT')).toMatchObject({ example: '7000', launcher: true, family: 'SHARD_<N>_PORT' });
+  });
+
+  it('keeps the environments list of a key, and a family member takes the list of its family', async () => {
+    const registry = await loadEnvRegistry(FIXTURE_PATHS);
+    const rate = registry.keys.find((k) => k.name === 'LOG_SAMPLE_RATE')!;
+    expect(rate.environments).toEqual(['local', 'staging']);
+    expect([keyInEnvironment(rate, 'staging'), keyInEnvironment(rate, 'production')]).toEqual([true, false]);
+    expect(keyInEnvironment(registry.keys.find((k) => k.name === 'LOG_JSON')!, 'production')).toBe(true);
+    const families = await loadEnvRegistry([FAMILIES_PATH]);
+    expect(declaredKey(families, 'LLM_ANTHROPIC_API_KEY')?.environments).toEqual(['local', 'production']);
+  });
+
+  it('refuses an environments field that is not a non-empty list of environment names', async () => {
+    const message = "<0>: key PORT: field 'environments' must be a non-empty list of environment names";
+    for (const value of ['"production"', '[]', '["Production"]', '[1]']) expect(await problems(`${DECLARED}environments = ${value}\n`), value).toEqual([message]);
+  });
+
+  it('refuses a value in an environment that the environments list of the key or its family leaves out, and never prints the value', async () => {
+    const family = '[families."SHARD_<N>_URL"]\ntype = "string"\nsecret = true\nblock = "Shards"\nsummary = "s"\nenvironments = ["production"]\n';
+    const found = await problems(`${DECLARED}environments = ["production", "staging"]\n\n${family}`, '[environments.local]\nPORT = "secret-value-4"\nSHARD_EU_URL = "secret-value-5"\n\n[environments.staging]\nPORT = "8080"\n');
+    expect(found).toEqual([
+      "<1>: environment 'local': key PORT: its 'environments' list leaves out this environment",
+      "<1>: environment 'local': key SHARD_EU_URL: its 'environments' list leaves out this environment",
+    ]);
+    expect(found.join('\n')).not.toMatch(/secret-value-[45]/);
   });
 
   it('rejects an environment value for an undeclared key or of the wrong type, and never prints the value', async () => {
