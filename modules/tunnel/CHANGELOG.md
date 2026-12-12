@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.25.2 (2026-12-12)
+
+### Features
+- serve one port on a dev tailnet instance with lw-tailnet serve (a2f7ff0)
+
+### Fixes
+- run instance daemons on Windows, and see a daemon gone at exit (2d08cbc)
+
 ## 0.25.0 (2026-12-11)
 
 ### Breaking changes
