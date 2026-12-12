@@ -43,6 +43,26 @@ describe('keptEnv', () => {
     });
   });
 
+  it('keeps a Windows Path in any case and points TEMP, TMP and USERPROFILE at the worker root', () => {
+    const env = keptEnv(
+      { Path: 'C:\\Windows\\System32;C:\\node', SystemRoot: 'C:\\Windows', ComSpec: 'C:\\Windows\\System32\\cmd.exe', TEMP: 'C:\\Temp', APPDATA: 'C:\\AppData' },
+      { root: 'C:\\w1', shims: 'C:\\w1\\shims' },
+      'win32',
+    );
+    expect(env).toEqual({
+      PATH: 'C:\\w1\\shims;C:\\Windows\\System32;C:\\node',
+      SystemRoot: 'C:\\Windows',
+      ComSpec: 'C:\\Windows\\System32\\cmd.exe',
+      HOME: 'C:\\w1',
+      TMPDIR: 'C:\\w1',
+      TZ: 'UTC',
+      LANG: 'C.UTF-8',
+      USERPROFILE: 'C:\\w1',
+      TEMP: 'C:\\w1',
+      TMP: 'C:\\w1',
+    });
+  });
+
   it('does not add the shim folder twice', () => {
     const env = keptEnv({ PATH: '/tmp/w1/shims:/usr/bin' }, { root: '/tmp/w1', shims: '/tmp/w1/shims' });
     expect(env.PATH).toBe('/tmp/w1/shims:/usr/bin');
