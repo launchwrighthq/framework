@@ -43,6 +43,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `accounts.header` | `string` | optional | The request header whose user id picks the acting account of one cookie request, for example `x-app-account`. None turns it off. See [Acting account per request](#acting-account-per-request). |
+| `accounts.headerValue` | `id \| email` | `"id"` | What the `accounts.header` value names: `id`, the user id, or `email`, the email of the user. |
 | `accounts.maxPerDevice` | `integer` | `1` | Signed-in accounts per browser. 1 turns multi-account off. |
 | `baseUrl` | `string` | optional | The origin of links in emails and of the OIDC `redirect_uri`. |
 | `countryHeader` | `string` | optional | A header of a trusted proxy with the country code, for example `cf-ipcountry`. Since v0.2 it counts only after a trusted proxy, as `edge.country`. |

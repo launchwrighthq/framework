@@ -129,8 +129,12 @@ export const authConfig = z.strictObject({
         .regex(/^[A-Za-z0-9-]+$/, 'must be an HTTP header name')
         .optional()
         .describe('The request header, such as `x-app-account`, whose user id picks the acting account of one cookie request. Unset: the active account acts.'),
+      headerValue: z
+        .enum(['id', 'email'])
+        .default('id')
+        .describe('What the `accounts.header` value names: `id`, the user id, or `email`, the email of the user.'),
     })
-    .default({ maxPerDevice: 1 }),
+    .default({ maxPerDevice: 1, headerValue: 'id' }),
   /**
    * The header names of a trusted proxy that carry the place. They count only when the request
    * came through an address of `http.trustedProxies`. `country` falls back to `countryHeader`.
