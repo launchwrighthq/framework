@@ -42,7 +42,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await new Promise((done) => server?.close(done));
   await booted?.app.shutdown();
-  if (dir !== undefined) await rm(dir, { recursive: true, force: true });
+  // Vite can still write its cache under the root after shutdown, which fails one pass with ENOTEMPTY.
+  if (dir !== undefined) await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 /** Replaces `from` with `to` in a page file of the temp client. */
