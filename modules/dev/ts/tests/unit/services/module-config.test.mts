@@ -3,6 +3,7 @@ import { devStamp } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
 import { moduleConfig, writeModuleConfig } from '../../../src/services/module-config.mts';
 import type { ModuleProcess } from '../../../src/services/module-processes.mts';
+import { PRIVATE_FILE_MODE } from '../../support/host.mts';
 import { tempDir } from '../../support/project.mts';
 
 const BROKER: ModuleProcess = {
@@ -39,6 +40,6 @@ describe('writeModuleConfig', () => {
   it('writes the config as JSON with mode 0600', async () => {
     const dir = await tempDir();
     const file = await writeModuleConfig(dir, 'gpu.broker', { gpu: {} });
-    expect([JSON.parse(await readFile(file, 'utf8')), (await stat(file)).mode & 0o777]).toEqual([{ gpu: {} }, 0o600]);
+    expect([JSON.parse(await readFile(file, 'utf8')), (await stat(file)).mode & 0o777]).toEqual([{ gpu: {} }, PRIVATE_FILE_MODE]);
   });
 });

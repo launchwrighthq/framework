@@ -3,13 +3,12 @@ import { dirname, join } from 'node:path';
 import { fakeClock } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
 import { takeStaleLock, withFileLock } from '../../../src/services/files.mts';
-import { processStart } from '../../../src/services/process.mts';
 import { driveUntil } from '../../support/clock.mts';
-import { DEAD_PID, rejection, until } from '../../support/process.mts';
+import { DEAD_PID, rejection, SELF_HOST, SELF_START, until } from '../../support/process.mts';
 import { tempDir } from '../../support/project.mts';
 
 /** The lock text of this process: it runs, so its lock is never stale. */
-const STAMP = `${process.pid} ${processStart(process.pid) ?? ''}\n`;
+const STAMP = `${process.pid} ${SELF_START}\n`;
 /** Each round gives the third waiter one more chance to find the lock file away. */
 const ROUNDS = 200;
 
@@ -30,7 +29,7 @@ describe('withFileLock', () => {
           await held;
           order.push(`${name} out`);
         },
-        { clock },
+        { clock, host: SELF_HOST },
       );
     const both = Promise.all([job('a'), job('b')]);
     await until(() => (order.length === 1 ? true : undefined), 'the first holder');
@@ -47,7 +46,7 @@ describe('withFileLock', () => {
   it('takes a lock whose holder no longer runs', async () => {
     const lock = join(await tempDir(), 'x.lock');
     await writeFile(lock, `${DEAD_PID} \n`);
-    expect(await withFileLock(lock, async () => 'ran', { timeoutMs: 200, clock: fakeClock() })).toBe('ran');
+    expect(await withFileLock(lock, async () => 'ran', { timeoutMs: 200, clock: fakeClock(), host: SELF_HOST })).toBe('ran');
   });
 
   it('leaves the new lock of a waiter that took the stale lock first', async () => {
@@ -55,7 +54,7 @@ describe('withFileLock', () => {
     const stale = `${DEAD_PID} \n`;
     // The first waiter takes the stale lock over before the second waiter acts.
     await writeFile(lock, STAMP);
-    expect(await takeStaleLock(lock, stale, STAMP, { clock: fakeClock() })).toBe(false);
+    expect(await takeStaleLock(lock, stale, STAMP, { clock: fakeClock(), host: SELF_HOST })).toBe(false);
     expect(await readFile(lock, 'utf8')).toBe(STAMP);
     expect(await readdir(dirname(lock))).toEqual(['x.lock']);
   });
@@ -64,7 +63,7 @@ describe('withFileLock', () => {
     const lock = join(await tempDir(), 'x.lock');
     const stale = `${DEAD_PID} \n`;
     await writeFile(lock, stale);
-    expect(await takeStaleLock(lock, stale, STAMP, { clock: fakeClock() })).toBe(true);
+    expect(await takeStaleLock(lock, stale, STAMP, { clock: fakeClock(), host: SELF_HOST })).toBe(true);
     expect(await readFile(lock, 'utf8')).toBe(STAMP);
     expect(await readdir(dirname(lock))).toEqual(['x.lock']);
   });
@@ -78,7 +77,7 @@ describe('withFileLock', () => {
     const entered: number[] = [];
     for (let round = 0; round < ROUNDS && entered.length === 0; round += 1) {
       let done = false;
-      const takeover = takeStaleLock(lock, stale, STAMP, { clock: fakeClock() }).finally(() => {
+      const takeover = takeStaleLock(lock, stale, STAMP, { clock: fakeClock(), host: SELF_HOST }).finally(() => {
         done = true;
       });
       while (!done) {
@@ -110,7 +109,7 @@ describe('withFileLock', () => {
           await readFile(lock, 'utf8');
           inside -= 1;
         },
-        { clock },
+        { clock, host: SELF_HOST },
       );
     await driveUntil(clock, Promise.all([job(), job(), job()]), 25);
     expect(most).toBe(1);
@@ -120,8 +119,8 @@ describe('withFileLock', () => {
   it('fails with dev.lock.timeout while a live process holds it', async () => {
     const clock = fakeClock();
     const lock = join(await tempDir(), 'x.lock');
-    await writeFile(lock, `${process.pid} ${processStart(process.pid) ?? ''}\n`);
-    const err = await driveUntil(clock, rejection(withFileLock(lock, async () => 'ran', { timeoutMs: 100, clock })), 25);
+    await writeFile(lock, STAMP);
+    const err = await driveUntil(clock, rejection(withFileLock(lock, async () => 'ran', { timeoutMs: 100, clock, host: SELF_HOST })), 25);
     expect(err.code).toBe('dev.lock.timeout');
     expect(await readFile(lock, 'utf8')).toContain(String(process.pid));
   });

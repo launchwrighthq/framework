@@ -161,10 +161,10 @@ export function verifiedProcess(pid: number, start: number | null | undefined, e
 }
 
 /** True when `pid` runs and, where `/proc` exists, started at `start`. */
-export function sameProcess(pid: number, start: number | null | undefined, psTimeoutMs = PS_TIMEOUT_MS): boolean {
+export function sameProcess(pid: number, start: number | null | undefined, psTimeoutMs = PS_TIMEOUT_MS, on: ProcessHost = processHost()): boolean {
   if (!processAlive(pid)) return false;
   if (start === null || start === undefined) return true;
-  const now = processStart(pid, psTimeoutMs);
+  const now = processStart(pid, psTimeoutMs, on);
   return now === null || now === start;
 }
 
