@@ -97,6 +97,8 @@ class FileCheck {
   readonly endsInNewline: boolean;
   readonly findings: FileFinding[] = [];
   readonly blocks: Block[] = [];
+  /** The comment lines of a file that is not a master: the line number, and whether a key line follows in the block. */
+  readonly comments: Array<[number, boolean]> = [];
 
   constructor(
     readonly path: string,
@@ -199,12 +201,23 @@ class FileCheck {
       block.keys.push([key, number]);
       if (INLINE_COMMENT.test(match[2]!)) this.add(number, 'L7', `key ${key} carries an inline comment`, key);
     } else if (line.startsWith('#')) {
-      if (!this.master) this.add(number, 'L3', 'a comment line in a plain file');
-      else if (index + 1 >= end || !KEY_LINE.test(this.lines[index + 1]!)) {
-        this.add(number, 'L6', 'a key comment is not directly above its key line');
-      }
+      const aboveKey = index + 1 < end && KEY_LINE.test(this.lines[index + 1]!);
+      if (!this.master) this.comments.push([number, aboveKey]);
+      else if (!aboveKey) this.add(number, 'L6', 'a key comment is not directly above its key line');
     } else if (strip(line)) {
       this.add(number, 'L3', 'the line is not a header, a comment or a key line');
+    }
+  }
+
+  /**
+   * Adds the findings of the comment lines once the kind of the file is known. The example of a
+   * pair may hold one comment line directly above a key line, as the master does. Another plain
+   * file holds no comment line.
+   */
+  checkComments(pairExample: boolean): void {
+    for (const [number, aboveKey] of this.comments) {
+      if (!pairExample) this.add(number, 'L3', 'a comment line in a plain file');
+      else if (!aboveKey) this.add(number, 'L6', 'a key comment is not directly above its key line');
     }
   }
 }
@@ -254,13 +267,16 @@ const withoutPath = ({ path: _path, ...finding }: FileFinding): LayoutFinding =>
 /**
  * Checks one env file's text. Without `master`, the text is a master (L1 to L3, L5 to L7).
  * With `master`, the text is a plain file and L4 compares it with the master.
- * `plain: true` without a master checks a pair master or a lone plain file (L1 to L3, L7).
+ * `plain: true` without a master checks a lone plain file with the rules that need no master.
+ * `pairExample: true` without a master checks the example of a pair, such as `.env.ci.example`,
+ * the same way, and also accepts a key comment as a master does.
  * A message names a header title only when `public` is set: use it only for a committed example.
  */
-export function checkLayout(text: string, master?: string, opts: { plain?: boolean; public?: boolean } = {}): LayoutFinding[] {
+export function checkLayout(text: string, master?: string, opts: { plain?: boolean; pairExample?: boolean; public?: boolean } = {}): LayoutFinding[] {
   const isPublic = opts.public ?? false;
-  const asMaster = master === undefined && !opts.plain;
+  const asMaster = master === undefined && !opts.plain && !opts.pairExample;
   const check = new FileCheck('', text, asMaster, isPublic).run();
+  check.checkComments(master === undefined && (opts.pairExample ?? false));
   if (master !== undefined) checkOrder(check, new FileCheck('', master, true, isPublic).run());
   return sortFindings(check.findings).map(withoutPath);
 }
@@ -291,7 +307,8 @@ export async function checkDir(directory: string): Promise<FileFinding[]> {
   const rootKeys = master ? keyNames(master) : new Set<string>();
   for (const [name, check] of checks) {
     const example = `${name}.example`;
-    if (name === MASTER || isPairMaster(name, checks, rootKeys)) continue; // a pair master gets L1 to L3 and L7 only
+    if (name !== MASTER) check.checkComments(isPairMaster(name, checks, rootKeys));
+    if (name === MASTER || isPairMaster(name, checks, rootKeys)) continue; // a pair master gets no order check
     if (isPairMaster(example, checks, rootKeys)) checkOrder(check, checks.get(example)!);
     else if (master !== undefined) checkOrder(check, master);
   }

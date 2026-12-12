@@ -346,7 +346,10 @@ The rollout of `rolling` targets:
    required keys of the app in the env registry, the target's `requiredKeys`, and the
    `keyName` of a `[backup]` unit. The list leaves out an operator-only key: a key of scope
    `operator`, or a key with no scope that a module of the app gives scope `operator`. A key of
-   scope `both` stays in the list. Each key must be in the release env or in the node's host
+   scope `both` stays in the list. The list also leaves out a registry key whose `environments`
+   list does not name the target's environment (its `env` field, default `production`). The
+   target's `requiredKeys` and the backup key stay in the list in every environment, because the
+   target names them itself. Each key must be in the release env or in the node's host
    env file (`hostEnv`, read by key name with `sed`, never by value). A node that lacks one
    stops the rollout before any write (`deploy.rollout.keys`), and the reason names the keys.
 1. Every node checks its `publish` addresses and the host paths of its mounts, writes the release
@@ -753,6 +756,13 @@ the keys and no value. An operator-only key is not required in the release env, 
 reads it. An operator-only key that has a value in the release env fails with
 `deploy.env.operator`. The value of a key comes from the store, then from `[environments.<env>]`,
 then from its `default`, and never from its `example`.
+
+The release env of environment E leaves out a key whose `environments` list in `env.toml` does not
+name E. It neither requires the key nor carries its value, also when the store holds one, so the
+key gives neither `deploy.env.missing` nor `deploy.env.operator`. A key with no list belongs to
+every environment. A family member follows the list of its family, and a family outside E needs
+no store `list`, so it gives no `deploy.env.family`. The keys of `extraEnv` and the target's
+`requiredKeys` do not follow the list: the target names them itself.
 
 ## Commands
 

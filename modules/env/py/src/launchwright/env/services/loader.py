@@ -19,7 +19,7 @@ from launchwright.env.services.apps import (
     resolve_target,
 )
 from launchwright.env.services.overlay import merge_overlay
-from launchwright.env.services.registry import declared_key, load_env_registry
+from launchwright.env.services.registry import declared_key, key_in_environment, load_env_registry
 from launchwright.env.services.sections import (
     NoProduct,
     SliceRule,
@@ -139,7 +139,9 @@ def load_settings(
     owned = module_names(_module_files(target, module_files))
     values = environment_values(registry, base, environment, variables)
     sliced = slice_process(registry, target, values, owned)
-    fill_defaults(slice_keys(registry, target, owned), sliced, env_file)
+    keys = slice_keys(registry, target, owned)
+    present = [key for key in keys if key_in_environment(key, environment)]
+    fill_defaults(present, sliced, env_file)
 
     def in_slice(name: str) -> bool:
         key = declared_key(registry, name)
@@ -147,7 +149,7 @@ def load_settings(
 
     def optional(name: str) -> bool:
         key = declared_key(registry, name)
-        return key is not None and not key.required
+        return key is not None and (not key.required or not key_in_environment(key, environment))
 
     filled = fill_sections(given, target, sliced, SliceRule(in_slice, optional))
     return LoadedSettings(
