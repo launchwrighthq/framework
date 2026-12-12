@@ -12,14 +12,22 @@ export const CI_TEMPLATE = '.env.ci.example';
 
 const KEY_LINE = /^([A-Za-z_][A-Za-z0-9_]*)=/;
 
-/** The key lines of `text` with the title of the block that holds each one. A key before any header has the block `Other`. */
+/**
+ * The key lines of `text` with the title of the block that holds each one, and the comment line
+ * directly above each one. A `#` line that opens a block is its header. A key before any header
+ * has the block `Other`.
+ */
 function keyLines(text: string): CiExtraLine[] {
   const out: CiExtraLine[] = [];
   let block = 'Other';
+  let opensBlock = true;
+  let comment: string | undefined;
   for (const line of text.split(/\r?\n/)) {
     const key = KEY_LINE.exec(line);
-    if (key) out.push({ key: key[1]!, block, line });
-    else if (line.startsWith('# ')) block = line.slice(2);
+    if (key) out.push(comment === undefined ? { key: key[1]!, block, line } : { key: key[1]!, block, line, comment });
+    else if (opensBlock && line.startsWith('# ')) block = line.slice(2);
+    comment = !key && !opensBlock && line.startsWith('#') ? line : undefined;
+    opensBlock = line.trim() === '';
   }
   return out;
 }

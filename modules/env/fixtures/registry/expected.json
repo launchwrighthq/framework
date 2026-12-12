@@ -46,6 +46,7 @@
       "secret": false,
       "required": false,
       "example": "0.25",
+      "environments": ["local", "staging"],
       "summary": "Share of debug lines that are written",
       "block": "Logging"
     },

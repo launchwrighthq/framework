@@ -72,17 +72,35 @@ const SCOPED: EnvRegistry = {
 
 describe('renderCiTemplate', () => {
   it('writes the operator and both keys with the blocks and order of the declarations, secrets blank', () => {
-    expect(renderCiTemplate(SCOPED)).toBe('# Deploy\nDEPLOY_HOST=node-1\n\n# Registry\nGHCR_TOKEN=\n\n# AWS\nAWS_REGION=\n');
+    expect(renderCiTemplate(SCOPED)).toBe('# Deploy\n# s\nDEPLOY_HOST=node-1\n\n# Registry\n# s\nGHCR_TOKEN=\n\n# AWS\n# s\nAWS_REGION=\n');
   });
 
-  it('keeps each extra key line in its block, after the declared keys, or in a block of its own at the end', () => {
+  it('writes the summary of each key above its line, and no comment line for a key without a summary', () => {
+    const reg: EnvRegistry = {
+      keys: [key('DEPLOY_HOST', 'Deploy', { scope: 'operator', summary: 'Host that the deploy run reaches' }), key('DEPLOY_USER', 'Deploy', { scope: 'operator', summary: '' })],
+      environments: {},
+    };
+    const text = renderCiTemplate(reg);
+    expect(text).toBe('# Deploy\n# Host that the deploy run reaches\nDEPLOY_HOST=\nDEPLOY_USER=\n');
+    expect(checkLayout(text, undefined, { pairExample: true })).toEqual([]);
+  });
+
+  it('writes a file that the pair example check accepts and the plain file check refuses for each comment line', () => {
+    const text = renderCiTemplate(SCOPED);
+    expect(checkLayout(text, undefined, { pairExample: true })).toEqual([]);
+    expect(checkLayout(text, undefined, { plain: true }).map((finding) => `${finding.line} ${finding.rule}`)).toEqual(['2 L3', '6 L3', '10 L3']);
+  });
+
+  it('keeps each extra key line with its comment line in its block, after the declared keys, or in a block of its own at the end', () => {
     const extra = [
-      { key: 'DEPLOY_HOST_STAGING', block: 'Deploy', line: 'DEPLOY_HOST_STAGING=node-2' },
+      { key: 'DEPLOY_HOST_STAGING', block: 'Deploy', line: 'DEPLOY_HOST_STAGING=node-2', comment: '# Host of staging' },
       { key: 'SENTRY_AUTH_TOKEN', block: 'Sentry', line: 'SENTRY_AUTH_TOKEN=' },
     ];
     const text = renderCiTemplate(SCOPED, extra);
-    expect(text).toBe('# Deploy\nDEPLOY_HOST=node-1\nDEPLOY_HOST_STAGING=node-2\n\n# Registry\nGHCR_TOKEN=\n\n# AWS\nAWS_REGION=\n\n# Sentry\nSENTRY_AUTH_TOKEN=\n');
-    expect(checkLayout(text, undefined, { plain: true })).toEqual([]);
+    expect(text).toBe(
+      '# Deploy\n# s\nDEPLOY_HOST=node-1\n# Host of staging\nDEPLOY_HOST_STAGING=node-2\n\n# Registry\n# s\nGHCR_TOKEN=\n\n# AWS\n# s\nAWS_REGION=\n\n# Sentry\nSENTRY_AUTH_TOKEN=\n',
+    );
+    expect(checkLayout(text, undefined, { pairExample: true })).toEqual([]);
   });
 
   it('shows the example of an operator key and leaves an operator launcher key out', () => {
@@ -90,7 +108,7 @@ describe('renderCiTemplate', () => {
       keys: [key('DEPLOY_HOST', 'Deploy', { scope: 'operator', example: 'node-1.example.test' }), key('DEPLOY_SLOT', 'Deploy', { scope: 'operator', launcher: true })],
       environments: {},
     };
-    expect(renderCiTemplate(reg)).toBe('# Deploy\nDEPLOY_HOST=node-1.example.test\n');
+    expect(renderCiTemplate(reg)).toBe('# Deploy\n# s\nDEPLOY_HOST=node-1.example.test\n');
   });
 
   it('writes an empty file for a registry with no operator key', () => {
@@ -99,6 +117,13 @@ describe('renderCiTemplate', () => {
 });
 
 describe('renderEnvTemplate', () => {
+  it('leaves out a key whose environments list does not name the environment, while the master keeps it', async () => {
+    const registry = await loadEnvRegistry(FIXTURE_PATHS);
+    expect(renderEnvTemplate(registry, 'production')).not.toContain('LOG_SAMPLE_RATE');
+    expect(renderEnvTemplate(registry, 'staging')).toContain('\nLOG_SAMPLE_RATE=0.25\n');
+    expect(renderTemplate(registry, { secretsBlank: true })).toContain('\nLOG_SAMPLE_RATE=0.25\n');
+  });
+
   it('lists the app keys with the environment values and leaves an operator-only key out', () => {
     expect(renderEnvTemplate(SCOPED, 'production')).toBe('# Server\nPORT=8080\n\n# AWS\nAWS_REGION=\n');
   });
