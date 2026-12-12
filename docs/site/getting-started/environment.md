@@ -25,8 +25,8 @@ sources:
   - cli/src/scaffold.mts
   - contracts/env.schema.json
 synced:
-  commit: 9f0160f6a
-  hash: sha256:6a3fef71e0343bd0a617f1261847bc4dc929c3f7ce7bb886b5b703318cf20ba6
+  commit: 2a7aee93e
+  hash: sha256:1a2d2d093f51d36fcfbde365109bf3e55909870bb9dd7f4acb41b071e958927e
 ---
 
 # Environment
@@ -284,6 +284,8 @@ a family member takes the list of its family. For an environment that the list l
 - `lw env template --env <env>` leaves the key out of `.env.<env>.example`.
 - A deploy of that environment neither requires the key nor carries its value, also when the
   store holds one. See [The Release Env](deployment.md#the-release-env).
+- A Python app that loads its settings in that environment does not require the key and gives it
+  no default.
 - A value of the key in `[environments.<env>]` fails the registry with `env.registry.invalid`.
   The message names the file, the environment and the key, never the value.
 

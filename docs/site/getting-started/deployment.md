@@ -34,8 +34,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: 54267bb4f
-  hash: sha256:41e8f573501698f1fb8756bae511f50faa3c8c235df83c0390ded2466c0d85a5
+  commit: 2a7aee93e
+  hash: sha256:57a6ff8a07d8488493bb7a12b437d7bee007e9eddf2b22d630f3e3450effa058
 ---
 
 # Deployment
