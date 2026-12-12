@@ -324,6 +324,20 @@ With config key `db.python.tables`, `lw check` also compares that file with the 
 project and needs `uv`. When the package does not load, the finding is a warning. See
 [Python Access](../database/python-access.md#the-tables-py-file).
 
+Config key `check.ignore` lists folders and files, relative to the project root, that `lw check`
+leaves out. The check reads no file below them: the anatomy rules, the test rules and the SSR rules
+skip them. Use it for a third-party app with a layout of its own, or for a file such as a
+migration runner in `packages/db/src/`. The default is an empty list:
+
+```ts
+export default defineConfig({
+  check: { ignore: ['apps/webmail', 'packages/db/src/statements', 'packages/db/src/migrate.mts'] },
+});
+```
+
+An entry matches the path itself and every path below it, so `apps/webmail` does not match
+`apps/webmail-old`. A value that is not a list of relative paths gives the finding `check.ignore`.
+
 `lw check` also runs the version check: every `package.json` and `pyproject.toml` copy must hold
 the version of `VERSION`. See [Versioning and Releases](../operations/versioning.md#the-version-check).
 

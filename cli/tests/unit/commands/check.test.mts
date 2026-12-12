@@ -38,6 +38,39 @@ describe('checkProject', () => {
     ]);
   });
 
+  it('leaves out the folders and files of check.ignore', async () => {
+    const files = {
+      'apps/webmail/src/inbox.mts': '',
+      'apps/webmail/src/inbox.test.ts': '',
+      'apps/webmail/src/cards/mail.card.tsx': '',
+      'packages/db/src/statements/locks.mts': '',
+      'packages/db/src/migrate.mts': '',
+      'packages/db/src/stray.mts': '',
+    };
+    const plain = await tmpDir();
+    await put(plain, { 'launchwright.config.ts': 'export default {};\n', ...files });
+    expect((await checkProject(plain)).map((f) => [f.file, f.rule])).toEqual([
+      ['apps/webmail/src/cards/mail.card.tsx', 'anatomy.misplaced'],
+      ['apps/webmail/src/inbox.test.ts', 'tests.beside-source'],
+      ['packages/db/src/migrate.mts', 'anatomy.db'],
+      ['packages/db/src/statements/locks.mts', 'anatomy.db'],
+      ['packages/db/src/stray.mts', 'anatomy.db'],
+    ]);
+    const ignored = await tmpDir();
+    const config = "export default { check: { ignore: ['apps/webmail', 'packages/db/src/statements/', 'packages/db/src/migrate.mts'] } };\n";
+    await put(ignored, { 'launchwright.config.ts': config, ...files });
+    expect((await checkProject(ignored)).map((f) => [f.file, f.rule])).toEqual([['packages/db/src/stray.mts', 'anatomy.db']]);
+  });
+
+  it.each([["'apps/webmail'"], ["['/srv/webmail']"], ["['../webmail']"], ["['']"]])('reports check.ignore %s as no list of project paths', async (value) => {
+    const root = await tmpDir();
+    await put(root, { 'launchwright.config.ts': `export default { check: { ignore: ${value} } };\n`, 'apps/webmail/src/inbox.test.ts': '' });
+    expect((await checkProject(root)).map((f) => [f.file, f.rule])).toEqual([
+      ['apps/webmail/src/inbox.test.ts', 'tests.beside-source'],
+      ['launchwright.config.ts', 'check.ignore'],
+    ]);
+  });
+
   it('checks the files of a node app and a web app whose paths sit outside apps/', async () => {
     const root = await tmpDir();
     const job = "export default job({ kind: 'x', schema: z.void(), async handle() {} });\n";
