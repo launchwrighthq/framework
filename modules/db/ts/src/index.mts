@@ -27,7 +27,7 @@ export { appliedBackfills, BACKFILL_LOCK, backfillsTable, runBackfill } from './
 export { deleteInChunks, runInChunks } from './services/chunked-delete.mts';
 export { checkLockClasses, LOCK_CLASSES, type LockClasses, lockClass, readLockClasses } from './services/lock-classes.mts';
 export { decodeCursor, encodeCursor, PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX, type Pageable, type Paged, type PageLimits, type PageQuery, paged, pageInput, pageWindow } from './services/page.mts';
-export { checkSchemaName, DEFAULT_SCHEMA, defaultTableName, getTableMap, LW_TABLE, SCHEMA_NAME, setTableMap, type TableIdentity, type TableMap, tableIdentifier, tableName } from './services/names.mts';
+export { checkSchemaName, DEFAULT_SCHEMA, defaultTableName, getTableMap, LW_TABLE, type RenameBy, SCHEMA_NAME, setTableMap, type TableIdentity, type TableMap, tableIdentifier, tableName } from './services/names.mts';
 export { CHANNEL_NAME, type Unlisten } from './services/listen.mts';
 export {
   buildSnapshot,

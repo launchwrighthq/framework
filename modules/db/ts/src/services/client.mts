@@ -9,8 +9,8 @@ import pg from 'pg';
 import { type Clock, jsonLogger, LaunchwrightError, type Logger, messageOf, systemClock } from '@launchwrighthq/kernel';
 import { checkChannel, errorOf, listenPg, listenPglite, type Unlisten } from './listen.mts';
 import { memoryPglite } from './memory-pglite.mts';
-import { checkSchemaName, checkTableMap, DEFAULT_SCHEMA, resolveTableName, type TableMap, tableRenames } from './names.mts';
-import { type AnyOrm, mapDialect, pgliteOrm, pgOrm } from './orm.mts';
+import { checkSchemaName, checkTableMap, DEFAULT_SCHEMA, type RenameBy, resolveTableName, type TableMap, tableRenames } from './names.mts';
+import { type AnyOrm, identityDialect, mapDialect, pgliteOrm, pgOrm } from './orm.mts';
 import { type DbVitalsSink, observePglite, observePool, vitalsSource, watchDbVitals } from './vitals.mts';
 import { DELETE_CHUNK, PG_TIMEOUT_DEFAULTS } from '../config.mts';
 
@@ -30,6 +30,8 @@ export interface Db extends Omit<NodePgDatabase, '_' | 'query' | 'transaction'> 
   readonly orm: NodePgDatabase;
   /** The table map of this Db (`tables` of `openDb`), else the empty map. Its queries name each table under it. */
   readonly tables: TableMap;
+  /** How the queries of this Db apply `tables` (`renameBy` of `openDb`). Default `name`. */
+  readonly renameBy: RenameBy;
   /** The Postgres schema of this Db: the `search_path` of each connection. Default `public`. */
   readonly schema: string;
   /** The rows of one delete statement of `deleteInChunks` and `purgeSoftDeleted` (`db.deleteChunk`). */
@@ -99,6 +101,13 @@ export interface DbOptions {
    * two maps can run in one process. Absent: every table keeps its default name.
    */
   tables?: TableMap | undefined;
+  /**
+   * How the queries of this Db apply `tables`. `name` (default): each identifier that is the
+   * default name of a renamed table, also a column, an alias, the text of `sql.identifier()` and a
+   * table that `table()` did not make. `identity`: only the tables that `table()` made. Hand-written
+   * SQL then names a framework table by its table object or by `db.tableName()`.
+   */
+  renameBy?: RenameBy | undefined;
   /**
    * The Postgres schema of the tables. Each connection gets it as its only `search_path`, so an
    * unqualified name (every generated migration and every query) reads and writes in it. `migrate()`
@@ -175,6 +184,7 @@ type Source =
 interface DbContext {
   readonly driver: DbDriver;
   readonly map: TableMap;
+  readonly renameBy: RenameBy;
   readonly schema: string;
   readonly deleteChunk: number;
   /** The Drizzle dialect that names each table under `map`. */
@@ -259,6 +269,7 @@ function wrap(orm: AnyOrm, ctx: DbContext, source: Source, close: () => Promise<
     deleteChunk: ctx.deleteChunk,
     orm: o,
     tables: ctx.map,
+    renameBy: ctx.renameBy,
     tableName(module: string, key: string): string {
       return resolveTableName(module, key, ctx.map);
     },
@@ -319,7 +330,7 @@ function wrap(orm: AnyOrm, ctx: DbContext, source: Source, close: () => Promise<
  */
 export function outermostView(tx: Db): Db {
   const closeTx = refuseClose('db.close.transaction', 'close() is not allowed inside a transaction. Close the Db that opened it.');
-  return wrap(tx.orm as unknown as AnyOrm, contextOf(tx.dialect, tx.tables, tx.schema), { kind: 'scoped', scope: 'transaction' }, closeTx);
+  return wrap(tx.orm as unknown as AnyOrm, contextOf(tx.dialect, tx.tables, tx.schema, tx.deleteChunk, tx.renameBy), { kind: 'scoped', scope: 'transaction' }, closeTx);
 }
 
 function once(fn: () => Promise<void>): () => Promise<void> {
@@ -327,16 +338,18 @@ function once(fn: () => Promise<void>): () => Promise<void> {
   return () => (done ??= fn());
 }
 
-function contextOf(driver: DbDriver, map: TableMap, schema: string, deleteChunk: number = DELETE_CHUNK): DbContext {
-  return { driver, map, schema, deleteChunk, sqlDialect: mapDialect(tableRenames(map)) };
+function contextOf(driver: DbDriver, map: TableMap, schema: string, deleteChunk: number = DELETE_CHUNK, renameBy: RenameBy = 'name'): DbContext {
+  // Both ways refuse a chained map with `db.table.chain`, so a project can switch between them.
+  const renames = tableRenames(map);
+  return { driver, map, renameBy, schema, deleteChunk, sqlDialect: renameBy === 'identity' ? identityDialect(map) : mapDialect(renames) };
 }
 
 /**
- * A Db over a PGlite instance, under `map` when given. `close()` closes the instance. `schema` names
- * the `search_path` that the instance started with.
+ * A Db over a PGlite instance, under `map` when given, applied as `renameBy` says. `close()` closes
+ * the instance. `schema` names the `search_path` that the instance started with.
  */
-export function pgliteDb(client: PGlite, map: TableMap = {}, schema: string = DEFAULT_SCHEMA): Db {
-  return pgliteDbIn(client, contextOf('pglite', map, schema));
+export function pgliteDb(client: PGlite, map: TableMap = {}, schema: string = DEFAULT_SCHEMA, renameBy: RenameBy = 'name'): Db {
+  return pgliteDbIn(client, contextOf('pglite', map, schema, DELETE_CHUNK, renameBy));
 }
 
 function pgliteDbIn(client: PGlite, ctx: DbContext): Db {
@@ -376,7 +389,7 @@ export function openDb(opts: DbOptions): Db {
   const searchPath = schema === DEFAULT_SCHEMA ? [] : ['-c', `search_path=${schema}`];
   if (opts.driver === 'pglite') {
     // The map is checked before PGlite starts, so a bad map opens nothing.
-    const ctx = contextOf('pglite', map, schema, opts.deleteChunk);
+    const ctx = contextOf('pglite', map, schema, opts.deleteChunk, opts.renameBy);
     const startParams = searchPath.length === 0 ? {} : { startParams: [...PGlite.defaultStartParams, ...searchPath] };
     const client = opts.dataDir ? new PGlite({ dataDir: pgliteDataDir(opts.dataDir), ...startParams }) : memoryPglite(startParams);
     return withVitals(pgliteDbIn(client, ctx), opts, (sink, clock) => observePglite(client, sink, clock));
@@ -387,7 +400,7 @@ export function openDb(opts: DbOptions): Db {
   if (!opts.url) {
     throw new LaunchwrightError('db.url', 'The pg driver needs a url.', { context: { key: 'url' } });
   }
-  const ctx = contextOf('pg', map, schema, opts.deleteChunk);
+  const ctx = contextOf('pg', map, schema, opts.deleteChunk, opts.renameBy);
   const settings = withTimeoutDefaults(opts);
   const pool = new pg.Pool(pgPoolConfig(opts.url, searchPath, settings));
   logPoolErrors(pool, opts.log ?? jsonLogger());
