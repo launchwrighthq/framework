@@ -1,5 +1,5 @@
 import { relative, resolve } from 'node:path';
-import { appModuleKeys, appOperatorKeys, ENV_REGISTRY, type EnvRegistry, findModuleEnv, type ModuleEnvFinder } from '@launchwrighthq/env';
+import { appModuleKeys, appOperatorKeys, ENV_REGISTRY, type EnvRegistry, findModuleEnv, keyInEnvironment, type ModuleEnvFinder } from '@launchwrighthq/env';
 import { CLOCK, type Clock, CONFIG, type Container, DEV_RELEASE, LaunchwrightError, RELEASE_ID, type Stamp, systemClock } from '@launchwrighthq/kernel';
 import { SECRETS, type SecretsDriver } from '@launchwrighthq/secrets';
 import type { AppRelease, ApplyHooks, ApplyResult, DeployTarget, NodePrepareResult, NodeStatus, Plan, Release } from '../drivers/target/contract.mts';
@@ -255,13 +255,13 @@ export class DeployService {
   }
 
   /**
-   * The env key names each node must hold for `app`: the required keys of the app in the env
-   * registry that are not operator-only, and `targetKeys`, the target-level keys that
-   * `targetKeyApps` gives the app.
+   * The env key names each node must hold for `app` in environment `env`: the required keys of the
+   * app in the env registry that are not operator-only and that `env` gets, and `targetKeys`, the
+   * target-level keys that `targetKeyApps` gives the app.
    */
-  private requiredKeys(app: string, slice: AppSlice | undefined, targetKeys: string[]): string[] {
+  private requiredKeys(app: string, env: string, slice: AppSlice | undefined, targetKeys: string[]): string[] {
     const keys = new Set(targetKeys);
-    for (const k of this.registry?.keys ?? []) if (k.required && reachesApp(k, app, slice) && !operatorOnly(k, slice)) keys.add(k.name);
+    for (const k of this.registry?.keys ?? []) if (k.required && keyInEnvironment(k, env) && reachesApp(k, app, slice) && !operatorOnly(k, slice)) keys.add(k.name);
     return [...keys].sort();
   }
 
@@ -312,7 +312,7 @@ export class DeployService {
 
   /** The image, the required keys and the env values of one app. */
   private async appPart(target: ResolvedTarget, app: string, ref: ImageRef, slice: AppSlice | undefined, targetKeys: string[]): Promise<AppRelease> {
-    const required = this.requiredKeys(app, slice, targetKeys);
+    const required = this.requiredKeys(app, target.entry.env, slice, targetKeys);
     const env = await this.appEnv(target, app, slice);
     return { ...ref, ...(required.length > 0 ? { requiredKeys: required } : {}), ...env };
   }

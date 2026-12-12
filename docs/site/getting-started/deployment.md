@@ -344,6 +344,14 @@ rollout with `deploy.rollout.keys`, and the message names the keys, never a valu
 leaves out the [operator keys](#operator-keys), because no container reads them. A key of scope
 `both` stays in the check.
 
+A key with an [`environments` list](environment.md#values-per-environment) belongs only to the
+environments that the list names. The environment of a target is its `env` field, default
+`production`. In another environment, the release env leaves the key out: the deploy neither
+requires the key nor carries its value, also when the store holds one. The key check of each node
+leaves it out too. A key with no list belongs to every environment, and a family member follows
+the list of its family. The keys of the target's `requiredKeys` and `extraEnv` do not follow the
+list, because the target names them itself.
+
 ## Giving Credentials {#giving-credentials}
 
 The config section `deploy` holds the credentials of the drivers. `lw deploy`, `lw monitoring` and
