@@ -39,6 +39,8 @@ React operator console: shell, sidebar and routes from page meta and permissions
 | `routes.disable` | `array` | optional | Moves (the prefix replaces `/v1`), turns off or replaces a route by id. |
 | `routes.prefix` | `string` | optional | Moves (the prefix replaces `/v1`), turns off or replaces a route by id. |
 | `routes.replace.<name>` | `unknown` | optional | Moves (the prefix replaces `/v1`), turns off or replaces a route by id. |
+| `settings.auditActions.reset` | `string` | `"console.settings.reset"` | The audit actions of a settings change and a settings reset, for example `config.set` and `config.reset`. |
+| `settings.auditActions.set` | `string` | `"console.settings.set"` | The audit actions of a settings change and a settings reset, for example `config.set` and `config.reset`. |
 
 ## Tables {#tables}
 
