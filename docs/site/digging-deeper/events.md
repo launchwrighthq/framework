@@ -17,8 +17,8 @@ sources:
   - modules/*/ts/src/events.mts
   - tools/repo/event-register.mts
 synced:
-  commit: 2a8fa7438
-  hash: sha256:86799d3fca5ce1ba784e7d9a0f09f14babe1ed313be21735ccec662741cb72a1
+  commit: d3d670711
+  hash: sha256:0891ad96669d0d51d2866c8109c10074d7a324552b9d571de7d2117b1312b91b
 ---
 
 # Events
@@ -447,9 +447,18 @@ from launchwright.queue import Outbox, Scheduler, relay_job, schedule_relay
 outbox = Outbox(url)
 relay = relay_job(outbox)
 worker = manager.worker([relay])
-scheduler = Scheduler(url, lambda kind, key: manager.dispatch(relay, {}, dedupe_key=key))
+scheduler = Scheduler(
+    url,
+    lambda kind, key: manager.dispatch(relay, {}, dedupe_key=key),
+    dispatch_in=lambda kind, key, conn: manager.dispatch(relay, {}, dedupe_key=key, conn=conn),
+)
 schedule_relay(scheduler, manager.settings)
 ```
+
+With `dispatch_in`, the scheduler claims a slot and enqueues its job in one transaction, so a
+failed dispatch leaves the slot due and adds no job. The enqueue sends no wake message, and the
+claim poll of the worker finds the job. Without `dispatch_in`, the scheduler dispatches first and
+then claims the slot.
 
 `await run_relay(outbox)` runs the relay once and returns the rows it took. It returns 0 when
 another relay holds the lock. `relay_job(outbox, sync=True)` gives the `def` form for a sync worker.

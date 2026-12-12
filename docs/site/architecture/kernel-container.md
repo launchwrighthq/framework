@@ -15,8 +15,8 @@ sources:
   - modules/db/ts/src/services/client.mts
   - modules/db/py/src/launchwright/db/services/commit.py
 synced:
-  commit: 2a8fa7438
-  hash: sha256:f39c04c44b62e0ba33849ce2d64c0840951d96caa035a7130584f06de395a0c4
+  commit: d3d670711
+  hash: sha256:0485123857ca019aed76b41bc2860292e43b677e7bb5a7f76221bf39f2fdf17c
 ---
 
 # Kernel and Container

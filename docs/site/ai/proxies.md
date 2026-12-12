@@ -27,8 +27,8 @@ sources:
   - modules/proxy/py/src/launchwright/proxy/services/events.py
   - contracts/events/proxy.json
 synced:
-  commit: 9f0160f6a
-  hash: sha256:97c91a6af39047b541e46aa2c3c38f8511d6e74216503e5d6b9626e66d8ac37a
+  commit: d3d670711
+  hash: sha256:441265481697ab5dac957c3559982fdb5f98428a68fd894c8235e6368a31b121
 ---
 
 # Proxies
