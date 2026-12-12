@@ -20,9 +20,9 @@
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
-    "@types/node": "^22.19.0",
-    "hono": "~4.13.17",
-    "typescript": "~6.0.3",
-    "vitest": "^5.1.0"
+    "@types/node": "^26.6.11",
+    "hono": "~5.0.0",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
   }
 }

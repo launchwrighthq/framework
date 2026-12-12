@@ -19,14 +19,14 @@
     "@launchwrighthq/http": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
     "esbuild": "^0.28.2",
-    "hono": "~4.13.17",
+    "hono": "~5.0.0",
     "smol-toml": "^1.9.1"
   },
   "devDependencies": {
     "@launchwrighthq/i18n": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
-    "@types/node": "^22.19.0",
-    "typescript": "~6.0.3",
-    "vitest": "^5.1.0"
+    "@types/node": "^26.6.11",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
   }
 }
