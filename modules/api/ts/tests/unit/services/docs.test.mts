@@ -1,6 +1,6 @@
 import { routes } from '@launchwrighthq/http';
 import { describe, expect, it } from 'vitest';
-import { buildCatalogue, endpoint, endpointMarkdown, openApiDocument, z } from '../../../src/index.mts';
+import { buildCatalogue, docsPages, endpoint, endpointMarkdown, openApiDocument, z } from '../../../src/index.mts';
 
 const createAlias = endpoint({
   summary: 'Create an alias',
@@ -37,5 +37,31 @@ describe('openApiDocument', () => {
     expect(op.responses['201'].content['application/json'].examples).toEqual({ 'A new alias': { value: { id: 'a1', address: 'shop@example.com' } } });
     expect(op.requestBody.content['application/json'].examples).toEqual({ 'A new alias': { value: { local: 'shop' } } });
     expect(op.responses['409'].description).toBe('`address_taken`: The address is taken.');
+  });
+});
+
+const renameAlias = endpoint({
+  title: 'Rename an alias',
+  summary: 'Gives an alias a new local part.',
+  input: z.object({ id: z.string(), local: z.string(), notify: z.string().optional() }),
+  permission: 'aliases.write',
+  examples: [{ title: 'By parts', params: { id: 'a 1' }, query: { notify: 'no' }, body: { local: 'shop' }, output: { id: 'a 1' } }],
+  handle: ({ input }) => ({ id: input.id }),
+});
+const titled = buildCatalogue([routes((r) => r.api({ version: 'v1' }, (a) => a.post('/aliases/:id', renameAlias)))]);
+
+describe('endpoint title and split examples', () => {
+  it('heads the page with the title and keeps the summary below it', () => {
+    const md = endpointMarkdown(titled.entries[0]!);
+    expect(md.startsWith('## Rename an alias\n\nGives an alias a new local part.\n\n`POST /v1/aliases/:id`')).toBe(true);
+    expect(docsPages(titled)[0]).toMatchObject({ title: 'Rename an alias', summary: 'Gives an alias a new local part.' });
+    expect(docsPages(catalogue)[0]).not.toHaveProperty('title');
+  });
+
+  it('renders an example given by params, query and body', () => {
+    const md = endpointMarkdown(titled.entries[0]!);
+    expect(md).toContain('```http\nPOST /v1/aliases/a%201?notify=no\n```\n\n```json\n{\n  "local": "shop"\n}\n```');
+    const doc = openApiDocument(titled, 'v1', { title: 'API', baseUrl: 'https://api.example.com' }) as { paths: Record<string, Record<string, { requestBody: any }>> };
+    expect(doc.paths['/v1/aliases/{id}']!.post!.requestBody.content['application/json'].examples).toEqual({ 'By parts': { value: { local: 'shop' } } });
   });
 });

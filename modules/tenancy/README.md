@@ -102,7 +102,7 @@ for and not the host of the origin.
 
 | Resolver | Config | Gives |
 |---|---|---|
-| `host` | `baseDomains` (`[]`), `reserved` (`['www']`), `customDomains` (`true`) | It reads `host` of the input, else the host of the URL. `<slug>.<base>`: the slug. A base, a reserved or a deeper subdomain: null. Any other hostname: a custom domain hint. An IP or `localhost`: null. |
+| `host` | `baseDomains` (`[]`), `reserved` (`['www']`), `customDomains` (`true`), `hosts` (`{}`) | It reads `host` of the input, else the host of the URL. A host of `hosts` (host to tenant slug, such as the console host): its slug, before every other rule, `localhost` included. `<slug>.<base>`: the slug. A base, a reserved or a deeper subdomain: null. Any other hostname: a custom domain hint. Another IP or `localhost`: null. |
 | `header` | `name` (`x-tenant`) | A tenant id or a slug from the header, for a trusted caller only. |
 | `path` | `prefix` (`/t`) | The slug of `/t/<slug>` and `/t/<slug>/...`. |
 | `single` | `tenantId` (`DEFAULT_TENANT_ID`) | That tenant for each request. Put it last. |

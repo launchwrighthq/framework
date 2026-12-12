@@ -66,8 +66,8 @@ export class WebhookAttempts {
       outcome: outcome.kind,
     });
     const gone = outcome.status !== null && this.store.cfg.disableOn.includes(outcome.status);
-    const retry = !gone && outcome.kind === 'retry' && attempt < this.store.cfg.maxAttempts;
-    const nextAt = retry ? new Date(now.getTime() + (outcome.retryAfterMs ?? backoffMs(attempt, this.store.cfg.backoff, () => this.store.deps.io.random()))) : null;
+    const retry = !gone && outcome.kind === 'retry' && attempt < this.store.maxAttempts();
+    const nextAt = retry ? this.nextAttemptAt(delivery, attempt, now, outcome.retryAfterMs) : null;
     return this.store.deps.db.transaction(async (tx) => {
       const row = await this.record(tx, tenantId, delivery, attempt, now, {
         status: retry ? 'pending' : 'failed',
@@ -99,8 +99,26 @@ export class WebhookAttempts {
     return gone.length;
   }
 
-  /** Turns an endpoint off with a reason: `status_<code>` (`disableOn`) or `failures` (`autoDisable`). */
-  async disable(tx: Db, tenantId: string, endpointId: string, reason: string): Promise<void> {
+  /**
+   * The due time of attempt `attempt + 1`. With `retry.scheduleMs`, it counts from the creation or
+   * the resend, which the due time of this attempt less its delay gives. Else the `Retry-After`
+   * wait or the backoff, from `now`.
+   */
+  nextAttemptAt(delivery: DeliveryRow, attempt: number, now: Date, retryAfterMs: number | undefined): Date {
+    const schedule = this.store.cfg.retry?.scheduleMs;
+    if (schedule === undefined) {
+      return new Date(now.getTime() + (retryAfterMs ?? backoffMs(attempt, this.store.cfg.backoff, () => this.store.deps.io.random())));
+    }
+    const start = (delivery.nextAttemptAt ?? delivery.createdAt).getTime() - (schedule[attempt - 1] ?? 0);
+    return new Date(start + (schedule[attempt] ?? 0));
+  }
+
+  /**
+   * Turns an endpoint off with a reason: `status_<code>` (`disableOn`) or `failures`
+   * (`autoDisable`), renamed by `webhooks.disableReasons`.
+   */
+  async disable(tx: Db, tenantId: string, endpointId: string, moduleReason: string): Promise<void> {
+    const reason = this.store.cfg.disableReasons?.[moduleReason] ?? moduleReason;
     const [row] = await this.store.endpointsOf(tx, tenantId).update(
       { active: false, disabledAt: new Date(this.store.deps.io.now()), disabledReason: reason },
       eq(endpoints.id, endpointId),

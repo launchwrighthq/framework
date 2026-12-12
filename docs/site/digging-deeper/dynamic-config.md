@@ -287,7 +287,9 @@ name that scope.
 and in `history`. `set` and `reset` take `onWrite(tx, change)` in their options. It runs in the
 transaction of the change, after the override row and the audit row. A product writes its own audit
 row there, and a throw rolls the change back. `set` and `reset` also take `tx`, your transaction:
-the change, its audit row and its `NOTIFY` then commit or roll back with your rows.
+the change, its audit row and its `NOTIFY` then commit or roll back with your rows. The console
+settings page also writes an `audit` row: `console.settings.set` or `console.settings.reset`. The
+console config `settings.auditActions` gives them other names, for example `config.set`.
 
 ## Feature Flags {#feature-flags}
 

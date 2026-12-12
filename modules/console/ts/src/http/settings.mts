@@ -4,6 +4,7 @@ import { endpoint, rbacActor } from '@launchwrighthq/api';
 import { AUDIT } from '@launchwrighthq/audit';
 import { type ConfigService, DYNAMIC_CONFIG, NO_ROW, type ReadOptions, SCOPE_NAME, type WriteOptions } from '@launchwrighthq/config';
 import { type Actor, z } from '@launchwrighthq/kernel';
+import { consoleSettings } from '../services/info.mts';
 import { refusing } from '../services/refusals.mts';
 import { settingSchema } from '../services/wire.mts';
 
@@ -111,7 +112,7 @@ function expectedOf(expected: z.infer<typeof expectedRow>): Pick<WriteOptions, '
 export const setSettingEndpoint = endpoint({
   summary: 'Change a dynamic config key',
   description:
-    'Writes an audit row `console.settings.set` with the value in force before and after, and the reason. With `expected`, a row that holds another value answers 409 `config.conflict`.',
+    'Writes an audit row `console.settings.set` (config `console.settings.auditActions.set`) with the value in force before and after, and the reason. With `expected`, a row that holds another value answers 409 `config.conflict`.',
   tags: ['console'],
   input: z.object({ ...write, value: z.unknown(), expected: expectedRow }),
   permission: 'console.settings.write',
@@ -123,7 +124,7 @@ export const setSettingEndpoint = endpoint({
     await refusing(() => config.set(input.key, input.value, actor.userId, input.reason, { ...target.write, ...expectedOf(input.expected) }));
     await ctx.get(AUDIT).record({
       actor,
-      action: 'console.settings.set',
+      action: consoleSettings(ctx.container).settings.auditActions.set,
       entity: 'config',
       entityId: input.key,
       before: { value: before },
@@ -138,7 +139,7 @@ export const setSettingEndpoint = endpoint({
 export const resetSettingEndpoint = endpoint({
   summary: 'Reset a dynamic config key to its default',
   description:
-    'Writes an audit row `console.settings.reset` with the value in force before and after, and the reason. With `expected`, a row that holds another value answers 409 `config.conflict`.',
+    'Writes an audit row `console.settings.reset` (config `console.settings.auditActions.reset`) with the value in force before and after, and the reason. With `expected`, a row that holds another value answers 409 `config.conflict`.',
   tags: ['console'],
   input: z.object({ ...write, expected: expectedRow }),
   permission: 'console.settings.write',
@@ -150,7 +151,7 @@ export const resetSettingEndpoint = endpoint({
     const removed = await refusing(() => config.reset(input.key, actor.userId, input.reason, { ...target.write, ...expectedOf(input.expected) }));
     await ctx.get(AUDIT).record({
       actor,
-      action: 'console.settings.reset',
+      action: consoleSettings(ctx.container).settings.auditActions.reset,
       entity: 'config',
       entityId: input.key,
       before: { value: before },

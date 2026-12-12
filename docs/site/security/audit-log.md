@@ -262,12 +262,25 @@ An absent `tenantId` throws `db.tenant.missing`, and another field throws `audit
 
 ### CSV Export {#csv-export}
 
-`exportCsv(filters, { actor?, ip? })` gives the rows that match the filters of `query`, `q` and
+`exportCsv(filters, { actor?, ip?, columns? })` gives the rows that match the filters of `query`, `q` and
 `order` included, as CSV. It takes every `order` of `query`, and no `offset` or cursor. The CSV
 has the header `CSV_HEADER` and `\r\n` line ends. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a
 leading `'`. So a spreadsheet does not run it. More than `audit.exportMax` (10000) rows throw
 `audit.export.too-large` and write nothing. With `actor`, the export records an `audit.export` row
 with the filters and the count.
+
+`columns` replaces the header and the cells. Each column is `{ name, value(row) }`, and `value` gives
+a string or null for one `AuditEntry`. The formula guard applies to each cell:
+
+```ts
+const csv = await audit.exportCsv({ tenantId, action }, {
+  columns: [
+    { name: 'created_at', value: (r) => r.at.toISOString() },
+    { name: 'operator', value: (r) => r.actorId },
+    { name: 'target', value: (r) => (r.entity === null ? null : `${r.entity}:${r.entityId}`) },
+  ],
+});
+```
 
 ## Retention {#retention}
 

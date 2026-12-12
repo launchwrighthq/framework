@@ -1,11 +1,13 @@
 // The acting account of one cookie request. With
-// `auth.accounts.header` set, the header names a user id, and the session of that user among the
-// session tokens of this browser acts. It never moves the active account of the session cookie.
+// `auth.accounts.header` set, the header names a user id (or an email, with `accounts.headerValue`),
+// and the session of that user among the session tokens of this browser acts. It never moves the
+// active account of the session cookie.
 import type { RequestContext } from '@launchwrighthq/http';
 import type { Place } from '../schema/index.mts';
 import { AUTH, SESSIONS } from '../tokens.mts';
 import { audienceCookie, DEFAULT_AUDIENCE, routeAudience } from './audiences.mts';
 import { readCookie } from './cookies.mts';
+import { normalEmail } from './crypto.mts';
 import type { SessionInfo } from './sessions.mts';
 
 /**
@@ -22,13 +24,16 @@ export function accountTokens(req: Request, audience: string = DEFAULT_AUDIENCE)
 }
 
 /**
- * The user id of the account header, or undefined: the option is off, the header is absent, or
- * the request carries `Authorization` (a bearer session or an API key). An empty header names no user.
+ * The user that the account header names, by id or by email (`accounts.headerValue`), or
+ * undefined: the option is off, the header is absent, or the request carries `Authorization` (a
+ * bearer session or an API key). An empty header names no user.
  */
-export function pinnedUser(ctx: RequestContext): string | undefined {
-  const name = ctx.get(AUTH).config.accounts.header;
-  if (name === undefined || ctx.req.headers.has('authorization')) return undefined;
-  return ctx.req.headers.get(name)?.trim();
+export function pinnedUser(ctx: RequestContext): { userId: string } | { email: string } | undefined {
+  const { header, headerValue } = ctx.get(AUTH).config.accounts;
+  if (header === undefined || ctx.req.headers.has('authorization')) return undefined;
+  const value = ctx.req.headers.get(header)?.trim();
+  if (value === undefined) return undefined;
+  return headerValue === 'email' ? { email: normalEmail(value) } : { userId: value };
 }
 
 /**
@@ -41,11 +46,11 @@ export async function cookieSession(ctx: RequestContext, place: Place): Promise<
   const sessions = ctx.get(SESSIONS);
   const audience = routeAudience(ctx.route);
   const own = readCookie(ctx.req, sessions.cookieName(audience));
-  const userId = pinnedUser(ctx);
-  if (userId === undefined) {
+  const pinned = pinnedUser(ctx);
+  if (pinned === undefined) {
     const session = await sessions.verify(own, { transport: 'cookie', place, audience });
     return session === null ? null : { session, pinned: false };
   }
-  const [found] = await sessions.verifyMany([own, ...accountTokens(ctx.req, audience)], { transport: 'cookie', place, userId, audience });
+  const [found] = await sessions.verifyMany([own, ...accountTokens(ctx.req, audience)], { transport: 'cookie', place, ...pinned, audience });
   return found === undefined ? null : { session: found.session, pinned: found.index > 0 };
 }

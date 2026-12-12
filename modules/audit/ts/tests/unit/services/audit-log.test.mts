@@ -4,7 +4,7 @@ import type { Db } from '@launchwrighthq/db';
 import { createTestDb } from '@launchwrighthq/db/testing';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Actor, auditLog, type AuditOrder, type AuditRecordInput, AuditService, CSV_HEADER, csvCell, SYSTEM_TENANT_ID } from '../../../src/index.mts';
+import { Actor, type AuditCsvColumn, auditLog, type AuditOrder, type AuditRecordInput, AuditService, CSV_HEADER, csvCell, SYSTEM_TENANT_ID } from '../../../src/index.mts';
 
 const T1 = '0190f0f0-0000-7000-8000-000000000001';
 const T2 = '0190f0f0-0000-7000-8000-000000000002';
@@ -286,14 +286,28 @@ interface SampleAudit {
 
 const sampleApp = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'fixtures', 'sample-app', 'audit-export.json'), 'utf8')) as SampleAudit;
 
+/** The columns of the sample CSV header, read from the stored rows. */
+const SAMPLE_COLUMNS: AuditCsvColumn[] = [
+  { name: 'created_at', value: (r) => r.at.toISOString() },
+  { name: 'operator', value: (r) => r.actorId },
+  { name: 'action', value: (r) => r.action },
+  { name: 'target', value: (r) => (r.entity === null ? null : `${r.entity}:${r.entityId ?? ''}`) },
+  { name: 'reason', value: (r) => r.reason },
+  { name: 'detail', value: (r) => (typeof r.meta?.['detail'] === 'string' ? r.meta['detail'] : null) },
+  { name: 'ip', value: (r) => r.ip },
+];
+
 /** A sample target such as `user:x` as the entity and the entity id. */
 function splitTarget(target: string): { entity: string; entityId: string } {
   const at = target.indexOf(':');
   return { entity: target.slice(0, at), entityId: target.slice(at + 1) };
 }
 
-/** Records the sample rows with their own times. A job of the sample app is the actor `system`. */
-async function recordSampleRows(): Promise<void> {
+/**
+ * Records the sample rows with their own times. A job of the sample app is the actor `system`.
+ * `metaOf` gives the `meta` of a row with a detail: by default the detail as JSON.
+ */
+async function recordSampleRows(metaOf: (detail: string) => Record<string, unknown> = (d) => JSON.parse(d) as Record<string, unknown>): Promise<void> {
   for (const row of sampleApp.rows) {
     const { entity, entityId } = splitTarget(row.target);
     await log.record({
@@ -306,7 +320,7 @@ async function recordSampleRows(): Promise<void> {
       tenantId: T1,
       reason: row.reason,
       ip: row.ip ?? null,
-      ...(row.detail !== undefined ? { meta: JSON.parse(row.detail) as Record<string, unknown> } : {}),
+      ...(row.detail !== undefined ? { meta: metaOf(row.detail) } : {}),
     });
     await db.execute(sql`update audit_log set at = ${row.createdAt}::timestamptz where action = ${row.action}`);
   }
@@ -349,6 +363,19 @@ describe('the audit log of a sample app', () => {
     expect(lines[1]?.slice(0, prefix.length)).toBe(prefix);
     const detail = sample.cells[sampleApp.csv.header.indexOf('detail')] ?? '';
     expect(jsonCell(lines[1]?.slice(prefix.length) ?? '')).toEqual(jsonCell(detail));
+  });
+
+  it.each(sampleApp.csv.exports.map((e) => [e.action, e] as const))('exports the %s line of the sample CSV with its own columns', async (action, sample) => {
+    // The sample app keeps its detail text in `meta.detail` and names the entity and its id one target.
+    await recordSampleRows((detail) => ({ detail }));
+    const lines = (await log.exportCsv({ tenantId: T1, action }, { columns: SAMPLE_COLUMNS })).split('\r\n');
+    expect(lines).toEqual([sampleApp.csv.header.join(','), sample.line, '']);
+  });
+
+  it('refuses an empty column list or a column without a name', async () => {
+    const refused = { code: 'audit.export.columns' };
+    await expect(log.exportCsv({ tenantId: T1 }, { columns: [] })).rejects.toMatchObject(refused);
+    await expect(log.exportCsv({ tenantId: T1 }, { columns: [{ name: '', value: () => null }] })).rejects.toMatchObject(refused);
   });
 
   it('records the export with the filter, the row count and the address of the exporter', async () => {

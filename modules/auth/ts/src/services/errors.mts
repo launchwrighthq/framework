@@ -3,7 +3,7 @@ import { HttpError } from '@launchwrighthq/http';
 import type { z } from '@launchwrighthq/kernel';
 
 /** An `HttpError` with an `auth.*` code. */
-export function authError(status: number, code: string, message: string, opts?: { cause?: unknown; headers?: Record<string, string> }): HttpError {
+export function authError(status: number, code: string, message: string, opts?: { cause?: unknown; headers?: Record<string, string>; fields?: Record<string, unknown> }): HttpError {
   return new HttpError(status, code, message, opts);
 }
 
