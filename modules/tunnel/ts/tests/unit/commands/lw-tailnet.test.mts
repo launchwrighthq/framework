@@ -20,7 +20,7 @@ describe('lwTailnet', () => {
     const m = await machine();
     expect(await m.run('--help')).toBe(0);
     expect(m.out).toEqual(tailnetHelp());
-    expect(Object.keys(TAILNET_COMMANDS)).toEqual(['setup', 'add', 'remove', 'status', 'doctor', 'local', 'lan', 'policy', 'skill']);
+    expect(Object.keys(TAILNET_COMMANDS)).toEqual(['setup', 'add', 'remove', 'status', 'doctor', 'local', 'lan', 'serve', 'policy', 'skill']);
   });
 
   it('prints the help on stderr and exits 2 with no verb', async () => {
@@ -32,7 +32,7 @@ describe('lwTailnet', () => {
   it('exits 2 for an unknown verb and lists the verbs', async () => {
     const m = await machine();
     expect(await m.run('join', 'web')).toBe(2);
-    expect(m.err).toEqual(['lw-tailnet: unknown verb join. Verbs: setup, add, remove, status, doctor, local, lan, policy, skill.']);
+    expect(m.err).toEqual(['lw-tailnet: unknown verb join. Verbs: setup, add, remove, status, doctor, local, lan, serve, policy, skill.']);
   });
 
   it('exits 2 for add with no instance and names the form', async () => {

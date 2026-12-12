@@ -64,17 +64,17 @@ export function instanceRef(place: InstancePlace, name: string, driver = 'tailsc
   };
 }
 
-/** The command that makes instance `name`. Each message about a missing or logged-out instance names it. */
-export function addCommand(name: string): string {
-  return `lw dev tailnet add ${name}`;
+/** The command that makes instance `name`. Each message about a missing or logged-out instance names it. `command` is the tailnet command, such as `lw-tailnet`. */
+export function addCommand(name: string, command = 'lw dev tailnet'): string {
+  return `${command} add ${name}`;
 }
 
 /**
  * The `tunnel.tailscale.socket` error of an instance with no state folder. No other driver opens
- * in its place: a fallback to a public tunnel would publish the dev server.
+ * in its place: a fallback to a public tunnel would publish the dev server. The fix names `command add`.
  */
-export function missingInstance(driver: string, ref: InstanceRef): LaunchwrightError {
-  return new LaunchwrightError('tunnel.tailscale.socket', `${driver}: no dev tailnet instance ${ref.name} at ${ref.stateDir}: run "${addCommand(ref.name)}".`, {
+export function missingInstance(driver: string, ref: InstanceRef, command?: string): LaunchwrightError {
+  return new LaunchwrightError('tunnel.tailscale.socket', `${driver}: no dev tailnet instance ${ref.name} at ${ref.stateDir}: run "${addCommand(ref.name, command)}".`, {
     context: { driver, instance: ref.name, stateDir: ref.stateDir, socket: ref.endpoint },
   });
 }

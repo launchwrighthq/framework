@@ -37,9 +37,13 @@ export interface TailnetTools {
   daemon(ref: InstanceRef, probe: DaemonProbe): Promise<DaemonProcess>;
 }
 
-/** The arguments of the user-space tailscaled of an instance. */
-export function daemonArgs(ref: InstanceRef): string[] {
-  return ['--tun=userspace-networking', `--statedir=${ref.stateDir}`, `--socket=${ref.endpoint}`, '--port=0'];
+/**
+ * The arguments of the user-space tailscaled of an instance. On Windows a daemon that is not the
+ * Tailscale service needs `--windows-mode=dev` to listen on a pipe outside the administrator prefix.
+ */
+export function daemonArgs(ref: InstanceRef, platform?: Platform): string[] {
+  const args = ['--tun=userspace-networking', `--statedir=${ref.stateDir}`, `--socket=${ref.endpoint}`, '--port=0'];
+  return platform === 'win32' ? [...args, '--windows-mode=dev'] : args;
 }
 
 /** The tools that run the real binaries of `cfg` on `platform`. */
@@ -53,7 +57,7 @@ export function tailnetTools(cfg: TailnetToolSettings, platform: Platform, clock
       return runTool(spec);
     },
     daemon(ref, probe) {
-      return startDaemon({ ...base, binary: cfg.daemonBinary, binaryKey: 'daemonBinary', args: daemonArgs(ref), timeoutMs: cfg.daemonTimeoutMs }, probe, clock);
+      return startDaemon({ ...base, binary: cfg.daemonBinary, binaryKey: 'daemonBinary', args: daemonArgs(ref, platform), timeoutMs: cfg.daemonTimeoutMs }, probe, clock);
     },
   };
 }
@@ -196,11 +200,17 @@ async function startInstanceDaemon(ref: InstanceRef, tools: TailnetTools, opts: 
     await proc.stop();
     throw new LaunchwrightError('tunnel.tailscale.socket', `${driver}: cannot write ${ref.pidFile}.`, { cause: err, context: { driver, instance: ref.name } });
   }
+  // The flag is set before each later reader of `exit` runs, so a tunnel that ends with the
+  // daemon sees it gone and sends no call to it. `ended` comes only after the output closes.
+  let exited = false;
+  void proc.exit.then(() => {
+    exited = true;
+  });
   return {
     owner: 'ours',
     pid: proc.pid,
     exit: proc.exit,
-    gone: () => proc.ended,
+    gone: () => exited || proc.ended,
     stop: async () => {
       try {
         await proc.stop();

@@ -39,6 +39,8 @@ sources:
   - modules/tunnel/ts/src/commands/lw-tailnet.mts
   - modules/tunnel/ts/src/commands/lw-tailnet-policy.mts
   - modules/tunnel/ts/src/commands/lw-tailnet-skill.mts
+  - modules/tunnel/ts/src/commands/lw-tailnet-serve.mts
+  - modules/tunnel/ts/src/services/tailnet-serve.mts
   - modules/tunnel/ts/src/services/tailnet-setup.mts
   - modules/tunnel/ts/src/services/tailnet-adopt.mts
   - modules/tunnel/ts/src/services/tailnet-check.mts
@@ -51,8 +53,8 @@ sources:
   - playground/apps/vite.tunnel.ts
   - modules/dev/ts/src/config.mts
 synced:
-  commit: "3400e7124"
-  hash: sha256:c13dc097e041df2d5f0fc850d4d8b7f227de70920e89490ab1333aac72648584
+  commit: a2f7ff030
+  hash: sha256:c4ce32dd41ad63054a23fe73c527bebc3b2c469a3d03a97c86477d0e87519f58
 ---
 
 # Tunnels
@@ -306,8 +308,25 @@ lw-tailnet doctor
 | `lw-tailnet add <instance> [<instance> ...]` | Joins each instance. With no name, it exits 2. |
 | `lw-tailnet remove <instance>`, `status [<instance>] [--json]`, `doctor` | As the verbs of `lw dev tailnet`, on the instances of the machine. |
 | `lw-tailnet local on\|off`, `lan on <address> <allow> ...`, `lan off` | Local access and LAN access. |
+| `lw-tailnet serve <instance> <port>` | Serves one local port on HTTPS port 443 of the instance and stays in the foreground. See below. |
 | `lw-tailnet policy [--apply] [--json]` | See [The Policy Command](#the-policy-command). |
 | `lw-tailnet skill install\|check <folder>` | See [The Skill in Every Project](#the-skill-in-every-project). |
+
+A project with its own dev script runs `lw-tailnet serve` once per surface, in place of a service
+that keeps each instance up at all times:
+
+```bash
+lw-tailnet serve <instance> 5173
+```
+
+`serve` opens the `tailscale` driver on the instance with the keys `pipePrefix` and `tailnet` of
+the machine file. So it has the daemon lifecycle and the Serve handler check of a dev run. It
+starts the daemon of the instance when none answers, and it uses an answering daemon as it is.
+It points HTTPS port 443 at `http://127.0.0.1:<port>`, prints the `https://` address as one
+stdout line and waits. SIGTERM or SIGINT turns the handler off, stops a daemon that `serve`
+started and exits 0. A daemon that `serve` started and that exits by itself gives one stderr line
+and exit 1. An instance with no state folder fails with `tunnel.tailscale.socket`, which names
+`lw-tailnet add <instance>`. A bad instance name or port exits 2.
 
 `lw-tailnet` uses the defaults of the `tailscale` driver: `tailscale` and `tailscaled` on `PATH`,
 and the instance root of `DEV_TAILNET_DIR` or its default. It reads the same machine file as
