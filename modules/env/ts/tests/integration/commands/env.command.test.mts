@@ -1,7 +1,8 @@
 // lw env file subcommands against the real env engine of the agent harness (python3 agent-harness/bin/ah).
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { processEngine } from '../../../src/commands/env.command.mts';
 import { checkLayout } from '../../../src/services/layout.mts';
@@ -85,6 +86,57 @@ describe('lw env through the env engine', () => {
     expect(result.all).not.toContain(TOKEN);
     expect(readFileSync(join(dir, '.env.api'), 'utf8')).toBe(`# App\nAPP_URL=http://localhost:3000\nAPI_TOKEN=${TOKEN}\n\n# Mailgun\nMAILGUN_API_KEY='${MAIL_KEY}'\n\n# Queue\nWORKERS=2\n`);
     expect(statSync(join(dir, '.env.api')).mode & 0o777).toBe(0o600);
+  });
+});
+
+/** A project in a new git repository, with `files` written and the paths of `tracked` added to the index. */
+function gitProject(files: Record<string, string>, tracked: string[] = []): string {
+  const dir = project();
+  execFileSync('git', ['init', '--quiet'], { cwd: dir });
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  if (tracked.length > 0) execFileSync('git', ['add', '--force', '--', ...tracked], { cwd: dir });
+  return dir;
+}
+
+const misplaced = (path: string): string =>
+  `${path} env.file.misplaced the file is outside the folders that lw env check covers (.); move it into one of them, delete it, or name its folder in lw env check DIR`;
+
+describe('lw env check of misplaced env files', () => {
+  it('fails an env file that git tracks in a folder outside the check', async () => {
+    // git tracks the file although .gitignore names it: a tracked file stays in each commit.
+    const dir = gitProject({ '.gitignore': '.env.local\n', 'apps/api/.env.local': `API_TOKEN=${TOKEN}\n` }, ['apps/api/.env.local']);
+    const result = await run(['check'], dir);
+    expect(result).toMatchObject({ code: 1, out: [misplaced('apps/api/.env.local')], err: [] });
+    expect(result.all).not.toContain(TOKEN);
+  });
+
+  it('fails an untracked env file that git does not ignore', async () => {
+    const dir = gitProject({ 'apps/api/.env.production': `API_TOKEN=${TOKEN}\n` });
+    expect(await run(['check'], dir)).toMatchObject({ code: 1, out: [misplaced('apps/api/.env.production')], err: [] });
+  });
+
+  it('passes an untracked env file that .gitignore covers', async () => {
+    const dir = gitProject({ '.gitignore': '.env*\n!.env*.example\n', 'apps/api/.env.local': `API_TOKEN=${TOKEN}\n` });
+    expect(await run(['check'], dir)).toMatchObject({ code: 0, out: [], err: [] });
+  });
+
+  it('passes a tracked env file in a folder that the check covers', async () => {
+    const dir = gitProject({ '.env.staging.example': '# App\nAPP_URL=\n', 'apps/api/.env.example': '# Generated\n\n# App\nAPP_URL=\n' }, ['.env.staging.example', 'apps/api/.env.example']);
+    expect(await run(['check', dir, join(dir, 'apps', 'api')], dir)).toMatchObject({ code: 0, out: [], err: [] });
+  });
+
+  it('prints one note and passes in a folder that git does not hold', async () => {
+    const dir = project({ '.env.local': LOCAL });
+    mkdirSync(join(dir, 'apps'));
+    writeFileSync(join(dir, 'apps', '.env.local'), LOCAL);
+    expect(await run(['check'], dir)).toMatchObject({
+      code: 0,
+      out: [`lw env check: ${dir} is in no git repository, so the check for misplaced env files did not run`],
+      err: [],
+    });
   });
 });
 

@@ -580,6 +580,44 @@
         "<dir>/.env.a:2 L4 key DATABASE_URL belongs under 'Database' in the master",
         "<dir>/.env.b:2 L7 key DATABASE_URL carries an inline comment"
       ]
+    },
+    {
+      "name": "L6 a key comment in the example of a pair passes",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.ci.example": "# Deploy\n# Host that the deploy run reaches\nDEPLOY_HOST=\nDEPLOY_USER=\n\n# Registry\n# Token of the image registry\nREGISTRY_TOKEN=\n",
+        ".env.ci": "# Deploy\nDEPLOY_HOST=h\n\n# Registry\nREGISTRY_TOKEN=t\n",
+        ".env.exp.example": "# Experiments\n# Share of the traffic\nEXP_SHARE=\n",
+        ".env.exp": "# Experiments\nEXP_SHARE=0.1\n"
+      },
+      "exitCode": 0,
+      "expected": []
+    },
+    {
+      "name": "L6 a comment in the example of a pair that is not above a key",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.ci.example": "# Deploy\n# One.\n# Two.\nDEPLOY_HOST=\n# Trailing.\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.ci.example:2 L6 a key comment is not directly above its key line",
+        "<dir>/.env.ci.example:5 L6 a key comment is not directly above its key line"
+      ]
+    },
+    {
+      "name": "L3 a comment line in the plain file of a pair or in an example that shares a key",
+      "files": {
+        ".env.example": "# Generated. Edit with the formatter.\n#\n# Every other env file follows this one.\n\n# Database\n# The connection string.\nDATABASE_URL=postgres://localhost/app\nDATABASE_POOL=5\n\n# example-app\nEXAMPLE_API_URL=https://example.test\nEXAMPLE_API_TOKEN=\n",
+        ".env.ci.example": "# Deploy\n# Host that the deploy run reaches\nDEPLOY_HOST=\n",
+        ".env.ci": "# Deploy\n# Host.\nDEPLOY_HOST=h\n",
+        ".env.prod.example": "# Database\n# The connection string.\nDATABASE_URL=\n"
+      },
+      "exitCode": 1,
+      "expected": [
+        "<dir>/.env.ci:2 L3 a comment line in a plain file",
+        "<dir>/.env.prod.example:2 L3 a comment line in a plain file"
+      ]
     }
   ]
 }

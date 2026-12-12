@@ -205,6 +205,39 @@ describe('DeployService with operator keys', () => {
   });
 });
 
+/** A second target on host h1 for environment staging. */
+const STAGING_TARGET = `
+[targets.staging]
+driver = "compose-ssh"
+env = "staging"
+app = "admin"
+apps = ["admin", "processing"]
+hosts = ["h1"]
+[targets.staging.services.admin-serve]
+port = ${ADMIN_PORT}
+health = "/health"
+`;
+
+describe('DeployService with keys limited to environments', () => {
+  const r1 = { admin: appImage('admin', 'r1', '1'), processing: appImage('processing', 'r1', '2') };
+  const keys = [key('LIVE_KEY', ['admin'], { environments: ['production'] })];
+  const values = { ADMIN_KEY: 'admin-sekret', WORKER_KEY: 'worker-sekret', LIVE_KEY: 'live-sekret' };
+
+  it('requires and carries a key limited to production in a production release', async () => {
+    const { svc } = await appsProject({ keys, values, scaleToml: STAGING_TARGET });
+    const { plan } = await svc.plan('production', { apps: r1, build: BUILD });
+    expect(plan.release.apps?.admin).toMatchObject({ env: { ADMIN_KEY: 'admin-sekret', LIVE_KEY: 'live-sekret' }, requiredKeys: ['ADMIN_KEY', 'LIVE_KEY'] });
+  });
+
+  it('leaves a key limited to production out of the staging key list and env, and keeps a key with no list', async () => {
+    // The store holds LIVE_KEY, so only the environment list keeps it out of the staging env.
+    const { svc } = await appsProject({ keys, values, scaleToml: STAGING_TARGET });
+    const { plan } = await svc.plan('staging', { apps: r1, build: BUILD });
+    expect(plan.release.apps?.admin?.env).toEqual({ ADMIN_KEY: 'admin-sekret' });
+    expect(plan.release.apps?.admin?.requiredKeys).toEqual(['ADMIN_KEY']);
+  });
+});
+
 describe('DeployService with apps on a driver of the project', () => {
   it('gives the app services to a driver that declares the apps capability', async () => {
     const { app, svc } = await appsProject({ driver: 'fixture-apps' });

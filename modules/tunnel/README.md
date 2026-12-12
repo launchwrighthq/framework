@@ -166,6 +166,7 @@ lw-tailnet doctor
 | `doctor` | One `ok`, `warn`, `skip` or `fail` line per check: the platform, `tailscale version`, `tailscaled --version`, the machine file, the recorded tailnet, each instance and the auth key file. A `fail` line names its fix. Exit 1 on a `fail` line. |
 | `local on\|off` | Installs or removes local access through one administrator step (see Local access). |
 | `lan on <address> <allow> ...`, `lan off` | Sets or clears LAN access (see LAN access). |
+| `serve <instance> <port>` | Opens the `tailscale` driver on the instance with the machine keys `pipePrefix` and `tailnet`, so the daemon lifecycle, the Serve handler check and `tunnel.tailnet.other` are those of a dev run. It serves HTTPS port 443 to `http://127.0.0.1:<port>`, prints the URL as one stdout line and stays in the foreground. SIGTERM or SIGINT turns the handler off, stops a daemon that it started and exits 0. A daemon that it started and that exits by itself gives one stderr line and exit 1. An instance with no state folder gives `tunnel.tailscale.socket`, which names `lw-tailnet add <instance>`. A bad instance name or port exits 2. This is for a project with its own dev script: one `serve` per surface. |
 | `policy [--apply] [--json]` | See The policy command. |
 | `skill install <folder>`, `skill check <folder>` | See The skill in every project. |
 

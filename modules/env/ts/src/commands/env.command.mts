@@ -13,6 +13,7 @@ import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
 import { envConfig } from '../config.mts';
 import { digestOf, isGuardedEnvFile, parseEnvText, readEnvBytes, renderEnvFile, undeclaredKeys, writeEnvFile } from '../services/envfile.mts';
 import { runLayoutCheck } from '../services/layout.mts';
+import { gitProjectFiles, misplacedEnvFiles, type ProjectFileLister } from '../services/misplaced.mts';
 import { EnvRegistryError, type EnvRegistry, loadEnvRegistry } from '../services/registry.mts';
 import { diffValues, type EnvSecretStore, pullValues, pushValues, syncKeys } from '../services/store-sync.mts';
 import { CI_TEMPLATE, ciExtraLines, ciTemplateText, deployEnvironments, isEnvironmentKey } from '../services/ci-template.mts';
@@ -33,13 +34,15 @@ export interface EnvCommandOptions {
   readStdin?: () => Promise<string>;
   /** Runs the env engine (`ah env <args>`). The default runs `python3 <agent-harness>/bin/ah`. */
   engine?: EngineRunner;
+  /** Lists the project files for the misplaced env file check of `check`. The default runs `git ls-files`. */
+  projectFiles?: ProjectFileLister;
 }
 
 /** One run of the env engine: its arguments after `ah env`, and the text for standard input. */
 export type EngineRunner = (args: string[], input?: string) => Promise<{ code: number; stdout: string; stderr: string }>;
 
 const USAGE = [
-  'usage: lw env check [DIR ...]                      check the env files in each DIR against L1 to L7, and .env.example and .env.ci.example against the templates of env.toml (default: the current directory)',
+  'usage: lw env check [DIR ...]                      check the env files in each DIR against L1 to L7, and .env.example and .env.ci.example against the templates of env.toml, and fail each env file that git tracks or would add outside each DIR (default: the current directory)',
   '       lw env template [FILE ...] [--write]        print (or write to .env.example, and .env.ci.example when a key has scope operator or both) the master template from env.toml files, secrets blank (default: ./env.toml)',
   '       lw env template --ci [FILE ...] [--write]   print (or write to .env.ci.example) the template of the operator and both keys',
   '       lw env template --env NAME [--write]        print (or write to .env.NAME.example) the template of one environment',
@@ -267,7 +270,21 @@ async function ciDrift(dir: string): Promise<{ drift?: string; notes: string[] }
   return drift === undefined ? { notes } : { drift, notes };
 }
 
-/** `lw env check`: the layout rules of each DIR, then the drift of the two templates of each DIR. */
+/**
+ * The findings `env.file.misplaced` of the project: an env file that git tracks or would add, in a
+ * folder that is none of `dirs`. Outside a git repository, one note and no finding.
+ */
+async function misplaced(dirs: string[], opts: EnvCommandOptions): Promise<string[]> {
+  const files = await (opts.projectFiles ?? gitProjectFiles)(opts.cwd);
+  if (files === undefined) {
+    opts.out(`lw env check: ${opts.cwd} is in no git repository, so the check for misplaced env files did not run`);
+    return [];
+  }
+  // The layout check reads a relative DIR from the process folder, so this check resolves it the same way.
+  return misplacedEnvFiles(opts.cwd, dirs.map((dir) => resolve(dir)), files);
+}
+
+/** `lw env check`: the layout rules of each DIR, the drift of the two templates of each DIR, then the misplaced env files. */
 async function check(dirs: string[], opts: EnvCommandOptions): Promise<number> {
   const layout = await runLayoutCheck(dirs, opts);
   if (layout === 2) return 2;
@@ -280,6 +297,10 @@ async function check(dirs: string[], opts: EnvCommandOptions): Promise<number> {
       code = 1;
     }
     for (const note of ci.notes) opts.out(note);
+  }
+  for (const finding of await misplaced(dirs, opts)) {
+    opts.out(finding);
+    code = 1;
   }
   return code;
 }

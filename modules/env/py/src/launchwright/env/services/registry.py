@@ -45,6 +45,7 @@ FIELDS = (
     "block",
     "scope",
     "launcher",
+    "environments",
 )
 FAMILY_FIELDS = (*FIELDS, "members")
 REQUIRED_FIELDS = ("type", "secret", "summary", "block")
@@ -85,6 +86,8 @@ class EnvKey:
     example: str | None = None
     # True when a launcher sets the key. No template and no env file holds it.
     launcher: bool | None = None
+    # The environments that hold the key. None means every environment.
+    environments: list[str] | None = None
 
 
 @dataclass
@@ -104,6 +107,7 @@ class EnvFamily:
     scope: EnvKeyScope | None = None
     example: str | None = None
     launcher: bool | None = None
+    environments: list[str] | None = None
 
 
 @dataclass
@@ -111,6 +115,11 @@ class EnvRegistry:
     keys: list[EnvKey] = field(default_factory=list)
     environments: dict[str, dict[str, str]] = field(default_factory=dict)
     families: list[EnvFamily] = field(default_factory=list)
+
+
+def key_in_environment(key: EnvKey | EnvFamily, environment: str) -> bool:
+    """True when `environment` holds the key: its `environments` list names it, or it has none."""
+    return key.environments is None or environment in key.environments
 
 
 def family_member(family: str, key: str) -> str | None:
@@ -147,6 +156,7 @@ def _member_key(family: EnvFamily, name: str) -> EnvKey:
         scope=family.scope,
         example=family.example,
         launcher=family.launcher,
+        environments=list(family.environments) if family.environments is not None else None,
     )
 
 
@@ -230,6 +240,13 @@ def _field_problem(name: str, value: object) -> str | None:
             isinstance(e, str) and MEMBER.fullmatch(e) for e in value
         )
         return None if ok else "must be a list of UPPER_SNAKE_CASE parts"
+    if name == "environments":
+        ok = (
+            isinstance(value, list)
+            and len(value) > 0
+            and all(isinstance(e, str) and NAME.fullmatch(e) for e in value)
+        )
+        return None if ok else "must be a non-empty list of environment names"
     if not isinstance(value, str):
         return "must be a string"
     problem = _title_problem(f"# {value}")
@@ -371,6 +388,7 @@ def _finish_entry(
         "scope": cast(EnvKeyScope, fields["scope"]) if "scope" in fields else None,
         "example": fields.get("example"),
         "launcher": fields.get("launcher"),
+        "environments": list(fields["environments"]) if "environments" in fields else None,
     }
 
 
@@ -422,6 +440,10 @@ def _finish(
                 declared_entry = families.get(family) if family is not None else None
             if declared_entry is None:
                 problems.append(f"{where}: key {name} is not declared in any env.toml")
+            elif environment not in declared_entry.fields.get("environments", [environment]):
+                problems.append(
+                    f"{where}: key {name}: its 'environments' list leaves out this environment"
+                )
             elif not isinstance(value, str):
                 problems.append(f"{where}: key {name}: value must be a string")
             elif "\n" in value or "\r" in value:

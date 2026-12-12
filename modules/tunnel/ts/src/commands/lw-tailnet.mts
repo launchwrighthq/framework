@@ -8,6 +8,7 @@ import { defaultMachineDir, tailnetHostOf } from '../services/tailnet-host.mts';
 import { systemTailnetDeps } from '../services/tailnet-runners.mts';
 import { tailnetVerbs } from '../services/tailnet-verbs.mts';
 import { policyCommand } from './lw-tailnet-policy.mts';
+import { serveCommand } from './lw-tailnet-serve.mts';
 import { skillCommand } from './lw-tailnet-skill.mts';
 
 /** The command that each message names. */
@@ -78,6 +79,7 @@ export const TAILNET_COMMANDS: Record<string, TailnetCommand> = {
     summary: 'Turn LAN access on for listed devices of the network, or off',
     run: (t, a) => tailnetVerbs.lan(t, a.positionals[0], a.positionals.slice(1)),
   },
+  serve: serveCommand(),
   policy: policyCommand(),
   skill: skillCommand,
 };

@@ -1,7 +1,7 @@
 // Writes the master env template (`.env.example`) from the registry, in the env layout, the
 // template of one environment (`.env.<env>.example`) and the operator template (`.env.ci.example`).
-import { renderEnvFile } from './envfile.mts';
-import { type EnvKey, type EnvRegistry, scopeOf } from './registry.mts';
+import { quoteValue, renderEnvFile } from './envfile.mts';
+import { type EnvKey, type EnvRegistry, keyInEnvironment, scopeOf } from './registry.mts';
 
 /** A key that a launcher sets. No template lists it. */
 export const launcherKey = (key: EnvKey): boolean => key.launcher === true;
@@ -15,46 +15,49 @@ export const operatorKey = (key: EnvKey): boolean => scopeOf(key) !== 'app';
 /** The value that a template shows: the default, else the example, else nothing. */
 const shownValue = (key: EnvKey): string => key.default ?? key.example ?? '';
 
-/** One key line of a hand-written `.env.ci.example` that the registry does not give, with its block title. */
+/**
+ * One key line of a hand-written `.env.ci.example` that the registry does not give, with its block
+ * title and the comment line directly above it, when the file has one.
+ */
 export interface CiExtraLine {
   key: string;
   block: string;
   line: string;
+  comment?: string;
 }
 
 /**
  * The template of one environment: a plain file in the layout of the master (L4), with every
- * app key of the registry. A secret key is blank. Another key holds its `[environments.<env>]`
- * value, else its default, else its example, else nothing. It is the checklist an operator fills
- * for that environment.
+ * app key of the registry that the environment holds. A secret key is blank. Another key holds its
+ * `[environments.<env>]` value, else its default, else its example, else nothing. It is the
+ * checklist an operator fills for that environment.
  */
 export function renderEnvTemplate(reg: EnvRegistry, env: string): string {
   const values: Record<string, string> = {};
   const own = reg.environments[env] ?? {};
-  for (const key of reg.keys.filter(appKey)) values[key.name] = key.secret ? '' : (own[key.name] ?? shownValue(key));
+  for (const key of reg.keys.filter((k) => appKey(k) && keyInEnvironment(k, env))) values[key.name] = key.secret ? '' : (own[key.name] ?? shownValue(key));
   return renderEnvFile(reg, values);
 }
 
 /**
- * `.env.ci.example`: a plain file of the operator and both keys, with the blocks and the order of
- * the declarations. A secret key is blank, another key holds its default, else its example. A
- * launcher key is left out. `extra` holds the key lines of an existing file that the registry
- * gives no operator scope: each stays in its block, after the declared keys of that block, or in
- * a block of its own at the end.
+ * `.env.ci.example`: the example of the `.env.ci` pair, with the operator and both keys in the
+ * blocks and the order of the declarations. Each key has its summary on the line above it, as in
+ * the master. A secret key is blank, another key holds its default, else its example. A launcher
+ * key is left out. `extra` holds the key lines of an existing file that the registry gives no
+ * operator scope: each stays in its block with its comment line, after the declared keys of that
+ * block, or in a block of its own at the end.
  */
 export function renderCiTemplate(reg: EnvRegistry, extra: CiExtraLine[] = []): string {
-  const values: Record<string, string> = {};
-  const keys = reg.keys.filter((key) => operatorKey(key) && !launcherKey(key));
-  for (const key of keys) values[key.name] = key.secret ? '' : shownValue(key);
-  const declared = renderEnvFile({ keys, environments: {} }, values);
-  if (extra.length === 0) return declared;
   const blocks = new Map<string, string[]>();
-  for (const part of declared.trimEnd().split('\n\n')) if (part !== '') blocks.set(part.split('\n')[0]!, part.split('\n'));
-  for (const { block, line } of extra) {
-    const header = `# ${block}`;
-    blocks.set(header, [...(blocks.get(header) ?? [header]), line]);
+  const add = (block: string, lines: string[]): void => {
+    blocks.set(block, [...(blocks.get(block) ?? [`# ${block}`]), ...lines]);
+  };
+  for (const key of reg.keys.filter((k) => operatorKey(k) && !launcherKey(k))) {
+    const summary = key.summary === '' ? [] : [`# ${key.summary}`];
+    add(key.block, [...summary, `${key.name}=${quoteValue(key.secret ? '' : shownValue(key))}`]);
   }
-  return `${[...blocks.values()].map((lines) => lines.join('\n')).join('\n\n')}\n`;
+  for (const { block, comment, line } of extra) add(block, comment === undefined ? [line] : [comment, line]);
+  return blocks.size === 0 ? '' : `${[...blocks.values()].map((lines) => lines.join('\n')).join('\n\n')}\n`;
 }
 
 /** The generated top block of the master (L5). The one place its text is written. */

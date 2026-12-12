@@ -10,6 +10,7 @@
       "secret": true,
       "required": false,
       "apps": ["api"],
+      "environments": ["local", "production"],
       "summary": "API key of one LLM provider",
       "block": "LLM providers",
       "family": "LLM_<NAME>_API_KEY"
@@ -27,6 +28,7 @@
       "secret": true,
       "required": false,
       "apps": ["api"],
+      "environments": ["local", "production"],
       "summary": "API key of one LLM provider",
       "block": "LLM providers",
       "members": []

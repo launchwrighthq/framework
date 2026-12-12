@@ -87,6 +87,30 @@ describe('releaseEnv', () => {
     await expect(releaseEnv({ registry: required, store, app: 'api', env: 'production' })).rejects.toMatchObject({ code: 'deploy.env.missing', context: { keys: ['SENTRY_DSN'] } });
   });
 
+  describe('a key limited to production', () => {
+    const registry = { keys: [key('STRIPE_LIVE_KEY', { required: true, environments: ['production'] }), key('PORT', { required: true })], environments: { staging: { PORT: '8081' } } };
+
+    it('requires the limited key in production and names it in deploy.env.missing', async () => {
+      const store = new FakeSecretsDriver({ values: { PORT: '8080' } });
+      await expect(releaseEnv({ registry, store, app: 'api', env: 'production' })).rejects.toMatchObject({ code: 'deploy.env.missing', context: { env: 'production', keys: ['STRIPE_LIVE_KEY'] } });
+    });
+
+    it('carries the limited key and the key with no list in production', async () => {
+      const store = new FakeSecretsDriver({ values: { PORT: '8080', STRIPE_LIVE_KEY: 'sk-live' } });
+      expect(await releaseEnv({ registry, store, app: 'api', env: 'production' })).toEqual({ PORT: '8080', STRIPE_LIVE_KEY: 'sk-live' });
+    });
+
+    it('leaves the limited key out of staging, even with a store value, and keeps the key with no list', async () => {
+      const store = new FakeSecretsDriver({ values: { STRIPE_LIVE_KEY: 'sk-live' } });
+      expect(await releaseEnv({ registry, store, app: 'api', env: 'staging' })).toEqual({ PORT: '8081' });
+    });
+
+    it('still requires the key with no list in staging', async () => {
+      const empty = { ...registry, environments: {} };
+      await expect(releaseEnv({ registry: empty, store: new FakeSecretsDriver(), app: 'api', env: 'staging' })).rejects.toMatchObject({ code: 'deploy.env.missing', context: { env: 'staging', keys: ['PORT'] } });
+    });
+  });
+
   it('lets the project scope of a key win over the operator scope of a module', async () => {
     const store = new FakeSecretsDriver({ values: { GHCR_TOKEN: 'ghcr-value' } });
     const registry = { keys: [key('GHCR_TOKEN', { scope: 'both' })], environments: {} };

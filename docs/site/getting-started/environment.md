@@ -25,8 +25,8 @@ sources:
   - cli/src/scaffold.mts
   - contracts/env.schema.json
 synced:
-  commit: 9f0160f6a
-  hash: sha256:6a3fef71e0343bd0a617f1261847bc4dc929c3f7ce7bb886b5b703318cf20ba6
+  commit: 2a7aee93e
+  hash: sha256:1a2d2d093f51d36fcfbde365109bf3e55909870bb9dd7f4acb41b071e958927e
 ---
 
 # Environment
@@ -43,6 +43,7 @@ synced:
   - [The Template](#the-template)
   - [The Operator Template](#the-operator-template)
   - [The Layout Rules](#the-layout-rules)
+  - [Misplaced Env Files](#misplaced-env-files)
 - [Reading and Setting Values](#reading-and-setting-values)
 - [Env Slices per App](#env-slices)
 - [The Secret Store](#the-secret-store)
@@ -106,6 +107,7 @@ After the merge, every key must have `type`, `secret`, `summary` and `block`.
 | `block` | The header of the block in the template: one to three words, no trailing colon. |
 | `scope` | `app` (the default), `operator` or `both`: who reads the key. See [Key Scope](#key-scope). |
 | `launcher` | `true` when a launcher sets the key. No template and no env file holds it. The default is `false`. The registry refuses `launcher` with `required = true`. |
+| `environments` | The environments that hold the key, such as `["production"]`. The default is every environment. See [Values per Environment](#values-per-environment). |
 
 A problem names the file, the key and the field, never the value. Each `lw env` command that
 loads the registry, and the boot of the `env` provider, report every problem at once.
@@ -263,6 +265,34 @@ no such table.
 > `env.toml` is in git. A credential goes into an env file and the secret store, never into an
 > `[environments.*]` table.
 
+Some keys belong to some environments only, such as the live key of a payment provider. Give
+such a key an `environments` list:
+
+```toml
+[keys.STRIPE_LIVE_KEY]
+type = "string"
+secret = true
+required = true
+block = "Payments"
+summary = "Live API key of the payment provider"
+environments = ["production"]
+```
+
+The list holds one environment name or more. A key with no list belongs to every environment, and
+a family member takes the list of its family. For an environment that the list leaves out:
+
+- `lw env template --env <env>` leaves the key out of `.env.<env>.example`.
+- A deploy of that environment neither requires the key nor carries its value, also when the
+  store holds one. See [The Release Env](deployment.md#the-release-env).
+- A Python app that loads its settings in that environment does not require the key and gives it
+  no default.
+- A value of the key in `[environments.<env>]` fails the registry with `env.registry.invalid`.
+  The message names the file, the environment and the key, never the value.
+
+The master `.env.example` and `.env.ci.example` still list every key. In code,
+`keyInEnvironment(key, env)` (TS) and `key_in_environment(key, environment)` (Python) tell whether
+an environment holds a key.
+
 ## The Env Files {#the-env-files}
 
 The env file of an environment is `.env.<env>` in the project root: `.env.local`,
@@ -307,8 +337,9 @@ PODCAST_INDEX_KEY=
 
 Edit `env.toml`, never the template. `lw env template` prints the master, with every secret
 blank, and `lw env template --write` writes it to `.env.example`. `lw env template --env staging
---write` writes `.env.staging.example`. That file holds every key in the layout of the master. A
-secret stays blank, and every other key gets its `[environments.staging]` value, else its default,
+--write` writes `.env.staging.example`. That file holds every key that `staging` holds, in the
+layout of the master. A key whose [`environments` list](#values-per-environment) leaves out
+`staging` is not in it. A secret stays blank, and every other key gets its `[environments.staging]` value, else its default,
 else its example.
 
 `lw env check` compares `.env.example` with the template of `env.toml`, line by line. The first
@@ -326,7 +357,17 @@ The master leaves out every `operator` key, so no app env file asks for one. No 
 `.env.ci` holds the keys of `lw deploy run`: the `operator` and `both` keys. Git ignores it. Its
 template is `.env.ci.example`. `lw env template --write` writes it beside the master when a key has
 scope `operator` or `both`, or when the file exists. `lw env template --ci --write` writes only that
-file.
+file. As in the master, the summary of each key is the comment line above its key line:
+
+```dotenv
+# Deploy
+# SSH private key of the compose-ssh target; lw deploy reads it, no app gets it
+DEPLOY_SSH_KEY=
+```
+
+A key with an empty summary gets no comment line. `.env.ci.example` is the example of the
+`.env.ci` pair, so the layout check accepts one comment line directly above a key line there.
+`.env.ci` itself is a plain file: header and key lines only, and a comment line fails L3.
 
 A key can differ per deploy environment. `lw deploy run staging` reads `<KEY>_STAGING` before
 `<KEY>`, for example `DATABASE_URL_STAGING`. The environment name is upper case, with each `-` as
@@ -334,8 +375,10 @@ A key can differ per deploy environment. `lw deploy run staging` reads `<KEY>_ST
 base key is declared and the environment is in `deploy/environments.toml`.
 
 `lw env check` reports the first line of `.env.ci.example` that differs from the template as
-`env.ci.drift`. A hand-written `.env.ci.example` keeps its extra key lines, and the check lists each
-one as `env.ci.extra`. An extra line alone does not fail the check.
+`env.ci.drift`. A hand-written `.env.ci.example` keeps its extra key lines, each with the comment
+line directly above it, and the check lists each one as `env.ci.extra`. An extra line alone does
+not fail the check. A `.env.ci.example` that an older version wrote has no summary lines, so it
+reports `env.ci.drift` until you run `lw env template --write`.
 [Deployment](deployment.md#operator-keys) fills `.env.ci` for the `podcasts` deploy.
 
 ### The Layout Rules {#the-layout-rules}
@@ -347,13 +390,36 @@ folder and prints one line per finding, `path:line Ln message`:
 |---|---|
 | L1 | Open each block with one `# Title` header of one to three words, with no rule characters and no colon. |
 | L2 | Have one empty line between two blocks and nowhere else, and end in one newline. |
-| L3 | Hold only header, comment and key lines. A plain file holds header and key lines only. |
+| L3 | Hold only header, comment and key lines. A plain file holds header and key lines only. The example of a pair, such as `.env.ci.example`, may also hold key comments. |
 | L4 | Use the headers and keys of the master, in its order, and add none. This rule applies to a plain file. |
 | L5 | Open with a generated `#` block and one empty line. This rule applies to the master. |
 | L6 | Put a key comment directly above its key line. |
 | L7 | Carry no comment on a key line. |
 
 `lw env layout --fix` reorders each env file to the order of its master.
+
+### Misplaced Env Files {#misplaced-env-files}
+
+An env file in a subfolder escapes the layout check, and a tracked one can put a credential into
+git. So `lw env check` also asks git for the file names of the project, with
+`git ls-files --cached --others --exclude-standard`. It fails each env file in a folder that is
+none of its DIR arguments. The default DIR is the current directory. An env file is a file whose
+name starts with `.env`, an example and `.envrc` included.
+
+| File outside the DIRs | Result |
+|---|---|
+| Tracked by git | Fails, also when `.gitignore` names it. |
+| Untracked and not ignored | Fails. |
+| Ignored by git | Passes. |
+
+```text
+apps/api/.env.local env.file.misplaced the file is outside the folders that lw env check covers (.); move it into one of them, delete it, or name its folder in lw env check DIR
+```
+
+Move the file into a covered folder, delete it, or name its folder in `lw env check DIR`. The
+check reads file names only, never the text of a file. Outside a git repository, it prints one
+note and does not fail. Without git on `PATH`, it fails with `env.git.missing`. Another git
+failure gives `env.git.list`.
 
 ## Reading and Setting Values {#reading-and-setting-values}
 

@@ -1,7 +1,7 @@
 // The public API of @launchwrighthq/env.
 export { checkDir, checkLayout, formatFinding, runLayoutCheck, titleProblem } from './services/layout.mts';
 export type { FileFinding, LayoutFinding, LayoutRule } from './services/layout.mts';
-export { APP_TARGET, BUILD_KEYS, declaredKey, EnvRegistryError, familyKey, familyMember, loadEnvRegistry, matchesType, scopeOf } from './services/registry.mts';
+export { APP_TARGET, BUILD_KEYS, declaredKey, EnvRegistryError, familyKey, familyMember, keyInEnvironment, loadEnvRegistry, matchesType, scopeOf } from './services/registry.mts';
 export type { EnvFamily, EnvKey, EnvKeyScope, EnvKeyType, EnvRegistry } from './services/registry.mts';
 export { EnvFileError, parseEnvText, renderEnvFile } from './services/envfile.mts';
 export { moduleKeys, readValue, type SliceOptions, sliceEnv } from './services/slice.mts';
