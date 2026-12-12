@@ -6,6 +6,7 @@ import { type ComposeRunner, MINIO_IMAGE, MINIO_LOCAL } from '../../../src/servi
 import { portsFile, PortRegistry } from '../../../src/services/ports.mts';
 import type { TestImage } from '../../../src/services/test-images.mts';
 import { checkoutId, defaultConfigDir, TEST_PROJECT, TestServices } from '../../../src/services/test-services.mts';
+import { SELF_HOST } from '../../support/process.mts';
 
 interface Call {
   args: string[];
@@ -35,7 +36,7 @@ const free = async (): Promise<boolean> => true;
 describe('TestServices', () => {
   it('renders Postgres 17 with the test server settings', async () => {
     const { configDir, checkout } = await setup();
-    const services = new TestServices({ configDir, checkout, runner: recorder().runner, isFree: free });
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner: recorder().runner, isFree: free });
     await services.up(['postgres']);
     const text = await readFile(services.file, 'utf8');
     expect(text).toContain(`name: ${TEST_PROJECT}`);
@@ -49,7 +50,7 @@ describe('TestServices', () => {
 
   it('runs one Redis 7 without persistence per checkout', async () => {
     const { configDir, checkout } = await setup();
-    const services = new TestServices({ configDir, checkout, runner: recorder().runner, isFree: free });
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner: recorder().runner, isFree: free });
     await services.up(['redis']);
     const text = await readFile(services.file, 'utf8');
     const id = checkoutId(checkout);
@@ -62,7 +63,7 @@ describe('TestServices', () => {
   it('starts only the asked services under the lw-test project', async () => {
     const { configDir, checkout } = await setup();
     const { runner, calls } = recorder();
-    const services = new TestServices({ configDir, checkout, runner, isFree: free });
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner, isFree: free });
     const env = await services.up(['postgres', 'redis']);
     expect(calls).toHaveLength(1);
     expect(calls[0]!.args).toEqual(['-f', services.file, '-p', 'lw-test', 'up', '-d', '--wait', '--wait-timeout', '30', 'postgres', `redis-${checkoutId(checkout)}`]);
@@ -73,7 +74,7 @@ describe('TestServices', () => {
 
   it('names the RabbitMQ URL and its management API', async () => {
     const { configDir, checkout } = await setup();
-    const services = new TestServices({ configDir, checkout, runner: recorder().runner, isFree: free });
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner: recorder().runner, isFree: free });
     const env = await services.up(['rabbitmq']);
     expect(env.LW_TEST_RABBITMQ_URL).toMatch(/^amqp:\/\/lw:lw@127\.0\.0\.1:\d+$/);
     expect(env.LW_TEST_RABBITMQ_API_URL).toMatch(/^http:\/\/lw:lw@127\.0\.0\.1:\d+$/);
@@ -83,7 +84,7 @@ describe('TestServices', () => {
   it('names the S3 URL of MinIO with its root keys and no volume', async () => {
     const { configDir, checkout } = await setup();
     const { runner, calls } = recorder();
-    const services = new TestServices({ configDir, checkout, runner, isFree: free });
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner, isFree: free });
     const env = await services.up(['minio']);
     const port = (await services.ports()).minio;
     expect(calls[0]!.args.at(-1)).toBe('minio');
@@ -98,9 +99,9 @@ describe('TestServices', () => {
 
   it('assigns each port once per machine', async () => {
     const { configDir, checkout, other } = await setup();
-    const first = await new TestServices({ configDir, checkout, runner: recorder().runner, isFree: free }).ports();
-    const again = await new TestServices({ configDir, checkout, runner: recorder().runner, isFree: async () => false }).ports();
-    const second = await new TestServices({ configDir, checkout: other, runner: recorder().runner, isFree: free }).ports();
+    const first = await new TestServices({ host: SELF_HOST, configDir, checkout, runner: recorder().runner, isFree: free }).ports();
+    const again = await new TestServices({ host: SELF_HOST, configDir, checkout, runner: recorder().runner, isFree: async () => false }).ports();
+    const second = await new TestServices({ host: SELF_HOST, configDir, checkout: other, runner: recorder().runner, isFree: free }).ports();
     expect(again).toEqual(first);
     expect(second.postgres).toBe(first.postgres);
     expect(second.rabbitmq).toBe(first.rabbitmq);
@@ -113,7 +114,7 @@ describe('TestServices', () => {
   it('skips a port that another process holds on the first claim', async () => {
     const { configDir, checkout } = await setup();
     const held = new Set([56432, 58000]);
-    const services = new TestServices({ configDir, checkout, runner: recorder().runner, isFree: async (port) => !held.has(port) });
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner: recorder().runner, isFree: async (port) => !held.has(port) });
     const ports = await services.ports();
     expect(ports.postgres).toBe(56433);
     expect(ports.redis).toBe(58001);
@@ -122,14 +123,14 @@ describe('TestServices', () => {
   it('finds a Redis port for a checkout while 100 ports of its range are held', async () => {
     const { configDir, checkout } = await setup();
     const held = new Set(Array.from({ length: 100 }, (_, i) => 58000 + i));
-    const services = new TestServices({ configDir, checkout, runner: recorder().runner, isFree: async (port) => !held.has(port) });
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner: recorder().runner, isFree: async (port) => !held.has(port) });
     expect((await services.ports()).redis).toBe(58100);
   });
 
   it('lists every known checkout Redis in the compose file', async () => {
     const { configDir, checkout, other } = await setup();
-    await new TestServices({ configDir, checkout: other, runner: recorder().runner, isFree: free }).up(['redis']);
-    const services = new TestServices({ configDir, checkout, runner: recorder().runner, isFree: free });
+    await new TestServices({ host: SELF_HOST, configDir, checkout: other, runner: recorder().runner, isFree: free }).up(['redis']);
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner: recorder().runner, isFree: free });
     await services.up(['redis']);
     const text = await readFile(services.file, 'utf8');
     expect(text).toContain(`redis-${checkoutId(checkout)}:`);
@@ -166,7 +167,7 @@ describe('TestServices', () => {
       running -= 1;
       return { code: 0, stdout: '', stderr: '' };
     };
-    const all = checkouts.map((checkout) => new TestServices({ configDir, checkout, runner, isFree: free }));
+    const all = checkouts.map((checkout) => new TestServices({ host: SELF_HOST, configDir, checkout, runner, isFree: free }));
     await Promise.all(all.map((s) => s.up(['redis'])));
     expect(most).toBe(1);
     for (const call of seen) expect(call.text).toContain(`  ${call.redis}:`);
@@ -178,7 +179,7 @@ describe('TestServices', () => {
     const { configDir, checkout } = await setup();
     const { runner, calls } = recorder();
     const waitSeconds = 45;
-    const services = new TestServices({ configDir, checkout, runner, isFree: free, waitSeconds });
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner, isFree: free, waitSeconds });
     await services.up(['postgres']);
     expect(calls[0]!.args).toEqual(['-f', services.file, '-p', 'lw-test', 'up', '-d', '--wait', '--wait-timeout', String(waitSeconds), 'postgres']);
     expect(await readFile(services.file, 'utf8')).toContain(`      retries: ${waitSeconds}\n`);
@@ -199,9 +200,9 @@ describe('TestServices', () => {
       await held;
       return { code: 0, stdout: '', stderr: '' };
     };
-    const first = new TestServices({ configDir, checkout: join(root, 'a'), runner: slow, isFree: free }).up(['postgres']);
+    const first = new TestServices({ host: SELF_HOST, configDir, checkout: join(root, 'a'), runner: slow, isFree: free }).up(['postgres']);
     await vi.waitFor(() => expect(entered).toBe(true));
-    const second = new TestServices({ configDir, checkout: join(root, 'b'), runner: recorder().runner, isFree: free, lockWaitMs: 1 });
+    const second = new TestServices({ host: SELF_HOST, configDir, checkout: join(root, 'b'), runner: recorder().runner, isFree: free, lockWaitMs: 1 });
     await expect(second.up(['redis'])).rejects.toMatchObject({ code: 'dev.lock.timeout' });
     release();
     await first;
@@ -209,14 +210,14 @@ describe('TestServices', () => {
 
   it('wraps a failed start in dev.services.failed with the compose output', async () => {
     const { configDir, checkout } = await setup();
-    const services = new TestServices({ configDir, checkout, runner: recorder(1).runner, isFree: free });
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner: recorder(1).runner, isFree: free });
     await expect(services.up(['postgres'])).rejects.toMatchObject({ code: 'dev.services.failed', message: expect.stringContaining('unhealthy') });
   });
 
   it('stops every lw-test service and keeps the ports on down', async () => {
     const { configDir, checkout } = await setup();
     const { runner, calls } = recorder();
-    const services = new TestServices({ configDir, checkout, runner, isFree: free });
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner, isFree: free });
     const before = await services.ports();
     await services.down();
     expect(calls.at(-1)!.args).toEqual(['-f', services.file, '-p', 'lw-test', 'rm', '--stop', '--force', 'postgres', 'rabbitmq', 'minio', `redis-${checkoutId(checkout)}`]);
@@ -225,9 +226,9 @@ describe('TestServices', () => {
 
   it('removes the Redis and the lease of a removed checkout', async () => {
     const { configDir, checkout, other } = await setup();
-    await new TestServices({ configDir, checkout: other, runner: recorder().runner, isFree: free }).ports();
+    await new TestServices({ host: SELF_HOST, configDir, checkout: other, runner: recorder().runner, isFree: free }).ports();
     const { runner, calls } = recorder();
-    const services = new TestServices({ configDir, checkout, runner, isFree: free });
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner, isFree: free });
     await services.ports();
     expect((await services.checkouts()).map((c) => c.root).sort()).toEqual([checkout, other].sort());
     await services.removeCheckout(other);
@@ -249,7 +250,7 @@ describe('TestServices with test images', () => {
   it('starts a custom image in the project of the checkout and gives its env', async () => {
     const { configDir, checkout } = await setup();
     const { runner, calls } = recorder();
-    const services = new TestServices({ configDir, checkout, runner, isFree: free });
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner, isFree: free });
     const env = await services.up([], [mailpit]);
     expect(calls.map((c) => c.args)).toEqual([['-f', services.imageFile, '-p', `lw-test-${checkoutId(checkout)}`, 'up', '-d', '--wait', '--wait-timeout', '30', 'mailpit']]);
     const smtp = Number(new URL(env.LW_TEST_SMTP_URL!).port);
@@ -264,14 +265,14 @@ describe('TestServices with test images', () => {
 
   it('keeps the ports of a test image across runs', async () => {
     const { configDir, checkout } = await setup();
-    const services = new TestServices({ configDir, checkout, runner: recorder().runner, isFree: free });
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner: recorder().runner, isFree: free });
     expect(await services.up([], [mailpit])).toEqual(await services.up([], [mailpit]));
   });
 
   it('stops the test images of the checkout on down', async () => {
     const { configDir, checkout } = await setup();
     const { runner, calls } = recorder();
-    const services = new TestServices({ configDir, checkout, runner, isFree: free });
+    const services = new TestServices({ host: SELF_HOST, configDir, checkout, runner, isFree: free });
     await services.up([], [mailpit]);
     await services.down();
     expect(calls.at(-1)!.args).toEqual(['-f', services.imageFile, '-p', `lw-test-${checkoutId(checkout)}`, 'down']);

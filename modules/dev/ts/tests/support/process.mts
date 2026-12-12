@@ -1,4 +1,19 @@
 import { vi } from 'vitest';
+import type { ProcessHost } from '../../src/services/process.mts';
+
+/** The start time that `SELF_HOST` gives this test process, in epoch milliseconds. */
+export const SELF_START = 1765360800123;
+
+/**
+ * A Windows process host that knows this test process only, at `SELF_START`. The locks and port
+ * leases of a unit test read it, so no PowerShell, `ps` or `/proc` read runs on any host.
+ */
+export const SELF_HOST: ProcessHost = {
+  platform: 'win32',
+  hasProc: false,
+  run: (command) =>
+    command.args.at(-1)?.includes(`-Filter 'ProcessId=${process.pid}'`) ? JSON.stringify({ ProcessId: process.pid, ParentProcessId: 1, Start: SELF_START, CommandLine: 'node' }) : '',
+};
 
 /** True while a process with this pid exists. */
 export function alive(pid: number): boolean {

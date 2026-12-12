@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { type ComposeRunner, isLoopback, parseDevConfig, pickServices, PortRegistry, portsFile, renderCompose, serviceEnv, Services, wanted } from '../../../src/index.mts';
 import { createBuckets, MINIO_IMAGE, MINIO_LOCAL, selectServices } from '../../../src/services/compose.mts';
 import { readModuleDev } from '../../../src/services/module-dev.mts';
+import { PRIVATE_FILE_MODE } from '../../support/host.mts';
 import { MODULES } from '../../support/modules.mts';
-import { rejection } from '../../support/process.mts';
+import { rejection, SELF_HOST } from '../../support/process.mts';
 import { tempDir } from '../../support/project.mts';
 
 // Config and registry values: no test binds these ports.
@@ -216,7 +217,7 @@ describe('when', () => {
 describe('Services', () => {
   async function setup(runner: ComposeRunner, commonDir = '/repo/.git') {
     const root = await tempDir();
-    const ports = new PortRegistry(portsFile(join(root, 'config')), { isFree: async () => true });
+    const ports = new PortRegistry(portsFile(join(root, 'config')), { isFree: async () => true, host: SELF_HOST });
     const services = pickServices({ db: {} , cache: { default: 'redis' } }, parseDevConfig({}));
     return { root, ports, s: new Services({ root, commonDir }, 'shop', services, runner, ports) };
   }
@@ -280,7 +281,7 @@ describe('Services', () => {
 
   it('gives each port of an image service a registry port and reads its env keys from a private file', async () => {
     const root = await tempDir();
-    const ports = new PortRegistry(portsFile(join(root, 'config')), { isFree: async (p) => p !== SMTP_TAKEN });
+    const ports = new PortRegistry(portsFile(join(root, 'config')), { isFree: async (p) => p !== SMTP_TAKEN, host: SELF_HOST });
     const seen: Array<{ args: string[]; env: string; mode: number }> = [];
     const runner: ComposeRunner = async (args) => {
       const file = args[1]!;
@@ -294,7 +295,7 @@ describe('Services', () => {
     expect((await ports.list()).map((l) => [l.owner, l.port])).toEqual([['/repo/.git#service#mailpit.smtp', SMTP_TAKEN + 1], ['/repo/.git#service#mailpit.http', 8025]]);
     expect(seen[0]?.args[0]).toBe('--env-file');
     expect(seen[0]?.args.slice(2)).toEqual(['-f', join(root, '.lw', 'compose.yml'), '-p', 'shop', 'up', '-d', '--wait', 'mailpit']);
-    expect([seen[0]?.env, seen[0]?.mode]).toEqual(["MAIL_PASSWORD='local-test-pass'\n", 0o600]);
+    expect([seen[0]?.env, seen[0]?.mode]).toEqual(["MAIL_PASSWORD='local-test-pass'\n", PRIVATE_FILE_MODE]);
     expect(await readFile(join(root, '.lw', 'compose.yml'), 'utf8')).not.toContain('local-test-pass');
     await expect(stat(seen[0]!.args[1]!)).rejects.toThrow();
   });

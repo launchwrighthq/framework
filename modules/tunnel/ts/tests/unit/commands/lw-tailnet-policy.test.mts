@@ -1,11 +1,13 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { tmpDir } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
 import { lwTailnet, TAILNET_COMMANDS } from '../../../src/commands/lw-tailnet.mts';
 import { policyCommand } from '../../../src/commands/lw-tailnet-policy.mts';
-import { MACHINE_DEFAULTS, type PolicyReport, policyVerb, type Tailnet } from '../../../src/index.mts';
+import { MACHINE_DEFAULTS, type Platform, type PolicyReport, policyVerb, type Tailnet } from '../../../src/index.mts';
 import { fakeTailnetDeps, NO_DAEMON } from '../../../src/testing/index.mts';
+import { HOST } from '../../support/drivers.mts';
+import { hostMode } from '../../support/file-mode.mts';
 import { policyReplay } from '../../support/policy-replay.mts';
 import { rejection } from '../../support/stubs.mts';
 
@@ -14,13 +16,16 @@ const SECRET = 'tskey-client-kFIXTURE-notARealSecret0123';
 const TOKEN = 'tskey-api-kFIXTURE-notARealToken4567';
 const ACL = 'https://api.tailscale.com/api/v2/tailnet/-/acl';
 
-/** `lw-tailnet policy` on a fake machine with the credential file at `mode`, or none, and the recording `fixture`. */
-async function machine(fixture: string, mode: number | null = 0o600) {
+/**
+ * `lw-tailnet policy` on a fake `platform` machine with the credential file at `mode`, or none,
+ * and the recording `fixture`. The default is this host, whose file system can hold a private file.
+ */
+async function machine(fixture: string, mode: number | null = 0o600, platform: Platform = HOST.platform) {
   const dir = await tmpDir();
   const machineDir = join(dir, 'machine');
-  const fake = fakeTailnetDeps(machineDir, { env: { DEV_TAILNET_DIR: join(dir, 'tailnet') } });
+  const fake = fakeTailnetDeps(machineDir, { platform, env: { DEV_TAILNET_DIR: join(dir, 'tailnet') } });
   fake.deps.tools = () => NO_DAEMON;
-  const credentialFile = join(machineDir, MACHINE_DEFAULTS.policyCredentialFile);
+  const credentialFile = (platform === 'win32' ? win32 : posix).join(machineDir, MACHINE_DEFAULTS.policyCredentialFile);
   if (mode !== null) {
     await mkdir(machineDir, { recursive: true });
     await writeFile(credentialFile, `${SECRET}\n`, { mode });
@@ -112,9 +117,9 @@ describe('lw-tailnet policy', () => {
   });
 
   it('fails with tunnel.tailnet.policy.credential for a file that the group can read', async () => {
-    const m = await machine('policy-dev-only', 0o640);
+    const m = await machine('policy-dev-only', 0o640, 'linux');
     expect(await m.run()).toBe(1);
-    expect(m.err.at(-1)).toContain(`has mode 0640. Run chmod 600 ${m.credentialFile}.`);
+    expect(m.err.at(-1)).toContain(`has mode 0${hostMode(0o640).toString(8)}. Run chmod 600 ${m.credentialFile}.`);
     expect(m.replay.sent).toEqual([]);
   });
 

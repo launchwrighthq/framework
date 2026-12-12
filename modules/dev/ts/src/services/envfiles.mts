@@ -2,11 +2,13 @@
 import { existsSync } from 'node:fs';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, isAbsolute, join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { type EnvRegistry, loadEnvRegistry, type SliceOptions, sliceEnv } from '@launchwrighthq/env';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { readTextOrNull } from '@launchwrighthq/kernel/fs';
+import type { Platform } from '@launchwrighthq/tunnel';
 import type { DevConfig } from '../config.mts';
+import { hostPlatform } from './host.mts';
 
 /** The env name of a run: `local` without `--env`. It names the pid file `dev-<env>.pid`. */
 export function envName(name: string | undefined): string {
@@ -84,8 +86,10 @@ export function surfaceValues(
  * The env of a surface process: `base`, without every env file key that the slice leaves out,
  * plus the slice and `extra`. So a key that the shell exported does not leak into a surface that must not see it.
  * With `root`, the tool folders come first on `PATH`, each one only when it exists:
- * `<cwd>/node_modules/.bin`, `<root>/node_modules/.bin`, then `<root>/.venv/bin`. So a Node or
- * Python command of the project, such as `vite`, runs without `pnpm exec` or `uv run`.
+ * `<cwd>/node_modules/.bin`, `<root>/node_modules/.bin`, then `<root>/.venv/bin` (`.venv\Scripts`
+ * on Windows). So a Node or Python command of the project, such as `vite`, runs without `pnpm exec`
+ * or `uv run`. On Windows the variable keeps the name it has in `base`, such as `Path`: a second
+ * `PATH` key would hide it from the child.
  */
 export function childEnv(
   base: Record<string, string | undefined>,
@@ -94,6 +98,7 @@ export function childEnv(
   extra: Record<string, string>,
   root?: string,
   cwd?: string,
+  platform: Platform = hostPlatform(),
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(base)) if (value !== undefined) env[key] = value;
@@ -101,9 +106,11 @@ export function childEnv(
   const out = { ...env, ...slice, ...extra };
   if (root === undefined) return out;
   const folders = [cwd, root].filter((dir) => dir !== undefined).map((dir) => join(dir, 'node_modules', '.bin'));
-  folders.push(join(root, '.venv', 'bin'));
+  folders.push(join(root, '.venv', platform === 'win32' ? 'Scripts' : 'bin'));
   const tools = [...new Set(folders)].filter((dir) => existsSync(dir));
-  if (tools.length > 0) out.PATH = [...tools, ...(out.PATH ? [out.PATH] : [])].join(delimiter);
+  if (tools.length === 0) return out;
+  const key = (platform === 'win32' ? Object.keys(out).find((k) => k.toUpperCase() === 'PATH') : undefined) ?? 'PATH';
+  out[key] = [...tools, ...(out[key] ? [out[key]] : [])].join(platform === 'win32' ? ';' : ':');
   return out;
 }
 

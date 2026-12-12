@@ -20,6 +20,8 @@ export const SHIMMED = ['claude', 'codex', 'sudo', 'systemctl', 'docker', 'ssh',
 const TOOLCHAIN = ['node', 'python', 'python3'];
 /** The variables that survive the env replacement besides the fixed ones. */
 const KEPT = /^(PATH|CI|DEVBOX_TOKENS|LW_TEST_[A-Z0-9_]+|VITEST_POOL_ID|VITEST_WORKER_ID|PYTEST_XDIST_WORKER|PYTEST_XDIST_WORKER_COUNT)$/;
+/** The Windows variables that Node and a child process need: the system folders, the shell and the program extensions. */
+const KEPT_WIN32 = /^(SYSTEMROOT|WINDIR|COMSPEC|PATHEXT|SYSTEMDRIVE|PROGRAMFILES|PROGRAMFILES\(X86\)|PROGRAMDATA|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE)$/;
 const NO_PROCESS: Tier[] = ['unit', 'contract'];
 /** The tiers that reach no test service: a test that needs one is `integration`. */
 const NO_SERVICE: Tier[] = ['unit', 'contract'];
@@ -72,15 +74,22 @@ export function binaryName(spec: string): string {
 /**
  * The environment of a test worker: the base list, the names of `testing.passEnv` that
  * `lw test` gives in `LW_TEST_PASS_ENV`, HOME and TMPDIR at the worker root, PATH after the shims.
+ * Windows names a variable in any case (`Path`), and Node reads the temp and home folders from
+ * TEMP, TMP and USERPROFILE, so those point at the worker root too.
  */
-export function keptEnv(env: Record<string, string | undefined>, at: { root: string; shims: string }): Record<string, string> {
+export function keptEnv(env: Record<string, string | undefined>, at: { root: string; shims: string }, platform: NodeJS.Platform = process.platform): Record<string, string> {
+  const win = platform === 'win32';
   const passed = new Set((env.LW_TEST_PASS_ENV ?? '').split(',').map((n) => n.trim()));
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(env)) {
-    if (value !== undefined && (KEPT.test(key) || passed.has(key))) out[key] = value;
+    const name = win ? key.toUpperCase() : key;
+    if (value === undefined) continue;
+    if (KEPT.test(name) || (win && KEPT_WIN32.test(name)) || passed.has(key)) out[win && name === 'PATH' ? 'PATH' : key] = value;
   }
-  const path = (out.PATH ?? '').split(delimiter).filter((p) => p !== '' && p !== at.shims);
-  return { ...out, PATH: [at.shims, ...path].join(delimiter), HOME: at.root, TMPDIR: at.root, TZ: 'UTC', LANG: 'C.UTF-8' };
+  const sep = win ? ';' : delimiter;
+  const path = (out.PATH ?? '').split(sep).filter((p) => p !== '' && p !== at.shims);
+  const fixed = { PATH: [at.shims, ...path].join(sep), HOME: at.root, TMPDIR: at.root, TZ: 'UTC', LANG: 'C.UTF-8' };
+  return win ? { ...out, ...fixed, USERPROFILE: at.root, TEMP: at.root, TMP: at.root } : { ...out, ...fixed };
 }
 
 /** Writes one executable shim per blocked binary into `dir`, except the binaries that `binaries` lists. */

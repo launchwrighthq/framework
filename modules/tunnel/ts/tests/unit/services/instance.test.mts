@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { posix } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { devTailnetRoot, instanceSocket } from '../../../src/index.mts';
 
@@ -14,7 +14,7 @@ describe('devTailnetRoot', () => {
   });
 
   it.each(['linux', 'darwin'] as const)('falls back to the local state folder of the home on %s', (platform) => {
-    expect(devTailnetRoot({ DEV_TAILNET_DIR: '', XDG_STATE_HOME: '' }, HOME, platform)).toBe(join(HOME, '.local', 'state', 'dev-tailscale'));
+    expect(devTailnetRoot({ DEV_TAILNET_DIR: '', XDG_STATE_HOME: '' }, HOME, platform)).toBe(posix.join(HOME, '.local', 'state', 'dev-tailscale'));
   });
 
   it('puts dev-tailscale under LOCALAPPDATA on win32, else under AppData\\Local of the profile', () => {

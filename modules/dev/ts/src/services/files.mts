@@ -3,7 +3,7 @@ import { mkdir, open, rename, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { readTextOrNull } from '@launchwrighthq/kernel/fs';
-import { processStart, sameProcess } from './process.mts';
+import { type ProcessHost, processStart, sameProcess } from './process.mts';
 
 export { privateDir, writeAtomic } from '@launchwrighthq/tunnel';
 
@@ -73,6 +73,8 @@ export interface LockOptions {
   clock?: Clock;
   /** The budget of one `ps` call that checks the holder where `/proc` is missing (`dev.limits.psTimeoutMs`). */
   psTimeoutMs?: number | undefined;
+  /** Where the start times of this process and of the holder come from. Default: `processHost()`. */
+  host?: ProcessHost | undefined;
 }
 
 /**
@@ -84,7 +86,7 @@ export async function withFileLock<T>(path: string, fn: () => Promise<T>, opts: 
   const clock = opts.clock ?? systemClock;
   const until = clock.now() + (opts.timeoutMs ?? 5000);
   await mkdir(dirname(path), { recursive: true });
-  const stamp = `${process.pid} ${processStart(process.pid, opts.psTimeoutMs) ?? ''}\n`;
+  const stamp = `${process.pid} ${processStart(process.pid, opts.psTimeoutMs, opts.host) ?? ''}\n`;
   for (;;) {
     try {
       const handle = await open(path, 'wx', 0o600);
@@ -100,7 +102,7 @@ export async function withFileLock<T>(path: string, fn: () => Promise<T>, opts: 
     const holder = (await readTextOrNull(path)) ?? '';
     const [pid, start] = holder.trim().split(' ');
     const holderPid = Number(pid);
-    if (holder.trim() !== '' && !sameProcess(holderPid, start ? Number(start) : null, opts.psTimeoutMs)) {
+    if (holder.trim() !== '' && !sameProcess(holderPid, start ? Number(start) : null, opts.psTimeoutMs, opts.host)) {
       if (await takeStaleLock(path, holder, stamp, { ...opts, clock, timeoutMs: Math.max(0, until - clock.now()) })) break;
       continue;
     }

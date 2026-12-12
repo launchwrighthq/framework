@@ -20,6 +20,7 @@ import {
   serveTargets,
   TARGET_CACHE_MS,
 } from '../../../src/services/local-access-program.mjs';
+import { hostMode } from '../../support/file-mode.mts';
 import { rejection } from '../../support/stubs.mts';
 
 const SHOP = { name: 'shop', dnsName: 'shop-bench.tailnet.test', endpoint: '/state/shop/tailscaled.sock' };
@@ -126,16 +127,17 @@ describe('createLocalAccess', () => {
     const files = await access.certificateFiles(config, SHOP);
     expect(files).toEqual({ cert: join(config.certDir, 'shop-bench.tailnet.test.crt'), key: join(config.certDir, 'shop-bench.tailnet.test.key') });
     expect(calls).toEqual([['--socket', SHOP.endpoint, 'cert', `--cert-file=${files.cert}`, `--key-file=${files.key}`, SHOP.dnsName]]);
-    expect((await stat(files.key)).mode & 0o777).toBe(0o600);
+    expect((await stat(files.key)).mode & 0o777).toBe(hostMode(0o600));
   });
 
   it('leaves the key file mode as tailscale cert wrote it on win32', async () => {
+    // A read-only mode, so a chmod to 0600 shows on NTFS too, where it clears the read-only flag.
     const writeKey = async (args: string[]): Promise<void> => {
-      for (const arg of args.filter((a) => a.startsWith('--cert-file=') || a.startsWith('--key-file='))) await writeFile(arg.slice(arg.indexOf('=') + 1), 'pem', { mode: 0o640 });
+      for (const arg of args.filter((a) => a.startsWith('--cert-file=') || a.startsWith('--key-file='))) await writeFile(arg.slice(arg.indexOf('=') + 1), 'pem', { mode: 0o440 });
     };
     const { access, config } = await makeAccess(writeKey, 'win32');
     const files = await access.certificateFiles(config, SHOP);
-    expect((await stat(files.key)).mode & 0o777).toBe(0o640);
+    expect((await stat(files.key)).mode & 0o777).toBe(hostMode(0o440));
   });
 
   it('keeps a certificate below the max age and asks again at the max age', async () => {

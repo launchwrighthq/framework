@@ -1,6 +1,6 @@
 // The facts of this machine that the dev tailnet verbs read: where its folders are, and who runs them.
 import { homedir, userInfo } from 'node:os';
-import { join, win32 } from 'node:path';
+import { posix, win32 } from 'node:path';
 import type { HostFacts } from './host.mts';
 import type { Platform } from './platform.mts';
 
@@ -29,6 +29,7 @@ export interface TailnetHost {
 export function defaultMachineDir(env: Record<string, string | undefined>, home: string, platform: Platform): string {
   if (env.LW_CONFIG_DIR) return env.LW_CONFIG_DIR;
   if (platform === 'win32' && !env.XDG_CONFIG_HOME) return win32.join(env.LOCALAPPDATA || win32.join(home, 'AppData', 'Local'), 'launchwright');
+  const { join } = platform === 'win32' ? win32 : posix;
   return join(env.XDG_CONFIG_HOME || join(home, '.config'), 'launchwright');
 }
 

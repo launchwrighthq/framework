@@ -10,6 +10,7 @@ import { type ComposeRunner, dockerCompose, MINIO_IMAGE, MINIO_LOCAL, type Runne
 import { privateDir, withFileLock, writeAtomic } from './files.mts';
 import { hostPlatform } from './host.mts';
 import { PortRegistry, portsFile, type PortRequest } from './ports.mts';
+import type { ProcessHost } from './process.mts';
 import { imageServiceEnv } from './service-env.mts';
 import { renderTestImages, type TestImage, testImageOwner, testImageServices } from './test-images.mts';
 
@@ -65,6 +66,8 @@ export interface TestServicesOptions {
   waitSeconds?: number;
   /** The time a second checkout waits for the compose lock: longer than one `up` with its health checks. Default `LOCK_WAIT_MS`. */
   lockWaitMs?: number;
+  /** Where the start time of this process comes from for the locks. Default: `processHost()`. */
+  host?: ProcessHost;
 }
 
 /** The checkout path with symbolic links resolved, or the absolute path when it no longer exists. */
@@ -193,6 +196,7 @@ export class TestServices {
   private readonly lockWaitMs: number;
   private readonly runner: ComposeRunner;
   private readonly registry: PortRegistry;
+  private readonly host: ProcessHost | undefined;
 
   constructor(opts: TestServicesOptions) {
     this.dir = join(opts.configDir, TEST_PROJECT);
@@ -204,8 +208,9 @@ export class TestServices {
     this.waitSeconds = opts.waitSeconds ?? WAIT_SECONDS;
     this.lockWaitMs = opts.lockWaitMs ?? LOCK_WAIT_MS;
     this.runner = opts.runner ?? dockerCompose;
+    this.host = opts.host;
     // Service leases have pid 0, so the holder is never read.
-    this.registry = new PortRegistry(portsFile(opts.configDir), { holder: { pid: 0, start: null }, scan: SCAN, ...(opts.isFree ? { isFree: opts.isFree } : {}) });
+    this.registry = new PortRegistry(portsFile(opts.configDir), { holder: { pid: 0, start: null }, scan: SCAN, host: opts.host, ...(opts.isFree ? { isFree: opts.isFree } : {}) });
   }
 
   /** The ports of the shared services and of this checkout's Redis. The registry assigns each one once per machine. */
@@ -239,7 +244,7 @@ export class TestServices {
    */
   private async locked<T>(fn: () => Promise<T>): Promise<T> {
     await privateDir(this.dir);
-    return withFileLock(join(this.dir, 'compose.lock'), fn, { timeoutMs: this.lockWaitMs });
+    return withFileLock(join(this.dir, 'compose.lock'), fn, { timeoutMs: this.lockWaitMs, host: this.host });
   }
 
   private async write(): Promise<TestPorts> {
