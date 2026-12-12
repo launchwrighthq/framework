@@ -42,6 +42,8 @@ export const projectConfigSchema = z
     apps: appsSchema.optional(),
     /** The folders of the generated `tables.py` (`python`) and TS client (`ts`). */
     contract: contractSchema.optional(),
+    /** `lw check`: `ignore` lists folders and files from the project root that the check leaves out. */
+    check: z.strictObject({ ignore: z.array(z.string().min(1)).default([]) }).optional(),
     /** The harness module's section: `disable` lists hook, rule or skill ids to leave out. */
     harness: z.looseObject({ disable: z.array(z.string()).default([]) }).optional(),
     /** Refused: the project loader fills section `stamp`. */
@@ -84,7 +86,7 @@ export function parseProjectConfig(raw: unknown, file = 'launchwright.config.ts'
   });
 }
 
-const PROJECT_KEYS = new Set(['name', 'modules', 'drivers', 'environments', 'tables', 'theme', 'locales', 'stamp', 'apps']);
+const PROJECT_KEYS = new Set(['name', 'modules', 'drivers', 'environments', 'tables', 'theme', 'locales', 'stamp', 'apps', 'check']);
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
