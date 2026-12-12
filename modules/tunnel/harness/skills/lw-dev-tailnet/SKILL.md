@@ -31,6 +31,7 @@ lw-tailnet doctor
 lw-tailnet local on|off
 lw-tailnet lan on <address> <allow...>
 lw-tailnet lan off
+lw-tailnet serve <instance> <port>
 lw-tailnet policy [--apply] [--json]
 lw-tailnet skill install <skills folder>
 lw-tailnet skill check <skills folder>
@@ -53,6 +54,13 @@ project gets the skill from `lw harness sync`.
 
 This step is for a Launchwright project. A project without Launchwright has no project config:
 it names its instances on the command line of `lw-tailnet add`.
+
+Its own dev script serves each surface with `lw-tailnet serve <instance> <port>`, one process per
+surface. The command starts the daemon of the instance when none answers, points HTTPS port 443
+at `http://127.0.0.1:<port>`, prints the `https://` address on stdout and stays in the
+foreground. On SIGTERM or SIGINT it turns the handler off, stops the daemon that it started and
+exits 0. A daemon that answered before stays up. When its daemon exits by itself, it exits 1.
+Use it in place of a service that keeps an instance up at all times.
 
 A consumer is a surface of `dev.surfaces`, or a process of `dev.processes` such as `gpu.broker`.
 Each consumer resolves its driver in this order:
