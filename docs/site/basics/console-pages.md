@@ -43,8 +43,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: 806367d44
-  hash: sha256:280277273ceee95b068af7a7e5392034d2fd150ca202b3680ee7ac533718fd3e
+  commit: 9a0b442af
+  hash: sha256:39a55fa60bf448db8f4f3da704009d6d979c87094995c41d51ac5b8688715b6d
 ---
 
 # Console Pages
@@ -293,8 +293,9 @@ that draws one.
 
 The grid sizes the columns with a fixed layout. Each column has a minimum by its `kind`: 160 pixels
 for `text`, `link`, `copy` and `json`, 120 for `id` and `status`, 128 for `date` and `relative`,
-176 for `datetime`, and 96 for the number kinds. A column is never narrower than its header, so a
-header never cuts. The columns with no `width` share the free width. A `grow` column takes all of
+176 for `datetime`, and 96 for the number kinds. A column is never narrower than its header label
+and the padding of its header cell, so a header never cuts. The grid reads that padding from the
+computed style, so a product CSS that narrows the cells also narrows the minimum. The columns with no `width` share the free width. A `grow` column takes all of
 it, and an unsized text or link column stops at 480 pixels:
 
 ```tsx
@@ -315,8 +316,9 @@ such as a name over an email, and each line cuts on its own:
 
 ### Row Actions {#row-actions}
 
-`rowActions(row)` adds a 48 pixel column at the end with a menu button. Its header reads "Actions"
-for screen readers only. Each action is `{ id, label, danger?, disabled?, confirm?, run }`. A
+`rowActions(row)` adds a 48 pixel column at the end with a menu button, three dots in a row. Its
+header reads "Actions" for screen readers only. The menu opens over the rows below, and the cell
+does not cut it. Each action is `{ id, label, danger?, disabled?, confirm?, run }`. A
 `danger` action shows in the danger colour, `confirm` asks first, and a failure shows an error
 toast:
 
@@ -354,7 +356,7 @@ through an endpoint:
 ### Loading {#grid-loading}
 
 The first load draws the kit `TableSkeleton` inside the table body, in the real columns, with one
-row per row of the page size. A read after a change of the page, the sort, a filter or the search
+row per row of the page size. The footer with the pager waits for the first answer. A read after a change of the page, the sort, a filter or the search
 keeps the old rows at 60 % opacity under a 2 pixel progress bar, so the table does not jump. A grid
 with a `source` does the same when its `refreshKey` changes, for example a range outside the grid.
 
@@ -447,7 +449,8 @@ export const meta = consolePage({
 
 ### Rail Mode {#rail-mode}
 
-From 1025 pixels of width, a button in the brand row narrows the sidebar to 64 pixels. Each entry
+From 1025 pixels of width, a button with a panel icon in the brand row narrows the sidebar to 64
+pixels. In rail mode the brand mark stays at the top, and the button sits under it. Each entry
 shows its icon and its label in a tooltip, and a parent opens its children as a menu. The sidebar
 keeps the choice in the preference `sidebar.rail`.
 
