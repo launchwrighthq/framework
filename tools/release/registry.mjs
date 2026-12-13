@@ -5,6 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 import { moduleNames, PackError, releaseManifest, ROOT } from './pack.mjs';
 
@@ -67,6 +68,31 @@ async function tarFolder(dir, file, signal) {
   }
 }
 
+/** The cache file of the store folder `dir`, named by its path inside `store`, so every checkout shares it. */
+function storeTarball(store, dir, cacheDir) {
+  return join(cacheDir, `${createHash('sha256').update(relative(store, dir)).digest('hex').slice(0, 32)}.tgz`);
+}
+
+/** The folder of the store tarballs that every checkout of a host shares. */
+export const HOST_STORE_CACHE = join(homedir(), '.cache', 'lw-release-install', 'store');
+
+/**
+ * Writes the tarball of each store package of `root` that `cacheDir` lacks, 8 at a time. The
+ * devbox setup runs it after an install, so a gate never writes the tarballs inside a test hook.
+ * Returns the count of store packages.
+ */
+export async function warmStore({ root = ROOT, cacheDir = HOST_STORE_CACHE } = {}) {
+  mkdirSync(cacheDir, { recursive: true });
+  const store = join(root, 'node_modules', '.pnpm');
+  const queue = storePackages(root);
+  const worker = async () => {
+    for (let p = queue.pop(); p !== undefined; p = queue.pop()) await tarFolder(p.dir, storeTarball(store, p.dir, cacheDir));
+  };
+  const count = queue.length;
+  await Promise.all(Array.from({ length: 8 }, worker));
+  return count;
+}
+
 /** Links `part` to `file`. A `file` that is there came from the same store folder, and stays. */
 function linkOnce(part, file) {
   try {
@@ -127,7 +153,7 @@ export async function startRegistry({ tarballs = [], cacheDir, root = ROOT, sign
     if (entry.unpacked) return entry;
     entry.ready ??= (async () => {
       if (!entry.file) {
-        entry.file = join(cacheDir, `${createHash('sha256').update(relative(store, entry.dir)).digest('hex').slice(0, 32)}.tgz`);
+        entry.file = storeTarball(store, entry.dir, cacheDir);
         await tarFolder(entry.dir, entry.file, signal);
       }
       entry.pkg ??= readPackage(join(entry.dir, 'package.json'));

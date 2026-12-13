@@ -3,13 +3,13 @@
 //   pnpm lw-test tools
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpDir } from '@launchwrighthq/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultVersion, moduleNames, packAll, packModule, pyprojectVersion, releaseRange, ROOT, themeNames } from '../../../release/pack.mjs';
-import { installTarballs } from '../../../release/registry.mjs';
+import { HOST_STORE_CACHE, installTarballs } from '../../../release/registry.mjs';
 
 // The output sits under the ignored `tools/.lw/` folder, so the packed `ci` and `harness` sources
 // resolve `@launchwrighthq/kernel` and `smol-toml` from the packages of `tools/` when the test
@@ -118,9 +118,6 @@ describe('tools/release/pack.mjs', () => {
 
 /** The npm cache of the install, beside the pnpm store that it copies. */
 const INSTALL_CACHE = join(ROOT, 'node_modules', '.cache', 'lw-release-install');
-// The store tarballs go to one folder of the host, so a gate in a new devbox workspace reuses the
-// tarballs of every earlier gate. Cold, writing them passed the 120 s hook limit under load.
-const STORE_CACHE = join(homedir(), '.cache', 'lw-release-install', 'store');
 
 // Installs the tarballs with npm into a temp folder outside the repo, against a local registry of
 // the pnpm store. The installed code runs under tsx, as `lw` runs module code.
@@ -157,7 +154,7 @@ describe('packed tarballs installed with npm', () => {
    */
   beforeAll(async () => {
     packed = packAll({ version, out: join(work, 'pack'), wheels: false, dryRun: false, tarballs: true, compile: false }) as Packed;
-    install = installTarballs({ tarballs: packed.npm.map((p) => p.tarball as string), dir, cacheDir: INSTALL_CACHE, storeCacheDir: STORE_CACHE, signal: stop.signal });
+    install = installTarballs({ tarballs: packed.npm.map((p) => p.tarball as string), dir, cacheDir: INSTALL_CACHE, storeCacheDir: HOST_STORE_CACHE, signal: stop.signal });
     await install;
   });
 
