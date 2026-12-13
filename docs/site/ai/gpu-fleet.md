@@ -207,7 +207,9 @@ A service name is the kind of a job in the queue. The pool keys are `shape`, `se
 an empty list keeps the list of the shape. A pool needs
 `ceil(calls / batch)` machines, bounded by `warm`, `min` and `max`. A rent waits until the oldest
 queued call has waited `rentAfterSeconds`. A machine with no call for `idleSeconds` is released
-when the pool needs fewer machines.
+when the pool needs fewer machines. When you lower `max` below the live machines, the surplus
+that carries no call is released at the next pass, also a machine that still starts. A machine
+with a call stays until it has none.
 
 A pool may also name the image halves `base` and `code` of [GPU Images](gpu-images.md), 12 hex
 each. A host on another `base` drains, and its replacement rents at once. A host on the pool `base`

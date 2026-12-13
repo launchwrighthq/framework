@@ -64,6 +64,32 @@ async def test_an_idle_host_is_released_and_a_busy_one_is_kept() -> None:
     assert reconcile(f.plan, {}, await f.store.hosts(), clock()) == []
 
 
+async def test_a_max_below_the_live_hosts_releases_a_starting_and_a_fresh_host_at_once() -> None:
+    """The operator cap does not wait for ``idle_seconds`` (600 s) or the ready deadline."""
+    clock = Clock()
+    f = fleet(plan(), clock)
+    starting, fresh = await f.rent("speech", count=2)
+    await f.store.update_host(fresh.id, state="running", registered_at=clock())
+    actions = reconcile(plan(pool={"max": 0}), waiting(1), await f.store.hosts(), clock())
+    assert actions == [Release(starting.id, "speech", "max"), Release(fresh.id, "speech", "max")]
+
+
+async def test_a_max_below_the_live_hosts_keeps_a_busy_host_and_releases_a_starting_one() -> None:
+    clock = Clock()
+    f = fleet(plan(), clock)
+    busy, starting = await f.rent("speech", count=2)
+    await f.store.update_host(busy.id, state="running", registered_at=clock(), busy=1)
+    actions = reconcile(plan(pool={"max": 1}), {}, await f.store.hosts(), clock())
+    assert actions == [Release(starting.id, "speech", "max")]
+
+
+async def test_a_demand_drop_keeps_a_starting_host_while_the_cap_holds_it() -> None:
+    clock = Clock()
+    f = fleet(plan(), clock)
+    await f.rent("speech")
+    assert reconcile(plan(pool={"max": 1}), {}, await f.store.hosts(), clock()) == []
+
+
 def test_a_service_in_two_pools_drives_the_first_pool_only() -> None:
     p = parse_plan(
         {
