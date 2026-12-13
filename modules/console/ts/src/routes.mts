@@ -9,7 +9,7 @@ import { meEndpoint } from './http/me.mts';
 import { getPreference, putPreference } from './http/preferences.mts';
 import { createRoleEndpoint, deleteRoleEndpoint, grantEndpoint, listRolesEndpoint, revokeEndpoint } from './http/roles.mts';
 import { listSettingsEndpoint, resetSettingEndpoint, setSettingEndpoint, settingHistoryEndpoint } from './http/settings.mts';
-import { consoleInfo, consoleSettings } from './services/info.mts';
+import { consoleInfo, consoleSettings, type OperatorProfileSource } from './services/info.mts';
 
 /** The header that carries the release id on each answer. The `http` module sets it from the stamp. */
 export const RELEASE_HEADER = 'x-lw-release';
@@ -23,6 +23,8 @@ export interface ConsoleExtension {
   /** Leaves that only the console endpoints of the module use. `consoleRoutes` registers them. */
   readonly permissions?: readonly PermissionSet[];
   endpoints(a: ApiBuilder): void;
+  /** The name and the email of a console operator, for the sidebar footer. The first extension that gives it answers. */
+  readonly operator?: OperatorProfileSource;
 }
 
 export interface ConsoleRoutesOptions {
@@ -50,7 +52,7 @@ export function consoleRoutes(app: Container, opts: ConsoleRoutesOptions = {}): 
       },
       (v) =>
         v.group({ prefix: '/console' }, (a) => {
-          a.get('/me', meEndpoint(info), { id: 'console.me' });
+          a.get('/me', meEndpoint(info, (opts.extensions ?? []).find((ext) => ext.operator !== undefined)?.operator), { id: 'console.me' });
           a.get('/preferences/:key', getPreference, { id: 'console.preferences.get' });
           a.put('/preferences/:key', putPreference, { id: 'console.preferences.put' });
           a.get('/roles', listRolesEndpoint, { id: 'console.roles.list' });

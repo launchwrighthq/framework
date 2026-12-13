@@ -25,11 +25,15 @@ export function splitOptional(path: string): { base: string; segment: string | n
   return { base: base === '' ? '/' : base, segment: match[1] as string };
 }
 
+/** The metas that `sectionPages` gave. They keep `section` for the active sidebar entry, and frame nothing again. */
+const PLAIN = new WeakSet<ConsolePageMeta>();
+
 /**
  * The section and the tab of a page, or null. Throws when only one of the two is set: a meta that
- * did not come from `consolePage` can still hold one.
+ * did not come from `consolePage` can still hold one. A meta that `sectionPages` gave has none.
  */
 export function sectionOf(meta: ConsolePageMeta): { section: string; tab: ConsoleTab } | null {
+  if (PLAIN.has(meta)) return null;
   const { section, tab } = meta;
   if (section === undefined && tab === undefined) return null;
   if (section === undefined || tab === undefined || section === '' || tab.label === '') {
@@ -74,25 +78,30 @@ function sectionFrame(section: string, own: string, bar: readonly SectionTab[], 
 
 type MetaFields = { -readonly [K in keyof ConsolePageMeta]: ConsolePageMeta[K] };
 
-/** The meta with `path`, and without `section` and `tab`: the frame already holds them. */
+/** The meta with `path`, and without `tab`: the frame already holds it. `section` stays for the active sidebar entry. */
 function plainMeta(meta: ConsolePageMeta, path: string, nav: boolean): ConsolePageMeta {
   const out: MetaFields = { ...meta, path };
-  delete out.section;
   delete out.tab;
-  if (!nav) delete out.nav;
-  return Object.freeze(out);
+  if (!nav) {
+    delete out.nav;
+    delete out.navTabs;
+  }
+  const plain = Object.freeze(out);
+  PLAIN.add(plain);
+  return plain;
 }
 
 /**
  * Gives plain entries: a page in a section renders inside the section tab bar, and a page whose
  * path ends in `/:name?` becomes two entries, one without the segment and one with `/:name`.
  * The entry without the segment keeps the sidebar entry; the other has none. The entries it gives
- * hold no `section`, `tab` or optional segment, so a second call changes nothing.
+ * hold no `tab` or optional segment and frame nothing again, so a second call changes nothing.
  */
 export function sectionPages(entries: readonly PageEntry[]): PageEntry[] {
   const bars = sectionTabs(entries);
   return entries.flatMap((entry) => {
     const { meta } = entry.page;
+    if (PLAIN.has(meta)) return [entry];
     const found = sectionOf(meta);
     const { base, segment } = splitOptional(meta.path);
     if (segment === null && found === null) return [entry];

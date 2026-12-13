@@ -1,0 +1,100 @@
+// BarList: ranked rows, each with a label, `value · share%` and a bar of its share. The rows past
+// the top fold into one "Others N" row, which opens them in place.
+import { type ReactNode, useId, useState } from 'react';
+import { defaultValue, type ValueFormat } from './charts.tsx';
+
+export interface BarRow {
+  key: string;
+  label: ReactNode;
+  value: number;
+  /** The share of the total, 0 to 1. Null: the row shows its value only, and its bar is its part of the largest value. */
+  share: number | null;
+  /** Content after the figures, for example a "See who" link. */
+  trailing?: ReactNode;
+}
+
+export interface BarListProps {
+  /** The name of the list for assistive technology. */
+  label: string;
+  /** Largest first. */
+  rows: readonly BarRow[];
+  /** The rows shown before the Others row. Default 8. */
+  top?: number;
+  /** The label of the folded rows. Default "Others". */
+  othersLabel?: string;
+  /** Every row shows and no Others row folds them. */
+  expanded?: boolean;
+  formatValue?: ValueFormat;
+  /** The text of an empty list. Default "No data in this range." */
+  emptyText?: string;
+}
+
+/** `12.3%`: one decimal. */
+export function shareLabel(share: number): string {
+  return `${(share * 100).toFixed(1)}%`;
+}
+
+function BarItem({ row, max, fv }: { row: BarRow; max: number; fv: ValueFormat }): ReactNode {
+  const part = row.share ?? (max > 0 ? row.value / max : 0);
+  return (
+    <li className="lw-console-bar-row" data-key={row.key}>
+      <span className="lw-console-bar-label">{row.label}</span>
+      <span className="lw-console-bar-value">{row.share === null ? fv(row.value) : `${fv(row.value)} · ${shareLabel(row.share)}`}</span>
+      {row.trailing === undefined ? null : <span className="lw-console-bar-trailing">{row.trailing}</span>}
+      <span className="lw-console-bar-track" aria-hidden="true">
+        <span className="lw-console-bar-fill" style={{ width: `${Math.min(100, Math.max(0, part * 100))}%` }} />
+      </span>
+    </li>
+  );
+}
+
+/** The Others row: a button with the count of folded rows, their sum and their share. It opens them below it. */
+function OthersRow({ rest, label, open, onToggle, fv, controls }: { rest: readonly BarRow[]; label: string; open: boolean; onToggle: () => void; fv: ValueFormat; controls: string }): ReactNode {
+  const value = rest.reduce((n, r) => n + r.value, 0);
+  const shared = rest.every((r) => r.share !== null);
+  const share = shared ? rest.reduce((n, r) => n + (r.share ?? 0), 0) : null;
+  return (
+    <li className="lw-console-bar-row" data-key="others" data-tone="others">
+      <button type="button" className="lw-console-bar-others" aria-expanded={open ? 'true' : 'false'} aria-controls={controls} onClick={onToggle}>
+        <span aria-hidden="true">{open ? '−' : '+'}</span>
+        <span>{label}</span>
+        <span className="lw-console-bar-count">{rest.length}</span>
+      </button>
+      <span className="lw-console-bar-value">{share === null ? fv(value) : `${fv(value)} · ${shareLabel(share)}`}</span>
+      <span className="lw-console-bar-track" aria-hidden="true">
+        <span className="lw-console-bar-fill" style={{ width: `${Math.min(100, (share ?? 0) * 100)}%` }} />
+      </span>
+    </li>
+  );
+}
+
+/** Ranked rows with a share bar each. The rows past `top` fold into an Others row that opens in place. */
+export function BarList({ label, rows, top, othersLabel, expanded, formatValue, emptyText }: BarListProps): ReactNode {
+  const fv = formatValue ?? defaultValue;
+  const [open, setOpen] = useState(false);
+  const restId = useId();
+  const limit = expanded ? rows.length : (top ?? 8);
+  // One folded row shows as itself: an Others row of 1 hides nothing.
+  const fold = rows.length > limit + 1;
+  const head = fold ? rows.slice(0, limit) : rows;
+  const rest = fold ? rows.slice(limit) : [];
+  const max = Math.max(0, ...rows.map((r) => r.value));
+  if (rows.length === 0) return <p className="lw-console-bar-empty">{emptyText ?? 'No data in this range.'}</p>;
+  return (
+    <ul className="lw-console-bar-list" aria-label={label}>
+      {head.map((row) => (
+        <BarItem key={row.key} row={row} max={max} fv={fv} />
+      ))}
+      {fold ? <OthersRow rest={rest} label={othersLabel ?? 'Others'} open={open} onToggle={() => setOpen((v) => !v)} fv={fv} controls={restId} /> : null}
+      {fold && open ? (
+        <li className="lw-console-bar-rest">
+          <ul id={restId} aria-label={othersLabel ?? 'Others'}>
+            {rest.map((row) => (
+              <BarItem key={row.key} row={row} max={max} fv={fv} />
+            ))}
+          </ul>
+        </li>
+      ) : null}
+    </ul>
+  );
+}

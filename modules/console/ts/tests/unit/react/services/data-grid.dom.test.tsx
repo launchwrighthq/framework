@@ -1,7 +1,8 @@
 // DataGrid: the state in the URL drives the source, and each control writes the URL.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createMemoryHistory, DataGrid, type GridPage, type GridQuery } from '../../../../src/react/index.mts';
+import { createMemoryHistory, DataGrid, type GridPage, type GridQuery, KIND_MIN_WIDTH } from '../../../../src/react/index.mts';
+import { HEADER_PADDING, headerEstimate } from '../../../../src/react/services/grid-widths.mts';
 import { fakeApi, meOf, preferenceRoutes, type Route, WithConsole } from '../../../support/dom.tsx';
 
 const restores: Array<() => void> = [];
@@ -150,20 +151,21 @@ describe('DataGrid', () => {
     expect(table.querySelector('col[data-key="email"]')?.getAttribute('style')).toBe('width: 240px;');
   });
 
-  it('saves a column width from the columns menu and sizes the column', async () => {
+  it('saves a column width from the columns menu and never sizes it below its header', async () => {
     const { api } = mount('/people');
     const table = await screen.findByRole('table', { name: 'People' });
-    expect(table.querySelector('colgroup')).toBeNull();
+    expect(table.querySelector('col[data-key="email"]')?.getAttribute('style')).toBe(`width: ${KIND_MIN_WIDTH.text}px;`);
     fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
     const width = screen.getByRole('spinbutton', { name: 'Width of Email in pixels' });
     fireEvent.change(width, { target: { value: '20' } });
     fireEvent.blur(width);
-    await waitFor(() => expect(table.querySelector('col[data-key="email"]')?.getAttribute('style')).toBe('width: 48px;'));
+    // jsdom lays out nothing, so the header minimum is the estimate of "Email" plus the padding.
+    await waitFor(() => expect(table.querySelector('col[data-key="email"]')?.getAttribute('style')).toBe(`width: ${headerEstimate('Email') + HEADER_PADDING}px;`));
     expect(table.style.tableLayout).toBe('fixed');
     const puts = api.calls.filter((c) => c.method === 'PUT' && c.path === '/preferences/grid.people');
     expect(puts.at(-1)?.body).toEqual({ value: { order: ['name', 'email', 'id'], hidden: ['id'], widths: { email: 48 } } });
     fireEvent.click(screen.getByRole('button', { name: 'Reset the column widths' }));
-    await waitFor(() => expect(table.querySelector('colgroup')).toBeNull());
+    await waitFor(() => expect(table.querySelector('col[data-key="email"]')?.getAttribute('style')).toBe(`width: ${KIND_MIN_WIDTH.text}px;`));
   });
 
   it('resizes a column by a drag on the edge of its header and saves on release', async () => {
@@ -248,16 +250,38 @@ describe('DataGrid cells and states', () => {
     expect(opened).toEqual(['r0']);
   });
 
-  it('shows a skeleton until the first answer', async () => {
+  it('draws eight skeleton rows in the columns until the first answer', async () => {
     let answer: (page: GridPage<Order>) => void = () => undefined;
     mountOrders(() => new Promise((resolve) => (answer = resolve)));
     const table = await screen.findByRole('table', { name: 'Orders' });
     expect(table.getAttribute('data-state')).toBe('loading');
-    expect(document.querySelector('.lw-table-skeleton')).toBeTruthy();
+    const rows = table.querySelectorAll('tbody.lw-console-skeleton-rows > tr');
+    expect(rows).toHaveLength(8);
+    expect([...(rows[0]?.querySelectorAll('td') ?? [])].map((td) => td.getAttribute('data-key'))).toEqual(['id', 'total', 'share', 'state', 'paid']);
+    expect(rows[0]?.querySelector('.lw-console-skeleton-bar')?.getAttribute('style')).toBe('width: 60%; height: 12px;');
     await act(async () => answer({ rows: [], total: 0 }));
     expect(table.getAttribute('data-state')).toBe('empty');
-    expect(document.querySelector('.lw-table-skeleton')).toBeNull();
+    expect(table.querySelector('.lw-console-skeleton-rows')).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('No rows.');
+  });
+
+  it('keeps the old rows faded under a progress bar while it reads again', async () => {
+    let calls = 0;
+    let answer: (page: GridPage<Order>) => void = () => undefined;
+    const first: Order = { id: 'o1', total: '1', currency: 'EUR', share: 0, state: 'paid', paid: true };
+    mountOrders(() => {
+      calls += 1;
+      return calls === 1 ? Promise.resolve({ rows: [first], total: 1 }) : new Promise((resolve) => (answer = resolve));
+    });
+    const table = await screen.findByRole('table', { name: 'Orders' });
+    await waitFor(() => expect(table.getAttribute('data-state')).toBe('ready'));
+    fireEvent.change(screen.getByLabelText('Rows per page'), { target: { value: '50' } });
+    await waitFor(() => expect(table.querySelector('tbody')?.getAttribute('data-stale')).toBe('true'));
+    expect(screen.getByRole('progressbar', { name: 'Loading the rows' })).toBeTruthy();
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    await act(async () => answer({ rows: [first], total: 1 }));
+    expect(table.querySelector('tbody')?.getAttribute('data-stale')).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
   it('shows the error with a retry that reads again', async () => {
@@ -272,5 +296,58 @@ describe('DataGrid cells and states', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(calls).toBe(2);
+  });
+});
+
+describe('DataGrid with rows', () => {
+  function mountRows(rows: readonly Row[] | undefined, plain: boolean, path = '/rows') {
+    const history = createMemoryHistory(path);
+    render(
+      <WithConsole me={meOf(['console.enter'])} client={fakeApi([preferenceRoutes]).client} history={history}>
+        <DataGrid<Row>
+          id="rows"
+          label="Rows"
+          rows={rows}
+          plain={plain}
+          search="people"
+          pageSizes={[10, 25]}
+          emptyText="Nobody here."
+          rowKey={(r) => r.id}
+          columns={[
+            { key: 'name', label: 'Name', sortable: true },
+            { key: 'email', label: 'Email' },
+          ]}
+        />
+      </WithConsole>,
+    );
+    return { history };
+  }
+
+  it('shows every row with no toolbar and no pager when plain', async () => {
+    mountRows(ROWS, true);
+    const table = await screen.findByRole('table', { name: 'Rows' });
+    expect(within(table).getAllByRole('row')).toHaveLength(ROWS.length + 1);
+    expect(document.querySelector('.lw-console-grid-toolbar')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Rows' })).toBeNull();
+  });
+
+  it('pages, sorts and searches the rows on the client', async () => {
+    const { history } = mountRows(ROWS, false, '/rows?sort=-name&q=u2');
+    const table = await screen.findByRole('table', { name: 'Rows' });
+    // u2, u20 to u29: eleven rows, sorted by name descending with numbers in number order.
+    expect(await screen.findByText('1 to 10 of 11')).toBeTruthy();
+    expect(within(table).getAllByRole('row')[1]?.textContent).toContain('Name 29');
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(search(history)).toEqual({ sort: '-name', q: 'u2', page: '2' }));
+    expect(within(table).getAllByRole('row')[1]?.textContent).toContain('Name 2');
+  });
+
+  it('shows the skeleton while the rows load and the empty text after', async () => {
+    mountRows(undefined, true);
+    const table = await screen.findByRole('table', { name: 'Rows' });
+    expect(table.getAttribute('data-state')).toBe('loading');
+    cleanup();
+    mountRows([], true);
+    expect(await screen.findByText('Nobody here.')).toBeTruthy();
   });
 });

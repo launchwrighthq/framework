@@ -189,17 +189,71 @@ export interface StackedBarsProps {
   height?: number;
   loading?: boolean;
   toggleable?: boolean;
+  /**
+   * Axis values: grid lines on `y` round values from 0, and `x` time labels spread over the rows.
+   * Absent: the top, bottom, first and last value only.
+   */
+  ticks?: { y: number; x: number };
+}
+
+/** Round grid values from 0 that reach `top` in about `steps` steps: 0, 200, 400, 600 for 510 and 4. */
+export function axisTicks(top: number, steps: number): number[] {
+  if (top <= 0 || steps < 1) return [0, 1];
+  const raw = top / steps;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = ([1, 2, 5, 10].find((m) => raw <= m * mag) ?? 10) * mag;
+  const out = [0];
+  while ((out.at(-1) as number) < top) out.push(Math.round(out.length * step * 1e6) / 1e6);
+  return out;
+}
+
+/** The indexes of `count` rows spread evenly from the first row to the last. */
+function spread(length: number, count: number): number[] {
+  if (length === 0) return [];
+  const n = Math.min(length, Math.max(1, count));
+  if (n === 1) return [0];
+  return [...new Set(Array.from({ length: n }, (_, i) => Math.round((i * (length - 1)) / (n - 1))))];
+}
+
+interface AxisValuesProps {
+  grid: readonly number[];
+  labels: readonly string[];
+  /** Each time label and the middle of its column, 0 to 1 across the plot. */
+  times: ReadonlyArray<{ text: string; at: number }>;
+}
+
+/** One label per grid value on the left of the plot, and the time labels under it. */
+function AxisValues({ grid, labels, times }: AxisValuesProps): ReactNode {
+  const max = grid.at(-1) ?? 1;
+  return (
+    <>
+      {grid.map((v, i) => (
+        <span key={`y${v}`} className="lw-console-chart-tick" data-axis="y" style={{ bottom: `calc(20px + (100% - 36px) * ${v / max})` }}>
+          {labels[i]}
+        </span>
+      ))}
+      {times.map((t) => (
+        <span key={`x${t.at}`} className="lw-console-chart-tick" data-axis="x" style={{ left: `calc(48px + (100% - 48px) * ${t.at})` }}>
+          {t.text}
+        </span>
+      ))}
+    </>
+  );
 }
 
 /** One column per row with the series stacked from the bottom, in the order of `series`. */
-export function StackedBars({ rows, series, label, formatValue, formatTime, height, loading, toggleable }: StackedBarsProps): ReactNode {
+export function StackedBars({ rows, series, label, formatValue, formatTime, height, loading, toggleable, ticks }: StackedBarsProps): ReactNode {
   const fv = formatValue ?? defaultValue;
   const ft = formatTime ?? defaultTime;
   const h = height ?? 240;
   const { shown, legend } = useLegend(series, toggleable ?? true);
   const keys = shown.map((s) => s.key);
-  const segments = stackedBars(rows, keys, W, h);
   const top = Math.max(0, ...rows.map((row) => keys.reduce((sum, key) => sum + Math.max(0, valueOf(row, key) ?? 0), 0)));
+  const grid = ticks ? axisTicks(top, ticks.y) : null;
+  // With grid values the columns scale to the top grid value, so a column meets its label.
+  const drawn = grid ? (h * Math.max(1, top)) / (grid.at(-1) ?? 1) : h;
+  const segments = stackedBars(rows, keys, W, drawn).map((seg) => ({ ...seg, y: seg.y + h - drawn }));
+  const times = ticks ? spread(rows.length, ticks.x).map((i) => ({ text: ft(rows[i]?.at ?? ''), at: (i + 0.5) / rows.length })) : [];
   return (
     <ChartFrame
       label={label}
@@ -207,9 +261,14 @@ export function StackedBars({ rows, series, label, formatValue, formatTime, heig
       loading={loading ?? false}
       empty={segments.length === 0}
       legend={legend}
-      axis={{ top: fv(top), bottom: fv(0), first: ft(rows[0]?.at ?? ''), last: ft(rows.at(-1)?.at ?? '') }}
+      {...(grid ? { kind: 'ticks' } : { axis: { top: fv(top), bottom: fv(0), first: ft(rows[0]?.at ?? ''), last: ft(rows.at(-1)?.at ?? '') } })}
     >
+      {grid ? <AxisValues grid={grid} labels={grid.map(fv)} times={times} /> : null}
       <svg viewBox={`0 0 ${W} ${h}`} preserveAspectRatio="none" aria-hidden="true">
+        {grid?.map((v) => {
+          const y = h - (v / (grid.at(-1) ?? 1)) * h;
+          return <line key={v} className="lw-console-chart-grid" x1={0} x2={W} y1={y} y2={y} vectorEffect="non-scaling-stroke" />;
+        })}
         {segments.map((seg) => {
           const s = series.find((x) => x.key === seg.key) as ChartSeries;
           return (

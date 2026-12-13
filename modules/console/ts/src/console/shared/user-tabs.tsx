@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll } from '../../react/services/data.mts';
+import { DataGrid } from '../../react/services/data-grid.tsx';
 import { defineUserTab, type UserTabDef } from '../../react/services/user-tabs.tsx';
 
 /** `DeviceView` of `@launchwrighthq/auth/console`. A local copy: the console package does not depend on `auth`. */
@@ -39,26 +40,19 @@ function Devices({ userId }: { userId: string }): ReactNode {
   if (rows === undefined) return notLoaded('devices', poll.error);
   if (rows.length === 0) return <p>This user has no device.</p>;
   return (
-    <table className="lw-console-table" aria-label="Devices of the user">
-      <thead>
-        <tr>
-          <th scope="col">Device</th>
-          <th scope="col">Surface</th>
-          <th scope="col">Sessions</th>
-          <th scope="col">Last seen</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((d) => (
-          <tr key={d.id}>
-            <td>{d.name ?? ([d.browser, d.os].filter(Boolean).join(' on ') || '-')}</td>
-            <td>{d.surface}</td>
-            <td>{d.sessionCount}</td>
-            <td>{d.lastSeenAt}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <DataGrid<DeviceRow>
+      id="user-devices"
+      label="Devices of the user"
+      plain
+      rows={rows}
+      rowKey={(d) => d.id}
+      columns={[
+        { key: 'name', label: 'Device', grow: true, render: (d) => d.name ?? ([d.browser, d.os].filter(Boolean).join(' on ') || '-') },
+        { key: 'surface', label: 'Surface' },
+        { key: 'sessionCount', label: 'Sessions', kind: 'number' },
+        { key: 'lastSeenAt', label: 'Last seen' },
+      ]}
+    />
   );
 }
 
@@ -69,28 +63,20 @@ function Sessions({ userId }: { userId: string }): ReactNode {
   if (rows === undefined) return notLoaded('sessions', poll.error);
   if (rows.length === 0) return <p>This user has no live session.</p>;
   return (
-    <table className="lw-console-table" aria-label="Sessions of the user">
-      <thead>
-        <tr>
-          <th scope="col">Device</th>
-          <th scope="col">Address</th>
-          <th scope="col">Country</th>
-          <th scope="col">Method</th>
-          <th scope="col">Last seen</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((s) => (
-          <tr key={s.id}>
-            <td>{s.device ?? '-'}</td>
-            <td>{s.ip ?? '-'}</td>
-            <td>{s.country ?? '-'}</td>
-            <td>{s.method}</td>
-            <td>{s.lastSeenAt}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <DataGrid<SessionRow>
+      id="user-sessions"
+      label="Sessions of the user"
+      plain
+      rows={rows}
+      rowKey={(r) => r.id}
+      columns={[
+        { key: 'device', label: 'Device', grow: true, render: (r) => r.device ?? '-' },
+        { key: 'ip', label: 'Address', render: (r) => r.ip ?? '-' },
+        { key: 'country', label: 'Country', render: (r) => r.country ?? '-' },
+        { key: 'method', label: 'Method' },
+        { key: 'lastSeenAt', label: 'Last seen' },
+      ]}
+    />
   );
 }
 

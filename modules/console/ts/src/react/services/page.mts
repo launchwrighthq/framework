@@ -19,7 +19,14 @@ export interface NavMeta {
   icon?: string;
   /** The place in the group, smaller first. Default 100. */
   order?: number;
+  /** A label or an i18n key. Entries of one group with the same parent fold under one sidebar parent. */
+  parent?: string;
+  /** The value of the `tab` query key: the entry opens the page at `?tab=<tab>`. */
+  tab?: string;
 }
+
+/** A sidebar entry that opens its page on one tab. */
+export type NavTabMeta = NavMeta & { tab: string };
 
 /** The tab of a page in the tab bar of its section. */
 export interface ConsoleTab {
@@ -36,8 +43,12 @@ export interface ConsolePageMeta {
   readonly permission: string | null;
   /** The sidebar entry. Absent: the page has a route and no sidebar entry (a detail page). */
   readonly nav?: NavMeta;
+  /** More sidebar entries of the page, each on its own `?tab=` value. */
+  readonly navTabs?: readonly NavTabMeta[];
   /** The page title in the header. Default: the nav label. */
   readonly title?: string;
+  /** One muted line under the page title. A label or an i18n key. */
+  readonly description?: string;
   /** Default `both`. */
   readonly scope: PageScope;
   /** The section id: pages with one section share a tab bar. A label or an i18n key. Give it with `tab`. */
@@ -47,10 +58,18 @@ export interface ConsolePageMeta {
 
 export type ConsolePageInput = Omit<ConsolePageMeta, 'scope'> & { scope?: PageScope };
 
+/** Throws for an empty `parent` or `tab` of a sidebar entry, and for a `navTabs` entry without `tab`. */
+function checkNav(meta: ConsolePageInput): void {
+  for (const nav of [...(meta.nav ? [meta.nav] : []), ...(meta.navTabs ?? [])]) {
+    if (nav.parent === '' || nav.tab === '') throw new Error(`Console page ${meta.path}: a sidebar entry has an empty "parent" or "tab".`);
+  }
+  if ((meta.navTabs ?? []).some((nav) => nav.tab === undefined)) throw new Error(`Console page ${meta.path}: each "navTabs" entry needs a "tab".`);
+}
+
 /**
  * Declares the meta of a page. Throws for a path that is not `/a/b/:id` (with an optional last
- * `/:tab?`), for a permission that is not a leaf such as `area.verb`, and for `section` without
- * `tab` or `tab` without `section`.
+ * `/:tab?`), for a permission that is not a leaf such as `area.verb`, for `section` without
+ * `tab` or `tab` without `section`, and for a sidebar entry with an empty `parent` or `tab`.
  */
 export function consolePage(meta: ConsolePageInput): ConsolePageMeta {
   if (!PATH.test(meta.path)) {
@@ -62,6 +81,7 @@ export function consolePage(meta: ConsolePageInput): ConsolePageMeta {
   if (meta.permission !== null && !LEAF.test(meta.permission)) {
     throw new Error(`Console page ${meta.path}: permission "${meta.permission}" is not a leaf such as area.verb.`);
   }
+  checkNav(meta);
   return Object.freeze({ ...meta, scope: meta.scope ?? 'both' });
 }
 

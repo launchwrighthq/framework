@@ -60,14 +60,35 @@ export function consoleInfo(app: Container, mounted: readonly string[] = []): Co
   return { environment: cfg.environment ?? env, version: stamp.version, release: stamp.release, modules };
 }
 
+/** The name and the email of an operator, from the module that keeps the users. */
+export interface OperatorProfile {
+  name: string | null;
+  email: string | null;
+}
+
+/** Reads the profile of the actor of a request. Null when the module does not know the user. */
+export type OperatorProfileSource = (ctx: RequestContext, actor: { userId: string; tenantId: string }) => Promise<OperatorProfile | null>;
+
+/** The text, or null when it is empty. */
+function present(text: string | null | undefined): string | null {
+  return text === null || text === undefined || text.trim() === '' ? null : text;
+}
+
 /**
  * The `me` answer for the actor of the request. The leaves are those the user holds in the
  * actor's tenant. A system actor holds every leaf. A key or token with scopes gives the scopes
  * that the user still holds, so the console never shows a page that its calls would refuse.
+ * `operator` takes the name and the email from `profile`, and the role label of the first role.
  */
-export async function meOf(ctx: RequestContext, info: ConsoleInfo): Promise<Me> {
+export async function meOf(ctx: RequestContext, info: ConsoleInfo, profile?: OperatorProfileSource): Promise<Me> {
   const actor = rbacActor(ctx);
-  const held = actor.via === 'system' ? new Set(ctx.get(PERMISSIONS).all()) : await ctx.get(RBAC).permissionsOf(actor.userId, actor.tenantId);
+  const system = actor.via === 'system';
+  const rbac = ctx.get(RBAC);
+  const [held, roles, person] = await Promise.all([
+    system ? new Set(ctx.get(PERMISSIONS).all()) : rbac.permissionsOf(actor.userId, actor.tenantId),
+    system ? [] : rbac.rolesOf(actor.userId, actor.tenantId),
+    system || profile === undefined ? null : profile(ctx, { userId: actor.userId, tenantId: actor.tenantId }),
+  ]);
   const scopes = actorScopes(ctx);
   const permissions = [...held].filter((p) => scopes === undefined || scopes.includes(p)).sort();
   return {
@@ -78,5 +99,6 @@ export async function meOf(ctx: RequestContext, info: ConsoleInfo): Promise<Me> 
     version: info.version,
     release: info.release,
     modules: info.modules,
+    operator: { name: present(person?.name), email: present(person?.email), role: present(roles[0]?.label) },
   };
 }

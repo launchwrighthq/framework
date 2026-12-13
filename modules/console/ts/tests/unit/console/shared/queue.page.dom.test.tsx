@@ -82,14 +82,14 @@ const posts = (api: ReturnType<typeof fakeApi>) => api.calls.filter((c) => c.met
 describe('Queue page', () => {
   it('lists the jobs and asks again with the state filter', async () => {
     const { api } = mount([]);
-    expect(await screen.findByText('report.send', { selector: 'td' })).toBeTruthy();
+    expect(await screen.findByText('report.send', { selector: 'td .lw-console-cut-text' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('State'), { target: { value: 'dead' } });
     await waitFor(() => expect(api.calls.some((c) => c.path === '/queue/jobs' && c.search.get('state') === 'dead')).toBe(true));
   });
 
   it('opens a job with its payload and escalated effect from a row click', async () => {
     const { history } = mount([]);
-    fireEvent.click(await screen.findByText('report.send', { selector: 'td' }));
+    fireEvent.click(await screen.findByText('report.send', { selector: 'td .lw-console-cut-text' }));
     expect(await screen.findByText('report.upload')).toBeTruthy();
     expect(screen.getByText('escalated')).toBeTruthy();
     expect(screen.getByText('TimeoutError: no answer')).toBeTruthy();

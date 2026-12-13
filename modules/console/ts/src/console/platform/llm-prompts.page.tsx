@@ -2,9 +2,9 @@ import { Badge, Button, Card, Input } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import { z } from 'zod';
 import { useConsole } from '../../react/services/context.tsx';
+import { DataGrid } from '../../react/services/data-grid.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
 import { Form, useZodForm } from '../../react/services/form.tsx';
-import { LoadFailure } from '../../react/services/load-failure.tsx';
 import { consolePage } from '../../react/services/page.mts';
 import { useSearchParams } from '../../react/services/router.tsx';
 
@@ -85,36 +85,36 @@ function NewVersion({ path, body, enabled, onSaved }: { path: string; body: stri
 }
 
 function Versions({ path, overrides, onSaved }: { path: string; overrides: boolean; onSaved: () => void }): ReactNode {
-  const { client, can, t } = useConsole();
+  const { client, can } = useConsole();
   const poll = usePoll((signal) => client.get<PromptVersions>('/llm/prompts/versions', { path }, signal), null, { key: path });
   const versions = poll.data?.versions ?? [];
   const current = versions.find((v) => v.current);
   return (
     <section aria-label={`Versions of ${path}`} className="lw-console-page">
       <h2>{path}</h2>
-      {poll.error ? <LoadFailure error={poll.error} onRetry={poll.refresh} t={t} /> : null}
-      <table className="lw-console-table" aria-label="Versions">
-        <thead>
-          <tr>
-            <th scope="col">Version</th>
-            <th scope="col">Saved</th>
-            <th scope="col">Hash of each call that reads it</th>
-            <th scope="col">State</th>
-          </tr>
-        </thead>
-        <tbody>
-          {versions.map((v) => (
-            <tr key={v.version}>
-              <td>{v.version === 0 ? '0 (file)' : v.version}</td>
-              <td>{v.createdAt ?? ''}</td>
-              <td>{hashList(v.hashes)}</td>
-              <td>
+      <DataGrid<PromptVersion>
+        id="llm-prompt-versions"
+        label="Versions"
+        plain
+        rows={poll.data?.versions}
+        error={poll.error}
+        onRetry={poll.refresh}
+        rowKey={(v) => String(v.version)}
+        columns={[
+          { key: 'version', label: 'Version', kind: 'number', render: (v) => (v.version === 0 ? '0 (file)' : v.version) },
+          { key: 'createdAt', label: 'Saved', render: (v) => v.createdAt ?? '' },
+          { key: 'hashes', label: 'Hash of each call that reads it', grow: true, render: (v) => hashList(v.hashes) },
+          {
+            key: 'current',
+            label: 'State',
+            render: (v) => (
+              <>
                 {v.current ? <Badge tone="primary">in force</Badge> : null} {v.faults.length > 0 ? <Badge tone="error">{v.faults.join('; ')}</Badge> : null}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </>
+            ),
+          },
+        ]}
+      />
       {current !== undefined && can('llm.prompts.write') ? (
         <NewVersion
           key={`${path}:${current.version}`}
@@ -133,7 +133,7 @@ function Versions({ path, overrides, onSaved }: { path: string; overrides: boole
 
 /** The prompt folder: each file with its version and the prompt hash of each call. A row opens its versions. */
 export default function LlmPrompts(): ReactNode {
-  const { client, t } = useConsole();
+  const { client } = useConsole();
   const [params, setParams] = useSearchParams();
   const poll = usePoll((signal) => client.get<PromptFolder>('/llm/prompts', undefined, signal), null);
   const open = params.get('path');
@@ -142,41 +142,43 @@ export default function LlmPrompts(): ReactNode {
     next.set('path', path);
     setParams(next);
   };
-  const rows = poll.data?.rows ?? [];
   return (
     <>
-      {poll.error ? <LoadFailure error={poll.error} onRetry={poll.refresh} t={t} /> : null}
-      <table className="lw-console-table" aria-label="Prompt files">
-        <thead>
-          <tr>
-            <th scope="col">File</th>
-            <th scope="col">Kind</th>
-            <th scope="col">Version</th>
-            <th scope="col">Hash</th>
-            <th scope="col">Read by</th>
-            <th scope="col" />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((f) => (
-            <tr key={f.path}>
-              <td>{f.path}</td>
-              <td>{f.kind}</td>
-              <td>{f.version === 0 ? 'file' : f.version}</td>
-              <td>{f.hash ?? ''}</td>
-              <td>
+      <DataGrid<PromptFile>
+        id="llm-prompt-files"
+        label="Prompt files"
+        plain
+        rows={poll.data?.rows}
+        error={poll.error}
+        onRetry={poll.refresh}
+        rowKey={(f) => f.path}
+        emptyText="The prompt folder holds no file."
+        columns={[
+          { key: 'path', label: 'File', grow: true },
+          { key: 'kind', label: 'Kind' },
+          { key: 'version', label: 'Version', kind: 'number', render: (f) => (f.version === 0 ? 'file' : f.version) },
+          { key: 'hash', label: 'Hash', kind: 'id', render: (f) => f.hash ?? '' },
+          {
+            key: 'usedBy',
+            label: 'Read by',
+            render: (f) => (
+              <>
                 {f.usedBy.join(', ')} {f.faults.length > 0 ? <Badge tone="error">{f.faults.join('; ')}</Badge> : null}
-              </td>
-              <td>
-                <Button variant="ghost" size="sm" onClick={() => show(f.path)}>
-                  Versions
-                </Button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {poll.data !== undefined && rows.length === 0 ? <p className="lw-console-empty">The prompt folder holds no file.</p> : null}
+              </>
+            ),
+          },
+          {
+            key: 'open',
+            label: 'Versions',
+            width: 120,
+            render: (f) => (
+              <Button variant="ghost" size="sm" onClick={() => show(f.path)}>
+                Versions
+              </Button>
+            ),
+          },
+        ]}
+      />
       {open !== null ? <Versions path={open} overrides={poll.data?.overrides ?? false} onSaved={poll.refresh} /> : null}
     </>
   );

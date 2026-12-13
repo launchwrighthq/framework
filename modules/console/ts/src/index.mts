@@ -16,7 +16,7 @@ export { type ConsoleExtension, consoleRoutes, type ConsoleRoutesOptions, RELEAS
 export type { QueueWake, WokenJob } from './services/queue-actions.mts';
 export * from './services/queue-wire.mts';
 export { consoleTables, preferences } from './schema.mts';
-export { type ConsoleInfo, consoleInfo, consoleModules, consoleSettings, installedModules, meOf, MOUNTED_ONLY_MODULES } from './services/info.mts';
+export { type ConsoleInfo, consoleInfo, consoleModules, consoleSettings, installedModules, meOf, MOUNTED_ONLY_MODULES, type OperatorProfile, type OperatorProfileSource } from './services/info.mts';
 export { PREFERENCE_KEY, type PreferenceOwner, type PreferenceService, PreferenceStore } from './services/preferences.mts';
 export { refusalStatus, refusing } from './services/refusals.mts';
 export { type AdminQuery, listAdmins, listRoles } from './services/roles.mts';

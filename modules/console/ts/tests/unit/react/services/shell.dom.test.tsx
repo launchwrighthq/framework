@@ -125,6 +125,19 @@ describe('ConsoleApp shell', () => {
     expect(crumbs.textContent).toBe('AccessRoles and permissions');
   });
 
+  it('names the group, the lit section entry and the tab title in the breadcrumb', async () => {
+    const tab = (path: string, label: string, nav: boolean): PageEntry => ({
+      page: {
+        meta: consolePage({ path, permission: null, title: label, section: 'Settings', tab: { label }, ...(nav ? { nav: { group: 'access', label: 'Settings' } } : {}) }),
+        default: () => <p>{`${label} tab`}</p>,
+      },
+    });
+    const { nav } = await mount(NO_ROLES, '/settings/connections', { pages: [tab('/settings', 'General', true), tab('/settings/connections', 'Connections', false)] });
+    const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
+    expect([...crumbs.querySelectorAll('span')].map((s) => s.textContent)).toEqual(['Access', 'Settings', 'Connections']);
+    expect(within(nav).getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
+  });
+
   it('opens the drawer with the menu button and closes it on navigation', async () => {
     const { nav, history } = await mount(FULL, '/');
     const menu = screen.getByRole('button', { name: 'Open the menu' });

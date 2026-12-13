@@ -96,9 +96,17 @@ describe('sectionPages', () => {
 
   it('gives plain entries, so a second call changes nothing', () => {
     const once = sectionPages([...CUSTOMERS, detail('/customers/groups/:id/:tab?')]);
-    expect(once.every((e) => e.page.meta.section === undefined && e.page.meta.tab === undefined && !e.page.meta.path.endsWith('?'))).toBe(true);
+    expect(once.every((e) => e.page.meta.tab === undefined && !e.page.meta.path.endsWith('?'))).toBe(true);
     const twice = sectionPages(once);
     expect(twice.map((e) => e.page)).toEqual(once.map((e) => e.page));
+  });
+
+  it('keeps the section of each tab page for the active sidebar entry', () => {
+    expect(sectionPages(CUSTOMERS).map((e) => [e.page.meta.path, e.page.meta.section])).toEqual([
+      ['/customers/groups', 'Customers'],
+      ['/customers', 'Customers'],
+      ['/customers/signups', 'Customers'],
+    ]);
   });
 
   it('leaves an entry without section and optional segment unchanged', () => {
