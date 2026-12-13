@@ -1,9 +1,12 @@
-import { Alert, Spinner } from '@launchwrighthq/ui/react';
+import { Alert, BlockSkeleton } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import { useLab } from '../context.mts';
 import { isReady } from '../types.mts';
 import { useLoad } from '../use-load.mts';
 import { ExperimentBody } from './ExperimentBody.tsx';
+
+/** The placeholder height of an experiment that reads: the header and the top of the view region. */
+const SCREEN_HEIGHT = 480;
 
 /** Reads one experiment and shows it, or names why it did not load or why its `meta.json` is broken. */
 export function ExperimentScreen({ slug }: { slug: string }): ReactNode {
@@ -19,7 +22,13 @@ export function ExperimentScreen({ slug }: { slug: string }): ReactNode {
       </div>
     );
   }
-  if (!data) return <Spinner label={`Reading ${slug}`} />;
+  if (!data) {
+    return (
+      <section className="lab-page" aria-label={`Reading ${slug}`}>
+        <BlockSkeleton height={SCREEN_HEIGHT} />
+      </section>
+    );
+  }
   if (!isReady(data)) {
     return (
       <div className="lab-page">

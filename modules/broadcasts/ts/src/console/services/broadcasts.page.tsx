@@ -69,16 +69,17 @@ export function StatsDrawer({ campaign, onClose }: { campaign: CampaignView | nu
   const s = poll.data;
   return (
     <Sheet open={campaign !== null} onClose={onClose} title={campaign === null ? '' : `Stats of ${campaign.name}`}>
-      {poll.error !== null && s === undefined ? <p role="alert">The stats did not load: {poll.error.message}</p> : null}
-      {s === undefined ? (
-        <p aria-busy="true">Loading the stats.</p>
+      {poll.error !== null && s === undefined ? (
+        <p role="alert">The stats did not load: {poll.error.message}</p>
       ) : (
         <>
-          <p>
-            Recipients: {s.recipients}. Without an address: {s.unreached}.
-          </p>
-          <DataGrid<GroupStats> id="broadcasts.stats.groups" label="Stats per group" plain rows={groupRows(s)} rowKey={(row) => row.id} columns={GROUP_COLUMNS} />
-          <DataGrid<ChannelStats> id="broadcasts.stats.channels" label="Stats per channel" plain rows={s.channels} rowKey={(c) => c.channel} columns={CHANNEL_COLUMNS} />
+          {s === undefined ? null : (
+            <p>
+              Recipients: {s.recipients}. Without an address: {s.unreached}.
+            </p>
+          )}
+          <DataGrid<GroupStats> id="broadcasts.stats.groups" label="Stats per group" plain rows={s === undefined ? undefined : groupRows(s)} rowKey={(row) => row.id} columns={GROUP_COLUMNS} />
+          <DataGrid<ChannelStats> id="broadcasts.stats.channels" label="Stats per channel" plain rows={s?.channels} rowKey={(c) => c.channel} columns={CHANNEL_COLUMNS} />
         </>
       )}
     </Sheet>

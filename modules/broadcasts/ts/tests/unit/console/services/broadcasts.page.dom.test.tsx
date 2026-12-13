@@ -1,4 +1,5 @@
 // The campaign list: each campaign with its state actions, and the stats drawer per group.
+import type { ConsoleClient, Query } from '@launchwrighthq/console/react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CampaignView, StatsView } from '../../../../src/index.mts';
@@ -88,6 +89,26 @@ describe('Broadcasts page', () => {
       </WithConsole>,
     );
     expect(await screen.findByText('No campaign yet.')).toBeTruthy();
+  });
+
+  it('draws the skeleton rows of both stats tables while the stats read', async () => {
+    const api = fakeConsole({ '/broadcasts': { rows: [CAMPAIGN], total: 1 } });
+    const stats = `/broadcasts/${CAMPAIGN.id}/stats`;
+    const client: ConsoleClient = {
+      ...api.client,
+      get: <T,>(path: string, query?: Query, signal?: AbortSignal): Promise<T> => (path === stats ? new Promise<T>(() => undefined) : api.client.get<T>(path, query, signal)),
+    };
+    render(
+      <WithConsole client={client}>
+        <Broadcasts />
+      </WithConsole>,
+    );
+    fireEvent.click((await openMenu(CAMPAIGN.name)).find((item) => item.textContent === 'Stats') as HTMLElement);
+    for (const name of ['Stats per group', 'Stats per channel']) {
+      const table = await screen.findByRole('table', { name });
+      expect(table.getAttribute('data-state')).toBe('loading');
+      expect(table.querySelector('tbody.lw-table-skeleton')).not.toBeNull();
+    }
   });
 
   it('shows the stats of all recipients and of each group in the drawer', async () => {

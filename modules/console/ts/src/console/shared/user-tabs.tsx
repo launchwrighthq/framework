@@ -27,18 +27,17 @@ interface SessionRow {
   lastSeenAt: string;
 }
 
-/** The text of a tab whose rows are not in: the error, or the load. */
-function notLoaded(what: string, error: Error | null): ReactNode {
-  if (error !== null) return <p role="alert">The {what} of this user did not load: {error.message}</p>;
-  return <p aria-busy="true">Loading the {what} of this user.</p>;
+/** The alert of a tab whose rows did not load. While they load, the grid draws its skeleton rows. */
+function failed(what: string, error: Error): ReactNode {
+  return <p role="alert">The {what} of this user did not load: {error.message}</p>;
 }
 
 function Devices({ userId }: { userId: string }): ReactNode {
   const { client } = useConsole();
   const poll = usePoll((signal) => client.get<{ rows: DeviceRow[] }>(`/users/${encodeURIComponent(userId)}/devices`, undefined, signal), null, { key: userId });
   const rows = poll.data?.rows;
-  if (rows === undefined) return notLoaded('devices', poll.error);
-  if (rows.length === 0) return <p>This user has no device.</p>;
+  if (rows === undefined && poll.error !== null) return failed('devices', poll.error);
+  if (rows?.length === 0) return <p>This user has no device.</p>;
   return (
     <DataGrid<DeviceRow>
       id="user-devices"
@@ -60,8 +59,8 @@ function Sessions({ userId }: { userId: string }): ReactNode {
   const { client } = useConsole();
   const poll = usePoll((signal) => client.get<{ rows: SessionRow[] }>('/sessions', { userId, pageSize: 200 }, signal), null, { key: userId });
   const rows = poll.data?.rows;
-  if (rows === undefined) return notLoaded('sessions', poll.error);
-  if (rows.length === 0) return <p>This user has no live session.</p>;
+  if (rows === undefined && poll.error !== null) return failed('sessions', poll.error);
+  if (rows?.length === 0) return <p>This user has no live session.</p>;
   return (
     <DataGrid<SessionRow>
       id="user-sessions"

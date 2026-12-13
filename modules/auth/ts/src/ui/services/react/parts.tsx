@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The parts that several React screens use: the 6-digit code input, the live regions, the
 // resend countdown, the QR code and the recovery code list.
-import { Button, Checkbox, Skeleton } from '@launchwrighthq/ui/react';
+import { BlockSkeleton, Button, Checkbox } from '@launchwrighthq/ui/react';
 import { type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CodeInputFields, DialogActionsFields, ScreenMachine } from '../machines/machine.mts';
 import type { AuthTranslate } from '../messages.mts';
@@ -27,12 +27,15 @@ export function useMachine<P, M extends ScreenMachine<object>>(props: P, make: (
   return machine;
 }
 
+/** The height of one row of a session or device list. */
+const ROW_HEIGHT = '3.5rem';
+
 /** Two placeholder rows while a list loads. */
 export function Loading({ show }: { show: boolean }): ReactNode {
   return show ? (
     <>
-      <Skeleton shape="rect" height="3.5rem" />
-      <Skeleton shape="rect" height="3.5rem" />
+      <BlockSkeleton height={ROW_HEIGHT} />
+      <BlockSkeleton height={ROW_HEIGHT} />
     </>
   ) : null;
 }

@@ -1,4 +1,4 @@
-import { Badge, Button, Dialog } from '@launchwrighthq/ui/react';
+import { Badge, BlockSkeleton, Button, Dialog } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { useConfirm } from '../../react/services/confirm.tsx';
 import { useConsole } from '../../react/services/context.tsx';
@@ -33,12 +33,15 @@ interface BotDetail extends BotRow {
 
 const STATUS_TONE = { done: 'success', todo: 'error', manual: 'neutral' } as const;
 
+/** The placeholder height of the details of a bot: the webhook line and a short checklist. */
+const DETAILS_HEIGHT = 160;
+
 /** The checklist and the webhook of one bot, read from Telegram when the dialog opens. */
 function BotDetails({ id }: { id: number }): ReactNode {
   const { client } = useConsole();
   const poll = usePoll((signal) => client.get<BotDetail>(`/bots/${id}`, undefined, signal), null, { key: id });
   const bot = poll.data;
-  if (bot === undefined) return <p>{poll.error ? poll.error.message : 'Loading'}</p>;
+  if (bot === undefined) return poll.error ? <p>{poll.error.message}</p> : <BlockSkeleton height={DETAILS_HEIGHT} />;
   return (
     <>
       {bot.remoteError ? <p className="lw-console-form-error">{bot.remoteError}</p> : null}

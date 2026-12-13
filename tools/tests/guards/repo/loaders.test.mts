@@ -10,8 +10,8 @@ import { describe, expect, it } from 'vitest';
 import { ROOT } from '../../../repo/framework-config.mts';
 
 const ALLOW_LIST = join('tools', 'fixtures', 'loaders', 'allowed.txt');
-/** The allow list only shrinks: this is its size when the guard landed. */
-const ALLOWED_MAX = 9;
+/** The allow list only shrinks. The console start screen is the one entry left. */
+const ALLOWED_MAX = 1;
 const KIT = join('modules', 'ui', 'ts', 'src');
 const SOURCE = /\.(?:tsx|mts|ts|jsx)$/;
 const KIT_IMPORT = /import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*['"]@launchwrighthq\/ui(?:\/react|\/solid)?['"]/g;
