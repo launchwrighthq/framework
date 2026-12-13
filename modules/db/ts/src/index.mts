@@ -26,6 +26,7 @@ export { runSeeds, type Seed, type SeedContext, seedNames } from './services/see
 export { appliedBackfills, BACKFILL_LOCK, backfillsTable, runBackfill } from './services/backfill.mts';
 export { deleteInChunks, runInChunks } from './services/chunked-delete.mts';
 export { checkLockClasses, LOCK_CLASSES, type LockClasses, lockClass, readLockClasses } from './services/lock-classes.mts';
+export { type SearchFields, searchTerm, searchWhere } from './services/search.mts';
 export { decodeCursor, encodeCursor, PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX, type Pageable, type Paged, type PageLimits, type PageQuery, paged, pageInput, pageWindow } from './services/page.mts';
 export { checkSchemaName, DEFAULT_SCHEMA, defaultTableName, getTableMap, LW_TABLE, SCHEMA_NAME, setTableMap, type TableIdentity, type TableMap, tableIdentifier, tableName } from './services/names.mts';
 export { CHANNEL_NAME, type Unlisten } from './services/listen.mts';

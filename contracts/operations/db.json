@@ -518,6 +518,14 @@
       "ts": "scratchDatabase",
       "reason": "ts-helper"
     },
+    "searchTerm": {
+      "ts": "searchTerm",
+      "reason": "ts-helper"
+    },
+    "searchWhere": {
+      "ts": "searchWhere",
+      "reason": "ts-helper"
+    },
     "seedNames": {
       "ts": "seedNames",
       "reason": "ts-helper"
