@@ -1,23 +1,56 @@
 /** @jsxImportSource react */
 // The parts that the Audience cards share: the range select of a card, the failed state of a read,
-// and the bar rows of the figure rows of an answer.
+// the bar rows of the figure rows of an answer, and the boxes that keep a card at its loaded height.
 import { type BarRow, type ConsoleRange, RangeSelect } from '@launchwrighthq/console/react';
-import { Alert, Button } from '@launchwrighthq/ui/react';
-import type { ReactNode } from 'react';
-import type { AudienceRead, CardRange } from './scope.mts';
+import { Alert, BlockSkeleton, Button } from '@launchwrighthq/ui/react';
+import { type ReactNode, useContext } from 'react';
+import { AudienceScopeContext, type AudienceRead, type CardRange } from './scope.mts';
 import type { FigureRowView } from './wire.mts';
 
-/** The range select of one card, in the ghost style of a card head. Its name carries the card title, so two cards never share a name. */
+/**
+ * The range select of one card, in the ghost style of a card head. Its name carries the card title,
+ * so two cards never share a name. It is disabled until the options of the page answer.
+ */
 export function CardRangeSelect({ card, value, onChange, ranges }: { card: string; value: CardRange; onChange: (r: CardRange) => void; ranges: readonly CardRange[] }): ReactNode {
+  const { ready } = useContext(AudienceScopeContext);
   return (
-    <RangeSelect
-      variant="ghost"
-      label={`${card} range`}
-      value={value}
-      ranges={ranges}
-      onChange={(r: ConsoleRange) => onChange((ranges as readonly string[]).includes(r) ? (r as CardRange) : value)}
-    />
+    <fieldset className="lw-audience-range" disabled={!ready}>
+      <RangeSelect
+        variant="ghost"
+        label={`${card} range`}
+        value={value}
+        ranges={ranges}
+        onChange={(r: ConsoleRange) => onChange((ranges as readonly string[]).includes(r) ? (r as CardRange) : value)}
+      />
+    </fieldset>
   );
+}
+
+/** One bar list row: the 21 px label line, the 6 px gap and the 6 px track, as the kit list placeholder. */
+const ROW_HEIGHT = 33;
+/** The gap between two bar list rows. */
+const ROW_GAP = 12;
+
+/** The height in pixels of `rows` bar list rows. */
+export function listHeight(rows: number): number {
+  return rows <= 0 ? 0 : rows * ROW_HEIGHT + (rows - 1) * ROW_GAP;
+}
+
+/**
+ * The box of a bar list. It keeps the height of `rows` rows, the row limit and the Others row, so
+ * the placeholder and a short loaded list take the same height.
+ */
+export function ListBox({ rows, children }: { rows: number; children: ReactNode }): ReactNode {
+  return (
+    <div className="lw-audience-list" data-rows={rows} style={{ minHeight: `${listHeight(rows)}px` }}>
+      {children}
+    </div>
+  );
+}
+
+/** The placeholder of one line of text, such as a subhead or a note, at the 21 px line height. */
+export function LineSkeleton({ className }: { className?: string }): ReactNode {
+  return <BlockSkeleton height={11} className={className === undefined ? 'lw-audience-line' : `lw-audience-line ${className}`} />;
 }
 
 /**

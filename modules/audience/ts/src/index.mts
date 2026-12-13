@@ -48,7 +48,8 @@ export {
 export { AnswerCache, type AnswerCacheOptions } from './services/answer-cache.mts';
 export { type AudienceDeps, AudienceService, DEVICES_SNAPSHOT, LANGUAGES_SNAPSHOT, REACH_SNAPSHOT, SNAPSHOT_EVERY_MS, type Tenants } from './services/audience.mts';
 export { type Classified, type ClassifyOptions, classifySource, NO_FACTS, type ProductMatch, type SourceInput, type SourceRule } from './services/classify.mts';
-export { DEVICE_GROUPS, DEVICE_ROWS, type DeviceGroup, type DeviceFigures } from './services/device-figures.mts';
+export { DEVICE_GROUPS, DEVICE_ROWS, type DeviceGroup } from './services/device-groups.mts';
+export type { DeviceFigures } from './services/device-figures.mts';
 export { GEO_METRICS, type GeoFigures, type GeoMetric, UNKNOWN_COUNTRY } from './services/geo-figures.mts';
 export {
   hostOf,

@@ -5,21 +5,41 @@ import { BarList, shareLabel } from '@launchwrighthq/console/react';
 import { Button, Card } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { countText, languageLabel } from './labels.mts';
-import { barRows, ReadState } from './parts.tsx';
+import { barRows, LineSkeleton, ListBox, ReadState } from './parts.tsx';
 import { useAudienceRead } from './scope.mts';
 import type { LanguagesView } from './wire.mts';
 
 const TOP = 4;
 
+/** The rows of a column: the top values and the Others row. */
+const ROWS = TOP + 1;
+
+/** One column before the first answer: its subhead, its note line and its rows. */
+function PendingColumn(): ReactNode {
+  return (
+    <div className="lw-audience-columns" data-columns={1}>
+      <div className="lw-audience-column">
+        <LineSkeleton className="lw-audience-subhead" />
+        <LineSkeleton className="lw-audience-note" />
+        <ListBox rows={ROWS}>
+          <BarList label="Languages" rows={[]} loading loadingRows={ROWS} />
+        </ListBox>
+      </div>
+    </div>
+  );
+}
+
 function LanguageColumns({ data, all }: { data: LanguagesView | undefined; all: boolean }): ReactNode {
-  if (data === undefined) return <BarList label="Languages" rows={[]} loading loadingRows={TOP + 1} />;
+  if (data === undefined) return <PendingColumn />;
   return (
     <div className="lw-audience-columns" data-columns={data.columns.length}>
       {data.columns.map((c) => (
         <section key={c.key} aria-label={c.label} className="lw-audience-column">
           <h3 className="lw-audience-subhead">{c.label}</h3>
           <p className="lw-audience-note">{`Chosen by ${countText(c.chosenBy)} · ${shareLabel(c.total === 0 ? 0 : c.chosenBy / c.total)}`}</p>
-          <BarList label={`${c.label} languages`} rows={barRows(c.rows, languageLabel)} top={TOP} expanded={all} formatValue={countText} />
+          <ListBox rows={ROWS}>
+            <BarList label={`${c.label} languages`} rows={barRows(c.rows, languageLabel)} top={TOP} expanded={all} formatValue={countText} />
+          </ListBox>
         </section>
       ))}
     </div>

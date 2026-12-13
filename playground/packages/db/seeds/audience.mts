@@ -30,12 +30,13 @@ const LOCALES = ['en', 'ru', 'pt-BR'];
 
 type DeviceSeed = { surface: string; os: string; form: string; tgPlatform?: string; country: string };
 
+/** `os` takes the spelling of the auth user agent parser, which the device figures read. */
 const DEVICE_MIX: DeviceSeed[][] = [
-  [{ surface: 'browser', os: 'windows', form: 'desktop', country: 'DE' }],
-  [{ surface: 'pwa', os: 'android', form: 'phone', country: 'US' }],
+  [{ surface: 'browser', os: 'Windows', form: 'desktop', country: 'DE' }],
+  [{ surface: 'pwa', os: 'Android', form: 'phone', country: 'US' }],
   [
-    { surface: 'miniapp', os: 'ios', form: 'phone', tgPlatform: 'ios', country: 'BR' },
-    { surface: 'browser', os: 'macos', form: 'desktop', country: 'BR' },
+    { surface: 'miniapp', os: 'iOS', form: 'phone', tgPlatform: 'ios', country: 'BR' },
+    { surface: 'browser', os: 'macOS', form: 'desktop', country: 'BR' },
   ],
 ];
 

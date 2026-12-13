@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The Pages by SEO card: the pages of the configured engines ranked by clicks. With
 // `audience.pageEntity` the server groups pages by entity, and the card takes the entity noun as
-// its title ("Series by SEO") and links each row to the product page of the entity.
+// its title ("Notes by SEO") and links each row to the product page of the entity.
 import { DataGrid, type GridColumn, type GridQuery, Link } from '@launchwrighthq/console/react';
 import { Card } from '@launchwrighthq/ui/react';
 import { type ReactNode, useMemo } from 'react';

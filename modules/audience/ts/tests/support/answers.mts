@@ -117,7 +117,7 @@ export const SEO_PAGES: SeoPagesView = {
   pageSize: 10,
   total: 1,
   group: 'entity',
-  label: 'Series',
-  rows: [{ key: 'series-7', title: 'Midnight Files', href: '/series/7', clicks: 560, impressions: 2447, ctr: 560 / 2447, position: 2.7 }],
+  label: 'Notes',
+  rows: [{ key: 'note-7', title: 'Field notes', href: '/notes/7', clicks: 560, impressions: 2447, ctr: 560 / 2447, position: 2.7 }],
   otherClicks: 0,
 };

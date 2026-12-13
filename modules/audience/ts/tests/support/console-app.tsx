@@ -1,16 +1,19 @@
 /** @jsxImportSource react */
 // The Audience page in a ConsoleApp on jsdom, with a fetch that answers each console path from the
-// fixture answers and records every request URL.
+// fixture answers and records every request URL. A function answer may return a promise, so a test
+// can hold a read.
 import { type AudienceCardDef, ConsoleApp, type ConsoleHistory, createConsoleClient, createMemoryHistory, type Me } from '@launchwrighthq/console/react';
 import { createToastStore } from '@launchwrighthq/ui/react';
 import { render } from '@testing-library/react';
 import { AUDIENCE_PAGES } from '../../src/console/services/pages.mts';
+import { RANGES, rangeOptions } from '../../src/services/ranges.mts';
 import { acquisition, DEVICES, GEO_NEW, GEO_REVENUE, LANGUAGES, REACH, SEO_PAGES, seoQueries, TENANT } from './answers.mts';
 
 /** An answer per path under `/v1/console`. A function answer gets the request URL; undefined answers 404. */
-export type Answers = Record<string, unknown | ((url: URL) => unknown)>;
+export type Answers = Record<string, unknown | ((url: URL) => unknown | Promise<unknown>)>;
 
 export const DEFAULT_ANSWERS: Answers = {
+  '/audience/options': rangeOptions(RANGES),
   '/audience/geo': (url: URL) => (url.searchParams.get('metric') === 'revenue' ? GEO_REVENUE : GEO_NEW),
   '/audience/acquisition': (url: URL) =>
     acquisition((url.searchParams.get('by') ?? 'source') as Parameters<typeof acquisition>[0], url.searchParams.get('mode') === 'active' ? 'active' : 'new'),
@@ -56,7 +59,7 @@ export function mountAudience(opts: MountOptions = {}): Mounted {
     if (path.startsWith('/preferences/')) return Response.json({ key: decodeURIComponent(path.slice('/preferences/'.length)), value: null });
     const answer = answers[path];
     if (answer === undefined) return Response.json({ error: { code: 'http.not_found', message: 'Not found' } }, { status: 404 });
-    return Response.json(typeof answer === 'function' ? (answer as (u: URL) => unknown)(url) : answer);
+    return Response.json(typeof answer === 'function' ? await (answer as (u: URL) => unknown)(url) : answer);
   };
   const history = createMemoryHistory(opts.path ?? '/audience');
   const toasts = createToastStore({ setTimer: () => undefined, clearTimer: () => undefined });

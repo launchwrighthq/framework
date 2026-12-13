@@ -29,6 +29,7 @@ describe('DevicesCard', () => {
   it('reads the devices of the range the card picks', async () => {
     const { calls } = mountAudience();
     const card = await screen.findByRole('region', { name: 'Devices' });
+    await within(card).findByRole('list', { name: 'Telegram users by OS' });
     fireEvent.change(within(card).getByLabelText('Devices range'), { target: { value: 'today' } });
     await waitFor(() => expect(callsTo(calls, '/audience/devices').map((u) => u.searchParams.get('range'))).toEqual(['30d', 'today']));
   });

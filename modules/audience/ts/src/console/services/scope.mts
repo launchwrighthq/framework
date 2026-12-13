@@ -16,9 +16,11 @@ export interface AudienceScope {
   ranges: readonly CardRange[];
   /** The range each card starts on. */
   defaultRange: CardRange;
+  /** The options have answered. Until then a card draws its head and its placeholder, and reads nothing. */
+  ready: boolean;
 }
 
-export const AudienceScopeContext = createContext<AudienceScope>({ tenant: null, ranges: CARD_RANGES, defaultRange: DEFAULT_RANGE });
+export const AudienceScopeContext = createContext<AudienceScope>({ tenant: null, ranges: CARD_RANGES, defaultRange: DEFAULT_RANGE, ready: true });
 
 export interface CardRangeState {
   range: CardRange;
@@ -29,16 +31,22 @@ export interface CardRangeState {
 
 /**
  * The range of one card: the configured ranges that `offered` also names, starting on the page
- * default, or on the first of them when the card does not offer the default.
+ * default, or on the first of them when the card does not offer the default. The start follows
+ * the options when they answer after the card mounts; a range the operator picked stays.
  */
 export function useCardRange(offered: readonly CardRange[] = CARD_RANGES): CardRangeState {
   const scope = useContext(AudienceScopeContext);
   const ranges = useMemo(() => scope.ranges.filter((r) => offered.includes(r)), [scope.ranges, offered]);
-  const [range, setRange] = useState<CardRange>(() => (ranges.includes(scope.defaultRange) ? scope.defaultRange : (ranges[0] ?? scope.defaultRange)));
+  const [picked, setRange] = useState<CardRange | null>(null);
+  const start = ranges.includes(scope.defaultRange) ? scope.defaultRange : (ranges[0] ?? scope.defaultRange);
+  const range = picked !== null && ranges.includes(picked) ? picked : start;
   return { range, setRange, ranges };
 }
 
 export type RangeOptions = Pick<AudienceScope, 'ranges' | 'defaultRange'>;
+
+/** The ranges of the page until the options answer: the default only, so no card offers a range the config may leave out. */
+export const PENDING_OPTIONS: RangeOptions = { ranges: [DEFAULT_RANGE], defaultRange: DEFAULT_RANGE };
 
 /** Every range, for a server that predates `GET /audience/options`: it answers 404. */
 const EVERY_RANGE: RangeOptions = { ranges: CARD_RANGES, defaultRange: DEFAULT_RANGE };
@@ -73,7 +81,7 @@ export interface AudienceRead<T> {
  */
 export function useAudienceRead<T>(path: string, query: Query = {}): AudienceRead<T> {
   const { client } = useConsole();
-  const { tenant } = useContext(AudienceScopeContext);
+  const { tenant, ready } = useContext(AudienceScopeContext);
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries({ ...query, tenant })) if (v !== undefined && v !== null && v !== '') params.set(k, String(v));
   const question = `${path}?${params.toString()}`;
@@ -81,11 +89,11 @@ export function useAudienceRead<T>(path: string, query: Query = {}): AudienceRea
     (signal: AbortSignal) => client.get<T>(path, Object.fromEntries(new URLSearchParams(question.slice(path.length + 1))), signal).then((value) => ({ question, value })),
     [client, path, question],
   );
-  const poll = usePoll(load, null, { key: question, cacheKey: `audience:${question}` });
+  const poll = usePoll(load, null, { key: question, cacheKey: `audience:${question}`, skip: !ready });
   const answered = poll.data?.question === question;
   return useMemo(() => {
     const data = poll.data?.value;
-    const loading = poll.loading || (!answered && poll.error === null);
+    const loading = !ready || poll.loading || (!answered && poll.error === null);
     return { data, error: poll.error, loading, refreshing: loading && data !== undefined, refresh: poll.refresh };
-  }, [answered, poll.data, poll.error, poll.loading, poll.refresh]);
+  }, [ready, answered, poll.data, poll.error, poll.loading, poll.refresh]);
 }

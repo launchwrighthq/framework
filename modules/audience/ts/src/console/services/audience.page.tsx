@@ -4,7 +4,6 @@
 // the brand select scopes every card to one tenant. A product card of `audienceCards` sits after
 // the framework card that it names.
 import { AudienceCardContext, type AudienceCardDef, consolePage, useConsole } from '@launchwrighthq/console/react';
-import { BlockSkeleton } from '@launchwrighthq/ui/react';
 import { type ReactNode, useContext, useMemo } from 'react';
 import { AcquisitionCard } from './acquisition-card.tsx';
 import { AUDIENCE_CSS } from './audience-css.mts';
@@ -14,7 +13,7 @@ import { GeoCard } from './geo-card.tsx';
 import { LanguagesCard } from './languages-card.tsx';
 import { ReadState } from './parts.tsx';
 import { ReachCard } from './reach-card.tsx';
-import { type AudienceScope, AudienceScopeContext, type CardRange, type RangeOptions, useAudienceOptions } from './scope.mts';
+import { type AudienceScope, AudienceScopeContext, type CardRange, PENDING_OPTIONS, useAudienceOptions } from './scope.mts';
 import { SEO_RANGES } from './seo-grid.tsx';
 import { SeoPagesCard } from './seo-pages-card.tsx';
 import { SeoQueriesCard } from './seo-queries-card.tsx';
@@ -90,18 +89,18 @@ export function pageSlots(modules: readonly string[], can: (leaf: string | null)
   });
 }
 
-/** The height of the page placeholder while the configured ranges read: about one card. */
-const PENDING_HEIGHT = 320;
-
-/** The cards of the page. They mount once the ranges are in, so no card asks for a range the config leaves out. */
-function Cards({ tenant, options }: { tenant: string | null; options: RangeOptions }): ReactNode {
+/**
+ * The cards of the page. They draw their heads and placeholders at once, and read their figures once
+ * `ready`, so no card asks for a range the config leaves out. A product card takes its start range
+ * as a prop, so it mounts once the options are in.
+ */
+function Cards({ scope }: { scope: AudienceScope }): ReactNode {
   const { me, can } = useConsole();
   const products = useContext(AudienceCardContext);
-  const scope = useMemo(() => ({ tenant, ...options }), [tenant, options]);
   return (
     <AudienceScopeContext.Provider value={scope}>
       <div className="lw-audience-grid">
-        {pageSlots(me.modules, can, products, scope).map((slot) => (
+        {pageSlots(me.modules, can, scope.ready ? products : [], scope).map((slot) => (
           <div key={slot.key} className="lw-audience-slot" data-card={slot.key} data-wide={slot.wide ? 'true' : 'false'}>
             {slot.node}
           </div>
@@ -114,13 +113,17 @@ function Cards({ tenant, options }: { tenant: string | null; options: RangeOptio
 export default function Audience(): ReactNode {
   const [tenant, pick] = useBrand();
   const read = useAudienceOptions();
+  const options = read.data;
+  const scope = useMemo<AudienceScope>(() => ({ tenant, ...(options ?? PENDING_OPTIONS), ready: options !== undefined }), [tenant, options]);
   return (
     <div className="lw-audience">
       <style href="lw-audience" precedence="default">
         {AUDIENCE_CSS}
       </style>
       <BrandSelect tenant={tenant} onPick={pick} />
-      <ReadState read={read}>{(options) => (options === undefined ? <BlockSkeleton height={PENDING_HEIGHT} /> : <Cards tenant={tenant} options={options} />)}</ReadState>
+      {/* A failed read of the options shows its error with Retry above the cards. */}
+      <ReadState read={read}>{() => null}</ReadState>
+      <Cards scope={scope} />
     </div>
   );
 }

@@ -3,16 +3,8 @@
 import { devices } from '@launchwrighthq/auth/schema';
 import type { Db } from '@launchwrighthq/db';
 import { sql } from 'drizzle-orm';
+import { DEVICE_GROUPS, DEVICE_ROWS, type DeviceGroup } from './device-groups.mts';
 import type { RangeWindow } from './ranges.mts';
-
-export const DEVICE_GROUPS = ['telegram', 'pwa', 'web'] as const;
-export type DeviceGroup = (typeof DEVICE_GROUPS)[number];
-/** The OS rows of each group, in the order of the card. */
-export const DEVICE_ROWS: Record<DeviceGroup, readonly string[]> = {
-  telegram: ['ios', 'android', 'desktop', 'web', 'other'],
-  pwa: ['ios', 'android', 'desktop', 'other'],
-  web: ['desktop', 'android', 'ios', 'other'],
-};
 
 /** Per tenant, per group, per OS: distinct users. */
 export type DeviceCounts = Record<string, Record<string, Record<string, number>>>;

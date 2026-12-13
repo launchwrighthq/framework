@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
 // The Audience page in jsdom: the cards in page order, a card of a module that is off left out,
-// the brand select that scopes every card, and a product card after a named framework card.
+// the brand select that scopes every card, a product card after a named framework card, and the
+// card heads that draw before the configured ranges answer.
 import { type AudienceCardProps, clearPollCache } from '@launchwrighthq/console/react';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { OTHER_TENANT, TENANT } from '../../../support/answers.mts';
@@ -22,9 +23,12 @@ const TENANTS = [
   { id: OTHER_TENANT, name: 'Stories', slug: 'stories' },
 ];
 
+/** The values a select offers. */
+const offered = (select: HTMLElement): string[] => [...(select as HTMLSelectElement).options].map((o) => o.value);
+
 /** The card titles of the page, top to bottom, once the search console cards have answered. */
 async function cardTitles(): Promise<string[]> {
-  await screen.findByRole('region', { name: 'Series by SEO' });
+  await screen.findByRole('region', { name: 'Notes by SEO' });
   return [...document.querySelectorAll('.lw-audience-slot')].map((slot) => slot.querySelector('h2')?.textContent ?? '');
 }
 
@@ -49,7 +53,7 @@ describe('Audience page', () => {
       'Notifications',
       'Languages',
       'SEO keywords',
-      'Series by SEO',
+      'Notes by SEO',
     ]);
   });
 
@@ -98,7 +102,7 @@ describe('Audience page', () => {
   it('offers only the ranges of the config and starts each card on its default', async () => {
     const { calls } = mountAudience({ answers: { '/audience/options': { ranges: ['7d', 'all'], defaultRange: '7d' } } });
     const select = await screen.findByRole('combobox', { name: 'Geo range' });
-    expect([...(select as HTMLSelectElement).options].map((o) => o.value)).toEqual(['7d', 'all']);
+    await waitFor(() => expect(offered(select)).toEqual(['7d', 'all']));
     await screen.findByRole('list', { name: 'Users by source' });
     const ranged = ['/audience/geo', '/audience/acquisition', '/audience/devices'].flatMap((path) => callsTo(calls, path));
     expect(ranged.length).toBeGreaterThan(0);
@@ -109,7 +113,7 @@ describe('Audience page', () => {
     // The config default, today, is no search console range, so the cards start on 7d.
     const { calls } = mountAudience({ answers: { '/audience/options': { ranges: ['today', '7d', 'all'], defaultRange: 'today' } } });
     const select = await screen.findByRole('combobox', { name: 'SEO keywords range' });
-    expect([...(select as HTMLSelectElement).options].map((o) => o.value)).toEqual(['7d', 'all']);
+    await waitFor(() => expect(offered(select)).toEqual(['7d', 'all']));
     await waitFor(() => expect(callsTo(calls, '/audience/seo/queries').length).toBeGreaterThan(0));
     expect(new Set(callsTo(calls, '/audience/seo/queries').map((u) => u.searchParams.get('range')))).toEqual(new Set(['7d']));
     expect(callsTo(calls, '/audience/geo')[0]?.searchParams.get('range')).toBe('today');
@@ -133,11 +137,33 @@ describe('Audience page', () => {
   });
 
   it('offers every range when the server has no options endpoint', async () => {
-    // The default answers hold no options path, so it answers 404 http.not_found.
-    const { calls } = mountAudience();
+    // An undefined answer leaves the options path out, so it answers 404 http.not_found.
+    const { calls } = mountAudience({ answers: { '/audience/options': undefined } });
     const select = await screen.findByRole('combobox', { name: 'Geo range' });
-    expect([...(select as HTMLSelectElement).options].map((o) => o.value)).toEqual(['today', 'yesterday', '7d', '30d', 'all']);
+    await waitFor(() => expect(offered(select)).toEqual(['today', 'yesterday', '7d', '30d', 'all']));
     expect(callsTo(calls, '/audience/options')).toHaveLength(1);
+  });
+
+  it('draws every card head before the options answer and reads no figures until then', async () => {
+    let answer: (options: unknown) => void = () => undefined;
+    const options = new Promise<unknown>((resolve) => {
+      answer = resolve;
+    });
+    const { calls } = mountAudience({ modules: ['notify'], answers: { '/audience/options': () => options } });
+    await screen.findByRole('region', { name: 'Geo' });
+    const heads = [...document.querySelectorAll('.lw-audience-slot h2')].map((h) => h.textContent);
+    expect(heads).toEqual(['Geo', 'Users by search engine', 'Users by social media', 'Users by source', 'Users by channel', 'Devices', 'Notifications', 'Languages', 'SEO keywords', 'Pages by SEO']);
+    const select = screen.getByRole('combobox', { name: 'Geo range' }) as HTMLSelectElement;
+    // The select shows the page default and waits, in a disabled fieldset, for the configured ranges.
+    expect([select.value, offered(select)]).toEqual(['30d', ['30d']]);
+    expect(select.closest('fieldset')?.disabled).toBe(true);
+    expect(calls.filter((u) => u.pathname.startsWith('/v1/console/audience/') && !u.pathname.endsWith('/options'))).toEqual([]);
+    await act(async () => answer({ ranges: ['7d', 'all'], defaultRange: '7d' }));
+    await waitFor(() => expect(select.closest('fieldset')?.disabled).toBe(false));
+    expect([select.value, offered(select)]).toEqual(['7d', ['7d', 'all']]);
+    await screen.findByRole('list', { name: 'Users by source' });
+    const ranged = ['/audience/geo', '/audience/acquisition', '/audience/devices', '/audience/seo/queries'].flatMap((path) => callsTo(calls, path));
+    expect(new Set(ranged.map((u) => u.searchParams.get('range')))).toEqual(new Set(['7d']));
   });
 
   it('adds the page to the sidebar as Audience', async () => {

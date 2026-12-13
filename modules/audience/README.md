@@ -89,6 +89,10 @@ for `audience.cacheTtlMs` (60 s), shared by every replica. One replica computes 
 the others wait for its value. Devices, reach and languages read the snapshots of job
 `audience.snapshots`.
 
+The page draws each card head and its placeholder at once. The range select stays disabled, and
+no card reads its figures, until `options` answers. Each placeholder takes the height of the
+loaded card: a bar list keeps the height of its row limit and the Others row.
+
 ## Config keys
 
 Section `audience`:

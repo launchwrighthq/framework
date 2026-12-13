@@ -8,6 +8,8 @@ export const AUDIENCE_CSS = `
 .lw-audience-slot:empty { display: none; }
 @media (max-width: 1023px) { .lw-audience-grid { grid-template-columns: minmax(0, 1fr); } }
 .lw-audience-card-body { display: grid; gap: 16px; }
+.lw-audience-range { display: contents; margin: 0; padding: 0; border: 0; min-width: 0; }
+.lw-audience-line { box-sizing: border-box; width: 40%; padding: 5px 0; }
 .lw-audience-overline { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--lw-color-on-surface-variant); }
 .lw-audience-subhead { margin: 0 0 4px; font-size: 14px; font-weight: 500; color: var(--lw-color-on-surface-variant); }
 .lw-audience-note { margin: 0; color: var(--lw-color-on-surface-variant); font-variant-numeric: tabular-nums; }

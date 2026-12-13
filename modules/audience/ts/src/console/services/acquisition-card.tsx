@@ -5,7 +5,7 @@ import { BarList, type ChartRow, type ChartSeries, StackedBars } from '@launchwr
 import { Card, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { bucketLabel, countText, keyLabel } from './labels.mts';
-import { barRows, CardRangeSelect, ReadState } from './parts.tsx';
+import { barRows, CardRangeSelect, ListBox, ReadState } from './parts.tsx';
 import { useAudienceRead, useCardRange } from './scope.mts';
 import type { AcquisitionView } from './wire.mts';
 
@@ -52,7 +52,9 @@ function AcquisitionFigures({ data, title, othersLabel }: { data: AcquisitionVie
   const per = grain === 'hour' ? 'Per hour' : 'Per day';
   return (
     <>
-      <BarList label={title} rows={barRows(rows, keyLabel)} top={TOP} othersLabel={othersLabel} formatValue={countText} loading={data === undefined} loadingRows={TOP + 1} />
+      <ListBox rows={TOP + 1}>
+        <BarList label={title} rows={barRows(rows, keyLabel)} top={TOP} othersLabel={othersLabel} formatValue={countText} loading={data === undefined} loadingRows={TOP + 1} />
+      </ListBox>
       <p className="lw-audience-overline">{per}</p>
       <StackedBars
         rows={data === undefined ? [] : chartRows(data, top)}

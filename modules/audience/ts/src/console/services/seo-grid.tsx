@@ -11,6 +11,14 @@ import { AudienceScopeContext, type CardRange, useCardRange } from './scope.mts'
 
 export const SEO_RANGES: readonly CardRange[] = ['7d', '30d', 'all'];
 
+/**
+ * A read that waits until the options of the page answer: the grid keeps its placeholder, and the
+ * new grid key that `ready` brings aborts it.
+ */
+function untilAborted<T>(signal: AbortSignal): Promise<T> {
+  return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+}
+
 export interface SeoGrid<V, R> {
   /** The last answer, for the engines, the totals and the labels. */
   view: V | undefined;
@@ -29,7 +37,7 @@ export interface SeoGrid<V, R> {
  */
 export function useSeoGrid<V extends { engines: string[]; total: number }, R>(card: string, path: string, prefix: string, rowsOf: (view: V, query: GridQuery) => R[]): SeoGrid<V, R> {
   const { client } = useConsole();
-  const { tenant } = useContext(AudienceScopeContext);
+  const { tenant, ready } = useContext(AudienceScopeContext);
   const [params, setParams] = useSearchParams();
   const [engine, setEngine] = useState('');
   const { range, setRange, ranges } = useCardRange(SEO_RANGES);
@@ -37,6 +45,7 @@ export function useSeoGrid<V extends { engines: string[]; total: number }, R>(ca
   const [missing, setMissing] = useState(false);
   const source = useCallback(
     async (query: GridQuery, signal: AbortSignal): Promise<GridPage<R>> => {
+      if (!ready) return untilAborted(signal);
       const q = { range, engine: engine === '' ? undefined : engine, page: query.page, pageSize: query.pageSize, tenant: tenant ?? undefined };
       try {
         const answer = await client.get<V>(path, q, signal);
@@ -47,7 +56,7 @@ export function useSeoGrid<V extends { engines: string[]; total: number }, R>(ca
         throw err;
       }
     },
-    [client, path, range, engine, tenant, rowsOf],
+    [client, path, range, engine, tenant, rowsOf, ready],
   );
   // A new engine or range starts on page 1 of the grid.
   const firstPage = (): void => {
@@ -80,5 +89,5 @@ export function useSeoGrid<V extends { engines: string[]; total: number }, R>(ca
       />
     </>
   );
-  return { view, absent: missing || (view !== undefined && engines.length === 0), source, gridKey: `${engine}|${range}|${tenant ?? ''}`, actions };
+  return { view, absent: missing || (view !== undefined && engines.length === 0), source, gridKey: `${engine}|${range}|${tenant ?? ''}|${ready ? 'ready' : 'pending'}`, actions };
 }

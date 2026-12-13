@@ -60,7 +60,7 @@ export interface SeoPageRow extends SeoFigures {
 export interface SeoPagesAnswer {
   /** `page` rows, or `entity` rows grouped by `audience.pageEntity`. */
   group: 'page' | 'entity';
-  /** The label of the entity, such as `Series`; null for page rows. */
+  /** The label of the entity, such as `Notes`; null for page rows. */
   label: string | null;
   rows: SeoPageRow[];
   total: number;

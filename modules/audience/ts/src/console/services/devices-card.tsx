@@ -4,22 +4,26 @@
 import { BarList } from '@launchwrighthq/console/react';
 import { Card } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
+import { DEVICE_GROUPS, DEVICE_ROWS } from '../../services/device-groups.mts';
 import { countText, keyLabel } from './labels.mts';
 import { CardRangeSelect, ReadState } from './parts.tsx';
 import { useAudienceRead, useCardRange } from './scope.mts';
 import type { DevicesView } from './wire.mts';
 
-const GROUPS: Readonly<Record<DevicesView['groups'][number]['group'], string>> = { telegram: 'Telegram', pwa: 'Installed PWA', web: 'Web' };
+type Group = DevicesView['groups'][number];
 
-/** The rows of the placeholder before the first answer. */
-const LOADING_ROWS = 6;
+const GROUPS: Readonly<Record<Group['group'], string>> = { telegram: 'Telegram', pwa: 'Installed PWA', web: 'Web' };
 
+/** The groups before the first answer: every group with its OS rows, as the server sends them. */
+const PENDING: readonly Group[] = DEVICE_GROUPS.map((group) => ({ group, total: 0, rows: DEVICE_ROWS[group].map((os) => ({ os, users: 0 })) }));
+
+/** Each group with its OS rows. Before the first answer each list draws its placeholder at its row count. */
 function DeviceGroups({ data }: { data: DevicesView | undefined }): ReactNode {
-  if (data === undefined) return <BarList label="Users by device" rows={[]} loading loadingRows={LOADING_ROWS} />;
-  const all = data.groups.reduce((n, g) => n + g.total, 0);
+  const groups = data?.groups ?? PENDING;
+  const all = groups.reduce((n, g) => n + g.total, 0);
   return (
     <div className="lw-audience-groups">
-      {data.groups.map((g) => (
+      {groups.map((g) => (
         <section key={g.group} aria-label={GROUPS[g.group]}>
           <h3 className="lw-audience-overline">{GROUPS[g.group]}</h3>
           <BarList
@@ -27,6 +31,8 @@ function DeviceGroups({ data }: { data: DevicesView | undefined }): ReactNode {
             rows={g.rows.map((r) => ({ key: r.os, label: keyLabel(r.os), value: r.users, share: all === 0 ? 0 : r.users / all }))}
             expanded
             formatValue={countText}
+            loading={data === undefined}
+            loadingRows={g.rows.length}
           />
         </section>
       ))}

@@ -6,7 +6,7 @@ import { Card, MapSkeleton, Select, ToggleGroup } from '@launchwrighthq/ui/react
 import { lazy, type ReactNode, Suspense, useState } from 'react';
 import { countryLabel, countText, moneyFormat } from './labels.mts';
 import { MAP_HEIGHT, MAP_WIDTH } from './map-size.mts';
-import { barRows, CardRangeSelect, ReadState } from './parts.tsx';
+import { barRows, CardRangeSelect, ListBox, ReadState } from './parts.tsx';
 import { useAudienceRead, useCardRange } from './scope.mts';
 import type { GeoView } from './wire.mts';
 
@@ -43,7 +43,9 @@ function GeoFigures({ data, onCurrency }: { data: GeoView | undefined; onCurrenc
             onChange={(e) => onCurrency(e.target.value)}
           />
         ) : null}
-        <BarList label={`${label} by country`} rows={barRows(data?.rows ?? [], countryLabel)} top={TOP} formatValue={format} loading={loading} />
+        <ListBox rows={TOP + 1}>
+          <BarList label={`${label} by country`} rows={barRows(data?.rows ?? [], countryLabel)} top={TOP} formatValue={format} loading={loading} loadingRows={TOP + 1} />
+        </ListBox>
       </div>
     </div>
   );
