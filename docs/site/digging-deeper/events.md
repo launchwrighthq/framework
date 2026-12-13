@@ -17,8 +17,8 @@ sources:
   - modules/*/ts/src/events.mts
   - tools/repo/event-register.mts
 synced:
-  commit: d3d670711
-  hash: sha256:0891ad96669d0d51d2866c8109c10074d7a324552b9d571de7d2117b1312b91b
+  commit: 1eb258545
+  hash: sha256:c9e30eb94263fa86f0f08d57476fb6c10ca8d21ef2a80905549d0e711fb88ada
 ---
 
 # Events
@@ -339,6 +339,7 @@ Each service that changes a row that a consumer can see emits an event after the
 | `telegram` | `chatBlocked`, `chatUnblocked`, `botRoleGranted`, `botRoleRevoked` |
 | `lora` | `loraRegistered`, `loraReviewed` |
 | `llm` | `promptPublished`, `priceSet` |
+| `referrals` | `referralClaimed`, `referralConfirmed`, `referralRejected`, `rewardEarned` |
 
 `auth`, `payments`, `config`, `addressGone` and `endpointFailing` write the outbox row in the
 transaction of the change. The other events go through `app.events.emit()` with the executor of

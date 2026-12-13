@@ -175,6 +175,10 @@
         "link": "/reference/modules/rbac"
       },
       {
+        "text": "referrals",
+        "link": "/reference/modules/referrals"
+      },
+      {
         "text": "release",
         "link": "/reference/modules/release"
       },

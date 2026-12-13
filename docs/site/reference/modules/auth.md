@@ -23,6 +23,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | Methods | token `AUTH_METHODS`, `AuthMethodManager`; `MagicLinkMethod`, `EmailOtpMethod`, `PasswordMethod`, `TelegramInitDataMethod`, `TelegramOidcMethod`, `GoogleMethod`, `FakeMethod`; contract `AuthMethod` |
 | Sessions | token `SESSIONS`, `SessionService`: `create`, `verify`, `list`, `end`, `endAll`, `endWhere`, `revoke`, `revokeAll`, `actorOf` |
 | Users | token `USERS`, `UserRepository`: `find`, `canonical`, `findByEmail`, `create`, `setStatus`, `setTimezone`, `link`, `unlink`, `resolve` |
+| New users | token `USER_CREATED_HOOKS`, `UserCreatedHookRegistry`, contract `UserCreatedHook`: a sign-in that creates a user runs each hook in the transaction of the user row, with the visitor of the request; a failed hook rolls the user back. `resolve` takes the same step as `opts.created`. |
 | Account state | binds `ACCOUNTS` of the kernel: `blocked` for a blocked user, `deleted` for a missing or merged one, else `active`. The `api` module reads it. |
 | Devices | token `DEVICES`, `DeviceService`: `seen`, `list`, `rename`, `forget`, `timezoneOf` |
 | Visitors | token `VISITORS`, `VisitorService`: `ensure`, `find`, `touch`, `attach`, `claimFor`, `redeemClaim`, `setPending`, `takePending`, `purge` |

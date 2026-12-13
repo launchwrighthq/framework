@@ -7,6 +7,7 @@ sources:
   - modules/auth/ts/src/routes.mts
   - modules/auth/ts/src/provider.mts
   - modules/auth/ts/src/services/auth.mts
+  - modules/auth/ts/src/services/user-created-hooks.mts
   - modules/auth/ts/src/services/methods.mts
   - modules/auth/ts/src/services/second-factor.mts
   - modules/auth/ts/src/services/guard.mts
@@ -34,8 +35,8 @@ sources:
   - modules/auth/py/src/launchwright/auth/services/api_keys.py
   - modules/auth/ts/src/services/mail-rule.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:a4f4fcf14967e1e997a71c2a8b4dae0b8abaf6dd4edb608ef35ffa7036780b8e
+  commit: 1eb258545
+  hash: sha256:60a7d89791628536e9ef0ae6665a3e324093a2f7497db7379a1e3eff1eb51890
 ---
 
 # Authentication
@@ -55,6 +56,7 @@ synced:
   - [Google and Telegram](#google-and-telegram)
   - [Sign-In Errors](#sign-in-errors)
 - [Users and Identities](#users-and-identities)
+  - [Hooks on a New User](#user-created-hooks)
 - [Sessions](#sessions)
   - [Cookie and Bearer Sessions](#cookie-and-bearer-sessions)
   - [Session Lifetimes](#session-lifetimes)
@@ -356,6 +358,28 @@ each provider (`auth.identities.onePerProvider`). A second one gives 409 `auth.i
 `lw auth user export|erase|restore <user id>` exports or erases the data of one user across every
 module, and the status of an erased user is `erased`. See
 [Soft Delete and Erasure](../database/soft-delete-erasure.md#erasing-a-user).
+
+### Hooks on a New User {#user-created-hooks}
+
+A module that must write a fact of a new user in the same transaction as the user row registers a
+hook on `USER_CREATED_HOOKS`. A sign-in that creates a user runs each hook, lower `order` first.
+The hook gets `tx`, the tenant, the user id, the visitor of the request cookie, the provider of the
+first identity and the place. A failed hook rolls the new user back. The
+[Referrals](../payments-growth/referrals.md) module writes its claim this way:
+
+```ts
+import { USER_CREATED_HOOKS } from '@launchwrighthq/auth';
+
+app.get(USER_CREATED_HOOKS).register({
+  module: 'podcasts',
+  order: 50,
+  created: async (ctx) => {
+    await ctx.tx.insert(welcomeCredits).values({ tenantId: ctx.tenantId, userId: ctx.userId, credits: 10 });
+  },
+});
+```
+
+Register the hook in `boot()`. A second hook of one module throws `auth.user_created.duplicate`.
 
 ## Sessions {#sessions}
 

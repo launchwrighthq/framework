@@ -23,8 +23,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: 14848def6
-  hash: sha256:7c6600cf2524303db4715548c7e6d52b7e69c6d0a9491840502e6ac203e8d2e8
+  commit: 1eb258545
+  hash: sha256:1ae8c1c24596fb3e3cb29974a6ed6cade2eed55cdfafd28536d370aeef196137
 ---
 
 # Console Pages
@@ -155,10 +155,10 @@ const publish = useWrite((row: Row) => publishEpisode(row.id), { key: (row) => r
 
 `nav` has `group`, `label`, `icon` and `order`. Pages with one `group` share a sidebar section.
 The shell sorts known groups in this order: `overview`, `people`, `access`, `operations`,
-`content`, `integrations`, `commerce` and `settings`. A group outside the list comes after them, by
-name. `order` sorts the entries in a group, smaller first, and defaults to 100. `label` is a text
-or a translation key. A detail page, such as `/episodes/:id`, has no `nav`. Link to it from the
-grid with `onRowClick` or with a `link` column.
+`content`, `integrations`, `commerce`, `growth` and `settings`. A group outside the list comes
+after them, by name. `order` sorts the entries in a group, smaller first, and defaults to 100.
+`label` is a text or a translation key. A detail page, such as `/episodes/:id`, has no `nav`. Link
+to it from the grid with `onRowClick` or with a `link` column.
 
 ### Section Tabs {#section-tabs}
 
