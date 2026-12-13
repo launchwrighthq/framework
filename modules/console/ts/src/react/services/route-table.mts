@@ -1,7 +1,7 @@
 // The route table and the sidebar of the console, built from page meta, the operator's leaves,
 // the installed modules and the console kind. Both come from one filter, so they cannot drift.
 import type { ComponentType } from 'react';
-import type { ConsolePageMeta, NavMeta, PageEntry } from './page.mts';
+import { type ConsolePageMeta, type NavMeta, OPERATOR_KIND, type PageEntry } from './page.mts';
 import { matchPath } from './router.tsx';
 
 export interface ConsoleRoute {
@@ -52,6 +52,10 @@ export interface RouteTableInput {
   tenant: boolean;
   /** The order of the sidebar groups. Groups not in the list come after, by name. */
   groupOrder?: readonly string[];
+  /** The console kind of the bundle. Default `operator`. A page mounts only when its `kinds` list it. */
+  kind?: string;
+  /** The feature switches that are on (`me.features`). A page with a `feature` mounts only when it is here. */
+  features?: Iterable<string>;
 }
 
 export interface RouteTable {
@@ -61,9 +65,25 @@ export interface RouteTable {
 
 export const DEFAULT_GROUP_ORDER = ['overview', 'people', 'access', 'operations', 'content', 'integrations', 'commerce', 'growth', 'settings'];
 
-/** Why a page is not in the table, or null when it is. */
-export function exclusion(entry: PageEntry, held: ReadonlySet<string>, installed: ReadonlySet<string>, tenant: boolean): 'module' | 'permission' | 'scope' | null {
+/** The console kind and the switches that are on, for `exclusion`. */
+export interface KindFilter {
+  kind: string;
+  features: ReadonlySet<string>;
+}
+
+const OPERATOR_FILTER: KindFilter = { kind: OPERATOR_KIND, features: new Set() };
+
+/** Why a page is not in the table, or null when it is. A page made without `consolePage` counts as an operator page. */
+export function exclusion(
+  entry: PageEntry,
+  held: ReadonlySet<string>,
+  installed: ReadonlySet<string>,
+  tenant: boolean,
+  filter: KindFilter = OPERATOR_FILTER,
+): 'module' | 'kind' | 'feature' | 'permission' | 'scope' | null {
+  if (!(entry.page.meta.kinds ?? [OPERATOR_KIND]).includes(filter.kind)) return 'kind';
   if (entry.module !== undefined && !installed.has(entry.module)) return 'module';
+  if (entry.page.meta.feature !== undefined && !filter.features.has(entry.page.meta.feature)) return 'feature';
   if (tenant && entry.page.meta.scope === 'platform') return 'scope';
   if (!tenant && entry.page.meta.scope === 'tenant') return 'scope';
   if (entry.page.meta.permission !== null && !held.has(entry.page.meta.permission)) return 'permission';
@@ -74,9 +94,10 @@ export function exclusion(entry: PageEntry, held: ReadonlySet<string>, installed
 export function buildRouteTable(input: RouteTableInput): RouteTable {
   const held = new Set(input.permissions);
   const installed = new Set(input.modules);
+  const filter: KindFilter = { kind: input.kind ?? OPERATOR_KIND, features: new Set(input.features ?? []) };
   const byPath = new Map<string, ConsoleRoute>();
   for (const entry of input.pages) {
-    if (exclusion(entry, held, installed, input.tenant) !== null) continue;
+    if (exclusion(entry, held, installed, input.tenant, filter) !== null) continue;
     const { meta } = entry.page;
     byPath.set(meta.path, { path: meta.path, meta, module: entry.module, component: entry.page.default });
   }
@@ -136,4 +157,13 @@ export function resolveRoute(table: RouteTable, pathname: string): { route: Cons
     if (best === null || Object.keys(params).length < Object.keys(best.params).length) best = { route, params };
   }
   return best;
+}
+
+/**
+ * Where a user lands on `/` when no page answers it, for example a member without the overview
+ * leaf: the first sidebar entry. Null when `/` has a page or the sidebar is empty.
+ */
+export function landingPath(table: RouteTable): string | null {
+  if (resolveRoute(table, '/') !== null) return null;
+  return table.nav[0]?.items[0]?.href ?? null;
 }

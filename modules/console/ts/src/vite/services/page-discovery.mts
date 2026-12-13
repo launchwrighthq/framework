@@ -5,6 +5,7 @@ import { readdir } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import type { Plugin, ViteDevServer } from 'vite';
+import { definedKind, foldersOf, inFolders, KINDS_FILE, OPERATOR, readKindFolders } from './kinds.mts';
 
 /** The id that an app imports: `import { pages } from 'virtual:lw-console-pages'`. */
 export const PAGES_MODULE = 'virtual:lw-console-pages';
@@ -17,6 +18,8 @@ export interface PageDiscoveryOptions {
   suffix?: string;
   /** The module that gives `discoveredPages`. Default `@launchwrighthq/console/react`. */
   runtime?: string;
+  /** The allow list of the console kinds, relative to the Vite root. Default `console-kinds.json`. A kind bundle reads it. */
+  kinds?: string;
 }
 
 const posix = (path: string): string => (sep === '/' ? path : path.split(sep).join('/'));
@@ -53,15 +56,21 @@ function reloadOnChange(server: ViteDevServer, suffix: string): void {
   server.watcher.on('unlink', reload);
 }
 
-/** The Vite plugin. Add it to the console app config, then import `pages` from `virtual:lw-console-pages`. */
+/**
+ * The Vite plugin. Add it to the console app config, then import `pages` from `virtual:lw-console-pages`.
+ * In a kind bundle (`consoleKind()`), it takes only the page files in the folders of the kind.
+ */
 export function pageDiscovery(opts: PageDiscoveryOptions = {}): Plugin {
   const suffix = opts.suffix ?? '.page.tsx';
   const runtime = opts.runtime ?? '@launchwrighthq/console/react';
   let root: string | null = null;
+  let only: readonly string[] | null = null;
   return {
     name: 'lw-console-page-discovery',
     configResolved(config) {
       root = config.root;
+      const kind = definedKind(config.define);
+      only = kind === undefined || kind === OPERATOR ? null : foldersOf(readKindFolders(config.root, opts.kinds ?? KINDS_FILE), kind);
     },
     resolveId(id) {
       return id === PAGES_MODULE ? RESOLVED : null;
@@ -69,8 +78,9 @@ export function pageDiscovery(opts: PageDiscoveryOptions = {}): Plugin {
     async load(id) {
       if (id !== RESOLVED) return null;
       if (root === null) throw new LaunchwrightError('console.pages.root', 'pageDiscovery loaded its module before Vite resolved the config.');
-      const files = await findPageFiles(resolve(root, opts.dir ?? 'src'), suffix);
-      return pagesModuleCode(root, files, runtime);
+      const app = root;
+      const files = (await findPageFiles(resolve(app, opts.dir ?? 'src'), suffix)).filter((file) => only === null || inFolders(file, app, only));
+      return pagesModuleCode(app, files, runtime);
     },
     configureServer(server) {
       reloadOnChange(server, suffix);

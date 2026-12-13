@@ -7,13 +7,14 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useS
 import type { Me } from '../../services/wire.mts';
 import { type ConsoleClient, ConsoleApiError, createConsoleClient } from './client.mts';
 import { ConfirmProvider } from './confirm.tsx';
+import { ConsoleEnter, type ConsoleEnterClient, ENTER_PATH, type FragmentSource } from './enter.tsx';
 import { ConsoleContext, type ConsoleContextValue } from './context.tsx';
 import { clearPollCache, usePoll } from './data.mts';
 import { english, type Translate } from './i18n.mts';
 import type { PageEntry } from './page.mts';
 import { sectionPages } from './page-sections.tsx';
 import { type ReviewComponent, ReviewContext } from './review.tsx';
-import { buildRouteTable } from './route-table.mts';
+import { buildRouteTable, type RouteTable } from './route-table.mts';
 import { checkHeaderItems, HeaderItemContext, type HeaderItemDef } from './header-items.tsx';
 import { type ConsoleHistory, createBrowserHistory, RouterProvider, useLocation, useNavigate } from './router.tsx';
 import { Shell, type TenantSwitch, TenantSwitchContext } from './shell.tsx';
@@ -25,6 +26,18 @@ import { createStaleBundleReload, type StaleBundleReload } from './stale-bundle.
 import { type UserTabDef, UserTabContext } from './user-tabs.tsx';
 import { type WidgetDef, WidgetContext } from './widgets.tsx';
 import { type AudienceCardDef, AudienceCardContext } from './audience-cards.tsx';
+
+/** The enter route of a console that signs in by magic link (`/enter#t=<token>`). */
+export interface ConsoleEnterRoute {
+  /** Default `/enter`. */
+  path?: string;
+  /** Default: the `enter` call of `createConsoleSignInClient()`, `POST /auth/enter`. */
+  client?: ConsoleEnterClient;
+  /** The link of "Go home" on the expired screen. Default `/`. */
+  home?: string;
+  /** Default: the fragment of `window.location`. */
+  fragment?: FragmentSource;
+}
 
 /** The sign-in route of the console. */
 export interface ConsoleSignInRoute {
@@ -39,6 +52,12 @@ export interface ConsoleAppProps {
   pages: readonly PageEntry[];
   /** True for the tenant console: `platform` pages are left out. Build it with `tenantConsole()` too, so they also leave the bundle. */
   tenant?: boolean;
+  /** The console kind of the bundle, for example `partner`. Default `operator`. Only pages whose `kinds` list it mount. Build the bundle with `consoleKind()`, so the pages of other kinds also leave it. */
+  kind?: string;
+  /** The order of the sidebar groups of the kind, for example `['overview', 'grow', 'audience', 'money', 'setup']`. */
+  groups?: readonly string[];
+  /** The enter route of a magic link. Default: off. */
+  enter?: ConsoleEnterRoute | false;
   /** Default: same origin, `/v1/console`. */
   client?: ConsoleClient;
   /** Default: the browser history. */
@@ -101,6 +120,26 @@ interface SessionProps {
   signOutCall: (() => Promise<void>) | null;
 }
 
+/** The route table of `me`: the pages of the console kind whose leaf, module and switch `me` holds. Null before `me` answers. */
+function useRouteTable(app: ConsoleAppProps, me: Me | undefined, tenant: boolean): RouteTable | null {
+  const pages = useMemo(() => sectionPages(app.pages), [app.pages]);
+  return useMemo(
+    () =>
+      me === undefined
+        ? null
+        : buildRouteTable({
+            pages,
+            permissions: me.permissions,
+            modules: me.modules,
+            tenant,
+            ...(app.kind !== undefined ? { kind: app.kind } : {}),
+            ...(me.features !== undefined ? { features: me.features } : {}),
+            ...(app.groups !== undefined ? { groupOrder: app.groups } : {}),
+          }),
+    [me, pages, tenant, app.kind, app.groups],
+  );
+}
+
 /** One signed-in session: `me`, the route table and the shell. A sign-in mounts a new one. */
 function ConsoleSession({ app, client, t, toasts, staleBundle, signInPath, signOutCall }: SessionProps): ReactNode {
   const meLoad = useCallback((signal: AbortSignal) => client.get<Me>('/me', undefined, signal), [client]);
@@ -140,11 +179,7 @@ function ConsoleSession({ app, client, t, toasts, staleBundle, signInPath, signO
     shownTenant.current = tenantId;
   }
 
-  const pages = useMemo(() => sectionPages(app.pages), [app.pages]);
-  const table = useMemo(
-    () => (me.data === undefined ? null : buildRouteTable({ pages, permissions: me.data.permissions, modules: me.data.modules, tenant })),
-    [me.data, pages, tenant],
-  );
+  const table = useRouteTable(app, me.data, tenant);
 
   const value = useMemo<ConsoleContextValue | null>(() => {
     if (me.data === undefined) return null;
@@ -200,6 +235,16 @@ function signOutOf(client: ConsoleSignInClient | undefined): () => Promise<void>
   return client?.signOut?.bind(client) ?? createConsoleSignInClient().signOut;
 }
 
+/** The enter route with its defaults. A client without `enter` falls back to the default client of the `auth` routes. */
+function enterRoute(route: ConsoleEnterRoute): { path: string; client: ConsoleEnterClient; home: string; fragment?: FragmentSource } {
+  return {
+    path: route.path ?? ENTER_PATH,
+    client: route.client ?? { enter: createConsoleSignInClient().enter },
+    home: route.home ?? '/',
+    ...(route.fragment !== undefined ? { fragment: route.fragment } : {}),
+  };
+}
+
 export function ConsoleApp(props: ConsoleAppProps): ReactNode {
   if ('release' in props) {
     throw new Error('ConsoleApp: the release prop is removed. consolePreset stamps the release into the bundle (LW_RELEASE). Remove the prop.');
@@ -212,6 +257,7 @@ export function ConsoleApp(props: ConsoleAppProps): ReactNode {
     props.signIn === false ? null : { path: props.signIn?.path ?? SIGN_IN_PATH, client: props.signIn?.client ?? createConsoleSignInClient() },
   );
   const [signOutCall] = useState(() => (props.signOut === false ? null : signOutOf(props.signOut?.client ?? signIn?.client)));
+  const [enter] = useState(() => (props.enter === undefined || props.enter === false ? null : enterRoute(props.enter)));
   const translate = props.translate;
   const t = useCallback<Translate>(
     (key, vars) => {
@@ -231,8 +277,16 @@ export function ConsoleApp(props: ConsoleAppProps): ReactNode {
     void history.navigate(nextPath(location.search, signIn?.path ?? SIGN_IN_PATH), { replace: true });
   }, [history, location.search, signIn]);
 
+  const entered = useCallback(() => {
+    clearPollCache();
+    setSession((n) => n + 1);
+    void history.navigate('/', { replace: true });
+  }, [history]);
+
   const body =
-    signIn !== null && location.pathname === signIn.path ? (
+    enter !== null && location.pathname === enter.path ? (
+      <ConsoleEnter client={enter.client} t={t} onEntered={entered} brand={props.brand} home={enter.home} {...(enter.fragment !== undefined ? { fragment: enter.fragment } : {})} />
+    ) : signIn !== null && location.pathname === signIn.path ? (
       <ConsoleSignIn client={signIn.client} t={t} onSignedIn={signedIn} brand={props.brand} />
     ) : (
       <ConsoleSession
