@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from launchwright.db import uuidv7
 from sqlalchemy.dialects import postgresql
 
-__all__ = ['metadata', 'abtests_events', 'analytics_dirty_hours', 'analytics_events', 'analytics_rollup_state', 'analytics_rollups', 'analytics_snapshots', 'analytics_stat_buckets', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audit_log', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_hosts', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_message', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'webhooks_deliveries', 'webhooks_endpoints']
+__all__ = ['metadata', 'abtests_events', 'analytics_dirty_hours', 'analytics_events', 'analytics_rollup_state', 'analytics_rollups', 'analytics_snapshots', 'analytics_stat_buckets', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audit_log', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_hosts', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_message', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'referrals_claims', 'referrals_invite_counters', 'referrals_links', 'referrals_rate_history', 'referrals_reward_claims', 'referrals_reward_totals', 'referrals_rewards', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'webhooks_deliveries', 'webhooks_endpoints']
 
 metadata = sa.MetaData()
 
@@ -1441,6 +1441,138 @@ rbac_user_roles = sa.Table(
     sa.Index('rbac_user_roles_tenant_id_index', 'tenant_id', unique=False),
     sa.Index('rbac_user_roles_user_id_index', 'user_id', unique=False),
 )
+
+referrals_claims = sa.Table(
+    'referrals_claims',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('inviter_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('invitee_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('link_token', sa.Text(), nullable=False),
+    sa.Column('partner_link_id', sa.Uuid(as_uuid=False), nullable=True),
+    sa.Column('state', sa.Text(), nullable=False, server_default=sa.text("'pending'")),
+    sa.Column('signals', postgresql.JSONB(), nullable=False, server_default=sa.text("'[]'::jsonb")),
+    sa.Column('click_id', sa.Text(), nullable=True),
+    sa.Column('params', postgresql.JSONB(), nullable=True),
+    sa.Column('params_missing', postgresql.JSONB(), nullable=True),
+    sa.Column('landing_id', sa.Text(), nullable=True),
+    sa.Column('variant', sa.Text(), nullable=True),
+    sa.Column('language', sa.Text(), nullable=True),
+    sa.Column('offer', postgresql.JSONB(), nullable=True),
+    sa.Column('claimed_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('settled_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('reason', sa.Text(), nullable=True),
+    sa.Index('referrals_claims_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('referrals_claims_invitee_unique', 'invitee_id', unique=True),
+    sa.Index('referrals_claims_inviter', 'inviter_id', 'claimed_at', unique=False),
+    sa.Index('referrals_claims_state', 'state', 'claimed_at', unique=False),
+    sa.Index('referrals_claims_claimed', 'claimed_at', unique=False),
+)
+sa.Index('referrals_claims_inviter_click', referrals_claims.c['inviter_id'].asc().nulls_last(), referrals_claims.c['click_id'].asc().nulls_last(), unique=False, postgresql_where=sa.text('click_id is not null'))
+sa.Index('referrals_claims_partner_link', referrals_claims.c['partner_link_id'].asc().nulls_last(), referrals_claims.c['claimed_at'].asc().nulls_last(), unique=False, postgresql_where=sa.text('partner_link_id is not null'))
+sa.Index('referrals_claims_params_missing', referrals_claims.c['inviter_id'].asc().nulls_last(), referrals_claims.c['claimed_at'].asc().nulls_last(), unique=False, postgresql_where=sa.text('params_missing is not null'))
+
+referrals_invite_counters = sa.Table(
+    'referrals_invite_counters',
+    metadata,
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('user_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('opened', sa.Integer(), nullable=False, server_default=sa.text('0')),
+    sa.Column('shared', sa.Integer(), nullable=False, server_default=sa.text('0')),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.PrimaryKeyConstraint('user_id'),
+    sa.CheckConstraint('opened >= 0 and shared >= 0', name='referrals_invite_counters_nonnegative'),
+    sa.Index('referrals_invite_counters_tenant_id_index', 'tenant_id', unique=False),
+)
+
+referrals_links = sa.Table(
+    'referrals_links',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('token', sa.Text(), nullable=False),
+    sa.Column('owner_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('kind', sa.Text(), nullable=False, server_default=sa.text("'user'")),
+    sa.Column('partner_link_id', sa.Uuid(as_uuid=False), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Index('referrals_links_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('referrals_links_token_unique', 'tenant_id', 'token', unique=True),
+)
+sa.Index('referrals_links_user_owner_unique', referrals_links.c['owner_id'].asc().nulls_last(), unique=True, postgresql_where=sa.text("kind = 'user'"))
+sa.Index('referrals_links_partner_link', referrals_links.c['partner_link_id'].asc().nulls_last(), unique=False, postgresql_where=sa.text('partner_link_id is not null'))
+
+referrals_rate_history = sa.Table(
+    'referrals_rate_history',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('rates', postgresql.JSONB(), nullable=False),
+    sa.Column('from_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('actor_id', sa.Text(), nullable=True),
+    sa.Column('reason', sa.Text(), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.CheckConstraint('jsonb_array_length(rates) >= 1', name='referrals_rate_history_levels'),
+    sa.Index('referrals_rate_history_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('referrals_rate_history_from', 'tenant_id', 'from_at', unique=False),
+)
+
+referrals_reward_claims = sa.Table(
+    'referrals_reward_claims',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('user_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('key', sa.Text(), nullable=False),
+    sa.Column('amounts', postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Index('referrals_reward_claims_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('referrals_reward_claims_user_key_unique', 'user_id', 'key', unique=True),
+)
+
+referrals_reward_totals = sa.Table(
+    'referrals_reward_totals',
+    metadata,
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('user_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('kind', sa.Text(), nullable=False),
+    sa.Column('earned', sa.BigInteger(), nullable=False, server_default=sa.text('0')),
+    sa.Column('claimed', sa.BigInteger(), nullable=False, server_default=sa.text('0')),
+    sa.Column('cancelled', sa.BigInteger(), nullable=False, server_default=sa.text('0')),
+    sa.Column('earned_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.PrimaryKeyConstraint('user_id', 'kind'),
+    sa.CheckConstraint('earned - claimed - cancelled >= 0', name='referrals_reward_totals_left_nonnegative'),
+    sa.CheckConstraint('earned >= 0 and claimed >= 0 and cancelled >= 0', name='referrals_reward_totals_parts_nonnegative'),
+    sa.Index('referrals_reward_totals_tenant_id_index', 'tenant_id', unique=False),
+)
+
+referrals_rewards = sa.Table(
+    'referrals_rewards',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('earner_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('source_user_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('depth', sa.Integer(), nullable=False),
+    sa.Column('source_kind', sa.Text(), nullable=False),
+    sa.Column('source_id', sa.Text(), nullable=False),
+    sa.Column('kind', sa.Text(), nullable=False),
+    sa.Column('amount', sa.BigInteger(), nullable=False),
+    sa.Column('value_minor', sa.BigInteger(), nullable=False, server_default=sa.text('0')),
+    sa.Column('currency', sa.CHAR(3), nullable=True),
+    sa.Column('base_amount', sa.BigInteger(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('cancelled_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('folded_at', sa.DateTime(timezone=True), nullable=True),
+    sa.CheckConstraint('amount > 0', name='referrals_rewards_amount_positive'),
+    sa.CheckConstraint('depth >= 1', name='referrals_rewards_depth_positive'),
+    sa.Index('referrals_rewards_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('referrals_rewards_source_unique', 'source_kind', 'source_id', 'earner_id', 'kind', unique=True),
+    sa.Index('referrals_rewards_earner', 'earner_id', 'created_at', unique=False),
+    sa.Index('referrals_rewards_earner_source', 'earner_id', 'source_user_id', unique=False),
+    sa.Index('referrals_rewards_source_user', 'source_user_id', unique=False),
+)
+sa.Index('referrals_rewards_unfolded', referrals_rewards.c['created_at'].asc().nulls_last(), unique=False, postgresql_where=sa.text('folded_at is null'))
 
 telegram_blocked = sa.Table(
     'telegram_blocked',

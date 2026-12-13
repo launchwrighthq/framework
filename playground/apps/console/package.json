@@ -11,6 +11,7 @@
     "@launchwrighthq/broadcasts": "workspace:*",
     "@launchwrighthq/console": "workspace:*",
     "@launchwrighthq/modals": "workspace:*",
+    "@launchwrighthq/referrals": "workspace:*",
     "@launchwrighthq/theme-default": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
