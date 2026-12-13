@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.26.0 (2026-12-13)
+
+### Fixes
+- wait for the Caddy admin API and mount the Caddy folder (b8c7894)
+
 ## 0.25.2 (2026-12-12)
 
 ### Features
