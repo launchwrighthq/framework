@@ -4,6 +4,24 @@ export { canonicalPath, checkSignedUrl, SIGNED_URL_PARAMS, type SignedUrlCheck, 
 export { type CrawlerContext, CRAWLER_UA, createEdgeApp, type EdgeAppOptions, isCrawler, SSR_HEADER } from './services/edge-app.mts';
 export { type ShellOptions, shellStep } from './services/shell.mts';
 export {
+  type EdgeApp,
+  type EmailHandler,
+  type EmailMessage,
+  refuseWorkerHandlers,
+  type ScheduledEvent,
+  type ScheduledHandler,
+  WORKER_HANDLERS_KEY,
+  type WorkerContext,
+  type WorkerEnv,
+  type WorkerHandlers,
+  workerHandlers,
+  type WorkerModule,
+  workersEntry,
+  type WorkerTriggers,
+  workerTriggers,
+  withWorkerHandlers,
+} from './services/worker-handlers.mts';
+export {
   GEO_HEADERS,
   type GeoInfo,
   ORIGIN_SECRET_HEADER,

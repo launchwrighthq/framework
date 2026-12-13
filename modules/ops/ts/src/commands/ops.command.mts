@@ -3,8 +3,9 @@ import { type App, LaunchwrightError } from '@launchwrighthq/kernel';
 import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
 import { renderCostJson, renderCostText, renderStatusJson, renderStatusText } from '../services/render.mts';
 import { OPS_MONITOR, OPS_REPORT } from '../tokens.mts';
+import { STATUS_EDGE_USAGE, statusEdge, type StatusEdgeOptions } from './status-edge.mts';
 
-export interface OpsCommandOptions {
+export interface OpsCommandOptions extends Omit<StatusEdgeOptions, 'out' | 'err'> {
   /** The project's app, booted with the ops provider. */
   app: App;
   out: (line: string) => void;
@@ -14,6 +15,7 @@ export interface OpsCommandOptions {
 const USAGE = [
   'usage: lw ops status [--json]                 probe every supplier under ops.status.drivers',
   '       lw ops cost [--month YYYY-MM] [--json]  the cost of a month, with a basis per number (default: this month)',
+  ...STATUS_EDGE_USAGE,
 ];
 
 function usage(opts: OpsCommandOptions, problem?: string): number {
@@ -41,12 +43,23 @@ function flags(args: string[], opts: OpsCommandOptions, allowMonth: boolean): { 
  * `lw ops cost` exits 0, also when a source is not priced: the report names it. A bad month exits 2.
  */
 async function status(args: string[], opts: OpsCommandOptions): Promise<number> {
+  if (args[0] === 'edge') return edge(args.slice(1), opts);
   const f = flags(args, opts, false);
   if (!f) return 2;
   const results = await opts.app.get(OPS_MONITOR).check();
   if (f.json) opts.out(renderStatusJson(results));
   else for (const line of renderStatusText(results)) opts.out(line);
   return results.every((r) => r.ok) ? 0 : 1;
+}
+
+/** `lw ops status edge build|deploy`. A usage error exits 2 with the usage. */
+async function edge(args: string[], opts: OpsCommandOptions): Promise<number> {
+  try {
+    return await statusEdge(args, opts);
+  } catch (err) {
+    if (!(err instanceof UsageError)) throw err;
+    return usage(opts, err.message);
+  }
 }
 
 async function cost(args: string[], opts: OpsCommandOptions): Promise<number> {
@@ -69,6 +82,8 @@ export const opsCommand = {
   name: 'ops',
   summary: 'Probe supplier balances and health, and report the cost of a month',
   app: 'boot' as const,
+  // `lw ops status edge deploy` reads the Worker secrets from the env file and deploys through the edge module.
+  subcommands: { status: { needs: ['edge', 'envFileValues'], optionalModules: ['edge'] } },
   async run(args: string[], opts: OpsCommandOptions): Promise<number> {
     const [subcommand, ...rest] = args;
     if (subcommand === 'status') return status(rest, opts);

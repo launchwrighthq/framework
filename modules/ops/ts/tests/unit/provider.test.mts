@@ -40,6 +40,15 @@ describe('opsProvider', () => {
     expect(err.message).toContain('.env.production');
   });
 
+  it.each([
+    [{ status: { drivers: { fake: { intervalMs: 60_000 } } } }, 'ops.status.drivers.fake.intervalMs'],
+    [{ status: { drivers: { fake: { warnBelow: 10, criticalBelow: 30 } } } }, 'ops.status.drivers.fake.criticalBelow'],
+    [{ status: { accounts: [{ driver: 'fake', label: 'a', minBalance: 5, criticalBelow: 8 }] } }, 'ops.status.accounts.0.criticalBelow'],
+  ])('refuses a probe interval under 5 minutes or a critical floor above the warn floor (%#)', (config, key) => {
+    // The config schema refuses these keys when the app is made, before boot.
+    expect(() => createApp({ providers: [opsProvider], config: { ops: config }, env: 'production' })).toThrow(`key "${key}" is invalid`);
+  });
+
   it('the monitor probes every configured supplier and alerts once per window through the log sink', async () => {
     const lines: string[] = [];
     const app = createApp({
@@ -54,7 +63,7 @@ describe('opsProvider', () => {
     expect((await app.get(OPS_MONITOR).check())[0]?.alerted).toBe(false);
     const alerts = lines.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l.msg === 'ops alert');
     expect(alerts).toEqual([
-      expect.objectContaining({ level: 'error', module: 'ops', key: 'ops.status.fake', severity: 'critical', suppressed: 0 }),
+      expect.objectContaining({ level: 'warn', module: 'ops', key: 'ops.status.fake', severity: 'warning', suppressed: 0 }),
     ]);
     await app.shutdown();
   });

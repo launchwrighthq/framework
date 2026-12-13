@@ -1,0 +1,97 @@
+{
+  "supplier": "fal",
+  "source": "fal Platform API v1, GET /account/billing?expand=credits, https://fal.ai/docs/platform-apis/v1/account/billing (answer and error examples of its OpenAPI)",
+  "config": {
+    "apiKey": "fal-sekret-0203",
+    "minBalance": 10
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fal.ai/v1/account/billing?expand=credits",
+          "headers": {
+            "authorization": "Key fal-sekret-0203"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "username": "my-team",
+            "credits": {
+              "current_balance": 24.5,
+              "currency": "USD"
+            }
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fal.ai/v1/account/billing?expand=credits",
+          "headers": {
+            "authorization": "Key fal-sekret-0203"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "username": "my-team",
+            "credits": {
+              "current_balance": 3.2,
+              "currency": "USD"
+            }
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fal.ai/v1/account/billing?expand=credits",
+          "headers": {
+            "authorization": "Key fal-sekret-0203"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "error": {
+              "type": "authorization_error",
+              "message": "Authentication required"
+            }
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.fal.ai/v1/account/billing?expand=credits",
+          "headers": {
+            "authorization": "Key fal-sekret-0203"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "username": "my-team"
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "balance": {
+        "minor": 2450,
+        "currency": "USD"
+      }
+    }
+  }
+}

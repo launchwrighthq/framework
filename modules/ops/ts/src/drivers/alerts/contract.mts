@@ -24,10 +24,15 @@ export interface Alert extends AlertInput {
 }
 
 /**
- * Where the alert relay delivers. The default sink writes to the kernel logger.
- * The `notify` module adds sinks for its channels with `extend()`. A failed delivery rejects
- * with LaunchwrightError `ops.alerts.deliver`.
+ * Where the alert relay delivers. The default sink writes to the kernel logger. The `status`
+ * sink of `@launchwrighthq/ops/status` carries each alert to the status app. A project adds a
+ * sink with `extend()`. A failed delivery rejects with LaunchwrightError `ops.alerts.deliver`.
  */
 export interface AlertSink extends Driver {
   deliver(alert: Alert): Promise<void>;
+  /**
+   * Optional: the condition of `key` is over. `AlertRelay.clear()` calls it when the key has a
+   * delivered alert. A failure rejects with `ops.alerts.deliver`.
+   */
+  resolve?(key: string, at: Date): Promise<void>;
 }

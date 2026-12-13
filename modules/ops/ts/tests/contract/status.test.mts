@@ -3,6 +3,13 @@ import { runContract } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
 import { AwsStatusProbe } from '../../src/services/aws-drivers.mts';
 import {
+  AnthropicStatusProbe,
+  AnticaptchaStatusProbe,
+  BackblazeStatusProbe,
+  CapsolverStatusProbe,
+  GrizzlysmsStatusProbe,
+  SmspoolStatusProbe,
+  TwocaptchaStatusProbe,
   BunnyStatusProbe,
   CloudflareStatusProbe,
   ContaboStatusProbe,
@@ -27,6 +34,12 @@ import {
   type StatusReading,
   VastStatusProbe,
   WebshareStatusProbe,
+  FalStatusProbe,
+  HiggsfieldStatusProbe,
+  NeonStatusProbe,
+  ResendStatusProbe,
+  TextverifiedStatusProbe,
+  VoidmobStatusProbe,
 } from '../../src/index.mts';
 import { statusContract } from '../../src/testing/index.mts';
 import { loadAwsFixture, stubCostExplorer } from '../support/aws-stub.mts';
@@ -43,6 +56,13 @@ type ProbeClass = new (cfg: Record<string, unknown>, opts: HttpOptions) => Statu
 const SERVICE_KEY = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey;
 
 const HTTP: Array<[string, ProbeClass]> = [
+  ['anthropic', AnthropicStatusProbe],
+  ['backblaze', BackblazeStatusProbe],
+  ['capsolver', CapsolverStatusProbe],
+  ['2captcha', TwocaptchaStatusProbe],
+  ['anticaptcha', AnticaptchaStatusProbe],
+  ['smspool', SmspoolStatusProbe],
+  ['grizzlysms', GrizzlysmsStatusProbe],
   ['runpod', RunpodStatusProbe],
   ['vast', VastStatusProbe],
   ['hetzner', HetznerStatusProbe],
@@ -62,6 +82,12 @@ const HTTP: Array<[string, ProbeClass]> = [
   ['openai', OpenaiStatusProbe],
   ['openrouter', OpenrouterStatusProbe],
   ['redis-cloud', RedisCloudStatusProbe],
+  ['neon', NeonStatusProbe],
+  ['resend', ResendStatusProbe],
+  ['fal', FalStatusProbe],
+  ['higgsfield', HiggsfieldStatusProbe],
+  ['textverified', TextverifiedStatusProbe],
+  ['voidmob', VoidmobStatusProbe],
 ];
 
 function configOf(fixture: HttpFixture): Record<string, unknown> {
@@ -199,6 +225,123 @@ describe('status probe answers beyond the contract', () => {
 
   it('reads a redis cloud card that expires inside the window as not ok', async () => {
     expect(await on('redis-cloud', 'low', RedisCloudStatusProbe)).toEqual({ ok: false, detail: '2 subscriptions active, card ending 4242 expires in 19 days' });
+  });
+});
+
+describe('status probe answers of the billing and captcha suppliers', () => {
+  const on = (name: string, scenario: string, Probe: ProbeClass, config?: Record<string, unknown>) => probeOn(Probe, loadFixture('status', name), scenario, config).probe.probe();
+  /** The anthropic fixture with the admin key alone: the scenario without its models request. */
+  const adminOnly = (scenario: HttpFixture['scenarios'][string]) => {
+    const fixture = loadFixture('status', 'anthropic');
+    const { adminKey, maxMonthlySpend } = fixture.config;
+    return probeOn(AnthropicStatusProbe, { ...fixture, scenarios: { only: scenario } }, 'only', { adminKey, maxMonthlySpend }).probe.probe();
+  };
+
+  it('keeps the anthropic reading when the admin key cannot read the cost report', async () => {
+    expect(await on('anthropic', 'notAdmin', AnthropicStatusProbe)).toEqual({ ok: true, detail: 'key accepted; adminKey cannot read the cost report (it must be an Admin API key)' });
+  });
+
+  it('reads the anthropic spend with the admin key alone', async () => {
+    const healthy = loadFixture('status', 'anthropic').scenarios.healthy ?? [];
+    expect(await adminOnly(healthy.slice(1))).toEqual({ ok: true, quota: { used: 42.76, limit: 200, unit: 'USD' }, detail: '42.76 of 200 USD spent this month' });
+  });
+
+  it('reads a refused anthropic admin key alone as a rejected credential', async () => {
+    const cost = loadFixture('status', 'anthropic').scenarios.notAdmin?.[1];
+    if (!cost) throw new Error('the anthropic fixture lost its notAdmin cost exchange');
+    await expect(adminOnly([{ ...cost, response: { status: 401, json: { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } } } }])).rejects.toMatchObject({ code: 'ops.status.auth' });
+  });
+
+  it('refuses an anthropic spend ceiling without an admin key', () => {
+    expect(() => new AnthropicStatusProbe({ apiKey: 'sk-ant-sekret', maxMonthlySpend: 10 })).toThrow(/adminKey/);
+  });
+
+  it('refuses an anthropic config with no key at all', () => {
+    expect(() => new AnthropicStatusProbe({})).toThrow(/adminKey/);
+  });
+
+  it('reads a backblaze transaction cap as not ok with the code', async () => {
+    expect(await on('backblaze', 'low', BackblazeStatusProbe)).toEqual({ ok: false, detail: 'B2 refuses calls: transaction_cap_exceeded' });
+  });
+
+  it('reads another backblaze 403 as a rejected credential', async () => {
+    await expect(on('backblaze', 'forbidden', BackblazeStatusProbe)).rejects.toMatchObject({ code: 'ops.status.auth' });
+  });
+
+  it('reads a capsolver denied key on HTTP 400 as a rejected credential', async () => {
+    await expect(on('capsolver', 'deniedOn400', CapsolverStatusProbe)).rejects.toMatchObject({ code: 'ops.status.auth' });
+  });
+
+  it('reads a 2captcha error code that is not about the key as an HTTP error that names the code', async () => {
+    await expect(on('2captcha', 'noMethod', TwocaptchaStatusProbe)).rejects.toMatchObject({ code: 'ops.status.http', message: '2captcha: getBalance answered ERROR_NO_SUCH_METHOD' });
+  });
+
+  it('reads the anti-captcha balance in USD against the minBalance floor', async () => {
+    expect(await on('anticaptcha', 'low', AnticaptchaStatusProbe)).toEqual({ ok: false, balance: { minor: 120, currency: 'USD' }, detail: '1.20 USD left, below the floor of 5' });
+  });
+
+  it('reads the smspool balance string in USD', async () => {
+    expect(await on('smspool', 'healthy', SmspoolStatusProbe)).toEqual({ ok: true, balance: { minor: 4250, currency: 'USD' }, detail: '42.50 USD left' });
+  });
+
+  it('reads the grizzlysms ACCESS_BALANCE line in the configured currency', async () => {
+    const config = { ...loadFixture('status', 'grizzlysms').config, currency: 'EUR' };
+    expect(await on('grizzlysms', 'healthy', GrizzlysmsStatusProbe, config)).toEqual({ ok: true, balance: { minor: 4250, currency: 'EUR' }, detail: '42.50 EUR left' });
+  });
+
+  it('reads a grizzlysms protocol word as an HTTP error, and the error never holds the key', async () => {
+    const err = await on('grizzlysms', 'region', GrizzlysmsStatusProbe).then(
+      () => undefined,
+      (e: unknown) => e as { code: string; message: string; context: unknown },
+    );
+    expect(err).toMatchObject({ code: 'ops.status.http', message: 'grizzlysms: getBalance answered SERVICE_UNAVAILABLE_REGION' });
+    expect(JSON.stringify({ message: err?.message, context: err?.context })).not.toContain('sekret');
+  });
+});
+
+describe('status probe answers of neon, resend, textverified and gemini', () => {
+  const on = (name: string, scenario: string, Probe: ProbeClass, config?: Record<string, unknown>) => probeOn(Probe, loadFixture('status', name), scenario, config).probe.probe();
+
+  it('reads the neon project nearest to its quota', async () => {
+    expect(await on('neon', 'low', NeonStatusProbe)).toEqual({
+      ok: false,
+      quota: { used: 97, limit: 100, unit: 'compute hours' },
+      detail: '2 projects, project shiny-wind-028834 used 97 of 100 compute hours (97.0%), at or over the 85% ceiling',
+    });
+  });
+
+  it('reads neon projects without a quota as a key check only', async () => {
+    const fixture = loadFixture('status', 'neon');
+    const healthy = fixture.scenarios.healthy ?? [];
+    const noQuota = healthy.map((ex, i) => (i === 1 ? { ...ex, response: { ...ex.response, json: healthy[2]?.response.json } } : ex));
+    const run = probeOn(NeonStatusProbe, { ...fixture, scenarios: { healthy: noQuota } }, 'healthy');
+    expect(await run.probe.probe()).toEqual({ ok: true, detail: 'key accepted, 2 projects, no project sets a compute or active time quota' });
+  });
+
+  it('names each resend domain that is not verified', async () => {
+    expect(await on('resend', 'low', ResendStatusProbe)).toEqual({ ok: false, detail: '1 of 2 domains not verified: news.example.com (temporary_failure)' });
+  });
+
+  it('reads a resend sending-only key as a rejected credential', async () => {
+    await expect(on('resend', 'restricted', ResendStatusProbe)).rejects.toMatchObject({ code: 'ops.status.auth' });
+  });
+
+  it('keeps the textverified user name out of the reading', async () => {
+    const r = await on('textverified', 'healthy', TextverifiedStatusProbe);
+    expect(r).toEqual({ ok: true, balance: { minor: 123456, currency: 'USD' }, detail: '1234.56 USD left' });
+    expect(JSON.stringify(r)).not.toContain('ops@example.com');
+  });
+
+  it('sends the gemini key in a header and never in the URL', async () => {
+    const fixture = loadFixture('status', 'gemini');
+    const http = replay(fixture);
+    const urls: string[] = [];
+    const fetch: HttpOptions['fetch'] = (url, init) => {
+      urls.push(url);
+      return http.fetch(url, init);
+    };
+    await new GeminiStatusProbe(configOf(fixture), optionsOf(fixture, fetch)).probe();
+    expect(urls.filter((u) => u.includes(String(fixture.config.apiKey)))).toEqual([]);
   });
 });
 

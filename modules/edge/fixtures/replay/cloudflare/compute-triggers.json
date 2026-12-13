@@ -1,0 +1,186 @@
+{
+  "source": "Cloudflare API v4 Workers script upload with a kv_namespace binding (https://developers.cloudflare.com/api/resources/workers/subresources/scripts/methods/update/), the KV namespace list and create (https://developers.cloudflare.com/api/resources/kv/subresources/namespaces/) and the cron triggers of a script (https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/schedules/methods/update/), in the envelope shape. Ids, etags and times are fixture values.",
+  "cases": {
+    "deploy creates the KV namespace, binds it and sets the cron triggers": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/storage/kv/namespaces?per_page=100",
+          "headers": {
+            "authorization": "Bearer test-cloudflare-token"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": [
+              {
+                "id": "8dc2d7f3a0e14e4fb3a2f1b9c1d4e5f6",
+                "title": "other",
+                "supports_url_encoding": true
+              }
+            ],
+            "result_info": {
+              "page": 1,
+              "per_page": 100,
+              "count": 1,
+              "total_count": 1
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/storage/kv/namespaces",
+          "headers": {
+            "authorization": "Bearer test-cloudflare-token"
+          },
+          "body": {
+            "title": "lw-edge-status"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "id": "5b1e0c7a9d2f4e6a8c3b1d0e2f4a6c8e",
+              "title": "lw-edge-status",
+              "supports_url_encoding": true
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/scripts/lw-edge",
+          "headers": {
+            "authorization": "Bearer test-cloudflare-token"
+          },
+          "bodyContains": [
+            "name=\"metadata\"",
+            "\"type\":\"kv_namespace\"",
+            "\"name\":\"STATUS_KV\"",
+            "\"namespace_id\":\"5b1e0c7a9d2f4e6a8c3b1d0e2f4a6c8e\"",
+            "export default {};"
+          ]
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "id": "lw-edge",
+              "etag": "7c2f0a4e9b1d3c5e7f9a1b3c5d7e9f1a"
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/scripts/lw-edge/schedules",
+          "headers": {
+            "authorization": "Bearer test-cloudflare-token"
+          },
+          "body": [
+            {
+              "cron": "* * * * *"
+            }
+          ]
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "schedules": [
+                {
+                  "cron": "* * * * *",
+                  "created_on": "2026-12-13T10:00:00.000000Z",
+                  "modified_on": "2026-12-13T10:00:00.000000Z"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "deploy binds the KV namespace of the same title that exists": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/storage/kv/namespaces?per_page=100",
+          "headers": {
+            "authorization": "Bearer test-cloudflare-token"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": [
+              {
+                "id": "8dc2d7f3a0e14e4fb3a2f1b9c1d4e5f6",
+                "title": "other",
+                "supports_url_encoding": true
+              },
+              {
+                "id": "5b1e0c7a9d2f4e6a8c3b1d0e2f4a6c8e",
+                "title": "lw-edge-status",
+                "supports_url_encoding": true
+              }
+            ],
+            "result_info": {
+              "page": 1,
+              "per_page": 100,
+              "count": 2,
+              "total_count": 2
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/scripts/lw-edge",
+          "headers": {
+            "authorization": "Bearer test-cloudflare-token"
+          },
+          "bodyContains": [
+            "name=\"metadata\"",
+            "\"type\":\"kv_namespace\"",
+            "\"name\":\"STATUS_KV\"",
+            "\"namespace_id\":\"5b1e0c7a9d2f4e6a8c3b1d0e2f4a6c8e\"",
+            "export default {};"
+          ]
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "id": "lw-edge",
+              "etag": "7c2f0a4e9b1d3c5e7f9a1b3c5d7e9f1a"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

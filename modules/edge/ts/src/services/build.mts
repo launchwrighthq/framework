@@ -5,11 +5,18 @@
 // one ES module with no imports. The edge runtimes have no Node built-ins (Fastly Compute has
 // none, Workers and Bunny have only a part), so the build replaces each Node-only import of the
 // framework with a small shim. A shim that is called at run time throws `edge.runtime.unavailable`.
-import { mkdir, writeFile } from 'node:fs/promises';
+//
+// Before the bundle, the build bundles the app module alone and imports it in Node, to read the
+// Worker handlers (`scheduled`, `email`) of the app. So the module code of the app runs once at
+// build time, without the stamp of the build.
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { LaunchwrightError, type Stamp } from '@launchwrighthq/kernel';
-import type { Plugin } from 'esbuild';
+import { pathToFileURL } from 'node:url';
+import { devStamp, LaunchwrightError, type Stamp, STAMP_VARS, stampConfig } from '@launchwrighthq/kernel';
+import type { BuildOptions, Plugin } from 'esbuild';
 import { stampModuleSource } from '../app/services/edge-stamp.mts';
+import { refuseWorkerHandlers, type WorkerTriggers, workerTriggers } from '../app/services/worker-handlers.mts';
 
 /** The compute targets of the edge app. */
 export const EDGE_TARGETS = ['workers', 'fastly', 'bunny'] as const;
@@ -35,6 +42,8 @@ export interface EdgeBuildResult {
   bytes: number;
   /** Every input file of the bundle, relative to the working directory. */
   inputs: string[];
+  /** The cron expressions and the email handler of the app. Only a workers bundle has any. */
+  triggers: WorkerTriggers;
 }
 
 const SHIM_NAMESPACE = 'lw-edge-shim';
@@ -103,14 +112,46 @@ const SHIMS: Record<string, string> = {
 /** The module that writes the stamp. ES module imports run in order, so it runs before the app module. */
 const STAMP_MODULE = 'lw-edge:stamp';
 
-/** The entry module of each target: it imports the app and hands it to the runtime entry of `http`. */
+/** The module of the Worker handlers, which the entry of each target imports. */
+const HANDLERS_MODULE = join(dirname(new URL(import.meta.url).pathname), '..', 'app', 'services', 'worker-handlers.mts');
+
+/**
+ * The entry module of each target: it imports the app and hands it to the runtime entry. The
+ * workers entry adds the `scheduled` and `email` handlers. The other entries refuse an app with one.
+ */
 function entrySource(appPath: string, target: EdgeTarget, stamped: boolean): string {
   const app = JSON.stringify(appPath);
+  const handlers = JSON.stringify(HANDLERS_MODULE);
   const lines = [...(stamped ? [`import ${JSON.stringify(STAMP_MODULE)};`] : []), `import app from ${app};`, "import { entries } from '@launchwrighthq/http';"];
-  if (target === 'workers') lines.push('export default entries.workers(app);');
-  if (target === 'fastly') lines.push('entries.fastly(app);');
-  if (target === 'bunny') lines.push('entries.bunny(app);');
+  lines.push(`import { refuseWorkerHandlers, workersEntry } from ${handlers};`);
+  if (target === 'workers') lines.push('export default workersEntry(app);');
+  if (target === 'fastly') lines.push("refuseWorkerHandlers(app, 'fastly');", 'entries.fastly(app);');
+  if (target === 'bunny') lines.push("refuseWorkerHandlers(app, 'bunny');", 'entries.bunny(app);');
   return `${lines.join('\n')}\n`;
+}
+
+/** One line per Worker trigger of a build: each cron, and the email handler. */
+export function triggerLines(triggers: WorkerTriggers): string[] {
+  return [...triggers.crons.map((cron) => `cron ${cron}`), ...(triggers.email ? ['email handler'] : [])];
+}
+
+/** The stamp of config section `stamp`, or `devStamp()` when the config has none. Throws `edge.stamp.invalid`. */
+export function configStamp(config: Record<string, unknown> | undefined): Stamp {
+  const raw = config?.stamp;
+  if (raw === undefined) return devStamp();
+  const parsed = stampConfig.safeParse(raw);
+  if (!parsed.success) throw new LaunchwrightError('edge.stamp.invalid', `config section stamp is invalid: ${parsed.error.message}`, { cause: parsed.error });
+  return parsed.data;
+}
+
+/** The Worker variables of a stamp: `LW_VERSION`, `LW_RELEASE`, `LW_COMMIT` and `LW_BUILT_AT`. */
+export function stampVars(stamp: Stamp): Record<string, string> {
+  return {
+    [STAMP_VARS.version]: stamp.version,
+    [STAMP_VARS.release]: stamp.release,
+    ...(stamp.commit !== null ? { [STAMP_VARS.commit]: stamp.commit } : {}),
+    [STAMP_VARS.builtAt]: stamp.builtAt,
+  };
 }
 
 /**
@@ -142,39 +183,33 @@ function edgePlugin(stamp: Stamp | undefined): Plugin {
   };
 }
 
-/**
- * Bundles the edge app for one target into `outfile`. The bundle is one ES module with no
- * imports. Throws `edge.build.failed` with the esbuild messages.
- */
-export async function buildEdgeApp(opts: EdgeBuildOptions): Promise<EdgeBuildResult> {
-  if (!EDGE_TARGETS.includes(opts.target)) {
-    throw new LaunchwrightError('edge.build.target', `Unknown edge target "${opts.target}". Use one of: ${EDGE_TARGETS.join(', ')}.`, {
-      context: { target: opts.target },
-    });
-  }
-  const { build } = await import('esbuild');
-  const entry = resolve(opts.entry);
-  const outfile = resolve(opts.outfile);
+/** The esbuild options of one bundle of `contents`, an entry module beside the app module `entry`. */
+function bundleOptions(contents: string, entry: string, opts: EdgeBuildOptions, stamp: Stamp | undefined): BuildOptions & { write: false; metafile: true } {
   const here = dirname(new URL(import.meta.url).pathname);
-  let result;
+  return {
+    stdin: { contents, resolveDir: dirname(entry), sourcefile: `lw-edge-${opts.target}.mjs`, loader: 'js' },
+    bundle: true,
+    format: 'esm',
+    platform: 'neutral',
+    target: 'es2022',
+    mainFields: ['module', 'main'],
+    conditions: opts.target === 'workers' ? ['workerd', 'worker', 'import', 'default'] : ['worker', 'import', 'default'],
+    // The package folder of this module, so the generated entry finds `@launchwrighthq/http`.
+    nodePaths: [...(opts.nodePaths ?? []), join(here, '..', '..', 'node_modules')],
+    minify: opts.minify ?? false,
+    write: false,
+    metafile: true,
+    logLevel: 'silent',
+    legalComments: 'none',
+    plugins: [edgePlugin(stamp)],
+  };
+}
+
+/** Runs esbuild. Throws `edge.build.failed` with the esbuild messages. */
+async function runBuild(options: BuildOptions & { write: false; metafile: true }, opts: EdgeBuildOptions) {
+  const { build } = await import('esbuild');
   try {
-    result = await build({
-      stdin: { contents: entrySource(entry, opts.target, opts.stamp !== undefined), resolveDir: dirname(entry), sourcefile: `lw-edge-${opts.target}.mjs`, loader: 'js' },
-      bundle: true,
-      format: 'esm',
-      platform: 'neutral',
-      target: 'es2022',
-      mainFields: ['module', 'main'],
-      conditions: opts.target === 'workers' ? ['workerd', 'worker', 'import', 'default'] : ['worker', 'import', 'default'],
-      // The package folder of this module, so the generated entry finds `@launchwrighthq/http`.
-      nodePaths: [...(opts.nodePaths ?? []), join(here, '..', '..', 'node_modules')],
-      minify: opts.minify ?? false,
-      write: false,
-      metafile: true,
-      logLevel: 'silent',
-      legalComments: 'none',
-      plugins: [edgePlugin(opts.stamp)],
-    });
+    return await build(options);
   } catch (err) {
     const errors = (err as { errors?: Array<{ text: string; location?: { file: string; line: number } | null }> }).errors ?? [];
     const lines = errors.map((e) => (e.location ? `${e.location.file}:${e.location.line}: ${e.text}` : e.text));
@@ -183,10 +218,56 @@ export async function buildEdgeApp(opts: EdgeBuildOptions): Promise<EdgeBuildRes
       context: { target: opts.target, entry: opts.entry },
     });
   }
+}
+
+/**
+ * The Worker handlers of the app module: a bundle of the app alone, imported in Node. Throws
+ * `edge.build.handlers` for a handler that the target cannot run, and `edge.build.triggers` when
+ * the app module fails to load.
+ */
+async function readTriggers(entry: string, opts: EdgeBuildOptions): Promise<WorkerTriggers> {
+  const result = await runBuild({ ...bundleOptions(`import app from ${JSON.stringify(entry)};\nexport default app;\n`, entry, opts, undefined), minify: false }, opts);
+  const code = result.outputFiles[0]?.contents;
+  if (code === undefined) throw new LaunchwrightError('edge.build.failed', `The ${opts.target} build of ${opts.entry} wrote no file`);
+  const dir = await mkdtemp(join(tmpdir(), 'lw-edge-triggers-'));
+  let app: unknown;
+  try {
+    const file = join(dir, 'app.mjs');
+    await writeFile(file, code);
+    try {
+      app = ((await import(pathToFileURL(file).href)) as { default?: unknown }).default;
+    } catch (cause) {
+      throw new LaunchwrightError('edge.build.triggers', `The edge app module ${opts.entry} failed to load in Node, so its Worker handlers are unknown`, {
+        cause,
+        context: { entry: opts.entry },
+      });
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+  if (opts.target !== 'workers') refuseWorkerHandlers(app, opts.target);
+  return workerTriggers(app);
+}
+
+/**
+ * Bundles the edge app for one target into `outfile`. The bundle is one ES module with no
+ * imports. Throws `edge.build.failed` with the esbuild messages, and `edge.build.handlers` for a
+ * `scheduled` or `email` handler on a target other than workers.
+ */
+export async function buildEdgeApp(opts: EdgeBuildOptions): Promise<EdgeBuildResult> {
+  if (!EDGE_TARGETS.includes(opts.target)) {
+    throw new LaunchwrightError('edge.build.target', `Unknown edge target "${opts.target}". Use one of: ${EDGE_TARGETS.join(', ')}.`, {
+      context: { target: opts.target },
+    });
+  }
+  const entry = resolve(opts.entry);
+  const outfile = resolve(opts.outfile);
+  const triggers = await readTriggers(entry, opts);
+  const result = await runBuild(bundleOptions(entrySource(entry, opts.target, opts.stamp !== undefined), entry, opts, opts.stamp), opts);
   const output = result.outputFiles[0];
   if (output === undefined) throw new LaunchwrightError('edge.build.failed', `The ${opts.target} build of ${opts.entry} wrote no file`);
   await mkdir(dirname(outfile), { recursive: true });
   await writeFile(outfile, output.contents);
   const inputs = Object.keys(result.metafile.inputs).map((p) => (isAbsolute(p) ? relative(process.cwd(), p) : p));
-  return { target: opts.target, outfile, bytes: output.contents.byteLength, inputs };
+  return { target: opts.target, outfile, bytes: output.contents.byteLength, inputs, triggers };
 }

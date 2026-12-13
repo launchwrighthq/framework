@@ -20,15 +20,18 @@
   "dependencies": {
     "@aws-sdk/client-cost-explorer": "~3.1165.0",
     "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/edge": "workspace:*",
     "@launchwrighthq/http": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
     "@launchwrighthq/queue": "workspace:*",
     "@launchwrighthq/secrets": "workspace:*",
-    "drizzle-orm": "^0.45.4"
+    "drizzle-orm": "^0.45.4",
+    "postal-mime": "^4.2.1"
   },
   "devDependencies": {
     "@launchwrighthq/gpu": "workspace:*",
     "@launchwrighthq/telegram": "workspace:*",
+    "@launchwrighthq/webhooks": "workspace:*",
     "@types/node": "^22.19.0",
     "typescript": "~6.0.3",
     "vitest": "^5.1.0"

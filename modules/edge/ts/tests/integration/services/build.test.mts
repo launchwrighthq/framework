@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Stamp } from '@launchwrighthq/kernel';
+import { tmpDir } from '@launchwrighthq/testing';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildEdgeApp, EDGE_TARGETS, type EdgeTarget } from '../../../src/index.mts';
-import { EDGE_STAMP_KEY, RELEASE_HEADER, signUrl } from '../../../src/app/index.mts';
+import { EDGE_STAMP_KEY, RELEASE_HEADER, signUrl, type WorkerModule } from '../../../src/app/index.mts';
+import { WORKER_APP_SEEN } from '../../support/app/worker-app.mts';
 import { APP_DIR } from '../../support/providers.mts';
 
 const ENTRY = join(APP_DIR, 'edge-app.mts');
@@ -164,5 +166,42 @@ describe('buildEdgeApp', () => {
     const err = await buildEdgeApp({ entry: join(dir, 'missing.mts'), target: 'workers', outfile: join(dir, 'out.mjs') }).catch((e: unknown) => e);
     expect(err).toMatchObject({ code: 'edge.build.failed' });
     expect((err as Error).message).toContain('missing.mts');
+  });
+
+  it('gives an app without Worker handlers no triggers', async () => {
+    const dir = await tmpDir();
+    const out = await buildEdgeApp({ entry: ENTRY, target: 'workers', outfile: join(dir, 'w.mjs') });
+    expect(out.triggers).toEqual({ crons: [], email: false });
+  });
+});
+
+describe('the edge app with Worker handlers', () => {
+  const WORKER_ENTRY = join(APP_DIR, 'worker-app.mts');
+
+  afterEach(() => {
+    delete (globalThis as Record<string, unknown>)[WORKER_APP_SEEN];
+  });
+
+  it('builds for workers with its triggers, and the bundle exports scheduled and email beside fetch', async () => {
+    const dir = await tmpDir();
+    const file = join(dir, 'workers.mjs');
+    const out = await buildEdgeApp({ entry: WORKER_ENTRY, target: 'workers', outfile: file });
+    expect(out.triggers).toEqual({ crons: ['*/5 * * * *'], email: true });
+    const worker = (await import(`${pathToFileURL(file).href}?t=${Date.now()}`)) as { default: Required<WorkerModule> };
+    expect((await worker.default.fetch(new Request('https://w.test/x'))).status).toBe(200);
+    await worker.default.scheduled({ cron: '*/5 * * * *', scheduledTime: 0 }, { NAME: 'env-value' });
+    const rejected: string[] = [];
+    const message = { from: 'a@x.test', to: 'alerts@x.test', headers: new Headers(), raw: new Blob(['x']).stream(), rawSize: 1, setReject: (r: string) => rejected.push(r) };
+    await worker.default.email(message);
+    expect((globalThis as Record<string, unknown>)[WORKER_APP_SEEN]).toEqual([{ cron: '*/5 * * * *', env: 'env-value' }, { to: 'alerts@x.test' }]);
+    expect(rejected).toEqual(['test reject']);
+  });
+
+  it('refuses to build an app with Worker handlers for fastly and bunny', async () => {
+    const dir = await tmpDir();
+    for (const target of ['fastly', 'bunny'] as const) {
+      const err = await buildEdgeApp({ entry: WORKER_ENTRY, target, outfile: join(dir, `${target}.mjs`) }).catch((e: unknown) => e);
+      expect(err).toMatchObject({ code: 'edge.build.handlers', context: { target, parts: ['scheduled', 'email'] } });
+    }
   });
 });

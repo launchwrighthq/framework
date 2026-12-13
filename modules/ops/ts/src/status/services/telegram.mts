@@ -136,13 +136,15 @@ export class TelegramBotApi {
     return new TelegramError(code, `telegram ${method}: ${errorCode} ${description}`, { context: { method, errorCode, description } });
   }
 
-  /** Posts a message in HTML. Returns its id. */
-  async sendMessage(chatId: string, html: string): Promise<number> {
+  /** Posts a message in HTML, as a reply to `replyTo` when given. Returns its id. */
+  async sendMessage(chatId: string, html: string, replyTo?: number): Promise<number> {
     const msg = await this.call<{ message_id: number }>('sendMessage', {
       chat_id: chatId,
       text: html,
       parse_mode: 'HTML',
       link_preview_options: { is_disabled: true },
+      // A reply to a deleted message still goes out, as a plain message.
+      ...(replyTo === undefined ? {} : { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } }),
     });
     return msg.message_id;
   }

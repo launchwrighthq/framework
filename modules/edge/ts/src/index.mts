@@ -9,7 +9,7 @@ export { builtinDrivers, builtinOptionKeys, type ProviderDrivers } from './servi
 export { canonicalPath, checkSignedUrl, SIGNED_URL_PARAMS, type SignedUrlCheck, signUrl } from './services/signed-url.mts';
 export { type CapabilityDrivers, type CapabilitySpec, desiredState, SPECS } from './services/specs.mts';
 export { canonical, diffState, type EdgeChange, type EdgeState, type Json, showValue } from './services/state.mts';
-export { buildEdgeApp, EDGE_TARGETS, type EdgeBuildOptions, type EdgeBuildResult, type EdgeTarget } from './services/build.mts';
+export { buildEdgeApp, configStamp, EDGE_TARGETS, type EdgeBuildOptions, type EdgeBuildResult, type EdgeTarget, stampVars, triggerLines } from './services/build.mts';
 export { type DesiredEntry, type DesiredStack, parseDesiredStack, readDesiredStacks } from './services/desired.mts';
 export { applyStack, type ApplyResult, formatPlan, type PlanItem, type PlanSummary, planStack, type StackPlan, summarize } from './services/plan.mts';
 export { isIgnoredPath, looksSecret, readStaticFolder, type StaticFolderOptions } from './services/static-folder.mts';

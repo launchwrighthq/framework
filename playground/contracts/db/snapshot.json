@@ -8102,6 +8102,263 @@
     },
     {
       "module": "ops",
+      "key": "status_chat",
+      "identifier": "ops_status_chat",
+      "name": "ops_status_chat",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "chatId",
+          "name": "chat_id",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "title",
+          "name": "title",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "state",
+          "name": "state",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'off'"
+        },
+        {
+          "key": "level",
+          "name": "level",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'warning'"
+        },
+        {
+          "key": "sources",
+          "name": "sources",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'\"all\"'::jsonb"
+        },
+        {
+          "key": "quietFrom",
+          "name": "quiet_from",
+          "type": "smallint",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "quietTo",
+          "name": "quiet_to",
+          "type": "smallint",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "home",
+          "name": "home",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "false"
+        },
+        {
+          "key": "updatedAt",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "ops",
+      "key": "status_event",
+      "identifier": "ops_status_event",
+      "name": "ops_status_event",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "source",
+          "name": "source",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "key",
+          "name": "key",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "severity",
+          "name": "severity",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "state",
+          "name": "state",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "title",
+          "name": "title",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "body",
+          "name": "body",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "labels",
+          "name": "labels",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'{}'::jsonb"
+        },
+        {
+          "key": "link",
+          "name": "link",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "mailMessageId",
+          "name": "mail_message_id",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        },
+        {
+          "key": "routing",
+          "name": "routing",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'{}'::jsonb"
+        },
+        {
+          "key": "messages",
+          "name": "messages",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'{}'::jsonb"
+        },
+        {
+          "key": "resolvedAt",
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "mail_message_id"
+          ],
+          "unique": true
+        },
+        {
+          "name": null,
+          "columns": [
+            "key",
+            "created_at"
+          ],
+          "unique": false
+        },
+        {
+          "name": null,
+          "columns": [
+            "created_at"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "ops",
       "key": "status_message",
       "identifier": "ops_status_message",
       "name": "ops_status_message",
@@ -8151,6 +8408,149 @@
           "primaryKey": false,
           "unique": false,
           "default": "now()"
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "ops",
+      "key": "status_mute",
+      "identifier": "ops_status_mute",
+      "name": "ops_status_mute",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "pattern",
+          "name": "pattern",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "until",
+          "name": "until",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "setBy",
+          "name": "set_by",
+          "type": "bigint",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "ops",
+      "key": "status_target",
+      "identifier": "ops_status_target",
+      "name": "ops_status_target",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "name",
+          "name": "name",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "url",
+          "name": "url",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "state",
+          "name": "state",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'unknown'"
+        },
+        {
+          "key": "failCount",
+          "name": "fail_count",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
+        },
+        {
+          "key": "passCount",
+          "name": "pass_count",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
+        },
+        {
+          "key": "edgeFailCount",
+          "name": "edge_fail_count",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
+        },
+        {
+          "key": "changedAt",
+          "name": "changed_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "lastBatchAt",
+          "name": "last_batch_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "lastCheckAt",
+          "name": "last_check_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
         }
       ],
       "primaryKey": [],

@@ -15,7 +15,6 @@
 //      answer with `x-lw-ssr: 1` carries the head of the origin already and skips it.
 import { createApp, jsonLogger, LaunchwrightError, type Logger, messageOf } from '@launchwrighthq/kernel';
 import { buildHonoApp, CRAWLER_UA, HTTP_MIDDLEWARE, HTTP_SIZING, isCrawler, type Middleware, type RequestContext, routes, type Sizing } from '@launchwrighthq/http';
-import type { Hono } from 'hono';
 import { canonicalPath, checkSignedUrl } from '../../services/signed-url.mts';
 import { type OriginHeaderOptions, originHeaders, type ResponseHeaderOptions, responseHeaders } from './edge-headers.mts';
 import { edgeStamp } from './edge-stamp.mts';
@@ -24,6 +23,7 @@ import { type ImageRouteOptions, serveImage } from './images.mts';
 import { canonicalLocalePath, type StandaloneSegments } from './locale.mts';
 import { type RobotsOptions, robotsTxt } from './robots.mts';
 import { type ShellOptions, shellStep } from './shell.mts';
+import { type EdgeApp, withWorkerHandlers } from './worker-handlers.mts';
 
 export { CRAWLER_UA, isCrawler };
 
@@ -112,10 +112,11 @@ function originRequest(origin: string, req: Request, edge: OriginHeaderOptions |
 
 /**
  * Builds the edge app. The result is a Hono app; `lw edge build` wraps it in the entry of a target.
+ * On Workers, `scheduled` and `email` of the result add the cron and Email Routing handlers.
  * Every answer carries `x-lw-release` with the release of the bundle stamp (`edgeStamp`). Throws
  * `edge.app.release` for the removed option `responseHeaders.release`.
  */
-export function createEdgeApp(opts: EdgeAppOptions): Hono {
+export function createEdgeApp(opts: EdgeAppOptions): EdgeApp {
   if (opts.responseHeaders !== undefined && 'release' in opts.responseHeaders) {
     throw new LaunchwrightError('edge.app.release', 'responseHeaders.release is removed: the edge app sends the release id of the stamp that lw edge build writes. Remove the option.');
   }
@@ -222,5 +223,5 @@ export function createEdgeApp(opts: EdgeAppOptions): Hono {
       );
     }
   });
-  return buildHonoApp(app, [table]);
+  return withWorkerHandlers(buildHonoApp(app, [table]));
 }

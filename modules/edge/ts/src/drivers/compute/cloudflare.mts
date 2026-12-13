@@ -11,11 +11,17 @@ interface RouteWire {
   script?: string;
 }
 
+interface NamespaceWire {
+  id: string;
+  title: string;
+}
+
 /**
  * Cloudflare Workers. `deploy` uploads the bundle as an ES module worker
  * (`PUT /accounts/{account}/workers/scripts/{name}`, multipart). The desired state is the Worker
  * routes of the zone (`zoneId`): `route <pattern>` runs the script. Only the routes need the zone,
- * so a deploy without routes, such as one to `workers.dev`, runs without `zoneId`.
+ * so a deploy without routes, such as one to `workers.dev`, runs without `zoneId`. A bundle with
+ * `crons` sets the cron triggers of the script after the upload.
  */
 export class CloudflareComputeDriver extends EdgeBaseDriver<ComputeSettings> implements ComputeDriver {
   private readonly api: CloudflareApi;
@@ -90,6 +96,7 @@ export class CloudflareComputeDriver extends EdgeBaseDriver<ComputeSettings> imp
       ...Object.entries(bundle.vars ?? {}).map(([name, text]) => ({ type: 'plain_text', name, text })),
       ...Object.entries(bundle.secrets ?? {}).map(([name, text]) => ({ type: 'secret_text', name, text })),
     ];
+    for (const [name, title] of Object.entries(bundle.kvNamespaces ?? {})) bindings.push({ type: 'kv_namespace', name, namespace_id: await this.namespaceId(title) });
     const assets = bundle.assets === undefined ? undefined : { jwt: await this.uploadAssets(bundle.name, bundle.assets), ...(bundle.assetsConfig !== undefined ? { config: bundle.assetsConfig } : {}) };
     if (assets !== undefined) bindings.push({ type: 'assets', name: 'ASSETS' });
     const metadata = {
@@ -103,8 +110,21 @@ export class CloudflareComputeDriver extends EdgeBaseDriver<ComputeSettings> imp
     const out = await this.api.call<{ id?: string; etag?: string }>('PUT', `/accounts/${this.api.account()}/workers/scripts/${encodeURIComponent(bundle.name)}`, undefined, {
       raw: form,
     });
+    if (bundle.crons !== undefined) {
+      const schedules = bundle.crons.map((cron) => ({ cron }));
+      await this.api.call('PUT', `/accounts/${this.api.account()}/workers/scripts/${encodeURIComponent(bundle.name)}/schedules`, schedules);
+    }
     const url = bundle.workersDev === undefined ? undefined : await this.workersDev(bundle.name, bundle.workersDev);
     return { name: bundle.name, ...(out?.etag !== undefined ? { version: out.etag } : {}), ...(url !== undefined ? { url } : {}) };
+  }
+
+  /** The id of the Workers KV namespace `title`. Creates the namespace when the account has none of that title. */
+  private async namespaceId(title: string): Promise<string> {
+    const base = `/accounts/${this.api.account()}/storage/kv/namespaces`;
+    const list = await this.api.call<NamespaceWire[]>('GET', `${base}?per_page=100`);
+    const found = list.find((n) => n.title === title);
+    if (found !== undefined) return found.id;
+    return (await this.api.call<NamespaceWire>('POST', base, { title })).id;
   }
 
   /** Turns the `workers.dev` route of the script on or off. Gives its URL when on. */

@@ -33,7 +33,7 @@ const billingInfo = z.object({ billingEnabled: z.boolean().nullish(), billingAcc
 const billingAccount = z.object({ open: z.boolean().nullish(), displayName: z.string().nullish() });
 
 /**
- * Gemini API: `GET /models` with the key in the query proves the key. With a service account,
+ * Gemini API: `GET /models` with the key in the `x-goog-api-key` header proves the key. With a service account,
  * it also reads `projects/<id>/billingInfo`: Google turns billing off on a project when a charge
  * fails, and the API stops answering then, so billing off reads not ok. A closed billing account
  * reads not ok too. A service account without `billing.accounts.get` still gives the reading.
@@ -51,7 +51,7 @@ export class GeminiStatusProbe extends BaseDriver implements StatusProbe {
   }
 
   async probe(): Promise<StatusReading> {
-    const keyed = await requestJson(this.fetchFn, 'status', 'gemini', { url: `${API}/models?pageSize=1&key=${encodeURIComponent(this.cfg.apiKey)}` }, { allow: [400] });
+    const keyed = await requestJson(this.fetchFn, 'status', 'gemini', { url: `${API}/models?pageSize=1`, headers: { 'x-goog-api-key': this.cfg.apiKey } }, { allow: [400] });
     if (keyed.status === 400) {
       const invalidKey = googleError.safeParse(keyed.body).data?.error.details?.some((d) => d.reason === 'API_KEY_INVALID') === true;
       throw new LaunchwrightError(invalidKey ? 'ops.status.auth' : 'ops.status.http', `gemini: generativelanguage.googleapis.com ${invalidKey ? 'rejected the API key' : 'answered 400'} (HTTP 400)`, {

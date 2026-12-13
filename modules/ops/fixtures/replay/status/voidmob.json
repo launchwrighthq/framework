@@ -1,0 +1,147 @@
+{
+  "supplier": "voidmob",
+  "source": "VoidMob API v1, GET /me (Me, Balance, the UNAUTHENTICATED example), OpenAPI https://dashboard.voidmob.com/api/v1/openapi.json",
+  "config": {
+    "apiKey": "vmk_live_sekret0206",
+    "minBalance": 10
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://dashboard.voidmob.com/api/v1/me",
+          "headers": {
+            "authorization": "Bearer vmk_live_sekret0206"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "success": true,
+            "data": {
+              "id": "usr_01HXYZ",
+              "balance": {
+                "amount_cents": 1250,
+                "currency": "USD",
+                "formatted": "$12.50"
+              },
+              "rate_limits": {
+                "account": {
+                  "limit": 60,
+                  "window_seconds": 60
+                }
+              },
+              "key": {
+                "id": "key_01HXYZ",
+                "kind": "key",
+                "name": "status",
+                "permission": "view",
+                "max_order_cents": null,
+                "daily_limit_cents": null,
+                "spent_24h_cents": 0,
+                "auto_mode": false
+              },
+              "deposit_url": "https://dashboard.voidmob.com/deposit",
+              "created_at": "2026-01-05T10:00:00Z"
+            }
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://dashboard.voidmob.com/api/v1/me",
+          "headers": {
+            "authorization": "Bearer vmk_live_sekret0206"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "success": true,
+            "data": {
+              "id": "usr_01HXYZ",
+              "balance": {
+                "amount_cents": 420,
+                "currency": "USD",
+                "formatted": "$4.20"
+              },
+              "rate_limits": {
+                "account": {
+                  "limit": 60,
+                  "window_seconds": 60
+                }
+              },
+              "key": {
+                "id": "key_01HXYZ",
+                "kind": "key",
+                "name": "status",
+                "permission": "view",
+                "max_order_cents": null,
+                "daily_limit_cents": null,
+                "spent_24h_cents": 0,
+                "auto_mode": false
+              },
+              "deposit_url": "https://dashboard.voidmob.com/deposit",
+              "created_at": "2026-01-05T10:00:00Z"
+            }
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://dashboard.voidmob.com/api/v1/me",
+          "headers": {
+            "authorization": "Bearer vmk_live_sekret0206"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "success": false,
+            "error": {
+              "code": "UNAUTHENTICATED",
+              "message": "Authentication required.",
+              "docs_url": "https://dashboard.voidmob.com/developers/docs?doc=errors#unauthenticated",
+              "request_id": "req_01HXYZ123456789ABCDEFG"
+            }
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://dashboard.voidmob.com/api/v1/me",
+          "headers": {
+            "authorization": "Bearer vmk_live_sekret0206"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "success": true,
+            "data": {
+              "id": "usr_01HXYZ"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "balance": {
+        "minor": 1250,
+        "currency": "USD"
+      }
+    }
+  }
+}

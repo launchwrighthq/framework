@@ -42,11 +42,15 @@ export interface ComputeBundle {
   secrets?: Readonly<Record<string, string>>;
   /** Cloudflare only: true turns on the `workers.dev` route of the script, false turns it off. Unset leaves it as it is. */
   workersDev?: boolean;
+  /** Cloudflare only: the cron triggers of the script, 5-field expressions in UTC. An empty list removes them all; unset leaves them. */
+  crons?: readonly string[];
+  /** Cloudflare only: Workers KV bindings, binding name to namespace title. The deploy creates a missing namespace. */
+  kvNamespaces?: Readonly<Record<string, string>>;
 }
 
 /** Throws `edge.compute.assets` for a bundle with Cloudflare-only parts on another provider. */
 export function refuseWorkerParts(provider: string, bundle: ComputeBundle): void {
-  const parts = (['assets', 'assetsConfig', 'vars', 'secrets', 'workersDev'] as const).filter((k) => bundle[k] !== undefined);
+  const parts = (['assets', 'assetsConfig', 'vars', 'secrets', 'workersDev', 'crons', 'kvNamespaces'] as const).filter((k) => bundle[k] !== undefined);
   if (parts.length > 0) {
     throw new LaunchwrightError('edge.compute.assets', `The ${provider} compute driver has no ${parts.join(', ')}. Only the cloudflare driver deploys them.`, {
       context: { provider, parts },

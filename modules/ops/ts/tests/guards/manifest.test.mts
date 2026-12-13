@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { metaOf } from '@launchwrighthq/db';
 import { opsCommand, opsProvider } from '../../src/index.mts';
 import { opsTables } from '../../src/schema.mts';
-import { opsStatusProvider, statusTables } from '../../src/status/index.mts';
+import { opsStatusProvider, opsStatusSinkProvider, statusTables } from '../../src/status/index.mts';
 
 const MODULE = join(import.meta.dirname, '..', '..', '..');
 
@@ -13,7 +13,7 @@ describe('module.toml', () => {
   it('names the provider, the commands and the harness skills that exist', async () => {
     const m = await readManifest(MODULE);
     expect(m.name).toBe('ops');
-    expect(m.contributes.providers).toEqual([`${opsProvider.name}Provider`, `${opsStatusProvider.name}Provider`]);
+    expect(m.contributes.providers).toEqual([`${opsProvider.name}Provider`, `${opsStatusProvider.name}Provider`, `${opsStatusSinkProvider.name}Provider`]);
     expect(m.contributes.tables).toEqual([...statusTables, ...opsTables].map((t) => `${metaOf(t).module}.${metaOf(t).key}`));
     expect(Object.keys((m as { submodules?: Record<string, unknown> }).submodules ?? {})).toEqual(['status']);
     expect(m.contributes.commands).toEqual([`lw ${opsCommand.name} status`, `lw ${opsCommand.name} cost`]);

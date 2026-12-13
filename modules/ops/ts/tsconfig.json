@@ -3,11 +3,13 @@
   "include": ["src/**/*.mts", "tests/**/*.mts"],
   "references": [
     { "path": "../../db/ts" },
+    { "path": "../../edge/ts" },
     { "path": "../../gpu/ts" },
     { "path": "../../http/ts" },
     { "path": "../../kernel/ts" },
     { "path": "../../queue/ts" },
     { "path": "../../secrets/ts" },
-    { "path": "../../telegram/ts" }
+    { "path": "../../telegram/ts" },
+    { "path": "../../webhooks/ts" }
   ]
 }
