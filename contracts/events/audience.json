@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/audience.json",
+  "title": "audience events",
+  "description": "The events of the audience module. Each one goes to the kernel event bus after the write, and to the queue outbox when the app has it. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "audience.user_acquired"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/audience.user_acquired"
+    }
+  ],
+  "$defs": {
+    "audience.user_acquired": {
+      "title": "userAcquired",
+      "description": "The acquisition record of a user was written, or a record written before its visitor attached took its first door.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "audience.user_acquired"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "userId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "source": {
+              "type": "string"
+            },
+            "channel": {
+              "type": "string"
+            },
+            "rule": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "userId",
+            "tenantId",
+            "source",
+            "channel",
+            "rule"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "audience.user_acquired",
+      "payload": {
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "tenantId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d00",
+        "source": "search",
+        "channel": "google",
+        "rule": "search-referrer"
+      }
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "format": 1,
+  "driver": "yandex",
+  "recorded": "2026-12-12",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.webmaster.yandex.net/v4/user",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": {
+          "user_id": 1130000012345678
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.webmaster.yandex.net/v4/user/1130000012345678/hosts",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": {
+          "hosts": [
+            {
+              "host_id": "https:other.example.org:443",
+              "ascii_host_url": "https://other.example.org/",
+              "unicode_host_url": "https://other.example.org/",
+              "verified": true,
+              "main_mirror": null
+            },
+            {
+              "host_id": "https:example.com:443",
+              "ascii_host_url": "https://example.com/",
+              "unicode_host_url": "https://example.com/",
+              "verified": true,
+              "main_mirror": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.webmaster.yandex.net/v4/user/1130000012345678/hosts/https%3Aexample.com%3A443/search-queries/popular?order_by=TOTAL_SHOWS&date_from=2026-12-09&date_to=2026-12-09&offset=0&limit=500&query_indicator=TOTAL_SHOWS&query_indicator=TOTAL_CLICKS&query_indicator=AVG_SHOW_POSITION",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": {
+          "queries": [
+            {
+              "query_id": "a1f0",
+              "query_text": "launchwright",
+              "indicators": {
+                "TOTAL_SHOWS": 140,
+                "TOTAL_CLICKS": 9,
+                "AVG_SHOW_POSITION": 2.8
+              }
+            },
+            {
+              "query_id": "b2e1",
+              "query_text": "ai framework",
+              "indicators": {
+                "TOTAL_SHOWS": 51,
+                "TOTAL_CLICKS": 1,
+                "AVG_SHOW_POSITION": 9.4
+              }
+            }
+          ],
+          "date_from": "2026-12-09T00:00:00.000+03:00",
+          "date_to": "2026-12-09T00:00:00.000+03:00",
+          "count": 2
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.webmaster.yandex.net/v4/user/1130000012345678/hosts/https%3Aexample.com%3A443/search-queries/popular?order_by=TOTAL_SHOWS&date_from=2026-12-10&date_to=2026-12-10&offset=0&limit=500&query_indicator=TOTAL_SHOWS&query_indicator=TOTAL_CLICKS&query_indicator=AVG_SHOW_POSITION",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": {
+          "queries": [
+            {
+              "query_id": "a1f0",
+              "query_text": "launchwright",
+              "indicators": {
+                "TOTAL_SHOWS": 133,
+                "TOTAL_CLICKS": 7,
+                "AVG_SHOW_POSITION": 3.1
+              }
+            }
+          ],
+          "date_from": "2026-12-10T00:00:00.000+03:00",
+          "date_to": "2026-12-10T00:00:00.000+03:00",
+          "count": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.webmaster.yandex.net/v4/user/1130000012345678/hosts/https%3Aexample.com%3A443/search-queries/popular?order_by=TOTAL_SHOWS&date_from=2026-12-11&date_to=2026-12-11&offset=0&limit=500&query_indicator=TOTAL_SHOWS&query_indicator=TOTAL_CLICKS&query_indicator=AVG_SHOW_POSITION",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": {
+          "queries": [],
+          "date_from": "2026-12-11T00:00:00.000+03:00",
+          "date_to": "2026-12-11T00:00:00.000+03:00",
+          "count": 0
+        }
+      }
+    }
+  ]
+}

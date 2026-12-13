@@ -46,6 +46,7 @@ ts:ai-media     runner=vitest memory=2G dir=modules/ai-media/ts/ -- ../../../nod
 ts:analytics    runner=vitest memory=2G dir=modules/analytics/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/analytics:*'
 ts:api          runner=vitest memory=2G dir=modules/api/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/api:*'
 ts:approvals    runner=vitest memory=2G dir=modules/approvals/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/approvals:*'
+ts:audience     runner=vitest memory=2G dir=modules/audience/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/audience:*'
 ts:audit        runner=vitest memory=2G dir=modules/audit/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/audit:*'
 ts:auth         runner=vitest memory=2G dir=modules/auth/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/auth:*'
 ts:brand        runner=vitest memory=2G dir=modules/brand/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/brand:*'

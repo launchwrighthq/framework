@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "driver": "bing",
+  "recorded": "2026-12-12",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://ssl.bing.com/webmaster/api.svc/json/GetQueryStats?siteUrl=https%3A%2F%2Fexample.com%2F&apikey=sekret-refused-key",
+        "headers": {}
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": {
+          "ErrorCode": 3,
+          "Message": "ERROR!!! InvalidApiKey"
+        }
+      }
+    }
+  ]
+}
