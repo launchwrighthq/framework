@@ -4,6 +4,7 @@ import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
 import { renderCostJson, renderCostText, renderStatusJson, renderStatusText } from '../services/render.mts';
 import { OPS_MONITOR, OPS_REPORT } from '../tokens.mts';
 import { STATUS_EDGE_USAGE, statusEdge, type StatusEdgeOptions } from './status-edge.mts';
+import { discoverLines } from './status-discover.mts';
 
 export interface OpsCommandOptions extends Omit<StatusEdgeOptions, 'out' | 'err'> {
   /** The project's app, booted with the ops provider. */
@@ -14,6 +15,7 @@ export interface OpsCommandOptions extends Omit<StatusEdgeOptions, 'out' | 'err'
 
 const USAGE = [
   'usage: lw ops status [--json]                 probe every supplier under ops.status.drivers',
+  '       lw ops status --discover                the probe accounts that the status app finds in the project config, with the env keys they read',
   '       lw ops cost [--month YYYY-MM] [--json]  the cost of a month, with a basis per number (default: this month)',
   ...STATUS_EDGE_USAGE,
 ];
@@ -44,6 +46,10 @@ function flags(args: string[], opts: OpsCommandOptions, allowMonth: boolean): { 
  */
 async function status(args: string[], opts: OpsCommandOptions): Promise<number> {
   if (args[0] === 'edge') return edge(args.slice(1), opts);
+  if (args.length === 1 && args[0] === '--discover') {
+    for (const line of discoverLines(opts.config)) opts.out(line);
+    return 0;
+  }
   const f = flags(args, opts, false);
   if (!f) return 2;
   const results = await opts.app.get(OPS_MONITOR).check();

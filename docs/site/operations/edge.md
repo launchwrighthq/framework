@@ -18,6 +18,7 @@ sources:
   - modules/edge/ts/src/services/retention.mts
   - modules/edge/ts/src/services/client-deploy.mts
   - modules/edge/ts/src/app/services/edge-app.mts
+  - modules/edge/ts/src/app/services/worker-handlers.mts
   - modules/edge/ts/src/app/services/shell.mts
   - modules/edge/ts/src/drivers/cdn/contract.mts
   - modules/edge/ts/src/drivers/dns/contract.mts
@@ -29,8 +30,8 @@ sources:
   - modules/edge/ts/src/testing/index.mts
   - modules/deploy/ts/src/commands/deploy.command.mts
 synced:
-  commit: 1c9f602f6
-  hash: sha256:eefc8aebd130f90b8995f467ca4d99c545f16d851baab67974cd441fed6ccbd5
+  commit: "741358380"
+  hash: sha256:2e7e95946eaec1efd98fa84f4e2b145ea8d8f6dbbfc66160bed35e6ba77a3dff
 ---
 
 # Edge
@@ -51,6 +52,7 @@ synced:
   - [Server-Rendered Documents](#server-rendered-documents)
   - [Building for a Compute Target](#building-for-a-compute-target)
   - [Deploying Workers per Tenant](#deploying-workers-per-tenant)
+  - [Cron and Mail Handlers](#cron-and-mail-handlers)
 - [Deploying a Client](#deploying-a-client)
   - [The Asset Config](#the-asset-config)
   - [Probing a Deploy](#probing-a-deploy)
@@ -497,6 +499,34 @@ slug against `edge.tenants` before the build, so an unknown slug deploys nothing
 `url https://<name>.<subdomain>.workers.dev`. Without the flag, the deploy leaves that route as
 it is. A deploy needs `accountId` only. The compute driver asks for `zoneId` when `lw edge plan`
 or `lw edge apply` reads or writes the routes of `[compute]`.
+
+### Cron and Mail Handlers {#cron-and-mail-handlers}
+
+A Cloudflare Worker can also run on a cron and take mail from Email Routing. The app of
+`createEdgeApp` has a setter for each:
+
+```ts
+// edge/app.mts
+import { createEdgeApp } from '@launchwrighthq/edge/app';
+
+export default createEdgeApp({ origin: 'https://origin.podcasts.example.com' })
+  .scheduled(async (event) => {
+    await fetch(`https://podcasts.example.com/health?at=${event.scheduledTime}`);
+  }, { crons: ['*/5 * * * *'] })
+  .email(async (message) => {
+    if (!message.from.endsWith('@podcasts.example.com')) message.setReject('Unknown sender');
+  });
+```
+
+`crons` holds 5-field cron expressions in UTC, and a bad one throws `edge.app.cron`. The email
+handler gets the raw message, and `setReject` refuses the mail with a permanent SMTP error. Each
+handler also gets `env`, the vars, secrets and bindings of the Worker.
+
+`lw edge build --target workers` prints a `cron` line per expression and an `email handler` line.
+A `fastly` or `bunny` build of an app with a handler throws `edge.build.handlers`. `lw edge deploy`
+sets the cron triggers of the Worker after the upload. The deploy does not route an address to the
+Worker: set the Email Routing rule in Cloudflare. The [status app](status-app.md) deploys its Worker
+with both handlers through `lw ops status edge deploy`.
 
 ## Deploying a Client {#deploying-a-client}
 

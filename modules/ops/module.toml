@@ -5,13 +5,14 @@ requires = ["kernel", "db"]
 languages = ["ts"]
 
 [submodules]
-status = { requires = ["db", "queue", "secrets", "http", "edge"] }
+status = { requires = ["db", "queue", "secrets", "http", "edge", "telegram"] }
 
 [contributes]
-providers = ["opsProvider", "opsStatusProvider", "opsStatusSinkProvider"]
+providers = ["opsProvider", "opsStatusProvider", "opsStatusSinkProvider", "opsStatusBotProvider"]
 schema    = "ts/src/schema.mts"
 tables    = ["ops.status_message", "ops.status_event", "ops.status_chat", "ops.status_mute", "ops.status_target", "ops.alert_log"]
 commands  = ["lw ops status", "lw ops cost"]
+routes    = ["ops.status.uptime", "ops.status.mail", "ops.status.alertmanager"]
 harness   = ["skills/lw-infra-cost", "skills/lw-fleet-billing"]
 
 [testing]

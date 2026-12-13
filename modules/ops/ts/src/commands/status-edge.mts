@@ -8,6 +8,7 @@ import { LaunchwrightError, type Stamp, z } from '@launchwrighthq/kernel';
 import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
 import { STATUS_EDGE_ENV } from '../status/services/edge-worker.mts';
 import { type EdgeTarget, edgeTargetSchema } from '../status/services/edge-uptime.mts';
+import { deployHealthTargets, mergeTargets } from '../status/services/deploy-targets.mts';
 
 export interface StatusEdgeOptions {
   /** The project root. */
@@ -76,7 +77,10 @@ async function settings(values: Record<string, string | undefined>, opts: Status
   if (name === undefined || !NAME.test(name)) throw new UsageError('--name must be lower case letters, digits and dashes (default: <package name>-status)');
   const appUrl = values['app-url'] ?? (typeof status.appUrl === 'string' ? status.appUrl : undefined);
   if (appUrl === undefined || !URL.canParse(appUrl) || !/^https?:$/.test(new URL(appUrl).protocol)) throw new UsageError('the status app URL is missing: pass --app-url URL or set opsStatus.appUrl');
-  return { name, appUrl: appUrl.replace(/\/+$/, ''), targets: configTargets(status) };
+  // The health URL of each deploy environment joins as `<app>-<env>`; a config target of the same name or URL wins.
+  const deployRoot = record(opts.config?.deploy).root;
+  const deployed = await deployHealthTargets(opts.cwd ?? '.', typeof deployRoot === 'string' ? deployRoot : '.');
+  return { name, appUrl: appUrl.replace(/\/+$/, ''), targets: mergeTargets(configTargets(status), deployed) };
 }
 
 /** The Worker secrets from the env file. The home chat falls back to `opsStatus.chatId`. */

@@ -32,6 +32,42 @@ describe('bot registry', () => {
     expect(h.vault.reads).toBe(2);
   });
 
+  it('attaches a bot of this process that reads its token from its own source', async () => {
+    const h = harness();
+    const token = '333333:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
+    let reads = 0;
+    const seen: number[] = [];
+    h.features.add(defineFeature({ name: 'status-only', bots: ['status'], commands: { ping: (ctx) => void seen.push(ctx.bot.id) } }));
+    const ref = h.registry.attach({ name: 'status', id: 333333, transport: 'polling', manager: false }, async () => {
+      reads += 1;
+      return token;
+    });
+    expect(ref).toMatchObject({ id: 333333, name: 'status', kind: 'static', transport: 'polling' });
+    expect(featureKey(ref)).toBe('status');
+    expect(await h.registry.byName('status')).toMatchObject({ id: 333333 });
+    expect((await h.registry.list()).map((b) => b.name)).toEqual(['brand', 'manager', 'status']);
+    expect((await h.registry.api(333333)).botId).toBe(333333);
+    expect([reads, h.vault.reads]).toEqual([1, 0]);
+    h.registry.forget(333333);
+    await h.registry.api(333333);
+    expect(reads).toBe(2);
+    await h.runtime.process(ref, makeUpdate.command('ping'));
+    await h.runtime.process((await h.registry.get(BOT_A.id))!, makeUpdate.command('ping'));
+    expect(seen).toEqual([333333]);
+  });
+
+  it('refuses to attach a bot whose name or id another bot holds, or whose token is of another bot', async () => {
+    const h = harness();
+    expect(() => h.registry.attach({ name: 'brand', id: 333333, transport: 'polling', manager: false }, async () => '')).toThrow(
+      expect.objectContaining({ code: 'telegram.bots.duplicate' }),
+    );
+    expect(() => h.registry.attach({ name: 'other', id: BOT_A.id, transport: 'polling', manager: false }, async () => '')).toThrow(
+      expect.objectContaining({ code: 'telegram.bots.duplicate' }),
+    );
+    h.registry.attach({ name: 'status', id: 333333, transport: 'polling', manager: false }, async () => BOT_B.token);
+    await expect(h.registry.api(333333)).rejects.toMatchObject({ code: 'telegram.bots.token' });
+  });
+
   it('refuses a vault token of another bot id', async () => {
     const h = harness();
     h.vault.tokens.set(BOT_A.id, BOT_B.token);

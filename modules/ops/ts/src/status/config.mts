@@ -127,6 +127,13 @@ export const opsStatusConfig = z.object({
     .optional(),
   /** The public base URL of the status app. The edge Worker posts to it and checks its `/health`. */
   appUrl: z.url().optional(),
+  /**
+   * How the status bot takes its updates. `polling` polls under a leader lock; with more than one
+   * replica, set `webhook` and serve the telegram webhook route in the status app.
+   */
+  transport: z.enum(['polling', 'webhook']).default('polling'),
+  /** The query of the error lines of /errors, in the language of the log sink. `status:error` for Datadog. */
+  errorsQuery: z.string().default('level:error'),
   /** Days that a row of `ops_status_event` stays. A daily job deletes older rows. */
   retentionDays: z.number().int().positive().default(30),
 });

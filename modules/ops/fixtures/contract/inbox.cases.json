@@ -1,0 +1,11 @@
+{
+  "kind": "ops.inbox",
+  "specVersion": "1",
+  "cases": [
+    { "name": "unread gives the unread mail since the start time, oldest first, at most the limit" },
+    { "name": "markSeen marks the mail read, so the next unread skips it" },
+    { "name": "a rejected credential rejects with ops.inbox.auth, and the error holds no credential" },
+    { "name": "an unreadable answer rejects with ops.inbox.read" },
+    { "name": "no mail holds the credential" }
+  ]
+}

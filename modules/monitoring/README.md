@@ -54,7 +54,7 @@ LogsQL rules against VictoriaLogs. Both send to Alertmanager. Without Alertmanag
 | `victoriametrics/scrape.yml` | One scrape job per service with `/metrics`, the blackbox probes, and `victoriametrics.scrape`. |
 | `vmalert/rules/*.yml` | The metric rules: `targets`, `disk`, `app`, `queue`, `certs`. |
 | `vmalert/rules/logs/errors.yml` | The LogsQL rules, in groups of `type: vlogs`. |
-| `alertmanager/alertmanager.yml` | Routes, grouping, inhibit rules and receivers. |
+| `alertmanager/alertmanager.yml` | Routes, grouping, inhibit rules and receivers, with the `status` receiver of the status app when the project runs one. |
 | `caddy/Caddyfile` | One site per hostname, with basic auth. `caddy/monitoring.caddy` in `external` mode. |
 | `blackbox/blackbox.yml` | The `https_2xx` probe module, and the `http_2xx` module for a `tls internal` site. |
 | `grafana/provisioning/datasources/victoriametrics.yml` | The VictoriaMetrics datasource. |
@@ -69,7 +69,8 @@ No rendered file holds a value. Each key becomes one env variable `MON_<KEY>`, f
 - GlitchTip, Postgres and Caddy read the variable through compose interpolation
   `${MON_X:?...}`. Compose stops with the variable and the secrets key named when it is unset.
 - Alertmanager and Grafana read a compose secret file at `/run/secrets/mon_<key>`:
-  `bot_token_file`, `auth_password_file`, `url_file`, `GF_SECURITY_ADMIN_PASSWORD__FILE`.
+  `bot_token_file`, `auth_password_file`, `url_file`, the `credentials_file` of the `status`
+  receiver, `GF_SECURITY_ADMIN_PASSWORD__FILE`.
 - A proxy user's secret holds the bcrypt hash of the password, not the password. Make it with
   `caddy hash-password`.
 - The bundled Postgres password goes into `DATABASE_URL`, so it must use URL-safe characters only.
@@ -98,8 +99,30 @@ A dotted name is not a PromQL identifier, so a rule selects it as `{__name__="qu
 
 The LogsQL rules read the fields that the `victorialogs` log driver writes: `HighErrorLogRate`
 counts `level:error` lines per `service` in 5 minutes. `ServiceWentQuiet` fires for a service
-with lines in the last 24 hours and none in the last 30 minutes. `Watchdog` always fires and goes
-to the `blackhole` receiver.
+with lines in the last 24 hours and none in the last 30 minutes. `Watchdog` always fires. It goes
+to the `blackhole` receiver, or to the status app when the project runs one (see The status
+receiver).
+
+## The status receiver
+
+`lw monitoring render` adds the Alertmanager receiver `status` when the config section `opsStatus`
+of the project has `appUrl` and `alertmanager.token.secret`. That is the status app of the `ops`
+module. The monitoring module reads the raw section, so it needs no import of `ops`.
+
+- The receiver is a `webhook` to `<appUrl>/ops/status/alertmanager` with `send_resolved: true` and
+  `max_alerts: 0`. Its bearer token is the compose secret file
+  `/run/secrets/mon_<key>`, for example `mon_status_alertmanager_token` for the key
+  `STATUS_ALERTMANAGER_TOKEN`. `lw monitoring up` reads the value from the secrets store by its key,
+  like the other keys. The `driver` of `opsStatus.alertmanager.token` is not read.
+- The routes under the root: `Watchdog` goes to `status` alone, with `group_wait` `0s`,
+  `group_interval` `1m` and `repeat_interval` `5m`. Then every alert goes to `status` with
+  `continue`. Then one route holds the configured routes under the default receiver, so they route
+  as they do without the status app.
+- A configured receiver named `status` fails with `monitoring.config.invalid`.
+
+The status app alerts when no `Watchdog` arrives for 10 minutes (`opsStatus.alertmanager.watchdogMs`),
+so the repeat of 5 minutes leaves room for one lost send. Without `appUrl` or the token, the render
+has no `status` receiver, and `Watchdog` goes to `blackhole`.
 
 `metrics.driver` names the `observe` METRICS driver of the apps. The two drivers differ in how a
 counter arrives, so the rules differ. Tests send each catalogue series through the real driver

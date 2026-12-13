@@ -1956,6 +1956,9 @@ importers:
       '@launchwrighthq/gpu':
         specifier: workspace:*
         version: link:../../gpu/ts
+      '@launchwrighthq/observe':
+        specifier: workspace:*
+        version: link:../../observe/ts
       '@launchwrighthq/telegram':
         specifier: workspace:*
         version: link:../../telegram/ts
@@ -3374,6 +3377,52 @@ importers:
       vite:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
+
+  playground/apps/status:
+    dependencies:
+      '@launchwrighthq/cache':
+        specifier: workspace:*
+        version: link:../../../modules/cache/ts
+      '@launchwrighthq/db':
+        specifier: workspace:*
+        version: link:../../../modules/db/ts
+      '@launchwrighthq/http':
+        specifier: workspace:*
+        version: link:../../../modules/http/ts
+      '@launchwrighthq/i18n':
+        specifier: workspace:*
+        version: link:../../../modules/i18n/ts
+      '@launchwrighthq/kernel':
+        specifier: workspace:*
+        version: link:../../../modules/kernel/ts
+      '@launchwrighthq/observe':
+        specifier: workspace:*
+        version: link:../../../modules/observe/ts
+      '@launchwrighthq/ops':
+        specifier: workspace:*
+        version: link:../../../modules/ops/ts
+      '@launchwrighthq/queue':
+        specifier: workspace:*
+        version: link:../../../modules/queue/ts
+      '@launchwrighthq/rbac':
+        specifier: workspace:*
+        version: link:../../../modules/rbac/ts
+      '@launchwrighthq/secrets':
+        specifier: workspace:*
+        version: link:../../../modules/secrets/ts
+      '@launchwrighthq/telegram':
+        specifier: workspace:*
+        version: link:../../../modules/telegram/ts
+    devDependencies:
+      '@types/node':
+        specifier: ^22.19.0
+        version: 22.20.5
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
 
   playground/packages/contract: {}
 

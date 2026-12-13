@@ -13,6 +13,16 @@ import { StatusRouter, type StatusRouterDeps } from './services/router.mts';
 import { StatusAlertSink } from './services/sink.mts';
 import { statusEventJob } from './jobs/event.job.mts';
 import { statusRetentionJob } from './jobs/retention.job.mts';
+import { HTTP_MODULE_ROUTES } from '@launchwrighthq/http';
+import { statusEdgeSilenceJob } from './jobs/edge-silence.job.mts';
+import { statusMailPullJob } from './jobs/mail-pull.job.mts';
+import { statusWatchdogJob } from './jobs/watchdog.job.mts';
+import { statusRoutes } from './routes.mts';
+import { inboxManagerOf } from './services/mail-pull.mts';
+import { withDiscovery } from './services/discovery-wire.mts';
+import { STATUS_BOT, statusBotFeature } from './services/bot.mts';
+import type { ErrorLogs } from './services/bot-errors.mts';
+import { observePeer, telegramPeer } from './services/bot-peers.mts';
 import {
   OPS_STATUS_APP,
   OPS_STATUS_CHATS,
@@ -28,6 +38,33 @@ export const STATUS_SCHEDULE = 'ops.status_app';
 export const STATUS_RETENTION_SCHEDULE = 'ops.status.retention';
 /** The cron of the retention schedule, in UTC. */
 const RETENTION_CRON = '23 3 * * *';
+/** The schedules of the Worker silence check, the Watchdog check and the mail pull. */
+export const STATUS_EDGE_SILENCE_SCHEDULE = 'ops.status.edge_silence';
+export const STATUS_WATCHDOG_SCHEDULE = 'ops.status.watchdog';
+export const STATUS_MAIL_PULL_SCHEDULE = 'ops.status.mail_pull';
+const INBOUND_SCHEDULES = [STATUS_EDGE_SILENCE_SCHEDULE, STATUS_WATCHDOG_SCHEDULE, STATUS_MAIL_PULL_SCHEDULE];
+const EVERY_MINUTE = '* * * * *';
+
+/**
+ * The inbound side: the routes of the Worker and of Alertmanager when either is set, a check
+ * every minute of each sender that is set, and the mail pull of `opsStatus.mail.inbox`, whose
+ * driver config boot checks.
+ */
+function bootInbound(app: App, cfg: OpsStatusConfig): void {
+  if ((cfg.edge !== undefined || cfg.alertmanager !== undefined) && app.has(HTTP_MODULE_ROUTES)) {
+    app.instance(HTTP_MODULE_ROUTES, [...app.get(HTTP_MODULE_ROUTES), statusRoutes]);
+  }
+  if (cfg.edge !== undefined) schedule(STATUS_EDGE_SILENCE_SCHEDULE, EVERY_MINUTE, statusEdgeSilenceJob);
+  if (cfg.alertmanager !== undefined) schedule(STATUS_WATCHDOG_SCHEDULE, EVERY_MINUTE, statusWatchdogJob);
+  if (cfg.mail.inbox === undefined) return;
+  try {
+    inboxManagerOf(cfg, app)?.checkDrivers();
+  } catch (cause) {
+    if (cause instanceof BootError) throw cause;
+    throw failure(app, 'opsStatus.mail.inbox', 'is not a valid inbox driver config', cause);
+  }
+  schedule(STATUS_MAIL_PULL_SCHEDULE, EVERY_MINUTE, statusMailPullJob);
+}
 
 function failure(app: App, key: string, reason: string, cause?: unknown): BootError {
   const envFile = app.config.envFile;
@@ -109,6 +146,8 @@ export const opsStatusProvider = provider({
     app.singleton(OPS_STATUS_CHATS, (c) => new StatusChatStore(c.get(DB), c.get(CLOCK)));
     app.singleton(OPS_STATUS_MUTES, (c) => new StatusMuteStore(c.get(DB)));
     app.singleton(OPS_STATUS_ROUTER, (c) => statusRouterFrom(c));
+    // The discovered accounts join before the ops boot builds and checks each probe.
+    app.decorate(OPS_STATUS, (manager, c) => withDiscovery(manager, c));
   },
   boot(app) {
     const cfg = app.get(CONFIG).section<OpsStatusConfig>('opsStatus');
@@ -136,10 +175,12 @@ export const opsStatusProvider = provider({
     }
     registerJob(statusEventJob);
     schedule(STATUS_RETENTION_SCHEDULE, RETENTION_CRON, statusRetentionJob);
+    bootInbound(app, cfg);
   },
   shutdown() {
     unschedule(STATUS_SCHEDULE);
     unschedule(STATUS_RETENTION_SCHEDULE);
+    for (const name of INBOUND_SCHEDULES) unschedule(name);
   },
 });
 
@@ -155,5 +196,51 @@ export const opsStatusSinkProvider = provider({
     app.decorate(OPS_ALERT_SINKS, (sinks, c) =>
       sinks.extend('status', () => new StatusAlertSink((event) => c.get(QUEUE).dispatch(statusEventJob, event), c.get(RUNNING_APP).name)),
     );
+  },
+});
+
+/** The log driver of /errors: the default log driver of observe, or the line that says why there is none. */
+async function errorLogs(c: Container): Promise<ErrorLogs> {
+  const observe = await observePeer();
+  if (!observe || !c.has(observe.LOGS)) return 'The observe module is not in this app, so /errors cannot read the logs.';
+  const driver = c.get(observe.LOGS).driver();
+  const query = driver.supports('query') ? driver.query?.bind(driver) : undefined;
+  if (!query) return `The log driver ${driver.name} cannot read lines back, so /errors cannot read the logs.`;
+  return { name: driver.name, query };
+}
+
+/**
+ * The Telegram bot of the status app. It attaches the bot `status` with the token of
+ * `opsStatus.botToken` to the telegram bot registry of this process, adds the status feature, and
+ * with `opsStatus.transport` `polling` starts its poller, which polls under the leader lock of the
+ * bot. Only the status app loads it, so no other app polls or runs the status bot.
+ */
+export const opsStatusBotProvider = provider({
+  name: 'opsStatusBot',
+  requires: ['opsStatus', 'telegram'],
+  register: () => undefined,
+  async boot(app) {
+    const cfg = app.get(CONFIG).section<OpsStatusConfig>('opsStatus');
+    const tg = await telegramPeer();
+    if (!tg) throw failure(app, 'opsStatus.botToken', 'needs the telegram package @launchwrighthq/telegram in the project');
+    let token: string;
+    try {
+      token = await readBotToken(app, cfg);
+    } catch (cause) {
+      throw failure(app, 'opsStatus.botToken', 'cannot be read from the secrets store', cause);
+    }
+    const bot = { name: STATUS_BOT, id: tg.botIdOfToken(token), transport: cfg.transport, manager: false };
+    app.get(tg.TELEGRAM_BOTS).attach(bot, () => readBotToken(app, cfg));
+    app.get(tg.TELEGRAM_FEATURES).add(
+      statusBotFeature({
+        config: cfg,
+        chats: app.get(OPS_STATUS_CHATS),
+        mutes: app.get(OPS_STATUS_MUTES),
+        status: app.get(OPS_STATUS_APP),
+        logs: () => errorLogs(app),
+        clock: app.get(CLOCK),
+      }),
+    );
+    if (cfg.transport === 'polling' && app.runs('worker')) await app.get(tg.TELEGRAM).startPolling([STATUS_BOT]);
   },
 });

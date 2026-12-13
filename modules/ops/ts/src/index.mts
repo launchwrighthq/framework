@@ -80,3 +80,4 @@ export { VastCostSource, vastCostConfig } from './drivers/cost/vast.mts';
 export { type Alert, type AlertInput, ALERTS_CAPABILITIES, ALERTS_SPEC_VERSION, type AlertSink, SEVERITIES, type Severity } from './drivers/alerts/contract.mts';
 export { LogAlertSink } from './drivers/alerts/log.mts';
 export { FakeAlertSink } from './drivers/alerts/fake.mts';
+export { STATUS_APP_KEYS, statusAppConfig } from './status/services/app-env.mts';
