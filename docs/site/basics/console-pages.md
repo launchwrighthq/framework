@@ -37,8 +37,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: 1eb258545
-  hash: sha256:1ae8c1c24596fb3e3cb29974a6ed6cade2eed55cdfafd28536d370aeef196137
+  commit: 0d64e6eb3
+  hash: sha256:947461357f429836146d03d89ca4cc55b1f830232c85e64439e6a2a284cf6a5f
 ---
 
 # Console Pages
@@ -667,6 +667,10 @@ number, 50 rows a page by default. The Time, Actor and Action columns sort on a 
 and the newest row comes first by default. The Actor, Action and Entity filters are menus with the
 values of `GET /v1/console/audit/filters`, read once per page view. Their first choice, "Any",
 clears the filter. Entity id stays a text filter.
+
+Mount `auditConsole` with the console extensions of the server, as the playground does. It
+registers the leaf `audit.read`. Without the mount, the sidebar has no Audit log entry and the
+dashboard has no "Recent changes" widget (`audit.recent`), because both need that leaf.
 
 `GET /v1/console/audit` takes `order` (`at`, `-at`, `actor`, `-actor`, `action` or `-action`),
 `offset` (0 to 100000) and `q`, a text search. The page has no total, because a count reads every

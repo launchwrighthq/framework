@@ -30,8 +30,8 @@ sources:
   - playground/apps/console/src/components/note-shares-card.tsx
   - playground/packages/db/seeds/audience.mts
 synced:
-  commit: 39ecb531d
-  hash: sha256:787dbd5ce62b88a312601496b9590042cbbd5bc05de1acee142f565c02f1ca54
+  commit: 0d64e6eb3
+  hash: sha256:777740a8d8e75a097cb859aea61c021133213ddbfee19f0263c040df573fa969
 ---
 
 # Audience
@@ -311,6 +311,16 @@ audience: {
   ranges: ['7d', '30d', 'all'],
 },
 ```
+
+The page draws the head and the placeholder of each framework card at once. Until the options
+answer, the range select of each card stays disabled and no card reads its figures. Then each card
+reads on its start range. A failed read of the options shows an error with Retry above the cards.
+A product card mounts once the options answer, because it takes its start range as a prop.
+
+Each placeholder has the shape and the height of the loaded card, so the page does not jump when
+the figures arrive. A bar list keeps the height of its row limit and the Others row: 9 rows on
+Geo, 6 on the acquisition cards and 5 in each Languages column. Devices draws its three groups
+with their fixed OS rows, and Notifications draws the rows of the modules that are on.
 
 The Geo map draws a dot for each country too small to see as a shape, such as Singapore or Malta.
 A dot has the shade of its value, like a shape, and its radius grows with the square root of the
