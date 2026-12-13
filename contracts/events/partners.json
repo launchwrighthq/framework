@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/partners.json",
+  "title": "partners events",
+  "description": "The events of the partners module. PartnerService and MemberService emit each event through the kernel event bus in the transaction of the change. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "partners.created",
+        "partners.state_changed",
+        "partners.member_added",
+        "partners.member_removed"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/partners.created"
+    },
+    {
+      "$ref": "#/$defs/partners.state_changed"
+    },
+    {
+      "$ref": "#/$defs/partners.member_added"
+    },
+    {
+      "$ref": "#/$defs/partners.member_removed"
+    }
+  ],
+  "examples": [
+    {
+      "name": "partners.created",
+      "payload": {
+        "partnerId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d20",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "slug": "acme",
+        "ownerId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "actorId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d01"
+      }
+    },
+    {
+      "name": "partners.member_added",
+      "payload": {
+        "memberId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d30",
+        "partnerId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d20",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d11",
+        "permissions": [
+          "members.read"
+        ],
+        "actorId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f"
+      }
+    }
+  ],
+  "$defs": {
+    "partners.created": {
+      "title": "partnerCreated",
+      "description": "A new partner. PartnerService emits it in the transaction that creates the row.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "partners.created"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "partnerId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "slug": {
+              "type": "string"
+            },
+            "ownerId": {
+              "type": "string"
+            },
+            "actorId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "partnerId",
+            "tenantId",
+            "slug",
+            "ownerId",
+            "actorId"
+          ]
+        }
+      }
+    },
+    "partners.state_changed": {
+      "title": "partnerStateChanged",
+      "description": "A partner moved between active, inactive and removed.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "partners.state_changed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "partnerId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "slug": {
+              "type": "string"
+            },
+            "ownerId": {
+              "type": "string"
+            },
+            "actorId": {
+              "type": "string"
+            },
+            "from": {
+              "enum": [
+                "active",
+                "inactive",
+                "removed"
+              ]
+            },
+            "to": {
+              "enum": [
+                "active",
+                "inactive",
+                "removed"
+              ]
+            }
+          },
+          "required": [
+            "partnerId",
+            "tenantId",
+            "slug",
+            "ownerId",
+            "actorId",
+            "from",
+            "to"
+          ]
+        }
+      }
+    },
+    "partners.member_added": {
+      "title": "memberAdded",
+      "description": "A member joined a partner with its leaves.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "partners.member_added"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "memberId": {
+              "type": "string"
+            },
+            "partnerId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "userId": {
+              "type": "string"
+            },
+            "permissions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "actorId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "memberId",
+            "partnerId",
+            "tenantId",
+            "userId",
+            "permissions",
+            "actorId"
+          ]
+        }
+      }
+    },
+    "partners.member_removed": {
+      "title": "memberRemoved",
+      "description": "A member left a partner: an owner or an operator removed it, it took the partner over, or the partner was removed.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "partners.member_removed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "memberId": {
+              "type": "string"
+            },
+            "partnerId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "userId": {
+              "type": "string"
+            },
+            "permissions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "actorId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "memberId",
+            "partnerId",
+            "tenantId",
+            "userId",
+            "permissions",
+            "actorId"
+          ]
+        }
+      }
+    }
+  }
+}

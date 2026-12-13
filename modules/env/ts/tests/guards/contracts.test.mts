@@ -69,6 +69,7 @@ describe('contracts/', () => {
       'events/lora.json',
       'events/mail.json',
       'events/notify.json',
+      'events/partners.json',
       'events/payments.json',
       'events/proxy.json',
       'events/queue.json',

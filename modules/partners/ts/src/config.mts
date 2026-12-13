@@ -1,0 +1,41 @@
+import { z } from '@launchwrighthq/kernel';
+
+const DAY_MS = 86_400_000;
+const RATE = /^\d+\/\d+(ms|s|m|h|d)$/;
+
+/** The switches that a new partner gets. An operator changes them per partner later. */
+export const switchesConfig = z.strictObject({
+  broadcasts: z.boolean().default(false),
+  paymentsVisible: z.boolean().default(false),
+  api: z.boolean().default(false),
+  landingBuilder: z.boolean().default(false),
+  bots: z.boolean().default(false),
+});
+
+/**
+ * Config section `partners`.
+ * - `host`: the host of the partner console, such as `partners.example.com`. Set: the partner
+ *   routes answer only there, and a sign-in link is `https://<host>/enter#t=<token>`. Unset: no
+ *   sign-in link has an address.
+ * - `session`: the cookie and the lifetimes of a partner console session.
+ * - `rates`: `enter` per address, `mint` per rate key of a sign-in link, such as a chat id.
+ * - `defaults`: the switches of a new partner.
+ */
+export const partnersConfig = z.strictObject({
+  host: z.string().min(1).regex(/^[^/\s]+$/, 'A host name such as partners.example.com, with no scheme and no path').optional(),
+  session: z
+    .strictObject({
+      cookie: z.string().min(1).default('__Host-lw_partner'),
+      idleMs: z.number().int().min(60_000).default(7 * DAY_MS),
+      absoluteMs: z.number().int().min(60_000).default(30 * DAY_MS),
+    })
+    .default({ cookie: '__Host-lw_partner', idleMs: 7 * DAY_MS, absoluteMs: 30 * DAY_MS }),
+  rates: z
+    .strictObject({ enter: z.string().regex(RATE).default('20/15m'), mint: z.string().regex(RATE).default('5/15m') })
+    .default({ enter: '20/15m', mint: '5/15m' }),
+  defaults: z
+    .strictObject({ switches: switchesConfig.default({ broadcasts: false, paymentsVisible: false, api: false, landingBuilder: false, bots: false }) })
+    .default({ switches: { broadcasts: false, paymentsVisible: false, api: false, landingBuilder: false, bots: false } }),
+});
+export type PartnersConfig = z.infer<typeof partnersConfig>;
+export type PartnerSwitches = z.infer<typeof switchesConfig>;
