@@ -6,7 +6,7 @@ import { readJsonOrNull } from '@launchwrighthq/kernel/fs';
 import type { AdoptConfig } from '../config.mts';
 import { kitAdopt, lastKitSnapshot } from './adopt.mts';
 import { type Snapshot, SNAPSHOT_VERSION, tablesFromSnapshot, writeText } from './snapshot.mts';
-import { comparableSql } from './sql-text.mts';
+import { comparableDefault, comparableSql } from './sql-text.mts';
 
 /** The snapshot of an empty schema: the start of the first diff. */
 export const EMPTY_SNAPSHOT: Snapshot = { version: SNAPSHOT_VERSION, dialect: 'postgresql', tables: [] };
@@ -16,7 +16,7 @@ export const STATEMENT_BREAKPOINT = '--> statement-breakpoint';
 
 interface KitTable {
   name: string;
-  columns: Record<string, unknown>;
+  columns: Record<string, { type: string; default?: unknown }>;
   indexes: Record<string, { name: string; columns: Array<{ expression: string; asc?: boolean }>; isUnique: boolean; where?: string }>;
   foreignKeys: Record<string, { name: string; tableTo: string; columnsFrom: string[]; columnsTo: string[] }>;
   compositePrimaryKeys: Record<string, { name: string; columns: string[] }>;
@@ -174,10 +174,16 @@ async function kitDiff(api: Kit, start: KitSchema, end: KitSchema): Promise<stri
   return out;
 }
 
-/** `schema` with each check condition and each partial index condition in the form of `comparableSql`. */
+/**
+ * `schema` with each check condition and each partial index condition in the form of
+ * `comparableSql`, and each column default in the form of `comparableDefault`.
+ */
 function comparable(schema: KitSchema): KitSchema {
   const out = structuredClone(schema);
   for (const t of Object.values(out.tables)) {
+    for (const c of Object.values(t.columns)) {
+      if (c.default !== undefined) c.default = comparableDefault(c.default, c.type);
+    }
     for (const check of Object.values(t.checkConstraints ?? {})) check.value = comparableSql(check.value, t.name);
     for (const i of Object.values(t.indexes)) {
       if (i.where !== undefined) i.where = comparableSql(i.where, t.name);

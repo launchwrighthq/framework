@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { dbCommand } from '../../../src/commands/db.command.mts';
 import { createDb, migrationFiles, renderTablesPy, type Snapshot } from '../../../src/index.mts';
 import { runChild } from '../../../src/services/child.mts';
-import { KIT_IDENTITY_HISTORY } from '../../support/drizzle-kit.mts';
+import { KIT_DEFAULTS_HISTORY, KIT_IDENTITY_HISTORY } from '../../support/drizzle-kit.mts';
 import { pgDumpProgram } from '../../support/pg-dump.mts';
 import { linkPackage } from '../../support/project.mts';
 import { scratchDatabase } from '../../support/scratch-database.mts';
@@ -86,30 +86,49 @@ describe('lw db import and lw db adopt --baseline', () => {
   });
 });
 
+/** A project on a test database that `lw db migrate` adopted with `history`, and `source` as its schema. */
+async function adoptedProject(history: string, source: string) {
+  const database = await scratchDatabase();
+  cleanups.push(database.drop);
+  const cwd = await projectDir();
+  await cp(history, join(cwd, 'packages/db/drizzle'), { recursive: true });
+  const config = { db: { driver: 'pg', url: database.url, adopt: { from: 'drizzle-kit', folder: 'packages/db/drizzle' } } };
+  const out: string[] = [];
+  const err: string[] = [];
+  const sources = [resolve(import.meta.dirname, '../../support', source)];
+  const opts = { cwd, out: (l: string) => out.push(l), err: (l: string) => err.push(l), config, sources };
+  expect(await dbCommand.run(['migrate'], opts)).toBe(0);
+  expect(out).toEqual(['adopted the drizzle-kit history: baseline drizzle-kit:0000_init, ran 1 drizzle-kit migrations', 'no pending migrations']);
+  const db = await createDb({ driver: 'pg', url: database.url });
+  cleanups.push(() => db.close());
+  return { cwd, opts, out, err, db };
+}
+
+/** `lw db diff --check` and `lw db diff first` find no change, and the migration folder stays empty. */
+async function expectNoDiff({ cwd, opts, out, err }: Awaited<ReturnType<typeof adoptedProject>>): Promise<void> {
+  expect(await dbCommand.run(['diff', '--check'], opts)).toBe(0);
+  expect(out.at(-1)).toBe('no schema change: the migrations match the schema');
+  expect(await dbCommand.run(['diff', 'first'], opts)).toBe(0);
+  expect(out.at(-1)).toBe('no schema change, no migration written');
+  expect(await migrationFiles(join(cwd, 'packages/db/migrations'))).toEqual([]);
+  expect(err).toEqual([]);
+}
+
 describe('lw db diff after db.adopt of a drizzle-kit history', () => {
   it('finds no change and writes no file for a history with a check, identity columns and a partial index', async () => {
-    const database = await scratchDatabase();
-    cleanups.push(database.drop);
-    const cwd = await projectDir();
-    await cp(KIT_IDENTITY_HISTORY, join(cwd, 'packages/db/drizzle'), { recursive: true });
-    const config = { db: { driver: 'pg', url: database.url, adopt: { from: 'drizzle-kit', folder: 'packages/db/drizzle' } } };
-    const out: string[] = [];
-    const err: string[] = [];
-    const sources = [resolve(import.meta.dirname, '../../support/drizzle-kit-identity.mts')];
-    const opts = { cwd, out: (l: string) => out.push(l), err: (l: string) => err.push(l), config, sources };
-
-    expect(await dbCommand.run(['migrate'], opts)).toBe(0);
-    expect(out).toEqual(['adopted the drizzle-kit history: baseline drizzle-kit:0000_init, ran 1 drizzle-kit migrations', 'no pending migrations']);
-    const db = await createDb({ driver: 'pg', url: database.url });
-    cleanups.push(() => db.close());
-    const inserted = await db.execute(sql`insert into events (kind, amount) values ('sale', 5) returning id, position`);
+    const project = await adoptedProject(KIT_IDENTITY_HISTORY, 'drizzle-kit-identity.mts');
+    const inserted = await project.db.execute(sql`insert into events (kind, amount) values ('sale', 5) returning id, position`);
     expect(inserted.rows).toEqual([{ id: 1, position: '1' }]);
+    await expectNoDiff(project);
+  });
 
-    expect(await dbCommand.run(['diff', '--check'], opts)).toBe(0);
-    expect(out.at(-1)).toBe('no schema change: the migrations match the schema');
-    expect(await dbCommand.run(['diff', 'first'], opts)).toBe(0);
-    expect(out.at(-1)).toBe('no schema change, no migration written');
-    expect(await migrationFiles(join(cwd, 'packages/db/migrations'))).toEqual([]);
-    expect(err).toEqual([]);
+  it('finds no change and writes no file for a history with number and boolean defaults and NULLS NOT DISTINCT', async () => {
+    const project = await adoptedProject(KIT_DEFAULTS_HISTORY, 'drizzle-kit-defaults.mts');
+    const owner = '0190f0f0-0000-7000-8000-00000000000b';
+    const inserted = await project.db.execute(sql`insert into counters (id, owner_id) values ('0190f0f0-0000-7000-8000-000000000001', ${owner}) returning tier, attempts, active`);
+    expect(inserted.rows).toEqual([{ tier: 1, attempts: 0, active: true }]);
+    const twice = project.db.execute(sql`insert into counters (id, owner_id) values ('0190f0f0-0000-7000-8000-000000000002', ${owner})`);
+    await expect(twice).rejects.toThrow();
+    await expectNoDiff(project);
   });
 });

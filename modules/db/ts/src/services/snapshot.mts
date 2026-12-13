@@ -77,6 +77,8 @@ export interface SnapshotUnique {
   /** Null: Drizzle names it `<table>_<columns>_unique`. */
   name: string | null;
   columns: string[];
+  /** True for UNIQUE NULLS NOT DISTINCT (`.nullsNotDistinct()`). Absent: two NULLs are distinct. */
+  nullsNotDistinct?: true;
 }
 
 export interface SnapshotForeignKey {
@@ -318,7 +320,11 @@ function snapshotTableUnderMap(t: AnyLwTable, map: TableMap): SnapshotTable {
     primaryKey: pk?.columns.map((c) => c.name) ?? [],
     ...(pk?.name ? { primaryKeyName: pk.name } : {}),
     indexes,
-    uniques: config.uniqueConstraints.map((u) => ({ name: u.name ?? null, columns: u.columns.map((c) => c.name) })),
+    uniques: config.uniqueConstraints.map((u) => ({
+      name: u.name ?? null,
+      columns: u.columns.map((c) => c.name),
+      ...(u.nullsNotDistinct ? { nullsNotDistinct: true as const } : {}),
+    })),
     foreignKeys,
     ...(checks.length > 0 ? { checks } : {}),
   };
@@ -455,7 +461,8 @@ export function tablesFromSnapshot(snapshot: Snapshot): Record<string, PgTable> 
       }
       for (const u of t.uniques) {
         const cols = u.columns.map((c) => byColumn(self, c)) as [PgColumn, ...PgColumn[]];
-        extra.push((u.name ? unique(u.name) : unique()).on(...cols));
+        const built = (u.name ? unique(u.name) : unique()).on(...cols);
+        extra.push(u.nullsNotDistinct ? built.nullsNotDistinct() : built);
       }
       if (t.primaryKey.length > 0) {
         const columns = t.primaryKey.map((c) => byColumn(self, c)) as [AnyPgColumn, ...AnyPgColumn[]];
@@ -525,7 +532,7 @@ export function renderSchemaTs(snapshot: Snapshot): string {
       const where = i.where !== undefined ? `.where(sql.raw(${lit(i.where)}))` : '';
       extra.push(`${i.unique ? 'uniqueIndex' : 'index'}(${i.name ? lit(i.name) : ''}).on(${cols(i.columns, i.desc, i.nullsFirst)})${where}`);
     }
-    for (const u of t.uniques) extra.push(`unique(${u.name ? lit(u.name) : ''}).on(${cols(u.columns)})`);
+    for (const u of t.uniques) extra.push(`unique(${u.name ? lit(u.name) : ''}).on(${cols(u.columns)})${u.nullsNotDistinct ? '.nullsNotDistinct()' : ''}`);
     if (t.primaryKey.length > 0) extra.push(`primaryKey({ ${t.primaryKeyName ? `name: ${lit(t.primaryKeyName)}, ` : ''}columns: [${cols(t.primaryKey)}] })`);
     for (const fk of t.foreignKeys) {
       const target = ident.get(fk.table) ?? fk.table;

@@ -35,6 +35,7 @@ import { pgliteDb } from '../../../src/services/client.mts';
 import { memoryPglite } from '../../../src/services/memory-pglite.mts';
 import { createTables } from '../../../src/testing/index.mts';
 import { sessions, users } from '../../support/auth-schema.mts';
+import { kitCounters } from '../../support/drizzle-kit-defaults.mts';
 import { appUsers } from '../../support/project-files/extend/auth.mts';
 import { articles } from '../../support/project-files/schema/articles.mts';
 import { SNAPSHOT_FIXTURE, SOURCES } from '../../support/paths.mts';
@@ -438,6 +439,20 @@ describe('diffSnapshots', () => {
     expect(text).toContain('CONSTRAINT "links_pkey" PRIMARY KEY("parent_id","slot")');
     expect(text).toContain('ADD CONSTRAINT "links_parent_fkey" FOREIGN KEY ("parent_id")');
     expect(kitView(tablesFromSnapshot(snapshot))).toEqual(kitView({ parents, links }));
+  });
+
+  it('carries UNIQUE NULLS NOT DISTINCT into the snapshot, the diff, the generated code and the database', async () => {
+    const snapshot = buildSnapshot([kitCounters]);
+    expect(snapshot.tables[0]?.uniques).toEqual([{ name: 'counters_owner', columns: ['owner_id', 'profile_id'], nullsNotDistinct: true }]);
+    expect(renderSchemaTs(snapshot)).toContain('unique("counters_owner").on(t.ownerId, t.profileId).nullsNotDistinct()');
+    expect(kitView(tablesFromSnapshot(snapshot))).toEqual(kitView({ kitCounters }));
+    const statements = await diffSnapshots(EMPTY_SNAPSHOT, snapshot);
+    expect(statements.join('\n')).toContain('CONSTRAINT "counters_owner" UNIQUE NULLS NOT DISTINCT("owner_id","profile_id")');
+    const db = pglite();
+    await apply(db, statements);
+    const ownerId = '0190f0f0-0000-7000-8000-00000000000b';
+    await db.insert(kitCounters).values({ id: '0190f0f0-0000-7000-8000-000000000001', ownerId });
+    await expect(db.insert(kitCounters).values({ id: '0190f0f0-0000-7000-8000-000000000002', ownerId })).rejects.toThrow();
   });
 
   it('lists the enum type of a col.enum column in the snapshot enums', () => {

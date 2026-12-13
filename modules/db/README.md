@@ -381,6 +381,9 @@ The folder keeps its `meta/_journal.json`, its `meta/<nnnn>_snapshot.json` files
     compares both sides in one form: no `"<table>".` qualifier before a column, and each run of
     whitespace outside quotes as one space. So a condition that drizzle-kit and Launchwright print
     in two ways gives no statement.
+  - The first diff compares a number or boolean default by value: the `1` or `true` of drizzle-kit
+    equals the SQL text of the snapshot, and a quoted literal such as `'0'` equals `0`. A real
+    change still gives `SET DEFAULT`. It also compares UNIQUE NULLS NOT DISTINCT.
   - The first diff writes a statement for a real difference. A check, an identity or a partial
     index of the history that no `table()` file has is dropped. Write each one in its `table()`
     file before the first diff.
@@ -535,7 +538,7 @@ A table entry:
 | `primaryKey` | string array | The columns of a composite primary key. Empty for a one-column key. |
 | `primaryKeyName` | string, optional | The name of the composite primary key. Absent: `<table>_<columns>_pk`. |
 | `indexes` | array | `{ name, columns, unique, desc?, nullsFirst?, where? }`. `name` null: `<table>_<columns>_index`. `desc`: the descending columns. `nullsFirst`: the columns with NULLS FIRST (the others have NULLS LAST). `where`: the condition of a partial index, SQL text with bare column names. A field that is absent has no columns or no condition. |
-| `uniques` | array | `{ name, columns }`. `name` null: `<table>_<columns>_unique`. |
+| `uniques` | array | `{ name, columns, nullsNotDistinct? }`. `name` null: `<table>_<columns>_unique`. `nullsNotDistinct` true: UNIQUE NULLS NOT DISTINCT (`.nullsNotDistinct()`). Absent: two NULLs are distinct. |
 | `foreignKeys` | array | `{ name?, columns, table, foreignColumns, onDelete, onUpdate }`. `table` is a physical name. `name` is absent for a generated name. |
 | `checks` | array, optional | `{ name, expression }`, sorted by name. `expression` is the condition with bare column names and collapsed whitespace. Absent: the table has no check. |
 

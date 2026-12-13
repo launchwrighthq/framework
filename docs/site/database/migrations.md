@@ -294,7 +294,8 @@ exits 0.
 
 The first diff carries check constraints, identity columns and partial index conditions. It
 compares both sides in one form, so a condition that drizzle-kit prints as
-`"episodes"."rating" > 0` equals the `"rating" > 0` of the Launchwright snapshot.
+`"episodes"."rating" > 0` equals the `"rating" > 0` of the Launchwright snapshot. A number or
+boolean default compares by value, so `'0'` equals `0`, and UNIQUE NULLS NOT DISTINCT stays.
 
 > [!WARNING]
 > Write each check, each identity column and each partial index of the history in its `table()`
