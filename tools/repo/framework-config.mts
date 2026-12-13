@@ -39,6 +39,10 @@ export const FRAMEWORK_TEST_CONFIG = {
         // devbox caps the steps that run at once by tokens only, not by the workspace memory. More
         // tokens let more vitest steps run at once than the memory holds.
         wantTokens: 6,
+        // The release install test serves these store tarballs. Written in a test hook on a cold
+        // host, they passed the 120 s hook limit in a full gate.
+        setup: 'node tools/release/warm-store.mjs',
+        setupOutputs: ['~/.cache/lw-release-install/store'],
       },
       // The official Node image on Debian 12 carries Node 22, git, curl and bash. The provisioning adds
       // uv 0.11.30 and the corepack shims, so pnpm comes from packageManager. uv sync installs
