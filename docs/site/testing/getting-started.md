@@ -15,8 +15,8 @@ sources:
   - modules/testing/ts/src/services/templates/unit.mts
   - modules/testing/assets/rules/testing.md
 synced:
-  commit: 3918d7d8d
-  hash: sha256:3fbea8d1c963592ab83341bb54b7917a956a2a3493ead5d8b3d3e549f96c9b79
+  commit: 93c2a495e
+  hash: sha256:04004aa713d263c004425c0f4751e7065b547c760d68897d923520af4c87e289
 ---
 
 # Getting Started
