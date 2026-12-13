@@ -30,6 +30,13 @@ export interface VerifyCommandOptions {
 /** The name of the last gate step, and its key in the result record. */
 const TEST_STEP = 'lw test';
 
+/**
+ * The test targets that run `lw test --gate` as `devbox verify`: the drivers `devbox-ssh` and
+ * `devbox-runpod` of the testing module. The devbox watchdog limits that run and resumes it from
+ * its ledger, so a budget kill here would only lose the ledger.
+ */
+const DEVBOX_TARGETS: ReadonlySet<string> = new Set(['devbox-ssh', 'devbox-runpod']);
+
 const USAGE = [
   'usage: lw verify [--target <name>] [--all] [--base <ref>] [--no-test] [--retry-failed]',
   '  --target   the test target of the lw test step (default: local with CI=true, else testing.targets.full)',
@@ -114,7 +121,10 @@ function testingOf(config: ConfigStore): TestingConfig {
   }
 }
 
-/** Runs the steps of `ci.gate` here with budgets, then `lw test` on the test target. Returns the exit code. */
+/**
+ * Runs the steps of `ci.gate` here with budgets, then `lw test` on the test target. On a devbox
+ * target the `lw test` step has no budget. Returns the exit code.
+ */
 export async function gateCommand(args: string[], opts: VerifyCommandOptions): Promise<number> {
   const parsed = parseFlags(args, ['base', 'target'], ['all', 'no-test', 'retry-failed']);
   if (typeof parsed === 'string') return usage(opts, parsed);
@@ -135,11 +145,14 @@ export async function gateCommand(args: string[], opts: VerifyCommandOptions): P
     if (record === null) return usage(opts, `--retry-failed needs the record of an earlier lw verify in ${RECORD_FILE}; run lw verify first`);
     retry = record;
   }
+  const watched = !noTest && DEVBOX_TARGETS.has(target);
+  if (watched) opts.out(`verify: ${TEST_STEP} runs on ${target} with no budget kill: the devbox watchdog owns its limit`);
   const report = await runGate({
     root: opts.cwd,
     steps: noTest ? steps : [...steps, testStep(lw, all === true, ref, target)],
     base: ref,
     budgetMs: cfg.budgetMs,
+    ...(watched ? { unbudgeted: new Set([TEST_STEP]) } : {}),
     parallel: cfg.parallel,
     all: all === true,
     record: true,

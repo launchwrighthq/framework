@@ -75,6 +75,12 @@ describe('the gate', () => {
     expect(unknown.lines.at(-1)).toMatch(/^verify: green in/);
   });
 
+  it('runs a step of unbudgeted past its budget to its end', async () => {
+    const outlasts: GateStep[] = [{ name: 'watched', cmd: 'sleep 1; echo done', budgetMs: 300 }];
+    const report = await runGate({ root: featureRepo(), steps: outlasts, base: 'main', budgetMs: 300, all: true, unbudgeted: new Set(['watched']), out: () => undefined, err: () => undefined });
+    expect(report.steps.map((s) => [s.name, s.state, s.code])).toEqual([['watched', 'ok', 0]]);
+  });
+
   it('formats a step line', () => {
     expect(stepLine({ name: 'typecheck', state: 'ok', ms: 12_345 }, 9)).toBe('ok    typecheck   12.3s');
   });

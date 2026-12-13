@@ -1,6 +1,7 @@
 // `lw verify`: the gate steps from config `ci.gate`, with test impact and a time budget
 // per step. A step that the changed files do not touch is skipped, and a step over its budget
-// fails. Up to `parallel` steps run at one time; a step with `after` waits for those steps.
+// fails, unless `unbudgeted` names it. Up to `parallel` steps run at one time; a step with
+// `after` waits for those steps.
 import { type Clock, messageOf, systemClock } from '@launchwrighthq/kernel';
 import { GATE_RESULT_PREFIX } from '@launchwrighthq/testing/commands';
 import type { GateStep, ProcessLimits } from '../config.mts';
@@ -34,6 +35,8 @@ export interface GateOptions {
   base: string;
   /** The budget of a step without its own `budgetMs`. */
   budgetMs: number;
+  /** The names of the steps that run with no budget kill, because an outer watchdog limits them. */
+  unbudgeted?: ReadonlySet<string>;
   /** The number of steps that run at one time. Default 1: one after another. */
   parallel?: number;
   /** Runs every step, without test impact. */
@@ -80,7 +83,7 @@ export function stepLine(r: StepReport, width: number): string {
 }
 
 async function runStep(step: GateStep, opts: GateOptions): Promise<{ report: StepReport; tail: string[] }> {
-  const budget = step.budgetMs ?? opts.budgetMs;
+  const budget = opts.unbudgeted?.has(step.name) === true ? null : (step.budgetMs ?? opts.budgetMs);
   const lines: string[] = [];
   let resultLine: string | undefined;
   const clock = opts.clock ?? systemClock;
@@ -98,7 +101,7 @@ async function runStep(step: GateStep, opts: GateOptions): Promise<{ report: Ste
   });
   const ms = Math.round(clock.now() - started);
   let report: StepReport;
-  if (r.timedOut) report = { name: step.name, state: 'hung', ms, reason: `no end within its ${seconds(budget)} budget, killed` };
+  if (r.timedOut && budget !== null) report = { name: step.name, state: 'hung', ms, reason: `no end within its ${seconds(budget)} budget, killed` };
   else if (r.code !== 0) report = { name: step.name, state: 'fail', ms, code: r.code, reason: `exit ${r.code}` };
   else report = { name: step.name, state: 'ok', ms, code: 0 };
   if (report.state !== 'ok' && resultLine !== undefined) report.resultLine = resultLine;

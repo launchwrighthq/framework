@@ -233,7 +233,14 @@ When git cannot list the changes, the gate prints why and runs every step.
 
 A step that runs longer than its budget is `hung`. The gate kills it with its process group, and the
 step fails. The budget is the `budgetMs` of the step, else `ci.budgetMs` (1800000, 30 minutes).
-The gate sends SIGTERM first, and SIGKILL `ci.killGraceMs` later (default 2000). A git query of the
+The gate sends SIGTERM first, and SIGKILL `ci.killGraceMs` later (default 2000).
+
+The `lw test` step on a devbox target (`devbox-ssh` or `devbox-runpod`) has no budget kill. The
+gate prints `verify: lw test runs on <target> with no budget kill`. The devbox watchdog owns the
+limit of that run, and its stop resumes from the ledger with the files that did not pass. On a
+local target, `lw test` keeps its budget, and every step of `ci.gate` keeps its budget.
+
+A git query of the
 gate, such as the diff of test impact, has the budget `ci.captureTimeoutMs` (default 60000).
 
 `ci.parallel` sets how many steps run at one time. The default is 1: one after another. A step with

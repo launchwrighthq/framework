@@ -70,7 +70,13 @@ not load the machine that runs the gate.
   a changed file matches one glob. A step without `when` always runs. `--all` runs every step.
   When git cannot list the changes, the gate prints why and runs every step.
 - **Time budget.** A step that runs longer than its budget is `hung`: the gate kills it with its
-  process group, and the step fails.
+  process group, and the step fails. The `lw test` step on a devbox target (`devbox-ssh` or
+  `devbox-runpod`) has no budget, and the gate prints
+  `verify: lw test runs on <target> with no budget kill: the devbox watchdog owns its limit`.
+  The devbox watchdog stops a hung run (exit 10), and `devbox verify` resumes it from its ledger
+  with only the units that did not pass, up to `DEVBOX_MAX_RESUMES` times. A kill by the gate
+  would lose that resume. The `lw test` step on any other target keeps its budget, and so does
+  each step of `ci.gate`, also one with `on: 'target'`.
 - **Parallel steps.** `ci.parallel` steps run at one time (default 1: one after another). A step
   with `after: [<step>, ...]` starts when each named step has ended, whatever its result. `after`
   names only steps before it in `ci.gate`.
