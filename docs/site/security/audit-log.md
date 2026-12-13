@@ -230,9 +230,10 @@ valid in Python and the reverse. The console viewer is `auditConsole` of `@launc
 `console` module, and its leaf is `audit.read`. A bad cursor throws `audit.query.cursor`, and a bad
 page limit throws `db.page.invalid`.
 
-`order` also sorts by `at`, `actor` (the actor user id) or `action`. A field name sorts ascending,
-and a leading `-` sorts descending, so `desc` is `-at` and `asc` is `at`. Rows with the same actor or
-action follow by `(at, id)` in the same direction. Another order throws `audit.query.order`. A cursor
+`order` also sorts by `at`, `actor` (the actor user id), `action` or `entity`. A field name sorts
+ascending, and a leading `-` sorts descending, so `desc` is `-at` and `asc` is `at`. Rows with the
+same value follow by `(at, id)` in the same direction. A row with no entity sorts as an empty text,
+so it comes first ascending. Another order throws `audit.query.order`. A cursor
 holds the sort value too, so a cursor of another order throws `audit.query.cursor`.
 
 `offset` skips rows for a page by number. This call gives rows 21 to 30, sorted by actor:
@@ -243,6 +244,14 @@ const third = await app.get(AUDIT).query({ tenantId, order: 'actor', offset: 20,
 
 An offset that is not an integer of 0 or more throws `audit.query.offset`. So does an offset above 0
 with a cursor.
+
+`count(filters)` gives the number of rows that match the filters of a query, for a total and a
+page count beside an offset page:
+
+```ts
+const total = await app.get(AUDIT).count({ tenantId, action: 'notes.publish' });
+const pages = Math.max(1, Math.ceil(total / 10));
+```
 
 ### Filter Values {#filter-values}
 
@@ -339,8 +348,10 @@ more = await log.query(AuditQuery(tenant_id=tenant_id, q="publish", order="asc",
 ```
 
 `AuditQuery` takes `offset=0`, and its `order` is one of `Order`: `desc` (None), `asc`, `at`,
-`-at`, `actor`, `-actor`, `action` or `-action`. `AuditLog.distinct(field, tenant_id=, q=, limit=)`
-and `distinct_sync(session, field, ...)` give the filter values, a list of text.
+`-at`, `actor`, `-actor`, `action`, `-action`, `entity` or `-entity`.
+`AuditLog.distinct(field, tenant_id=, q=, limit=)` and `distinct_sync(session, field, ...)` give
+the filter values, a list of text. `AuditLog.count(f)` and `count_sync(session, f)` give the number
+of rows that match the filters of `f`.
 
 `AuditLog.query`, `query_sync(session, f)`, `export_csv(f, actor=, ip=)` and
 `export_csv_sync(session, f, actor=, ip=)` take the table, `maxLimit` and `exportMax` of the

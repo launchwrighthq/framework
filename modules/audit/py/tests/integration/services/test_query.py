@@ -19,7 +19,7 @@ from launchwright.audit import (
     query_sync,
     record_sync,
 )
-from launchwright.audit.services.query import Order
+from launchwright.audit.services.query import Order, count_sync
 from launchwright.db import async_url, create_engine
 from launchwright.testing import FakeClock
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -245,3 +245,31 @@ async def test_distinct_lists_each_value_of_a_filter_field_once(
     assert await log.distinct("tenant_id", tenant_id=None) == [TENANT, other]
     with Session(engine) as s:
         assert log.distinct_sync(s, "actor", tenant_id=TENANT, q="bo") == ["Bob"]
+
+
+def test_query_pages_by_entity_with_no_entity_first_without_a_gap_or_a_repeat(
+    clock: FakeClock, engine: sa.Engine, table: sa.Table
+) -> None:
+    kinds = [None, "kind.1", "kind.2"]
+    write(engine, table, clock, [entry(f"e{i}", entity=kinds[i % 3]) for i in range(7)])
+    seen: list[str] = []
+    cursor: str | None = None
+    with Session(engine) as s:
+        while True:
+            f = AuditQuery(tenant_id=TENANT, limit=2, order="entity", cursor=cursor)
+            page = query_sync(s, f, table=table)
+            seen.extend(r.entity_id or "" for r in page.rows)
+            cursor = page.next_cursor
+            if cursor is None:
+                break
+    assert seen == ["e0", "e3", "e6", "e1", "e4", "e2", "e5"]
+
+
+def test_count_counts_the_rows_that_match_the_filters(
+    clock: FakeClock, engine: sa.Engine, table: sa.Table
+) -> None:
+    write(engine, table, clock, [entry("e1"), entry("e2", action="b.two"), entry("e3")])
+    with Session(engine) as s:
+        every = count_sync(s, AuditQuery(tenant_id=TENANT), table=table)
+        published = count_sync(s, AuditQuery(tenant_id=TENANT, action="notes.publish"), table=table)
+    assert (every, published) == (3, 2)

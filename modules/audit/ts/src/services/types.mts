@@ -54,8 +54,8 @@ export interface AuditEntry {
   ip: string | null;
 }
 
-/** A column that `query` sorts by: `actor` is the actor user id. */
-export type AuditSortField = 'at' | 'actor' | 'action';
+/** A column that `query` sorts by: `actor` is the actor user id. `entity` puts a row with no entity first ascending. */
+export type AuditSortField = 'at' | 'actor' | 'action' | 'entity';
 
 /**
  * The order of the rows of `query` and `exportCsv`. A field name sorts by that field ascending,
@@ -134,6 +134,8 @@ export interface AuditLog {
    */
   record(input: AuditRecordInput, opts?: WriteOptions & { db?: Db }): Promise<AuditEntry>;
   query(q: AuditQuery): Promise<AuditPage>;
+  /** The count of the rows that match the filters of `q`, for a total and a page count. */
+  count(q: Omit<AuditQuery, 'limit' | 'offset' | 'cursor' | 'order'>): Promise<number>;
   /** Each value of `field` once, in ascending order, for a filter list. Null values are left out. */
   distinct(field: AuditDistinctField, q: AuditDistinctQuery): Promise<string[]>;
   /**

@@ -40,6 +40,7 @@ export { checkEndpointUrl, endpointUrlShape, MAX_URL_LENGTH, type UrlRefusal, ty
 export {
   type Delivery,
   type DeliveryFilter,
+  type DeliveryGate,
   type Endpoint,
   type EndpointInput,
   type EndpointOwner,
@@ -50,6 +51,7 @@ export {
   type Paged,
   type PageInput,
   secretAad,
+  type TestResult,
   type WebhookDeps,
   type WebhookIo,
   WebhookService,

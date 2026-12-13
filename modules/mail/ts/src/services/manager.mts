@@ -1,4 +1,4 @@
-import { DB, type Db } from '@launchwrighthq/db';
+import { DB, type Db, withTx } from '@launchwrighthq/db';
 import { type Clock, CLOCK, type Container, type DriverFactory, type EventBus, EVENTS, LaunchwrightError, LOGGER, type Logger, Manager, systemClock } from '@launchwrighthq/kernel';
 import type { MailConfig } from '../config.mts';
 import type { AddressInput, MailMessage, MailTransport, SendResult } from '../drivers/transport/contract.mts';
@@ -34,10 +34,39 @@ export interface SentMail {
   result: SendResult;
   /** The template id of a template message. */
   template?: string;
+  /** The `tx` of `send`, so a hook writes in the caller's transaction. */
+  tx?: Db;
 }
 
 /** Runs after each send that worked. A hook that throws is logged; the send stays sent. */
 export type SentHook = (sent: SentMail) => void | Promise<void>;
+
+/** What an `onFailed` hook gets: the message, the error of the transport and its facts. */
+export interface FailedMail {
+  message: MailMessage;
+  error: unknown;
+  /** The `code` of a `LaunchwrightError`, such as `mail.transport.rejected`. */
+  code?: string;
+  /** `context.status` of the error: the SMTP or HTTP status, 0 for no answer. */
+  status?: number;
+  template?: string;
+  tx?: Db;
+}
+
+/** Runs after each send that the transport refused or could not make. `send` then throws the error. */
+export type FailedHook = (failed: FailedMail) => void | Promise<void>;
+
+/** Options of `MailManager.send`. */
+export interface SendOptions {
+  /** The caller's transaction: the suppression check and each hook use it. */
+  tx?: Db;
+}
+
+function failureFacts(error: unknown): Pick<FailedMail, 'code' | 'status'> {
+  if (!(error instanceof LaunchwrightError)) return {};
+  const status = error.context.status;
+  return { code: error.code, ...(typeof status === 'number' ? { status } : {}) };
+}
 
 function list(input: AddressInput | AddressInput[] | undefined): AddressInput[] {
   if (input === undefined) return [];
@@ -66,6 +95,7 @@ export class MailManager extends Manager<MailTransport> {
   readonly inbound: MailInbound;
   private versionStore: TemplateVersions | undefined;
   private readonly sentHooks: SentHook[] = [];
+  private readonly failedHooks: FailedHook[] = [];
   private suppressionStore: MailSuppressions | undefined;
   private outboxStore: MailOutbox | undefined;
 
@@ -142,6 +172,12 @@ export class MailManager extends Manager<MailTransport> {
     return this;
   }
 
+  /** Adds a hook that runs after each send that the transport refused or could not make, for example to mark a row failed. */
+  onFailed(hook: FailedHook): this {
+    this.failedHooks.push(hook);
+    return this;
+  }
+
   /** `{ subject, html, text }` of a template in a locale. See `MailRenderer`. */
   render(templateId: string, locale: string, vars: TemplateVars = {}, opts: RenderOptions = {}): Promise<RenderedMail> {
     return this.renderer.render(templateId, locale, vars, opts);
@@ -151,9 +187,10 @@ export class MailManager extends Manager<MailTransport> {
    * Sends a message, or renders and sends a template message, through the named transport or
    * the default one. With `db`, it first drops each address of the suppression list (a bulk
    * message, with `unsubscribe`, also drops the unsubscribed ones). With no `to` left it throws
-   * `mail.recipient.suppressed`. Each `onSent` hook runs after the send.
+   * `mail.recipient.suppressed`. Each `onSent` hook runs after the send, and each `onFailed` hook
+   * after a transport error. `tx` goes to the suppression check and to each hook.
    */
-  async send(message: MailMessage | TemplateMessage, driver?: string): Promise<SendResult> {
+  async send(message: MailMessage | TemplateMessage, driver?: string, opts: SendOptions = {}): Promise<SendResult> {
     let outgoing: MailMessage;
     let template: string | undefined;
     if ('template' in message) {
@@ -167,25 +204,38 @@ export class MailManager extends Manager<MailTransport> {
     } else {
       outgoing = message;
     }
-    outgoing = await this.unsuppressed(outgoing);
-    const result = await this.driver(driver).send(outgoing);
-    for (const hook of this.sentHooks) {
-      try {
-        await hook({ message: outgoing, result, ...(template !== undefined ? { template } : {}) });
-      } catch (err) {
-        // The mail left; a hook error must not make a caller send it again.
-        this.logWarn('mail.sent_hook.failed', { driver: result.driver, error: err instanceof Error ? err.name : 'error' });
-      }
+    outgoing = await this.unsuppressed(outgoing, opts.tx);
+    const extra = { ...(template !== undefined ? { template } : {}), ...(opts.tx !== undefined ? { tx: opts.tx } : {}) };
+    const transport = this.driver(driver);
+    let result: SendResult;
+    try {
+      result = await transport.send(outgoing);
+    } catch (error) {
+      await this.runHooks(this.failedHooks, { message: outgoing, error, ...failureFacts(error), ...extra }, 'mail.failed_hook.failed', transport.name);
+      throw error;
     }
+    // The mail left; a hook error must not make a caller send it again.
+    await this.runHooks(this.sentHooks, { message: outgoing, result, ...extra }, 'mail.sent_hook.failed', result.driver);
     return result;
   }
 
+  /** Runs each hook in turn. A hook that throws is logged as `msg`, and the next hook runs. */
+  private async runHooks<T>(hooks: Array<(arg: T) => void | Promise<void>>, arg: T, msg: string, driver: string | undefined): Promise<void> {
+    for (const hook of hooks) {
+      try {
+        await hook(arg);
+      } catch (err) {
+        this.logWarn(msg, { driver, error: err instanceof Error ? err.name : 'error' });
+      }
+    }
+  }
+
   /** The message without the suppressed addresses. Throws `mail.recipient.suppressed` with no `to` left. */
-  private async unsuppressed(message: MailMessage): Promise<MailMessage> {
+  private async unsuppressed(message: MailMessage, tx: Db | undefined): Promise<MailMessage> {
     if (!this.settings.suppressions.enabled || !this.container.has(DB)) return message;
     const fields = { to: list(message.to), cc: list(message.cc), bcc: list(message.bcc) };
     const all = [...fields.to, ...fields.cc, ...fields.bcc].map(emailOf).filter((e): e is string => e !== undefined);
-    const blocked = await this.suppressions.blocked(all, message.unsubscribe !== undefined);
+    const blocked = await withTx(this.suppressions, tx).blocked(all, message.unsubscribe !== undefined);
     if (blocked.size === 0) return message;
     const keep = (input: AddressInput[]) => input.filter((a) => !blocked.has(emailOf(a) ?? ''));
     const to = keep(fields.to);

@@ -19,7 +19,7 @@ Outbound webhooks with HMAC signatures, SSRF guard, Retry-After, delivery log an
 
 | Part | Exports |
 |---|---|
-| Service | token `WEBHOOKS`, `WebhookService`, `WebhookDeps`, `Endpoint`, `EndpointInput`, `Delivery`, `DeliveryFilter`, `PageInput`, `Paged`, `OutboundEvent`, `matchesEvent`, `secretAad`, `EVENT_NAME`, `EVENT_PATTERN`, `PayloadResolver`, `ResolveContext` |
+| Service | token `WEBHOOKS`, `WebhookService`, `WebhookDeps`, `Endpoint`, `EndpointInput`, `Delivery`, `DeliveryFilter`, `PageInput`, `Paged`, `OutboundEvent`, `TestResult`, `matchesEvent`, `secretAad`, `EVENT_NAME`, `EVENT_PATTERN`, `PayloadResolver`, `ResolveContext`, `DeliveryGate` |
 | Outside world | token `WEBHOOKS_IO`, `WebhookIo`, `defaultWebhookIo` |
 | Job | `deliverJob`, `DELIVER_JOB` (`webhooks.deliver`) |
 | Signing | `signLw(secret, t, deliveryId, body)`, `lwSignatureHeader(secret, t, deliveryId, body)`, `generateSecret`, `SIGNATURE_HEADER`, `SIGNATURE_VERSION`, `EVENT_HEADER`, `DELIVERY_HEADER`, `DELIVERY_ID`, `SECRET_PREFIX` |
@@ -45,11 +45,15 @@ Outbound webhooks with HMAC signatures, SSRF guard, Retry-After, delivery log an
 | `disableOn` | `array` | `[]` | A status that turns the endpoint off at once, for example `[410]`. |
 | `disableReasons.<name>` | `string` | `{}` | The name that `disabled_reason` gets for a reason of the service (`failures`, `status_<code>`). |
 | `failingAfter` | `integer` | `5` | The failed attempts in a row that mark an endpoint `failing`. |
+| `holdMs` | `integer` | `60000` | The wait of a held attempt. |
+| `inactive` | `fail \| hold` | `"fail"` | What an attempt does for an endpoint that is off or that the gate refuses: end the delivery, or wait `holdMs`. |
 | `maxAttempts` | `integer` | `8` | The attempts of one delivery. |
 | `pruneCron` | `string` | `"23 * * * *"` | The schedule of `webhooks.prune`, in UTC. A bad cron fails boot with `webhooks.pruneCron`. |
 | `retentionDays` | `integer` | `30` | `webhooks.prune` deletes delivered rows older than this. |
+| `retry.on` | `transient \| any` | `"transient"` | Which failed attempts retry: no answer, 408, 425, 429 and 5xx, or every failure. |
 | `retry.scheduleMs` | `array` | optional | The due time of each attempt after the creation or the resend. Replaces `maxAttempts`, `backoff` and `Retry-After`. |
 | `retryAfterCapMs` | `integer` | `86400000` | The longest wait that a `Retry-After` header can ask for. A longer wait is cut to it. |
+| `secretPrefix` | `string` | `"lwsec_"` | The prefix of each signing secret that `createEndpoint` and `rotateSecret` make. |
 | `signer.content` | `t.id.body \| t.body` | `"t.id.body"` | The headers, the signed content and the body envelope of each attempt. |
 | `signer.deliveryHeader` | `string` | `"Lw-Delivery"` | The headers, the signed content and the body envelope of each attempt. |
 | `signer.envelope.createdAt` | `string \| null` | `"created_at"` | The headers, the signed content and the body envelope of each attempt. |

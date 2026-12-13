@@ -18,12 +18,12 @@ export const SIGNATURE_VERSION = 'v2';
 /** A delivery id: 1 to 128 letters, digits, `_` or `-`. It holds no `.`, so the signed string has one reading. */
 export const DELIVERY_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
-/** The prefix of a signing secret that `generateSecret` makes. */
+/** The default prefix of a signing secret (`webhooks.secretPrefix`). */
 export const SECRET_PREFIX = 'lwsec_';
 
-/** A new signing secret: `lwsec_` and 32 random bytes as base64url. The HMAC key is the whole string as UTF-8. */
-export function generateSecret(): string {
-  return SECRET_PREFIX + randomBytes(32).toString('base64url');
+/** A new signing secret: `prefix` and 32 random bytes as base64url. The HMAC key is the whole string as UTF-8. */
+export function generateSecret(prefix: string = SECRET_PREFIX): string {
+  return prefix + randomBytes(32).toString('base64url');
 }
 
 /**

@@ -112,7 +112,7 @@ function expectedOf(expected: z.infer<typeof expectedRow>): Pick<WriteOptions, '
 export const setSettingEndpoint = endpoint({
   summary: 'Change a dynamic config key',
   description:
-    'Writes an audit row `console.settings.set` (config `console.settings.auditActions.set`) with the value in force before and after, and the reason. With `expected`, a row that holds another value answers 409 `config.conflict`.',
+    'Writes an audit row `console.settings.set` (config `console.settings.auditActions.set`) with the value in force before and after, the reason and the client address. With `expected`, a row that holds another value answers 409 `config.conflict`.',
   tags: ['console'],
   input: z.object({ ...write, value: z.unknown(), expected: expectedRow }),
   permission: 'console.settings.write',
@@ -131,6 +131,8 @@ export const setSettingEndpoint = endpoint({
       after: { value: config.get(input.key, target.read) },
       tenantId: actor.tenantId,
       meta: target.meta,
+      reason: input.reason,
+      ip: ctx.ip ?? null,
     });
     return { key: input.key };
   },
@@ -139,7 +141,7 @@ export const setSettingEndpoint = endpoint({
 export const resetSettingEndpoint = endpoint({
   summary: 'Reset a dynamic config key to its default',
   description:
-    'Writes an audit row `console.settings.reset` (config `console.settings.auditActions.reset`) with the value in force before and after, and the reason. With `expected`, a row that holds another value answers 409 `config.conflict`.',
+    'Writes an audit row `console.settings.reset` (config `console.settings.auditActions.reset`) with the value in force before and after, the reason and the client address. With `expected`, a row that holds another value answers 409 `config.conflict`.',
   tags: ['console'],
   input: z.object({ ...write, expected: expectedRow }),
   permission: 'console.settings.write',
@@ -158,6 +160,8 @@ export const resetSettingEndpoint = endpoint({
       after: { value: config.get(input.key, target.read) },
       tenantId: actor.tenantId,
       meta: { ...target.meta, removed },
+      reason: input.reason,
+      ip: ctx.ip ?? null,
     });
     return { key: input.key, removed };
   },

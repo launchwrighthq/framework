@@ -26,7 +26,7 @@ export class WebhookEndpoints {
     const parsed = this.parseInput(input);
     const url = await this.checkUrl(parsed.url);
     const id = uuidv7();
-    const secret = generateSecret();
+    const secret = generateSecret(this.store.cfg.secretPrefix);
     const row = await this.store.deps.db.transaction(async (tx) => {
       const [inserted] = await this.store.endpointsOf(tx, actor.tenantId).insert({
         id,
@@ -68,8 +68,8 @@ export class WebhookEndpoints {
     return publicEndpoint(row);
   }
 
-  /** The mark of a `disabledReason` patch. Throws `webhooks.endpoint.invalid` without `active: false`. */
-  private disabledMark(patch: EndpointPatch, reason: string): Partial<EndpointRow> {
+  /** The mark of a `disabledReason` patch. Null sets only the time. Throws `webhooks.endpoint.invalid` without `active: false`. */
+  private disabledMark(patch: EndpointPatch, reason: string | null): Partial<EndpointRow> {
     if (patch.active !== false) {
       throw new LaunchwrightError('webhooks.endpoint.invalid', 'The webhook endpoint input is invalid: disabledReason: give it with active: false.', {
         context: { issues: ['disabledReason'] },
@@ -95,7 +95,7 @@ export class WebhookEndpoints {
     if (opts.tx) return this.inTx(opts.tx).rotateSecret(actor, id);
     await this.store.authorize(actor, 'webhooks.write');
     await this.store.requireEndpoint(actor.tenantId, id);
-    const secret = generateSecret();
+    const secret = generateSecret(this.store.cfg.secretPrefix);
     await this.store.deps.db.transaction(async (tx) => {
       const [row] = await this.store.endpointsOf(tx, actor.tenantId).update({ secret: this.store.deps.box.seal(secret, secretAad(id)) }, eq(endpoints.id, id));
       if (row !== undefined) await this.changed(secretRotated, row, tx);
