@@ -71,6 +71,15 @@ function inside(path: string, dir: string): boolean {
   return dir === '' || dir === '.' || path === dir || path.startsWith(`${dir}/`);
 }
 
+/**
+ * A test of a path from the root: false for a path that is one of `paths` or sits below one
+ * (`testing.exclude`, `check.ignore`). A leading `./` and a trailing `/` of an entry do not count.
+ */
+export function outsideFolders(paths: readonly string[]): (path: string) => boolean {
+  const dirs = paths.map((d) => d.replace(/^\.\/|\/+$/g, ''));
+  return (path) => !dirs.some((d) => inside(path, d));
+}
+
 /** The package that owns `path`: the one with the longest folder that holds it. */
 function ownerOf(path: string, packages: RepoPackage[]): RepoPackage | null {
   let best: RepoPackage | null = null;
@@ -83,9 +92,8 @@ function ownerOf(path: string, packages: RepoPackage[]): RepoPackage | null {
  * file or changed file inside one of them reaches the plan.
  */
 export function excludeFolders(repo: RepoView, exclude: string[]): RepoView {
-  const dirs = exclude.map((d) => d.replace(/^\.\/|\/+$/g, ''));
-  if (dirs.length === 0) return repo;
-  const kept = (path: string): boolean => !dirs.some((d) => inside(path, d));
+  if (exclude.length === 0) return repo;
+  const kept = outsideFolders(exclude);
   return {
     packages: repo.packages.filter((p) => kept(p.dir)),
     files: repo.files.filter((f) => kept(f.path)),

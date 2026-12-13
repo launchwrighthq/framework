@@ -237,4 +237,23 @@ describe('auth.accounts.header', () => {
     const { jar, ada, ben } = await twoAccounts();
     expect(await userOf(await current(jar, { [HEADER]: ben }))).toBe(ada);
   });
+
+  describe('with headerValue email', () => {
+    const byEmail = { auth: { accounts: { maxPerDevice: 3, header: HEADER, headerValue: 'email' } } };
+
+    it('acts as the user whose email the header names, in any letter case', async () => {
+      t = await testApp(byEmail);
+      const { jar, ada, ben } = await twoAccounts();
+      expect(await userOf(await current(jar, { [HEADER]: 'Ben@Example.com' }))).toBe(ben);
+      expect(await userOf(await current(jar, { [HEADER]: 'ada@example.com' }))).toBe(ada);
+    });
+
+    it('answers 401 for a user id or an email with no session on this browser', async () => {
+      t = await testApp(byEmail);
+      const { jar, ben } = await twoAccounts();
+      await signIn(new Jar(), 'cy@example.com');
+      expect(await refusal(await current(jar, { [HEADER]: ben }))).toEqual(UNAUTHENTICATED);
+      expect(await refusal(await current(jar, { [HEADER]: 'cy@example.com' }))).toEqual(UNAUTHENTICATED);
+    });
+  });
 });

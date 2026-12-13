@@ -179,6 +179,11 @@ export class AuthService {
     return this.account.secondFactorMissing(actor, roles);
   }
 
+  /** Counts one step-up attempt of the actor under `rate`. Past it: `locked` and 429 `auth.rate.limited`. */
+  limitStepUp(actor: SessionActor, place: Place, rate: string): Promise<void> {
+    return this.account.limitStepUp(actor, place, rate);
+  }
+
   /** Confirms a TOTP enrollment and writes `totp.on`. Gives the recovery codes once. */
   confirmTotp(actor: SessionActor, code: string): Promise<string[]> {
     return this.account.confirmTotp(actor, code);

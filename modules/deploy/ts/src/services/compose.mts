@@ -130,11 +130,16 @@ export const composeSettings = z
   });
 export type ComposeSettings = z.infer<typeof composeSettings>;
 
-/** The release folder layout on a node. */
+/**
+ * The release folder layout on a node. The caddy service mounts the folder `caddy`, not the
+ * Caddyfile: a file bind mount keeps the inode of its first file, so a running Caddy never reads
+ * a Caddyfile that a write renamed into place.
+ */
 export function layout(s: ComposeSettings, releaseId?: string) {
   const dir = s.dir ?? `/srv/${s.project}`;
   const rel = releaseId ? `${dir}/releases/${releaseId}` : '';
-  return { dir, release: rel, compose: `${rel}/compose.yaml`, env: `${rel}/.env`, meta: `${rel}/release.json`, caddyfile: `${dir}/Caddyfile`, current: `${dir}/current`, previous: `${dir}/previous` };
+  const caddy = `${dir}/caddy`;
+  return { dir, release: rel, compose: `${rel}/compose.yaml`, env: `${rel}/.env`, meta: `${rel}/release.json`, caddy, caddyfile: `${caddy}/Caddyfile`, current: `${dir}/current`, previous: `${dir}/previous` };
 }
 
 /** The `release.json` of a node: the release id, the images, the env digest and the service names. Never an env value. */
@@ -175,13 +180,34 @@ export function renderCompose(s: ComposeSettings, release: Release): string {
       image: s.caddy.image,
       restart: 'unless-stopped',
       ports: ['80:80', '443:443', '443:443/udp'],
-      volumes: [`${paths.caddyfile}:/etc/caddy/Caddyfile:ro`, 'caddy_data:/data', 'caddy_config:/config'],
+      volumes: [`${paths.caddy}:/etc/caddy:ro`, 'caddy_data:/data', 'caddy_config:/config'],
       depends_on: Object.keys(s.services),
     };
     Object.assign(volumes, { caddy_data: {}, caddy_config: {} });
   }
   if (Object.keys(volumes).length > 0) doc.volumes = volumes;
   return `${JSON.stringify(doc, null, 2)}\n`;
+}
+
+/** The reload tries of a switch, one second apart: the time Caddy gets to open its admin API. */
+export const CADDY_RELOAD_ATTEMPTS = 30;
+
+/**
+ * The shell line that reloads the Caddy of a switch. `up -d` returns once a container starts,
+ * and a Caddy that the switch started opens its admin API later. The line retries while the admin
+ * API refuses the connection or the container is not running, and fails at once on any other
+ * error, such as a Caddyfile that does not adapt.
+ */
+export function caddyReloadCommand(compose: string): string {
+  const reload = `${compose} exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`;
+  return [
+    'i=0',
+    `while :; do out=$(${reload} 2>&1) && exit 0`,
+    `case "$out" in *'connection refused'*|*'is not running'*|*'is restarting'*) ;; *) printf '%s\\n' "$out" >&2; exit 1 ;; esac`,
+    'i=$((i + 1))',
+    `if [ "$i" -ge ${CADDY_RELOAD_ATTEMPTS} ]; then printf '%s\\n' "$out" 'caddy did not accept the reload within ${CADDY_RELOAD_ATTEMPTS} s' >&2; exit 1; fi`,
+    'sleep 1; done',
+  ].join('; ');
 }
 
 /** The label that marks an extra service in the Compose file. The rollout and the status leave it out. */
@@ -384,7 +410,10 @@ export class ComposeNodes implements NodeOps {
       await writeRemote(session, `${p.release}/${extraEnvFile(name)}`, renderEnv(env), node);
     }
     await writeRemote(session, p.meta, releaseMeta(this.s, release), node);
-    if (hasCaddy(this.s)) await writeRemote(session, p.caddyfile, renderCaddyfile(this.s), node);
+    if (hasCaddy(this.s)) {
+      await this.run(node, `mkdir -p ${shq(p.caddy)}`, 'mkdir');
+      await writeRemote(session, p.caddyfile, renderCaddyfile(this.s), node);
+    }
     await this.run(node, `${this.compose(p.compose)} pull --quiet`, 'docker compose pull');
   }
 
@@ -413,7 +442,7 @@ export class ComposeNodes implements NodeOps {
       `cd ${shq(p.dir)} && if [ -f current ]; then cp current previous; fi && ${this.compose(p.compose)} up -d --remove-orphans && printf '%s' ${shq(release.id)} > current`,
       'docker compose up',
     );
-    if (hasCaddy(this.s)) await this.run(node, `${this.compose(p.compose)} exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`, 'caddy reload');
+    if (hasCaddy(this.s)) await this.run(node, caddyReloadCommand(this.compose(p.compose)), 'caddy reload');
   }
 
   async healthy(node: string): Promise<boolean> {

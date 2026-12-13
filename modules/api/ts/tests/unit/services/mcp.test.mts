@@ -1,6 +1,7 @@
 import { routes } from '@launchwrighthq/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildCatalogue, endpoint, mcpEntries, toolOf, z } from '../../../src/index.mts';
+import { apiConfig, buildCatalogue, endpoint, MCP_RESOURCES, type McpResource, mcpEntries, mcpResources, toolOf, z } from '../../../src/index.mts';
+import { gate, gatedTable } from '../../support/gated-routes.mts';
 import { store } from '../../support/routes.mts';
 import { AUDIT, bearer, bootApi, EDITOR, json, READER, T1, type TestApi } from '../../support/api.mts';
 
@@ -39,6 +40,7 @@ describe('MCP server', () => {
     expect(publish?.inputSchema.properties.confirm).toMatchObject({ const: true });
     expect(publish?.inputSchema.properties.idempotencyKey).toMatchObject({ type: 'string' });
     expect(publish?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(publish).toMatchObject({ title: 'Publish a note', description: 'Publish a note Ask the user before you call it, then pass confirm: true.' });
     expect(tools[0]?.annotations).toEqual({ readOnlyHint: true, openWorldHint: false });
     const reader = await api.key(READER, ['notes.read']);
     const readerTools = (await mcp(reader, rpc('tools/list'))).body.result.tools.map((t: { name: string }) => t.name);
@@ -107,5 +109,106 @@ describe('MCP server', () => {
     const cat = buildCatalogue([routes((r) => r.post('/x', e))]);
     expect(() => mcpEntries(cat)).toThrow(expect.objectContaining({ code: 'api.mcp.input' }));
     expect(() => toolOf(cat.entries[0] as never)).toThrow(expect.objectContaining({ code: 'api.mcp.input' }));
+  });
+});
+
+const renameLabel = endpoint({
+  title: 'Rename a label',
+  summary: 'Renames a label.',
+  description: 'The label keeps its id.',
+  input: z.strictObject({ id: z.string(), name: z.string() }),
+  permission: null,
+  mcp: { annotations: { destructive: true, idempotent: false } },
+  handle: ({ input }) => input,
+});
+const labelTable = routes((r) => r.api({ version: 'v1', auth: 'api-key' }, (a) => a.put('/labels/:id', renameLabel)));
+
+describe('MCP tool options', () => {
+  it('keeps the idempotencyKey argument on by default', () => {
+    expect(apiConfig.parse({}).mcp.idempotencyArgument).toBe(true);
+  });
+
+  it('names a tool by its title and takes the annotations of the endpoint', () => {
+    const [entry] = buildCatalogue([labelTable]).entries;
+    expect(toolOf(entry!)).toMatchObject({
+      title: 'Rename a label',
+      description: 'Renames a label. The label keeps its id.',
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    });
+  });
+
+  it('refuses annotations on a read-only GET tool', () => {
+    const e = endpoint({ summary: 'Read it', permission: null, mcp: { annotations: { destructive: true } }, handle: () => null });
+    expect(() => mcpEntries(buildCatalogue([routes((r) => r.get('/read', e))]))).toThrow(expect.objectContaining({ code: 'api.mcp.annotations' }));
+  });
+
+  it('passes idempotencyKey to the input when config api.mcp.idempotencyArgument is false', async () => {
+    const off = await bootApi({ stamp: STAMP, api: { mcp: { idempotencyArgument: false } } }, 'test', [labelTable]);
+    try {
+      const key = await off.key(EDITOR, ['notes.write']);
+      const send = async (body: unknown): Promise<any> => (await (await off.hono.request('/mcp', json(body, bearer(key)))).json()) as any;
+      const tools = (await send(rpc('tools/list'))).result.tools as Array<{ name: string; inputSchema: any }>;
+      expect(tools.find((t) => t.name === 'post_v1_notes')?.inputSchema.properties).toEqual({ name: { type: 'string', minLength: 2 } });
+      const call = rpc('tools/call', { name: 'post_v1_notes', arguments: { name: 'Sage', idempotencyKey: 'mk-1' } });
+      await send(call);
+      await send({ ...call, id: 999 });
+      expect(store.creates).toBe(2);
+      const strict = await send(rpc('tools/call', { name: 'put_v1_labels_id', arguments: { id: 'l1', name: 'x', idempotencyKey: 'mk-2' } }));
+      expect(strict.result).toMatchObject({ isError: true, structuredContent: { code: 'api.input.invalid' } });
+    } finally {
+      await off.close();
+    }
+  });
+
+  it('runs the endpoint gate on a tool call', async () => {
+    const gated = await bootApi({ stamp: STAMP }, 'test', [gatedTable]);
+    try {
+      gate.refuse = true;
+      const key = await gated.key(EDITOR, ['notes.write']);
+      const res = await gated.hono.request('/mcp', json(rpc('tools/call', { name: 'post_v1_gated', arguments: { name: 'a' } }), bearer(key)));
+      expect(((await res.json()) as any).result).toMatchObject({ isError: true, structuredContent: { code: 'account.pending' } });
+    } finally {
+      gate.refuse = false;
+      await gated.close();
+    }
+  });
+});
+
+const reference: McpResource = {
+  uri: 'notes://reference',
+  name: 'reference',
+  title: 'Notes reference',
+  description: 'Every note route in Markdown.',
+  mimeType: 'text/markdown',
+  read: (ctx) => `# Notes for ${ctx.actor?.id ?? 'nobody'}`,
+};
+
+describe('MCP resources', () => {
+  it('lists and reads the resources of MCP_RESOURCES and announces the capability', async () => {
+    api.app.instance(MCP_RESOURCES, [reference]);
+    const init = await mcp(editorKey, rpc('initialize'));
+    expect(init.body.result.capabilities).toEqual({ tools: { listChanged: false }, resources: { listChanged: false } });
+    const list = await mcp(editorKey, rpc('resources/list'));
+    expect(list.body.result).toEqual({ resources: [{ uri: 'notes://reference', name: 'reference', title: 'Notes reference', description: 'Every note route in Markdown.', mimeType: 'text/markdown' }] });
+    const read = await mcp(editorKey, rpc('resources/read', { uri: 'notes://reference' }));
+    expect(read.body.result).toEqual({ contents: [{ uri: 'notes://reference', mimeType: 'text/markdown', text: `# Notes for ${EDITOR.userId}` }] });
+    expect((await mcp(editorKey, rpc('resources/templates/list'))).body.result).toEqual({ resourceTemplates: [] });
+  });
+
+  it('answers -32002 for an unknown URI and -32602 without a URI', async () => {
+    api.app.instance(MCP_RESOURCES, [reference]);
+    expect((await mcp(editorKey, rpc('resources/read', { uri: 'notes://nope' }))).body.error).toEqual({ code: -32002, message: 'Resource not found: notes://nope' });
+    expect((await mcp(editorKey, rpc('resources/read', {}))).body.error).toEqual({ code: -32602, message: 'uri must be a string' });
+  });
+
+  it('keeps resources off when no resource is bound', async () => {
+    const init = await mcp(editorKey, rpc('initialize'));
+    expect(init.body.result.capabilities).toEqual({ tools: { listChanged: false } });
+    expect((await mcp(editorKey, rpc('resources/list'))).body.error).toEqual({ code: -32601, message: 'Method not found: resources/list' });
+  });
+
+  it('refuses two resources with one URI', () => {
+    api.app.instance(MCP_RESOURCES, [reference, { ...reference, name: 'copy' }]);
+    expect(() => mcpResources(api.app)).toThrow(expect.objectContaining({ code: 'api.mcp.resource' }));
   });
 });

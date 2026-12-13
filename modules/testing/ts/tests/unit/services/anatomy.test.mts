@@ -293,6 +293,27 @@ describe('checkTestAnatomy in a project', () => {
     expect(checkTestAnatomy(root, 'project')).toEqual([]);
   });
 
+  it('skips the folders and files of the ignore list in the project scope', async () => {
+    const root = await tmpDir();
+    await writeTree(root, {
+      'launchwright.config.ts': 'export default {};\n',
+      'apps/webmail/src/inbox.mts': '',
+      'apps/webmail/src/inbox.test.ts': '',
+      'apps/webmail/tests/helpers.mts': '',
+      'apps/webmail-old/src/inbox.mts': '',
+      'apps/webmail-old/src/inbox.test.ts': '',
+      'tools/one.test.mts': '',
+    });
+    const ignore = ['./apps/webmail/', 'tools/one.test.mts'];
+    expect(checkTestAnatomy(root, 'project', { ignore }).map((f) => [f.file, f.rule])).toEqual([['apps/webmail-old/src/inbox.test.ts', 'tests.beside-source']]);
+    expect(checkTestAnatomy(root, 'project').map((f) => f.file)).toEqual([
+      'apps/webmail-old/src/inbox.test.ts',
+      'apps/webmail/src/inbox.test.ts',
+      'apps/webmail/tests/helpers.mts',
+      'tools/one.test.mts',
+    ]);
+  });
+
   it('gives a test to the nearest workspace package that holds it', async () => {
     const root = await tmpDir();
     await writeTree(root, {

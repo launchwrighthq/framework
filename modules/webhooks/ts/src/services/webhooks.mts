@@ -62,8 +62,11 @@ export interface EndpointInput {
   owner?: EndpointOwner | undefined;
 }
 
-/** The fields that `updateEndpoint` changes. */
-export type EndpointPatch = { [K in keyof EndpointInput]?: EndpointInput[K] | undefined };
+/**
+ * The fields that `updateEndpoint` changes. `disabledReason` goes with `active: false` and marks
+ * the endpoint off as the service does: `disabled_at` and the reason, for example `account`.
+ */
+export type EndpointPatch = { [K in keyof EndpointInput]?: EndpointInput[K] | undefined } & { disabledReason?: string | undefined };
 
 /** An event for `send`. `id` is the `id` field of the body; a new UUID v7 when absent. */
 export interface OutboundEvent {
@@ -108,7 +111,7 @@ export class WebhookService {
     return this.endpoints.createEndpoint(actor, input, opts);
   }
 
-  /** Changes the URL, the event filter, the description or `active`. A new URL passes the URL check again. */
+  /** Changes the URL, the event filter, the description or `active`, and with `active: false` the `disabledReason`. A new URL passes the URL check again. */
   updateEndpoint(actor: Actor, id: string, patch: EndpointPatch, opts: WriteOptions = {}): Promise<Endpoint> {
     return this.endpoints.updateEndpoint(actor, id, patch, opts);
   }

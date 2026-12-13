@@ -102,7 +102,7 @@ export { type PurgeReport, purgeAuth } from './services/purge.mts';
 export { type EraseReport, type UserDataDeps, UserDataService, type UserExport } from './services/user-data.mts';
 export { auditUserDataHook, authUserDataHook, ERASED, erasedActor } from './services/user-data-hooks.mts';
 export { bearerToken, clientFacts, DEVICE_HEADER, edgeTrusted, REMEMBER_HEADER, requestPlace, SURFACE_HEADER, TIMEZONE_HEADER, TRANSPORT_HEADER } from './services/request.mts';
-export { requireStepUp, SecondFactorManager, STEP_UP_HEADER, STEP_UP_REQUIRED_HEADER, type StepUpOptions } from './services/second-factor.mts';
+export { requireStepUp, SecondFactorManager, STEP_UP_HEADER, STEP_UP_REQUIRED_HEADER, type StepUpExtra, type StepUpOptions } from './services/second-factor.mts';
 export { type VisitorRow, VisitorService, type VisitorSettings } from './services/visitors.mts';
 export {
   SECOND_FACTOR_SPEC_VERSION,

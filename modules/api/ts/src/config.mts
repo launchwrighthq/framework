@@ -92,6 +92,8 @@ export const apiConfig = z.strictObject({
       version: z.never({ error: 'is removed: the MCP server names the version of config section stamp (the VERSION file)' }).optional(),
       /** The most messages that one JSON-RPC batch holds. */
       batchMax: z.number().int().positive().default(BATCH_MAX),
+      /** An unsafe tool takes an `idempotencyKey` argument. Off: the argument is not special. */
+      idempotencyArgument: z.boolean().default(true),
     })
     .prefault({}),
   oauth: z

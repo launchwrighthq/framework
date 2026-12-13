@@ -414,8 +414,10 @@ data in `ts/src/services/templates/`, one file per tier, exported as `TEMPLATES`
 
 ## Anatomy checks
 
-`checkTestAnatomy(root, 'module' | 'project')` holds the test checks of `lw module check` and
-`lw check`. `compareContractNames(moduleDir)` holds the contract name check of spec 2.12.
+`checkTestAnatomy(root, 'module' | 'project', { ignore? })` holds the test checks of
+`lw module check` and `lw check`. In the project scope, `ignore` lists folders and files from the
+root that the check leaves out (config `check.ignore`). `outsideFolders(paths)` gives the path test
+that `testing.exclude` and `check.ignore` share. `compareContractNames(moduleDir)` holds the contract name check of spec 2.12.
 In a project, the tests of each package sit in `<package>/tests/<tier>/`. The packages are
 `apps/*`, `packages/*`, the folders of the npm `workspaces` or `pnpm-workspace.yaml` globs that hold
 a `package.json`, and the `[tool.uv.workspace] members` of the root `pyproject.toml`. A package may

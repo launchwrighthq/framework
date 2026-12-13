@@ -43,7 +43,8 @@ afterAll(async () => {
   if (port !== undefined) await clientDepsWritten();
   await new Promise((done) => server?.close(done));
   await booted?.app.shutdown();
-  if (dir !== undefined) await rm(dir, { recursive: true, force: true });
+  // Vite can still write its cache under the root after shutdown, which fails one pass with ENOTEMPTY.
+  if (dir !== undefined) await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 /** The absolute URL of a static import of a module, or of a script source of a document. */

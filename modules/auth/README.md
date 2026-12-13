@@ -61,6 +61,7 @@ Section `auth`:
 | `handoff.web`, `handoff.pwa`, `handoff.telegram`, `handoff.app` | `<origin>/?lw_login={token}`, `<origin>/?lw_claim={token}`, none, none | The URL of each handoff target, with `{token}`. A target without a URL gives 400 `auth.handoff.target`. |
 | `accounts.maxPerDevice` | 1 | Signed-in accounts per browser. 1 turns multi-account off. |
 | `accounts.header` | none | The request header whose user id picks the acting account of one cookie request, for example `x-app-account`. None turns it off. See [Acting account per request](#acting-account-per-request). |
+| `accounts.headerValue` | `id` | What the `accounts.header` value names: `id`, the user id, or `email`, the email of the user. |
 | `edge.country`, `edge.city`, `edge.region`, `edge.timezone` | none | Header names of a trusted proxy for the place, for example `cf-ipcountry`, `cf-ipcity`, `cf-region`, `cf-timezone`. They count only after a trusted proxy. `country` falls back to `countryHeader`. |
 | `timezone.default` | `UTC` | The zone of a user with no setting, no client report and no edge value. |
 | `events.retentionDays` | 90 | `auth_events` rows are purged after this many days. |
@@ -144,7 +145,9 @@ allows. OIDC calls use
 id at most once per `jwksCooldownMs`.
 
 A project adds a method with `app.get(AUTH_METHODS).extend(name, factory)` and an entry in
-`auth.methods.drivers`.
+`auth.methods.drivers`. A method that checks the second factor itself, such as a mail server that
+checks the code together with the password, gives `secondFactor: 'checked'` in its identity. The
+sign-in then opens no second-factor challenge.
 
 ### Sign-in by user name
 
@@ -277,6 +280,8 @@ auth: { accounts: { maxPerDevice: 5, header: 'x-app-account' } }
 - No live session of that user on this browser (never signed in, signed out, expired or revoked):
   401 `auth.unauthenticated`. An empty header names no user. The request never falls back to
   another account.
+- With `accounts.headerValue: 'email'`, the header names the email of the user instead, in any
+  letter case: `x-app-account: ada@example.com`.
 - Without the header, the active account acts.
 - The header never moves the active account. `accounts.use` still does.
 - Only a cookie request reads the header. A request with an `Authorization` header (a bearer
@@ -289,8 +294,8 @@ auth: { accounts: { maxPerDevice: 5, header: 'x-app-account' } }
   session cookie.
 
 A tab pins its account with `createAuthClient({ account: { header: 'x-app-account', userId: () =>
-tabUserId } })`. For the other calls of the app, pass the same header in the `headers` option of
-`createClientFetch` of `client`.
+tabUserId } })`. With `headerValue: 'email'`, `userId` gives the email. For the other calls of the
+app, pass the same header in the `headers` option of `createClientFetch` of `client`.
 
 ### Merge hooks
 
@@ -375,11 +380,20 @@ delivery or its death. With `queue.outbox.relay` or `queue.retention.enabled` of
 - The check goes through the `SecondFactorDriver` of `secondFactor.default`:
   `enabled(userId)` and `verify(userId, { code } | { recoveryCode })`, which uses the proof up. The
   built-in `totp` driver reads the tables above; a project keeps the factor in its own store with
-  its own driver. Every driver runs `secondFactorContract`.
+  its own driver. Every driver runs `secondFactorContract`. The proof of a step-up can also carry
+  `password`, for a store that checks the code only together with the password.
 - Step-up: `password.change`, `totp.disable` and `identities.unlink` call
   `requireStepUp`. A user with the factor on sends the code in `x-second-factor`. Without it the
   answer is 403 `auth.step-up.required` with `x-lw-step-up: <driver>`, for a client modal; a wrong
   code gives 403 `auth.step-up.invalid`. A passed step-up holds for `secondFactor.stepUpMs`.
+- A project route calls `requireStepUp(ctx, actor, deps, opts)` with more options. Each is off by
+  default.
+
+  | Option | Effect |
+  |---|---|
+  | `proof(ctx)` | Reads more of the proof, such as `{ password }` from another header. The driver gets it with the code. Null gives `auth.step-up.required`. |
+  | `fields` | More fields of the `auth.step-up.required` body, such as `{ password: true }`. |
+  | `limit` | A rate such as `5/1h` of the attempts per user that carry a code. Past it: 429 `auth.rate.limited` with `Retry-After`, and `locked`. The bucket is `step-up.user`. |
 
 ## Passwords and invites
 

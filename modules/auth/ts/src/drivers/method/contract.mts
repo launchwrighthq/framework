@@ -27,6 +27,12 @@ export interface VerifiedIdentity {
   displayName?: string;
   /** A BCP 47 tag. */
   locale?: string;
+  /**
+   * `checked`: the method checked the second factor of the user itself, for example a mail server
+   * that checks the code together with the password. The sign-in then opens no challenge. Set it
+   * only after the check passed.
+   */
+  secondFactor?: 'checked';
 }
 
 /** A message that a method asks the service to send. The service renders and sends it through `mail`. */
