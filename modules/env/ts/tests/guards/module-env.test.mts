@@ -64,10 +64,10 @@ describe('module env.toml files', () => {
     }
   });
 
-  it('merge into an operator template that passes the plain layout check and leaves every secret blank', async () => {
+  it('merge into an operator template that passes the pair example layout check and leaves every secret blank', async () => {
     const reg = await loadEnvRegistry(FILES);
     const text = renderCiTemplate(reg);
-    expect(checkLayout(text, undefined, { plain: true })).toEqual([]);
+    expect(checkLayout(text, undefined, { pairExample: true })).toEqual([]);
     expect(text).toContain('\nGHCR_TOKEN=\n');
     expect(text).not.toContain('DATABASE_URL=');
   });

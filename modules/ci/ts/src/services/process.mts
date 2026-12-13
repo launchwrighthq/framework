@@ -13,8 +13,11 @@ export interface ProcessOptions {
   onLine?: (line: string) => void;
   /** Each line of stderr. When absent, stderr lines go to `onLine`. */
   onErrLine?: (line: string) => void;
-  /** Kills the process group after this many milliseconds. Each call names its budget. */
-  timeoutMs: number;
+  /**
+   * Kills the process group after this many milliseconds. Each call names its budget. `null`: no
+   * kill, for a child that an outer watchdog limits.
+   */
+  timeoutMs: number | null;
   /** Text written to stdin, then stdin closes. */
   input?: string;
   /** The time between SIGTERM and SIGKILL when the budget runs out. Default config `ci.killGraceMs`. */
@@ -92,9 +95,12 @@ export function runProcess(cmd: string, args: string[], opts: ProcessOptions): P
     child.stderr?.on('data', (c: Buffer) => err.push(c));
     if (opts.input !== undefined) child.stdin?.end(opts.input);
     let timedOut = false;
-    const budget = armBudget(child.pid, opts.timeoutMs, opts.killGraceMs ?? PROCESS_LIMITS.killGraceMs, () => {
-      timedOut = true;
-    });
+    const budget =
+      opts.timeoutMs === null
+        ? { cancel: () => undefined }
+        : armBudget(child.pid, opts.timeoutMs, opts.killGraceMs ?? PROCESS_LIMITS.killGraceMs, () => {
+            timedOut = true;
+          });
     child.on('error', (e) => {
       budget.cancel();
       reject(new LaunchwrightError('ci.process.spawn', `cannot start ${cmd}: ${e.message}`, { cause: e, context: { cmd } }));

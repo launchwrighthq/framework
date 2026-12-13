@@ -28,6 +28,8 @@ export interface EnvKey {
   scope?: EnvKeyScope;
   /** True when a launcher sets the key. No template and no env file holds it. */
   launcher?: boolean;
+  /** The environments that hold the key. Absent means every environment. */
+  environments?: string[];
   /** The family that this key is a member of, for example `BOT_TOKEN_<SLUG>`. */
   family?: string;
 }
@@ -80,7 +82,7 @@ const INT = /^-?[0-9]+$/;
 const DECIMAL = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/;
 const FLOAT = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
 const URL_VALUE = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\x00-\x20\x7f]+$/;
-const FIELDS = ['type', 'secret', 'required', 'default', 'example', 'enum', 'apps', 'summary', 'block', 'scope', 'launcher'] as const;
+const FIELDS = ['type', 'secret', 'required', 'default', 'example', 'enum', 'apps', 'summary', 'block', 'scope', 'launcher', 'environments'] as const;
 const FAMILY_FIELDS = [...FIELDS, 'members'] as const;
 const REQUIRED_FIELDS = ['type', 'secret', 'summary', 'block'] as const;
 const TABLES = ['keys', 'families', 'environments'];
@@ -117,6 +119,8 @@ function fieldProblem(field: Field, value: unknown): string | undefined {
       return SCOPES.includes(value as EnvKeyScope) ? undefined : `must be one of ${SCOPES.join(', ')}`;
     case 'members':
       return isStringList(value, (entry) => typeof entry === 'string' && MEMBER.test(entry)) ? undefined : 'must be a list of UPPER_SNAKE_CASE parts';
+    case 'environments':
+      return isStringList(value, (entry) => typeof entry === 'string' && NAME.test(entry)) && value.length > 0 ? undefined : 'must be a non-empty list of environment names';
   }
 }
 
@@ -155,6 +159,11 @@ export function scopeOf(key: Pick<EnvKey, 'scope'>): EnvKeyScope {
   return key.scope ?? 'app';
 }
 
+/** True when environment `env` holds the key: its `environments` list names `env`, or the key has no list. */
+export function keyInEnvironment(key: { environments?: string[] | undefined }, env: string): boolean {
+  return key.environments === undefined || key.environments.includes(env);
+}
+
 /** The member part of `key` in family `family`, or undefined when the key is not a member. */
 export function familyMember(family: string, key: string): string | undefined {
   const m = FAMILY_NAME.exec(family);
@@ -190,6 +199,7 @@ function memberKey(family: Omit<EnvFamily, 'members'> & { members?: string[] }, 
   if (family.apps !== undefined) key.apps = [...family.apps];
   if (family.scope !== undefined) key.scope = family.scope;
   if (family.launcher !== undefined) key.launcher = family.launcher;
+  if (family.environments !== undefined) key.environments = [...family.environments];
   return key;
 }
 
@@ -299,6 +309,7 @@ function finishEntry(kind: 'key' | 'family', name: string, { path, fields }: Dec
   if (fields.apps !== undefined) key.apps = [...fields.apps];
   if (fields.scope !== undefined) key.scope = fields.scope;
   if (fields.launcher !== undefined) key.launcher = fields.launcher;
+  if (fields.environments !== undefined) key.environments = [...fields.environments];
   return key;
 }
 
@@ -345,6 +356,7 @@ function finish(into: Collected, problems: string[]): EnvRegistry {
       const familyName = [...into.families.keys()].find((f) => familyMember(f, name) !== undefined);
       const declared = into.keys.get(name)?.fields ?? (familyName === undefined ? undefined : into.families.get(familyName)?.fields);
       if (declared === undefined) problems.push(`${where}: key ${name} is not declared in any env.toml`);
+      else if (!keyInEnvironment(declared, environment)) problems.push(`${where}: key ${name}: its 'environments' list leaves out this environment`);
       else if (typeof value !== 'string') problems.push(`${where}: key ${name}: value must be a string`);
       else if (/[\n\r]/.test(value)) problems.push(`${where}: key ${name}: value must be one line`);
       else if (declared.type !== undefined && !matchesType({ type: declared.type, enum: declared.enum }, value)) {

@@ -129,6 +129,8 @@ export interface VerifyOptions {
   place?: Place;
   /** Only a session of this user counts. A session of another user gives null and writes nothing. */
   userId?: string;
+  /** Only a session of the user with this email (lower case) counts, as `userId` does. */
+  email?: string;
   /** Only a session of this audience counts. Default `default`. */
   audience?: string;
 }
@@ -293,7 +295,7 @@ export class SessionService {
     if (hashes.size === 0) return [];
     const now = this.now();
     const rows = await this.db
-      .select({ session: sessions, status: users.status })
+      .select({ session: sessions, status: users.status, email: users.email })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
       .where(inArray(sessions.tokenHash, [...hashes.keys()]));
@@ -302,6 +304,7 @@ export class SessionService {
     for (const [hash, { token, index }] of hashes) {
       const found = byHash.get(hash);
       if (found === undefined || found.status !== 'active') continue;
+      if (opts.email !== undefined && found.email !== opts.email) continue;
       const s = this.info(found.session);
       if (!this.counts(s, opts, now)) continue;
       out.push({ token, index, session: await this.touch(s, opts, now) });

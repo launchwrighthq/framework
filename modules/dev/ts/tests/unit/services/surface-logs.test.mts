@@ -4,6 +4,7 @@ import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { fakeClock, tmpDir } from '@launchwrighthq/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type GitRunner, logFile, logsDir, logsTracked, SurfaceLogs } from '../../../src/index.mts';
+import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from '../../support/host.mts';
 
 const open: SurfaceLogs[] = [];
 afterEach(() => {
@@ -30,8 +31,8 @@ describe('SurfaceLogs', () => {
     l.write('api.api', 'ready');
     const file = logFile(l.dir, 'api.api');
     expect(await readFile(file, 'utf8')).toBe('2026-11-19T10:00:00.000Z listening\n2026-11-19T10:00:01.500Z ready\n');
-    expect((await stat(file)).mode & 0o777).toBe(0o600);
-    expect((await stat(l.dir)).mode & 0o777).toBe(0o700);
+    expect((await stat(file)).mode & 0o777).toBe(PRIVATE_FILE_MODE);
+    expect((await stat(l.dir)).mode & 0o777).toBe(PRIVATE_DIR_MODE);
   });
 
   it('moves a full file to one older file and starts a new one', async () => {
@@ -48,7 +49,7 @@ describe('SurfaceLogs', () => {
     const file = logFile(l.dir, 'api.api');
     await writeFile(file, 'old\n', { mode: 0o644 });
     l.write('api.api', 'new');
-    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect((await stat(file)).mode & 0o777).toBe(PRIVATE_FILE_MODE);
     expect(await readFile(file, 'utf8')).toBe('old\n2026-11-19T10:00:00.000Z new\n');
   });
 

@@ -1,0 +1,151 @@
+// The referral network: the claims are the tree, each claim one edge from inviter to invitee. A
+// recursive query walks it and never copies it. The depth limit sits in the recursion, and a walk
+// up stops at an id already on its path, so a bad row cannot loop it.
+import { users } from '@launchwrighthq/auth/schema';
+import type { Db, WriteOptions } from '@launchwrighthq/db';
+import { sql } from 'drizzle-orm';
+import { claims, links } from '../schema.mts';
+import { linkedUsers } from './network-linked.mts';
+
+/** One confirmed ancestor of a user. */
+export interface Ancestor {
+  userId: string;
+  /** 1 is the user's own inviter. */
+  depth: number;
+  /** The ancestor owns a partner link. */
+  partner: boolean;
+  /** The ancestor is the tombstone of an account merge. */
+  merged: boolean;
+}
+
+/** One ancestor that earns from a user, at its level. */
+export interface Earner {
+  userId: string;
+  depth: number;
+}
+
+/** One person below a user, through a `pending` or `confirmed` claim. */
+export interface Member {
+  claimId: string;
+  userId: string;
+  inviterId: string;
+  depth: number;
+  /** The claim of the person, or a claim above it, is `pending`. */
+  pending: boolean;
+  claimedAt: Date;
+}
+
+/** The count of the people at one level below a user. */
+export interface Level {
+  depth: number;
+  count: number;
+  pending: number;
+}
+
+export interface NetworkDeps {
+  /** The count of levels that earn. */
+  depth: number;
+  /** True: a partner earns like a user. */
+  partnersEarn: boolean;
+  /** True: a user linked to the source user by a device or an IP earns nothing from it. */
+  linkedAccount: boolean;
+}
+
+function rowsOfResult<T>(result: unknown): T[] {
+  return (result as { rows: T[] }).rows;
+}
+
+/** The walk down from a user to `depth` levels, through `pending` and `confirmed` claims. */
+function downWalk(tenantId: string, userId: string, depth: number) {
+  return sql`
+    with recursive down (claim_id, user_id, inviter_id, depth, pending, claimed_at) as (
+      select c.id, c.invitee_id, c.inviter_id, 1, c.state = 'pending', c.claimed_at
+        from ${claims} c
+       where c.tenant_id = ${tenantId} and c.inviter_id = ${userId} and c.state in ('pending', 'confirmed') and c.invitee_id <> ${userId}
+      union all
+      select c.id, c.invitee_id, c.inviter_id, down.depth + 1, c.state = 'pending' or down.pending, c.claimed_at
+        from down
+        join ${claims} c on c.inviter_id = down.user_id
+       where c.tenant_id = ${tenantId} and c.state in ('pending', 'confirmed') and down.depth < ${depth}::int and c.invitee_id <> ${userId}
+    )`;
+}
+
+export class NetworkService {
+  constructor(
+    protected readonly db: Db,
+    protected readonly deps: NetworkDeps,
+  ) {}
+
+  /** The confirmed ancestors of a user, nearest first, `depth` at most. */
+  async upline(tenantId: string, userId: string, opts: WriteOptions = {}): Promise<Ancestor[]> {
+    const db = opts.tx ?? this.db;
+    const rows = rowsOfResult<{ user_id: string; depth: number; partner: boolean; merged: boolean }>(
+      await db.execute(sql`
+        with recursive up (user_id, depth, path) as (
+          select c.inviter_id, 1, array[c.invitee_id, c.inviter_id]
+            from ${claims} c
+           where c.tenant_id = ${tenantId} and c.invitee_id = ${userId} and c.state = 'confirmed'
+          union all
+          select c.inviter_id, up.depth + 1, up.path || c.inviter_id
+            from up
+            join ${claims} c on c.invitee_id = up.user_id
+           where c.tenant_id = ${tenantId} and c.state = 'confirmed' and up.depth < ${this.deps.depth}::int and not c.inviter_id = any (up.path)
+        )
+        select up.user_id, up.depth,
+               exists (select 1 from ${links} l where l.owner_id = up.user_id and l.kind = 'partner') as partner,
+               exists (select 1 from ${users} u where u.id = up.user_id and u.status = 'merged') as merged
+          from up
+         order by up.depth`),
+    );
+    return rows.map((r) => ({ userId: r.user_id, depth: Number(r.depth), partner: Boolean(r.partner), merged: Boolean(r.merged) }));
+  }
+
+  /**
+   * The ancestors that earn from `sourceUserId`. A partner (unless `partnersEarn`), a merged
+   * tombstone and an account linked to the source user earn nothing. A skipped ancestor keeps its
+   * level: the ones above it still earn at their own level.
+   */
+  async earners(tenantId: string, sourceUserId: string, opts: WriteOptions = {}): Promise<Earner[]> {
+    const up = (await this.upline(tenantId, sourceUserId, opts)).filter((a) => !a.merged && (this.deps.partnersEarn || !a.partner));
+    if (up.length === 0) return [];
+    const linked = this.deps.linkedAccount
+      ? await linkedUsers(
+          opts.tx ?? this.db,
+          tenantId,
+          sourceUserId,
+          up.map((a) => a.userId),
+        )
+      : new Set<string>();
+    return up.filter((a) => !linked.has(a.userId)).map((a) => ({ userId: a.userId, depth: a.depth }));
+  }
+
+  /** The people below a user by level, then newest first; one level when `page.depth` is set. */
+  async downline(tenantId: string, userId: string, page: { limit: number; offset?: number; depth?: number }): Promise<Member[]> {
+    const only = page.depth === undefined ? sql`` : sql`where down.depth = ${page.depth}::int`;
+    const rows = rowsOfResult<{ claim_id: string; user_id: string; inviter_id: string; depth: number; pending: boolean; claimed_at: string | Date }>(
+      await this.db.execute(sql`
+        ${downWalk(tenantId, userId, this.deps.depth)}
+        select claim_id, user_id, inviter_id, depth, pending, claimed_at from down ${only}
+         order by depth, claimed_at desc, claim_id
+         limit ${page.limit}::int offset ${page.offset ?? 0}::int`),
+    );
+    return rows.map((r) => ({
+      claimId: r.claim_id,
+      userId: r.user_id,
+      inviterId: r.inviter_id,
+      depth: Number(r.depth),
+      pending: Boolean(r.pending),
+      claimedAt: new Date(r.claimed_at),
+    }));
+  }
+
+  /** The count of people and of pending people at each level below a user, level 1 first. */
+  async levels(tenantId: string, userId: string): Promise<Level[]> {
+    const rows = rowsOfResult<{ depth: number; count: string | number; pending: string | number }>(
+      await this.db.execute(sql`
+        ${downWalk(tenantId, userId, this.deps.depth)}
+        select depth, count(*) as count, count(*) filter (where pending) as pending from down group by depth order by depth`),
+    );
+    return rows.map((r) => ({ depth: Number(r.depth), count: Number(r.count), pending: Number(r.pending) }));
+  }
+}

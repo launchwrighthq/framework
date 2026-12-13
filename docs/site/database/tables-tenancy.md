@@ -28,6 +28,7 @@ synced:
   - [Money and Currency](#money-and-currency)
   - [References](#references)
 - [Renaming Framework Tables](#renaming-framework-tables)
+  - [Rename by Identity](#rename-by-identity)
   - [One Map per App](#one-map-per-app)
 - [Extending a Framework Table](#extending-a-framework-table)
   - [A One-to-One Table](#a-one-to-one-table)
@@ -255,7 +256,8 @@ db.tableName('queue', 'jobs'); // 'podcast_jobs'
 
 `tableName(module, key)` from `@launchwrighthq/db` gives the default name (`queue_jobs`). A `Db`
 with a map renames that name in each query, also inside `sql.identifier()`, so SQL that you write
-by hand can use it as an identifier.
+by hand can use it as an identifier. Config key `db.renameBy` changes that rule, as
+[Rename by Identity](#rename-by-identity) shows.
 
 Two tables cannot share one default name. `table('app', 'queue_jobs')` and `table('queue', 'jobs')`
 both have the default name `queue_jobs`. A `Db` renames a table by its default name in the SQL
@@ -272,6 +274,27 @@ table, so the file holds a `DROP TABLE` of the old name and a `CREATE TABLE` of 
 the rows, replace the two statements with `ALTER TABLE "<old>" RENAME TO "<new>";` and a rename of
 each index and constraint whose name starts with the old name. A table that does not share its
 default name keeps it under any map.
+
+### Rename by Identity {#rename-by-identity}
+
+A project that moves to Launchwright can keep a table of its own with the default name of a
+framework table, such as `api_keys` beside the `keys` table of the `api` module. With the default
+`db.renameBy: 'name'`, the map renames each identifier with that name, so each query on the
+product table reaches the framework table. Set `renameBy: 'identity'`, and the map renames only
+the tables that `table()` and `extend()` made:
+
+```ts
+export default defineConfig({
+  name: 'podcasts',
+  modules: { db: { url: process.env['DATABASE_URL'], renameBy: 'identity' }, api: {} },
+  tables: { api: { keys: 'api_platform_keys' } },
+});
+```
+
+A query on the `keys` table of the module now names `api_platform_keys`. A query on the table of
+`pgTable('api_keys', ...)` names `api_keys`. Hand-written SQL names a framework table by its
+table object, as in `` sql`select * from ${apiKeys}` ``, or by `db.tableName('api', 'keys')`.
+`sql.identifier(tableName('api', 'keys'))` gives `api_keys` under this rule.
 
 ### One Map per App {#one-map-per-app}
 

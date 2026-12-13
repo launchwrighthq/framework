@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ViteUserConfig } from 'vitest/config';
@@ -8,6 +9,18 @@ import { TIMEOUTS } from '../../services/timeouts.mts';
 import { type WorkerInputs, workerCount } from '../../services/workers.mts';
 import { workspaceProjects } from './projects.mts';
 import { LwReporter } from './reporter.mts';
+
+/**
+ * An instance of the reporter file that `LW_TEST_VITEST_REPORTER` names, such as the ledger
+ * reporter of a devbox runner step. Vitest refuses a reporter file outside the project folder on
+ * the command line, so the preset loads it. The file is an ES module with no top-level await.
+ */
+function namedReporters(): object[] {
+  const file = process.env.LW_TEST_VITEST_REPORTER;
+  if (!file) return [];
+  const Reporter = (createRequire(import.meta.url)(file) as { default: new () => object }).default;
+  return [new Reporter()];
+}
 
 export interface LwVitestOptions {
   /** The workspace root. Default: the nearest folder with `pnpm-workspace.yaml` above the working folder. */
@@ -55,6 +68,7 @@ export function lwVitest(opts: LwVitestOptions = {}): ViteUserConfig {
         'default',
         new LwReporter({ root, seed, workers, recordDir }),
         ...(recordDir === null ? [] : [['junit', { outputFile: join(recordDir, 'vitest-junit.xml') }] as ['junit', { outputFile: string }]]),
+        ...namedReporters(),
       ],
     },
   };

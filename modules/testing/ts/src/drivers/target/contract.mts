@@ -19,6 +19,8 @@ export interface TargetRunOptions {
   cwd: string;
   /** Each output line of the run, without the newline. The record line does not reach it. */
   onLine: (line: string) => void;
+  /** Aborts when SIGTERM stops `lw test`. Only a target with `stops` reads it. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -38,4 +40,9 @@ export interface TestTarget extends Driver {
   exec?(command: string, opts: TargetRunOptions): Promise<ExecResult>;
   /** What the target takes from its config in a few words, for `lw test targets list`. Absent or empty: nothing to show. */
   detail?(): string;
+  /**
+   * True when `run` reads `opts.signal`: on abort it stops the run and resolves with the result of
+   * the stop, such as a stopped record. Absent: SIGTERM ends `lw test` at once, as for any process.
+   */
+  readonly stops?: boolean;
 }

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { takeLane } from '../../../src/services/lanes.mts';
+import { takeLane, withLane } from '../../../src/services/lanes.mts';
 import { tmpDir } from '../../../src/services/tmp-dir.mts';
 
 const LIVE = 101;
@@ -49,5 +49,15 @@ describe('takeLane', () => {
   it('makes the lock folder when it is missing', async () => {
     const dir = join(await tmpDir(), 'lanes');
     expect(takeLane({ dir, pid: LIVE, alive }).number).toBe(0);
+  });
+});
+
+describe('withLane', () => {
+  it('leaves a signal that the caller handles to the caller and still guards the others', async () => {
+    const dir = await tmpDir();
+    const before = { term: process.listenerCount('SIGTERM'), int: process.listenerCount('SIGINT') };
+    const during = await withLane(dir, async () => ({ term: process.listenerCount('SIGTERM'), int: process.listenerCount('SIGINT') }), { callerSignals: ['SIGTERM'] });
+    expect(during).toEqual({ term: before.term, int: before.int + 1 });
+    expect(existsSync(join(dir, '0.lock'))).toBe(false);
   });
 });

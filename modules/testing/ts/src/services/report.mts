@@ -1,18 +1,22 @@
 // The report of a `lw test` run and the record line of a remote run.
 import { skipLine, workerLine } from '../vitest/services/reporter.mts';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { type FileResult, parseRunRecord, type RunRecord, type RunnerReport } from './record.mts';
+import { type FileResult, parseRunRecord, type RunRecord, type RunnerReport, STOPPED_CODE } from './record.mts';
 
 /** A remote run prints its record as the last line: this prefix, then the record JSON in base64. */
 export const RECORD_LINE_PREFIX = '::lw-test-record::';
 
 const SLOWEST = 10;
 
+/** The statuses whose run `lw test --failed` repeats: a failed, a crashed or an unfinished file. */
+export const RERUN_STATUSES: readonly RunRecord['status'][] = ['red', 'crash', 'stopped'];
+
 function seconds(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
 function runnerState(files: FileResult[], passes: RunnerReport[]): string {
+  if (files.some((f) => f.status === 'unfinished')) return 'stop';
   if (files.some((f) => f.status === 'crash')) return 'crash';
   if (files.some((f) => f.status === 'fail')) return 'fail';
   return passes.some((p) => p.exitCode !== 0) ? 'error' : 'ok';
@@ -33,6 +37,8 @@ function runnerLines(rec: RunRecord): string[] {
       if (f.status === 'crash') out.push(`  CRASH ${f.path}: the worker stopped while it ran this file`);
       for (const failure of f.failures) out.push(`  FAIL ${failure.startsWith(f.path) ? failure : `${f.path} > ${failure}`}`);
     }
+    const unfinished = files.filter((f) => f.status === 'unfinished').length;
+    if (unfinished > 0) out.push(`  UNFINISHED ${unfinished} files: the run stopped before they ended`);
     for (const p of passes) for (const line of p.tail) out.push(`       ${line}`);
   }
   return out;
@@ -46,7 +52,7 @@ export function formatReport(rec: RunRecord): string {
     .slice(0, SLOWEST)
     .map((f) => `${f.path} ${seconds(f.durationMs)}`);
   const total = rec.durationMs ?? (rec.runners ?? []).reduce((sum, r) => sum + r.durationMs, 0);
-  const rerun = rec.status === 'red' || rec.status === 'crash' ? '   re-run: lw test --failed' : '';
+  const rerun = RERUN_STATUSES.includes(rec.status) ? '   re-run: lw test --failed' : '';
   return [
     `lw test: ${rec.plan.reason}; plan ${rec.plan.packages.length} packages${dependents > 0 ? ` (+${dependents} dependents)` : ''}; seed ${rec.seed}`,
     workerLine(rec.workers),
@@ -74,7 +80,7 @@ function isRecord(v: unknown): v is RunRecord {
     r.plan !== null &&
     Array.isArray(r.files) &&
     typeof r.status === 'string' &&
-    [0, 1, 2, 3].includes(r.exitCode as number)
+    [0, 1, 2, 3, STOPPED_CODE].includes(r.exitCode as number)
   );
 }
 

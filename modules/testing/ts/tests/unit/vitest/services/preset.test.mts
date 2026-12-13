@@ -28,8 +28,9 @@ async function workspace(files: Record<string, string>): Promise<string> {
 }
 
 function preset(root: string) {
-  return withEnv({ LW_TEST_WORKERS: '2', LW_TEST_SEED: '48213', LW_TEST_RECORD_DIR: undefined, LW_TEST_LIVE: undefined, VITEST_MAX_WORKERS: undefined }, () =>
-    lwVitest({ root, workers: HOST }),
+  return withEnv(
+    { LW_TEST_WORKERS: '2', LW_TEST_SEED: '48213', LW_TEST_RECORD_DIR: undefined, LW_TEST_LIVE: undefined, LW_TEST_VITEST_REPORTER: undefined, VITEST_MAX_WORKERS: undefined },
+    () => lwVitest({ root, workers: HOST }),
   );
 }
 
@@ -80,6 +81,20 @@ describe('lwVitest', () => {
     expect(dom.test).toMatchObject({ environment: 'jsdom', pool: 'threads', css: true });
     expect(dom.test.include).toContain('tests/unit/**/*.dom.test.tsx');
     expect(dom.test.setupFiles).toHaveLength(2);
+  });
+
+  it('adds an instance of the reporter file that LW_TEST_VITEST_REPORTER names', async () => {
+    const root = await workspace({ 'ledger/reporter.mjs': "export default class Ledger { constructor() { this.kind = 'ledger'; } }\n" });
+    const config = await withEnv(
+      { LW_TEST_WORKERS: '2', LW_TEST_VITEST_REPORTER: join(root, 'ledger/reporter.mjs'), VITEST_MAX_WORKERS: undefined },
+      () => lwVitest({ root, workers: HOST }),
+    );
+    expect(config.test?.reporters).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'ledger' })]));
+  });
+
+  it('adds only the default and the lw reporter when no reporter file is named', async () => {
+    const config = await preset(await workspace({}));
+    expect(config.test?.reporters).toHaveLength(2);
   });
 
   it('includes the live tier only when LW_TEST_LIVE is set', async () => {

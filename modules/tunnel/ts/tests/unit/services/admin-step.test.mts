@@ -15,6 +15,7 @@ import {
   serviceRemoval,
   writeAdminScript,
 } from '../../../src/services/local-access-api.mts';
+import { hostMode } from '../../support/file-mode.mts';
 import { makeService } from '../../support/local-access.mts';
 import { rejection } from '../../support/stubs.mts';
 
@@ -121,7 +122,7 @@ describe('writeAdminScript', () => {
     const path = await writeAdminScript(dir, install('linux'));
     expect(path).toBe(`${dir}/lw-tailnet-admin.sh`);
     expect(await readFile(path, 'utf8')).toBe(adminScript(install('linux')));
-    expect((await stat(path)).mode & 0o777).toBe(0o700);
+    expect((await stat(path)).mode & 0o777).toBe(hostMode(0o700));
   });
 });
 

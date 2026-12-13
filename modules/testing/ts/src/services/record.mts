@@ -12,8 +12,11 @@ export interface FileResult {
    * that a Vitest project outside the preset ran.
    */
   tier: Tier | null;
-  /** `crash`: the file failed without a failed test, for example an import error. */
-  status: 'pass' | 'fail' | 'crash';
+  /**
+   * `crash`: the file failed without a failed test, for example an import error. `unfinished`: the
+   * run stopped before the file ended, so it has no result.
+   */
+  status: 'pass' | 'fail' | 'crash' | 'unfinished';
   durationMs: number;
   tests: number;
   /** The full names of the failed tests. */
@@ -49,6 +52,15 @@ export interface RunnerReport {
   tail: string[];
 }
 
+/** The exit code of a run that SIGTERM stopped, as a shell reports a SIGTERM death. */
+export const STOPPED_CODE = 143;
+
+/**
+ * The file in `LW_TEST_RECORD_DIR` where a runner appends one `FileResult` line as each file ends,
+ * so a stopped run keeps the files that finished.
+ */
+export const PROGRESS_FILES = { vitest: 'vitest-progress.jsonl', pytest: 'pytest-progress.jsonl' } as const;
+
 /** One `lw test` run. `lw test` writes it to `.lw/test-runs/<timestamp>.json`. */
 export interface RunRecord {
   id: string;
@@ -66,8 +78,9 @@ export interface RunRecord {
   skips: number;
   xfails: { test: string; reason: string }[];
   warnings: string[];
-  status: 'green' | 'red' | 'error' | 'crash';
-  exitCode: 0 | 1 | 2 | 3;
+  /** `stopped`: SIGTERM ended the run, and the files that did not end are `unfinished`. */
+  status: 'green' | 'red' | 'error' | 'crash' | 'stopped';
+  exitCode: 0 | 1 | 2 | 3 | typeof STOPPED_CODE;
   /** The wall time of the run. */
   durationMs?: number;
   /** One entry per runner pass, in run order. */
@@ -143,7 +156,7 @@ const runRecordSchema = z.object({
         path,
         runner: z.enum(['vitest', 'pytest', 'playwright']),
         tier: z.enum(TIERS).nullable(),
-        status: z.enum(['pass', 'fail', 'crash']),
+        status: z.enum(['pass', 'fail', 'crash', 'unfinished']),
         durationMs: count,
         tests: count,
         failures: texts,
@@ -153,8 +166,8 @@ const runRecordSchema = z.object({
   skips: count,
   xfails: z.array(z.object({ test: text, reason: text })).max(LIST_MAX),
   warnings: texts,
-  status: z.enum(['green', 'red', 'error', 'crash']),
-  exitCode: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
+  status: z.enum(['green', 'red', 'error', 'crash', 'stopped']),
+  exitCode: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(STOPPED_CODE)]),
   durationMs: count.optional(),
   runners: z
     .array(

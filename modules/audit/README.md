@@ -106,8 +106,11 @@ constraints.
   actor and the tenant of `ctx.actor`. A handler that throws records nothing. A failed audit write
   throws. The write is not in the transaction of the handler. Option `reason(input, result, ctx)`
   fills `reason`, and `ctx.ip` fills `ip`.
-- **CSV export.** `exportCsv(filters, { actor?, ip? })` gives the rows that match the filters of
-  `query`, `q` and `order` included, as CSV with the header `CSV_HEADER` and `\r\n` line ends. A cell that
+- **CSV export.** `exportCsv(filters, { actor?, ip?, columns? })` gives the rows that match the filters of
+  `query`, `q` and `order` included, as CSV with the header `CSV_HEADER` and `\r\n` line ends.
+  `columns: AuditCsvColumn[]` (`{ name, value(row) }`, `value` gives a string or null) replaces the
+  header and the cells, for a product with its own export format. An empty list or a column
+  without a name throws `audit.export.columns`. A cell that
   starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet
   does not run it. More than `audit.exportMax` rows throw `audit.export.too-large` and write
   nothing. With `actor`, the export records an `audit.export` row with the filters and the count.
@@ -115,7 +118,7 @@ constraints.
 Error codes: `audit.record.invalid`, `audit.record.failed`, `audit.value.json`,
 `db.page.invalid` (a page limit), `audit.query.limit` (a `distinct` limit), `audit.query.cursor`,
 `audit.query.order`, `audit.query.offset`,
-`audit.distinct.field`, `audit.export.too-large`, `audit.prune.invalid`.
+`audit.distinct.field`, `audit.export.too-large`, `audit.export.columns`, `audit.prune.invalid`.
 
 ## Config keys
 

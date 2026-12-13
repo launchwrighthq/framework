@@ -18,6 +18,8 @@ export interface ResolveOptions {
   mergeVerifiedEmail: boolean;
   /** False: an unknown person gives 403 `auth.signup.closed`. */
   signUp: boolean;
+  /** Runs in the transaction that writes a new user, after its identity. A failure rolls the user back. */
+  created?: (tx: Db, user: User) => Promise<void>;
 }
 
 /** The query of `UserRepository.page`: a page from 1, and `pageSize` from 1 to 200. */
@@ -172,7 +174,7 @@ export class UserRepository {
    *    gets the identity (an account merge).
    * 3. Otherwise a new user with the identity. A verified email that another user holds gives
    *    409 `auth.email.taken` when merge is off.
-   * The identity's `last_used_at` is set each time.
+   * The identity's `last_used_at` is set each time. `opts.created` runs in the transaction of case 3.
    */
   async resolve(tenantId: string, identity: VerifiedIdentity, opts: ResolveOptions & WriteOptions): Promise<{ user: User; how: Resolution }> {
     if (opts.tx) return withTx(this, opts.tx).resolve(tenantId, identity, { ...opts, tx: undefined });
@@ -201,6 +203,7 @@ export class UserRepository {
         ...(identity.locale !== undefined ? { locale: identity.locale } : {}),
       });
       await repo.link(tenantId, created.id, identity);
+      await opts.created?.(tx, created);
       return created;
     });
     return { user, how: 'created' };

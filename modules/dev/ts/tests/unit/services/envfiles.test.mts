@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { childEnv, envFilePath, envName, parseEnvText, readEnvFile, SliceDir, surfaceValues } from '../../../src/index.mts';
 import { projectRegistry } from '../../../src/services/envfiles.mts';
+import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from '../../support/host.mts';
 import { rejection } from '../../support/process.mts';
 import { FIXTURE, tempDir } from '../../support/project.mts';
 
@@ -10,10 +11,10 @@ const files = { local: '.env.local', named: '.env.local-{name}' };
 
 describe('env file of a run', () => {
   it('maps the env name to the file', () => {
-    expect(envFilePath('/p', files, undefined)).toBe('/p/.env.local');
-    expect(envFilePath('/p', files, 'local')).toBe('/p/.env.local');
-    expect(envFilePath('/p', files, 'staging')).toBe('/p/.env.local-staging');
-    expect(envFilePath('/p', { local: '.env', named: '.env.{name}' }, 'staging')).toBe('/p/.env.staging');
+    expect(envFilePath('/p', files, undefined)).toBe(join('/p', '.env.local'));
+    expect(envFilePath('/p', files, 'local')).toBe(join('/p', '.env.local'));
+    expect(envFilePath('/p', files, 'staging')).toBe(join('/p', '.env.local-staging'));
+    expect(envFilePath('/p', { local: '.env', named: '.env.{name}' }, 'staging')).toBe(join('/p', '.env.staging'));
     expect(envName(undefined)).toBe('local');
     expect(envName('staging')).toBe('staging');
   });
@@ -54,9 +55,15 @@ describe('env slices', () => {
 
   it('puts the .venv/bin folder of the project first on PATH when it exists', async () => {
     const root = await tempDir();
-    expect(childEnv({ PATH: '/bin' }, {}, {}, {}, root).PATH).toBe('/bin');
+    expect(childEnv({ PATH: '/bin' }, {}, {}, {}, root, undefined, 'linux').PATH).toBe('/bin');
     await mkdir(join(root, '.venv', 'bin'), { recursive: true });
-    expect(childEnv({ PATH: '/bin' }, {}, {}, {}, root).PATH).toBe(`${join(root, '.venv', 'bin')}:/bin`);
+    expect(childEnv({ PATH: '/bin' }, {}, {}, {}, root, undefined, 'linux').PATH).toBe(`${join(root, '.venv', 'bin')}:/bin`);
+  });
+
+  it('puts the .venv Scripts folder first on the Path variable that win32 gives', async () => {
+    const root = await tempDir();
+    await mkdir(join(root, '.venv', 'Scripts'), { recursive: true });
+    expect(childEnv({ Path: 'C:\\Windows' }, {}, {}, {}, root, undefined, 'win32')).toEqual({ Path: `${join(root, '.venv', 'Scripts')};C:\\Windows` });
   });
 
   it('puts the node_modules/.bin folders of the surface and the project before the .venv/bin folder', async () => {
@@ -64,16 +71,16 @@ describe('env slices', () => {
     const app = join(root, 'apps', 'web');
     const folders = [join(app, 'node_modules', '.bin'), join(root, 'node_modules', '.bin'), join(root, '.venv', 'bin')];
     for (const folder of folders) await mkdir(folder, { recursive: true });
-    expect(childEnv({ PATH: '/bin' }, {}, {}, {}, root, app).PATH).toBe([...folders, '/bin'].join(':'));
+    expect(childEnv({ PATH: '/bin' }, {}, {}, {}, root, app, 'linux').PATH).toBe([...folders, '/bin'].join(':'));
     // The surface folder of a surface that runs in the project root adds no second copy.
-    expect(childEnv({}, {}, {}, {}, root, root).PATH).toBe(folders.slice(1).join(':'));
+    expect(childEnv({}, {}, {}, {}, root, root, 'linux').PATH).toBe(folders.slice(1).join(':'));
   });
 
   it('writes each slice to a 0600 file in a 0700 folder and removes the folder', async () => {
     const dir = await SliceDir.create();
     const file = await dir.write('api', { A: 'plain', B: 'two words', C: 'q"uote' });
-    expect((await stat(dir.dir)).mode & 0o777).toBe(0o700);
-    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect((await stat(dir.dir)).mode & 0o777).toBe(PRIVATE_DIR_MODE);
+    expect((await stat(file)).mode & 0o777).toBe(PRIVATE_FILE_MODE);
     expect(await readFile(file, 'utf8')).toBe('A=plain\nB="two words"\nC="q\\"uote"\n');
     await dir.remove();
     await expect(stat(dir.dir)).rejects.toThrow();

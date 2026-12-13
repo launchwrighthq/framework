@@ -76,6 +76,7 @@ class DbSettings(SectionModel):
             "dataDir",
             "defaultTenant",
             "driver",
+            "renameBy",
             "renderTimeoutMs",
             "softDelete",
             "ssl",

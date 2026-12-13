@@ -66,7 +66,8 @@ export const ciConfig = z
     base: z.string().min(1).default('main'),
     /**
      * The time budget of a gate step without its own `budgetMs`. Default 30 minutes. A step that
-     * runs longer is `hung`: the gate kills it.
+     * runs longer is `hung`: the gate kills it. The `lw test` step on a devbox target has no
+     * budget: the devbox watchdog limits it.
      */
     budgetMs: z.number().int().positive().default(1_800_000),
     gate: z.array(gateStep).default([]),

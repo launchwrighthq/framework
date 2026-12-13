@@ -121,7 +121,7 @@ function operation(entry: CatalogueEntry, version: VersionConfig | undefined): R
     const line = `\`${e.code}\`: ${e.description}`;
     responses[e.status] = errorResponse(known?.description !== undefined && e.status !== ep.status ? `${known.description} ${line}` : line);
   }
-  const requests = ep.examples.filter((e) => e.input !== undefined);
+  const requests = ep.examples.filter((e) => (e.input ?? e.body) !== undefined);
   const op: Record<string, unknown> = {
     operationId: entry.tool,
     summary: ep.summary,
@@ -129,7 +129,7 @@ function operation(entry: CatalogueEntry, version: VersionConfig | undefined): R
     tags: [tagOf(entry)],
     parameters,
     ...(split.body !== undefined
-      ? { requestBody: { required: true, content: { 'application/json': { schema: split.body, ...(requests.length > 0 ? { examples: named(requests, (e) => e.input) } : {}) } } } }
+      ? { requestBody: { required: true, content: { 'application/json': { schema: split.body, ...(requests.length > 0 ? { examples: named(requests, (e) => e.input ?? e.body) } : {}) } } } }
       : {}),
     responses,
     'x-permission': ep.permission,

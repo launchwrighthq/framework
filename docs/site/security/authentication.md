@@ -7,6 +7,7 @@ sources:
   - modules/auth/ts/src/routes.mts
   - modules/auth/ts/src/provider.mts
   - modules/auth/ts/src/services/auth.mts
+  - modules/auth/ts/src/services/user-created-hooks.mts
   - modules/auth/ts/src/services/methods.mts
   - modules/auth/ts/src/services/second-factor.mts
   - modules/auth/ts/src/services/guard.mts
@@ -34,8 +35,8 @@ sources:
   - modules/auth/py/src/launchwright/auth/services/api_keys.py
   - modules/auth/ts/src/services/mail-rule.mts
 synced:
-  commit: a6a67e957
-  hash: sha256:624c869ca5a09703972290a0a4c604bb9202935b4ef06422961551d534953260
+  commit: 1eb258545
+  hash: sha256:60a7d89791628536e9ef0ae6665a3e324093a2f7497db7379a1e3eff1eb51890
 ---
 
 # Authentication
@@ -55,6 +56,7 @@ synced:
   - [Google and Telegram](#google-and-telegram)
   - [Sign-In Errors](#sign-in-errors)
 - [Users and Identities](#users-and-identities)
+  - [Hooks on a New User](#user-created-hooks)
 - [Sessions](#sessions)
   - [Cookie and Bearer Sessions](#cookie-and-bearer-sessions)
   - [Session Lifetimes](#session-lifetimes)
@@ -357,6 +359,28 @@ each provider (`auth.identities.onePerProvider`). A second one gives 409 `auth.i
 module, and the status of an erased user is `erased`. See
 [Soft Delete and Erasure](../database/soft-delete-erasure.md#erasing-a-user).
 
+### Hooks on a New User {#user-created-hooks}
+
+A module that must write a fact of a new user in the same transaction as the user row registers a
+hook on `USER_CREATED_HOOKS`. A sign-in that creates a user runs each hook, lower `order` first.
+The hook gets `tx`, the tenant, the user id, the visitor of the request cookie, the provider of the
+first identity and the place. A failed hook rolls the new user back. The
+[Referrals](../payments-growth/referrals.md) module writes its claim this way:
+
+```ts
+import { USER_CREATED_HOOKS } from '@launchwrighthq/auth';
+
+app.get(USER_CREATED_HOOKS).register({
+  module: 'podcasts',
+  order: 50,
+  created: async (ctx) => {
+    await ctx.tx.insert(welcomeCredits).values({ tenantId: ctx.tenantId, userId: ctx.userId, credits: 10 });
+  },
+});
+```
+
+Register the hook in `boot()`. A second hook of one module throws `auth.user_created.duplicate`.
+
 ## Sessions {#sessions}
 
 ### Cookie and Bearer Sessions {#cookie-and-bearer-sessions}
@@ -521,6 +545,26 @@ factor on sends the code in the header `x-second-factor`. Without it, the answer
 dialog for it. A wrong code gives 403 `auth.step-up.invalid`. A passed step-up holds for
 `secondFactor.stepUpMs` (5 minutes). The value `0` asks each time.
 
+A project route calls `requireStepUp` itself, and three more options are off by default:
+
+| Option | Effect |
+|---|---|
+| `proof(ctx)` | Reads more of the proof from the request, such as `{ password }` from another header. The driver gets it with the code. Null answers `auth.step-up.required`. |
+| `fields` | More fields of the `auth.step-up.required` body, such as `{ password: true }`. |
+| `limit` | A rate such as `5/1h` of the step-up attempts per user that carry a code. Past it, the answer is 429 `auth.rate.limited` with `Retry-After`, and the event `locked` is written. The bucket is `step-up.user`. |
+
+```ts
+await requireStepUp(ctx, actor, { factors: auth.factors, cache: () => ctx.get(CACHE) }, {
+  holdMs: 0,
+  proof: (c) => {
+    const password = c.req.headers.get('x-second-factor-password');
+    return password === null ? null : { password };
+  },
+  fields: { password: true },
+  limit: '5/1h',
+});
+```
+
 ### Requiring TOTP for a Role {#requiring-totp}
 
 `totp.requiredFor` lists role slugs. A holder of such a role who has no second factor can sign in.
@@ -546,6 +590,11 @@ app.get(AUTH_SECOND_FACTORS).extend('directory', (cfg) => new DirectoryFactor(cf
 A driver has `enabled(userId)` and `verify(userId, { code } | { recoveryCode })`. `verify` uses the
 proof up. Then set `secondFactor.default` to `directory`. See the
 [second-factor driver page](../reference/drivers/auth-second-factor.md).
+
+Some stores check the code only together with the password, in one call. Then the sign-in method
+checks both and gives `secondFactor: 'checked'` in its identity, so the sign-in opens no
+challenge. A step-up reads the password with the `proof` option, and the driver gets it as
+`password`.
 
 ## Passwords and Invites {#passwords-and-invites}
 
@@ -615,7 +664,8 @@ One person keeps one account on every device. The module has these parts:
 - With `accounts.header` set, such as `x-app-account`, one request acts as the signed-in account
   whose user id the header names. The active account of the browser stays. A user id with no live
   session on this browser answers 401 `auth.unauthenticated`. A request with an `Authorization`
-  header ignores the header. `createAuthClient({ account: { header, userId } })` pins a tab.
+  header ignores the header. `createAuthClient({ account: { header, userId } })` pins a tab. With
+  `accounts.headerValue: 'email'`, the header names the email of the user instead of the id.
 
 A module that cannot depend on `auth` registers its hook when the app has the token.
 `ACCOUNT_FOLD_HOOKS`, `AccountFoldHook` and `FoldHookRegistry` come from `@launchwrighthq/db`, and

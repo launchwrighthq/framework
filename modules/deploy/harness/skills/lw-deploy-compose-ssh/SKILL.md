@@ -18,11 +18,14 @@ a tag can move after the build.
 ## What apply does
 
 1. Each node gets `<dir>/releases/<id>/compose.yaml`, `.env` (mode 0600, through stdin) and
-   `release.json`, and the shared `<dir>/Caddyfile`. Then `docker compose pull`. Nothing stops.
+   `release.json`, and the shared `<dir>/caddy/Caddyfile`. Caddy mounts the folder `<dir>/caddy`.
+   Then `docker compose pull`. Nothing stops.
 2. Each node's pulled digest must equal the build digest. One mismatch stops the rollout here.
    No node changed.
-3. One node at a time: `docker compose up -d`, then the health gate (each service container
-   runs and its `health` path answers 2xx on 127.0.0.1), then the running digest check. The
+3. One node at a time: `docker compose up -d`, then the Caddy reload, then the health gate. The
+   reload tries for 30 s while the Caddy admin API refuses the connection, and stops at once on
+   a Caddyfile error. The health gate checks that each service container runs and that its
+   `health` path answers 2xx on 127.0.0.1. Then comes the running digest check. The
    first node that fails goes back to its earlier release, and the rollout stops. The nodes
    after it are not touched.
 

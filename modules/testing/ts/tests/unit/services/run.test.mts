@@ -135,11 +135,50 @@ describe('runPlan', () => {
     expect(started).toEqual(['up']);
   });
 
-  it('runs the rest of the plan after the failed files pass', async () => {
+  it('runs only the failed files, and not the rest of the plan, after they pass', async () => {
     const calls: Call[] = [];
     const rec = await runPlan(plan([A, B, C]), await options(await tmpDir(), calls, { failedFirst: [B] }));
-    expect(calls.map((c) => c.files)).toEqual([[B], [A, C]]);
-    expect(rec.files.map((f) => f.path)).toEqual([B, A, C]);
+    expect(calls.map((c) => c.files)).toEqual([[B]]);
+    expect(rec.files.map((f) => f.path)).toEqual([B]);
+  });
+
+  it('keeps the finished files and marks the others unfinished when the run is stopped', async () => {
+    const root = await tmpDir();
+    const calls: Call[] = [];
+    const stop = new AbortController();
+    const vitest: Runner = async (call) => {
+      calls.push({ ...call, runner: 'vitest' });
+      const dir = call.env.LW_TEST_RECORD_DIR as string;
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'vitest-progress.jsonl'), `${JSON.stringify(result(A))}\n${JSON.stringify(result(B, 'fail'))}\n{"path":`);
+      stop.abort();
+      expect(call.signal?.aborted).toBe(true);
+      return { code: 143, tail: [] };
+    };
+    const rec = await runPlan(plan([A, B, C, P]), await options(root, calls, { runners: { vitest, pytest: fakeRunner('pytest', calls) }, stop: stop.signal }));
+    expect(calls.map((c) => c.runner)).toEqual(['vitest']);
+    expect(rec).toMatchObject({ status: 'stopped', exitCode: 143 });
+    expect(rec.files.map((f) => [f.path, f.status])).toEqual([
+      [A, 'pass'],
+      [B, 'fail'],
+      [C, 'unfinished'],
+      [P, 'unfinished'],
+    ]);
+    expect(rec.files.find((f) => f.path === P)).toMatchObject({ runner: 'pytest', tier: 'unit', durationMs: 0, tests: 0, failures: [] });
+    expect(await lastRecord(root)).toEqual(rec);
+  });
+
+  it('runs no runner and marks every planned file unfinished when the stop comes first', async () => {
+    const calls: Call[] = [];
+    const stop = new AbortController();
+    stop.abort();
+    const rec = await runPlan(plan([A, P]), await options(await tmpDir(), calls, { stop: stop.signal }));
+    expect(calls).toEqual([]);
+    expect(rec).toMatchObject({ status: 'stopped', exitCode: 143 });
+    expect(rec.files.map((f) => [f.path, f.status])).toEqual([
+      [A, 'unfinished'],
+      [P, 'unfinished'],
+    ]);
   });
 
   it('repeats the files with a new seed each time', async () => {

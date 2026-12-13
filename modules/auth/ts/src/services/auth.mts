@@ -23,6 +23,7 @@ import type { PeerMailSender } from './peers.mts';
 import type { SecondFactorManager } from './second-factor.mts';
 import type { SessionActor, SessionInfo, SessionService, Transport } from './sessions.mts';
 import type { TotpService } from './totp.mts';
+import type { UserCreatedHookRegistry } from './user-created-hooks.mts';
 import type { Resolution, User, UserRepository } from './users.mts';
 import type { VisitorService } from './visitors.mts';
 
@@ -108,6 +109,8 @@ export interface AuthDeps {
   policies?: () => RatePolicies | undefined;
   /** The time source. Default: `systemClock`. The provider binds `CLOCK`. */
   clock?: Clock;
+  /** The hooks that run in the transaction of a new user. The provider binds `USER_CREATED_HOOKS`. */
+  userCreated?: UserCreatedHookRegistry;
 }
 
 /** The parts of a sign-in request that `openSession` reads. */
@@ -177,6 +180,11 @@ export class AuthService {
   /** True when the user needs the second factor (a role of `auth.totp.requiredFor`, or an audience with `totpRequired`) and has none on. */
   secondFactorMissing(actor: SessionActor, roles?: () => Promise<ReadonlyArray<{ slug: string }>>): Promise<boolean> {
     return this.account.secondFactorMissing(actor, roles);
+  }
+
+  /** Counts one step-up attempt of the actor under `rate`. Past it: `locked` and 429 `auth.rate.limited`. */
+  limitStepUp(actor: SessionActor, place: Place, rate: string): Promise<void> {
+    return this.account.limitStepUp(actor, place, rate);
   }
 
   /** Confirms a TOTP enrollment and writes `totp.on`. Gives the recovery codes once. */

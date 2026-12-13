@@ -3,6 +3,10 @@ import { homedir } from 'node:os';
 import { platformOf } from '@launchwrighthq/tunnel';
 import type { GpuProbe, HostFacts, LockProcess } from '../../src/index.mts';
 
+/** The mode bits that `stat` gives for an owner-only file and folder. NTFS keeps no such bits, so Node gives 0o666 for both on Windows. */
+export const PRIVATE_FILE_MODE = process.platform === 'win32' ? 0o666 : 0o600;
+export const PRIVATE_DIR_MODE = process.platform === 'win32' ? 0o666 : 0o700;
+
 /** The machine facts that a test gives the tool drivers of `tunnelManager`: this platform, and an env with no tailnet key. */
 export const TUNNEL_MACHINE = { host: { platform: platformOf(process.platform), env: {}, home: homedir() } };
 

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { endpoint, isEndpoint, z } from '../../../src/index.mts';
+import { gate, gatedTable } from '../../support/gated-routes.mts';
 import table, { publishNote, store } from '../../support/routes.mts';
 import { AUDIT, bearer, bootApi, EDITOR, json, READER, T1, type TestApi } from '../../support/api.mts';
 
@@ -134,5 +135,39 @@ describe('endpoint()', () => {
       handle: ({ input }) => ({ doubled: input.n * 2 }),
     });
     expect(e.def.handle({ input: { n: 2 }, ctx: undefined as never })).toEqual({ doubled: 4 });
+  });
+});
+
+describe('endpoint() title, meta and gate', () => {
+  it('keeps title and meta on the endpoint, and leaves both out by default', () => {
+    const e = endpoint({ title: 'Make a note', summary: 'Makes a note.', meta: { group: 'notes', since: 2 }, permission: null, handle: () => null });
+    expect(e).toMatchObject({ title: 'Make a note', summary: 'Makes a note.', meta: { group: 'notes', since: 2 } });
+    expect('title' in publishNote).toBe(false);
+    expect('meta' in publishNote).toBe(false);
+  });
+
+  it('runs the gate after the scope and permission checks and before the input parse', async () => {
+    const gated = await bootApi({}, 'test', [gatedTable]);
+    try {
+      gate.calls = 0;
+      gate.refuse = true;
+      const reader = await gated.key(READER, ['notes.read']);
+      const scoped = await gated.hono.request('/v1/gated', json({ name: 'Sage' }, bearer(reader)));
+      expect(((await scoped.json()) as { error: { code: string } }).error.code).toBe('api.scope.missing');
+      expect(gate.calls).toBe(0);
+      const editor = await gated.key(EDITOR, ['notes.write']);
+      const refused = await gated.hono.request('/v1/gated', json({ name: 'a' }, bearer(editor)));
+      expect(refused.status).toBe(403);
+      expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('account.pending');
+      expect(gate.calls).toBe(1);
+      gate.refuse = false;
+      const invalid = await gated.hono.request('/v1/gated', json({ name: 'a' }, bearer(editor)));
+      expect(((await invalid.json()) as { error: { code: string } }).error.code).toBe('api.input.invalid');
+      const done = await gated.hono.request('/v1/gated', json({ name: 'Sage' }, bearer(editor)));
+      expect(await done.json()).toEqual({ id: 'g1', name: 'Sage', status: 'draft' });
+    } finally {
+      gate.refuse = false;
+      await gated.close();
+    }
   });
 });

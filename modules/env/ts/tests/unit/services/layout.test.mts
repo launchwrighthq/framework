@@ -102,6 +102,18 @@ describe('checkLayout on text', () => {
     expect(checkLayout('# Deploy\nDEPLOY_HOST=h\n', undefined, { plain: true })).toEqual([]);
   });
 
+  it('accepts a key comment in the example of a pair and refuses a comment that is not above a key', () => {
+    const example = '# Deploy\n# Host that the deploy run reaches\nDEPLOY_HOST=\nDEPLOY_USER=\n';
+    expect(checkLayout(example, undefined, { pairExample: true })).toEqual([]);
+    expect(checkLayout('# Deploy\n# One.\n# Two.\nDEPLOY_HOST=\n# Trailing.\n', undefined, { pairExample: true }).map((f) => `${f.line} ${f.rule}`)).toEqual(['2 L6', '5 L6']);
+  });
+
+  it('refuses a comment line in a plain file that a master with key comments orders', () => {
+    const master = `${TOP}# Deploy\n# Host that the deploy run reaches\nDEPLOY_HOST=\n`;
+    expect(rules('# Deploy\n# Host.\nDEPLOY_HOST=h\n', master)).toEqual(['2 L3']);
+    expect(rules('# Deploy\nDEPLOY_HOST=h\n', master)).toEqual([]);
+  });
+
   it('names a header by line unless the text is public', () => {
     expect(checkLayout('# Database\n', MASTER)[0]?.message).toBe('the block on line 1 has no key line');
     expect(checkLayout('# Database\n', MASTER, { public: true })[0]?.message).toBe("the block 'Database' has no key line");

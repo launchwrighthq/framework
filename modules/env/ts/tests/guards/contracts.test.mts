@@ -74,6 +74,7 @@ describe('contracts/', () => {
       'events/queue.json',
       'events/ratelimit.json',
       'events/rbac.json',
+      'events/referrals.json',
       'events/telegram.json',
       'events/tenancy.json',
       'events/webhooks.json',
@@ -110,6 +111,8 @@ describe('contracts/', () => {
     expect(validate('env.schema.json', { keys: { A: { example: '3000', launcher: true } }, families: { 'B_<N>': { example: 'x', launcher: false } } })).toBe(true);
     expect(validate('env.schema.json', { keys: { A: { launcher: 'yes' } } })).toBe(false);
     expect(validate('env.schema.json', { keys: { A: { example: 'a\nb' } } })).toBe(false);
+    expect(validate('env.schema.json', { keys: { A: { environments: ['production', 'eu-west'] } }, families: { 'B_<N>': { environments: ['local'] } } })).toBe(true);
+    for (const environments of [[], ['Production'], 'production']) expect(validate('env.schema.json', { keys: { A: { environments } } }), JSON.stringify(environments)).toBe(false);
   });
 
   it('jobs/table: has exactly the job columns, each with an SQL type', () => {

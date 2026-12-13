@@ -49,6 +49,7 @@
         "webhooks",
         "telegram",
         "ratelimit",
+        "referrals",
         "brand",
         "testing",
         "modals",

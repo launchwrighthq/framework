@@ -29,7 +29,7 @@ tables with SQLAlchemy. Spec sections 2.6, 2.10, 2.22 and 2.25 describe it.
 | SQLAlchemy import | `parseImported`, `readGroups`, `planImport`, `uvImporter`, `ImportedSchema`, `ImportedSchemaInput`, `canonicalType`, `normalizeSql` |
 | Provider | `dbProvider`, config schemas `dbConfig`, `dbPythonConfig`, `dbTestingConfig` |
 | Commands | `lw db schema`, `lw db diff <name>`, `lw db diff --check`, `lw db migrate`, `lw db pending`, `lw db create <name>`, `lw db reset`, `lw db seed`, `lw db adopt --baseline [--check \| --force-record] [--scratch-url <url>]`, `lw db import --from-sqlalchemy`, `lw db tables [--check]` (`commands/db.command.mts`) |
-| Testing | `@launchwrighthq/db/testing`: `createTestDb(tables)`, `createTables(db, tables)` |
+| Testing | `@launchwrighthq/db/testing`: `createTestDb(tables, { tableMap?, renameBy? })`, `createTables(db, tables)` |
 
 ## Config keys
 
@@ -41,6 +41,7 @@ Section `db`:
 | `url` | string | none | The Postgres URL. Required for `pg`. A missing URL fails boot with key `db.url`. Without it, `lw db`, `lw dev`, `lw config`, `lw contract` and `lw secrets reseal` take `DATABASE_URL` of the env file of `--env` (`dev.envFiles`). |
 | `dataDir` | string | none | The PGlite data folder. In memory when absent. |
 | `tables` | map | `{}` | The table map: `{ <module>: { <key>: '<name>' } }`. |
+| `renameBy` | `name` or `identity` | `name` | How `DB` applies `tables`. `name` renames each identifier that is the default name of a renamed table. `identity` renames only the tables that `table()` and `extend()` made, so a product table with the same name keeps it. |
 | `migrations` | string | none | The migration folder. When set, boot fails while a migration is pending. |
 | `defaultTenant` | boolean | `false` | True for a single-tenant project. Each scope then gets `DEFAULT_TENANT_ID`. |
 | `schema` | string | `public` | The Postgres schema of the tables: the only `search_path` of each connection (TS and Python). `migrate()` creates it. Lower case letters, digits and `_`. |
@@ -113,7 +114,7 @@ the query API of a `NodePgDatabase` (`select`, `insert`, `update`, `delete`, `ex
 - `dialect`: `pg` or `pglite`.
 - `orm`: the Drizzle database or transaction itself, for any other Drizzle API.
 - `tables`: the table map of this Db. `tableName(module, key)`: a physical name under it, for SQL
-  that you write by hand.
+  that you write by hand. `renameBy`: how the queries apply the map (`renameBy` of `openDb`).
 - `transaction(fn)`: `fn` gets a `Db`. A nested call opens a savepoint.
 - `close()`: closes the pool or PGlite. It throws `db.close.transaction` inside a transaction.
 - `connection(fn)`: runs `fn` on one pooled connection that it holds until `fn` ends, for a session
@@ -221,7 +222,23 @@ process. A Db without `tables` uses the default names. No map lives in the proce
 table name into a value, such as `to_regclass($1)` or a lock key, reads `db.tableName(module, key)`.
 `setTableMap` and `getTableMap` are deprecated: the first only checks the map, the second gives `{}`.
 
-A Db renames a table by its default name in the SQL text. Two identities with one default name,
+`renameBy` of `openDb` (config `db.renameBy`) says how a Db applies its map:
+
+| Value | Renames | Keeps |
+|---|---|---|
+| `name` (default) | Each identifier that is the default name of a renamed table: a table, a column, an alias and the text of `sql.identifier()`. | Text outside an identifier. |
+| `identity` | Only the tables that `table()` and `extend()` made, also under an alias and in a join. | Every other table and identifier, also when it is the default name of a renamed table. |
+
+With `identity`, a product table of plain Drizzle (`pgTable('api_keys', ...)`) stays reachable
+when the map renames the framework table with the default name `api_keys`. Hand-written SQL then
+names a framework table by its table object (`` sql`select * from ${apiKeys}` ``) or by
+`db.tableName(module, key)`. `sql.identifier(tableName(module, key))` gives the default name.
+Each build method and the render of the dialect run under the map of the Db. A table of `table()`
+reads its name from that map, so a table keeps its default name outside a query, for
+`getTableName()` and the row keys of a join. Both values refuse a chained map with
+`db.table.chain`.
+
+A Db with `renameBy: 'name'` renames a table by its default name in the SQL text. Two identities with one default name,
 such as `table('app', 'telegram_users')` and `table('telegram', 'users')`, fail with
 `db.table.ambiguous`, with or without a map. `buildSnapshot` runs the check before its
 `db.table.duplicate` check, so `lw db schema` and `lw db diff` fail with it. The `boot` of

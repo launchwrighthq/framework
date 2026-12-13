@@ -27,7 +27,7 @@ The module is TS only. Python reads API keys later through the `auth` module.
 | Keys | `ApiKeyService`, `KeyFormat`, `apiKeyGuard`, `keyEndpoints`, `suspended`, token `API_KEYS` |
 | Bearer limit | `checkBadBearer`, `countBadBearer` |
 | Idempotency | `IdempotencyStore`, `withIdempotency`, token `IDEMPOTENCY` |
-| MCP | `McpServer`, `toolOf`, `mcpEntries`, `MCP_PROTOCOL_VERSIONS` |
+| MCP | `McpServer`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `MCP_PROTOCOL_VERSIONS`, token `MCP_RESOURCES` |
 | OAuth | `OAuthService`, `OAuthError`, `validRedirect`, `isMetadataClientId`, token `OAUTH` |
 | Events | `keyCreated`, `keyRevoked`, `keyRotated`, `clientRegistered`, `grantCreated`, `grantRevoked` (`contracts/events/api.json`). The services emit each one after the change commits. No payload holds a key, a token or a hash. |
 | Import | `renderImport`, `sampleOf`, `pascal`, `apiCommand` |
@@ -40,7 +40,7 @@ The module is TS only. Python reads API keys later through the `auth` module.
 
 ## Endpoints
 
-`endpoint({ summary, description?, tags?, input?, output?, permission, authorize?, rateLimit?, audit?, mcp?, deprecated?, status?, examples?, errors?, handle })`
+`endpoint({ title?, summary, description?, tags?, input?, output?, permission, authorize?, rateLimit?, audit?, mcp?, deprecated?, status?, examples?, errors?, meta?, gate?, handle })`
 gives `{ ...meta, handle }`. The route table keeps this object, so the catalogue reads the metadata.
 `handle({ input, ctx })` gets the parsed input and the `RequestContext` of `http`.
 
@@ -56,21 +56,30 @@ A call runs these steps in this order. An MCP tool call runs the same steps.
    leaf. The scope stays bounded by RBAC: a user gives a key, or grants a token, only a leaf it
    holds when it creates the key or approves the token. See "Scope-only mode for users without
    roles" for a project whose users hold no role.
-3. The input. The zod schema parses the query, the body and the path parameters. Number and boolean
+3. The gate. `gate(ctx)` runs when the endpoint sets it, and refuses the call with an `HttpError`,
+   for example an account that waits for approval. It runs before the input parse, so a refused
+   caller learns nothing about the input rules.
+4. The input. The zod schema parses the query, the body and the path parameters. Number and boolean
    fields of the query and the path are parsed from text. A bad input gives 400
    `{ "error": { "code": "api.input.invalid", "message", "fields": { "<path>": ["..."] } } }`.
-4. The handler. `audit: true` wraps it with `withAudit` of the `audit` module. The default action is
+5. The handler. `audit: true` wraps it with `withAudit` of the `audit` module. The default action is
    the permission (else the route id). The default entity is the action without its last part. The
    default entity id is `input.id`, then `result.id`. `audit: { action, entity, entityId, before }`
    sets each one. The row gets the client address in its `ip` column.
-5. The output. The output schema checks the result when config `api.validateOutput` is true. When
+6. The output. The output schema checks the result when config `api.validateOutput` is true. When
    the key is absent, the check runs unless the app env is `production`. A bad result gives 500 and
    one log line with code `api.output.invalid`.
 
 `deprecated: true` adds `Deprecation: true` to each response of the endpoint. `status` (for example
-201) is the status of a successful answer with a body. `examples` (`{ title?, input?, output?,
-status? }`) and `errors` (`{ status, code, description }`) go to the Markdown page and to the
-OpenAPI operation: the examples on the request body and on the answer, each error as a response.
+201) is the status of a successful answer with a body. `examples` (`{ title?, input?, params?,
+query?, body?, output?, status? }`) and `errors` (`{ status, code, description }`) go to the
+Markdown page and to the OpenAPI operation: the examples on the request body and on the answer,
+each error as a response. An example gives its request as one `input`, or by its parts `params`,
+`query` and `body`. The page shows the parts as a request line and a JSON body.
+
+`title` is the heading of the Markdown page and the title of the MCP tool, with the summary below
+the heading. Default: `summary`. `meta` is free data that `EndpointMeta.meta` keeps as it is, for an
+app's own docs generator.
 
 ### Error codes and body shapes
 
@@ -272,7 +281,7 @@ method, the path and the input, and the response. A row lives `api.idempotency.t
 `POST /mcp` is JSON-RPC 2.0 over HTTP. It is stateless and answers JSON only, with no event stream.
 It takes one message or a batch of 1 to 100. A body of notifications only gives 202.
 
-- Methods: `initialize`, `ping`, `tools/list`, `tools/call`.
+- Methods: `initialize`, `ping`, `tools/list`, `tools/call`, and the resource methods below.
 - Auth: a `Bearer lw_...` API key or a `Bearer lwo_at_...` OAuth access token. The actor has
   `via: 'mcp'`, so the audit rows show the channel. Without a valid bearer: 401 with
   `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource"`.
@@ -280,9 +289,38 @@ It takes one message or a batch of 1 to 100. A body of notifications only gives 
   A hidden tool and a missing tool give the same error, `Unknown tool`.
 - `mcp: { confirm: true }` adds a required `confirm` argument (`const: true`). A call without it
   gives a tool error `api.mcp.confirm` and changes nothing.
-- An unsafe tool takes an `idempotencyKey` argument with the rules of the header.
+- The title of a tool is the endpoint `title`, else `summary`. Its description is the summary,
+  then the description.
+- A GET tool is read-only. Another tool gets `destructiveHint` for DELETE and `idempotentHint` for
+  PUT and DELETE, unless `mcp: { annotations: { destructive, idempotent } }` sets them. Annotations
+  on a GET tool throw `api.mcp.annotations`.
+- An unsafe tool takes an `idempotencyKey` argument with the rules of the header. With config
+  `api.mcp.idempotencyArgument: false`, the tool has no such argument, and an `idempotencyKey`
+  argument goes to the input like any other.
 - A refusal is a tool result with `isError: true` and `{ code, message, fields?, retryAfter? }`.
 - An MCP tool needs an object input schema. `apiRoutes` throws `api.mcp.input` otherwise.
+
+### Resources
+
+Append `McpResource` objects (`{ uri, name, title?, description?, mimeType, read(ctx) }`) to
+token `MCP_RESOURCES`. With one resource or more, `initialize` adds `capabilities.resources`, and
+the server answers three methods:
+
+| Method | Answer |
+|---|---|
+| `resources/list` | `{ resources: [{ uri, name, title?, description?, mimeType }] }` |
+| `resources/read` | `{ contents: [{ uri, mimeType, text }] }`, the text of `read(ctx)`. An unknown URI gives error -32002. |
+| `resources/templates/list` | `{ resourceTemplates: [] }` |
+
+Two resources with one URI throw `api.mcp.resource`. Without a resource, the three methods give
+-32601.
+
+```ts
+app.instance(MCP_RESOURCES, [
+  ...(app.has(MCP_RESOURCES) ? app.get(MCP_RESOURCES) : []),
+  { uri: 'notes://reference', name: 'reference', mimeType: 'text/markdown', read: () => referenceMarkdown() },
+]);
+```
 
 ## OAuth 2.1 for MCP clients
 
@@ -405,6 +443,7 @@ Section `api`:
 | `badBearer` | none | A rate or a policy for failed bearers per client address. |
 | `mcp.name`, `mcp.instructions` | `launchwright`, none | The server info of `initialize`. Its `version` is `version` of config section `stamp`. |
 | `mcp.batchMax` | `100` | The most messages of one JSON-RPC batch. A larger batch gets 400. |
+| `mcp.idempotencyArgument` | `true` | An unsafe tool takes the `idempotencyKey` argument. `false`: no such argument. |
 | `mcp.version` | refused | Removed. Boot fails with the key `api.mcp.version`: the MCP server names the version of config section `stamp`. |
 | `oauth.codeTtlSeconds`, `oauth.accessTtlSeconds`, `oauth.refreshTtlDays` | `600`, `3600`, `30` | Lifetimes. |
 | `oauth.metadataMaxBytes`, `oauth.metadataTimeoutMs`, `oauth.metadataFreshMs` | `65536`, `3000`, `3600000` | The read of a client ID metadata document: the largest body, the timeout, and the time before a new read. |

@@ -1,4 +1,4 @@
-import { declaredKey, type EnvKey, type EnvRegistry, familyMember, sliceEnv } from '@launchwrighthq/env';
+import { declaredKey, type EnvKey, type EnvRegistry, familyMember, keyInEnvironment, sliceEnv } from '@launchwrighthq/env';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { SecretsDriver } from '@launchwrighthq/secrets';
 import { type AppSlice, operatorOnly, reachesApp } from './app-env.mts';
@@ -19,7 +19,8 @@ export interface ReleaseEnvInput {
 /**
  * The env values of one app in one environment. A plain value from the registry's
  * `[environments.<env>]` applies first. A value in the store wins. A family member that no
- * `members` list names comes in too. A required key with no value throws `deploy.env.missing`,
+ * `members` list names comes in too. A key whose `environments` list leaves out `env` stays out,
+ * with no value and no check. A required key with no value throws `deploy.env.missing`,
  * except an operator-only key, which the app never reads. An operator-only key with a value throws
  * `deploy.env.operator`. Each error names the keys and never a value.
  */
@@ -37,7 +38,7 @@ export async function releaseEnv(input: ReleaseEnvInput): Promise<Record<string,
     return out;
   }
   const plain = registry.environments[input.env] ?? {};
-  const forApp = (k: EnvKey): boolean => reachesApp(k, input.app, input.slice);
+  const forApp = (k: EnvKey): boolean => keyInEnvironment(k, input.env) && reachesApp(k, input.app, input.slice);
   const keys = [...registry.keys, ...(await unlistedMembers(registry, input, plain))].filter(forApp);
   const values: Record<string, string> = {};
   for (const key of keys) {
@@ -83,7 +84,7 @@ async function unlistedMembers(registry: EnvRegistry, input: ReleaseEnvInput, pl
   const listed = new Set(registry.keys.map((k) => k.name));
   const names = new Set<string>();
   for (const family of registry.families ?? []) {
-    if (!reachesApp(family, input.app, input.slice)) continue;
+    if (!keyInEnvironment(family, input.env) || !reachesApp(family, input.app, input.slice)) continue;
     if (input.store.list === undefined) {
       throw new LaunchwrightError(
         'deploy.env.family',

@@ -2,8 +2,10 @@ import { ABTEST_CATALOG } from '@launchwrighthq/abtests';
 import { CONFIG_REGISTRY } from '@launchwrighthq/config';
 import { provider } from '@launchwrighthq/kernel';
 import { PERMISSIONS } from '@launchwrighthq/rbac';
+import { REWARD_KINDS, SHARE_SOURCES } from '@launchwrighthq/referrals';
 import { TELEGRAM_FEATURES } from '@launchwrighthq/telegram';
 import { abtestsCatalog } from '../domain/abtests/catalog.mts';
+import { creditPackSource, creditsRewardKind } from '../domain/referrals/rewards.mts';
 import { playgroundConfig } from '../modules/settings/index.mts';
 import notesPermissions from '../permissions.mts';
 import startFeature from '../telegram/start.feature.mts';
@@ -11,7 +13,8 @@ import trialFeature from '../telegram/trial.feature.mts';
 
 /**
  * The bindings of playground: the product permission leaves, the dynamic config registry, the A/B
- * test catalog and the Telegram features. The `tenancy` provider mounts the tenant middleware itself, before the guards.
+ * test catalog, the referral reward kind and share source, and the Telegram features. The
+ * `tenancy` provider mounts the tenant middleware itself, before the guards.
  * A project replaces a module binding or extends a driver manager here.
  */
 export default provider({
@@ -21,6 +24,10 @@ export default provider({
     app.get(PERMISSIONS).register(notesPermissions);
     app.instance(CONFIG_REGISTRY, playgroundConfig);
     app.instance(ABTEST_CATALOG, abtestsCatalog);
+    if (app.has(REWARD_KINDS)) {
+      app.get(REWARD_KINDS).register(creditsRewardKind);
+      app.get(SHARE_SOURCES).register(creditPackSource);
+    }
   },
   boot(app) {
     app.get(TELEGRAM_FEATURES).add(startFeature, trialFeature);

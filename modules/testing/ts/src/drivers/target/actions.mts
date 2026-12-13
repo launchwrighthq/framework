@@ -50,7 +50,7 @@ function newDispatchId(): string {
 const POLLS = 20;
 const POLL_MS = 3_000;
 
-const RANK: Record<RunRecord['status'], number> = { green: 0, red: 1, error: 2, crash: 3 };
+const RANK: Record<RunRecord['status'], number> = { green: 0, red: 1, error: 2, crash: 3, stopped: 4 };
 
 /** The record files and the plan file count of a downloaded record artifact. */
 export interface RecordArtifact {

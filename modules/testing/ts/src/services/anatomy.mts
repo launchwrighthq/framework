@@ -7,6 +7,7 @@ import { pathKindSync } from '@launchwrighthq/kernel/fs';
 import { parse } from 'smol-toml';
 import { workspacePackages } from '../vitest/services/projects.mts';
 import { gitFiles } from './git-files.mts';
+import { outsideFolders } from './plan.mts';
 import { pythonMembers } from './repo.mts';
 import { TIERS } from './tiers.mts';
 
@@ -378,10 +379,11 @@ function projectPackages(s: Scan): string[] {
   return [...all].sort((a, b) => b.split('/').length - a.split('/').length || (a < b ? -1 : 1));
 }
 
-function checkProjectTests(root: string): Finding[] {
+function checkProjectTests(root: string, ignore: readonly string[]): Finding[] {
   const findings: Finding[] = [];
-  const scan: Scan = { root, files: projectFiles(root) };
-  const bases: TestsBase[] = projectPackages(scan).map((pkg) => {
+  const kept = outsideFolders(ignore);
+  const scan: Scan = { root, files: projectFiles(root).filter(kept) };
+  const bases: TestsBase[] = projectPackages(scan).filter(kept).map((pkg) => {
     const pyPackage = children(scan.files, `${pkg}/src`).find((e) => e.dir && below(scan.files, `${pkg}/src/${e.name}`).some((f) => f.endsWith('.py')));
     return { base: `${pkg}/tests`, ts: `${pkg}/src`, py: pyPackage ? `${pkg}/src/${pyPackage.name}` : null };
   });
@@ -405,13 +407,20 @@ function checkProjectTests(root: string): Finding[] {
   return sorted(findings);
 }
 
+export interface AnatomyOptions {
+  /** Project scope: folders and files from the root that the check leaves out (config `check.ignore`). Default none. */
+  ignore?: readonly string[];
+}
+
 /**
  * Checks the test anatomy. `module`: `root` is a module folder. `project`:
  * `root` is a project root, and the package list of `projectPackages` gives its packages.
  */
-export function checkTestAnatomy(root: string, scope: 'module' | 'project'): Finding[] {
-  return scope === 'module' ? checkModuleTests(root) : checkProjectTests(root);
+export function checkTestAnatomy(root: string, scope: 'module' | 'project', opts: AnatomyOptions = {}): Finding[] {
+  return scope === 'module' ? checkModuleTests(root) : checkProjectTests(root, opts.ignore ?? []);
 }
+
+export { outsideFolders };
 
 interface CasesInfo {
   file: string;

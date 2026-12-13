@@ -55,6 +55,15 @@ describe('defineConfig', () => {
     expect(e.message).toContain('locales.default default must be one of supported');
   });
 
+  it('types check.ignore and keeps it out of the module sections', () => {
+    const config = parseProjectConfig({ check: { ignore: ['apps/webmail'] }, db: { driver: 'pglite' } });
+    expect(config.check).toEqual({ ignore: ['apps/webmail'] });
+    expect(parseProjectConfig({ check: {} }).check).toEqual({ ignore: [] });
+    expect(projectSections(config)).not.toHaveProperty('check');
+    expect(() => parseProjectConfig({ check: { ignore: 'apps/webmail' } })).toThrow(/check\.ignore/);
+    expect(() => parseProjectConfig({ check: { skip: [] } })).toThrow(/check/);
+  });
+
   it('rejects a driver that is not a string', () => {
     expect(() => parseProjectConfig({ drivers: { local: { cache: 1 } } })).toThrow(/drivers\.local\.cache/);
   });

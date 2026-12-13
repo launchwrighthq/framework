@@ -1,8 +1,7 @@
 import { createServer, type Server } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { isPortFree, PortRegistry, portsFile } from '../../../src/index.mts';
-import { processStart } from '../../../src/services/process.mts';
-import { DEAD_PID, rejection } from '../../support/process.mts';
+import { DEAD_PID, rejection, SELF_HOST, SELF_START } from '../../support/process.mts';
 import { tempDir } from '../../support/project.mts';
 
 /** A server on port 0 of `host`, or of every interface without a host (no name lookup). */
@@ -16,7 +15,7 @@ function listen(host?: string): Promise<{ server: Server; port: number }> {
   });
 }
 
-const me = { pid: process.pid, start: processStart(process.pid) };
+const me = { pid: process.pid, start: SELF_START };
 
 // The registry tests bind no port: the bind check is a fake, so these are registry values only.
 const API = 8080;
@@ -41,7 +40,7 @@ describe('isPortFree', () => {
 
 describe('PortRegistry', () => {
   async function registry(opts: ConstructorParameters<typeof PortRegistry>[1] = {}): Promise<PortRegistry> {
-    return new PortRegistry(portsFile(await tempDir()), { isFree: async () => true, holder: me, ...opts });
+    return new PortRegistry(portsFile(await tempDir()), { isFree: async () => true, holder: me, host: SELF_HOST, ...opts });
   }
 
   it('gives the preferred port and writes the lease', async () => {
@@ -64,8 +63,8 @@ describe('PortRegistry', () => {
 
   it('takes over the port of a run that ended', async () => {
     const file = portsFile(await tempDir());
-    await new PortRegistry(file, { isFree: async () => true, holder: { pid: DEAD_PID, start: null } }).claim([{ owner: 'gone', port: API }]);
-    const reg = new PortRegistry(file, { isFree: async () => true, holder: me });
+    await new PortRegistry(file, { isFree: async () => true, holder: { pid: DEAD_PID, start: null }, host: SELF_HOST }).claim([{ owner: 'gone', port: API }]);
+    const reg = new PortRegistry(file, { isFree: async () => true, holder: me, host: SELF_HOST });
     expect(await reg.claim([{ owner: 'p', port: API }])).toEqual({ p: API });
     expect((await reg.list()).map((l) => l.owner)).toEqual(['p']);
   });
@@ -103,8 +102,8 @@ describe('PortRegistry', () => {
 
   it('gives two concurrent claims different ports (the lock serializes them)', async () => {
     const file = portsFile(await tempDir());
-    const other = new PortRegistry(file, { isFree: async () => true, holder: me });
-    const mine = new PortRegistry(file, { isFree: async () => true, holder: me });
+    const other = new PortRegistry(file, { isFree: async () => true, holder: me, host: SELF_HOST });
+    const mine = new PortRegistry(file, { isFree: async () => true, holder: me, host: SELF_HOST });
     const [a, b] = await Promise.all([other.claim([{ owner: 'a', port: API }]), mine.claim([{ owner: 'b', port: API }])]);
     expect(new Set([a.a, b.b])).toEqual(new Set([API, API + 1]));
   });

@@ -6,9 +6,11 @@ export { AuditService, CSV_HEADER, csvCell, likePattern } from './services/audit
 export { changedKeys, type Json, jsonEqual, storedDiff, toJson } from './services/diff.mts';
 export { Actor, SYSTEM_TENANT_ID } from './services/system.mts';
 export type {
+  AuditCsvColumn,
   AuditDistinctField,
   AuditDistinctQuery,
   AuditEntry,
+  AuditExportOptions,
   AuditExportQuery,
   AuditLog,
   AuditOrder,

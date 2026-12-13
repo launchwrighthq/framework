@@ -50,8 +50,15 @@ waits a few seconds for its grant, or runs long, is not a busy devbox: report th
 and time from that view, and never tell the operator the devbox is busy without that number.
 
 devbox gives each step `DEVBOX_WORKERS`, its share of the token grant. `gate.sh` caps each tool
-of a step by it: `pnpm -r --workspace-concurrency`, `GOMAXPROCS` for esbuild, `RAYON_NUM_THREADS`
-for ruff and `LW_TEST_WORKERS` for `lw test` of the playground.
+of a step by it: `pnpm -r --workspace-concurrency`, `GOMAXPROCS` for esbuild and
+`RAYON_NUM_THREADS` for ruff.
+
+The `playground` step is a runner step: `runner=vitest narrow=failed dir=playground/`. devbox
+appends `--maxWorkers=<n>`, its ledger reporter and the test files after the `--` that ends the
+line. `gate.sh` gives `<n>` to `lw test` as `LW_TEST_WORKERS`. Of the test files, it selects the ones
+that `lw test --all --list` plans, and adds every pytest file of that plan. It passes the ledger
+reporter as `LW_TEST_VITEST_REPORTER`, which the `lwVitest` preset loads, so a rerun after a
+failure runs only the failed and changed test files.
 
 CI runs the same steps: `.github/workflows/gate.yml` calls the shared workflow of the devbox
 client, which makes one job per entry of `devbox ci matrix`, caches the outputs of `DEVBOX_SETUP`,
@@ -122,7 +129,7 @@ The steps of `tools/repo/gate.sh`, in order:
 | `harness` | `node --import tsx tools/repo/harness.mts check`, then `lw harness check` in `playground/` | `.agents/harness.toml` differs from what sync writes, or an installed harness file differs from its lockfile hash (`ah check`). |
 | `targets` | `tools/repo/test.mts targets sync --check` | `.devbox/config.env` differs from what `lw test targets sync` writes, or the devbox client is not the pin (see below). |
 | `consumer-types` | `node tools/repo/consumer-types.mjs`: packs each module and theme, installs each package alone in a copy of `tools/fixtures/consumer-types/` and runs `tsc` on a file that imports its root export | The source of a root export has a type error under the `@types/node` range of the fixture, with `exactOptionalPropertyTypes` on, or without an optional peer. |
-| `playground` | `lw check`, `tsc` on `playground/tests`, then `lw test --all --target local` in `playground/` on the `lwVitest` preset | Chromium, `ffmpeg` or `ffprobe` is missing, or a project file, a synthetic check or a playground test fails. |
+| `playground` | `lw check`, `tsc` on `playground/tests`, then `lw test --all --target local` in `playground/` on the `lwVitest` preset. With runner files after `--`, `lw test` runs those of them that `--all` plans, the guards and the pytest files of that plan | Chromium, `ffmpeg` or `ffprobe` is missing, or a project file, a synthetic check or a playground test fails. |
 
 The `test` step leaves `playground/` out (`testing.exclude` in `tools/repo/framework-config.mts`).
 The playground is a project of its own, and the `playground` step runs its tests.

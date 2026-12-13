@@ -1,23 +1,28 @@
 """The run record files of pytest for ``lw test`` (``LW_TEST_RECORD_DIR``).
 
-The controller process writes ``pytest-results.json`` (one ``FileResult`` per test file) and
-``pytest-summary.json`` (skips, expected failures, seed, workers). JUnit goes to
-``pytest-junit.xml`` through pytest's own ``--junitxml``.
+The controller process appends one ``FileResult`` line to ``pytest-progress.jsonl`` as each
+test file ends, so a stopped run keeps the files that finished. At the end it writes
+``pytest-results.json`` (one ``FileResult`` per test file) and ``pytest-summary.json`` (skips,
+expected failures, seed, workers). JUnit goes to ``pytest-junit.xml`` through ``--junitxml``.
 """
 
 from __future__ import annotations
 
 import json
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
 
 import pytest
-from launchwright.testing.services.guards import tier_of
+from launchwright.testing.services.guards import paused, tier_of
 from launchwright.testing.services.workers import WorkerReport
 
 JUNIT = "pytest-junit.xml"
 RESULTS = "pytest-results.json"
 SUMMARY = "pytest-summary.json"
+PROGRESS = "pytest-progress.jsonl"
 
 
 @dataclass
@@ -28,6 +33,10 @@ class FileRecord:
     tests: set[str] = field(default_factory=set)
     failures: list[str] = field(default_factory=list)
     crashed: bool = False
+
+
+def _path(nodeid: str) -> str:
+    return nodeid.split("::", 1)[0]
 
 
 def _first_line(report: pytest.TestReport | pytest.CollectReport) -> str:
@@ -47,19 +56,63 @@ class RunRecorder:
         self.files: dict[str, FileRecord] = {}
         self.skips = 0
         self.xfails: list[dict[str, str]] = []
+        # The tests of each file that have not ended, from the collection; None before it.
+        self.left: Counter[str] | None = None
+        self.ended: set[str] = set()
 
     def _file(self, path: str) -> FileRecord:
         if path not in self.files:
             self.files[path] = FileRecord(tier_of(self.rootdir / path, self.rootdir))
         return self.files[path]
 
+    def _result(self, path: str) -> dict[str, Any]:
+        record = self.files[path]
+        return {
+            "path": path,
+            "runner": "pytest",
+            "tier": record.tier,
+            "status": "crash" if record.crashed else "fail" if record.failures else "pass",
+            "durationMs": round(record.seconds * 1000),
+            "tests": len(record.tests),
+            "failures": record.failures,
+        }
+
+    def _end(self, path: str) -> None:
+        """Appends the result of a file that ended, once. One write per line.
+
+        Without xdist the last teardown report comes while the test guards still watch the test,
+        so the write runs with the guards paused.
+        """
+        if path in self.ended:
+            return
+        self.ended.add(path)
+        with paused():
+            self.folder.mkdir(parents=True, exist_ok=True)
+            with (self.folder / PROGRESS).open("a") as progress:
+                progress.write(json.dumps(self._result(path)) + "\n")
+
+    def _expect(self, nodeids: Iterable[str]) -> None:
+        if self.left is None:
+            self.left = Counter(_path(nodeid) for nodeid in nodeids)
+
+    def pytest_collection_finish(self, session: pytest.Session) -> None:
+        if session.items:
+            self._expect(item.nodeid for item in session.items)
+
+    @pytest.hookimpl(optionalhook=True)
+    def pytest_xdist_node_collection_finished(self, node: object, ids: list[str]) -> None:
+        """The controller of an xdist run collects nothing: the first worker gives the test IDs."""
+        self._expect(ids)
+
     def pytest_collectreport(self, report: pytest.CollectReport) -> None:
         if report.failed:
-            path = report.nodeid.split("::", 1)[0]
+            path = _path(report.nodeid)
             self._file(path).failures.append(f"{report.nodeid}: {_first_line(report)}")
+            self._end(path)
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
-        record = self._file(report.nodeid.split("::", 1)[0])
+        path = _path(report.nodeid)
+        record = self._file(path)
         record.seconds += report.duration
         if report.when == "call" or not report.passed:
             record.tests.add(report.nodeid)
@@ -70,21 +123,14 @@ class RunRecorder:
             self.xfails.append({"test": report.nodeid, "reason": str(report.wasxfail)})
         elif report.skipped:
             self.skips += 1
+        if report.when == "teardown" and self.left is not None:
+            self.left[path] -= 1
+            if self.left[path] <= 0:
+                self._end(path)
 
     def pytest_sessionfinish(self, session: pytest.Session) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
-        results = [
-            {
-                "path": path,
-                "runner": "pytest",
-                "tier": record.tier,
-                "status": "crash" if record.crashed else "fail" if record.failures else "pass",
-                "durationMs": round(record.seconds * 1000),
-                "tests": len(record.tests),
-                "failures": record.failures,
-            }
-            for path, record in sorted(self.files.items())
-        ]
+        results = [self._result(path) for path in sorted(self.files)]
         summary = {
             "skips": self.skips,
             "xfails": self.xfails,

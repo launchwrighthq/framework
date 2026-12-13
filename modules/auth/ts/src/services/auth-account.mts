@@ -1,5 +1,6 @@
 // The account part of `AuthService`: the second factor of a signed-in user, its recovery codes,
 // and impersonation.
+import { HttpError } from '@launchwrighthq/http';
 import type { Actor } from '@launchwrighthq/kernel';
 import type { Place } from '../schema/index.mts';
 import { DEFAULT_AUDIENCE } from './audiences.mts';
@@ -31,6 +32,19 @@ export class AuthAccount {
       if (!held.some((r) => required.includes(r.slug))) return false;
     }
     return !(await this.deps.factors.driver().enabled(actor.userId));
+  }
+
+  /**
+   * Counts one step-up attempt of the actor in the bucket `step-up.user` (policy
+   * `auth.step-up.user`, else `auth.sign-in.user`). Past `rate` it writes `locked` and throws 429
+   * `auth.rate.limited` with `Retry-After`.
+   */
+  async limitStepUp(actor: SessionActor, place: Place, rate: string): Promise<void> {
+    await limitAttempt(this.deps, { tenantId: actor.tenantId, ip: place.ip }, 'step-up.user', rate, actor.userId, nowOf(this.deps).getTime()).catch(async (err: unknown) => {
+      if (!(err instanceof HttpError) || err.status !== 429) throw err;
+      await this.deps.activity.record(this.deps.db, { tenantId: actor.tenantId, kind: 'locked', at: nowOf(this.deps), userId: actor.userId, sessionId: actor.sessionId, place });
+      throw err;
+    });
   }
 
   /** Confirms a TOTP enrollment and writes `totp.on`. Gives the recovery codes once. */

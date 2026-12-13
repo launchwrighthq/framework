@@ -5,11 +5,12 @@
 import { readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { checkVersion } from '@launchwrighthq/release';
-import { checkTestAnatomy, isTestFile } from '@launchwrighthq/testing/anatomy';
+import { checkTestAnatomy, isTestFile, outsideFolders } from '@launchwrighthq/testing/anatomy';
 import { configApps } from '../config-apps.mts';
 import { moduleKeyLiteral } from '../config-literal.mts';
 import { isFile, walkFiles } from '../files.mts';
 import { checkProjectApps } from '../services/app-check.mts';
+import { checkIgnore } from '../services/check-ignore.mts';
 import { checkQueueLanes } from '../services/lane-check.mts';
 import { checkModuleRequires } from '../services/requires-check.mts';
 import { checkDomains } from '../services/domains/index.mts';
@@ -288,15 +289,19 @@ export async function checkProject(root: string): Promise<ProjectFinding[]> {
 /** The findings of `checkProject`, and the SSR findings that an `lw-allow` comment turns off. */
 export async function projectFindings(root: string): Promise<{ findings: ProjectFinding[]; allowances: SsrAllowance[] }> {
   const configFile = join(root, PROJECT_MARKER);
-  const hasConfig = await isFile(configFile);
-  const layout = hasConfig ? layoutOf(await readFile(configFile, 'utf8')) : DEFAULT_LAYOUT;
+  const configText = (await isFile(configFile)) ? await readFile(configFile, 'utf8') : null;
+  const layout = configText === null ? DEFAULT_LAYOUT : layoutOf(configText);
+  const { ignore, findings: ignoreFindings } = configText === null ? { ignore: [], findings: [] } : checkIgnore(configText);
+  const kept = outsideFolders(ignore);
   const kinds = kindsOf(layout);
   const API = layout.api;
-  const findings: ProjectFinding[] = hasConfig
-    ? [...(await checkProjectApps(root)), ...(await checkModuleRequires(root)), ...(await checkQueueLanes(root)), ...(await checkDbTables(root))]
-    : [];
-  const files: string[] = [];
-  for (const dir of walkRoots(layout)) files.push(...(await walkFiles(join(root, dir))).map((f) => `${dir}/${f}`));
+  const findings: ProjectFinding[] =
+    configText === null
+      ? []
+      : [...ignoreFindings, ...(await checkProjectApps(root)), ...(await checkModuleRequires(root)), ...(await checkQueueLanes(root)), ...(await checkDbTables(root))];
+  const walked: string[] = [];
+  for (const dir of walkRoots(layout)) walked.push(...(await walkFiles(join(root, dir))).map((f) => `${dir}/${f}`));
+  const files = walked.filter(kept);
   const present = new Set(files);
   const modules = moduleDirsOf(files);
   for (const file of files) {
@@ -325,10 +330,11 @@ export async function projectFindings(root: string): Promise<{ findings: Project
     else if (file.startsWith(`${DB}/`)) checkDbFile(file, findings);
   }
   // The test anatomy: tests in <app>/tests/<tier>/, never beside the source.
-  findings.push(...checkTestAnatomy(root, 'project').map(anatomyFinding));
+  findings.push(...checkTestAnatomy(root, 'project', { ignore }).map(anatomyFinding));
   const ssr = await checkSsrRules(root);
-  findings.push(...ssr.findings);
-  return { findings: findings.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.rule < b.rule ? -1 : 1)), allowances: ssr.allowances };
+  findings.push(...ssr.findings.filter((f) => kept(f.file)));
+  const allowances = ssr.allowances.filter((a) => kept(a.file));
+  return { findings: findings.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.rule < b.rule ? -1 : 1)), allowances };
 }
 
 /**

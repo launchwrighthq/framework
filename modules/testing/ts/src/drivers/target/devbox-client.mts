@@ -7,7 +7,7 @@ import { type Clock, messageOf, systemClock, z } from '@launchwrighthq/kernel';
 import { compareVersions } from '@launchwrighthq/kernel/text';
 import { childEnv, NO_TIMEOUT, runChild } from '../../services/process.mts';
 import { PYTHON_SYNC_COMMAND } from '../../services/python-env.mts';
-import type { RunRecord } from '../../services/record.mts';
+import { type RunRecord, STOPPED_CODE } from '../../services/record.mts';
 import { tierOf } from '../../services/tiers.mts';
 import type { ExecResult, TargetResult, TargetRunOptions } from './contract.mts';
 import { isRecordLine, resultOf } from './record-line.mts';
@@ -98,6 +98,20 @@ export interface ExecOptions {
   onLine: (line: string) => void;
   /** Milliseconds before the child is stopped, or `NO_TIMEOUT` for `devbox verify` and `devbox run`. */
   timeoutMs: number | typeof NO_TIMEOUT;
+  /** On abort the child gets SIGTERM, and SIGKILL `stopGraceMs` later. */
+  signal?: AbortSignal;
+  stopGraceMs?: number;
+}
+
+/**
+ * The time a stopped `devbox verify` or `devbox run` gets before SIGKILL. On SIGTERM the client
+ * cancels its gate on the host, fetches the ledger and writes the record of the stop.
+ */
+const DEVBOX_STOP_GRACE_MS = 60_000;
+
+/** The stop options of a gate or a selection call: the signal of `lw test`, when it has one. */
+function stopOf(opts: TargetRunOptions): Pick<ExecOptions, 'signal' | 'stopGraceMs'> {
+  return opts.signal === undefined ? {} : { signal: opts.signal, stopGraceMs: DEVBOX_STOP_GRACE_MS };
 }
 
 /** The limit of a short client call: `devbox version` or `devbox result --json`. */
@@ -137,6 +151,11 @@ const devboxJson = z.object({
       failed_files: z.array(z.string()),
     }),
   ),
+  /**
+   * The test files that still ran when the gate stopped. A key of its own, because a stopped gate
+   * has no step line for the step that still ran. An older client prints no such key.
+   */
+  unfinished_files: z.array(z.object({ step: z.string(), path: z.string() })).optional(),
 });
 type DevboxJson = z.infer<typeof devboxJson>;
 
@@ -155,9 +174,13 @@ function parseResult(result: { code: number; lines: string[] }): DevboxJson | st
   return parsed.success ? parsed.data : `devbox result --json printed a record that lw test cannot read: ${parsed.error.message}`;
 }
 
-/** The lw test status of a gate that exited `code`: a step that failed with code 1 makes it red, a signal makes it a crash. */
-function statusOf(code: number, failed: DevboxJson['steps']): { status: RunRecord['status']; exitCode: 0 | 1 | 2 | 3 } {
+/**
+ * The lw test status of a gate that exited `code`: SIGTERM (143) stops it, a step that failed with
+ * code 1 makes it red, and any other signal makes it a crash.
+ */
+function statusOf(code: number, failed: DevboxJson['steps']): { status: RunRecord['status']; exitCode: RunRecord['exitCode'] } {
   if (code === 0) return { status: 'green', exitCode: 0 };
+  if (code === STOPPED_CODE) return { status: 'stopped', exitCode: STOPPED_CODE };
   if (failed.some((s) => s.code === 1)) return { status: 'red', exitCode: 1 };
   if (code >= 128) return { status: 'crash', exitCode: 3 };
   return { status: 'error', exitCode: 2 };
@@ -171,7 +194,17 @@ function statusOf(code: number, failed: DevboxJson['steps']): { status: RunRecor
 function devboxRecord(code: number, json: DevboxJson, verdict: string, warnings: string[], started: Date): RunRecord {
   const failed = json.steps.filter((s) => s.outcome === 'fail');
   const files = [...new Set(failed.flatMap((s) => s.failed_files))];
+  const unfinished = [...new Set((json.unfinished_files ?? []).map((f) => f.path))].filter((f) => !files.includes(f));
   const { status, exitCode } = statusOf(code, failed);
+  const result = (path: string, fileStatus: 'fail' | 'unfinished'): RunRecord['files'][number] => ({
+    path,
+    runner: path.endsWith('.py') ? 'pytest' : 'vitest',
+    tier: tierOf(path),
+    status: fileStatus,
+    durationMs: 0,
+    tests: 0,
+    failures: [],
+  });
   return {
     id: started.toISOString().replace(/[:.]/g, '-'),
     started: started.toISOString(),
@@ -182,7 +215,7 @@ function devboxRecord(code: number, json: DevboxJson, verdict: string, warnings:
     machine: 'devbox',
     plan: { reason: verdict, full: true, packages: [], tiers: [], files: [] },
     workers: { workers: 1, cpus: 1, memory: 0, cap: 16, env: null, devbox: null },
-    files: files.map((path) => ({ path, runner: path.endsWith('.py') ? 'pytest' : 'vitest', tier: tierOf(path), status: 'fail', durationMs: 0, tests: 0, failures: [] })),
+    files: [...files.map((path) => result(path, 'fail')), ...unfinished.map((path) => result(path, 'unfinished'))],
     skips: 0,
     xfails: [],
     warnings: [...failed.map((s) => `devbox step ${s.name} failed with code ${s.code ?? 'unknown'}: devbox result --log ${s.name}`), ...warnings],
@@ -214,7 +247,8 @@ export function verdictSteps(code: number, lines: string[]): DevboxJson['steps']
  * devbox code (64 to 79) is an infra result, named by its `::devbox-infra::` line, `unreachable`
  * for 67, else `devbox-<code>`. Any other code is the code of the first failed step, and `result`,
  * the output of `devbox result --json`, gives the record: a step that failed with code 1 makes it
- * red. Each infra line adds a warning, which makes the code 3 except for a red run. With no record,
+ * red, and exit 143 (SIGTERM) makes it stopped, with the unfinished files of the record. Each infra
+ * line adds a warning, which makes the code 3 except for a red or a stopped run. With no record,
  * a red verdict line of the gate gives the failed steps, and a warning names the missing record, so
  * a red gate stays a test result. No record and no red verdict, or a record from before `started`,
  * is `infra no-record`.
@@ -242,7 +276,7 @@ export function verifyResult(code: number, lines: string[], result: { code: numb
   const warnings = [...names.map((n) => `devbox infra: ${n}. The test result may not hold; run again.`), ...missing];
   const record = devboxRecord(code, json, verdict, warnings, started);
   // A test failure wins over an infra warning: a red run exits 1, and the warning stays in the report.
-  return { kind: 'ran', code: warnings.length > 0 && record.exitCode !== 1 ? 3 : record.exitCode, record };
+  return { kind: 'ran', code: warnings.length > 0 && record.exitCode !== 1 && record.exitCode !== STOPPED_CODE ? 3 : record.exitCode, record };
 }
 
 /** The settings of the pinned devbox client, shared by both devbox targets. */
@@ -357,6 +391,7 @@ async function runSelection(bin: string, args: string[], opts: TargetRunOptions,
       opts.onLine(line);
     },
     timeoutMs: NO_TIMEOUT,
+    ...stopOf(opts),
   });
   if (devboxCode(code) && !lines.some(isRecordLine)) {
     const name = infraNames(lines).at(-1) ?? (code === UNREACHABLE ? 'unreachable' : `devbox-${code}`);
@@ -432,6 +467,7 @@ export async function runDevbox(args: string[], opts: TargetRunOptions, run: Dev
       opts.onLine(line);
     },
     timeoutMs: NO_TIMEOUT,
+    ...stopOf(opts),
   });
   const result = devboxCode(code) ? { code: 0, lines: [] } : await resultJson(bin, opts.cwd, run.exec, base);
   return verifyResult(code, lines, result, started);

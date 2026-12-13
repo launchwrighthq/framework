@@ -21,6 +21,7 @@ export const devboxRunpodConfig = devboxClientConfig.extend({
  * them over the developer's file. `RUNPOD_KEY` stays in the developer's `.devbox.env`.
  */
 export class DevboxRunpodTarget extends BaseDriver implements TestTarget {
+  readonly stops = true;
   private readonly cfg: z.infer<typeof devboxRunpodConfig>;
   private readonly spawn: Exec;
   private readonly clock: Clock;

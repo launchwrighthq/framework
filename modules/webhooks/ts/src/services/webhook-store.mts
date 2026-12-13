@@ -24,6 +24,7 @@ export const endpointInput = z.object({
   description: z.string().max(500).nullable().optional(),
   active: z.boolean().optional(),
   owner: z.object({ kind: z.string().regex(OWNER_PART), id: z.string().regex(OWNER_PART) }).optional(),
+  disabledReason: z.string().min(1).max(64).optional(),
 });
 
 /** The owner condition of an endpoint query: that owner, or no owner when `owner` is absent. */
@@ -60,6 +61,16 @@ export class WebhookStore {
     readonly deps: WebhookDeps,
     readonly cfg: WebhooksConfig,
   ) {}
+
+  /** The attempts of one delivery: the length of `retry.scheduleMs`, else `maxAttempts`. */
+  maxAttempts(): number {
+    return this.cfg.retry?.scheduleMs?.length ?? this.cfg.maxAttempts;
+  }
+
+  /** The due time of attempt 1 of a delivery created or resent at `start`: `retry.scheduleMs[0]` later. */
+  firstAttemptAt(start: Date): Date {
+    return new Date(start.getTime() + (this.cfg.retry?.scheduleMs?.[0] ?? 0));
+  }
 
   checkEventName(name: string): void {
     if (!EVENT_NAME.test(name)) {

@@ -85,23 +85,28 @@ export function takeLane(opts: LaneOptions): Lane {
   return { number: n, release: () => rmSync(lock, { force: true }) };
 }
 
+export interface WithLaneOptions {
+  /** The signals that the caller handles itself: `fn` then ends, and the lane goes back as it ends. */
+  callerSignals?: NodeJS.Signals[];
+}
+
 /**
  * Runs `fn` while this process holds a lane of `dir`. The lane goes back when `fn` ends, also on a
- * throw. On SIGINT or SIGTERM the lane goes back, and the signal then ends the process as before.
+ * throw. On SIGINT or SIGTERM the lane goes back, and the signal then ends the process as before,
+ * except for a signal of `callerSignals`.
  */
-export async function withLane<T>(dir: string, fn: (lane: number) => Promise<T>): Promise<T> {
+export async function withLane<T>(dir: string, fn: (lane: number) => Promise<T>, opts: WithLaneOptions = {}): Promise<T> {
   const lane = takeLane({ dir });
+  const signals = (['SIGINT', 'SIGTERM'] as const).filter((s) => !(opts.callerSignals ?? []).includes(s));
   const off = (): void => {
-    process.off('SIGINT', onSignal);
-    process.off('SIGTERM', onSignal);
+    for (const s of signals) process.off(s, onSignal);
   };
   function onSignal(signal: NodeJS.Signals): void {
     lane.release();
     off();
     process.kill(process.pid, signal);
   }
-  process.once('SIGINT', onSignal);
-  process.once('SIGTERM', onSignal);
+  for (const s of signals) process.once(s, onSignal);
   try {
     return await fn(lane.number);
   } finally {

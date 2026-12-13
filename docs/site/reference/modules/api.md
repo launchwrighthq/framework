@@ -27,7 +27,7 @@ API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per versi
 | Keys | `ApiKeyService`, `KeyFormat`, `apiKeyGuard`, `keyEndpoints`, `suspended`, token `API_KEYS` |
 | Bearer limit | `checkBadBearer`, `countBadBearer` |
 | Idempotency | `IdempotencyStore`, `withIdempotency`, token `IDEMPOTENCY` |
-| MCP | `McpServer`, `toolOf`, `mcpEntries`, `MCP_PROTOCOL_VERSIONS` |
+| MCP | `McpServer`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `MCP_PROTOCOL_VERSIONS`, token `MCP_RESOURCES` |
 | OAuth | `OAuthService`, `OAuthError`, `validRedirect`, `isMetadataClientId`, token `OAUTH` |
 | Events | `keyCreated`, `keyRevoked`, `keyRotated`, `clientRegistered`, `grantCreated`, `grantRevoked` (`contracts/events/api.json`). The services emit each one after the change commits. No payload holds a key, a token or a hash. |
 | Import | `renderImport`, `sampleOf`, `pascal`, `apiCommand` |
@@ -58,6 +58,7 @@ API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per versi
 | `keys.separator` | `string` | `""` | The key format. |
 | `keys.touchSeconds` | `integer` | `60` | The shortest time between two `last_used_at` writes of a key. |
 | `mcp.batchMax` | `integer` | `100` | The most messages of one JSON-RPC batch. A larger batch gets 400. |
+| `mcp.idempotencyArgument` | `boolean` | `true` | An unsafe tool takes the `idempotencyKey` argument. `false`: no such argument. |
 | `mcp.instructions` | `string` | optional | The server info of `initialize`. Its `version` is `version` of config section `stamp`. |
 | `mcp.name` | `string` | `"launchwright"` | The server info of `initialize`. Its `version` is `version` of config section `stamp`. |
 | `mcp.version` | `custom` | optional | Removed. Boot fails with the key `api.mcp.version`: the MCP server names the version of config section `stamp`. |

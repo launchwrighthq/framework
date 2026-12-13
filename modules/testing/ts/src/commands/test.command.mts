@@ -17,7 +17,7 @@ import { playwrightRunner } from '../services/playwright-runner.mts';
 import { pytestRunner } from '../services/pytest-runner.mts';
 import { insidePath, type Plan, parseRunRecord, printable, type RunRecord } from '../services/record.mts';
 import { readRepo } from '../services/repo.mts';
-import { encodeRecordLine, formatReport } from '../services/report.mts';
+import { encodeRecordLine, formatReport, RERUN_STATUSES } from '../services/report.mts';
 import { lastRecord, type Runner, type RunOptions, runPlan, saveRecord, saveRemoteRecord, type Stress, splitByRunner } from '../services/run.mts';
 import { runSeed } from '../services/seed.mts';
 import { parseShard, type Shard, shardFiles } from '../services/shard.mts';
@@ -28,6 +28,12 @@ import { TIERS, type Tier } from '../services/tiers.mts';
 import { vitestRunner } from '../services/vitest-runner.mts';
 import { type WorkerReport, workerCount } from '../services/workers.mts';
 import { TESTING_TARGET } from '../tokens.mts';
+
+/** Where `lw test` hears SIGTERM: the process, or an emitter in a test. */
+export interface SignalSource {
+  on(event: 'SIGTERM', listener: () => void): unknown;
+  off(event: 'SIGTERM', listener: () => void): unknown;
+}
 
 /** The options of `lw test` and of each `lw test <sub>` command file. */
 export interface TestCommandOptions {
@@ -57,6 +63,8 @@ export interface TestCommandOptions {
   workers?: WorkerReport;
   clock?: Clock;
   stress?: Stress;
+  /** Default: the process. A SIGTERM from it stops a local run or the run of a target with `stops`, which keeps a partial record and exits 143. */
+  signals?: SignalSource;
 }
 
 /**
@@ -234,7 +242,8 @@ interface NoDevbox {
  * Runs `lw test` on a remote target. A test result keeps its record here, so
  * `lw test --failed` works after the run. An infra result exits 2, runs nothing here and names
  * the command that runs the tests on this machine. With `fallback`, a code of `NO_DEVBOX_CODES`
- * gives `NoDevbox` instead, and the caller runs the tests here.
+ * gives `NoDevbox` instead, and the caller runs the tests here. A target with `stops` hears SIGTERM
+ * through its signal and resolves with the record of the stop.
  */
 async function runOnTarget(name: string, args: string[], opts: TestCommandOptions, cfg: TestingConfig, fallback: boolean): Promise<Result | NoDevbox> {
   const manager = managerOf(opts, cfg);
@@ -256,7 +265,7 @@ async function runOnTarget(name: string, args: string[], opts: TestCommandOption
     const steps = parseGateResultLine(line);
     unexplained = steps === null || Object.values(steps).some((s) => !s.attributable);
   };
-  const r = await target.run(args, { cwd: opts.cwd, onLine });
+  const r = target.stops === true ? await stoppable(opts, (signal) => target.run(args, { cwd: opts.cwd, onLine, signal })) : await target.run(args, { cwd: opts.cwd, onLine });
   const infra = (code: string, message: string): Result => {
     opts.err(`lw test: target ${name} failed as infrastructure (${code}): ${printable(message)}`);
     // Without a record, the tests may have run on the target, so lw test cannot say that none ran.
@@ -281,7 +290,7 @@ async function runOnTarget(name: string, args: string[], opts: TestCommandOption
     return infra('bad-record', `the run printed a record that lw test refuses: ${err.message}`);
   }
   for (const w of saved.warnings.filter((x) => x.startsWith('devbox infra:'))) opts.out(`warning: ${w}`);
-  const rerun = saved.status === 'red' || saved.status === 'crash' ? '   re-run: lw test --failed' : '';
+  const rerun = RERUN_STATUSES.includes(saved.status) ? '   re-run: lw test --failed' : '';
   opts.out(`lw test: ${saved.status} on target ${name}${rerun}`);
   return { code: r.code as Result['code'], record: saved, unexplained };
 }
@@ -331,11 +340,55 @@ interface EarlyState {
 }
 
 interface Result {
-  code: 0 | 1 | 2 | 3;
+  code: RunRecord['exitCode'];
   /** The record of a run, or null for an exit before the run. */
   record: RunRecord | null;
   /** True when the target printed a gate record with a failed step that no file explains. */
   unexplained?: boolean;
+}
+
+/**
+ * The files of `--failed`: each failed, crashed or unfinished file of the newest record, complete
+ * or partial, that is still in the checkout. Empty: the plan runs.
+ */
+function failedOf(last: RunRecord | null, root: string, out: (line: string) => void): string[] {
+  const files = new Set<string>();
+  for (const f of (last?.files ?? []).filter((x) => x.status !== 'pass')) {
+    if (!insidePath(f.path)) out(`lw test: ${printable(f.path)} of the last record is outside the checkout; it does not run`);
+    else if (existsSync(resolve(root, f.path))) files.add(f.path);
+    else out(`lw test: ${f.path} ${f.status === 'unfinished' ? 'did not finish' : 'failed'} in the last record and is gone`);
+  }
+  out(files.size === 0 ? 'lw test: the last record has no failed or unfinished file; the plan runs' : `lw test: --failed runs the ${files.size} failed and unfinished files of the last record, and nothing else`);
+  return [...files];
+}
+
+/**
+ * The words for a remote target: `--failed` becomes the files of the local record, because the
+ * record of a remote run lands here. With such files, the selection words go. With none, the
+ * words stay as they are.
+ */
+async function targetWords(args: string[], p: Parsed, opts: TestCommandOptions): Promise<string[]> {
+  if (!p.bools.has('failed')) return args;
+  const failed = failedOf(await lastRecord(opts.cwd), opts.cwd, opts.out);
+  if (failed.length === 0) return args;
+  return [...args.filter((a) => a !== '--failed' && !p.words.includes(a)), ...failed];
+}
+
+/** Runs `run` with SIGTERM turned into an abort of its stop signal. */
+async function stoppable<T>(opts: TestCommandOptions, run: (stop: AbortSignal) => Promise<T>): Promise<T> {
+  const signals = opts.signals ?? process;
+  const stop = new AbortController();
+  const onStop = (): void => {
+    if (stop.signal.aborted) return;
+    opts.out('lw test: SIGTERM, so the run stops and its record keeps the finished files');
+    stop.abort();
+  };
+  signals.on('SIGTERM', onStop);
+  try {
+    return await run(stop.signal);
+  } finally {
+    signals.off('SIGTERM', onStop);
+  }
 }
 
 async function runTests(args: string[], opts: TestCommandOptions, planOnly: boolean, state: EarlyState): Promise<Result> {
@@ -343,10 +396,11 @@ async function runTests(args: string[], opts: TestCommandOptions, planOnly: bool
   // The words of the command line stay: the actions target gives `--target local` beside LW_TEST_ARGS.
   if (args.includes('--args-from-env')) args = [...args.filter((a) => a !== '--args-from-env'), ...argsFromEnv(env)];
   const cfg = testingConfig.parse(sectionOf(opts.config, 'testing') ?? {});
-  let f = flagsOf(parse(args), opts, env, cfg);
+  const parsed = parse(args);
+  let f = flagsOf(parsed, opts, env, cfg);
   const warnings: string[] = [];
   if (f.target !== 'local' && !planOnly && !f.bools.has('list')) {
-    const r = await runOnTarget(f.target, withoutTarget(args), opts, cfg, !f.explicit);
+    const r = await runOnTarget(f.target, await targetWords(withoutTarget(args), parsed, opts), opts, cfg, !f.explicit);
     if (!('noDevbox' in r)) return r;
     warnings.push(r.noDevbox);
     f = { ...f, target: 'local' };
@@ -370,17 +424,8 @@ async function runTests(args: string[], opts: TestCommandOptions, planOnly: bool
     return { code: 0, record: null };
   }
   const last = await lastRecord(root);
-  let failedFirst: string[] | undefined;
-  if (f.bools.has('failed')) {
-    // Every failed file of the last record runs first, also outside the plan and with an empty plan.
-    failedFirst = [];
-    for (const path of (last?.files ?? []).filter((x) => x.status !== 'pass').map((x) => x.path)) {
-      if (!insidePath(path)) opts.out(`lw test: ${printable(path)} of the last record is outside the checkout; it does not run`);
-      else if (existsSync(resolve(root, path))) failedFirst.push(path);
-      else opts.out(`lw test: ${path} failed in the last record and is gone`);
-    }
-    if (failedFirst.length === 0) opts.out('lw test: the last record has no failed file; the plan runs');
-  }
+  // Only the failed and unfinished files of the last record run, also outside the plan and with an empty plan.
+  const failedFirst = f.bools.has('failed') ? failedOf(last, root, opts.out) : undefined;
   if (plan.files.length === 0 && (failedFirst ?? []).length === 0) {
     if (plan.reason === 'no file changed') {
       opts.out('lw test: nothing to test: no file changed');
@@ -417,7 +462,7 @@ async function runTests(args: string[], opts: TestCommandOptions, planOnly: bool
     warnings.push(`git facts are missing from the record: ${err.message}`);
   }
   // Two runs of one checkout at once hold two lanes, so they never share a test database.
-  const rec = await withLane(laneDir(realpathSync(root)), (lane) => runPlan(plan, {
+  const rec = await stoppable(opts, (stop) => withLane(laneDir(realpathSync(root)), (lane) => runPlan(plan, {
     root,
     seed,
     workers,
@@ -443,7 +488,8 @@ async function runTests(args: string[], opts: TestCommandOptions, planOnly: bool
     warnings,
     env: { ...runnerEnv, LW_TEST_LANE: String(lane) },
     workerCaps: cfg.workerCaps,
-  }));
+    stop,
+  }), { callerSignals: ['SIGTERM'] }));
   for (const line of formatReport(rec).split('\n')) opts.out(line);
   return { code: rec.exitCode, record: rec };
 }

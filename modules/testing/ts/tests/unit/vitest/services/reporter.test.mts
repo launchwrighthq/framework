@@ -1,6 +1,11 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { TestModule } from 'vitest/node';
+import { tmpDir } from '../../../../src/services/tmp-dir.mts';
 import {
   type HookFailure,
+  LwReporter,
   type ReportedModule,
   type ReportedSuite,
   type ReportedTest,
@@ -129,6 +134,21 @@ describe('hookFailures', () => {
     const runs = reportedTest('broken > runs', 'skipped');
     const failures = hookFailures(module('a/tests/unit/a.test.mts', [waits, runs], [], '@demo/q:node', [suite('ok', [waits]), suite('broken', [runs], [{ message: 'boom' }])]));
     expect(failures).toEqual([{ suite: 'broken', message: 'boom', tests: ['broken > runs'] }]);
+  });
+});
+
+describe('LwReporter', () => {
+  it('appends one result line to the progress file of the record folder as each file ends', async () => {
+    const dir = await tmpDir();
+    const reporter = new LwReporter({ root: '/repo', seed: 1, workers: WORKERS, recordDir: dir });
+    reporter.onTestModuleEnd(module('a/tests/unit/a.test.mts', [reportedTest('a > runs', 'passed')]) as unknown as TestModule);
+    reporter.onTestModuleEnd(module('a/tests/unit/b.test.mts', [reportedTest('b > runs', 'failed')]) as unknown as TestModule);
+    const lines = (await readFile(join(dir, 'vitest-progress.jsonl'), 'utf8')).split('\n');
+    expect(lines.at(-1)).toBe('');
+    expect(lines.slice(0, -1).map((l) => (JSON.parse(l) as { path: string; status: string }))).toEqual([
+      expect.objectContaining({ path: 'a/tests/unit/a.test.mts', status: 'pass' }),
+      expect.objectContaining({ path: 'a/tests/unit/b.test.mts', status: 'fail' }),
+    ]);
   });
 });
 

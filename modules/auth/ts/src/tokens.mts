@@ -11,6 +11,7 @@ import type { AuthMethodManager } from './services/methods.mts';
 import type { SecondFactorManager } from './services/second-factor.mts';
 import type { SessionService } from './services/sessions.mts';
 import type { TotpService } from './services/totp.mts';
+import type { UserCreatedHookRegistry } from './services/user-created-hooks.mts';
 import type { UserDataService } from './services/user-data.mts';
 import type { UserListFilters, UserRepository } from './services/users.mts';
 import type { VisitorService } from './services/visitors.mts';
@@ -72,6 +73,12 @@ export const AUTH_EVENT_SINK = token<EventSink>('auth.event-sink');
  * hook for data that the `personal` and soft delete markers cannot reach.
  */
 export const AUTH_USER_DATA_HOOKS = USER_DATA as Token<UserDataHookRegistry<Db>>;
+
+/**
+ * The hooks that run in the transaction of a user that a sign-in creates. A module registers its
+ * hook in `boot()`: `app.get(USER_CREATED_HOOKS).register(hook)`.
+ */
+export const USER_CREATED_HOOKS = token<UserCreatedHookRegistry>('auth.user-created-hooks');
 
 /** User data export, erasure, restore and the purge after the grace period. */
 export const USER_DATA_SERVICE = token<UserDataService>('auth.user-data-service');

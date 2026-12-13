@@ -48,6 +48,7 @@
     "@launchwrighthq/queue": "workspace:*",
     "@launchwrighthq/ratelimit": "workspace:*",
     "@launchwrighthq/rbac": "workspace:*",
+    "@launchwrighthq/referrals": "workspace:*",
     "@launchwrighthq/renderer": "workspace:*",
     "@launchwrighthq/secrets": "workspace:*",
     "@launchwrighthq/seo": "workspace:*",

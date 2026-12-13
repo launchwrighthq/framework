@@ -1,7 +1,7 @@
 import { AUDIT, auditLog, auditProvider } from '@launchwrighthq/audit';
 import { dbProvider } from '@launchwrighthq/db';
 import { snapshotDb, snapshotDbProvider } from '@launchwrighthq/db/testing';
-import { buildHonoApp, HTTP_MIDDLEWARE, httpProvider, type Middleware } from '@launchwrighthq/http';
+import { buildHonoApp, HTTP_MIDDLEWARE, httpProvider, type Middleware, type RouteTable } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { type App, createApp, jsonLogger } from '@launchwrighthq/kernel';
 import { type Actor, definePermissions, PERMISSIONS, RBAC, rbacProvider, rolePermissions, roles, userRoles } from '@launchwrighthq/rbac';
@@ -35,8 +35,8 @@ export const testSession: Middleware = async (ctx, next) => {
   return next();
 };
 
-/** A booted app on PGlite with the fixture routes, the api routes and seeded roles. */
-export async function bootApi(config: Record<string, unknown> = {}, env = 'test'): Promise<TestApi> {
+/** A booted app on PGlite with the fixture routes, the `extra` tables, the api routes and seeded roles. */
+export async function bootApi(config: Record<string, unknown> = {}, env = 'test', extra: RouteTable[] = []): Promise<TestApi> {
   store.reset();
   const db = await snapshotDb({ tables: [roles, rolePermissions, userRoles, auditLog, ...apiTables] });
   const app = createApp({
@@ -55,8 +55,8 @@ export async function bootApi(config: Record<string, unknown> = {}, env = 'test'
   await rbac.grant(SYSTEM, reader.id, ['notes.read']);
   await rbac.assign(SYSTEM, READER.userId, reader.id, T1);
   app.instance(HTTP_MIDDLEWARE, [...app.get(HTTP_MIDDLEWARE), testSession]);
-  const catalogue = buildCatalogue([table]);
-  const hono = buildHonoApp(app, [table, apiRoutes(app, catalogue)]);
+  const catalogue = buildCatalogue([table, ...extra]);
+  const hono = buildHonoApp(app, [table, ...extra, apiRoutes(app, catalogue)]);
   return {
     app,
     hono,
