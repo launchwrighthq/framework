@@ -16,6 +16,7 @@ sources:
   - modules/console/ts/src/react/services/grid-widths.mts
   - modules/console/ts/src/react/services/page-actions.tsx
   - modules/console/ts/src/react/services/sidebar.tsx
+  - modules/console/ts/src/react/services/nav-scroll.mts
   - modules/console/ts/src/react/services/nav-active.mts
   - modules/console/ts/src/react/services/widgets.tsx
   - modules/console/ts/src/react/services/widget-frame.tsx
@@ -37,8 +38,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: 0d64e6eb3
-  hash: sha256:947461357f429836146d03d89ca4cc55b1f830232c85e64439e6a2a284cf6a5f
+  commit: "969954187"
+  hash: sha256:2b67717bca8286d3ee2e430edf4111a5bd49438d86ae954f3e6d5df46231d49f
 ---
 
 # Console Pages
@@ -388,9 +389,11 @@ export const newEpisodes = defineWidget({
 });
 ```
 
-The dashboard keeps the order, the hidden widgets and each choice in the preference
-`dashboard.layout`, so a reload keeps them. `defineWidget` throws for a `defaultRange` outside
-`ranges`, a filter key used twice, and a filter with no options.
+The Edit layout button sits on the page title line through `PageActions`. In edit mode it reads
+Done, and a list under the title hides, shows and moves the widgets. The dashboard keeps the order,
+the hidden widgets and each choice in the preference `dashboard.layout`, so a reload keeps them.
+`defineWidget` throws for a `defaultRange` outside `ranges`, a filter key used twice, and a filter
+with no options.
 
 `placeholder` is the kit placeholder of the body's shape. The frame draws it while the saved
 choices load, and the body returns the same one before its first answer. A widget with no
@@ -437,6 +440,10 @@ export const meta = consolePage({
 From 1025 pixels of width, a button in the brand row narrows the sidebar to 64 pixels. Each entry
 shows its icon and its label in a tooltip, and a parent opens its children as a menu. The sidebar
 keeps the choice in the preference `sidebar.rail`.
+
+In both modes the entries scroll between the brand row and the footer, so the footer always
+shows. On load the sidebar scrolls the lit entry into view. In rail mode the tooltip and the
+parent menu are fixed to the window, so the scroll box of the entries does not cut them.
 
 ### The Footer {#the-sidebar-footer}
 
