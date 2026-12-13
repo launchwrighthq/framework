@@ -18,6 +18,6 @@ export const pytestRunner: Runner = async (call) => {
   const venv = join(call.root, '.venv', 'bin', 'python');
   const [cmd, ...args] = pytestCommand(existsSync(venv) ? venv : null, call) as [string, ...string[]];
   // No limit: a run takes as long as its tests, and pytest stops a hung test after 300 s itself.
-  const r = await runChild(cmd, args, { cwd: call.root, env: childEnv({ ...call.env, LW_TEST_RUN: '1' }), onLine: call.out, timeoutMs: NO_TIMEOUT });
+  const r = await runChild(cmd, args, { cwd: call.root, env: childEnv({ ...call.env, LW_TEST_RUN: '1' }), onLine: call.out, timeoutMs: NO_TIMEOUT, ...(call.signal ? { signal: call.signal } : {}) });
   return { code: r.code, tail: r.tail };
 };

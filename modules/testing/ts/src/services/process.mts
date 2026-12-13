@@ -1,5 +1,5 @@
 // Child processes of `lw test`: the runners and git. Output arrives as lines; the last 40 stay.
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 
 /**
@@ -15,6 +15,10 @@ export interface ChildOptions {
   onLine?: (line: string) => void;
   /** Milliseconds before the child gets SIGKILL and the call rejects with `testing.process.timeout`, or `NO_TIMEOUT`. */
   timeoutMs: number | typeof NO_TIMEOUT;
+  /** On abort the child gets SIGTERM, and SIGKILL when it still runs `stopGraceMs` later. The call resolves with its exit code. */
+  signal?: AbortSignal;
+  /** Default 5000. */
+  stopGraceMs?: number;
 }
 
 /** The limit of `capture`: a git query, for example. */
@@ -30,6 +34,8 @@ export interface ChildResult {
 }
 
 const TAIL = 40;
+/** The time a stopped child gets between SIGTERM and SIGKILL to end its work, such as a runner that closes its workers. */
+const STOP_GRACE_MS = 5_000;
 const SIGNALS: Record<string, number> = { SIGHUP: 1, SIGINT: 2, SIGABRT: 6, SIGKILL: 9, SIGSEGV: 11, SIGTERM: 15 };
 
 function splitter(onLine: (line: string) => void): { push(chunk: Buffer): void; flush(): void } {
@@ -44,6 +50,23 @@ function splitter(onLine: (line: string) => void): { push(chunk: Buffer): void; 
       if (rest !== '') onLine(rest);
       rest = '';
     },
+  };
+}
+
+/** Sends SIGTERM to `child` when `signal` aborts, then SIGKILL after `graceMs`. The returned function removes the listener. */
+function stopOnAbort(child: ChildProcess, signal: AbortSignal | undefined, graceMs: number): () => void {
+  if (signal === undefined) return () => undefined;
+  let kill: NodeJS.Timeout | undefined;
+  const stop = (): void => {
+    child.kill('SIGTERM');
+    kill = setTimeout(() => child.kill('SIGKILL'), graceMs);
+    kill.unref();
+  };
+  if (signal.aborted) stop();
+  else signal.addEventListener('abort', stop, { once: true });
+  return () => {
+    signal.removeEventListener('abort', stop);
+    clearTimeout(kill);
   };
 }
 
@@ -81,8 +104,10 @@ export function runChild(cmd: string, args: string[], opts: ChildOptions): Promi
     const err = splitter(keep);
     child.stdout.on('data', (c: Buffer) => out.push(c));
     child.stderr.on('data', (c: Buffer) => err.push(c));
+    const unstop = stopOnAbort(child, opts.signal, opts.stopGraceMs ?? STOP_GRACE_MS);
     child.on('error', (cause) => reject(new LaunchwrightError('testing.process', `cannot start ${cmd}: ${cause.message}`, { cause, context: { cmd } })));
     child.on('close', (code, signal) => {
+      unstop();
       out.flush();
       err.flush();
       resolve({ code: code ?? 128 + (signal ? (SIGNALS[signal] ?? 0) : 0), tail, stdout });

@@ -341,13 +341,20 @@ files. Before the services start, it probes the host capabilities that the plann
 (see "Host capabilities"). It writes the record `.lw/test-runs/<id>.json` (the last 20 stay) and
 prints the report.
 
+While a runner runs, it appends one file result line to a progress file in its record folder as
+each test file ends: the Vitest reporter to `vitest-progress.jsonl`, the pytest plugin to
+`pytest-progress.jsonl`. On SIGTERM, `lw test` sends SIGTERM to the runner, and SIGKILL 5 s later
+when the runner still runs. No other runner starts. The record then keeps the files of the progress
+files, and every other file of the run gets the status `unfinished`. The run is `stopped` and exits
+143. Playwright writes no progress file, so its files of a stopped run are `unfinished`.
+
 A `*.e2e.mts` file in `tests/e2e/` maps to the runner `playwright`. The default tiers leave `e2e`
 out, so `--tier e2e` (or a list that holds it) plans these files. For each package that holds
 planned e2e files, `lw test` runs `npx playwright test <files> --reporter=list,json` in the package
 folder. It reads the JSON report into the file results of the record. A package without
 `playwright.config.mts` (or another `playwright.config.*`) fails the run with `testing.e2e.config`
 before any package runs. Exit codes: 0 green, 1 a test failed, 2 a guard, plan or
-service error, 3 a runner or a worker crashed.
+service error, 3 a runner or a worker crashed, 143 SIGTERM stopped the run.
 
 A run that does not exit 0 prints the result record as its last stdout line. A green run prints
 none.
@@ -359,8 +366,9 @@ verify: failures {"test": {"code": 1, "attributable": true, "failedFiles": ["mod
 | Field | Value |
 |---|---|
 | `code` | The exit code of `lw test`. |
-| `attributable` | `true` only for exit code 1 with one failed file or more. A run of those files alone then repeats each failure. Exit codes 2 and 3 give `false`. |
-| `failedFiles` | The failed test files, as sorted paths from the project root. Empty when `attributable` is `false`. |
+| `attributable` | `true` for exit code 1 with one failed file or more. `true` for exit code 3 when the record names the file of each crash: a file crashed, and each runner that exited with a code other than 0 has a failed or crashed file. A run of those files alone then repeats each failure. Exit code 2, a crash that names no file, and exit code 143 give `false`. |
+| `failedFiles` | The failed and crashed test files, as sorted paths from the project root. Empty when `attributable` is `false`, except for a stopped run. |
+| `unfinishedFiles` | Only for a stopped run (exit code 143): the files that did not end, sorted. A reader that does not know the key ignores it. |
 
 The land command of agent-harness reads the last record of its gate log (`ah land-results`). With
 `harness.land.probeCommand` set to the test command, it runs the failed files on the merged base.
@@ -371,7 +379,7 @@ prints it. `services/gate-result.mts` holds the format (`gateResultLine`, `parse
 
 | Option | What it does |
 |---|---|
-| `--failed` | Runs every failed file of the last record first, also outside the plan and with an empty plan. The rest of the plan runs only when they pass. |
+| `--failed` | Runs only the failed, crashed and unfinished files of the newest record, complete or stopped, also outside the plan and with an empty plan. The rest of the plan does not run. With no such file, the plan runs. On a remote target, `lw test` reads the local record and gives the target these files as paths. |
 | `--repeat <n>` | Runs the files `n` times, each time with a new seed, and stops at the first red seed. |
 | `--stress` | Runs one busy loop per CPU at the lowest priority during the run. |
 | `--shard <i>/<n>` | Runs shard `i` of `n`. The split goes by file size, so every machine makes the same split. |
@@ -549,8 +557,9 @@ that devbox chose itself to 64 to 79, so any other code is the code of the first
 | Exit code of `devbox verify` | Result |
 |---|---|
 | 0 | a green record |
+| 143, SIGTERM stopped the gate | a stopped record: code 143, with the failed files and, when `devbox result --json` lists them in `unfinished_files` (each with `step` and `path`), the unfinished files |
 | a failed step with code 1 | a red record: code 1 |
-| a code of 128 or more, with no step failed with code 1 | a crash record: code 3 |
+| another code of 128 or more, with no step failed with code 1 | a crash record: code 3 |
 | any other code | an error record: code 2 |
 | not 64 to 79, `devbox result --json` gives no record, and the gate printed its `devbox: red (...)` verdict line | the record of the verdict line: each failed step it names, with the exit code of `devbox verify`, and a `devbox infra` warning that names the missing record. The failed files and logs are only in the output of `devbox verify`. |
 | not 64 to 79, and `devbox result --json` gives no record and the gate printed no red verdict line, or the record is from before the gate | `infra no-record` |
@@ -559,8 +568,15 @@ that devbox chose itself to 64 to 79, so any other code is the code of the first
 The record holds the failed test files of every failed step, one warning per failed step with the
 command that prints its log (`devbox result --log <step>`), and the last `devbox: green` or
 `devbox: red` line of the client as the plan reason. Each `::devbox-infra::<name>` line adds a
-warning, which makes the code 3 except for a red run. `devbox result` gives no plan, seed, worker
-count or passed file, so the record of a devbox run holds none.
+warning, which makes the code 3 except for a red or a stopped run. `devbox result` gives no plan,
+seed, worker count or passed file, so the record of a devbox run holds none.
+
+A SIGTERM to `lw test` during a devbox run goes on to `devbox verify` or `devbox run`, and SIGKILL
+follows 60 s later when the client still runs. The client cancels its gate, writes the record of
+the stop and exits 143. `lw test` then saves the stopped record, prints its `verify: failures`
+line and exits 143. A selection through `devbox run` that the stop ends before its record line is
+`infra no-record`. `lw test --failed` on a devbox target reads the local record, so it sends the
+failed and unfinished files of the last devbox run as a selection.
 
 The `local` and `fake` targets read the record line that the run prints last, and the `actions`
 target reads the record file of the workflow artifact. No record line is `infra no-record`, and a

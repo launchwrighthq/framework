@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -239,7 +240,7 @@ describe('lw test', () => {
     expect(t.lines[0]).toMatch(/^lw test: full: CI=true; plan 7 packages; seed \d+$/);
   });
 
-  it('exits 1 on a failed test and reruns the failed file first with --failed', async () => {
+  it('exits 1 on a failed test and reruns only the failed file with --failed', async () => {
     const root = await workspace();
     const red = io(root, {}, new Set(['modules/cache/ts/tests/unit/services/keys.test.mts']));
     expect(await testCommand.run(['cache', 'queue'], red.opts)).toBe(1);
@@ -247,11 +248,50 @@ describe('lw test', () => {
 
     const again = io(root, { clock: fakeClock('2026-11-11T11:00:00Z') });
     expect(await testCommand.run(['cache', 'queue', '--failed'], again.opts)).toBe(0);
-    expect(again.calls.map((c) => c.files)).toEqual([
-      ['modules/cache/ts/tests/unit/services/keys.test.mts'],
-      ['modules/queue/ts/tests/unit/lease.test.mts', 'modules/cache/ts/tests/guards/anatomy.test.mts'],
-      ['modules/queue/py/tests/unit/test_lease.py'],
-    ]);
+    expect(again.calls.map((c) => c.files)).toEqual([['modules/cache/ts/tests/unit/services/keys.test.mts']]);
+  });
+
+  it('keeps the finished files of a run that SIGTERM stops, exits 143, and reruns the failed and unfinished files with --failed', async () => {
+    const root = await workspace();
+    const keys = 'modules/cache/ts/tests/unit/services/keys.test.mts';
+    const lease = 'modules/queue/ts/tests/unit/lease.test.mts';
+    const unfinished = ['modules/cache/ts/tests/guards/anatomy.test.mts', 'modules/queue/py/tests/unit/test_lease.py'];
+    const signals = new EventEmitter();
+    const line = (path: string, status: FileResult['status']): string => `${JSON.stringify({ path, runner: 'vitest', tier: 'unit', status, durationMs: 5, tests: 1, failures: status === 'fail' ? ['fails'] : [] })}\n`;
+    const stopped = io(root, { signals });
+    const vitest: Runner = async (call) => {
+      stopped.calls.push({ ...call, runner: 'vitest' });
+      const dir = call.env.LW_TEST_RECORD_DIR as string;
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'vitest-progress.jsonl'), line(keys, 'fail') + line(lease, 'pass'));
+      signals.emit('SIGTERM');
+      return { code: 143, tail: [] };
+    };
+    expect(await testCommand.run(['cache', 'queue'], { ...stopped.opts, runners: { vitest, pytest: fakeRunner('pytest', stopped.calls, new Set()) } })).toBe(143);
+    expect(stopped.calls.map((c) => c.runner)).toEqual(['vitest']);
+    expect(stopped.lines).toContain('lw test: SIGTERM, so the run stops and its record keeps the finished files');
+    expect(recordsOf(stopped.lines)).toEqual([{ test: { code: 143, attributable: false, failedFiles: [keys], unfinishedFiles: unfinished } }]);
+    expect(signals.listenerCount('SIGTERM')).toBe(0);
+
+    const again = io(root, { clock: fakeClock('2026-11-11T11:00:00Z') });
+    expect(await testCommand.run(['--failed'], again.opts)).toBe(0);
+    expect(again.calls.flatMap((c) => c.files ?? []).sort()).toEqual([keys, ...unfinished].sort());
+  });
+
+  it('gives a remote target the failed files of the local record for --failed', async () => {
+    const root = await workspace();
+    const keys = 'modules/cache/ts/tests/unit/services/keys.test.mts';
+    const red = io(root, {}, new Set([keys]));
+    expect(await testCommand.run(['cache'], red.opts)).toBe(1);
+
+    await put(root, { 'node_modules/.bin/devbox': '' });
+    const answers: Record<string, string[]> = { version: ['devbox 4.1.0', 'protocol 4'], run: [encodeRecordLine(scenarioRecord('green'))] };
+    const exec = scriptedExec((_cmd, args) => ({ lines: answers[args[1] ?? ''] ?? [] }));
+    const t = io(root, { targets: targetManager(testingConfig.parse({}), { exec }), clock: fakeClock('2026-11-11T11:00:00Z') });
+    expect(await testCommand.run(['--failed', '--target', 'devbox-runpod'], t.opts)).toBe(0);
+    const script = exec.calls.find((c) => c.args[1] === 'run')?.args.at(-1) ?? '';
+    expect(script).toContain(JSON.stringify([keys]));
+    expect(script).not.toContain('--failed');
   });
 
   it('prints the result record with the failed files last on a red run, and none on a green run', async () => {
@@ -581,6 +621,29 @@ describe('lw test', () => {
     const t = io(root, { targets: targetManager(testingConfig.parse({}), { exec }) });
     expect(await testCommand.run(['--gate', '--base', 'main', '--target', 'devbox-ssh'], t.opts)).toBe(0);
     expect(exec.calls.map((c) => c.args[1])).toEqual(['version', 'verify', 'result']);
+  });
+
+  it('passes SIGTERM to the devbox gate and keeps its failed and unfinished files in a stopped record', async () => {
+    const root = await workspace();
+    await put(root, { 'node_modules/.bin/devbox': '' });
+    const failed = 'modules/cache/ts/tests/unit/services/keys.test.mts';
+    const unfinished = 'modules/queue/ts/tests/unit/lease.test.mts';
+    const stopped = JSON.stringify({ run: 'r1', at: null, client: '4.1.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: false, steps: [{ name: 'ts:cache', outcome: 'fail', code: 1, failed_files: [failed] }], unfinished_files: [{ step: 'ts:queue', path: unfinished }] });
+    const signals = new EventEmitter();
+    let aborted = false;
+    const exec = scriptedExec((_cmd, args, opts) => {
+      if (args[1] === 'version') return { lines: ['devbox 4.1.0', 'protocol 4'] };
+      if (args[1] === 'result') return { lines: [stopped] };
+      signals.emit('SIGTERM');
+      aborted = opts.signal?.aborted === true;
+      return { lines: ['devbox verify: stopped by SIGTERM'], code: 143 };
+    });
+    const t = io(root, { targets: targetManager(testingConfig.parse({}), { exec }), signals });
+    expect(await testCommand.run(['--all', '--target', 'devbox-ssh'], t.opts)).toBe(143);
+    expect(aborted).toBe(true);
+    expect(signals.listenerCount('SIGTERM')).toBe(0);
+    expect(t.lines).toContain('lw test: stopped on target devbox-ssh   re-run: lw test --failed');
+    expect(recordsOf(t.lines)).toEqual([{ test: { code: 143, attributable: false, failedFiles: [failed], unfinishedFiles: [unfinished] } }]);
   });
 
   it('exec runs one command on the target and exits with its code', async () => {
