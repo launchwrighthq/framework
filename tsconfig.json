@@ -44,6 +44,7 @@
     { "path": "./modules/queue/ts" },
     { "path": "./modules/ratelimit/ts" },
     { "path": "./modules/rbac/ts" },
+    { "path": "./modules/referrals/ts" },
     { "path": "./modules/release/ts" },
     { "path": "./modules/renderer/ts" },
     { "path": "./modules/secrets/ts" },
