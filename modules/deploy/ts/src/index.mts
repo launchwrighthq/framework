@@ -59,6 +59,8 @@ export { releaseEnvDigest } from './services/env-digest.mts';
 export { appMismatch, checkPlanTarget, type GateOptions, type NodeOps, rollout } from './services/rollout.mts';
 export {
   appDigest,
+  CADDY_RELOAD_ATTEMPTS,
+  caddyReloadCommand,
   ComposeNodes,
   type ComposeNode,
   composeNode,
