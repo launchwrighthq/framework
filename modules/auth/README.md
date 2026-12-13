@@ -467,7 +467,7 @@ Prefix `/auth`:
 | `handoff.start` | `POST /handoff` `{ target }` (`web`, `telegram`, `pwa`, `app`) | session, or a visitor for `telegram` and `pwa`: `{ url }` |
 | `handoff.claim` | `POST /handoff/claim` `{ token }` | none: spends a `web-login` or `pwa-claim` token of the audience of the route and opens a session here |
 | `handoff.wait` | `GET /handoff/wait` | the visitor cookie: the session after a Telegram confirm of the audience of the route, else `{ waiting: true }` |
-| `visitor.touch`, `visitor.claim` | `POST /visitor` `{ surface?, channel?, utm?, referrer?, clickId? }`, `POST /visitor/claim` `{ claim }` | none |
+| `visitor.touch`, `visitor.claim` | `POST /visitor` `{ surface?, channel?, utm?, referrer?, clickId?, landing?, initData? }` (the server reads the user agent and a same-origin `Referer` path; `initData` needs the `telegram-initdata` method), `POST /visitor/claim` `{ claim }` | none |
 | `invites.peek` | `GET /invites/peek?token=` | none |
 | `sessions.end-all` | `POST /sessions/end-all` | session: ends every session, this one too |
 | `devices.list` | `GET /devices` | session: the devices with their sessions, the sessions of no device, and `timezone` |

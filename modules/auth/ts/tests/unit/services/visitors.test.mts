@@ -72,6 +72,24 @@ describe('VisitorService', () => {
     expect(again.firstTouch).toEqual({ channel: 'ads' });
   });
 
+  it('fills an empty first touch of a visitor with no user', async () => {
+    // A referral capture or a device report writes the row with no facts before the first touch.
+    await boot();
+    const visitors = t.app.get(VISITORS);
+    await visitors.touch(TENANT, 'u'.repeat(43));
+    const filled = await visitors.touch(TENANT, 'u'.repeat(43), { surface: 'miniapp', startParam: 'promo42' });
+    expect(filled.firstTouch).toEqual({ surface: 'miniapp', startParam: 'promo42' });
+  });
+
+  it('leaves the empty first touch of an attached visitor as it is', async () => {
+    await boot();
+    const visitors = t.app.get(VISITORS);
+    const v = await visitors.touch(TENANT, 't'.repeat(43));
+    const user = await t.app.get(USERS).create(TENANT, { email: 'ada@example.com' });
+    await visitors.attach(TENANT, v.id, user.id);
+    expect((await visitors.touch(TENANT, 't'.repeat(43), { startParam: 'promo42' })).firstTouch).toEqual({});
+  });
+
   it('gives the pending user of a visitor to one poll only', async () => {
     await boot();
     const visitors = t.app.get(VISITORS);
