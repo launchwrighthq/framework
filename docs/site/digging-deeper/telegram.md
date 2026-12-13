@@ -24,6 +24,7 @@ sources:
   - modules/telegram/ts/src/drivers/rate-gate/db.mts
   - modules/telegram/ts/src/engine/services/bot-api.mts
   - modules/telegram/ts/src/services/links.mts
+  - modules/telegram/ts/src/services/user-search.mts
   - modules/telegram/ts/src/services/version.mts
   - modules/telegram/ts/src/services/whoami.mts
   - modules/telegram/ts/src/services/ping.mts
@@ -43,8 +44,8 @@ sources:
   - modules/telegram/ts/src/testing/index.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:09579b7a3de3af0f2982383126d0faf6116a0d15ad82cf716b99fcf8e10aa0d3
+  commit: c7f9694fc
+  hash: sha256:f843f126b2af14f83065ebc297708f7820e2fd9cecb9b18a4b7dcd4614577d8b
 ---
 
 # Telegram
@@ -621,6 +622,11 @@ Three switches keep data about the people that talk to your bots. All three are 
 With `users.track`, the `notify` module reads the linked rows as `telegram` addresses. A user of the
 app gets the notification in the chat of the bot. The job `telegram.reach_probe` checks the users
 whose write access is unknown when `reach.enabled` is `true`.
+
+With the `auth` module, the search box of the console users page also finds the Telegram handle of a
+linked row. The provider adds the hook `telegramUserSearch` to `USER_SEARCH` of `db` at boot. The
+search matches the username in part, with no case, in the tenant of the list. A leading `@` is
+dropped, so `@ann` and `ann` both find the user `ann`.
 
 Mint a link in the API:
 
