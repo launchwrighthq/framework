@@ -16,8 +16,8 @@ sources:
   - playground/apps/api/src/modules/notes/services/notes.mts
   - playground/apps/api/src/providers/app.provider.mts
 synced:
-  commit: 2a8fa7438
-  hash: sha256:bee35a200d8694c58caff709f5f9ec8943ae0ca25c7ffd4d5500610830908124
+  commit: a6a67e957
+  hash: sha256:5b8677ec40fd3c2c24defcdf268cc40bb9db89f6c6f8cb3840542310fd72f0e3
 ---
 
 # Models and Repositories
@@ -118,7 +118,9 @@ A page below 1 or a page size outside the limit throws `db.page.invalid`. `limit
 `size` (the default page size) for one list. `pageWindow(page, limits?)` gives the `limit` and the
 `offset` without a query. A list endpoint spreads `pageInput(limits?).shape` into its input
 schema. The framework lists take the same `page` and `pageSize`, for example
-`UserRepository.page(tenantId, { q, page, pageSize })` of `auth`.
+`UserRepository.page(tenantId, { q, page, pageSize })` of `auth`. Its `q` goes through
+`searchWhere` of `@launchwrighthq/db`, and `where` and `matches` add the conditions of the
+named list filters.
 
 A list that also gives the count of every match returns `Paged<T>`: `{ rows, total }`. A keyset
 list that pages after the last row passes a cursor. `encodeCursor(parts)` gives the cursor text of

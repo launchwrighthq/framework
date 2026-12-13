@@ -23,12 +23,14 @@ sources:
   - modules/ui/ts/src/solid/services/dialogs.tsx
   - modules/ui/ts/src/solid/services/content.tsx
   - modules/ui/ts/src/solid/services/display.tsx
+  - modules/ui/ts/src/solid/services/section-head.tsx
+  - modules/ui/ts/src/react/services/section-head.tsx
   - modules/ui/ts/src/solid/services/navigation.tsx
   - modules/ui/ts/src/solid/services/wayfinding.tsx
   - modules/ui/ts/src/solid/services/qr.tsx
 synced:
-  commit: 9f0160f6a
-  hash: sha256:67493283680379cc5d279531ca1fb39ca79cafa98b75a72725a11427b14d7900
+  commit: a6a67e957
+  hash: sha256:fdf37ecaac5d30697baa35e4f625606c3c7d55e82feed261b67c5824fcae3ff0
 ---
 
 # UI Kit
@@ -306,10 +308,23 @@ replaces the English sentences of `TOAST_WORDS`, for example with a translation:
 
 | Component | Use |
 |---|---|
-| `Card`, `PageHeader`, `EmptyState`, `StatCard` | The structure of a page. `StatCard` takes `icon`, a glyph in a tinted tile on its right, and `loading`, which shows a skeleton and sets `aria-busy`. |
+| `Card`, `SectionHead`, `PageHeader`, `EmptyState`, `StatCard` | The structure of a page. `StatCard` takes `icon`, a glyph in a tinted tile on its right, and `loading`, which shows a skeleton and sets `aria-busy`. |
 | `Timeline`, `Alert`, `StatusBadge`, `Badge` | State and history. |
 | `Avatar`, `Skeleton`, `TableSkeleton`, `Spinner` | People and loading states. |
 | `RelativeTime`, `CodePanel`, `CopyButton`, `QrCode` | Values: a time, code, a copy action and a code to scan. |
+
+`SectionHead` puts a title, a description and actions in one head. It takes `title` (a node),
+`level` (1, 2 or 3, default 2), `description`, `hint` (an info tooltip after the title), `status`
+and `actions`. The actions are centred on the title line. The head is a size container: below
+480 px of its own width, the actions move under the title. A `Card` with a `title` draws its head
+with `SectionHead` at level 2, and takes `hint` and `status` for it. The title of a `Card` is a
+node, so it can hold a link or a badge. In React, `CardFrameContext` with `createCardFrame()` lets
+a frame, such as a console widget, take the head of the first titled `Card` inside it, so the
+frame shows one head.
+
+```tsx
+<SectionHead level={2} title="Episodes" description="Published this week." actions={<Button size="sm">New</Button>} />
+```
 
 `RelativeTime` takes `now`, `tickMs` (default 30 s, 0 is off) and `locale`. `Timeline` takes
 `locale` too. The default `now` is the request time of the page until mount, then `Date.now`.

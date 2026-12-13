@@ -71,5 +71,6 @@ Seed colour token pipeline, theme plugin API, and Solid and React kits on one to
 ## Guides {#guides}
 
 - [Client Apps](/clients-ui/client-apps)
+- [Console Pages](/basics/console-pages)
 - [Themes](/clients-ui/themes)
 - [UI Kit](/clients-ui/ui-kit)

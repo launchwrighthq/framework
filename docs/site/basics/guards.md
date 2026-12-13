@@ -18,8 +18,8 @@ sources:
   - playground/apps/api/src/permissions.mts
   - playground/apps/api/src/providers/app.provider.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:e731527213d8af729e5ed66cbd1740e89795d8752b3e305b86471a8dff0f9666
+  commit: a6a67e957
+  hash: sha256:62a63ab1e23b79741b1032229f55b406db950361a02820f69d1a587b9f7d3bda
 ---
 
 # Guards

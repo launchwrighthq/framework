@@ -46,4 +46,5 @@ React operator console: shell, sidebar and routes from page meta and permissions
 
 ## Guides {#guides}
 
+- [Audience](/payments-growth/audience)
 - [Console Pages](/basics/console-pages)

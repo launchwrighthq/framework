@@ -95,6 +95,7 @@ Notification catalog, channel drivers (telegram, email, webpush, expo, sms, slac
 - `notify.inbox`
 - `notify.mutes`
 - `notify.preferences`
+- `notify.push_prompts`
 - `notify.quiet_windows`
 - `notify.subscriptions`
 

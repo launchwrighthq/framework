@@ -25,8 +25,8 @@ sources:
   - modules/api/README.md
   - playground/launchwright.config.ts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:2fe8f734605348867c84bf7bf52b134f9c91c75b0623f4b1fe814673e1765e9b
+  commit: a6a67e957
+  hash: sha256:c79ee60e10f9a3b684dfbbb73e9ffac71366d5fbb9a10de0276fe2707337662b
 ---
 
 # Rate Limiting

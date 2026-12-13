@@ -13,8 +13,8 @@ sources:
   - modules/db/ts/src/services/listen.mts
   - modules/db/ts/src/services/vitals.mts
 synced:
-  commit: 2a8fa7438
-  hash: sha256:d4e4ebfd06bd185b4cf5a9b7d4a60b6692d73572da7443b571c9f0c3e7f70769
+  commit: a6a67e957
+  hash: sha256:9b709d8cf9a75d72b2eba44efe3c080b6af5d11a72da88e0844e7105eb47be31
 ---
 
 # Getting Started
@@ -277,6 +277,7 @@ The module exports small helpers for the SQL that Drizzle does not cover:
 | `pgError(err)` | `{ code, constraint? }` of the Postgres error behind `err`. |
 | `isSqlState(err, code, constraint?)` | True for that SQLSTATE. `SQLSTATE` names the common codes. |
 | `likeEscape(text)`, `likeContains(text)` | A LIKE pattern that matches `text` as it is. |
+| `searchWhere(q, { id, text }, extra?)`, `searchTerm(q)` | The `where` term of a search box: an exact match on the `id` columns or ILIKE on the `text` columns, plus the conditions of `extra(term)`. The term is trimmed and loses one leading `@`. A uuid column matches only a UUID term. An empty term gives no condition. |
 
 The `podcasts` import job rewrites an episode title only when it changed. The API wraps a foreign
 key error with a clear error code:
