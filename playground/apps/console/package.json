@@ -12,6 +12,7 @@
     "@launchwrighthq/broadcasts": "workspace:*",
     "@launchwrighthq/console": "workspace:*",
     "@launchwrighthq/modals": "workspace:*",
+    "@launchwrighthq/partners": "workspace:*",
     "@launchwrighthq/referrals": "workspace:*",
     "@launchwrighthq/theme-default": "workspace:*",
     "@launchwrighthq/ui": "workspace:*",
