@@ -29,7 +29,7 @@ import { SessionService, type SessionSettings } from './services/sessions.mts';
 import { TotpService } from './services/totp.mts';
 import { UserDataService } from './services/user-data.mts';
 import { auditUserDataHook, authUserDataHook, ERASED } from './services/user-data-hooks.mts';
-import { UserRepository } from './services/users.mts';
+import { UserListFilters, UserRepository } from './services/users.mts';
 import { VisitorService } from './services/visitors.mts';
 import {
   ACCOUNT_LINKER,
@@ -46,6 +46,7 @@ import {
   SESSIONS,
   TOTP,
   USER_DATA_SERVICE,
+  USER_LIST_FILTERS,
   USERS,
   VISITORS,
 } from './tokens.mts';
@@ -69,7 +70,7 @@ const mailTokens = new WeakMap<App, Token<PeerMailManager>>();
 
 /**
  * Binds `AUTH`, `AUTH_METHODS`, `SESSIONS`, `USERS`, `TOTP`, `AUTH_SECOND_FACTORS`, `DEVICES`,
- * `VISITORS`, `LINK_TOKENS`, `ACCOUNT_LINKER`, `ACCOUNT_MERGER`, `AUTH_FOLD_HOOKS` (with the hook
+ * `USER_LIST_FILTERS`, `VISITORS`, `LINK_TOKENS`, `ACCOUNT_LINKER`, `ACCOUNT_MERGER`, `AUTH_FOLD_HOOKS` (with the hook
  * of `rbac`), `AUTH_USER_DATA_HOOKS` (with the hooks of `auth` and `audit`), `USER_DATA_SERVICE`,
  * `AUTH_ACTIVITY`, `AUTH_EVENT_SINK` and `ACCOUNTS` of the kernel. It adds the leaves of `auth`
  * and the session guard and the permission guard to `HTTP_GUARDS` (after the guards that an
@@ -89,6 +90,7 @@ export const authProvider = provider({
     app.get(PERMISSIONS).register(authIdentityPermissions);
     if (!app.has(AUTH_EVENT_SINK)) app.instance(AUTH_EVENT_SINK, busSink(app));
     if (!app.has(AUTH_FOLD_HOOKS)) app.instance(AUTH_FOLD_HOOKS, new FoldHookRegistry().register(rbacFoldHook));
+    if (!app.has(USER_LIST_FILTERS)) app.instance(USER_LIST_FILTERS, new UserListFilters());
     if (!app.has(AUTH_USER_DATA_HOOKS)) app.instance(AUTH_USER_DATA_HOOKS, new UserDataHookRegistry<Db>().register(authUserDataHook).register(auditUserDataHook));
     app.singleton(
       USER_DATA_SERVICE,

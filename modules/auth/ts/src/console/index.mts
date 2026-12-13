@@ -1,5 +1,7 @@
 // @launchwrighthq/auth/console: the console endpoints of the `auth` module.
-import type { ConsoleExtension } from '@launchwrighthq/console';
+import type { ConsoleExtension, OperatorProfileSource } from '@launchwrighthq/console';
+import { z } from '@launchwrighthq/kernel';
+import { USERS } from '../tokens.mts';
 import {
   createInvite,
   getMerge,
@@ -25,6 +27,15 @@ export { sessionSchema, type SessionView } from './http/sessions.mts';
 export { identitySchema, type IdentityView, userDetailSchema, type UserDetailView, userSchema, type UserView } from './http/users.mts';
 export { authConsolePermissions } from './permissions.mts';
 
+const userId = z.string().uuid();
+
+/** The display name and the email of the operator for the console footer. An id that is no user id gives null. */
+export const operatorProfile: OperatorProfileSource = async (ctx, actor) => {
+  if (!userId.safeParse(actor.userId).success) return null;
+  const user = await ctx.get(USERS).find(actor.tenantId, actor.userId);
+  return user === undefined ? null : { name: user.displayName, email: user.email };
+};
+
 /**
  * Under `/v1/console`: `GET /users`, `/users/:id`, `/users/:id/devices`, `/users/:id/events`,
  * `/users/:id/export`, `/sessions`, `/merges`, `/merges/:id`, `/invites`; `POST /users/:id/sign-out`,
@@ -36,6 +47,7 @@ export { authConsolePermissions } from './permissions.mts';
 export const authConsole: ConsoleExtension = {
   module: 'auth',
   permissions: [authConsolePermissions],
+  operator: operatorProfile,
   endpoints(a) {
     a.get('/users', listUsers, { id: 'console.auth.users.list' });
     a.post('/users/merge', mergeUsers, { id: 'console.auth.users.merge' });
