@@ -4,6 +4,19 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.28.0 (2026-12-13)
+
+### Features
+- draw kit placeholders and keep old data dimmed on a refetch (13e8ea3)
+- one DataGrid, section heads, widget frame and the finished sidebar (18457bb)
+
+### Fixes
+- write the reason and the client address into settings audit rows (2101b5d)
+
+### Other changes
+- move the last hand-made loaders to kit placeholders (2b5d824)
+- move the last raw tables to DataGrid (d606b95)
+
 ## 0.27.0 (2026-12-13)
 
 ### Features
