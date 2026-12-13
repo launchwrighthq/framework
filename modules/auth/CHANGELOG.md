@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.27.0 (2026-12-13)
+
+### Features
+- run user created hooks in the transaction that writes the user (c49177a)
+
 ## 0.26.0 (2026-12-13)
 
 ### Features
