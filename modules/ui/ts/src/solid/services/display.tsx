@@ -2,6 +2,7 @@
 import { createUniqueId, Show, splitProps, type JSX } from 'solid-js';
 import { initialsOf } from '../../services/classes.mts';
 import { cx, useKitClass } from './context.tsx';
+import { SectionHead } from './section-head.tsx';
 
 export type BadgeTone = 'neutral' | 'primary' | 'secondary' | 'tertiary' | 'success' | 'warning' | 'error' | 'info';
 
@@ -68,10 +69,14 @@ export function Skeleton(props: SkeletonProps): JSX.Element {
 }
 
 export interface CardProps {
-  /** A heading. With it the card is a `section` that the heading labels. */
-  title?: string;
+  /** A heading, text or a node. With it the card is a `section` that the heading labels, under a level 2 section head. */
+  title?: JSX.Element;
   /** A line under the heading. */
   description?: JSX.Element;
+  /** The text of an (i) tooltip after the heading. */
+  hint?: string;
+  /** A badge after the heading. */
+  status?: JSX.Element;
   /** Controls on the right of the heading, for example a range select. */
   actions?: JSX.Element;
   class?: string;
@@ -94,17 +99,17 @@ export function Card(props: CardProps): JSX.Element {
       }
     >
       <section class={cx(k('root'), props.class)} aria-labelledby={`${id}-title`}>
-        <div class={k('header')}>
-          <h3 id={`${id}-title`} class={k('title')}>
-            {props.title}
-          </h3>
-          <Show when={props.actions}>
-            <div class={k('actions')}>{props.actions}</div>
-          </Show>
-        </div>
-        <Show when={props.description}>
-          <p class={k('description')}>{props.description}</p>
-        </Show>
+        <SectionHead
+          level={2}
+          title={props.title}
+          description={props.description}
+          hint={props.hint}
+          status={props.status}
+          actions={props.actions}
+          titleId={`${id}-title`}
+          class={k('header')}
+          classes={{ title: k('title'), description: k('description'), actions: k('actions') }}
+        />
         <div class={k('body')}>{props.children}</div>
       </section>
     </Show>

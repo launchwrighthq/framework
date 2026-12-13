@@ -17,6 +17,7 @@ export const KIT_PARTS = {
   avatar: ['root', 'image', 'initials'],
   skeleton: ['root'],
   card: ['root', 'header', 'title', 'description', 'actions', 'body'],
+  'section-head': ['root', 'layout', 'line', 'title', 'status', 'description', 'actions'],
   sheet: ['backdrop', 'root', 'header', 'title', 'description', 'close', 'body'],
   popover: ['root', 'trigger', 'panel'],
   textarea: ['root', 'label', 'field', 'hint', 'error'],

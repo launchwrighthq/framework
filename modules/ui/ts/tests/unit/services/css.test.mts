@@ -98,6 +98,29 @@ describe('KIT_CSS', () => {
     expect([list.get('overflow-x'), list.get('flex-wrap')]).toEqual(['auto', undefined]);
   });
 
+  it('centres the actions of a section head on the title line, in grid row 1', () => {
+    const layout = rule(KIT_CSS, '.lw-section-head__layout');
+    expect([layout.get('display'), layout.get('align-items'), layout.get('grid-template-areas')]).toEqual(['grid', 'center', '"line actions" "description description"']);
+    expect(rule(KIT_CSS, '.lw-section-head__line').get('grid-area')).toBe('line');
+    expect(rule(KIT_CSS, '.lw-section-head__actions').get('grid-area')).toBe('actions');
+    expect(rule(KIT_CSS, '.lw-section-head__description').get('grid-area')).toBe('description');
+  });
+
+  it('sizes the section head title at 28, 20 and 16 px by level', () => {
+    const sizes = ['h1', 'h2', 'h3'].map((tag) => rule(KIT_CSS, `.lw-section-head__title--${tag}`).get('font-size'));
+    expect(sizes).toEqual(['28px', '20px', '16px']);
+  });
+
+  it('moves the section head actions under the title at the left below 480 px of head width', () => {
+    expect(rule(KIT_CSS, '.lw-section-head').get('container')).toBe('lw-section-head / inline-size');
+    const query = '@container lw-section-head (width < 480px) {';
+    const narrow = KIT_CSS.slice(KIT_CSS.indexOf(query) + query.length);
+    expect(KIT_CSS).toContain(query);
+    expect(rule(narrow, '.lw-section-head__layout').get('grid-template-areas')).toBe('"line" "description" "actions"');
+    const actions = rule(narrow, '.lw-section-head__actions');
+    expect([actions.get('justify-content'), actions.get('margin-top')]).toEqual(['flex-start', '8px']);
+  });
+
   it('wraps the items of a toggle group in a narrow parent', () => {
     expect(rule(KIT_CSS, '.lw-toggle-group').get('flex-wrap')).toBe('wrap');
   });

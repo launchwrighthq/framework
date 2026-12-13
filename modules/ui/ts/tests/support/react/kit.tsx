@@ -31,6 +31,7 @@ import {
   ReasonDialog,
   RelativeTime,
   SearchableSelect,
+  SectionHead,
   Select,
   Sheet,
   Skeleton,
@@ -278,6 +279,31 @@ export const cases: Record<string, () => ReactNode> = {
   skeleton: () => <Skeleton width="120px" shape="circle" />,
   card: () => (
     <Card title="Usage">
+      <p>42 calls</p>
+    </Card>
+  ),
+  sectionHeadPage: () => (
+    <SectionHead
+      level={1}
+      title="Account overview"
+      description="Your accounts in one place"
+      hint="Counted in UTC"
+      status={<Badge tone="success">live</Badge>}
+      actions={<Button>Manage accounts</Button>}
+    />
+  ),
+  sectionHeadWidget: () => <SectionHead level="h3" title="Failures by action" />,
+  sectionHeadDefault: () => <SectionHead title="Recent activity" />,
+  cardNodeTitle: () => (
+    <Card
+      title={
+        <span>
+          Recent <em>activity</em>
+        </span>
+      }
+      hint="Last 30 days"
+      actions={<Button>View all jobs</Button>}
+    >
       <p>42 calls</p>
     </Card>
   ),

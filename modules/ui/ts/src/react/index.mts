@@ -22,8 +22,10 @@ export type {
   SearchOption,
   ToggleGroupProps,
 } from './services/inputs.tsx';
-export { Avatar, Badge, Card, Skeleton } from './services/display.tsx';
-export type { AvatarProps, BadgeProps, BadgeTone, CardProps, SkeletonProps } from './services/display.tsx';
+export { Avatar, Badge, Card, CardFrameContext, createCardFrame, Skeleton } from './services/display.tsx';
+export type { AvatarProps, BadgeProps, BadgeTone, CardFrame, CardHead, CardProps, SkeletonProps } from './services/display.tsx';
+export { SectionHead, type SectionHeadProps } from './services/section-head.tsx';
+export type { SectionHeadLevel } from '../services/kit-rules.mts';
 export { Alert, CodePanel, EmptyState, PageHeader, RelativeTime, Spinner, StatCard, StatusBadge, TableSkeleton, Timeline } from './services/content.tsx';
 export type {
   AlertProps,
