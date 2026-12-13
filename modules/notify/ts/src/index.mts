@@ -44,6 +44,7 @@ export { readUnsubscribeToken, type UnsubscribeClaim, unsubscribeToken } from '.
 export {
   CAP_LOCK,
   DEDUPE_LOCK,
+  SUBSCRIPTION_LOCK,
   defaultDigest,
   type DeliverOutcome,
   type DigestEntry,
@@ -65,7 +66,7 @@ export {
   type RecipientProfile,
   type RecipientResolver,
 } from './services/recipients.mts';
-export { type SubscribeOptions, type Subscription, subscriptionKey, type SubscriptionOwner, Subscriptions } from './services/subscriptions.mts';
+export { type SubscribeOptions, type Subscription, subscriptionKey, type SubscriptionOwner, type SubscriptionOwners, Subscriptions } from './services/subscriptions.mts';
 export { type Cap, capSlot, inQuietWindow, isTimezone, localMinutes, nextLocal, type QuietWindow, quietEnd, type SendWindow, windowStart } from './services/time.mts';
 export { type NotifyConfig, notifyConfig } from './config.mts';
 export { type TelegramDelivery, type TelegramSenderBridge, telegramRecipientResolver, telegramSenderBridge } from './services/telegram-sender.mts';

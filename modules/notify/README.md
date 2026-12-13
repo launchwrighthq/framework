@@ -41,6 +41,7 @@ defineNotification({
   dedupSubject: (p) => p.invoiceId,           // optional: the id the notification is about
   permission: 'billing.read',                 // optional: each recipient must hold it
   urgent: false,                              // optional: true sends inside a quiet window
+  quiet: 'delay',                             // optional: 'drop' writes no row inside a quiet window
   namespaces: ['billing'],                    // optional: i18n namespaces for ctx.t
   source: 'instant',                          // optional: 'auto' obeys the send window and the cap
   cap: true,                                  // optional: false lets an 'auto' type skip the cap
@@ -185,7 +186,8 @@ reads and changes only their own rows, with no permission leaf.
 | `notifications.push.add` | `POST` | `/v1/notifications/push-subscriptions` | `PushSubscription.toJSON()` (what `client` `subscribePush` posts) or `{ channel, token }`; `deviceId` or header `x-lw-device-id`; 201. The owner refreshes the keys; the row of the request's own visitor moves to the user. A row of another owner moves to the caller only with proof of the browser: the same push keys (`p256dh`, `auth`), or the session device of the caller equal to the row's device. Without proof, or in another tenant, 409 `notify.subscription.taken` and nothing changes. The tenant of a row never changes. |
 | `notifications.push.visitor` | `POST` | `/v1/notifications/push-subscriptions/visitor` | the same for a visitor before sign-in (`NOTIFY_ACCOUNTS.visitorOf`), else 401 `notify.visitor.unknown` |
 | `notifications.push.remove` | `DELETE` | `/v1/notifications/push-subscriptions` | `{ endpoint }` or `{ channel, token }` of the user; 204 or 404 |
-| `notifications.devices.list` | `GET` | `/v1/notifications/devices` | the `auth` devices with their subscriptions, and `unassigned` |
+| `notifications.push.delete` | `DELETE` | `/v1/notifications/push-subscriptions/:id` | the subscription of the user with this id; 204, or 404 `notify.subscription.not-found` |
+| `notifications.devices.list` | `GET` | `/v1/notifications/devices?current=` | the `auth` devices with their subscriptions, and `unassigned`. A subscription view is `{ id, channel, deviceId, label, current, createdAt, lastSentAt }`: `label` is the name of its `auth` device (else `<browser> on <os>`, else null), and `current` is true when its endpoint or token equals `current`, the address of the calling browser. The answer of `notifications.push.add` has the same view, with `current: true`. |
 | `notifications.mutes.list` | `GET` | `/v1/notifications/mutes` | `{ mutes }` |
 | `notifications.mutes.add` | `POST` | `/v1/notifications/mutes` | `{ type, subject?, until? }`; 201 |
 | `notifications.mutes.delete` | `DELETE` | `/v1/notifications/mutes/:id` | 204 or 404 |
@@ -237,6 +239,26 @@ Notify does not import `auth`, because `auth` loads notify as an optional peer. 
   user's push rows of that device, so the next user of the browser gets none of them. A `replaced`
   session keeps them: the user is still signed in there.
 
+## Push subscriptions
+
+`notify_subscriptions` has two unique indexes. `(channel, address)` keeps one owner per address,
+and `notify_subscriptions_owner` on `(channel, address, user_id)` keeps one row per owner. A save
+holds the advisory lock `notify.subscription` (7321022) of the channel and the address, so two
+replicas never write two rows for one owner. A send stamps `last_sent_at` of the row of its user
+only.
+
+With `subscriptions.owners: 'many'`, the save of a second user inserts a second row. The index on
+`(channel, address)` refuses it while it stands, and the save throws `notify.subscription.index`.
+The next release drops that index from the schema, one release after the code stopped writing
+through it. A project that sets `many` before then drops it in its own migration:
+
+```sql
+DROP INDEX IF EXISTS "notify_subscriptions_channel_address_index";
+```
+
+When two users fold into one, or a visitor signs in, a row of the folded user or the visitor for an
+address that the kept user holds goes, and the kept user's row stays.
+
 ## Retention
 
 Job `notify.retention` (`retention.cron`, daily) deletes sent and failed deliveries older than
@@ -248,8 +270,10 @@ removes the schedule.
 
 `quiet.set(userId, { timezone, start, end })` stores a window in local time (`HH:MM`). A start
 after the end spans midnight. A delivery inside the window gets `available_at` = the window end, and
-its job runs at that time. The notification is delayed, never dropped. `urgent` types and the
-channels in `quiet.exempt` (`in-app`, `log`) send at once. A digest group inside the window waits
+its job runs at that time. The notification is delayed, never dropped, unless its definition sets
+`quiet: 'drop'`: then routing writes no row for a send inside the window, and `RouteResult`
+counts it in `quietDropped`. Use it for a message that is stale by the window end. `urgent` types
+and the channels in `quiet.exempt` (`in-app`, `log`) send at once. A digest group inside the window waits
 for a later sweep.
 
 A quiet window has no tenant. It is the user's sleep time, and it applies in each tenant of the
@@ -301,7 +325,7 @@ The channel name is the driver name. A project adds a channel with
 |---|---|---|---|
 | `telegram` | `botToken`, `endpoint`, `silent`, `linkPreview`, `timeoutMs`, `perSecond` (29) | chat id or `@channel` | Bot API `sendMessage`. `html` goes with `parse_mode: HTML`. `action` is one URL button. 403 and a lost chat are gone. When the `telegram` module is installed, the call goes through its `TELEGRAM_SENDER.deliver()` (rate gate, 429 wait, blocked-chat hook; token `NOTIFY_TELEGRAM_SENDER`); else through the Bot API client of `@launchwrighthq/telegram/bot-api`, an optional peer. Without that package a send fails with `notify.channel.peer`. |
 | `email` | `transport`, `from`, `theme`, `subjectMax` (default 120) | email address | Through `MAIL`. `template` renders a mail template in the recipient locale. The delivery id is the idempotency key when the transport has it. |
-| `webpush` | `vapid.subject`, `vapid.publicKey`, `vapid.privateKey`, `ttlSeconds`, `urgency`, `timeoutMs` | subscription JSON | `web-push` encrypts (`aes128gcm`) and signs. 404 and 410 are gone. |
+| `webpush` | `vapid.subject`, `vapid.publicKey`, `vapid.privateKey`, `ttlSeconds`, `urgency`, `timeoutMs` | subscription JSON | `web-push` encrypts (`aes128gcm`) and signs. 404 and 410 are gone. `providerOptions.webpush` adds payload fields, except `topic` (1 to 32 base64url characters): it is the `Topic` header, and the push service keeps only the newest message of one topic for an offline device. A bad topic throws `notify.webpush.topic`. |
 | `expo` | `accessToken`, `endpoint`, `sound`, `channelId`, `ttlSeconds`, `priority`, `timeoutMs` | Expo push token | Push tickets only. `DeviceNotRegistered` is gone. |
 | `sms` | `accountSid`, `authToken`, `from` or `messagingServiceSid`, `endpoint`, `timeoutMs` | E.164 number | Twilio Messages API. Codes 21211, 21610, 21612 and 21614 are gone. |
 | `slack` | `webhookUrl`, `timeoutMs` | webhook URL or `default` | Incoming webhook. The driver escapes `&`, `<` and `>`. |
@@ -331,6 +355,7 @@ Section `notify`:
 | `leaseMs` | 300000 | The claim of a send. |
 | `campaigns.releaseChunk` | 1000 | The rows of one release transaction of a held campaign. |
 | `backoff.baseMs`, `backoff.maxMs` | 5000, 3600000 | The retry delay when the channel names none. |
+| `subscriptions.owners` | `one` | `one`: a push address has one owner, and a save of another owner moves the row only with proof of the browser, else 409 `notify.subscription.taken`. `many`: each user has a row of its own for one address, as when one browser holds several accounts. `many` needs the unique index on `(channel, address)` gone (see Push subscriptions). |
 | `quiet.exempt` | `['in-app', 'log']` | Channels that send inside a quiet window. |
 | `digest.enabled` | true | Register the two sweeper schedules. |
 | `digest.hourlyCron`, `digest.dailyCron` | `1 * * * *`, `2 * * * *` | The sweeper crons (UTC). |
