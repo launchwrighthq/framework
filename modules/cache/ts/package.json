@@ -19,15 +19,15 @@
     "@launchwrighthq/db": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "ioredis": "^5.11.1"
+    "ioredis": "^6.1.1"
   },
   "devDependencies": {
     "@launchwrighthq/queue": "workspace:*",
     "@types/ioredis-mock": "^8.2.8",
-    "@types/node": "^22.19.0",
-    "ioredis-mock": "^8.13.1",
-    "typescript": "~6.0.3",
-    "vitest": "^5.1.0"
+    "@types/node": "^26.6.11",
+    "ioredis-mock": "^9.0.0",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "@launchwrighthq/queue": "workspace:*"
