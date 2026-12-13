@@ -13,8 +13,8 @@ The module reference is [audience](/reference/modules/audience).
 | Contract | `modules/audience/ts/src/drivers/search-console/contract.mts` | none |
 | Interface | `SearchConsoleDriver` | none |
 | Spec version | `1` | none |
-| Contract suite | none | none |
-| Suite runs in | none | none |
+| Contract suite | `searchConsoleContract(...)` in `modules/audience/ts/src/testing/contract.mts` | none |
+| Suite runs in | `modules/audience/ts/tests/contract/search-console.test.mts` | none |
 | Manager | `SearchConsoleManager` | none |
 
 ## Capabilities {#capabilities}

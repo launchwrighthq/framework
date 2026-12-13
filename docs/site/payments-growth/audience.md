@@ -6,6 +6,8 @@ sources:
   - modules/audience/ts/src/config.mts
   - modules/audience/ts/src/provider.mts
   - modules/audience/ts/src/routes.mts
+  - modules/audience/ts/src/http/audience.mts
+  - modules/audience/ts/src/services/ranges.mts
   - modules/audience/ts/src/services/classify.mts
   - modules/audience/ts/src/services/hosts.mts
   - modules/audience/ts/src/services/acquisitions.mts
@@ -20,14 +22,16 @@ sources:
   - modules/audience/ts/src/commands/backfill.command.mts
   - modules/audience/ts/src/commands/seo-backfill.mts
   - modules/audience/ts/src/console/services/pages.mts
+  - modules/audience/ts/src/console/services/world-map.tsx
   - modules/audience/ts/src/testing/index.mts
+  - modules/audience/ts/src/testing/contract.mts
   - modules/console/ts/src/react/services/audience-cards.tsx
   - playground/apps/api/src/domain/audience/extension.mts
   - playground/apps/console/src/components/note-shares-card.tsx
   - playground/packages/db/seeds/audience.mts
 synced:
-  commit: a6a67e957
-  hash: sha256:9d533040eafc40430ca4d155cf3cdc46edbf411ecde68d25526608717d708e38
+  commit: 39ecb531d
+  hash: sha256:787dbd5ce62b88a312601496b9590042cbbd5bc05de1acee142f565c02f1ca54
 ---
 
 # Audience
@@ -295,10 +299,31 @@ The page `/audience` sits in the People group. Top to bottom it shows:
 | SEO keywords | Query, clicks, impressions, CTR and position, with an engine switch. |
 | Pages by SEO | Pages, or entities with a page resolver, with clicks, impressions and position. |
 
+Config `audience.ranges` names the ranges that the cards offer, among `today`, `yesterday`, `7d`,
+`30d` and `all` (default all five). The page reads them once from
+`GET /v1/console/audience/options`, which answers `{ ranges, defaultRange }`. Each card starts on
+`30d` when the config offers it, else on the first configured range. The two search console cards
+offer only `7d`, `30d` and `all`, and the page leaves them out when the config offers none of the
+three. A request for a range outside the config gets 400 `audience.range.off`:
+
+```ts
+audience: {
+  ranges: ['7d', '30d', 'all'],
+},
+```
+
+The Geo map draws a dot for each country too small to see as a shape, such as Singapore or Malta.
+A dot has the shade of its value, like a shape, and its radius grows with the square root of the
+value, from 2.5 to 7 map units. Hover a dot or a shape for the country, its value and its share.
+
 With `tenancy` on and two or more tenants that the operator may read, an "All brands" select sits
 in the title row. A pick adds `tenant=<id>` to every card's request. "See who" opens the users page
 with the filter `reach=<channel>` or `telegram=<state>`; the module registers both filters on
 `USER_LIST_FILTERS` of `auth`.
+
+The `telegram` filter also adds the Telegram handle to the search box of the users page. The search
+matches the username in part, with no case, in the tenant of the list. A leading `@` is dropped, so
+`@ann` and `ann` both find the user `ann`.
 
 ## Backfill {#backfill}
 
@@ -320,8 +345,8 @@ lw audience backfill
 
 ## Testing {#testing}
 
-`@launchwrighthq/audience/testing` gives `makeSourceInput`, `makeAcquisition` and
-`insertAcquisitions`. A unit test of a source rule calls `classifySource` with no database:
+`@launchwrighthq/audience/testing` gives `makeSourceInput`, `makeAcquisition`,
+`insertAcquisitions` and the search console contract suite. A unit test of a source rule calls `classifySource` with no database:
 
 ```ts
 import { classifySource } from '@launchwrighthq/audience';
@@ -337,8 +362,26 @@ it('classifies a shared episode link before the framework rules', () => {
 
 The `fake` search console driver gives fixed rows, so the import runs in a test with no network.
 Every driver runs the `search-console` contract suite; the `google`, `bing` and `yandex` drivers
-run it on recorded HTTP. The playground test `tests/integration/audience.test.mts` seeds users,
-runs the backfill and reads the source and language endpoints.
+run it on recorded HTTP. The testing export gives the suite as `searchConsoleContract(kit)`, with
+its kit type `SearchConsoleContractKit` and the window `WINDOW` that each case reads. Each
+credential of the kit holds `SECRET_MARK`, and the suite fails when a row or an error holds it. A
+driver of your own runs the same suite:
+
+```ts
+import { runContract } from '@launchwrighthq/kernel/testing';
+import { SECRET_MARK, searchConsoleContract } from '@launchwrighthq/audience/testing';
+import { PodcastsSearchConsole } from '../../src/domain/audience/search-console.mts';
+
+const site = { address: 'sc-domain:podcasts.example', credential: `${SECRET_MARK}-key` };
+const refusedSite = { address: 'sc-domain:podcasts.example', credential: `${SECRET_MARK}-refused` };
+runContract(
+  searchConsoleContract({ site, refusedSite, refused: () => new PodcastsSearchConsole({ refused: [refusedSite.credential] }) }),
+  () => new PodcastsSearchConsole(),
+);
+```
+
+The playground test `tests/integration/audience.test.mts` seeds users, runs the backfill and reads
+the source and language endpoints.
 
 ## Reference {#reference}
 

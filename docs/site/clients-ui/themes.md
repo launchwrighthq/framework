@@ -20,8 +20,8 @@ sources:
   - themes/default/src/index.mts
   - themes/default/scripts/build.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:ae26ecf582ea6da9bc7455f4b49ca5cad21a89adacb3e3aaf4c09d21834329d5
+  commit: 39ecb531d
+  hash: sha256:8e10bbbe91805276c6a3a746e332e6f8882300d42173490a4b0f779946953740
 ---
 
 # Themes

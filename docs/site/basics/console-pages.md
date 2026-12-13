@@ -37,8 +37,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: a6a67e957
-  hash: sha256:e0037fb1581db73498bae6a7eb43455737d579aec47036d29825cce235bde191
+  commit: 39ecb531d
+  hash: sha256:3413c77b59f7967b592e9b2e0b2161257ebbe85399c6a12ea060933face8d0fa
 ---
 
 # Console Pages
@@ -342,9 +342,16 @@ through an endpoint:
 
 ### Loading {#grid-loading}
 
-The first load draws skeleton rows inside the table body, in the real columns. A read after a
-change of the page, the sort, a filter or the search keeps the old rows at 60 % opacity under a
-2 pixel progress bar, so the table does not jump.
+The first load draws the kit `TableSkeleton` inside the table body, in the real columns, with one
+row per row of the page size. A read after a change of the page, the sort, a filter or the search
+keeps the old rows at 60 % opacity under a 2 pixel progress bar, so the table does not jump. A grid
+with a `source` does the same when its `refreshKey` changes, for example a range outside the grid.
+
+The charts follow the same rule. `ChartFrame` draws a `ChartSkeleton` of the chart's shape at the
+chart height, with no visible text, and its screen-reader name stays `<label>: loading`.
+`BarList` takes `loading` and draws a `ListSkeleton` of `loadingRows` rows (default `top`). The
+[UI kit](../clients-ui/ui-kit.md#loading-placeholders) lists every placeholder, and a repo guard
+fails a framework page that draws a loader of its own.
 
 ## Dashboard Widgets {#dashboard-widgets}
 
@@ -354,13 +361,18 @@ A widget can offer its own `ranges` and select `filters`. The frame draws the ti
 component as `{ range, filters }`:
 
 ```tsx
-import { defineWidget, useConsole, usePoll, widgetData, type WidgetProps } from '@launchwrighthq/console/react';
+import { defineWidget, useConsole, usePoll, useWidgetData, type WidgetProps } from '@launchwrighthq/console/react';
+import { BlockSkeleton } from '@launchwrighthq/ui/react';
+
+const STAT = <BlockSkeleton height={38} />;
 
 function NewEpisodes({ range, filters }: WidgetProps) {
   const { client } = useConsole();
   const query = { range: range ?? '7d', show: filters.show ?? 'all' };
   const poll = usePoll((signal) => client.get<{ count: number }>('/episodes/count', query, signal), 60_000, { key: JSON.stringify(query) });
-  return <p className="lw-console-stat">{widgetData(poll)?.count ?? '…'}</p>;
+  const data = useWidgetData(poll);
+  if (data === undefined) return STAT;
+  return <p className="lw-console-stat">{data.count}</p>;
 }
 
 export const newEpisodes = defineWidget({
@@ -371,17 +383,30 @@ export const newEpisodes = defineWidget({
   ranges: ['today', '7d', '30d'],
   defaultRange: '7d',
   filters: [{ key: 'show', label: 'Show', options: [{ value: 'all', label: 'All shows' }, { value: 'daily', label: 'Daily' }] }],
+  placeholder: STAT,
   component: NewEpisodes,
 });
 ```
 
 The dashboard keeps the order, the hidden widgets and each choice in the preference
 `dashboard.layout`, so a reload keeps them. `defineWidget` throws for a `defaultRange` outside
-`ranges`, a filter key used twice, and a filter with no options. `widgetData(poll)` throws when the
-first read failed, and the frame then shows "Could not load" with a Retry button. A `Card` with a
-title inside a widget gives its head to the frame, so the widget has one head. In edit mode a grip
-before the title drags a widget onto another one. Below 480 pixels of frame width the controls
-move to a second row.
+`ranges`, a filter key used twice, and a filter with no options.
+
+`placeholder` is the kit placeholder of the body's shape. The frame draws it while the saved
+choices load, and the body returns the same one before its first answer. A widget with no
+`placeholder` gets a 96 pixel `BlockSkeleton`. `useWidgetData(poll)` returns the data, or undefined
+before the first answer. It throws when a read failed, and the frame then shows "Could not load"
+with a Retry button. When a read runs over an answer on screen, it tells the frame, and the frame
+dims the body to 60 % under a 2 pixel progress bar. `widgetData(poll)` throws the same way but
+does not tell the frame.
+
+The range picker of the frame is a `RangeSelect` with `variant="ghost"`: a borderless select with
+a calendar icon, and the label for screen readers only. A card head can use the same variant. A
+`Card` with a title inside a widget gives its head to the frame, so the widget has one head. In
+edit mode a grip before the title drags a widget onto another one. Below 480 pixels of frame width
+the controls move to a second row. The labels of the frame are the `console.widget.*` keys
+(`hide`, `retry`, `failed`, `menu` and `drag`), so the `translate` prop of `ConsoleApp` changes
+them.
 
 ## The Sidebar {#the-sidebar}
 
