@@ -120,5 +120,51 @@ describe('IntervalRunner', () => {
     r.every('one', 1_000, async () => undefined);
     expect(() => r.every('one', 1_000, async () => undefined)).toThrow(expect.objectContaining({ code: 'queue.interval.duplicate' }));
     expect(() => r.every('two', 0, async () => undefined)).toThrow(expect.objectContaining({ code: 'queue.interval.every' }));
+    expect(() => r.every('three', () => 0, async () => undefined)).toThrow(expect.objectContaining({ code: 'queue.interval.every' }));
+  });
+});
+
+describe('IntervalRunner with an interval function', () => {
+  it('reads the interval before each wait', async () => {
+    const clock = fakeClock();
+    const r = runner({ clock });
+    let everyMs = 1_000;
+    let runs = 0;
+    r.every('dynamic', () => everyMs, async () => void (runs += 1));
+    r.start();
+    await clock.advance(1_000);
+    expect(runs).toBe(1);
+    // The wait after the first run was read when that run started, so the change counts from the second run.
+    everyMs = 5_000;
+    await clock.advance(1_000);
+    expect(runs).toBe(2);
+    await clock.advance(4_999);
+    expect(runs).toBe(2);
+    await clock.advance(1);
+    expect(runs).toBe(3);
+  });
+
+  it('keeps the last good interval when a read gives a bad value or throws', async () => {
+    const clock = fakeClock();
+    const lines: Array<Record<string, unknown>> = [];
+    const r = runner({ clock, log: jsonLogger({ write: (l) => lines.push(JSON.parse(l) as Record<string, unknown>) }) });
+    const reads: Array<() => number> = [
+      () => 2_000,
+      () => 0,
+      () => {
+        throw new Error('config store down');
+      },
+    ];
+    let runs = 0;
+    r.every('kept', () => (reads.shift() ?? (() => 2_000))(), async () => void (runs += 1));
+    r.start();
+    await clock.advance(2_000);
+    await clock.advance(2_000);
+    await clock.advance(2_000);
+    expect(runs).toBe(3);
+    expect(lines.filter((l) => l.msg === 'queue.interval.every')).toEqual([
+      expect.objectContaining({ name: 'kept', everyMs: 0, kept: 2_000 }),
+      expect.objectContaining({ name: 'kept', error: expect.stringContaining('config store down'), kept: 2_000 }),
+    ]);
   });
 });
