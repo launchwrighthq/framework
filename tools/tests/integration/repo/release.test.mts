@@ -33,12 +33,25 @@ describe('frameworkRelease', () => {
     expect(root).not.toContain('add the stamp section');
   });
 
-  it('moves the framework copies and leaves the playground copy alone', async () => {
+  it('moves the framework copies and leaves the stamped manifests and the playground copy alone', async () => {
     const r = await releasedRepo();
     expect(r.read('VERSION')).toBe('0.2.0\n');
-    expect(JSON.parse(r.read('modules/http/ts/package.json')).version).toBe('0.2.0');
+    expect(JSON.parse(r.read('cli/package.json')).version).toBe('0.2.0');
     expect(r.read('modules/kernel/py/pyproject.toml')).toContain('version = "0.2.0"');
+    expect(JSON.parse(r.read('modules/http/ts/package.json')).version).toBe('0.0.0');
     expect(r.read('playground/apps/ai/pyproject.toml')).toContain('version = "0.1.0"');
+  });
+
+  it('commits VERSION, the changelogs and the version copies only', async () => {
+    const r = await releasedRepo();
+    expect(r.git('show', '--name-only', '--format=', 'HEAD').split('\n').sort()).toEqual([
+      'CHANGELOG.md',
+      'VERSION',
+      'cli/package.json',
+      'modules/kernel/CHANGELOG.md',
+      'modules/kernel/py/pyproject.toml',
+      'pyproject.toml',
+    ]);
   });
 
   it('runs the framework gate as the verify command, then tags', async () => {

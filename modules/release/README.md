@@ -68,8 +68,9 @@ and a folder with no commit (`release.stamp.git`). Without CI, each of these giv
 | A `feat` | minor | minor |
 | Only `fix`, `perf`, `refactor`, `revert` and others | patch | patch |
 
-4. Print the plan: the old and new version, the reason and the changelog section. `--dry-run`
-   stops here.
+4. Print the plan: the old and new version, the reason, the changelog section, one
+   `writes <file>` line per file of steps 5 and 6, and one `runs <command>` line per lockfile
+   command. `--dry-run` stops here.
 5. Write `VERSION` and every copy. Refresh the lockfiles: `pnpm install --lockfile-only` when
    `pnpm-lock.yaml` exists, else `npm install --package-lock-only` when `package-lock.json`
    exists, then `uv lock` when `pyproject.toml` or `uv.lock` exists.
@@ -103,9 +104,17 @@ No key sets a release id. The stamp is config section `stamp` of the kernel.
 The package exports the steps for a release tool of its own, such as `pnpm lw-release` of the
 framework repo:
 
-- `checkVersion(root, { patterns? })` gives `{ version, copies, findings }`; `assertVersion` throws the first finding.
+- `checkVersion(root, { patterns?, isCopy? })` gives `{ version, copies, findings }`; `assertVersion` throws the first finding.
+  `isCopy` picks the version fields that hold `VERSION`. A field that it leaves out is no copy:
+  the check skips it, and the release does not write it.
 - `buildStamp({ root, ci, now })` gives the stamp of the checkout.
 - `runRelease(options)` runs steps 1 to 9; `planRelease(options)` runs steps 1 to 3 and changes nothing.
+  `options.isCopy` works as in `checkVersion`. `planFiles(plan)` gives the files of steps 5 and 6.
+- `pnpm lw-release` of the framework passes the `isCopy` of `tools/repo/check-version.mts`: each
+  `pyproject.toml`, `cli/package.json`, `modules/ui/ts/package.json` and
+  `modules/observe/ts/package.json`. Every other framework `package.json` holds `0.0.0`, and the
+  pack writes the release version into its packed copy. So a release commit changes `VERSION`,
+  the changelogs, those copies and `uv.lock`, and no other `package.json`.
 - `layout: 'framework'` writes the line of a commit whose scope names `modules/<scope>/` into
   `modules/<scope>/CHANGELOG.md`. A comma scope, such as `feat(audit,storage)`, writes the line
   into the changelog of each module that it names. A part that names no module, such as `cli`

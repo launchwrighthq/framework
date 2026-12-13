@@ -27,6 +27,8 @@ export interface VersionReport {
 export interface VersionCheckOptions {
   /** The workspace patterns of the copies. Default: the npm, pnpm and uv workspace files. */
   patterns?: string[];
+  /** Which version fields hold `VERSION`. The others stay out of the check and the release. Default: every one. */
+  isCopy?: (copy: VersionCopy) => boolean;
 }
 
 /** The version of `VERSION`, or the finding when the file is missing or bad. */
@@ -79,7 +81,7 @@ function tagFinding(root: string, version: string): VersionFinding | null {
 /** Runs the four rows of the version check on the project at `root`. */
 export function checkVersion(root: string, opts: VersionCheckOptions = {}): VersionReport {
   const file = fileFinding(root);
-  const copies = findCopies(root, opts.patterns);
+  const copies = findCopies(root, opts.patterns).filter(opts.isCopy ?? (() => true));
   if ('code' in file) return { version: null, copies, findings: [file] };
   const { version } = file;
   const findings: VersionFinding[] = copies

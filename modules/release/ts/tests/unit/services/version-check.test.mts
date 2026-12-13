@@ -36,6 +36,12 @@ describe('checkVersion', () => {
     ]);
   });
 
+  it('checks only the version fields that isCopy keeps', async () => {
+    const root = await project('1.4.0', { 'package.json': '{ "version": "1.4.0", "workspaces": ["apps/*"] }\n', 'apps/api/package.json': '{ "version": "0.0.0" }\n' });
+    const report = checkVersion(root, { isCopy: (c) => c.file !== 'apps/api/package.json' });
+    expect([report.copies.map((c) => c.file), report.findings]).toEqual([['package.json'], []]);
+  });
+
   it('gives release.version.changelog when the top section names another version', async () => {
     const root = await project('1.4.0', { 'CHANGELOG.md': '# Changelog\n\n## 1.5.0 (2026-11-20)\n\n## 1.4.0 (2026-11-01)\n' });
     expect(checkVersion(root).findings.map((f) => [f.code, f.file, f.message])).toEqual([['release.version.changelog', 'CHANGELOG.md', 'the top version section is 1.5.0; VERSION holds 1.4.0']]);

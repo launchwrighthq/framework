@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
-import { COMPILED, compiledEntries, compiledExports, defaultVersion, PackError, pinPyproject, ROOT } from '../../../release/pack.mjs';
+import { COMPILED, compiledEntries, compiledExports, defaultVersion, PackError, pinPyproject, releaseManifest, ROOT } from '../../../release/pack.mjs';
 
 async function rootWith(files: Record<string, string>): Promise<string> {
   const root = await tmpDir();
@@ -25,6 +25,14 @@ describe('defaultVersion', () => {
   it('refuses a root without a VERSION file', async () => {
     const root = await rootWith({});
     expect(() => defaultVersion(root)).toThrow(`cannot read ${join(root, 'VERSION')}`);
+  });
+});
+
+describe('releaseManifest', () => {
+  it('writes the release version over the 0.0.0 of the repository manifest', () => {
+    const own = { name: '@launchwrighthq/demo', version: '0.0.0', dependencies: { '@launchwrighthq/kernel': 'workspace:*', zod: '^4.0.0' } };
+    const out = releaseManifest(own, { module: 'demo', version: '1.4.0', files: ['src'] });
+    expect([out.version, out.dependencies]).toEqual(['1.4.0', { '@launchwrighthq/kernel': '1.4.0', zod: '^4.0.0' }]);
   });
 });
 

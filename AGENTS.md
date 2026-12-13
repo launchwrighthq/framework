@@ -109,7 +109,7 @@ The steps of `tools/repo/gate.sh`, in order:
 | Step | Command | Fails when |
 |---|---|---|
 | `install` | `CI=true pnpm install --frozen-lockfile`, `uv sync --all-packages --frozen`, `pnpm --filter @launchwrighthq/qa-adapter exec playwright install chromium` | A lockfile is stale. |
-| `deps` | `node tools/repo/check-deps.mjs`, `node tools/repo/check-imports.mjs`, then `node --import tsx tools/repo/check-version.mts` | Two workspace packages declare two ranges of one dependency, the workspace has a cycle, a file imports a package that its package does not list, a shipped file imports a dependency whose `@types` package is a dev dependency only, or a module, CLI, theme, tools or docs manifest holds a version other than the root `VERSION`. |
+| `deps` | `node tools/repo/check-deps.mjs`, `node tools/repo/check-imports.mjs`, then `node --import tsx tools/repo/check-version.mts` | Two workspace packages declare two ranges of one dependency, the workspace has a cycle, a file imports a package that its package does not list, a shipped file imports a dependency whose `@types` package is a dev dependency only, a `pyproject.toml`, `cli/package.json`, `modules/ui/ts/package.json` or `modules/observe/ts/package.json` holds a version other than the root `VERSION`, or another framework `package.json` holds a version other than `0.0.0`. |
 | `cli` | `tools/repo/cli-dist.sh`: builds `cli/dist`, or reuses it when it matches the CLI sources | The CLI does not build. |
 | `typecheck` | `tsc -b` at the root (the project references of each package), then `typecheck` of each playground app | A package has a type error. |
 | `test` | `node --import tsx tools/repo/test.mts --all --target local` | A TS or Python test fails. |
@@ -162,7 +162,10 @@ Run `node_modules/.bin/devbox doctor` first when a devbox run fails.
 `playground/` is a project made with `lw new` that enables every module with fake or local
 drivers. Its tests are the synthetic checks of the framework that run locally. A module change that breaks another module, a driver contract or a project file shows there.
 
-The root `VERSION` holds the framework version, and only `pnpm lw-release` moves it.
+The root `VERSION` holds the framework version, and only `pnpm lw-release` moves it. The release
+also writes the copies that `tools/repo/check-version.mts` names: each `pyproject.toml` and three
+npm manifests that a reader needs. Every other `package.json` holds `0.0.0`, and the pack writes
+the release version into its packed copy.
 `pnpm lw-release [patch|minor|major|X.Y.Z] [--push] [--dry-run]` runs the release service of the
 `release` module with the framework layout. It writes `modules/<scope>/CHANGELOG.md` from the
 commit scope, and the root `CHANGELOG.md` section with the module table. Its verify step is the

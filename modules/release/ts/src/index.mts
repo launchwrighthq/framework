@@ -11,6 +11,7 @@ export { type ChangelogWrite, type ReleaseLayout, type ReleaseNotes, releaseNote
 export {
   LOCKFILES,
   lockfileCommands,
+  planFiles,
   planLines,
   planRelease,
   type ReleaseOptions,

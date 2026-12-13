@@ -9,7 +9,7 @@
 // and each `fixtures/` path that `launchwright.fixtures` of `ts/package.json` lists (the files that `src/` reads through `moduleFixture`). The `harness` package also carries a copy of its pinned agent-harness
 // dev dependency (`agent-harness/`, its `VENDORED` parts). Without a module name, it also writes
 // `<out>/npm/cli/` (the built `cli/dist/`; run `pnpm --dir cli build` first) and `<out>/npm/themes/<theme>/`. Each package.json
-// gets the release version, `workspace:` ranges become that version, and `files` and `exports`
+// gets the release version over the `0.0.0` of its repository copy, `workspace:` ranges become that version, and `files` and `exports`
 // list what the package carries. The packages of `COMPILED` also carry `dist/`: ESM and CommonJS
 // that tsup builds, type declarations that tsc writes and tsup bundles, and `exports` names them;
 // `main`, `module`, `types` and `typesVersions` name them for a resolver that ignores `exports`.

@@ -14,30 +14,31 @@ function depsCheck(root: string): { status: number | null; stdout: string } {
 }
 
 describe('tools/repo/check-version.mts', () => {
-  it('passes when every framework copy holds VERSION', async () => {
+  it('passes when every framework copy holds VERSION and every stamped manifest holds 0.0.0', async () => {
     const repo = await frameworkRepo(frameworkFiles('0.3.0'));
     const report = checkFrameworkVersion(repo.root);
     expect(report.findings).toEqual([]);
     expect(depsCheck(repo.root)).toEqual({ status: 0, stdout: `version 0.3.0: ${report.copies.length} copies agree\n` });
   });
 
-  it('fails the deps step when one module package.json holds another version', async () => {
-    const repo = await frameworkRepo({ ...frameworkFiles('0.3.0'), 'modules/http/ts/package.json': '{ "name": "@demo/http", "version": "0.2.9" }\n' });
+  it('fails the deps step when the CLI package.json holds another version', async () => {
+    const repo = await frameworkRepo({ ...frameworkFiles('0.3.0'), 'cli/package.json': '{ "name": "@demo/cli", "version": "0.2.9" }\n' });
     const run = depsCheck(repo.root);
     expect(run.status).toBe(1);
-    expect(run.stdout).toBe('modules/http/ts/package.json release.version.copy holds version 0.2.9; VERSION holds 0.3.0\n');
+    expect(run.stdout).toBe('cli/package.json release.version.copy holds version 0.2.9; VERSION holds 0.3.0\n');
   });
 
-  it('leaves the playground copies out of the framework check', async () => {
+  it('fails the deps step when a manifest that the pack stamps holds a release version', async () => {
+    const repo = await frameworkRepo({ ...frameworkFiles('0.3.0'), 'modules/http/ts/package.json': '{ "name": "@demo/http", "version": "0.3.0" }\n' });
+    const run = depsCheck(repo.root);
+    expect(run.status).toBe(1);
+    expect(run.stdout).toBe('modules/http/ts/package.json release.version.copy holds version 0.3.0; it must hold 0.0.0, because the pack writes the release version\n');
+  });
+
+  it('checks the pyproject files and the listed manifests, and leaves the playground out', async () => {
     const repo = await frameworkRepo(frameworkFiles('0.3.0'));
-    expect(frameworkPatterns(repo.root)).toEqual(['modules/*/ts', 'tools', 'modules/*/py']);
-    expect(checkFrameworkVersion(repo.root).copies.map((c) => c.file)).toEqual([
-      'pyproject.toml',
-      'modules/http/ts/package.json',
-      'modules/kernel/py/pyproject.toml',
-      'modules/kernel/ts/package.json',
-      'tools/package.json',
-    ]);
+    expect(frameworkPatterns(repo.root)).toEqual(['cli', 'modules/*/ts', 'tools', 'modules/*/py']);
+    expect(checkFrameworkVersion(repo.root).copies.map((c) => c.file)).toEqual(['pyproject.toml', 'cli/package.json', 'modules/kernel/py/pyproject.toml']);
   });
 
   it('accepts tag v0.1.0 from before the VERSION file', async () => {

@@ -31,6 +31,8 @@ export interface ReleaseOptions {
   remote?: string;
   /** The workspace patterns of the version copies. Default: the workspace files of the root. */
   patterns?: string[];
+  /** Which version fields hold `VERSION`, as in the version check. Default: every one. */
+  isCopy?: (copy: VersionCopy) => boolean;
   /** The release date of the changelog heading. */
   now: Date;
   /** Runs `verify` and the lockfile commands. Default: a shell with the output of this process. */
@@ -51,6 +53,8 @@ export interface ReleasePlan {
   commits: Commit[];
   copies: VersionCopy[];
   notes: ReleaseNotes;
+  /** The commands of step 5 that refresh the lockfiles. */
+  lockfileCommands: string[];
   /** The remote of the push, or null when it is not configured. */
   remote: string | null;
 }
@@ -100,7 +104,10 @@ function checkStart(opts: ReleaseOptions): { from: string; copies: VersionCopy[]
   if (dirty.length > 0) fail('release.dirty', `the tree has changes; commit them first: ${dirty.slice(0, 5).join(', ')}`, { paths: dirty });
   const branch = gitRun(opts.root, ['symbolic-ref', '--short', '-q', 'HEAD'], opts.gitTimeoutMs).stdout.trim();
   if (branch !== opts.base) fail('release.branch', `lw release runs on the base branch ${opts.base}, not on ${branch || 'a detached HEAD'}`, { branch, base: opts.base });
-  const report = assertVersion(opts.root, opts.patterns === undefined ? {} : { patterns: opts.patterns });
+  const report = assertVersion(opts.root, {
+    ...(opts.patterns === undefined ? {} : { patterns: opts.patterns }),
+    ...(opts.isCopy === undefined ? {} : { isCopy: opts.isCopy }),
+  });
   return { from: report.version, copies: report.copies };
 }
 
@@ -179,13 +186,26 @@ export function planRelease(opts: ReleaseOptions): ReleasePlan {
     checkUpgradeNote(opts.root, next.version, commits);
   }
   const notes = releaseNotes(opts.root, opts.layout ?? 'project', next.version, opts.now.toISOString().slice(0, 10), commits);
-  return { from, to: next.version, tag, bump: next.bump, reason: next.reason, since, commits, copies, notes, remote };
+  return { from, to: next.version, tag, bump: next.bump, reason: next.reason, since, commits, copies, notes, lockfileCommands: lockfileCommands(opts.root), remote };
 }
 
-/** The lines of step 4: the old and new version, the reason and the changelog section. */
+/** The files that steps 5 and 6 write, before the lockfile commands: `VERSION`, the copies and the changelogs. */
+export function planFiles(plan: ReleasePlan): string[] {
+  return [...new Set([VERSION_FILE, ...plan.copies.map((c) => c.file), ...plan.notes.writes.map((w) => w.file)])];
+}
+
+/** The lines of step 4: the old and new version, the reason, the changelog section, the files and the lockfile commands. */
 export function planLines(plan: ReleasePlan): string[] {
   const since = plan.since === null ? 'the first commit' : plan.since;
-  return [`release ${plan.from} -> ${plan.to} (${plan.bump}: ${plan.reason})`, `${plan.commits.length} commits since ${since}`, '', ...plan.notes.section.replace(/\n+$/, '').split('\n')];
+  return [
+    `release ${plan.from} -> ${plan.to} (${plan.bump}: ${plan.reason})`,
+    `${plan.commits.length} commits since ${since}`,
+    '',
+    ...plan.notes.section.replace(/\n+$/, '').split('\n'),
+    '',
+    ...planFiles(plan).map((file) => `writes ${file}`),
+    ...plan.lockfileCommands.map((command) => `runs ${command}`),
+  ];
 }
 
 /** The text of each file that the release may write, or null for a file that does not exist. */
@@ -208,13 +228,13 @@ function restore(root: string, saved: Map<string, string | null>, staged: boolea
  */
 function apply(opts: ReleaseOptions, plan: ReleasePlan): void {
   const run = opts.run ?? shellRunner;
-  const files = [...new Set([VERSION_FILE, ...plan.copies.map((c) => c.file), ...plan.notes.writes.map((w) => w.file), ...LOCKFILES])];
+  const files = [...new Set([...planFiles(plan), ...LOCKFILES])];
   const saved = snapshot(opts.root, files);
   let staged = false;
   try {
     writeFileSync(join(opts.root, VERSION_FILE), `${plan.to}\n`);
     writeCopies(opts.root, plan.copies, plan.to);
-    for (const command of lockfileCommands(opts.root)) {
+    for (const command of plan.lockfileCommands) {
       if (run(command, opts.root) !== 0) fail('release.lockfile', `${command} failed; every file is restored`, { command });
     }
     for (const w of plan.notes.writes) writeFileSync(join(opts.root, w.file), w.text);

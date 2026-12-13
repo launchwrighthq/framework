@@ -2,11 +2,13 @@
 // `pnpm lw-release [patch|minor|major|<X.Y.Z>] [--push] [--dry-run]`: `lw release` for the
 // framework itself. It runs the release service with the framework layout:
 // a commit whose scope names a module goes to `modules/<scope>/CHANGELOG.md`, and the root
-// CHANGELOG.md gets the other commits and the module table. The gate is the verify command.
+// CHANGELOG.md gets the other commits and the module table. The gate is the verify command. The
+// release writes only the copies of tools/repo/check-version.mts, so the other npm manifests keep
+// their bytes.
 import { pathToFileURL } from 'node:url';
 import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { type ReleaseOptions, runRelease, type ShellRunner } from '../../modules/release/ts/src/index.mts';
-import { frameworkPatterns } from './check-version.mts';
+import { frameworkCopy, frameworkPatterns } from './check-version.mts';
 import { FRAMEWORK_HARNESS, ROOT } from './framework-config.mts';
 
 export interface FrameworkReleaseOptions {
@@ -38,6 +40,7 @@ export function frameworkReleaseOptions(args: string[], opts: FrameworkReleaseOp
     base: opts.base ?? FRAMEWORK_HARNESS.baseBranch,
     verify: FRAMEWORK_HARNESS.gateCommand,
     patterns: frameworkPatterns(root),
+    isCopy: frameworkCopy,
     push: flags.includes('--push'),
     dryRun: flags.includes('--dry-run'),
     now: opts.now ?? systemClock.date(),

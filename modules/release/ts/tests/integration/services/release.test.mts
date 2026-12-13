@@ -108,6 +108,28 @@ describe('runRelease', () => {
     expect(opts.commands).toEqual([]);
   });
 
+  it('names each file that it writes and each lockfile command in the plan of a dry run', async () => {
+    const r = await released();
+    const opts = options(r, { dryRun: true });
+    runRelease(opts);
+    expect(opts.lines.filter((l) => /^(writes|runs) /.test(l))).toEqual([
+      'writes VERSION',
+      'writes package.json',
+      'writes pyproject.toml',
+      'writes apps/api/package.json',
+      'writes CHANGELOG.md',
+      'runs uv lock',
+    ]);
+  });
+
+  it('writes only the version fields that isCopy keeps, and commits only the files that changed', async () => {
+    const r = await released();
+    runRelease(options(r, { isCopy: (c) => c.file !== 'apps/api/package.json' }));
+    expect(r.read('apps/api/package.json')).toBe(workspace['apps/api/package.json']);
+    expect(r.read('package.json')).toBe(workspace['package.json'].replace('1.4.0', '1.5.0'));
+    expect(r.git('show', '--name-only', '--format=', 'HEAD').split('\n').sort()).toEqual(['CHANGELOG.md', 'VERSION', 'package.json', 'pyproject.toml']);
+  });
+
   it('refuses a dirty tree, another branch, no new commit and an existing tag', async () => {
     const dirty = await released();
     dirty.write('notes.txt', 'x\n');

@@ -136,7 +136,8 @@ lw release
 The command refuses a dirty tree (`release.dirty`), another branch (`release.branch`), a failing
 version check, and a tag that already exists here or on `origin` (`release.tag.exists`). It reads
 the commits since the last `v*` tag and refuses when there are none (`release.commits.none`).
-`--dry-run` prints the plan and changes nothing.
+`--dry-run` prints the plan and changes nothing. The plan ends with one `writes <file>` line per
+file that the release writes, and one `runs <command>` line per lockfile command.
 
 The release writes `VERSION` and every copy, and refreshes the lockfiles. It writes the changelog
 section, then runs the verify command. A failed verify restores every file and commits nothing
@@ -197,6 +198,13 @@ names each commit. Reword each subject to `type(scope)!:`, then run the release 
 An upgrade note of a later version blocks a smaller release. With `docs/upgrading/0.8.0.md`
 committed, `pnpm lw-release patch` at 0.7.3 refuses with `release.upgrade.ahead`. The base branch
 holds the work of 0.8.0, and a patch would ship it. Release 0.8.0, or move the note out first.
+
+`pnpm lw-release` writes only some framework copies: each `pyproject.toml`, `cli/package.json`,
+`modules/ui/ts/package.json` and `modules/observe/ts/package.json`. A reader in the repository
+needs the version of each. Every other framework `package.json` holds `0.0.0`, and the pack writes
+the release version into its packed copy. A release commit then changes about 30 files, not 89.
+The `uv lock` of the release still rewrites `uv.lock`, the lock file of the devbox setup, so a
+step that reads under `node_modules/` or `.venv/` gets a new key.
 
 A release in which no commit gets a line has one line in its section:
 `No feature, fix or breaking change.` The GitHub release of the tag needs a body.

@@ -1,5 +1,5 @@
-// A small copy of the framework layout in a temp folder: the pnpm and uv workspaces, two modules,
-// the playground AI app and a git repository on branch main.
+// A small copy of the framework layout in a temp folder: the pnpm and uv workspaces, the CLI, two
+// modules, the playground AI app and a git repository on branch main.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -17,22 +17,26 @@ export interface FrameworkRepo {
 const pkg = (name: string, version: string): string => `${JSON.stringify({ name, version, type: 'module' }, null, 2)}\n`;
 const pyproject = (name: string, version: string, extra = ''): string => `[project]\nname = "${name}"\nversion = "${version}"\n${extra}`;
 
-/** The files of the layout with every copy at `version`. `VERSION` is left out when `withVersionFile` is false. */
+/**
+ * The files of the layout with every copy at `version` and every manifest that the pack stamps at
+ * `0.0.0`. `VERSION` is left out when `withVersionFile` is false.
+ */
 export function frameworkFiles(version: string, withVersionFile = true): Record<string, string> {
   return {
     ...(withVersionFile ? { VERSION: `${version}\n` } : {}),
     'CHANGELOG.md': '# Changelog\n',
     'package.json': `${JSON.stringify({ name: '@demo/root', private: true }, null, 2)}\n`,
-    'pnpm-workspace.yaml': 'packages:\n  - modules/*/ts\n  - tools\n  - playground\n  - playground/apps/*\n',
+    'pnpm-workspace.yaml': 'packages:\n  - cli\n  - modules/*/ts\n  - tools\n  - playground\n  - playground/apps/*\n',
     'pyproject.toml': pyproject('demo-workspace', version, '\n[tool.uv.workspace]\nmembers = ["modules/*/py", "playground/apps/ai"]\n'),
     'modules/kernel/CHANGELOG.md': '# Changelog of `kernel`\n',
     'modules/kernel/module.toml': 'name = "kernel"\n',
-    'modules/kernel/ts/package.json': pkg('@demo/kernel', version),
+    'cli/package.json': pkg('@demo/cli', version),
+    'modules/kernel/ts/package.json': pkg('@demo/kernel', '0.0.0'),
     'modules/kernel/py/pyproject.toml': pyproject('demo-kernel', version),
     'modules/http/CHANGELOG.md': '# Changelog of `http`\n',
     'modules/http/module.toml': 'name = "http"\n',
-    'modules/http/ts/package.json': pkg('@demo/http', version),
-    'tools/package.json': pkg('@demo/tools', version),
+    'modules/http/ts/package.json': pkg('@demo/http', '0.0.0'),
+    'tools/package.json': pkg('@demo/tools', '0.0.0'),
     'playground/package.json': `${JSON.stringify({ name: '@demo/playground', private: true }, null, 2)}\n`,
     'playground/apps/ai/pyproject.toml': pyproject('demo-playground-ai', '0.1.0'),
   };
