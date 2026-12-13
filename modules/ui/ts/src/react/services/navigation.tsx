@@ -119,8 +119,16 @@ export function Menu({ label, items, className }: MenuProps): ReactNode {
     const onPointerDown = (event: PointerEvent) => {
       if (root.current && event.target instanceof Node && !root.current.contains(event.target)) m.close(false);
     };
+    // The list handles Escape when an item has the focus. With every item disabled no item takes it.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) m.close(true);
+    };
     document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, m]);
 
   return (

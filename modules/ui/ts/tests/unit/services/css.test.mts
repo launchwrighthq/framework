@@ -104,6 +104,21 @@ describe('KIT_CSS', () => {
     expect([control.get('white-space'), control.get('flex')]).toEqual(['nowrap', 'none']);
   });
 
+  it('keeps the stat card label and hint on one line beside the icon tile', () => {
+    // A column gap stays even when its column is empty, so the corner and the icon carry their own margin.
+    const card = rule(KIT_CSS, '.lw-stat-card');
+    expect([card.get('grid-template-areas'), card.get('gap')]).toEqual(['"label corner icon" "value value icon" "hint hint hint"', '8px 0']);
+    expect(['.lw-stat-card__corner', '.lw-stat-card__icon'].map((part) => rule(KIT_CSS, part).get('margin-left'))).toEqual(['12px', '12px']);
+    const lines = ['.lw-stat-card__label', '.lw-stat-card__hint'].map((part) => {
+      const css = rule(KIT_CSS, part);
+      return [css.get('min-width'), css.get('overflow'), css.get('text-overflow'), css.get('white-space')];
+    });
+    expect(lines).toEqual([
+      ['0', 'hidden', 'ellipsis', 'nowrap'],
+      ['0', 'hidden', 'ellipsis', 'nowrap'],
+    ]);
+  });
+
   it('scrolls an overflowing tab list inside itself', () => {
     // A wrapped tab list moves the active tab to another row, so the list scrolls and keeps one row.
     const list = rule(KIT_CSS, '.lw-tabs__list');
