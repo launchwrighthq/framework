@@ -53,6 +53,14 @@ describe('LabApp home', () => {
 });
 
 describe('LabApp experiment', () => {
+  it('draws the kit block in a region named for the slug while the experiment reads', async () => {
+    window.history.replaceState(null, '', '/lab/pricing/');
+    const host = await mount(<LabApp api={{ ...api(), experiment: () => new Promise<never>(() => undefined) }} />);
+    const region = host.querySelector('main section[aria-label="Reading pricing"]');
+    expect(region?.querySelector('.lw-block-skeleton[aria-busy="true"]')).not.toBeNull();
+    expect(host.querySelector('header.lab-header')).toBeNull();
+  });
+
   it('opens an experiment from the sidebar with the header and its buttons', async () => {
     const host = await mount(<LabApp api={api()} />);
     await click(host.querySelector('nav a[href="/lab/pricing/"]')!);

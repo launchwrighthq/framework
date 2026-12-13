@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The rate limits page of the console: each policy with its algorithm, limit, window and store, and
 // the current buckets of the policy that `?policy=` opens.
-import { consolePage, Link, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
+import { consolePage, CutText, DataGrid, type GridColumn, Link, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
 import { Badge, Card } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import type { PoliciesView, PolicyRowView } from '../http/policies.mts';
@@ -25,30 +25,38 @@ function windowText(ms: number): string {
   return `${ms / size} ${unit}`;
 }
 
+type Bucket = NonNullable<PolicyRowView['buckets']>[number];
+
+const BUCKET_COLUMNS: GridColumn<Bucket>[] = [
+  { key: 'subject', label: 'Subject', grow: true },
+  { key: 'remaining', label: 'Remaining', kind: 'number' },
+  { key: 'resetAt', label: 'Full again at' },
+];
+
+/** The columns after the policy name. */
+const POLICY_COLUMNS: GridColumn<PolicyRowView>[] = [
+  { key: 'algorithm', label: 'Algorithm' },
+  { key: 'limit', label: 'Limit', render: (p) => `${p.limit} per ${windowText(p.windowMs)}` },
+  { key: 'by', label: 'Keyed by', render: (p) => (p.by === 'function' ? 'a function' : p.by.join(', ')) },
+  { key: 'store', label: 'Store' },
+  { key: 'onStoreError', label: 'On store error', kind: 'status', render: (p) => <Badge tone={p.onStoreError === 'deny' ? 'primary' : 'tertiary'}>{p.onStoreError}</Badge> },
+];
+
 function Buckets({ policy }: { policy: PolicyRowView }): ReactNode {
   return (
     <Card title={`Buckets of ${policy.name}`} description="The current buckets, one per subject. Remaining is what the subject can still take now.">
       {policy.buckets === null ? (
         <p>The store {policy.store} cannot list its buckets.</p>
       ) : (
-        <table className="lw-console-table" aria-label={`Buckets of ${policy.name}`}>
-          <thead>
-            <tr>
-              <th scope="col">Subject</th>
-              <th scope="col">Remaining</th>
-              <th scope="col">Full again at</th>
-            </tr>
-          </thead>
-          <tbody>
-            {policy.buckets.map((b) => (
-              <tr key={b.subject}>
-                <td>{b.subject}</td>
-                <td>{b.remaining}</td>
-                <td>{b.resetAt}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataGrid<Bucket>
+          id="ratelimit.buckets"
+          label={`Buckets of ${policy.name}`}
+          plain
+          rows={policy.buckets}
+          rowKey={(b) => b.subject}
+          emptyText="The policy has no bucket now."
+          columns={BUCKET_COLUMNS}
+        />
       )}
     </Card>
   );
@@ -60,41 +68,34 @@ export default function Ratelimit(): ReactNode {
   const [params] = useSearchParams();
   const list = usePoll((signal) => client.get<PoliciesView>('/ratelimit/policies', undefined, signal), null);
   const open = params.get('policy');
-  const policies = list.data?.policies ?? [];
-  const policy = policies.find((p) => p.name === open);
+  const policy = (list.data?.policies ?? []).find((p) => p.name === open);
   return (
     <>
-      {list.error ? <p className="lw-console-form-error">{list.error.message}</p> : null}
-      <table className="lw-console-table" aria-label="Rate limit policies">
-        <thead>
-          <tr>
-            <th scope="col">Policy</th>
-            <th scope="col">Algorithm</th>
-            <th scope="col">Limit</th>
-            <th scope="col">Keyed by</th>
-            <th scope="col">Store</th>
-            <th scope="col">On store error</th>
-          </tr>
-        </thead>
-        <tbody>
-          {policies.map((p) => (
-            <tr key={p.name}>
-              <td>
+      <DataGrid<PolicyRowView>
+        id="ratelimit.policies"
+        label="Rate limit policies"
+        plain
+        rows={list.data?.policies}
+        error={list.error}
+        onRetry={list.refresh}
+        rowKey={(p) => p.name}
+        emptyText="The app has no rate limit policy."
+        columns={[
+          {
+            key: 'name',
+            label: 'Policy',
+            grow: true,
+            render: (p) => (
+              <CutText text={p.name}>
                 <Link to={`/ratelimit?policy=${encodeURIComponent(p.name)}`} aria-current={open === p.name ? 'true' : undefined}>
                   {p.name}
                 </Link>
-              </td>
-              <td>{p.algorithm}</td>
-              <td>{`${p.limit} per ${windowText(p.windowMs)}`}</td>
-              <td>{p.by === 'function' ? 'a function' : p.by.join(', ')}</td>
-              <td>{p.store}</td>
-              <td>
-                <Badge tone={p.onStoreError === 'deny' ? 'primary' : 'tertiary'}>{p.onStoreError}</Badge>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </CutText>
+            ),
+          },
+          ...POLICY_COLUMNS,
+        ]}
+      />
       {policy ? <Buckets policy={policy} /> : null}
     </>
   );

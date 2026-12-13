@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "driver": "yandex",
+  "recorded": "2026-12-12",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.webmaster.yandex.net/v4/user",
+        "headers": {}
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": {
+          "error_code": "INVALID_OAUTH_TOKEN",
+          "available_scopes": [],
+          "error_message": "Invalid oauth token"
+        }
+      }
+    }
+  ]
+}

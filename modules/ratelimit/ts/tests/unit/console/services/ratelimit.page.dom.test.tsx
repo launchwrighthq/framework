@@ -25,6 +25,7 @@ const VIEW: PoliciesView = {
       buckets: [{ subject: 'key:k1', remaining: 598, resetAt: '2026-12-02T10:01:00.000Z' }],
     },
     { name: 'auth.sign-in', algorithm: 'fixed-window', limit: 5, windowMs: 900_000, capacity: 5, by: ['ip', 'email'], onStoreError: 'deny', store: 'cache', buckets: null },
+    { name: 'mail.send', algorithm: 'token-bucket', limit: 10, windowMs: 60_000, capacity: 10, by: ['user'], onStoreError: 'allow', store: 'database', buckets: [] },
   ],
 };
 
@@ -68,5 +69,11 @@ describe('Ratelimit page', () => {
   it('says so for a store that cannot list its buckets', async () => {
     mount('/ratelimit?policy=auth.sign-in');
     expect(await screen.findByText('The store cache cannot list its buckets.')).toBeTruthy();
+  });
+
+  it('says so when the open policy has no bucket now', async () => {
+    mount('/ratelimit?policy=mail.send');
+    await screen.findByRole('table', { name: 'Buckets of mail.send' });
+    expect(await screen.findByText('The policy has no bucket now.')).toBeTruthy();
   });
 });

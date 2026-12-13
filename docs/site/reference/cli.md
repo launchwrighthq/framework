@@ -48,6 +48,13 @@ The commands of the `lw` CLI, grouped by module.
 | `lw api import` | module api: lw api import |
 | `lw contract` | module api: lw contract |
 
+## audience {#audience}
+
+| Command | Summary |
+|---|---|
+| `lw audience backfill` | module audience: lw audience backfill\|seo backfill |
+| `lw audience seo backfill` | module audience: lw audience backfill\|seo backfill |
+
 ## auth {#auth}
 
 | Command | Summary |

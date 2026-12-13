@@ -211,5 +211,28 @@ export const mutes = table(
   (t) => [uniqueIndex().on(t.userId, t.type, t.subject)],
 );
 
+/**
+ * The answer of the browser to the web push prompt, one row per tenant and `auth` device. `outcome`
+ * is `asked` (the prompt shows), `granted` or `denied`. A new prompt on the device sets `asked`
+ * again. A row of a system notification without a tenant uses `DEFAULT_TENANT_ID`.
+ */
+export const pushPrompts = table(
+  'notify',
+  'push_prompts',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    deviceId: uuid().notNull(),
+    /** The user of the device, or NULL for a visitor. */
+    userId: col.text().nullable(),
+    visitorId: uuid(),
+    outcome: col.text(),
+    askedAt: col.timestamp(),
+    answeredAt: col.timestamp().nullable(),
+    updatedAt: col.updatedAt(),
+  },
+  (t) => [uniqueIndex().on(t.tenantId, t.deviceId), index().on(t.userId)],
+);
+
 /** Every table of the module, for `createTables` in tests. */
-export const notifyTables = [preferences, quietWindows, subscriptions, deliveries, digestItems, inbox, mutes];
+export const notifyTables = [preferences, quietWindows, subscriptions, deliveries, digestItems, inbox, mutes, pushPrompts];

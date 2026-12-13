@@ -1,4 +1,5 @@
 // The composer: the live count of the audience, the translation draft, and the body of a new campaign.
+import type { ConsoleClient, Query } from '@launchwrighthq/console/react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { bodyOf, Composer, type Draft } from '../../../../src/console/services/broadcast.page.tsx';
@@ -25,6 +26,23 @@ function show(extra: Record<string, unknown> = {}) {
 }
 
 describe('Composer', () => {
+  it('draws the kit block instead of the form while the campaign reads', async () => {
+    const id = '0190f0f0-0000-7000-8000-0000000000c1';
+    const api = fakeConsole({ '/broadcasts/options': OPTIONS, '/broadcasts/templates': { rows: [] } });
+    const client: ConsoleClient = {
+      ...api.client,
+      get: <T,>(path: string, query?: Query, signal?: AbortSignal): Promise<T> => (path === `/broadcasts/${id}` ? new Promise<T>(() => undefined) : api.client.get<T>(path, query, signal)),
+    };
+    const { container } = render(
+      <WithConsole client={client} path={`/broadcasts/${id}`}>
+        <Composer id={id} />
+      </WithConsole>,
+    );
+    await waitFor(() => expect(api.calls.some((c) => c.path === '/broadcasts/templates')).toBe(true));
+    expect(container.querySelector('.lw-block-skeleton[aria-busy="true"]')).not.toBeNull();
+    expect(screen.queryByRole('form', { name: 'Composer' })).toBeNull();
+  });
+
   it('shows the live count of the audience', async () => {
     const api = show();
     expect(await screen.findByText('42 people match.')).toBeTruthy();

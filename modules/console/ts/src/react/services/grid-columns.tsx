@@ -1,9 +1,10 @@
 // The column layout of a DataGrid: the order, the hidden columns and the widths, saved per operator
-// as preference `grid.<id>`, and the column menu that changes them.
+// as preference `grid.<id>`, the column menu that changes them, and the column widths on screen.
 import { Button, Checkbox, Input } from '@launchwrighthq/ui/react';
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useState } from 'react';
+import { type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import type { GridColumn } from './data-grid.tsx';
 import { applyLayout, clampWidth, type ColumnLayout, isColumnLayout, withWidth } from './grid-state.mts';
+import { columnWidths, headerEstimate, SORT_MARK_WIDTH, type WidthSpec } from './grid-widths.mts';
 import type { Translate } from './i18n.mts';
 import { usePreference } from './preferences.mts';
 
@@ -73,6 +74,74 @@ export function useColumnLayout<R>(id: string, columns: GridColumn<R>[]): Column
       doc.addEventListener('pointerup', onUp);
     },
   };
+}
+
+/** The layout of a grid that saves nothing: the columns in their order, sized by the width rules only. */
+export function fixedColumnLayout<R>(columns: GridColumn<R>[]): ColumnLayoutState<R> {
+  const all = applyLayout(columns, null);
+  return {
+    all,
+    shown: all.filter((c) => c.visible),
+    savedWidths: undefined,
+    toggle: () => undefined,
+    move: () => undefined,
+    widthOf: (c) => c.width,
+    setWidth: () => undefined,
+    resetWidths: () => undefined,
+    startResize: () => undefined,
+  };
+}
+
+export interface ColumnSizing {
+  /** The scroll box of the table. Its width is the width the columns share. */
+  box: RefObject<HTMLDivElement | null>;
+  /** The width of each shown column by key. */
+  widths: ReadonlyMap<string, number>;
+  /** The table width, or null before the box is measured. */
+  total: number | null;
+}
+
+/** The label widths of the header cells of `box`, by column key. A label that has no layout box (no CSS) is left out. */
+function measureLabels(box: HTMLElement | null): Record<string, number> {
+  const out: Record<string, number> = {};
+  box?.querySelectorAll<HTMLElement>('th[data-key] .lw-console-th-label').forEach((label) => {
+    const key = label.closest('th')?.dataset.key;
+    if (key !== undefined && label.offsetWidth > 0) out[key] = label.offsetWidth;
+  });
+  return out;
+}
+
+/** The widths of the shown columns from the width rules, the measured header labels and the width of the scroll box. */
+export function useColumnSizing<R>(layout: ColumnLayoutState<R>, reserved: number): ColumnSizing {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [available, setAvailable] = useState(0);
+  const [labels, setLabels] = useState<Record<string, number>>({});
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el === null) return undefined;
+    setAvailable(el.clientWidth);
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => setAvailable(el.clientWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const names = layout.shown.map((c) => `${c.key}:${c.label}`).join('|');
+  useLayoutEffect(() => {
+    const next = measureLabels(box.current);
+    setLabels((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
+  }, [names]);
+  const specs: WidthSpec[] = layout.shown.map((c) => {
+    const width = layout.widthOf(c);
+    return {
+      header: (labels[c.key] ?? headerEstimate(c.label)) + (c.sortable ? SORT_MARK_WIDTH : 0),
+      ...(c.kind !== undefined ? { kind: c.kind } : {}),
+      ...(width !== undefined ? { width } : {}),
+      ...(c.minWidth !== undefined ? { minWidth: c.minWidth } : {}),
+      ...(c.grow ? { grow: true } : {}),
+    };
+  });
+  const { widths, total } = columnWidths(specs, available, reserved);
+  return { box, widths: new Map(layout.shown.map((c, i) => [c.key, widths[i] as number])), total: available > 0 ? total : null };
 }
 
 /** One row of the column menu: show or hide, move up or down, and the width. */

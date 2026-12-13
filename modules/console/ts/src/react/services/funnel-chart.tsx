@@ -78,7 +78,7 @@ export function FunnelChart({ steps, label, formatValue, height, loading, locale
   );
   const empty = first === undefined || first.value === 0;
   return (
-    <ChartFrame label={label} height={h} loading={loading ?? false} empty={empty} legend={loading || empty ? undefined : legend} kind="funnel">
+    <ChartFrame label={label} height={h} loading={loading ?? false} shape="funnel" legendCount={steps.length} empty={empty} legend={loading || empty ? undefined : legend} kind="funnel">
       <svg viewBox={`0 0 ${W} ${h}`} preserveAspectRatio="none" aria-hidden="true">
         {shapes.map((shape, i) => (
           <polygon key={shape.key} points={shape.points} data-step={shape.key} fill="var(--lw-console-chart-1)" fillOpacity={1 - (0.6 * i) / Math.max(1, shapes.length - 1)}>

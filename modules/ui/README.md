@@ -33,8 +33,21 @@ of a keyboard rule reaches both kits.
 | Controls | `Button`, `Input`, `Textarea`, `Select`, `Checkbox`, `Toggle`, `Field` (label, hint and error around any control) |
 | Choice | `SearchableSelect` (a combobox that filters by every word, without case and accents), `MultiSelect` (check boxes in a popover), `ToggleGroup` (`aria-pressed` buttons), `RadioGroup` (native radios in a `fieldset`), `CodeInput` (one-time code) |
 | Overlays | `Dialog`, `Sheet`, `Popover`, `ReasonDialog`, `ConfirmDialog`, `AlertDialog`, `Toaster`, `Tooltip`, `InfoTooltip`, `OverflowText` |
-| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Avatar`, `Skeleton`, `TableSkeleton`, `Spinner`, `RelativeTime`, `CodePanel`, `CopyButton`, `QrCode` |
+| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Avatar`, `RelativeTime`, `CodePanel`, `CopyButton`, `QrCode` |
+| Loading | `ListSkeleton`, `ChartSkeleton`, `TableSkeleton`, `MapSkeleton`, `BlockSkeleton`, `StatCard` with `loading`; `Skeleton` and `Spinner` for the kit and the app start screen |
 | Navigation | `Tabs`, `Menu`, `Breadcrumb`, `Pager`, `Stepper` |
+
+The kit owns one loading placeholder per content shape, and each one takes the size of the content
+it stands for. `ListSkeleton` draws `rows` rows (default 6) at the pitch of a bar list: a label bar,
+a value bar and the 6 px track. `ChartSkeleton` draws the axis, ghost bars (`kind="bars"`), a ghost
+line (`line`), a ghost funnel (`funnel`) or a bare line (`spark`), with the tick bars and `legend`
+chips, at `height` (default 240 px). `TableSkeleton` draws `rows` rows inside a `<tbody>`, one bar
+per column at 60 % of the cell; `columns` is a count or one entry per column with `width`, `align`
+and `blank`. `MapSkeleton` draws the land `paths` (or SVG `children`) of a map in the track colour
+in a `width` by `height` view box. `BlockSkeleton` draws one block at `height`. Each root is
+`aria-busy`. One shimmer animates every placeholder, and it stops under `prefers-reduced-motion`.
+`Card` with `refreshing` keeps its body at 60 % opacity under a 2 px bar at the top while a read
+runs again.
 
 `ReasonDialog` asks for the reason of an audited write: its confirm button stays off until the
 reason has `minLength` characters (default 1), and `onConfirm` gets the trimmed text.

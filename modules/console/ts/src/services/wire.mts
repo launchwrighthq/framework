@@ -2,6 +2,9 @@
 // the React side imports the types only (`import type`), so no server code reaches the browser.
 import { z } from '@launchwrighthq/kernel';
 
+export const operatorSchema = z.object({ name: z.string().nullable(), email: z.string().nullable(), role: z.string().nullable() });
+export type OperatorView = z.infer<typeof operatorSchema>;
+
 export const meSchema = z.object({
   actor: z.object({
     userId: z.string(),
@@ -20,6 +23,8 @@ export const meSchema = z.object({
   release: z.string(),
   /** The installed module names. A generic page registers only when its module is in this list. */
   modules: z.array(z.string()),
+  /** The sidebar footer: the name and the email from the extension that knows them, and the label of the first role. */
+  operator: operatorSchema.optional(),
 });
 export type Me = z.infer<typeof meSchema>;
 

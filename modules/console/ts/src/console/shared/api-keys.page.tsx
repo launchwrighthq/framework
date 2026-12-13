@@ -1,9 +1,10 @@
-import { Badge, Button, Card, Checkbox, Dialog, Input } from '@launchwrighthq/ui/react';
+import { Badge, Card, Checkbox, Dialog, Input } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { z } from 'zod';
 import type { ApiKeyView } from '../../services/wire.mts';
-import { useConfirm } from '../../react/services/confirm.tsx';
 import { useConsole } from '../../react/services/context.tsx';
+import { DataGrid } from '../../react/services/data-grid.tsx';
+import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
 import { Form, useZodForm } from '../../react/services/form.tsx';
 import { consolePage } from '../../react/services/page.mts';
@@ -56,50 +57,43 @@ function CreateKey({ onCreated }: { onCreated: (key: string) => void }): ReactNo
 /** The API keys of the tenant. A new key shows once; the table keeps its hash only. */
 export default function ApiKeys(): ReactNode {
   const { client, can } = useConsole();
-  const confirm = useConfirm();
   const poll = usePoll((signal) => client.get<ApiKeyView[]>('/api-keys', undefined, signal), null);
   const [shown, setShown] = useState<string | null>(null);
   const revoke = useWrite((id: string) => client.post(`/api-keys/${id}/revoke`), { onDone: poll.refresh });
+  const revokeAction = (k: ApiKeyView): RowAction[] =>
+    k.revokedAt
+      ? []
+      : [
+          {
+            id: 'revoke',
+            label: 'Revoke',
+            danger: true,
+            confirm: { title: `Revoke ${k.name}?`, body: 'A call with this key fails at once.', danger: true },
+            run: async () => {
+              await revoke.run(k.id);
+            },
+          },
+        ];
   return (
     <>
-      <table className="lw-console-table" aria-label="API keys">
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Prefix</th>
-            <th scope="col">Scopes</th>
-            <th scope="col">Last used</th>
-            <th scope="col">State</th>
-            <th scope="col" />
-          </tr>
-        </thead>
-        <tbody>
-          {(poll.data ?? []).map((k) => (
-            <tr key={k.id}>
-              <td>{k.name}</td>
-              <td>
-                <code>{k.prefix}</code>
-              </td>
-              <td>{k.scopes.join(', ')}</td>
-              <td>{k.lastUsedAt ?? 'never'}</td>
-              <td>{k.revokedAt ? <Badge tone="error">revoked</Badge> : <Badge tone="success">live</Badge>}</td>
-              <td>
-                {can('console.keys.write') && !k.revokedAt ? (
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    onClick={async () => {
-                      if (await confirm({ title: `Revoke ${k.name}?`, body: 'A call with this key fails at once.', danger: true })) await revoke.run(k.id);
-                    }}
-                  >
-                    Revoke
-                  </Button>
-                ) : null}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataGrid<ApiKeyView>
+        id="api-keys"
+        label="API keys"
+        plain
+        rows={poll.data}
+        error={poll.error}
+        onRetry={poll.refresh}
+        rowKey={(k) => k.id}
+        emptyText="The tenant has no API key."
+        columns={[
+          { key: 'name', label: 'Name', grow: true },
+          { key: 'prefix', label: 'Prefix', kind: 'id', render: (k) => <code>{k.prefix}</code> },
+          { key: 'scopes', label: 'Scopes', render: (k) => k.scopes.join(', ') },
+          { key: 'lastUsedAt', label: 'Last used', render: (k) => k.lastUsedAt ?? 'never' },
+          { key: 'state', label: 'State', kind: 'status', render: (k) => (k.revokedAt ? <Badge tone="error">revoked</Badge> : <Badge tone="success">live</Badge>) },
+        ]}
+        {...(can('console.keys.write') ? { rowActions: revokeAction } : {})}
+      />
       {can('console.keys.write') ? (
         <CreateKey
           onCreated={(key) => {

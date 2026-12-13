@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from launchwright.db import uuidv7
 from sqlalchemy.dialects import postgresql
 
-__all__ = ['metadata', 'abtests_events', 'analytics_dirty_hours', 'analytics_events', 'analytics_rollup_state', 'analytics_rollups', 'analytics_snapshots', 'analytics_stat_buckets', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audit_log', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_hosts', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_message', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'referrals_claims', 'referrals_invite_counters', 'referrals_links', 'referrals_rate_history', 'referrals_reward_claims', 'referrals_reward_totals', 'referrals_rewards', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'webhooks_deliveries', 'webhooks_endpoints']
+__all__ = ['metadata', 'abtests_events', 'analytics_dirty_hours', 'analytics_events', 'analytics_rollup_state', 'analytics_rollups', 'analytics_snapshots', 'analytics_stat_buckets', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audience_acquisitions', 'audience_seo_pages', 'audience_seo_queries', 'audit_log', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_hosts', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_push_prompts', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_message', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'referrals_claims', 'referrals_invite_counters', 'referrals_links', 'referrals_rate_history', 'referrals_reward_claims', 'referrals_reward_totals', 'referrals_rewards', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'webhooks_deliveries', 'webhooks_endpoints']
 
 metadata = sa.MetaData()
 
@@ -256,6 +256,62 @@ approvals_requests = sa.Table(
     sa.Index('approvals_requests_tenant_id_index', 'tenant_id', unique=False),
     sa.Index('approvals_requests_tenant_id_state_kind_index', 'tenant_id', 'state', 'kind', unique=False),
     sa.Index('approvals_requests_tenant_id_created_at_index', 'tenant_id', 'created_at', unique=False),
+)
+
+audience_acquisitions = sa.Table(
+    'audience_acquisitions',
+    metadata,
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('user_id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False),
+    sa.Column('source', sa.Text(), nullable=False),
+    sa.Column('channel', sa.Text(), nullable=False),
+    sa.Column('rule', sa.Text(), nullable=False),
+    sa.Column('surface', sa.Text(), nullable=True),
+    sa.Column('utm_source', sa.Text(), nullable=True),
+    sa.Column('utm_medium', sa.Text(), nullable=True),
+    sa.Column('utm_campaign', sa.Text(), nullable=True),
+    sa.Column('click_id_name', sa.Text(), nullable=True),
+    sa.Column('referrer_host', sa.Text(), nullable=True),
+    sa.Column('landing', sa.Text(), nullable=True),
+    sa.Column('in_app', sa.Text(), nullable=True),
+    sa.Column('start_param', sa.Text(), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.ForeignKeyConstraint(['user_id'], ['auth_users.id'], name='audience_acquisitions_user_id_auth_users_id_fk', ondelete='CASCADE', onupdate='NO ACTION'),
+    sa.Index('audience_acquisitions_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('audience_acquisitions_tenant_id_created_at_index', 'tenant_id', 'created_at', unique=False),
+    sa.Index('audience_acquisitions_tenant_id_source_channel_index', 'tenant_id', 'source', 'channel', unique=False),
+)
+
+audience_seo_pages = sa.Table(
+    'audience_seo_pages',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('engine', sa.Text(), nullable=False),
+    sa.Column('day', sa.Date(), nullable=False),
+    sa.Column('url', sa.Text(), nullable=False),
+    sa.Column('clicks', sa.BigInteger(), nullable=False, server_default=sa.text('0')),
+    sa.Column('impressions', sa.BigInteger(), nullable=False, server_default=sa.text('0')),
+    sa.Column('position_sum', sa.Double(), nullable=False, server_default=sa.text('0')),
+    sa.Index('audience_seo_pages_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('audience_seo_pages_tenant_id_engine_day_url_index', 'tenant_id', 'engine', 'day', 'url', unique=True),
+    sa.Index('audience_seo_pages_tenant_id_day_index', 'tenant_id', 'day', unique=False),
+)
+
+audience_seo_queries = sa.Table(
+    'audience_seo_queries',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('engine', sa.Text(), nullable=False),
+    sa.Column('day', sa.Date(), nullable=False),
+    sa.Column('query', sa.Text(), nullable=False),
+    sa.Column('clicks', sa.BigInteger(), nullable=False, server_default=sa.text('0')),
+    sa.Column('impressions', sa.BigInteger(), nullable=False, server_default=sa.text('0')),
+    sa.Column('position_sum', sa.Double(), nullable=False, server_default=sa.text('0')),
+    sa.Index('audience_seo_queries_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('audience_seo_queries_tenant_id_engine_day_query_index', 'tenant_id', 'engine', 'day', 'query', unique=True),
+    sa.Index('audience_seo_queries_tenant_id_day_index', 'tenant_id', 'day', unique=False),
 )
 
 audit_log = sa.Table(
@@ -1002,6 +1058,23 @@ notify_preferences = sa.Table(
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
     sa.Index('notify_preferences_tenant_id_index', 'tenant_id', unique=False),
     sa.Index('notify_preferences_tenant_id_user_id_type_channel_index', 'tenant_id', 'user_id', 'type', 'channel', unique=True),
+)
+
+notify_push_prompts = sa.Table(
+    'notify_push_prompts',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('device_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('user_id', sa.Text(), nullable=True),
+    sa.Column('visitor_id', sa.Uuid(as_uuid=False), nullable=True),
+    sa.Column('outcome', sa.Text(), nullable=False),
+    sa.Column('asked_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('answered_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Index('notify_push_prompts_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('notify_push_prompts_tenant_id_device_id_index', 'tenant_id', 'device_id', unique=True),
+    sa.Index('notify_push_prompts_user_id_index', 'user_id', unique=False),
 )
 
 notify_quiet_windows = sa.Table(

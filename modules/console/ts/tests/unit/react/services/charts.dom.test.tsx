@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { type ReactNode, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  axisTicks,
   clearPollCache,
   Compare,
   type ConsoleRange,
@@ -62,12 +63,62 @@ describe('TimeSeries', () => {
   });
 });
 
+describe('ChartFrame loading', () => {
+  it('draws the kit chart placeholder at the chart height with no visible text', () => {
+    const { container } = render(<StackedBars rows={[]} series={SERIES} label="Orders" height={160} loading />);
+    const figure = container.querySelector('figure.lw-console-chart') as HTMLElement;
+    expect(figure.getAttribute('aria-busy')).toBe('true');
+    expect(figure.getAttribute('data-state')).toBe('loading');
+    expect(screen.getByRole('img', { name: 'Orders: loading' }).querySelector('.lw-chart-skeleton--bars')).not.toBeNull();
+    expect((figure.querySelector('.lw-chart-skeleton__plot') as HTMLElement).style.height).toBe('160px');
+    expect(figure.querySelectorAll('.lw-chart-skeleton__chip')).toHaveLength(SERIES.length);
+    expect(figure.textContent).toBe('');
+    expect(figure.querySelector('.lw-console-chart-note')).toBeNull();
+  });
+
+  it('draws a ghost line for a time series', () => {
+    const { container } = render(<TimeSeries rows={[]} series={SERIES} label="Revenue" loading />);
+    expect(container.querySelector('.lw-chart-skeleton--line path.lw-chart-skeleton__ghost')).not.toBeNull();
+    expect((container.querySelector('.lw-chart-skeleton__plot') as HTMLElement).style.height).toBe('240px');
+  });
+});
+
 describe('StackedBars', () => {
   it('draws a segment per series and row with a title per value', () => {
     const { container } = render(<StackedBars rows={ROWS} series={SERIES} label="Orders" formatTime={(at) => `day ${at}`} />);
     const rects = [...container.querySelectorAll('rect')];
     expect(rects).toHaveLength(6);
     expect(rects[0]?.querySelector('title')?.textContent).toBe('day 2026-11-11: Sign-ups 4');
+  });
+
+  it('labels round grid values and spread time labels with ticks', () => {
+    const { container } = render(<StackedBars rows={ROWS} series={SERIES} label="Orders" formatTime={(at) => `day ${at}`} ticks={{ y: 4, x: 2 }} />);
+    const ticks = (axis: string): string[] => [...container.querySelectorAll(`.lw-console-chart-tick[data-axis="${axis}"]`)].map((n) => n.textContent ?? '');
+    // The tallest column holds 8 + 2 = 10.
+    expect(ticks('y')).toEqual(['0', '5', '10']);
+    expect(ticks('x')).toEqual(['day 2026-11-11', 'day 2026-11-13']);
+    expect(container.querySelectorAll('line.lw-console-chart-grid')).toHaveLength(3);
+    expect(container.querySelector('.lw-console-chart-top')).toBeNull();
+  });
+
+  it('scales the columns to the top grid value', () => {
+    const { container } = render(<StackedBars rows={[{ at: 'a', signups: 5 }]} series={SERIES.slice(0, 1)} label="Orders" height={240} ticks={{ y: 4, x: 1 }} />);
+    // A top of 5 in 4 steps gives steps of 2 up to 6, so the column is 5/6 of 240 px.
+    const rect = container.querySelector('rect');
+    expect(rect?.getAttribute('height')).toBe('200');
+    expect(rect?.getAttribute('y')).toBe('40');
+  });
+});
+
+describe('axisTicks', () => {
+  it('gives round steps from zero that reach the top', () => {
+    expect(axisTicks(510, 4)).toEqual([0, 200, 400, 600]);
+    expect(axisTicks(51, 4)).toEqual([0, 20, 40, 60]);
+    expect(axisTicks(0.3, 3)).toEqual([0, 0.1, 0.2, 0.3]);
+  });
+
+  it('gives one step for an empty chart', () => {
+    expect(axisTicks(0, 4)).toEqual([0, 1]);
   });
 });
 
@@ -115,6 +166,34 @@ describe('RangeSelect', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Range' }), { target: { value: 'all' } });
     expect(screen.getByRole('status').textContent).toBe('all:true');
     expect((screen.getByRole('checkbox', { name: 'Compare with the period before' }) as HTMLInputElement).disabled).toBe(true);
+  });
+});
+
+describe('useRangePoll with keep', () => {
+  it('keeps the answer of the range before while the new range reads', async () => {
+    const answers: Array<(value: string) => void> = [];
+    const read = (): Promise<string> => new Promise((resolve) => answers.push(resolve));
+    function Card({ range }: { range: ConsoleRange }): ReactNode {
+      const poll = useRangePoll(read, range, { keep: true });
+      return <p data-testid="card">{`${poll.loading ? 'reading' : 'idle'} ${poll.data ?? 'none'}`}</p>;
+    }
+    const view = render(<Card range="today" />);
+    expect(screen.getByTestId('card').textContent).toBe('reading none');
+    await act(async () => answers[0]?.('today figures'));
+    view.rerender(<Card range="7d" />);
+    expect(screen.getByTestId('card').textContent).toBe('reading today figures');
+    await act(async () => answers[1]?.('week figures'));
+    await waitFor(() => expect(screen.getByTestId('card').textContent).toBe('idle week figures'));
+  });
+});
+
+describe('RangeSelect ghost', () => {
+  it('draws a calendar icon and keeps the label for assistive technology', () => {
+    const { container } = render(<RangeSelect variant="ghost" value="7d" label="Orders range" onChange={() => undefined} />);
+    const range = container.querySelector('.lw-console-range') as HTMLElement;
+    expect(range.getAttribute('data-variant')).toBe('ghost');
+    expect(range.querySelector('.lw-console-range-field > svg.lw-console-icon')).not.toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Orders range' })).toBeTruthy();
   });
 });
 

@@ -117,7 +117,7 @@ export * from './events.mts';
 export { ACCOUNTS_COOKIE } from './services/acting-account.mts';
 export { type Enrollment, TotpService } from './services/totp.mts';
 export { type UserCreatedContext, type UserCreatedHook, UserCreatedHookRegistry } from './services/user-created-hooks.mts';
-export { type Identity, type Resolution, type User, type UserPageQuery, UserRepository } from './services/users.mts';
+export { type Identity, type Resolution, type User, type UserListFilter, UserListFilters, type UserListScope, type UserPageQuery, UserRepository } from './services/users.mts';
 export {
   ACCOUNT_LINKER,
   ACCOUNT_MERGER,
@@ -134,6 +134,7 @@ export {
   TOTP,
   USER_CREATED_HOOKS,
   USER_DATA_SERVICE,
+  USER_LIST_FILTERS,
   USERS,
   VISITORS,
 } from './tokens.mts';

@@ -8,6 +8,14 @@ import type { Lib } from './screen-specs.mts';
 
 export function accountSpecs(lib: Lib): void {
   describe(`${lib.name} Devices`, () => {
+    it('draws two kit blocks at the row height while the devices load', async () => {
+      lib.mount('Devices', { client: fakeClient({ devices: vi.fn(() => new Promise<never>(() => undefined)) }) });
+      await waitFor(() => expect(document.querySelectorAll('.lw-block-skeleton[aria-busy="true"]')).toHaveLength(2));
+      const blocks = Array.from(document.querySelectorAll<HTMLElement>('.lw-block-skeleton__block'));
+      expect(blocks.map((b) => b.style.height)).toEqual(['3.5rem', '3.5rem']);
+      expect(screen.getByRole('status').textContent).toBe('Loading');
+    });
+
     it('groups the sessions under each device with times in the user zone', async () => {
       lib.mount('Devices', { client: fakeClient() });
       const list = await screen.findByRole('list', { name: 'Devices' });

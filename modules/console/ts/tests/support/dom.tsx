@@ -73,6 +73,16 @@ export const preferenceRoutes: Route = (c) => {
   return { body: { key, value: c.method === 'PUT' ? (c.body as { value: unknown }).value : null } };
 };
 
+/** A preference store that keeps each `PUT` for the next `GET`, as the server does. `saved` gives the first values. */
+export function preferenceStore(saved = new Map<string, unknown>()): Route {
+  return (c) => {
+    if (!c.path.startsWith('/preferences/')) return undefined;
+    const name = decodeURIComponent(c.path.slice('/preferences/'.length));
+    if (c.method === 'PUT') saved.set(name, (c.body as { value: unknown }).value);
+    return { body: { key: name, value: saved.get(name) ?? null } };
+  };
+}
+
 /** The timers of the toasts that the tests push. Each test file that imports this helper clears them after each test. */
 const toastTimers = new Set<ReturnType<typeof setTimeout>>();
 

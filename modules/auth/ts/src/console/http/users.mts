@@ -4,7 +4,7 @@ import { pageInput } from '@launchwrighthq/db';
 import { z } from '@launchwrighthq/kernel';
 import { authError } from '../../services/errors.mts';
 import type { Identity, User } from '../../services/users.mts';
-import { SESSIONS, USERS } from '../../tokens.mts';
+import { SESSIONS, USER_LIST_FILTERS, USERS } from '../../tokens.mts';
 
 export const userSchema = z.object({
   id: z.string(),
@@ -51,19 +51,28 @@ function identityView(i: Identity): IdentityView {
   };
 }
 
-/** The users of the actor's tenant, newest first. `q` matches a part of the email or the whole id. */
+/**
+ * The users of the actor's tenant, newest first. `q` matches a whole user id or Telegram user id,
+ * or a part of the email or the display name, with or without a leading `@`. Each filter of
+ * `USER_LIST_FILTERS` reads its own query key.
+ */
 export const listUsers = endpoint({
   summary: 'List the users of the tenant',
   tags: ['console'],
-  input: z.object({
-    q: z.string().trim().max(200).optional(),
-    ...pageInput().shape,
-  }),
+  input: z
+    .object({
+      q: z.string().trim().max(200).optional(),
+      ...pageInput().shape,
+    })
+    .catchall(z.unknown()),
   output: z.object({ rows: z.array(userSchema), total: z.number().int() }),
   permission: 'users.read',
   async handle({ input, ctx }) {
-    const { rows, total } = await ctx.get(USERS).page(rbacActor(ctx).tenantId, {
+    const { tenantId } = rbacActor(ctx);
+    const filters = ctx.container.has(USER_LIST_FILTERS) ? ctx.get(USER_LIST_FILTERS).queryOf(input, { tenantId }) : {};
+    const { rows, total } = await ctx.get(USERS).page(tenantId, {
       ...(input.q ? { q: input.q } : {}),
+      ...filters,
       page: input.page,
       pageSize: input.pageSize,
     });

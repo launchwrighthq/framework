@@ -13,7 +13,7 @@ import type { SessionService } from './services/sessions.mts';
 import type { TotpService } from './services/totp.mts';
 import type { UserCreatedHookRegistry } from './services/user-created-hooks.mts';
 import type { UserDataService } from './services/user-data.mts';
-import type { UserRepository } from './services/users.mts';
+import type { UserListFilters, UserRepository } from './services/users.mts';
 import type { VisitorService } from './services/visitors.mts';
 
 /** The auth service: sign-in, the second factor, impersonation, passwords. */
@@ -27,6 +27,12 @@ export const SESSIONS = token<SessionService>('auth.sessions');
 
 /** Users and identities. A project extends `UserRepository` and rebinds this token. */
 export const USERS = token<UserRepository>('auth.users');
+
+/**
+ * The named filters of the console users list. A module adds one in `register()` or `boot()`:
+ * `app.get(USER_LIST_FILTERS).register({ name: 'reach', where: (value) => ... })`.
+ */
+export const USER_LIST_FILTERS = token<UserListFilters>('auth.user-list-filters');
 
 /** TOTP, recovery codes and trusted browsers. */
 export const TOTP = token<TotpService>('auth.totp');

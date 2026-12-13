@@ -99,6 +99,15 @@ describe('authConsole', () => {
     );
   });
 
+  it('gives the display name and the email of the operator in the console me answer', async () => {
+    await t.grant(op, ['console.enter']);
+    const me = (await (await t.call(op, '/v1/console/me')).json()) as { operator: { name: string | null; email: string | null; role: string | null } };
+    expect([me.operator.name, me.operator.email]).toEqual(['Op', 'op@example.com']);
+    await t.grant(bob, ['console.enter']);
+    const nameless = (await (await t.call(bob, '/v1/console/me')).json()) as { operator: { name: string | null; email: string | null } };
+    expect([nameless.operator.name, nameless.operator.email]).toEqual([null, 'bob@example.com']);
+  });
+
   describe('users', () => {
     it('lists the users of the tenant for users.read, newest first, with q on email or id', async () => {
       expect((await t.call(null, '/v1/console/users')).status).toBe(401);

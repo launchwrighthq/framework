@@ -18,7 +18,8 @@ export { type RouteRequest, routeJob, routeRequest } from './jobs/route.job.mts'
 export { notifyPermissions } from './permissions.mts';
 export { AUTH_DEVICE_NEW_EVENT, AUTH_SESSION_ENDED_EVENT, notifyProvider } from './provider.mts';
 export { notifyRoutes, notifyRouteTable } from './routes.mts';
-export { type DeliveryMode, type DeliveryState, deliveries, digestItems, inbox, mutes, notifyTables, preferences, quietWindows, type SourceKind, subscriptions } from './schema.mts';
+export { type DeliveryMode, type DeliveryState, deliveries, digestItems, inbox, mutes, notifyTables, preferences, pushPrompts, quietWindows, type SourceKind, subscriptions } from './schema.mts';
+export { PROMPT_OUTCOMES, type PromptOutcome, type PromptReport, recordPushPrompt } from './services/push-prompts.mts';
 export {
   type AnyNotification,
   type ChannelRenderer,

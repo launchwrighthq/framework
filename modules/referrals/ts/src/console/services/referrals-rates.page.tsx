@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The Rates tab of the Referrals page: the network depth from config, the rate of each level, the
 // rate editor with a reason, and the history of rate changes.
-import { consolePage, EndpointGrid, refreshAll, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { consolePage, DataGrid, EndpointGrid, type GridColumn, refreshAll, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Button, Card, Input } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { RateChangeView, RatesView } from '../http/rates.mts';
@@ -19,6 +19,17 @@ const PERCENT = /^\d{1,3}(?:\.\d{1,2})?$/;
 
 /** Basis points as a percent, `12.50 %`. */
 const percent = (bp: number): string => `${(bp / 100).toFixed(2)} %`;
+
+/** One row of the rates in force: the level, from 1, and its rate in basis points. */
+interface LevelRate {
+  level: number;
+  bp: number;
+}
+
+const RATE_COLUMNS: GridColumn<LevelRate>[] = [
+  { key: 'level', label: 'Level', kind: 'number' },
+  { key: 'bp', label: 'Rate', render: (l) => percent(l.bp) },
+];
 
 /** The basis points of a typed percent, or null while the text is not a rate. */
 function basisPointsOf(text: string): number | null {
@@ -74,22 +85,7 @@ export default function ReferralRates(): ReactNode {
           title="Rates in force"
           description={`The network pays ${r.depth} ${r.depth === 1 ? 'level' : 'levels'}. The depth comes from referrals.network.depth in config. ${r.source === 'config' ? 'The rates come from config.' : `An operator set these rates on ${new Date(r.fromAt ?? 0).toISOString().slice(0, 10)}.`}`}
         >
-          <table className="lw-console-table" aria-label="Rates in force">
-            <thead>
-              <tr>
-                <th scope="col">Level</th>
-                <th scope="col">Rate</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.rates.map((bp, i) => (
-                <tr key={`level-${i + 1}`}>
-                  <td>{i + 1}</td>
-                  <td>{percent(bp)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataGrid<LevelRate> id="referrals.rates.levels" label="Rates in force" plain rows={r.rates.map((bp, i) => ({ level: i + 1, bp }))} rowKey={(l) => String(l.level)} columns={RATE_COLUMNS} />
         </Card>
       ) : null}
       {r && can('referrals.write') ? (

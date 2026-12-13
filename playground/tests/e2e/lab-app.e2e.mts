@@ -81,7 +81,9 @@ test('reloads the frames with each switcher choice and keeps the choices in the 
 test('lists the states that the variant files export when meta.json names none', async ({ page }) => {
   await page.goto(`${lab.url}notes-summary-2/`);
   const frames = (variant: string, state: string) => page.locator(`iframe[src*="/lab/cell/notes-summary-2/${variant}?"][src*="state=${state}"]`);
-  await page.locator('iframe[src*="/lab/cell/notes-summary-2/c?"]').first().scrollIntoViewIfNeeded();
+  // The first frame of c names no state. Once it loads, it reports the states of c and the grid
+  // replaces it with one frame per state, so the scroll runs in the page with no wait for a stable frame.
+  await page.locator('iframe[src*="/lab/cell/notes-summary-2/c?"]').first().evaluate((frame) => frame.scrollIntoView());
   const states = page.getByRole('group', { name: 'State' }).getByRole('button');
   await expect(states).toHaveText(['many', 'one', 'empty']);
   for (const button of await states.all()) await expect(button).toHaveAttribute('aria-pressed', 'true');

@@ -1,0 +1,88 @@
+{
+  "name": "@launchwrighthq/audience",
+  "version": "0.27.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./schema": "./src/schema.mts",
+    "./console/react": "./src/console/services/pages.mts",
+    "./testing": "./src/testing/index.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@launchwrighthq/analytics": "workspace:*",
+    "@launchwrighthq/api": "workspace:*",
+    "@launchwrighthq/auth": "workspace:*",
+    "@launchwrighthq/cache": "workspace:*",
+    "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/rbac": "workspace:*",
+    "@types/d3-geo": "^3.1.1",
+    "@types/topojson-client": "^3.1.5",
+    "d3-geo": "^3.1.1",
+    "drizzle-orm": "^0.45.4",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  },
+  "devDependencies": {
+    "@launchwrighthq/audit": "workspace:*",
+    "@launchwrighthq/config": "workspace:*",
+    "@launchwrighthq/mail": "workspace:*",
+    "@launchwrighthq/notify": "workspace:*",
+    "@launchwrighthq/payments": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*",
+    "@launchwrighthq/telegram": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@launchwrighthq/ui": "workspace:*",
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/react": "^16.3.0",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/notify": "workspace:*",
+    "@launchwrighthq/payments": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*",
+    "@launchwrighthq/telegram": "workspace:*",
+    "@launchwrighthq/ui": "workspace:*",
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/notify": {
+      "optional": true
+    },
+    "@launchwrighthq/payments": {
+      "optional": true
+    },
+    "@launchwrighthq/queue": {
+      "optional": true
+    },
+    "@launchwrighthq/secrets": {
+      "optional": true
+    },
+    "@launchwrighthq/telegram": {
+      "optional": true
+    },
+    "@launchwrighthq/ui": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  }
+}

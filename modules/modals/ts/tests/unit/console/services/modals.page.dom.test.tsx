@@ -16,8 +16,9 @@ describe('Modals page', () => {
         <Modals />
       </WithConsole>,
     );
-    const row = (await screen.findByRole('rowheader', { name: 'welcome' })).closest('tr') as HTMLElement;
-    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['7', '3', '1', '2', '1', '0', '0']);
+    const table = await screen.findByRole('table', { name: 'All modals' });
+    const row = (await within(table).findByText('welcome')).closest('tr') as HTMLElement;
+    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['welcome', '7', '3', '1', '2', '1', '0', '0']);
   });
 
   it('reads the last 7 days at first', async () => {

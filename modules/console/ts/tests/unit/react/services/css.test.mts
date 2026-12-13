@@ -33,8 +33,34 @@ describe('CONSOLE_CSS', () => {
   it('wraps every control row and clips a table cell on one line', () => {
     const rows = ['.lw-console-actions', '.lw-console-range', '.lw-console-grid-toolbar', '.lw-console-grid-tools', '.lw-console-pager', '.lw-console-pager-steps'];
     expect(rows.filter((selector) => !rule(selector).includes('flex-wrap: wrap'))).toEqual([]);
-    const cell = rule('.lw-console-table th, .lw-console-table td');
+    const cell = rule('.lw-console-table td');
     expect([cell.includes('text-overflow: ellipsis'), cell.includes('wrap')]).toEqual([true, false]);
+    expect(rule('.lw-console-grid .lw-console-table td')).toContain('white-space: nowrap');
+  });
+
+  it('never cuts a header cell', () => {
+    const headers = CONSOLE_CSS.split('\n').filter((l) => /(^|, )\.lw-console-table th[ ,{]/.test(l));
+    expect(headers.filter((l) => l.includes('text-overflow') || l.includes('overflow: hidden'))).toEqual([]);
+  });
+
+  it('fades the old rows of a refetch and draws a 2 px progress bar', () => {
+    expect(rule('.lw-console-table tbody[data-stale="true"]')).toContain('opacity: .6');
+    expect(rule('.lw-console-grid-progress')).toContain('height: 2px');
+  });
+
+  it('narrows the sidebar to 64 px in rail mode above the drawer width only', () => {
+    const wide = CONSOLE_CSS.slice(CONSOLE_CSS.indexOf('@media (min-width: 1025px)'));
+    expect(wide.split('\n').find((l) => l.trim().startsWith('.lw-console[data-rail="true"] {'))).toContain('--lw-console-sidebar-width: 64px');
+    expect(CONSOLE_CSS).toContain('grid-template-columns: var(--lw-console-sidebar-width) minmax(0, 1fr)');
+    const narrow = CONSOLE_CSS.slice(CONSOLE_CSS.indexOf('@media (max-width: 1024px)'));
+    expect(narrow).toContain('.lw-console-rail-button { display: none; }');
+  });
+
+  it('indents the entries of a parent by 44 px and keeps the footer under a scrolling nav', () => {
+    expect(rule('.lw-console-nav-children a')).toContain('padding-left: 44px');
+    expect(rule('.lw-console-nav')).toContain('flex: 1 1 auto');
+    expect(rule('.lw-console-nav')).toContain('overflow-y: auto');
+    expect(rule('.lw-console-operator')).toContain('flex: none');
   });
 
   it('moves the header items to a row of their own under 1024 px', () => {

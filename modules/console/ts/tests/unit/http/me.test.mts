@@ -1,7 +1,7 @@
 import type { Stamp } from '@launchwrighthq/kernel';
 import { PERMISSIONS } from '@launchwrighthq/rbac';
 import { afterEach, describe, expect, it } from 'vitest';
-import { consoleModules, installedModules, type Me, queueConsole } from '../../../src/index.mts';
+import { type ConsoleExtension, consoleModules, installedModules, type Me, queueConsole } from '../../../src/index.mts';
 import { bootConsole, OUTSIDER, OWNER, type TestConsole, VIEWER, VIEWER_LEAVES } from '../../support/console.mts';
 
 const STAMP: Stamp = { version: '1.4.0', release: '1842-a1b2c3d', commit: null, builtAt: '2026-11-15T10:00:00.000Z' };
@@ -60,6 +60,30 @@ describe('GET /v1/console/me', () => {
     await t.app.get(RBAC).revoke({ userId: 'seed', tenantId: VIEWER.tenantId, via: 'system' }, role?.id ?? '', ['console.settings.read']);
     const after = (await (await t.call(VIEWER.userId, '/v1/console/me')).json()) as Me;
     expect(after.permissions).not.toContain('console.settings.read');
+  });
+});
+
+describe('GET /v1/console/me operator', () => {
+  it('gives the role label and no name or email when no extension knows the user', async () => {
+    t = await bootConsole();
+    const me = (await (await t.call(VIEWER.userId, '/v1/console/me')).json()) as Me;
+    expect(me.operator).toEqual({ name: null, email: null, role: 'Viewer' });
+  });
+
+  it('takes the name and the email from the extension that gives an operator profile', async () => {
+    const asked: Array<{ userId: string; tenantId: string }> = [];
+    const people: ConsoleExtension = {
+      module: 'people',
+      endpoints: () => undefined,
+      operator: async (_ctx, actor) => {
+        asked.push(actor);
+        return { name: 'Vera Viewer', email: '' };
+      },
+    };
+    t = await bootConsole({ extensions: [people] });
+    const me = (await (await t.call(VIEWER.userId, '/v1/console/me')).json()) as Me;
+    expect(me.operator).toEqual({ name: 'Vera Viewer', email: null, role: 'Viewer' });
+    expect(asked).toEqual([{ userId: VIEWER.userId, tenantId: VIEWER.tenantId }]);
   });
 });
 

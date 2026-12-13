@@ -1,4 +1,4 @@
-// The sign-out button of the shell header: it posts `/auth/sign-out` with the CSRF
+// The sign-out button of the sidebar footer: it posts `/auth/sign-out` with the CSRF
 // header, then opens the sign-in route; a failure keeps the page and shows an error toast.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';

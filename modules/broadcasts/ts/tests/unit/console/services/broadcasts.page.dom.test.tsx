@@ -1,4 +1,5 @@
 // The campaign list: each campaign with its state actions, and the stats drawer per group.
+import type { ConsoleClient, Query } from '@launchwrighthq/console/react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CampaignView, StatsView } from '../../../../src/index.mts';
@@ -50,30 +51,76 @@ function show(extra: Record<string, unknown> = {}) {
   return api;
 }
 
+const cellsOf = (row: HTMLElement): string[] => within(row).getAllByRole('cell').map((c) => c.textContent ?? '');
+
+/** The row of a campaign in the grid, found by the link of its name. */
+async function campaignRow(name: string): Promise<HTMLElement> {
+  const table = await screen.findByRole('table', { name: 'Campaigns' });
+  return (await within(table).findByRole('link', { name })).closest('tr') as HTMLElement;
+}
+
+/** Opens the row menu of a campaign and gives its items. */
+async function openMenu(name: string): Promise<HTMLElement[]> {
+  const row = await campaignRow(name);
+  fireEvent.click(within(row).getByRole('button', { name: 'Row actions' }));
+  return within(row).getAllByRole('menuitem');
+}
+
 describe('Broadcasts page', () => {
-  it('lists each campaign with the actions of its state', async () => {
+  it('lists each campaign with the actions of its state in the row menu', async () => {
     show();
-    const row = (await screen.findByRole('rowheader', { name: 'Spring news' })).closest('tr') as HTMLElement;
-    expect(within(row).getAllByRole('cell').slice(0, 3).map((c) => c.textContent)).toEqual(['sending', 'telegram, in-app', '3']);
-    expect(within(row).getAllByRole('button').map((b) => b.textContent)).toEqual(['Stats', 'Pause', 'Cancel']);
+    const row = await campaignRow(CAMPAIGN.name);
+    expect(cellsOf(row).slice(0, 4)).toEqual([CAMPAIGN.name, 'sending', 'telegram, in-app', '3']);
+    expect((await openMenu(CAMPAIGN.name)).map((item) => item.textContent)).toEqual(['Stats', 'Pause', 'Cancel']);
   });
 
   it('pauses a campaign through its pause route', async () => {
     const api = show({ [`POST /broadcasts/${CAMPAIGN.id}/pause`]: { ...CAMPAIGN, state: 'paused' } });
-    fireEvent.click(await screen.findByRole('button', { name: 'Pause' }));
-    await screen.findByRole('rowheader', { name: 'Spring news' });
+    const pause = (await openMenu(CAMPAIGN.name)).find((item) => item.textContent === 'Pause');
+    fireEvent.click(pause as HTMLElement);
     await waitFor(() => expect(api.calls.some((c) => c.method === 'POST' && c.path === `/broadcasts/${CAMPAIGN.id}/pause`)).toBe(true));
   });
 
-  it('shows the stats per group in the drawer', async () => {
+  it('says so when the tenant has no campaign', async () => {
+    const api = fakeConsole({ '/broadcasts': { rows: [], total: 0 } });
+    render(
+      <WithConsole client={api.client}>
+        <Broadcasts />
+      </WithConsole>,
+    );
+    expect(await screen.findByText('No campaign yet.')).toBeTruthy();
+  });
+
+  it('draws the skeleton rows of both stats tables while the stats read', async () => {
+    const api = fakeConsole({ '/broadcasts': { rows: [CAMPAIGN], total: 1 } });
+    const stats = `/broadcasts/${CAMPAIGN.id}/stats`;
+    const client: ConsoleClient = {
+      ...api.client,
+      get: <T,>(path: string, query?: Query, signal?: AbortSignal): Promise<T> => (path === stats ? new Promise<T>(() => undefined) : api.client.get<T>(path, query, signal)),
+    };
+    render(
+      <WithConsole client={client}>
+        <Broadcasts />
+      </WithConsole>,
+    );
+    fireEvent.click((await openMenu(CAMPAIGN.name)).find((item) => item.textContent === 'Stats') as HTMLElement);
+    for (const name of ['Stats per group', 'Stats per channel']) {
+      const table = await screen.findByRole('table', { name });
+      expect(table.getAttribute('data-state')).toBe('loading');
+      expect(table.querySelector('tbody.lw-table-skeleton')).not.toBeNull();
+    }
+  });
+
+  it('shows the stats of all recipients and of each group in the drawer', async () => {
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Stats' }));
+    const stats = (await openMenu(CAMPAIGN.name)).find((item) => item.textContent === 'Stats');
+    fireEvent.click(stats as HTMLElement);
     const table = await screen.findByRole('table', { name: 'Stats per group' });
     const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows.map((r) => within(r).getAllByRole('cell').map((c) => c.textContent))).toEqual([
-      ['3', '3', '0', '0', '2', '1'],
-      ['2', '2', '0', '0', '1', '0'],
-      ['1', '1', '0', '0', '1', '1'],
+    expect(rows.map(cellsOf)).toEqual([
+      ['All', '3', '3', '0', '0', '2', '1'],
+      ['a', '2', '2', '0', '0', '1', '0'],
+      ['b', '1', '1', '0', '0', '1', '1'],
     ]);
   });
 });

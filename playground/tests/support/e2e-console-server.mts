@@ -1,11 +1,13 @@
 // The app server of the playground e2e tier: the booted playground on its own PGlite database and
 // the console app of a Vite dev server, on one origin and the port in `PORT`. `GET /__e2e/sign-in`
 // sets the session cookie of a new operator with `console.enter` and answers its token. A page
-// opens it, because Chromium refuses a `Secure` cookie on an http URL from `addCookies`.
+// opens it, because Chromium refuses a `Secure` cookie on an http URL from `addCookies`. The
+// database holds the audience seed, and `GET /__e2e/operator` signs in an operator with every leaf.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { jsonLogger } from '@launchwrighthq/kernel';
 import { createServer as createVite } from 'vite';
+import { fixtureAnswer, seedConsoleData } from './e2e-fixtures.mts';
 import { PLAYGROUND, signedIn, bootPlayground } from './playground.mts';
 
 /** The paths that the playground API answers. Every other path goes to the console app. */
@@ -15,6 +17,7 @@ const port = Number(process.env['PORT']);
 if (!Number.isInteger(port) || port <= 0) throw new Error(`PORT must be a port number, not "${process.env['PORT']}"`);
 
 const booted = await bootPlayground({ logger: jsonLogger({ write: () => undefined }) });
+await seedConsoleData(booted.app);
 const vite = await createVite({
   root: join(PLAYGROUND, 'apps/console'),
   configFile: join(PLAYGROUND, 'apps/console/vite.config.ts'),
@@ -33,7 +36,10 @@ async function body(req: IncomingMessage): Promise<Uint8Array<ArrayBuffer> | und
 async function api(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const path = req.url ?? '/';
   let answer: Response;
-  if (path === '/__e2e/sign-in' && req.method === 'GET') {
+  const fixture = fixtureAnswer(booted.app, req.method ?? 'GET', new URL(path, `http://127.0.0.1:${port}`));
+  if (fixture !== null) {
+    answer = await fixture;
+  } else if (path === '/__e2e/sign-in' && req.method === 'GET') {
     const { cookie } = await signedIn(booted.app, ['console.enter']);
     answer = Response.json({ token: cookie.slice(cookie.indexOf('=') + 1) }, { headers: { 'set-cookie': `${cookie}; Path=/; Secure; HttpOnly; SameSite=Lax` } });
   } else {

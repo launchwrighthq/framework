@@ -73,3 +73,13 @@ export function filterOptions<O extends { label: string; keywords?: readonly str
 
 /** The tones of a status badge and an alert. */
 export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'error';
+
+/** The level of a section head: 1 for a page, 2 for a card, 3 for a widget or a form section. */
+export type SectionHeadLevel = 1 | 2 | 3 | 'h1' | 'h2' | 'h3';
+
+const HEADING_TAGS = { 1: 'h1', 2: 'h2', 3: 'h3', h1: 'h1', h2: 'h2', h3: 'h3' } as const;
+
+/** The heading element of a section head. A head without a level is a card head, `h2`. */
+export function headingTag(level: SectionHeadLevel | undefined): 'h1' | 'h2' | 'h3' {
+  return HEADING_TAGS[level ?? 2];
+}

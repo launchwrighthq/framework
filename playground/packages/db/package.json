@@ -9,6 +9,7 @@
   "dependencies": {
     "@launchwrighthq/auth": "workspace:*",
     "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
     "drizzle-orm": "^0.45.4"
   }
 }

@@ -23,8 +23,8 @@ sources:
   - modules/mail/ts/src/console/index.mts
   - modules/mail/ts/src/console/services/mail.page.tsx
 synced:
-  commit: 9f0160f6a
-  hash: sha256:92ac8fd30296b2a2e42d844d812f54c04d017a97010fd9fecac50b7db4bf24c3
+  commit: 39ecb531d
+  hash: sha256:4023d041279f18f6c024e0757c6830b08b9d90f1559c876189e42464725d2c16
 ---
 
 # Mail
@@ -360,8 +360,8 @@ on a mail without a tenant: a row without a tenant whose `user_id` names another
 because a user of another tenant can hold the same address.
 
 The console page Mail outbox (`/mail`) lists the rows of the tenant of the operator, newest first,
-with a state filter. An operator with `mail.send` gets "Send again" on a failed row, which calls
-`resend`. The page needs `mail.read`. Pass `mailConsole` from `@launchwrighthq/mail/console` to
+with a state filter. An operator with `mail.send` gets "Send again" in the row menu of a failed
+row, which calls `resend`. The page needs `mail.read`. Pass `mailConsole` from `@launchwrighthq/mail/console` to
 `consoleRoutes`, and add `MAIL_PAGES` from `@launchwrighthq/mail/console/react` to the pages of
 `ConsoleApp`. See [Console Pages](../basics/console-pages.md#mounting-the-routes).
 

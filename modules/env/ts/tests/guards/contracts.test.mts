@@ -59,6 +59,7 @@ describe('contracts/', () => {
       'env.schema.json',
       'events/api.json',
       'events/approvals.json',
+      'events/audience.json',
       'events/auth.json',
       'events/broadcasts.json',
       'events/config.json',

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The content parts of the React kit: page header, empty state, timeline, stat card, status
-// badge, alert, relative time, code panel, table skeleton and spinner.
+// badge, alert, relative time, code panel and spinner.
 import { type ReactNode, useId } from 'react';
 import { relativeTime, type StatusTone, timeOf } from '../../services/kit-rules.mts';
 import { cx, useKitClass } from './context.tsx';
@@ -225,28 +225,6 @@ export function CodePanel({ code, label, copyLabel, copiedLabel, className }: Co
         <code>{code}</code>
       </pre>
     </figure>
-  );
-}
-
-export interface TableSkeletonProps {
-  rows?: number;
-  columns?: number;
-  className?: string;
-}
-
-/** Grey bars in the shape of a table while its rows load. Hidden from assistive technology. */
-export function TableSkeleton({ rows, columns, className }: TableSkeletonProps): ReactNode {
-  const k = useKitClass('table-skeleton');
-  return (
-    <div className={cx(k('root'), className)} aria-hidden="true">
-      {Array.from({ length: rows ?? 5 }, (_, r) => (
-        <div key={r} className={k('row')}>
-          {Array.from({ length: columns ?? 4 }, (_, c) => (
-            <span key={c} className={k('cell')} />
-          ))}
-        </div>
-      ))}
-    </div>
   );
 }
 

@@ -38,7 +38,10 @@ export {
   shareText,
   stackedBars,
 } from './services/chart-geometry.mts';
+export { type AudienceCardDef, AudienceCardContext, type AudienceCardProps } from './services/audience-cards.tsx';
+export { BarList, type BarListProps, type BarRow, shareLabel } from './services/bar-list.tsx';
 export {
+  axisTicks,
   CHART_COLORS,
   ChartFrame,
   type ChartFrameProps,
@@ -66,7 +69,23 @@ export { FunnelChart, type FunnelChartProps, type FunnelStep } from './services/
 export { type ConsoleRange, isConsoleRange, RANGES, type RangeSpan, rangeSpan, type Span, startOfUtcDay } from './services/ranges.mts';
 export { CONSOLE_CSS } from './services/css.mts';
 export { clearPollCache, type Poll, type PollOptions, refreshAll, usePoll, useWrite, type Write, type WriteOptions } from './services/data.mts';
-export { DataGrid, type DataGridProps, type GridColumn, type GridFilter, type GridPage, type GridQuery } from './services/data-grid.tsx';
+export {
+  DataGrid,
+  type DataGridCommonProps,
+  type DataGridProps,
+  type DataGridRowsProps,
+  type DataGridSourceProps,
+  type GridColumn,
+  type GridFilter,
+  type GridPage,
+  type GridQuery,
+} from './services/data-grid.tsx';
+export { CellLines, CUT_TOOLTIP_MS, CutText, type CutTextProps } from './services/grid-cells.tsx';
+export { PAGE_SIZES, pageSizeKey } from './services/grid-pager.tsx';
+export { type RowAction } from './services/grid-row-actions.tsx';
+export { SEARCH_KEY, staticPage, staticRows } from './services/grid-static.mts';
+export { SEARCH_DEBOUNCE_MS } from './services/grid-toolbar.tsx';
+export { ACTIONS_WIDTH, columnWidths, KIND_MIN_WIDTH, TEXT_MAX_WIDTH, type WidthSpec } from './services/grid-widths.mts';
 export { EndpointGrid, type EndpointGridProps, gridQuery } from './services/endpoint-grid.tsx';
 export { Form, type FormProps, useZodForm, type ZodForm } from './services/form.tsx';
 export { CELL_KINDS, type CellFormat, type CellKind, formatCell, isBlank, NUMERIC_KINDS, numberOf, shortId } from './services/cell-format.mts';
@@ -97,9 +116,13 @@ export {
   consolePage,
   type ConsoleTab,
   type NavMeta,
+  type NavTabMeta,
   type PageEntry,
   type PageScope,
 } from './services/page.mts';
+export { PageActions, PageActionsContext, type PageActionsSlot } from './services/page-actions.tsx';
+export { activeNavItem, crumbTrail, type NavLocation, navParentOf } from './services/nav-active.mts';
+export { OperatorFooter, RAIL_QUERY, Sidebar, SIDEBAR_ID, SIDEBAR_OPEN_KEY, SIDEBAR_RAIL_KEY, type SidebarProps, useSidebarRail } from './services/sidebar.tsx';
 export { isMissingEndpoint, PendingModule } from './services/pending.tsx';
 export { type PreferenceState, usePreference } from './services/preferences.mts';
 export { defineReview, JsonReview, type ReviewComponent, ReviewContext, type ReviewProps, useReviewComponent } from './services/review.tsx';
@@ -108,8 +131,10 @@ export {
   type ConsoleRoute,
   DEFAULT_GROUP_ORDER,
   exclusion,
+  type NavEntry,
   type NavGroup,
   type NavItem,
+  type NavParent,
   resolveRoute,
   type RouteTable,
   type RouteTableInput,
@@ -143,14 +168,28 @@ export {
   ReleaseToast,
   Shell,
   type ShellProps,
-  Sidebar,
   type TenantOption,
   type TenantSwitch,
   TenantSwitchContext,
   type TenantSwitchState,
   useTenantSwitch,
 } from './services/shell.tsx';
-export { DASHBOARD_LAYOUT_KEY, defineWidget, visibleWidgets, WidgetBoard, WidgetContext, type WidgetDef, type WidgetInput } from './services/widgets.tsx';
+export {
+  type DashboardLayout,
+  DASHBOARD_LAYOUT_KEY,
+  defineWidget,
+  isDashboardLayout,
+  visibleWidgets,
+  WidgetBoard,
+  type WidgetChoice,
+  widgetChoice,
+  WidgetContext,
+  type WidgetDef,
+  type WidgetFilter,
+  type WidgetInput,
+  type WidgetProps,
+} from './services/widgets.tsx';
+export { useWidgetData, widgetData, WidgetFrame, type WidgetFrameProps } from './services/widget-frame.tsx';
 export { defineUserTab, UserTabContext, type UserTabDef, type UserTabInput, visibleUserTabs } from './services/user-tabs.tsx';
 export { GENERIC_MODULES, GENERIC_USER_TABS, GENERIC_WIDGETS, genericPages, SHARED_PAGES } from '../console/catalogue.mts';
 export type { Me } from '../services/wire.mts';

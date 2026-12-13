@@ -27,7 +27,8 @@ Seed colour token pipeline, theme plugin API, and Solid and React kits on one to
 | Controls | `Button`, `Input`, `Textarea`, `Select`, `Checkbox`, `Toggle`, `Field` (label, hint and error around any control) |
 | Choice | `SearchableSelect` (a combobox that filters by every word, without case and accents), `MultiSelect` (check boxes in a popover), `ToggleGroup` (`aria-pressed` buttons), `RadioGroup` (native radios in a `fieldset`), `CodeInput` (one-time code) |
 | Overlays | `Dialog`, `Sheet`, `Popover`, `ReasonDialog`, `ConfirmDialog`, `AlertDialog`, `Toaster`, `Tooltip`, `InfoTooltip`, `OverflowText` |
-| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Avatar`, `Skeleton`, `TableSkeleton`, `Spinner`, `RelativeTime`, `CodePanel`, `CopyButton`, `QrCode` |
+| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Avatar`, `RelativeTime`, `CodePanel`, `CopyButton`, `QrCode` |
+| Loading | `ListSkeleton`, `ChartSkeleton`, `TableSkeleton`, `MapSkeleton`, `BlockSkeleton`, `StatCard` with `loading`; `Skeleton` and `Spinner` for the kit and the app start screen |
 | Navigation | `Tabs`, `Menu`, `Breadcrumb`, `Pager`, `Stepper` |
 | Rule | Behavior |
 |---|---|
@@ -71,5 +72,6 @@ Seed colour token pipeline, theme plugin API, and Solid and React kits on one to
 ## Guides {#guides}
 
 - [Client Apps](/clients-ui/client-apps)
+- [Console Pages](/basics/console-pages)
 - [Themes](/clients-ui/themes)
 - [UI Kit](/clients-ui/ui-kit)

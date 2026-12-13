@@ -1,10 +1,10 @@
 // A DataGrid over one console endpoint. The grid state becomes the query: `page`, `pageSize`,
-// `sort` (`-key` for descending), `cursor` and each filter. A missing endpoint shows the
-// pending notice of its module.
+// `sort` (`-key` for descending), `cursor`, the search box as `q` and each filter. A missing
+// endpoint shows the pending notice of its module.
 import { type ReactNode, useState } from 'react';
 import type { Query } from './client.mts';
 import { useConsole } from './context.tsx';
-import { DataGrid, type DataGridProps, type GridPage, type GridQuery } from './data-grid.tsx';
+import { DataGrid, type DataGridSourceProps, type GridPage, type GridQuery } from './data-grid.tsx';
 import { isMissingEndpoint, PendingModule } from './pending.tsx';
 
 /** The query of a grid state, as the console endpoints read it. */
@@ -18,7 +18,7 @@ export function gridQuery(q: GridQuery): Query {
   };
 }
 
-export interface EndpointGridProps<R> extends Omit<DataGridProps<R>, 'source'> {
+export interface EndpointGridProps<R> extends Omit<DataGridSourceProps<R>, 'source' | 'rows'> {
   /** The module that gives the endpoint, for the pending notice. */
   module: string;
   /** The path under `/v1/console`, for example `/users`. */

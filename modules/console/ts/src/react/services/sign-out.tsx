@@ -1,4 +1,4 @@
-// The sign-out button of the shell header. It ends the session through `auth`, then `ConsoleApp`
+// The sign-out button of the sidebar footer. It ends the session through `auth`, then `ConsoleApp`
 // opens the sign-in route. A failure keeps the page and shows an error toast.
 import { type ReactNode, useState } from 'react';
 import { errorText } from './client.mts';

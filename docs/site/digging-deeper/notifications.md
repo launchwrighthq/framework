@@ -26,8 +26,8 @@ sources:
   - modules/notify/ts/src/drivers/channel/telegram.mts
   - modules/notify/ts/src/testing/index.mts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:4a7dc85d4eb55c971ee6ab4591de836724e71139a1d0ec4d3cc3ad4db02a9cf4
+  commit: a6a67e957
+  hash: sha256:48086519be04549fc7b320df98468b6abcdc1724b18e0bfe52efac8afad9def8
 ---
 
 # Notifications
@@ -338,7 +338,10 @@ await notify.inbox.markRead(userId);
 ```
 
 The routes cover the inbox, a live stream of unread counts, preferences, quiet windows, mutes, push
-subscriptions and the open tracking route. A user reads and changes only their own rows. Each poll
+subscriptions, the push prompt report and the open tracking route. The client reports the answer
+of the browser to the push prompt with `POST /v1/notifications/push-prompt` (a session) or
+`POST /v1/notifications/push-prompt/visitor` (a visitor). The table `notify.push_prompts` keeps the
+latest outcome per device: `asked`, `granted` or `denied`. A user reads and changes only their own rows. Each poll
 of the stream (`stream.pollMs`) reads only the items after the last one it sent, and counts the
 unread items only when a new item arrives. A read on another tab shows in the count at the next
 new item or the next stream. Config

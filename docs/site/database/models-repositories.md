@@ -118,7 +118,9 @@ A page below 1 or a page size outside the limit throws `db.page.invalid`. `limit
 `size` (the default page size) for one list. `pageWindow(page, limits?)` gives the `limit` and the
 `offset` without a query. A list endpoint spreads `pageInput(limits?).shape` into its input
 schema. The framework lists take the same `page` and `pageSize`, for example
-`UserRepository.page(tenantId, { q, page, pageSize })` of `auth`.
+`UserRepository.page(tenantId, { q, page, pageSize })` of `auth`. Its `q` goes through
+`searchWhere` of `@launchwrighthq/db`, and `where` and `matches` add the conditions of the
+named list filters.
 
 A list that also gives the count of every match returns `Paged<T>`: `{ rows, total }`. A keyset
 list that pages after the last row passes a cursor. `encodeCursor(parts)` gives the cursor text of

@@ -289,13 +289,98 @@ describe.each(kits)('%s kit parts on the server', (_kit, render) => {
     expect(doc.querySelectorAll('.lw-pager__gap')).toHaveLength(2);
   });
 
-  it('Stepper, CodePanel, TableSkeleton and Spinner render their structure', () => {
+  it('Stepper, CodePanel and Spinner render their structure', () => {
     expect(one(render('stepper'), '[aria-current="step"]').textContent).toBe('2Plan');
     const panel = render('codePanel');
     expect(one(panel, 'code').textContent).toBe('curl -X POST /v1/users');
     expect(one(panel, '.lw-copy-button').textContent).toBe('Copy');
-    expect(render('tableSkeleton').querySelectorAll('.lw-table-skeleton__cell')).toHaveLength(6);
     expect(one(render('spinner'), '.lw-spinner').getAttribute('aria-label')).toBe('Saving');
+  });
+
+  it('TableSkeleton: rows inside the tbody, one bar per column, an end bar and a blank cell', () => {
+    const body = one(render('tableSkeleton'), 'table > tbody.lw-table-skeleton');
+    expect(body.getAttribute('aria-hidden')).toBe('true');
+    const rows = Array.from(body.querySelectorAll('tr.lw-table-skeleton__row'));
+    expect(rows).toHaveLength(2);
+    const cells = Array.from((rows[0] as Element).querySelectorAll('td.lw-table-skeleton__cell'));
+    expect(cells.map((c) => classes(c).includes('lw-table-skeleton__cell--end'))).toEqual([false, true, false]);
+    expect(cells.map((c) => c.querySelectorAll('.lw-skeleton.lw-table-skeleton__bar').length)).toEqual([1, 1, 0]);
+    const counted = render('tableSkeletonCount');
+    expect(counted.querySelectorAll('tbody > tr')).toHaveLength(8);
+    expect(counted.querySelectorAll('tbody > tr:first-child > td')).toHaveLength(3);
+  });
+
+  it('ListSkeleton: a busy list of rows, each a label bar, a value bar and a track', () => {
+    const doc = render('listSkeleton');
+    const list = one(doc, '.lw-list-skeleton');
+    expect(list.getAttribute('aria-busy')).toBe('true');
+    const rows = Array.from(list.querySelectorAll('.lw-list-skeleton__row'));
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      expect(row.getAttribute('aria-hidden')).toBe('true');
+      expect(Array.from(row.children).map((c) => classes(c).find((n) => n.startsWith('lw-list-skeleton__')))).toEqual([
+        'lw-list-skeleton__label',
+        'lw-list-skeleton__value',
+        'lw-list-skeleton__track',
+      ]);
+    }
+    expect(list.textContent).toBe('');
+  });
+
+  it('ChartSkeleton: the axis, ghost bars, tick bars and legend chips at the chart height, with no text', () => {
+    const chart = one(render('chartSkeleton'), '.lw-chart-skeleton');
+    expect(classes(chart)).toContain('lw-chart-skeleton--bars');
+    expect(chart.getAttribute('aria-busy')).toBe('true');
+    expect(one(chart.ownerDocument, '.lw-chart-skeleton__plot').getAttribute('style')).toContain('160px');
+    expect(chart.querySelectorAll('.lw-chart-skeleton__grid > .lw-chart-skeleton__line')).toHaveLength(5);
+    expect(chart.querySelectorAll('span.lw-chart-skeleton__ghost')).toHaveLength(30);
+    expect(chart.querySelectorAll('.lw-chart-skeleton__ticks > .lw-chart-skeleton__tick')).toHaveLength(6);
+    expect(chart.querySelectorAll('.lw-chart-skeleton__chip')).toHaveLength(4);
+    expect(chart.textContent).toBe('');
+  });
+
+  it('ChartSkeleton: a ghost line, a ghost funnel and a bare spark', () => {
+    const line = one(render('chartSkeletonLine'), '.lw-chart-skeleton');
+    expect(line.querySelector('path.lw-chart-skeleton__ghost')).not.toBeNull();
+    expect(one(line.ownerDocument, '.lw-chart-skeleton__plot').getAttribute('style')).toContain('240px');
+    expect(line.querySelectorAll('.lw-chart-skeleton__chip')).toHaveLength(3);
+    const funnel = one(render('chartSkeletonFunnel'), '.lw-chart-skeleton');
+    expect(funnel.querySelectorAll('polygon.lw-chart-skeleton__ghost')).toHaveLength(4);
+    expect(funnel.querySelector('.lw-chart-skeleton__grid')).toBeNull();
+    const spark = one(render('chartSkeletonSpark'), '.lw-chart-skeleton');
+    expect(spark.querySelector('.lw-chart-skeleton__legend')).toBeNull();
+    expect(spark.querySelector('.lw-chart-skeleton__ticks')).toBeNull();
+    expect(spark.querySelector('path.lw-chart-skeleton__ghost')).not.toBeNull();
+  });
+
+  it('MapSkeleton: the land paths in the view box of the map, or one block without them', () => {
+    const map = one(render('mapSkeleton'), '.lw-map-skeleton');
+    expect(map.getAttribute('aria-busy')).toBe('true');
+    const svg = one(map.ownerDocument, 'svg.lw-map-skeleton__svg');
+    expect(svg.getAttribute('viewBox')).toBe('0 0 960 470');
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+    expect(Array.from(svg.querySelectorAll('path.lw-map-skeleton__land')).map((p) => p.getAttribute('d'))).toEqual(['M0 0L10 0L10 10Z', 'M20 20L30 20L30 30Z']);
+    const block = one(render('mapSkeletonBlock'), 'svg.lw-map-skeleton__svg');
+    expect(block.querySelectorAll('rect.lw-map-skeleton__land')).toHaveLength(1);
+  });
+
+  it('BlockSkeleton: one hidden block at the height of the content', () => {
+    const doc = render('blockSkeleton');
+    expect(one(doc, '.lw-block-skeleton').getAttribute('aria-busy')).toBe('true');
+    const block = one(doc, '.lw-block-skeleton__block');
+    expect(classes(block)).toContain('lw-skeleton');
+    expect(block.getAttribute('aria-hidden')).toBe('true');
+    expect(block.getAttribute('style')).toContain('96px');
+  });
+
+  it('Card refreshing: busy, with the refreshing modifier and a hidden progress bar', () => {
+    const doc = render('cardRefreshing');
+    const card = one(doc, 'section.lw-card');
+    expect(classes(card)).toContain('lw-card--refreshing');
+    expect(card.getAttribute('aria-busy')).toBe('true');
+    expect(one(doc, '.lw-card__progress').getAttribute('aria-hidden')).toBe('true');
+    expect(one(doc, '.lw-card__body').textContent).toBe('42 calls');
+    expect(render('card').querySelector('.lw-card__progress')).toBeNull();
   });
 
   it('Card with actions and a description, and InfoTooltip with a name', () => {

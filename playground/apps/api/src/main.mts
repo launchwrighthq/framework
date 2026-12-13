@@ -9,6 +9,7 @@ import { aiMediaProvider } from '@launchwrighthq/ai-media';
 import { analyticsProvider } from '@launchwrighthq/analytics';
 import { apiProvider, apiRoutes, buildCatalogue } from '@launchwrighthq/api';
 import { approvalsProvider } from '@launchwrighthq/approvals';
+import { audienceConsole, audienceProvider } from '@launchwrighthq/audience';
 import { auditProvider } from '@launchwrighthq/audit';
 import { authProvider, authRoutes } from '@launchwrighthq/auth';
 import { authConsole } from '@launchwrighthq/auth/console';
@@ -22,6 +23,7 @@ import { clientProvider } from '@launchwrighthq/client/server';
 import { configProvider } from '@launchwrighthq/config';
 import { consoleProvider, consoleRoutes, queueConsole } from '@launchwrighthq/console';
 import { analyticsConsole } from '@launchwrighthq/console/analytics';
+import { auditConsole } from '@launchwrighthq/console/audit';
 import { approvalsConsole } from '@launchwrighthq/approvals/console';
 import { tenancyConsole } from '@launchwrighthq/tenancy/console';
 import { DB, type Db, dbProvider, migrate, openDb } from '@launchwrighthq/db';
@@ -85,6 +87,7 @@ export const MODULE_PROVIDERS: Provider[] = [
   analyticsProvider,
   apiProvider,
   approvalsProvider,
+  audienceProvider,
   auditProvider,
   authProvider,
   brandProvider,
@@ -210,6 +213,7 @@ export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable>
     ...(installed.has('referrals') ? [referralsRoutes] : []),
   ];
   const extensions = [
+    ...(installed.has('audit') ? [auditConsole] : []),
     ...(installed.has('auth') ? [authConsole] : []),
     ...(installed.has('approvals') ? [approvalsConsole] : []),
     ...(installed.has('tenancy') ? [tenancyConsole] : []),
@@ -222,6 +226,7 @@ export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable>
     ...(installed.has('broadcasts') ? [broadcastsConsole] : []),
     ...(installed.has('referrals') ? [referralsConsole] : []),
     ...(installed.has('queue') ? [queueConsole] : []),
+    ...(installed.has('audience') ? [audienceConsole] : []),
   ];
   const console = consoleRoutes(app, { extensions });
   const catalogue = buildCatalogue([...own, console]);

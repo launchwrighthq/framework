@@ -1,0 +1,4 @@
+# Source files outside the kit that draw a loader of their own, as `<path> <reason>`. The list only shrinks.
+# A file moves to the kit placeholder of its shape (ListSkeleton, ChartSkeleton, TableSkeleton, MapSkeleton,
+# BlockSkeleton, StatCard loading), then leaves the list. The console start screen stays.
+modules/console/ts/src/react/services/screen.tsx the console start screen: a Spinner while the console loads

@@ -38,7 +38,7 @@ function actorOf(ctx: RequestContext): SessionUser {
 }
 
 /** The tenant of the request scope, or null when no tenant applies. */
-function requestTenant(ctx: RequestContext): string | null {
+export function requestTenant(ctx: RequestContext): string | null {
   try {
     return ctx.get(TENANT_SCOPE).tenantId;
   } catch (err) {

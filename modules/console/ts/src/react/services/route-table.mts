@@ -14,11 +14,31 @@ export interface ConsoleRoute {
 export interface NavItem extends NavMeta {
   readonly path: string;
   readonly order: number;
+  /** The link: the path, with `?tab=<tab>` for an entry on a tab. */
+  readonly href: string;
+  /** The section of the page, when the page is in one. */
+  readonly section?: string;
 }
+
+/** A sidebar parent: the entries of one group that name the same `parent`. */
+export interface NavParent {
+  /** `<group>:<parent>`, the key of its open state. */
+  readonly id: string;
+  readonly label: string;
+  /** The icon of its first entry. */
+  readonly icon?: string;
+  readonly items: readonly NavItem[];
+}
+
+/** One line of a sidebar group: an entry, or a parent with its entries. */
+export type NavEntry = { readonly item: NavItem } | { readonly parent: NavParent };
 
 export interface NavGroup {
   readonly group: string;
+  /** Every entry of the group, in order, the entries of a parent included. */
   readonly items: readonly NavItem[];
+  /** The lines of the group: a parent stands at the place of its first entry. */
+  readonly entries: readonly NavEntry[];
 }
 
 export interface RouteTableInput {
@@ -62,11 +82,7 @@ export function buildRouteTable(input: RouteTableInput): RouteTable {
   }
   const routes = [...byPath.values()];
   const groups = new Map<string, NavItem[]>();
-  for (const r of routes) {
-    if (r.meta.nav === undefined) continue;
-    const item: NavItem = { ...r.meta.nav, path: r.path, order: r.meta.nav.order ?? 100 };
-    groups.set(item.group, [...(groups.get(item.group) ?? []), item]);
-  }
+  for (const item of routes.flatMap(navItems)) groups.set(item.group, [...(groups.get(item.group) ?? []), item]);
   const order = input.groupOrder ?? DEFAULT_GROUP_ORDER;
   const rank = (g: string): number => {
     const i = order.indexOf(g);
@@ -74,8 +90,41 @@ export function buildRouteTable(input: RouteTableInput): RouteTable {
   };
   const nav = [...groups.entries()]
     .sort(([a], [b]) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
-    .map(([group, items]) => ({ group, items: items.sort((a, b) => a.order - b.order || (a.label < b.label ? -1 : 1)) }));
+    .map(([group, items]) => navGroup(group, items.sort((a, b) => a.order - b.order || (a.label < b.label ? -1 : 1))));
   return { routes, nav };
+}
+
+/** The sidebar entries of a route: its `nav`, then each of its `navTabs`. */
+function navItems(r: ConsoleRoute): NavItem[] {
+  const metas = [...(r.meta.nav ? [r.meta.nav] : []), ...(r.meta.navTabs ?? [])];
+  return metas.map((nav) => ({
+    ...nav,
+    path: r.path,
+    order: nav.order ?? 100,
+    href: nav.tab === undefined ? r.path : `${r.path}?tab=${encodeURIComponent(nav.tab)}`,
+    ...(r.meta.section !== undefined ? { section: r.meta.section } : {}),
+  }));
+}
+
+/** The lines of a group: the entries with one `parent` fold into one parent at the place of the first. */
+function navGroup(group: string, items: readonly NavItem[]): NavGroup {
+  const entries: NavEntry[] = [];
+  const parents = new Map<string, NavItem[]>();
+  for (const item of items) {
+    if (item.parent === undefined) {
+      entries.push({ item });
+      continue;
+    }
+    const children = parents.get(item.parent);
+    if (children !== undefined) {
+      children.push(item);
+      continue;
+    }
+    const own = [item];
+    parents.set(item.parent, own);
+    entries.push({ parent: { id: `${group}:${item.parent}`, label: item.parent, ...(item.icon !== undefined ? { icon: item.icon } : {}), items: own } });
+  }
+  return { group, items, entries };
 }
 
 /** The route of `pathname` with its params, or null. A route without params wins over one with params. */

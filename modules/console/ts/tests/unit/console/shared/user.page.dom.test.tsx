@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as userPage from '../../../../src/console/shared/user.page.tsx';
-import { ConsoleApp, createMemoryHistory, defineUserTab } from '../../../../src/react/index.mts';
+import { ConsoleApp, type ConsoleClient, createMemoryHistory, defineUserTab, type Query } from '../../../../src/react/index.mts';
 import { fakeApi, meOf, MODULES, preferenceRoutes } from '../../../support/dom.tsx';
 
 afterEach(() => cleanup());
@@ -19,7 +19,8 @@ function Notes({ userId }: { userId: string }): ReactNode {
 }
 const notesTab = defineUserTab({ id: 'notes', label: 'Notes', module: 'notes', permission: 'notes.read', order: 30, component: Notes });
 
-function mount(permissions: string[], modules: string[], path = `/users/${USER}`) {
+/** Mounts the page with the read of `held` never answered, so its part stays in its first load. */
+function mount(permissions: string[], modules: string[], path = `/users/${USER}`, held?: string) {
   const api = fakeApi([
     (c) => (c.path === '/me' ? { body: meOf(['console.enter', ...permissions], { modules }) } : undefined),
     (c) => (c.path === `/users/${USER}` ? { body: DETAIL } : undefined),
@@ -28,7 +29,11 @@ function mount(permissions: string[], modules: string[], path = `/users/${USER}`
     preferenceRoutes,
   ]);
   const history = createMemoryHistory(path);
-  render(<ConsoleApp pages={[{ module: 'auth', page: userPage }]} userTabs={[notesTab]} client={api.client} history={history} />);
+  const client: ConsoleClient = {
+    ...api.client,
+    get: <T,>(p: string, query?: Query, signal?: AbortSignal): Promise<T> => (p === held ? new Promise<T>(() => undefined) : api.client.get<T>(p, query, signal)),
+  };
+  render(<ConsoleApp pages={[{ module: 'auth', page: userPage }]} userTabs={[notesTab]} client={client} history={history} />);
   return { api, history };
 }
 
@@ -57,6 +62,22 @@ describe('User page', () => {
     cleanup();
     mount(['users.read'], [...MODULES, 'notes']);
     expect(await tabNames()).toEqual(['Devices']);
+  });
+
+  it('draws the kit block in place of the account while the user reads', async () => {
+    mount(['users.read'], MODULES, `/users/${USER}`, `/users/${USER}`);
+    const row = (await screen.findByText(DEVICE.name)).closest('tr');
+    expect(row).not.toBeNull();
+    expect(document.querySelector('.lw-console-page .lw-block-skeleton[aria-busy="true"]')).not.toBeNull();
+    expect(screen.queryByText(DETAIL.email)).toBeNull();
+  });
+
+  it('draws the skeleton rows of the devices grid while the devices read', async () => {
+    mount(['users.read'], MODULES, `/users/${USER}`, `/users/${USER}/devices`);
+    expect(await screen.findByText(DETAIL.email)).toBeTruthy();
+    const table = await screen.findByRole('table', { name: 'Devices of the user' });
+    expect(table.getAttribute('data-state')).toBe('loading');
+    expect(table.querySelector('tbody.lw-table-skeleton')).not.toBeNull();
   });
 
   it('opens the tab that the query names', async () => {
