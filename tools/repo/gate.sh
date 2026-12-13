@@ -9,6 +9,10 @@
 #   tools/repo/gate.sh --only typecheck,lint   some steps, in gate order
 #   tools/repo/gate.sh --skip install          every step except some
 #   tools/repo/gate.sh --modules <dir>         the contracts step reads <dir>/*/ts/tests/contract
+#   tools/repo/gate.sh --only playground -- <runner words>
+#                                              the words devbox appends to the runner=vitest
+#                                              playground step: --maxWorkers=<n>, the reporters
+#                                              and the test files, relative to playground/
 #
 # Steps: install deps cli typecheck test contracts ruff mypy lint docs module-check harness targets consumer-types playground
 #
@@ -22,16 +26,38 @@ steps_all=(install deps cli typecheck test contracts ruff mypy lint docs module-
 only=""
 skip=""
 modules_dir="$root/modules"
+runner_words=()
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --only) only=",$2,"; shift 2 ;;
     --skip) skip=",$2,"; shift 2 ;;
     --modules) modules_dir=$(cd "$2" && pwd); shift 2 ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    --) shift; runner_words=("$@"); break ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     *) echo "gate.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
+
+# The runner words of the playground step (devbox-client README, ".devbox/steps"). lw test takes
+# the worker count as LW_TEST_WORKERS and the files as its selection. Vitest refuses a reporter
+# file outside the project folder on the command line, so the ledger reporter goes to the lwVitest
+# preset as LW_TEST_VITEST_REPORTER.
+playground_workers=""
+playground_files=()
+for word in ${runner_words[@]+"${runner_words[@]}"}; do
+  case "$word" in
+    --maxWorkers=*) playground_workers=${word#--maxWorkers=} ;;
+    --minWorkers=* | --reporter=default) ;;
+    --reporter=*) export LW_TEST_VITEST_REPORTER=${word#--reporter=} ;;
+    -*) echo "gate.sh: unknown runner word $word" >&2; exit 2 ;;
+    *) playground_files+=("$word") ;;
+  esac
+done
+case "$playground_workers" in
+  "") ;;
+  *[!0-9]* | 0) echo "gate.sh: --maxWorkers=$playground_workers is not a whole number of 1 or more" >&2; exit 2 ;;
+esac
 
 for list in "$only" "$skip"; do
   for s in ${list//,/ }; do
@@ -59,7 +85,8 @@ share_of() {
 # the share: esbuild (the cli build and vitepress) through GOMAXPROCS, ruff through
 # RAYON_NUM_THREADS, lw test of the playground through LW_TEST_WORKERS, and pnpm -r through
 # --workspace-concurrency (pnpm default: 4). tsc 6, eslint (--concurrency off) and mypy (-n 0) run
-# on one core.
+# on one core. The runner sizes --maxWorkers of the playground step from the grant and the memory,
+# and that count replaces the cap.
 pnpm_cap=()
 if [ -n "${DEVBOX_WORKERS:-}" ]; then
   case "$DEVBOX_WORKERS" in
@@ -71,6 +98,7 @@ if [ -n "${DEVBOX_WORKERS:-}" ]; then
   export GOMAXPROCS RAYON_NUM_THREADS LW_TEST_WORKERS
   pnpm_cap=(--workspace-concurrency="$(share_of 4)")
 fi
+if [ -n "$playground_workers" ]; then export LW_TEST_WORKERS=$playground_workers; fi
 
 run_step() {
   local name=$1
@@ -234,10 +262,33 @@ step_consumer_types() { (cd "$root" && node tools/repo/consumer-types.mjs); }
 # It runs from the playground root, because the config paths are relative to it. lw test of the
 # framework leaves the playground out.
 step_playground() {
+  local selection=(--all)
+  if [ "${#playground_files[@]}" -gt 0 ]; then playground_selection || return 1; fi
   qa_tools &&
     (cd "$root/playground" && node "$root/cli/dist/main.mjs" check) &&
     (cd "$root" && node_modules/.bin/tsc --noEmit -p playground/tests) &&
-    (cd "$root/playground" && node "$root/cli/dist/main.mjs" test --all --target local)
+    (cd "$root/playground" && node "$root/cli/dist/main.mjs" test "${selection[@]}" --target local)
+}
+
+# The runner files into `selection`, each one that lw test --all of the playground plans, and
+# every pytest file of that plan. The runner names test files by their file name alone, so it
+# also names a fixture or a live test that --all leaves out, and lw test fails a selection of only
+# such files with exit 2. The runner names no pytest file, and lw test adds the guards to any
+# selection. A selection that keeps no file runs --all.
+playground_selection() {
+  local planned file
+  planned=$(cd "$root/playground" && node "$root/cli/dist/main.mjs" test --all --list --target local) || {
+    echo "gate.sh: lw test --all --list of the playground failed, so the step cannot pick its files" >&2
+    return 1
+  }
+  selection=()
+  for file in "${playground_files[@]}"; do
+    if grep -Fxq -- "$file" <<<"$planned"; then selection+=("$file"); else echo "gate.sh: lw test --all of the playground does not plan $file, so the step leaves it out"; fi
+  done
+  while IFS= read -r file; do
+    case "$file" in *.py) selection+=("$file") ;; esac
+  done <<<"$planned"
+  if [ "${#selection[@]}" -eq 0 ]; then selection=(--all); fi
 }
 
 run_step install step_install

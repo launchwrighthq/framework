@@ -20,13 +20,16 @@
 # The pytest steps run `uv run --no-sync`: the setup syncs the one .venv. uv 0.13.8 reinstalls each
 # workspace member on each `uv run`, and a step then imports a package that another step removed.
 #
-# memory= is the peak of the step. The workspace slows every process above its soft limit, so a
-# step that reserves less than it uses slows the whole gate. The playground runs lw test with 4 workers. Its formula
-# sees the whole workspace memory and the whole grant, which other steps share.
+# memory= is the peak of a step without a runner, and the peak of one worker of a runner step. The
+# workspace slows every process above its soft limit, so a step that reserves less than it uses
+# slows the whole gate.
 #
-# The playground step sets inputs=*, so devbox never runs it under strace. Its tests start the CLI,
-# pnpm, tsc and vite as child processes, and strace -f stops each file call of each child. Under
-# strace, its tests run past their 60 s limit, and the typecheck runs much slower.
+# The playground step is a runner step, so devbox sizes its workers, and narrow=failed reruns its
+# failed and changed test files after a failure. devbox appends --maxWorkers, the ledger reporter
+# and the files after the final --. gate.sh gives the worker count and the files to lw test of the
+# playground, and the reporter file as LW_TEST_VITEST_REPORTER, which the lwVitest preset loads.
+# The step sets inputs=*: its tests start the CLI, pnpm, tsc and vite as child processes, so each
+# change reruns them.
 deps                    -- tools/repo/gate.sh --only deps
 typecheck    memory=3G  -- tools/repo/gate.sh --only typecheck
 ruff                    -- tools/repo/gate.sh --only ruff
@@ -36,7 +39,7 @@ docs                    -- tools/repo/gate.sh --only docs
 targets                 -- tools/repo/gate.sh --only targets
 consumer-types memory=4G -- tools/repo/gate.sh --only consumer-types
 cli                     -- tools/repo/gate.sh --only cli,module-check,harness
-playground   after=ts:tools memory=9G inputs=* -- sh -c 'LW_TEST_WORKERS=4 tools/repo/gate.sh --only cli,playground'
+playground   after=ts:tools runner=vitest narrow=failed memory=2G dir=playground/ inputs=* -- ../tools/repo/gate.sh --only cli,playground --
 ts:cli       runner=vitest memory=2G dir=cli/ -- ../node_modules/.bin/vitest run --config ../vitest.config.mts --project '@launchwrighthq/cli:*'
 ts:tools     after=cli runner=vitest memory=2G dir=tools/ -- ../tools/repo/cli-dist.sh && ../node_modules/.bin/vitest run --config ../vitest.config.mts --project '@launchwrighthq/tools:*'
 ts:theme-default runner=vitest memory=2G dir=themes/default/ -- ../../node_modules/.bin/vitest run --config ../../vitest.config.mts --project '@launchwrighthq/theme-default:*'
