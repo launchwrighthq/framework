@@ -50,7 +50,7 @@ export function mcpHandler(entries: readonly CatalogueEntry[], prefix: string): 
     const cfg = apiSettings(ctx.container);
     const app = ctx.get(APP);
     const log = app.log.child({ module: 'api' });
-    const { version } = app.config.section<Stamp>('stamp');
+    const version = cfg.mcp.serverVersion ?? app.config.section<Stamp>('stamp').version;
     const server = new McpServer(ctx, entries, { name: cfg.mcp.name, title: cfg.title, version, ...(cfg.mcp.instructions !== undefined ? { instructions: cfg.mcp.instructions } : {}) }, log);
     const answer = await server.answer(await ctx.req.clone().text());
     if (answer.body === undefined) return new Response(null, { status: answer.status });
