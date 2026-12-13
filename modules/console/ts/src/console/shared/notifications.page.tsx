@@ -1,6 +1,7 @@
 import { Badge, type BadgeTone } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import { useConsole } from '../../react/services/context.tsx';
+import { DataGrid } from '../../react/services/data-grid.tsx';
 import { usePoll } from '../../react/services/data.mts';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
 import { consolePage } from '../../react/services/page.mts';
@@ -41,38 +42,29 @@ interface TypeRates {
   conversionRate: number | null;
 }
 
-const percent = (rate: number | null): string => (rate === null ? '-' : `${Math.round(rate * 1000) / 10}%`);
-
 /** The open and conversion rates per type of the last 30 days (`GET /v1/console/notifications/rates`). */
 function Rates(): ReactNode {
   const { client } = useConsole();
   const rates = usePoll((signal) => client.get<TypeRates[]>('/notifications/rates', undefined, signal), 60_000);
-  if (!rates.data || rates.data.length === 0) return null;
   return (
-    <table className="lw-console-rates" aria-label="Open and conversion rates per type, last 30 days">
-      <thead>
-        <tr>
-          <th scope="col">Type</th>
-          <th scope="col">Sent</th>
-          <th scope="col">Opened</th>
-          <th scope="col">Open rate</th>
-          <th scope="col">Converted</th>
-          <th scope="col">Conversion rate</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rates.data.map((r) => (
-          <tr key={r.type}>
-            <th scope="row">{r.type}</th>
-            <td>{r.sent}</td>
-            <td>{r.opened}</td>
-            <td>{percent(r.openRate)}</td>
-            <td>{r.converted}</td>
-            <td>{percent(r.conversionRate)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <DataGrid<TypeRates>
+      id="notification-rates"
+      label="Open and conversion rates per type, last 30 days"
+      plain
+      rows={rates.data}
+      error={rates.error}
+      onRetry={rates.refresh}
+      rowKey={(r) => r.type}
+      emptyText="No notification was sent in the last 30 days."
+      columns={[
+        { key: 'type', label: 'Type', grow: true },
+        { key: 'sent', label: 'Sent', kind: 'number' },
+        { key: 'opened', label: 'Opened', kind: 'number' },
+        { key: 'openRate', label: 'Open rate', kind: 'percent' },
+        { key: 'converted', label: 'Converted', kind: 'number' },
+        { key: 'conversionRate', label: 'Conversion rate', kind: 'percent' },
+      ]}
+    />
   );
 }
 
