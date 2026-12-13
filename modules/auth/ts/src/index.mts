@@ -133,6 +133,7 @@ export { ACCOUNTS_COOKIE } from './services/acting-account.mts';
 export { type Enrollment, TotpService } from './services/totp.mts';
 export { type UserCreatedContext, type UserCreatedHook, UserCreatedHookRegistry } from './services/user-created-hooks.mts';
 export { type Identity, type Resolution, type User, type UserListFilter, UserListFilters, type UserListScope, type UserPageQuery, UserRepository } from './services/users.mts';
+export type { UserSearchHook } from '@launchwrighthq/db';
 export {
   ACCOUNT_LINKER,
   ACCOUNT_MERGER,

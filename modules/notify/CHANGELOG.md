@@ -4,6 +4,12 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.28.0 (2026-12-13)
+
+### Features
+- allow several owners per push address, a webpush topic, delete by id and quiet drop (d15db7f)
+- record the push prompt outcome per device (067bfdb)
+
 ## 0.16.2 (2026-12-02)
 
 The first public release. Earlier versions were not published.

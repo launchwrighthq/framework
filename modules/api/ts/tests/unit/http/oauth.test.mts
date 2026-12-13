@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DB } from '@launchwrighthq/db';
 import { ACCOUNTS } from '@launchwrighthq/kernel';
-import { RBAC } from '@launchwrighthq/rbac';
+import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import { afterEach, describe, expect, it } from 'vitest';
 import { apiConfig, OAUTH, OAuthService, s256, type StoredRequest, validRedirect } from '../../../src/index.mts';
 import { bootApi, EDITOR, json, READER, type TestApi } from '../../support/api.mts';
@@ -112,6 +112,81 @@ describe('POST /mcp with an OAuth token of a blocked user', () => {
   });
 });
 
+describe('oauth.tokenPrefixes', () => {
+  const MIGRATED = { access: 'rm_oat_', refresh: 'rm_ort_' };
+  const refresh = async (t: TestApi, refreshToken: string, clientId: string): Promise<{ status: number; body: Record<string, string> }> => {
+    const res = await t.hono.request('/oauth/token', json({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId }));
+    return { status: res.status, body: (await res.json()) as Record<string, string> };
+  };
+
+  it('mints lwo_at_ and lwo_rt_ tokens by default', async () => {
+    const set = await tokens(await boot());
+    expect(set.access_token).toMatch(/^lwo_at_[A-Za-z0-9_-]{43}$/);
+    expect(set.refresh_token).toMatch(/^lwo_rt_[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('mints lwc_ client ids and lwo_c_ codes by default', async () => {
+    const t = await boot();
+    const clientId = await clientOf(t);
+    expect([clientId, await codeOf(t, clientId)]).toEqual([expect.stringMatching(/^lwc_[A-Za-z0-9_-]{24}$/), expect.stringMatching(/^lwo_c_[A-Za-z0-9_-]{43}$/)]);
+  });
+
+  it('mints client ids and codes with the configured prefixes and a uuid body', async () => {
+    const t = await boot({ tokenPrefixes: { code: 'ap_oac_', client: 'ap_client_' }, clientIdBody: 'uuid' });
+    const clientId = await clientOf(t);
+    const code = await codeOf(t, clientId);
+    expect([clientId, code]).toEqual([expect.stringMatching(/^ap_client_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/), expect.stringMatching(/^ap_oac_[A-Za-z0-9_-]{43}$/)]);
+    expect((await exchange(t, clientId, code)).status).toBe(200);
+  });
+
+  it('mints and accepts tokens with the configured prefixes', async () => {
+    const t = await boot({ tokenPrefixes: MIGRATED });
+    const clientId = await clientOf(t);
+    const set = (await exchange(t, clientId, await codeOf(t, clientId))).body;
+    expect(set.access_token?.startsWith(MIGRATED.access)).toBe(true);
+    expect(set.refresh_token?.startsWith(MIGRATED.refresh)).toBe(true);
+    expect((await t.hono.request('/mcp', mcpPing(set.access_token ?? ''))).status).toBe(200);
+    const next = await refresh(t, set.refresh_token ?? '', clientId);
+    expect(next.status).toBe(200);
+    expect(next.body.access_token?.startsWith(MIGRATED.access)).toBe(true);
+    expect(next.body.refresh_token?.startsWith(MIGRATED.refresh)).toBe(true);
+    expect((await t.hono.request('/mcp', mcpPing(next.body.access_token ?? ''))).status).toBe(200);
+  });
+
+  it('refuses a live token whose prefix the config does not name', async () => {
+    // The tokens are live rows of the default service, so only the prefix check refuses them.
+    const t = await boot();
+    const clientId = await clientOf(t);
+    const set = (await exchange(t, clientId, await codeOf(t, clientId))).body;
+    const cfg = apiConfig.parse({ oauth: { tokenPrefixes: MIGRATED } }).oauth;
+    const migrated = new OAuthService(t.app.get(DB), t.app.get(RBAC), cfg, () => new Date());
+    expect(await migrated.verifyAccessToken(set.access_token ?? '')).toBeUndefined();
+    await expect(migrated.token({ grant_type: 'refresh_token', refresh_token: set.refresh_token ?? '', client_id: clientId })).rejects.toMatchObject({ error: 'invalid_grant' });
+    expect((await refresh(t, set.refresh_token ?? '', clientId)).status).toBe(200);
+  });
+});
+
+describe('oauth.scopes', () => {
+  const metadata = async (t: TestApi): Promise<string[]> => ((await (await t.hono.request('/.well-known/oauth-authorization-server')).json()) as { scopes_supported: string[] }).scopes_supported;
+
+  it('lists every leaf sorted and gives no register scope by default', async () => {
+    const t = await boot();
+    const client = (await (await register(t)).json()) as Record<string, unknown>;
+    expect([await metadata(t), 'scope' in client]).toEqual([[...t.app.get(PERMISSIONS).all()].sort(), false]);
+  });
+
+  it('lists the offered scopes in their order and names them in the register answer', async () => {
+    const t = await boot({ scopes: ['notes.write', 'notes.read'] });
+    const client = (await (await register(t)).json()) as Record<string, unknown>;
+    expect([await metadata(t), client.scope]).toEqual([['notes.write', 'notes.read'], 'notes.write notes.read']);
+  });
+
+  it('refuses an offered scope that is neither a leaf nor an alias', () => {
+    const parsed = apiConfig.safeParse({ oauth: { scopes: ['notes:read'] } });
+    expect(parsed.error?.issues.map((i) => i.path.join('.'))).toEqual(['oauth.scopes.0']);
+  });
+});
+
 describe('POST /oauth/authorize under api.authorize scopes', () => {
   it('refuses a scope whose leaf the user does not hold', async () => {
     api = await bootApi({ api: { baseUrl: 'https://api.example.com', authorize: 'scopes' } });
@@ -208,6 +283,15 @@ interface OAuthWire {
   consent: { client: { name: string; redirectHost: string }; ttlSeconds: number };
   decision: { redirect: string; state: string };
   grant: { client: { name: string }; scopes: string[]; lastUsedAt: null };
+  migration: {
+    config: Record<string, unknown>;
+    patterns: { client: string; code: string; access: string; refresh: string };
+    scopesSupported: string[];
+    register: { status: number; body: Record<string, unknown> };
+    levels: Record<string, string[]>;
+    decision: { level: string; redirect: string };
+    token: { status: number; body: Record<string, unknown> };
+  };
   metadataDocuments: {
     valid: { url: string; document: unknown; name: string };
     native: { url: string; document: unknown; name: string };
@@ -246,6 +330,31 @@ describe('the OAuth wire examples', () => {
     expect(exchanged.status).toBe(200);
     const grants = ((await (await t.hono.request('/oauth/grants', { headers: user })).json()) as { grants: Array<{ clientName: string; scopes: string[]; lastUsedAt: string | null }> }).grants;
     expect(grants.map((g) => ({ client: { name: g.clientName }, scopes: g.scopes, lastUsedAt: g.lastUsedAt }))).toEqual([wire.grant]);
+  });
+
+  it('answers the metadata, register, decision and token exchanges of a moved server as recorded', async () => {
+    const m = wire.migration;
+    const t = (api = await bootApi({ api: m.config }));
+    for (const path of ['/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource']) {
+      expect(((await (await t.hono.request(path)).json()) as { scopes_supported: string[] }).scopes_supported).toEqual(m.scopesSupported);
+    }
+    const registered = await t.hono.request('/oauth/register', json(wire.register.body));
+    const client = (await registered.json()) as Record<string, unknown>;
+    const clientId = String(client.client_id);
+    expect([clientId, typeof client.client_id_issued_at]).toEqual([expect.stringMatching(new RegExp(m.patterns.client)), 'number']);
+    expect({ status: registered.status, body: { ...client, client_id: '<client:1>', client_id_issued_at: '<clock>' } }).toEqual(m.register);
+    const query = new URLSearchParams({ ...wire.authorize.query, client_id: clientId, code_challenge: s256(VERIFIER) });
+    const location = (await t.hono.request(`/oauth/authorize?${query.toString()}`)).headers.get('location') ?? '';
+    const id = new URL(location).searchParams.get('request') ?? '';
+    // The app's own consent route picks the level and decides through the service, with no issuer.
+    const redirect = await t.app.get(OAUTH).decide(EDITOR, id, 'allow', undefined, { scopes: m.levels[m.decision.level] ?? [] });
+    const code = new URL(redirect).searchParams.get('code') ?? '';
+    expect([code, redirect.replace(code, '<code:1>')]).toEqual([expect.stringMatching(new RegExp(m.patterns.code)), m.decision.redirect]);
+    const form = new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: wire.decision.redirect, code_verifier: VERIFIER, client_id: clientId, resource: wire.authorize.query.resource ?? '' });
+    const exchanged = await t.hono.request('/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() });
+    const set = (await exchanged.json()) as Record<string, unknown>;
+    expect([set.access_token, set.refresh_token]).toEqual([expect.stringMatching(new RegExp(m.patterns.access)), expect.stringMatching(new RegExp(m.patterns.refresh))]);
+    expect({ status: exchanged.status, body: { ...set, access_token: '<access:1>', refresh_token: '<refresh:1>' } }).toEqual(m.token);
   });
 
   it('judges the metadata documents of the wire examples', async () => {

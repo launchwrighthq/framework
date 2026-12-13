@@ -42,6 +42,16 @@ export const notifyConfig = z.strictObject({
       releaseChunk: z.number().int().min(1).default(1_000),
     })
     .prefault({}),
+  subscriptions: z
+    .strictObject({
+      /**
+       * `one`: an address has one owner, and a save of another owner moves the row only with proof of
+       * the browser. `many`: each user has a row of its own for one address, as when one browser
+       * holds several accounts. `many` needs the unique index on `(channel, address)` gone.
+       */
+      owners: z.enum(['one', 'many']).default('one'),
+    })
+    .prefault({}),
   quiet: z
     .strictObject({
       /** Channels that send inside a quiet window. The in-app feed makes no sound. */

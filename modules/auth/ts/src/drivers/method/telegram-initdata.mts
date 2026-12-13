@@ -123,6 +123,15 @@ export class TelegramInitDataMethod extends BaseDriver implements AuthMethod {
     return Promise.reject(unsupported(this.name, 'start'));
   }
 
+  /**
+   * The `start_param` of a raw `initData` after the same check as `verify`, or '' when the launch
+   * had none. The visitor touch of a Mini App stores it. A bad `initData` throws 401
+   * `auth.credentials.invalid`.
+   */
+  startParamOf(raw: string, now: Date): string {
+    return verifyInitData(raw, this.config, Math.floor(now.getTime() / 1000)).startParam;
+  }
+
   async verify(raw: unknown, ctx: MethodContext): Promise<VerifiedIdentity> {
     const { initData } = parseInput(input, raw);
     if (ctx.ip !== undefined) await ctx.limit('telegram-initdata.ip', this.config.perIp, ctx.ip);

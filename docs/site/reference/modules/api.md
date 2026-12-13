@@ -27,8 +27,8 @@ API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per versi
 | Keys | `ApiKeyService`, `KeyFormat`, `apiKeyGuard`, `keyEndpoints`, `suspended`, token `API_KEYS` |
 | Bearer limit | `checkBadBearer`, `countBadBearer` |
 | Idempotency | `IdempotencyStore`, `withIdempotency`, token `IDEMPOTENCY` |
-| MCP | `McpServer`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `MCP_PROTOCOL_VERSIONS`, token `MCP_RESOURCES` |
-| OAuth | `OAuthService`, `OAuthError`, `validRedirect`, `isMetadataClientId`, token `OAUTH` |
+| MCP | `McpServer`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `McpInstructions`, `MCP_PROTOCOL_VERSIONS`, token `MCP_RESOURCES` |
+| OAuth | `OAuthService`, `OAuthError`, `ApproveOptions`, `validRedirect`, `isMetadataClientId`, token `OAUTH` |
 | Events | `keyCreated`, `keyRevoked`, `keyRotated`, `clientRegistered`, `grantCreated`, `grantRevoked` (`contracts/events/api.json`). The services emit each one after the change commits. No payload holds a key, a token or a hash. |
 | Import | `renderImport`, `sampleOf`, `pascal`, `apiCommand` |
 | Client | `renderClient`, `clientName`, `tsType` |
@@ -57,12 +57,15 @@ API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per versi
 | `keys.secretLength` | `integer` | `32` | The key format. |
 | `keys.separator` | `string` | `""` | The key format. |
 | `keys.touchSeconds` | `integer` | `60` | The shortest time between two `last_used_at` writes of a key. |
+| `keys.wwwAuthenticate` | `boolean` | `true` | `false`: the 401 of the `api-key` guard has no `WWW-Authenticate` header. |
 | `mcp.batchMax` | `integer` | `100` | The most messages of one JSON-RPC batch. A larger batch gets 400. |
 | `mcp.idempotencyArgument` | `boolean` | `true` | An unsafe tool takes the `idempotencyKey` argument. `false`: no such argument. |
-| `mcp.instructions` | `string` | optional | The server info of `initialize`. Its `version` is `version` of config section `stamp`. |
-| `mcp.name` | `string` | `"launchwright"` | The server info of `initialize`. Its `version` is `version` of config section `stamp`. |
-| `mcp.version` | `custom` | optional | Removed. Boot fails with the key `api.mcp.version`: the MCP server names the version of config section `stamp`. |
+| `mcp.instructions` | `string \| unknown` | optional | The instructions of `initialize`: a text, or a function of the request context that each `initialize` calls. |
+| `mcp.name` | `string` | `"launchwright"` | The server name of `initialize`. |
+| `mcp.serverVersion` | `string` | optional | The `serverInfo.version` of `initialize`. Absent: `version` of config section `stamp`. |
+| `mcp.version` | `custom` | optional | Removed. Boot fails with the key `api.mcp.version`: set `mcp.serverVersion`, else the MCP server names the version of config section `stamp`. |
 | `oauth.accessTtlSeconds` | `integer` | `3600` | Lifetimes. |
+| `oauth.clientIdBody` | `random \| uuid` | `"random"` | The body of a new client id after its prefix: `random` (24 characters) or `uuid`. |
 | `oauth.codeTtlSeconds` | `integer` | `600` | Lifetimes. |
 | `oauth.consentAuth` | `string` | optional | The consent page and the auth method of the decision route. |
 | `oauth.consentUrl` | `string` | optional | The consent page and the auth method of the decision route. |
@@ -77,7 +80,12 @@ API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per versi
 | `oauth.rateLimit.register` | `string` | optional | Rates per client address. |
 | `oauth.rateLimit.token` | `string` | optional | Rates per client address. |
 | `oauth.refreshTtlDays` | `integer` | `30` | Lifetimes. |
+| `oauth.scopes` | `array` | optional | The ordered `scopes_supported` of both metadata documents and `scope` of the register answer. Absent: every leaf and alias, sorted, and no `scope`. |
 | `oauth.storedRequests` | `boolean` | `false` | See OAuth options. |
+| `oauth.tokenPrefixes.access` | `string` | `"lwo_at_"` | The prefix of new access and refresh tokens. A token without its prefix is refused. Set them to keep migrated tokens. |
+| `oauth.tokenPrefixes.client` | `string` | `"lwc_"` | The prefix of new codes and client ids. |
+| `oauth.tokenPrefixes.code` | `string` | `"lwo_c_"` | The prefix of new codes and client ids. |
+| `oauth.tokenPrefixes.refresh` | `string` | `"lwo_rt_"` | The prefix of new access and refresh tokens. A token without its prefix is refused. Set them to keep migrated tokens. |
 | `oauth.uriMax` | `integer` | `2048` | The longest redirect URI and client ID URL, in characters. |
 | `rateLimit` | `string` | optional | One bucket per caller across all endpoints: a rate such as `600/min`, or a `ratelimit` policy name. Absent: policy `api.default` when it exists. |
 | `routes.disable` | `array` | optional | Moves, turns off or replaces the module routes. |

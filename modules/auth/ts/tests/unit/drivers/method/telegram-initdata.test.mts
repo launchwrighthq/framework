@@ -1,9 +1,9 @@
 import { createHmac } from 'node:crypto';
 import { HttpError } from '@launchwrighthq/http';
 import { afterEach, describe, expect, it } from 'vitest';
-import { verifyInitData } from '../../../../src/index.mts';
+import { TelegramInitDataMethod, verifyInitData, VISITORS } from '../../../../src/index.mts';
 import { signInitData } from '../../../../src/testing/index.mts';
-import { closeApps, Jar, testApp } from '../../../support/app.mts';
+import { closeApps, Jar, TENANT, testApp } from '../../../support/app.mts';
 
 const BOT = '123456:AAE-test-bot-token-abcdefghij';
 const cfg = { botToken: BOT, maxAgeSeconds: 86_400, futureSkewSeconds: 60 };
@@ -77,5 +77,31 @@ describe('telegram.initdata route', () => {
     const again = (await (await new Jar().post(t, '/auth/telegram/initdata', { initData: data })).json()) as { userId: string; created: boolean };
     expect(again).toMatchObject({ userId: body.userId, created: false });
     expect((await new Jar().post(t, '/auth/telegram/initdata', { initData: data.replace('Ada', 'Eve') })).status).toBe(401);
+  });
+});
+
+describe('telegram-initdata start parameter', () => {
+  it('stores the start parameter of a checked initData on the visitor that the sign-in attaches', async () => {
+    const t = await testApp({ auth: { methods: { default: 'telegram-initdata', drivers: { 'telegram-initdata': { botToken: BOT } } } } });
+    const data = signInitData({ auth_date: String(Math.floor(Date.now() / 1000)), user, start_param: 'promo42' }, BOT);
+    const miniApp = new Jar();
+    expect((await miniApp.post(t, '/auth/visitor', { surface: 'miniapp', initData: data })).status).toBe(200);
+    const { userId } = (await (await miniApp.post(t, '/auth/telegram/initdata', { initData: data })).json()) as { userId: string };
+    const visitor = await t.app.get(VISITORS).find(TENANT, miniApp.cookies.get('__Host-lw_visitor') ?? '');
+    expect(visitor).toMatchObject({ userId, firstTouch: { surface: 'miniapp', startParam: 'promo42' } });
+  });
+
+  it('refuses a changed initData and stores no visitor', async () => {
+    const t = await testApp({ auth: { methods: { default: 'telegram-initdata', drivers: { 'telegram-initdata': { botToken: BOT } } } } });
+    const data = signInitData({ auth_date: String(Math.floor(Date.now() / 1000)), user, start_param: 'promo42' }, BOT);
+    const miniApp = new Jar();
+    expect((await miniApp.post(t, '/auth/visitor', { initData: data.replace('promo42', 'promo43') })).status).toBe(401);
+    expect(miniApp.cookies.has('__Host-lw_visitor')).toBe(false);
+  });
+
+  it('gives an empty start parameter for a launch without one', () => {
+    const method = new TelegramInitDataMethod({ botToken: BOT });
+    const data = signInitData({ auth_date: String(NOW), user }, BOT);
+    expect(method.startParamOf(data, new Date(NOW * 1000))).toBe('');
   });
 });

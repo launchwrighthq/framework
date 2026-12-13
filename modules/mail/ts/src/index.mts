@@ -30,7 +30,7 @@ export {
   resendVerifier,
 } from './services/inbound.mts';
 export * from './events.mts';
-export { MailManager, type SentHook, type SentMail, type TemplateMessage } from './services/manager.mts';
+export { type FailedHook, type FailedMail, MailManager, type SendOptions, type SentHook, type SentMail, type TemplateMessage } from './services/manager.mts';
 export { type EnqueueOptions, MailOutbox, type OutboxBuild, type OutboxRow, type OutboxRun, type OutboxScope, type OutboxSettings, retryable } from './services/outbox.mts';
 export { MailSuppressions, type Suppression } from './services/suppressions.mts';
 export { mailUserDataHook, RECIPIENT_ERASED } from './services/user-data-hook.mts';

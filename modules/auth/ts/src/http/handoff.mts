@@ -2,14 +2,15 @@
 // web login, the PWA claim, the visitor poll and the visitor claim of a PWA manifest.
 import { TENANT_SCOPE } from '@launchwrighthq/db';
 import type { HandlerArgs, HttpError, RequestContext } from '@launchwrighthq/http';
-import { z } from '@launchwrighthq/kernel';
+import { CLOCK, z } from '@launchwrighthq/kernel';
+import { TelegramInitDataMethod } from '../drivers/method/telegram-initdata.mts';
 import type { FirstTouch } from '../schema/index.mts';
 import { DEFAULT_AUDIENCE, routeAudience } from '../services/audiences.mts';
 import { withCookies } from '../services/cookies.mts';
 import { authError, parseInput } from '../services/errors.mts';
 import { attachSession } from '../services/guard.mts';
 import type { LinkTokenKind } from '../services/link-tokens.mts';
-import { AUTH, LINK_TOKENS, SESSIONS, USERS, VISITORS } from '../tokens.mts';
+import { AUTH, AUTH_METHODS, LINK_TOKENS, SESSIONS, USERS, VISITORS } from '../tokens.mts';
 import { sessionBody, signInRequest } from './handlers.mts';
 
 const targetInput = z.object({ target: z.enum(['web', 'telegram', 'pwa', 'app']) });
@@ -111,15 +112,61 @@ const touchInput = z
     utm: z.record(z.string().max(40), z.string().max(200)).optional(),
     referrer: z.string().max(500).optional(),
     clickId: z.string().max(200).optional(),
+    landing: z.string().max(500).optional(),
+    initData: z.string().min(1).max(8192).optional(),
   })
   .strict();
 
+const MAX_LANDING = 300;
+const MAX_USER_AGENT = 400;
+
+/** The path of a URL under `origin`, or undefined. The query stays out: it can hold a sign-in token. */
+function pathUnder(value: string | null | undefined, origin: string): string | undefined {
+  if (value == null || value === '') return undefined;
+  try {
+    const url = new URL(value, origin);
+    return url.origin === origin ? url.pathname.slice(0, MAX_LANDING) : undefined;
+  } catch (cause) {
+    if (cause instanceof TypeError) return undefined;
+    throw cause;
+  }
+}
+
 /**
- * `POST /auth/visitor` `{ surface?, channel?, utm?, referrer?, clickId? }`: reads or mints the
- * visitor cookie and writes the visitor row. The first touch counts once. Gives `{ visitorId }`.
+ * The first touch of a touch request. The server takes `userAgent` from the request header, and
+ * `landing` from a same-origin `Referer` (else the `landing` path of the body). `startParam` comes
+ * only from a Mini App `initData` that the `telegram-initdata` method checks.
+ */
+function firstTouchOf(ctx: RequestContext, body: z.infer<typeof touchInput>): FirstTouch {
+  const { landing, initData, ...touch } = body;
+  const origin = ctx.get(AUTH).config.baseUrl?.replace(/\/+$/, '') ?? ctx.url.origin;
+  const path = pathUnder(ctx.req.headers.get('referer'), origin) ?? pathUnder(landing, origin);
+  const userAgent = ctx.req.headers.get('user-agent')?.trim().slice(0, MAX_USER_AGENT);
+  const startParam = initData === undefined ? '' : initDataMethod(ctx).startParamOf(initData, ctx.get(CLOCK).date());
+  const fields: FirstTouch = touch as FirstTouch;
+  return {
+    ...fields,
+    ...(path !== undefined ? { landing: path } : {}),
+    ...(userAgent !== undefined && userAgent !== '' ? { userAgent } : {}),
+    ...(startParam !== '' ? { startParam } : {}),
+  };
+}
+
+/** The `telegram-initdata` method. 404 `auth.method.off` when the project did not turn it on. */
+function initDataMethod(ctx: RequestContext): TelegramInitDataMethod {
+  const method = ctx.get(AUTH_METHODS).method('telegram-initdata');
+  if (!(method instanceof TelegramInitDataMethod)) throw authError(400, 'auth.method.unsupported', 'The telegram-initdata method cannot read initData');
+  return method;
+}
+
+/**
+ * `POST /auth/visitor` `{ surface?, channel?, utm?, referrer?, clickId?, landing?, initData? }`:
+ * reads or mints the visitor cookie and writes the visitor row. The first touch counts once, with
+ * the user agent and landing path of the request and the start parameter of a Mini App `initData`.
+ * Gives `{ visitorId }`.
  */
 export async function touchVisitor({ ctx, input }: HandlerArgs): Promise<Response> {
-  const touch = parseInput(touchInput, input ?? {}) as FirstTouch;
+  const touch = firstTouchOf(ctx, parseInput(touchInput, input ?? {}));
   const visitors = ctx.get(VISITORS);
   const cookie = visitors.ensure(ctx.req);
   const visitor = await visitors.touch(ctx.get(TENANT_SCOPE).tenantId, cookie.value, touch);

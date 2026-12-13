@@ -1,5 +1,5 @@
 import { type Token, token } from '@launchwrighthq/kernel';
-import { ACCOUNT_FOLD_HOOKS, type Db, USER_DATA, type UserDataHookRegistry } from '@launchwrighthq/db';
+import { ACCOUNT_FOLD_HOOKS, type Db, USER_DATA, USER_SEARCH, type UserDataHookRegistry } from '@launchwrighthq/db';
 import type { AuthActivity, EventSink } from './services/activity.mts';
 import type { AuthService } from './services/auth.mts';
 import type { ConsoleKindRegistry } from './services/console-kinds.mts';
@@ -32,10 +32,12 @@ export const SESSIONS = token<SessionService>('auth.sessions');
 export const USERS = token<UserRepository>('auth.users');
 
 /**
- * The named filters of the console users list. A module adds one in `register()` or `boot()`:
- * `app.get(USER_LIST_FILTERS).register({ name: 'reach', where: (value) => ... })`.
+ * The named filters and the search hooks of the console users list: the `db` token `USER_SEARCH`,
+ * typed for `auth`. A module adds a filter in `register()` or `boot()`:
+ * `app.get(USER_LIST_FILTERS).register({ name: 'reach', where: (value) => ... })`. A module that
+ * cannot depend on `auth` (such as `telegram`) adds a search hook through `USER_SEARCH`.
  */
-export const USER_LIST_FILTERS = token<UserListFilters>('auth.user-list-filters');
+export const USER_LIST_FILTERS = USER_SEARCH as Token<UserListFilters>;
 
 /** TOTP, recovery codes and trusted browsers. */
 export const TOTP = token<TotpService>('auth.totp');

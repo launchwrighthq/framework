@@ -2,7 +2,7 @@
 export { z } from '@launchwrighthq/kernel';
 export { apiCommand, type ApiCommandOptions } from './commands/api.command.mts';
 export { type AppsSections, collectCatalogue, contractCommand, type ContractCommandOptions, contractFiles, DEFAULT_CLIENT_FILE, OPENAPI_DIR, PYTHON_CLIENT, PYTHON_TABLES, SNAPSHOT_FILE } from './commands/contract.command.mts';
-export { type ApiConfig, apiConfig, type VersionConfig, versionConfig } from './config.mts';
+export { type ApiConfig, apiConfig, type McpInstructions, type VersionConfig, versionConfig } from './config.mts';
 export * from './events.mts';
 export { apiProvider } from './provider.mts';
 export { apiRoutes } from './routes.mts';
@@ -37,6 +37,7 @@ export { keyEndpoints, type KeyEndpointOptions } from './services/key-endpoints.
 export { API_KEY, type ApiKeyOptions, type ApiKeyRecord, ApiKeyService, apiKeyGuard, bearerOf, keyActor, KeyFormat, type KeyFormatConfig, type NewApiKey, suspended } from './services/keys.mts';
 export { MCP_PROTOCOL_VERSIONS, type McpResource, mcpResources, McpServer, type McpServerInfo, type McpTool, type McpToolOptions, type McpToolResult, mcpEntries, toolOf } from './services/mcp.mts';
 export {
+  type ApproveOptions,
   type AuthorizeRequest,
   type CheckedRequest,
   isMetadataClientId,

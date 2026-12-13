@@ -658,6 +658,10 @@
       "ts": "USER_DATA",
       "reason": "ts-token"
     },
+    "USER_SEARCH": {
+      "ts": "USER_SEARCH",
+      "reason": "ts-token"
+    },
     "UserDataHookRegistry": {
       "ts": "UserDataHookRegistry",
       "reason": "ts-helper"

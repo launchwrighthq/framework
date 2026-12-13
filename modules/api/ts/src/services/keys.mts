@@ -19,8 +19,8 @@ import { ALPHABET_CLASS, randomChars, sha256Hex } from './secrets.mts';
 /** The default key: `lw_`, 12 lookup characters, 32 secret characters (base64url). */
 export const API_KEY = /^lw_[A-Za-z0-9_-]{44}$/;
 
-/** The format of keys: config `api.keys` without `touchSeconds`. */
-export type KeyFormatConfig = Omit<ApiConfig['keys'], 'touchSeconds'>;
+/** The format of keys: config `api.keys` without `touchSeconds` and `wwwAuthenticate`. */
+export type KeyFormatConfig = Omit<ApiConfig['keys'], 'touchSeconds' | 'wwwAuthenticate'>;
 
 const DEFAULT_FORMAT: KeyFormatConfig = { prefix: 'lw_', lookupLength: 12, separator: '', secretLength: 32, alphabet: 'base64url' };
 
@@ -352,6 +352,7 @@ export function keyActor(record: ApiKeyRecord, via: ApiActor['via'] = 'api-key',
  * 401 `api.key.invalid`; the key of a blocked or deleted user gives 403 `api.key.suspended`.
  * Without a key: 401 `api.key.missing` when `api-key` is the only auth method of the route; else the
  * request goes on to the other guards. Config `api.badBearer` limits failed keys per address.
+ * Config `api.keys.wwwAuthenticate: false` leaves out the `WWW-Authenticate` header of each 401.
  */
 export function apiKeyGuard(route: RouteEntry): GuardResult | undefined {
   if (!route.auth?.includes('api-key')) return undefined;
@@ -361,10 +362,11 @@ export function apiKeyGuard(route: RouteEntry): GuardResult | undefined {
     const cfg = apiSettings(ctx.container);
     const keys = ctx.get(API_KEYS);
     const bearer = bearerOf(ctx.req);
+    const challenge = (value: string): Record<string, string> => (cfg.keys.wwwAuthenticate ? { 'www-authenticate': value } : {});
     if (bearer === undefined || !keys.format.owns(bearer)) {
       if (!only) return next();
       const missing = await mappedErrors<never>(ctx, cfg, () => {
-        throw new HttpError(401, 'api.key.missing', `Send an API key: Authorization: Bearer ${keys.format.cfg.prefix}...`, { headers: { 'www-authenticate': 'Bearer' } });
+        throw new HttpError(401, 'api.key.missing', `Send an API key: Authorization: Bearer ${keys.format.cfg.prefix}...`, { headers: challenge('Bearer') });
       });
       return missing;
     }
@@ -373,7 +375,7 @@ export function apiKeyGuard(route: RouteEntry): GuardResult | undefined {
       const found = await keys.verify(bearer);
       if (found === undefined) {
         await countBadBearer(ctx, cfg.badBearer);
-        throw new HttpError(401, 'api.key.invalid', 'The API key is not valid, revoked or expired', { headers: { 'www-authenticate': 'Bearer error="invalid_token"' } });
+        throw new HttpError(401, 'api.key.invalid', 'The API key is not valid, revoked or expired', { headers: challenge('Bearer error="invalid_token"') });
       }
       ctx.actor = keyActor(found, 'api-key', cfg.scopes.aliases);
       ctx.container.instance(TENANT_SCOPE, tenantScope(found.tenantId));

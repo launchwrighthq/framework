@@ -1,18 +1,22 @@
 // The attempt part of `WebhookService`: one signed HTTP attempt of a delivery, its outcome, the
 // next attempt, the failure marks of the endpoint and the prune of old rows.
 import { type Db, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { backoffMs, writeOutbox } from '@launchwrighthq/queue';
 import { and, eq, lt, sql } from 'drizzle-orm';
 import { endpointFailing, type EndpointFailingPayload } from '../events.mts';
 import { deliveries, type DeliveryRow, endpoints, type EndpointRow } from '../schema.mts';
 import { type AttemptOutcome, attemptDelivery } from './attempt.mts';
+import type { ResolveContext } from './resolvers.mts';
 import { bareHost, endpointUrlShape } from './url.mts';
 import type { WebhookOutbox } from './webhook-outbox.mts';
-import { secretAad, type WebhookStore } from './webhook-store.mts';
+import { publicEndpoint, secretAad, type WebhookStore } from './webhook-store.mts';
 import type { Delivery } from './webhooks.mts';
 
 type RecordChanges = Pick<DeliveryRow, 'status' | 'responseCode' | 'durationMs' | 'error' | 'nextAttemptAt'> & { deliveredAt?: Date | null };
+
+/** What an attempt does before its HTTP call: send `body`, end the delivery, or wait `holdMs`. */
+type Prepared = { kind: 'send'; body: string } | { kind: 'fail'; error: string } | { kind: 'hold'; error: string };
 
 function safeHost(url: string): string {
   return URL.canParse(url) ? bareHost(new URL(url)) : '(unparseable)';
@@ -35,12 +39,11 @@ export class WebhookAttempts {
     if (!delivery || delivery.status !== 'pending' || delivery.attempt !== attempt - 1) return undefined;
     const endpoint = await this.store.endpointsOf(this.store.deps.db, tenantId).first(eq(endpoints.id, delivery.endpointId));
     if (!endpoint) return undefined;
-    const ended = (error: string) => this.finish(tenantId, delivery, attempt, { status: 'failed', responseCode: null, durationMs: null, error, nextAttemptAt: null });
-    if (!endpoint.active) return ended('webhooks.endpoint.inactive: the endpoint is turned off');
-    const body = await this.bodyOf(tenantId, delivery);
-    // The source of a resolved payload is gone: the delivery ends, and the endpoint is not at fault.
-    if (body === null) return ended('webhooks.source.gone: the resolver found no source');
-    const outcome = await this.attempt(endpoint, delivery, body);
+    const ready = await this.prepare(tenantId, endpoint, delivery);
+    if (ready.kind === 'hold') return this.hold(tenantId, delivery, attempt, ready.error);
+    // An endpoint that is off, or a source that is gone: the delivery ends, and the endpoint is not at fault.
+    if (ready.kind === 'fail') return this.finish(tenantId, delivery, attempt, { status: 'failed', responseCode: null, durationMs: null, error: ready.error, nextAttemptAt: null });
+    const outcome = await this.attempt(endpoint, delivery, ready.body);
     const now = new Date(this.store.deps.io.now());
     if (outcome.kind === 'delivered') {
       const row = await this.store.deps.db.transaction(async (tx) => {
@@ -66,8 +69,8 @@ export class WebhookAttempts {
       outcome: outcome.kind,
     });
     const gone = outcome.status !== null && this.store.cfg.disableOn.includes(outcome.status);
-    const retry = !gone && outcome.kind === 'retry' && attempt < this.store.maxAttempts();
-    const nextAt = retry ? this.nextAttemptAt(delivery, attempt, now, outcome.retryAfterMs) : null;
+    const retry = !gone && (outcome.kind === 'retry' || this.store.cfg.retry.on === 'any') && attempt < this.store.maxAttempts();
+    const nextAt = retry ? this.nextAttemptAt(delivery, attempt, now, outcome.kind === 'retry' ? outcome.retryAfterMs : undefined) : null;
     return this.store.deps.db.transaction(async (tx) => {
       const row = await this.record(tx, tenantId, delivery, attempt, now, {
         status: retry ? 'pending' : 'failed',
@@ -128,25 +131,60 @@ export class WebhookAttempts {
   }
 
   /**
-   * The body of this attempt: the stored body, or the body that the resolver of the event builds
-   * now. Null when the resolver finds no source. A resolver that throws fails the job, and the
-   * queue runs the job again.
+   * What this attempt does before its HTTP call. It sends the stored body, or the body that the
+   * resolver of the event builds now. An endpoint that is off or that the gate refuses gives the
+   * kind of `webhooks.inactive`. A resolver that finds no source fails. A gate or a resolver that
+   * throws holds the attempt.
    */
-  async bodyOf(tenantId: string, delivery: DeliveryRow): Promise<string | null> {
-    if (delivery.body !== null) return delivery.body;
+  async prepare(tenantId: string, endpoint: EndpointRow, delivery: DeliveryRow): Promise<Prepared> {
+    const ctx: ResolveContext = { tenantId, deliveryId: delivery.id, event: delivery.event };
+    const inactive = this.store.cfg.inactive;
+    if (!endpoint.active) return { kind: inactive, error: 'webhooks.endpoint.inactive: the endpoint is turned off' };
+    const gate = this.store.gate;
+    if (gate !== undefined) {
+      const open = await this.guarded('gate', ctx, () => gate(publicEndpoint(endpoint), ctx));
+      if ('error' in open) return { kind: 'hold', error: open.error };
+      if (!open.value) return { kind: inactive, error: 'webhooks.endpoint.gated: the gate refused the endpoint' };
+    }
+    if (delivery.body !== null) return { kind: 'send', body: delivery.body };
     const resolve = this.store.resolvers.get(delivery.event);
     if (resolve === undefined) {
       throw new LaunchwrightError('webhooks.resolver.missing', `Webhook delivery ${delivery.id} of event "${delivery.event}" has no stored body, and the event has no resolver.`, {
         context: { deliveryId: delivery.id, event: delivery.event },
       });
     }
-    const data = await resolve(delivery.ref, { tenantId, deliveryId: delivery.id, event: delivery.event });
-    if (data === null || data === undefined) return null;
-    return this.outbox.renderBody(delivery.eventId, delivery.event, delivery.id, delivery.createdAt.toISOString(), data);
+    const data = await this.guarded('resolver', ctx, () => resolve(delivery.ref, ctx));
+    if ('error' in data) return { kind: 'hold', error: data.error };
+    if (data.value === null || data.value === undefined) return { kind: 'fail', error: 'webhooks.source.gone: the resolver found no source' };
+    return { kind: 'send', body: this.outbox.renderBody(delivery.eventId, delivery.event, delivery.id, delivery.createdAt.toISOString(), data.value) };
+  }
+
+  /** Runs a gate or a resolver of the project. An error goes to the log, and its result is the error text of a hold. */
+  private async guarded<T>(what: 'gate' | 'resolver', ctx: ResolveContext, fn: () => T | Promise<T>): Promise<{ value: T } | { error: string }> {
+    try {
+      return { value: await fn() };
+    } catch (cause) {
+      this.store.deps.log?.warn(`webhooks: the ${what} threw, so the attempt waits`, { ...ctx, error: messageOf(cause) });
+      return { error: `webhooks.${what}.failed: the ${what} threw` };
+    }
+  }
+
+  /**
+   * Holds attempt `attempt`: the same attempt runs again after `webhooks.holdMs`. The attempt count,
+   * the due time and the failure count stay, and `error` says why. A compare-and-set as in `record`.
+   */
+  async hold(tenantId: string, delivery: DeliveryRow, attempt: number, error: string): Promise<Delivery | undefined> {
+    const at = new Date(this.store.deps.io.now() + this.store.cfg.holdMs);
+    return this.store.deps.db.transaction(async (tx) => {
+      const [row] = await this.store.deliveriesOf(tx, tenantId).update({ error }, eq(deliveries.id, delivery.id), eq(deliveries.status, 'pending'), eq(deliveries.attempt, attempt - 1));
+      // The running job keeps the dedupe key of this attempt, so the held job needs a key of its own.
+      if (row) await this.outbox.enqueue(tx, tenantId, delivery.id, attempt, at, `${delivery.id}:${attempt}:${at.getTime()}`);
+      return row;
+    });
   }
 
   /** The HTTP attempt with `body`. */
-  async attempt(endpoint: EndpointRow, delivery: DeliveryRow, body: string): Promise<AttemptOutcome> {
+  async attempt(endpoint: EndpointRow, delivery: Pick<DeliveryRow, 'id' | 'event'>, body: string): Promise<AttemptOutcome> {
     let secret: string;
     try {
       endpointUrlShape(endpoint.url, this.store.cfg.allowHttp);

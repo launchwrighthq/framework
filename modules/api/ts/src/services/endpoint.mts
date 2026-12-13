@@ -9,6 +9,7 @@ import { type ApiConfig, apiConfig } from '../config.mts';
 import { actorScopes, callerKey, rbacActor } from './actor.mts';
 import { ApiError, errorResponse, errorsMapped } from './errors.mts';
 import { withIdempotency } from './idempotency.mts';
+import type { JsonSchema } from './openapi.mts';
 import { scopesAllow } from './scopes.mts';
 
 export { ApiError } from './errors.mts';
@@ -62,6 +63,11 @@ export interface McpOptions {
    * and DELETE. A GET tool is read-only and refuses them (`api.mcp.annotations`).
    */
   annotations?: { destructive?: boolean; idempotent?: boolean };
+  /**
+   * The JSON Schema of the tool input as it is, in place of the one that zod gives for `input`.
+   * Its `type` must be `object`. The tool still adds `confirm` and `idempotencyKey` where they apply.
+   */
+  inputSchema?: JsonSchema;
 }
 
 /** What `endpoint()` takes. */
@@ -93,6 +99,11 @@ export interface EndpointDef<I extends z.ZodType, O extends z.ZodType> {
   authorize?: 'rbac' | 'scopes';
   /** The status of a successful answer with a body. Default: 200. */
   status?: number;
+  /**
+   * `false`: the module stores and replays nothing for `Idempotency-Key`, and the MCP tool takes
+   * no `idempotencyKey` argument. The handler reads the header or the argument itself.
+   */
+  idempotency?: false;
   /** Requests and answers for the docs. */
   examples?: EndpointExample[];
   /** The errors the endpoint answers, for the docs. */
@@ -123,6 +134,8 @@ export interface EndpointMeta {
   readonly deprecated: boolean;
   readonly authorize?: 'rbac' | 'scopes';
   readonly status: number;
+  /** False when the endpoint leaves `Idempotency-Key` to its handler. */
+  readonly idempotency: boolean;
   readonly examples: readonly EndpointExample[];
   readonly errors: readonly EndpointErrorDoc[];
   readonly meta?: Readonly<Record<string, unknown>>;
@@ -359,7 +372,7 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
     const textKeys = new Set([...Object.keys(ctx.query), ...Object.keys(ctx.params)]);
     const headers: Record<string, string> = def.deprecated ? { deprecation: 'true' } : {};
     try {
-      const key = ctx.req.headers.get('idempotency-key');
+      const key = def.idempotency === false ? null : ctx.req.headers.get('idempotency-key');
       if (key !== null && UNSAFE_METHODS.has(ctx.req.method)) {
         const done = await withIdempotency(ctx, key, `${ctx.req.method} ${ctx.url.pathname}`, raw, () => run(ctx, raw, { textKeys }));
         if (done.value instanceof Response) return done.value;
@@ -392,6 +405,7 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
     deprecated: def.deprecated ?? false,
     ...(def.authorize !== undefined ? { authorize: def.authorize } : {}),
     status,
+    idempotency: def.idempotency !== false,
     examples: def.examples ?? [],
     errors: def.errors ?? [],
     ...(def.meta !== undefined ? { meta: def.meta } : {}),

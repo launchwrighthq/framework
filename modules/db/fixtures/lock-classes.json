@@ -8,5 +8,6 @@
   "payments.charge": 7321011,
   "notify.dedupe": 7321020,
   "notify.cap": 7321021,
+  "notify.subscription": 7321022,
   "tenancy.domain": 7321100
 }

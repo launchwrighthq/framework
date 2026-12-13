@@ -65,7 +65,7 @@ async def test_a_plan_with_max_zero_releases_an_idle_host_at_the_next_pass() -> 
     assert await run.run_once() == []
     source.next = PassValues(plan=plan(pool={"min": 0, "max": 0}))
     applied = await run.run_once()
-    assert [a.action for a in applied] == [Release(host, "speech", "idle")]
+    assert [a.action for a in applied] == [Release(host, "speech", "max")]
     assert f.plan.pools["speech"].max == 0
 
 

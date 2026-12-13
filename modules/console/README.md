@@ -244,8 +244,9 @@ per key from `describe()` of the config module. A feature flag (type `flag`) sho
 with its rollout: every user, a percent of the users or tenants, or listed ids. Every save and
 every reset asks for a reason. Each save writes the `audit` row `console.settings.set`, and each
 reset `console.settings.reset` (config `console.settings.auditActions` renames both): entity `config`, the key as the entity id, `{ value }` in force
-before and after, and `meta` `{ reason, scope }` (a reset adds `removed`). A write to a custom
-scope adds `scopeId` to `meta`.
+before and after, and `meta` `{ reason, scope }` (a reset adds `removed`). The row also holds the
+reason in its `reason` column and the client address (`ctx.ip`) in its `ip` column. A write to a
+custom scope adds `scopeId` to `meta`.
 
 ### Audit page
 

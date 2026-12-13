@@ -31,6 +31,13 @@ describe('apiProvider', () => {
     expect(make({ idempotency: { ttlHours: 0 } })).toThrow(/api\.idempotency\.ttlHours/);
   });
 
+  it('refuses an OAuth token prefix that is not url-safe or that the key prefix claims', () => {
+    const make = (api: unknown) => () => createApp({ providers, config: { db: { driver: 'pglite' }, api }, env: 'local', logger: quiet });
+    expect(make({ oauth: { tokenPrefixes: { access: 'rm oat_' } } })).toThrow(/api\.oauth\.tokenPrefixes\.access/);
+    expect(make({ oauth: { tokenPrefixes: { refresh: 'rm_ort' } } })).toThrow(/api\.oauth\.tokenPrefixes\.refresh/);
+    expect(make({ keys: { prefix: 'rm_' }, oauth: { tokenPrefixes: { access: 'rm_oat_' } } })).toThrow(/api\.oauth\.tokenPrefixes\.access.*keys\.prefix/);
+  });
+
   it('refuses api.mcp.version with a message that names the stamp', () => {
     const make = () => createApp({ providers, config: { db: { driver: 'pglite' }, api: { mcp: { version: '2.0.0' } } }, env: 'local', logger: quiet });
     expect(make).toThrow(BootError);

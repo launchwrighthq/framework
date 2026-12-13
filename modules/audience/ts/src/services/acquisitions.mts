@@ -51,13 +51,12 @@ function clickIdName(touch: FirstTouch, utm: Record<string, string>): string | n
 
 /**
  * The source input of a visitor's first touch and held referral. `utm` takes `utm_source` or
- * `source` (and the same for medium and campaign). `userAgent`, `landing` and `startParam` are
- * read when a client stored them in the first touch; `startParam` also from the referral.
+ * `source` (and the same for medium and campaign). `POST /auth/visitor` of `auth` stores
+ * `userAgent`, `landing` and the checked `startParam`; `startParam` also comes from the referral.
  */
 export function sourceInputOf(touch: FirstTouch | null, referral: Record<string, unknown> | null, surface: string | null = null): SourceInput {
   if (touch === null && referral === null) return { ...NO_FACTS, surface };
   const t = touch ?? {};
-  const extra = t as Record<string, unknown>;
   const utm = t.utm ?? {};
   return {
     referral,
@@ -66,9 +65,9 @@ export function sourceInputOf(touch: FirstTouch | null, referral: Record<string,
     utmCampaign: text(utm.utm_campaign) ?? text(utm.campaign),
     clickIdName: clickIdName(t, utm),
     referrer: text(t.referrer),
-    userAgent: text(extra.userAgent),
-    landing: text(extra.landing),
-    startParam: text(extra.startParam) ?? text(referral?.startParam),
+    userAgent: text(t.userAgent),
+    landing: text(t.landing),
+    startParam: text(t.startParam) ?? text(referral?.startParam),
     surface: text(t.surface) ?? surface,
   };
 }

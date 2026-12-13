@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.28.0 (2026-12-13)
+
+### Features
+- let IntervalRunner.every take an interval function read before each wait (f6062b9)
+
 ## 0.24.0 (2026-12-11)
 
 ### Breaking changes

@@ -1,7 +1,8 @@
 // The handoff between surfaces: web login, PWA claim, the Telegram confirm of a
-// visitor and its poll, and the bearer session of a Mini App or a native app.
+// visitor and its poll, the first touch of a visitor, and the bearer session of a Mini App or a
+// native app.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { authRoutes, LINK_TOKENS, SESSIONS, USERS } from '../../../src/index.mts';
+import { authRoutes, LINK_TOKENS, SESSIONS, USERS, VISITORS } from '../../../src/index.mts';
 import { closeApps, Jar, lastLinkToken, TENANT, type TestApp, testApp } from '../../support/app.mts';
 
 let t: TestApp;
@@ -66,6 +67,45 @@ describe('POST /auth/handoff', () => {
     const res = await browser.post(t, '/auth/handoff', { target: 'app' });
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe('auth.handoff.target');
+  });
+});
+
+describe('POST /auth/visitor', () => {
+  const UA = 'Mozilla/5.0 (iPhone) Instagram 300.0';
+
+  async function firstTouchOf(jar: Jar): Promise<unknown> {
+    return (await t.app.get(VISITORS).find(TENANT, jar.cookies.get('__Host-lw_visitor') ?? ''))?.firstTouch;
+  }
+
+  it('stores the landing path of a same-origin Referer and the user agent of the request', async () => {
+    const browser = new Jar({ headers: { 'user-agent': UA, referer: 'https://app.example.com/series/7?utm_source=ig&lw_login=secret' } });
+    const res = await browser.post(t, '/auth/visitor', { surface: 'browser', utm: { utm_source: 'ig' }, landing: '/other' });
+    expect(res.status).toBe(200);
+    expect(await firstTouchOf(browser)).toEqual({ surface: 'browser', utm: { utm_source: 'ig' }, landing: '/series/7', userAgent: UA });
+  });
+
+  it('takes the landing path of the body when the Referer is of another origin', async () => {
+    const browser = new Jar({ headers: { 'user-agent': UA, referer: 'https://www.google.com/' } });
+    await browser.post(t, '/auth/visitor', { referrer: 'https://www.google.com/', landing: '/pricing?ref=x' });
+    expect(await firstTouchOf(browser)).toEqual({ referrer: 'https://www.google.com/', landing: '/pricing', userAgent: UA });
+  });
+
+  it('refuses a user agent or a start parameter in the body', async () => {
+    expect((await new Jar().post(t, '/auth/visitor', { userAgent: 'x' })).status).toBe(400);
+    expect((await new Jar().post(t, '/auth/visitor', { startParam: 'promo42' })).status).toBe(400);
+  });
+
+  it('keeps the first touch with facts when a later touch comes', async () => {
+    const browser = new Jar({ headers: { 'user-agent': UA } });
+    await browser.post(t, '/auth/visitor', { landing: '/first' });
+    await browser.post(t, '/auth/visitor', { landing: '/second', channel: 'ads' });
+    expect(await firstTouchOf(browser)).toEqual({ landing: '/first', userAgent: UA });
+  });
+
+  it('answers 404 to initData when the telegram-initdata method is off', async () => {
+    const res = await new Jar().post(t, '/auth/visitor', { initData: 'auth_date=1&hash=x' });
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('auth.method.off');
   });
 });
 

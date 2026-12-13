@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.28.0 (2026-12-13)
+
+### Features
+- add the entity sort field and AuditLog.count of the query filters (5629665)
+
 ## 0.26.0 (2026-12-13)
 
 ### Features

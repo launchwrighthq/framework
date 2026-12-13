@@ -19,7 +19,7 @@ Append-only audit log: one row per mutation with the actor, the impersonator, th
 
 | Part | TS | Python |
 |---|---|---|
-| Log | token `AUDIT`, `AuditLog` (`record`, `query`, `distinct`, `exportCsv`, `prune`), `AuditService` | `AuditLog` (`record`, `record_sync`, `query`, `query_sync`, `distinct`, `distinct_sync`, `export_csv`, `export_csv_sync`), `AuditEntry`, `build_record`, `record_sync`, `record` |
+| Log | token `AUDIT`, `AuditLog` (`record`, `query`, `count`, `distinct`, `exportCsv`, `prune`), `AuditService` | `AuditLog` (`record`, `record_sync`, `query`, `query_sync`, `count`, `count_sync`, `distinct`, `distinct_sync`, `export_csv`, `export_csv_sync`), `AuditEntry`, `build_record`, `record_sync`, `record` |
 | Read | `likePattern` | `AuditQuery`, `AuditPage`, `AuditRow`, `Order`, `build_query`, `query_sync`, `query`, `build_distinct`, `distinct_sync`, `distinct`, `DistinctField`, `DISTINCT_FIELDS`, `build_export`, `export_csv_sync`, `export_csv`, `like_pattern`, `SEARCH_COLUMNS` |
 | CSV | `csvCell`, `CSV_HEADER` | `csv_cell`, `CSV_HEADER` |
 | System rows | `SYSTEM_TENANT_ID`, `Actor.system(name)` | `SYSTEM_TENANT_ID`, `Actor.system(name)` |

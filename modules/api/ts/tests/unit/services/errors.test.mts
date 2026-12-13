@@ -2,7 +2,7 @@
 // scope-only check. fixtures/wire/contract.json holds the wire examples.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildHonoApp, HttpError, routes } from '@launchwrighthq/http';
+import { buildHonoApp, HTTP_ERROR_BODY, HttpError, routes } from '@launchwrighthq/http';
 import { ACCOUNTS } from '@launchwrighthq/kernel';
 import { RBAC } from '@launchwrighthq/rbac';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -14,7 +14,15 @@ interface Wire {
   config: Record<string, unknown>;
   keyPattern: string;
   bodies: Record<string, { status: number; body: unknown }>;
+  invalidKeyText: string;
+  invalidKeyExchanges: Array<{ request: { method: string; path: string; headers: Record<string, string> }; answer: { status: number; headers: Record<string, string>; body: unknown } }>;
 }
+
+/** The answer headers that a wire recording keeps. */
+const RECORDED_HEADERS = ['content-type', 'www-authenticate', 'retry-after', 'location', 'pragma'];
+
+const recordedHeaders = (res: Response): Record<string, string> =>
+  Object.fromEntries(RECORDED_HEADERS.flatMap((name) => (res.headers.has(name) ? [[name, res.headers.get(name) as string]] : [])));
 
 const wire = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'fixtures', 'wire', 'contract.json'), 'utf8')) as Wire;
 
@@ -107,6 +115,17 @@ describe('the sample wire contract', () => {
     const t = await bootWire();
     const res = await hono(t).request('/v1/notes/c1', { headers: bearer('ap_live_Ab3d_Q2x7Lm0Pq9Rs8Tu7Vw6Xy5Za4Bc3De2F') });
     expect({ status: res.status, body: await res.json() }).toEqual(wire.bodies.invalidKey);
+  });
+
+  it('answers both invalid_key exchanges as recorded, without WWW-Authenticate', async () => {
+    const t = await bootWire();
+    // The recorded server words the refusal itself, so a shaper gives its text.
+    t.app.instance(HTTP_ERROR_BODY, (e) => (e.code === 'invalid_key' ? { error: { code: e.code, message: wire.invalidKeyText } } : undefined));
+    const app = hono(t);
+    for (const { request, answer } of wire.invalidKeyExchanges) {
+      const res = await app.request(request.path, { method: request.method, headers: request.headers });
+      expect({ status: res.status, headers: recordedHeaders(res), body: await res.json() }).toEqual(answer);
+    }
   });
 
   it('answers the key of a blocked account with account_suspended', async () => {

@@ -120,7 +120,8 @@ A page below 1 or a page size outside the limit throws `db.page.invalid`. `limit
 schema. The framework lists take the same `page` and `pageSize`, for example
 `UserRepository.page(tenantId, { q, page, pageSize })` of `auth`. Its `q` goes through
 `searchWhere` of `@launchwrighthq/db`, and `where` and `matches` add the conditions of the
-named list filters.
+named list filters. A module below `auth` adds the users that its own data finds, such as a
+Telegram handle, with `app.get(USER_SEARCH).addSearch(hook)` of `@launchwrighthq/db`.
 
 A list that also gives the count of every match returns `Paged<T>`: `{ rows, total }`. A keyset
 list that pages after the last row passes a cursor. `encodeCursor(parts)` gives the cursor text of

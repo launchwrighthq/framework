@@ -4,6 +4,7 @@ import type { Db } from './services/client.mts';
 import type { TableMap } from './services/names.mts';
 import type { TenantScope } from './services/tenant.mts';
 import type { UserDataHookRegistry } from './services/user-data.mts';
+import type { UserSearchHooks } from './services/user-search.mts';
 
 /** The project database. */
 export const DB = token<Db>('db');
@@ -30,3 +31,9 @@ export const ACCOUNT_FOLD_HOOKS = token<FoldHookRegistry>('auth.fold-hooks');
  * the app has it: `if (app.has(USER_DATA)) app.get(USER_DATA).register(hook)`.
  */
 export const USER_DATA = token<UserDataHookRegistry>('auth.user-data');
+
+/**
+ * The users search hooks: the users list of `auth`, which binds it. A module adds its hook in
+ * `boot()` when the app has it: `if (app.has(USER_SEARCH)) app.get(USER_SEARCH).addSearch(hook)`.
+ */
+export const USER_SEARCH = token<UserSearchHooks>('auth.user-list-filters');

@@ -93,6 +93,41 @@ The page draws each card head and its placeholder at once. The range select stay
 no card reads its figures, until `options` answers. Each placeholder takes the height of the
 loaded card: a bar list keeps the height of its row limit and the Others row.
 
+## Volume
+
+The playground seed `audience-volume` writes 50 000 users over 90 days: visitors with first
+touches, acquisitions, about 58 000 devices, Telegram and web push rows, and 350 000 active days.
+The test `playground/tests/integration/audience-volume.test.mts` times each card request on it,
+with the answer cache cleared before each request. Without `LW_TEST_AUDIENCE_VOLUME=1` it seeds
+1 000 users on PGlite.
+
+```bash
+cd playground && LW_TEST_AUDIENCE_VOLUME=1 lw test tests/integration/audience-volume.test.mts
+```
+
+Readings of 2026-12-13, on a devbox host with 48 CPUs at a load average of 41 to 110, with
+PostgreSQL 16.16. Each cell is the slowest request of the card, over `30d` and `all` and, for an
+acquisition card, over New and Active. "Cache cold" is the state that the jobs keep: the rollups
+cover the range and the snapshots are fresh. "No job run" is the state before the first run of
+the rollup and snapshot jobs, where each read counts live.
+
+| Card | Cache cold (ms) | No job run (ms) |
+|---|---|---|
+| Geo (`new`) | 347 | 322 |
+| Users by search engine | 480 | 1 470 |
+| Users by social media | 482 | 1 029 |
+| Users by source | 568 | 1 378 |
+| Users by channel | 562 | 1 493 |
+| Devices | 27 | 454 |
+| Notifications | 17 | 731 |
+| Languages | 16 | 502 |
+| SEO keywords | 165 | 130 |
+| Pages by SEO | 50 | 43 |
+
+The Active count reads the distinct users of the range first and then joins their acquisitions:
+one row per user, not one per active day. Before that change, Active on `30d` gave 504 after the
+request timeout at this volume.
+
 ## Config keys
 
 Section `audience`:

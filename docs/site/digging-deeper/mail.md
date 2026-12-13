@@ -294,7 +294,11 @@ await mail.suppressions.add('ada@example.com', 'unsubscribe', { source: 'link' }
 
 `suppressions.fromEvents(events)` adds the recipient of each bounced and complained webhook event.
 `mail.onSent(hook)` adds a hook that runs after each send that worked. A hook that throws is logged
-as `mail.sent_hook.failed`, and the send stays sent.
+as `mail.sent_hook.failed`, and the send stays sent. `mail.onFailed(hook)` adds a hook that runs
+after each send that the transport refused or could not make. It gets the message, the error, its
+`code` and its `status`, then `send` throws the error. A send inside a transaction passes it as
+`send(message, driver, { tx })`: the suppression check and each hook get `tx`, so a hook writes its
+row in the caller's transaction.
 
 Each change of the list emits an event: `addressSuppressed` when a row is added or its reason
 `unsubscribe` becomes a reason that blocks every message, and `addressUnsuppressed` when a row goes.

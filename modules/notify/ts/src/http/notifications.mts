@@ -12,8 +12,8 @@ import type { InboxCursor, InboxItem } from '../services/inbox.mts';
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 import type { Mute } from '../services/mutes.mts';
 import type { NotifyService } from '../services/notify.mts';
-import type { Subscription, SubscriptionOwner } from '../services/subscriptions.mts';
-import { NOTIFY, NOTIFY_ACCOUNTS } from '../tokens.mts';
+import { type Subscription, subscriptionKey, type SubscriptionOwner } from '../services/subscriptions.mts';
+import { type AccountDevice, NOTIFY, NOTIFY_ACCOUNTS } from '../tokens.mts';
 
 const MODES = ['off', 'instant', 'hourly', 'daily', 'default'] as const;
 
@@ -55,12 +55,12 @@ function clockOf(ctx: RequestContext): Clock {
   return ctx.container.has(CLOCK) ? ctx.get(CLOCK) : systemClock;
 }
 
-/** Turns a refusal of the service (`notify.type.unknown`, `notify.preference.*`, `notify.quiet.invalid`, ...) into a 400. */
+/** Turns a refusal of the service (`notify.type.unknown`, `notify.preference.*`, `notify.quiet.invalid`, ...) into a 400. A config fault (`notify.subscription.index`) stays a 500. */
 async function refused<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (err) {
-    if (err instanceof LaunchwrightError && !(err instanceof HttpError) && err.code.startsWith('notify.')) {
+    if (err instanceof LaunchwrightError && !(err instanceof HttpError) && err.code.startsWith('notify.') && err.code !== 'notify.subscription.index') {
       throw new HttpError(err.code === 'notify.subscription.taken' ? 409 : 400, err.code, err.message, { cause: err });
     }
     throw err;
@@ -76,8 +76,31 @@ function muteView(m: Mute): Record<string, unknown> {
   return { id: m.id, type: m.type, subject: m.subject === '' ? null : m.subject, until: m.until?.toISOString() ?? null, createdAt: m.createdAt.toISOString() };
 }
 
-function subscriptionView(s: Subscription): Record<string, unknown> {
-  return { id: s.id, channel: s.channel, deviceId: s.deviceId, createdAt: s.createdAt.toISOString(), lastSentAt: s.lastSentAt?.toISOString() ?? null };
+/** The name of an `auth` device: its own name, else `<browser> on <os>`, else null. */
+function deviceLabel(d: AccountDevice | undefined): string | null {
+  if (d === undefined) return null;
+  if (d.name !== null) return d.name;
+  if (d.browser !== null && d.os !== null) return `${d.browser} on ${d.os}`;
+  return d.browser ?? d.os;
+}
+
+/** `label` is the name of the row's `auth` device. `current` is true for the address of the calling browser. */
+function subscriptionView(s: Subscription, devices: AccountDevice[], current: string | undefined): Record<string, unknown> {
+  return {
+    id: s.id,
+    channel: s.channel,
+    deviceId: s.deviceId,
+    label: deviceLabel(devices.find((d) => d.id === s.deviceId)),
+    current: current !== undefined && subscriptionKey(s.channel, s.address) === current,
+    createdAt: s.createdAt.toISOString(),
+    lastSentAt: s.lastSentAt?.toISOString() ?? null,
+  };
+}
+
+/** The `auth` devices of a signed-in user, or none without `NOTIFY_ACCOUNTS`. */
+async function devicesOf(ctx: RequestContext, owner: SubscriptionOwner, tenantId: string | null): Promise<AccountDevice[]> {
+  if (!('userId' in owner) || tenantId === null || !ctx.container.has(NOTIFY_ACCOUNTS)) return [];
+  return ctx.get(NOTIFY_ACCOUNTS).devices(tenantId, owner.userId);
 }
 
 /** `GET /v1/notifications/inbox?unread=&before=&limit=`: the newest items first, and the unread count. */
@@ -253,7 +276,7 @@ async function subscribeAs(ctx: RequestContext, owner: SubscriptionOwner, input:
           }
           return notify.subscriptions.subscribeAs(owner, body.channel, body.token, opts);
         });
-  return Response.json(subscriptionView(sub), { status: 201 });
+  return Response.json(subscriptionView(sub, await devicesOf(ctx, owner, tenantId), subscriptionKey(sub.channel, sub.address)), { status: 201 });
 }
 
 /**
@@ -288,14 +311,26 @@ export async function removePushSubscription({ ctx, input }: HandlerArgs): Promi
   return new Response(null, { status: 204 });
 }
 
+/** `DELETE /v1/notifications/push-subscriptions/:id`: removes one push subscription of the user by its id. */
+export async function deletePushSubscription({ ctx }: HandlerArgs): Promise<Response> {
+  const id = ctx.params.id ?? '';
+  if (!z.uuid().safeParse(id).success || !(await service(ctx).subscriptions.unsubscribeById({ userId: actorOf(ctx).userId }, id))) {
+    throw new HttpError(404, 'notify.subscription.not-found', 'No such push subscription of this user');
+  }
+  return new Response(null, { status: 204 });
+}
+
 /**
- * `GET /v1/notifications/devices`: the user's devices of `auth`, each with its push
- * subscriptions, and the subscriptions of no known device.
+ * `GET /v1/notifications/devices?current=`: the user's devices of `auth`, each with its push
+ * subscriptions, and the subscriptions of no known device. `current` is the push endpoint (or the
+ * token) of the calling browser: its subscription has `current: true`.
  */
-export async function listDevices({ ctx }: HandlerArgs): Promise<Record<string, unknown>> {
+export async function listDevices({ ctx, input }: HandlerArgs): Promise<Record<string, unknown>> {
   const actor = actorOf(ctx);
+  const { current } = parse(z.object({ current: z.string().min(1).max(2048).optional() }), input);
   const subs = await service(ctx).subscriptions.list(actor.userId);
-  const devices = ctx.container.has(NOTIFY_ACCOUNTS) ? await ctx.get(NOTIFY_ACCOUNTS).devices(actor.tenantId, actor.userId) : [];
+  const devices = await devicesOf(ctx, { userId: actor.userId }, actor.tenantId);
+  const view = (s: Subscription) => subscriptionView(s, devices, current);
   const known = new Set(devices.map((d) => d.id));
   return {
     devices: devices.map((d) => ({
@@ -305,9 +340,9 @@ export async function listDevices({ ctx }: HandlerArgs): Promise<Record<string, 
       browser: d.browser,
       os: d.os,
       lastSeenAt: d.lastSeenAt.toISOString(),
-      subscriptions: subs.filter((s) => s.deviceId === d.id).map(subscriptionView),
+      subscriptions: subs.filter((s) => s.deviceId === d.id).map(view),
     })),
-    unassigned: subs.filter((s) => s.deviceId === null || !known.has(s.deviceId)).map(subscriptionView),
+    unassigned: subs.filter((s) => s.deviceId === null || !known.has(s.deviceId)).map(view),
   };
 }
 

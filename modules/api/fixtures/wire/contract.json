@@ -1,5 +1,5 @@
 {
-  "source": "A sample /v1 wire contract: error codes, the nested body of /v1 and the flat body of the session routes, colon scopes, and keys of the form ap_live_<4 base62>_<32 base62>.",
+  "source": "A sample /v1 wire contract: error codes, the nested body of /v1 and the flat body of the session routes, colon scopes, keys of the form ap_live_<4 base62>_<32 base62>, and the 401 answers of a server that sends no WWW-Authenticate and its own message.",
   "config": {
     "errorCodes": {
       "api.input.invalid": "bad_request",
@@ -10,7 +10,7 @@
       "api.rate.limited": "rate_limited"
     },
     "errorBody": { "default": "nested", "groups": { "session": "flat" } },
-    "keys": { "prefix": "ap_live_", "lookupLength": 4, "separator": "_", "secretLength": 32, "alphabet": "base62" },
+    "keys": { "prefix": "ap_live_", "lookupLength": 4, "separator": "_", "secretLength": 32, "alphabet": "base62", "wwwAuthenticate": false },
     "scopes": { "aliases": { "notes:read": "notes.read", "notes:write": "notes.write" } },
     "authorize": "scopes"
   },
@@ -21,5 +21,16 @@
     "invalidKey": { "status": 401, "body": { "error": { "code": "invalid_key", "message": "The API key is not valid, revoked or expired" } } },
     "accountSuspended": { "status": 403, "body": { "error": { "code": "account_suspended", "message": "The account of this key or token is blocked or deleted" } } },
     "flatMissingScope": { "status": 403, "body": { "error": "missing_scope" } }
-  }
+  },
+  "invalidKeyText": "the key or token is missing, wrong or revoked",
+  "invalidKeyExchanges": [
+    {
+      "request": { "method": "GET", "path": "/v1/notes/c1", "headers": {} },
+      "answer": { "status": 401, "headers": { "content-type": "application/json" }, "body": { "error": { "code": "invalid_key", "message": "the key or token is missing, wrong or revoked" } } }
+    },
+    {
+      "request": { "method": "GET", "path": "/v1/notes/c1", "headers": { "authorization": "Bearer ap_live_Ab3d_Q2x7Lm0Pq9Rs8Tu7Vw6Xy5Za4Bc3De2F" } },
+      "answer": { "status": 401, "headers": { "content-type": "application/json" }, "body": { "error": { "code": "invalid_key", "message": "the key or token is missing, wrong or revoked" } } }
+    }
+  ]
 }

@@ -6,6 +6,7 @@ sources:
   - modules/api/ts/src/services/versions.mts
   - modules/api/ts/src/services/catalogue.mts
   - modules/api/ts/src/services/endpoint.mts
+  - modules/api/ts/src/services/oauth.mts
   - modules/api/ts/src/commands/contract.command.mts
   - modules/http/ts/src/services/routes.mts
   - playground/apps/api/src/routes.mts
@@ -26,6 +27,7 @@ synced:
 - [Retiring a Version](#retiring-a-version)
 - [The Catalogue](#the-catalogue)
   - [Docs and llms.txt](#docs-and-llms-txt)
+  - [MCP Clients and OAuth Tokens](#mcp-oauth-tokens)
 - [Typed Clients](#typed-clients)
 - [Testing](#testing)
 - [Reference](#reference)
@@ -193,6 +195,46 @@ entries with one tool name throw `api.catalogue.duplicate` when the catalogue bu
 An unknown or retired version answers 404 on the docs routes. Config `api.title`,
 `api.description` and `api.baseUrl` set the title, the description and the public origin in these
 documents.
+
+### MCP Clients and OAuth Tokens {#mcp-oauth-tokens}
+
+`POST /mcp` serves the tools of the catalogue to an MCP client. The client sends an API key or an
+OAuth access token as its bearer. The module mints each OAuth token with a prefix of config
+`api.oauth.tokenPrefixes`: `lwo_at_` for an access token and `lwo_rt_` for a refresh token. `/mcp`
+refuses an access token without its prefix, and `POST /oauth/token` refuses such a refresh token.
+
+The `podcasts` API moves from an older server that minted `pc_oat_` and `pc_ort_` tokens. The move
+copies each old token into `api_oauth_tokens` with the SHA-256 of the whole token. Then the config
+sets the old prefixes:
+
+```ts
+// launchwright.config.ts
+modules: {
+  api: {
+    oauth: { tokenPrefixes: { access: 'pc_oat_', refresh: 'pc_ort_' } },
+  },
+},
+```
+
+A connected client keeps its tokens, and its new tokens have the same form. A prefix has 2 to 16
+url-safe characters and ends in `_`. An access prefix that starts with `api.keys.prefix` fails
+boot, because `/mcp` gives such a bearer to the key check.
+
+The old server had its own form for other answers too. These keys keep each form:
+
+| Key | Keeps |
+|---|---|
+| `api.oauth.tokenPrefixes.code`, `.client`, `api.oauth.clientIdBody: 'uuid'` | The form of new codes and client ids, for example `pc_client_<uuid>`. |
+| `api.oauth.scopes` | The order of `scopes_supported`, and `scope` in the register answer. |
+| `api.mcp.serverVersion` | The `serverInfo.version` of `initialize`, in place of the `VERSION` file. |
+| `api.mcp.instructions` as a function | Instructions that follow live config: `initialize` calls the function with the request context. |
+| `mcp: { inputSchema }` on an endpoint | The tool input schema of the old converter, as it is. |
+| `api.keys.wwwAuthenticate: false` | A key refusal without the `WWW-Authenticate` header. |
+| `idempotency: false` on an endpoint | An `Idempotency-Key` that the handler stores itself. |
+
+A consent page that offers levels, such as read and write, grants the scopes of the level. It
+calls `decide(actor, id, 'allow', undefined, { scopes })` of `OAUTH`, and the token gets that list
+in its order.
 
 ## Typed Clients {#typed-clients}
 

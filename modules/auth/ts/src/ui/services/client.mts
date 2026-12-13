@@ -175,6 +175,10 @@ export interface VisitorTouch {
   utm?: Record<string, string>;
   referrer?: string;
   clickId?: string;
+  /** The landing path. A same-origin `Referer` header wins over it. */
+  landing?: string;
+  /** The Mini App `initData`. The server checks it and keeps its start parameter. */
+  initData?: string;
 }
 
 /** The session of `GET /auth/session`. `banner` is true during an impersonation. */

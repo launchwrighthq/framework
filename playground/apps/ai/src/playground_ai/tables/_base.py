@@ -1127,6 +1127,7 @@ notify_subscriptions = sa.Table(
     sa.Column('last_sent_at', sa.DateTime(timezone=True), nullable=True),
     sa.Index('notify_subscriptions_tenant_id_index', 'tenant_id', unique=False),
     sa.Index('notify_subscriptions_channel_address_index', 'channel', 'address', unique=True),
+    sa.Index('notify_subscriptions_owner', 'channel', 'address', 'user_id', unique=True),
     sa.Index('notify_subscriptions_user_id_channel_index', 'user_id', 'channel', unique=False),
     sa.Index('notify_subscriptions_visitor_id_index', 'visitor_id', unique=False),
     sa.Index('notify_subscriptions_device_id_index', 'device_id', unique=False),

@@ -4,6 +4,27 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.28.0 (2026-12-13)
+
+### Features
+- playground: mount the audit console part and add a widget with a range (5fa84df)
+- playground: turn on the audience module with a sample extension (3f96ce6)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `api` | 0.28.0 | [CHANGELOG.md](modules/api/CHANGELOG.md) |
+| `audience` | 0.28.0 | [CHANGELOG.md](modules/audience/CHANGELOG.md) |
+| `audit` | 0.28.0 | [CHANGELOG.md](modules/audit/CHANGELOG.md) |
+| `auth` | 0.28.0 | [CHANGELOG.md](modules/auth/CHANGELOG.md) |
+| `console` | 0.28.0 | [CHANGELOG.md](modules/console/CHANGELOG.md) |
+| `db` | 0.28.0 | [CHANGELOG.md](modules/db/CHANGELOG.md) |
+| `mail` | 0.28.0 | [CHANGELOG.md](modules/mail/CHANGELOG.md) |
+| `notify` | 0.28.0 | [CHANGELOG.md](modules/notify/CHANGELOG.md) |
+| `queue` | 0.28.0 | [CHANGELOG.md](modules/queue/CHANGELOG.md) |
+| `referrals` | 0.28.0 | [CHANGELOG.md](modules/referrals/CHANGELOG.md) |
+| `ui` | 0.28.0 | [CHANGELOG.md](modules/ui/CHANGELOG.md) |
+| `webhooks` | 0.28.0 | [CHANGELOG.md](modules/webhooks/CHANGELOG.md) |
+
 ## 0.27.0 (2026-12-13)
 
 ### Features

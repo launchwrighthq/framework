@@ -1,6 +1,7 @@
 // `pnpm lw-release` on a temp copy of the framework layout: the framework
 // layout of the changelogs, the framework copies and the gate as the verify command.
 import { describe, expect, it } from 'vitest';
+import { OBSERVE_VERSION_SOURCE } from '../../../repo/check-version.mts';
 import { FRAMEWORK_HARNESS } from '../../../repo/framework-config.mts';
 import { frameworkRelease } from '../../../repo/release.mts';
 import { frameworkFiles, frameworkRepo } from './support/framework-repo.mts';
@@ -33,17 +34,25 @@ describe('frameworkRelease', () => {
     expect(root).not.toContain('add the stamp section');
   });
 
-  it('moves the framework copies and leaves the playground copy alone', async () => {
+  it('moves the framework copies and leaves the stamped manifests, the pyproject files and the playground copy alone', async () => {
     const r = await releasedRepo();
     expect(r.read('VERSION')).toBe('0.2.0\n');
-    expect(JSON.parse(r.read('modules/http/ts/package.json')).version).toBe('0.2.0');
-    expect(r.read('modules/kernel/py/pyproject.toml')).toContain('version = "0.2.0"');
+    expect(JSON.parse(r.read('cli/package.json')).version).toBe('0.2.0');
+    expect(r.read(OBSERVE_VERSION_SOURCE)).toContain('PACKAGE_VERSION = "0.2.0"');
+    expect(r.read('modules/kernel/py/pyproject.toml')).toContain('version = "0.0.0"');
+    expect(r.read('pyproject.toml')).toContain('version = "0.0.0"');
+    expect(JSON.parse(r.read('modules/http/ts/package.json')).version).toBe('0.0.0');
     expect(r.read('playground/apps/ai/pyproject.toml')).toContain('version = "0.1.0"');
   });
 
-  it('runs the framework gate as the verify command, then tags', async () => {
+  it('commits VERSION, the changelogs and the version copies only', async () => {
     const r = await releasedRepo();
-    expect(r.commands.at(-1)).toBe(FRAMEWORK_HARNESS.gateCommand);
+    expect(r.git('show', '--name-only', '--format=', 'HEAD').split('\n').sort()).toEqual(['CHANGELOG.md', 'VERSION', 'cli/package.json', 'modules/kernel/CHANGELOG.md', OBSERVE_VERSION_SOURCE]);
+  });
+
+  it('runs no uv lock and the framework gate as the verify command, then tags', async () => {
+    const r = await releasedRepo();
+    expect(r.commands).toEqual([FRAMEWORK_HARNESS.gateCommand]);
     expect(r.git('describe', '--exact-match', 'HEAD')).toBe('v0.2.0');
   });
 

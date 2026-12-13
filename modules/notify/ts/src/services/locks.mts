@@ -9,6 +9,8 @@ export const DEDUPE_LOCK = lockClass('notify.dedupe');
  * route jobs plan one slot each. A send locks `hashtext('budget:<user id>:<channel>')`.
  */
 export const CAP_LOCK = lockClass('notify.cap');
+/** The advisory lock class of a subscription save: `hashtext('<channel>:<address>')`. */
+export const SUBSCRIPTION_LOCK = lockClass('notify.subscription');
 
 /**
  * Takes the transaction lock `(cls, hashtext(key))` of each key in one statement. Postgres runs a
