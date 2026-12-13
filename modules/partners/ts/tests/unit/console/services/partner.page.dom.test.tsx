@@ -1,0 +1,82 @@
+/** @jsxImportSource react */
+// One partner in the operator console in jsdom: the head with the active switch, the Members tab
+// through the twin routes, and the sign-in doors of the Settings tab.
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PartnerView } from '../../../../src/console/index.mts';
+import { PARTNER_LEAF_NAMES } from '../../../../src/services/leaves.mts';
+import { mountOperator, TENANT } from '../../../support/console.tsx';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const MILA: PartnerView = {
+  id: '0190f0f0-0000-7000-8000-0000000000f1',
+  tenantId: TENANT,
+  slug: 'mila-reads',
+  name: 'Mila Reads',
+  status: 'active',
+  house: false,
+  ownerId: 'u-mila',
+  ownerName: 'Mila Reyes',
+  ownerEmail: null,
+  members: 0,
+  features: [],
+  links: 0,
+  users: 0,
+  integrations: [],
+  offers: [],
+  netMinor: 0,
+  grossMinor: 0,
+  currency: 'USD',
+  createdAt: '2026-09-03T10:00:00.000Z',
+  removedAt: null,
+};
+const OWNER = { id: 'owner', userId: 'u-mila', name: 'Mila Reyes', email: null, owner: true, permissions: [...PARTNER_LEAF_NAMES], addedAt: MILA.createdAt, lastSeenAt: null };
+const LINK = { url: 'https://partners.example.com/enter#t=abc', expiresAt: '2026-12-13T14:00:00.000Z' };
+const ALL = ['partners.read', 'partners.write', 'partners.login_as'];
+
+describe('Partner page', () => {
+  it('shows the Members tab through the twin route of the partner', async () => {
+    const calls = mountOperator('/partners/mila-reads', ALL, {
+      'GET /partners/mila-reads': MILA,
+      'GET /partners/mila-reads/members': { rows: [OWNER], leaves: [...PARTNER_LEAF_NAMES], held: [...PARTNER_LEAF_NAMES] },
+    });
+    expect(await screen.findByRole('heading', { name: 'Mila Reads' })).toBeTruthy();
+    const grid = await screen.findByRole('table', { name: 'Members' });
+    expect(within(grid).getByText('Mila Reyes')).toBeTruthy();
+    expect(calls.some((c) => c.path === '/partners/mila-reads/members')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Add member' })).toBeTruthy();
+  });
+
+  it('asks before it turns the partner off', async () => {
+    const calls = mountOperator('/partners/mila-reads/settings', ALL, { 'GET /partners/mila-reads': MILA, 'POST /partners/mila-reads/active': { ...MILA, status: 'inactive' } });
+    fireEvent.click(await screen.findByRole('switch', { name: 'Active' }));
+    const confirm = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Turn off' }));
+    await waitFor(() => expect(calls.filter((c) => c.path === '/partners/mila-reads/active').map((c) => c.body)).toEqual([{ active: false }]));
+  });
+
+  it('shows a minted sign-in link once in a dialog', async () => {
+    const calls = mountOperator('/partners/mila-reads/settings', ALL, { 'GET /partners/mila-reads': MILA, 'POST /partners/mila-reads/sign-in-link': LINK });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign-in link' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Sign-in link' });
+    expect(within(dialog).getByText(LINK.url)).toBeTruthy();
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual(['/partners/mila-reads/sign-in-link']);
+  });
+
+  it('opens the Log in as link in a new window', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    mountOperator('/partners/mila-reads/settings', ALL, { 'GET /partners/mila-reads': MILA, 'POST /partners/mila-reads/login-as': LINK });
+    fireEvent.click(await screen.findByRole('button', { name: 'Log in as' }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith(LINK.url, '_blank', 'noopener'));
+  });
+
+  it('hides the sign-in doors from an operator without partners.login_as', async () => {
+    mountOperator('/partners/mila-reads/settings', ['partners.read', 'partners.write'], { 'GET /partners/mila-reads': MILA });
+    expect(await screen.findByRole('button', { name: 'Remove partner' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Log in as' })).toBeNull();
+  });
+});

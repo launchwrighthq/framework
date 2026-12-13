@@ -11,8 +11,9 @@ import { clearPollCache, refreshAll, usePoll } from './data.mts';
 import { HeaderItems } from './header-items.tsx';
 import { Icon } from './icons.tsx';
 import { activeNavItem, crumbTrail } from './nav-active.mts';
+import { Landing } from './landing.tsx';
 import { PageActionsContext, usePageActionsSlot } from './page-actions.tsx';
-import { resolveRoute, type RouteTable } from './route-table.mts';
+import { landingPath, resolveRoute, type RouteTable } from './route-table.mts';
 import { Link, RouteParams, useLocation } from './router.tsx';
 import { SIDEBAR_ID, Sidebar, useSidebarRail } from './sidebar.tsx';
 import { isStaleChunk, type StaleBundleReload } from './stale-bundle.mts';
@@ -123,10 +124,57 @@ export function ReleaseToast(): ReactNode {
   );
 }
 
-/** A banner over every page while the operator acts as another user, with a button that ends it. */
-export function ImpersonationBanner(): ReactNode {
+/** Closes the window that a Log in as session opened. A window that the script did not open stays, and shows the signed-out screen. */
+function closeWindow(): void {
+  window.close();
+}
+
+/**
+ * The banner of a Log in as session of a console kind: whose console, who is in it, and End. End
+ * signs the session out and closes the window that the operator console opened.
+ */
+function LoginAsBanner({ loginAs, signOut, close }: { loginAs: { org: string; operator: string | null }; signOut: (() => Promise<void>) | null; close: () => void }): ReactNode {
+  const { t, toasts } = useConsole();
+  const [busy, setBusy] = useState(false);
+  const end = (): void => {
+    setBusy(true);
+    (signOut ?? (() => Promise.resolve()))().then(
+      () => {
+        setBusy(false);
+        close();
+      },
+      (err: unknown) => {
+        setBusy(false);
+        toasts.push({ message: t('console.write.failed', { message: errorText(err) }), tone: 'error' });
+      },
+    );
+  };
+  const text = loginAs.operator === null ? t('console.shell.loginAsUnnamed', { org: loginAs.org }) : t('console.shell.loginAs', { org: loginAs.org, operator: loginAs.operator });
+  return (
+    <div className="lw-console-banner lw-console-impersonation" role="alert" data-testid="console-login-as">
+      <span>{text}</span>
+      <Button size="sm" variant="secondary" loading={busy} onClick={end}>
+        {t('console.shell.loginAsEnd')}
+      </Button>
+    </div>
+  );
+}
+
+export interface ImpersonationBannerProps {
+  /** The sign-out call that End of a Log in as session runs. */
+  signOut?: (() => Promise<void>) | null;
+  /** Runs after End. Default: `window.close()`. */
+  close?: () => void;
+}
+
+/**
+ * A banner over every page while the operator acts as another user, with a button that ends it.
+ * In a Log in as session of a console kind (`me.loginAs`), it names the organisation and the operator.
+ */
+export function ImpersonationBanner({ signOut = null, close = closeWindow }: ImpersonationBannerProps = {}): ReactNode {
   const { client, me, t, toasts, refreshMe } = useConsole();
   const [busy, setBusy] = useState(false);
+  if (me.loginAs !== undefined) return <LoginAsBanner loginAs={me.loginAs} signOut={signOut} close={close} />;
   if (me.actor.impersonatorId === null) return null;
   const canStop = me.modules.includes('auth');
   const stop = (): void => {
@@ -292,12 +340,13 @@ export function Shell({ table, brand, staleBundle, signOut }: ShellProps): React
   const meta = match?.route.meta;
   const active = useMemo(() => activeNavItem(location, table), [location, table]);
   const title = meta ? t(meta.title ?? meta.nav?.label ?? '') : '';
+  const landing = pathname === '/' && match === null ? landingPath(table) : null;
   return (
     <div className="lw-console" data-nav={navOpen ? 'open' : 'closed'} data-rail={rail ? 'true' : undefined}>
       <Sidebar nav={table.nav} brand={brand} active={active} signOut={signOut ?? null} rail={rail} onRailChange={setRail} />
       <div className="lw-console-scrim" aria-hidden="true" onClick={() => setNavOpen(false)} />
       <div className="lw-console-main">
-        <ImpersonationBanner />
+        <ImpersonationBanner signOut={signOut ?? null} />
         <ReleaseToast />
         <header className="lw-console-header">
           <button
@@ -330,6 +379,8 @@ export function Shell({ table, brand, staleBundle, signOut }: ShellProps): React
                   <Page />
                 </RouteParams>
               </PageBoundary>
+            ) : landing !== null ? (
+              <Landing to={landing} />
             ) : (
               <NotFound />
             )}

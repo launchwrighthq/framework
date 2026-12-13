@@ -31,9 +31,11 @@ export { TelegramOidcMethod, telegramOidcConfig } from './drivers/method/telegra
 export { endImpersonation, impersonationCookies, ORIGIN_COOKIE, OIDC_COOKIE, SECOND_FACTOR_COOKIE, signInRequest, TRUSTED_COOKIE } from './http/handlers.mts';
 export { authIdentityPermissions, authPermissions } from './permissions.mts';
 export { AUTH_MAIL_TEMPLATES, authProvider } from './provider.mts';
-export { type AuthRouteOptions, authRoutes, authRouteTable } from './routes.mts';
+export { type AuthRouteOptions, authRoutes, authRouteTable, consoleKindRoutes, consoleKindRouteTable } from './routes.mts';
 export {
   authTables,
+  type ConsoleLinkIntent,
+  consoleLinks,
   devices,
   emailCodes,
   events,
@@ -61,6 +63,19 @@ export {
   type SignInRequest,
 } from './services/auth.mts';
 export { DbChallengeStore } from './services/challenges.mts';
+export {
+  type ConsoleKind,
+  type ConsoleKindInput,
+  ConsoleKindRegistry,
+  type ConsoleLinkKind,
+  type ConsolePrincipal,
+  type ConsoleSessionInput,
+  OPERATOR_KIND,
+  type PrincipalQuery,
+  type PrincipalResolver,
+} from './services/console-kinds.mts';
+export { type ConsoleLimit, type ConsoleLinkFilter, type ConsoleLinkRow, ConsoleLinkService, type MintedConsoleLink, type NewConsoleLink } from './services/console-links.mts';
+export { type AccessFilter, ConsoleSessionService, type Entered, type EnterRequest } from './services/console-sessions.mts';
 export { type AudienceSettings, DEFAULT_AUDIENCE, routeAudience, sessionAudience } from './services/audiences.mts';
 export { attachSession, permissionGuard, requestTenant, sessionActorOf, sessionGuard, sessionGuardFor } from './services/guard.mts';
 export { AuthMethodManager } from './services/methods.mts';
@@ -129,6 +144,9 @@ export {
   AUTH_METHODS,
   AUTH_SECOND_FACTORS,
   AUTH_USER_DATA_HOOKS,
+  CONSOLE_KINDS,
+  CONSOLE_LINKS,
+  CONSOLE_SESSIONS,
   DEVICES,
   LINK_TOKENS,
   SESSIONS,

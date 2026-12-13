@@ -2425,6 +2425,142 @@
     },
     {
       "module": "auth",
+      "key": "console_links",
+      "identifier": "auth_console_links",
+      "name": "auth_console_links",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "tokenHash",
+          "name": "token_hash",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": true,
+          "default": null
+        },
+        {
+          "key": "kind",
+          "name": "kind",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "consoleKind",
+          "name": "console_kind",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "userId",
+          "name": "user_id",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "principalId",
+          "name": "principal_id",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "intent",
+          "name": "intent",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'{}'::jsonb"
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        },
+        {
+          "key": "expiresAt",
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "spentAt",
+          "name": "spent_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": null,
+          "columns": [
+            "tenant_id",
+            "user_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": null,
+          "columns": [
+            "expires_at"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "auth",
       "key": "devices",
       "identifier": "auth_devices",
       "name": "auth_devices",
@@ -3699,6 +3835,33 @@
           "primaryKey": false,
           "unique": false,
           "default": "'default'"
+        },
+        {
+          "key": "consoleKind",
+          "name": "console_kind",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "principalId",
+          "name": "principal_id",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "idleMs",
+          "name": "idle_ms",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
         }
       ],
       "primaryKey": [],
@@ -3721,6 +3884,14 @@
           "name": null,
           "columns": [
             "device_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": null,
+          "columns": [
+            "console_kind",
+            "principal_id"
           ],
           "unique": false
         }
@@ -8157,6 +8328,495 @@
       "indexes": [],
       "uniques": [],
       "foreignKeys": []
+    },
+    {
+      "module": "partners",
+      "key": "members",
+      "identifier": "partners_members",
+      "name": "partners_members",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "partnerId",
+          "name": "partner_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "userId",
+          "name": "user_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "permissions",
+          "name": "permissions",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'[]'::jsonb"
+        },
+        {
+          "key": "addedBy",
+          "name": "added_by",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "addedAt",
+          "name": "added_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        },
+        {
+          "key": "removedAt",
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "removedBy",
+          "name": "removed_by",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "partners_members_user_live",
+          "columns": [
+            "tenant_id",
+            "user_id"
+          ],
+          "unique": true,
+          "where": "removed_at is null"
+        },
+        {
+          "name": "partners_members_partner",
+          "columns": [
+            "partner_id",
+            "added_at"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "partners",
+      "key": "partners",
+      "identifier": "partners_partners",
+      "name": "partners_partners",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "slug",
+          "name": "slug",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "name",
+          "name": "name",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "ownerId",
+          "name": "owner_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "status",
+          "name": "status",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'active'"
+        },
+        {
+          "key": "house",
+          "name": "house",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "false"
+        },
+        {
+          "key": "broadcastsEnabled",
+          "name": "broadcasts_enabled",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "false"
+        },
+        {
+          "key": "paymentsVisible",
+          "name": "payments_visible",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "false"
+        },
+        {
+          "key": "apiEnabled",
+          "name": "api_enabled",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "false"
+        },
+        {
+          "key": "landingBuilder",
+          "name": "landing_builder",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "false"
+        },
+        {
+          "key": "botsEnabled",
+          "name": "bots_enabled",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "false"
+        },
+        {
+          "key": "maxLinks",
+          "name": "max_links",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "maxDomains",
+          "name": "max_domains",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "maxIntegrations",
+          "name": "max_integrations",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "maxPostbacks",
+          "name": "max_postbacks",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "landingGenerationsPerDay",
+          "name": "landing_generations_per_day",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "broadcastsPerDay",
+          "name": "broadcasts_per_day",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "apiLightPerHour",
+          "name": "api_light_per_hour",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "apiHeavyPerHour",
+          "name": "api_heavy_per_hour",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "apiWritePerHour",
+          "name": "api_write_per_hour",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "payoutModel",
+          "name": "payout_model",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'off'"
+        },
+        {
+          "key": "shareBp",
+          "name": "share_bp",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
+        },
+        {
+          "key": "cpaRule",
+          "name": "cpa_rule",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'each'"
+        },
+        {
+          "key": "payoutDays",
+          "name": "payout_days",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "30"
+        },
+        {
+          "key": "cpaHoldDays",
+          "name": "cpa_hold_days",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
+        },
+        {
+          "key": "minRequestMinor",
+          "name": "min_request_minor",
+          "type": "bigint",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "currency",
+          "name": "currency",
+          "type": "char(3)",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'USD'"
+        },
+        {
+          "key": "payoutRail",
+          "name": "payout_rail",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "payoutAddress",
+          "name": "payout_address",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null,
+          "personal": "null"
+        },
+        {
+          "key": "createdBy",
+          "name": "created_by",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        },
+        {
+          "key": "updatedAt",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        },
+        {
+          "key": "removedAt",
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "partners_partners_slug_live",
+          "columns": [
+            "tenant_id",
+            "slug"
+          ],
+          "unique": true,
+          "where": "status <> 'removed'"
+        },
+        {
+          "name": "partners_partners_owner_live",
+          "columns": [
+            "tenant_id",
+            "owner_id"
+          ],
+          "unique": true,
+          "where": "status <> 'removed'"
+        },
+        {
+          "name": "partners_partners_tenant_status",
+          "columns": [
+            "tenant_id",
+            "status"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": [],
+      "checks": [
+        {
+          "name": "partners_partners_payout_days",
+          "expression": "payout_days >= 7"
+        },
+        {
+          "name": "partners_partners_share_bp",
+          "expression": "share_bp between 0 and 10000"
+        },
+        {
+          "name": "partners_partners_status",
+          "expression": "status in ('active', 'inactive', 'removed')"
+        }
+      ]
     },
     {
       "module": "payments",

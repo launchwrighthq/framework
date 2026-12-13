@@ -1963,6 +1963,97 @@ importers:
         specifier: ^5.1.0
         version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(jsdom@31.0.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
 
+  modules/partners/ts:
+    dependencies:
+      '@launchwrighthq/api':
+        specifier: workspace:*
+        version: link:../../api/ts
+      '@launchwrighthq/audit':
+        specifier: workspace:*
+        version: link:../../audit/ts
+      '@launchwrighthq/auth':
+        specifier: workspace:*
+        version: link:../../auth/ts
+      '@launchwrighthq/cache':
+        specifier: workspace:*
+        version: link:../../cache/ts
+      '@launchwrighthq/console':
+        specifier: workspace:*
+        version: link:../../console/ts
+      '@launchwrighthq/db':
+        specifier: workspace:*
+        version: link:../../db/ts
+      '@launchwrighthq/http':
+        specifier: workspace:*
+        version: link:../../http/ts
+      '@launchwrighthq/kernel':
+        specifier: workspace:*
+        version: link:../../kernel/ts
+      '@launchwrighthq/rbac':
+        specifier: workspace:*
+        version: link:../../rbac/ts
+      '@launchwrighthq/referrals':
+        specifier: workspace:*
+        version: link:../../referrals/ts
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+    devDependencies:
+      '@launchwrighthq/config':
+        specifier: workspace:*
+        version: link:../../config/ts
+      '@launchwrighthq/mail':
+        specifier: workspace:*
+        version: link:../../mail/ts
+      '@launchwrighthq/queue':
+        specifier: workspace:*
+        version: link:../../queue/ts
+      '@launchwrighthq/secrets':
+        specifier: workspace:*
+        version: link:../../secrets/ts
+      '@launchwrighthq/telegram':
+        specifier: workspace:*
+        version: link:../../telegram/ts
+      '@launchwrighthq/testing':
+        specifier: workspace:*
+        version: link:../../testing/ts
+      '@launchwrighthq/ui':
+        specifier: workspace:*
+        version: link:../../ui/ts
+      '@testing-library/dom':
+        specifier: ^10.4.0
+        version: 10.4.2
+      '@testing-library/react':
+        specifier: ^16.3.0
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/jsdom':
+        specifier: ^30.0.0
+        version: 30.0.0
+      '@types/node':
+        specifier: ^22.19.0
+        version: 22.20.5
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: ^31.0.0
+        version: 31.0.0
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.0
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(jsdom@31.0.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+
   modules/payments/ts:
     dependencies:
       '@launchwrighthq/audit':
@@ -2968,6 +3059,9 @@ importers:
       '@launchwrighthq/ops':
         specifier: workspace:*
         version: link:../modules/ops/ts
+      '@launchwrighthq/partners':
+        specifier: workspace:*
+        version: link:../modules/partners/ts
       '@launchwrighthq/payments':
         specifier: workspace:*
         version: link:../modules/payments/ts
@@ -3185,6 +3279,9 @@ importers:
       '@launchwrighthq/ops':
         specifier: workspace:*
         version: link:../../../modules/ops/ts
+      '@launchwrighthq/partners':
+        specifier: workspace:*
+        version: link:../../../modules/partners/ts
       '@launchwrighthq/payments':
         specifier: workspace:*
         version: link:../../../modules/payments/ts
@@ -3331,6 +3428,9 @@ importers:
       '@launchwrighthq/modals':
         specifier: workspace:*
         version: link:../../../modules/modals/ts
+      '@launchwrighthq/partners':
+        specifier: workspace:*
+        version: link:../../../modules/partners/ts
       '@launchwrighthq/referrals':
         specifier: workspace:*
         version: link:../../../modules/referrals/ts

@@ -1,8 +1,9 @@
 {
   "name": "@launchwrighthq/console",
-  "version": "0.28.0",
+  "version": "0.0.0",
   "license": "MIT",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.mts",
     "./schema": "./src/schema.mts",

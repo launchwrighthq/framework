@@ -38,6 +38,7 @@
     { "path": "./modules/notify/ts" },
     { "path": "./modules/observe/ts" },
     { "path": "./modules/ops/ts" },
+    { "path": "./modules/partners/ts" },
     { "path": "./modules/payments/ts" },
     { "path": "./modules/perf/ts" },
     { "path": "./modules/proxy/ts" },

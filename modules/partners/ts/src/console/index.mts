@@ -1,0 +1,36 @@
+// @launchwrighthq/partners/console: the operator endpoints of `partners`. The pages are in
+// `@launchwrighthq/partners/console/react`. The twin routes of the partner pages come from
+// `partnerConsoleRoutes(app)` of `@launchwrighthq/partners/partner`.
+import type { ConsoleExtension } from '@launchwrighthq/console';
+import { createPartner, getPartner, listPartners, partnerOfUser, removePartner, setPartnerActive, setPartnerOwner, updatePartner } from './http/partners.mts';
+import { mintLoginAs, mintSignInLink } from './http/sign-in.mts';
+
+export { partnerSchema, type PartnerView, partnerView } from './http/partners.mts';
+export { signInLinkSchema, type SignInLinkView } from './http/sign-in.mts';
+
+/**
+ * The console endpoints under `/v1/console`:
+ * - `GET /partners` (`partners.read`, query `state`, `q`, `page`, `pageSize`), `POST /partners`
+ *   (`partners.write`, body `{ owner, slug, name, house? }`);
+ * - `GET /partners/:slug` (`partners.read`); `PATCH /partners/:slug` `{ name }`,
+ *   `PUT /partners/:slug/owner` `{ account }`, `POST /partners/:slug/active` `{ active }` and
+ *   `DELETE /partners/:slug` (`partners.write`);
+ * - `POST /partners/:slug/sign-in-link` and `POST /partners/:slug/login-as` (`partners.login_as`);
+ * - `GET /partner-of/:userId` (`partners.read`): the partner of a user, for the users page.
+ * Pass it to `consoleRoutes(app, { extensions: [partnersConsole] })`.
+ */
+export const partnersConsole: ConsoleExtension = {
+  module: 'partners',
+  endpoints(a) {
+    a.get('/partners', listPartners, { id: 'console.partners.list' });
+    a.post('/partners', createPartner, { id: 'console.partners.create' });
+    a.get('/partners/:slug', getPartner, { id: 'console.partners.get' });
+    a.patch('/partners/:slug', updatePartner, { id: 'console.partners.update' });
+    a.put('/partners/:slug/owner', setPartnerOwner, { id: 'console.partners.owner' });
+    a.post('/partners/:slug/active', setPartnerActive, { id: 'console.partners.active' });
+    a.delete('/partners/:slug', removePartner, { id: 'console.partners.remove' });
+    a.post('/partners/:slug/sign-in-link', mintSignInLink, { id: 'console.partners.sign-in-link' });
+    a.post('/partners/:slug/login-as', mintLoginAs, { id: 'console.partners.login-as' });
+    a.get('/partner-of/:userId', partnerOfUser, { id: 'console.partners.of-user' });
+  },
+};

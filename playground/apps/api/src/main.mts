@@ -46,6 +46,9 @@ import { notifyProvider, notifyRoutes } from '@launchwrighthq/notify';
 import { notifyConsole } from '@launchwrighthq/notify/console';
 import { observeProvider } from '@launchwrighthq/observe';
 import { opsProvider } from '@launchwrighthq/ops';
+import { partnersProvider, partnersRoutes } from '@launchwrighthq/partners';
+import { partnersConsole } from '@launchwrighthq/partners/console';
+import { partnerConsoleRoutes } from '@launchwrighthq/partners/partner';
 import { paymentsProvider, paymentsRoutes } from '@launchwrighthq/payments';
 import { perfProvider } from '@launchwrighthq/perf';
 import { proxyProvider } from '@launchwrighthq/proxy';
@@ -114,6 +117,7 @@ export const MODULE_PROVIDERS: Provider[] = [
   notifyProvider,
   observeProvider,
   opsProvider,
+  partnersProvider,
   paymentsProvider,
   perfProvider,
   proxyProvider,
@@ -193,8 +197,8 @@ export async function bootPlayground(opts: PlaygroundOptions = {}): Promise<App>
 
 /**
  * The route tables of a booted playground app: the project routes, then the module routes of
- * auth, payments, telegram, seo, renderer, qa, notify, abtests, modals, broadcasts, referrals, api
- * (catalogue, docs, MCP) and console.
+ * auth, payments, telegram, seo, renderer, qa, notify, abtests, modals, broadcasts, referrals,
+ * partners (with the partner console), api (catalogue, docs, MCP) and console.
  */
 export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable> {
   const installed = new Set(app.bindings().map((b) => b.boundBy));
@@ -211,6 +215,7 @@ export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable>
     ...(installed.has('modals') ? [modalsRoutes(app)] : []),
     ...(installed.has('broadcasts') ? [broadcastsRoutes(app)] : []),
     ...(installed.has('referrals') ? [referralsRoutes] : []),
+    ...(installed.has('partners') ? [partnersRoutes, ...partnerConsoleRoutes(app)] : []),
   ];
   const extensions = [
     ...(installed.has('audit') ? [auditConsole] : []),
@@ -225,6 +230,7 @@ export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable>
     ...(installed.has('modals') ? [modalsConsole] : []),
     ...(installed.has('broadcasts') ? [broadcastsConsole] : []),
     ...(installed.has('referrals') ? [referralsConsole] : []),
+    ...(installed.has('partners') ? [partnersConsole] : []),
     ...(installed.has('queue') ? [queueConsole] : []),
     ...(installed.has('audience') ? [audienceConsole] : []),
   ];

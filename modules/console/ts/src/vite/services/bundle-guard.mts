@@ -4,8 +4,8 @@ import { sep } from 'node:path';
 import type { Plugin } from 'vite';
 import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 
-/** A forbidden module: a part of its path (with `/` separators) or a RegExp on the path. */
-export type ForbiddenModule = string | RegExp;
+/** A forbidden module: a part of its path (with `/` separators), a RegExp on the path, or a test of the path. */
+export type ForbiddenModule = string | RegExp | ((path: string) => boolean);
 
 export interface BundleGuardOptions {
   /** The modules that no chunk of the build may carry. */
@@ -26,10 +26,26 @@ export function forbiddenIn(chunks: ReadonlyArray<{ fileName: string; moduleIds:
   for (const chunk of chunks) {
     for (const id of chunk.moduleIds) {
       const path = modulePath(id);
-      if (forbid.some((f) => (typeof f === 'string' ? path.includes(f) : f.test(path)))) found.add(`${path} (in ${chunk.fileName})`);
+      if (forbid.some((f) => (typeof f === 'string' ? path.includes(f) : f instanceof RegExp ? f.test(path) : f(path)))) found.add(`${path} (in ${chunk.fileName})`);
     }
   }
   return [...found].sort();
+}
+
+/** The fields of a build output that the guards read. */
+type BundleItem = { type: 'asset' } | { type: 'chunk'; fileName: string; moduleIds: readonly string[]; modules?: Readonly<Record<string, { renderedLength: number }>> };
+
+/**
+ * The chunks of a build with the modules that left code in them. A module whose code tree shaking
+ * removed stays in `moduleIds` with a rendered length of 0, and carries nothing.
+ */
+export function renderedChunks(bundle: Readonly<Record<string, BundleItem>>): Array<{ fileName: string; moduleIds: readonly string[] }> {
+  return Object.values(bundle).flatMap((out) => {
+    if (out.type !== 'chunk') return [];
+    const modules = out.modules;
+    const ids = modules === undefined ? out.moduleIds : out.moduleIds.filter((id) => (modules[id]?.renderedLength ?? 1) > 0);
+    return [{ fileName: out.fileName, moduleIds: ids }];
+  });
 }
 
 /**
@@ -43,8 +59,7 @@ export function bundleGuard(opts: BundleGuardOptions): Plugin {
     apply: 'build',
     enforce: 'post',
     generateBundle(_options, bundle) {
-      const chunks = Object.values(bundle).flatMap((out) => (out.type === 'chunk' ? [{ fileName: out.fileName, moduleIds: out.moduleIds }] : []));
-      const found = forbiddenIn(chunks, opts.forbid);
+      const found = forbiddenIn(renderedChunks(bundle), opts.forbid);
       if (found.length > 0) {
         this.error(`The ${opts.bundle ?? 'bundle'} carries ${found.length} forbidden module(s): ${found.join(', ')}`);
       }

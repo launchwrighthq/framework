@@ -108,6 +108,28 @@ describe('runRelease', () => {
     expect(opts.commands).toEqual([]);
   });
 
+  it('names each file that it writes and each lockfile command in the plan of a dry run', async () => {
+    const r = await released();
+    const opts = options(r, { dryRun: true });
+    runRelease(opts);
+    expect(opts.lines.filter((l) => /^(writes|runs) /.test(l))).toEqual([
+      'writes VERSION',
+      'writes package.json',
+      'writes pyproject.toml',
+      'writes apps/api/package.json',
+      'writes CHANGELOG.md',
+      'runs uv lock',
+    ]);
+  });
+
+  it('writes only the version fields that isCopy keeps, and commits only the files that changed', async () => {
+    const r = await released();
+    runRelease(options(r, { isCopy: (c) => c.file !== 'apps/api/package.json' }));
+    expect(r.read('apps/api/package.json')).toBe(workspace['apps/api/package.json']);
+    expect(r.read('package.json')).toBe(workspace['package.json'].replace('1.4.0', '1.5.0'));
+    expect(r.git('show', '--name-only', '--format=', 'HEAD').split('\n').sort()).toEqual(['CHANGELOG.md', 'VERSION', 'package.json', 'pyproject.toml']);
+  });
+
   it('refuses a dirty tree, another branch, no new commit and an existing tag', async () => {
     const dirty = await released();
     dirty.write('notes.txt', 'x\n');
@@ -139,6 +161,32 @@ describe('runRelease', () => {
     const opts = options(r);
     runRelease(opts);
     expect(opts.commands).toEqual(['pnpm install --lockfile-only', 'uv lock', 'lw verify']);
+  });
+
+  it('runs no uv lock when it writes no pyproject copy', async () => {
+    const r = await released();
+    const opts = options(r, { isCopy: (c) => c.kind !== 'pyproject.toml' });
+    runRelease(opts);
+    expect(opts.commands).toEqual(['lw verify']);
+    expect(r.read('pyproject.toml')).toBe(workspace['pyproject.toml']);
+  });
+
+  it('writes and commits a source copy, and runs no lockfile command for it', async () => {
+    const r = await released();
+    r.commit('chore: add the version module', { 'apps/api/version.py': 'VERSION = "1.4.0"\n' });
+    const opts = options(r, { sources: ['apps/api/version.py'], isCopy: (c) => c.kind === 'source' });
+    runRelease(opts);
+    expect(r.read('apps/api/version.py')).toBe('VERSION = "1.5.0"\n');
+    expect(r.git('show', '--name-only', '--format=', 'HEAD').split('\n').sort()).toEqual(['CHANGELOG.md', 'VERSION', 'apps/api/version.py']);
+    expect(opts.commands).toEqual(['lw verify']);
+  });
+
+  it('runs no pnpm lockfile command when it writes no package.json copy', async () => {
+    const r = await released();
+    r.commit('chore: add a lockfile', { 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" });
+    const opts = options(r, { isCopy: (c) => c.kind !== 'package.json' });
+    runRelease(opts);
+    expect(opts.commands).toEqual(['uv lock', 'lw verify']);
   });
 });
 

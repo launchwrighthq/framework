@@ -4,6 +4,10 @@
 import type { ComponentType } from 'react';
 
 const LEAF = /^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$/;
+const KIND = /^[a-z][a-z0-9-]*$/;
+
+/** The console kind of the operator console. A page without `kinds` is an operator page. */
+export const OPERATOR_KIND = 'operator';
 // `/`, or segments `/name` and `/:param`, with an optional last `/:name?`.
 const PATH = /^(?=\/)(?:\/|(?:\/(?:[a-z0-9-]+|:[a-zA-Z][a-zA-Z0-9]*))*(?:\/:[a-zA-Z][a-zA-Z0-9]*\?)?)$/;
 
@@ -54,6 +58,10 @@ export interface ConsolePageMeta {
   /** The section id: pages with one section share a tab bar. A label or an i18n key. Give it with `tab`. */
   readonly section?: string;
   readonly tab?: ConsoleTab;
+  /** The console kinds that mount the page, for example `['partner']`. Default `['operator']`. */
+  readonly kinds?: readonly string[];
+  /** A feature switch of the organisation (`me.features`). Off: the page is in neither the sidebar nor the route table. */
+  readonly feature?: string;
 }
 
 export type ConsolePageInput = Omit<ConsolePageMeta, 'scope'> & { scope?: PageScope };
@@ -69,8 +77,11 @@ function checkNav(meta: ConsolePageInput): void {
 /**
  * Declares the meta of a page. Throws for a path that is not `/a/b/:id` (with an optional last
  * `/:tab?`), for a permission that is not a leaf such as `area.verb`, for `section` without
- * `tab` or `tab` without `section`, and for a sidebar entry with an empty `parent` or `tab`.
+ * `tab` or `tab` without `section`, for a sidebar entry with an empty `parent` or `tab`, for an
+ * empty or bad `kinds` list, and for an empty `feature`. The bundler takes a call as pure, so a
+ * page module that no entry of a bundle uses leaves the bundle.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function consolePage(meta: ConsolePageInput): ConsolePageMeta {
   if (!PATH.test(meta.path)) {
     throw new Error(`Console page path "${meta.path}" is not valid. Use lower case segments and :params, for example /roles, /approvals/:id or /groups/:id/:tab?.`);
@@ -81,8 +92,12 @@ export function consolePage(meta: ConsolePageInput): ConsolePageMeta {
   if (meta.permission !== null && !LEAF.test(meta.permission)) {
     throw new Error(`Console page ${meta.path}: permission "${meta.permission}" is not a leaf such as area.verb.`);
   }
+  if (meta.kinds !== undefined && (meta.kinds.length === 0 || meta.kinds.some((k) => !KIND.test(k)))) {
+    throw new Error(`Console page ${meta.path}: "kinds" lists one or more console kinds such as operator or partner.`);
+  }
+  if (meta.feature === '') throw new Error(`Console page ${meta.path}: "feature" is empty.`);
   checkNav(meta);
-  return Object.freeze({ ...meta, scope: meta.scope ?? 'both' });
+  return Object.freeze({ ...meta, scope: meta.scope ?? 'both', kinds: Object.freeze([...(meta.kinds ?? [OPERATOR_KIND])]) });
 }
 
 /** A page file: `export const meta = consolePage(...)` and a default component. */

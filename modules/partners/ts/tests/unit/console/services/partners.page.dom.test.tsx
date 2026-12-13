@@ -1,0 +1,86 @@
+/** @jsxImportSource react */
+// The Partners page of the operator console in jsdom: the rows with their state and money, the
+// state filter, and the New partner dialog.
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { PartnerView } from '../../../../src/console/index.mts';
+import { mountOperator, TENANT } from '../../../support/console.tsx';
+
+afterEach(() => cleanup());
+
+const MILA: PartnerView = {
+  id: '0190f0f0-0000-7000-8000-0000000000f1',
+  tenantId: TENANT,
+  slug: 'mila-reads',
+  name: 'Mila Reads',
+  status: 'active',
+  house: false,
+  ownerId: 'u-mila',
+  ownerName: 'Mila Reyes',
+  ownerEmail: null,
+  members: 2,
+  features: [],
+  links: 0,
+  users: 0,
+  integrations: [],
+  offers: [],
+  netMinor: 1248020,
+  grossMinor: 1410200,
+  currency: 'USD',
+  createdAt: '2026-09-03T10:00:00.000Z',
+  removedAt: null,
+};
+
+describe('Partners page', () => {
+  it('lists each partner with its owner, its state and its net and gross revenue', async () => {
+    mountOperator('/partners', ['partners.read'], { 'GET /partners': { rows: [MILA], total: 1 } });
+    const grid = await screen.findByRole('table', { name: 'Partners' });
+    const row = (await within(grid).findByText('Mila Reads')).closest('tr') as HTMLElement;
+    expect(within(row).getByText('Mila Reyes')).toBeTruthy();
+    expect(within(row).getByText('Active')).toBeTruthy();
+    expect(within(row).getByText('12,480.20 USD')).toBeTruthy();
+    expect(within(row).getByText('gross 14,102.00 USD')).toBeTruthy();
+  });
+
+  it('gives a reader no New partner button', async () => {
+    mountOperator('/partners', ['partners.read'], { 'GET /partners': { rows: [MILA], total: 1 } });
+    await screen.findByRole('table', { name: 'Partners' });
+    expect(screen.queryByRole('button', { name: 'New partner' })).toBeNull();
+  });
+
+  it('creates a partner from the dialog with the owner, the slug and the name', async () => {
+    const calls = mountOperator('/partners', ['partners.read', 'partners.write'], { 'GET /partners': { rows: [], total: 0 }, 'POST /partners': MILA, 'GET /partners/mila-reads': MILA });
+    fireEvent.click(await screen.findByRole('button', { name: 'New partner' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New partner' });
+    fireEvent.change(within(dialog).getByLabelText('Owner account'), { target: { value: 'mila@example.com' } });
+    fireEvent.change(within(dialog).getByLabelText('Slug'), { target: { value: 'mila-reads' } });
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Mila Reads' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ owner: 'mila@example.com', slug: 'mila-reads', name: 'Mila Reads' }]));
+  });
+
+  it('keeps Create off for a slug of the wrong form', async () => {
+    mountOperator('/partners', ['partners.read', 'partners.write'], { 'GET /partners': { rows: [], total: 0 } });
+    fireEvent.click(await screen.findByRole('button', { name: 'New partner' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New partner' });
+    fireEvent.change(within(dialog).getByLabelText('Owner account'), { target: { value: 'mila@example.com' } });
+    fireEvent.change(within(dialog).getByLabelText('Slug'), { target: { value: '-x' } });
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Mila Reads' } });
+    expect((within(dialog).getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('shows the brand of the console in the dialog only when there is more than one brand', async () => {
+    const tenants = [
+      { id: TENANT, name: 'podcasts' },
+      { id: '0190f0f0-0000-7000-8000-000000000002', name: 'audiobooks' },
+    ];
+    mountOperator('/partners', ['partners.read', 'partners.write'], { 'GET /partners': { rows: [], total: 0 } }, { tenants });
+    fireEvent.click(await screen.findByRole('button', { name: 'New partner' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New partner' });
+    expect(((await within(dialog).findByLabelText('Brand')) as HTMLInputElement).value).toBe('podcasts (default)');
+    cleanup();
+    mountOperator('/partners', ['partners.read', 'partners.write'], { 'GET /partners': { rows: [], total: 0 } });
+    fireEvent.click(await screen.findByRole('button', { name: 'New partner' }));
+    expect(within(await screen.findByRole('dialog', { name: 'New partner' })).queryByLabelText('Brand')).toBeNull();
+  });
+});

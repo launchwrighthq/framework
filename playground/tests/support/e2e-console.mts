@@ -10,6 +10,28 @@ export const OPERATOR_NAME = 'Ada Lovelace';
 /** The label of the role of each operator: the footer shows it. */
 export const OPERATOR_ROLE = 'Support lead';
 
+/** The path of the partner link fixture of the app server. */
+export const PARTNER_PATH = '/__e2e/partner';
+/** Whose link the partner fixture mints: the owner, a new member, or an operator's Log in as. */
+export type PartnerLinkFor = 'owner' | 'member' | 'operator';
+/** The host of the partner console (config `partners.host`). A `.localhost` name reaches this machine. */
+export const PARTNER_HOST = 'partners.localhost';
+
+/**
+ * A new partner and a one-time link of its console, on the partner host at the port of the
+ * worker. `leaves` are the leaves of a new member.
+ */
+export async function partnerLink(page: Page, linkFor: PartnerLinkFor, leaves: readonly string[] = []): Promise<string> {
+  const query = new URLSearchParams({ for: linkFor, leaves: leaves.join(',') });
+  const answer = await page.request.get(`${PARTNER_PATH}?${query.toString()}`);
+  if (!answer.ok()) throw new Error(`${PARTNER_PATH} answered ${answer.status()}: ${await answer.text()}`);
+  const { url } = (await answer.json()) as { url: string | null };
+  if (url === null) throw new Error('the partner link has no address: config partners.host is not set');
+  const link = new URL(url);
+  if (link.host !== PARTNER_HOST) throw new Error(`the partner link points at ${link.host}, not at ${PARTNER_HOST}`);
+  return `http://${PARTNER_HOST}:${new URL(answer.url()).port}${link.pathname}${link.hash}`;
+}
+
 /** Signs in a new operator who holds every leaf. Gives its user id. */
 export async function signInOperator(page: Page, name: string = OPERATOR_NAME): Promise<string> {
   const answer = await page.goto(`${OPERATOR_PATH}?${new URLSearchParams({ name }).toString()}`);

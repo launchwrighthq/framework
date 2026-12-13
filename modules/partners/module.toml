@@ -1,0 +1,22 @@
+name = "partners"
+summary = "Partners: the partner organisation with an owner and members who hold leaves, the partner console as a console kind with one-time sign-in links and Log in as, twin routes for the operator, the operator partner pages and the bot commands"
+requires = ["kernel", "db", "http", "rbac", "audit", "cache", "api", "auth", "console", "referrals"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+partner  = { default = true }
+console  = {}
+client   = {}
+telegram = { requires = ["telegram"] }
+
+[contributes]
+providers   = ["partnersProvider"]
+schema      = "ts/src/schema.mts"
+tables      = ["partners.partners", "partners.members"]
+routes      = ["partners.console-link", "partners.me", "console.partner.members.list", "console.partner.members.add", "console.partner.members.update", "console.partner.members.remove", "partners.kind.me", "partners.kind.sessions.list", "partners.kind.sessions.sign-out", "partners.kind.sessions.sign-out-others", "partners.kind.preferences.get", "partners.kind.preferences.put", "console.partners.list", "console.partners.create", "console.partners.get", "console.partners.update", "console.partners.owner", "console.partners.active", "console.partners.remove", "console.partners.sign-in-link", "console.partners.login-as", "console.partners.of-user"]
+permissions = ["partners.read", "partners.write", "partners.login_as", "partners.broadcasts", "partners.settlement", "partners.bots"]
+console     = ["partners", "partner", "partner-overview", "partner-members", "partner-settings", "partner-sessions"]
+
+[testing]
+services = ["postgres"]

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { findCopies, writeCopies } from '../../../src/index.mts';
+import { findCopies, sourceCopies, writeCopies } from '../../../src/index.mts';
 import { project } from '../../support/repo.mts';
 
 const files = {
@@ -40,7 +40,31 @@ describe('findCopies', () => {
   });
 });
 
+describe('sourceCopies', () => {
+  it('reads the version line of each named source file', async () => {
+    const root = await project('1.0.0', { 'services/ai/src/ai/package.py': '"""The version."""\n\nPACKAGE_VERSION = "1.0.0"\n' });
+    expect(sourceCopies(root, ['services/ai/src/ai/package.py'])).toEqual([{ file: 'services/ai/src/ai/package.py', kind: 'source', version: '1.0.0' }]);
+  });
+
+  it('refuses a named source file without a version line', async () => {
+    const root = await project('1.0.0', { 'version.py': 'NAME = "demo"\n' });
+    expect(() => sourceCopies(root, ['version.py'])).toThrow(expect.objectContaining({ code: 'release.version.copy', context: { file: 'version.py' } }));
+  });
+
+  it('refuses a named source file that does not exist', async () => {
+    const root = await project('1.0.0');
+    expect(() => sourceCopies(root, ['version.py'])).toThrow(expect.objectContaining({ code: 'release.version.copy', context: { file: 'version.py' } }));
+  });
+});
+
 describe('writeCopies', () => {
+  it('changes only the version line of a source copy', async () => {
+    const text = '"""The version."""\n\nPACKAGE_VERSION = "1.0.0"\nOTHER = "1.0.0"\n';
+    const root = await project('1.0.0', { 'package.py': text });
+    expect(writeCopies(root, sourceCopies(root, ['package.py']), '1.1.0')).toEqual(['package.py']);
+    expect(readFileSync(join(root, 'package.py'), 'utf8')).toBe(text.replace('PACKAGE_VERSION = "1.0.0"', 'PACKAGE_VERSION = "1.1.0"'));
+  });
+
   it('changes only the version of each copy and keeps the rest of the bytes', async () => {
     const root = await project('1.0.0', files);
     const changed = writeCopies(root, findCopies(root), '1.1.0');

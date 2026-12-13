@@ -14,10 +14,10 @@ server endpoints of those pages, and a Vite bundle guard for the tenant console.
 
 | Import | Runs in | Content |
 |---|---|---|
-| `@launchwrighthq/console` | server | `consoleProvider`, `consoleRoutes(app, { extensions })`, `queueConsole`, `consoleQueuePermissions`, `CONSOLE_QUEUE_WAKE`, `CONSOLE_PREFERENCES`, table `preferences`, the `console.*` leaves, the wire types (`Me`, `RoleView`, `SettingView`, the queue page shapes and more, also `ApprovalView` and the tenancy page shapes) |
-| `@launchwrighthq/console/react` | browser | `ConsoleApp`, the router, the kit, `HeaderItemDef`, `HeaderItems`, `consolePage`, `discoveredPages`, `sectionPages`, `consoleRedirects`, `BulkBar`, `ConsoleSignIn`, `createConsoleSignInClient`, `nextPath`, `signInHref`, `signInFailure`, `defineWidget`, `defineUserTab`, `defineReview`, `genericPages()`, `CONSOLE_CSS` |
+| `@launchwrighthq/console` | server | `consoleProvider`, `consoleRoutes(app, { extensions })`, `CONSOLE_KINDS`, `twinEndpoint`, `twinEndpoints`, `twinRoutes`, `stampTwinScope`, `consoleHostGate`, `queueConsole`, `consoleQueuePermissions`, `CONSOLE_QUEUE_WAKE`, `CONSOLE_PREFERENCES`, table `preferences`, the `console.*` leaves, the wire types (`Me`, `RoleView`, `SettingView`, the queue page shapes and more, also `ApprovalView` and the tenancy page shapes) |
+| `@launchwrighthq/console/react` | browser | `ConsoleApp`, `ConsoleEnter`, `landingPath`, the router, the kit, `HeaderItemDef`, `HeaderItems`, `consolePage`, `discoveredPages`, `sectionPages`, `consoleRedirects`, `BulkBar`, `ConsoleSignIn`, `createConsoleSignInClient`, `nextPath`, `signInHref`, `signInFailure`, `defineWidget`, `defineUserTab`, `defineReview`, `genericPages()`, `CONSOLE_CSS` |
 | `@launchwrighthq/console/sign-in` | browser, tests | `createConsoleSignInClient`, `cookieValue` and their types, with no JSX. A package with another JSX setup (Solid) imports the sign-in client from here. |
-| `@launchwrighthq/console/vite` | build | `bundleGuard({ forbid })`, `tenantConsole()`, `PLATFORM_PAGES`, `pageDiscovery()`, `PAGES_MODULE` |
+| `@launchwrighthq/console/vite` | build | `bundleGuard({ forbid })`, `tenantConsole()`, `PLATFORM_PAGES`, `pageDiscovery()`, `PAGES_MODULE`, `consoleKind({ kind })`, `kindGuard`, `buildConsoleKind`, `consoleKindsPlugin` (ESLint) |
 | `@launchwrighthq/console/analytics` | server | `analyticsConsole`: online users from `presence` of `analytics` |
 | `@launchwrighthq/console/audit` | server | `auditConsole`: the audit log viewer and its filter menus on `AUDIT` of `audit`. It registers the leaf `audit.read`. Schemas `auditRowSchema`, `auditPageSchema`, `auditFiltersSchema`, lists `AUDIT_ORDERS`, `AUDIT_FILTER_FIELDS` |
 | `@launchwrighthq/console/testing` | tests | `bootConsoleTest({ providers, tables, extensions })`: the console routes on PGlite, `call(user, path)`, `grant(userId, leaves)` |
@@ -461,6 +461,7 @@ Section `console`:
 |---|---|---|
 | `release` | refused | Removed. Boot fails with the key `console.release`: `me` gives the release id of config section `stamp`, and the `http` module sends it in `x-lw-release`. |
 | `environment` | the app env | The name on the environment badge. `production` is red. |
+| `host` | none | The host of the operator console. A console kind may not take it as its own host (`console.kind.host`). |
 | `modules` | `[]` | More installed modules, for pages of a module that has no provider yet. |
 | `preferences.maxBytes` | `16384` | The largest saved preference, as JSON. |
 | `queue.resultMaxBytes` | `65536` | The largest result that an operator saves with a confirmed effect, as JSON. A larger one gives `console.queue.result.size`. |
@@ -489,6 +490,133 @@ export default defineConfig(mergeConfig(consolePreset({ outDir: 'dist-tenant' })
 import of the platform pages, so the build has no chunk for them. `bundleGuard({ forbid })` fails
 `vite build` when any chunk carries a forbidden module, and names each module and its chunk.
 Render the tenant console with `<ConsoleApp tenant pages={...} />`.
+
+## Console kinds
+
+A console kind is a second console audience, for example `partner`. The module that owns the
+audience registers the kind. The console imports no such module: it reads each kind from
+`CONSOLE_KINDS`, which `consoleProvider` binds.
+
+```ts
+app.get(CONSOLE_KINDS).register({
+  kind: 'partner',
+  prefix: '/partner-console',
+  operatorPrefix: '/console/partners',
+  auth: 'session',
+  audience: 'partner',
+  host: 'partners.example.com',
+  paths: ['/auth/console/partner/'],
+  leaves: () => partnerLeaves(),
+  session: (ctx) => partnerScope(ctx),
+  org: (ctx, slug) => partnerBySlug(slug),
+  feature: (partner, name) => partner.switches[name] === true,
+  cache: app.get(CACHE),
+});
+```
+
+- `register` throws `console.kind.invalid` for a bad name or prefix, `console.kind.duplicate` for
+  a second kind of one name, and `console.kind.host` for a host that equals config `console.host`
+  or the host of another kind. A host without a port matches every port.
+- `session(ctx)` gives the scope of the signed-in member (`org`, `actorId`, `accountId`,
+  `permissions`), or null.
+- `org(ctx, key)` gives the organisation of the operator route parameter (`param`, default
+  `slug`), or null.
+
+### Twin routes
+
+A twin route is one handler at two paths: `/v1/<prefix><path>` for the member, and
+`/v1/<operatorPrefix>/:slug<path>` for an operator.
+
+```ts
+const twin = twinEndpoints<Partner>();
+const listLinks = twin({ id: 'links.list', summary: 'List the links', input, output, handle: ({ input, scope }) => links(scope, input) });
+const table = twinRoutes(app, { kind: 'partner', module: 'partners' }, (t) => {
+  t.mountTwin('/links', listLinks, { leaf: 'links.read', operator: 'partners.read' });
+  t.mountTwin('/broadcasts', listBroadcasts, { leaf: 'broadcasts.read', operator: 'partners.read', feature: 'broadcasts' });
+});
+```
+
+| Step | Member route | Operator route |
+|---|---|---|
+| Who | `session(ctx)`; null gives a bare 401 `auth.required` | the RBAC leaf `operator`, then `org(ctx, slug)`; null gives 404 |
+| Leaves | the member must hold `leaf` (403 `api.permission.denied`) | the scope holds every leaf of `leaves()` |
+| Scope | `operatorView: false`, the member as actor | `operatorView: true`, the operator as actor and account |
+| Feature | `feature(org, name)` false gives 404 `http.not_found` | answers |
+
+- The route ids are `console.<kind>.<id>` and `console.<kind>.operator.<id>`. The member routes
+  take `auth` and `audience` of the kind. The operator routes take config `console.routes.auth`.
+- With `cache`, a GET answer stays 60 s (`cacheTtlMs`) per scope (organisation, actor, account,
+  side and leaves) and per query. A write through any other method stamps the organisation, so the
+  next read misses. A write outside a twin route calls `stampTwinScope(cache, kind, orgId, now)`.
+- A route with `feature` on a kind without `feature()` throws `console.twin.feature`. An input
+  that holds the field of the route parameter throws `console.twin.param`.
+
+### Host rule
+
+`consoleProvider` adds `consoleHostGate` to `HTTP_MIDDLEWARE`. With the `host` of a kind set:
+
+- A route under the kind prefix answers 404 on any other host.
+- On the kind host, a handler route answers only under the kind prefix or a `paths` entry. An
+  entry that ends in `/` is a prefix. A page route and a request with no route (the bundle files)
+  pass.
+- `/mcp` and the OAuth metadata documents answer on each console host (`console.host` and every
+  kind host), and 404 on any other host.
+
+### Pages and the shell
+
+- `consolePage({ kinds: ['partner'] })` mounts a page in the partner console only. A page without
+  `kinds` is an operator page. `feature` names a switch of `me.features`: the page mounts only
+  while it is on.
+- `<ConsoleApp kind="partner" groups={['overview', 'grow', 'audience', 'money', 'setup']} />` mounts
+  the pages of the kind, with the sidebar groups in that order.
+- A user with no page at `/`, for example a member without `overview.read`, lands on the first
+  sidebar entry (`landingPath`). The history entry is replaced.
+- `me` of a kind may carry `kind`, `features` and `loginAs` (`{ org, operator }`). With `loginAs`,
+  the banner says whose console it is and who is in it. Its End button runs the sign-out call and
+  closes the window.
+
+### The enter route
+
+`enter` turns on the route of a magic link, `https://<host>/enter#t=<token>`:
+
+```tsx
+const auth = createConsoleSignInClient({ baseUrl: '/auth/console/partner' });
+<ConsoleApp kind="partner" pages={pages} signIn={false} enter={{ client: auth }} signOut={{ client: auth }} />;
+```
+
+The route reads the token from the fragment, so it never reaches a server log. It clears the
+fragment from the address bar, then posts `{ token }` once to `<baseUrl>/enter`. A good token
+opens the console at `/`. No token and every refusal draw one screen, "Link is expired", with "Go
+home" (`home`, default `/`).
+
+### The bundle of a kind
+
+One allow list of page folders per kind, `console-kinds.json` beside the Vite config of the
+console app, feeds the build and the lint:
+
+```json
+{ "partner": ["./src/pages/partner/", "/partners/ts/src/console/partner/"] }
+```
+
+An entry that starts with `./` is a folder of the app. Any other entry is a path part, so the pages
+of a package count in a workspace and in `node_modules`.
+
+- `lw console build --kind partner [--app apps/console] [--out dist-partner]` runs `vite build` of
+  the app with `consoleKind({ kind })` into `dist-<kind>`. A build failure exits 1 with
+  `console.build.failed`.
+- `consoleKind({ kind })` defines `__LW_CONSOLE_KIND__`, so `pageDiscovery()` takes only the page
+  files of the kind folders, and adds `kindGuard`. The guard fails `vite build` when a chunk holds
+  code of a `*.page.tsx` file outside the folders of the kind, and names each file.
+- The package is `sideEffects: false`, so the generic pages of the console leave a kind bundle
+  that does not call `genericPages()`.
+- The ESLint rule `imports` of `consoleKindsPlugin` reports a file in the folders of a kind that
+  imports a page outside them. An operator page may import a kind page.
+
+```js
+// eslint.config.mjs of the project
+import { consoleKindsPlugin } from '@launchwrighthq/console/vite';
+export default [{ files: ['apps/console/src/**/*.tsx'], plugins: { 'console-kinds': consoleKindsPlugin }, rules: { 'console-kinds/imports': ['error', { root: 'apps/console' }] } }];
+```
 
 ## Drivers
 

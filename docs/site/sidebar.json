@@ -120,7 +120,8 @@
       { "text": "Analytics", "link": "/payments-growth/analytics" },
       { "text": "Audience", "link": "/payments-growth/audience" },
       { "text": "A/B Tests", "link": "/payments-growth/ab-tests" },
-      { "text": "Referrals", "link": "/payments-growth/referrals" }
+      { "text": "Referrals", "link": "/payments-growth/referrals" },
+      { "text": "Partners", "link": "/payments-growth/partners" }
     ]
   },
   {

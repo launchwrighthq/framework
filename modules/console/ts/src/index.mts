@@ -21,4 +21,18 @@ export { PREFERENCE_KEY, type PreferenceOwner, type PreferenceService, Preferenc
 export { refusalStatus, refusing } from './services/refusals.mts';
 export { type AdminQuery, listAdmins, listRoles } from './services/roles.mts';
 export * from './services/wire.mts';
-export { CONSOLE_PREFERENCES, CONSOLE_QUEUE_WAKE } from './tokens.mts';
+export { CONSOLE_KINDS, CONSOLE_PREFERENCES, CONSOLE_QUEUE_WAKE } from './tokens.mts';
+export { type ConsoleKindDef, ConsoleKinds, type KindSession, sameHost, type TwinCache, type TwinOrg, type TwinScope } from './services/console-kinds.mts';
+export { consoleHostGate, hostAllows, isEdgePath, MCP_PATH, OAUTH_METADATA_PATHS, underKind } from './services/host-gate.mts';
+export {
+  stampTwinScope,
+  type TwinBuilder,
+  TWIN_CACHE_TTL_MS,
+  type TwinEndpoint,
+  type TwinEndpointDef,
+  twinEndpoint,
+  twinEndpoints,
+  type TwinLeaves,
+  twinRoutes,
+  type TwinRoutesOptions,
+} from './services/twin.mts';

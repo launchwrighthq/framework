@@ -4,12 +4,12 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpDir } from '@launchwrighthq/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultVersion, moduleNames, packAll, packModule, pyprojectVersion, releaseRange, ROOT, themeNames } from '../../../release/pack.mjs';
-import { installTarballs } from '../../../release/registry.mjs';
+import { HOST_STORE_CACHE, installTarballs } from '../../../release/registry.mjs';
 
 // The output sits under the ignored `tools/.lw/` folder, so the packed `ci` and `harness` sources
 // resolve `@launchwrighthq/kernel` and `smol-toml` from the packages of `tools/` when the test
@@ -51,16 +51,17 @@ describe('tools/release/pack.mjs', () => {
     expect(manifest('harness').files).toEqual(['README.md', 'agent-harness', 'module.toml', 'src']);
   });
 
-  it('builds the wheel of a module with py/', () => {
+  it('builds the wheel of a module with py/ at the release version', () => {
     expect(result.wheels.map((w) => w.module)).toEqual(['env']);
-    expect(result.wheels[0]?.file).toMatch(/launchwright_env-[\d.]+-py3-none-any\.whl$/);
+    expect(basename(result.wheels[0]!.file)).toBe(`launchwright_env-${version}-py3-none-any.whl`);
   });
 
-  it('pins the sibling packages of a wheel to the release version in its metadata', () => {
+  it('writes the release version and the pinned sibling packages into the wheel metadata', () => {
+    // The repository pyproject holds 0.0.0, so the version comes from the pack alone.
     const read = 'import sys, zipfile\nz = zipfile.ZipFile(sys.argv[1])\nprint(z.read(next(n for n in z.namelist() if n.endswith(".dist-info/METADATA"))).decode())';
-    const metadata = execFileSync('python3', ['-I', '-c', read, result.wheels[0]!.file], { encoding: 'utf8' });
-    const requires = metadata.split('\n').filter((l) => l.startsWith('Requires-Dist: launchwright-'));
-    expect(requires).toEqual([`Requires-Dist: launchwright-kernel==${version}`]);
+    const metadata = execFileSync('python3', ['-I', '-c', read, result.wheels[0]!.file], { encoding: 'utf8' }).split('\n');
+    expect(metadata.filter((l) => l.startsWith('Version: '))).toEqual([`Version: ${version}`]);
+    expect(metadata.filter((l) => l.startsWith('Requires-Dist: launchwright-'))).toEqual([`Requires-Dist: launchwright-kernel==${version}`]);
   });
 
   it('lets the packed ci module find its stubs in the package folder', async () => {
@@ -115,7 +116,7 @@ describe('tools/release/pack.mjs', () => {
   });
 });
 
-/** The npm cache and the store tarballs of the install, beside the pnpm store that they copy. */
+/** The npm cache of the install, beside the pnpm store that it copies. */
 const INSTALL_CACHE = join(ROOT, 'node_modules', '.cache', 'lw-release-install');
 
 // Installs the tarballs with npm into a temp folder outside the repo, against a local registry of
@@ -153,7 +154,7 @@ describe('packed tarballs installed with npm', () => {
    */
   beforeAll(async () => {
     packed = packAll({ version, out: join(work, 'pack'), wheels: false, dryRun: false, tarballs: true, compile: false }) as Packed;
-    install = installTarballs({ tarballs: packed.npm.map((p) => p.tarball as string), dir, cacheDir: INSTALL_CACHE, signal: stop.signal });
+    install = installTarballs({ tarballs: packed.npm.map((p) => p.tarball as string), dir, cacheDir: INSTALL_CACHE, storeCacheDir: HOST_STORE_CACHE, signal: stop.signal });
     await install;
   });
 

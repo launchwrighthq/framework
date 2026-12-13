@@ -1,5 +1,5 @@
 // The calls of the console to the `auth` routes: `GET /options`, `POST /password`,
-// `POST /totp/verify` and `POST /sign-out`. `auth` sets the session cookie and the second-factor
+// `POST /totp/verify`, `POST /enter` (a magic link) and `POST /sign-out`. `auth` sets the session cookie and the second-factor
 // cookie. The console does not import `auth`, so a console bundle holds no server code.
 import { type ConsoleClient, ConsoleApiError, createConsoleClient } from './client.mts';
 
@@ -27,6 +27,8 @@ export interface ConsoleSignInClient {
   totp(proof: TotpProof): Promise<void>;
   /** Ends the session of this browser. A 401 answer means that no session was live, so it resolves too. */
   signOut?(): Promise<void>;
+  /** Spends a magic link token. `auth` sets the session cookie of the console kind of the link. */
+  enter?(token: string): Promise<void>;
 }
 
 export interface ConsoleSignInClientOptions {
@@ -63,6 +65,7 @@ export function createConsoleSignInClient(opts: ConsoleSignInClientOptions = {})
       return body.secondFactor === 'totp' ? 'totp' : 'session';
     },
     totp: async (proof) => void (await client.post('/totp/verify', proof)),
+    enter: async (token) => void (await client.post('/enter', { token })),
     signOut: async () => {
       try {
         await client.post('/sign-out');

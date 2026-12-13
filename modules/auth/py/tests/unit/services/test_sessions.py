@@ -37,6 +37,7 @@ def row(**change: Any) -> dict[str, Any]:
         "transport": "cookie",
         "last_seen_at": NOW - timedelta(minutes=5),
         "audience": "default",
+        "idle_ms": None,
     }
     return {**base, **change}
 
@@ -142,6 +143,16 @@ async def test_the_idle_ttl_of_the_kind_applies() -> None:
     actor = await check(OneRow(imp), impersonation_idle_ms=60 * 60_000)
     assert actor is not None
     assert actor.impersonator_id == "admin"
+
+
+async def test_the_idle_ttl_of_the_session_row_wins() -> None:
+    seen = NOW - timedelta(minutes=59)
+    login_as = row(kind="login-as", impersonator_id="op", idle_ms=60 * 60_000, last_seen_at=seen)
+    actor = await check(OneRow(login_as))
+    assert actor is not None
+    assert actor.impersonator_id == "op"
+    late = {**login_as, "last_seen_at": NOW - timedelta(minutes=61)}
+    assert await check(OneRow(late)) is None
 
 
 async def test_no_row_gives_none() -> None:

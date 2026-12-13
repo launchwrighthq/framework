@@ -6,11 +6,12 @@ export { releaseProvider } from './provider.mts';
 export { type BuildStampOptions, buildStamp, releaseId, stampEnvLines, stampLines } from './services/build-stamp.mts';
 export { CHANGELOG_FILE, changelogLine, groupBlocks, HIDDEN_TYPES, headingVersion, insertSection, listed, NEW_CHANGELOG, sectionHeading, topVersion } from './services/changelog.mts';
 export { type Bump, type BumpProposal, bumpVersion, type Commit, commitsSince, compareVersions, lastReleaseTag, nextVersion, type NextVersion, parseCommit, proposeBump } from './services/commits.mts';
-export { type CopyKind, copyText, findCopies, type VersionCopy, writeCopies } from './services/copies.mts';
+export { type CopyKind, copyText, findCopies, sourceCopies, type VersionCopy, writeCopies } from './services/copies.mts';
 export { type ChangelogWrite, type ReleaseLayout, type ReleaseNotes, releaseNotes } from './services/release-notes.mts';
 export {
   LOCKFILES,
   lockfileCommands,
+  planFiles,
   planLines,
   planRelease,
   type ReleaseOptions,

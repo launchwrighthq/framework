@@ -1,12 +1,13 @@
 // The copies of `VERSION`: each `package.json` with a `version` field and each
-// `pyproject.toml` with `[project] version` of a workspace folder, and the Expo app config.
+// `pyproject.toml` with `[project] version` of a workspace folder, the Expo app config, and each
+// source file that a caller names.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { parse } from 'smol-toml';
 import { workspaceDirs } from './workspace.mts';
 
-export type CopyKind = 'package.json' | 'pyproject.toml' | 'expo';
+export type CopyKind = 'package.json' | 'pyproject.toml' | 'expo' | 'source';
 
 export interface VersionCopy {
   /** The path relative to the project root, with `/` separators. */
@@ -19,6 +20,8 @@ const EXPO_CONFIGS = ['app.config.ts', 'app.config.js', 'app.config.mjs', 'app.c
 /** The literal `version: '1.2.3'` of a code app config. */
 const CODE_VERSION = /(\bversion\s*:\s*)(['"`])([^'"`]*)\2/;
 const JSON_VERSION = /("version"\s*:\s*")([^"]*)(")/g;
+/** The first line of a source copy that assigns a quoted string to a name ending in `VERSION`. */
+const SOURCE_VERSION = /^([A-Z_]*VERSION\s*=\s*)(['"])([^'"]*)\2/m;
 
 function rel(dir: string, name: string): string {
   return dir === '' ? name : `${dir}/${name}`;
@@ -70,6 +73,18 @@ export function findCopies(root: string, patterns?: string[]): VersionCopy[] {
   return workspaceDirs(root, patterns).flatMap((dir) => copiesIn(root, dir));
 }
 
+/**
+ * The copy of each source file of `files`, relative to `root`, such as `PACKAGE_VERSION = "1.2.3"`
+ * in a Python module. A file that is missing or has no version line throws `release.version.copy`.
+ */
+export function sourceCopies(root: string, files: readonly string[]): VersionCopy[] {
+  return files.map((file) => {
+    const match = existsSync(join(root, file)) ? SOURCE_VERSION.exec(readFileSync(join(root, file), 'utf8')) : null;
+    if (match === null) throw new LaunchwrightError('release.version.copy', `${file} has no line such as VERSION = "1.2.3"`, { context: { file } });
+    return { file, kind: 'source', version: match[3] as string };
+  });
+}
+
 /** The JSON text with the one `"version"` string that makes `want` (the parsed result) set to `version`. */
 function setJsonVersion(file: string, text: string, want: (data: Record<string, unknown>) => unknown, version: string): string {
   for (const match of text.matchAll(JSON_VERSION)) {
@@ -99,6 +114,7 @@ export function copyText(root: string, copy: VersionCopy, version: string): stri
   const text = readFileSync(join(root, copy.file), 'utf8');
   if (copy.kind === 'pyproject.toml') return setTomlVersion(copy.file, text, version);
   if (copy.kind === 'package.json') return setJsonVersion(copy.file, text, (d) => d.version, version);
+  if (copy.kind === 'source') return text.replace(SOURCE_VERSION, `$1$2${version}$2`);
   if (copy.file.endsWith('app.json')) return setJsonVersion(copy.file, text, (d) => (d.expo as { version?: unknown } | undefined)?.version, version);
   return text.replace(CODE_VERSION, `$1$2${version}$2`);
 }

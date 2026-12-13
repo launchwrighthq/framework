@@ -34,6 +34,10 @@ sources:
   - modules/auth/py/src/launchwright/auth/services/sessions.py
   - modules/auth/py/src/launchwright/auth/services/api_keys.py
   - modules/auth/ts/src/services/mail-rule.mts
+  - modules/auth/ts/src/services/console-kinds.mts
+  - modules/auth/ts/src/services/console-links.mts
+  - modules/auth/ts/src/services/console-sessions.mts
+  - modules/auth/ts/src/http/console-kinds.mts
 synced:
   commit: 1eb258545
   hash: sha256:60a7d89791628536e9ef0ae6665a3e324093a2f7497db7379a1e3eff1eb51890
@@ -71,6 +75,11 @@ synced:
   - [Another Second Factor](#another-second-factor)
 - [Passwords and Invites](#passwords-and-invites)
 - [Impersonation](#impersonation)
+- [Console Kinds and Console Links](#console-kinds)
+  - [Registering a Console Kind](#registering-a-console-kind)
+  - [Minting and Spending a Link](#console-links)
+  - [Log In As](#log-in-as)
+  - [Ending Access](#ending-access)
 - [Devices, Visitors and Linked Accounts](#devices-visitors-linked-accounts)
 - [Handing Off to Another Device](#handoff)
   - [Link Tokens](#link-tokens)
@@ -634,6 +643,82 @@ another audience than `default`, the origin cookie is `__Host-lw_origin_<audienc
 
 An impersonation swaps the session cookie. A request that `accounts.header` pinned to another account
 gets 409 `auth.account.pinned`.
+
+## Console Kinds and Console Links {#console-kinds}
+
+A console kind is a second door of the app, such as a console for the hosts of the `podcasts`
+project. It names a session audience with its cookie, a host, the link kinds that its enter route
+spends, a principal resolver and its rate buckets. People of a console kind sign in only through a
+one-time console link. `authProvider` registers the kind `operator` on the audience `default`, so the
+operator console works as before. The [partners](../payments-growth/partners.md) module registers
+the kind `partner` this way.
+
+### Registering a Console Kind {#registering-a-console-kind}
+
+Register the kind in the `register()` of a provider:
+
+```ts
+import { CONSOLE_KINDS } from '@launchwrighthq/auth';
+
+app.get(CONSOLE_KINDS).register({
+  name: 'host',
+  session: { cookie: '__Host-lw_host', idleMs: 7 * 86_400_000 },
+  host: 'hosts.podcasts.example',
+  links: {
+    host_login: { lifeMs: 300_000 },
+    host_login_as: { lifeMs: 60_000, loginAs: { idleMs: 3_600_000 } },
+  },
+  resolve: async ({ userId, principalId }) => ((await showOf(userId, principalId)) ? { id: principalId } : null),
+  rates: { enter: '20/15m', mint: '5/15m' },
+});
+```
+
+- The audience defaults to the name. Config `auth.sessions.audiences.<audience>` wins over
+  `session`. A second kind of one name or one audience throws `auth.console.kind`.
+- The enter route refuses another host. A host without a port matches every port.
+- `resolve` runs at the enter step and on each request of a session of the audience. Null refuses:
+  the enter answers 410 `auth.link.expired`, and a request answers 401 `auth.unauthenticated`. The
+  principal goes into `ctx.actor.principal`.
+
+Mount the routes of the kind with `consoleKindRoutes(app, 'host')`. The prefix is
+`/auth/console/<kind>`: `POST /enter` with `{ token }`, `GET /session` and `POST /sign-out`.
+
+### Minting and Spending a Link {#console-links}
+
+`CONSOLE_LINKS` mints a link in the transaction of the caller:
+
+```ts
+const { url } = await app.get(CONSOLE_LINKS).mint({ tenantId, kind: 'host_login', userId, principalId: show.id }, { tx });
+// url: https://hosts.podcasts.example/enter#t=<token>
+```
+
+- A token is 16 random bytes in base64url. The table `auth_console_links` holds its SHA-256, the
+  link kind, the console kind, the user, the principal, the intent, `expires_at` and `spent_at`.
+- The token is in the URL fragment, so it never reaches a server log.
+- `spend` is one `UPDATE` on the hash, the console kind, unspent and unexpired. Two parallel
+  spends never both win.
+- Every refused enter answers 410 `auth.link.expired` with no detail. The enter spends the link
+  before the resolver runs, so a refused link stays spent.
+
+### Log In As {#log-in-as}
+
+An operator mints a link kind with `loginAs` and names itself in `mintedBy`. The enter opens a
+`login-as` session of the owner with the operator in `impersonator_id` and `banner: true`. The
+session ends after the `idleMs` of the link kind. The enter writes `auth.login-as.start` as the
+operator. The resolver gets `actorId` and `loginAs: true` on each request, so it can check that the
+operator still holds the leaf. The session lists of the owner leave a `login-as` session out.
+
+### Ending Access {#ending-access}
+
+Call `endAccess` when a member leaves or a principal turns off:
+
+```ts
+await app.get(CONSOLE_SESSIONS).endAccess({ tenantId, consoleKind: 'host', userId }, actor, { tx });
+```
+
+It ends every live session of the filter as `access-removed`, spends the live links and writes
+`auth.console.access-end`. A filter without `userId` and `principalId` throws
+`auth.console.filter`.
 
 ## Devices, Visitors and Linked Accounts {#devices-visitors-linked-accounts}
 

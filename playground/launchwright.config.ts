@@ -108,7 +108,8 @@ export default defineConfig({
     },
     renderer: {},
     seo: {},
-    tenancy: { resolve: { order: ['host', 'single'], drivers: { host: { baseDomains: ['playground.test'] } } } },
+    // The partner console host belongs to the default tenant, as the console host of one brand does.
+    tenancy: { resolve: { order: ['host', 'single'], drivers: { host: { baseDomains: ['playground.test'], hosts: { 'partners.localhost': 'default' } } } } },
     webhooks: {},
     weights: {},
     telegram: {
@@ -120,6 +121,8 @@ export default defineConfig({
     ratelimit: { store: 'memory', policies: { 'notes.write': { limit: 30, window: '1m', by: ['user'] } } },
     // Two levels of friend rewards: 10 % of a payment to the inviter, 5 % to the inviter's inviter.
     referrals: { network: { depth: 2, rates: [1000, 500] }, share: { bot: 'playground_bot' } },
+    // The partner console answers on its own host. A `.localhost` name reaches this machine in a browser.
+    partners: { host: 'partners.localhost' },
     brand: {},
     // The binaries of the integration tests of the playground: the gate, the monitoring stack, the
     // new projects, the QA pass in Chromium and its video measure.

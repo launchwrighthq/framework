@@ -28,15 +28,16 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | Devices | token `DEVICES`, `DeviceService`: `seen`, `list`, `rename`, `forget`, `timezoneOf` |
 | Visitors | token `VISITORS`, `VisitorService`: `ensure`, `find`, `touch`, `attach`, `claimFor`, `redeemClaim`, `setPending`, `takePending`, `purge` |
 | Link tokens | token `LINK_TOKENS`, `LinkTokenService`: `mint`, `peek`, `spend`, `list`, `revoke`, `purge` |
+| Console kinds | token `CONSOLE_KINDS`, `ConsoleKindRegistry` (`register`, `get`, `ofAudience`, `linkKind`, `principalOf`), `OPERATOR_KIND`; token `CONSOLE_LINKS`, `ConsoleLinkService` (`mint`, `spend`, `revokeOf`); token `CONSOLE_SESSIONS`, `ConsoleSessionService` (`enter`, `list`, `endAccess`); `consoleKindRoutes(app, kind)`. See [Console kinds](#console-kinds). |
 | Account ledger | token `ACCOUNT_LINKER`, `AccountLinker` (`plan`, `planUsers`, `claim`); token `ACCOUNT_MERGER`, `AccountMerger` (`decide`, `merge`, `resume`, `list`, `get`); token `AUTH_FOLD_HOOKS`, `FoldHookRegistry`, contract `AccountFoldHook`, `rbacFoldHook` |
 | Events | `userCreated`, `signedIn`, `deviceNew`, `sessionEnded`, `identityLinked`, `identityUnlinked`, `accountMerged`, `visitorAttached`; token `AUTH_ACTIVITY` (`auth_events`), token `AUTH_EVENT_SINK` |
 | Second factor | token `TOTP`, `TotpService`; token `AUTH_SECOND_FACTORS`, `SecondFactorManager`, contract `SecondFactorDriver`, drivers `TotpSecondFactor`, `FakeSecondFactor`; `requireStepUp` |
 | Place | `placeOf`, `parseUserAgent`, `deviceOf`, `decodeHeaderText`, `validTimezone`, `requestPlace`, `edgeTrusted` |
 | Guards | `sessionGuard`, `permissionGuard`, bound in `HTTP_GUARDS` |
-| Routes | `authRoutes(app)`, `authRouteTable` |
-| Tables | `users`, `identities`, `visitors`, `devices`, `sessions`, `magicLinks`, `emailCodes`, `totp`, `recoveryCodes`, `trustedBrowsers`, `linkTokens`, `merges`, `events`, `authTables` (also from `@launchwrighthq/auth/schema`) |
+| Routes | `authRoutes(app)`, `authRouteTable`, `consoleKindRoutes(app, kind)`, `consoleKindRouteTable` |
+| Tables | `users`, `identities`, `visitors`, `devices`, `sessions`, `magicLinks`, `emailCodes`, `totp`, `recoveryCodes`, `trustedBrowsers`, `linkTokens`, `merges`, `events`, `consoleLinks`, `authTables` (also from `@launchwrighthq/auth/schema`) |
 | Leaves | `authPermissions`: `auth.impersonate`, `auth.revoke`, `auth.merge`, `auth.invite`; `authIdentityPermissions`: `auth.identities.write` |
-| Jobs | `auth.purge`, daily at 03:17 when the app has the `queue` module: events, visitors, and sessions, trusted browsers, link tokens, magic links and email codes one day after their end, 1,000 rows per statement |
+| Jobs | `auth.purge`, daily at 03:17 when the app has the `queue` module: events, visitors, and sessions, trusted browsers, link tokens, magic links, email codes and console links one day after their end, 1,000 rows per statement |
 | Testing | `@launchwrighthq/auth/testing`: `methodContract`, `methodHarness`, `secondFactorContract`, `secondFactorHarness`, `testMethodContext`, `MemoryChallengeStore`, `signInitData`, `FakeMethod`, `FakeSecondFactor`, `foldTwice`, `foldContext`, `recordingFoldHook` |
 
 ## Config keys {#config-keys}
@@ -118,6 +119,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 
 ## Tables {#tables}
 
+- `auth.console_links`
 - `auth.devices`
 - `auth.email_codes`
 - `auth.events`

@@ -9,7 +9,7 @@ import { AUTH_ACTIVITY, LINK_TOKENS, VISITORS } from '../tokens.mts';
 
 /**
  * Deletes old `auth_events`, visitors without a user, and spent link tokens, sessions, trusted
- * browsers, magic links and email codes. `authProvider` schedules it daily. The scheduler leader
+ * browsers, magic links, email codes and console links. `authProvider` schedules it daily. The scheduler leader
  * dispatches it, so one replica runs it per day.
  */
 export const purgeJob: PeerJobDef = {
