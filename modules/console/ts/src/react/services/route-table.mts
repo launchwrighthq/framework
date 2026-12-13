@@ -39,7 +39,7 @@ export interface RouteTable {
   readonly nav: readonly NavGroup[];
 }
 
-export const DEFAULT_GROUP_ORDER = ['overview', 'people', 'access', 'operations', 'content', 'integrations', 'commerce', 'settings'];
+export const DEFAULT_GROUP_ORDER = ['overview', 'people', 'access', 'operations', 'content', 'integrations', 'commerce', 'growth', 'settings'];
 
 /** Why a page is not in the table, or null when it is. */
 export function exclusion(entry: PageEntry, held: ReadonlySet<string>, installed: ReadonlySet<string>, tenant: boolean): 'module' | 'permission' | 'scope' | null {
