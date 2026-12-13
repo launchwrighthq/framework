@@ -58,7 +58,8 @@ appends `--maxWorkers=<n>`, its ledger reporter and the test files after the `--
 line. `gate.sh` gives `<n>` to `lw test` as `LW_TEST_WORKERS`. Of the test files, it selects the ones
 that `lw test --all --list` plans, and adds every pytest file of that plan. It passes the ledger
 reporter as `LW_TEST_VITEST_REPORTER`, which the `lwVitest` preset loads, so a rerun after a
-failure runs only the failed and changed test files.
+failure runs only the failed and changed test files. Its `workers=4` holds the step until 4
+workers fit, so a full gate never runs the suite on one worker.
 
 CI runs the same steps: `.github/workflows/gate.yml` calls the shared workflow of the devbox
 client, which makes one job per entry of `devbox ci matrix`, caches the outputs of `DEVBOX_SETUP`,

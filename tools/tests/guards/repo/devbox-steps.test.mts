@@ -110,6 +110,13 @@ describe('.devbox/steps', () => {
     expect(line).not.toMatch(/LW_TEST_WORKERS|--maxWorkers/);
   });
 
+  it('gives the playground step a floor of more than one worker', () => {
+    // Without workers=, the runner formula gave the playground 1 worker beside the other runner
+    // steps of a full gate, and that run set the length of the whole gate.
+    const floor = Number(/\sworkers=(\d+)\s/.exec(steps().get('playground') ?? '')?.[1] ?? 0);
+    expect(floor).toBeGreaterThan(1);
+  });
+
   it('runs the test steps of the Redis modules one after another', () => {
     const redis = redisModules();
     const chain = [...written()].filter(([name]) => redis.has(name.slice(3)));
