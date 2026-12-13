@@ -302,6 +302,8 @@ The rule also lets a product table of `table()` share a default name with a fram
 `api_keys`. Under `renameBy: 'identity'`, the pair passes when the map above gives the module table
 another name, so each query reaches its own table. Without that entry, both tables keep the name
 `api_keys`, and `lw db diff` and the boot of `dbProvider` fail with `db.table.ambiguous`.
+Give `testDb` the same values, `testDb({ tables, tableMap, renameBy: 'identity' })`, so the test
+database names both tables as the app does.
 
 ### One Map per App {#one-map-per-app}
 

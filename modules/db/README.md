@@ -724,6 +724,8 @@ export class UserRepository {
 
 `@launchwrighthq/db/testing` and `launchwright.db.testing` give the databases of tests (testing spec
 2.10). The schema comes from a migration folder (`migrations`) or from tables (`tables`, TS only).
+`tableMap` and `renameBy` (the values of `db.tables` and `db.renameBy`) name the tables that the
+schema makes, go into the schema hash, and name the tables of each query of the test Db.
 
 | TS | Python | What it gives |
 |---|---|---|

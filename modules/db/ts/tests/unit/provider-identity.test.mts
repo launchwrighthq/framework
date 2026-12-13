@@ -3,12 +3,9 @@
 import { createApp } from '@launchwrighthq/kernel';
 import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
-import { col, DB, dbProvider, table } from '../../src/index.mts';
+import { DB, dbProvider } from '../../src/index.mts';
 import { createTables } from '../../src/testing/index.mts';
-
-const auditLog = table('audit', 'log', { id: col.id(), action: col.text() });
-const productAuditLog = table('app', 'audit_log', { id: col.id(), kind: col.text() });
-const MAP = { audit: { log: 'audit_events' } };
+import { AUDIT_MAP as MAP, auditLog, productAuditLog } from '../support/audit-log-pair.mts';
 
 const apps: Array<{ shutdown(): Promise<void> }> = [];
 afterEach(async () => {

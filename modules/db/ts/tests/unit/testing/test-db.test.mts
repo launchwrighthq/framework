@@ -3,8 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sql } from 'drizzle-orm';
-import { describe, expect, it, vi } from 'vitest';
-import { pgliteSnapshot, testDb } from '../../../src/testing/test-db.mts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '../../../src/index.mts';
+import { pgliteSnapshot, snapshotDb, testDb } from '../../../src/testing/test-db.mts';
+import { AUDIT_MAP, auditLog, productAuditLog } from '../../support/audit-log-pair.mts';
 
 const MIGRATIONS = fileURLToPath(new URL('../../../../fixtures/migrations', import.meta.url));
 
@@ -65,6 +67,24 @@ describe('pgliteSnapshot', () => {
     const after = await pgliteSnapshot({ migrations: dir }, cache);
     expect(after.built).toBe(true);
     expect(after.file).not.toBe(before.file);
+  });
+});
+
+describe('snapshotDb', () => {
+  const opened: Db[] = [];
+  afterEach(async () => {
+    for (const db of opened.splice(0)) await db.close();
+  });
+
+  it('builds a pair with one default name under the map and renameBy of the source, and queries each table', async () => {
+    const { cache } = await migrationsCopy();
+    const db = await snapshotDb({ tables: [auditLog, productAuditLog], tableMap: AUDIT_MAP, renameBy: 'identity' }, cache);
+    opened.push(db);
+    expect(db.renameBy).toBe('identity');
+    await db.insert(auditLog).values({ action: 'sign-in' });
+    await db.insert(productAuditLog).values({ kind: 'mail' });
+    expect((await db.execute(sql`select action from audit_events`)).rows).toEqual([{ action: 'sign-in' }]);
+    expect((await db.execute(sql`select kind from audit_log`)).rows).toEqual([{ kind: 'mail' }]);
   });
 });
 
