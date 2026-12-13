@@ -1,6 +1,7 @@
+import { DB, withTx } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MAIL, type SentMail } from '../../../src/index.mts';
+import { type FailedMail, MAIL, type SentMail } from '../../../src/index.mts';
 import { type MailTestApp, mailTestApp } from '../../support/app.mts';
 
 let t: MailTestApp | undefined;
@@ -81,5 +82,81 @@ describe('MailManager.send', () => {
     const r = await mail.send({ to: 'ada@example.com', subject: 'Hi', text: 'x' });
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ result: r, message: { subject: 'Hi' } });
+  });
+});
+
+describe('MailManager.send with a transaction', () => {
+  // Rolling back the caller's transaction proves that the check and the hook used it.
+  it('gives the tx of send to the suppression check and to each onSent hook', async () => {
+    t = await mailTestApp();
+    const mail = t.app.get(MAIL);
+    const seen: SentMail[] = [];
+    mail.onSent(async (s) => {
+      seen.push(s);
+      if (s.tx) await mail.suppressions.add('ada@example.com', 'manual', { tx: s.tx });
+    });
+    const rollback = new Error('rollback');
+    const err = await failure(
+      t.app.get(DB).transaction(async (tx) => {
+        await mail.suppressions.add('blocked@example.com', 'bounce', { tx });
+        expect(await failure(mail.send({ to: 'blocked@example.com', subject: 'Hi', text: 'x' }, undefined, { tx }))).toMatchObject({ code: 'mail.recipient.suppressed' });
+        await mail.send({ to: 'ada@example.com', subject: 'Hi', text: 'x' }, undefined, { tx });
+        expect(seen[0]?.tx).toBe(tx);
+        expect(await withTx(mail.suppressions, tx).get('ada@example.com')).toMatchObject({ reason: 'manual' });
+        throw rollback;
+      }),
+    );
+    expect(err).toBe(rollback);
+    expect(await mail.suppressions.get('ada@example.com')).toBeUndefined();
+  });
+
+  it('gives a hook no tx when send has none', async () => {
+    t = await mailTestApp();
+    const mail = t.app.get(MAIL);
+    const seen: SentMail[] = [];
+    mail.onSent((s) => void seen.push(s));
+    await mail.send({ to: 'ada@example.com', subject: 'Hi', text: 'x' });
+    expect(Object.keys(seen[0] ?? {}).sort()).toEqual(['message', 'result']);
+  });
+});
+
+describe('MailManager.onFailed', () => {
+  it('runs each onFailed hook with the code and status, then throws the transport error', async () => {
+    t = await mailTestApp();
+    const mail = t.app.get(MAIL);
+    const failed: FailedMail[] = [];
+    const sent: SentMail[] = [];
+    mail.onFailed(() => {
+      throw new Error('hook down');
+    });
+    mail.onFailed((f) => void failed.push(f));
+    mail.onSent((s) => void sent.push(s));
+    const refusal = new LaunchwrightError('mail.transport.rejected', 'smtp mx.example.com:25: SMTP 550', { context: { driver: 'fake', status: 550, retryable: false } });
+    t.fake.failNext(refusal);
+    const err = await failure(mail.send({ to: 'ada@example.com', subject: 'Hi', text: 'x' }));
+    expect(err).toBe(refusal);
+    expect(failed).toEqual([{ message: { to: 'ada@example.com', subject: 'Hi', text: 'x' }, error: refusal, code: 'mail.transport.rejected', status: 550 }]);
+    expect(sent).toEqual([]);
+  });
+
+  it('gives an error without a code no code and no status', async () => {
+    t = await mailTestApp();
+    const mail = t.app.get(MAIL);
+    const failed: FailedMail[] = [];
+    mail.onFailed((f) => void failed.push(f));
+    const crash = new Error('socket closed');
+    t.fake.failNext(crash);
+    expect(await failure(mail.send({ to: 'ada@example.com', subject: 'Hi', text: 'x' }))).toBe(crash);
+    expect(failed).toEqual([{ message: { to: 'ada@example.com', subject: 'Hi', text: 'x' }, error: crash }]);
+  });
+
+  it('runs no onFailed hook for a suppressed message', async () => {
+    t = await mailTestApp();
+    const mail = t.app.get(MAIL);
+    const failed: FailedMail[] = [];
+    mail.onFailed((f) => void failed.push(f));
+    await mail.suppressions.add('ada@example.com', 'bounce');
+    expect(await failure(mail.send({ to: 'ada@example.com', subject: 'Hi', text: 'x' }))).toMatchObject({ code: 'mail.recipient.suppressed' });
+    expect(failed).toEqual([]);
   });
 });
