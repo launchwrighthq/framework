@@ -29,8 +29,9 @@
 # and the files after the final --. gate.sh gives the worker count and the files to lw test of the
 # playground, and the reporter file as LW_TEST_VITEST_REPORTER, which the lwVitest preset loads.
 # The step sets inputs=*: its tests start the CLI, pnpm, tsc and vite as child processes, so each
-# change reruns them.
-deps                    -- tools/repo/gate.sh --only deps
+# change reruns them. workers=4 holds the step until 4 workers fit: beside the other runner steps
+# of a full gate its fair share was 1 worker, and it ran 699 s, against 467 s on 6 workers.
+deps                   -- tools/repo/gate.sh --only deps
 typecheck    memory=3G  -- tools/repo/gate.sh --only typecheck
 ruff                    -- tools/repo/gate.sh --only ruff
 mypy                    -- tools/repo/gate.sh --only mypy
@@ -39,7 +40,7 @@ docs                    -- tools/repo/gate.sh --only docs
 targets                 -- tools/repo/gate.sh --only targets
 consumer-types memory=4G -- tools/repo/gate.sh --only consumer-types
 cli                     -- tools/repo/gate.sh --only cli,module-check,harness
-playground   after=ts:tools runner=vitest narrow=failed memory=2G dir=playground/ inputs=* -- ../tools/repo/gate.sh --only cli,playground --
+playground   after=ts:tools runner=vitest narrow=failed memory=2G workers=4 dir=playground/ inputs=* -- ../tools/repo/gate.sh --only cli,playground --
 ts:cli       runner=vitest memory=2G dir=cli/ -- ../node_modules/.bin/vitest run --config ../vitest.config.mts --project '@launchwrighthq/cli:*'
 ts:tools     after=cli runner=vitest memory=2G dir=tools/ -- ../tools/repo/cli-dist.sh && ../node_modules/.bin/vitest run --config ../vitest.config.mts --project '@launchwrighthq/tools:*'
 ts:theme-default runner=vitest memory=2G dir=themes/default/ -- ../../node_modules/.bin/vitest run --config ../../vitest.config.mts --project '@launchwrighthq/theme-default:*'

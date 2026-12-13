@@ -12,8 +12,8 @@ importers:
   .:
     devDependencies:
       '@launchwrighthq/devbox-client':
-        specifier: github:launchwrighthq/devbox-client#v4.10.2
-        version: https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/9c935fce82d2703246bb85de0bba241ac76eb14d
+        specifier: github:launchwrighthq/devbox-client#v4.11.0
+        version: https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/1a0123bc406bff4257aea969e15c2d4171a120eb
       '@launchwrighthq/testing':
         specifier: workspace:*
         version: link:modules/testing/ts
@@ -1286,8 +1286,8 @@ importers:
         specifier: ^22.19.0
         version: 22.20.5
       agent-harness:
-        specifier: github:launchwrighthq/agent-harness#v0.8.2
-        version: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/92e7506612560512ec02e1fcd4de0ea4829b54e2
+        specifier: github:launchwrighthq/agent-harness#v0.8.3
+        version: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/e76f5e85f8e7f6b0a946c540314f9ed3abd2dd54
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
@@ -1342,8 +1342,8 @@ importers:
         specifier: ^22.19.0
         version: 22.20.5
       agent-harness:
-        specifier: github:launchwrighthq/agent-harness#v0.8.2
-        version: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/92e7506612560512ec02e1fcd4de0ea4829b54e2
+        specifier: github:launchwrighthq/agent-harness#v0.8.3
+        version: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/e76f5e85f8e7f6b0a946c540314f9ed3abd2dd54
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -4690,9 +4690,9 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@launchwrighthq/devbox-client@https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/9c935fce82d2703246bb85de0bba241ac76eb14d':
-    resolution: {gitHosted: true, integrity: sha512-+VVFR8++XwG6HI+ll3eTsc+HYzLcWRIqBZNpsrPUNPh06OMwAlUa5Hcw4HuXO+Y1mySCuWAtxXK5N/duPo71Uw==, tarball: https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/9c935fce82d2703246bb85de0bba241ac76eb14d}
-    version: 4.10.2
+  '@launchwrighthq/devbox-client@https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/1a0123bc406bff4257aea969e15c2d4171a120eb':
+    resolution: {gitHosted: true, integrity: sha512-V71hxeqAzLhNYxgnq30R3IF01KpKvkNnwJ5oMraU81VIs0E3gEUC0xxyzhkAajoxOcvmrRDM+UVXGJE2rEMfCA==, tarball: https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/1a0123bc406bff4257aea969e15c2d4171a120eb}
+    version: 4.11.0
     hasBin: true
 
   '@launchwrighthq/qa@https://codeload.github.com/launchwrighthq/qa/tar.gz/46c3b3f67b9c1302c7c43400853591f65d2c77ad':
@@ -5599,9 +5599,9 @@ packages:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
     engines: {node: '>= 14'}
 
-  agent-harness@https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/92e7506612560512ec02e1fcd4de0ea4829b54e2:
-    resolution: {gitHosted: true, integrity: sha512-vYC5d4V3wbDNBBGoCDXhsR1IZgeUoNiig6zScH/fgepN81LbEZTy4k0DJoiTrjoYT4ImeyPEmoXMw9tQHn4r2w==, tarball: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/92e7506612560512ec02e1fcd4de0ea4829b54e2}
-    version: 0.8.2
+  agent-harness@https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/e76f5e85f8e7f6b0a946c540314f9ed3abd2dd54:
+    resolution: {gitHosted: true, integrity: sha512-m1vM6H+WJiMkiJuauG3US/hQgmYuuL+O7dNh+IUEQ714MO4kLaEVbJmaIw6BiP/E0sgiBhFcpbuwwGkgPxLoig==, tarball: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/e76f5e85f8e7f6b0a946c540314f9ed3abd2dd54}
+    version: 0.8.3
 
   ajv@6.15.0:
     resolution: {integrity: sha512-fgFx7Hfoq60ytK2c7DhnF8jIvzYgOMxfugjLOSMHjLIPgenqa7S7oaagATUq99mV6IYvN2tRmC0wnTYX6iPbMw==}
@@ -9738,7 +9738,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@launchwrighthq/devbox-client@https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/9c935fce82d2703246bb85de0bba241ac76eb14d': {}
+  '@launchwrighthq/devbox-client@https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/1a0123bc406bff4257aea969e15c2d4171a120eb': {}
 
   '@launchwrighthq/qa@https://codeload.github.com/launchwrighthq/qa/tar.gz/46c3b3f67b9c1302c7c43400853591f65d2c77ad(@launchwrighthq/auth@modules+auth+ts)(@launchwrighthq/client@modules+client+ts)(@launchwrighthq/db@modules+db+ts)(@launchwrighthq/dev@modules+dev+ts)(@launchwrighthq/http@modules+http+ts)(@launchwrighthq/queue@modules+queue+ts)(@launchwrighthq/storage@modules+storage+ts)(@launchwrighthq/tunnel@modules+tunnel+ts)(@playwright/test@1.65.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(solid-js@1.9.18)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.0(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(jsdom@31.0.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))':
     dependencies:
@@ -10520,7 +10520,7 @@ snapshots:
 
   agent-base@7.1.4: {}
 
-  agent-harness@https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/92e7506612560512ec02e1fcd4de0ea4829b54e2: {}
+  agent-harness@https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/e76f5e85f8e7f6b0a946c540314f9ed3abd2dd54: {}
 
   ajv@6.15.0:
     dependencies:
