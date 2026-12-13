@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { moduleNames, PackError, releaseManifest, ROOT } from './pack.mjs';
 
 /** The fields of a package.json that npm reads from a packument version. */
@@ -89,8 +89,8 @@ function workspaceManifests(version, root) {
 /**
  * Starts the registry. `tarballs` are extra package files (the packed release packages); they win
  * over a store package of the same name and version. The tarball of a store package goes to
- * `cacheDir` under a name from its store folder, and a later run with the same `cacheDir` reuses
- * it. `signal` ends the tar children. Returns `{ url, close }`: `close` waits for each tar child.
+ * `cacheDir` under a name from its folder path inside the store, so a later run with the same
+ * `cacheDir` reuses it, from any checkout. `signal` ends the tar children. Returns `{ url, close }`: `close` waits for each tar child.
  * The registry also lists each framework module that `tarballs` leave out, at the version of the
  * packed framework packages, with no tarball. npm reads the manifest of every optional peer while
  * it resolves a peer set, and the real registry holds each framework package. A 404 there gives
@@ -99,6 +99,7 @@ function workspaceManifests(version, root) {
  */
 export async function startRegistry({ tarballs = [], cacheDir, root = ROOT, signal }) {
   mkdirSync(cacheDir, { recursive: true });
+  const store = join(root, 'node_modules', '.pnpm');
   /** name -> version -> { pkg, dir?, file?, unpacked? } */
   const index = new Map();
   const put = (name, version, entry) => {
@@ -126,7 +127,7 @@ export async function startRegistry({ tarballs = [], cacheDir, root = ROOT, sign
     if (entry.unpacked) return entry;
     entry.ready ??= (async () => {
       if (!entry.file) {
-        entry.file = join(cacheDir, `${createHash('sha256').update(entry.dir).digest('hex').slice(0, 32)}.tgz`);
+        entry.file = join(cacheDir, `${createHash('sha256').update(relative(store, entry.dir)).digest('hex').slice(0, 32)}.tgz`);
         await tarFolder(entry.dir, entry.file, signal);
       }
       entry.pkg ??= readPackage(join(entry.dir, 'package.json'));
@@ -218,21 +219,21 @@ function runAsync(cmd, args, options) {
  * Installs `tarballs` together into the folder `dir` with `npm install`, against a local registry
  * of the pnpm store. npm gets its own user config, so it asks no other registry. The npm cache and
  * the store tarballs go to `cacheDir`, by default a folder in `dir`. A `cacheDir` that outlives
- * `dir` keeps both warm for the next run. `signal` ends npm and the tar children, and the install
- * then fails after each child has exited. Returns the npm output.
+ * `dir` keeps both warm for the next run. `storeCacheDir` puts the store tarballs elsewhere, such
+ * as a folder that every checkout of a host shares. `signal` ends npm and the tar children, and
+ * the install then fails after each child has exited. Returns the npm output.
  */
-export async function installTarballs({ tarballs, dir, root = ROOT, cacheDir, signal }) {
+export async function installTarballs({ tarballs, dir, root = ROOT, cacheDir = join(dir, '.lw-install'), storeCacheDir = join(cacheDir, 'registry'), signal }) {
   const work = join(dir, '.lw-install');
-  const cache = cacheDir ?? work;
   mkdirSync(work, { recursive: true });
   if (!existsSync(join(dir, 'package.json'))) writeFileSync(join(dir, 'package.json'), '{ "name": "lw-install-test", "private": true }\n');
-  const registry = await startRegistry({ tarballs, cacheDir: join(cache, 'registry'), root, signal });
+  const registry = await startRegistry({ tarballs, cacheDir: storeCacheDir, root, signal });
   try {
     const npmrc = join(work, 'npmrc');
     writeFileSync(npmrc, `registry=${registry.url}\n`);
     const env = { ...process.env, npm_config_registry: registry.url, npm_config_userconfig: npmrc };
     for (const key of Object.keys(env)) if (/^npm_config_@/i.test(key)) delete env[key];
-    const args = ['install', '--prefer-offline', '--no-audit', '--no-fund', '--ignore-scripts', '--no-update-notifier', '--cache', join(cache, 'cache'), ...tarballs];
+    const args = ['install', '--prefer-offline', '--no-audit', '--no-fund', '--ignore-scripts', '--no-update-notifier', '--cache', join(cacheDir, 'cache'), ...tarballs];
     return await runAsync('npm', args, { cwd: dir, env, signal });
   } finally {
     await registry.close();
