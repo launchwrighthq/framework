@@ -81,6 +81,18 @@ describe('KIT_CSS', () => {
     expect(unstyled).toEqual([]);
   });
 
+  it('runs one shimmer for every placeholder and stops it under reduced motion', () => {
+    expect(KIT_CSS.match(/@keyframes [a-z-]+/g)?.filter((k) => /skeleton|shimmer/.test(k))).toEqual(['@keyframes lw-shimmer']);
+    const shimmer = KIT_CSS.split('\n').find((line) => line.includes('animation: lw-shimmer')) ?? '';
+    const reduced = KIT_CSS.slice(KIT_CSS.indexOf('@media (prefers-reduced-motion: reduce) {'));
+    const stop = reduced.slice(0, reduced.indexOf('\n}'));
+    for (const part of ['.lw-skeleton', '.lw-chart-skeleton__ghost', '.lw-map-skeleton__land']) {
+      expect(shimmer).toContain(part);
+      expect(stop).toContain(part);
+    }
+    expect(KIT_CSS.match(/animation: lw-shimmer/g)).toHaveLength(1);
+  });
+
   it('spaces the blocks of a tab panel and a card body', () => {
     expect(KIT_CSS).toContain('.lw-tabs__panel > * + * { margin-top: 20px; }');
     expect(KIT_CSS).toContain('.lw-card__body > * + * { margin-top: 16px; }');

@@ -70,6 +70,8 @@ export interface CardProps {
   status?: ReactNode;
   /** Controls on the right of the heading, for example a range select. */
   actions?: ReactNode;
+  /** A read runs again while the body shows the last answer: the body dims to 60 % under a 2 px bar at the top. */
+  refreshing?: boolean;
   className?: string;
   children?: ReactNode;
 }
@@ -81,6 +83,8 @@ export interface CardHead {
   hint?: string | undefined;
   status?: ReactNode;
   actions?: ReactNode;
+  /** The card reads again: the frame dims its body and draws its progress bar. */
+  refreshing?: boolean;
 }
 
 /**
@@ -131,15 +135,16 @@ export function createCardFrame(): CardFrame {
 
 const noFrame = (): (() => void) => () => undefined;
 
-export function Card({ title, description, hint, status, actions, className, children }: CardProps): ReactNode {
+export function Card({ title, description, hint, status, actions, refreshing, className, children }: CardProps): ReactNode {
   const k = useKitClass('card');
   const id = useId();
   const frame = useContext(CardFrameContext);
   const framed = frame !== null && Boolean(title);
   const owner = useSyncExternalStore(frame?.subscribe ?? noFrame, () => frame?.owner() ?? null, () => null);
+  const busy = refreshing ?? false;
   // Each render gives the frame the current head, so the frame head follows the card props.
   useLayoutEffect(() => {
-    if (framed) frame.claim(id, { title, description, hint, status, actions });
+    if (framed) frame.claim(id, { title, description, hint, status, actions, refreshing: busy });
   });
   useLayoutEffect(() => (framed ? () => frame.release(id) : undefined), [frame, framed, id]);
   if (framed && (owner === null || owner === id)) {
@@ -149,16 +154,19 @@ export function Card({ title, description, hint, status, actions, className, chi
       </CardFrameContext.Provider>
     );
   }
+  const progress = busy ? <div className={k('progress')} aria-hidden="true" /> : null;
   if (!title) {
     return (
-      <div className={cx(k('root'), className)}>
+      <div className={cx(k('root', busy && 'refreshing'), className)} aria-busy={busy ? 'true' : undefined}>
+        {progress}
         {actions ? <div className={k('actions')}>{actions}</div> : null}
         <div className={k('body')}>{children}</div>
       </div>
     );
   }
   return (
-    <section className={cx(k('root'), className)} aria-labelledby={`${id}-title`}>
+    <section className={cx(k('root', busy && 'refreshing'), className)} aria-labelledby={`${id}-title`} aria-busy={busy ? 'true' : undefined}>
+      {progress}
       <SectionHead
         level={2}
         title={title}

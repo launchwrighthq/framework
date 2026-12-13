@@ -79,6 +79,8 @@ export interface CardProps {
   status?: JSX.Element;
   /** Controls on the right of the heading, for example a range select. */
   actions?: JSX.Element;
+  /** A read runs again while the body shows the last answer: the body dims to 60 % under a 2 px bar at the top. */
+  refreshing?: boolean;
   class?: string;
   children?: JSX.Element;
 }
@@ -90,7 +92,10 @@ export function Card(props: CardProps): JSX.Element {
     <Show
       when={props.title}
       fallback={
-        <div class={cx(k('root'), props.class)}>
+        <div class={cx(k('root', props.refreshing && 'refreshing'), props.class)} aria-busy={props.refreshing ? 'true' : undefined}>
+          <Show when={props.refreshing}>
+            <div class={k('progress')} aria-hidden="true" />
+          </Show>
           <Show when={props.actions}>
             <div class={k('actions')}>{props.actions}</div>
           </Show>
@@ -98,7 +103,10 @@ export function Card(props: CardProps): JSX.Element {
         </div>
       }
     >
-      <section class={cx(k('root'), props.class)} aria-labelledby={`${id}-title`}>
+      <section class={cx(k('root', props.refreshing && 'refreshing'), props.class)} aria-labelledby={`${id}-title`} aria-busy={props.refreshing ? 'true' : undefined}>
+        <Show when={props.refreshing}>
+          <div class={k('progress')} aria-hidden="true" />
+        </Show>
         <SectionHead
           level={2}
           title={props.title}

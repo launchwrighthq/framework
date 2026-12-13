@@ -1,6 +1,6 @@
 /** @jsxImportSource solid-js */
 // The content parts of the Solid kit: page header, empty state, timeline, stat card, status
-// badge, alert, relative time, code panel, table skeleton and spinner.
+// badge, alert, relative time, code panel and spinner.
 import { createUniqueId, For, Show, type JSX } from 'solid-js';
 import { relativeTime, type StatusTone, timeOf } from '../../services/kit-rules.mts';
 import { cx, useKitClass } from './context.tsx';
@@ -249,28 +249,6 @@ export function CodePanel(props: CodePanelProps): JSX.Element {
         <code>{props.code}</code>
       </pre>
     </figure>
-  );
-}
-
-export interface TableSkeletonProps {
-  rows?: number;
-  columns?: number;
-  class?: string;
-}
-
-/** Grey bars in the shape of a table while its rows load. Hidden from assistive technology. */
-export function TableSkeleton(props: TableSkeletonProps): JSX.Element {
-  const k = useKitClass('table-skeleton');
-  return (
-    <div class={cx(k('root'), props.class)} aria-hidden="true">
-      <For each={Array.from({ length: props.rows ?? 5 })}>
-        {() => (
-          <div class={k('row')}>
-            <For each={Array.from({ length: props.columns ?? 4 })}>{() => <span class={k('cell')} />}</For>
-          </div>
-        )}
-      </For>
-    </div>
   );
 }
 
