@@ -383,8 +383,13 @@ await withKeyLock(db, `wallet:${userId}`, 5_000, () => wallet.debit(userId, amou
 ```ts
 app.get(INTERVALS).every('stats.rollup', 60_000, async ({ signal }) => rollup(signal));
 app.get(INTERVALS).every('cache.warm', 300_000, warm, { atStart: true, leader: false });
+app.get(INTERVALS).every('domains.check', () => settings.checkMinutes() * 60_000, checkDomains);
 ```
 
+- `every(name, everyMs, work)` takes a number of milliseconds or a function. The runner reads a
+  function before each wait, so a config change takes effect at the next run. A first value that
+  is not a positive integer throws `queue.interval.every`. A later value that is not one, or a read
+  that throws, logs `queue.interval.every`, and the last good value stays.
 - A tick of a task whose last run is still open is skipped (`busy`), so a run never overlaps itself.
 - With `leader` (the default), each run takes leader lock `<name>`, or `lock` when given, and
   gives it back after the run. A process without the lock skips the tick (`not_leader`).

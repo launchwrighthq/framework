@@ -58,12 +58,21 @@ export const notifyFoldHook: AccountFoldHook<Db> = {
   refuse: async () => null,
   rank: async () => null,
   async fold({ tx, from, into }) {
+    // With `subscriptions.owners: 'many'` both users can hold one address: the kept user's row wins.
+    await tx.execute(sql`
+      delete from ${subscriptions} s
+      where s.user_id = ${from}
+        and exists (select 1 from ${subscriptions} k where k.user_id = ${into} and k.channel = s.channel and k.address = s.address)`);
     await tx.update(subscriptions).set({ userId: into }).where(eq(subscriptions.userId, from));
     await tx.update(inbox).set({ userId: into }).where(eq(inbox.userId, from));
     await moveWaiting(tx, from, into);
     await keepInto(tx, from, into);
   },
   async adoptVisitor({ tx, visitorId, userId }) {
+    await tx.execute(sql`
+      delete from ${subscriptions} s
+      where s.visitor_id = ${visitorId} and s.user_id is null
+        and exists (select 1 from ${subscriptions} k where k.user_id = ${userId} and k.channel = s.channel and k.address = s.address)`);
     await tx.update(subscriptions).set({ userId, visitorId: null }).where(eq(subscriptions.visitorId, visitorId));
   },
   async forgetDevice({ tx, deviceId }) {

@@ -40,6 +40,51 @@
     "scopes": ["notes:read", "notes:write"],
     "lastUsedAt": null
   },
+  "migration": {
+    "source": "The same server after a move from its own OAuth code: its client id and code forms, its offered scopes in level order, and a consent level that sets the granted scopes.",
+    "config": {
+      "scopes": { "aliases": { "notes:read": "notes.read", "notes:write": "notes.write", "notes:publish": "notes.publish" } },
+      "oauth": {
+        "storedRequests": true,
+        "consentUrl": "http://localhost:3001/oauth/consent",
+        "tokenPrefixes": { "access": "ap_oat_", "refresh": "ap_ort_", "code": "ap_oac_", "client": "ap_client_" },
+        "clientIdBody": "uuid",
+        "scopes": ["notes:read", "notes:write", "notes:publish"]
+      }
+    },
+    "patterns": {
+      "client": "^ap_client_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "code": "^ap_oac_[A-Za-z0-9_-]{43}$",
+      "access": "^ap_oat_[A-Za-z0-9_-]{43}$",
+      "refresh": "^ap_ort_[A-Za-z0-9_-]{43}$"
+    },
+    "scopesSupported": ["notes:read", "notes:write", "notes:publish"],
+    "register": {
+      "status": 201,
+      "body": {
+        "client_id": "<client:1>",
+        "client_id_issued_at": "<clock>",
+        "client_name": "Claude",
+        "grant_types": ["authorization_code", "refresh_token"],
+        "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
+        "response_types": ["code"],
+        "scope": "notes:read notes:write notes:publish",
+        "token_endpoint_auth_method": "none"
+      }
+    },
+    "levels": { "read": ["notes:read"], "write": ["notes:read", "notes:write", "notes:publish"] },
+    "decision": { "level": "write", "redirect": "https://claude.ai/api/mcp/auth_callback?code=<code:1>&state=st-123" },
+    "token": {
+      "status": 200,
+      "body": {
+        "access_token": "<access:1>",
+        "expires_in": 3600,
+        "refresh_token": "<refresh:1>",
+        "scope": "notes:read notes:write notes:publish",
+        "token_type": "Bearer"
+      }
+    }
+  },
   "metadataDocuments": {
     "valid": {
       "url": "https://assistant.example/oauth/client.json",

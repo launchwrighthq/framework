@@ -2,14 +2,15 @@
 // One tool per catalogue entry with `mcp` set, and the resources of `MCP_RESOURCES`. A tool call
 // runs the endpoint's own pipeline, so a tool and its HTTP route share the permission, scope, rate,
 // input and audit rules.
-import { HttpError, type RequestContext } from '@launchwrighthq/http';
+import { type ErrorFacts, HTTP_ERROR_BODY, HttpError, type RequestContext } from '@launchwrighthq/http';
 import { type Container, LaunchwrightError, type Logger, messageOf } from '@launchwrighthq/kernel';
 import { UNSAFE_METHODS } from '@launchwrighthq/kernel/fetch';
 import { RBAC } from '@launchwrighthq/rbac';
+import type { McpInstructions } from '../config.mts';
 import { actorScopes, rbacActor } from './actor.mts';
 import type { Catalogue, CatalogueEntry } from './catalogue.mts';
-import { ApiError, apiSettings } from './endpoint.mts';
-import { wireCode } from './errors.mts';
+import { apiSettings } from './endpoint.mts';
+import { errorFields, wireCode } from './errors.mts';
 import { withIdempotency } from './idempotency.mts';
 import { scopesAllow } from './scopes.mts';
 import { type JsonSchema, jsonSchema } from './openapi.mts';
@@ -86,7 +87,7 @@ function annotationsOf(entry: CatalogueEntry): Annotations {
 /** The MCP tool of an entry. A confirm tool needs `confirm: true`; an unsafe tool takes `idempotencyKey`. */
 export function toolOf(entry: CatalogueEntry, opts: McpToolOptions = {}): McpTool {
   const ep = entry.endpoint;
-  const base = jsonSchema(ep.input, 'input');
+  const base = (ep.mcp === false ? undefined : ep.mcp.inputSchema) ?? jsonSchema(ep.input, 'input');
   if (base.type !== 'object') {
     throw new LaunchwrightError('api.mcp.input', `The input of MCP tool "${entry.tool}" must be an object schema.`, { context: { tool: entry.tool } });
   }
@@ -97,7 +98,7 @@ export function toolOf(entry: CatalogueEntry, opts: McpToolOptions = {}): McpToo
     properties.confirm = { const: true, description: 'Set to true only after the user agrees to this change.' };
     required.push('confirm');
   }
-  if (UNSAFE_METHODS.has(entry.method) && opts.idempotencyArgument !== false) {
+  if (UNSAFE_METHODS.has(entry.method) && opts.idempotencyArgument !== false && ep.idempotency) {
     properties.idempotencyKey = { type: 'string', maxLength: 255, description: 'A unique key. A repeat with the same key gets the first result.' };
   }
   const inputSchema: JsonSchema = { ...base, type: 'object', properties };
@@ -134,7 +135,8 @@ export interface McpServerInfo {
   name: string;
   title: string;
   version: string;
-  instructions?: string;
+  /** A text, or a function that `initialize` calls with the request context. */
+  instructions?: string | McpInstructions;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -204,22 +206,22 @@ export class McpServer {
     const entry = this.entries.find((e) => e.tool === name);
     // A tool the caller may not call is the same unknown tool as a missing one.
     if (entry === undefined || !(await this.visible(entry))) throw new RpcError(INVALID_PARAMS, `Unknown tool: ${name}`);
+    const ep = entry.endpoint;
     const { confirm, ...rest } = args;
     const { idempotencyKey: argKey, ...stripped } = rest;
-    const keyed = this.idempotencyArgument();
+    const keyed = this.idempotencyArgument() && ep.idempotency;
     const input = keyed ? stripped : rest;
     const idempotencyKey = keyed ? argKey : undefined;
-    const ep = entry.endpoint;
-    if (ep.mcp !== false && ep.mcp.confirm === true && confirm !== true) {
-      return textResult({ code: 'api.mcp.confirm', message: 'This tool changes data. Ask the user, then call it again with confirm: true.' }, true);
-    }
     const params: Record<string, string> = {};
     for (const p of entry.params) if (typeof input[p] === 'string' || typeof input[p] === 'number') params[p] = String(input[p]);
     const ctx: RequestContext = { ...this.ctx, route: entry.route, params };
+    if (ep.mcp !== false && ep.mcp.confirm === true && confirm !== true) {
+      return this.refusal(ctx, new HttpError(400, 'api.mcp.confirm', 'This tool changes data. Ask the user, then call it again with confirm: true.'));
+    }
     try {
       const run = (): Promise<unknown> => ep.run(ctx, input);
       if (idempotencyKey !== undefined && UNSAFE_METHODS.has(entry.method)) {
-        if (typeof idempotencyKey !== 'string') return textResult({ code: 'api.idempotency.key', message: 'idempotencyKey must be a string' }, true);
+        if (typeof idempotencyKey !== 'string') throw new HttpError(400, 'api.idempotency.key', 'idempotencyKey must be a string');
         const done = await withIdempotency(ctx, idempotencyKey, `mcp ${entry.tool}`, input, run);
         return textResult(done.value instanceof Response ? await done.value.text() : done.value, false);
       }
@@ -227,17 +229,31 @@ export class McpServer {
       return textResult(value instanceof Response ? await value.text() : value, false);
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
-      const retry = Number(err.headers['retry-after']);
-      return textResult(
-        {
-          code: wireCode(apiSettings(this.ctx.container), err.code),
-          message: err.message,
-          ...(err instanceof ApiError ? { fields: err.fields } : {}),
-          ...(Number.isFinite(retry) && retry > 0 ? { retryAfter: retry } : {}),
-        },
-        true,
-      );
+      return this.refusal(ctx, err);
     }
+  }
+
+  /**
+   * A refused call: `{ code, message, ...fields }` with the wire code and the fields of the error,
+   * as on HTTP. A bound `HTTP_ERROR_BODY` shapes it from the same facts; a shaped `{ error: {...} }`
+   * gives its inner object. `retryAfter` comes from the `Retry-After` header.
+   */
+  private refusal(ctx: RequestContext, err: HttpError): McpToolResult {
+    const fields = errorFields(err);
+    const facts: ErrorFacts = { status: err.status, code: wireCode(apiSettings(ctx.container), err.code), message: err.message, fields };
+    let body: unknown = { code: facts.code, message: facts.message, ...fields };
+    if (ctx.container.has(HTTP_ERROR_BODY)) {
+      try {
+        const shaped = ctx.get(HTTP_ERROR_BODY)(facts, ctx);
+        if (shaped !== undefined) body = isRecord(shaped) && isRecord(shaped.error) ? shaped.error : shaped;
+      } catch (shapeErr) {
+        // As on HTTP, a broken shaper keeps the default body, so the caller still gets the code.
+        this.log.error('api.mcp.error_body.failed', { path: ctx.route?.path, error: messageOf(shapeErr) });
+      }
+    }
+    const retry = Number(err.headers['retry-after']);
+    if (isRecord(body) && Number.isFinite(retry) && retry > 0) body = { ...body, retryAfter: retry };
+    return textResult(body, true);
   }
 
   private idempotencyArgument(): boolean {
@@ -285,11 +301,12 @@ export class McpServer {
     switch (method) {
       case 'initialize': {
         const asked = params.protocolVersion;
+        const instructions = typeof this.info.instructions === 'function' ? await this.info.instructions(this.ctx) : this.info.instructions;
         return {
           protocolVersion: MCP_PROTOCOL_VERSIONS.find((v) => v === asked) ?? MCP_PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false }, ...(this.resources().length > 0 ? { resources: { listChanged: false } } : {}) },
           serverInfo: { name: this.info.name, title: this.info.title, version: this.info.version },
-          ...(this.info.instructions !== undefined ? { instructions: this.info.instructions } : {}),
+          ...(instructions !== undefined ? { instructions } : {}),
         };
       }
       case 'ping':

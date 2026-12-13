@@ -8017,6 +8017,15 @@
           "unique": true
         },
         {
+          "name": "notify_subscriptions_owner",
+          "columns": [
+            "channel",
+            "address",
+            "user_id"
+          ],
+          "unique": true
+        },
+        {
           "name": null,
           "columns": [
             "user_id",

@@ -1,6 +1,6 @@
 [project]
 name = "launchwright-storage"
-version = "0.27.0"
+version = "0.28.0"
 license = "MIT"
 description = "Launchwright storage: object storage drivers, presigned URLs and key templates"
 requires-python = ">=3.12"

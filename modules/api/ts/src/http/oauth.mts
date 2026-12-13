@@ -38,8 +38,10 @@ export function authorizationServerHandler(prefix: string): HandlerFn {
   };
 }
 
-/** The leaves of the permission registry and the scope aliases of `api.scopes.aliases`. */
+/** Config `api.oauth.scopes` in its order, else the leaves of the permission registry and the aliases, sorted. */
 function scopesSupported(ctx: RequestContext): { scopes_supported?: string[] } {
+  const offered = apiSettings(ctx.container).oauth.scopes;
+  if (offered !== undefined) return { scopes_supported: offered };
   if (!ctx.container.has(PERMISSIONS)) return {};
   const aliases = Object.keys(apiSettings(ctx.container).scopes.aliases);
   return { scopes_supported: [...new Set([...ctx.get(PERMISSIONS).all(), ...aliases])].sort() };
@@ -62,11 +64,12 @@ export function protectedResourceHandler(prefix: string): HandlerFn {
   });
 }
 
-/** `POST /oauth/register` (RFC 7591). */
+/** `POST /oauth/register` (RFC 7591). With config `api.oauth.scopes`, the answer has `scope`. */
 export const registerHandler: HandlerFn = async ({ ctx, input }) => {
   await limitOAuth(ctx, 'register');
   try {
     const client = await ctx.get(OAUTH).register((input ?? {}) as Record<string, unknown>);
+    const offered = apiSettings(ctx.container).oauth.scopes;
     return Response.json(
       {
         client_id: client.clientId,
@@ -76,6 +79,7 @@ export const registerHandler: HandlerFn = async ({ ctx, input }) => {
         token_endpoint_auth_method: 'none',
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
+        ...(offered !== undefined ? { scope: offered.join(' ') } : {}),
       },
       { status: 201, headers: NO_STORE },
     );

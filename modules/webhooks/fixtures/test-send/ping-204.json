@@ -1,0 +1,19 @@
+{
+  "source": "A recorded test route: one ping now to an endpoint that answers 204. The route answers { ok, status } of the result of test(), and the receiver gets one signed POST with the event and the delivery id.",
+  "signer": {
+    "header": "Example-Signature",
+    "version": "v1",
+    "content": "t.body",
+    "eventHeader": "Example-Event",
+    "deliveryHeader": "Example-Delivery",
+    "userAgent": "example-webhook/1",
+    "envelope": { "id": null, "type": "event", "delivery": "delivery", "createdAt": null, "data": null }
+  },
+  "secretPattern": "^whsec_[A-Za-z0-9_+/=-]{16,}$",
+  "receiverStatus": 204,
+  "answer": { "ok": true, "status": 204 },
+  "delivery": {
+    "body": { "event": "ping", "delivery": "<delivery id>" },
+    "headers": ["content-type", "example-delivery", "example-event", "example-signature", "user-agent"]
+  }
+}

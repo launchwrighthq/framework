@@ -146,6 +146,29 @@ describe('POST /v1/notifications/push-subscriptions', () => {
   });
 });
 
+describe('/v1/notifications/push-subscriptions/:id and /v1/notifications/devices', () => {
+  it('lists each subscription with its device label and the current flag, and deletes one by id', async () => {
+    t = await routesApp({ providers: [shop, accounts] });
+    const laptop = pushKeys('https://fcm.googleapis.com/fcm/send/laptop').subscription;
+    const phone = pushKeys('https://fcm.googleapis.com/fcm/send/phone').subscription;
+    const added = await t.request('/v1/notifications/push-subscriptions', { ...json('POST', laptop, 'u1'), headers: { 'x-lw-device-id': DEVICE } });
+    expect(await added.json()).toMatchObject({ channel: 'webpush', deviceId: DEVICE, label: 'Laptop', current: true });
+    expect((await t.request('/v1/notifications/push-subscriptions', json('POST', phone, 'u1'))).status).toBe(201);
+    type View = { id: string; label: string | null; current: boolean };
+    const list = (await (await t.request(`/v1/notifications/devices?current=${encodeURIComponent(phone.endpoint)}`, { user: 'u1' })).json()) as {
+      devices: Array<{ subscriptions: View[] }>;
+      unassigned: View[];
+    };
+    expect(list.devices[0]?.subscriptions).toEqual([expect.objectContaining({ label: 'Laptop', current: false })]);
+    expect(list.unassigned).toEqual([expect.objectContaining({ label: null, current: true })]);
+    const phoneId = list.unassigned[0]?.id ?? '';
+    expect((await t.request(`/v1/notifications/push-subscriptions/${phoneId}`, { method: 'DELETE', user: 'u2' })).status).toBe(404);
+    expect((await t.request('/v1/notifications/push-subscriptions/not-a-uuid', { method: 'DELETE', user: 'u1' })).status).toBe(404);
+    expect((await t.request(`/v1/notifications/push-subscriptions/${phoneId}`, { method: 'DELETE', user: 'u1' })).status).toBe(204);
+    expect((await t.app.get(DB).select().from(subscriptions)).map((s) => s.address)).toEqual([laptop.endpoint]);
+  });
+});
+
 describe('/v1/notifications/inbox', () => {
   it('lists the items of the user with the unread count, and reads and deletes them', async () => {
     t = await routesApp({ providers: [shop] });

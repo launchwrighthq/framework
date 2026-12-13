@@ -70,6 +70,7 @@ Notification catalog, channel drivers (telegram, email, webpush, expo, sms, slac
 | `sendWindow.startHour` | `integer` | `9` | The send window of automatic types, local time. |
 | `stream.maxMs` | `integer` | `300000` | The read interval and the life of one SSE stream. |
 | `stream.pollMs` | `integer` | `5000` | The read interval and the life of one SSE stream. |
+| `subscriptions.owners` | `one \| many` | `"one"` | `one`: a push address has one owner, and a save of another owner moves the row only with proof of the browser, else 409 `notify.subscription.taken`. `many`: each user has a row of its own for one address, as when one browser holds several accounts. `many` needs the unique index on `(channel, address)` gone (see Push subscriptions). |
 | `unsubscribe.baseUrl` | `string` | optional | The unsubscribe link. Without the secret no type has one. |
 | `unsubscribe.path` | `string` | `"/v1/unsubscribe"` | The unsubscribe link. Without the secret no type has one. |
 | `unsubscribe.secret` | `string` | optional | The unsubscribe link. Without the secret no type has one. |

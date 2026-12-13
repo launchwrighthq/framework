@@ -1,4 +1,6 @@
+import type { RequestContext } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
+import { validScope } from './services/scopes.mts';
 
 /** The longest MCP batch, in messages. */
 const BATCH_MAX = 100;
@@ -31,6 +33,11 @@ const handler = z.custom<unknown>(
   { message: 'must be a handler function or an object with a handle() function' },
 );
 
+/** The MCP instructions of one request. */
+export type McpInstructions = (ctx: RequestContext) => string | Promise<string>;
+
+const instructionsFn = z.custom<McpInstructions>((v) => typeof v === 'function', { message: 'must be a text or a function of the request' });
+
 /**
  * Config section `api`.
  * - `title`: the title of the OpenAPI documents, the Markdown docs, `llms.txt` and the MCP server.
@@ -39,7 +46,7 @@ const handler = z.custom<unknown>(
  * - `rateLimit`: one bucket per caller across all endpoints, for example `600/min`, or a `ratelimit` policy name.
  * - `validateOutput`: validates each endpoint result. Absent: on unless the app env is `production`.
  * - `idempotency.ttlHours`: how long a stored response answers a repeated `Idempotency-Key`.
- * - `oauth`: lifetimes of codes and tokens, the token prefixes, and the consent page.
+ * - `oauth`: lifetimes of codes and tokens, the token prefixes, the offered scopes, and the consent page.
  * - `routes`: moves or turns off the routes of the module.
  * - `errorCodes`: maps a module error code to the code on the wire, for example
  *   `api.scope.missing` to `missing_scope`.
@@ -74,6 +81,8 @@ export const apiConfig = z.strictObject({
        * expression of the fields above. Set it to accept keys of an older format.
        */
       pattern: z.string().min(1).optional(),
+      /** Off: the 401 of the `api-key` guard carries no `WWW-Authenticate` header. */
+      wwwAuthenticate: z.boolean().default(true),
     })
     .prefault({}),
   errorCodes: z.record(z.string(), z.string().min(1)).default({}),
@@ -87,12 +96,14 @@ export const apiConfig = z.strictObject({
   authorize: z.enum(['rbac', 'scopes']).default('rbac'),
   scopes: z.strictObject({ aliases: z.record(z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/), z.string()).default({}) }).prefault({}),
   badBearer: z.string().min(1).optional(),
-  /** The server info of `initialize`. Its version is `version` of config section `stamp`. */
+  /** The server info of `initialize`. Its version is `serverVersion`, else `version` of config section `stamp`. */
   mcp: z
     .strictObject({
       name: z.string().min(1).default('launchwright'),
-      instructions: z.string().optional(),
-      version: z.never({ error: 'is removed: the MCP server names the version of config section stamp (the VERSION file)' }).optional(),
+      /** A text, or a function of the request that `initialize` calls, so the text can follow live config. */
+      instructions: z.union([z.string(), instructionsFn]).optional(),
+      serverVersion: z.string().min(1).optional(),
+      version: z.never({ error: 'is removed: set serverVersion, else the MCP server names the version of config section stamp (the VERSION file)' }).optional(),
       /** The most messages that one JSON-RPC batch holds. */
       batchMax: z.number().int().positive().default(BATCH_MAX),
       /** An unsafe tool takes an `idempotencyKey` argument. Off: the argument is not special. */
@@ -105,10 +116,20 @@ export const apiConfig = z.strictObject({
       accessTtlSeconds: z.number().int().positive().default(3600),
       refreshTtlDays: z.number().int().positive().default(30),
       /**
-       * The prefixes of new access and refresh tokens. `/mcp` takes only an access token, and
-       * `POST /oauth/token` only a refresh token, with its prefix. Set them to keep migrated tokens.
+       * The prefixes of new access tokens, refresh tokens, codes and client ids. `/mcp` takes only
+       * an access token, and `POST /oauth/token` only a refresh token, with its prefix. Set them to
+       * keep migrated tokens and clients.
        */
-      tokenPrefixes: z.strictObject({ access: tokenPrefix.default('lwo_at_'), refresh: tokenPrefix.default('lwo_rt_') }).prefault({}),
+      tokenPrefixes: z
+        .strictObject({ access: tokenPrefix.default('lwo_at_'), refresh: tokenPrefix.default('lwo_rt_'), code: tokenPrefix.default('lwo_c_'), client: tokenPrefix.default('lwc_') })
+        .prefault({}),
+      /** The part of a new client id after its prefix: 24 random characters, or a uuid. */
+      clientIdBody: z.enum(['random', 'uuid']).default('random'),
+      /**
+       * The scopes that clients may ask, in order: `scopes_supported` of both metadata documents
+       * and `scope` of the register answer. Absent: every leaf and alias, sorted, and no `scope`.
+       */
+      scopes: z.array(z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/)).min(1).optional(),
       /** The consent page. `GET /oauth/authorize` redirects a valid request to it with the same query. */
       consentUrl: z.string().min(1).optional(),
       /** The auth method of `POST /oauth/authorize`, for example `session`. A guard must set the actor. */
@@ -147,6 +168,9 @@ export const apiConfig = z.strictObject({
   // `/mcp` gives a bearer that starts with `keys.prefix` to the key check, so the token never reaches OAuth.
   if (cfg.oauth.tokenPrefixes.access.startsWith(cfg.keys.prefix)) {
     ctx.addIssue({ code: 'custom', path: ['oauth', 'tokenPrefixes', 'access'], message: `must not start with keys.prefix "${cfg.keys.prefix}"` });
+  }
+  for (const [i, scope] of (cfg.oauth.scopes ?? []).entries()) {
+    if (!validScope(scope, cfg.scopes.aliases)) ctx.addIssue({ code: 'custom', path: ['oauth', 'scopes', i], message: `"${scope}" is not a permission leaf or an alias of scopes.aliases` });
   }
 });
 export type ApiConfig = z.infer<typeof apiConfig>;

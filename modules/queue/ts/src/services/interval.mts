@@ -13,6 +13,10 @@ export interface IntervalOptions {
   atStart?: boolean;
 }
 
+function isInterval(ms: number): boolean {
+  return Number.isInteger(ms) && ms >= 1;
+}
+
 /** What one tick did. */
 export type IntervalOutcome = 'ran' | 'failed' | 'busy' | 'not_leader' | 'not_ready';
 
@@ -32,6 +36,8 @@ export interface IntervalRunnerDeps {
 
 interface Task {
   name: string;
+  every: () => number;
+  /** The last good value of `every`: the wait when a read fails. */
   everyMs: number;
   work: IntervalWork;
   leader: boolean;
@@ -64,20 +70,23 @@ export class IntervalRunner {
   }
 
   /**
-   * Adds a task. Throws `queue.interval.duplicate` for a second task of one name and
-   * `queue.interval.every` for an interval that is not a positive integer. After `start()`, the
-   * task starts at once.
+   * Adds a task. `every` is a number of milliseconds, or a function that the runner reads before
+   * each wait, so a config change takes effect at the next run. Throws `queue.interval.duplicate`
+   * for a second task of one name and `queue.interval.every` for a first interval that is not a
+   * positive integer. After `start()`, the task starts at once.
    */
-  every(name: string, everyMs: number, work: IntervalWork, opts: IntervalOptions = {}): void {
+  every(name: string, every: number | (() => number), work: IntervalWork, opts: IntervalOptions = {}): void {
     if (this.tasks.has(name)) throw new LaunchwrightError('queue.interval.duplicate', `An interval task named "${name}" exists.`, { context: { name } });
-    if (!Number.isInteger(everyMs) || everyMs < 1) {
+    const read = typeof every === 'function' ? every : () => every;
+    const everyMs = read();
+    if (!isInterval(everyMs)) {
       throw new LaunchwrightError('queue.interval.every', `Interval task "${name}": ${everyMs} ms is not a positive integer.`, { context: { name, everyMs } });
     }
     if (this.deps.enabled === false) {
       this.deps.log?.debug('queue.interval.off_role', { name });
       return;
     }
-    const task: Task = { name, everyMs, work, leader: opts.leader ?? true, lock: typeof opts.lock === 'function' ? opts.lock : () => (opts.lock as string | undefined) ?? name, atStart: opts.atStart ?? false };
+    const task: Task = { name, every: read, everyMs, work, leader: opts.leader ?? true, lock: typeof opts.lock === 'function' ? opts.lock : () => (opts.lock as string | undefined) ?? name, atStart: opts.atStart ?? false };
     this.tasks.set(name, task);
     if (this.started) this.loop(task);
   }
@@ -110,7 +119,7 @@ export class IntervalRunner {
       if (task.atStart && !signal.aborted) void this.tick(task);
       while (!signal.aborted) {
         try {
-          await this.clock.sleep(task.everyMs, signal);
+          await this.clock.sleep(this.nextWait(task), signal);
         } catch (err) {
           if (!signal.aborted) this.deps.log?.error('queue.interval.timer_failed', { name: task.name, error: errorText(err) });
           return;
@@ -120,6 +129,18 @@ export class IntervalRunner {
     })();
     this.loops.add(run);
     void run.finally(() => this.loops.delete(run));
+  }
+
+  /** The wait before the next tick. A value that is not a positive integer, or a read that throws, logs `queue.interval.every`, and the last good value stays. */
+  private nextWait(task: Task): number {
+    try {
+      const everyMs = task.every();
+      if (isInterval(everyMs)) task.everyMs = everyMs;
+      else this.deps.log?.error('queue.interval.every', { name: task.name, everyMs, kept: task.everyMs });
+    } catch (err) {
+      this.deps.log?.error('queue.interval.every', { name: task.name, error: errorText(err), kept: task.everyMs });
+    }
+    return task.everyMs;
   }
 
   private tick(task: Task): Promise<IntervalOutcome> {

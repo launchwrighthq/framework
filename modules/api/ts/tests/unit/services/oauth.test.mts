@@ -1,6 +1,6 @@
 import { DB } from '@launchwrighthq/db';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { apiOauthTokens, s256, validRedirect } from '../../../src/index.mts';
+import { apiOauthTokens, type CheckedRequest, OAUTH, s256, validRedirect } from '../../../src/index.mts';
 import { bootApi, EDITOR, json, READER, type TestApi } from '../../support/api.mts';
 
 let api: TestApi;
@@ -176,5 +176,39 @@ describe('OAuth 2.1 for MCP clients', () => {
 
   it('refuses an unknown grant type', async () => {
     expect((await token({ grant_type: 'password' })).body.error).toBe('unsupported_grant_type');
+  });
+});
+
+describe('granted scopes of approve and decide', () => {
+  const checked = async (): Promise<CheckedRequest> => api.app.get(OAUTH).check(authorizeQuery(await register()));
+  const exchangedScope = async (req: CheckedRequest, redirect: string): Promise<unknown> => {
+    const code = new URL(redirect).searchParams.get('code') ?? '';
+    return (await token({ grant_type: 'authorization_code', code, client_id: req.client.clientId, redirect_uri: REDIRECT, code_verifier: VERIFIER })).body.scope;
+  };
+
+  it('grants the scopes of the app in their order in place of the asked ones', async () => {
+    const req = await checked();
+    const redirect = await api.app.get(OAUTH).approve(EDITOR, req, undefined, { scopes: ['notes.write', 'notes.read', 'notes.write'] });
+    expect(await exchangedScope(req, redirect)).toBe('notes.write notes.read');
+  });
+
+  it('redirects with invalid_scope for a granted scope the user does not hold', async () => {
+    const redirect = await api.app.get(OAUTH).approve(READER, await checked(), undefined, { scopes: ['notes.read', 'notes.publish'] });
+    expect(new URL(redirect).searchParams.get('error')).toBe('invalid_scope');
+  });
+
+  it('decides a stored request with the scopes of the app', async () => {
+    const req = await checked();
+    const id = await api.app.get(OAUTH).storeRequest(req);
+    const redirect = await api.app.get(OAUTH).decide(EDITOR, id, 'allow', undefined, { scopes: ['notes.read', 'notes.write'] });
+    expect(await exchangedScope(req, redirect)).toBe('notes.read notes.write');
+  });
+
+  it('throws api.oauth.scopes for an empty or bad list and keeps the request undecided', async () => {
+    const oauth = api.app.get(OAUTH);
+    const id = await oauth.storeRequest(await checked());
+    await expect(oauth.decide(EDITOR, id, 'allow', undefined, { scopes: [] })).rejects.toMatchObject({ code: 'api.oauth.scopes' });
+    await expect(oauth.decide(EDITOR, id, 'allow', undefined, { scopes: ['Not a scope'] })).rejects.toMatchObject({ code: 'api.oauth.scopes' });
+    expect((await oauth.storedRequest(id))?.id).toBe(id);
   });
 });

@@ -59,6 +59,30 @@ describe('WebhookService.resolver', () => {
     expect(await w.webhooks.getEndpoint(SYSTEM_A, endpoint.id)).toMatchObject({ active: true, failing: false, consecutiveFailures: 0 });
   });
 
+  it('holds the attempt for holdMs when the resolver throws, with no failure on the endpoint', async () => {
+    let down = true;
+    const w = await start(() => new Response(null, { status: 200 }), { holdMs: 30_000 });
+    w.webhooks.resolver('report.ready', async () => {
+      if (down) throw new Error('report store down');
+      return { title: 'first' };
+    });
+    const { endpoint } = await w.webhooks.createEndpoint(SYSTEM_A, { url: 'https://hooks.example/in', events: ['*'] });
+    const [id] = await w.webhooks.publish('report.ready', { reportId: 'r1' }, TENANT_A);
+
+    expect(await w.runJobs()).toBe(1);
+    expect(await deliveryRow(w, id!)).toMatchObject({ status: 'pending', attempt: 0, error: 'webhooks.resolver.failed: the resolver threw' });
+    const queued = (await w.db.select().from(jobs).where(eq(jobs.kind, DELIVER_JOB))).filter((j) => j.state === 'queued');
+    expect(queued.map((j) => j.runAt.getTime())).toEqual([w.io.time + 30_000]);
+    expect(await w.webhooks.getEndpoint(SYSTEM_A, endpoint.id)).toMatchObject({ consecutiveFailures: 0 });
+    expect(w.fetch.calls).toEqual([]);
+
+    down = false;
+    w.io.time += 30_000;
+    await w.dueNow();
+    expect(await w.runJobs()).toBe(1);
+    expect(await deliveryRow(w, id!)).toMatchObject({ status: 'delivered', attempt: 1, error: null });
+  });
+
   it('keeps the stored body for an event without a resolver', async () => {
     const w = await start(() => new Response(null, { status: 200 }));
     w.webhooks.resolver('report.ready', async () => ({}));

@@ -25,7 +25,9 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 from sqlalchemy.orm import Session
 
-Order = Literal["desc", "asc", "at", "-at", "actor", "-actor", "action", "-action"]
+Order = Literal[
+    "desc", "asc", "at", "-at", "actor", "-actor", "action", "-action", "entity", "-entity"
+]
 """A field sorts ascending, a leading ``-`` descending. ``desc`` is ``-at``, ``asc`` is ``at``."""
 ORDERS: tuple[str, ...] = get_args(Order)
 SortKey = tuple[str, str] | None
@@ -61,10 +63,10 @@ class AuditQuery:
     """The filters of ``query`` and ``export_csv``. ``from_`` is included, ``to`` is excluded.
 
     ``q`` finds its text in the ``SEARCH_COLUMNS``, in any case. ``order`` ``desc`` (None is
-    ``desc``) gives the newest row first; ``actor`` and ``action`` sort by that column, then by
-    ``(at, id)`` in the same direction. ``limit`` (1 to ``audit.maxLimit``), ``offset`` and
-    ``cursor`` apply to ``query`` only. ``offset`` skips rows for a page by number and does not
-    go with ``cursor``.
+    ``desc``) gives the newest row first; ``actor``, ``action`` and ``entity`` sort by that column,
+    then by ``(at, id)`` in the same direction. A row with no entity sorts as ``''``. ``limit``
+    (1 to ``audit.maxLimit``), ``offset`` and ``cursor`` apply to ``query`` only. ``offset`` skips
+    rows for a page by number and does not go with ``cursor``.
     """
 
     tenant_id: str
@@ -170,7 +172,7 @@ def tenant_filter(table: sa.Table, tenant_id: str) -> sa.ColumnElement[bool]:
     return table.c.tenant_id == tenant_id
 
 
-_SORT_COLUMNS = {"actor": "actor_id", "action": "action"}
+_SORT_COLUMNS = {"actor": "actor_id", "action": "action", "entity": "entity"}
 
 
 def _sort(f: AuditQuery) -> tuple[str, bool]:
@@ -207,8 +209,14 @@ def _conditions(table: sa.Table, f: AuditQuery) -> list[sa.ColumnElement[bool]]:
     return out
 
 
+def _sort_column(table: sa.Table, field: str) -> sa.ColumnElement[Any]:
+    """The sort column of a field. TS twin: ``SORT_COLUMNS``."""
+    column = table.c[_SORT_COLUMNS[field]]
+    return sa.func.coalesce(column, "") if field == "entity" else column
+
+
 def _sort_columns(table: sa.Table, field: str) -> list[sa.ColumnElement[Any]]:
-    head = [] if field == "at" else [table.c[_SORT_COLUMNS[field]]]
+    head = [] if field == "at" else [_sort_column(table, field)]
     return [*head, table.c.at, table.c.id]
 
 
@@ -295,7 +303,7 @@ def _page(rows: Sequence[sa.RowMapping], f: AuditQuery) -> AuditPage:
     cursor = None
     if len(rows) > f.limit and last is not None:
         field = _sort(f)[0]
-        key = None if field == "at" else (field, last[_SORT_COLUMNS[field]])
+        key = None if field == "at" else (field, last[_SORT_COLUMNS[field]] or "")
         cursor = encode_cursor(last["at_text"], last["id"], key)
     return AuditPage(rows=[_row(r) for r in page], next_cursor=cursor)
 
@@ -324,6 +332,24 @@ async def query(
     return _page(result.mappings().all(), f)
 
 
+def build_count(f: AuditQuery, *, table: sa.Table = AUDIT_LOG) -> sa.Select[Any]:
+    """The count of the rows that match the filters of ``f``. The page and the order do not
+    apply."""
+    return sa.select(sa.func.count()).select_from(table).where(*_conditions(table, f))
+
+
+def count_sync(session: Session | Connection, f: AuditQuery, *, table: sa.Table = AUDIT_LOG) -> int:
+    """The count of ``build_count``, on a sync ``Session`` or ``Connection``."""
+    return int(session.execute(build_count(f, table=table)).scalar_one())
+
+
+async def count(
+    session: AsyncSession | AsyncConnection, f: AuditQuery, *, table: sa.Table = AUDIT_LOG
+) -> int:
+    """The async form of ``count_sync``."""
+    return int((await session.execute(build_count(f, table=table))).scalar_one())
+
+
 def build_export(
     f: AuditQuery, *, table: sa.Table = AUDIT_LOG, export_max: int = 10_000
 ) -> tuple[sa.Select[Any], sa.Select[Any]]:
@@ -331,9 +357,8 @@ def build_export(
     not apply."""
     conditions = _conditions(table, f)
     sort = _sort(f)
-    count = sa.select(sa.func.count()).select_from(table).where(*conditions)
     rows = sa.select(table).where(*conditions).order_by(*_order_by(table, sort)).limit(export_max)
-    return count, rows
+    return build_count(f, table=table), rows
 
 
 def _json_cell(value: Any) -> str | None:

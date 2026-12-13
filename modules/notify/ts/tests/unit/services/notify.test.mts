@@ -5,7 +5,7 @@ import { fakeClock } from '@launchwrighthq/kernel/testing';
 import { jobs, outboxEvents, QUEUE, queueProvider, type Worker } from '@launchwrighthq/queue';
 import { createQueueTables } from '@launchwrighthq/queue/testing';
 import { type Actor, definePermissions, OWNER_ROLE_ID, PERMISSIONS, RBAC, rbacProvider, rolePermissions, roles, userRoles } from '@launchwrighthq/rbac';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   deliveries,
@@ -84,6 +84,15 @@ const tip = defineNotification({
   digestible: false,
   source: 'auto',
   cap: false,
+});
+
+const flash = defineNotification({
+  type: 'shop.flash_sale',
+  schema: z.object({ n: z.number() }),
+  channels: { telegram: (p) => ({ text: `Sale ${p.n}` }) },
+  defaults: {},
+  digestible: false,
+  quiet: 'drop',
 });
 
 const SYSTEM: Actor = { userId: 'system', tenantId: '0190f0f0-0000-7000-8000-00000000000a', via: 'system' };
@@ -347,6 +356,18 @@ describe('quiet windows', () => {
     expect(await h.notify.sweep('hourly', new Date(later.getTime() + 31 * 60_000))).toBe(1);
   });
 
+  it('drops a send of a type with quiet drop inside the window and sends it outside', async () => {
+    const h = await setup();
+    h.notify.register(flash);
+    const now = Date.now();
+    await h.notify.quiet.set('u1', { timezone: 'UTC', start: hhmm(now - 60 * 60_000), end: hhmm(now + 120 * 60_000) });
+    const request = { requestId: '0190f0f0-0000-7000-8000-000000000201', type: flash.type, payload: { n: 1 }, recipients: [{ userId: 'u1' }, { userId: 'u2' }] };
+    expect(await h.notify.route(request, null)).toMatchObject({ quietDropped: 1, delayed: 0, queued: 1 });
+    await h.pump();
+    expect(h.tg.sent.map((d) => d.recipient.address)).toEqual(['1002']);
+    expect(() => defineNotification({ ...flash, quiet: 'skip' as never })).toThrow(expect.objectContaining({ code: 'notify.definition.invalid' }));
+  });
+
   it('refuses a bad window', async () => {
     const h = await setup();
     await expect(h.notify.quiet.set('u1', { timezone: 'Mars/Base', start: '22:00', end: '07:00' })).rejects.toMatchObject({ code: 'notify.quiet.invalid' });
@@ -482,6 +503,40 @@ describe('subscriptions', () => {
     await expect(h.notify.subscriptions.subscribe('u1', 'webpush', { endpoint: 'http://x', keys: { p256dh: 'a', auth: 'b' } })).rejects.toMatchObject({
       code: 'notify.subscription.invalid',
     });
+  });
+});
+
+describe('subscriptions with owners many', () => {
+  // `many` needs the unique index on (channel, address) gone; a project drops it in a migration.
+  const dropOneOwnerIndex = (db: Db) => db.execute(sql`drop index notify_subscriptions_channel_address_index`);
+
+  it('gives each user a row of its own for one push address and stamps only the row that got the send', async () => {
+    const h = await setup({ subscriptions: { owners: 'many' } });
+    await dropOneOwnerIndex(h.db);
+    const { subscription } = pushKeys();
+    const visitor = '0190f0f0-0000-7000-8000-0000000000e1';
+    await h.notify.subscriptions.subscribeVisitor(visitor, 'webpush', subscription);
+    await h.notify.subscriptions.subscribe('u1', 'webpush', subscription, { adoptVisitorId: visitor, userAgent: 'one' });
+    await h.notify.subscriptions.subscribe('u2', 'webpush', subscription, { userAgent: 'two' });
+    await h.notify.subscriptions.subscribe('u2', 'webpush', JSON.stringify(subscription), { userAgent: 'again' });
+    const rows = await h.db.select().from(subscriptions).orderBy(asc(subscriptions.userId));
+    expect(rows.map((r) => [r.userId, r.visitorId, r.userAgent])).toEqual([
+      ['u1', null, 'one'],
+      ['u2', null, 'again'],
+    ]);
+    await h.notify.notify(device, { n: 1 }, ['u1']);
+    await h.pump();
+    expect(h.push.sent.map((d) => d.recipient.userId)).toEqual(['u1']);
+    const stamped = await h.db.select().from(subscriptions).orderBy(asc(subscriptions.userId));
+    expect(stamped.map((r) => r.lastSentAt !== null)).toEqual([true, false]);
+  });
+
+  it('names the index to drop when the unique index on channel and address still stands', async () => {
+    const h = await setup({ subscriptions: { owners: 'many' } });
+    const { subscription } = pushKeys();
+    await h.notify.subscriptions.subscribe('u1', 'webpush', subscription);
+    await expect(h.notify.subscriptions.subscribe('u2', 'webpush', subscription)).rejects.toMatchObject({ code: 'notify.subscription.index' });
+    expect(await h.notify.subscriptions.list('u2')).toEqual([]);
   });
 });
 

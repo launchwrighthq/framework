@@ -53,6 +53,11 @@ export interface NotificationDefinition<P> {
   permission?: string;
   /** Sends inside a quiet window, for example a sign-in code. Default false. */
   urgent?: boolean;
+  /**
+   * What a quiet window does to a send of this type: `delay` (the default) waits for the window end,
+   * `drop` writes no delivery row, as for a message that is stale by morning.
+   */
+  quiet?: 'delay' | 'drop';
   /** `i18n` namespaces that the renderers read with `ctx.t`. */
   namespaces?: string[];
   /**
@@ -100,6 +105,7 @@ export function defineNotification<P>(def: NotificationDefinition<P>): Notificat
   if (!TYPE.test(def.type)) invalid(def, 'the type is not <module>.<name> in dotted snake or kebab case');
   if (def.conversion !== undefined && !/^[a-z][a-z0-9_.-]{0,63}$/.test(def.conversion.event)) invalid(def, 'the conversion event is not a lower-case name');
   if (def.type === DIGEST_TYPE) invalid(def, `the type "${DIGEST_TYPE}" is reserved`);
+  if (def.quiet !== undefined && def.quiet !== 'delay' && def.quiet !== 'drop') invalid(def, 'quiet is not delay or drop');
   const channels = Object.keys(def.channels);
   if (channels.length === 0) invalid(def, 'it has no channel');
   for (const [channel, mode] of Object.entries(def.defaults)) {

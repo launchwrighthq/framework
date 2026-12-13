@@ -27,6 +27,7 @@ export const notifyRouteTable: ModuleRouteTable = moduleRoutes('notify', (r) => 
       s.delete('/quiet', n.deleteQuiet, { id: 'notifications.quiet.delete' });
       s.post('/push-subscriptions', n.addPushSubscription, { id: 'notifications.push.add' });
       s.delete('/push-subscriptions', n.removePushSubscription, { id: 'notifications.push.remove' });
+      s.delete('/push-subscriptions/:id', n.deletePushSubscription, { id: 'notifications.push.delete' });
       s.post('/push-prompt', pp.reportPushPrompt, { id: 'notifications.push.prompt' });
       s.get('/devices', n.listDevices, { id: 'notifications.devices.list' });
       s.get('/mutes', n.listMutes, { id: 'notifications.mutes.list' });

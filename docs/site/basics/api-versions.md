@@ -220,6 +220,22 @@ A connected client keeps its tokens, and its new tokens have the same form. A pr
 url-safe characters and ends in `_`. An access prefix that starts with `api.keys.prefix` fails
 boot, because `/mcp` gives such a bearer to the key check.
 
+The old server had its own form for other answers too. These keys keep each form:
+
+| Key | Keeps |
+|---|---|
+| `api.oauth.tokenPrefixes.code`, `.client`, `api.oauth.clientIdBody: 'uuid'` | The form of new codes and client ids, for example `pc_client_<uuid>`. |
+| `api.oauth.scopes` | The order of `scopes_supported`, and `scope` in the register answer. |
+| `api.mcp.serverVersion` | The `serverInfo.version` of `initialize`, in place of the `VERSION` file. |
+| `api.mcp.instructions` as a function | Instructions that follow live config: `initialize` calls the function with the request context. |
+| `mcp: { inputSchema }` on an endpoint | The tool input schema of the old converter, as it is. |
+| `api.keys.wwwAuthenticate: false` | A key refusal without the `WWW-Authenticate` header. |
+| `idempotency: false` on an endpoint | An `Idempotency-Key` that the handler stores itself. |
+
+A consent page that offers levels, such as read and write, grants the scopes of the level. It
+calls `decide(actor, id, 'allow', undefined, { scopes })` of `OAUTH`, and the token gets that list
+in its order.
+
 ## Typed Clients {#typed-clients}
 
 `lw contract` imports the route sources, builds the catalogue and writes one typed client for all

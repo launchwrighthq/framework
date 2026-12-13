@@ -87,7 +87,8 @@ function operation(entry: CatalogueEntry, version: VersionConfig | undefined): R
     ...split.path.map((p) => ({ name: p.name, in: 'path', required: true, schema: p.schema })),
     ...split.query.map((p) => ({ name: p.name, in: 'query', required: p.required, schema: p.schema })),
   ];
-  if (UNSAFE_METHODS.has(entry.method)) {
+  const keyed = UNSAFE_METHODS.has(entry.method) && ep.idempotency;
+  if (keyed) {
     parameters.push({
       name: 'Idempotency-Key',
       in: 'header',
@@ -114,7 +115,7 @@ function operation(entry: CatalogueEntry, version: VersionConfig | undefined): R
     responses[401] = errorResponse('No valid key or session: `api.auth.required`.');
     responses[403] = errorResponse('A missing permission or scope: `api.permission.denied`, `api.scope.missing`.');
   }
-  if (UNSAFE_METHODS.has(entry.method)) responses[422] = errorResponse('The Idempotency-Key was used with another body: `api.idempotency.mismatch`.');
+  if (keyed) responses[422] = errorResponse('The Idempotency-Key was used with another body: `api.idempotency.mismatch`.');
   if (ep.rateLimit !== undefined) responses[429] = errorResponse(`Over ${ep.rateLimit} for this caller: \`api.rate.limited\`, with Retry-After.`);
   for (const e of ep.errors) {
     const known = responses[e.status] as { description?: string } | undefined;

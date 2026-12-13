@@ -93,7 +93,7 @@ export class DeliverySender {
         .update(deliveries)
         .set({ state: 'sent', sentAt: now, providerId: result.id ?? null, lastError: null })
         .where(and(eq(deliveries.id, row.id), eq(deliveries.state, 'pending')));
-      if (this.parts.deps.channels.driver(row.channel).supports('subscriptions')) await this.parts.subscriptions.touch(row.channel, row.address, now);
+      if (this.parts.deps.channels.driver(row.channel).supports('subscriptions')) await this.parts.subscriptions.touch(row.channel, row.address, now, { userId: row.userId });
       return 'sent';
     }
     if ('retry' in result) {

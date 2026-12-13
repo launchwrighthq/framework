@@ -126,15 +126,35 @@ describe('settings', () => {
     expect((await t.call(OWNER.userId, '/v1/console/settings/feed.mode', json('PUT', { value: 'fast', reason: ' ' }))).status).toBe(400);
   });
 
-  it('writes an audit row with the value before and after for a change and a reset', async () => {
+  it('writes an audit row with the value before and after, the reason and the address for a change and a reset', async () => {
     t = await bootConsole();
-    expect((await t.call(OWNER.userId, '/v1/console/settings/feed.mode', json('PUT', { value: 'fast', reason: 'spring' }))).status).toBe(200);
+    // `lwRemoteAddr` is the peer address that the Node server gives; without trusted proxies it is the client address.
+    const put = { ...json('PUT', { value: 'fast', reason: 'spring' }), headers: { 'x-test-user': OWNER.userId, 'content-type': 'application/json' } };
+    expect((await t.hono.request('/v1/console/settings/feed.mode', put, { lwRemoteAddr: '203.0.113.7' })).status).toBe(200);
     expect((await t.call(OWNER.userId, '/v1/console/settings/feed.mode/reset', json('POST', { reason: 'done' }))).status).toBe(200);
     const page = await t.app.get(AUDIT).query({ tenantId: T1, entity: 'config', limit: 10 });
-    const rows = page.rows.map((r) => ({ action: r.action, entityId: r.entityId, actorId: r.actorId, before: r.before, after: r.after, meta: r.meta }));
+    const rows = page.rows.map((r) => ({ action: r.action, entityId: r.entityId, actorId: r.actorId, before: r.before, after: r.after, meta: r.meta, reason: r.reason, ip: r.ip }));
     expect(rows).toEqual([
-      { action: 'console.settings.reset', entityId: 'feed.mode', actorId: OWNER.userId, before: { value: 'fast' }, after: { value: 'safe' }, meta: { reason: 'done', scope: 'global', removed: true } },
-      { action: 'console.settings.set', entityId: 'feed.mode', actorId: OWNER.userId, before: { value: 'safe' }, after: { value: 'fast' }, meta: { reason: 'spring', scope: 'global' } },
+      {
+        action: 'console.settings.reset',
+        entityId: 'feed.mode',
+        actorId: OWNER.userId,
+        before: { value: 'fast' },
+        after: { value: 'safe' },
+        meta: { reason: 'done', scope: 'global', removed: true },
+        reason: 'done',
+        ip: null,
+      },
+      {
+        action: 'console.settings.set',
+        entityId: 'feed.mode',
+        actorId: OWNER.userId,
+        before: { value: 'safe' },
+        after: { value: 'fast' },
+        meta: { reason: 'spring', scope: 'global' },
+        reason: 'spring',
+        ip: '203.0.113.7',
+      },
     ]);
   });
 

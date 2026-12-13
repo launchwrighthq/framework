@@ -93,7 +93,17 @@ describe('the api-key guard', () => {
     expect(missing.headers.get('www-authenticate')).toBe('Bearer');
     const bad = await hono.request('/v9/me', { headers: bearer(`lw_${'x'.repeat(44)}`) });
     expect(bad.status).toBe(401);
+    expect(bad.headers.get('www-authenticate')).toBe('Bearer error="invalid_token"');
     expect(((await bad.json()) as { error: { code: string } }).error.code).toBe('api.key.invalid');
+  });
+
+  it('sends no WWW-Authenticate when api.keys.wwwAuthenticate is false', async () => {
+    await api.close();
+    api = await bootApi({ api: { keys: { wwwAuthenticate: false } } });
+    const hono = buildHonoApp(api.app, [routes((r) => r.api({ version: 'v9', auth: 'api-key' }, (a) => a.get('/me', () => ({}))))]);
+    const missing = await hono.request('/v9/me');
+    const bad = await hono.request('/v9/me', { headers: bearer(`lw_${'x'.repeat(44)}`) });
+    expect([missing.status, missing.headers.has('www-authenticate'), bad.status, bad.headers.has('www-authenticate')]).toEqual([401, false, 401, false]);
   });
 
   it('leaves a request without a key to the other auth methods of the route', async () => {

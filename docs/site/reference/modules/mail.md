@@ -18,7 +18,7 @@ Mail transports (mailgun, resend, rapidmail, smtp, log), MJML templates per them
 
 | Part | Exports |
 |---|---|
-| Manager | `MAIL` token, `MailManager` with `driver(name?)`, `send(message, driver?)`, `render()`, `inbound`, `templates`, `suppressions`, `outbox`, `onSent(hook)` |
+| Manager | `MAIL` token, `MailManager` with `driver(name?)`, `send(message, driver?, { tx? })`, `render()`, `inbound`, `templates`, `suppressions`, `outbox`, `onSent(hook)`, `onFailed(hook)` |
 | Suppressions | `MailSuppressions` with `add`, `remove`, `get`, `blocked`, `list`, `fromEvents`; table `mailSuppressions` (`mail_suppressions`) |
 | Outbox | `MailOutbox` with `define(kind, build)`, `enqueue`, `runDue`, `resend`, `get`, `list`, `purge(now?)`; table `mailOutbox` (`mail_outbox`); jobs `mail.outbox` and `mail.outbox.purge`. Every attempt of a row sends the idempotency key `mail-outbox-<row id>-<generation>` when the transport has the `idempotency` capability and the message has no key, so a retry after a late delivery sends once. A resend adds 1 to `generation`, so the provider sends the mail again. |
 | Console | `@launchwrighthq/mail/console`: `mailConsole`, leaves `mail.read` and `mail.send` |

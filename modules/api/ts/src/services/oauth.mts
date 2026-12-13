@@ -1,5 +1,6 @@
 // OAuth 2.1 for MCP clients: dynamic client registration (RFC 7591), the authorization code with
 // PKCE S256 only, refresh token rotation, and the access token's actor.
+import { randomUUID } from 'node:crypto';
 import type { AccountStatusReader, Actor, Logger } from '@launchwrighthq/kernel';
 import { type Db, scopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import type { SafeFetch } from '@launchwrighthq/http';
@@ -127,6 +128,12 @@ export function isMetadataClientId(clientId: string, uriMax = URI_MAX): boolean 
 
 type OAuthCfg = ApiConfig['oauth'];
 
+/** The options of `approve` and `decide`. */
+export interface ApproveOptions extends WriteOptions {
+  /** The granted scopes, in order, in place of the asked ones. */
+  scopes?: readonly string[];
+}
+
 /** The options of `OAuthService` beyond the lifetimes. */
 export interface OAuthOptions {
   aliases?: ScopeAliases;
@@ -145,7 +152,8 @@ const DEFAULT_CFG: OAuthCfg = {
   codeTtlSeconds: 600,
   accessTtlSeconds: 3600,
   refreshTtlDays: 30,
-  tokenPrefixes: { access: 'lwo_at_', refresh: 'lwo_rt_' },
+  tokenPrefixes: { access: 'lwo_at_', refresh: 'lwo_rt_', code: 'lwo_c_', client: 'lwc_' },
+  clientIdBody: 'random',
   rateLimit: {},
   nativeRedirects: false,
   metadataDocuments: false,
@@ -194,9 +202,10 @@ export class OAuthService {
       throw new OAuthError('invalid_client_metadata', 'Only public clients: token_endpoint_auth_method must be none');
     }
     const name = typeof input.client_name === 'string' && input.client_name.trim() !== '' ? input.client_name.trim().slice(0, 200) : 'MCP client';
+    const body = this.cfg.clientIdBody === 'uuid' ? randomUUID() : randomText(18);
     const [row] = await this.db
       .insert(apiOauthClients)
-      .values({ clientId: `lwc_${randomText(18)}`, name, redirectUris: uris as string[] })
+      .values({ clientId: `${this.cfg.tokenPrefixes.client}${body}`, name, redirectUris: uris as string[] })
       .returning();
     if (row === undefined) throw new LaunchwrightError('api.oauth.register', 'The client insert returned no row.');
     await this.opts.events?.emit(clientRegistered, { clientId: row.clientId, name: row.name }, { tx: this.db });
@@ -292,29 +301,42 @@ export class OAuthService {
 
   /**
    * The user allows the request: a one-time code bound to the PKCE challenge, the client and the
-   * redirect. The user must hold each asked scope (`invalid_scope`). Gives the redirect address.
+   * redirect. The code grants `opts.scopes` in their order when the app sets them, for example
+   * from a consent level, else the asked scopes. The user must hold each granted scope
+   * (`invalid_scope`). Gives the redirect address.
    */
-  async approve(actor: Actor, req: CheckedRequest, issuer?: string, opts: WriteOptions = {}): Promise<string> {
-    if (opts.tx) return withTx(this, opts.tx).approve(actor, req, issuer);
-    for (const scope of req.scopes ?? []) {
+  async approve(actor: Actor, req: CheckedRequest, issuer?: string, opts: ApproveOptions = {}): Promise<string> {
+    const { tx, ...grant } = opts;
+    if (tx) return withTx(this, tx).approve(actor, req, issuer, grant);
+    const scopes = grant.scopes === undefined ? req.scopes : this.grantedScopes(grant.scopes);
+    for (const scope of scopes ?? []) {
       if (!(await this.mayGrant(actor, scope))) return redirectWith(req.redirectUri, { error: 'invalid_scope', error_description: `You do not hold ${scope}`, state: req.state, iss: issuer });
     }
     const max = this.cfg.grants.enabled ? this.cfg.grants.max : undefined;
     if (max !== undefined && (await this.activeGrants(actor.tenantId, actor.userId)) >= max) {
       return redirectWith(req.redirectUri, { error: 'access_denied', error_description: `At most ${max} connected apps`, state: req.state, iss: issuer });
     }
-    const code = `lwo_c_${randomText(32)}`;
+    const code = `${this.cfg.tokenPrefixes.code}${randomText(32)}`;
     await scopedQuery(this.db, apiOauthCodes, tenantScope(actor.tenantId)).insert({
       clientId: req.client.clientId,
       userId: actor.userId,
       codeHash: sha256Hex(code),
       codeChallenge: req.codeChallenge,
       redirectUri: req.redirectUri,
-      scopes: req.scopes ?? null,
+      scopes: scopes ?? null,
       resource: req.resource ?? null,
       expiresAt: new Date(this.now().getTime() + this.cfg.codeTtlSeconds * 1000),
     });
     return redirectWith(req.redirectUri, { code, state: req.state, iss: issuer });
+  }
+
+  /** The scopes an app grants, without repeats. An empty list or a bad scope throws `api.oauth.scopes`. */
+  private grantedScopes(scopes: readonly string[]): string[] {
+    const bad = scopes.find((s) => !validScope(s, this.aliases));
+    if (scopes.length === 0 || bad !== undefined) {
+      throw new LaunchwrightError('api.oauth.scopes', `The granted scopes must be permission leaves or aliases, at least one${bad === undefined ? '' : `: "${bad}" is neither`}.`);
+    }
+    return [...new Set(scopes)];
   }
 
   /** The user denies the request. Gives the redirect address with `access_denied`. */
@@ -506,9 +528,13 @@ export class OAuthService {
   /**
    * Decides a stored request once. Gives the redirect address. An unknown or expired request
    * throws `api.oauth.request.missing`; a second decision throws `api.oauth.request.decided`.
+   * `opts.scopes` sets the granted scopes of an `allow`, as in `approve`.
    */
-  async decide(actor: Actor, id: string, decision: 'allow' | 'deny', issuer?: string, opts: WriteOptions = {}): Promise<string> {
-    if (opts.tx) return withTx(this, opts.tx).decide(actor, id, decision, issuer);
+  async decide(actor: Actor, id: string, decision: 'allow' | 'deny', issuer?: string, opts: ApproveOptions = {}): Promise<string> {
+    const { tx, ...grant } = opts;
+    if (tx) return withTx(this, tx).decide(actor, id, decision, issuer, grant);
+    // Bad scopes throw before the request is spent.
+    if (grant.scopes !== undefined) this.grantedScopes(grant.scopes);
     const loaded = await this.loadRequest(id);
     if (loaded === undefined) throw new LaunchwrightError('api.oauth.request.missing', 'The authorization request is unknown or expired. Start again.');
     const taken = await this.db
@@ -517,7 +543,7 @@ export class OAuthService {
       .where(and(eq(apiOauthRequests.id, id), isNull(apiOauthRequests.decision)))
       .returning({ id: apiOauthRequests.id });
     if (taken.length === 0) throw new LaunchwrightError('api.oauth.request.decided', 'The authorization request is already decided.');
-    return decision === 'allow' ? this.approve(actor, loaded.req, issuer) : this.deny(loaded.req, issuer);
+    return decision === 'allow' ? this.approve(actor, loaded.req, issuer, grant) : this.deny(loaded.req, issuer);
   }
 
   private async loadRequest(id: string): Promise<{ row: typeof apiOauthRequests.$inferSelect; req: CheckedRequest } | undefined> {

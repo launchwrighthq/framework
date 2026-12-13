@@ -7,7 +7,7 @@ import { and, desc, eq, isNull, type SQL } from 'drizzle-orm';
 import type { WebhooksConfig } from '../config.mts';
 import { DELIVERY_STATUSES, deliveries, endpoints, type EndpointRow } from '../schema.mts';
 import { PayloadResolvers } from './resolvers.mts';
-import type { Delivery, DeliveryFilter, Endpoint, EndpointOwner, PageInput, WebhookDeps } from './webhooks.mts';
+import type { Delivery, DeliveryFilter, DeliveryGate, Endpoint, EndpointOwner, PageInput, WebhookDeps } from './webhooks.mts';
 
 /** An event name: dotted snake case, for example `order.paid`. */
 export const EVENT_NAME = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/;
@@ -24,7 +24,7 @@ export const endpointInput = z.object({
   description: z.string().max(500).nullable().optional(),
   active: z.boolean().optional(),
   owner: z.object({ kind: z.string().regex(OWNER_PART), id: z.string().regex(OWNER_PART) }).optional(),
-  disabledReason: z.string().min(1).max(64).optional(),
+  disabledReason: z.string().min(1).max(64).nullable().optional(),
 });
 
 /** The owner condition of an endpoint query: that owner, or no owner when `owner` is absent. */
@@ -56,6 +56,8 @@ export function notFound(kind: 'endpoint' | 'delivery', id: string, tenantId: st
 /** The tables, the checks and the payload resolvers that every part of the service shares. */
 export class WebhookStore {
   readonly resolvers = new PayloadResolvers();
+  /** The delivery gate of the project, registered in code at boot on every replica. */
+  gate: DeliveryGate | undefined;
 
   constructor(
     readonly deps: WebhookDeps,

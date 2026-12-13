@@ -24,6 +24,8 @@ export interface RouteResult {
   queued: number;
   /** Of `queued`, the rows that wait for the end of a quiet window. */
   delayed: number;
+  /** Rows not written because they fell inside a quiet window of a type with `quiet: 'drop'`. */
+  quietDropped: number;
   /** Digest rows written. */
   buffered: number;
   /** Recipient channels dropped as a repeat of the dedupe key. */
@@ -98,7 +100,7 @@ export class Router {
    */
   async route(request: RouteRequest, tenantId: string | null, now: Date): Promise<RouteResult> {
     const plan = this.plan(request, tenantId, now);
-    const result: RouteResult = { queued: 0, delayed: 0, buffered: 0, deduped: 0, off: 0, unreachable: 0, denied: 0, muted: 0, held: 0 };
+    const result: RouteResult = { queued: 0, delayed: 0, quietDropped: 0, buffered: 0, deduped: 0, off: 0, unreachable: 0, denied: 0, muted: 0, held: 0 };
     const recipients = request.recipients as StoredRecipient[];
     const allowed = await this.permitted(plan.def, recipients, tenantId);
     result.denied = recipients.length - allowed.length;
@@ -307,6 +309,10 @@ export class Router {
     for (const { target, channel, mode, addresses, dedupKey } of slots) {
       const digest = def.digestible && (mode === 'hourly' || mode === 'daily');
       const end = digest || def.urgent || !target.window || this.parts.settings.quiet.exempt.includes(channel) ? null : quietEnd(target.planned, target.window);
+      if (end !== null && def.quiet === 'drop') {
+        result.quietDropped += addresses.length;
+        continue;
+      }
       for (const address of addresses) {
         const base = { tenantId, source, type: def.type, userId: target.userId, channel, address, locale: target.locale, payload: plan.payload, dedupKey, createdAt: now };
         if (digest) {
