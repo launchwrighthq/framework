@@ -1,5 +1,6 @@
 // The Db on the worker database of lw test: table maps per Db and reserved connections.
 import { eq, sql } from 'drizzle-orm';
+import { pgTable, text } from 'drizzle-orm/pg-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildSnapshot, createDb, type Db, diffSnapshots, EMPTY_SNAPSHOT } from '../../../src/index.mts';
 import { sourceDatabase } from '../../../src/testing/index.mts';
@@ -42,6 +43,32 @@ describe('table map per Db on pg', () => {
     ]);
     expect(await b.select({ name: users.displayName }).from(sessions).innerJoin(users, eq(sessions.userId, users.id))).toEqual([]);
     expect(await b.select({ name: users.displayName }).from(users)).toEqual([{ name: 'Bob' }]);
+  });
+});
+
+describe('table map by identity on pg', () => {
+  it('reaches a product table that has the default name of a renamed framework table', async () => {
+    const schema = `lw_identity_${process.pid}`;
+    const admin = await createDb({ driver: 'pg', url });
+    opened.push(admin);
+    await admin.execute(sql`create schema ${sql.identifier(schema)}`);
+    try {
+      const tables = { auth: { users: 'members' } };
+      const db = await createDb({ driver: 'pg', url, schema, tables, renameBy: 'identity' });
+      opened.push(db);
+      for (const s of await diffSnapshots(EMPTY_SNAPSHOT, buildSnapshot([users], tables))) await db.execute(sql.raw(s));
+      const legacyUsers = pgTable('auth_users', { id: text('id').primaryKey(), name: text('name').notNull() });
+      await db.execute(sql`create table ${legacyUsers} (id text primary key, name text not null)`);
+      await db.insert(legacyUsers).values({ id: 'legacy-1', name: 'Old' });
+      await db.insert(users).values({ tenantId: T, displayName: 'Ann' });
+      await db.update(legacyUsers).set({ name: 'Older' }).where(eq(legacyUsers.id, 'legacy-1'));
+      expect(await db.select({ name: legacyUsers.name }).from(legacyUsers)).toEqual([{ name: 'Older' }]);
+      expect(await db.transaction((tx) => tx.select({ name: users.displayName }).from(users))).toEqual([{ name: 'Ann' }]);
+      const found = await admin.execute(sql`select table_name as name from information_schema.tables where table_schema = ${schema} order by 1`);
+      expect((found as unknown as { rows: Array<{ name: string }> }).rows.map((r) => r.name)).toEqual(['auth_users', 'members']);
+    } finally {
+      await admin.execute(sql`drop schema ${sql.identifier(schema)} cascade`);
+    }
   });
 });
 

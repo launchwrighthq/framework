@@ -9,6 +9,7 @@ import { type ApiConfig, apiConfig } from '../config.mts';
 import { actorScopes, callerKey, rbacActor } from './actor.mts';
 import { ApiError, errorResponse, errorsMapped } from './errors.mts';
 import { withIdempotency } from './idempotency.mts';
+import type { JsonSchema } from './openapi.mts';
 import { scopesAllow } from './scopes.mts';
 
 export { ApiError } from './errors.mts';
@@ -32,6 +33,12 @@ export interface EndpointExample {
   title?: string;
   /** The input: the query, the body and the path parameters in one object. */
   input?: unknown;
+  /** The path parameters of a request shown by its parts. The docs fill them into the path. */
+  params?: Record<string, string>;
+  /** The query of a request shown by its parts. */
+  query?: Record<string, string>;
+  /** The body of a request shown by its parts. `input` wins on the OpenAPI request body. */
+  body?: unknown;
   /** The answer body. */
   output?: unknown;
   /** The answer status. Default: the status of the endpoint. */
@@ -51,10 +58,22 @@ export interface McpOptions {
   name?: string;
   /** The tool needs the argument `confirm: true`. */
   confirm?: boolean;
+  /**
+   * The hints of a tool that is not GET. Default: `destructive` for DELETE, `idempotent` for PUT
+   * and DELETE. A GET tool is read-only and refuses them (`api.mcp.annotations`).
+   */
+  annotations?: { destructive?: boolean; idempotent?: boolean };
+  /**
+   * The JSON Schema of the tool input as it is, in place of the one that zod gives for `input`.
+   * Its `type` must be `object`. The tool still adds `confirm` and `idempotencyKey` where they apply.
+   */
+  inputSchema?: JsonSchema;
 }
 
 /** What `endpoint()` takes. */
 export interface EndpointDef<I extends z.ZodType, O extends z.ZodType> {
+  /** The MCP tool title and the docs heading. Default: `summary`. */
+  title?: string;
   summary: string;
   description?: string;
   /** Docs groups. Default: the first path part after the version. */
@@ -80,16 +99,29 @@ export interface EndpointDef<I extends z.ZodType, O extends z.ZodType> {
   authorize?: 'rbac' | 'scopes';
   /** The status of a successful answer with a body. Default: 200. */
   status?: number;
+  /**
+   * `false`: the module stores and replays nothing for `Idempotency-Key`, and the MCP tool takes
+   * no `idempotencyKey` argument. The handler reads the header or the argument itself.
+   */
+  idempotency?: false;
   /** Requests and answers for the docs. */
   examples?: EndpointExample[];
   /** The errors the endpoint answers, for the docs. */
   errors?: EndpointErrorDoc[];
+  /** Free data for an app's own docs generator. `EndpointMeta.meta` holds it as it is. */
+  meta?: Record<string, unknown>;
+  /**
+   * Runs after the scope and permission checks and before the input parse, on HTTP and MCP calls.
+   * It refuses a call with an `HttpError`, for example an account that is not approved yet.
+   */
+  gate?(ctx: RequestContext): void | Promise<void>;
   handle(args: { input: z.output<I>; ctx: RequestContext }): z.input<O> | Promise<z.input<O>>;
 }
 
 /** The metadata of an endpoint. */
 export interface EndpointMeta {
   readonly [ENDPOINT]: true;
+  readonly title?: string;
   readonly summary: string;
   readonly description?: string;
   readonly tags?: readonly string[];
@@ -102,8 +134,11 @@ export interface EndpointMeta {
   readonly deprecated: boolean;
   readonly authorize?: 'rbac' | 'scopes';
   readonly status: number;
+  /** False when the endpoint leaves `Idempotency-Key` to its handler. */
+  readonly idempotency: boolean;
   readonly examples: readonly EndpointExample[];
   readonly errors: readonly EndpointErrorDoc[];
+  readonly meta?: Readonly<Record<string, unknown>>;
 }
 
 /** How `run` reads the input. */
@@ -116,7 +151,7 @@ export interface RunOptions {
 export interface Endpoint<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> extends EndpointMeta {
   /** The http handler: idempotency, the pipeline of `run`, field errors and the `Deprecation` header. */
   handle(args: HandlerArgs<unknown>): Promise<unknown>;
-  /** Rate buckets, permission, input, handler with audit, output check. */
+  /** Rate buckets, permission, gate, input, handler with audit, output check. */
   run(ctx: RequestContext, raw: unknown, opts?: RunOptions): Promise<unknown>;
   /** The typed handler of the definition. */
   readonly def: EndpointDef<I, O>;
@@ -254,6 +289,18 @@ function fieldErrors(error: z.ZodError): Record<string, string[]> {
   return fields;
 }
 
+/** 403 when the scopes of a key or token caller, or the RBAC leaves of the actor, lack `permission`. */
+async function checkPermission(ctx: RequestContext, permission: string, authorize: 'rbac' | 'scopes' | undefined, cfg: ApiConfig): Promise<void> {
+  const scopes = actorScopes(ctx);
+  if (scopes !== undefined && !scopesAllow(scopes, permission, cfg.scopes.aliases)) {
+    throw new HttpError(403, 'api.scope.missing', `This key or token lacks the scope ${permission}`);
+  }
+  const scopeOnly = scopes !== undefined && (authorize ?? cfg.authorize) === 'scopes';
+  if (!scopeOnly && !(await canInRequest(ctx, rbacActor(ctx), permission))) {
+    throw new HttpError(403, 'api.permission.denied', `This call needs the permission ${permission}`);
+  }
+}
+
 function routeName(ctx: RequestContext): string {
   return ctx.route?.id ?? (ctx.route ? `${ctx.route.method} ${ctx.route.path}` : ctx.url.pathname);
 }
@@ -286,17 +333,8 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
     const bucket = callerBucket(ctx, cfg);
     if (bucket !== undefined) await charge(ctx, bucket, 'all');
     if (def.rateLimit !== undefined) await charge(ctx, def.rateLimit, routeName(ctx));
-    if (def.permission !== null) {
-      const actor = rbacActor(ctx);
-      const scopes = actorScopes(ctx);
-      if (scopes !== undefined && !scopesAllow(scopes, def.permission, cfg.scopes.aliases)) {
-        throw new HttpError(403, 'api.scope.missing', `This key or token lacks the scope ${def.permission}`);
-      }
-      const scopeOnly = scopes !== undefined && (def.authorize ?? cfg.authorize) === 'scopes';
-      if (!scopeOnly && !(await canInRequest(ctx, actor, def.permission))) {
-        throw new HttpError(403, 'api.permission.denied', `This call needs the permission ${def.permission}`);
-      }
-    }
+    if (def.permission !== null) await checkPermission(ctx, def.permission, def.authorize, cfg);
+    if (def.gate !== undefined) await def.gate(ctx);
     const parsed = input.safeParse(opts.textKeys ? coerceText(input, raw, opts.textKeys) : raw);
     if (!parsed.success) throw new ApiError(400, 'api.input.invalid', 'The input is not valid', fieldErrors(parsed.error), { cause: parsed.error });
     const call = (value: unknown): Promise<unknown> => Promise.resolve(def.handle({ input: value as z.output<I>, ctx }));
@@ -334,7 +372,7 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
     const textKeys = new Set([...Object.keys(ctx.query), ...Object.keys(ctx.params)]);
     const headers: Record<string, string> = def.deprecated ? { deprecation: 'true' } : {};
     try {
-      const key = ctx.req.headers.get('idempotency-key');
+      const key = def.idempotency === false ? null : ctx.req.headers.get('idempotency-key');
       if (key !== null && UNSAFE_METHODS.has(ctx.req.method)) {
         const done = await withIdempotency(ctx, key, `${ctx.req.method} ${ctx.url.pathname}`, raw, () => run(ctx, raw, { textKeys }));
         if (done.value instanceof Response) return done.value;
@@ -354,6 +392,7 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
 
   const made: Endpoint<I, O> = {
     [ENDPOINT]: true,
+    ...(def.title !== undefined ? { title: def.title } : {}),
     summary: def.summary,
     ...(def.description !== undefined ? { description: def.description } : {}),
     ...(def.tags !== undefined ? { tags: def.tags } : {}),
@@ -366,8 +405,10 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
     deprecated: def.deprecated ?? false,
     ...(def.authorize !== undefined ? { authorize: def.authorize } : {}),
     status,
+    idempotency: def.idempotency !== false,
     examples: def.examples ?? [],
     errors: def.errors ?? [],
+    ...(def.meta !== undefined ? { meta: def.meta } : {}),
     def,
     run,
     handle,

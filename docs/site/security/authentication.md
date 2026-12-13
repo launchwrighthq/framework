@@ -7,6 +7,7 @@ sources:
   - modules/auth/ts/src/routes.mts
   - modules/auth/ts/src/provider.mts
   - modules/auth/ts/src/services/auth.mts
+  - modules/auth/ts/src/services/user-created-hooks.mts
   - modules/auth/ts/src/services/methods.mts
   - modules/auth/ts/src/services/second-factor.mts
   - modules/auth/ts/src/services/guard.mts
@@ -34,8 +35,8 @@ sources:
   - modules/auth/py/src/launchwright/auth/services/api_keys.py
   - modules/auth/ts/src/services/mail-rule.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:a4f4fcf14967e1e997a71c2a8b4dae0b8abaf6dd4edb608ef35ffa7036780b8e
+  commit: 1eb258545
+  hash: sha256:60a7d89791628536e9ef0ae6665a3e324093a2f7497db7379a1e3eff1eb51890
 ---
 
 # Authentication
@@ -55,6 +56,7 @@ synced:
   - [Google and Telegram](#google-and-telegram)
   - [Sign-In Errors](#sign-in-errors)
 - [Users and Identities](#users-and-identities)
+  - [Hooks on a New User](#user-created-hooks)
 - [Sessions](#sessions)
   - [Cookie and Bearer Sessions](#cookie-and-bearer-sessions)
   - [Session Lifetimes](#session-lifetimes)
@@ -357,6 +359,28 @@ each provider (`auth.identities.onePerProvider`). A second one gives 409 `auth.i
 module, and the status of an erased user is `erased`. See
 [Soft Delete and Erasure](../database/soft-delete-erasure.md#erasing-a-user).
 
+### Hooks on a New User {#user-created-hooks}
+
+A module that must write a fact of a new user in the same transaction as the user row registers a
+hook on `USER_CREATED_HOOKS`. A sign-in that creates a user runs each hook, lower `order` first.
+The hook gets `tx`, the tenant, the user id, the visitor of the request cookie, the provider of the
+first identity and the place. A failed hook rolls the new user back. The
+[Referrals](../payments-growth/referrals.md) module writes its claim this way:
+
+```ts
+import { USER_CREATED_HOOKS } from '@launchwrighthq/auth';
+
+app.get(USER_CREATED_HOOKS).register({
+  module: 'podcasts',
+  order: 50,
+  created: async (ctx) => {
+    await ctx.tx.insert(welcomeCredits).values({ tenantId: ctx.tenantId, userId: ctx.userId, credits: 10 });
+  },
+});
+```
+
+Register the hook in `boot()`. A second hook of one module throws `auth.user_created.duplicate`.
+
 ## Sessions {#sessions}
 
 ### Cookie and Bearer Sessions {#cookie-and-bearer-sessions}
@@ -377,6 +401,10 @@ session never counts from the cookie, and a cookie session never counts from the
 | `sessions.shortMs` | 24 hours | The absolute life of a session made with `x-lw-remember: 0`. |
 | `sessions.touchMs` | 60 seconds | `last_seen_at` changes at most once per this time. |
 | `sessions.cookie` | `__Host-lw_session` | The cookie name. |
+
+The request that moves `last_seen_at` of a user to a new UTC day emits the event
+`auth.user_active`, once per user and day. A conditional update decides it, so one replica emits
+it. An impersonated request emits nothing. The `audience` module counts active days from it.
 
 Each session stores the place of the sign-in. The place holds the address, a device label such as
 `Chrome on macOS`, the user agent, and the country, city, region, time zone and Tor flag. The edge values come from the
@@ -517,6 +545,26 @@ factor on sends the code in the header `x-second-factor`. Without it, the answer
 dialog for it. A wrong code gives 403 `auth.step-up.invalid`. A passed step-up holds for
 `secondFactor.stepUpMs` (5 minutes). The value `0` asks each time.
 
+A project route calls `requireStepUp` itself, and three more options are off by default:
+
+| Option | Effect |
+|---|---|
+| `proof(ctx)` | Reads more of the proof from the request, such as `{ password }` from another header. The driver gets it with the code. Null answers `auth.step-up.required`. |
+| `fields` | More fields of the `auth.step-up.required` body, such as `{ password: true }`. |
+| `limit` | A rate such as `5/1h` of the step-up attempts per user that carry a code. Past it, the answer is 429 `auth.rate.limited` with `Retry-After`, and the event `locked` is written. The bucket is `step-up.user`. |
+
+```ts
+await requireStepUp(ctx, actor, { factors: auth.factors, cache: () => ctx.get(CACHE) }, {
+  holdMs: 0,
+  proof: (c) => {
+    const password = c.req.headers.get('x-second-factor-password');
+    return password === null ? null : { password };
+  },
+  fields: { password: true },
+  limit: '5/1h',
+});
+```
+
 ### Requiring TOTP for a Role {#requiring-totp}
 
 `totp.requiredFor` lists role slugs. A holder of such a role who has no second factor can sign in.
@@ -542,6 +590,11 @@ app.get(AUTH_SECOND_FACTORS).extend('directory', (cfg) => new DirectoryFactor(cf
 A driver has `enabled(userId)` and `verify(userId, { code } | { recoveryCode })`. `verify` uses the
 proof up. Then set `secondFactor.default` to `directory`. See the
 [second-factor driver page](../reference/drivers/auth-second-factor.md).
+
+Some stores check the code only together with the password, in one call. Then the sign-in method
+checks both and gives `secondFactor: 'checked'` in its identity, so the sign-in opens no
+challenge. A step-up reads the password with the `proof` option, and the driver gets it as
+`password`.
 
 ## Passwords and Invites {#passwords-and-invites}
 
@@ -611,7 +664,8 @@ One person keeps one account on every device. The module has these parts:
 - With `accounts.header` set, such as `x-app-account`, one request acts as the signed-in account
   whose user id the header names. The active account of the browser stays. A user id with no live
   session on this browser answers 401 `auth.unauthenticated`. A request with an `Authorization`
-  header ignores the header. `createAuthClient({ account: { header, userId } })` pins a tab.
+  header ignores the header. `createAuthClient({ account: { header, userId } })` pins a tab. With
+  `accounts.headerValue: 'email'`, the header names the email of the user instead of the id.
 
 A module that cannot depend on `auth` registers its hook when the app has the token.
 `ACCOUNT_FOLD_HOOKS`, `AccountFoldHook` and `FoldHookRegistry` come from `@launchwrighthq/db`, and
@@ -774,6 +828,24 @@ consoleRoutes(app, { extensions: [authConsole] });
 | `console.auth.invites.create` | `POST /v1/console/invites` | `auth.invite` |
 
 Each row of the session list holds `audience`, the [session audience](#session-audiences) of the session.
+
+`GET /v1/console/users` takes `q`. It matches the user id and a Telegram user id exactly, and the
+email and the display name in part, with or without a leading `@`. Another module adds a filter of
+the users list through `USER_LIST_FILTERS`. A filter is `{ name, values?, where(value, { tenantId
+}), search?(term) }`. Its name becomes a query key of the endpoint, and `search` adds matches to
+`q`. The `audience` module registers `reach` and `telegram` this way:
+
+```ts
+app.get(USER_LIST_FILTERS).register({
+  name: 'plan',
+  values: ['free', 'pro'],
+  where: (value) => sql`${users.id} in (select user_id from app_plans where plan = ${value})`,
+});
+```
+
+A name that is taken throws `auth.user-filter.duplicate`. A value outside `values` gives 400
+`auth.user-filter.value`. The console sidebar footer reads the name and the email of the operator
+through the `operator` hook of `authConsole`.
 
 A merge with `dryRun` gives the plan and writes nothing. A merge, a resume and an unlink write an
 audit row with the `reason` of the operator.

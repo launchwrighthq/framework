@@ -29,7 +29,7 @@ tables with SQLAlchemy. Spec sections 2.6, 2.10, 2.22 and 2.25 describe it.
 | SQLAlchemy import | `parseImported`, `readGroups`, `planImport`, `uvImporter`, `ImportedSchema`, `ImportedSchemaInput`, `canonicalType`, `normalizeSql` |
 | Provider | `dbProvider`, config schemas `dbConfig`, `dbPythonConfig`, `dbTestingConfig` |
 | Commands | `lw db schema`, `lw db diff <name>`, `lw db diff --check`, `lw db migrate`, `lw db pending`, `lw db create <name>`, `lw db reset`, `lw db seed`, `lw db adopt --baseline [--check \| --force-record] [--scratch-url <url>]`, `lw db import --from-sqlalchemy`, `lw db tables [--check]` (`commands/db.command.mts`) |
-| Testing | `@launchwrighthq/db/testing`: `createTestDb(tables)`, `createTables(db, tables)` |
+| Testing | `@launchwrighthq/db/testing`: `createTestDb(tables, { tableMap?, renameBy? })`, `createTables(db, tables)` |
 
 ## Config keys
 
@@ -41,6 +41,7 @@ Section `db`:
 | `url` | string | none | The Postgres URL. Required for `pg`. A missing URL fails boot with key `db.url`. Without it, `lw db`, `lw dev`, `lw config`, `lw contract` and `lw secrets reseal` take `DATABASE_URL` of the env file of `--env` (`dev.envFiles`). |
 | `dataDir` | string | none | The PGlite data folder. In memory when absent. |
 | `tables` | map | `{}` | The table map: `{ <module>: { <key>: '<name>' } }`. |
+| `renameBy` | `name` or `identity` | `name` | How `DB` applies `tables`. `name` renames each identifier that is the default name of a renamed table. `identity` renames only the tables that `table()` and `extend()` made, so a product table with the same name keeps it. Under `identity`, two tables of `table()` with one default name pass when `tables` gives them two names. |
 | `migrations` | string | none | The migration folder. When set, boot fails while a migration is pending. |
 | `defaultTenant` | boolean | `false` | True for a single-tenant project. Each scope then gets `DEFAULT_TENANT_ID`. |
 | `schema` | string | `public` | The Postgres schema of the tables: the only `search_path` of each connection (TS and Python). `migrate()` creates it. Lower case letters, digits and `_`. |
@@ -113,7 +114,7 @@ the query API of a `NodePgDatabase` (`select`, `insert`, `update`, `delete`, `ex
 - `dialect`: `pg` or `pglite`.
 - `orm`: the Drizzle database or transaction itself, for any other Drizzle API.
 - `tables`: the table map of this Db. `tableName(module, key)`: a physical name under it, for SQL
-  that you write by hand.
+  that you write by hand. `renameBy`: how the queries apply the map (`renameBy` of `openDb`).
 - `transaction(fn)`: `fn` gets a `Db`. A nested call opens a savepoint.
 - `close()`: closes the pool or PGlite. It throws `db.close.transaction` inside a transaction.
 - `connection(fn)`: runs `fn` on one pooled connection that it holds until `fn` ends, for a session
@@ -221,13 +222,37 @@ process. A Db without `tables` uses the default names. No map lives in the proce
 table name into a value, such as `to_regclass($1)` or a lock key, reads `db.tableName(module, key)`.
 `setTableMap` and `getTableMap` are deprecated: the first only checks the map, the second gives `{}`.
 
-A Db renames a table by its default name in the SQL text. Two identities with one default name,
+`renameBy` of `openDb` (config `db.renameBy`) says how a Db applies its map:
+
+| Value | Renames | Keeps |
+|---|---|---|
+| `name` (default) | Each identifier that is the default name of a renamed table: a table, a column, an alias and the text of `sql.identifier()`. | Text outside an identifier. |
+| `identity` | Only the tables that `table()` and `extend()` made, also under an alias and in a join. | Every other table and identifier, also when it is the default name of a renamed table. |
+
+With `identity`, a product table of plain Drizzle (`pgTable('api_keys', ...)`) stays reachable
+when the map renames the framework table with the default name `api_keys`. Hand-written SQL then
+names a framework table by its table object (`` sql`select * from ${apiKeys}` ``) or by
+`db.tableName(module, key)`. `sql.identifier(tableName(module, key))` gives the default name.
+Each build method and the render of the dialect run under the map of the Db. A table of `table()`
+reads its name from that map, so a table keeps its default name outside a query, for
+`getTableName()` and the row keys of a join. Both values refuse a chained map with
+`db.table.chain`.
+
+A Db with `renameBy: 'name'` renames a table by its default name in the SQL text. Two identities with one default name,
 such as `table('app', 'telegram_users')` and `table('telegram', 'users')`, fail with
 `db.table.ambiguous`, with or without a map. `buildSnapshot` runs the check before its
 `db.table.duplicate` check, so `lw db schema` and `lw db diff` fail with it. The `boot` of
 `dbProvider` runs it over `registeredTables()`. The message names both identities and the shared
 name, and says to rename the key of one table. A table with no shared default name keeps its name
 under a map that renames another table.
+
+A Db with `renameBy: 'identity'` renames each table of `table()` by its module and key. So a pair
+with one default name, such as `table('audit', 'log')` and `table('app', 'audit_log')`, passes when
+the map gives the two tables two names (`audit: { log: 'audit_events' }`). The pair fails with
+`db.table.ambiguous` when both keep one name, and the message says to give one of them another
+name in `db.tables`. `buildSnapshot`, `collectSnapshot`, `createTables` and the `boot` of
+`dbProvider` take the mode from config `db.renameBy` or the Db. Two tables that end with one
+physical name still fail with `db.table.duplicate` in `buildSnapshot`.
 
 ## Tenant scope
 
@@ -364,6 +389,9 @@ The folder keeps its `meta/_journal.json`, its `meta/<nnnn>_snapshot.json` files
     compares both sides in one form: no `"<table>".` qualifier before a column, and each run of
     whitespace outside quotes as one space. So a condition that drizzle-kit and Launchwright print
     in two ways gives no statement.
+  - The first diff compares a number or boolean default by value: the `1` or `true` of drizzle-kit
+    equals the SQL text of the snapshot, and a quoted literal such as `'0'` equals `0`. A real
+    change still gives `SET DEFAULT`. It also compares UNIQUE NULLS NOT DISTINCT.
   - The first diff writes a statement for a real difference. A check, an identity or a partial
     index of the history that no `table()` file has is dropped. Write each one in its `table()`
     file before the first diff.
@@ -518,7 +546,7 @@ A table entry:
 | `primaryKey` | string array | The columns of a composite primary key. Empty for a one-column key. |
 | `primaryKeyName` | string, optional | The name of the composite primary key. Absent: `<table>_<columns>_pk`. |
 | `indexes` | array | `{ name, columns, unique, desc?, nullsFirst?, where? }`. `name` null: `<table>_<columns>_index`. `desc`: the descending columns. `nullsFirst`: the columns with NULLS FIRST (the others have NULLS LAST). `where`: the condition of a partial index, SQL text with bare column names. A field that is absent has no columns or no condition. |
-| `uniques` | array | `{ name, columns }`. `name` null: `<table>_<columns>_unique`. |
+| `uniques` | array | `{ name, columns, nullsNotDistinct? }`. `name` null: `<table>_<columns>_unique`. `nullsNotDistinct` true: UNIQUE NULLS NOT DISTINCT (`.nullsNotDistinct()`). Absent: two NULLs are distinct. |
 | `foreignKeys` | array | `{ name?, columns, table, foreignColumns, onDelete, onUpdate }`. `table` is a physical name. `name` is absent for a generated name. |
 | `checks` | array, optional | `{ name, expression }`, sorted by name. `expression` is the condition with bare column names and collapsed whitespace. Absent: the table has no check. |
 
@@ -696,6 +724,8 @@ export class UserRepository {
 
 `@launchwrighthq/db/testing` and `launchwright.db.testing` give the databases of tests (testing spec
 2.10). The schema comes from a migration folder (`migrations`) or from tables (`tables`, TS only).
+`tableMap` and `renameBy` (the values of `db.tables` and `db.renameBy`) name the tables that the
+schema makes, go into the schema hash, and name the tables of each query of the test Db.
 
 | TS | Python | What it gives |
 |---|---|---|

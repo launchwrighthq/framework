@@ -1,8 +1,8 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { Reporter, TestModule, Vitest } from 'vitest/node';
-import type { FileResult } from '../../services/record.mts';
+import { type FileResult, PROGRESS_FILES } from '../../services/record.mts';
 import { tierOf } from '../../services/tiers.mts';
 import type { WorkerReport } from '../../services/workers.mts';
 
@@ -150,7 +150,8 @@ export interface LwReporterOptions {
 }
 
 /**
- * Prints the seed, the worker inputs and the skip line. With a record folder, it writes
+ * Prints the seed, the worker inputs and the skip line. With a record folder, it appends the
+ * `FileResult` of each file to `vitest-progress.jsonl` as the file ends, and at the end writes
  * `vitest-files.json` (a `FileResult[]`) and `vitest-summary.json` (a `RunSummary`).
  */
 export class LwReporter implements Reporter {
@@ -172,8 +173,9 @@ export class LwReporter implements Reporter {
    * and the error of the hook.
    */
   onTestModuleEnd(testModule: TestModule): void {
-    if (this.vitest === null) return;
     const module = testModule as unknown as ReportedModule;
+    this.appendProgress(module);
+    if (this.vitest === null) return;
     const path = relative(this.opts.root, testModule.moduleId);
     const pattern = this.vitest.config.testNamePattern;
     const hooks = hookFailures(module, pattern);
@@ -190,6 +192,13 @@ export class LwReporter implements Reporter {
       { context: { file: testModule.moduleId, tests: skipped } },
     );
     this.vitest.state.catchError(error, 'Unhandled Error');
+  }
+
+  /** One line per write, so a stop that cuts the process leaves at most the last line partial. */
+  private appendProgress(module: ReportedModule): void {
+    if (this.opts.recordDir === null) return;
+    mkdirSync(this.opts.recordDir, { recursive: true });
+    appendFileSync(join(this.opts.recordDir, PROGRESS_FILES.vitest), `${JSON.stringify(fileResult(module, this.opts.root))}\n`);
   }
 
   onTestRunEnd(testModules: ReadonlyArray<TestModule>): void {

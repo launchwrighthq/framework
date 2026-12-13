@@ -1,8 +1,10 @@
 // The paged reads of a tenant: `UserRepository.page`, `SessionService.listTenant` and `listFor`.
 import { RBAC } from '@launchwrighthq/rbac';
 import { type FakeClock, fakeClock } from '@launchwrighthq/testing';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SESSIONS, USERS } from '../../../src/index.mts';
+import { users as usersTable } from '../../../src/schema/index.mts';
+import { SESSIONS, USER_LIST_FILTERS, USERS } from '../../../src/index.mts';
 import { TENANT, type TestApp, testApp } from '../../support/app.mts';
 
 const OTHER = '0190f0f0-0000-7000-8000-0000000000aa';
@@ -38,6 +40,38 @@ describe('UserRepository.page', () => {
     expect(await users.page(TENANT, { q: '%', page: 1, pageSize: 25 })).toMatchObject({ total: 1, rows: [{ id: pct.id }] });
     expect(await users.page(TENANT, { q: '  ', page: 1, pageSize: 25 })).toMatchObject({ total: 3 });
     expect((await users.page(OTHER, { page: 1, pageSize: 25 })).rows.map((u) => u.email)).toEqual(['ada@other.example']);
+  });
+
+  it('matches a display name or handle with or without the at sign, and a whole Telegram user id', async () => {
+    const users = t.app.get(USERS);
+    const ann = await users.create(TENANT, { displayName: 'annlee' });
+    const tg = await users.create(TENANT, { displayName: 'Telegram user' });
+    await users.link(TENANT, tg.id, { provider: 'telegram', subject: '424242' });
+    await users.create(TENANT, { email: 'bob@example.com' });
+
+    expect((await users.page(TENANT, { q: '@annlee', page: 1, pageSize: 25 })).rows.map((u) => u.id)).toEqual([ann.id]);
+    expect((await users.page(TENANT, { q: 'NNLE', page: 1, pageSize: 25 })).rows.map((u) => u.id)).toEqual([ann.id]);
+    expect(await users.page(TENANT, { q: '424242', page: 1, pageSize: 25 })).toMatchObject({ total: 1, rows: [{ id: tg.id }] });
+    expect((await users.page(TENANT, { q: '4242', page: 1, pageSize: 25 })).total).toBe(0);
+  });
+
+  it('keeps the users that every named list filter and its search hold', async () => {
+    const users = t.app.get(USERS);
+    const ada = await users.create(TENANT, { email: 'ada@example.com', displayName: 'Ada' });
+    const bob = await users.create(TENANT, { email: 'bob@example.com', displayName: 'Bob' });
+    await users.setStatus(TENANT, bob.id, 'blocked');
+    const filters = t.app.get(USER_LIST_FILTERS).register({
+      name: 'state',
+      values: ['active', 'blocked'],
+      where: (value) => eq(usersTable.status, value),
+      search: (term) => eq(usersTable.id, term === 'the-blocked-one' ? bob.id : ada.id),
+    });
+
+    const blocked = filters.queryOf({ state: 'blocked' }, { tenantId: TENANT });
+    expect((await users.page(TENANT, { ...blocked, page: 1, pageSize: 25 })).rows.map((u) => u.id)).toEqual([bob.id]);
+    expect((await users.page(TENANT, { ...filters.queryOf({}, { tenantId: TENANT }), q: 'the-blocked-one', page: 1, pageSize: 25 })).rows.map((u) => u.id)).toEqual([bob.id]);
+    expect(() => filters.queryOf({ state: 'gone' }, { tenantId: TENANT })).toThrow(expect.objectContaining({ code: 'auth.user-filter.value' }));
+    expect(() => filters.register({ name: 'q', where: () => eq(usersTable.status, 'active') })).toThrow(expect.objectContaining({ code: 'auth.user-filter.duplicate' }));
   });
 });
 

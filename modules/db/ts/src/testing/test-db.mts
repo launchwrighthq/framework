@@ -12,10 +12,10 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeEach, expect } from 'vitest';
 import { type Db, outermostView, pgClientDb, pgliteDb } from '../services/client.mts';
 import { installedPgliteVersion, memoryPglite } from '../services/memory-pglite.mts';
-import { checkTableMap, type TableMap } from '../services/names.mts';
+import { checkTableMap, type RenameBy, type TableMap } from '../services/names.mts';
 import { cleanBeforeRollback } from './committed.mts';
 import { DB } from '../tokens.mts';
-import { applySchema, rawFs, schemaHash, type SchemaSource, sourceDatabase, checkoutRoot } from './template.mts';
+import { applySchema, rawFs, schemaHash, type SchemaSource, sourceDatabase, sourceMap, checkoutRoot } from './template.mts';
 
 /** The version of the installed PGlite: a new version builds a new snapshot. */
 export const PGLITE_VERSION = installedPgliteVersion();
@@ -89,7 +89,7 @@ export async function pgliteSnapshot(source: SchemaSource, cacheDir: string = sn
   return withSnapshotLock(`${file}.lock`, async () => {
     if (fs.existsSync(file)) return { file, built: false };
     const client = memoryPglite();
-    const db = pgliteDb(client);
+    const db = pgliteDb(client, sourceMap(source), undefined, source.renameBy);
     let tar: Buffer;
     try {
       await applySchema(db, source);
@@ -120,7 +120,7 @@ export async function snapshotDb(source: SchemaSource, cacheDir: string = snapsh
     blob = new Blob([fs.readFileSync(file)]);
     snapshotBlobs.set(file, blob);
   }
-  return pgliteDb(new PGlite({ loadDataDir: blob }));
+  return pgliteDb(new PGlite({ loadDataDir: blob }), sourceMap(source), undefined, source.renameBy);
 }
 
 /**
@@ -191,7 +191,7 @@ async function baseDb(opts: TestDbOptions): Promise<Db> {
     const url = await sourceDatabase(opts, undefined, expect.getState().testPath);
     const client = new pg.Client({ connectionString: url });
     await client.connect();
-    const db = pgClientDb(client);
+    const db = pgClientDb(client, sourceMap(opts), opts.renameBy);
     await cleanBeforeRollback(db, url);
     return db;
   }
@@ -223,9 +223,9 @@ export async function testDb(opts: TestDbOptions = {}): Promise<TestDb> {
   };
 }
 
-/** An in-memory PGlite Db with the given tables, under `opts.tableMap` when given. Close it after the test. */
-export async function createTestDb(tables: SchemaSource['tables'] = [], opts: { tableMap?: TableMap } = {}): Promise<Db> {
-  const db = pgliteDb(memoryPglite(), opts.tableMap === undefined ? undefined : checkTableMap(opts.tableMap));
+/** An in-memory PGlite Db with the given tables, under `opts.tableMap` applied as `opts.renameBy` says. Close it after the test. */
+export async function createTestDb(tables: SchemaSource['tables'] = [], opts: { tableMap?: TableMap; renameBy?: RenameBy } = {}): Promise<Db> {
+  const db = pgliteDb(memoryPglite(), opts.tableMap === undefined ? undefined : checkTableMap(opts.tableMap), undefined, opts.renameBy);
   await applySchema(db, { tables });
   return db;
 }

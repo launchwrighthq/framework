@@ -13,7 +13,7 @@ TS.
 
 | Part | Exports |
 |---|---|
-| Service | token `WEBHOOKS`, `WebhookService`, `WebhookDeps`, `Endpoint`, `EndpointInput`, `Delivery`, `DeliveryFilter`, `PageInput`, `Paged`, `OutboundEvent`, `matchesEvent`, `secretAad`, `EVENT_NAME`, `EVENT_PATTERN`, `PayloadResolver`, `ResolveContext` |
+| Service | token `WEBHOOKS`, `WebhookService`, `WebhookDeps`, `Endpoint`, `EndpointInput`, `Delivery`, `DeliveryFilter`, `PageInput`, `Paged`, `OutboundEvent`, `TestResult`, `matchesEvent`, `secretAad`, `EVENT_NAME`, `EVENT_PATTERN`, `PayloadResolver`, `ResolveContext`, `DeliveryGate` |
 | Outside world | token `WEBHOOKS_IO`, `WebhookIo`, `defaultWebhookIo` |
 | Job | `deliverJob`, `DELIVER_JOB` (`webhooks.deliver`) |
 | Signing | `signLw(secret, t, deliveryId, body)`, `lwSignatureHeader(secret, t, deliveryId, body)`, `generateSecret`, `SIGNATURE_HEADER`, `SIGNATURE_VERSION`, `EVENT_HEADER`, `DELIVERY_HEADER`, `DELIVERY_ID`, `SECRET_PREFIX` |
@@ -36,8 +36,8 @@ change needs `webhooks.write`. A missing leaf throws `webhooks.forbidden`.
 
 | Method | What it does |
 |---|---|
-| `createEndpoint(actor, { url, events, description?, active? })` | Checks the URL, makes a signing secret, and stores it sealed. Returns `{ endpoint, secret }`. The secret is shown once. |
-| `updateEndpoint(actor, id, patch)` | Changes `url`, `events`, `description` or `active`. A new URL passes the check again. |
+| `createEndpoint(actor, { url, events, description?, active? })` | Checks the URL, makes a signing secret (`webhooks.secretPrefix` and 32 random bytes), and stores it sealed. Returns `{ endpoint, secret }`. The secret is shown once. |
+| `updateEndpoint(actor, id, patch)` | Changes `url`, `events`, `description` or `active`. A new URL passes the check again. `disabledReason` (1 to 64 characters) goes with `active: false` and sets `disabled_at` and `disabled_reason`, for example `account`. A null `disabledReason` sets `disabled_at` and no reason, for an endpoint that its owner turns off. Without `active: false` it throws `webhooks.endpoint.invalid`. |
 | `deleteEndpoint(actor, id)` | Removes the endpoint and its delivery log. |
 | `rotateSecret(actor, id)` | Makes a new secret and returns it. The old one stops working at once. |
 | `listEndpoints(actor)`, `getEndpoint(actor, id)` | The endpoints of the tenant. The sealed secret is never in the result. |
@@ -72,8 +72,10 @@ network. The module never passes `allowPrivate`.
 | `prune()` | Deletes the delivered rows of every tenant older than `webhooks.retentionDays`. The job `webhooks.prune` calls it on `webhooks.pruneCron`. |
 | `send(endpointId, { name, payload, tenantId, id? }, { tx? })` | One delivery for one endpoint, whatever its filter. Throws `webhooks.endpoint.inactive` for an endpoint that is turned off. |
 | `resolver(eventName, resolve)` | Builds the body of each attempt of that event from a stored reference (see Payload resolvers). |
+| `gate(check)` | Asks the project at each attempt whether the endpoint may get it (see Held attempts). |
+| `test(endpointId, { name, payload, tenantId, id? }, { record? })` | Sends one attempt now and returns `{ status, ok, deliveryId }` (see Test sends). |
 
-Both calls insert the delivery rows and dispatch the `webhooks.deliver` jobs in one transaction.
+`publish` and `send` insert the delivery rows and dispatch the `webhooks.deliver` jobs in one transaction.
 Pass `tx` to commit them with the state change of the caller: when that transaction
 rolls back, no delivery exists. With `id`, a second publish of the same event id queues nothing
 for an endpoint that already has it (unique `endpoint_id, event_id`).
@@ -97,7 +99,10 @@ Each attempt is a `POST` with these headers:
 `eventHeader`, `deliveryHeader` and `userAgent` rename the headers. `version` names the entry of the
 signature header. `content: 't.body'` signs `<t>.<body>` without the delivery id. `envelope` names
 each body field in the order `id`, `type`, `delivery`, `createdAt`, `data`; null leaves a field out,
-and `delivery` adds the delivery id. `signerHeader(signer, secret, t, deliveryId, body)` gives the
+and `delivery` adds the delivery id. A null `data` puts the fields of the payload at the root, before
+the envelope fields: `{ ...payload, event, delivery }`. An envelope field wins over a payload field
+of the same name. A payload that is not a plain object then throws `webhooks.event.payload`, and
+null or undefined gives no field. `signerHeader(signer, secret, t, deliveryId, body)` gives the
 header value. This config gives the body `{"event","delivery","report"}` with
 `Example-Signature: t=<t>,v1=<hex HMAC of "<t>.<body>">`:
 
@@ -129,12 +134,20 @@ shared tenant. `listEndpoints(actor, { owner })` lists the endpoints of one owne
   Without it, the wait is `min(maxMs, baseMs * 2^(attempt - 1)) * random(0.5, 1.0)` from
   `webhooks.backoff`.
 - A redirect, any other 4xx, an address that `safeFetch` refuses, and a secret that does not open
-  stop the delivery at once (`failed`).
+  stop the delivery at once (`failed`). With `webhooks.retry.on: 'any'`, they retry as the others
+  do, so only a `disableOn` status stops a delivery before its last attempt.
 - After `webhooks.maxAttempts` (8) attempts, the delivery is `failed`.
+- `webhooks.retry.scheduleMs` replaces the backoff with a fixed list. Attempt n is due
+  `scheduleMs[n - 1]` milliseconds after the delivery is created or resent, also when an attempt ran
+  late. The length of the list replaces `maxAttempts`, and `Retry-After` is ignored. For example,
+  `[0, 60_000, 300_000]` gives 3 attempts: at once, after 1 minute and after 5 minutes.
 - A status in `webhooks.disableOn` (for example `[410]`) fails the delivery at once and turns the
   endpoint off: `active = false`, `disabled_at`, `disabled_reason = 'status_<code>'`.
 - With `webhooks.autoDisable`, a delivery that fails its last attempt turns the endpoint off with
   `disabled_reason = 'failures'`. An `updateEndpoint` with `active: true` clears both columns.
+- `webhooks.disableReasons` renames a reason of the service, for example
+  `{ status_410: 'gone' }`. A key is `failures` or `status_<code>`, and a reason not in the map
+  keeps its name.
 - A failed HTTP attempt does not throw. The service records it and dispatches the next job with
   `runAt`, in one transaction. So the queue driver must have the `delay` capability; the queue
   provider fails boot with `queue.capability` when it does not. The queue retries the job itself
@@ -160,11 +173,42 @@ await app.get(WEBHOOKS).publish('report.ready', { reportId }, tenantId, { owner 
 - A null or undefined result ends the delivery: `failed`, `error` is
   `webhooks.source.gone: the resolver found no source`. No retry follows, and the failure count of
   the endpoint does not change.
-- A resolver that throws fails the job, and the queue runs the job again.
+- A resolver that throws holds the attempt for `webhooks.holdMs` (see Held attempts). The log gets
+  the error, and `error` of the row is `webhooks.resolver.failed: the resolver threw`.
 - Register each resolver at boot, on every replica. A second resolver for one event throws
   `webhooks.resolver.duplicate`. A delivery with a null body and no resolver throws
   `webhooks.resolver.missing`.
 - An event without a resolver keeps the stored body.
+
+### Held attempts
+
+An attempt for an endpoint that is turned off ends the delivery as `failed` by default
+(`webhooks.inactive: 'fail'`). With `inactive: 'hold'`, the attempt waits: the same attempt runs
+again after `webhooks.holdMs` (60 s), until the endpoint is on again. A held attempt keeps its
+attempt count, its due time and the failure count of the endpoint, so `retry.scheduleMs` still
+counts from the creation. `error` of the row says why it waits.
+
+`gate(check)` adds a check of the project before each attempt. `check(endpoint, { tenantId,
+deliveryId, event })` gives true to send. False counts as an endpoint that is off, for example while
+the account of the owner is suspended. A gate or a resolver that throws holds the attempt, whatever
+`inactive` says. Register the gate at boot, on every replica. A second gate throws
+`webhooks.gate.duplicate`.
+
+```ts
+app.get(WEBHOOKS).gate(async (endpoint, { tenantId }) => accounts.isActive(tenantId, endpoint.ownerId));
+```
+
+Each held delivery runs one job every `holdMs`. Delete the endpoint to stop them.
+
+### Test sends
+
+`test(endpointId, event, { record })` sends one attempt now and returns
+`{ status, ok, deliveryId }`. `status` is the HTTP status of the answer, or null when no answer
+came, and `ok` is true for a 2xx. It sends also to an endpoint that is off. No retry follows, the
+failure count does not change, `disableOn` does not apply, and a payload resolver does not run: the
+body holds `payload` in the envelope of `webhooks.signer`. With `record: true`, the attempt is a
+`delivered` or `failed` row of the delivery log with `attempt = 1`, and it gets no job. A recorded
+event `id` that the endpoint has throws `webhooks.event.duplicate` before the send.
 
 ### Failing endpoints
 
@@ -313,7 +357,13 @@ Section `webhooks`:
 | `pruneCron` | cron | `23 * * * *` | The schedule of `webhooks.prune`, in UTC. A bad cron fails boot with `webhooks.pruneCron`. |
 | `disableOn` | HTTP statuses | `[]` | A status that turns the endpoint off at once, for example `[410]`. |
 | `autoDisable` | boolean | `false` | Turns the endpoint off when a delivery fails its last attempt. |
+| `disableReasons` | map | `{}` | The name that `disabled_reason` gets for a reason of the service (`failures`, `status_<code>`). |
+| `retry.scheduleMs` | list of integers | none | The due time of each attempt after the creation or the resend. Replaces `maxAttempts`, `backoff` and `Retry-After`. |
+| `retry.on` | `transient` or `any` | `transient` | Which failed attempts retry: no answer, 408, 425, 429 and 5xx, or every failure. |
 | `signer` | object | the `Lw-*` format | The headers, the signed content and the body envelope of each attempt. |
+| `secretPrefix` | 1 to 32 letters, digits, `_` or `-` | `lwsec_` | The prefix of each signing secret that `createEndpoint` and `rotateSecret` make. |
+| `inactive` | `fail` or `hold` | `fail` | What an attempt does for an endpoint that is off or that the gate refuses: end the delivery, or wait `holdMs`. |
+| `holdMs` | integer 1000 to 86400000 | `60000` | The wait of a held attempt. |
 
 The module needs `secrets.sealed.key` and `secrets.sealed.indexKey`, because it stores each signing
 secret sealed. Without them, `app.boot()` fails with `BootError('webhooks.sealed')` that names

@@ -54,8 +54,8 @@ export interface AuditEntry {
   ip: string | null;
 }
 
-/** A column that `query` sorts by: `actor` is the actor user id. */
-export type AuditSortField = 'at' | 'actor' | 'action';
+/** A column that `query` sorts by: `actor` is the actor user id. `entity` puts a row with no entity first ascending. */
+export type AuditSortField = 'at' | 'actor' | 'action' | 'entity';
 
 /**
  * The order of the rows of `query` and `exportCsv`. A field name sorts by that field ascending,
@@ -111,6 +111,21 @@ export interface AuditPage {
 /** The filters of `exportCsv`: the filters of `query` without the page. */
 export type AuditExportQuery = Omit<AuditQuery, 'limit' | 'offset' | 'cursor'>;
 
+/** One column of `exportCsv`: the header cell and the cell of each row. Null is an empty cell. */
+export interface AuditCsvColumn {
+  name: string;
+  value(row: AuditEntry): string | null;
+}
+
+/** The options of `exportCsv`. */
+export interface AuditExportOptions {
+  /** With an actor, an `audit.export` row records the filters and the row count. */
+  actor?: Actor;
+  ip?: string | null;
+  /** The columns in their order. Absent: the columns of `CSV_HEADER`. */
+  columns?: readonly AuditCsvColumn[];
+}
+
 /** The audit log. Append-only: it has no update or delete method. */
 export interface AuditLog {
   /**
@@ -119,14 +134,16 @@ export interface AuditLog {
    */
   record(input: AuditRecordInput, opts?: WriteOptions & { db?: Db }): Promise<AuditEntry>;
   query(q: AuditQuery): Promise<AuditPage>;
+  /** The count of the rows that match the filters of `q`, for a total and a page count. */
+  count(q: Omit<AuditQuery, 'limit' | 'offset' | 'cursor' | 'order'>): Promise<number>;
   /** Each value of `field` once, in ascending order, for a filter list. Null values are left out. */
   distinct(field: AuditDistinctField, q: AuditDistinctQuery): Promise<string[]>;
   /**
    * The matching rows as CSV, in the order of `q.order`, with a formula guard on each cell. More than
    * `audit.exportMax` rows throw `audit.export.too-large`. With `actor`, an `audit.export` row
-   * records the filters and the row count.
+   * records the filters and the row count. `columns` replaces the columns of `CSV_HEADER`.
    */
-  exportCsv(q: AuditExportQuery, opts?: { actor?: Actor; ip?: string | null }): Promise<string>;
+  exportCsv(q: AuditExportQuery, opts?: AuditExportOptions): Promise<string>;
   /** Deletes the rows of every tenant older than `olderThan`, for retention jobs. Returns the count. */
   prune(olderThan: Date, opts?: WriteOptions): Promise<number>;
 }

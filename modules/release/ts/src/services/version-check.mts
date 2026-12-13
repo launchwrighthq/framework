@@ -4,7 +4,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkoutCommit, LaunchwrightError, readVersionFile, VERSION_FILE } from '@launchwrighthq/kernel';
 import { CHANGELOG_FILE, topVersion } from './changelog.mts';
-import { findCopies, type VersionCopy } from './copies.mts';
+import { findCopies, sourceCopies, type VersionCopy } from './copies.mts';
 import { commitOf, gitRun, workTreeRoot } from './git.mts';
 
 export type VersionCode = 'release.version.file' | 'release.version.copy' | 'release.version.changelog' | 'release.version.tag';
@@ -29,6 +29,8 @@ export interface VersionCheckOptions {
   patterns?: string[];
   /** Which version fields hold `VERSION`. The others stay out of the check and the release. Default: every one. */
   isCopy?: (copy: VersionCopy) => boolean;
+  /** Source files, relative to the root, that hold the version in a line such as `VERSION = "1.2.3"`. Default: none. */
+  sources?: readonly string[];
 }
 
 /** The version of `VERSION`, or the finding when the file is missing or bad. */
@@ -81,7 +83,7 @@ function tagFinding(root: string, version: string): VersionFinding | null {
 /** Runs the four rows of the version check on the project at `root`. */
 export function checkVersion(root: string, opts: VersionCheckOptions = {}): VersionReport {
   const file = fileFinding(root);
-  const copies = findCopies(root, opts.patterns).filter(opts.isCopy ?? (() => true));
+  const copies = [...findCopies(root, opts.patterns), ...sourceCopies(root, opts.sources ?? [])].filter(opts.isCopy ?? (() => true));
   if ('code' in file) return { version: null, copies, findings: [file] };
   const { version } = file;
   const findings: VersionFinding[] = copies

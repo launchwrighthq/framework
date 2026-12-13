@@ -1,7 +1,7 @@
 // Users and identities. A project extends `UserRepository` and rebinds `USERS`.
-import { and, desc, eq, ilike, ne, or } from 'drizzle-orm';
-import { type Db, paged, type PageQuery, scopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
-import { type Clock, systemClock } from '@launchwrighthq/kernel';
+import { and, desc, eq, inArray, ne, type SQL } from 'drizzle-orm';
+import { type Db, paged, type PageQuery, scopedQuery, searchWhere, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import type { VerifiedIdentity } from '../drivers/method/contract.mts';
 import { identities, users } from '../schema/index.mts';
 import { normalEmail } from './crypto.mts';
@@ -18,15 +18,22 @@ export interface ResolveOptions {
   mergeVerifiedEmail: boolean;
   /** False: an unknown person gives 403 `auth.signup.closed`. */
   signUp: boolean;
+  /** Runs in the transaction that writes a new user, after its identity. A failure rolls the user back. */
+  created?: (tx: Db, user: User) => Promise<void>;
 }
 
 /** The query of `UserRepository.page`: a page from 1, and `pageSize` from 1 to 200. */
 export interface UserPageQuery extends Partial<PageQuery> {
-  /** A part of the email, or a whole user id. */
+  /** A search term: a whole user id or Telegram user id, or a part of the email or the display name. A leading `@` is dropped. */
   q?: string;
+  /** More conditions on `auth.users` that every row meets, for example the named list filters. */
+  where?: readonly SQL[];
+  /** More users that the search term finds, as conditions on `auth.users`. */
+  matches?: (term: string) => readonly SQL[];
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The text of a Telegram user id. */
+const TELEGRAM_ID = /^[1-9][0-9]{0,19}$/;
 
 /** The users of one database. Each call names its tenant, and each query filters on it. */
 export class UserRepository {
@@ -106,18 +113,28 @@ export class UserRepository {
 
   /**
    * A page of the users of a tenant, newest first, with the count of every match. `q` matches a
-   * part of the email (no case), or the whole id.
+   * whole user id or Telegram user id, or a part of the email or the display name (no case).
    */
   async page(tenantId: string, query: UserPageQuery): Promise<{ rows: User[]; total: number }> {
     const scoped = scopedQuery(this.db, users, tenantScope(tenantId));
-    const term = query.q?.trim() ?? '';
-    const match =
-      term === '' ? undefined : or(ilike(users.email, `%${term.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`), ...(UUID.test(term) ? [eq(users.id, term.toLowerCase())] : []));
+    const match = searchWhere(query.q, { id: [users.id], text: [users.email, users.displayName] }, (term) => [
+      ...(TELEGRAM_ID.test(term) ? [inArray(users.id, this.telegramUsers(tenantId, term))] : []),
+      ...(query.matches?.(term) ?? []),
+    ]);
+    const conditions = [match, ...(query.where ?? [])];
     const [rows, total] = await Promise.all([
-      paged(this.db.select().from(users).where(scoped.where(match)).orderBy(desc(users.createdAt), desc(users.id)), query),
-      scoped.count(match),
+      paged(this.db.select().from(users).where(scoped.where(...conditions)).orderBy(desc(users.createdAt), desc(users.id)), query),
+      scoped.count(...conditions),
     ]);
     return { rows, total };
+  }
+
+  /** The ids of the users of a tenant with the Telegram identity `subject`, as a subquery. */
+  private telegramUsers(tenantId: string, subject: string) {
+    return this.db
+      .select({ id: identities.userId })
+      .from(identities)
+      .where(and(eq(identities.tenantId, tenantId), eq(identities.provider, 'telegram'), eq(identities.subject, subject)));
   }
 
   identitiesOf(tenantId: string, userId: string): Promise<Identity[]> {
@@ -157,7 +174,7 @@ export class UserRepository {
    *    gets the identity (an account merge).
    * 3. Otherwise a new user with the identity. A verified email that another user holds gives
    *    409 `auth.email.taken` when merge is off.
-   * The identity's `last_used_at` is set each time.
+   * The identity's `last_used_at` is set each time. `opts.created` runs in the transaction of case 3.
    */
   async resolve(tenantId: string, identity: VerifiedIdentity, opts: ResolveOptions & WriteOptions): Promise<{ user: User; how: Resolution }> {
     if (opts.tx) return withTx(this, opts.tx).resolve(tenantId, identity, { ...opts, tx: undefined });
@@ -186,8 +203,68 @@ export class UserRepository {
         ...(identity.locale !== undefined ? { locale: identity.locale } : {}),
       });
       await repo.link(tenantId, created.id, identity);
+      await opts.created?.(tx, created);
       return created;
     });
     return { user, how: 'created' };
+  }
+}
+
+/** The tenant of one read of the users list. */
+export interface UserListScope {
+  tenantId: string;
+}
+
+/**
+ * A named filter of the console users list (`GET /v1/console/users?<name>=<value>`). Another
+ * module registers it, for example a `reach` filter of `audience` that keeps the users a channel
+ * reaches.
+ */
+export interface UserListFilter {
+  /** The query key. Not `q`, `page`, `pageSize`, `sort` or `cursor`. */
+  name: string;
+  /** The values it takes. Another value gives 400 `auth.user-filter.value`. Absent: any text of 1 to 200 characters. */
+  values?: readonly string[];
+  /** The condition on `auth.users` for one value: a SQL condition, or `inArray(users.id, <subquery of user ids>)`. */
+  where(value: string, scope: UserListScope): SQL;
+  /** More users that a search term finds, as a condition on `auth.users`, for example a Telegram handle of another module. */
+  search?(term: string, scope: UserListScope): SQL;
+}
+
+const LIST_KEYS: ReadonlySet<string> = new Set(['q', 'page', 'pageSize', 'sort', 'cursor']);
+
+/** The named filters of the users list. A module registers its filters in `register()` or `boot()`. */
+export class UserListFilters {
+  private readonly byName = new Map<string, UserListFilter>();
+
+  /** Adds a filter. A taken name or a list key throws `auth.user-filter.duplicate`. */
+  register(filter: UserListFilter): this {
+    if (LIST_KEYS.has(filter.name) || this.byName.has(filter.name)) {
+      throw new LaunchwrightError('auth.user-filter.duplicate', `The users list has a key "${filter.name}" already. Give the filter another name.`, { context: { name: filter.name } });
+    }
+    this.byName.set(filter.name, filter);
+    return this;
+  }
+
+  all(): UserListFilter[] {
+    return [...this.byName.values()];
+  }
+
+  /**
+   * The `where` and `matches` of `UserPageQuery` for the query keys of one read. A key that names
+   * no filter is left out. A value outside the `values` of its filter gives 400.
+   */
+  queryOf(input: Readonly<Record<string, unknown>>, scope: UserListScope): Pick<UserPageQuery, 'where' | 'matches'> {
+    const where: SQL[] = [];
+    for (const filter of this.byName.values()) {
+      const value = input[filter.name];
+      if (value === undefined || value === '') continue;
+      if (typeof value !== 'string' || value.length > 200 || (filter.values !== undefined && !filter.values.includes(value))) {
+        throw authError(400, 'auth.user-filter.value', `The users list filter "${filter.name}" does not take this value`);
+      }
+      where.push(filter.where(value, scope));
+    }
+    const searchers = this.all().filter((f) => f.search !== undefined);
+    return { where, matches: (term) => searchers.map((f) => (f.search as NonNullable<UserListFilter['search']>)(term, scope)) };
   }
 }

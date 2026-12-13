@@ -128,7 +128,9 @@ export function playwrightRunner(exec: Exec = runChild): Runner {
       const report = join(dir, `playwright-report-${++n}.json`);
       const [cmd, ...args] = playwrightCommand(pkgDir, call.root, files) as [string, ...string[]];
       // No limit: a run takes as long as its tests, and Playwright stops a hung test after 60 s itself.
-      const r = await exec(cmd, args, { cwd: pkgDir, env: childEnv({ ...call.env, PLAYWRIGHT_JSON_OUTPUT_NAME: report }), onLine: call.out, timeoutMs: NO_TIMEOUT });
+      const r = await exec(cmd, args, { cwd: pkgDir, env: childEnv({ ...call.env, PLAYWRIGHT_JSON_OUTPUT_NAME: report }), onLine: call.out, timeoutMs: NO_TIMEOUT, ...(call.signal ? { signal: call.signal } : {}) });
+      // A stopped run keeps no Playwright result: its e2e files count as unfinished.
+      if (call.signal?.aborted) return { code: r.code, tail: r.tail.slice(-TAIL) };
       if (r.code !== 0) {
         code ||= r.code;
         tail.push(...r.tail);

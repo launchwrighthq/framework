@@ -1,5 +1,8 @@
+import { DB } from '@launchwrighthq/db';
+import { routes } from '@launchwrighthq/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { endpoint, isEndpoint, z } from '../../../src/index.mts';
+import { apiIdempotency, endpoint, isEndpoint, openApiDocument, toolOf, z } from '../../../src/index.mts';
+import { gate, gatedTable } from '../../support/gated-routes.mts';
 import table, { publishNote, store } from '../../support/routes.mts';
 import { AUDIT, bearer, bootApi, EDITOR, json, READER, T1, type TestApi } from '../../support/api.mts';
 
@@ -134,5 +137,92 @@ describe('endpoint()', () => {
       handle: ({ input }) => ({ doubled: input.n * 2 }),
     });
     expect(e.def.handle({ input: { n: 2 }, ctx: undefined as never })).toEqual({ doubled: 4 });
+  });
+});
+
+describe('endpoint() title, meta and gate', () => {
+  it('keeps title and meta on the endpoint, and leaves both out by default', () => {
+    const e = endpoint({ title: 'Make a note', summary: 'Makes a note.', meta: { group: 'notes', since: 2 }, permission: null, handle: () => null });
+    expect(e).toMatchObject({ title: 'Make a note', summary: 'Makes a note.', meta: { group: 'notes', since: 2 } });
+    expect('title' in publishNote).toBe(false);
+    expect('meta' in publishNote).toBe(false);
+  });
+
+  it('runs the gate after the scope and permission checks and before the input parse', async () => {
+    const gated = await bootApi({}, 'test', [gatedTable]);
+    try {
+      gate.calls = 0;
+      gate.refuse = true;
+      const reader = await gated.key(READER, ['notes.read']);
+      const scoped = await gated.hono.request('/v1/gated', json({ name: 'Sage' }, bearer(reader)));
+      expect(((await scoped.json()) as { error: { code: string } }).error.code).toBe('api.scope.missing');
+      expect(gate.calls).toBe(0);
+      const editor = await gated.key(EDITOR, ['notes.write']);
+      const refused = await gated.hono.request('/v1/gated', json({ name: 'a' }, bearer(editor)));
+      expect(refused.status).toBe(403);
+      expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('account.pending');
+      expect(gate.calls).toBe(1);
+      gate.refuse = false;
+      const invalid = await gated.hono.request('/v1/gated', json({ name: 'a' }, bearer(editor)));
+      expect(((await invalid.json()) as { error: { code: string } }).error.code).toBe('api.input.invalid');
+      const done = await gated.hono.request('/v1/gated', json({ name: 'Sage' }, bearer(editor)));
+      expect(await done.json()).toEqual({ id: 'g1', name: 'Sage', status: 'draft' });
+    } finally {
+      gate.refuse = false;
+      await gated.close();
+    }
+  });
+});
+
+const sends = { keys: [] as Array<string | null> };
+
+const sendNote = endpoint({
+  summary: 'Send a note',
+  input: z.object({ name: z.string(), idempotencyKey: z.string().optional() }),
+  permission: 'notes.write',
+  idempotency: false,
+  mcp: true,
+  handle: ({ input, ctx }) => {
+    sends.keys.push(input.idempotencyKey ?? ctx.req.headers.get('idempotency-key'));
+    return { sent: sends.keys.length };
+  },
+});
+
+const sendTable = routes((r) => r.api({ version: 'v1', auth: 'api-key' }, (a) => a.post('/sends', sendNote)));
+
+describe('endpoint() idempotency: false', () => {
+  beforeEach(async () => {
+    sends.keys = [];
+    await api.close();
+    api = await bootApi({}, 'test', [sendTable]);
+    editorKey = await api.key(EDITOR, ['notes.write']);
+  });
+
+  it('runs each request and leaves the Idempotency-Key header to the handler', async () => {
+    const post = async (): Promise<Response> => api.hono.request('/v1/sends', json({ name: 'a' }, bearer(editorKey, { 'idempotency-key': 'k-1' })));
+    const first = await post();
+    const second = await post();
+    expect([await first.json(), await second.json(), second.headers.get('idempotent-replayed')]).toEqual([{ sent: 1 }, { sent: 2 }, null]);
+    expect(sends.keys).toEqual(['k-1', 'k-1']);
+    expect(await api.app.get(DB).select().from(apiIdempotency)).toEqual([]);
+  });
+
+  it('gives the MCP tool no idempotencyKey argument and passes the argument to the input', async () => {
+    const entry = api.catalogue.tool('post_v1_sends');
+    expect(toolOf(entry!).inputSchema.properties).toEqual({ name: { type: 'string' }, idempotencyKey: { type: 'string' } });
+    const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'post_v1_sends', arguments: { name: 'a', idempotencyKey: 'm-1' } } };
+    await api.hono.request('/mcp', json(call, bearer(editorKey)));
+    await api.hono.request('/mcp', json(call, bearer(editorKey)));
+    expect(sends.keys).toEqual(['m-1', 'm-1']);
+  });
+
+  it('documents no Idempotency-Key header and no 422 in OpenAPI', () => {
+    type Op = { parameters?: Array<{ name: string }>; responses: Record<string, unknown> };
+    const doc = openApiDocument(api.catalogue, 'v1', { title: 'API', baseUrl: 'https://api.example.com' }) as { paths: Record<string, Record<string, Op>> };
+    const keyed = (op: Op | undefined): [boolean, boolean] => [op?.parameters?.some((p) => p.name === 'Idempotency-Key') ?? false, '422' in (op?.responses ?? {})];
+    expect([keyed(doc.paths['/v1/sends']?.post), keyed(doc.paths['/v1/notes']?.post)]).toEqual([
+      [false, false],
+      [true, true],
+    ]);
   });
 });

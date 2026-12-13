@@ -1,17 +1,20 @@
 // The MCP server: JSON-RPC 2.0 over HTTP, stateless, JSON answers only (no server-sent events).
-// One tool per catalogue entry with `mcp` set. A tool call runs the endpoint's own pipeline, so a
-// tool and its HTTP route share the permission, scope, rate, input and audit rules.
-import { HttpError, type RequestContext } from '@launchwrighthq/http';
-import { LaunchwrightError, type Logger, messageOf } from '@launchwrighthq/kernel';
+// One tool per catalogue entry with `mcp` set, and the resources of `MCP_RESOURCES`. A tool call
+// runs the endpoint's own pipeline, so a tool and its HTTP route share the permission, scope, rate,
+// input and audit rules.
+import { type ErrorFacts, HTTP_ERROR_BODY, HttpError, type RequestContext } from '@launchwrighthq/http';
+import { type Container, LaunchwrightError, type Logger, messageOf } from '@launchwrighthq/kernel';
 import { UNSAFE_METHODS } from '@launchwrighthq/kernel/fetch';
 import { RBAC } from '@launchwrighthq/rbac';
+import type { McpInstructions } from '../config.mts';
 import { actorScopes, rbacActor } from './actor.mts';
 import type { Catalogue, CatalogueEntry } from './catalogue.mts';
-import { ApiError, apiSettings } from './endpoint.mts';
-import { wireCode } from './errors.mts';
+import { apiSettings } from './endpoint.mts';
+import { errorFields, wireCode } from './errors.mts';
 import { withIdempotency } from './idempotency.mts';
 import { scopesAllow } from './scopes.mts';
 import { type JsonSchema, jsonSchema } from './openapi.mts';
+import { MCP_RESOURCES } from '../tokens.mts';
 
 /** Newest first. `initialize` answers the client's version when it is in the list, else the first. */
 export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'] as const;
@@ -21,6 +24,8 @@ const INVALID_REQUEST = -32600;
 const METHOD_NOT_FOUND = -32601;
 const INVALID_PARAMS = -32602;
 const INTERNAL_ERROR = -32603;
+/** The MCP code for an unknown resource URI. */
+const RESOURCE_NOT_FOUND = -32002;
 
 type Id = string | number | null;
 export type RpcResponse = { jsonrpc: '2.0'; id: Id } & ({ result: unknown } | { error: { code: number; message: string } });
@@ -48,10 +53,41 @@ export interface McpToolResult {
   isError?: boolean;
 }
 
+/** One resource of the MCP server, in `MCP_RESOURCES`. `read` gives its text for one request. */
+export interface McpResource {
+  uri: string;
+  name: string;
+  title?: string;
+  description?: string;
+  mimeType: string;
+  read(ctx: RequestContext): string | Promise<string>;
+}
+
+export interface McpToolOptions {
+  /** An unsafe tool takes the `idempotencyKey` argument. Default: true (config `api.mcp.idempotencyArgument`). */
+  idempotencyArgument?: boolean;
+}
+
+type Annotations = McpTool['annotations'];
+
+/** Read-only for GET; else `McpOptions.annotations`, with DELETE destructive and PUT and DELETE idempotent by default. */
+function annotationsOf(entry: CatalogueEntry): Annotations {
+  const own = entry.endpoint.mcp === false ? undefined : entry.endpoint.mcp.annotations;
+  if (entry.method !== 'GET') {
+    const destructive = own?.destructive ?? entry.method === 'DELETE';
+    const idempotent = own?.idempotent ?? (entry.method === 'PUT' || entry.method === 'DELETE');
+    return { readOnlyHint: false, destructiveHint: destructive, idempotentHint: idempotent, openWorldHint: false };
+  }
+  if (own !== undefined) {
+    throw new LaunchwrightError('api.mcp.annotations', `MCP tool "${entry.tool}" is GET and read-only: remove mcp.annotations.`, { context: { tool: entry.tool } });
+  }
+  return { readOnlyHint: true, openWorldHint: false };
+}
+
 /** The MCP tool of an entry. A confirm tool needs `confirm: true`; an unsafe tool takes `idempotencyKey`. */
-export function toolOf(entry: CatalogueEntry): McpTool {
+export function toolOf(entry: CatalogueEntry, opts: McpToolOptions = {}): McpTool {
   const ep = entry.endpoint;
-  const base = jsonSchema(ep.input, 'input');
+  const base = (ep.mcp === false ? undefined : ep.mcp.inputSchema) ?? jsonSchema(ep.input, 'input');
   if (base.type !== 'object') {
     throw new LaunchwrightError('api.mcp.input', `The input of MCP tool "${entry.tool}" must be an object schema.`, { context: { tool: entry.tool } });
   }
@@ -62,22 +98,30 @@ export function toolOf(entry: CatalogueEntry): McpTool {
     properties.confirm = { const: true, description: 'Set to true only after the user agrees to this change.' };
     required.push('confirm');
   }
-  if (UNSAFE_METHODS.has(entry.method)) {
+  if (UNSAFE_METHODS.has(entry.method) && opts.idempotencyArgument !== false && ep.idempotency) {
     properties.idempotencyKey = { type: 'string', maxLength: 255, description: 'A unique key. A repeat with the same key gets the first result.' };
   }
   const inputSchema: JsonSchema = { ...base, type: 'object', properties };
   if (required.length > 0) inputSchema.required = required;
   else delete inputSchema.required;
-  const readOnly = entry.method === 'GET';
   return {
     name: entry.tool,
-    title: ep.summary,
+    title: ep.title ?? ep.summary,
     description: [ep.summary, ep.description, confirm ? 'Ask the user before you call it, then pass confirm: true.' : undefined].filter(Boolean).join(' '),
     inputSchema,
-    annotations: readOnly
-      ? { readOnlyHint: true, openWorldHint: false }
-      : { readOnlyHint: false, destructiveHint: entry.method === 'DELETE', idempotentHint: entry.method === 'PUT' || entry.method === 'DELETE', openWorldHint: false },
+    annotations: annotationsOf(entry),
   };
+}
+
+/** The resources bound to `MCP_RESOURCES`, or none. Two resources with one URI throw `api.mcp.resource`. */
+export function mcpResources(c: Container): readonly McpResource[] {
+  const list = c.has(MCP_RESOURCES) ? c.get(MCP_RESOURCES) : [];
+  const seen = new Set<string>();
+  for (const r of list) {
+    if (seen.has(r.uri)) throw new LaunchwrightError('api.mcp.resource', `Two MCP resources have the URI "${r.uri}".`, { context: { uri: r.uri } });
+    seen.add(r.uri);
+  }
+  return list;
 }
 
 /** The catalogue entries that are MCP tools. Each must have an object input (`api.mcp.input`). */
@@ -91,7 +135,8 @@ export interface McpServerInfo {
   name: string;
   title: string;
   version: string;
-  instructions?: string;
+  /** A text, or a function that `initialize` calls with the request context. */
+  instructions?: string | McpInstructions;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -138,9 +183,22 @@ export class McpServer {
 
   /** The tools the caller may call: a public endpoint, or a leaf the caller holds and the scopes allow. */
   async tools(): Promise<McpTool[]> {
+    const opts = { idempotencyArgument: this.idempotencyArgument() };
     const out: McpTool[] = [];
-    for (const entry of this.entries) if (await this.visible(entry)) out.push(toolOf(entry));
+    for (const entry of this.entries) if (await this.visible(entry)) out.push(toolOf(entry, opts));
     return out;
+  }
+
+  /** The listed fields of each resource. */
+  resources(): Array<Omit<McpResource, 'read'>> {
+    return mcpResources(this.ctx.container).map(({ read: _read, ...listed }) => listed);
+  }
+
+  /** The text of one resource. An unknown URI is the MCP error -32002. */
+  async readResource(uri: string): Promise<{ contents: Array<{ uri: string; mimeType: string; text: string }> }> {
+    const resource = mcpResources(this.ctx.container).find((r) => r.uri === uri);
+    if (resource === undefined) throw new RpcError(RESOURCE_NOT_FOUND, `Resource not found: ${uri}`);
+    return { contents: [{ uri, mimeType: resource.mimeType, text: await resource.read(this.ctx) }] };
   }
 
   /** Runs one tool. A refusal is a tool result with `isError`, not a JSON-RPC error. */
@@ -148,18 +206,22 @@ export class McpServer {
     const entry = this.entries.find((e) => e.tool === name);
     // A tool the caller may not call is the same unknown tool as a missing one.
     if (entry === undefined || !(await this.visible(entry))) throw new RpcError(INVALID_PARAMS, `Unknown tool: ${name}`);
-    const { confirm, idempotencyKey, ...input } = args;
     const ep = entry.endpoint;
-    if (ep.mcp !== false && ep.mcp.confirm === true && confirm !== true) {
-      return textResult({ code: 'api.mcp.confirm', message: 'This tool changes data. Ask the user, then call it again with confirm: true.' }, true);
-    }
+    const { confirm, ...rest } = args;
+    const { idempotencyKey: argKey, ...stripped } = rest;
+    const keyed = this.idempotencyArgument() && ep.idempotency;
+    const input = keyed ? stripped : rest;
+    const idempotencyKey = keyed ? argKey : undefined;
     const params: Record<string, string> = {};
     for (const p of entry.params) if (typeof input[p] === 'string' || typeof input[p] === 'number') params[p] = String(input[p]);
     const ctx: RequestContext = { ...this.ctx, route: entry.route, params };
+    if (ep.mcp !== false && ep.mcp.confirm === true && confirm !== true) {
+      return this.refusal(ctx, new HttpError(400, 'api.mcp.confirm', 'This tool changes data. Ask the user, then call it again with confirm: true.'));
+    }
     try {
       const run = (): Promise<unknown> => ep.run(ctx, input);
       if (idempotencyKey !== undefined && UNSAFE_METHODS.has(entry.method)) {
-        if (typeof idempotencyKey !== 'string') return textResult({ code: 'api.idempotency.key', message: 'idempotencyKey must be a string' }, true);
+        if (typeof idempotencyKey !== 'string') throw new HttpError(400, 'api.idempotency.key', 'idempotencyKey must be a string');
         const done = await withIdempotency(ctx, idempotencyKey, `mcp ${entry.tool}`, input, run);
         return textResult(done.value instanceof Response ? await done.value.text() : done.value, false);
       }
@@ -167,17 +229,35 @@ export class McpServer {
       return textResult(value instanceof Response ? await value.text() : value, false);
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
-      const retry = Number(err.headers['retry-after']);
-      return textResult(
-        {
-          code: wireCode(apiSettings(this.ctx.container), err.code),
-          message: err.message,
-          ...(err instanceof ApiError ? { fields: err.fields } : {}),
-          ...(Number.isFinite(retry) && retry > 0 ? { retryAfter: retry } : {}),
-        },
-        true,
-      );
+      return this.refusal(ctx, err);
     }
+  }
+
+  /**
+   * A refused call: `{ code, message, ...fields }` with the wire code and the fields of the error,
+   * as on HTTP. A bound `HTTP_ERROR_BODY` shapes it from the same facts; a shaped `{ error: {...} }`
+   * gives its inner object. `retryAfter` comes from the `Retry-After` header.
+   */
+  private refusal(ctx: RequestContext, err: HttpError): McpToolResult {
+    const fields = errorFields(err);
+    const facts: ErrorFacts = { status: err.status, code: wireCode(apiSettings(ctx.container), err.code), message: err.message, fields };
+    let body: unknown = { code: facts.code, message: facts.message, ...fields };
+    if (ctx.container.has(HTTP_ERROR_BODY)) {
+      try {
+        const shaped = ctx.get(HTTP_ERROR_BODY)(facts, ctx);
+        if (shaped !== undefined) body = isRecord(shaped) && isRecord(shaped.error) ? shaped.error : shaped;
+      } catch (shapeErr) {
+        // As on HTTP, a broken shaper keeps the default body, so the caller still gets the code.
+        this.log.error('api.mcp.error_body.failed', { path: ctx.route?.path, error: messageOf(shapeErr) });
+      }
+    }
+    const retry = Number(err.headers['retry-after']);
+    if (isRecord(body) && Number.isFinite(retry) && retry > 0) body = { ...body, retryAfter: retry };
+    return textResult(body, true);
+  }
+
+  private idempotencyArgument(): boolean {
+    return apiSettings(this.ctx.container).mcp.idempotencyArgument;
   }
 
   private async visible(entry: CatalogueEntry): Promise<boolean> {
@@ -221,11 +301,12 @@ export class McpServer {
     switch (method) {
       case 'initialize': {
         const asked = params.protocolVersion;
+        const instructions = typeof this.info.instructions === 'function' ? await this.info.instructions(this.ctx) : this.info.instructions;
         return {
           protocolVersion: MCP_PROTOCOL_VERSIONS.find((v) => v === asked) ?? MCP_PROTOCOL_VERSIONS[0],
-          capabilities: { tools: { listChanged: false } },
+          capabilities: { tools: { listChanged: false }, ...(this.resources().length > 0 ? { resources: { listChanged: false } } : {}) },
           serverInfo: { name: this.info.name, title: this.info.title, version: this.info.version },
-          ...(this.info.instructions !== undefined ? { instructions: this.info.instructions } : {}),
+          ...(instructions !== undefined ? { instructions } : {}),
         };
       }
       case 'ping':
@@ -238,6 +319,23 @@ export class McpServer {
         if (!isRecord(args)) throw new RpcError(INVALID_PARAMS, 'arguments must be an object');
         return this.call(params.name, args);
       }
+      default:
+        return this.resourceMethod(method, params);
+    }
+  }
+
+  /** `resources/*`, when the app binds at least one resource. Else the method is not found. */
+  private async resourceMethod(method: string, params: Record<string, unknown>): Promise<unknown> {
+    const listed = this.resources();
+    if (listed.length === 0 || !method.startsWith('resources/')) throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`);
+    switch (method) {
+      case 'resources/list':
+        return { resources: listed };
+      case 'resources/templates/list':
+        return { resourceTemplates: [] };
+      case 'resources/read':
+        if (typeof params.uri !== 'string') throw new RpcError(INVALID_PARAMS, 'uri must be a string');
+        return this.readResource(params.uri);
       default:
         throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`);
     }

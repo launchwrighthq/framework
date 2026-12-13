@@ -1,6 +1,9 @@
-import { routes } from '@launchwrighthq/http';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { HTTP_ERROR_BODY, HttpError, routes } from '@launchwrighthq/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildCatalogue, endpoint, mcpEntries, toolOf, z } from '../../../src/index.mts';
+import { apiConfig, buildCatalogue, endpoint, MCP_RESOURCES, type McpResource, mcpEntries, mcpResources, toolOf, z } from '../../../src/index.mts';
+import { gate, gatedTable } from '../../support/gated-routes.mts';
 import { store } from '../../support/routes.mts';
 import { AUDIT, bearer, bootApi, EDITOR, json, READER, T1, type TestApi } from '../../support/api.mts';
 
@@ -39,6 +42,7 @@ describe('MCP server', () => {
     expect(publish?.inputSchema.properties.confirm).toMatchObject({ const: true });
     expect(publish?.inputSchema.properties.idempotencyKey).toMatchObject({ type: 'string' });
     expect(publish?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(publish).toMatchObject({ title: 'Publish a note', description: 'Publish a note Ask the user before you call it, then pass confirm: true.' });
     expect(tools[0]?.annotations).toEqual({ readOnlyHint: true, openWorldHint: false });
     const reader = await api.key(READER, ['notes.read']);
     const readerTools = (await mcp(reader, rpc('tools/list'))).body.result.tools.map((t: { name: string }) => t.name);
@@ -107,5 +111,219 @@ describe('MCP server', () => {
     const cat = buildCatalogue([routes((r) => r.post('/x', e))]);
     expect(() => mcpEntries(cat)).toThrow(expect.objectContaining({ code: 'api.mcp.input' }));
     expect(() => toolOf(cat.entries[0] as never)).toThrow(expect.objectContaining({ code: 'api.mcp.input' }));
+  });
+});
+
+const renameLabel = endpoint({
+  title: 'Rename a label',
+  summary: 'Renames a label.',
+  description: 'The label keeps its id.',
+  input: z.strictObject({ id: z.string(), name: z.string() }),
+  permission: null,
+  mcp: { annotations: { destructive: true, idempotent: false } },
+  handle: ({ input }) => input,
+});
+const labelTable = routes((r) => r.api({ version: 'v1', auth: 'api-key' }, (a) => a.put('/labels/:id', renameLabel)));
+
+describe('MCP tool options', () => {
+  it('keeps the idempotencyKey argument on by default', () => {
+    expect(apiConfig.parse({}).mcp.idempotencyArgument).toBe(true);
+  });
+
+  it('names a tool by its title and takes the annotations of the endpoint', () => {
+    const [entry] = buildCatalogue([labelTable]).entries;
+    expect(toolOf(entry!)).toMatchObject({
+      title: 'Rename a label',
+      description: 'Renames a label. The label keeps its id.',
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    });
+  });
+
+  it('refuses annotations on a read-only GET tool', () => {
+    const e = endpoint({ summary: 'Read it', permission: null, mcp: { annotations: { destructive: true } }, handle: () => null });
+    expect(() => mcpEntries(buildCatalogue([routes((r) => r.get('/read', e))]))).toThrow(expect.objectContaining({ code: 'api.mcp.annotations' }));
+  });
+
+  it('passes idempotencyKey to the input when config api.mcp.idempotencyArgument is false', async () => {
+    const off = await bootApi({ stamp: STAMP, api: { mcp: { idempotencyArgument: false } } }, 'test', [labelTable]);
+    try {
+      const key = await off.key(EDITOR, ['notes.write']);
+      const send = async (body: unknown): Promise<any> => (await (await off.hono.request('/mcp', json(body, bearer(key)))).json()) as any;
+      const tools = (await send(rpc('tools/list'))).result.tools as Array<{ name: string; inputSchema: any }>;
+      expect(tools.find((t) => t.name === 'post_v1_notes')?.inputSchema.properties).toEqual({ name: { type: 'string', minLength: 2 } });
+      const call = rpc('tools/call', { name: 'post_v1_notes', arguments: { name: 'Sage', idempotencyKey: 'mk-1' } });
+      await send(call);
+      await send({ ...call, id: 999 });
+      expect(store.creates).toBe(2);
+      const strict = await send(rpc('tools/call', { name: 'put_v1_labels_id', arguments: { id: 'l1', name: 'x', idempotencyKey: 'mk-2' } }));
+      expect(strict.result).toMatchObject({ isError: true, structuredContent: { code: 'api.input.invalid' } });
+    } finally {
+      await off.close();
+    }
+  });
+
+  it('runs the endpoint gate on a tool call', async () => {
+    const gated = await bootApi({ stamp: STAMP }, 'test', [gatedTable]);
+    try {
+      gate.refuse = true;
+      const key = await gated.key(EDITOR, ['notes.write']);
+      const res = await gated.hono.request('/mcp', json(rpc('tools/call', { name: 'post_v1_gated', arguments: { name: 'a' } }), bearer(key)));
+      expect(((await res.json()) as any).result).toMatchObject({ isError: true, structuredContent: { code: 'account.pending' } });
+    } finally {
+      gate.refuse = false;
+      await gated.close();
+    }
+  });
+});
+
+const reference: McpResource = {
+  uri: 'notes://reference',
+  name: 'reference',
+  title: 'Notes reference',
+  description: 'Every note route in Markdown.',
+  mimeType: 'text/markdown',
+  read: (ctx) => `# Notes for ${ctx.actor?.id ?? 'nobody'}`,
+};
+
+describe('MCP resources', () => {
+  it('lists and reads the resources of MCP_RESOURCES and announces the capability', async () => {
+    api.app.instance(MCP_RESOURCES, [reference]);
+    const init = await mcp(editorKey, rpc('initialize'));
+    expect(init.body.result.capabilities).toEqual({ tools: { listChanged: false }, resources: { listChanged: false } });
+    const list = await mcp(editorKey, rpc('resources/list'));
+    expect(list.body.result).toEqual({ resources: [{ uri: 'notes://reference', name: 'reference', title: 'Notes reference', description: 'Every note route in Markdown.', mimeType: 'text/markdown' }] });
+    const read = await mcp(editorKey, rpc('resources/read', { uri: 'notes://reference' }));
+    expect(read.body.result).toEqual({ contents: [{ uri: 'notes://reference', mimeType: 'text/markdown', text: `# Notes for ${EDITOR.userId}` }] });
+    expect((await mcp(editorKey, rpc('resources/templates/list'))).body.result).toEqual({ resourceTemplates: [] });
+  });
+
+  it('answers -32002 for an unknown URI and -32602 without a URI', async () => {
+    api.app.instance(MCP_RESOURCES, [reference]);
+    expect((await mcp(editorKey, rpc('resources/read', { uri: 'notes://nope' }))).body.error).toEqual({ code: -32002, message: 'Resource not found: notes://nope' });
+    expect((await mcp(editorKey, rpc('resources/read', {}))).body.error).toEqual({ code: -32602, message: 'uri must be a string' });
+  });
+
+  it('keeps resources off when no resource is bound', async () => {
+    const init = await mcp(editorKey, rpc('initialize'));
+    expect(init.body.result.capabilities).toEqual({ tools: { listChanged: false } });
+    expect((await mcp(editorKey, rpc('resources/list'))).body.error).toEqual({ code: -32601, message: 'Method not found: resources/list' });
+  });
+
+  it('refuses two resources with one URI', () => {
+    api.app.instance(MCP_RESOURCES, [reference, { ...reference, name: 'copy' }]);
+    expect(() => mcpResources(api.app)).toThrow(expect.objectContaining({ code: 'api.mcp.resource' }));
+  });
+});
+
+interface McpWire {
+  config: Record<string, unknown>;
+  initialize: { serverInfo: Record<string, string> };
+  tool: { name: string; title: string; description: string; inputSchema: Record<string, unknown>; annotations: Record<string, boolean> };
+  refusal: {
+    error: { status: number; code: string; message: string; fields: Record<string, unknown>; retryAfter: string };
+    errorCodes: Record<string, string>;
+    message: string;
+    result: Record<string, unknown>;
+  };
+}
+
+const wire = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'fixtures', 'wire', 'mcp.json'), 'utf8')) as McpWire;
+
+const updateLabel = endpoint({
+  title: wire.tool.title,
+  summary: wire.tool.description,
+  input: z.object({ id: z.uuid(), parent: z.uuid().nullable().optional(), enabled: z.boolean().optional() }),
+  permission: null,
+  mcp: { name: wire.tool.name, inputSchema: wire.tool.inputSchema },
+  handle: ({ input }) => input,
+});
+
+const heldNote = endpoint({
+  summary: 'Send a note',
+  input: z.object({ to: z.string() }),
+  permission: null,
+  mcp: true,
+  handle: () => {
+    const e = wire.refusal.error;
+    throw new HttpError(e.status, e.code, e.message, { fields: e.fields, headers: { 'retry-after': e.retryAfter } });
+  },
+});
+
+const wireTable = routes((r) =>
+  r.api({ version: 'v1', auth: 'api-key' }, (a) => {
+    a.patch('/labels/:id', updateLabel);
+    a.post('/sends', heldNote);
+  }),
+);
+
+const send = async (t: TestApi, body: unknown): Promise<any> => {
+  const key = await t.key(EDITOR, ['notes.read']);
+  return (await t.hono.request('/mcp', json(body, bearer(key)))).json();
+};
+
+const holdCall = (): Record<string, unknown> => rpc('tools/call', { name: 'post_v1_sends', arguments: { to: 'a' } });
+
+describe('MCP options of a moved server', () => {
+  let moved: TestApi | undefined;
+  afterEach(async () => moved?.close());
+
+  it('names the server version of api.mcp.serverVersion in initialize', async () => {
+    moved = await bootApi({ stamp: STAMP, api: wire.config }, 'test', [wireTable]);
+    expect((await send(moved, rpc('initialize'))).result.serverInfo).toEqual(wire.initialize.serverInfo);
+  });
+
+  it('lists a tool with the mcp.inputSchema of the endpoint as recorded', async () => {
+    moved = await bootApi({ stamp: STAMP, api: wire.config }, 'test', [wireTable]);
+    const tools = (await send(moved, rpc('tools/list'))).result.tools as Array<{ name: string }>;
+    expect(tools.find((t) => t.name === wire.tool.name)).toEqual(wire.tool);
+  });
+
+  it('adds idempotencyKey to a given input schema by default', () => {
+    const entry = buildCatalogue([wireTable]).tool(wire.tool.name);
+    const schema = toolOf(entry!).inputSchema;
+    expect(Object.keys(schema.properties ?? {})).toEqual([...Object.keys(wire.tool.inputSchema.properties as object), 'idempotencyKey']);
+  });
+
+  it('calls an instructions function at each initialize and at no other method', async () => {
+    let text = 'first';
+    const seen: string[] = [];
+    const instructions = (ctx: { actor?: { id: string } }): string => {
+      seen.push(ctx.actor?.id ?? 'nobody');
+      return `${text} text`;
+    };
+    moved = await bootApi({ stamp: STAMP, api: { mcp: { instructions } } });
+    expect((await send(moved, rpc('initialize'))).result.instructions).toBe('first text');
+    text = 'second';
+    await send(moved, rpc('tools/list'));
+    expect((await send(moved, rpc('initialize'))).result.instructions).toBe('second text');
+    expect(seen).toEqual([EDITOR.userId, EDITOR.userId]);
+  });
+
+  it('keeps the fields and the Retry-After of an HttpError in a tool refusal', async () => {
+    moved = await bootApi({ stamp: STAMP }, 'test', [wireTable]);
+    const e = wire.refusal.error;
+    const result = (await send(moved, holdCall())).result;
+    expect([result.isError, result.structuredContent]).toEqual([true, { code: e.code, message: e.message, ...e.fields, retryAfter: Number(e.retryAfter) }]);
+  });
+
+  it('shapes a tool refusal with HTTP_ERROR_BODY from the facts of the HTTP route', async () => {
+    moved = await bootApi({ stamp: STAMP, api: { errorCodes: wire.refusal.errorCodes } }, 'test', [wireTable]);
+    const paths: string[] = [];
+    moved.app.instance(HTTP_ERROR_BODY, (facts, ctx) => {
+      paths.push(ctx.route?.path ?? '');
+      return { error: { code: facts.code, message: `held by rule ${String(facts.fields.rule)}`, ...facts.fields } };
+    });
+    const result = (await send(moved, holdCall())).result;
+    expect(result.structuredContent).toEqual(wire.refusal.result);
+    expect(JSON.parse(result.content[0].text)).toEqual(wire.refusal.result);
+    expect(paths).toEqual(['/v1/sends']);
+  });
+
+  it('keeps the default refusal body when the shaper throws', async () => {
+    moved = await bootApi({ stamp: STAMP }, 'test', [wireTable]);
+    moved.app.instance(HTTP_ERROR_BODY, () => {
+      throw new Error('broken shaper');
+    });
+    expect((await send(moved, holdCall())).result.structuredContent).toMatchObject({ code: wire.refusal.error.code, ...wire.refusal.error.fields });
   });
 });

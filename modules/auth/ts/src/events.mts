@@ -52,7 +52,18 @@ export interface VisitorAttachedPayload {
   userId: string;
 }
 
+export interface UserActivePayload {
+  userId: string;
+  tenantId: string;
+  /** The UTC day, `YYYY-MM-DD`. */
+  day: string;
+  /** The request time, ISO 8601. */
+  at: string;
+}
+
 export const userCreated = defineEvent<UserCreatedPayload>('auth.user_created');
+/** The first request of a user on a UTC day: the request that moved `last_seen_at` to a new day. */
+export const userActive = defineEvent<UserActivePayload>('auth.user_active');
 export const signedIn = defineEvent<SignedInPayload>('auth.signed_in');
 /** A known user signed in on a device that the user did not have. The first device of a new user sends nothing. */
 export const deviceNew = defineEvent<DeviceNewPayload>('auth.device_new');

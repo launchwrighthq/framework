@@ -1,8 +1,10 @@
 import { z } from '@launchwrighthq/kernel';
+import { SECRET_PREFIX } from './services/signature.mts';
 
 /**
  * Config section `webhooks`.
  * - `maxAttempts`: the attempts of one delivery. After the last failed attempt, the delivery is `failed`.
+ * - `retry.scheduleMs`: a fixed retry list. See `webhookRetry`.
  * - `failingAfter`: the consecutive failed attempts after which an endpoint is marked `failing`.
  * - `timeoutMs`: the longest wait for the answer of one attempt.
  * - `backoff`: the retry delay when the answer has no `Retry-After`:
@@ -12,7 +14,13 @@ import { z } from '@launchwrighthq/kernel';
  * - `pruneCron`: the cron of `webhooks.prune`, in UTC.
  * - `disableOn`: HTTP statuses that turn the endpoint off at once, for example `[410]`.
  * - `autoDisable`: true turns the endpoint off when a delivery fails its last attempt.
+ * - `disableReasons`: the product name of a reason that the service writes to `disabled_reason`,
+ *   by the reason of the module: `failures` or `status_<code>`. Absent: the reason of the module.
  * - `signer`: the wire format of each attempt: the header names, the signed content and the body.
+ * - `secretPrefix`: the prefix of each signing secret that the service makes.
+ * - `inactive`: what an attempt does for an endpoint that is off or that the gate refuses:
+ *   `fail` ends the delivery, `hold` runs the attempt again after `holdMs`.
+ * - `holdMs`: the wait of a held attempt (`inactive: 'hold'`, a resolver or a gate that throws).
  */
 export const webhookSigner = z
   .strictObject({
@@ -26,7 +34,8 @@ export const webhookSigner = z
     userAgent: z.string().min(1).default('Launchwright-Webhooks/1'),
     /**
      * The field names of the JSON body, in this order: `id`, `type`, `delivery`, `createdAt`,
-     * `data`. Null leaves a field out. `delivery` holds the delivery id.
+     * `data`. Null leaves a field out. `delivery` holds the delivery id. A null `data` puts the
+     * fields of the payload object at the root, before the envelope fields, which win on a clash.
      */
     envelope: z
       .strictObject({
@@ -34,7 +43,7 @@ export const webhookSigner = z
         type: z.string().min(1).default('type'),
         delivery: z.string().min(1).nullable().default(null),
         createdAt: z.string().min(1).nullable().default('created_at'),
-        data: z.string().min(1).default('data'),
+        data: z.string().min(1).nullable().default('data'),
       })
       .prefault({}),
   })
@@ -42,6 +51,27 @@ export const webhookSigner = z
 export type WebhookSigner = z.infer<typeof webhookSigner>;
 
 const DEFAULT_LIMIT = 50;
+
+/** A reason that the service writes when it turns an endpoint off. */
+const MODULE_REASON = /^(failures|status_[1-5][0-9]{2})$/;
+
+/**
+ * `scheduleMs`: the due time of each attempt, in milliseconds after the delivery is created or
+ * resent, for example `[0, 60_000, 300_000]`. Its length replaces `maxAttempts`, and it replaces
+ * `backoff` and `Retry-After`. Absent: the backoff.
+ */
+export const webhookRetry = z
+  .strictObject({
+    /** Which failed attempts retry: `transient` (no answer, 408, 425, 429, 5xx) or `any` failure. */
+    on: z.enum(['transient', 'any']).default('transient'),
+    scheduleMs: z
+      .array(z.number().int().min(0))
+      .min(1)
+      .max(50)
+      .refine((list) => list.every((ms, i) => i === 0 || ms >= (list[i - 1] ?? 0)), 'The delays of retry.scheduleMs must not go down')
+      .optional(),
+  })
+  .prefault({});
 
 export const webhooksConfig = z.strictObject({
   maxAttempts: z.number().int().min(1).max(50).default(8),
@@ -62,6 +92,11 @@ export const webhooksConfig = z.strictObject({
   pruneCron: z.string().min(1).default('23 * * * *'),
   disableOn: z.array(z.number().int().min(100).max(599)).default([]),
   autoDisable: z.boolean().default(false),
+  disableReasons: z.record(z.string().regex(MODULE_REASON, 'A key is failures or status_<code>'), z.string().min(1).max(64)).default({}),
+  retry: webhookRetry,
   signer: webhookSigner,
+  secretPrefix: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/, 'A prefix is 1 to 32 letters, digits, "_" or "-"').default(SECRET_PREFIX),
+  inactive: z.enum(['fail', 'hold']).default('fail'),
+  holdMs: z.number().int().min(1_000).max(86_400_000).default(60_000),
 });
 export type WebhooksConfig = z.infer<typeof webhooksConfig>;

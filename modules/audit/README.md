@@ -12,7 +12,7 @@ entity, and the changed keys of the state before and after the write. Spec secti
 
 | Part | TS | Python |
 |---|---|---|
-| Log | token `AUDIT`, `AuditLog` (`record`, `query`, `distinct`, `exportCsv`, `prune`), `AuditService` | `AuditLog` (`record`, `record_sync`, `query`, `query_sync`, `distinct`, `distinct_sync`, `export_csv`, `export_csv_sync`), `AuditEntry`, `build_record`, `record_sync`, `record` |
+| Log | token `AUDIT`, `AuditLog` (`record`, `query`, `count`, `distinct`, `exportCsv`, `prune`), `AuditService` | `AuditLog` (`record`, `record_sync`, `query`, `query_sync`, `count`, `count_sync`, `distinct`, `distinct_sync`, `export_csv`, `export_csv_sync`), `AuditEntry`, `build_record`, `record_sync`, `record` |
 | Read | `likePattern` | `AuditQuery`, `AuditPage`, `AuditRow`, `Order`, `build_query`, `query_sync`, `query`, `build_distinct`, `distinct_sync`, `distinct`, `DistinctField`, `DISTINCT_FIELDS`, `build_export`, `export_csv_sync`, `export_csv`, `like_pattern`, `SEARCH_COLUMNS` |
 | CSV | `csvCell`, `CSV_HEADER` | `csv_cell`, `CSV_HEADER` |
 | System rows | `SYSTEM_TENANT_ID`, `Actor.system(name)` | `SYSTEM_TENANT_ID`, `Actor.system(name)` |
@@ -87,13 +87,17 @@ constraints.
   same millisecond do not repeat or drop. A cursor of TS is valid in Python and the reverse.
   `from` is included and `to` is excluded. `limit` must be 1 to `audit.maxLimit`, else the
   query throws `db.page.invalid`. Another order throws `audit.query.order`.
-- **Sort and offset.** `order` also takes `at`, `actor` (the actor user id) or `action`,
-  ascending, and `-at`, `-actor` or `-action`, descending. `desc` is `-at` and `asc` is `at`.
-  Rows with the same actor or action follow by `(at, id)` in the same direction. A cursor holds
+- **Sort and offset.** `order` also takes `at`, `actor` (the actor user id), `action` or
+  `entity`, ascending, and `-at`, `-actor`, `-action` or `-entity`, descending. `desc` is `-at`
+  and `asc` is `at`. Rows with the same actor, action or entity follow by `(at, id)` in the same
+  direction. A row with no entity sorts as an empty text: first ascending, last descending. A cursor holds
   the sort value too, and a cursor of another order throws `audit.query.cursor`. `offset` skips
   rows for a page by number: `{ offset: 20, limit: 10, order: 'actor' }` gives rows 21 to 30 by
   actor. An offset that is not an integer of 0 or more, or an offset above 0 with a cursor,
   throws `audit.query.offset`. `exportCsv` takes the same `order`.
+- **Count.** `count(filters)` gives the number of rows that match the filters of `query`
+  (`actor`, `entity`, `entityId`, `action`, `from`, `to`, `q`) in the tenant, for a total and a
+  page count. It takes no page and no order.
 - **Filter values.** `distinct(field, { tenantId, q?, limit? })` gives each value of
   `actor`, `action`, `entity` or `tenantId` (Python `tenant_id`) once, in ascending order, for
   a filter list. Null values are left out. `q` keeps a value that holds the text, in any case.
@@ -106,8 +110,11 @@ constraints.
   actor and the tenant of `ctx.actor`. A handler that throws records nothing. A failed audit write
   throws. The write is not in the transaction of the handler. Option `reason(input, result, ctx)`
   fills `reason`, and `ctx.ip` fills `ip`.
-- **CSV export.** `exportCsv(filters, { actor?, ip? })` gives the rows that match the filters of
-  `query`, `q` and `order` included, as CSV with the header `CSV_HEADER` and `\r\n` line ends. A cell that
+- **CSV export.** `exportCsv(filters, { actor?, ip?, columns? })` gives the rows that match the filters of
+  `query`, `q` and `order` included, as CSV with the header `CSV_HEADER` and `\r\n` line ends.
+  `columns: AuditCsvColumn[]` (`{ name, value(row) }`, `value` gives a string or null) replaces the
+  header and the cells, for a product with its own export format. An empty list or a column
+  without a name throws `audit.export.columns`. A cell that
   starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet
   does not run it. More than `audit.exportMax` rows throw `audit.export.too-large` and write
   nothing. With `actor`, the export records an `audit.export` row with the filters and the count.
@@ -115,7 +122,7 @@ constraints.
 Error codes: `audit.record.invalid`, `audit.record.failed`, `audit.value.json`,
 `db.page.invalid` (a page limit), `audit.query.limit` (a `distinct` limit), `audit.query.cursor`,
 `audit.query.order`, `audit.query.offset`,
-`audit.distinct.field`, `audit.export.too-large`, `audit.prune.invalid`.
+`audit.distinct.field`, `audit.export.too-large`, `audit.export.columns`, `audit.prune.invalid`.
 
 ## Config keys
 
@@ -212,7 +219,7 @@ a CSV file are the same on both sides.
 
 - `AuditQuery(tenant_id, limit=50, actor=, entity=, entity_id=, action=, from_=, to=, q=,
   order=, cursor=, offset=0)` holds the filters. `order` is one of `Order`: `desc` (None),
-  `asc`, `at`, `-at`, `actor`, `-actor`, `action` or `-action`.
+  `asc`, `at`, `-at`, `actor`, `-actor`, `action`, `-action`, `entity` or `-entity`.
 - `build_distinct(field, tenant_id=, q=, limit=, table=, max_limit=)` returns the select of the
   values of one field. `distinct_sync(session, field, ...)` and `distinct(session, field, ...)`
   run it and return a list of text. `AuditLog.distinct(field, tenant_id=, q=, limit=)` and
@@ -223,6 +230,8 @@ a CSV file are the same on both sides.
 - `export_csv_sync(session, f, actor=, ip=, table=, export_max=, redact_keys=, allow=, clock=)`
   returns the CSV text. `export_csv(...)` is the same on an async session. With `actor`, it
   writes the `audit.export` row in the transaction of the caller, and the caller commits.
+- `AuditLog.count(f)` and `count_sync(session, f)` give the number of rows that match the filters
+  of `f`; the page and the order of `f` do not apply.
 - `AuditLog.query(f)`, `query_sync(session, f)`, `export_csv(f, actor=, ip=)` and
   `export_csv_sync(session, f, actor=, ip=)` use the table, `maxLimit` and `exportMax` of
   section `audit`. `query` and `export_csv` without `conn` open one transaction.

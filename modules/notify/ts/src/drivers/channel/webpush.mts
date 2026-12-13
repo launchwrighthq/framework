@@ -33,10 +33,25 @@ export const pushSubscription = z.object({
 });
 export type PushSubscriptionJson = z.infer<typeof pushSubscription>;
 
+/** The `Topic` header (RFC 8030 section 5.4): 1 to 32 base64url characters. */
+const pushTopic = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
+
+/** `providerOptions.webpush.topic` of a message, or undefined. Throws `notify.webpush.topic` for a bad value. */
+function topicOf(options: Record<string, unknown> | undefined): string | undefined {
+  if (options?.topic === undefined) return undefined;
+  const parsed = pushTopic.safeParse(options.topic);
+  if (!parsed.success) {
+    throw new LaunchwrightError('notify.webpush.topic', 'providerOptions.webpush.topic is 1 to 32 base64url characters.', { cause: parsed.error });
+  }
+  return parsed.data;
+}
+
 /**
  * Web Push through the `web-push` package: it encrypts the payload (`aes128gcm`) and signs the
  * VAPID header, and this driver sends the request with `fetch`. The address is the subscription
  * JSON. The payload is JSON `{ title, body, url, data, id, type }`, for the service worker to show.
+ * `providerOptions.webpush` adds payload fields, except `topic`: it is the `Topic` header, and a
+ * push service keeps only the newest message of one topic for an offline device.
  *
  * 201 is ok. 404 and 410 say that the subscription is gone: the result has `gone: true`, and
  * the service deletes the subscription row. 429 and 5xx are retried. A subscription whose keys
@@ -54,6 +69,9 @@ export class WebPushChannel extends BaseDriver implements Channel {
 
   async send(recipient: ChannelRecipient, message: ChannelMessage): Promise<ChannelResult> {
     const subscription = parseSubscription(this.name, recipient.address);
+    const extra = { ...message.providerOptions?.webpush };
+    delete extra.topic;
+    const topic = topicOf(message.providerOptions?.webpush);
     const payload = JSON.stringify({
       title: message.title ?? '',
       body: message.text,
@@ -61,7 +79,7 @@ export class WebPushChannel extends BaseDriver implements Channel {
       ...(message.data ? { data: message.data } : {}),
       id: message.id,
       type: message.type,
-      ...message.providerOptions?.webpush,
+      ...extra,
     });
     let details: ReturnType<typeof webpush.generateRequestDetails>;
     try {
@@ -70,6 +88,7 @@ export class WebPushChannel extends BaseDriver implements Channel {
         TTL: this.config.ttlSeconds,
         urgency: this.config.urgency,
         contentEncoding: 'aes128gcm',
+        ...(topic !== undefined ? { topic } : {}),
       });
     } catch (cause) {
       if (cause instanceof Error && /payload|too long|4078/i.test(cause.message)) return { permanent: 'payload too large' };

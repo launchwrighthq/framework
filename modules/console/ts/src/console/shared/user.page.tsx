@@ -1,7 +1,7 @@
 // One user: the account from `GET /v1/console/users/:id` of `auth`, then the
 // tabs of the user. The tabs come from `GENERIC_USER_TABS` and from `ConsoleApp` `userTabs`;
 // `?tab=<id>` selects one.
-import { Badge, Tabs } from '@launchwrighthq/ui/react';
+import { Badge, BlockSkeleton, Tabs } from '@launchwrighthq/ui/react';
 import { type ReactNode, useContext } from 'react';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll } from '../../react/services/data.mts';
@@ -21,6 +21,9 @@ interface UserDetail {
   createdAt: string;
   sessions: { live: number; lastSeenAt: string | null };
 }
+
+/** The placeholder height of the account list: five rows of a term and a value, 8 px apart. */
+const ACCOUNT_HEIGHT = 160;
 
 function Account({ user }: { user: UserDetail }): ReactNode {
   return (
@@ -58,7 +61,7 @@ export default function User(): ReactNode {
     <>
       <Link to="/users">Back to the users</Link>
       {poll.error !== null ? <p role="alert">The user did not load: {poll.error.message}</p> : null}
-      {poll.data === undefined && poll.error === null ? <p aria-busy="true">Loading the user.</p> : null}
+      {poll.data === undefined && poll.error === null ? <BlockSkeleton height={ACCOUNT_HEIGHT} /> : null}
       {poll.data !== undefined ? <Account user={poll.data} /> : null}
       {selected === undefined ? null : (
         <Tabs

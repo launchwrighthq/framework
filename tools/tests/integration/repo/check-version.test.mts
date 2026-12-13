@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkFrameworkVersion, frameworkPatterns } from '../../../repo/check-version.mts';
+import { checkFrameworkVersion, frameworkPatterns, OBSERVE_VERSION_SOURCE } from '../../../repo/check-version.mts';
 import { ROOT } from '../../../repo/framework-config.mts';
 import { frameworkFiles, frameworkRepo } from './support/framework-repo.mts';
 
@@ -14,7 +14,7 @@ function depsCheck(root: string): { status: number | null; stdout: string } {
 }
 
 describe('tools/repo/check-version.mts', () => {
-  it('passes when every framework copy holds VERSION and every stamped manifest holds 0.0.0', async () => {
+  it('passes when every framework copy holds VERSION and every stamped manifest and pyproject holds 0.0.0', async () => {
     const repo = await frameworkRepo(frameworkFiles('0.3.0'));
     const report = checkFrameworkVersion(repo.root);
     expect(report.findings).toEqual([]);
@@ -35,10 +35,24 @@ describe('tools/repo/check-version.mts', () => {
     expect(run.stdout).toBe('modules/http/ts/package.json release.version.copy holds version 0.3.0; it must hold 0.0.0, because the pack writes the release version\n');
   });
 
-  it('checks the pyproject files and the listed manifests, and leaves the playground out', async () => {
+  it('fails the deps step when a pyproject holds a release version', async () => {
+    const repo = await frameworkRepo({ ...frameworkFiles('0.3.0'), 'modules/kernel/py/pyproject.toml': '[project]\nname = "demo-kernel"\nversion = "0.3.0"\n' });
+    const run = depsCheck(repo.root);
+    expect(run.status).toBe(1);
+    expect(run.stdout).toBe('modules/kernel/py/pyproject.toml release.version.copy holds version 0.3.0; it must hold 0.0.0, because the pack writes the release version\n');
+  });
+
+  it('fails the deps step when the observe version module holds another version', async () => {
+    const repo = await frameworkRepo({ ...frameworkFiles('0.3.0'), [OBSERVE_VERSION_SOURCE]: 'PACKAGE_VERSION = "0.2.9"\n' });
+    const run = depsCheck(repo.root);
+    expect(run.status).toBe(1);
+    expect(run.stdout).toBe(`${OBSERVE_VERSION_SOURCE} release.version.copy holds version 0.2.9; VERSION holds 0.3.0\n`);
+  });
+
+  it('checks the listed manifests and the observe version module only, and leaves the playground out', async () => {
     const repo = await frameworkRepo(frameworkFiles('0.3.0'));
     expect(frameworkPatterns(repo.root)).toEqual(['cli', 'modules/*/ts', 'tools', 'modules/*/py']);
-    expect(checkFrameworkVersion(repo.root).copies.map((c) => c.file)).toEqual(['pyproject.toml', 'cli/package.json', 'modules/kernel/py/pyproject.toml']);
+    expect(checkFrameworkVersion(repo.root).copies.map((c) => c.file)).toEqual(['cli/package.json', OBSERVE_VERSION_SOURCE]);
   });
 
   it('accepts tag v0.1.0 from before the VERSION file', async () => {

@@ -97,6 +97,47 @@ describe('lw verify', () => {
     expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test --gate --base main --target actions\n');
   });
 
+  describe('the budget of the lw test step', () => {
+    // `lw check` keeps a wide budget of its own, so only the lw test step meets the 500 ms budget.
+    const gate = { budgetMs: 500, gate: [{ name: 'lw check', cmd: 'true', budgetMs: 60_000 }] };
+    /** A stand-in for `lw` whose `lw test` runs 2 s, past the 500 ms budget. */
+    const slowTestLw = ['bash', '-c', 'if [ "$1" = test ]; then sleep 2; fi; echo "lw $*"', 'lw'];
+    /** The report line of the step `name`, without the `verify:` header lines. */
+    const stepOf = (out: string[], name: string): string | undefined => out.find((l) => !l.startsWith('verify:') && l.split(/\s{2,}/)[1] === name);
+
+    it('gives no budget kill to lw test on a devbox target, from config or from --target', async () => {
+      const repo = tempRepo();
+      const app = await boot(gate, { targets: { full: 'devbox-ssh' } });
+      const ssh = io(app, repo.root, slowTestLw);
+      expect(await verifyCommand.run(['--all'], ssh.opts)).toBe(0);
+      expect(ssh.out[0]).toBe('verify: lw test runs on devbox-ssh with no budget kill: the devbox watchdog owns its limit');
+      expect(stepOf(ssh.out, 'lw test')).toMatch(/^ok {4}lw test +\d+\.\ds$/);
+      const runpod = io(app, repo.root, slowTestLw);
+      expect(await verifyCommand.run(['--all', '--target', 'devbox-runpod'], runpod.opts)).toBe(0);
+      expect(runpod.out[0]).toBe('verify: lw test runs on devbox-runpod with no budget kill: the devbox watchdog owns its limit');
+    });
+
+    it('kills lw test on a local target past its budget and reports it hung', async () => {
+      const repo = tempRepo();
+      const app = await boot(gate, { targets: { full: 'devbox-ssh' } });
+      const local = io(app, repo.root, slowTestLw);
+      expect(await verifyCommand.run(['--all', '--target', 'local'], local.opts)).toBe(1);
+      expect(local.out.some((l) => l.includes('no budget kill'))).toBe(false);
+      expect(stepOf(local.out, 'lw test')).toMatch(/^hung {2}lw test +\d+\.\ds  no end within its 0\.5s budget, killed$/);
+      expect(local.out.at(-1)).toBe(`${RECORD}${JSON.stringify({ 'lw test': { code: 124, attributable: false, failedFiles: [] } })}`);
+    });
+
+    it('keeps the budget of a ci.gate step that runs on a devbox target', async () => {
+      const repo = tempRepo();
+      const app = await boot({ ...gate, gate: [...gate.gate, { name: 'remote', cmd: 'slow', on: 'target' }] }, { targets: { full: 'devbox-ssh' } });
+      const execLw = ['bash', '-c', 'if [ "$1" = test ] && [ "$2" = exec ]; then sleep 2; fi; echo "lw $*"', 'lw'];
+      const run = io(app, repo.root, execLw);
+      expect(await verifyCommand.run(['--all'], run.opts)).toBe(1);
+      expect(stepOf(run.out, 'remote')).toMatch(/^hung {2}remote +\d+\.\ds  no end within its 0\.5s budget, killed$/);
+      expect(stepOf(run.out, 'lw test')).toMatch(/^ok {4}lw test +\d+\.\ds$/);
+    });
+  });
+
   it('--local runs ci.gate with test impact and exits 1 on a red step', async () => {
     const repo = tempRepo({ 'apps/api/a.ts': 'a\n' });
     repo.git('checkout', '-q', '-b', 'feature');

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createContainer } from '@launchwrighthq/kernel';
 import { type FakeTransport, MailManager, mailConfig } from '@launchwrighthq/mail';
 import { describe, expect, it } from 'vitest';
@@ -96,6 +97,20 @@ describe('webpush', () => {
     expect(await ch.send(to(address), msg())).toEqual({ permanent: 'HTTP 410 subscription gone', gone: true });
     expect(await ch.send(to(address), msg())).toEqual({ permanent: 'HTTP 404 subscription gone', gone: true });
     expect(await ch.send(to(address), msg())).toEqual({ retry: 30_000, reason: 'HTTP 429' });
+  });
+
+  it('sends providerOptions.webpush.topic as the Topic header, and no Topic without one', async () => {
+    const r = recorded('webpush');
+    const { subscription, vapid } = pushKeys();
+    const ch = new WebPushChannel({ vapid }, { fetch: r.fetch });
+    const address = JSON.stringify(subscription);
+    // The topic of one mailbox account: the first 32 characters of base64url(sha256(account id)).
+    const topic = createHash('sha256').update('account-1').digest('base64url').slice(0, 32);
+    expect(await ch.send(to(address), msg())).toEqual({ ok: true });
+    expect(await ch.send(to(address), msg({ providerOptions: { webpush: { topic } } }))).toEqual({ ok: true });
+    expect(r.requests.map((q) => q.headers.topic)).toEqual([undefined, topic]);
+    await expect(ch.send(to(address), msg({ providerOptions: { webpush: { topic: 'not a topic' } } }))).rejects.toMatchObject({ code: 'notify.webpush.topic' });
+    expect(r.requests).toHaveLength(2);
   });
 
   it('fails boot config for a bad VAPID key', () => {

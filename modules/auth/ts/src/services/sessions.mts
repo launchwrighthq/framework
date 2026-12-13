@@ -2,12 +2,12 @@
 // `Authorization: Session <token>`, its SHA-256 in `auth_sessions`, an idle and an absolute expiry,
 // the place at sign-in and the last place, a device, and an end reason. An end
 // writes its reason and its events in one transaction.
-import { and, count, desc, eq, gt, inArray, isNull, ne, or, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNull, lt, ne, or, type SQL } from 'drizzle-orm';
 import type { AuditLog } from '@launchwrighthq/audit';
 import { type Db, paged, type PageQuery, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Actor, type Clock, systemClock } from '@launchwrighthq/kernel';
 import { type RbacService, userRoles } from '@launchwrighthq/rbac';
-import { sessionEnded } from '../events.mts';
+import { sessionEnded, userActive } from '../events.mts';
 import { type Place, sessions, trustedBrowsers, users } from '../schema/index.mts';
 import type { AuthActivity } from './activity.mts';
 import { type AudienceSettings, DEFAULT_AUDIENCE, unknownAudience } from './audiences.mts';
@@ -129,6 +129,8 @@ export interface VerifyOptions {
   place?: Place;
   /** Only a session of this user counts. A session of another user gives null and writes nothing. */
   userId?: string;
+  /** Only a session of the user with this email (lower case) counts, as `userId` does. */
+  email?: string;
   /** Only a session of this audience counts. Default `default`. */
   audience?: string;
 }
@@ -148,6 +150,7 @@ export interface EndedSession {
 
 type Row = typeof sessions.$inferSelect;
 
+const DAY_MS = 86_400_000;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 /** The most tokens that one `verifyMany` reads. A longer accounts cookie is cut, not read. */
@@ -292,7 +295,7 @@ export class SessionService {
     if (hashes.size === 0) return [];
     const now = this.now();
     const rows = await this.db
-      .select({ session: sessions, status: users.status })
+      .select({ session: sessions, status: users.status, email: users.email })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
       .where(inArray(sessions.tokenHash, [...hashes.keys()]));
@@ -301,6 +304,7 @@ export class SessionService {
     for (const [hash, { token, index }] of hashes) {
       const found = byHash.get(hash);
       if (found === undefined || found.status !== 'active') continue;
+      if (opts.email !== undefined && found.email !== opts.email) continue;
       const s = this.info(found.session);
       if (!this.counts(s, opts, now)) continue;
       out.push({ token, index, session: await this.touch(s, opts, now) });
@@ -316,6 +320,26 @@ export class SessionService {
     return s.revokedAt === null && s.expiresAt > now && s.idleExpiresAt > now;
   }
 
+  /**
+   * Moves `last_seen_at` of the user to `now`. The move into a new UTC day emits `auth.user_active`:
+   * the update that needs an older day matches on one replica only, so a user gets one event a day.
+   * An impersonation moves the time and emits nothing.
+   */
+  protected async seen(s: SessionInfo, now: Date): Promise<void> {
+    const day = new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS);
+    const moved = await this.db
+      .update(users)
+      .set({ lastSeenAt: now })
+      .where(and(eq(users.id, s.userId), or(isNull(users.lastSeenAt), lt(users.lastSeenAt, day))))
+      .returning({ id: users.id });
+    if (moved.length === 0) {
+      await this.db.update(users).set({ lastSeenAt: now }).where(eq(users.id, s.userId));
+      return;
+    }
+    if (s.kind !== 'user') return;
+    await this.deps.activity.emit(this.db, userActive, { userId: s.userId, tenantId: s.tenantId, day: day.toISOString().slice(0, 10), at: now.toISOString() }, s.tenantId);
+  }
+
   /** Writes `last_seen_at` at most once per `touchMs`, and `last_place` when the address changed. */
   protected async touch(s: SessionInfo, opts: VerifyOptions, now: Date): Promise<SessionInfo> {
     const ip = opts.place?.ip;
@@ -327,8 +351,8 @@ export class SessionService {
       .update(sessions)
       .set({ ...(due ? { lastSeenAt: now } : {}), ...(moved ? { lastPlace } : {}) })
       .where(eq(sessions.id, s.id));
-    if (due) await this.db.update(users).set({ lastSeenAt: now }).where(eq(users.id, s.userId));
-    return due ? { ...s, lastPlace, lastSeenAt: now, idleExpiresAt: new Date(now.getTime() + this.idleOf(s.kind, s.audience)) } : { ...s, lastPlace };
+    if (due) await this.seen(s, now);
+    return due ?{ ...s, lastPlace, lastSeenAt: now, idleExpiresAt: new Date(now.getTime() + this.idleOf(s.kind, s.audience)) } : { ...s, lastPlace };
   }
 
   /** The actor of a live session. */

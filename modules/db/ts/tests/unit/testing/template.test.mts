@@ -7,6 +7,7 @@ import { laneNumber } from '@launchwrighthq/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { applySchema, databaseNames, databaseUser, recordedTablesSchemas, recordTablesSchema, schemaHash, sourceTemplate } from '../../../src/testing/template.mts';
 import { col, type Db, openDb, table } from '../../../src/index.mts';
+import { AUDIT_MAP, auditLog, productAuditLog } from '../../support/audit-log-pair.mts';
 import { ARCHIVED_COLUMN, KIT_BASELINE, KIT_HISTORY, KIT_TAGS, kitHistoryCopy } from '../../support/drizzle-kit.mts';
 import { migrationDir, rows } from '../../support/migrations.mts';
 
@@ -80,6 +81,14 @@ describe('schemaHash', () => {
     expect(adopted).not.toBe(plain);
     await writeFile(join(folder, `${KIT_TAGS[2]}.sql`), 'CREATE INDEX "notes_body_index" ON "notes" ("body");');
     expect(await schemaHash({ migrations, adopt: { from: 'drizzle-kit', folder } })).not.toBe(adopted);
+  });
+
+  it('hashes a pair with one default name under renameBy identity and the map that renames one', async () => {
+    const tables = [auditLog, productAuditLog];
+    const mapped = await schemaHash({ tables, tableMap: AUDIT_MAP, renameBy: 'identity' });
+    expect(mapped).toMatch(/^[0-9a-f]{8}$/);
+    expect(await schemaHash({ tables, tableMap: { audit: { log: 'audit_rows' } }, renameBy: 'identity' })).not.toBe(mapped);
+    await expect(schemaHash({ tables, renameBy: 'identity' })).rejects.toMatchObject({ code: 'db.table.ambiguous' });
   });
 });
 

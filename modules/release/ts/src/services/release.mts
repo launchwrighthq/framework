@@ -33,6 +33,8 @@ export interface ReleaseOptions {
   patterns?: string[];
   /** Which version fields hold `VERSION`, as in the version check. Default: every one. */
   isCopy?: (copy: VersionCopy) => boolean;
+  /** The source files that hold the version, as in the version check. Default: none. */
+  sources?: readonly string[];
   /** The release date of the changelog heading. */
   now: Date;
   /** Runs `verify` and the lockfile commands. Default: a shell with the output of this process. */
@@ -70,13 +72,18 @@ export interface ReleaseResult {
 /** The lockfiles that a release refreshes and restores. */
 export const LOCKFILES = ['pnpm-lock.yaml', 'package-lock.json', 'uv.lock'];
 
-/** The commands that refresh the lockfiles of the root: pnpm or npm, then uv when a pyproject exists. */
-export function lockfileCommands(root: string): string[] {
+/**
+ * The commands that refresh the lockfiles of the root for the `copies` that the release writes:
+ * pnpm or npm for a `package.json` copy, then uv for a `pyproject.toml` copy when a pyproject or
+ * `uv.lock` exists.
+ */
+export function lockfileCommands(root: string, copies: readonly VersionCopy[]): string[] {
   const has = (file: string): boolean => existsSync(join(root, file));
+  const writes = (kind: VersionCopy['kind']): boolean => copies.some((c) => c.kind === kind);
   const out: string[] = [];
-  if (has('pnpm-lock.yaml')) out.push('pnpm install --lockfile-only');
-  else if (has('package-lock.json')) out.push('npm install --package-lock-only');
-  if (has('pyproject.toml') || has('uv.lock')) out.push('uv lock');
+  if (writes('package.json') && has('pnpm-lock.yaml')) out.push('pnpm install --lockfile-only');
+  else if (writes('package.json') && has('package-lock.json')) out.push('npm install --package-lock-only');
+  if (writes('pyproject.toml') && (has('pyproject.toml') || has('uv.lock'))) out.push('uv lock');
   return out;
 }
 
@@ -107,6 +114,7 @@ function checkStart(opts: ReleaseOptions): { from: string; copies: VersionCopy[]
   const report = assertVersion(opts.root, {
     ...(opts.patterns === undefined ? {} : { patterns: opts.patterns }),
     ...(opts.isCopy === undefined ? {} : { isCopy: opts.isCopy }),
+    ...(opts.sources === undefined ? {} : { sources: opts.sources }),
   });
   return { from: report.version, copies: report.copies };
 }
@@ -186,7 +194,7 @@ export function planRelease(opts: ReleaseOptions): ReleasePlan {
     checkUpgradeNote(opts.root, next.version, commits);
   }
   const notes = releaseNotes(opts.root, opts.layout ?? 'project', next.version, opts.now.toISOString().slice(0, 10), commits);
-  return { from, to: next.version, tag, bump: next.bump, reason: next.reason, since, commits, copies, notes, lockfileCommands: lockfileCommands(opts.root), remote };
+  return { from, to: next.version, tag, bump: next.bump, reason: next.reason, since, commits, copies, notes, lockfileCommands: lockfileCommands(opts.root, copies), remote };
 }
 
 /** The files that steps 5 and 6 write, before the lockfile commands: `VERSION`, the copies and the changelogs. */

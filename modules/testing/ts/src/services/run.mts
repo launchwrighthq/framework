@@ -6,7 +6,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { type Clock, LaunchwrightError } from '@launchwrighthq/kernel';
 import { CAPABILITIES_ENV, CAPABILITY_PROBES, type CapabilityProbes, checkCapabilities, declaredIn } from './capabilities.mts';
-import { checkRecordId, type FileResult, type Plan, type RunnerReport, type RunRecord } from './record.mts';
+import { checkRecordId, type FileResult, type Plan, PROGRESS_FILES, type RunnerReport, type RunRecord, STOPPED_CODE } from './record.mts';
 import { MAX_SEED } from './seed.mts';
 import { tierOf } from './tiers.mts';
 import type { WorkerReport } from './workers.mts';
@@ -23,6 +23,8 @@ export interface RunnerCall {
   coverage: boolean;
   /** Each output line of the runner. */
   out: (line: string) => void;
+  /** Aborts when SIGTERM stops the run. The runner then stops its child and returns. */
+  signal?: AbortSignal;
 }
 
 export interface RunnerResult {
@@ -54,8 +56,13 @@ export interface RunOptions {
   services: (plan: Plan, root: string) => Promise<Record<string, string>>;
   /** Give each runner no file list: a full plan without a shard or a re-run. */
   runAll?: boolean;
-  /** `--failed`: these files run first, also outside the plan; the rest of the plan runs only when they pass. */
+  /** `--failed`: only these files run, also outside the plan. Empty: the plan runs. */
   failedFirst?: string[];
+  /**
+   * Aborts on SIGTERM. The runner of the moment stops, no other runner starts, and the record
+   * keeps the files of the progress files with every other planned file `unfinished`.
+   */
+  stop?: AbortSignal;
   /** `--repeat <n>`: the files run `n` times, each time with a new seed, until the first red pass. */
   repeat?: number;
   /** `--stress`: busy loops on every CPU during the passes. */
@@ -110,9 +117,9 @@ const RESULT_FILES: Record<RunnerName, [string, string]> = {
   playwright: ['playwright-files.json', 'playwright-summary.json'],
 };
 
-type Outcome = 'green' | 'red' | 'error' | 'crash';
-const SEVERITY: Outcome[] = ['green', 'red', 'error', 'crash'];
-const EXIT: Record<Outcome, 0 | 1 | 2 | 3> = { green: 0, red: 1, error: 2, crash: 3 };
+type Outcome = RunRecord['status'];
+const SEVERITY: Outcome[] = ['green', 'red', 'error', 'crash', 'stopped'];
+const EXIT: Record<Outcome, RunRecord['exitCode']> = { green: 0, red: 1, error: 2, crash: 3, stopped: STOPPED_CODE };
 
 function worst(a: Outcome, b: Outcome): Outcome {
   return SEVERITY.indexOf(a) >= SEVERITY.indexOf(b) ? a : b;
@@ -158,6 +165,22 @@ async function readJson<T>(file: string): Promise<T | null> {
   } catch (cause) {
     throw new LaunchwrightError('testing.record', `${file} is not valid JSON. The runner wrote a broken record file.`, { cause, context: { file } });
   }
+}
+
+/**
+ * The file results of a progress file, one line per ended file. A last line without its newline
+ * is a write that the stop cut, and stays out.
+ */
+async function readProgress(file: string): Promise<FileResult[]> {
+  if (!existsSync(file)) return [];
+  const lines = (await readFile(file, 'utf8')).split('\n').slice(0, -1);
+  return lines.map((line) => {
+    try {
+      return JSON.parse(line) as FileResult;
+    } catch (cause) {
+      throw new LaunchwrightError('testing.record', `${file} holds a line that is not valid JSON. The runner wrote a broken progress file.`, { cause, context: { file } });
+    }
+  });
 }
 
 /** The newest record in `<root>/.lw/test-runs/`, or null. */
@@ -231,7 +254,7 @@ async function runRunner(name: RunnerName, files: string[] | null, seed: number,
   const started = opts.clock.now();
   let result: RunnerResult;
   try {
-    result = await runner({ root: opts.root, files, env: callEnv, coverage: opts.coverage === true, out: opts.out, ...(pass ? { args: pass.args } : {}) });
+    result = await runner({ root: opts.root, files, env: callEnv, coverage: opts.coverage === true, out: opts.out, ...(pass ? { args: pass.args } : {}), ...(opts.stop ? { signal: opts.stop } : {}) });
   } catch (err) {
     if (err instanceof LaunchwrightError && RUNNER_ERRORS.includes(err.code)) return stopped(name, 2, `${err.code}: ${err.message}`, 'error');
     // `testing.process`: the command did not start. `testing.runner`: the runner entry is missing.
@@ -239,6 +262,10 @@ async function runRunner(name: RunnerName, files: string[] | null, seed: number,
     return stopped(name, 127, `${name} did not start: ${err.message}`, 'crash');
   }
   const durationMs = opts.clock.now() - started;
+  if (opts.stop?.aborted) {
+    const files = name === 'playwright' ? [] : await readProgress(join(dir, PROGRESS_FILES[name]));
+    return { files, workers: null, skips: 0, xfails: [], runners: [{ runner: name, exitCode: result.code, durationMs, tail: result.tail }], warnings: [], outcome: 'stopped' };
+  }
   const [resultsFile, summaryFile] = RESULT_FILES[name];
   const results = await readJson<FileResult[]>(join(dir, resultsFile));
   const summary = (await readJson<Summary>(join(dir, summaryFile))) ?? {};
@@ -287,6 +314,7 @@ function runnerCalls(files: string[], folder: string, opts: RunOptions): Array<{
 async function runPass(files: string[], seed: number, folder: string, env: Record<string, string>, opts: RunOptions): Promise<Pass> {
   const total: Pass = { files: [], workers: null, skips: 0, xfails: [], runners: [], warnings: [], outcome: 'green' };
   for (const call of runnerCalls(files, folder, opts)) {
+    if (opts.stop?.aborted) break;
     const pass = await runRunner(call.name, call.files, seed, call.dir, env, opts, call.pass);
     total.files.push(...pass.files);
     total.workers ??= pass.workers;
@@ -317,10 +345,32 @@ function runEnv(opts: RunOptions, services: Record<string, string>): Record<stri
   };
 }
 
+/** A result for each planned file that has none: the run stopped before the file ended. */
+function unfinishedResults(planned: string[], done: Map<string, FileResult>): FileResult[] {
+  return planned.filter((f) => !done.has(f)).map((path) => ({ path, runner: runnerOf(path), tier: tierOf(path), status: 'unfinished', durationMs: 0, tests: 0, failures: [] }));
+}
+
+/**
+ * Runs the files `repeat` times, each time with a new seed, until the first pass that is not
+ * green. Returns the seed of the last pass. `--failed` files go to the runners as a list.
+ */
+async function runRepeats(files: string[], folder: string, env: Record<string, string>, opts: RunOptions, record: (pass: Pass) => Outcome): Promise<number> {
+  const repeats = Math.max(1, opts.repeat ?? 1);
+  const runAll = opts.runAll === true && (opts.failedFirst ?? []).length === 0;
+  let seed = opts.seed;
+  for (let i = 0; i < repeats && files.length > 0; i++) {
+    seed = repeatSeed(opts.seed, i);
+    if (repeats > 1) opts.out(`lw test: repeat ${i + 1}/${repeats} seed ${seed}`);
+    if (record(await runPass(files, seed, join(folder, `pass-${i + 1}`), env, { ...opts, runAll })) !== 'green') break;
+  }
+  return seed;
+}
+
 /**
  * Runs `plan` and writes its record to `.lw/test-runs/<id>.json`. The record says green (0), red
- * (1: a test failed), error (2: a guard, a plan or a service error) or crash (3: a runner or a
- * worker stopped).
+ * (1: a test failed), error (2: a guard, a plan or a service error), crash (3: a runner or a
+ * worker stopped) or stopped (143: `opts.stop` aborted). A stopped record keeps the files that
+ * ended and marks every other planned file `unfinished`.
  */
 export async function runPlan(plan: Plan, opts: RunOptions): Promise<RunRecord> {
   const startedAt = opts.clock.date();
@@ -335,7 +385,7 @@ export async function runPlan(plan: Plan, opts: RunOptions): Promise<RunRecord> 
   let seed = opts.seed;
   let workers: WorkerReport | null = null;
 
-  const record = (pass: Pass): void => {
+  const record = (pass: Pass): Outcome => {
     mergeFiles(files, pass.files);
     workers ??= pass.workers;
     skips += pass.skips;
@@ -343,18 +393,22 @@ export async function runPlan(plan: Plan, opts: RunOptions): Promise<RunRecord> 
     runners.push(...pass.runners);
     warnings.push(...pass.warnings);
     outcome = worst(outcome, pass.outcome);
+    return outcome;
   };
 
-  // Each capability that a planned file declares is probed once, here, before any runner starts.
-  const found = checkCapabilities(declaredIn(opts.root, [...new Set([...(opts.failedFirst ?? []), ...plan.files])]), opts.capabilities ?? CAPABILITY_PROBES);
+  // With --failed only the failed files run, also when the plan does not hold them.
+  const failed = opts.failedFirst ?? [];
+  const toRun = failed.length > 0 ? failed : plan.files;
+  // Each capability that a file to run declares is probed once, here, before any runner starts.
+  const found = checkCapabilities(declaredIn(opts.root, toRun), opts.capabilities ?? CAPABILITY_PROBES);
   if (found.error !== null) {
     warnings.push(`${found.error.code}: ${found.error.message}`);
     outcome = 'error';
   }
 
   let services: Record<string, string> = {};
-  const failedIntegration = (opts.failedFirst ?? []).some((f) => tierOf(f) === 'integration');
-  if (outcome === 'green' && (plan.tiers.includes('integration') || failedIntegration)) {
+  const failedIntegration = failed.some((f) => tierOf(f) === 'integration');
+  if (outcome === 'green' && !opts.stop?.aborted && (plan.tiers.includes('integration') || failedIntegration)) {
     try {
       services = await opts.services(plan, opts.root);
     } catch (err) {
@@ -364,28 +418,19 @@ export async function runPlan(plan: Plan, opts: RunOptions): Promise<RunRecord> 
     }
   }
 
-  if (outcome === 'green') {
+  if (outcome === 'green' && !opts.stop?.aborted) {
     const env = { ...runEnv(opts, services), ...(found.present.length > 0 ? { [CAPABILITIES_ENV]: found.present.join(',') } : {}) };
-    // The failed files run even when the plan does not hold them, so --failed never misses one.
-    const failed = opts.failedFirst ?? [];
-    const phases = failed.length > 0 ? [failed, plan.files.filter((f) => !failed.includes(f))] : [plan.files];
-    const repeats = Math.max(1, opts.repeat ?? 1);
     const stress = opts.stress ? opts.stress.start(opts.workers.cpus) : null;
     try {
-      let n = 0;
-      phases: for (const phase of phases) {
-        if (phase.length === 0) continue;
-        for (let i = 0; i < repeats; i++) {
-          seed = repeatSeed(opts.seed, i);
-          if (repeats > 1) opts.out(`lw test: repeat ${i + 1}/${repeats} seed ${seed}`);
-          record(await runPass(phase, seed, join(folder, `pass-${++n}`), env, { ...opts, runAll: opts.runAll === true && phases.length === 1 }));
-          if (outcome !== 'green') break phases;
-        }
-      }
+      seed = await runRepeats(toRun, folder, env, opts, record);
     } finally {
       await stress?.stop();
       await rm(folder, { recursive: true, force: true });
     }
+  }
+  if (opts.stop?.aborted) {
+    outcome = 'stopped';
+    for (const f of unfinishedResults(toRun, files)) files.set(f.path, f);
   }
 
   const rec: RunRecord = {

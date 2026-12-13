@@ -4,7 +4,7 @@ import type { Db } from '@launchwrighthq/db';
 import { createTestDb } from '@launchwrighthq/db/testing';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Actor, auditLog, type AuditOrder, type AuditRecordInput, AuditService, CSV_HEADER, csvCell, SYSTEM_TENANT_ID } from '../../../src/index.mts';
+import { Actor, type AuditCsvColumn, auditLog, type AuditOrder, type AuditRecordInput, AuditService, CSV_HEADER, csvCell, SYSTEM_TENANT_ID } from '../../../src/index.mts';
 
 const T1 = '0190f0f0-0000-7000-8000-000000000001';
 const T2 = '0190f0f0-0000-7000-8000-000000000002';
@@ -286,14 +286,28 @@ interface SampleAudit {
 
 const sampleApp = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'fixtures', 'sample-app', 'audit-export.json'), 'utf8')) as SampleAudit;
 
+/** The columns of the sample CSV header, read from the stored rows. */
+const SAMPLE_COLUMNS: AuditCsvColumn[] = [
+  { name: 'created_at', value: (r) => r.at.toISOString() },
+  { name: 'operator', value: (r) => r.actorId },
+  { name: 'action', value: (r) => r.action },
+  { name: 'target', value: (r) => (r.entity === null ? null : `${r.entity}:${r.entityId ?? ''}`) },
+  { name: 'reason', value: (r) => r.reason },
+  { name: 'detail', value: (r) => (typeof r.meta?.['detail'] === 'string' ? r.meta['detail'] : null) },
+  { name: 'ip', value: (r) => r.ip },
+];
+
 /** A sample target such as `user:x` as the entity and the entity id. */
 function splitTarget(target: string): { entity: string; entityId: string } {
   const at = target.indexOf(':');
   return { entity: target.slice(0, at), entityId: target.slice(at + 1) };
 }
 
-/** Records the sample rows with their own times. A job of the sample app is the actor `system`. */
-async function recordSampleRows(): Promise<void> {
+/**
+ * Records the sample rows with their own times. A job of the sample app is the actor `system`.
+ * `metaOf` gives the `meta` of a row with a detail: by default the detail as JSON.
+ */
+async function recordSampleRows(metaOf: (detail: string) => Record<string, unknown> = (d) => JSON.parse(d) as Record<string, unknown>): Promise<void> {
   for (const row of sampleApp.rows) {
     const { entity, entityId } = splitTarget(row.target);
     await log.record({
@@ -306,7 +320,7 @@ async function recordSampleRows(): Promise<void> {
       tenantId: T1,
       reason: row.reason,
       ip: row.ip ?? null,
-      ...(row.detail !== undefined ? { meta: JSON.parse(row.detail) as Record<string, unknown> } : {}),
+      ...(row.detail !== undefined ? { meta: metaOf(row.detail) } : {}),
     });
     await db.execute(sql`update audit_log set at = ${row.createdAt}::timestamptz where action = ${row.action}`);
   }
@@ -351,6 +365,19 @@ describe('the audit log of a sample app', () => {
     expect(jsonCell(lines[1]?.slice(prefix.length) ?? '')).toEqual(jsonCell(detail));
   });
 
+  it.each(sampleApp.csv.exports.map((e) => [e.action, e] as const))('exports the %s line of the sample CSV with its own columns', async (action, sample) => {
+    // The sample app keeps its detail text in `meta.detail` and names the entity and its id one target.
+    await recordSampleRows((detail) => ({ detail }));
+    const lines = (await log.exportCsv({ tenantId: T1, action }, { columns: SAMPLE_COLUMNS })).split('\r\n');
+    expect(lines).toEqual([sampleApp.csv.header.join(','), sample.line, '']);
+  });
+
+  it('refuses an empty column list or a column without a name', async () => {
+    const refused = { code: 'audit.export.columns' };
+    await expect(log.exportCsv({ tenantId: T1 }, { columns: [] })).rejects.toMatchObject(refused);
+    await expect(log.exportCsv({ tenantId: T1 }, { columns: [{ name: '', value: () => null }] })).rejects.toMatchObject(refused);
+  });
+
   it('records the export with the filter, the row count and the address of the exporter', async () => {
     await recordSampleRows();
     const { exportRow } = sampleApp.csv;
@@ -361,10 +388,10 @@ describe('the audit log of a sample app', () => {
   });
 });
 
-/** Records rows with the given actor, action and entity id, each one second after the one before. */
-async function seed(rows: Array<{ actor: string; action: string; id: string }>): Promise<void> {
+/** Records rows with the given actor, action, entity id and entity (default `note`), each one second after the one before. */
+async function seed(rows: Array<{ actor: string; action: string; id: string; entity?: string | null }>): Promise<void> {
   for (const [i, row] of rows.entries()) {
-    await log.record(input({ actor: { ...ann, userId: row.actor }, action: row.action, entityId: row.id }));
+    await log.record(input({ actor: { ...ann, userId: row.actor }, action: row.action, entityId: row.id, ...(row.entity !== undefined ? { entity: row.entity } : {}) }));
     await db.execute(sql`update audit_log set at = ${new Date(Date.UTC(2001, 0, 1, 0, 0, i)).toISOString()}::timestamptz where entity_id = ${row.id}`);
   }
 }
@@ -434,6 +461,34 @@ describe('query offset and sort', () => {
     await expect(log.query({ tenantId: T1, limit: 1, order: '-up' as never })).rejects.toMatchObject({ code: 'audit.query.order' });
   });
 
+  it('sorts by entity in both directions with a row of no entity first ascending', async () => {
+    await seed([
+      { actor: 'ann', action: 'a', id: 'r0', entity: 'user' },
+      { actor: 'ann', action: 'a', id: 'r1', entity: null },
+      { actor: 'ann', action: 'a', id: 'r2', entity: 'domain' },
+      { actor: 'ann', action: 'a', id: 'r3', entity: 'user' },
+    ]);
+    expect(await entityIds('entity')).toEqual(['r1', 'r2', 'r0', 'r3']);
+    expect(await entityIds('-entity')).toEqual(['r3', 'r0', 'r2', 'r1']);
+  });
+
+  it('pages by entity with the cursor across a row of no entity without a gap or a repeat', async () => {
+    await seed(Array.from({ length: 7 }, (_, i) => ({ actor: 'ann', action: 'a', id: `e${i}`, entity: i % 3 === 0 ? null : `kind.${i % 3}` })));
+    for (const [order, expected] of [
+      ['entity', ['e0', 'e3', 'e6', 'e1', 'e4', 'e2', 'e5']],
+      ['-entity', ['e5', 'e2', 'e4', 'e1', 'e6', 'e3', 'e0']],
+    ] as const) {
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page = await log.query({ tenantId: T1, limit: 2, order, cursor });
+        seen.push(...page.rows.map((r) => r.entityId ?? ''));
+        cursor = page.nextCursor;
+      } while (cursor !== null);
+      expect(seen).toEqual(expected);
+    }
+  });
+
   it('exports in the order of the query', async () => {
     await seed([
       { actor: 'bob', action: 'a', id: 'r0' },
@@ -442,6 +497,22 @@ describe('query offset and sort', () => {
     const lines = (await log.exportCsv({ tenantId: T1, order: 'actor' })).split('\r\n');
     expect(lines[1]).toContain(',ann,');
     expect(lines[2]).toContain(',bob,');
+  });
+});
+
+describe('count', () => {
+  it('counts the rows of the tenant that match the filters and q', async () => {
+    await seed([
+      { actor: 'ann', action: 'a.one', id: 'r0' },
+      { actor: 'bob', action: 'a.one', id: 'r1' },
+      { actor: 'bob', action: 'b.two', id: 'r2' },
+    ]);
+    await log.record(input({ tenantId: T2, actor: { ...ann, tenantId: T2 } }));
+    expect(await log.count({ tenantId: T1 })).toBe(3);
+    expect(await log.count({ tenantId: T1, actor: 'bob' })).toBe(2);
+    expect(await log.count({ tenantId: T1, action: 'a.one', q: 'R1' })).toBe(1);
+    expect(await log.count({ tenantId: T1, from: new Date(Date.UTC(2001, 0, 1, 0, 0, 1)) })).toBe(2);
+    expect(await log.count({ tenantId: T2 })).toBe(1);
   });
 });
 

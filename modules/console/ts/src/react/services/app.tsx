@@ -24,6 +24,7 @@ import { LoadingScreen, StatusScreen } from './screen.tsx';
 import { createStaleBundleReload, type StaleBundleReload } from './stale-bundle.mts';
 import { type UserTabDef, UserTabContext } from './user-tabs.tsx';
 import { type WidgetDef, WidgetContext } from './widgets.tsx';
+import { type AudienceCardDef, AudienceCardContext } from './audience-cards.tsx';
 
 /** The sign-in route of the console. */
 export interface ConsoleSignInRoute {
@@ -65,11 +66,13 @@ export interface ConsoleAppProps {
   signIn?: ConsoleSignInRoute | false;
   /** Product components in the header, before the tenant switcher, in list order. An item with a leaf shows only to a holder. */
   headerItems?: readonly HeaderItemDef[];
-  /** The sign-out button after the theme switch. Default: on. False removes it, for a project with its own sign-out page. */
+  /** Product cards of the Audience page of the `audience` module, each after a named framework card. */
+  audienceCards?: readonly AudienceCardDef[];
+  /** The sign-out button in the sidebar footer. Default: on. False removes it, for a project with its own sign-out page. */
   signOut?: ConsoleSignOut | false;
 }
 
-/** The sign-out button of the header. */
+/** The sign-out button of the sidebar footer. */
 export interface ConsoleSignOut {
   /** Default: the client of `signIn`, else `createConsoleSignInClient()`. A client without `signOut` falls back to that default. */
   client?: ConsoleSignInClient;
@@ -161,9 +164,11 @@ function ConsoleSession({ app, client, t, toasts, staleBundle, signInPath, signO
           <UserTabContext.Provider value={app.userTabs ?? []}>
             <ReviewContext.Provider value={app.reviews ?? []}>
               <TenantSwitchContext.Provider value={app.tenants ?? null}>
-                <HeaderItemContext.Provider value={app.headerItems ?? []}>
-                  <Shell key={value.me.tenant.id} table={table} brand={app.brand} staleBundle={staleBundle} signOut={signOut} />
-                </HeaderItemContext.Provider>
+                <AudienceCardContext.Provider value={app.audienceCards ?? []}>
+                  <HeaderItemContext.Provider value={app.headerItems ?? []}>
+                    <Shell key={value.me.tenant.id} table={table} brand={app.brand} staleBundle={staleBundle} signOut={signOut} />
+                  </HeaderItemContext.Provider>
+                </AudienceCardContext.Provider>
               </TenantSwitchContext.Provider>
             </ReviewContext.Provider>
           </UserTabContext.Provider>

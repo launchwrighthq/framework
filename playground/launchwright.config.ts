@@ -1,5 +1,6 @@
 import { forwardTargets } from '@launchwrighthq/http';
 import { defineConfig, envProfiles } from '@launchwrighthq/kernel';
+import { botLanguageColumn, notePages, noteShareRule } from './apps/api/src/domain/audience/extension.mts';
 import { requestMagicLink } from './apps/api/src/http/magic-link.mts';
 
 /** The test bot of the fake Bot API. Auth checks Mini App `initData` with the same token. */
@@ -117,6 +118,8 @@ export default defineConfig({
       state: { default: 'memory', drivers: {} },
     },
     ratelimit: { store: 'memory', policies: { 'notes.write': { limit: 30, window: '1m', by: ['user'] } } },
+    // Two levels of friend rewards: 10 % of a payment to the inviter, 5 % to the inviter's inviter.
+    referrals: { network: { depth: 2, rates: [1000, 500] }, share: { bot: 'playground_bot' } },
     brand: {},
     // The binaries of the integration tests of the playground: the gate, the monitoring stack, the
     // new projects, the QA pass in Chromium and its video measure.
@@ -125,6 +128,8 @@ export default defineConfig({
     abtests: { secret: process.env['ABTESTS_SECRET'] ?? ABTESTS_TEST_SECRET },
     broadcasts: {},
     lab: {},
+    // The product extension points: a source rule, a language column and the page resolver.
+    audience: { ownHosts: ['playground.test'], sources: [noteShareRule], languageColumns: [botLanguageColumn], pageEntity: notePages },
   },
   apps: {
     api: { runtime: 'node', path: 'apps/api' },

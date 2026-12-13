@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The A/B tests page of the console: the list of tests, the split editor and the
 // results with Wilson and Newcombe intervals.
-import { consolePage, Link, useConsole, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
+import { consolePage, CutText, DataGrid, type GridColumn, Link, useConsole, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
 import { Badge, Button, Card, Input, Toggle } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { ResultsView, TestRowView } from '../http/abtests.mts';
@@ -15,6 +15,9 @@ export const meta = consolePage({
 
 const pct = (n: number): string => `${(n * 100).toFixed(1)} %`;
 const span = (low: number, high: number): string => `${pct(low)} to ${pct(high)}`;
+
+type GroupRow = ResultsView['groups'][number];
+type GoalRow = ResultsView['goals'][number]['groups'][number];
 
 /** The split editor: on or off, one weight per group, and the reason of the change. */
 function SplitCard({ test, onSaved }: { test: TestRowView; onSaved: () => void }): ReactNode {
@@ -48,72 +51,71 @@ function SplitCard({ test, onSaved }: { test: TestRowView; onSaved: () => void }
   );
 }
 
+/** The people columns: group, people, exposures, then one count per action of the test. */
+function peopleColumns(r: ResultsView | undefined): GridColumn<GroupRow>[] {
+  const actions = Object.keys(r?.groups[0]?.actions ?? {});
+  return [
+    { key: 'group', label: 'Group' },
+    { key: 'exposed', label: 'People', kind: 'number' },
+    { key: 'impressions', label: 'Exposures', kind: 'number' },
+    ...actions.map((a): GridColumn<GroupRow> => ({ key: `action.${a}`, label: a, kind: 'number', render: (g) => g.actions[a] ?? 0 })),
+  ];
+}
+
+const GOAL_COLUMNS: GridColumn<GoalRow>[] = [
+  { key: 'group', label: 'Group' },
+  { key: 'reached', label: 'Reached', kind: 'number' },
+  { key: 'rate', label: 'Rate', kind: 'number', render: (g) => pct(g.rate) },
+  { key: 'interval', label: 'Wilson interval', render: (g) => span(g.interval.low, g.interval.high) },
+  {
+    key: 'difference',
+    label: 'Difference to the first group',
+    grow: true,
+    render: (g) => (g.difference === null ? '' : `${pct(g.difference.value)} (${span(g.difference.low, g.difference.high)})`),
+  },
+];
+
 function Results({ name }: { name: string }): ReactNode {
   const { client } = useConsole();
   const poll = usePoll((signal) => client.get<ResultsView>(`/abtests/${encodeURIComponent(name)}`, undefined, signal), null, { key: name });
   const r = poll.data;
   return (
     <Card title="Results" description="Each person counts in the group of the first exposure. Intervals are 95 %.">
-      {poll.error ? <p className="lw-console-form-error">{poll.error.message}</p> : null}
-      {r ? (
-        <>
-          <table className="lw-console-table" aria-label={`People of ${name}`}>
-            <thead>
-              <tr>
-                <th scope="col">Group</th>
-                <th scope="col">People</th>
-                <th scope="col">Exposures</th>
-                {Object.keys(r.groups[0]?.actions ?? {}).map((a) => (
-                  <th scope="col" key={a}>
-                    {a}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {r.groups.map((g) => (
-                <tr key={g.group}>
-                  <td>{g.group}</td>
-                  <td>{g.exposed}</td>
-                  <td>{g.impressions}</td>
-                  {Object.entries(g.actions).map(([a, n]) => (
-                    <td key={a}>{n}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {r.goals.map((goal) => (
-            <table className="lw-console-table" aria-label={`Goal ${goal.goal}`} key={goal.goal}>
-              <caption>
-                Goal {goal.goal}
-                {goal.stillOpen > 0 ? `, ${goal.stillOpen} still open` : ''}
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Group</th>
-                  <th scope="col">Reached</th>
-                  <th scope="col">Rate</th>
-                  <th scope="col">Wilson interval</th>
-                  <th scope="col">Difference to the first group</th>
-                </tr>
-              </thead>
-              <tbody>
-                {goal.groups.map((g) => (
-                  <tr key={g.group}>
-                    <td>{g.group}</td>
-                    <td>{g.reached}</td>
-                    <td>{pct(g.rate)}</td>
-                    <td>{span(g.interval.low, g.interval.high)}</td>
-                    <td>{g.difference === null ? '' : `${pct(g.difference.value)} (${span(g.difference.low, g.difference.high)})`}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ))}
-        </>
-      ) : null}
+      <DataGrid<GroupRow>
+        id="abtests.people"
+        label={`People of ${name}`}
+        plain
+        rows={r?.groups}
+        error={poll.error}
+        onRetry={poll.refresh}
+        rowKey={(g) => g.group}
+        emptyText="No person saw this test yet."
+        columns={peopleColumns(r)}
+      />
+      {(r?.goals ?? []).map((goal) => (
+        <section key={goal.goal}>
+          <p>
+            Goal {goal.goal}
+            {goal.stillOpen > 0 ? `, ${goal.stillOpen} still open` : ''}
+          </p>
+          <DataGrid<GoalRow> id={`abtests.goal.${goal.goal}`} label={`Goal ${goal.goal}`} plain rows={goal.groups} rowKey={(g) => g.group} columns={GOAL_COLUMNS} />
+        </section>
+      ))}
     </Card>
+  );
+}
+
+/** The test cell: the name links to the test, and the summary sits below it. */
+function TestCell({ test, open }: { test: TestRowView; open: string | null }): ReactNode {
+  return (
+    <span className="lw-console-lines">
+      <CutText text={test.name}>
+        <Link to={`/abtests?name=${encodeURIComponent(test.name)}`} aria-current={open === test.name ? 'true' : undefined}>
+          {test.name}
+        </Link>
+      </CutText>
+      <CutText text={test.summary} />
+    </span>
   );
 }
 
@@ -126,33 +128,22 @@ export default function Abtests(): ReactNode {
   const test = (list.data ?? []).find((t) => t.name === open);
   return (
     <>
-      <table className="lw-console-table" aria-label="A/B tests">
-        <thead>
-          <tr>
-            <th scope="col">Test</th>
-            <th scope="col">State</th>
-            <th scope="col">Split</th>
-            <th scope="col">People</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(list.data ?? []).map((t) => (
-            <tr key={t.name}>
-              <td>
-                <Link to={`/abtests?name=${encodeURIComponent(t.name)}`} aria-current={open === t.name ? 'true' : undefined}>
-                  {t.name}
-                </Link>
-                <div>{t.summary}</div>
-              </td>
-              <td>
-                <Badge tone={t.split.enabled ? 'primary' : 'tertiary'}>{t.split.enabled ? 'on' : 'off'}</Badge>
-              </td>
-              <td>{t.groups.map((g) => `${g} ${t.split.weights[g] ?? 0}`).join(' / ')}</td>
-              <td>{t.exposed}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataGrid<TestRowView>
+        id="abtests"
+        label="A/B tests"
+        plain
+        rows={list.data}
+        error={list.error}
+        onRetry={list.refresh}
+        rowKey={(t) => t.name}
+        emptyText="The catalog has no A/B test."
+        columns={[
+          { key: 'name', label: 'Test', grow: true, render: (t) => <TestCell test={t} open={open} /> },
+          { key: 'state', label: 'State', kind: 'status', render: (t) => <Badge tone={t.split.enabled ? 'primary' : 'tertiary'}>{t.split.enabled ? 'on' : 'off'}</Badge> },
+          { key: 'split', label: 'Split', render: (t) => t.groups.map((g) => `${g} ${t.split.weights[g] ?? 0}`).join(' / ') },
+          { key: 'exposed', label: 'People', kind: 'number' },
+        ]}
+      />
       {test ? (
         <>
           <SplitCard key={`${test.name}:${JSON.stringify(test.split)}`} test={test} onSaved={() => list.refresh()} />

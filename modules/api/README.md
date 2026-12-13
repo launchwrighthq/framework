@@ -27,8 +27,8 @@ The module is TS only. Python reads API keys later through the `auth` module.
 | Keys | `ApiKeyService`, `KeyFormat`, `apiKeyGuard`, `keyEndpoints`, `suspended`, token `API_KEYS` |
 | Bearer limit | `checkBadBearer`, `countBadBearer` |
 | Idempotency | `IdempotencyStore`, `withIdempotency`, token `IDEMPOTENCY` |
-| MCP | `McpServer`, `toolOf`, `mcpEntries`, `MCP_PROTOCOL_VERSIONS` |
-| OAuth | `OAuthService`, `OAuthError`, `validRedirect`, `isMetadataClientId`, token `OAUTH` |
+| MCP | `McpServer`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `McpInstructions`, `MCP_PROTOCOL_VERSIONS`, token `MCP_RESOURCES` |
+| OAuth | `OAuthService`, `OAuthError`, `ApproveOptions`, `validRedirect`, `isMetadataClientId`, token `OAUTH` |
 | Events | `keyCreated`, `keyRevoked`, `keyRotated`, `clientRegistered`, `grantCreated`, `grantRevoked` (`contracts/events/api.json`). The services emit each one after the change commits. No payload holds a key, a token or a hash. |
 | Import | `renderImport`, `sampleOf`, `pascal`, `apiCommand` |
 | Client | `renderClient`, `clientName`, `tsType` |
@@ -40,7 +40,7 @@ The module is TS only. Python reads API keys later through the `auth` module.
 
 ## Endpoints
 
-`endpoint({ summary, description?, tags?, input?, output?, permission, authorize?, rateLimit?, audit?, mcp?, deprecated?, status?, examples?, errors?, handle })`
+`endpoint({ title?, summary, description?, tags?, input?, output?, permission, authorize?, rateLimit?, audit?, mcp?, deprecated?, status?, idempotency?, examples?, errors?, meta?, gate?, handle })`
 gives `{ ...meta, handle }`. The route table keeps this object, so the catalogue reads the metadata.
 `handle({ input, ctx })` gets the parsed input and the `RequestContext` of `http`.
 
@@ -56,21 +56,36 @@ A call runs these steps in this order. An MCP tool call runs the same steps.
    leaf. The scope stays bounded by RBAC: a user gives a key, or grants a token, only a leaf it
    holds when it creates the key or approves the token. See "Scope-only mode for users without
    roles" for a project whose users hold no role.
-3. The input. The zod schema parses the query, the body and the path parameters. Number and boolean
+3. The gate. `gate(ctx)` runs when the endpoint sets it, and refuses the call with an `HttpError`,
+   for example an account that waits for approval. It runs before the input parse, so a refused
+   caller learns nothing about the input rules.
+4. The input. The zod schema parses the query, the body and the path parameters. Number and boolean
    fields of the query and the path are parsed from text. A bad input gives 400
    `{ "error": { "code": "api.input.invalid", "message", "fields": { "<path>": ["..."] } } }`.
-4. The handler. `audit: true` wraps it with `withAudit` of the `audit` module. The default action is
+5. The handler. `audit: true` wraps it with `withAudit` of the `audit` module. The default action is
    the permission (else the route id). The default entity is the action without its last part. The
    default entity id is `input.id`, then `result.id`. `audit: { action, entity, entityId, before }`
    sets each one. The row gets the client address in its `ip` column.
-5. The output. The output schema checks the result when config `api.validateOutput` is true. When
+6. The output. The output schema checks the result when config `api.validateOutput` is true. When
    the key is absent, the check runs unless the app env is `production`. A bad result gives 500 and
    one log line with code `api.output.invalid`.
 
 `deprecated: true` adds `Deprecation: true` to each response of the endpoint. `status` (for example
-201) is the status of a successful answer with a body. `examples` (`{ title?, input?, output?,
-status? }`) and `errors` (`{ status, code, description }`) go to the Markdown page and to the
-OpenAPI operation: the examples on the request body and on the answer, each error as a response.
+201) is the status of a successful answer with a body. `examples` (`{ title?, input?, params?,
+query?, body?, output?, status? }`) and `errors` (`{ status, code, description }`) go to the
+Markdown page and to the OpenAPI operation: the examples on the request body and on the answer,
+each error as a response. An example gives its request as one `input`, or by its parts `params`,
+`query` and `body`. The page shows the parts as a request line and a JSON body.
+
+`title` is the heading of the Markdown page and the title of the MCP tool, with the summary below
+the heading. Default: `summary`. `meta` is free data that `EndpointMeta.meta` keeps as it is, for an
+app's own docs generator.
+
+`idempotency: false` turns off the idempotency keys of the module for one endpoint. The endpoint
+stores and replays nothing for an `Idempotency-Key` header, and its MCP tool has no
+`idempotencyKey` argument. The handler reads the header (`ctx.req.headers`) or the argument (an
+`idempotencyKey` field of `input`) and keeps its own record. The OpenAPI operation lists no
+`Idempotency-Key` header and no 422. `EndpointMeta.idempotency` is false for such an endpoint.
 
 ### Error codes and body shapes
 
@@ -81,8 +96,9 @@ code }`). `errorBody.default` applies to every route; `errorBody.groups` names a
 API version, and the innermost group of a route wins. The endpoint, the `api-key` guard and the MCP
 server answer in this form. The fields of an input error are `fields`; an `HttpError` with an object
 `fields` property (the `http` extension) spreads it. Without these keys, every answer stays as in
-v0.1. `fixtures/wire/contract.json` holds a sample wire contract, and `fixtures/wire/oauth.json`
-the OAuth flow, grants and metadata documents of a sample MCP server.
+v0.1. `fixtures/wire/contract.json` holds a sample wire contract, `fixtures/wire/oauth.json`
+the OAuth flow, grants and metadata documents of a sample MCP server, and `fixtures/wire/mcp.json`
+the MCP answers of a sample server that moved from its own MCP code.
 
 The caller key of a bucket is the API key id, the OAuth client and user, the user, or the client
 address, in that order.
@@ -249,9 +265,12 @@ declares `enforces: ['auth']`. With a `Bearer lw_...` header, it sets `ctx.actor
 `{ id, userId, tenantId, via: 'api-key', scopes, scopeLeaves, keyId }` and binds `TENANT_SCOPE`.
 `scopeLeaves` holds each scope through `api.scopes.aliases`. A forward route of the `http` module
 signs those leaves under `v2`, so a Python app checks them. A bad key gives
-401 `api.key.invalid`. Without a key, a route whose only method is `api-key` gives 401
-`api.key.missing`. A route with more methods, for example `['session', 'api-key']`, goes on to the
-other guards. Those guards must refuse a request that has no actor.
+401 `api.key.invalid` with `WWW-Authenticate: Bearer error="invalid_token"`. Without a key, a route
+whose only method is `api-key` gives 401 `api.key.missing` with `WWW-Authenticate: Bearer`. Config
+`api.keys.wwwAuthenticate: false` leaves out the header of both, for clients of an API that never
+sent it. The 401 of `/mcp` keeps its header. A route with more methods, for example
+`['session', 'api-key']`, goes on to the other guards. Those guards must refuse a request that has
+no actor.
 
 ## Idempotency keys
 
@@ -265,24 +284,68 @@ method, the path and the input, and the response. A row lives `api.idempotency.t
 - A failed call frees the key, so the client can retry with it.
 - A key that is not 1 to 255 visible ASCII characters gives 400 `api.idempotency.key`.
 
-`IdempotencyStore.prune()` deletes expired rows of every tenant.
+`IdempotencyStore.prune()` deletes expired rows of every tenant. An endpoint with
+`idempotency: false` leaves the header to its handler (see Endpoints).
 
 ## MCP server
 
 `POST /mcp` is JSON-RPC 2.0 over HTTP. It is stateless and answers JSON only, with no event stream.
 It takes one message or a batch of 1 to 100. A body of notifications only gives 202.
 
-- Methods: `initialize`, `ping`, `tools/list`, `tools/call`.
-- Auth: a `Bearer lw_...` API key or a `Bearer lwo_at_...` OAuth access token. The actor has
+- Methods: `initialize`, `ping`, `tools/list`, `tools/call`, and the resource methods below.
+- `initialize` gives `serverInfo` with `api.mcp.name`, `api.title` and the version: config
+  `api.mcp.serverVersion`, else `version` of config section `stamp`. `api.mcp.instructions` is a
+  text, or a function of the request context (`McpInstructions`) that each `initialize` calls, so
+  the text can follow live config. No other method calls it.
+- Auth: a `Bearer lw_...` API key or a `Bearer lwo_at_...` OAuth access token (see
+  `api.oauth.tokenPrefixes`). The actor has
   `via: 'mcp'`, so the audit rows show the channel. Without a valid bearer: 401 with
   `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource"`.
 - Tools: each catalogue entry with `mcp` set. `tools/list` shows only the tools the caller may call.
   A hidden tool and a missing tool give the same error, `Unknown tool`.
 - `mcp: { confirm: true }` adds a required `confirm` argument (`const: true`). A call without it
   gives a tool error `api.mcp.confirm` and changes nothing.
-- An unsafe tool takes an `idempotencyKey` argument with the rules of the header.
-- A refusal is a tool result with `isError: true` and `{ code, message, fields?, retryAfter? }`.
+- The title of a tool is the endpoint `title`, else `summary`. Its description is the summary,
+  then the description.
+- A GET tool is read-only. Another tool gets `destructiveHint` for DELETE and `idempotentHint` for
+  PUT and DELETE, unless `mcp: { annotations: { destructive, idempotent } }` sets them. Annotations
+  on a GET tool throw `api.mcp.annotations`.
+- An unsafe tool takes an `idempotencyKey` argument with the rules of the header. With config
+  `api.mcp.idempotencyArgument: false`, or `idempotency: false` on the endpoint, the tool has no
+  such argument, and an `idempotencyKey` argument goes to the input like any other.
+- The input schema of a tool is the JSON Schema that zod gives for `input`.
+  `mcp: { inputSchema }` replaces it with a JSON Schema as it is, for example the output of the
+  converter of an older server. The tool still adds `confirm` and `idempotencyKey` where they apply.
+  The endpoint still parses the arguments with `input`.
+- A refusal is a tool result with `isError: true` and `{ code, message, ...fields, retryAfter? }`:
+  the wire code, and the fields of the error as the HTTP body has them (`fields` of an input error,
+  the `fields` of an `HttpError`). `retryAfter` comes from `Retry-After`. When `HTTP_ERROR_BODY` of
+  `http` is bound, it shapes the refusal from the same facts and the request context of the tool's
+  route. A shaped `{ error: { ... } }` gives its inner object; any other value is the result as it
+  is. A shaper that throws keeps the default refusal and logs `api.mcp.error_body.failed`.
 - An MCP tool needs an object input schema. `apiRoutes` throws `api.mcp.input` otherwise.
+
+### Resources
+
+Append `McpResource` objects (`{ uri, name, title?, description?, mimeType, read(ctx) }`) to
+token `MCP_RESOURCES`. With one resource or more, `initialize` adds `capabilities.resources`, and
+the server answers three methods:
+
+| Method | Answer |
+|---|---|
+| `resources/list` | `{ resources: [{ uri, name, title?, description?, mimeType }] }` |
+| `resources/read` | `{ contents: [{ uri, mimeType, text }] }`, the text of `read(ctx)`. An unknown URI gives error -32002. |
+| `resources/templates/list` | `{ resourceTemplates: [] }` |
+
+Two resources with one URI throw `api.mcp.resource`. Without a resource, the three methods give
+-32601.
+
+```ts
+app.instance(MCP_RESOURCES, [
+  ...(app.has(MCP_RESOURCES) ? app.get(MCP_RESOURCES) : []),
+  { uri: 'notes://reference', name: 'reference', mimeType: 'text/markdown', read: () => referenceMarkdown() },
+]);
+```
 
 ## OAuth 2.1 for MCP clients
 
@@ -318,11 +381,35 @@ Each option is off by default.
 | `grants.enabled`, `grants.max` | A code exchange writes an `api_oauth_grants` row, and its tokens carry the grant id. `GET /oauth/grants` lists the connected apps of the signed-in user; `DELETE /oauth/grants/:id` ends one and its tokens (`revoked_reason = 'user'`). At `max` live grants, a new consent gets `access_denied`. |
 | `storedRequests` | `GET /oauth/authorize` stores the checked request (`api_oauth_requests`, it lives `codeTtlSeconds`) and sends only `request=<id>` to the consent page. `GET /oauth/requests/:id` gives `{ id, client: { client_id, name, registered_at }, redirect_uri, scopes, state, expires_at }`; `POST /oauth/requests/:id` with `decision` decides it once. A second decision gives 409 `api.oauth.request.decided`. |
 
-`scopes_supported` lists the leaves and the scope aliases.
+`scopes_supported` of both metadata documents lists the leaves and the scope aliases, sorted.
+Config `api.oauth.scopes` sets the list and its order instead, for example the grantable scopes
+from the weakest to the strongest. With it, the register answer has `scope`: the same list,
+separated by spaces. Each entry must be a permission leaf or an alias of `api.scopes.aliases`, else
+boot fails.
+
+`approve(actor, req, issuer?, { tx?, scopes? })` and `decide(actor, id, decision, issuer?, { tx?,
+scopes? })` grant the asked scopes by default. `scopes` grants that list in its order instead, for
+example the scopes of a consent level that the consent page picks. The user must hold each leaf,
+else the redirect carries `invalid_scope`. The token answer and the grant keep the list.
+An empty list, or an entry that is not a leaf or an alias, throws `api.oauth.scopes`, and `decide`
+then leaves the request undecided.
 
 Codes and tokens are random, and the tables keep only their SHA-256. A code lives
 `api.oauth.codeTtlSeconds` (600), an access token `accessTtlSeconds` (3600), a refresh token
 `refreshTtlDays` (30).
+
+An access token starts with `api.oauth.tokenPrefixes.access` (`lwo_at_`) and a refresh token with
+`tokenPrefixes.refresh` (`lwo_rt_`). The module mints new tokens with these prefixes. `/mcp`
+refuses an access token, and `POST /oauth/token` a refresh token, without its prefix. An app that
+copies the tokens of an older system into `api_oauth_tokens`, with the SHA-256 of each whole token,
+sets the prefixes of that system, so its live tokens keep working. A prefix has 2 to 16 url-safe
+characters and ends in `_`. An access prefix that starts with `api.keys.prefix` fails boot, because
+`/mcp` gives such a bearer to the key check.
+
+A code starts with `tokenPrefixes.code` (`lwo_c_`) and 43 random characters. A client id starts
+with `tokenPrefixes.client` (`lwc_`). Its body is 24 random characters, or a uuid with
+`api.oauth.clientIdBody: 'uuid'`. These two only shape new values: an exchange finds a code by its
+hash, and a client by its id.
 
 ## Typed client and `lw contract`
 
@@ -398,15 +485,23 @@ Section `api`:
 | `idempotency.ttlHours` | `24` | The life of an idempotency row. |
 | `keys.touchSeconds` | `60` | The shortest time between two `last_used_at` writes of a key. |
 | `keys.prefix`, `keys.lookupLength`, `keys.separator`, `keys.secretLength`, `keys.alphabet`, `keys.pattern` | `lw_`, `12`, empty, `32`, `base64url`, none | The key format. |
+| `keys.wwwAuthenticate` | `true` | `false`: the 401 of the `api-key` guard has no `WWW-Authenticate` header. |
 | `errorCodes` | `{}` | Module code to wire code. |
 | `errorBody.default`, `errorBody.groups` | `nested`, `{}` | The error body shape, per route group or version. |
 | `authorize` | `rbac` | `scopes`: a key or token caller needs only the scope. |
 | `scopes.aliases` | `{}` | A wire scope name and the leaf it names. |
 | `badBearer` | none | A rate or a policy for failed bearers per client address. |
-| `mcp.name`, `mcp.instructions` | `launchwright`, none | The server info of `initialize`. Its `version` is `version` of config section `stamp`. |
+| `mcp.name` | `launchwright` | The server name of `initialize`. |
+| `mcp.instructions` | none | The instructions of `initialize`: a text, or a function of the request context that each `initialize` calls. |
+| `mcp.serverVersion` | none | The `serverInfo.version` of `initialize`. Absent: `version` of config section `stamp`. |
 | `mcp.batchMax` | `100` | The most messages of one JSON-RPC batch. A larger batch gets 400. |
-| `mcp.version` | refused | Removed. Boot fails with the key `api.mcp.version`: the MCP server names the version of config section `stamp`. |
+| `mcp.idempotencyArgument` | `true` | An unsafe tool takes the `idempotencyKey` argument. `false`: no such argument. |
+| `mcp.version` | refused | Removed. Boot fails with the key `api.mcp.version`: set `mcp.serverVersion`, else the MCP server names the version of config section `stamp`. |
 | `oauth.codeTtlSeconds`, `oauth.accessTtlSeconds`, `oauth.refreshTtlDays` | `600`, `3600`, `30` | Lifetimes. |
+| `oauth.tokenPrefixes.access`, `oauth.tokenPrefixes.refresh` | `lwo_at_`, `lwo_rt_` | The prefix of new access and refresh tokens. A token without its prefix is refused. Set them to keep migrated tokens. |
+| `oauth.tokenPrefixes.code`, `oauth.tokenPrefixes.client` | `lwo_c_`, `lwc_` | The prefix of new codes and client ids. |
+| `oauth.clientIdBody` | `random` | The body of a new client id after its prefix: `random` (24 characters) or `uuid`. |
+| `oauth.scopes` | none | The ordered `scopes_supported` of both metadata documents and `scope` of the register answer. Absent: every leaf and alias, sorted, and no `scope`. |
 | `oauth.metadataMaxBytes`, `oauth.metadataTimeoutMs`, `oauth.metadataFreshMs` | `65536`, `3000`, `3600000` | The read of a client ID metadata document: the largest body, the timeout, and the time before a new read. |
 | `oauth.uriMax` | `2048` | The longest redirect URI and client ID URL, in characters. |
 | `oauth.grants.touchMs` | `60000` | The shortest time between two `last_used_at` writes of a grant. |

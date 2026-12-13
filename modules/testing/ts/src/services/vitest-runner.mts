@@ -23,6 +23,6 @@ export function vitestBin(root: string): string {
 /** Runs Vitest in a child process. The env holds the `LW_TEST_*` variables of task 3. */
 export const vitestRunner: Runner = async (call) => {
   // No limit: a run takes as long as its tests, and Vitest stops a hung test after 60 s itself.
-  const r = await runChild(process.execPath, vitestCommand(vitestBin(call.root), call), { cwd: call.root, env: childEnv(call.env), onLine: call.out, timeoutMs: NO_TIMEOUT });
+  const r = await runChild(process.execPath, vitestCommand(vitestBin(call.root), call), { cwd: call.root, env: childEnv(call.env), onLine: call.out, timeoutMs: NO_TIMEOUT, ...(call.signal ? { signal: call.signal } : {}) });
   return { code: r.code, tail: r.tail };
 };

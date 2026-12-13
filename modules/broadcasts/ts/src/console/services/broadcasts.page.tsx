@@ -1,6 +1,6 @@
 // The campaign list and the stats drawer.
-import { consolePage, Link, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
-import { Button, Sheet } from '@launchwrighthq/ui/react';
+import { consolePage, DataGrid, type GridColumn, Link, type RowAction, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { Sheet } from '@launchwrighthq/ui/react';
 import { type ReactNode, useCallback, useState } from 'react';
 import type { CampaignView, StatsView } from '../../http/campaigns.mts';
 
@@ -36,6 +36,30 @@ const ACTIONS: Record<string, Array<['pause' | 'resume' | 'cancel', string]>> = 
 
 const POLL_MS = 5000;
 
+type Figures = Pick<StatsView['totals'], (typeof STAT_FIGURES)[number][0]>;
+/** One row of the group table: the totals of every recipient first, then one row per A/B group. */
+type GroupStats = Figures & { id: string; group: string; recipients: number };
+type ChannelStats = StatsView['channels'][number];
+
+const figureColumns = <R extends Figures>(): GridColumn<R>[] => STAT_FIGURES.map(([key, label]): GridColumn<R> => ({ key, label, kind: 'number' }));
+
+const GROUP_COLUMNS: GridColumn<GroupStats>[] = [{ key: 'group', label: 'Group' }, { key: 'recipients', label: 'Recipients', kind: 'number' }, ...figureColumns<GroupStats>()];
+const CHANNEL_COLUMNS: GridColumn<ChannelStats>[] = [{ key: 'channel', label: 'Channel' }, ...figureColumns<ChannelStats>()];
+
+const CAMPAIGN_COLUMNS: GridColumn<CampaignView>[] = [
+  { key: 'name', label: 'Name', kind: 'link', grow: true, cell: { href: (r) => `/broadcasts/${r.id}` } },
+  { key: 'state', label: 'State' },
+  { key: 'channels', label: 'Channels', render: (r) => r.channels.join(', ') },
+  { key: 'recipientCount', label: 'Recipients', kind: 'number' },
+  { key: 'sendAt', label: 'Send time', render: (r) => r.sendAt ?? '-' },
+];
+
+function groupRows(s: StatsView): GroupStats[] {
+  const all: GroupStats = { id: 'all', group: 'All', recipients: s.recipients, ...s.totals };
+  const groups = s.groups.flatMap((g) => (g.group === null ? [] : [{ ...g, id: `group:${g.group}`, group: g.group }]));
+  return [all, ...groups];
+}
+
 /** The stats of one campaign in a drawer: totals, then one row per A/B group and per channel. */
 export function StatsDrawer({ campaign, onClose }: { campaign: CampaignView | null; onClose: () => void }): ReactNode {
   const { client } = useConsole();
@@ -45,77 +69,17 @@ export function StatsDrawer({ campaign, onClose }: { campaign: CampaignView | nu
   const s = poll.data;
   return (
     <Sheet open={campaign !== null} onClose={onClose} title={campaign === null ? '' : `Stats of ${campaign.name}`}>
-      {poll.error !== null && s === undefined ? <p role="alert">The stats did not load: {poll.error.message}</p> : null}
-      {s === undefined ? (
-        <p aria-busy="true">Loading the stats.</p>
+      {poll.error !== null && s === undefined ? (
+        <p role="alert">The stats did not load: {poll.error.message}</p>
       ) : (
         <>
-          <p>
-            Recipients: {s.recipients}. Without an address: {s.unreached}.
-          </p>
-          <table className="lw-console-table" aria-label="Stats per group">
-            <thead>
-              <tr>
-                <th scope="col">Group</th>
-                <th scope="col" className="lw-console-num">
-                  Recipients
-                </th>
-                {STAT_FIGURES.map(([key, label]) => (
-                  <th key={key} scope="col" className="lw-console-num">
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">All</th>
-                <td className="lw-console-num">{s.recipients}</td>
-                {STAT_FIGURES.map(([key]) => (
-                  <td key={key} className="lw-console-num">
-                    {s.totals[key]}
-                  </td>
-                ))}
-              </tr>
-              {s.groups
-                .filter((g) => g.group !== null)
-                .map((g) => (
-                  <tr key={g.group}>
-                    <th scope="row">{g.group}</th>
-                    <td className="lw-console-num">{g.recipients}</td>
-                    {STAT_FIGURES.map(([key]) => (
-                      <td key={key} className="lw-console-num">
-                        {g[key]}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-          <table className="lw-console-table" aria-label="Stats per channel">
-            <thead>
-              <tr>
-                <th scope="col">Channel</th>
-                {STAT_FIGURES.map(([key, label]) => (
-                  <th key={key} scope="col" className="lw-console-num">
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {s.channels.map((c) => (
-                <tr key={c.channel}>
-                  <th scope="row">{c.channel}</th>
-                  {STAT_FIGURES.map(([key]) => (
-                    <td key={key} className="lw-console-num">
-                      {c[key]}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {s === undefined ? null : (
+            <p>
+              Recipients: {s.recipients}. Without an address: {s.unreached}.
+            </p>
+          )}
+          <DataGrid<GroupStats> id="broadcasts.stats.groups" label="Stats per group" plain rows={s === undefined ? undefined : groupRows(s)} rowKey={(row) => row.id} columns={GROUP_COLUMNS} />
+          <DataGrid<ChannelStats> id="broadcasts.stats.channels" label="Stats per channel" plain rows={s?.channels} rowKey={(c) => c.channel} columns={CHANNEL_COLUMNS} />
         </>
       )}
     </Sheet>
@@ -143,51 +107,31 @@ export default function Broadcasts(): ReactNode {
           </Link>
         </div>
       ) : null}
-      {poll.error !== null && rows === undefined ? <p role="alert">The campaigns did not load: {poll.error.message}</p> : null}
-      <div className="lw-console-grid">
-        <div className="lw-console-scroll">
-          <table className="lw-console-table" aria-label="Campaigns" data-state={rows === undefined ? 'loading' : rows.length === 0 ? 'empty' : 'ready'}>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">State</th>
-                <th scope="col">Channels</th>
-                <th scope="col" className="lw-console-num">
-                  Recipients
-                </th>
-                <th scope="col">Send time</th>
-                <th scope="col">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(rows ?? []).map((r) => (
-                <tr key={r.id}>
-                  <th scope="row">
-                    <Link to={`/broadcasts/${r.id}`}>{r.name}</Link>
-                  </th>
-                  <td>{r.state}</td>
-                  <td>{r.channels.join(', ')}</td>
-                  <td className="lw-console-num">{r.recipientCount}</td>
-                  <td>{r.sendAt ?? '-'}</td>
-                  <td>
-                    <Button size="sm" variant="ghost" onClick={() => setOpen(r)}>
-                      Stats
-                    </Button>
-                    {sender
-                      ? (ACTIONS[r.state] ?? []).map(([verb, label]) => (
-                          <Button key={verb} size="sm" variant="ghost" disabled={act.busy} onClick={() => void act.run(r, verb)}>
-                            {label}
-                          </Button>
-                        ))
-                      : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {rows !== undefined && rows.length === 0 ? <p className="lw-console-empty">No campaign yet.</p> : null}
-      </div>
+      <DataGrid<CampaignView>
+        id="broadcasts"
+        label="Campaigns"
+        plain
+        rows={rows}
+        error={rows === undefined ? poll.error : null}
+        onRetry={poll.refresh}
+        rowKey={(r) => r.id}
+        emptyText="No campaign yet."
+        columns={CAMPAIGN_COLUMNS}
+        rowActions={(r) => [
+          { id: 'stats', label: 'Stats', run: () => setOpen(r) },
+          ...(sender
+            ? (ACTIONS[r.state] ?? []).map(([verb, label]): RowAction => ({
+                id: verb,
+                label,
+                danger: verb === 'cancel',
+                disabled: act.busy,
+                run: async () => {
+                  await act.run(r, verb);
+                },
+              }))
+            : []),
+        ]}
+      />
       <StatsDrawer campaign={open} onClose={() => setOpen(null)} />
     </>
   );

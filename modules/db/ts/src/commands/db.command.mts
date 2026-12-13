@@ -13,7 +13,7 @@ import { type ImportRunner, parseImported, readGroups, uvImporterWith } from '..
 import { adoptedLine, migrate, type MigrateResult, migrationsTable, pendingMigrations, resetSchema, unknownMigrations } from '../services/migrate.mts';
 import { pgDump, scratchDatabase } from '../services/pg-tools.mts';
 import { runSeeds, seedNames } from '../services/seed.mts';
-import { type TableMap } from '../services/names.mts';
+import { type RenameBy, type TableMap } from '../services/names.mts';
 import { collectSnapshot, mtsFiles, type Snapshot, writeSchema, writeText } from '../services/snapshot.mts';
 import { planImport } from '../services/table-source.mts';
 import { driftMessage, type PythonRunner, readSnapshotFile, tablesPyDrift, tablesPyFiles, tablesPyPath } from '../services/tables-py.mts';
@@ -94,9 +94,10 @@ async function sourcesOf(opts: DbCommandOptions): Promise<string[]> {
   return [...(await mtsFiles(join(root, 'schema'))), ...(await mtsFiles(join(root, 'extend')))];
 }
 
-function tablesOf(opts: DbCommandOptions): TableMap {
-  const section = (opts.config?.db ?? {}) as { tables?: TableMap };
-  return section.tables ?? {};
+/** The table map of config `db.tables` and how it applies (`db.renameBy`), for the snapshot. */
+function namesOf(opts: DbCommandOptions): { tables: TableMap; renameBy: RenameBy | undefined } {
+  const section = (opts.config?.db ?? {}) as { tables?: TableMap; renameBy?: RenameBy };
+  return { tables: section.tables ?? {}, renameBy: section.renameBy };
 }
 
 function migrationsDir(opts: DbCommandOptions): string {
@@ -288,7 +289,7 @@ async function diffCheckCommand(positionals: string[], opts: DbCommandOptions): 
     opts.err('usage: lw db diff --check');
     return 2;
   }
-  const snapshot = await collectSnapshot(await sourcesOf(opts), { cwd: opts.cwd, tables: tablesOf(opts) });
+  const snapshot = await collectSnapshot(await sourcesOf(opts), { cwd: opts.cwd, ...namesOf(opts) });
   const statements = await pendingDiff({ dir: migrationsDir(opts), snapshot, adopt: adoptOf(opts) });
   if (statements.length === 0) {
     opts.out('no schema change: the migrations match the schema');
@@ -303,7 +304,7 @@ async function diffCheckCommand(positionals: string[], opts: DbCommandOptions): 
 async function schemaCommand(name: string | undefined, opts: DbCommandOptions): Promise<number> {
   if (name) checkMigrationName(name);
   const adopt = name ? adoptOf(opts) : undefined;
-  const snapshot = await collectSnapshot(await sourcesOf(opts), { cwd: opts.cwd, tables: tablesOf(opts) });
+  const snapshot = await collectSnapshot(await sourcesOf(opts), { cwd: opts.cwd, ...namesOf(opts) });
   const file = await writeSchema(snapshot, { cwd: opts.cwd });
   opts.out(`wrote ${show(opts, file)} (${snapshot.tables.length} tables)`);
   if (tablesPyPath(opts.config) !== undefined) await writeFiles(await tablesPyOf(snapshot, opts), opts);

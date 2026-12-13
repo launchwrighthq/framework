@@ -23,12 +23,14 @@ sources:
   - modules/ui/ts/src/solid/services/dialogs.tsx
   - modules/ui/ts/src/solid/services/content.tsx
   - modules/ui/ts/src/solid/services/display.tsx
+  - modules/ui/ts/src/solid/services/section-head.tsx
+  - modules/ui/ts/src/react/services/section-head.tsx
   - modules/ui/ts/src/solid/services/navigation.tsx
   - modules/ui/ts/src/solid/services/wayfinding.tsx
   - modules/ui/ts/src/solid/services/qr.tsx
 synced:
-  commit: 9f0160f6a
-  hash: sha256:67493283680379cc5d279531ca1fb39ca79cafa98b75a72725a11427b14d7900
+  commit: 39ecb531d
+  hash: sha256:74c59b1bfe1d886d26dfbba759750fcc183f3836639bd055ef839d79fc3baeb5
 ---
 
 # UI Kit
@@ -52,6 +54,7 @@ synced:
   - [Server Facts](#server-facts)
   - [Status Tones](#status-tones)
   - [QR Codes](#qr-codes)
+  - [Loading Placeholders](#loading-placeholders)
 - [Navigation Components](#navigation-components)
 - [Styling the Components](#styling-the-components)
 - [Testing](#testing)
@@ -306,10 +309,25 @@ replaces the English sentences of `TOAST_WORDS`, for example with a translation:
 
 | Component | Use |
 |---|---|
-| `Card`, `PageHeader`, `EmptyState`, `StatCard` | The structure of a page. `StatCard` takes `icon`, a glyph in a tinted tile on its right, and `loading`, which shows a skeleton and sets `aria-busy`. |
+| `Card`, `SectionHead`, `PageHeader`, `EmptyState`, `StatCard` | The structure of a page. `StatCard` takes `icon`, a glyph in a tinted tile on its right, and `loading`, which shows a skeleton and sets `aria-busy`. |
 | `Timeline`, `Alert`, `StatusBadge`, `Badge` | State and history. |
-| `Avatar`, `Skeleton`, `TableSkeleton`, `Spinner` | People and loading states. |
+| `Avatar` | A person: an image, or the initials. |
+| `ListSkeleton`, `ChartSkeleton`, `TableSkeleton`, `MapSkeleton`, `BlockSkeleton` | The loading placeholder of one content shape. See [Loading Placeholders](#loading-placeholders). |
+| `Skeleton`, `Spinner` | A bar for the kit's own parts, and a spinner for the app start screen. |
 | `RelativeTime`, `CodePanel`, `CopyButton`, `QrCode` | Values: a time, code, a copy action and a code to scan. |
+
+`SectionHead` puts a title, a description and actions in one head. It takes `title` (a node),
+`level` (1, 2 or 3, default 2), `description`, `hint` (an info tooltip after the title), `status`
+and `actions`. The actions are centred on the title line. The head is a size container: below
+480 px of its own width, the actions move under the title. A `Card` with a `title` draws its head
+with `SectionHead` at level 2, and takes `hint` and `status` for it. The title of a `Card` is a
+node, so it can hold a link or a badge. In React, `CardFrameContext` with `createCardFrame()` lets
+a frame, such as a console widget, take the head of the first titled `Card` inside it, so the
+frame shows one head.
+
+```tsx
+<SectionHead level={2} title="Episodes" description="Published this week." actions={<Button size="sm">New</Button>} />
+```
 
 `RelativeTime` takes `now`, `tickMs` (default 30 s, 0 is off) and `locale`. `Timeline` takes
 `locale` too. The default `now` is the request time of the page until mount, then `Date.now`.
@@ -351,6 +369,37 @@ import { QrCode } from '@launchwrighthq/ui/solid';
 ```
 
 `qrShape(text, level)` gives the `viewBox` and the path, for code that draws the image itself.
+
+### Loading Placeholders {#loading-placeholders}
+
+The kit has one loading placeholder for each content shape. Each one takes the size of the content
+it stands for, so a card keeps its height when the data arrives. Both kits have the same five:
+
+| Placeholder | Draws |
+|---|---|
+| `ListSkeleton` | `rows` rows (default 6) at the pitch of a bar list: a label bar, a value bar and the 6 px track. |
+| `ChartSkeleton` | The axis, the tick bars and `legend` chips (default 3) at `height` (default 240 px). `kind` is `bars` (default), `line`, `funnel` or `spark`. |
+| `TableSkeleton` | `rows` rows (default 8) inside a `<tbody>`, one bar per column at 60 % of the cell. `columns` is a count (default 4) or one entry per column with `width`, `align` and `blank`. |
+| `MapSkeleton` | The land `paths`, or SVG `children`, of a map in the track colour, in a `width` by `height` view box. |
+| `BlockSkeleton` | One block at `height`, for a shape that has no placeholder of its own. |
+
+The root of each placeholder, except `TableSkeleton`, is `aria-busy`, and the grey marks are hidden
+from assistive technology. `TableSkeleton` goes inside a `<table>` in place of the body, because it
+draws a `<tbody>`. One shimmer animates every placeholder, and it stops under
+`prefers-reduced-motion`. A read over content on screen keeps the content: `Card` with `refreshing`
+dims its body to 60 % opacity under a 2 px bar at the top. The `podcasts` admin draws the episode
+list before its first answer:
+
+```tsx
+import { Show } from 'solid-js';
+import { Card, ListSkeleton } from '@launchwrighthq/ui/solid';
+
+<Card title="Top episodes" refreshing={plays.loading && plays() !== undefined}>
+  <Show when={plays()} fallback={<ListSkeleton rows={5} />}>
+    {(rows) => <EpisodeBars rows={rows()} />}
+  </Show>
+</Card>;
+```
 
 ## Navigation Components {#navigation-components}
 

@@ -102,7 +102,7 @@ export { type PurgeReport, purgeAuth } from './services/purge.mts';
 export { type EraseReport, type UserDataDeps, UserDataService, type UserExport } from './services/user-data.mts';
 export { auditUserDataHook, authUserDataHook, ERASED, erasedActor } from './services/user-data-hooks.mts';
 export { bearerToken, clientFacts, DEVICE_HEADER, edgeTrusted, REMEMBER_HEADER, requestPlace, SURFACE_HEADER, TIMEZONE_HEADER, TRANSPORT_HEADER } from './services/request.mts';
-export { requireStepUp, SecondFactorManager, STEP_UP_HEADER, STEP_UP_REQUIRED_HEADER, type StepUpOptions } from './services/second-factor.mts';
+export { requireStepUp, SecondFactorManager, STEP_UP_HEADER, STEP_UP_REQUIRED_HEADER, type StepUpExtra, type StepUpOptions } from './services/second-factor.mts';
 export { type VisitorRow, VisitorService, type VisitorSettings } from './services/visitors.mts';
 export {
   SECOND_FACTOR_SPEC_VERSION,
@@ -116,7 +116,8 @@ export { TotpSecondFactor } from './drivers/second-factor/totp.mts';
 export * from './events.mts';
 export { ACCOUNTS_COOKIE } from './services/acting-account.mts';
 export { type Enrollment, TotpService } from './services/totp.mts';
-export { type Identity, type Resolution, type User, type UserPageQuery, UserRepository } from './services/users.mts';
+export { type UserCreatedContext, type UserCreatedHook, UserCreatedHookRegistry } from './services/user-created-hooks.mts';
+export { type Identity, type Resolution, type User, type UserListFilter, UserListFilters, type UserListScope, type UserPageQuery, UserRepository } from './services/users.mts';
 export {
   ACCOUNT_LINKER,
   ACCOUNT_MERGER,
@@ -131,7 +132,9 @@ export {
   LINK_TOKENS,
   SESSIONS,
   TOTP,
+  USER_CREATED_HOOKS,
   USER_DATA_SERVICE,
+  USER_LIST_FILTERS,
   USERS,
   VISITORS,
 } from './tokens.mts';

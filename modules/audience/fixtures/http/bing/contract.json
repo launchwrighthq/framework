@@ -1,0 +1,104 @@
+{
+  "format": 1,
+  "driver": "bing",
+  "recorded": "2026-12-12",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://ssl.bing.com/webmaster/api.svc/json/GetQueryStats?siteUrl=https%3A%2F%2Fexample.com%2F&apikey=sekret0123456789abcdef0123456789",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": {
+          "d": [
+            {
+              "__type": "QueryStats:#Microsoft.Bing.Webmaster.Api",
+              "AvgClickPosition": 3.8000000000000003,
+              "AvgImpressionPosition": 4.2,
+              "Clicks": 3,
+              "Date": "/Date(1795564800000)/",
+              "Impressions": 61,
+              "Query": "launchwright"
+            },
+            {
+              "__type": "QueryStats:#Microsoft.Bing.Webmaster.Api",
+              "AvgClickPosition": 3.5,
+              "AvgImpressionPosition": 3.9,
+              "Clicks": 5,
+              "Date": "/Date(1796169600000)/",
+              "Impressions": 88,
+              "Query": "launchwright"
+            },
+            {
+              "__type": "QueryStats:#Microsoft.Bing.Webmaster.Api",
+              "AvgClickPosition": 3.2,
+              "AvgImpressionPosition": 3.6,
+              "Clicks": 4,
+              "Date": "/Date(1796774400000)/",
+              "Impressions": 77,
+              "Query": "launchwright"
+            },
+            {
+              "__type": "QueryStats:#Microsoft.Bing.Webmaster.Api",
+              "AvgClickPosition": 5.699999999999999,
+              "AvgImpressionPosition": 6.1,
+              "Clicks": 1,
+              "Date": "/Date(1796774400000)/",
+              "Impressions": 19,
+              "Query": "launchwright docs"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://ssl.bing.com/webmaster/api.svc/json/GetPageStats?siteUrl=https%3A%2F%2Fexample.com%2F&apikey=sekret0123456789abcdef0123456789",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": {
+          "d": [
+            {
+              "__type": "PageStats:#Microsoft.Bing.Webmaster.Api",
+              "AvgClickPosition": 3.4,
+              "AvgImpressionPosition": 3.8,
+              "Clicks": 6,
+              "Date": "/Date(1796169600000)/",
+              "Impressions": 120,
+              "Query": "https://example.com/"
+            },
+            {
+              "__type": "PageStats:#Microsoft.Bing.Webmaster.Api",
+              "AvgClickPosition": 3.1,
+              "AvgImpressionPosition": 3.5,
+              "Clicks": 5,
+              "Date": "/Date(1796774400000)/",
+              "Impressions": 96,
+              "Query": "https://example.com/"
+            },
+            {
+              "__type": "PageStats:#Microsoft.Bing.Webmaster.Api",
+              "AvgClickPosition": 5.6,
+              "AvgImpressionPosition": 6.0,
+              "Clicks": 1,
+              "Date": "/Date(1796774400000)/",
+              "Impressions": 22,
+              "Query": "https://example.com/docs"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

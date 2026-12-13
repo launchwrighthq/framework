@@ -42,6 +42,13 @@ describe('checkVersion', () => {
     expect([report.copies.map((c) => c.file), report.findings]).toEqual([['package.json'], []]);
   });
 
+  it('gives release.version.copy for a source file that the sources option names', async () => {
+    const root = await project('1.4.0', { 'src/demo/package.py': 'PACKAGE_VERSION = "1.3.9"\n' });
+    const report = checkVersion(root, { sources: ['src/demo/package.py'] });
+    expect(report.copies.map((c) => [c.file, c.kind])).toEqual([['package.json', 'package.json'], ['src/demo/package.py', 'source']]);
+    expect(report.findings.map((f) => [f.code, f.file, f.message])).toEqual([['release.version.copy', 'src/demo/package.py', 'holds version 1.3.9; VERSION holds 1.4.0']]);
+  });
+
   it('gives release.version.changelog when the top section names another version', async () => {
     const root = await project('1.4.0', { 'CHANGELOG.md': '# Changelog\n\n## 1.5.0 (2026-11-20)\n\n## 1.4.0 (2026-11-01)\n' });
     expect(checkVersion(root).findings.map((f) => [f.code, f.file, f.message])).toEqual([['release.version.changelog', 'CHANGELOG.md', 'the top version section is 1.5.0; VERSION holds 1.4.0']]);

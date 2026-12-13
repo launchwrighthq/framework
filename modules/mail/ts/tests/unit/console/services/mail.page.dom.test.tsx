@@ -51,7 +51,8 @@ function mount(permissions: string[], path = '/mail'): Call[] {
     calls.push(call);
     if (call.path === '/me') return Response.json(me);
     if (call.method === 'GET' && call.path === '/mail/outbox') {
-      const rows = url.searchParams.get('state') === 'failed' ? [FAILED] : [SENT, FAILED];
+      const state = url.searchParams.get('state');
+      const rows = state === null ? [SENT, FAILED] : [SENT, FAILED].filter((r) => r.state === state);
       return Response.json({ rows, total: rows.length });
     }
     if (call.method === 'POST' && call.path === `/mail/outbox/${FAILED.id}/resend`) return Response.json({ ...FAILED, state: 'pending' });
@@ -65,12 +66,16 @@ function mount(permissions: string[], path = '/mail'): Call[] {
 
 const cells = (tr: HTMLElement | null): string[] => [...(tr?.querySelectorAll('td') ?? [])].map((c) => c.textContent ?? '');
 
+/** The grid row of a recipient. */
+async function rowOf(recipient: string): Promise<HTMLElement> {
+  const table = await screen.findByRole('table', { name: 'Mail outbox' });
+  return (await within(table).findByText(recipient)).closest('tr') as HTMLElement;
+}
+
 describe('Mail page', () => {
   it('lists the outbox rows with their state and last error', async () => {
     mount(['mail.read']);
-    const table = await screen.findByRole('table', { name: 'Mail outbox' });
-    const failed = (await within(table).findByText(FAILED.recipient)).closest('tr');
-    expect(cells(failed)).toEqual([FAILED.kind, FAILED.recipient, 'failed', '3', 'smtp 550', FAILED.createdAt]);
+    expect(cells(await rowOf(FAILED.recipient))).toEqual([FAILED.kind, FAILED.recipient, 'failed', '3', 'smtp 550', FAILED.createdAt]);
   });
 
   it('asks the server for the rows of the state that the query names', async () => {
@@ -79,16 +84,23 @@ describe('Mail page', () => {
     expect(calls.filter((c) => c.path === '/mail/outbox').map((c) => c.query)).toEqual(['?state=failed']);
   });
 
-  it('sends a failed row again for an operator with mail.send', async () => {
+  it('sends a failed row again from its row menu for an operator with mail.send', async () => {
     const calls = mount(['mail.read', 'mail.send']);
-    fireEvent.click(await screen.findByRole('button', { name: `Send ${FAILED.id} again` }));
+    const failed = await rowOf(FAILED.recipient);
+    fireEvent.click(within(failed).getByRole('button', { name: 'Row actions' }));
+    fireEvent.click(within(failed).getByRole('menuitem', { name: 'Send again' }));
     await waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([`/mail/outbox/${FAILED.id}/resend`]));
-    expect(screen.queryByRole('button', { name: `Send ${SENT.id} again` })).toBeNull();
+    expect(within(await rowOf(SENT.recipient)).queryByRole('button', { name: 'Row actions' })).toBeNull();
   });
 
-  it('shows no send button without mail.send', async () => {
+  it('shows no row menu without mail.send', async () => {
     mount(['mail.read']);
-    await screen.findByText(FAILED.recipient);
-    expect(screen.queryByRole('button', { name: `Send ${FAILED.id} again` })).toBeNull();
+    const failed = await rowOf(FAILED.recipient);
+    expect(within(failed).queryByRole('button', { name: 'Row actions' })).toBeNull();
+  });
+
+  it('says so when the outbox has no mail', async () => {
+    mount(['mail.read'], '/mail?state=pending');
+    expect(await screen.findByText('The outbox has no mail.')).toBeTruthy();
   });
 });

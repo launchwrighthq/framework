@@ -49,12 +49,14 @@
         "webhooks",
         "telegram",
         "ratelimit",
+        "referrals",
         "brand",
         "testing",
         "modals",
         "abtests",
         "broadcasts",
-        "lab"
+        "lab",
+        "audience"
       ],
       "processes": {
         "api": {

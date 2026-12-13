@@ -20,6 +20,7 @@ export const devboxSshConfig = devboxClientConfig.extend({
  * `DEVBOX_RENT` keeps devbox from renting a machine when no deployed target can take the gate.
  */
 export class DevboxSshTarget extends BaseDriver implements TestTarget {
+  readonly stops = true;
   private readonly cfg: z.infer<typeof devboxSshConfig>;
   private readonly spawn: Exec;
   private readonly clock: Clock;

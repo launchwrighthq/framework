@@ -2,12 +2,12 @@
 // tarballs with npm into a temp folder and runs them.
 //   pnpm lw-test tools
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpDir } from '@launchwrighthq/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultVersion, moduleNames, packAll, packModule, pyprojectVersion, releaseRange, ROOT, themeNames } from '../../../release/pack.mjs';
 import { installTarballs } from '../../../release/registry.mjs';
 
@@ -51,16 +51,17 @@ describe('tools/release/pack.mjs', () => {
     expect(manifest('harness').files).toEqual(['README.md', 'agent-harness', 'module.toml', 'src']);
   });
 
-  it('builds the wheel of a module with py/', () => {
+  it('builds the wheel of a module with py/ at the release version', () => {
     expect(result.wheels.map((w) => w.module)).toEqual(['env']);
-    expect(result.wheels[0]?.file).toMatch(/launchwright_env-[\d.]+-py3-none-any\.whl$/);
+    expect(basename(result.wheels[0]!.file)).toBe(`launchwright_env-${version}-py3-none-any.whl`);
   });
 
-  it('pins the sibling packages of a wheel to the release version in its metadata', () => {
+  it('writes the release version and the pinned sibling packages into the wheel metadata', () => {
+    // The repository pyproject holds 0.0.0, so the version comes from the pack alone.
     const read = 'import sys, zipfile\nz = zipfile.ZipFile(sys.argv[1])\nprint(z.read(next(n for n in z.namelist() if n.endswith(".dist-info/METADATA"))).decode())';
-    const metadata = execFileSync('python3', ['-I', '-c', read, result.wheels[0]!.file], { encoding: 'utf8' });
-    const requires = metadata.split('\n').filter((l) => l.startsWith('Requires-Dist: launchwright-'));
-    expect(requires).toEqual([`Requires-Dist: launchwright-kernel==${version}`]);
+    const metadata = execFileSync('python3', ['-I', '-c', read, result.wheels[0]!.file], { encoding: 'utf8' }).split('\n');
+    expect(metadata.filter((l) => l.startsWith('Version: '))).toEqual([`Version: ${version}`]);
+    expect(metadata.filter((l) => l.startsWith('Requires-Dist: launchwright-'))).toEqual([`Requires-Dist: launchwright-kernel==${version}`]);
   });
 
   it('lets the packed ci module find its stubs in the package folder', async () => {
@@ -115,12 +116,23 @@ describe('tools/release/pack.mjs', () => {
   });
 });
 
+/** The npm cache and the store tarballs of the install, beside the pnpm store that they copy. */
+const INSTALL_CACHE = join(ROOT, 'node_modules', '.cache', 'lw-release-install');
+
 // Installs the tarballs with npm into a temp folder outside the repo, against a local registry of
 // the pnpm store. The installed code runs under tsx, as `lw` runs module code.
 describe('packed tarballs installed with npm', () => {
   const version = defaultVersion() as string;
   const work = mkdtempSync(join(tmpdir(), 'lw-install-'));
-  afterAll(() => rmSync(work, { recursive: true, force: true }));
+  const stop = new AbortController();
+  let install: Promise<string> | undefined;
+  // npm runs on after a hook passes its limit. Cleanup ends npm and waits for its exit, so npm
+  // writes nothing into the folder while rmSync empties it.
+  afterAll(async () => {
+    stop.abort();
+    await Promise.allSettled([install]);
+    rmSync(work, { recursive: true, force: true });
+  });
   const tsx = pathToFileURL(fileURLToPath(import.meta.resolve('tsx'))).href;
 
   /** Runs `code` as an ES module in the install folder under tsx. Returns its stdout. */
@@ -138,10 +150,12 @@ describe('packed tarballs installed with npm', () => {
    * Packs every module, the CLI and the themes, and installs all tarballs together, once for the
    * tests of this block. The CLI package needs `cli/dist`: run `pnpm --dir cli build` first. The
    * pack skips the slow tsup build of kernel and llm: compiled.test.mts installs and runs that build.
+   * The install cache outlives the run, so a later run reuses the store tarballs and the npm cache.
    */
   beforeAll(async () => {
     packed = packAll({ version, out: join(work, 'pack'), wheels: false, dryRun: false, tarballs: true, compile: false }) as Packed;
-    await installTarballs({ tarballs: packed.npm.map((p) => p.tarball as string), dir });
+    install = installTarballs({ tarballs: packed.npm.map((p) => p.tarball as string), dir, cacheDir: INSTALL_CACHE, signal: stop.signal });
+    await install;
   });
 
   it('every packed tarball installs together: each module, the CLI and each theme', () => {
@@ -174,6 +188,18 @@ describe('packed tarballs installed with npm', () => {
     const theme = JSON.parse(readFileSync(join(dir, 'node_modules', '@launchwrighthq', 'theme-default', 'package.json'), 'utf8')) as Record<string, any>;
     expect(theme.files).toEqual(['README.md', 'css', 'src']);
     expect(theme.dependencies['@launchwrighthq/ui']).toBe(version);
+  });
+
+  it('ends npm and waits for its exit when the signal stops the install', async () => {
+    const target = await tmpDir();
+    const cold = await tmpDir();
+    const stop = new AbortController();
+    const run = installTarballs({ tarballs: packed.npm.map((p) => p.tarball as string), dir: target, cacheDir: cold, signal: stop.signal });
+    // The registry writes its first tarball when npm asks for a package, so npm runs then.
+    await vi.waitFor(() => expect(readdirSync(join(cold, 'registry')).some((f) => f.endsWith('.tgz'))).toBe(true), { timeout: 60_000, interval: 50 });
+    stop.abort();
+    await expect(run).rejects.toThrow(/^npm install .* was stopped$/s);
+    expect(readdirSync(join(cold, 'registry')).filter((f) => f.endsWith('.part'))).toEqual([]);
   });
 
   it('lw --help runs from the install folder', () => {

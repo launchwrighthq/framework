@@ -1,0 +1,32 @@
+{
+  "source": "The MCP wire of a sample server that moves from its own MCP code: a pinned server version, a tool input schema from its own JSON Schema converter (a nullable field as a type list, a uuid as a plain pattern), and a refusal with a product field and retryAfter.",
+  "config": {
+    "title": "Notes",
+    "mcp": { "name": "notes", "serverVersion": "1.0.0", "idempotencyArgument": false }
+  },
+  "initialize": {
+    "serverInfo": { "name": "notes", "title": "Notes", "version": "1.0.0" }
+  },
+  "tool": {
+    "annotations": { "destructiveHint": false, "idempotentHint": false, "openWorldHint": false, "readOnlyHint": false },
+    "description": "Changes a label. Send only the fields to change.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "description": "False: the label hides its notes.", "type": "boolean" },
+        "id": { "description": "The label id, as the list answers it.", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "type": "string" },
+        "parent": { "description": "Another label, or null for the top level.", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "type": ["string", "null"] }
+      },
+      "required": ["id"],
+      "type": "object"
+    },
+    "name": "labels_update",
+    "title": "Change a label"
+  },
+  "refusal": {
+    "error": { "status": 429, "code": "note.held", "message": "Held by a send rule", "fields": { "rule": "links" }, "retryAfter": "30" },
+    "errorCodes": { "note.held": "message_refused" },
+    "message": "held by rule links",
+    "result": { "code": "message_refused", "message": "held by rule links", "rule": "links", "retryAfter": 30 }
+  }
+}

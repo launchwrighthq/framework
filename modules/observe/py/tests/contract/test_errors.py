@@ -1,5 +1,4 @@
 import json
-import tomllib
 from pathlib import Path
 from typing import Any, cast
 
@@ -144,15 +143,15 @@ async def test_refused_envelope_raises_with_status_and_no_key() -> None:
     assert "0123456789abcdef0123456789abcdef" not in info.value.message
 
 
-async def test_sends_the_stamp_release_and_names_the_distribution_version() -> None:
+async def test_sends_the_stamp_release_and_names_the_framework_release_version() -> None:
     sent: list[HttpRequest] = []
 
     async def send(request: HttpRequest) -> HttpResponse:
         sent.append(request)
         return HttpResponse(200, b"{}")
 
-    pyproject = tomllib.loads((Path(__file__).parents[2] / "pyproject.toml").read_text())
-    version = pyproject["project"]["version"]
+    # The pyproject holds 0.0.0 between releases; the root VERSION file holds the release version.
+    version = (Path(__file__).parents[5] / "VERSION").read_text().strip()
     await SentryErrorTracker({"dsn": DSN}, transport=send, stamp=STAMP).capture(RuntimeError("x"))
     await SentryErrorTracker({"dsn": DSN}, transport=send).capture(RuntimeError("y"))
     events = [json.loads(r.body.split(b"\n")[2]) for r in sent]

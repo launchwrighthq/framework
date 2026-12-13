@@ -1,0 +1,181 @@
+{
+  "format": 1,
+  "driver": "google",
+  "recorded": "2026-12-12",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://oauth2.googleapis.com/token",
+        "headers": {
+          "content-type": "application/x-www-form-urlencoded"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": {
+          "access_token": "ya29.c.sekret-access-token",
+          "expires_in": 3599,
+          "token_type": "Bearer"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "startDate": "2026-12-09",
+          "endDate": "2026-12-11",
+          "dimensions": [
+            "date",
+            "query"
+          ],
+          "type": "web",
+          "rowLimit": 25000,
+          "startRow": 0,
+          "dataState": "all"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": {
+          "rows": [
+            {
+              "keys": [
+                "2026-12-09",
+                "launchwright"
+              ],
+              "clicks": 18,
+              "impressions": 412,
+              "ctr": 0.043689320388349516,
+              "position": 3.174757281553398
+            },
+            {
+              "keys": [
+                "2026-12-09",
+                "launchwright framework"
+              ],
+              "clicks": 6,
+              "impressions": 97,
+              "ctr": 0.061855670103092786,
+              "position": 4.876288659793815
+            },
+            {
+              "keys": [
+                "2026-12-10",
+                "launchwright"
+              ],
+              "clicks": 21,
+              "impressions": 455,
+              "ctr": 0.046153846153846156,
+              "position": 2.9824175824175825
+            },
+            {
+              "keys": [
+                "2026-12-10",
+                "ai product framework"
+              ],
+              "clicks": 2,
+              "impressions": 310,
+              "ctr": 0.0064516129032258064,
+              "position": 11.403225806451612
+            },
+            {
+              "keys": [
+                "2026-12-11",
+                "launchwright"
+              ],
+              "clicks": 9,
+              "impressions": 203,
+              "ctr": 0.04433497536945813,
+              "position": 3.334975369458128
+            }
+          ],
+          "responseAggregationType": "byProperty"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "startDate": "2026-12-09",
+          "endDate": "2026-12-11",
+          "dimensions": [
+            "date",
+            "page"
+          ],
+          "type": "web",
+          "rowLimit": 25000,
+          "startRow": 0,
+          "dataState": "all"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": {
+          "rows": [
+            {
+              "keys": [
+                "2026-12-09",
+                "https://example.com/"
+              ],
+              "clicks": 22,
+              "impressions": 480,
+              "ctr": 0.04583333333333333,
+              "position": 3.25
+            },
+            {
+              "keys": [
+                "2026-12-09",
+                "https://example.com/docs/getting-started"
+              ],
+              "clicks": 7,
+              "impressions": 141,
+              "ctr": 0.04964539007092199,
+              "position": 5.0638297872340425
+            },
+            {
+              "keys": [
+                "2026-12-10",
+                "https://example.com/"
+              ],
+              "clicks": 25,
+              "impressions": 530,
+              "ctr": 0.04716981132075472,
+              "position": 3.0113207547169814
+            },
+            {
+              "keys": [
+                "2026-12-11",
+                "https://example.com/"
+              ],
+              "clicks": 11,
+              "impressions": 240,
+              "ctr": 0.04583333333333333,
+              "position": 3.2916666666666665
+            }
+          ],
+          "responseAggregationType": "byProperty"
+        }
+      }
+    }
+  ]
+}

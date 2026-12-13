@@ -32,9 +32,9 @@ export const endpoints = table(
     ownerKind: col.text().nullable(),
     /** The id of the owner. Set with `ownerKind`. */
     ownerId: col.text().nullable(),
-    /** The time the service turned the endpoint off (`disableOn`, `autoDisable`). */
+    /** The time the service turned the endpoint off (`disableOn`, `autoDisable`, a patch with `disabledReason`). */
     disabledAt: col.timestamp().nullable(),
-    /** Why the service turned it off: `status_<code>` or `failures`. */
+    /** Why: `status_<code>`, `failures`, their name in `webhooks.disableReasons`, or the reason of the patch. */
     disabledReason: col.text().nullable(),
     createdAt: col.createdAt(),
     updatedAt: col.updatedAt(),

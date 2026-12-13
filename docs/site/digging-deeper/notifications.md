@@ -26,8 +26,8 @@ sources:
   - modules/notify/ts/src/drivers/channel/telegram.mts
   - modules/notify/ts/src/testing/index.mts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:4a7dc85d4eb55c971ee6ab4591de836724e71139a1d0ec4d3cc3ad4db02a9cf4
+  commit: a6a67e957
+  hash: sha256:48086519be04549fc7b320df98468b6abcdc1724b18e0bfe52efac8afad9def8
 ---
 
 # Notifications
@@ -116,7 +116,7 @@ Boot builds each configured channel and each channel that a definition names. It
 |---|---|---|
 | `telegram` | chat id or `@channel` | Bot API `sendMessage` through `@launchwrighthq/telegram`. 29 messages per second per bot (`perSecond`). A blocked chat is gone. |
 | `email` | email address | Through `MAIL`. A mail template renders in the locale of the recipient. The subject is cut to `subjectMax` characters of the channel config (default 120). |
-| `webpush` | subscription JSON | VAPID keys. A 404 or 410 means the subscription is gone. |
+| `webpush` | subscription JSON | VAPID keys. A 404 or 410 means the subscription is gone. `providerOptions.webpush.topic` sets the `Topic` header, so an offline device gets only the newest message of the topic. |
 | `expo` | Expo push token | Push tickets only. `DeviceNotRegistered` is gone. |
 | `sms` | E.164 number | Twilio Messages API. |
 | `slack` | webhook URL or `default` | Incoming webhook. |
@@ -198,6 +198,7 @@ The payload is stored as JSON. The schema must accept the JSON form of the paylo
 | `dedupSubject` | The id that the notification is about, for the dedupe key. |
 | `permission` | A leaf that each recipient must hold. Users without it are dropped. |
 | `urgent` | `true` sends inside a quiet window. |
+| `quiet` | `'delay'` (the default) waits for the end of a quiet window. `'drop'` sends nothing inside the window. |
 | `namespaces` | The i18n namespaces that `ctx.t` loads. |
 | `source` | `'auto'` marks a message that no user action sent. See [Automatic Notifications](#automatic-notifications). |
 | `conversion` | `{ event, withinHours }`: the action that the message asks for. |
@@ -262,7 +263,7 @@ const cells = await notify.preferences.matrix(userId, tenantId);
 
 A quiet window is the sleep time of the user, in local time. A start after the end spans midnight.
 A delivery inside the window waits until the window ends. The notification is delayed, never
-dropped. An `urgent` type and the channels in `quiet.exempt` (`in-app` and `log`) send at once:
+dropped, unless its definition sets `quiet: 'drop'`. An `urgent` type and the channels in `quiet.exempt` (`in-app` and `log`) send at once:
 
 ```ts
 await notify.quiet.set(userId, { timezone: 'Europe/Berlin', start: '22:00', end: '07:00' });
@@ -337,8 +338,16 @@ const unread = await notify.inbox.unreadCount(userId);
 await notify.inbox.markRead(userId);
 ```
 
+A browser that holds several accounts keeps one push subscription per user with config
+`subscriptions.owners: 'many'`. `GET /v1/notifications/devices?current=<endpoint>` marks the
+subscription of the calling browser with `current`, and each subscription has the `label` of its
+device. `DELETE /v1/notifications/push-subscriptions/:id` removes one subscription of the user.
+
 The routes cover the inbox, a live stream of unread counts, preferences, quiet windows, mutes, push
-subscriptions and the open tracking route. A user reads and changes only their own rows. Each poll
+subscriptions, the push prompt report and the open tracking route. The client reports the answer
+of the browser to the push prompt with `POST /v1/notifications/push-prompt` (a session) or
+`POST /v1/notifications/push-prompt/visitor` (a visitor). The table `notify.push_prompts` keeps the
+latest outcome per device: `asked`, `granted` or `denied`. A user reads and changes only their own rows. Each poll
 of the stream (`stream.pollMs`) reads only the items after the last one it sent, and counts the
 unread items only when a new item arrives. A read on another tab shows in the count at the next
 new item or the next stream. Config

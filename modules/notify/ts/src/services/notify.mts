@@ -23,7 +23,7 @@ import { type DeliverOutcome, DeliverySender } from './sending.mts';
 import { Subscriptions } from './subscriptions.mts';
 import { DeliveryTracking, type TypeRates } from './tracking.mts';
 
-export { CAP_LOCK, DEDUPE_LOCK } from './locks.mts';
+export { CAP_LOCK, DEDUPE_LOCK, SUBSCRIPTION_LOCK } from './locks.mts';
 export { type NotifyDeps, notifyDeps } from './notify-deps.mts';
 export { defaultDigest, type DigestEntry, type DigestRenderer } from './rendering.mts';
 export type { RouteResult } from './routing.mts';
@@ -80,7 +80,7 @@ export class NotifyService {
     this.channels = deps.channels;
     this.preferences = new Preferences(db, this.catalog, clock, events);
     this.quiet = new QuietWindows(db, clock, events);
-    this.subscriptions = new Subscriptions(db, events);
+    this.subscriptions = new Subscriptions(db, events, settings.subscriptions.owners);
     this.inbox = new Inbox(db, clock);
     this.deliveries = new Deliveries(db);
     this.mutes = new Mutes(db, this.catalog, events);

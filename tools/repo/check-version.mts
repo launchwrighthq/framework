@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// The version check of the framework: the check of `lw check` on the root `VERSION`, each
-// pyproject.toml, the npm manifests of `VERSIONED_MANIFESTS`, and the tag. Every other npm
-// manifest holds `STAMPED_VERSION`, and tools/release/pack.mjs writes the release version into its
-// packed copy, so a release commit leaves it alone. The `deps` step of tools/repo/gate.sh runs it.
+// The version check of the framework: the check of `lw check` on the root `VERSION`, the npm
+// manifests of `VERSIONED_MANIFESTS`, the source files of `VERSIONED_SOURCES`, and the tag. Every other npm manifest and every
+// pyproject.toml holds `STAMPED_VERSION`, and tools/release/pack.mjs writes the release version
+// into each packed package.json and wheel, so a release commit leaves them and uv.lock alone. The
+// `deps` step of tools/repo/gate.sh runs it.
 //   node --import tsx tools/repo/check-version.mts [--root <dir>]
 import { pathToFileURL } from 'node:url';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
@@ -24,12 +25,21 @@ export function frameworkPatterns(root: string = ROOT): string[] {
  */
 export const VERSIONED_MANIFESTS: readonly string[] = ['cli/package.json', 'modules/ui/ts/package.json', 'modules/observe/ts/package.json'];
 
-/** The version of every other framework npm manifest. */
+/**
+ * The version module of the observe Python package. Its pyproject holds `STAMPED_VERSION`, so
+ * observe reads its SDK version here, in a checkout, a git tag install and a wheel alike.
+ */
+export const OBSERVE_VERSION_SOURCE = 'modules/observe/py/src/launchwright/observe/services/package.py';
+
+/** The source files that hold `VERSION`. */
+export const VERSIONED_SOURCES: readonly string[] = [OBSERVE_VERSION_SOURCE];
+
+/** The version of every other framework npm manifest and of every pyproject.toml. */
 export const STAMPED_VERSION = '0.0.0';
 
-/** True for a version field that holds `VERSION`: each pyproject.toml, and the listed npm manifests. */
+/** True for a version field that holds `VERSION`: the listed npm manifests and source files. */
 export function frameworkCopy(copy: VersionCopy): boolean {
-  return copy.kind !== 'package.json' || VERSIONED_MANIFESTS.includes(copy.file);
+  return VERSIONED_MANIFESTS.includes(copy.file) || VERSIONED_SOURCES.includes(copy.file);
 }
 
 function stampedFinding(copy: VersionCopy): VersionFinding {
@@ -44,7 +54,7 @@ function stampedFinding(copy: VersionCopy): VersionFinding {
 /** The version check of the framework at `root`. */
 export function checkFrameworkVersion(root: string = ROOT): VersionReport {
   const patterns = frameworkPatterns(root);
-  const report = checkVersion(root, { patterns, isCopy: frameworkCopy });
+  const report = checkVersion(root, { patterns, isCopy: frameworkCopy, sources: VERSIONED_SOURCES });
   const stamped = findCopies(root, patterns).filter((c) => !frameworkCopy(c) && c.version !== STAMPED_VERSION);
   return { ...report, findings: [...report.findings, ...stamped.map(stampedFinding)] };
 }

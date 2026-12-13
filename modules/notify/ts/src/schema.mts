@@ -8,7 +8,7 @@
 // `preferences` is the exception. A user has one set of preferences per tenant, and a tenant operator
 // changes only the set of the own tenant. So its `tenant_id` is `col.tenantId()`, and the rows of a
 // system notification use `DEFAULT_TENANT_ID` (the tenant of a single-tenant project).
-import { col, table } from '@launchwrighthq/db';
+import { col, table, tableName } from '@launchwrighthq/db';
 import { index, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /** A delivery mode: no send, a send at once, or one digest per hour or per day. */
@@ -60,6 +60,10 @@ export const quietWindows = table('notify', 'quiet_windows', {
  * A row belongs to a user, or to a visitor before sign-in (`user_id` NULL, `visitor_id` set). The
  * fold hook moves a visitor's rows to the user at sign-in. `device_id` is the `auth` device that
  * subscribed: forgetting the device drops its rows.
+ *
+ * `<table>_owner` keeps one row per channel, address and user, for config `subscriptions.owners: 'many'`.
+ * The unique index on `(channel, address)` keeps one owner per address. The next release drops it,
+ * one release after the code stopped writing through it.
  */
 export const subscriptions = table(
   'notify',
@@ -80,7 +84,13 @@ export const subscriptions = table(
     createdAt: col.createdAt(),
     lastSentAt: col.timestamp().nullable(),
   },
-  (t) => [uniqueIndex().on(t.channel, t.address), index().on(t.userId, t.channel), index().on(t.visitorId), index().on(t.deviceId)],
+  (t) => [
+    uniqueIndex().on(t.channel, t.address),
+    uniqueIndex(`${tableName('notify', 'subscriptions')}_owner`).on(t.channel, t.address, t.userId),
+    index().on(t.userId, t.channel),
+    index().on(t.visitorId),
+    index().on(t.deviceId),
+  ],
 );
 
 /**
@@ -211,5 +221,28 @@ export const mutes = table(
   (t) => [uniqueIndex().on(t.userId, t.type, t.subject)],
 );
 
+/**
+ * The answer of the browser to the web push prompt, one row per tenant and `auth` device. `outcome`
+ * is `asked` (the prompt shows), `granted` or `denied`. A new prompt on the device sets `asked`
+ * again. A row of a system notification without a tenant uses `DEFAULT_TENANT_ID`.
+ */
+export const pushPrompts = table(
+  'notify',
+  'push_prompts',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    deviceId: uuid().notNull(),
+    /** The user of the device, or NULL for a visitor. */
+    userId: col.text().nullable(),
+    visitorId: uuid(),
+    outcome: col.text(),
+    askedAt: col.timestamp(),
+    answeredAt: col.timestamp().nullable(),
+    updatedAt: col.updatedAt(),
+  },
+  (t) => [uniqueIndex().on(t.tenantId, t.deviceId), index().on(t.userId)],
+);
+
 /** Every table of the module, for `createTables` in tests. */
-export const notifyTables = [preferences, quietWindows, subscriptions, deliveries, digestItems, inbox, mutes];
+export const notifyTables = [preferences, quietWindows, subscriptions, deliveries, digestItems, inbox, mutes, pushPrompts];

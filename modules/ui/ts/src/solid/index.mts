@@ -24,7 +24,12 @@ export type {
 } from './services/inputs.tsx';
 export { Avatar, Badge, Card, Skeleton } from './services/display.tsx';
 export type { AvatarProps, BadgeProps, BadgeTone, CardProps, SkeletonProps } from './services/display.tsx';
-export { Alert, CodePanel, EmptyState, PageHeader, RelativeTime, Spinner, StatCard, StatusBadge, TableSkeleton, Timeline } from './services/content.tsx';
+export { SectionHead, type SectionHeadProps } from './services/section-head.tsx';
+export type { SectionHeadLevel } from '../services/kit-rules.mts';
+export { Alert, CodePanel, EmptyState, PageHeader, RelativeTime, Spinner, StatCard, StatusBadge, Timeline } from './services/content.tsx';
+export { BlockSkeleton, ChartSkeleton, ListSkeleton, MapSkeleton, TableSkeleton } from './services/placeholders.tsx';
+export type { BlockSkeletonProps, ChartSkeletonProps, ListSkeletonProps, MapSkeletonProps, TableSkeletonColumn, TableSkeletonProps } from './services/placeholders.tsx';
+export type { ChartSkeletonKind } from '../services/placeholders.mts';
 export type {
   AlertProps,
   CodePanelProps,
@@ -33,7 +38,6 @@ export type {
   RelativeTimeProps,
   StatCardProps,
   StatusBadgeProps,
-  TableSkeletonProps,
   TimelineEvent,
   TimelineProps,
 } from './services/content.tsx';

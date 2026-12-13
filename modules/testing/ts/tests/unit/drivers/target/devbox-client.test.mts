@@ -10,10 +10,15 @@ const A = 'modules/a/ts/tests/unit/a.test.mts';
 const P = 'modules/a/py/tests/integration/test_p.py';
 
 type Step = { name: string; outcome: string; code: number; failed_files: string[] };
+type Unfinished = { step: string; path: string };
 
-/** The output of `devbox result --json` for a record of `steps`, written `at` seconds after the epoch. */
-function json(steps: Step[], at: number | null = null): { code: number; lines: string[] } {
-  return { code: 0, lines: [JSON.stringify({ run: 'r1', at, client: '4.1.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: true, steps })] };
+/**
+ * The output of `devbox result --json` for a record of `steps`, written `at` seconds after the
+ * epoch. A client from before the unfinished files prints no `unfinished_files` key.
+ */
+function json(steps: Step[], at: number | null = null, unfinished?: Unfinished[]): { code: number; lines: string[] } {
+  const record = { run: 'r1', at, client: '4.1.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: unfinished === undefined, steps };
+  return { code: 0, lines: [JSON.stringify(unfinished === undefined ? record : { ...record, unfinished_files: unfinished })] };
 }
 
 const PASS: Step = { name: 'typecheck', outcome: 'pass', code: 0, failed_files: [] };
@@ -40,6 +45,23 @@ describe('verifyResult', () => {
     const lint = { name: 'typecheck', outcome: 'fail', code: 2, failed_files: [] };
     expect(verifyResult(2, [], json([lint]), STARTED)).toMatchObject({ kind: 'ran', code: 2, record: { status: 'error', files: [], warnings: ['devbox step typecheck failed with code 2: devbox result --log typecheck'] } });
     expect(verifyResult(137, [], json([{ ...lint, code: 137 }]), STARTED)).toMatchObject({ kind: 'ran', code: 3, record: { status: 'crash' } });
+  });
+
+  it('gives a stopped record for exit 143 with the failed files and the unfinished files of the record', () => {
+    // A stopped gate has no step line for the step that still ran: its files come in their own key.
+    const unfinished = [{ step: 'py:a', path: P }, { step: 'ts:a', path: A }];
+    const r = verifyResult(143, ['devbox verify: stopped by SIGTERM'], json([{ name: 'ts:a', outcome: 'fail', code: 1, failed_files: [A] }], null, unfinished), STARTED);
+    expect(r).toMatchObject({ kind: 'ran', code: 143, record: { status: 'stopped', exitCode: 143 } });
+    expect(r.kind === 'ran' && r.record.files.map((f) => [f.path, f.status])).toEqual([
+      [A, 'fail'],
+      [P, 'unfinished'],
+    ]);
+  });
+
+  it('gives a stopped record with the failed files alone when devbox result lists no unfinished file', () => {
+    const r = verifyResult(143, [], json([{ name: 'ts:a', outcome: 'fail', code: 1, failed_files: [A] }], null, []), STARTED);
+    expect(r).toMatchObject({ kind: 'ran', code: 143, record: { status: 'stopped', exitCode: 143 } });
+    expect(r.kind === 'ran' && r.record.files.map((f) => [f.path, f.status])).toEqual([[A, 'fail']]);
   });
 
   it('adds an infra warning for each ::devbox-infra:: line and exits 3 for a green run', () => {

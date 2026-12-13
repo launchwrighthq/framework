@@ -1,9 +1,11 @@
 // A table map per Db: two Dbs with two maps in one process each read and write their own tables.
 import { createApp } from '@launchwrighthq/kernel';
 import { count, eq, getTableName, sql } from 'drizzle-orm';
+import { alias, pgTable, text } from 'drizzle-orm/pg-core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createDb, type Db, DB, dbProvider, scopedQuery, setTableMap, TABLE_MAP, tableName, tenantScope } from '../../../src/index.mts';
-import { createTables } from '../../../src/testing/index.mts';
+import { checkDefaultNames } from '../../../src/services/names.mts';
+import { createTables, createTestDb } from '../../../src/testing/index.mts';
 import { sessions, users } from '../../support/auth-schema.mts';
 
 /** The databases that a test opens. afterEach closes them, also when the test fails. */
@@ -120,5 +122,76 @@ describe('table map per Db', () => {
   it('refuses a bad name in the map of a Db', async () => {
     await expect(createDb({ driver: 'pglite', tables: { auth: { users: 'Bad Name' } } })).rejects.toMatchObject({ code: 'db.table.name' });
     await expect(createDb({ driver: 'pglite', tables: { auth: { users: 'auth_sessions', sessions: 's' } } })).rejects.toMatchObject({ code: 'db.table.chain' });
+  });
+});
+
+/** A product table that `table()` did not make, with the default name of `auth.users`. */
+const legacyUsers = pgTable('auth_users', { id: text('id').primaryKey(), name: text('name').notNull() });
+const MEMBERS = { auth: { users: 'members' } };
+
+describe('table map by identity', () => {
+  it('renames each identifier with a renamed default name when renameBy is name, the default', async () => {
+    const db = track(await createDb({ driver: 'pglite', tables: MEMBERS }));
+    expect(db.renameBy).toBe('name');
+    expect(db.select({ id: legacyUsers.id }).from(legacyUsers).toSQL().sql).toBe('select "id" from "members"');
+  });
+
+  it('renames only the tables that table() made when renameBy is identity', async () => {
+    const db = track(await createDb({ driver: 'pglite', tables: MEMBERS, renameBy: 'identity' }));
+    expect(db.renameBy).toBe('identity');
+    expect(db.select({ id: users.id }).from(users).where(eq(users.id, 'x')).toSQL().sql).toBe('select "id" from "members" where "members"."id" = $1');
+    expect(db.select({ id: legacyUsers.id }).from(legacyUsers).where(eq(legacyUsers.id, 'x')).toSQL().sql).toBe('select "id" from "auth_users" where "auth_users"."id" = $1');
+    expect(statements(db)[4]).toBe('select "members"."display_name" from "auth_sessions" inner join "members" on "auth_sessions"."user_id" = "members"."id"');
+    for (const query of statements(db)) expect(query).not.toContain('auth_users');
+    const u = alias(users, 'u');
+    expect(db.select({ id: u.id }).from(u).toSQL().sql).toBe('select "id" from "members" "u"');
+    expect(db.select({ one: sql<number>`1` }).from(sql`${sql.identifier(tableName('auth', 'users'))}`).toSQL().sql).toBe('select 1 from "auth_users"');
+    expect(db.select({ one: sql<number>`1` }).from(sql`${sql.identifier(db.tableName('auth', 'users'))}`).toSQL().sql).toBe('select 1 from "members"');
+    // Outside a query of the Db, a table keeps its default name.
+    expect(getTableName(users)).toBe('auth_users');
+  });
+
+  it('reads and writes a framework table and a product table of one default name side by side', async () => {
+    const db = track(await createTestDb([users], { tableMap: MEMBERS, renameBy: 'identity' }));
+    await db.execute(sql`create table ${legacyUsers} (id text primary key, name text not null)`);
+    await db.insert(legacyUsers).values({ id: 'legacy-1', name: 'Old' });
+    await db.insert(users).values({ tenantId: T, displayName: 'New' });
+    expect(names(await db.execute(sql`select tablename as name from pg_tables where schemaname = 'public'`))).toEqual(['auth_users', 'members']);
+    expect(await db.transaction((tx) => tx.select({ name: users.displayName }).from(users))).toEqual([{ name: 'New' }]);
+    expect(await db.$count(legacyUsers)).toBe(1);
+    await db.update(legacyUsers).set({ name: 'Older' }).where(eq(legacyUsers.id, 'legacy-1'));
+    await db.delete(users);
+    expect(await db.select({ name: legacyUsers.name }).from(legacyUsers)).toEqual([{ name: 'Older' }]);
+    expect(await db.$count(users)).toBe(0);
+  });
+
+  it('refuses a chained map with renameBy identity too', async () => {
+    const chained = { auth: { users: 'auth_sessions', sessions: 's' } };
+    await expect(createDb({ driver: 'pglite', tables: chained, renameBy: 'identity' })).rejects.toMatchObject({ code: 'db.table.chain' });
+  });
+});
+
+describe('checkDefaultNames', () => {
+  const pair = [
+    { module: 'audit', key: 'log' },
+    { module: 'app', key: 'audit_log' },
+  ];
+
+  it('accepts two tables with one default name under renameBy identity when the map renames one', () => {
+    expect(() => checkDefaultNames(pair, { audit: { log: 'audit_events' } }, 'identity')).not.toThrow();
+  });
+
+  it.each([
+    ['identity', 'no map', {}, 'Both have the name audit_log. Give one of them another name in db.tables.'],
+    ['identity', 'a map that gives both one name', { audit: { log: 'events' }, app: { audit_log: 'events' } }, 'Both have the name events. Give one of them another name in db.tables.'],
+    ['name', 'a map that renames one', { audit: { log: 'audit_events' } }, 'Rename the key of one table.'],
+  ] as const)('refuses two tables with one default name under renameBy %s and %s', (renameBy, _, map, fix) => {
+    expect(() => checkDefaultNames(pair, map, renameBy)).toThrow(
+      expect.objectContaining({
+        code: 'db.table.ambiguous',
+        message: `Tables app.audit_log and audit.log share the default name audit_log. ${fix}`,
+        context: { name: 'audit_log', tables: ['app.audit_log', 'audit.log'] },
+      }),
+    );
   });
 });

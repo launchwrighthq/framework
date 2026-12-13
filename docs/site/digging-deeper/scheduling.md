@@ -197,10 +197,12 @@ import { INTERVALS } from '@launchwrighthq/queue';
 
 app.get(INTERVALS).every('podcasts.stats_rollup', 60_000, async ({ signal }) => rollup(signal));
 app.get(INTERVALS).every('podcasts.cache_warm', 300_000, warm, { atStart: true, leader: false });
+app.get(INTERVALS).every('podcasts.feed_check', () => settings.feedCheckMinutes() * 60_000, checkFeeds);
 ```
 
 | Rule | Behavior |
 |---|---|
+| Interval | A number of milliseconds, or a function that the runner reads before each wait, so a config change takes effect at the next run. A later value that is not a positive integer, or a read that throws, logs `queue.interval.every`, and the last good value stays. |
 | Overlap | A tick of a task whose last run is still open is skipped (`busy`). A run never overlaps itself. |
 | Leader | With `leader` (the default), each run takes the leader lock `<name>` and gives it back. A process without the lock skips the tick (`not_leader`). Set `leader: false` for work that every replica must do, such as a local cache refresh. |
 | Lock | `lock` names the leader lock when it is not the task name: a string, or a function that each run reads. The Python `IntervalRunner.every(name, seconds, work, lock=)` takes the same option. |
@@ -209,7 +211,7 @@ app.get(INTERVALS).every('podcasts.cache_warm', 300_000, warm, { atStart: true, 
 | Failure | A failed run logs `queue.interval.failed`. The next tick runs as usual. |
 
 `every()` throws `queue.interval.duplicate` for a second task of one name and
-`queue.interval.every` for an interval that is not a positive integer. The provider starts the
+`queue.interval.every` for a first interval that is not a positive integer. The provider starts the
 runner at boot and stops it at shutdown. `run(name)` runs one tick now and returns its outcome:
 `ran`, `failed`, `busy`, `not_leader` or `not_ready`.
 

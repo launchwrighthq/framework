@@ -27,6 +27,10 @@
         "link": "/reference/modules/approvals"
       },
       {
+        "text": "audience",
+        "link": "/reference/modules/audience"
+      },
+      {
         "text": "audit",
         "link": "/reference/modules/audit"
       },
@@ -175,6 +179,10 @@
         "link": "/reference/modules/rbac"
       },
       {
+        "text": "referrals",
+        "link": "/reference/modules/referrals"
+      },
+      {
         "text": "release",
         "link": "/reference/modules/release"
       },
@@ -274,6 +282,10 @@
       {
         "text": "analytics pixel",
         "link": "/reference/drivers/analytics-pixel"
+      },
+      {
+        "text": "audience search-console",
+        "link": "/reference/drivers/audience-search-console"
       },
       {
         "text": "auth method",

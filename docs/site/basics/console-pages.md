@@ -9,6 +9,20 @@ sources:
   - modules/console/ts/src/react/services/endpoint-grid.tsx
   - modules/console/ts/src/react/services/data-grid.tsx
   - modules/console/ts/src/react/services/grid-columns.tsx
+  - modules/console/ts/src/react/services/grid-cells.tsx
+  - modules/console/ts/src/react/services/grid-pager.tsx
+  - modules/console/ts/src/react/services/grid-row-actions.tsx
+  - modules/console/ts/src/react/services/grid-toolbar.tsx
+  - modules/console/ts/src/react/services/grid-widths.mts
+  - modules/console/ts/src/react/services/page-actions.tsx
+  - modules/console/ts/src/react/services/sidebar.tsx
+  - modules/console/ts/src/react/services/nav-active.mts
+  - modules/console/ts/src/react/services/widgets.tsx
+  - modules/console/ts/src/react/services/widget-frame.tsx
+  - modules/console/ts/src/react/services/bar-list.tsx
+  - modules/console/ts/src/react/services/audience-cards.tsx
+  - modules/console/ts/src/services/info.mts
+  - modules/ui/ts/src/react/services/section-head.tsx
   - modules/console/ts/src/react/services/app.tsx
   - modules/console/ts/src/react/services/header-items.tsx
   - modules/console/ts/src/react/services/sign-out.tsx
@@ -23,8 +37,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: 14848def6
-  hash: sha256:7c6600cf2524303db4715548c7e6d52b7e69c6d0a9491840502e6ac203e8d2e8
+  commit: 0d64e6eb3
+  hash: sha256:947461357f429836146d03d89ca4cc55b1f830232c85e64439e6a2a284cf6a5f
 ---
 
 # Console Pages
@@ -33,10 +47,23 @@ synced:
 - [Declaring Permissions](#declaring-permissions)
 - [Writing a Page](#writing-a-page)
   - [The Page Meta](#the-page-meta)
+  - [The Title Row](#the-title-row)
   - [Navigation](#navigation)
   - [Section Tabs](#section-tabs)
   - [Bulk Actions](#bulk-actions)
   - [Pages for One Console](#pages-for-one-console)
+- [The Data Grid](#the-data-grid)
+  - [Column Widths and Cells](#column-widths-and-cells)
+  - [Row Actions](#row-actions)
+  - [Search and Page Size](#search-and-page-size)
+  - [Rows Without an Endpoint](#rows-without-an-endpoint)
+  - [Loading](#grid-loading)
+- [Dashboard Widgets](#dashboard-widgets)
+- [The Sidebar](#the-sidebar)
+  - [Parents and Tab Entries](#parents-and-tab-entries)
+  - [Rail Mode](#rail-mode)
+  - [The Footer](#the-sidebar-footer)
+  - [The Active Item](#the-active-item)
 - [Giving the Page Data](#giving-the-page-data)
   - [The Console Endpoint](#the-console-endpoint)
   - [Mounting the Routes](#mounting-the-routes)
@@ -125,9 +152,9 @@ that is wider than the screen scrolls inside the card, so the page never scrolls
 The toolbar holds one compact control per filter. A text filter shows its label as the
 placeholder, and the label stays for screen readers. "Columns" opens the column menu as a popover.
 The pager shows the row range, such as `1 to 25 of 240`, and a window of page buttons. An `id`
-cell shows the two ends of the id, `0190…beef`, with the full id as its title. Give a row action
-`variant="secondary" size="sm"`, or `variant="danger" size="sm"` when it destroys, so the grid
-does not fill up with filled buttons.
+cell shows the two ends of the id, `0190…beef`, with the full id as its title. Put the actions of a
+row in `rowActions`, as [Row Actions](#row-actions) shows, so the grid does not fill up with
+buttons.
 
 A page that writes uses `useWrite` and, for a form, `useZodForm` with `Form`. `Form` takes
 `actions` (content of the actions row before the submit button, such as a Cancel button),
@@ -149,16 +176,54 @@ const publish = useWrite((row: Row) => publishEpisode(row.id), { key: (row) => r
 | `permission` | The leaf that opens the page, or `null` for any operator with `console.enter`. |
 | `nav` | The sidebar entry. Without it, the page has a route and no sidebar entry, as a detail page has. |
 | `title` | The last item of the header breadcrumb and the `h1` that opens the page. The default is the label of `nav`. A page does not render its own `h1`. |
+| `description` | One muted line under the title. A text or a translation key. |
+| `navTabs` | More sidebar entries of the page, each with a `tab`. See [Parents and Tab Entries](#parents-and-tab-entries). |
 | `scope` | `both` (default), `platform` or `tenant`. See [The Tenant Console](#the-tenant-console). |
+
+### The Title Row {#the-title-row}
+
+The shell draws the title row of each page with the kit `SectionHead` at level 1: the title, the
+`description` under it, and the buttons of the page on the title line. Put the buttons in
+`PageActions`. They render in the page, so they keep its state and handlers, and a portal draws
+them in the title row:
+
+```tsx
+import { consolePage, PageActions } from '@launchwrighthq/console/react';
+import { Button } from '@launchwrighthq/ui/react';
+
+export const meta = consolePage({
+  path: '/episodes',
+  permission: 'episodes.read',
+  description: 'Every episode of every show, newest first.',
+  nav: { group: 'content', label: 'Episodes', icon: 'file', order: 10 },
+});
+
+export default function Episodes() {
+  return (
+    <>
+      <PageActions>
+        <Button onClick={() => void openNewEpisode()}>New episode</Button>
+      </PageActions>
+      <EpisodesGrid />
+    </>
+  );
+}
+```
+
+The buttons are centred on the title line. Below 480 pixels of width they move under the title.
+Outside the shell, `PageActions` draws its children in place. A `Card` with a `title` draws its head
+with `SectionHead` at level 2, so a card head and the page head share one layout. `SectionHead`
+takes `title`, `level`, `description`, `hint`, `status` and `actions`.
 
 ### Navigation {#navigation}
 
-`nav` has `group`, `label`, `icon` and `order`. Pages with one `group` share a sidebar section.
+`nav` has `group`, `label`, `icon` and `order`, and the optional `parent` and `tab` of
+[Parents and Tab Entries](#parents-and-tab-entries). Pages with one `group` share a sidebar section.
 The shell sorts known groups in this order: `overview`, `people`, `access`, `operations`,
-`content`, `integrations`, `commerce` and `settings`. A group outside the list comes after them, by
-name. `order` sorts the entries in a group, smaller first, and defaults to 100. `label` is a text
-or a translation key. A detail page, such as `/episodes/:id`, has no `nav`. Link to it from the
-grid with `onRowClick` or with a `link` column.
+`content`, `integrations`, `commerce`, `growth` and `settings`. A group outside the list comes
+after them, by name. `order` sorts the entries in a group, smaller first, and defaults to 100.
+`label` is a text or a translation key. A detail page, such as `/episodes/:id`, has no `nav`. Link
+to it from the grid with `onRowClick` or with a `link` column.
 
 ### Section Tabs {#section-tabs}
 
@@ -205,6 +270,194 @@ the error and keeps the selection. An operator who may run no action gets no che
 A page can belong to a module with `PageEntry`: `{ module: 'auth', page }`. The shell keeps a
 page of a module only when the module is installed. A page with no module is a project page and is
 always installed.
+
+## The Data Grid {#the-data-grid}
+
+`DataGrid` is the one table of the console. `EndpointGrid` is a `DataGrid` over one console
+endpoint, and every framework page draws its tables with one of the two. The class
+`lw-console-table` on a hand-made table is deprecated, and a repo guard fails a framework page
+that draws one.
+
+### Column Widths and Cells {#column-widths-and-cells}
+
+The grid sizes the columns with a fixed layout. Each column has a minimum by its `kind`: 160 pixels
+for `text`, `link`, `copy` and `json`, 120 for `id` and `status`, 128 for `date` and `relative`,
+176 for `datetime`, and 96 for the number kinds. A column is never narrower than its header, so a
+header never cuts. The columns with no `width` share the free width. A `grow` column takes all of
+it, and an unsized text or link column stops at 480 pixels:
+
+```tsx
+columns={[
+  { key: 'title', label: 'Title', grow: true },
+  { key: 'show', label: 'Show', width: 200 },
+  { key: 'publishedAt', label: 'Published', kind: 'date' },
+]}
+```
+
+A text, id or link cell stays on one line with an ellipsis. A cut cell shows its full value in a
+tooltip after 500 milliseconds of hover; a cell that fits shows none. `CellLines` draws two lines,
+such as a name over an email, and each line cuts on its own:
+
+```tsx
+{ key: 'author', label: 'Author', render: (row) => <CellLines lines={[row.authorName, row.authorEmail]} /> }
+```
+
+### Row Actions {#row-actions}
+
+`rowActions(row)` adds a 48 pixel column at the end with a menu button. Its header reads "Actions"
+for screen readers only. Each action is `{ id, label, danger?, disabled?, confirm?, run }`. A
+`danger` action shows in the danger colour, `confirm` asks first, and a failure shows an error
+toast:
+
+```tsx
+rowActions={(row) => [
+  { id: 'publish', label: 'Publish', run: () => publishEpisode(row.id) },
+  { id: 'delete', label: 'Delete', danger: true, confirm: { title: `Delete ${row.title}?` }, run: () => deleteEpisode(row.id) },
+]}
+```
+
+### Search and Page Size {#search-and-page-size}
+
+`search="episodes"` adds a search box with the placeholder "Search episodes". The grid writes the
+text to the URL key `q` 300 milliseconds after the last key, and goes back to page 1. Text filters
+use the same wait. The endpoint reads `q` like any filter. On the server, `searchWhere(q, fields)`
+of `@launchwrighthq/db` matches an id exactly and a text field in part, and drops one leading `@`.
+
+A rows-per-page select sits in the footer, with `pageSizes` (default 10, 25, 50 and 100). The grid
+keeps the choice per operator in the preference `grid.<id>.page-size`, so a reload keeps it. Below
+1024 pixels the search box and the filters fold into a "Filters" popover.
+
+### Rows Without an Endpoint {#rows-without-an-endpoint}
+
+A grid can take its rows directly with `rows` instead of an endpoint. It then filters, sorts,
+searches and pages on the client. `plain` hides the toolbar and the pager and keeps the sort in the
+component, for a short table in a card. Past 1 000 rows the grid logs a warning; read such a list
+through an endpoint:
+
+```tsx
+<DataGrid id="episode-chapters" label="Chapters" rows={chapters} rowKey={(c) => c.id} plain columns={[{ key: 'title', label: 'Title', grow: true }]} />
+```
+
+`rows` is undefined while the data loads. `error` and `onRetry` show a failed read in the grid.
+
+### Loading {#grid-loading}
+
+The first load draws the kit `TableSkeleton` inside the table body, in the real columns, with one
+row per row of the page size. A read after a change of the page, the sort, a filter or the search
+keeps the old rows at 60 % opacity under a 2 pixel progress bar, so the table does not jump. A grid
+with a `source` does the same when its `refreshKey` changes, for example a range outside the grid.
+
+The charts follow the same rule. `ChartFrame` draws a `ChartSkeleton` of the chart's shape at the
+chart height, with no visible text, and its screen-reader name stays `<label>: loading`.
+`BarList` takes `loading` and draws a `ListSkeleton` of `loadingRows` rows (default `top`). The
+[UI kit](../clients-ui/ui-kit.md#loading-placeholders) lists every placeholder, and a repo guard
+fails a framework page that draws a loader of its own.
+
+## Dashboard Widgets {#dashboard-widgets}
+
+The dashboard `/` shows widgets. `ConsoleApp` takes `widgets`, and `defineWidget` checks each one.
+A widget can offer its own `ranges` and select `filters`. The frame draws the title, an optional
+`hint`, the range picker, the filters and a menu with Hide, and passes the choices to the
+component as `{ range, filters }`:
+
+```tsx
+import { defineWidget, useConsole, usePoll, useWidgetData, type WidgetProps } from '@launchwrighthq/console/react';
+import { BlockSkeleton } from '@launchwrighthq/ui/react';
+
+const STAT = <BlockSkeleton height={38} />;
+
+function NewEpisodes({ range, filters }: WidgetProps) {
+  const { client } = useConsole();
+  const query = { range: range ?? '7d', show: filters.show ?? 'all' };
+  const poll = usePoll((signal) => client.get<{ count: number }>('/episodes/count', query, signal), 60_000, { key: JSON.stringify(query) });
+  const data = useWidgetData(poll);
+  if (data === undefined) return STAT;
+  return <p className="lw-console-stat">{data.count}</p>;
+}
+
+export const newEpisodes = defineWidget({
+  id: 'episodes.new',
+  title: 'New episodes',
+  hint: 'Episodes published in the range.',
+  permission: 'episodes.read',
+  ranges: ['today', '7d', '30d'],
+  defaultRange: '7d',
+  filters: [{ key: 'show', label: 'Show', options: [{ value: 'all', label: 'All shows' }, { value: 'daily', label: 'Daily' }] }],
+  placeholder: STAT,
+  component: NewEpisodes,
+});
+```
+
+The dashboard keeps the order, the hidden widgets and each choice in the preference
+`dashboard.layout`, so a reload keeps them. `defineWidget` throws for a `defaultRange` outside
+`ranges`, a filter key used twice, and a filter with no options.
+
+`placeholder` is the kit placeholder of the body's shape. The frame draws it while the saved
+choices load, and the body returns the same one before its first answer. A widget with no
+`placeholder` gets a 96 pixel `BlockSkeleton`. `useWidgetData(poll)` returns the data, or undefined
+before the first answer. It throws when a read failed, and the frame then shows "Could not load"
+with a Retry button. When a read runs over an answer on screen, it tells the frame, and the frame
+dims the body to 60 % under a 2 pixel progress bar. `widgetData(poll)` throws the same way but
+does not tell the frame.
+
+The range picker of the frame is a `RangeSelect` with `variant="ghost"`: a borderless select with
+a calendar icon, and the label for screen readers only. A card head can use the same variant. A
+`Card` with a title inside a widget gives its head to the frame, so the widget has one head. In
+edit mode a grip before the title drags a widget onto another one. Below 480 pixels of frame width
+the controls move to a second row. The labels of the frame are the `console.widget.*` keys
+(`hide`, `retry`, `failed`, `menu` and `drag`), so the `translate` prop of `ConsoleApp` changes
+them.
+
+## The Sidebar {#the-sidebar}
+
+The sidebar groups the pages by `nav.group`, under a muted label per group. Under 1024 pixels it
+is a drawer that the menu button opens.
+
+### Parents and Tab Entries {#parents-and-tab-entries}
+
+Entries of one group with the same `nav.parent` fold under one parent. The parent stands at the
+place of its first child and takes its icon. It has a chevron that turns when it is open, and its
+children are indented. A click on a closed parent, away from its pages, opens its first child. The
+sidebar keeps the open parents in the preference `sidebar.open`:
+
+```tsx
+export const meta = consolePage({
+  path: '/shows',
+  permission: 'episodes.read',
+  nav: { group: 'content', label: 'Shows', icon: 'list', parent: 'Catalogue' },
+  navTabs: [{ group: 'content', label: 'Archived shows', icon: 'list', parent: 'Catalogue', tab: 'archived' }],
+});
+```
+
+`nav.tab` and each entry of `navTabs` open the page at `?tab=<tab>`. Read the value with
+`useSearchParams()`.
+
+### Rail Mode {#rail-mode}
+
+From 1025 pixels of width, a button in the brand row narrows the sidebar to 64 pixels. Each entry
+shows its icon and its label in a tooltip, and a parent opens its children as a menu. The sidebar
+keeps the choice in the preference `sidebar.rail`.
+
+### The Footer {#the-sidebar-footer}
+
+The footer shows a 32 pixel avatar with the initials of the operator, the name (else the email,
+else the user id), the role and the sign-out button. In rail mode the avatar and the button stack.
+`GET /v1/console/me` gives the `operator` block `{ name, email, role }`. A console extension with
+an `operator(ctx, actor)` hook gives the name and the email; `authConsole` of `auth` has one.
+
+### The Active Item {#the-active-item}
+
+`activeNavItem(location, table)` picks the lit sidebar entry, and the breadcrumb uses the same
+pick. The first match wins: the entry of the current page, then the entry of the page's
+`section`, then the entry with the longest path that is a prefix of the current path. Among the
+entries of one page, the `tab` query value picks the entry. So every tab of a section lights its
+entry, and `/episodes/e1` lights Episodes. A closed parent with an active child is lit; an open
+parent is not, and its child is. The breadcrumb reads the group, the entry and the page title,
+such as "Content › Episodes › Episode".
+
+The Audience page of the [`audience` module](../payments-growth/audience.md) adds product cards
+through the `audienceCards` prop of `ConsoleApp`. `BarList` draws its ranked rows with an
+"Others" row that opens the rest in place, and a product page can use it too.
 
 ## Giving the Page Data {#giving-the-page-data}
 
@@ -297,10 +550,10 @@ const pages = [...(await genericPages()), { page: episodes }];
 createRoot(root).render(<ConsoleApp pages={pages} brand="Podcasts" />);
 ```
 
-Load the theme CSS first and `CONSOLE_CSS` second. The shell has a dark sidebar with the `brand`,
-and a header with the breadcrumb, the header items, the environment badge, a refresh button, a
-system, light or dark theme switch and a sign-out button. Under 1024 pixels the sidebar is a drawer
-that the menu button opens.
+Load the theme CSS first and `CONSOLE_CSS` second. The shell has a dark sidebar with the `brand`
+and the operator footer, and a header with the breadcrumb, the header items, the environment badge,
+a refresh button and a system, light or dark theme switch. Under 1024 pixels the sidebar is a
+drawer that the menu button opens.
 
 `genericPages()` registers a generic page only
 when its module is in `me.modules`: the `/audit` page appears when the `audit` module is installed,
@@ -400,11 +653,12 @@ item that throws disappears, the rest of the header stays, and the browser log g
 `console.header.failed` with the id. Two items with one id throw `console.header.duplicate` when the
 app starts. Under 1024 pixels the items move to a second row under the bar.
 
-The sign-out button sits after the theme switch. It posts `/auth/sign-out` and then opens the
-sign-in route. With `signIn={false}` it shows the signed-out screen and calls `onUnauthorized`. When
-the sign-out fails, the page stays and an error toast says why. A project with its own sign-out page
-sets `signOut={false}` to remove the button. `signOut={{ client }}` gives the button another
-sign-in client, for example one with another `baseUrl`.
+The sign-out button sits in the [sidebar footer](#the-sidebar-footer); the header has none. It
+posts `/auth/sign-out` and then opens the sign-in route. With `signIn={false}` it shows the
+signed-out screen and calls `onUnauthorized`. When the sign-out fails, the page stays and an error
+toast says why. A project with its own sign-out page sets `signOut={false}` to remove the button.
+`signOut={{ client }}` gives the button another sign-in client, for example one with another
+`baseUrl`.
 
 ## The Audit Page {#the-audit-page}
 
@@ -413,6 +667,10 @@ number, 50 rows a page by default. The Time, Actor and Action columns sort on a 
 and the newest row comes first by default. The Actor, Action and Entity filters are menus with the
 values of `GET /v1/console/audit/filters`, read once per page view. Their first choice, "Any",
 clears the filter. Entity id stays a text filter.
+
+Mount `auditConsole` with the console extensions of the server, as the playground does. It
+registers the leaf `audit.read`. Without the mount, the sidebar has no Audit log entry and the
+dashboard has no "Recent changes" widget (`audit.recent`), because both need that leaf.
 
 `GET /v1/console/audit` takes `order` (`at`, `-at`, `actor`, `-actor`, `action` or `-action`),
 `offset` (0 to 100000) and `q`, a text search. The page has no total, because a count reads every

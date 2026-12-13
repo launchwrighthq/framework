@@ -71,9 +71,10 @@ and a folder with no commit (`release.stamp.git`). Without CI, each of these giv
 4. Print the plan: the old and new version, the reason, the changelog section, one
    `writes <file>` line per file of steps 5 and 6, and one `runs <command>` line per lockfile
    command. `--dry-run` stops here.
-5. Write `VERSION` and every copy. Refresh the lockfiles: `pnpm install --lockfile-only` when
-   `pnpm-lock.yaml` exists, else `npm install --package-lock-only` when `package-lock.json`
-   exists, then `uv lock` when `pyproject.toml` or `uv.lock` exists.
+5. Write `VERSION` and every copy. Refresh the lockfiles of the copies it wrote. A `package.json`
+   copy runs `pnpm install --lockfile-only` when `pnpm-lock.yaml` exists, else
+   `npm install --package-lock-only` when `package-lock.json` exists. A `pyproject.toml` copy
+   runs `uv lock` when `pyproject.toml` or `uv.lock` exists.
 6. Write the section `## X.Y.Z (YYYY-MM-DD)` at the top of `CHANGELOG.md`, with the groups
    `Breaking changes`, `Features`, `Fixes` and `Other changes`. Each line is the subject without
    its type, the scope first, then the short sha. `chore`, `docs`, `test`, `ci`, `build` and
@@ -104,17 +105,22 @@ No key sets a release id. The stamp is config section `stamp` of the kernel.
 The package exports the steps for a release tool of its own, such as `pnpm lw-release` of the
 framework repo:
 
-- `checkVersion(root, { patterns?, isCopy? })` gives `{ version, copies, findings }`; `assertVersion` throws the first finding.
+- `checkVersion(root, { patterns?, isCopy?, sources? })` gives `{ version, copies, findings }`; `assertVersion` throws the first finding.
   `isCopy` picks the version fields that hold `VERSION`. A field that it leaves out is no copy:
-  the check skips it, and the release does not write it.
+  the check skips it, and the release does not write it. `sources` names source files that hold
+  the version in their first line such as `PACKAGE_VERSION = "1.2.3"` (copy kind `source`).
+  `sourceCopies(root, files)` reads them, and a missing file or line gives `release.version.copy`.
 - `buildStamp({ root, ci, now })` gives the stamp of the checkout.
 - `runRelease(options)` runs steps 1 to 9; `planRelease(options)` runs steps 1 to 3 and changes nothing.
-  `options.isCopy` works as in `checkVersion`. `planFiles(plan)` gives the files of steps 5 and 6.
-- `pnpm lw-release` of the framework passes the `isCopy` of `tools/repo/check-version.mts`: each
-  `pyproject.toml`, `cli/package.json`, `modules/ui/ts/package.json` and
-  `modules/observe/ts/package.json`. Every other framework `package.json` holds `0.0.0`, and the
-  pack writes the release version into its packed copy. So a release commit changes `VERSION`,
-  the changelogs, those copies and `uv.lock`, and no other `package.json`.
+  `options.isCopy` and `options.sources` work as in `checkVersion`. A `source` copy runs no
+  lockfile command. `planFiles(plan)` gives the files of steps 5 and 6.
+- `pnpm lw-release` of the framework passes the `isCopy` and the `sources` of
+  `tools/repo/check-version.mts`: `cli/package.json`, `modules/ui/ts/package.json`,
+  `modules/observe/ts/package.json` and the observe Python version module
+  `modules/observe/py/src/launchwright/observe/services/package.py`. Every other framework
+  `package.json` and every `pyproject.toml` holds `0.0.0`, and the pack writes the release version
+  into each packed `package.json` and wheel. So a release commit changes `VERSION`, the changelogs
+  and those four copies. It runs no `uv lock`, and `uv.lock` keeps its bytes.
 - `layout: 'framework'` writes the line of a commit whose scope names `modules/<scope>/` into
   `modules/<scope>/CHANGELOG.md`. A comma scope, such as `feat(audit,storage)`, writes the line
   into the changelog of each module that it names. A part that names no module, such as `cli`

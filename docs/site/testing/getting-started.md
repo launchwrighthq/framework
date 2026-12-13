@@ -15,8 +15,8 @@ sources:
   - modules/testing/ts/src/services/templates/unit.mts
   - modules/testing/assets/rules/testing.md
 synced:
-  commit: 3918d7d8d
-  hash: sha256:3fbea8d1c963592ab83341bb54b7917a956a2a3493ead5d8b3d3e549f96c9b79
+  commit: 93c2a495e
+  hash: sha256:04004aa713d263c004425c0f4751e7065b547c760d68897d923520af4c87e289
 ---
 
 # Getting Started
@@ -195,9 +195,14 @@ without a test exits 2 and names the selection. The `guards` tier of every packa
 | 1 | A test failed. |
 | 2 | A guard, the plan or a service failed. |
 | 3 | A runner or a worker crashed. |
+| 143 | SIGTERM stopped the run. |
 
-The last line of the report is `lw test: <status> in <time>`. After a red run, it adds
-`re-run: lw test --failed`.
+The last line of the report is `lw test: <status> in <time>`. After a red, a crashed or a stopped
+run, it adds `re-run: lw test --failed`.
+
+As each test file ends, its runner appends the file result to a progress file of the run. On
+SIGTERM, `lw test` stops the runner and starts no other one. The record keeps the files that ended,
+and marks every other file of the run `unfinished`. The run then exits 143.
 
 A run that does not exit 0 then prints the result record as its last line:
 
@@ -205,9 +210,17 @@ A run that does not exit 0 then prints the result record as its last line:
 verify: failures {"test": {"code": 1, "attributable": true, "failedFiles": ["apps/api/tests/unit/services/episodes.test.mts"]}}
 ```
 
-`attributable` is `true` only for exit code 1 with one failed file or more. `failedFiles` holds
-the failed test files as sorted paths from the project root. The land command of the agent harness
+`attributable` is `true` for exit code 1 with one failed file or more. It is also `true` for
+exit code 3 when the record names the file of each crash. `failedFiles` holds the failed and the
+crashed test files as sorted paths from the project root. The land command of the agent harness
 reads this line, and its probe runs these files again on the base branch.
+
+A stopped run (exit code 143) is not attributable. Its line lists the failed files in
+`failedFiles` and the files that did not end in `unfinishedFiles`:
+
+```bash
+verify: failures {"test": {"code": 143, "attributable": false, "failedFiles": ["apps/api/tests/unit/services/episodes.test.mts"], "unfinishedFiles": ["apps/api/tests/unit/services/feed.test.mts"]}}
+```
 
 ### Failed Files and Seeds {#failed-files-and-seeds}
 
@@ -220,7 +233,8 @@ lw test apps/api --seed 1234
 lw test apps/api/tests/unit/services/episodes.test.mts --repeat 20 --stress
 ```
 
-`--failed` runs the failed files of the last record first. `--seed` repeats an order. `--repeat 20`
+`--failed` runs only the failed, crashed and unfinished files of the newest record, also when the
+run stopped. The rest of the plan does not run. `--seed` repeats an order. `--repeat 20`
 runs the files 20 times with a new seed each time, and stops at the first red seed. `--stress` adds
 one busy loop per CPU at the lowest priority. Fix a flaky test at its cause, then prove the fix with
 the last command.
@@ -314,6 +328,11 @@ A devbox target runs `lw test --all` as `devbox verify`: every step of the proje
 `.devbox/steps`, which devbox carries or narrows to the test files that a change can reach. It runs
 a selection, such as `lw test cache --target devbox-ssh`, through `devbox run` in the workspace.
 `targets.devbox.command` names the `lw test` command there, by default `npx lw test`.
+
+On SIGTERM, `lw test` passes the signal to the devbox client and waits up to 60 s. The client
+cancels the gate and records its failed and unfinished files. `lw test` then saves a stopped record
+and exits 143. `lw test --failed --target devbox-ssh` sends the failed and unfinished files of that
+record to devbox as a selection.
 
 `lw test targets sync` writes `.devbox/config.env` from the config, and `--check` fails when the
 file differs. Five keys of `targets.devbox` shape the workspace setup:

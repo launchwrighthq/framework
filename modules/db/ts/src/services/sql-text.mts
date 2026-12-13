@@ -35,3 +35,23 @@ export function comparableSql(text: string, table: string): string {
   const parts = text.split(LITERAL).map((part, i) => (i % 2 === 1 ? part : part.replaceAll(qualifier, '')));
   return normalizeSql(parts.join(''));
 }
+
+/** The number types whose default `'1'` and `1` give the same value. An array type does not match. */
+const NUMBER_TYPE = /^(smallint|integer|bigint|real|double precision|numeric|decimal)(\(\d+(, ?\d+)?\))?$/;
+const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i;
+const BOOLEAN = /^(true|false)$/i;
+
+/**
+ * A column default of type `type` in the form that two writers share. drizzle-kit writes the JS
+ * default of a number or boolean column as a JSON number or boolean (`1`, `true`), and the
+ * snapshot as SQL text (`"1"`, `"true"`). This form is the SQL text, without the quotes of a
+ * number or boolean literal (`'0'` gives `0`). Any other default stays as it is.
+ */
+export function comparableDefault(value: unknown, type: string): unknown {
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (typeof value !== 'string') return value;
+  const text = /^'(.*)'$/s.exec(value.trim())?.[1] ?? value.trim();
+  if (NUMBER_TYPE.test(type) && NUMBER.test(text)) return text;
+  if (type === 'boolean' && BOOLEAN.test(text)) return text.toLowerCase();
+  return value;
+}

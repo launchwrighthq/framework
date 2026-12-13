@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/referrals.json",
+  "title": "referrals events",
+  "description": "The events of the referrals module. ClaimService emits each claim event through the kernel event bus in the transaction of the change. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "referrals.claimed",
+        "referrals.confirmed",
+        "referrals.rejected",
+        "referrals.reward_earned"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/referrals.claimed"
+    },
+    {
+      "$ref": "#/$defs/referrals.confirmed"
+    },
+    {
+      "$ref": "#/$defs/referrals.rejected"
+    },
+    {
+      "$ref": "#/$defs/referrals.reward_earned"
+    }
+  ],
+  "examples": [
+    {
+      "name": "referrals.claimed",
+      "payload": {
+        "claimId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "inviterId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "inviteeId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d11",
+        "partnerLinkId": null,
+        "state": "pending",
+        "signals": []
+      }
+    },
+    {
+      "name": "referrals.rejected",
+      "payload": {
+        "claimId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "inviterId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f",
+        "inviteeId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d11",
+        "partnerLinkId": null,
+        "from": "held",
+        "reason": "Same device as the inviter",
+        "actorId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f"
+      }
+    }
+  ],
+  "$defs": {
+    "referrals.claimed": {
+      "title": "referralClaimed",
+      "description": "A new claim: an invitee joined through a link. The state is pending, or held when a fraud signal fired.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "referrals.claimed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "claimId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "inviterId": {
+              "type": "string"
+            },
+            "inviteeId": {
+              "type": "string"
+            },
+            "partnerLinkId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "enum": [
+                "pending",
+                "confirmed",
+                "held",
+                "rejected"
+              ]
+            },
+            "signals": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "claimId",
+            "tenantId",
+            "inviterId",
+            "inviteeId",
+            "partnerLinkId",
+            "state",
+            "signals"
+          ]
+        }
+      }
+    },
+    "referrals.confirmed": {
+      "title": "referralConfirmed",
+      "description": "A claim moved from pending to confirmed.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "referrals.confirmed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "claimId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "inviterId": {
+              "type": "string"
+            },
+            "inviteeId": {
+              "type": "string"
+            },
+            "partnerLinkId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "claimId",
+            "tenantId",
+            "inviterId",
+            "inviteeId",
+            "partnerLinkId"
+          ]
+        }
+      }
+    },
+    "referrals.rejected": {
+      "title": "referralRejected",
+      "description": "An operator rejected a claim, with a reason.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "referrals.rejected"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "claimId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "inviterId": {
+              "type": "string"
+            },
+            "inviteeId": {
+              "type": "string"
+            },
+            "partnerLinkId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "from": {
+              "enum": [
+                "pending",
+                "confirmed",
+                "held",
+                "rejected"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            },
+            "actorId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "claimId",
+            "tenantId",
+            "inviterId",
+            "inviteeId",
+            "partnerLinkId",
+            "from",
+            "reason",
+            "actorId"
+          ]
+        }
+      }
+    },
+    "referrals.reward_earned": {
+      "title": "rewardEarned",
+      "description": "An earner got a reward of one source and kind.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "referrals.reward_earned"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "rewardId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "earnerId": {
+              "type": "string"
+            },
+            "sourceUserId": {
+              "type": "string"
+            },
+            "depth": {
+              "type": "integer"
+            },
+            "sourceKind": {
+              "type": "string"
+            },
+            "sourceId": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "rewardId",
+            "tenantId",
+            "earnerId",
+            "sourceUserId",
+            "depth",
+            "sourceKind",
+            "sourceId",
+            "kind",
+            "amount"
+          ]
+        }
+      }
+    }
+  }
+}

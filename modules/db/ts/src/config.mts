@@ -101,6 +101,7 @@ export const dbConfig = z
     url: z.string().min(1).optional(),
     dataDir: z.string().min(1).optional(),
     tables: z.record(z.string(), z.record(z.string(), z.string())).default({}),
+    renameBy: z.enum(['name', 'identity']).default('name'),
     migrations: z.string().min(1).optional(),
     defaultTenant: z.boolean().default(false),
     schema: z.string().regex(SCHEMA_NAME, 'must be lower case letters, digits and "_", at most 63 characters').default(DEFAULT_SCHEMA),

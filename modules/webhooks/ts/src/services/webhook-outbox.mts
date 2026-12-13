@@ -21,6 +21,27 @@ export interface EventBody {
   text(deliveryId: string): string | null;
 }
 
+/** The JSON text of `value`. Throws `webhooks.event.payload` when it has none. */
+function jsonOf(name: string, value: unknown): string {
+  try {
+    return JSON.stringify(value);
+  } catch (cause) {
+    throw new LaunchwrightError('webhooks.event.payload', `The payload of event "${name}" has no JSON form: ${messageOf(cause)}`, { cause, context: { event: name } });
+  }
+}
+
+/** The fields of a payload for the root of the body. Null and undefined give none. */
+function rootFields(name: string, payload: unknown): Record<string, unknown> {
+  if (payload === null || payload === undefined) return {};
+  const proto: unknown = typeof payload === 'object' ? Object.getPrototypeOf(payload) : undefined;
+  if (typeof payload !== 'object' || Array.isArray(payload) || (proto !== Object.prototype && proto !== null)) {
+    throw new LaunchwrightError('webhooks.event.payload', `The payload of event "${name}" must be a plain object: webhooks.signer.envelope.data is null, so its fields go to the root of the body.`, {
+      context: { event: name },
+    });
+  }
+  return { ...(payload as Record<string, unknown>) };
+}
+
 /** Queues the deliveries of events and keeps the delivery log. */
 export class WebhookOutbox {
   constructor(private readonly store: WebhookStore) {}
@@ -70,16 +91,18 @@ export class WebhookOutbox {
         context: { id: endpoint.id, deliveryId },
       });
     }
+    const now = new Date(this.store.deps.io.now());
+    const due = this.store.firstAttemptAt(now);
     return this.store.deps.db.transaction(async (tx) => {
       const [row] = await this.store.deliveriesOf(tx, tenantId).update(
-        { attempt: 0, status: 'pending', responseCode: null, durationMs: null, error: null, deliveredAt: null, nextAttemptAt: new Date(this.store.deps.io.now()) },
+        { attempt: 0, status: 'pending', responseCode: null, durationMs: null, error: null, deliveredAt: null, nextAttemptAt: due },
         eq(deliveries.id, deliveryId),
         eq(deliveries.status, found.status),
       );
       if (!row) {
         throw new LaunchwrightError('webhooks.resend.conflict', `Webhook delivery ${deliveryId} changed while the resend ran.`, { context: { id: deliveryId } });
       }
-      await this.enqueue(tx, tenantId, deliveryId, 1);
+      await this.enqueue(tx, tenantId, deliveryId, 1, due > now ? due : undefined);
       return row;
     });
   }
@@ -129,6 +152,7 @@ export class WebhookOutbox {
   async queueDeliveries(tx: Db, tenantId: string, targets: EndpointRow[], body: EventBody): Promise<string[]> {
     if (targets.length === 0) return [];
     const now = new Date(this.store.deps.io.now());
+    const due = this.store.firstAttemptAt(now);
     const rows = await tx
       .insert(deliveries)
       .values(
@@ -141,37 +165,38 @@ export class WebhookOutbox {
             event: body.name,
             body: body.text(id),
             ref: body.ref,
-            nextAttemptAt: now,
+            nextAttemptAt: due,
             createdAt: body.createdAt,
           });
         }),
       )
       .onConflictDoNothing({ target: [deliveries.endpointId, deliveries.eventId] })
       .returning({ id: deliveries.id });
-    for (const row of rows) await this.enqueue(tx, tenantId, row.id, 1);
+    for (const row of rows) await this.enqueue(tx, tenantId, row.id, 1, due > now ? due : undefined);
     return rows.map((r) => r.id);
   }
 
-  /** Dispatches attempt `attempt`. With a dedupe-capable driver, one attempt of one delivery is queued once. */
-  async enqueue(tx: Db, tenantId: string, deliveryId: string, attempt: number, runAt?: Date): Promise<void> {
+  /** Dispatches attempt `attempt`. With a dedupe-capable driver, one `key` is queued once. */
+  async enqueue(tx: Db, tenantId: string, deliveryId: string, attempt: number, runAt?: Date, key = `${deliveryId}:${attempt}`): Promise<void> {
     const driver = this.store.deps.queue.driver();
     const dedupe = driver.supports('dedupe') || driver.supports('exactlyOnceWindow');
     await this.store.deps.queue.dispatch(
       deliverJob,
       { deliveryId, attempt },
-      { tx, tenantId, ...(runAt ? { runAt } : {}), ...(dedupe ? { dedupeKey: `${deliveryId}:${attempt}` } : {}) },
+      { tx, tenantId, ...(runAt ? { runAt } : {}), ...(dedupe ? { dedupeKey: key } : {}) },
     );
   }
 
   /**
    * The exact body of every attempt. The default envelope is `{"id","type","created_at","data"}`;
-   * `webhooks.signer.envelope` renames or drops each field and can add the delivery id.
+   * `webhooks.signer.envelope` renames or drops each field, can add the delivery id, and can put
+   * the payload fields at the root.
    */
   body(eventId: string, name: string, payload: unknown): EventBody {
     const createdAt = new Date(this.store.deps.io.now());
     if (this.store.resolvers.get(name) !== undefined) {
       const ref = payload ?? null;
-      this.renderBody(eventId, name, '', '', ref);
+      jsonOf(name, ref);
       return { eventId, name, createdAt, ref, text: () => null };
     }
     const render = (deliveryId: string): string => this.renderBody(eventId, name, deliveryId, createdAt.toISOString(), payload);
@@ -180,20 +205,19 @@ export class WebhookOutbox {
     return { eventId, name, createdAt, ref: null, text: delivery === null ? () => sample : render };
   }
 
-  /** The JSON body of one delivery. Throws `webhooks.event.payload` for a payload with no JSON form. */
+  /**
+   * The JSON body of one delivery. Throws `webhooks.event.payload` for a payload with no JSON
+   * form, and, with a null `envelope.data`, for a payload that is not a plain object.
+   */
   renderBody(eventId: string, name: string, deliveryId: string, createdAt: string, payload: unknown): string {
     const env = this.store.cfg.signer?.envelope ?? { id: 'id', type: 'type', delivery: null, createdAt: 'created_at', data: 'data' };
-    const out: Record<string, unknown> = {};
+    const out: Record<string, unknown> = env.data === null ? rootFields(name, payload) : {};
     if (env.id !== null) out[env.id] = eventId;
     out[env.type] = name;
     if (env.delivery !== null) out[env.delivery] = deliveryId;
     if (env.createdAt !== null) out[env.createdAt] = createdAt;
-    out[env.data] = payload ?? null;
-    try {
-      return JSON.stringify(out);
-    } catch (cause) {
-      throw new LaunchwrightError('webhooks.event.payload', `The payload of event "${name}" has no JSON form: ${messageOf(cause)}`, { cause, context: { event: name } });
-    }
+    if (env.data !== null) out[env.data] = payload ?? null;
+    return jsonOf(name, out);
   }
 
   /**

@@ -3,6 +3,7 @@ import type { BuildColumns } from 'drizzle-orm';
 import { index, type PgColumnBuilderBase, type PgTable, type PgTableExtraConfigValue, type PgTableWithColumns, pgTable } from 'drizzle-orm/pg-core';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { LW_TABLE, resolveTableName, sqlCase, type TableIdentity } from './names.mts';
+import { renderName } from './render-map.mts';
 import { type DeletedAtColumn, markColumnUniques, partialUniques, softDeleteColumns } from './soft-delete-schema.mts';
 
 /** The columns of a table: drizzle pg-core builders, usually from `col`. */
@@ -118,6 +119,10 @@ export function metaOf(t: AnyLwTable): LwTableMeta<any> {
   return t[LW_TABLE];
 }
 
+/** The keys of the table name and the unaliased name on a drizzle table: `Table.Symbol`, which drizzle types leave out. */
+const DRIZZLE_NAME = Symbol.for('drizzle:Name');
+const DRIZZLE_ORIGINAL_NAME = Symbol.for('drizzle:OriginalName');
+
 /** Every table that `table()` and `extend()` made in this process, in order. */
 const registry: AnyLwTable[] = [];
 
@@ -139,8 +144,13 @@ function build<C extends ColumnMap, N extends string>(meta: LwTableMeta<C>): LwT
     return meta.softDelete ? partialUniques(self, items, meta.columns, where) : items;
   };
   if (meta.softDelete) markColumnUniques(meta.columns, resolveTableName(meta.module, meta.key));
-  const t = pgTable(resolveTableName(meta.module, meta.key), meta.columns, extra) as unknown as LwTable<C, N>;
+  const name = resolveTableName(meta.module, meta.key);
+  const t = pgTable(name, meta.columns, extra) as unknown as LwTable<C, N>;
   Object.defineProperty(t, LW_TABLE, { value: meta, enumerable: false });
+  // A Db with `renameBy: 'identity'` builds and renders its queries under a render map. Only a
+  // table of `table()` reads it, so another table with the same name keeps that name.
+  const named: PropertyDescriptor = { get: () => renderName(meta.module, meta.key, name), enumerable: true, configurable: true };
+  Object.defineProperties(t, { [DRIZZLE_NAME]: named, [DRIZZLE_ORIGINAL_NAME]: named });
   registry.push(t);
   return t;
 }

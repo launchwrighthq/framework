@@ -1,6 +1,6 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { excludeFolders, planTests, type RepoView, type Selection, type TestFile } from '../../../src/services/plan.mts';
+import { excludeFolders, outsideFolders, planTests, type RepoView, type Selection, type TestFile } from '../../../src/services/plan.mts';
 
 const FILES: TestFile[] = [
   { path: 'modules/kernel/ts/tests/unit/app.test.mts', tier: 'unit', runner: 'vitest' },
@@ -149,5 +149,11 @@ describe('planTests', () => {
     const changed = planTests(sel(), view);
     expect(changed.reason).toBe('1 changed file since main');
     expect(changed.packages.map((p) => p.name)).toEqual(['cache', 'queue']);
+  });
+
+  it('keeps a path outside each folder and file of the list, and a sibling with a longer name', () => {
+    const kept = outsideFolders(['./apps/webmail/', 'packages/db/src/migrate.mts']);
+    expect(['apps/webmail', 'apps/webmail/src/a.mts', 'packages/db/src/migrate.mts', 'apps/webmail-old/a.mts', 'packages/db/src/migrate.mts.bak'].map(kept)).toEqual([false, false, false, true, true]);
+    expect(outsideFolders([])('apps/api/src/main.mts')).toBe(true);
   });
 });

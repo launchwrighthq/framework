@@ -2,7 +2,7 @@
 export { z } from '@launchwrighthq/kernel';
 export { apiCommand, type ApiCommandOptions } from './commands/api.command.mts';
 export { type AppsSections, collectCatalogue, contractCommand, type ContractCommandOptions, contractFiles, DEFAULT_CLIENT_FILE, OPENAPI_DIR, PYTHON_CLIENT, PYTHON_TABLES, SNAPSHOT_FILE } from './commands/contract.command.mts';
-export { type ApiConfig, apiConfig, type VersionConfig, versionConfig } from './config.mts';
+export { type ApiConfig, apiConfig, type McpInstructions, type VersionConfig, versionConfig } from './config.mts';
 export * from './events.mts';
 export { apiProvider } from './provider.mts';
 export { apiRoutes } from './routes.mts';
@@ -35,8 +35,9 @@ export {
 export { type IdempotencyBegin, type IdempotencyStart, IdempotencyStore, type IdempotentResult, withIdempotency } from './services/idempotency.mts';
 export { keyEndpoints, type KeyEndpointOptions } from './services/key-endpoints.mts';
 export { API_KEY, type ApiKeyOptions, type ApiKeyRecord, ApiKeyService, apiKeyGuard, bearerOf, keyActor, KeyFormat, type KeyFormatConfig, type NewApiKey, suspended } from './services/keys.mts';
-export { MCP_PROTOCOL_VERSIONS, McpServer, type McpServerInfo, type McpTool, type McpToolResult, mcpEntries, toolOf } from './services/mcp.mts';
+export { MCP_PROTOCOL_VERSIONS, type McpResource, mcpResources, McpServer, type McpServerInfo, type McpTool, type McpToolOptions, type McpToolResult, mcpEntries, toolOf } from './services/mcp.mts';
 export {
+  type ApproveOptions,
   type AuthorizeRequest,
   type CheckedRequest,
   isMetadataClientId,
@@ -55,4 +56,4 @@ export { type ImportDocument, type ImportSchema, pascal, renderImport, sampleOf 
 export { type JsonSchema, jsonSchema, type OpenApiOptions, openApiDocument, openApiPath, splitInput, type SplitInput, tagOf } from './services/openapi.mts';
 export { ALPHABET_CLASS, randomChars, randomText, s256, sha256Hex, stableJson } from './services/secrets.mts';
 export { deprecationHeaders, replacementUrl, versionGate } from './services/versions.mts';
-export { API_KEYS, IDEMPOTENCY, OAUTH } from './tokens.mts';
+export { API_KEYS, IDEMPOTENCY, MCP_RESOURCES, OAUTH } from './tokens.mts';

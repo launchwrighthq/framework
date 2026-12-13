@@ -76,6 +76,26 @@ def test_writes_the_file_results_and_the_summary_into_the_record_folder(
     assert "<testsuite" in (folder / "pytest-junit.xml").read_text()
 
 
+@pytest.mark.parametrize("workers", ["0", "2"])
+def test_appends_each_file_result_to_the_progress_file_as_the_file_ends(
+    inner: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, workers: str
+) -> None:
+    folder = write_files(inner)
+    monkeypatch.setenv("LW_TEST_RECORD_DIR", str(folder))
+    inner.runpytest_subprocess("-n", workers)
+
+    text = (folder / "pytest-progress.jsonl").read_text()
+    assert text.endswith("\n")
+    rows = [json.loads(line) for line in text.splitlines()]
+    assert sorted((row["path"], row["status"], row["tests"]) for row in rows) == [
+        ("tests/unit/test_bad.py", "fail", 2),
+        ("tests/unit/test_good.py", "pass", 2),
+    ]
+    results = read(folder, "pytest-results.json")
+    assert isinstance(results, list)
+    assert {row["path"]: row for row in rows} == {row["path"]: row for row in results}
+
+
 def test_marks_a_file_whose_worker_crashed(
     inner: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:

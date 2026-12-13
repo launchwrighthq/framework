@@ -28,6 +28,7 @@ synced:
   - [Money and Currency](#money-and-currency)
   - [References](#references)
 - [Renaming Framework Tables](#renaming-framework-tables)
+  - [Rename by Identity](#rename-by-identity)
   - [One Map per App](#one-map-per-app)
 - [Extending a Framework Table](#extending-a-framework-table)
   - [A One-to-One Table](#a-one-to-one-table)
@@ -255,13 +256,15 @@ db.tableName('queue', 'jobs'); // 'podcast_jobs'
 
 `tableName(module, key)` from `@launchwrighthq/db` gives the default name (`queue_jobs`). A `Db`
 with a map renames that name in each query, also inside `sql.identifier()`, so SQL that you write
-by hand can use it as an identifier.
+by hand can use it as an identifier. Config key `db.renameBy` changes that rule, as
+[Rename by Identity](#rename-by-identity) shows.
 
-Two tables cannot share one default name. `table('app', 'queue_jobs')` and `table('queue', 'jobs')`
-both have the default name `queue_jobs`. A `Db` renames a table by its default name in the SQL
-text, so the map above would also send each query on the app table to `podcast_jobs`. Such a pair
-fails with `db.table.ambiguous`, with or without a map. `lw db schema` and `lw db diff` fail with
-it, and so does the boot of `dbProvider`. The message names both tables and the shared name:
+With the default `db.renameBy: 'name'`, two tables cannot share one default name.
+`table('app', 'queue_jobs')` and `table('queue', 'jobs')` both have the default name `queue_jobs`.
+A `Db` renames a table by its default name in the SQL text, so the map above would also send each
+query on the app table to `podcast_jobs`. Such a pair fails with `db.table.ambiguous`, with or
+without a map. `lw db schema` and `lw db diff` fail with it, and so does the boot of `dbProvider`.
+The message names both tables and the shared name:
 
 ```text
 Tables app.queue_jobs and queue.jobs share the default name queue_jobs. Rename the key of one table.
@@ -272,6 +275,35 @@ table, so the file holds a `DROP TABLE` of the old name and a `CREATE TABLE` of 
 the rows, replace the two statements with `ALTER TABLE "<old>" RENAME TO "<new>";` and a rename of
 each index and constraint whose name starts with the old name. A table that does not share its
 default name keeps it under any map.
+
+### Rename by Identity {#rename-by-identity}
+
+A project that moves to Launchwright can keep a table of its own with the default name of a
+framework table, such as `api_keys` beside the `keys` table of the `api` module. With the default
+`db.renameBy: 'name'`, the map renames each identifier with that name, so each query on the
+product table reaches the framework table. Set `renameBy: 'identity'`, and the map renames only
+the tables that `table()` and `extend()` made:
+
+```ts
+export default defineConfig({
+  name: 'podcasts',
+  modules: { db: { url: process.env['DATABASE_URL'], renameBy: 'identity' }, api: {} },
+  tables: { api: { keys: 'api_platform_keys' } },
+});
+```
+
+A query on the `keys` table of the module now names `api_platform_keys`. A query on the table of
+`pgTable('api_keys', ...)` names `api_keys`. Hand-written SQL names a framework table by its
+table object, as in `` sql`select * from ${apiKeys}` ``, or by `db.tableName('api', 'keys')`.
+`sql.identifier(tableName('api', 'keys'))` gives `api_keys` under this rule.
+
+The rule also lets a product table of `table()` share a default name with a framework table.
+`table('app', 'api_keys')` and the `keys` table of the `api` module both have the default name
+`api_keys`. Under `renameBy: 'identity'`, the pair passes when the map above gives the module table
+another name, so each query reaches its own table. Without that entry, both tables keep the name
+`api_keys`, and `lw db diff` and the boot of `dbProvider` fail with `db.table.ambiguous`.
+Give `testDb` the same values, `testDb({ tables, tableMap, renameBy: 'identity' })`, so the test
+database names both tables as the app does.
 
 ### One Map per App {#one-map-per-app}
 

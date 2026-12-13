@@ -91,7 +91,7 @@ tenancy: {
 
 | Resolver | Settings | Gives |
 |---|---|---|
-| `host` | `baseDomains` (`[]`), `reserved` (`['www']`), `customDomains` (`true`) | `<slug>.<base>` gives the slug. A base, a reserved name or a deeper subdomain gives nothing. Any other hostname is a custom domain hint. An IP or `localhost` gives nothing. |
+| `host` | `baseDomains` (`[]`), `reserved` (`['www']`), `customDomains` (`true`), `hosts` (`{}`) | A host of `hosts` gives its slug, `localhost` included, before every other rule: `{ 'console.example.com': 'platform' }`. `<slug>.<base>` gives the slug. A base, a reserved name or a deeper subdomain gives nothing. Any other hostname is a custom domain hint. Another IP or `localhost` gives nothing. |
 | `header` | `name` (`x-tenant`) | A tenant id or a slug from the header, for a trusted caller only. |
 | `path` | `prefix` (`/t`) | The slug of `/t/<slug>` and `/t/<slug>/...`. |
 | `single` | `tenantId` (`DEFAULT_TENANT_ID`) | That tenant for each request. Put it last. |

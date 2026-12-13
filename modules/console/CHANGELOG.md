@@ -4,6 +4,16 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.27.0 (2026-12-13)
+
+### Features
+- add the referrals pages to the route table and catalogue (ad1345c)
+
+## 0.26.0 (2026-12-13)
+
+### Features
+- name the settings audit actions in console.settings.auditActions (78e11f8)
+
 ## 0.18.0 (2026-12-06)
 
 ### Features

@@ -16,8 +16,8 @@ sources:
   - modules/gpu-image/py/src/launchwright/gpu_image/services/running.py
   - modules/gpu-image/py/src/launchwright/gpu_image/services/versions.py
 synced:
-  commit: 9f0160f6a
-  hash: sha256:6da4590ba845f37b5c0fab299ee470ab08047acc9fe6297590021af6bb1fb07a
+  commit: 6d25a3fcc
+  hash: sha256:e8db1680abe0f4f4816bb9ae5ef1b1dc828363b58a2a1d807b3da23371d1d5f3
 ---
 
 # Versioning and Releases
@@ -139,7 +139,8 @@ the commits since the last `v*` tag and refuses when there are none (`release.co
 `--dry-run` prints the plan and changes nothing. The plan ends with one `writes <file>` line per
 file that the release writes, and one `runs <command>` line per lockfile command.
 
-The release writes `VERSION` and every copy, and refreshes the lockfiles. It writes the changelog
+The release writes `VERSION` and every copy, and refreshes the lockfiles of those copies: pnpm or
+npm for a `package.json` copy, `uv lock` for a `pyproject.toml` copy. It writes the changelog
 section, then runs the verify command. A failed verify restores every file and commits nothing
 (`release.verify`). Then the release commits `chore(release): vX.Y.Z` and creates the annotated tag
 `vX.Y.Z`. A failed tag, such as a signing key that does not answer, keeps the commit and stops with
@@ -199,12 +200,21 @@ An upgrade note of a later version blocks a smaller release. With `docs/upgradin
 committed, `pnpm lw-release patch` at 0.7.3 refuses with `release.upgrade.ahead`. The base branch
 holds the work of 0.8.0, and a patch would ship it. Release 0.8.0, or move the note out first.
 
-`pnpm lw-release` writes only some framework copies: each `pyproject.toml`, `cli/package.json`,
-`modules/ui/ts/package.json` and `modules/observe/ts/package.json`. A reader in the repository
-needs the version of each. Every other framework `package.json` holds `0.0.0`, and the pack writes
-the release version into its packed copy. A release commit then changes about 30 files, not 89.
-The `uv lock` of the release still rewrites `uv.lock`, the lock file of the devbox setup, so a
-step that reads under `node_modules/` or `.venv/` gets a new key.
+`pnpm lw-release` writes only four framework copies: `cli/package.json`,
+`modules/ui/ts/package.json`, `modules/observe/ts/package.json` and the observe Python version
+module `modules/observe/py/src/launchwright/observe/services/package.py`. A reader in the
+repository needs the version of each. Every other framework `package.json` and every
+`pyproject.toml` holds `0.0.0`, and the pack writes the release version into each packed
+`package.json` and wheel. A release commit then changes `VERSION`, the changelogs and the four
+copies. The release runs no `uv lock`, because it writes no `pyproject.toml`, so `uv.lock` keeps
+its bytes. A devbox step that reads none of these files keeps its key, and the next gate carries
+it.
+
+A Python package that a project installs from the git tag reports version `0.0.0` in its
+metadata. The tag in `[tool.uv.sources]` fixes the code, and uv ignores the `~=` range of a
+requirement with a git source. Observe reads its SDK version from its version module, so it
+reports the release version in a checkout, a git tag install and a wheel. A wheel of the GitHub
+release carries the release version in its metadata too.
 
 A release in which no commit gets a line has one line in its section:
 `No feature, fix or breaking change.` The GitHub release of the tag needs a body.

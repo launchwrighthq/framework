@@ -3,12 +3,12 @@
 // framework itself. It runs the release service with the framework layout:
 // a commit whose scope names a module goes to `modules/<scope>/CHANGELOG.md`, and the root
 // CHANGELOG.md gets the other commits and the module table. The gate is the verify command. The
-// release writes only the copies of tools/repo/check-version.mts, so the other npm manifests keep
-// their bytes.
+// release writes only the copies of tools/repo/check-version.mts, so the other npm manifests, every
+// pyproject.toml and uv.lock keep their bytes.
 import { pathToFileURL } from 'node:url';
 import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { type ReleaseOptions, runRelease, type ShellRunner } from '../../modules/release/ts/src/index.mts';
-import { frameworkCopy, frameworkPatterns } from './check-version.mts';
+import { frameworkCopy, frameworkPatterns, VERSIONED_SOURCES } from './check-version.mts';
 import { FRAMEWORK_HARNESS, ROOT } from './framework-config.mts';
 
 export interface FrameworkReleaseOptions {
@@ -41,6 +41,7 @@ export function frameworkReleaseOptions(args: string[], opts: FrameworkReleaseOp
     verify: FRAMEWORK_HARNESS.gateCommand,
     patterns: frameworkPatterns(root),
     isCopy: frameworkCopy,
+    sources: VERSIONED_SOURCES,
     push: flags.includes('--push'),
     dryRun: flags.includes('--dry-run'),
     now: opts.now ?? systemClock.date(),

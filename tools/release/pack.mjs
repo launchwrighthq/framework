@@ -14,8 +14,9 @@
 // that tsup builds, type declarations that tsc writes and tsup bundles, and `exports` names them;
 // `main`, `module`, `types` and `typesVersions` name them for a resolver that ignores `exports`.
 // Then `npm pack --dry-run` lists the contents, and `--tarballs` writes each package tarball to `<out>/tarballs/`. For each
-// module with `py/pyproject.toml`, `uv build --wheel` writes the wheel to `<out>/wheels/`, with each
-// sibling `launchwright-<m>` dependency pinned to the release version. The
+// module with `py/pyproject.toml`, `uv build --wheel` writes the wheel to `<out>/wheels/`, with the
+// release version over the `0.0.0` of its repository pyproject and each sibling `launchwright-<m>`
+// dependency pinned to it. The
 // default version is the root `VERSION` file. The default output folder is
 // `dist/release/` at the repo root.
 import { spawnSync } from 'node:child_process';
@@ -410,21 +411,34 @@ export function packTheme(theme, { version, out, root = ROOT, dryRun = true }) {
   return { module: `themes/${theme}`, ...packFolder(join('themes', theme), { target: join(out, 'npm', 'themes', theme), version, root, dryRun }) };
 }
 
+/** The body of the `[project]` table of a pyproject.toml text, up to the next table. */
+const PROJECT_TABLE = /^\[project\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m;
+const VERSION_LINE = /^version\s*=\s*"([^"]+)"\s*$/m;
+
 /** The `version` of the `[project]` table of a pyproject.toml text, or null. */
 export function pyprojectVersion(text) {
-  const table = /^\[project\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(text)?.[1] ?? '';
-  return /^version\s*=\s*"([^"]+)"\s*$/m.exec(table)?.[1] ?? null;
+  const table = PROJECT_TABLE.exec(text)?.[1] ?? '';
+  return VERSION_LINE.exec(table)?.[1] ?? null;
+}
+
+/** `text` with `version` in the `[project]` table. Throws PackError when the table has no version line. */
+function withProjectVersion(text, version) {
+  const match = PROJECT_TABLE.exec(text);
+  if (match === null || !VERSION_LINE.test(match[1])) throw new PackError(`the [project] table of a pyproject.toml has no version line to write ${version} into`);
+  const start = match.index + match[0].length - match[1].length;
+  return `${text.slice(0, start)}${match[1].replace(VERSION_LINE, `version = "${version}"`)}${text.slice(start + match[1].length)}`;
 }
 
 /** A quoted `launchwright-<m>` requirement. The lookbehind leaves out the `name` of the project itself. */
 const SIBLING_REQUIREMENT = /(?<!^[ \t]*name[ \t]*=[ \t]*)"(launchwright-[a-z0-9-]+)(\[[^\]"]*\])?\s*(?:[<>=!~][^";]*)?(;[^"]*)?"/gm;
 
 /**
- * `text` of a pyproject.toml with each `launchwright-<m>` requirement pinned to `==<version>`, its
- * extras and marker kept, and without the `[tool.uv.sources]` table of the workspace.
+ * `text` of a pyproject.toml with `version` as the project version, each `launchwright-<m>`
+ * requirement pinned to `==<version>` with its extras and marker kept, and without the
+ * `[tool.uv.sources]` table of the workspace.
  */
 export function pinPyproject(text, version) {
-  const pinned = text.replace(SIBLING_REQUIREMENT, (_all, name, extras = '', marker = '') => `"${name}${extras}==${version}${marker ? ` ${marker.trim()}` : ''}"`);
+  const pinned = withProjectVersion(text, version).replace(SIBLING_REQUIREMENT, (_all, name, extras = '', marker = '') => `"${name}${extras}==${version}${marker ? ` ${marker.trim()}` : ''}"`);
   return pinned.replace(/^\[tool\.uv\.sources\][ \t]*$[\s\S]*?(?=^\[|(?![\s\S]))/m, '');
 }
 
@@ -445,16 +459,13 @@ function wheelSource(module, version, root) {
 }
 
 /**
- * Builds the wheel of `module` with `uv build` into `<out>/wheels/`. The pyproject version must be
- * the release version: Python packages carry it in source, so a release bumps them first. The wheel
- * requires each sibling `launchwright-<m>` package at `==<version>`.
+ * Builds the wheel of `module` with `uv build` into `<out>/wheels/`. The wheel carries `version`
+ * over the `0.0.0` of the repository pyproject, and requires each sibling `launchwright-<m>`
+ * package at `==<version>`.
  * Returns null for a module without `py/pyproject.toml`.
  */
 export function buildWheel(module, { version, out, root = ROOT }) {
-  const file = join(root, 'modules', module, 'py', 'pyproject.toml');
-  if (!existsSync(file)) return null;
-  const own = pyprojectVersion(readFileSync(file, 'utf8'));
-  if (own !== version) throw new PackError(`modules/${module}/py/pyproject.toml has version ${own ?? '(none)'}, not the release version ${version}`);
+  if (!existsSync(join(root, 'modules', module, 'py', 'pyproject.toml'))) return null;
   const wheels = join(out, 'wheels');
   mkdirSync(wheels, { recursive: true });
   const before = new Set(readdirSync(wheels));

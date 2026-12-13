@@ -82,6 +82,20 @@ describe('formatReport', () => {
     expect(lines.at(-1)).toBe('lw test: crash in 26.3s   re-run: lw test --failed');
   });
 
+  it('counts the unfinished files of a stopped run and names the re-run', () => {
+    const stopped = record({
+      status: 'stopped',
+      exitCode: 143,
+      files: [file('a/tests/unit/x.test.mts', 10), file('a/tests/unit/y.test.mts', 0, { status: 'unfinished', tests: 0 }), file('a/tests/unit/z.test.mts', 0, { status: 'unfinished', tests: 0 })],
+      warnings: [],
+      runners: [{ runner: 'vitest', exitCode: 143, durationMs: 10, tail: [] }],
+    });
+    const lines = formatReport(stopped).split('\n');
+    expect(lines).toContain('vitest   stop  2 tests  3 files  0.0s');
+    expect(lines).toContain('  UNFINISHED 2 files: the run stopped before they ended');
+    expect(lines.at(-1)).toBe('lw test: stopped in 26.3s   re-run: lw test --failed');
+  });
+
   it('ends a green report without a re-run hint', () => {
     const green = record({ status: 'green', exitCode: 0, files: [file('a/tests/unit/x.test.mts', 10)], warnings: [], runners: [{ runner: 'vitest', exitCode: 0, durationMs: 10, tail: [] }] });
     expect(formatReport(green).split('\n').at(-1)).toBe('lw test: green in 26.3s');
@@ -94,6 +108,11 @@ describe('record line', () => {
     expect(line.startsWith(RECORD_LINE_PREFIX)).toBe(true);
     expect(line).not.toContain('\n');
     expect(decodeRecordLine(line)).toEqual(record());
+  });
+
+  it('decodes the record of a stopped run', () => {
+    const stopped = record({ status: 'stopped', exitCode: 143, files: [file('a/tests/unit/y.test.mts', 0, { status: 'unfinished', tests: 0 })] });
+    expect(decodeRecordLine(encodeRecordLine(stopped))).toEqual(stopped);
   });
 
   it('decodes another line or a broken record to null', () => {

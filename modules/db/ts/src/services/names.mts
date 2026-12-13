@@ -10,6 +10,12 @@ import { LaunchwrightError } from '@launchwrighthq/kernel';
  */
 export type TableMap = Record<string, Record<string, string>>;
 
+/**
+ * How a Db applies its table map. `name`: each identifier that is the default name of a renamed
+ * table. `identity`: only the tables that `table()` made, so another table with that name keeps it.
+ */
+export type RenameBy = 'name' | 'identity';
+
 /** Identifies a framework table. `Symbol.for` lets two copies of this package see the same marker. */
 export const LW_TABLE: unique symbol = Symbol.for('launchwright.db.table');
 
@@ -94,22 +100,27 @@ export function tableRenames(map: TableMap): ReadonlyMap<string, string> {
 }
 
 /**
- * Throws `db.table.ambiguous` when two identities have one default name. A Db renames a table by
- * its default name in the SQL text, so no map can tell such a pair apart. Base tables and their
- * extensions share one identity and pass.
+ * Throws `db.table.ambiguous` when two identities have one default name. With `renameBy: 'name'`, a
+ * Db renames a table by its default name in the SQL text, so no map can tell such a pair apart.
+ * With `renameBy: 'identity'`, a Db renames each table by its identity, so the pair passes when
+ * `map` gives the two tables two physical names. Base tables and their extensions share one
+ * identity and pass.
  */
-export function checkDefaultNames(tables: Iterable<TableIdentity>): void {
-  const byName = new Map<string, TableIdentity>();
+export function checkDefaultNames(tables: Iterable<TableIdentity>, map: TableMap = {}, renameBy: RenameBy = 'name'): void {
+  const byName = new Map<string, TableIdentity[]>();
   for (const { module, key } of tables) {
     const name = defaultTableName(module, key);
-    const other = byName.get(name);
+    const others = byName.get(name) ?? [];
+    if (others.some((o) => o.module === module && o.key === key)) continue;
+    const physical = resolveTableName(module, key, map);
+    const other = others.find((o) => renameBy === 'name' || resolveTableName(o.module, o.key, map) === physical);
     if (other === undefined) {
-      byName.set(name, { module, key });
+      byName.set(name, [...others, { module, key }]);
       continue;
     }
-    if (other.module === module && other.key === key) continue;
     const pair = [`${other.module}.${other.key}`, `${module}.${key}`].sort();
-    throw new LaunchwrightError('db.table.ambiguous', `Tables ${pair.join(' and ')} share the default name ${name}. Rename the key of one table.`, {
+    const fix = renameBy === 'name' ? 'Rename the key of one table.' : `Both have the name ${physical}. Give one of them another name in db.tables.`;
+    throw new LaunchwrightError('db.table.ambiguous', `Tables ${pair.join(' and ')} share the default name ${name}. ${fix}`, {
       context: { name, tables: pair },
     });
   }

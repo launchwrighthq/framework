@@ -1,19 +1,27 @@
 // Outbound webhooks: endpoints, fan-out, signed delivery, retry and the delivery log.
 import type { Db, Paged, WriteOptions } from '@launchwrighthq/db';
 import type { LookupFn, SafeFetch } from '@launchwrighthq/http';
-import type { EventBus, Logger } from '@launchwrighthq/kernel';
+import { type EventBus, LaunchwrightError, type Logger } from '@launchwrighthq/kernel';
 import type { QueueManager } from '@launchwrighthq/queue';
 import type { Actor, RbacService } from '@launchwrighthq/rbac';
 import type { SealedBox } from '@launchwrighthq/secrets';
 import type { WebhooksConfig } from '../config.mts';
 import type { DeliveryRow, DeliveryStatus, EndpointRow } from '../schema.mts';
-import type { PayloadResolver } from './resolvers.mts';
+import type { PayloadResolver, ResolveContext } from './resolvers.mts';
 import { WebhookAttempts } from './webhook-attempts.mts';
 import { WebhookEndpoints } from './webhook-endpoints.mts';
 import { WebhookOutbox } from './webhook-outbox.mts';
+import { type TestResult, WebhookPing } from './webhook-ping.mts';
 import { WebhookStore } from './webhook-store.mts';
 
 export { EVENT_NAME, EVENT_PATTERN, matchesEvent, secretAad } from './webhook-store.mts';
+export type { TestResult } from './webhook-ping.mts';
+
+/**
+ * Says whether an attempt for `endpoint` may run now, for example false while the account of its
+ * owner is suspended. False follows `webhooks.inactive`. An error holds the attempt for `holdMs`.
+ */
+export type DeliveryGate = (endpoint: Endpoint, ctx: ResolveContext) => boolean | Promise<boolean>;
 
 /** The outside world of the service. The provider binds it under `WEBHOOKS_IO`. */
 export interface WebhookIo {
@@ -62,8 +70,12 @@ export interface EndpointInput {
   owner?: EndpointOwner | undefined;
 }
 
-/** The fields that `updateEndpoint` changes. */
-export type EndpointPatch = { [K in keyof EndpointInput]?: EndpointInput[K] | undefined };
+/**
+ * The fields that `updateEndpoint` changes. `disabledReason` goes with `active: false` and marks
+ * the endpoint off as the service does: `disabled_at` and the reason, for example `account`. A null
+ * reason sets `disabled_at` and no reason, for an endpoint that its owner turns off.
+ */
+export type EndpointPatch = { [K in keyof EndpointInput]?: EndpointInput[K] | undefined } & { disabledReason?: string | null | undefined };
 
 /** An event for `send`. `id` is the `id` field of the body; a new UUID v7 when absent. */
 export interface OutboundEvent {
@@ -93,12 +105,14 @@ export class WebhookService {
   private readonly endpoints: WebhookEndpoints;
   private readonly outbox: WebhookOutbox;
   private readonly attempts: WebhookAttempts;
+  private readonly ping: WebhookPing;
 
   constructor(deps: WebhookDeps, cfg: WebhooksConfig) {
     this.store = new WebhookStore(deps, cfg);
     this.endpoints = new WebhookEndpoints(this.store);
     this.outbox = new WebhookOutbox(this.store);
     this.attempts = new WebhookAttempts(this.store, this.outbox);
+    this.ping = new WebhookPing(this.store, this.outbox, this.attempts);
   }
 
   // Endpoints. Each call needs `webhooks.read` or `webhooks.write` in `actor.tenantId`.
@@ -108,7 +122,7 @@ export class WebhookService {
     return this.endpoints.createEndpoint(actor, input, opts);
   }
 
-  /** Changes the URL, the event filter, the description or `active`. A new URL passes the URL check again. */
+  /** Changes the URL, the event filter, the description or `active`, and with `active: false` the `disabledReason`. A new URL passes the URL check again. */
   updateEndpoint(actor: Actor, id: string, patch: EndpointPatch, opts: WriteOptions = {}): Promise<Endpoint> {
     return this.endpoints.updateEndpoint(actor, id, patch, opts);
   }
@@ -164,6 +178,11 @@ export class WebhookService {
     return this.outbox.publish(eventName, payload, tenantId, opts);
   }
 
+  /** Sends one event to one endpoint now, also when it is off, with no retry. `record` keeps the attempt as a delivery row. */
+  test(endpointId: string, event: OutboundEvent, opts: { record?: boolean } = {}): Promise<TestResult> {
+    return this.ping.test(endpointId, event, opts);
+  }
+
   /** Runs attempt `attempt` of a delivery: the body of the `webhooks.deliver` job. */
   deliver(tenantId: string, deliveryId: string, attempt: number): Promise<Delivery | undefined> {
     return this.attempts.deliver(tenantId, deliveryId, attempt);
@@ -177,6 +196,12 @@ export class WebhookService {
   /** Registers the payload resolver of `event`. Register it at boot on every replica. */
   resolver(event: string, resolve: PayloadResolver): void {
     this.outbox.resolver(event, resolve);
+  }
+
+  /** Registers the delivery gate. Register it at boot on every replica. Throws `webhooks.gate.duplicate` for a second gate. */
+  gate(check: DeliveryGate): void {
+    if (this.store.gate !== undefined) throw new LaunchwrightError('webhooks.gate.duplicate', 'The webhook service has a delivery gate already.');
+    this.store.gate = check;
   }
 }
 

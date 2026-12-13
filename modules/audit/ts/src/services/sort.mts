@@ -5,9 +5,10 @@ import { asc, desc, type SQL, sql } from 'drizzle-orm';
 import { auditLog } from '../schema.mts';
 import type { AuditOrder, AuditSortField } from './types.mts';
 
-const ORDERS: readonly AuditOrder[] = ['desc', 'asc', 'at', '-at', 'actor', '-actor', 'action', '-action'];
+const ORDERS: readonly AuditOrder[] = ['desc', 'asc', 'at', '-at', 'actor', '-actor', 'action', '-action', 'entity', '-entity'];
 
-const SORT_COLUMNS = { actor: auditLog.actorId, action: auditLog.action } as const;
+/** A row with no entity sorts as `''`, first ascending, so the keyset compares no NULL. An entity is never `''`. */
+const SORT_COLUMNS = { actor: auditLog.actorId, action: auditLog.action, entity: sql<string>`coalesce(${auditLog.entity}, '')` } as const;
 
 /** The field and the direction of an order. */
 export interface Sort {
@@ -15,7 +16,7 @@ export interface Sort {
   dir: 'asc' | 'desc';
 }
 
-/** The key of the last row of a page. `value` is the sort value for an order by actor or action. */
+/** The key of the last row of a page. `value` is the sort value for an order by actor, action or entity. */
 export interface Cursor {
   /** The `at` of the row as Postgres text, with microseconds. */
   at: string;
@@ -66,9 +67,10 @@ export function readAuditCursor(cursor: string): Cursor {
 }
 
 /** The row key of the last row of a page in the sort. */
-export function cursorOf(s: Sort, row: { atText: string; id: string; actorId: string; action: string }): string {
+export function cursorOf(s: Sort, row: { atText: string; id: string; actorId: string; action: string; entity: string | null }): string {
   if (s.field === 'at') return auditCursor({ at: row.atText, id: row.id });
-  return auditCursor({ at: row.atText, id: row.id, sort: { field: s.field, value: s.field === 'actor' ? row.actorId : row.action } });
+  const value = s.field === 'actor' ? row.actorId : s.field === 'action' ? row.action : (row.entity ?? '');
+  return auditCursor({ at: row.atText, id: row.id, sort: { field: s.field, value } });
 }
 
 /** The keyset condition of the rows after the cursor. A cursor of another order throws `audit.query.cursor`. */

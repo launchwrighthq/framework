@@ -16,7 +16,7 @@ describe('compose files', () => {
     const doc = JSON.parse(renderCompose(s, r1)) as { name: string; services: Record<string, Record<string, unknown>> };
     expect(doc.name).toBe('app');
     expect(doc.services.web).toMatchObject({ image: `ghcr.io/acme/app@${r1.digest}`, ports: ['127.0.0.1:3000:3000'], env_file: ['.env'] });
-    expect(doc.services.caddy).toMatchObject({ image: 'caddy:2.10-alpine', volumes: ['/srv/app/Caddyfile:/etc/caddy/Caddyfile:ro', 'caddy_data:/data', 'caddy_config:/config'] });
+    expect(doc.services.caddy).toMatchObject({ image: 'caddy:2.10-alpine', volumes: ['/srv/app/caddy:/etc/caddy:ro', 'caddy_data:/data', 'caddy_config:/config'] });
     expect(JSON.stringify(doc)).not.toContain('sekret');
   });
 
@@ -199,6 +199,18 @@ describe('compose-ssh rollout', () => {
       'app-3 health',
       'app-3 verify',
     ]);
+  });
+
+  it('writes the Caddyfile into the folder that the caddy service mounts', async () => {
+    // A single-file bind mount keeps the inode of its first file, so the running Caddy would never read a renamed file.
+    const { target, ssh } = composeWorld();
+    await target.apply(await target.plan(r1));
+    const h1 = ssh.host('h1');
+    const compose = JSON.parse(h1.files.get(`/srv/app/releases/${r1.id}/compose.yaml`) as string) as { services: { caddy: { volumes: string[] } } };
+    const [source, mountPoint] = (compose.services.caddy.volumes[0] as string).split(':') as [string, string];
+    expect(mountPoint).toBe('/etc/caddy');
+    expect(h1.dirs.has(source)).toBe(true);
+    expect(h1.files.get(`${source}/Caddyfile`)).toBe(renderCaddyfile(composeSettings.parse(composeConfig())));
   });
 
   it('a pulled digest that differs from the build stops before the first node, and no node switches', async () => {

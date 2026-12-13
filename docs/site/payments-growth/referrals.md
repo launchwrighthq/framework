@@ -1,0 +1,353 @@
+---
+title: Referrals
+sources:
+  - modules/referrals/README.md
+  - modules/referrals/module.toml
+  - modules/referrals/ts/src/config.mts
+  - modules/referrals/ts/src/provider.mts
+  - modules/referrals/ts/src/tokens.mts
+  - modules/referrals/ts/src/permissions.mts
+  - modules/referrals/ts/src/events.mts
+  - modules/referrals/ts/src/routes.mts
+  - modules/referrals/ts/src/schema.mts
+  - modules/referrals/ts/src/services/adapters.mts
+  - modules/referrals/ts/src/services/capture.mts
+  - modules/referrals/ts/src/services/claims.mts
+  - modules/referrals/ts/src/services/states.mts
+  - modules/referrals/ts/src/services/signals.mts
+  - modules/referrals/ts/src/services/qualifiers.mts
+  - modules/referrals/ts/src/services/network.mts
+  - modules/referrals/ts/src/services/reward-kinds.mts
+  - modules/referrals/ts/src/services/share-sources.mts
+  - modules/referrals/ts/src/services/rewards.mts
+  - modules/referrals/ts/src/services/rewards-fold.mts
+  - modules/referrals/ts/src/services/rewards-claim.mts
+  - modules/referrals/ts/src/services/rewards-rates.mts
+  - modules/referrals/ts/src/services/rewards-fold-hook.mts
+  - modules/referrals/ts/src/jobs/sweep.job.mts
+  - modules/referrals/ts/src/jobs/fold.job.mts
+  - modules/referrals/ts/src/client/index.mts
+  - modules/referrals/ts/src/client/services/queries.mts
+  - modules/referrals/ts/src/client/services/capture.mts
+  - modules/referrals/ts/src/client/services/share.mts
+  - modules/referrals/ts/src/client/services/react.mts
+  - modules/referrals/ts/src/console/index.mts
+  - modules/referrals/ts/src/console/services/pages.mts
+  - modules/referrals/ts/src/testing/index.mts
+synced:
+  commit: 1eb258545
+  hash: sha256:a43cfecc23ba71fd6444e43b448a1b120d3c6f82e00999e2e2dbb4e3fd342828
+---
+
+# Referrals
+
+- [Introduction](#introduction)
+- [Adding the Module](#adding-the-module)
+- [Capturing a Referral](#capturing-a-referral)
+- [Claims and States](#claims-and-states)
+  - [Fraud Signals](#fraud-signals)
+  - [Qualifiers and the Sweep](#qualifiers-and-the-sweep)
+- [The Network and Its Rates](#the-network-and-its-rates)
+- [Reward Kinds and Share Sources](#reward-kinds-and-share-sources)
+  - [Registering a Reward Kind](#registering-a-reward-kind)
+  - [Registering a Share Source](#registering-a-share-source)
+  - [Folding and Claiming](#folding-and-claiming)
+- [App Routes and Client Queries](#app-routes-and-client-queries)
+  - [React Hooks](#react-hooks)
+- [Console Pages](#console-pages)
+- [Testing](#testing)
+- [Reference](#reference)
+
+## Introduction {#introduction}
+
+The `referrals` module runs a friend referral program. Each user has one permanent link. When a
+new user arrives through a link, the module writes one claim in the transaction that creates the
+user. Confirmed claims form a network with the depth that you set. A share source, such as a
+payment, gives each inviter up the network a reward at the rate of its level. This page builds the
+program of the `podcasts` project: a listener earns 10 % of each payment of a friend, and 5 % of
+each payment of a friend of a friend.
+
+## Adding the Module {#adding-the-module}
+
+Add the module to the project:
+
+```bash
+lw add referrals
+```
+
+The module requires `db`, `http`, `queue`, `rbac` and `auth`. Set the network in the config
+section. A rate is in basis points, so 1000 is 10 %:
+
+```ts
+modules: {
+  // ...
+  referrals: {
+    network: { depth: 2, rates: [1000, 500] },
+    share: { bot: 'podcasts_bot' },
+  },
+},
+```
+
+Boot fails with `referrals.network.rates` when the count of rates differs from `depth`. The module
+adds seven tables, so run `lw db diff` for the migration, as
+[Migrations](../database/migrations.md) shows. Then mount the routes and register the provider:
+
+```ts
+import { referralsProvider, referralsRoutes } from '@launchwrighthq/referrals';
+
+const providers = [/* ... */ referralsProvider];
+const tables = [/* ... */ referralsRoutes];
+```
+
+The common case needs config only: depth 1, one rate, and a reward kind with a payout writer give
+"invite a friend, earn 10 %".
+
+## Capturing a Referral {#capturing-a-referral}
+
+A capture adapter reads a referral from an arrival into the visitor row of `auth`. The first touch
+wins: a second arrival with another link changes nothing. A token with no link is not captured.
+
+| Adapter | Arrival | Grammar |
+|---|---|---|
+| `web` | A page URL | `?ref=<token>[&c=<click>]` |
+| `telegram` | A Mini App start parameter | `<token>[__c_<click>]`, or `c<code>__<token>[__c_<click>]` |
+| `bot` | A bot message | `/start <payload>` with the Telegram grammar |
+| `landing` | A landing visit | The token, landing id, variant, language and click id |
+
+A token is `referrals.link.prefix` (default `r_`) and 10 base62 characters. Set
+`referrals.capture.<adapter>` to `false` to turn a framework adapter off. A product adapter goes
+into the `CAPTURE_ADAPTERS` registry, and an arrival names it by `kind`.
+
+The client posts the arrival of the page once:
+
+```ts
+import { captureReferral, createReferralsClient } from '@launchwrighthq/referrals/client';
+
+const referrals = createReferralsClient();
+await captureReferral(referrals);
+```
+
+On the server, call `CaptureService.capture(tenantId, visitorId, arrival)` through the token
+`REFERRAL_CAPTURE`.
+
+## Claims and States {#claims-and-states}
+
+When a sign-in creates a user, `auth` runs the hooks of `USER_CREATED_HOOKS` in the transaction of
+the user row. The `referrals` hook reads the referral of the visitor and writes the claim. A failed
+claim rolls the new user back. A refusal writes no row:
+
+| Refusal | When |
+|---|---|
+| `unknown_link` | No link has the token. |
+| `not_new_user` | The invitee was not created in this transaction. |
+| `self_referral` | The link belongs to the invitee. |
+| `already_claimed` | The invitee has a claim already. |
+
+A claim moves only along these steps. Any other move answers 409 `referrals.claim.transition`.
+
+| State | Entered by | Leaves to |
+|---|---|---|
+| `pending` | A claim with no fired signal, or a release of a held claim. | `confirmed`, or `rejected` by an operator |
+| `confirmed` | The qualifier of a user link, or `ClaimService.confirm` for a partner link. | `rejected` by an operator |
+| `held` | A fired fraud signal. | `pending` or `rejected` by an operator |
+| `rejected` | An operator, with a reason. | none |
+
+Each change emits `referrals.claimed`, `referrals.confirmed` or `referrals.rejected` in the
+transaction of the change.
+
+### Fraud Signals {#fraud-signals}
+
+A fired signal makes the claim `held`. `fresh_account` fires when the invitee's identity of
+`signals.freshAccount.provider` has a numeric subject above `signals.freshAccount.idAbove`. It is
+off at 0, the default. `linked_account` fires when the invitee shares a sign-up IP or a device
+with the inviter. Register a product signal in `FRAUD_SIGNALS`.
+
+### Qualifiers and the Sweep {#qualifiers-and-the-sweep}
+
+A qualifier confirms a pending claim of a user link. The default qualifier `signed_in` holds when
+the invitee has a session of its own. Job `referrals.sweep` runs on `referrals.sweepCron`, every
+minute by default, from one leader. It asks the qualifier about each pending claim that is at most
+`referrals.claimWindow` days old (30). Register a product qualifier in `QUALIFIERS` and name it in
+`referrals.qualifier`.
+
+## The Network and Its Rates {#the-network-and-its-rates}
+
+The network walks confirmed claims up from a user, at most `network.depth` levels. In `podcasts`,
+Ada invites Ben and Ben invites Cy. A payment of Cy pays Ben at level 1 and Ada at level 2.
+
+These ancestors do not earn, and each one keeps its level:
+
+- a partner, which is a user that owns a link of kind `partner`, unless `network.partnersEarn` is on;
+- an account that a merge folded into another account;
+- an account that shares a device or an IP with the payer, while `signals.linkedAccount` is on.
+
+An operator changes the rates on the Rates tab of the console, or you call `RateService.set`
+through `REFERRAL_RATES`. Each change appends a row to `rate_history`, and a reward takes the rates
+in force at the time of its fact. Without a row, the config rates apply.
+
+## Reward Kinds and Share Sources {#reward-kinds-and-share-sources}
+
+A reward kind says what a reward is in. A share source is a fact that gives a base, such as a
+payment. For each earner, a base gives `floor(base × rate(level) / 10000)` of the kind.
+
+The framework ships the kind `money`, in minor units of `referrals.rewards.currency` (USD). It has
+no payout writer, so nobody can claim it until a product registers a kind that pays. The framework
+source `payment` reads `payments.settled`. A payment of a user in that currency gives its amount
+as the base of `money`. A refund cancels the unclaimed rewards of that payment.
+
+### Registering a Reward Kind {#registering-a-reward-kind}
+
+`podcasts` pays rewards as listening credits. The payout writer runs in the transaction of the
+claim and writes through `ctx.tx`:
+
+```ts
+import type { RewardKind } from '@launchwrighthq/referrals';
+import { creditGrants } from './schema/credits.mts';
+
+export const creditsKind: RewardKind = {
+  name: 'credits',
+  unit: 'credit',
+  scale: 2, // A stored amount holds hundredths of a credit.
+  display: (amount) => `${(amount / 100).toFixed(2)} credits`,
+  payout: async (ctx) => {
+    await ctx.tx.insert(creditGrants).values({ tenantId: ctx.tenantId, userId: ctx.userId, claimId: ctx.claimId, credits: ctx.units });
+  },
+};
+```
+
+A claim pays whole units (`ctx.units`). The rest stays to claim. Boot refuses a scale outside 0 to
+9.
+
+### Registering a Share Source {#registering-a-share-source}
+
+A product source names the kinds it gives. It can subscribe to the outbox at boot, or the product
+calls `RewardService.accrue` in its own transaction. `podcasts` gives credits for each credit pack
+that a listener buys:
+
+```ts
+import { provider } from '@launchwrighthq/kernel';
+import { REFERRAL_REWARDS, REWARD_KINDS, SHARE_SOURCES } from '@launchwrighthq/referrals';
+
+export const podcastsProvider = provider({
+  name: 'podcasts',
+  requires: ['referrals'],
+  register(app) {
+    app.get(REWARD_KINDS).register(creditsKind);
+    app.get(SHARE_SOURCES).register({ name: 'credit_pack', kinds: ['credits'] });
+  },
+});
+
+await app.get(REFERRAL_REWARDS).accrue(
+  { tenantId, sourceKind: 'credit_pack', sourceId: pack.id, sourceUserId: buyerId, bases: [{ kind: 'credits', amount: 10_000 }] },
+  { tx },
+);
+```
+
+Boot refuses a source that names a kind that `REWARD_KINDS` does not hold. A second accrue of one
+source writes nothing. A merge of two accounts cancels the unclaimed rewards of the merged account.
+
+### Folding and Claiming {#folding-and-claiming}
+
+The fold task `referrals.fold` adds new rewards to the totals every `referrals.rewards.foldEveryMs`
+(2000 ms), under a leader lock. It is the only writer of `earned` and `cancelled`.
+`RewardClaimService.claim(tenantId, userId, key)` pays each kind with a payout writer in one
+transaction. A retry with the same key gives the first claim back and pays nothing.
+
+## App Routes and Client Queries {#app-routes-and-client-queries}
+
+Every route sits under `/v1/referrals` and needs a session, except capture.
+
+| Route | Client query | Answer |
+|---|---|---|
+| `POST /capture` | `capture(arrival)` | The capture outcome. 30 a minute per address. |
+| `GET /invite` | `invite()` | The token, the share URLs, level 1 joined and waiting, the counters. |
+| `POST /invite/opened`, `/invite/shared` | `inviteOpened()`, `inviteShared()` | The counters. 100 an hour per user. |
+| `GET /?depth=&cursor=` | `referrals({ depth, cursor })` | 20 people of one level, with earnings from each. |
+| `GET /tree` | `tree()` | Each level with its rate, people and earnings. |
+| `GET /people/:id` | `person(id)` | One person and the rewards from that person. |
+| `GET /rewards?cursor=` | `rewards({ cursor })` | Totals by kind and the history. |
+| `POST /rewards/claim` | `claimRewards(key)` | What the claim paid, and the totals. 10 a minute per user. |
+
+The invite answer builds the share URLs from the request origin and `referrals.share`:
+
+```ts
+import { shareLinks } from '@launchwrighthq/referrals/client';
+
+shareLinks('r_aB3dE5gH7j', { origin: 'https://podcasts.example', bot: 'podcasts_bot' });
+// { web: 'https://podcasts.example/?ref=r_aB3dE5gH7j',
+//   telegram: 'https://t.me/podcasts_bot?startapp=r_aB3dE5gH7j',
+//   bot: 'https://t.me/podcasts_bot?start=r_aB3dE5gH7j' }
+```
+
+A `ratelimit` policy named `referrals.invite`, `referrals.tree` or `referrals.claim` replaces the
+built-in rate.
+
+### React Hooks {#react-hooks}
+
+The hooks are in `@launchwrighthq/referrals/client/react`, so the client entry does not load React:
+
+```ts
+import { useClaimRewards, useInvite, useRewards } from '@launchwrighthq/referrals/client/react';
+
+const invite = useInvite(referrals);
+const rewards = useRewards(referrals);
+const claim = useClaimRewards(referrals);
+```
+
+`useClaimRewards` keeps its key after a failure, so a retry pays once. The other hooks are
+`useReferrals` and `useReferralTree`.
+
+## Console Pages {#console-pages}
+
+Pass `referralsConsole` to `consoleRoutes` and add `REFERRALS_PAGES` to the console page list. The
+Referrals page sits in the Growth group of the sidebar and has three tabs:
+
+- Claims lists the claims with a state filter and a search. A writer releases a held claim or
+  rejects a claim with a reason.
+- Rates shows the depth and edits the rate of each level, with a reason.
+- Network shows the inviter of one user, the people and earnings of each level, and the balances.
+
+```ts
+import { referralsConsole } from '@launchwrighthq/referrals/console';
+import { REFERRALS_PAGES } from '@launchwrighthq/referrals/console/react';
+
+consoleRoutes(app, { extensions: [referralsConsole] });
+const pages = [...(await genericPages()), ...REFERRALS_PAGES];
+```
+
+A read needs the leaf `referrals.read`. A release, a reject and a rate change need
+`referrals.write`, and each one writes an audit row.
+
+## Testing {#testing}
+
+`@launchwrighthq/referrals/testing` writes links and claims. `insertChain(db, length)` writes a
+chain of users, each invited by the one before through a confirmed claim:
+
+```ts
+import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import { REFERRAL_REWARDS } from '@launchwrighthq/referrals';
+import { insertChain } from '@launchwrighthq/referrals/testing';
+
+it('pays the two levels above the buyer', async () => {
+  const [ada, ben, cy] = await insertChain(app.get(DB), 3);
+  const rows = await app.get(REFERRAL_REWARDS).accrue({
+    tenantId: DEFAULT_TENANT_ID,
+    sourceKind: 'credit_pack',
+    sourceId: 'pack-1',
+    sourceUserId: cy as string,
+    bases: [{ kind: 'credits', amount: 10_000 }],
+  });
+  expect(rows.map((r) => [r.earnerId, r.amount])).toEqual([[ben, 1000], [ada, 500]]);
+});
+```
+
+`makeLink`, `insertLink`, `makeClaim` and `insertClaim` write one row with overrides. Set
+`referrals.sweepCron` to `null` and `referrals.rewards.foldEveryMs` to `null` in a test, and call
+`REWARD_FOLDER` `fold()` yourself.
+
+## Reference {#reference}
+
+- [Module referrals](../reference/modules/referrals.md): the config keys, the tables and the routes.
+- [Payments](payments.md): the `payments.settled` and `payments.refunded` events.
+- [Authorization](../security/authorization.md): the leaves `referrals.read` and `referrals.write`.
+- [Console Pages](../basics/console-pages.md): the Growth group of the sidebar.

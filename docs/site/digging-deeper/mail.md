@@ -23,8 +23,8 @@ sources:
   - modules/mail/ts/src/console/index.mts
   - modules/mail/ts/src/console/services/mail.page.tsx
 synced:
-  commit: 9f0160f6a
-  hash: sha256:92ac8fd30296b2a2e42d844d812f54c04d017a97010fd9fecac50b7db4bf24c3
+  commit: 39ecb531d
+  hash: sha256:4023d041279f18f6c024e0757c6830b08b9d90f1559c876189e42464725d2c16
 ---
 
 # Mail
@@ -294,7 +294,11 @@ await mail.suppressions.add('ada@example.com', 'unsubscribe', { source: 'link' }
 
 `suppressions.fromEvents(events)` adds the recipient of each bounced and complained webhook event.
 `mail.onSent(hook)` adds a hook that runs after each send that worked. A hook that throws is logged
-as `mail.sent_hook.failed`, and the send stays sent.
+as `mail.sent_hook.failed`, and the send stays sent. `mail.onFailed(hook)` adds a hook that runs
+after each send that the transport refused or could not make. It gets the message, the error, its
+`code` and its `status`, then `send` throws the error. A send inside a transaction passes it as
+`send(message, driver, { tx })`: the suppression check and each hook get `tx`, so a hook writes its
+row in the caller's transaction.
 
 Each change of the list emits an event: `addressSuppressed` when a row is added or its reason
 `unsubscribe` becomes a reason that blocks every message, and `addressUnsuppressed` when a row goes.
@@ -360,8 +364,8 @@ on a mail without a tenant: a row without a tenant whose `user_id` names another
 because a user of another tenant can hold the same address.
 
 The console page Mail outbox (`/mail`) lists the rows of the tenant of the operator, newest first,
-with a state filter. An operator with `mail.send` gets "Send again" on a failed row, which calls
-`resend`. The page needs `mail.read`. Pass `mailConsole` from `@launchwrighthq/mail/console` to
+with a state filter. An operator with `mail.send` gets "Send again" in the row menu of a failed
+row, which calls `resend`. The page needs `mail.read`. Pass `mailConsole` from `@launchwrighthq/mail/console` to
 `consoleRoutes`, and add `MAIL_PAGES` from `@launchwrighthq/mail/console/react` to the pages of
 `ConsoleApp`. See [Console Pages](../basics/console-pages.md#mounting-the-routes).
 

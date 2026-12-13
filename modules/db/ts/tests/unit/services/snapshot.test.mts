@@ -35,6 +35,7 @@ import { pgliteDb } from '../../../src/services/client.mts';
 import { memoryPglite } from '../../../src/services/memory-pglite.mts';
 import { createTables } from '../../../src/testing/index.mts';
 import { sessions, users } from '../../support/auth-schema.mts';
+import { kitCounters } from '../../support/drizzle-kit-defaults.mts';
 import { appUsers } from '../../support/project-files/extend/auth.mts';
 import { articles } from '../../support/project-files/schema/articles.mts';
 import { SNAPSHOT_FIXTURE, SOURCES } from '../../support/paths.mts';
@@ -211,6 +212,7 @@ describe('snapshot', () => {
   it('refuses two tables with one physical name', () => {
     const t = table('billing', 'users', { id: col.id() });
     expect(() => buildSnapshot([users, t], { billing: { users: 'auth_users' } })).toThrow(expect.objectContaining({ code: 'db.table.duplicate' }));
+    expect(() => buildSnapshot([users, t], { billing: { users: 'auth_users' } }, 'identity')).toThrow(expect.objectContaining({ code: 'db.table.duplicate' }));
   });
 
   it.each([
@@ -225,6 +227,17 @@ describe('snapshot', () => {
         message: 'Tables app.telegram_users and telegram.users share the default name telegram_users. Rename the key of one table.',
       }),
     );
+  });
+
+  it('keeps two identities with one default name under renameBy identity when the map renames one', () => {
+    const appTelegramUsers = table('app', 'telegram_users', { id: col.id() });
+    const telegramUsers = table('telegram', 'users', { id: col.id() });
+    const snapshot = buildSnapshot([telegramUsers, appTelegramUsers], { telegram: { users: 'telegram_module_users' } }, 'identity');
+    expect(snapshot.tables.map((t) => [`${t.module}.${t.key}`, t.name])).toEqual([
+      ['app.telegram_users', 'telegram_users'],
+      ['telegram.users', 'telegram_module_users'],
+    ]);
+    expect(() => buildSnapshot([telegramUsers, appTelegramUsers], {}, 'identity')).toThrow(expect.objectContaining({ code: 'db.table.ambiguous' }));
   });
 
   it('keeps the default name of a table that a map does not rename', () => {
@@ -438,6 +451,20 @@ describe('diffSnapshots', () => {
     expect(text).toContain('CONSTRAINT "links_pkey" PRIMARY KEY("parent_id","slot")');
     expect(text).toContain('ADD CONSTRAINT "links_parent_fkey" FOREIGN KEY ("parent_id")');
     expect(kitView(tablesFromSnapshot(snapshot))).toEqual(kitView({ parents, links }));
+  });
+
+  it('carries UNIQUE NULLS NOT DISTINCT into the snapshot, the diff, the generated code and the database', async () => {
+    const snapshot = buildSnapshot([kitCounters]);
+    expect(snapshot.tables[0]?.uniques).toEqual([{ name: 'counters_owner', columns: ['owner_id', 'profile_id'], nullsNotDistinct: true }]);
+    expect(renderSchemaTs(snapshot)).toContain('unique("counters_owner").on(t.ownerId, t.profileId).nullsNotDistinct()');
+    expect(kitView(tablesFromSnapshot(snapshot))).toEqual(kitView({ kitCounters }));
+    const statements = await diffSnapshots(EMPTY_SNAPSHOT, snapshot);
+    expect(statements.join('\n')).toContain('CONSTRAINT "counters_owner" UNIQUE NULLS NOT DISTINCT("owner_id","profile_id")');
+    const db = pglite();
+    await apply(db, statements);
+    const ownerId = '0190f0f0-0000-7000-8000-00000000000b';
+    await db.insert(kitCounters).values({ id: '0190f0f0-0000-7000-8000-000000000001', ownerId });
+    await expect(db.insert(kitCounters).values({ id: '0190f0f0-0000-7000-8000-000000000002', ownerId })).rejects.toThrow();
   });
 
   it('lists the enum type of a col.enum column in the snapshot enums', () => {

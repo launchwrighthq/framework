@@ -221,6 +221,10 @@ app.instance(HTTP_ERROR_BODY, (error) => ({
 
 A shaper that throws keeps the default body and logs `http.error_body.failed`.
 
+The MCP server of the `api` module passes each tool refusal through the same shaper. It gives the
+facts and the request context of the tool's route, so a tool refusal and its HTTP answer agree.
+A shaped `{ error: { ... } }` becomes the inner object of the tool result.
+
 ## Errors in Pages {#errors-in-pages}
 
 A page route that fails does not answer JSON. A loader ends with `notFound()` or `redirect()`, and

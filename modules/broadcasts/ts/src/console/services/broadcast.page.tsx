@@ -2,7 +2,7 @@
 // channels, the audience with a live count, the A/B test, the templates and the send time.
 import { consolePage, useConsole, useNavigate, useParams, usePoll, useWrite, type Write } from '@launchwrighthq/console/react';
 import { messageOf } from '@launchwrighthq/kernel/errors';
-import { Button, Checkbox, Input, Select, Textarea } from '@launchwrighthq/ui/react';
+import { BlockSkeleton, Button, Checkbox, Input, Select, Textarea } from '@launchwrighthq/ui/react';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { CampaignView } from '../../http/campaigns.mts';
 import type { Message, Words } from '../../services/words.mts';
@@ -313,6 +313,9 @@ function useComposerWrites(id: string, isNew: boolean, setDraft: (update: (was: 
   return { save, send, translate, saveTemplate };
 }
 
+/** The placeholder height of a campaign that reads: the name, the channels and the first locale of the composer. */
+const COMPOSER_HEIGHT = 480;
+
 /** The composer of campaign `id`, or of a new campaign when `id` is `new`. */
 export function Composer({ id }: { id: string }): ReactNode {
   const { client, can } = useConsole();
@@ -334,7 +337,7 @@ export function Composer({ id }: { id: string }): ReactNode {
 
   const setMessage = (locale: string, m: Message) => setDraft((was) => ({ ...was, words: { ...was.words, byLocale: { ...was.words.byLocale, [locale]: m } } }));
   const opts = options.data;
-  if (!isNew && campaign.data === undefined) return campaign.error === null ? <p aria-busy="true">Loading the campaign.</p> : <p role="alert">The campaign did not load: {campaign.error.message}</p>;
+  if (!isNew && campaign.data === undefined) return campaign.error === null ? <BlockSkeleton height={COMPOSER_HEIGHT} /> : <p role="alert">The campaign did not load: {campaign.error.message}</p>;
   const section = { draft, onChange: setDraft, editable };
   return (
     <form

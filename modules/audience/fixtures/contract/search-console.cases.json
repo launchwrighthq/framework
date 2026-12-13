@@ -1,0 +1,10 @@
+{
+  "kind": "audience.search-console",
+  "specVersion": "1",
+  "cases": [
+    { "name": "queries gives rows of the window with a query, clicks, impressions and a position" },
+    { "name": "pages gives rows with a page address, or the driver lacks pages and refuses the read" },
+    { "name": "maxDays names a history of 1 to 480 days" },
+    { "name": "a refused credential gives audience.search-console.auth with no credential in the error" }
+  ]
+}

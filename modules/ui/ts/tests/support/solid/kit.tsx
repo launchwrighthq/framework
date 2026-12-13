@@ -7,9 +7,11 @@ import {
   AlertDialog,
   Avatar,
   Badge,
+  BlockSkeleton,
   Breadcrumb,
   Button,
   Card,
+  ChartSkeleton,
   Checkbox,
   CodeInput,
   CodePanel,
@@ -20,6 +22,8 @@ import {
   InfoTooltip,
   Input,
   KitProvider,
+  ListSkeleton,
+  MapSkeleton,
   Menu,
   MultiSelect,
   OverflowText,
@@ -31,6 +35,7 @@ import {
   ReasonDialog,
   RelativeTime,
   SearchableSelect,
+  SectionHead,
   Select,
   Sheet,
   Skeleton,
@@ -120,6 +125,31 @@ export const cases: Record<string, () => JSX.Element> = {
   skeleton: () => <Skeleton width="120px" shape="circle" />,
   card: () => (
     <Card title="Usage">
+      <p>42 calls</p>
+    </Card>
+  ),
+  sectionHeadPage: () => (
+    <SectionHead
+      level={1}
+      title="Account overview"
+      description="Your accounts in one place"
+      hint="Counted in UTC"
+      status={<Badge tone="success">live</Badge>}
+      actions={<Button>Manage accounts</Button>}
+    />
+  ),
+  sectionHeadWidget: () => <SectionHead level="h3" title="Failures by action" />,
+  sectionHeadDefault: () => <SectionHead title="Recent activity" />,
+  cardNodeTitle: () => (
+    <Card
+      title={
+        <span>
+          Recent <em>activity</em>
+        </span>
+      }
+      hint="Last 30 days"
+      actions={<Button>View all jobs</Button>}
+    >
       <p>42 calls</p>
     </Card>
   ),
@@ -251,7 +281,29 @@ export const cases: Record<string, () => JSX.Element> = {
   ),
   relativeTime: () => <RelativeTime at={CASE_DATA.at} now={() => CASE_DATA.now} tickMs={0} locale="en" />,
   codePanel: () => <CodePanel label="curl" code="curl -X POST /v1/users" />,
-  tableSkeleton: () => <TableSkeleton rows={2} columns={3} />,
+  tableSkeleton: () => (
+    <table>
+      <TableSkeleton rows={2} columns={[{}, { align: 'end' }, { blank: true }]} />
+    </table>
+  ),
+  tableSkeletonCount: () => (
+    <table>
+      <TableSkeleton columns={3} />
+    </table>
+  ),
+  listSkeleton: () => <ListSkeleton rows={3} />,
+  chartSkeleton: () => <ChartSkeleton height={160} legend={4} />,
+  chartSkeletonLine: () => <ChartSkeleton kind="line" />,
+  chartSkeletonFunnel: () => <ChartSkeleton kind="funnel" height={160} legend={4} />,
+  chartSkeletonSpark: () => <ChartSkeleton kind="spark" height={48} />,
+  mapSkeleton: () => <MapSkeleton width={960} height={470} paths={['M0 0L10 0L10 10Z', 'M20 20L30 20L30 30Z']} />,
+  mapSkeletonBlock: () => <MapSkeleton width={960} height={470} />,
+  blockSkeleton: () => <BlockSkeleton height={96} />,
+  cardRefreshing: () => (
+    <Card title="Usage" refreshing>
+      <p>42 calls</p>
+    </Card>
+  ),
   spinner: () => <Spinner label="Saving" />,
   pager: () => <Pager label="Pages" page={5} pages={10} onChange={() => undefined} />,
   stepper: () => <Stepper label="Setup" steps={['Account', 'Plan', 'Pay']} current={1} />,

@@ -26,7 +26,7 @@ export class WebhookEndpoints {
     const parsed = this.parseInput(input);
     const url = await this.checkUrl(parsed.url);
     const id = uuidv7();
-    const secret = generateSecret();
+    const secret = generateSecret(this.store.cfg.secretPrefix);
     const row = await this.store.deps.db.transaction(async (tx) => {
       const [inserted] = await this.store.endpointsOf(tx, actor.tenantId).insert({
         id,
@@ -45,7 +45,7 @@ export class WebhookEndpoints {
     return { endpoint: publicEndpoint(row), secret };
   }
 
-  /** Changes the URL, the event filter, the description or `active`. A new URL passes the URL check again. */
+  /** Changes the URL, the event filter, the description or `active`, and with `active: false` the `disabledReason`. A new URL passes the URL check again. */
   async updateEndpoint(actor: Actor, id: string, patch: EndpointPatch, opts: WriteOptions = {}): Promise<Endpoint> {
     if (opts.tx) return this.inTx(opts.tx).updateEndpoint(actor, id, patch);
     await this.store.authorize(actor, 'webhooks.write');
@@ -58,6 +58,7 @@ export class WebhookEndpoints {
     if (patch.active !== undefined) changes.active = parsed.active ?? true;
     // Turning an endpoint on again clears the mark of the service.
     if (changes.active === true) Object.assign(changes, { disabledAt: null, disabledReason: null });
+    if (parsed.disabledReason !== undefined) Object.assign(changes, this.disabledMark(patch, parsed.disabledReason));
     if (Object.keys(changes).length === 0) return publicEndpoint(current);
     const row = await this.store.deps.db.transaction(async (tx) => {
       const [updated] = await this.store.endpointsOf(tx, actor.tenantId).update(changes, eq(endpoints.id, id));
@@ -65,6 +66,16 @@ export class WebhookEndpoints {
       return this.changed(endpointUpdated, updated, tx);
     });
     return publicEndpoint(row);
+  }
+
+  /** The mark of a `disabledReason` patch. Null sets only the time. Throws `webhooks.endpoint.invalid` without `active: false`. */
+  private disabledMark(patch: EndpointPatch, reason: string | null): Partial<EndpointRow> {
+    if (patch.active !== false) {
+      throw new LaunchwrightError('webhooks.endpoint.invalid', 'The webhook endpoint input is invalid: disabledReason: give it with active: false.', {
+        context: { issues: ['disabledReason'] },
+      });
+    }
+    return { disabledAt: new Date(this.store.deps.io.now()), disabledReason: reason };
   }
 
   /** Removes an endpoint and its delivery log. A scheduled attempt then finds no delivery and stops. */
@@ -84,7 +95,7 @@ export class WebhookEndpoints {
     if (opts.tx) return this.inTx(opts.tx).rotateSecret(actor, id);
     await this.store.authorize(actor, 'webhooks.write');
     await this.store.requireEndpoint(actor.tenantId, id);
-    const secret = generateSecret();
+    const secret = generateSecret(this.store.cfg.secretPrefix);
     await this.store.deps.db.transaction(async (tx) => {
       const [row] = await this.store.endpointsOf(tx, actor.tenantId).update({ secret: this.store.deps.box.seal(secret, secretAad(id)) }, eq(endpoints.id, id));
       if (row !== undefined) await this.changed(secretRotated, row, tx);

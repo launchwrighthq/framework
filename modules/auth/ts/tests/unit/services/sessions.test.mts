@@ -3,7 +3,7 @@ import { AUDIT } from '@launchwrighthq/audit';
 import { RBAC } from '@launchwrighthq/rbac';
 import { type FakeClock, fakeClock } from '@launchwrighthq/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { deviceOf, SESSIONS, USERS } from '../../../src/index.mts';
+import { deviceOf, SESSIONS, type UserActivePayload, USERS, userActive } from '../../../src/index.mts';
 import { Jar, lastLinkToken, TENANT, type TestApp, testApp } from '../../support/app.mts';
 
 let t: TestApp;
@@ -160,5 +160,24 @@ describe('SessionService.clearCookie', () => {
     const sessions = t.app.get(SESSIONS);
     expect(sessions.clearCookie('gone')).toBeUndefined();
     expect(sessions.clearCookie()).toBe(`${sessions.cookieName()}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`);
+  });
+});
+
+describe('auth.user_active', () => {
+  it('emits one event per user and UTC day on the request that moves last_seen_at', async () => {
+    const seen: UserActivePayload[] = [];
+    t.app.events.on(userActive, (p) => {
+      seen.push(p);
+    });
+    const a = await signIn('ada@example.com');
+    const touchMs = 61_000;
+    await clock.advance(touchMs);
+    await a.get(t, '/auth/session');
+    await clock.advance(touchMs);
+    await a.get(t, '/auth/session');
+    await clock.advance(86_400_000);
+    await a.get(t, '/auth/session');
+    expect(seen.map((p) => p.day)).toEqual(['2026-11-11', '2026-11-12']);
+    expect(seen[0]).toMatchObject({ tenantId: TENANT, at: '2026-11-11T10:01:02.000Z' });
   });
 });

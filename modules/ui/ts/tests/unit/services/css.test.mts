@@ -81,6 +81,18 @@ describe('KIT_CSS', () => {
     expect(unstyled).toEqual([]);
   });
 
+  it('runs one shimmer for every placeholder and stops it under reduced motion', () => {
+    expect(KIT_CSS.match(/@keyframes [a-z-]+/g)?.filter((k) => /skeleton|shimmer/.test(k))).toEqual(['@keyframes lw-shimmer']);
+    const shimmer = KIT_CSS.split('\n').find((line) => line.includes('animation: lw-shimmer')) ?? '';
+    const reduced = KIT_CSS.slice(KIT_CSS.indexOf('@media (prefers-reduced-motion: reduce) {'));
+    const stop = reduced.slice(0, reduced.indexOf('\n}'));
+    for (const part of ['.lw-skeleton', '.lw-chart-skeleton__ghost', '.lw-map-skeleton__land']) {
+      expect(shimmer).toContain(part);
+      expect(stop).toContain(part);
+    }
+    expect(KIT_CSS.match(/animation: lw-shimmer/g)).toHaveLength(1);
+  });
+
   it('spaces the blocks of a tab panel and a card body', () => {
     expect(KIT_CSS).toContain('.lw-tabs__panel > * + * { margin-top: 20px; }');
     expect(KIT_CSS).toContain('.lw-card__body > * + * { margin-top: 16px; }');
@@ -96,6 +108,29 @@ describe('KIT_CSS', () => {
     // A wrapped tab list moves the active tab to another row, so the list scrolls and keeps one row.
     const list = rule(KIT_CSS, '.lw-tabs__list');
     expect([list.get('overflow-x'), list.get('flex-wrap')]).toEqual(['auto', undefined]);
+  });
+
+  it('centres the actions of a section head on the title line, in grid row 1', () => {
+    const layout = rule(KIT_CSS, '.lw-section-head__layout');
+    expect([layout.get('display'), layout.get('align-items'), layout.get('grid-template-areas')]).toEqual(['grid', 'center', '"line actions" "description description"']);
+    expect(rule(KIT_CSS, '.lw-section-head__line').get('grid-area')).toBe('line');
+    expect(rule(KIT_CSS, '.lw-section-head__actions').get('grid-area')).toBe('actions');
+    expect(rule(KIT_CSS, '.lw-section-head__description').get('grid-area')).toBe('description');
+  });
+
+  it('sizes the section head title at 28, 20 and 16 px by level', () => {
+    const sizes = ['h1', 'h2', 'h3'].map((tag) => rule(KIT_CSS, `.lw-section-head__title--${tag}`).get('font-size'));
+    expect(sizes).toEqual(['28px', '20px', '16px']);
+  });
+
+  it('moves the section head actions under the title at the left below 480 px of head width', () => {
+    expect(rule(KIT_CSS, '.lw-section-head').get('container')).toBe('lw-section-head / inline-size');
+    const query = '@container lw-section-head (width < 480px) {';
+    const narrow = KIT_CSS.slice(KIT_CSS.indexOf(query) + query.length);
+    expect(KIT_CSS).toContain(query);
+    expect(rule(narrow, '.lw-section-head__layout').get('grid-template-areas')).toBe('"line" "description" "actions"');
+    const actions = rule(narrow, '.lw-section-head__actions');
+    expect([actions.get('justify-content'), actions.get('margin-top')]).toEqual(['flex-start', '8px']);
   });
 
   it('wraps the items of a toggle group in a narrow parent', () => {

@@ -4,6 +4,18 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.27.0 (2026-12-13)
+
+### Fixes
+- give test templates the table map and renameBy of the app (f5885a9)
+- accept one default name for two tables under renameBy identity when the map tells them apart (d9836b5)
+- keep NULLS NOT DISTINCT and compare defaults by value in the first diff after adoption (20212be)
+
+## 0.26.0 (2026-12-13)
+
+### Features
+- add db.renameBy identity, which renames only the tables of table() (83d999b)
+
 ## 0.24.0 (2026-12-11)
 
 ### Breaking changes

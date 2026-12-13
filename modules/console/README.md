@@ -243,9 +243,10 @@ module and the endpoint. The approvals page shows the request of each kind with 
 per key from `describe()` of the config module. A feature flag (type `flag`) shows as a toggle
 with its rollout: every user, a percent of the users or tenants, or listed ids. Every save and
 every reset asks for a reason. Each save writes the `audit` row `console.settings.set`, and each
-reset `console.settings.reset`: entity `config`, the key as the entity id, `{ value }` in force
-before and after, and `meta` `{ reason, scope }` (a reset adds `removed`). A write to a custom
-scope adds `scopeId` to `meta`.
+reset `console.settings.reset` (config `console.settings.auditActions` renames both): entity `config`, the key as the entity id, `{ value }` in force
+before and after, and `meta` `{ reason, scope }` (a reset adds `removed`). The row also holds the
+reason in its `reason` column and the client address (`ctx.ip`) in its `ip` column. A write to a
+custom scope adds `scopeId` to `meta`.
 
 ### Audit page
 
@@ -463,6 +464,7 @@ Section `console`:
 | `modules` | `[]` | More installed modules, for pages of a module that has no provider yet. |
 | `preferences.maxBytes` | `16384` | The largest saved preference, as JSON. |
 | `queue.resultMaxBytes` | `65536` | The largest result that an operator saves with a confirmed effect, as JSON. A larger one gives `console.queue.result.size`. |
+| `settings.auditActions.set`, `settings.auditActions.reset` | `console.settings.set`, `console.settings.reset` | The audit actions of a settings change and a settings reset, for example `config.set` and `config.reset`. |
 | `routes.prefix`, `routes.disable`, `routes.replace` | none | Moves (the prefix replaces `/v1`), turns off or replaces a route by id. |
 | `routes.auth` | none | The auth methods of the route group, for example `session`. |
 

@@ -1,0 +1,14 @@
+# Changelog of `referrals`
+
+Each version has one section, newest first. An entry names a change that a project sees.
+A breaking change names its codemod in `codemods/<version>/` and its notes in
+`docs/upgrading/<version>.md`.
+
+## 0.27.0 (2026-12-13)
+
+### Features
+- add the referrals module with claims, a multi-level network and rewards (71039e5)
+
+### Fixes
+- match the package version to the framework version 0.26.0 (f0918a8)
+- match the package version to the framework version (31a2716)

@@ -230,9 +230,10 @@ valid in Python and the reverse. The console viewer is `auditConsole` of `@launc
 `console` module, and its leaf is `audit.read`. A bad cursor throws `audit.query.cursor`, and a bad
 page limit throws `db.page.invalid`.
 
-`order` also sorts by `at`, `actor` (the actor user id) or `action`. A field name sorts ascending,
-and a leading `-` sorts descending, so `desc` is `-at` and `asc` is `at`. Rows with the same actor or
-action follow by `(at, id)` in the same direction. Another order throws `audit.query.order`. A cursor
+`order` also sorts by `at`, `actor` (the actor user id), `action` or `entity`. A field name sorts
+ascending, and a leading `-` sorts descending, so `desc` is `-at` and `asc` is `at`. Rows with the
+same value follow by `(at, id)` in the same direction. A row with no entity sorts as an empty text,
+so it comes first ascending. Another order throws `audit.query.order`. A cursor
 holds the sort value too, so a cursor of another order throws `audit.query.cursor`.
 
 `offset` skips rows for a page by number. This call gives rows 21 to 30, sorted by actor:
@@ -243,6 +244,14 @@ const third = await app.get(AUDIT).query({ tenantId, order: 'actor', offset: 20,
 
 An offset that is not an integer of 0 or more throws `audit.query.offset`. So does an offset above 0
 with a cursor.
+
+`count(filters)` gives the number of rows that match the filters of a query, for a total and a
+page count beside an offset page:
+
+```ts
+const total = await app.get(AUDIT).count({ tenantId, action: 'notes.publish' });
+const pages = Math.max(1, Math.ceil(total / 10));
+```
 
 ### Filter Values {#filter-values}
 
@@ -262,12 +271,25 @@ An absent `tenantId` throws `db.tenant.missing`, and another field throws `audit
 
 ### CSV Export {#csv-export}
 
-`exportCsv(filters, { actor?, ip? })` gives the rows that match the filters of `query`, `q` and
+`exportCsv(filters, { actor?, ip?, columns? })` gives the rows that match the filters of `query`, `q` and
 `order` included, as CSV. It takes every `order` of `query`, and no `offset` or cursor. The CSV
 has the header `CSV_HEADER` and `\r\n` line ends. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a
 leading `'`. So a spreadsheet does not run it. More than `audit.exportMax` (10000) rows throw
 `audit.export.too-large` and write nothing. With `actor`, the export records an `audit.export` row
 with the filters and the count.
+
+`columns` replaces the header and the cells. Each column is `{ name, value(row) }`, and `value` gives
+a string or null for one `AuditEntry`. The formula guard applies to each cell:
+
+```ts
+const csv = await audit.exportCsv({ tenantId, action }, {
+  columns: [
+    { name: 'created_at', value: (r) => r.at.toISOString() },
+    { name: 'operator', value: (r) => r.actorId },
+    { name: 'target', value: (r) => (r.entity === null ? null : `${r.entity}:${r.entityId}`) },
+  ],
+});
+```
 
 ## Retention {#retention}
 
@@ -326,8 +348,10 @@ more = await log.query(AuditQuery(tenant_id=tenant_id, q="publish", order="asc",
 ```
 
 `AuditQuery` takes `offset=0`, and its `order` is one of `Order`: `desc` (None), `asc`, `at`,
-`-at`, `actor`, `-actor`, `action` or `-action`. `AuditLog.distinct(field, tenant_id=, q=, limit=)`
-and `distinct_sync(session, field, ...)` give the filter values, a list of text.
+`-at`, `actor`, `-actor`, `action`, `-action`, `entity` or `-entity`.
+`AuditLog.distinct(field, tenant_id=, q=, limit=)` and `distinct_sync(session, field, ...)` give
+the filter values, a list of text. `AuditLog.count(f)` and `count_sync(session, f)` give the number
+of rows that match the filters of `f`.
 
 `AuditLog.query`, `query_sync(session, f)`, `export_csv(f, actor=, ip=)` and
 `export_csv_sync(session, f, actor=, ip=)` take the table, `maxLimit` and `exportMax` of the

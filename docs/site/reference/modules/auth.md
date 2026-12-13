@@ -23,6 +23,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | Methods | token `AUTH_METHODS`, `AuthMethodManager`; `MagicLinkMethod`, `EmailOtpMethod`, `PasswordMethod`, `TelegramInitDataMethod`, `TelegramOidcMethod`, `GoogleMethod`, `FakeMethod`; contract `AuthMethod` |
 | Sessions | token `SESSIONS`, `SessionService`: `create`, `verify`, `list`, `end`, `endAll`, `endWhere`, `revoke`, `revokeAll`, `actorOf` |
 | Users | token `USERS`, `UserRepository`: `find`, `canonical`, `findByEmail`, `create`, `setStatus`, `setTimezone`, `link`, `unlink`, `resolve` |
+| New users | token `USER_CREATED_HOOKS`, `UserCreatedHookRegistry`, contract `UserCreatedHook`: a sign-in that creates a user runs each hook in the transaction of the user row, with the visitor of the request; a failed hook rolls the user back. `resolve` takes the same step as `opts.created`. |
 | Account state | binds `ACCOUNTS` of the kernel: `blocked` for a blocked user, `deleted` for a missing or merged one, else `active`. The `api` module reads it. |
 | Devices | token `DEVICES`, `DeviceService`: `seen`, `list`, `rename`, `forget`, `timezoneOf` |
 | Visitors | token `VISITORS`, `VisitorService`: `ensure`, `find`, `touch`, `attach`, `claimFor`, `redeemClaim`, `setPending`, `takePending`, `purge` |
@@ -43,6 +44,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `accounts.header` | `string` | optional | The request header whose user id picks the acting account of one cookie request, for example `x-app-account`. None turns it off. See [Acting account per request](#acting-account-per-request). |
+| `accounts.headerValue` | `id \| email` | `"id"` | What the `accounts.header` value names: `id`, the user id, or `email`, the email of the user. |
 | `accounts.maxPerDevice` | `integer` | `1` | Signed-in accounts per browser. 1 turns multi-account off. |
 | `baseUrl` | `string` | optional | The origin of links in emails and of the OIDC `redirect_uri`. |
 | `countryHeader` | `string` | optional | A header of a trusted proxy with the country code, for example `cf-ipcountry`. Since v0.2 it counts only after a trusted proxy, as `edge.country`. |

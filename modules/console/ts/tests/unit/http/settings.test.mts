@@ -148,3 +148,14 @@ describe('the settings routes with a key that only Python declares', () => {
     expect((await fields()).find((f) => f.key === BATCH)).toMatchObject({ effective: 16, source: 'global' });
   });
 });
+
+describe('the settings routes with console.settings.auditActions', () => {
+  it('writes the audit actions of the config for a change and a reset', async () => {
+    const auditActions = { set: 'config.set', reset: 'config.reset' };
+    t = await bootConsole({ providers: [scopedProject], config: { config: { refreshMs: 0, listen: false, scopes: ['team'] }, console: { settings: { auditActions } } } });
+    expect((await t.call(OWNER.userId, '/v1/console/settings/mail.region', json('PUT', { value: 'us', reason: 'move' }))).status).toBe(200);
+    expect((await t.call(OWNER.userId, '/v1/console/settings/mail.region/reset', json('POST', { reason: 'back' }))).status).toBe(200);
+    const page = await t.app.get(AUDIT).query({ tenantId: T1, entity: 'config', limit: 10 });
+    expect(page.rows.map((r) => r.action)).toEqual([auditActions.reset, auditActions.set]);
+  });
+});
