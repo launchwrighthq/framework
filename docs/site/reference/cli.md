@@ -100,6 +100,12 @@ The commands of the `lw` CLI, grouped by module.
 | `lw config set` | module config: lw config export\|types\|get\|set\|reset\|list\|history\|import |
 | `lw config types` | module config: lw config export\|types\|get\|set\|reset\|list\|history\|import |
 
+## console {#console}
+
+| Command | Summary |
+|---|---|
+| `lw console build` | module console: lw console build |
+
 ## db {#db}
 
 | Command | Summary |

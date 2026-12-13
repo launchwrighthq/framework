@@ -18,10 +18,10 @@ React operator console: shell, sidebar and routes from page meta and permissions
 
 | Import | Runs in | Content |
 |---|---|---|
-| `@launchwrighthq/console` | server | `consoleProvider`, `consoleRoutes(app, { extensions })`, `queueConsole`, `consoleQueuePermissions`, `CONSOLE_QUEUE_WAKE`, `CONSOLE_PREFERENCES`, table `preferences`, the `console.*` leaves, the wire types (`Me`, `RoleView`, `SettingView`, the queue page shapes and more, also `ApprovalView` and the tenancy page shapes) |
-| `@launchwrighthq/console/react` | browser | `ConsoleApp`, the router, the kit, `HeaderItemDef`, `HeaderItems`, `consolePage`, `discoveredPages`, `sectionPages`, `consoleRedirects`, `BulkBar`, `ConsoleSignIn`, `createConsoleSignInClient`, `nextPath`, `signInHref`, `signInFailure`, `defineWidget`, `defineUserTab`, `defineReview`, `genericPages()`, `CONSOLE_CSS` |
+| `@launchwrighthq/console` | server | `consoleProvider`, `consoleRoutes(app, { extensions })`, `CONSOLE_KINDS`, `twinEndpoint`, `twinEndpoints`, `twinRoutes`, `stampTwinScope`, `consoleHostGate`, `queueConsole`, `consoleQueuePermissions`, `CONSOLE_QUEUE_WAKE`, `CONSOLE_PREFERENCES`, table `preferences`, the `console.*` leaves, the wire types (`Me`, `RoleView`, `SettingView`, the queue page shapes and more, also `ApprovalView` and the tenancy page shapes) |
+| `@launchwrighthq/console/react` | browser | `ConsoleApp`, `ConsoleEnter`, `landingPath`, the router, the kit, `HeaderItemDef`, `HeaderItems`, `consolePage`, `discoveredPages`, `sectionPages`, `consoleRedirects`, `BulkBar`, `ConsoleSignIn`, `createConsoleSignInClient`, `nextPath`, `signInHref`, `signInFailure`, `defineWidget`, `defineUserTab`, `defineReview`, `genericPages()`, `CONSOLE_CSS` |
 | `@launchwrighthq/console/sign-in` | browser, tests | `createConsoleSignInClient`, `cookieValue` and their types, with no JSX. A package with another JSX setup (Solid) imports the sign-in client from here. |
-| `@launchwrighthq/console/vite` | build | `bundleGuard({ forbid })`, `tenantConsole()`, `PLATFORM_PAGES`, `pageDiscovery()`, `PAGES_MODULE` |
+| `@launchwrighthq/console/vite` | build | `bundleGuard({ forbid })`, `tenantConsole()`, `PLATFORM_PAGES`, `pageDiscovery()`, `PAGES_MODULE`, `consoleKind({ kind })`, `kindGuard`, `buildConsoleKind`, `consoleKindsPlugin` (ESLint) |
 | `@launchwrighthq/console/analytics` | server | `analyticsConsole`: online users from `presence` of `analytics` |
 | `@launchwrighthq/console/audit` | server | `auditConsole`: the audit log viewer and its filter menus on `AUDIT` of `audit`. It registers the leaf `audit.read`. Schemas `auditRowSchema`, `auditPageSchema`, `auditFiltersSchema`, lists `AUDIT_ORDERS`, `AUDIT_FILTER_FIELDS` |
 | `@launchwrighthq/console/testing` | tests | `bootConsoleTest({ providers, tables, extensions })`: the console routes on PGlite, `call(user, path)`, `grant(userId, leaves)` |
@@ -31,6 +31,7 @@ React operator console: shell, sidebar and routes from page meta and permissions
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `environment` | `string` | optional | The name on the environment badge. `production` is red. |
+| `host` | `string` | optional | The host of the operator console. A console kind may not take it as its own host (`console.kind.host`). |
 | `modules` | `array` | `[]` | More installed modules, for pages of a module that has no provider yet. |
 | `preferences.maxBytes` | `integer` | `16384` | The largest saved preference, as JSON. |
 | `queue.resultMaxBytes` | `integer` | `65536` | The largest result that an operator saves with a confirmed effect, as JSON. A larger one gives `console.queue.result.size`. |
@@ -45,6 +46,10 @@ React operator console: shell, sidebar and routes from page meta and permissions
 ## Tables {#tables}
 
 - `console.preferences`
+
+## Commands {#commands}
+
+- `lw console build`
 
 ## Guides {#guides}
 
