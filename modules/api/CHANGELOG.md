@@ -4,6 +4,12 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.28.0 (2026-12-13)
+
+### Features
+- add the options an app needs to keep its recorded API, OAuth and MCP answers (278d16d)
+- add oauth.tokenPrefixes to mint and accept OAuth tokens of a set prefix (999cf0e)
+
 ## 0.26.0 (2026-12-13)
 
 ### Features
