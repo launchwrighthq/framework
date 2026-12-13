@@ -1,8 +1,2 @@
 # Console pages of other modules that still draw a raw lw-console-table, as `<path> <reason>`. The list only shrinks.
 # Each file moves to DataGrid with `rows` and `plain`, then leaves the list.
-modules/abtests/ts/src/console/services/abtests.page.tsx not moved yet: three tables of people and goals per test
-modules/broadcasts/ts/src/console/services/broadcasts.page.tsx not moved yet: the campaign list and two stats tables
-modules/mail/ts/src/console/services/mail.page.tsx not moved yet: the mail outbox
-modules/modals/ts/src/console/services/modals.page.tsx not moved yet: the list of modals
-modules/modals/ts/src/console/services/user-modals.page.tsx not moved yet: the modals tab of the user page
-modules/ratelimit/ts/src/console/services/ratelimit.page.tsx not moved yet: the policies and the buckets of a policy

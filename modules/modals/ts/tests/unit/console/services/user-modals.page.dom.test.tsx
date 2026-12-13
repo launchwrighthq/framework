@@ -1,5 +1,5 @@
 // The modals tab of a user: the last modals that the user saw.
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { UserModals } from '../../../../src/console/services/user-modals.page.tsx';
 import { fakeConsole, WithConsole } from '../../../support/console.tsx';
@@ -17,7 +17,8 @@ describe('UserModals', () => {
         <UserModals userId={USER} />
       </WithConsole>,
     );
-    const row = (await screen.findByText('offer')).closest('tr');
+    const table = await screen.findByRole('table', { name: 'Modals of the user' });
+    const row = (await within(table).findByText('offer')).closest('tr');
     expect([...(row?.querySelectorAll('td') ?? [])].map((c) => c.textContent)).toEqual([SHOW.at, 'offer', 'b', 'secondary', 'telegram']);
   });
 

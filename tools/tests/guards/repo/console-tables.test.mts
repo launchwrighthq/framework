@@ -8,8 +8,8 @@ import { describe, expect, it } from 'vitest';
 import { ROOT } from '../../../repo/framework-config.mts';
 
 const ALLOW_LIST = join('tools', 'fixtures', 'console-tables', 'allowed.txt');
-/** The allow list only shrinks: this is its size when the guard landed. */
-const ALLOWED_MAX = 6;
+/** The allow list only shrinks, and it is empty: every console page draws a DataGrid. */
+const ALLOWED_MAX = 0;
 const RAW_TABLE = /<table\b[^>]*className=["'{][^>]*\blw-console-table\b/;
 const SOURCE = /\.(?:tsx|mts)$/;
 
