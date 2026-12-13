@@ -15,7 +15,7 @@ import { installedPgliteVersion, memoryPglite } from '../services/memory-pglite.
 import { checkTableMap, type RenameBy, type TableMap } from '../services/names.mts';
 import { cleanBeforeRollback } from './committed.mts';
 import { DB } from '../tokens.mts';
-import { applySchema, rawFs, schemaHash, type SchemaSource, sourceDatabase, checkoutRoot } from './template.mts';
+import { applySchema, rawFs, schemaHash, type SchemaSource, sourceDatabase, sourceMap, checkoutRoot } from './template.mts';
 
 /** The version of the installed PGlite: a new version builds a new snapshot. */
 export const PGLITE_VERSION = installedPgliteVersion();
@@ -89,7 +89,7 @@ export async function pgliteSnapshot(source: SchemaSource, cacheDir: string = sn
   return withSnapshotLock(`${file}.lock`, async () => {
     if (fs.existsSync(file)) return { file, built: false };
     const client = memoryPglite();
-    const db = pgliteDb(client);
+    const db = pgliteDb(client, sourceMap(source), undefined, source.renameBy);
     let tar: Buffer;
     try {
       await applySchema(db, source);
@@ -120,7 +120,7 @@ export async function snapshotDb(source: SchemaSource, cacheDir: string = snapsh
     blob = new Blob([fs.readFileSync(file)]);
     snapshotBlobs.set(file, blob);
   }
-  return pgliteDb(new PGlite({ loadDataDir: blob }));
+  return pgliteDb(new PGlite({ loadDataDir: blob }), sourceMap(source), undefined, source.renameBy);
 }
 
 /**
@@ -191,7 +191,7 @@ async function baseDb(opts: TestDbOptions): Promise<Db> {
     const url = await sourceDatabase(opts, undefined, expect.getState().testPath);
     const client = new pg.Client({ connectionString: url });
     await client.connect();
-    const db = pgClientDb(client);
+    const db = pgClientDb(client, sourceMap(opts), opts.renameBy);
     await cleanBeforeRollback(db, url);
     return db;
   }

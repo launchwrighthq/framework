@@ -25,7 +25,7 @@ import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { RUNTIME_DEFAULTS } from './columns.mts';
 import { addEnum, enumOf } from './enums.mts';
 import { type JsonNull, jsonNullOf, type RuntimeDefault, runtimeDefaultOf } from './runtime.mts';
-import { checkDefaultNames, defaultTableName, resolveTableName, type TableMap, tableIdentifier } from './names.mts';
+import { checkDefaultNames, defaultTableName, type RenameBy, resolveTableName, type TableMap, tableIdentifier } from './names.mts';
 import { type PersonalWipe, personalOf, uniqueColumnNames, wipeOf } from './personal.mts';
 import { normalizeSql } from './sql-text.mts';
 import { type AnyLwTable, isLwTable, metaOf } from './table.mts';
@@ -77,6 +77,8 @@ export interface SnapshotUnique {
   /** Null: Drizzle names it `<table>_<columns>_unique`. */
   name: string | null;
   columns: string[];
+  /** True for UNIQUE NULLS NOT DISTINCT (`.nullsNotDistinct()`). Absent: two NULLs are distinct. */
+  nullsNotDistinct?: true;
 }
 
 export interface SnapshotForeignKey {
@@ -318,7 +320,11 @@ function snapshotTableUnderMap(t: AnyLwTable, map: TableMap): SnapshotTable {
     primaryKey: pk?.columns.map((c) => c.name) ?? [],
     ...(pk?.name ? { primaryKeyName: pk.name } : {}),
     indexes,
-    uniques: config.uniqueConstraints.map((u) => ({ name: u.name ?? null, columns: u.columns.map((c) => c.name) })),
+    uniques: config.uniqueConstraints.map((u) => ({
+      name: u.name ?? null,
+      columns: u.columns.map((c) => c.name),
+      ...(u.nullsNotDistinct ? { nullsNotDistinct: true as const } : {}),
+    })),
     foreignKeys,
     ...(checks.length > 0 ? { checks } : {}),
   };
@@ -367,9 +373,10 @@ function mergeEntries(a: SnapshotTable, b: SnapshotTable): SnapshotTable {
 /**
  * Builds the snapshot of a set of tables. A base table and its extensions merge into one entry.
  * Names come from `map` (default: the empty map, so every table keeps its default name). Two
- * identities with one default name throw `db.table.ambiguous`, also when the map renames one.
+ * identities with one default name throw `db.table.ambiguous`. With `renameBy` `identity`, such a
+ * pair passes when the map gives the two tables two names (`checkDefaultNames`).
  */
-export function buildSnapshot(tables: Iterable<AnyLwTable>, map: TableMap = {}): Snapshot {
+export function buildSnapshot(tables: Iterable<AnyLwTable>, map: TableMap = {}, renameBy: RenameBy = 'name'): Snapshot {
   const byIdentity = new Map<string, SnapshotTable>();
   const enums = new Map<string, string[]>();
   for (const t of tables) {
@@ -384,7 +391,7 @@ export function buildSnapshot(tables: Iterable<AnyLwTable>, map: TableMap = {}):
     byIdentity.set(id, prev ? mergeEntries(prev, entry) : entry);
   }
   const list = [...byIdentity.values()].sort((a, b) => (a.identifier < b.identifier ? -1 : a.identifier > b.identifier ? 1 : 0));
-  checkDefaultNames(list);
+  checkDefaultNames(list, map, renameBy);
   const names = new Map<string, SnapshotTable>();
   for (const t of list) {
     const other = names.get(t.name);
@@ -455,7 +462,8 @@ export function tablesFromSnapshot(snapshot: Snapshot): Record<string, PgTable> 
       }
       for (const u of t.uniques) {
         const cols = u.columns.map((c) => byColumn(self, c)) as [PgColumn, ...PgColumn[]];
-        extra.push((u.name ? unique(u.name) : unique()).on(...cols));
+        const built = (u.name ? unique(u.name) : unique()).on(...cols);
+        extra.push(u.nullsNotDistinct ? built.nullsNotDistinct() : built);
       }
       if (t.primaryKey.length > 0) {
         const columns = t.primaryKey.map((c) => byColumn(self, c)) as [AnyPgColumn, ...AnyPgColumn[]];
@@ -525,7 +533,7 @@ export function renderSchemaTs(snapshot: Snapshot): string {
       const where = i.where !== undefined ? `.where(sql.raw(${lit(i.where)}))` : '';
       extra.push(`${i.unique ? 'uniqueIndex' : 'index'}(${i.name ? lit(i.name) : ''}).on(${cols(i.columns, i.desc, i.nullsFirst)})${where}`);
     }
-    for (const u of t.uniques) extra.push(`unique(${u.name ? lit(u.name) : ''}).on(${cols(u.columns)})`);
+    for (const u of t.uniques) extra.push(`unique(${u.name ? lit(u.name) : ''}).on(${cols(u.columns)})${u.nullsNotDistinct ? '.nullsNotDistinct()' : ''}`);
     if (t.primaryKey.length > 0) extra.push(`primaryKey({ ${t.primaryKeyName ? `name: ${lit(t.primaryKeyName)}, ` : ''}columns: [${cols(t.primaryKey)}] })`);
     for (const fk of t.foreignKeys) {
       const target = ident.get(fk.table) ?? fk.table;
@@ -551,6 +559,8 @@ export interface MergeOptions {
   snapshot?: string;
   /** The table map. Default: the empty map. */
   tables?: TableMap;
+  /** How the queries apply the map (config `db.renameBy`), for `checkDefaultNames`. Default `name`. */
+  renameBy?: RenameBy | undefined;
 }
 
 /** The `.mts` files of `dir`, sorted by name. A missing folder gives none. */
@@ -572,11 +582,11 @@ export async function mtsFiles(dir: string): Promise<string[]> {
 export const SCHEMA_SOURCE = { code: 'db.schema.import', what: 'schema source' };
 
 /** Imports each source (a file path or a package specifier such as `@launchwrighthq/auth/schema`) and builds the snapshot. */
-export async function collectSnapshot(sources: string[], opts: Pick<MergeOptions, 'cwd' | 'tables'> = {}): Promise<Snapshot> {
+export async function collectSnapshot(sources: string[], opts: Pick<MergeOptions, 'cwd' | 'tables' | 'renameBy'> = {}): Promise<Snapshot> {
   const cwd = opts.cwd ?? process.cwd();
   const tables: AnyLwTable[] = [];
   for (const source of sources) tables.push(...tablesOf(await importSource(source, cwd, SCHEMA_SOURCE), source));
-  return buildSnapshot(tables, opts.tables ?? {});
+  return buildSnapshot(tables, opts.tables ?? {}, opts.renameBy);
 }
 
 /** The snapshot file that `lw db schema` writes, relative to the project folder. */

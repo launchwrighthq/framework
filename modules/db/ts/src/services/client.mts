@@ -356,9 +356,12 @@ function pgliteDbIn(client: PGlite, ctx: DbContext): Db {
   return wrap(pgliteOrm(client, ctx.sqlDialect), ctx, { kind: 'pglite', client }, once(() => client.close()));
 }
 
-/** A Db over one connected node-postgres client: no pool and no idle timer. `close()` ends the client. */
-export function pgClientDb(client: pg.Client): Db {
-  const ctx = contextOf('pg', {}, DEFAULT_SCHEMA);
+/**
+ * A Db over one connected node-postgres client: no pool and no idle timer. `close()` ends the
+ * client. Its queries name each table under `map`, applied as `renameBy` says.
+ */
+export function pgClientDb(client: pg.Client, map: TableMap = {}, renameBy: RenameBy = 'name'): Db {
+  const ctx = contextOf('pg', map, DEFAULT_SCHEMA, DELETE_CHUNK, renameBy);
   return wrap(pgOrm(client, ctx.sqlDialect), ctx, { kind: 'client', client }, once(() => client.end()));
 }
 

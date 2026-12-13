@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.0 (2026-12-13)
+
+### Features
+- keep the results of a stopped run and name crashed files (45212fb)
+
 ## 0.26.0 (2026-12-13)
 
 ### Features

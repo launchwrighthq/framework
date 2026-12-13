@@ -4,6 +4,25 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.27.0 (2026-12-13)
+
+### Features
+- gate: run the playground suite as a devbox runner step (e904b7c)
+- playground: turn on referrals with a product reward kind (c0df59c)
+
+### Fixes
+- gate: give the preset the absolute path of the runner's reporter (4d43882)
+- tests: wait for child processes before the temp folder cleanup (93c2a49)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `auth` | 0.27.0 | [CHANGELOG.md](modules/auth/CHANGELOG.md) |
+| `ci` | 0.27.0 | [CHANGELOG.md](modules/ci/CHANGELOG.md) |
+| `console` | 0.27.0 | [CHANGELOG.md](modules/console/CHANGELOG.md) |
+| `db` | 0.27.0 | [CHANGELOG.md](modules/db/CHANGELOG.md) |
+| `referrals` | 0.27.0 | [CHANGELOG.md](modules/referrals/CHANGELOG.md) |
+| `testing` | 0.27.0 | [CHANGELOG.md](modules/testing/CHANGELOG.md) |
+
 ## 0.26.0 (2026-12-13)
 
 ### Features

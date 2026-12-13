@@ -5,7 +5,7 @@ import pg from 'pg';
 import { afterAll, beforeEach, expect } from 'vitest';
 import { type Db, pgClientDb } from '../services/client.mts';
 import { migrationsTable } from '../services/migrate.mts';
-import { type SchemaSource, sourceDatabase } from './template.mts';
+import { type SchemaSource, sourceDatabase, sourceMap } from './template.mts';
 
 export interface CommittedDb {
   /** A connection to the worker database. Its writes commit. */
@@ -70,7 +70,7 @@ export async function committedDb(source: SchemaSource = {}): Promise<CommittedD
   const url = await sourceDatabase(source, undefined, expect.getState().testPath);
   const client = new pg.Client({ connectionString: url });
   await client.connect();
-  const db = pgClientDb(client);
+  const db = pgClientDb(client, sourceMap(source), source.renameBy);
   beforeEach(async () => {
     await truncateFilled(db);
     cleanUrls().delete(url);

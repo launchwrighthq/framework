@@ -13,9 +13,9 @@ import { DB, TABLE_MAP, TENANT_SCOPE } from './tokens.mts';
  * `DB` names each table under the map of its app, so two apps with two maps work in one process.
  * Code outside a query reads a name with `db.tableName()` or from `TABLE_MAP`.
  * The `observe` vitals line starts the vitals of `DB` with `watchDbVitals`.
- * `boot` fails with `db.table.ambiguous` when two tables of the process have one default name. It
- * runs `select 1`, so a bad URL fails at boot, and fails on a pending migration when
- * `db.migrations` is set.
+ * `boot` fails with `db.table.ambiguous` when two tables of the process have one default name,
+ * unless `db.renameBy` is `identity` and `db.tables` gives them two names. It runs `select 1`, so
+ * a bad URL fails at boot, and fails on a pending migration when `db.migrations` is set.
  */
 export const dbProvider = provider({
   name: 'db',
@@ -35,7 +35,7 @@ export const dbProvider = provider({
     const cfg = app.get(CONFIG).section<DbConfig>('db');
     const envFile = app.config.envFile;
     try {
-      checkDefaultNames(registeredTables().map(metaOf));
+      checkDefaultNames(registeredTables().map(metaOf), cfg.tables, cfg.renameBy);
     } catch (cause) {
       if (!(cause instanceof LaunchwrightError)) throw cause;
       throw new BootError(cause.code, `Boot failed in module "db": ${cause.message}`, { cause, context: { ...cause.context, module: 'db', key: 'db.tables', envFile } });

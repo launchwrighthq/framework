@@ -20,6 +20,9 @@ export const KIT_BASELINE = `drizzle-kit:${KIT_TAGS.at(-1)}`;
 /** A drizzle-kit history of one migration: `events`, with two identity columns, a check constraint and a partial index. */
 export const KIT_IDENTITY_HISTORY = join(FIXTURES, 'drizzle-kit-identity');
 
+/** A drizzle-kit history of one migration: `counters`, with number and boolean defaults and a UNIQUE NULLS NOT DISTINCT. */
+export const KIT_DEFAULTS_HISTORY = join(FIXTURES, 'drizzle-kit-defaults');
+
 /** A copy of KIT_HISTORY in the worker temp folder, for a test that changes it. */
 export async function kitHistoryCopy(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'lw-db-kit-'));

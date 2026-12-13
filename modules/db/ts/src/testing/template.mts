@@ -15,17 +15,22 @@ import { kitAdopt, readKitHistory } from '../services/adopt.mts';
 import { createDb, type Db } from '../services/client.mts';
 import { diffSnapshots, EMPTY_SNAPSHOT, migrationFiles } from '../services/diff.mts';
 import { migrate } from '../services/migrate.mts';
+import { checkTableMap, type RenameBy, type TableMap } from '../services/names.mts';
 import { buildSnapshot } from '../services/snapshot.mts';
 import type { AnyLwTable } from '../services/table.mts';
 
 /**
  * The schema of a test database: a migration folder, or tables. Neither gives an empty schema.
  * `adopt` (config `db.adopt`) goes with `migrations`: `migrate()` adopts that history first.
+ * `tableMap` and `renameBy` (config `db.tables` and `db.renameBy`) name the tables that the schema
+ * makes and the tables of each query of the test Db.
  */
 export interface SchemaSource {
   migrations?: string;
   tables?: AnyLwTable[];
   adopt?: AdoptConfig | undefined;
+  tableMap?: TableMap | undefined;
+  renameBy?: RenameBy | undefined;
 }
 
 /** Every test session gets these settings, so a leaked lock or transaction fails with a name. */
@@ -51,6 +56,11 @@ function shortHash(text: string): string {
   return sha256(text).slice(0, 8);
 }
 
+/** The table map of `source`, checked: a bad name throws `db.table.name`. */
+export function sourceMap(source: SchemaSource): TableMap {
+  return checkTableMap(source.tableMap ?? {});
+}
+
 function checkSource(source: SchemaSource): void {
   if (source.migrations !== undefined && source.tables !== undefined) {
     throw new LaunchwrightError('db.testing.schema', 'Give a test database either migrations or tables, not both.');
@@ -67,7 +77,7 @@ function checkSource(source: SchemaSource): void {
  */
 export async function schemaHash(source: SchemaSource): Promise<string> {
   checkSource(source);
-  if (source.tables !== undefined) return shortHash(JSON.stringify(buildSnapshot(source.tables)));
+  if (source.tables !== undefined) return shortHash(JSON.stringify(buildSnapshot(source.tables, source.tableMap, source.renameBy)));
   let text = '';
   const kit = kitAdopt(source.adopt);
   if (kit !== undefined) {
@@ -81,7 +91,7 @@ export async function schemaHash(source: SchemaSource): Promise<string> {
 
 /** Creates the tables in `db`, under the table map of `db`, with the SQL that `lw db diff` would write for them. */
 export async function createTables(db: Db, tables: AnyLwTable[]): Promise<void> {
-  for (const statement of await diffSnapshots(EMPTY_SNAPSHOT, buildSnapshot(tables, db.tables))) {
+  for (const statement of await diffSnapshots(EMPTY_SNAPSHOT, buildSnapshot(tables, db.tables, db.renameBy))) {
     await db.execute(sql.raw(statement));
   }
 }
@@ -306,7 +316,7 @@ export async function sourceTemplate(source: SchemaSource, file?: string): Promi
   }
   return templateDatabase(serverUrl(), schema, {
     build: async (templateUrl) => {
-      const db = await createDb({ driver: 'pg', url: templateUrl });
+      const db = await createDb({ driver: 'pg', url: templateUrl, tables: source.tableMap, renameBy: source.renameBy });
       try {
         await applySchema(db, source);
       } finally {

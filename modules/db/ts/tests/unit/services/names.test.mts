@@ -4,6 +4,7 @@ import { count, eq, getTableName, sql } from 'drizzle-orm';
 import { alias, pgTable, text } from 'drizzle-orm/pg-core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createDb, type Db, DB, dbProvider, scopedQuery, setTableMap, TABLE_MAP, tableName, tenantScope } from '../../../src/index.mts';
+import { checkDefaultNames } from '../../../src/services/names.mts';
 import { createTables, createTestDb } from '../../../src/testing/index.mts';
 import { sessions, users } from '../../support/auth-schema.mts';
 
@@ -167,5 +168,30 @@ describe('table map by identity', () => {
   it('refuses a chained map with renameBy identity too', async () => {
     const chained = { auth: { users: 'auth_sessions', sessions: 's' } };
     await expect(createDb({ driver: 'pglite', tables: chained, renameBy: 'identity' })).rejects.toMatchObject({ code: 'db.table.chain' });
+  });
+});
+
+describe('checkDefaultNames', () => {
+  const pair = [
+    { module: 'audit', key: 'log' },
+    { module: 'app', key: 'audit_log' },
+  ];
+
+  it('accepts two tables with one default name under renameBy identity when the map renames one', () => {
+    expect(() => checkDefaultNames(pair, { audit: { log: 'audit_events' } }, 'identity')).not.toThrow();
+  });
+
+  it.each([
+    ['identity', 'no map', {}, 'Both have the name audit_log. Give one of them another name in db.tables.'],
+    ['identity', 'a map that gives both one name', { audit: { log: 'events' }, app: { audit_log: 'events' } }, 'Both have the name events. Give one of them another name in db.tables.'],
+    ['name', 'a map that renames one', { audit: { log: 'audit_events' } }, 'Rename the key of one table.'],
+  ] as const)('refuses two tables with one default name under renameBy %s and %s', (renameBy, _, map, fix) => {
+    expect(() => checkDefaultNames(pair, map, renameBy)).toThrow(
+      expect.objectContaining({
+        code: 'db.table.ambiguous',
+        message: `Tables app.audit_log and audit.log share the default name audit_log. ${fix}`,
+        context: { name: 'audit_log', tables: ['app.audit_log', 'audit.log'] },
+      }),
+    );
   });
 });
