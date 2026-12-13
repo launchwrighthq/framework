@@ -90,12 +90,14 @@ type Json = Record<string, unknown>;
  * the way a project edits its config file, and never changes a framework file.
  */
 export function configWith(edit: (config: Json & { modules: Record<string, Json>; drivers: Record<string, Record<string, string>> }) => void): Json {
-  const copy = structuredClone({ ...projectConfig, modules: { ...projectConfig.modules, auth: { ...projectConfig.modules.auth, routes: { ...projectConfig.modules.auth.routes, replace: {} } } } }) as Json & {
+  const modules = { ...projectConfig.modules, auth: { ...projectConfig.modules.auth, routes: { ...projectConfig.modules.auth.routes, replace: {} } }, audience: {} };
+  const copy = structuredClone({ ...projectConfig, modules }) as Json & {
     modules: Record<string, Json>;
     drivers: Record<string, Record<string, string>>;
   };
-  // structuredClone drops functions, so the replaced handler goes back in by reference.
+  // structuredClone refuses functions, so the replaced handler and the audience extension go back in by reference.
   (copy.modules['auth'] as { routes: { replace: unknown } }).routes.replace = projectConfig.modules.auth.routes.replace;
+  copy.modules['audience'] = { ...projectConfig.modules.audience };
   edit(copy);
   return copy;
 }

@@ -8,10 +8,12 @@
   },
   "dependencies": {
     "@launchwrighthq/abtests": "workspace:*",
+    "@launchwrighthq/audience": "workspace:*",
     "@launchwrighthq/broadcasts": "workspace:*",
     "@launchwrighthq/console": "workspace:*",
     "@launchwrighthq/modals": "workspace:*",
     "@launchwrighthq/theme-default": "workspace:*",
+    "@launchwrighthq/ui": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

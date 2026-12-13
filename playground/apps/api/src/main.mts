@@ -9,6 +9,7 @@ import { aiMediaProvider } from '@launchwrighthq/ai-media';
 import { analyticsProvider } from '@launchwrighthq/analytics';
 import { apiProvider, apiRoutes, buildCatalogue } from '@launchwrighthq/api';
 import { approvalsProvider } from '@launchwrighthq/approvals';
+import { audienceConsole, audienceProvider } from '@launchwrighthq/audience';
 import { auditProvider } from '@launchwrighthq/audit';
 import { authProvider, authRoutes } from '@launchwrighthq/auth';
 import { authConsole } from '@launchwrighthq/auth/console';
@@ -83,6 +84,7 @@ export const MODULE_PROVIDERS: Provider[] = [
   analyticsProvider,
   apiProvider,
   approvalsProvider,
+  audienceProvider,
   auditProvider,
   authProvider,
   brandProvider,
@@ -217,6 +219,7 @@ export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable>
     ...(installed.has('modals') ? [modalsConsole] : []),
     ...(installed.has('broadcasts') ? [broadcastsConsole] : []),
     ...(installed.has('queue') ? [queueConsole] : []),
+    ...(installed.has('audience') ? [audienceConsole] : []),
   ];
   const console = consoleRoutes(app, { extensions });
   const catalogue = buildCatalogue([...own, console]);

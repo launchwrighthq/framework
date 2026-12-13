@@ -54,7 +54,8 @@
         "modals",
         "abtests",
         "broadcasts",
-        "lab"
+        "lab",
+        "audience"
       ],
       "processes": {
         "api": {
