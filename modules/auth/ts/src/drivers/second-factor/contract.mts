@@ -12,12 +12,17 @@ export const SECOND_FACTOR_SPEC_VERSION = '1';
  */
 export type SecondFactorCapability = 'recovery-codes';
 
-/** A proof of the second factor. One field is set. */
+/** A proof of the second factor. `code` or `recoveryCode` is set. */
 export interface SecondFactorProof {
   /** A 6-digit code of an authenticator app. */
   code?: string;
   /** A one-time recovery code. */
   recoveryCode?: string;
+  /**
+   * The account password, for a store that checks the code only together with the password. Only
+   * a step-up with `StepUpOptions.proof` sets it.
+   */
+  password?: string;
 }
 
 /** What `verify` gives: the proof matched, and how. */

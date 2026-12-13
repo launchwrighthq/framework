@@ -1,7 +1,8 @@
 // Identities and account merge, and the email-otp and password routes.
 import { HttpError } from '@launchwrighthq/http';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AUTH, AUTH_ACTIVITY, USERS } from '../../../src/index.mts';
+import { AUTH, AUTH_ACTIVITY, AUTH_METHODS, AUTH_SECOND_FACTORS, USERS } from '../../../src/index.mts';
+import { type FakeMethod, FakeSecondFactor } from '../../../src/testing/index.mts';
 import { Jar, TENANT, type TestApp, testApp } from '../../support/app.mts';
 
 let t: TestApp | undefined;
@@ -128,5 +129,20 @@ describe('password', () => {
     t = await testApp({ auth: { methods: { default: 'magic-link', drivers: {} } } });
     const res = await new Jar().post(t, '/auth/password', { email: 'pw@example.com', password: 'x' });
     expect(res.status).toBe(404);
+  });
+});
+
+describe('a method that checked the second factor', () => {
+  const req = { tenantId: TENANT, locale: 'en', origin: 'https://app.example.com', linkUrl: 'https://app.example.com/auth/magic-link/{token}', callbackUrl: 'https://app.example.com/auth/oidc/fake/callback', place: {} };
+
+  it('opens a session with no challenge for a user with the factor on', async () => {
+    t = await testApp({ auth: { secondFactor: { default: 'fake' } } });
+    const auth = t.app.get(AUTH);
+    const method = t.app.get(AUTH_METHODS).driver('fake') as FakeMethod;
+    const first = await auth.signIn('fake', { token: method.issue({ subject: 'mail-1' }) }, req);
+    (t.app.get(AUTH_SECOND_FACTORS).driver() as FakeSecondFactor).enable(first.user.id, '246810');
+    expect((await auth.signIn('fake', { token: method.issue({ subject: 'mail-1' }) }, req)).kind).toBe('second-factor');
+    const checked = await auth.signIn('fake', { token: method.issue({ subject: 'mail-1', secondFactor: 'checked' }) }, req);
+    expect(checked).toMatchObject({ kind: 'session', user: { id: first.user.id } });
   });
 });

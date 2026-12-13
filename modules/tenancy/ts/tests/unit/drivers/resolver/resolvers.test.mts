@@ -42,6 +42,17 @@ describe('HostTenantResolver', () => {
   it('refuses a base domain that is not a hostname', () => {
     expect(() => new HostTenantResolver({ baseDomains: ['localhost'] })).toThrow();
   });
+
+  it('gives the slug of a fixed host before the base domains, localhost included', () => {
+    const r = new HostTenantResolver({ baseDomains: ['example.com'], hosts: { 'Console.Example.com': 'platform', localhost: 'platform' } });
+    expect(r.resolve({ req: req('https://console.example.com:8443/'), trusted: false })).toEqual({ by: 'slug', slug: 'platform' });
+    expect(r.resolve({ req: req('http://localhost:5174/'), trusted: false })).toEqual({ by: 'slug', slug: 'platform' });
+    expect(r.resolve({ req: req('https://acme.example.com/'), trusted: false })).toEqual({ by: 'slug', slug: 'acme' });
+  });
+
+  it('refuses a fixed host whose value is not a tenant slug', () => {
+    expect(() => new HostTenantResolver({ hosts: { 'console.example.com': 'Not A Slug' } })).toThrow();
+  });
 });
 
 describe('HeaderTenantResolver', () => {

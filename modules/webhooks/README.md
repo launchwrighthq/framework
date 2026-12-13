@@ -37,7 +37,7 @@ change needs `webhooks.write`. A missing leaf throws `webhooks.forbidden`.
 | Method | What it does |
 |---|---|
 | `createEndpoint(actor, { url, events, description?, active? })` | Checks the URL, makes a signing secret, and stores it sealed. Returns `{ endpoint, secret }`. The secret is shown once. |
-| `updateEndpoint(actor, id, patch)` | Changes `url`, `events`, `description` or `active`. A new URL passes the check again. |
+| `updateEndpoint(actor, id, patch)` | Changes `url`, `events`, `description` or `active`. A new URL passes the check again. `disabledReason` (1 to 64 characters) goes with `active: false` and sets `disabled_at` and `disabled_reason`, for example `account`. Without `active: false` it throws `webhooks.endpoint.invalid`. |
 | `deleteEndpoint(actor, id)` | Removes the endpoint and its delivery log. |
 | `rotateSecret(actor, id)` | Makes a new secret and returns it. The old one stops working at once. |
 | `listEndpoints(actor)`, `getEndpoint(actor, id)` | The endpoints of the tenant. The sealed secret is never in the result. |
@@ -97,7 +97,10 @@ Each attempt is a `POST` with these headers:
 `eventHeader`, `deliveryHeader` and `userAgent` rename the headers. `version` names the entry of the
 signature header. `content: 't.body'` signs `<t>.<body>` without the delivery id. `envelope` names
 each body field in the order `id`, `type`, `delivery`, `createdAt`, `data`; null leaves a field out,
-and `delivery` adds the delivery id. `signerHeader(signer, secret, t, deliveryId, body)` gives the
+and `delivery` adds the delivery id. A null `data` puts the fields of the payload at the root, before
+the envelope fields: `{ ...payload, event, delivery }`. An envelope field wins over a payload field
+of the same name. A payload that is not a plain object then throws `webhooks.event.payload`, and
+null or undefined gives no field. `signerHeader(signer, secret, t, deliveryId, body)` gives the
 header value. This config gives the body `{"event","delivery","report"}` with
 `Example-Signature: t=<t>,v1=<hex HMAC of "<t>.<body>">`:
 
@@ -131,10 +134,17 @@ shared tenant. `listEndpoints(actor, { owner })` lists the endpoints of one owne
 - A redirect, any other 4xx, an address that `safeFetch` refuses, and a secret that does not open
   stop the delivery at once (`failed`).
 - After `webhooks.maxAttempts` (8) attempts, the delivery is `failed`.
+- `webhooks.retry.scheduleMs` replaces the backoff with a fixed list. Attempt n is due
+  `scheduleMs[n - 1]` milliseconds after the delivery is created or resent, also when an attempt ran
+  late. The length of the list replaces `maxAttempts`, and `Retry-After` is ignored. For example,
+  `[0, 60_000, 300_000]` gives 3 attempts: at once, after 1 minute and after 5 minutes.
 - A status in `webhooks.disableOn` (for example `[410]`) fails the delivery at once and turns the
   endpoint off: `active = false`, `disabled_at`, `disabled_reason = 'status_<code>'`.
 - With `webhooks.autoDisable`, a delivery that fails its last attempt turns the endpoint off with
   `disabled_reason = 'failures'`. An `updateEndpoint` with `active: true` clears both columns.
+- `webhooks.disableReasons` renames a reason of the service, for example
+  `{ status_410: 'gone' }`. A key is `failures` or `status_<code>`, and a reason not in the map
+  keeps its name.
 - A failed HTTP attempt does not throw. The service records it and dispatches the next job with
   `runAt`, in one transaction. So the queue driver must have the `delay` capability; the queue
   provider fails boot with `queue.capability` when it does not. The queue retries the job itself
@@ -313,6 +323,8 @@ Section `webhooks`:
 | `pruneCron` | cron | `23 * * * *` | The schedule of `webhooks.prune`, in UTC. A bad cron fails boot with `webhooks.pruneCron`. |
 | `disableOn` | HTTP statuses | `[]` | A status that turns the endpoint off at once, for example `[410]`. |
 | `autoDisable` | boolean | `false` | Turns the endpoint off when a delivery fails its last attempt. |
+| `disableReasons` | map | `{}` | The name that `disabled_reason` gets for a reason of the service (`failures`, `status_<code>`). |
+| `retry.scheduleMs` | list of integers | none | The due time of each attempt after the creation or the resend. Replaces `maxAttempts`, `backoff` and `Retry-After`. |
 | `signer` | object | the `Lw-*` format | The headers, the signed content and the body envelope of each attempt. |
 
 The module needs `secrets.sealed.key` and `secrets.sealed.indexKey`, because it stores each signing

@@ -37,7 +37,7 @@ Drizzle client (pg, pglite), table(), col, extend(), tenant scope, merged schema
 | SQLAlchemy import | `parseImported`, `readGroups`, `planImport`, `uvImporter`, `ImportedSchema`, `ImportedSchemaInput`, `canonicalType`, `normalizeSql` |
 | Provider | `dbProvider`, config schemas `dbConfig`, `dbPythonConfig`, `dbTestingConfig` |
 | Commands | `lw db schema`, `lw db diff <name>`, `lw db diff --check`, `lw db migrate`, `lw db pending`, `lw db create <name>`, `lw db reset`, `lw db seed`, `lw db adopt --baseline [--check \| --force-record] [--scratch-url <url>]`, `lw db import --from-sqlalchemy`, `lw db tables [--check]` (`commands/db.command.mts`) |
-| Testing | `@launchwrighthq/db/testing`: `createTestDb(tables)`, `createTables(db, tables)` |
+| Testing | `@launchwrighthq/db/testing`: `createTestDb(tables, { tableMap?, renameBy? })`, `createTables(db, tables)` |
 
 ## Config keys {#config-keys}
 
@@ -60,6 +60,7 @@ Drizzle client (pg, pglite), table(), col, extend(), tenant scope, merged schema
 | `python.checkMigrations` | `boolean` | optional | True: `DbProvider` of Python fails at boot with `db.migrations.pending` while a file of `db.migrations` is pending, as the TS boot does. It needs `db.migrations`, else boot fails with `db.python.checkMigrations`. |
 | `python.sessionClass` | `string` | optional | The dotted path of the sync session class of Python, such as `app.db.GuardedSession`. `DbProvider` gives an `orm.sessionmaker` of this class. A path that does not import, or a class that is not an `orm.Session`, fails with `db.python.sessionClass`: at the start of a `SyncContainer` (`DbProvider.eager`), else at the first `get`. |
 | `python.tables` | `string` | optional | The `tables.py` that `lw db tables` writes, relative to the project folder. When set, `lw db schema`, `lw db diff` and `lw contract` write it too, and `lw check` reports `db.tables.stale` while it differs. |
+| `renameBy` | `name \| identity` | `"name"` | How `DB` applies `tables`. `name` renames each identifier that is the default name of a renamed table. `identity` renames only the tables that `table()` and `extend()` made, so a product table with the same name keeps it. |
 | `renderTimeoutMs` | `integer` | `120000` | The time limit of one render of `tables.py` by `lw db tables`, `lw db schema` and `lw contract`. |
 | `schema` | `string` | `"public"` | The Postgres schema of the tables: the only `search_path` of each connection (TS and Python). `migrate()` creates it. Lower case letters, digits and `_`. |
 | `session.applicationName` | `string` | optional | `application_name`, which `pg_stat_activity` shows. |

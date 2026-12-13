@@ -4,6 +4,8 @@ import { NodePgDatabase, NodePgDriver } from 'drizzle-orm/node-postgres';
 import { PgDialect, type PgDatabase, type PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { PgliteDatabase, PgliteDriver } from 'drizzle-orm/pglite';
 import type pg from 'pg';
+import type { TableMap } from './names.mts';
+import { renderWith } from './render-map.mts';
 
 export type AnyOrm = PgDatabase<PgQueryResultHKT, Record<string, never>>;
 
@@ -21,6 +23,38 @@ export function mapDialect(renames: ReadonlyMap<string, string>): PgDialect {
     }
   }
   return new MapDialect();
+}
+
+/**
+ * The dialect of a Db with `renameBy: 'identity'`. Each build method and the render run under the
+ * map of the Db (`renderWith`), so only a table of `table()` gets its name under the map. Another
+ * table and each identifier keep their text, also when they equal the default name of a renamed
+ * table. Drizzle builds the FROM and JOIN names of a table in the build methods, so the
+ * render alone is not enough.
+ */
+class IdentityDialect extends PgDialect {
+  constructor(readonly tableMap: TableMap) {
+    super();
+  }
+}
+
+const dialectMethods = PgDialect.prototype as unknown as Record<string, unknown>;
+for (const name of Object.getOwnPropertyNames(PgDialect.prototype)) {
+  const method = dialectMethods[name];
+  if (typeof method !== 'function' || !(name.startsWith('build') || name === 'sqlToQuery')) continue;
+  const run = method as (this: PgDialect, ...args: unknown[]) => unknown;
+  Object.defineProperty(IdentityDialect.prototype, name, {
+    value(this: IdentityDialect, ...args: unknown[]): unknown {
+      return renderWith(this.tableMap, () => run.apply(this, args));
+    },
+    writable: true,
+    configurable: true,
+  });
+}
+
+/** The dialect of a Db with `renameBy: 'identity'` and the table map `map`. */
+export function identityDialect(map: TableMap): PgDialect {
+  return Object.keys(map).length === 0 ? new PgDialect() : new IdentityDialect(map);
 }
 
 /**

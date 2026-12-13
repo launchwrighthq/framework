@@ -528,7 +528,7 @@ The default `hasPackage` is true for every module.
   instance. Open a scope with `createScope()` per request or per job.
 - `emit()` runs every handler in one new scope, then calls the transport when one is set.
 - `defineConfig` checks nothing at import time. `parseProjectConfig` types `name`, `modules`,
-  `drivers` (per environment), `tables`, `theme`, `locales`, `dev` and `harness`. Every other
+  `drivers` (per environment), `tables`, `theme`, `locales`, `check`, `dev` and `harness`. Every other
   top-level key is the config section of a module. `projectSections` merges `modules.<m>` under
   the top-level section `<m>`, and gives `tables` to section `db` when `db.tables` is absent.
   `moduleSections(config)` is that merge step alone. It takes a raw or a parsed config, so a tool

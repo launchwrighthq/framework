@@ -8,10 +8,11 @@ import { auditLog } from '../schema.mts';
 import { storedDiff, toJson } from './diff.mts';
 import { after, cursorOf, orderBy, sortOf } from './sort.mts';
 import type {
-  Actor,
+  AuditCsvColumn,
   AuditDistinctField,
   AuditDistinctQuery,
   AuditEntry,
+  AuditExportOptions,
   AuditExportQuery,
   AuditLog,
   AuditPage,
@@ -58,6 +59,32 @@ type Row = typeof auditLog.$inferSelect;
 
 /** The header of `exportCsv`. */
 export const CSV_HEADER = ['at', 'actor_id', 'impersonator_id', 'via', 'action', 'entity', 'entity_id', 'reason', 'ip', 'before', 'after', 'meta'] as const;
+
+const json = (v: unknown): string | null => (v === null || v === undefined ? null : JSON.stringify(v));
+
+/** The columns of `CSV_HEADER`. */
+const DEFAULT_COLUMNS: readonly AuditCsvColumn[] = [
+  { name: 'at', value: (r) => r.at.toISOString() },
+  { name: 'actor_id', value: (r) => r.actorId },
+  { name: 'impersonator_id', value: (r) => r.impersonatorId },
+  { name: 'via', value: (r) => r.via },
+  { name: 'action', value: (r) => r.action },
+  { name: 'entity', value: (r) => r.entity },
+  { name: 'entity_id', value: (r) => r.entityId },
+  { name: 'reason', value: (r) => r.reason },
+  { name: 'ip', value: (r) => r.ip },
+  { name: 'before', value: (r) => json(r.before) },
+  { name: 'after', value: (r) => json(r.after) },
+  { name: 'meta', value: (r) => json(r.meta) },
+];
+
+/** Throws `audit.export.columns` for an empty column list or a column without a name. */
+function checkColumns(columns: readonly AuditCsvColumn[]): void {
+  const bad = columns.length === 0 || columns.some((c) => typeof c.name !== 'string' || c.name.length === 0 || typeof c.value !== 'function');
+  if (bad) {
+    throw new LaunchwrightError('audit.export.columns', 'The export columns must be one or more { name, value(row) } with a non-empty name.', { context: { columns: columns.length } });
+  }
+}
 
 /**
  * One CSV cell. A value that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a
@@ -194,7 +221,9 @@ export class AuditService implements AuditLog {
     return rows.map((r) => r.value);
   }
 
-  async exportCsv(q: AuditExportQuery, opts: { actor?: Actor; ip?: string | null } = {}): Promise<string> {
+  async exportCsv(q: AuditExportQuery, opts: AuditExportOptions = {}): Promise<string> {
+    const columns = opts.columns ?? DEFAULT_COLUMNS;
+    checkColumns(columns);
     const max = this.cfg.exportMax ?? 10_000;
     const sort = sortOf(q.order);
     const scoped = scopedQuery(this.db, auditLog, tenantScope(q.tenantId));
@@ -209,14 +238,12 @@ export class AuditService implements AuditLog {
       .where(scoped.where(...conditions))
       .orderBy(...orderBy(sort))
       .limit(max);
-    const json = (v: unknown): string | null => (v === null || v === undefined ? null : JSON.stringify(v));
     const lines = [
-      CSV_HEADER.join(','),
-      ...rows.map((r) =>
-        [r.at.toISOString(), r.actorId, r.impersonatorId, r.via, r.action, r.entity, r.entityId, r.reason, r.ip, json(r.before), json(r.after), json(r.meta)]
-          .map(csvCell)
-          .join(','),
-      ),
+      columns.map((c) => csvCell(c.name)).join(','),
+      ...rows.map((r) => {
+        const entry = toEntry(r);
+        return columns.map((c) => csvCell(c.value(entry))).join(',');
+      }),
     ];
     if (opts.actor !== undefined) {
       await this.record({

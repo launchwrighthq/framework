@@ -10,6 +10,12 @@ import { LaunchwrightError } from '@launchwrighthq/kernel';
  */
 export type TableMap = Record<string, Record<string, string>>;
 
+/**
+ * How a Db applies its table map. `name`: each identifier that is the default name of a renamed
+ * table. `identity`: only the tables that `table()` made, so another table with that name keeps it.
+ */
+export type RenameBy = 'name' | 'identity';
+
 /** Identifies a framework table. `Symbol.for` lets two copies of this package see the same marker. */
 export const LW_TABLE: unique symbol = Symbol.for('launchwright.db.table');
 

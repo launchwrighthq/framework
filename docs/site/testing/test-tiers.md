@@ -436,7 +436,9 @@ no test, so it never shows as a skip. The `live` tier never runs in the gate.
 | `tests.helper-folder`, `tests.helper`, `tests.data` | A helper outside `support/`, or data outside `fixtures/`. |
 | `tests.fixtures-code` | A `conftest.py` in `fixtures/`. |
 
-A warning keeps exit code 0.
+A warning keeps exit code 0. The checks skip each folder and file of config key `check.ignore`,
+such as a third-party app that keeps its tests beside its source. See
+[Directory Structure](../getting-started/directory-structure.md#checking-the-layout).
 
 The packages of the check are `apps/*`, `packages/*`, the npm or pnpm workspace packages and the uv
 workspace members of the root `pyproject.toml`. A package may sit at any depth, such as

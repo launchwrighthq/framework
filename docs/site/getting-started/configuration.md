@@ -102,6 +102,7 @@ The known top-level keys:
 | `locales` | `default` and `supported` locales. `default` must be one of `supported`. |
 | `apps` | The apps of the project: runtime, path, modules and processes. See [Directory Structure](directory-structure.md#the-apps-section). Absent: the four default apps. |
 | `contract` | The folders of the generated files of `lw contract`: `python` for `tables.py` and `api_client.py`, `ts` for `api.gen.mts`. |
+| `check` | `ignore`: folders and files from the project root that `lw check` leaves out. See [Directory Structure](directory-structure.md#checking-the-layout). |
 | `cli` | `commands`: project commands of one app. See [The lw CLI](lw-cli.md#commands-of-an-app). |
 | `dev` | The section of the `dev` module: surfaces, services and tunnels. |
 | `harness` | The section of the `harness` module. `disable` lists hook, rule or skill ids to leave out. |
