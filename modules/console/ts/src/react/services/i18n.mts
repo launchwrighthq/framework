@@ -11,6 +11,7 @@ export const EN: Readonly<Record<string, string>> = {
   'console.nav.group.content': 'Content',
   'console.nav.group.integrations': 'Integrations',
   'console.nav.group.commerce': 'Commerce',
+  'console.nav.group.growth': 'Growth',
   'console.nav.group.settings': 'Settings',
   'console.nav.dashboard': 'Dashboard',
   'console.nav.users': 'Users',

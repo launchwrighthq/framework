@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.26.0 (2026-12-13)
+
+### Features
+- let a method mark the second factor checked, widen step-up proof, and match the acting account by email (3ad33e1)
+
 ## 0.24.0 (2026-12-11)
 
 ### Breaking changes

@@ -56,6 +56,8 @@ import { queueProvider } from '@launchwrighthq/queue';
 import { ratelimitProvider } from '@launchwrighthq/ratelimit';
 import { ratelimitConsole } from '@launchwrighthq/ratelimit/console';
 import { rbacProvider } from '@launchwrighthq/rbac';
+import { referralsProvider, referralsRoutes } from '@launchwrighthq/referrals';
+import { referralsConsole } from '@launchwrighthq/referrals/console';
 import { rendererProvider, rendererRoutes } from '@launchwrighthq/renderer';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { seoProvider, seoRoutes } from '@launchwrighthq/seo';
@@ -118,6 +120,7 @@ export const MODULE_PROVIDERS: Provider[] = [
   queueProvider,
   ratelimitProvider,
   rbacProvider,
+  referralsProvider,
   rendererProvider,
   secretsProvider,
   seoProvider,
@@ -187,8 +190,8 @@ export async function bootPlayground(opts: PlaygroundOptions = {}): Promise<App>
 
 /**
  * The route tables of a booted playground app: the project routes, then the module routes of
- * auth, payments, telegram, seo, renderer, qa, notify, abtests, modals, broadcasts, api (catalogue,
- * docs, MCP) and console.
+ * auth, payments, telegram, seo, renderer, qa, notify, abtests, modals, broadcasts, referrals, api
+ * (catalogue, docs, MCP) and console.
  */
 export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable> {
   const installed = new Set(app.bindings().map((b) => b.boundBy));
@@ -204,6 +207,7 @@ export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable>
     ...(installed.has('abtests') ? [abtestsRoutes] : []),
     ...(installed.has('modals') ? [modalsRoutes(app)] : []),
     ...(installed.has('broadcasts') ? [broadcastsRoutes(app)] : []),
+    ...(installed.has('referrals') ? [referralsRoutes] : []),
   ];
   const extensions = [
     ...(installed.has('auth') ? [authConsole] : []),
@@ -216,6 +220,7 @@ export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable>
     ...(installed.has('abtests') ? [abtestsConsole] : []),
     ...(installed.has('modals') ? [modalsConsole] : []),
     ...(installed.has('broadcasts') ? [broadcastsConsole] : []),
+    ...(installed.has('referrals') ? [referralsConsole] : []),
     ...(installed.has('queue') ? [queueConsole] : []),
   ];
   const console = consoleRoutes(app, { extensions });

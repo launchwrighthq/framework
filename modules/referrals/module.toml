@@ -1,0 +1,21 @@
+name = "referrals"
+summary = "Referrals: one permanent link per user, capture from web and Telegram arrivals, one claim per invitee in the transaction that creates it, fraud signals, qualifiers and a sweep, a referral network with the depth that the project sets, and rewards in kinds that the product registers"
+requires = ["kernel", "db", "http", "queue", "rbac", "auth"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+console = { requires = ["console", "api"] }
+client  = {}
+
+[contributes]
+providers   = ["referralsProvider"]
+schema      = "ts/src/schema.mts"
+tables      = ["referrals.links", "referrals.claims", "referrals.rewards", "referrals.reward_totals", "referrals.reward_claims", "referrals.rate_history", "referrals.invite_counters"]
+routes      = ["referrals.capture", "referrals.invite", "referrals.invite.opened", "referrals.invite.shared", "referrals.list", "referrals.tree", "referrals.person", "referrals.rewards", "referrals.rewards.claim"]
+jobs        = ["referrals.sweep"]
+permissions = ["referrals.read", "referrals.write"]
+console     = ["referrals", "referrals-rates", "referrals-network"]
+
+[testing]
+services = ["postgres"]

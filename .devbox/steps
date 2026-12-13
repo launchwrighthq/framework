@@ -85,6 +85,7 @@ ts:qa           runner=vitest memory=2G dir=modules/qa/ts/ -- ../../../node_modu
 ts:queue        after=ts:cache runner=vitest memory=2G dir=modules/queue/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/queue:*'
 ts:ratelimit    after=ts:queue runner=vitest memory=2G dir=modules/ratelimit/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/ratelimit:*'
 ts:rbac         runner=vitest memory=2G dir=modules/rbac/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/rbac:*'
+ts:referrals    runner=vitest memory=2G dir=modules/referrals/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/referrals:*'
 ts:release      runner=vitest memory=2G dir=modules/release/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/release:*'
 ts:renderer     runner=vitest memory=2G dir=modules/renderer/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/renderer:*'
 ts:secrets      runner=vitest memory=2G dir=modules/secrets/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/secrets:*'

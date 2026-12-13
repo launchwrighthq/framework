@@ -117,6 +117,8 @@ export default defineConfig({
       state: { default: 'memory', drivers: {} },
     },
     ratelimit: { store: 'memory', policies: { 'notes.write': { limit: 30, window: '1m', by: ['user'] } } },
+    // Two levels of friend rewards: 10 % of a payment to the inviter, 5 % to the inviter's inviter.
+    referrals: { network: { depth: 2, rates: [1000, 500] }, share: { bot: 'playground_bot' } },
     brand: {},
     // The binaries of the integration tests of the playground: the gate, the monitoring stack, the
     // new projects, the QA pass in Chromium and its video measure.
