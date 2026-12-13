@@ -2,8 +2,8 @@
 // (`<root>/node_modules/.pnpm`) and each extra tarball, on 127.0.0.1 only. `npm install` against it
 // needs no network: the third-party packages are the versions that the workspace already installed.
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { moduleNames, PackError, releaseManifest, ROOT } from './pack.mjs';
@@ -50,12 +50,30 @@ function newer(a, b) {
 }
 
 /**
- * Writes the tarball of the store folder `dir` to `file`. gzip runs at level 1: the file lives for
- * one install, and the default level costs most of the install time on a slow host. The child does
- * not block the event loop, so the registry writes several tarballs at once.
+ * Writes the tarball of the store folder `dir` to `file`, unless a run before wrote it. gzip runs at
+ * level 1: the default level costs most of the install time on a slow host. The child does not
+ * block the event loop, so the registry writes several tarballs at once. The tar goes to a part
+ * file first, and a link puts it in place once, so two processes that share the cache folder read
+ * one content for `file`.
  */
-async function tarFolder(dir, file) {
-  await runAsync('tar', ['-cf', file, '--use-compress-program', 'gzip -1', '--hard-dereference', '--transform', 's,^\\.,package,', '-C', dir, '.'], {});
+async function tarFolder(dir, file, signal) {
+  if (existsSync(file)) return;
+  const part = `${file}.${randomUUID()}.part`;
+  try {
+    await runAsync('tar', ['-cf', part, '--use-compress-program', 'gzip -1', '--hard-dereference', '--transform', 's,^\\.,package,', '-C', dir, '.'], { signal });
+    linkOnce(part, file);
+  } finally {
+    rmSync(part, { force: true });
+  }
+}
+
+/** Links `part` to `file`. A `file` that is there came from the same store folder, and stays. */
+function linkOnce(part, file) {
+  try {
+    linkSync(part, file);
+  } catch (cause) {
+    if (cause.code !== 'EEXIST') throw new PackError(`cannot write ${file}`, { cause });
+  }
 }
 
 /** The release manifest of each framework module package of the workspace at `version`. */
@@ -70,14 +88,16 @@ function workspaceManifests(version, root) {
 
 /**
  * Starts the registry. `tarballs` are extra package files (the packed release packages); they win
- * over a store package of the same name and version. Returns `{ url, close }`.
+ * over a store package of the same name and version. The tarball of a store package goes to
+ * `cacheDir` under a name from its store folder, and a later run with the same `cacheDir` reuses
+ * it. `signal` ends the tar children. Returns `{ url, close }`: `close` waits for each tar child.
  * The registry also lists each framework module that `tarballs` leave out, at the version of the
  * packed framework packages, with no tarball. npm reads the manifest of every optional peer while
  * it resolves a peer set, and the real registry holds each framework package. A 404 there gives
  * npm a peer with no version, and the install fails with ERESOLVE. An install that downloads an
  * unpacked package fails with a 404 on its tarball.
  */
-export async function startRegistry({ tarballs = [], cacheDir, root = ROOT }) {
+export async function startRegistry({ tarballs = [], cacheDir, root = ROOT, signal }) {
   mkdirSync(cacheDir, { recursive: true });
   /** name -> version -> { pkg, dir?, file?, unpacked? } */
   const index = new Map();
@@ -99,21 +119,22 @@ export async function startRegistry({ tarballs = [], cacheDir, root = ROOT }) {
   }
 
   const files = new Map();
-  let counter = 0;
+  const writes = new Set();
   /** Writes the tarball of an entry once and sets its integrity. Two requests share one write. */
   const tarballOf = (name, version) => {
     const entry = index.get(name).get(version);
     if (entry.unpacked) return entry;
     entry.ready ??= (async () => {
       if (!entry.file) {
-        entry.file = join(cacheDir, `${(counter += 1)}.tgz`);
-        await tarFolder(entry.dir, entry.file);
+        entry.file = join(cacheDir, `${createHash('sha256').update(entry.dir).digest('hex').slice(0, 32)}.tgz`);
+        await tarFolder(entry.dir, entry.file, signal);
       }
       entry.pkg ??= readPackage(join(entry.dir, 'package.json'));
       entry.integrity = `sha512-${createHash('sha512').update(readFileSync(entry.file)).digest('base64')}`;
       files.set(`${name}/-/${version}.tgz`, entry.file);
       return entry;
     })();
+    writes.add(entry.ready);
     return entry.ready;
   };
 
@@ -144,7 +165,8 @@ export async function startRegistry({ tarballs = [], cacheDir, root = ROOT }) {
         if (!version.includes('-') && (latest === undefined || newer(version, latest))) latest = version;
       }
       doc['dist-tags'].latest = latest ?? [...versions.keys()][0];
-      res.writeHead(200, { 'content-type': 'application/json' });
+      // A packument names the port of this registry, which changes each run: npm keeps none.
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(JSON.stringify(doc));
     } catch (error) {
       res.writeHead(500, { 'content-type': 'text/plain' });
@@ -153,11 +175,14 @@ export async function startRegistry({ tarballs = [], cacheDir, root = ROOT }) {
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   base = `http://127.0.0.1:${server.address().port}`;
-  const close = () =>
-    new Promise((done) => {
+  const close = async () => {
+    await new Promise((done) => {
       server.close(() => done());
       server.closeAllConnections();
     });
+    // A tar that failed or stopped already answered its request with a 500.
+    await Promise.allSettled(writes);
+  };
   return { url: `${base}/`, close };
 }
 
@@ -166,20 +191,24 @@ const RUN_TIMEOUT_MS = 900_000;
 
 /**
  * Runs `cmd` without blocking the event loop, so the registry of this process can answer. A run
- * longer than `RUN_TIMEOUT_MS` gets SIGKILL and fails.
+ * longer than `RUN_TIMEOUT_MS`, or one that `options.signal` stops, gets SIGKILL and fails after
+ * the child has exited.
  */
 function runAsync(cmd, args, options) {
+  const { signal } = options;
   return new Promise((done, fail) => {
     const child = spawn(cmd, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'], timeout: RUN_TIMEOUT_MS, killSignal: 'SIGKILL' });
-    child.on('exit', () => {
-      if (child.killed) fail(new PackError(`${cmd} ${args.join(' ')} ran longer than ${RUN_TIMEOUT_MS} ms and was stopped`));
-    });
     let output = '';
     child.stdout.on('data', (d) => (output += d));
     child.stderr.on('data', (d) => (output += d));
-    child.on('error', (cause) => fail(new PackError(`cannot run ${cmd}`, { cause })));
+    // The abort error comes before the child exits: `close` settles that run.
+    child.on('error', (cause) => {
+      if (!signal?.aborted) fail(new PackError(`cannot run ${cmd}`, { cause }));
+    });
     child.on('close', (code) => {
-      if (code === 0) done(output);
+      if (signal?.aborted) fail(new PackError(`${cmd} ${args.join(' ')} was stopped`, { cause: signal.reason }));
+      else if (child.killed) fail(new PackError(`${cmd} ${args.join(' ')} ran longer than ${RUN_TIMEOUT_MS} ms and was stopped`));
+      else if (code === 0) done(output);
       else fail(new PackError(`${cmd} ${args.join(' ')} failed with code ${code}\n${output.trim().split('\n').slice(-30).join('\n')}`));
     });
   });
@@ -187,21 +216,24 @@ function runAsync(cmd, args, options) {
 
 /**
  * Installs `tarballs` together into the folder `dir` with `npm install`, against a local registry
- * of the pnpm store. npm gets its own cache and user config, so it asks no other registry.
- * Returns the npm output.
+ * of the pnpm store. npm gets its own user config, so it asks no other registry. The npm cache and
+ * the store tarballs go to `cacheDir`, by default a folder in `dir`. A `cacheDir` that outlives
+ * `dir` keeps both warm for the next run. `signal` ends npm and the tar children, and the install
+ * then fails after each child has exited. Returns the npm output.
  */
-export async function installTarballs({ tarballs, dir, root = ROOT }) {
+export async function installTarballs({ tarballs, dir, root = ROOT, cacheDir, signal }) {
   const work = join(dir, '.lw-install');
+  const cache = cacheDir ?? work;
   mkdirSync(work, { recursive: true });
   if (!existsSync(join(dir, 'package.json'))) writeFileSync(join(dir, 'package.json'), '{ "name": "lw-install-test", "private": true }\n');
-  const registry = await startRegistry({ tarballs, cacheDir: join(work, 'registry'), root });
+  const registry = await startRegistry({ tarballs, cacheDir: join(cache, 'registry'), root, signal });
   try {
     const npmrc = join(work, 'npmrc');
     writeFileSync(npmrc, `registry=${registry.url}\n`);
     const env = { ...process.env, npm_config_registry: registry.url, npm_config_userconfig: npmrc };
     for (const key of Object.keys(env)) if (/^npm_config_@/i.test(key)) delete env[key];
-    const args = ['install', '--no-audit', '--no-fund', '--ignore-scripts', '--no-update-notifier', '--cache', join(work, 'cache'), ...tarballs];
-    return await runAsync('npm', args, { cwd: dir, env });
+    const args = ['install', '--prefer-offline', '--no-audit', '--no-fund', '--ignore-scripts', '--no-update-notifier', '--cache', join(cache, 'cache'), ...tarballs];
+    return await runAsync('npm', args, { cwd: dir, env, signal });
   } finally {
     await registry.close();
   }

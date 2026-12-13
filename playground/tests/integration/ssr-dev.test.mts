@@ -40,10 +40,48 @@ beforeAll(async () => {
   port = (server.address() as AddressInfo).port;
 });
 afterAll(async () => {
+  if (port !== undefined) await clientDepsWritten();
   await new Promise((done) => server?.close(done));
   await booted?.app.shutdown();
   if (dir !== undefined) await rm(dir, { recursive: true, force: true });
 });
+
+/** The absolute URL of a static import of a module, or of a script source of a document. */
+const MODULE_URL = /(?:\bfrom\s*|\bimport\s*|<script\b[^>]*\bsrc=)["'](\/[^"']+)["']/g;
+
+/** Fetches `url` from the node server. */
+async function load(url: string): Promise<{ url: string; status: number; text: string }> {
+  const res = await fetch(`http://127.0.0.1:${port}${url}`);
+  return { url, status: res.status, text: await res.text() };
+}
+
+/**
+ * Loads the client modules that a browser of the test pages loads, from the document and the home
+ * page module down their static imports. Throws while one of them answers other than 200. Vite
+ * answers an optimized dependency only after the optimizer run that holds it is written.
+ */
+async function loadClientGraph(): Promise<void> {
+  const seen = new Set<string>();
+  let next = ['/en/discover', '/src/pages/home.page.tsx'];
+  while (next.length > 0) {
+    for (const url of next) seen.add(url);
+    const loaded = await Promise.all(next.map(load));
+    const failed = loaded.filter((l) => l.status !== 200).map((l) => `${l.url} ${l.status}`);
+    if (failed.length > 0) throw new Error(`the client modules answer ${failed.join(', ')}`);
+    const modules = loaded.filter((l) => !l.url.includes('/.vite/deps/'));
+    next = [...new Set(modules.flatMap((l) => [...l.text.matchAll(MODULE_URL)].map((m) => m[1] as string)))].filter((url) => !seen.has(url));
+  }
+}
+
+/**
+ * Waits until the Vite optimizer has written every dependency of the client modules. Vite's close
+ * cancels a run that still writes but does not wait for its writes. A write after rm removed the
+ * `node_modules` link makes a real folder, and rm fails with ENOTEMPTY. A run that a newer one
+ * replaced answers 504 to the old URLs, so the wait loads the graph again.
+ */
+async function clientDepsWritten(): Promise<void> {
+  await vi.waitFor(loadClientGraph, { timeout: 60_000, interval: 250 });
+}
 
 /** Replaces `from` with `to` in a page file of the temp client. */
 async function editPage(name: string, from: string, to: string): Promise<string> {
