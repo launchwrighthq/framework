@@ -78,6 +78,8 @@ API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per versi
 | `oauth.rateLimit.token` | `string` | optional | Rates per client address. |
 | `oauth.refreshTtlDays` | `integer` | `30` | Lifetimes. |
 | `oauth.storedRequests` | `boolean` | `false` | See OAuth options. |
+| `oauth.tokenPrefixes.access` | `string` | `"lwo_at_"` | The prefix of new access and refresh tokens. A token without its prefix is refused. Set them to keep migrated tokens. |
+| `oauth.tokenPrefixes.refresh` | `string` | `"lwo_rt_"` | The prefix of new access and refresh tokens. A token without its prefix is refused. Set them to keep migrated tokens. |
 | `oauth.uriMax` | `integer` | `2048` | The longest redirect URI and client ID URL, in characters. |
 | `rateLimit` | `string` | optional | One bucket per caller across all endpoints: a rate such as `600/min`, or a `ratelimit` policy name. Absent: policy `api.default` when it exists. |
 | `routes.disable` | `array` | optional | Moves, turns off or replaces the module routes. |

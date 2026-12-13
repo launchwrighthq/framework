@@ -282,7 +282,8 @@ method, the path and the input, and the response. A row lives `api.idempotency.t
 It takes one message or a batch of 1 to 100. A body of notifications only gives 202.
 
 - Methods: `initialize`, `ping`, `tools/list`, `tools/call`, and the resource methods below.
-- Auth: a `Bearer lw_...` API key or a `Bearer lwo_at_...` OAuth access token. The actor has
+- Auth: a `Bearer lw_...` API key or a `Bearer lwo_at_...` OAuth access token (see
+  `api.oauth.tokenPrefixes`). The actor has
   `via: 'mcp'`, so the audit rows show the channel. Without a valid bearer: 401 with
   `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource"`.
 - Tools: each catalogue entry with `mcp` set. `tools/list` shows only the tools the caller may call.
@@ -361,6 +362,14 @@ Each option is off by default.
 Codes and tokens are random, and the tables keep only their SHA-256. A code lives
 `api.oauth.codeTtlSeconds` (600), an access token `accessTtlSeconds` (3600), a refresh token
 `refreshTtlDays` (30).
+
+An access token starts with `api.oauth.tokenPrefixes.access` (`lwo_at_`) and a refresh token with
+`tokenPrefixes.refresh` (`lwo_rt_`). The module mints new tokens with these prefixes. `/mcp`
+refuses an access token, and `POST /oauth/token` a refresh token, without its prefix. An app that
+copies the tokens of an older system into `api_oauth_tokens`, with the SHA-256 of each whole token,
+sets the prefixes of that system, so its live tokens keep working. A prefix has 2 to 16 url-safe
+characters and ends in `_`. An access prefix that starts with `api.keys.prefix` fails boot, because
+`/mcp` gives such a bearer to the key check.
 
 ## Typed client and `lw contract`
 
@@ -446,6 +455,7 @@ Section `api`:
 | `mcp.idempotencyArgument` | `true` | An unsafe tool takes the `idempotencyKey` argument. `false`: no such argument. |
 | `mcp.version` | refused | Removed. Boot fails with the key `api.mcp.version`: the MCP server names the version of config section `stamp`. |
 | `oauth.codeTtlSeconds`, `oauth.accessTtlSeconds`, `oauth.refreshTtlDays` | `600`, `3600`, `30` | Lifetimes. |
+| `oauth.tokenPrefixes.access`, `oauth.tokenPrefixes.refresh` | `lwo_at_`, `lwo_rt_` | The prefix of new access and refresh tokens. A token without its prefix is refused. Set them to keep migrated tokens. |
 | `oauth.metadataMaxBytes`, `oauth.metadataTimeoutMs`, `oauth.metadataFreshMs` | `65536`, `3000`, `3600000` | The read of a client ID metadata document: the largest body, the timeout, and the time before a new read. |
 | `oauth.uriMax` | `2048` | The longest redirect URI and client ID URL, in characters. |
 | `oauth.grants.touchMs` | `60000` | The shortest time between two `last_used_at` writes of a grant. |

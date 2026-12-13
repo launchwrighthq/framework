@@ -145,6 +145,7 @@ const DEFAULT_CFG: OAuthCfg = {
   codeTtlSeconds: 600,
   accessTtlSeconds: 3600,
   refreshTtlDays: 30,
+  tokenPrefixes: { access: 'lwo_at_', refresh: 'lwo_rt_' },
   rateLimit: {},
   nativeRedirects: false,
   metadataDocuments: false,
@@ -330,10 +331,10 @@ export class OAuthService {
 
   /**
    * The actor of a live access token, with `via: 'mcp'` and the granted scopes. Undefined for an
-   * unknown, expired, revoked or refresh token.
+   * unknown, expired, revoked or refresh token, and for a token without `oauth.tokenPrefixes.access`.
    */
   async verifyAccessToken(token: string): Promise<ApiActor | undefined> {
-    if (!token.startsWith('lwo_at_')) return undefined;
+    if (!token.startsWith(this.cfg.tokenPrefixes.access)) return undefined;
     const hash = sha256Hex(token);
     const [row] = await this.db.select().from(apiOauthTokens).where(eq(apiOauthTokens.hash, hash)).limit(1);
     if (row === undefined || !safeEqual(row.hash, hash) || row.kind !== 'access' || row.revokedAt !== null || row.expiresAt <= this.now()) return undefined;
@@ -397,6 +398,7 @@ export class OAuthService {
   private async refresh(body: TokenRequest): Promise<TokenSet> {
     const invalid = new OAuthError('invalid_grant', 'The refresh token is not valid');
     if (body.refresh_token === undefined || body.client_id === undefined) throw new OAuthError('invalid_request', 'refresh_token and client_id are required');
+    if (!body.refresh_token.startsWith(this.cfg.tokenPrefixes.refresh)) throw invalid;
     const hash = sha256Hex(body.refresh_token);
     const [row] = await this.db.select().from(apiOauthTokens).where(eq(apiOauthTokens.hash, hash)).limit(1);
     if (row === undefined || row.kind !== 'refresh') throw invalid;
@@ -536,8 +538,8 @@ export class OAuthService {
   }
 
   private async issue(tenantId: string, family: string, clientId: string, userId: string, scopes: string[] | null): Promise<TokenSet> {
-    const access = `lwo_at_${randomText(32)}`;
-    const refresh = `lwo_rt_${randomText(32)}`;
+    const access = `${this.cfg.tokenPrefixes.access}${randomText(32)}`;
+    const refresh = `${this.cfg.tokenPrefixes.refresh}${randomText(32)}`;
     const now = this.now().getTime();
     await scopedQuery(this.db, apiOauthTokens, tenantScope(tenantId)).insert([
       { family, clientId, userId, kind: 'access', hash: sha256Hex(access), scopes, expiresAt: new Date(now + this.cfg.accessTtlSeconds * 1000) },

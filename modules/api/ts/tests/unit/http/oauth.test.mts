@@ -112,6 +112,46 @@ describe('POST /mcp with an OAuth token of a blocked user', () => {
   });
 });
 
+describe('oauth.tokenPrefixes', () => {
+  const MIGRATED = { access: 'rm_oat_', refresh: 'rm_ort_' };
+  const refresh = async (t: TestApi, refreshToken: string, clientId: string): Promise<{ status: number; body: Record<string, string> }> => {
+    const res = await t.hono.request('/oauth/token', json({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId }));
+    return { status: res.status, body: (await res.json()) as Record<string, string> };
+  };
+
+  it('mints lwo_at_ and lwo_rt_ tokens by default', async () => {
+    const set = await tokens(await boot());
+    expect(set.access_token).toMatch(/^lwo_at_[A-Za-z0-9_-]{43}$/);
+    expect(set.refresh_token).toMatch(/^lwo_rt_[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('mints and accepts tokens with the configured prefixes', async () => {
+    const t = await boot({ tokenPrefixes: MIGRATED });
+    const clientId = await clientOf(t);
+    const set = (await exchange(t, clientId, await codeOf(t, clientId))).body;
+    expect(set.access_token?.startsWith(MIGRATED.access)).toBe(true);
+    expect(set.refresh_token?.startsWith(MIGRATED.refresh)).toBe(true);
+    expect((await t.hono.request('/mcp', mcpPing(set.access_token ?? ''))).status).toBe(200);
+    const next = await refresh(t, set.refresh_token ?? '', clientId);
+    expect(next.status).toBe(200);
+    expect(next.body.access_token?.startsWith(MIGRATED.access)).toBe(true);
+    expect(next.body.refresh_token?.startsWith(MIGRATED.refresh)).toBe(true);
+    expect((await t.hono.request('/mcp', mcpPing(next.body.access_token ?? ''))).status).toBe(200);
+  });
+
+  it('refuses a live token whose prefix the config does not name', async () => {
+    // The tokens are live rows of the default service, so only the prefix check refuses them.
+    const t = await boot();
+    const clientId = await clientOf(t);
+    const set = (await exchange(t, clientId, await codeOf(t, clientId))).body;
+    const cfg = apiConfig.parse({ oauth: { tokenPrefixes: MIGRATED } }).oauth;
+    const migrated = new OAuthService(t.app.get(DB), t.app.get(RBAC), cfg, () => new Date());
+    expect(await migrated.verifyAccessToken(set.access_token ?? '')).toBeUndefined();
+    await expect(migrated.token({ grant_type: 'refresh_token', refresh_token: set.refresh_token ?? '', client_id: clientId })).rejects.toMatchObject({ error: 'invalid_grant' });
+    expect((await refresh(t, set.refresh_token ?? '', clientId)).status).toBe(200);
+  });
+});
+
 describe('POST /oauth/authorize under api.authorize scopes', () => {
   it('refuses a scope whose leaf the user does not hold', async () => {
     api = await bootApi({ api: { baseUrl: 'https://api.example.com', authorize: 'scopes' } });

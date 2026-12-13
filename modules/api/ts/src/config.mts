@@ -9,6 +9,9 @@ const METADATA_TIMEOUT_MS = 3000;
 const METADATA_FRESH_MS = 3_600_000;
 const TOUCH_MS = 60_000;
 
+/** An OAuth token prefix: 2 to 16 url-safe characters that end in `_`. */
+const tokenPrefix = z.string().regex(/^[A-Za-z0-9_-]{1,15}_$/, { message: 'must be 2 to 16 url-safe characters (A-Z, a-z, 0-9, _ or -) that end in _' });
+
 const isoDate = z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'must be an ISO date such as 2027-06-30' });
 
 /** The state of one API version. */
@@ -36,7 +39,7 @@ const handler = z.custom<unknown>(
  * - `rateLimit`: one bucket per caller across all endpoints, for example `600/min`, or a `ratelimit` policy name.
  * - `validateOutput`: validates each endpoint result. Absent: on unless the app env is `production`.
  * - `idempotency.ttlHours`: how long a stored response answers a repeated `Idempotency-Key`.
- * - `oauth`: lifetimes of codes and tokens, and the consent page.
+ * - `oauth`: lifetimes of codes and tokens, the token prefixes, and the consent page.
  * - `routes`: moves or turns off the routes of the module.
  * - `errorCodes`: maps a module error code to the code on the wire, for example
  *   `api.scope.missing` to `missing_scope`.
@@ -101,6 +104,11 @@ export const apiConfig = z.strictObject({
       codeTtlSeconds: z.number().int().positive().default(600),
       accessTtlSeconds: z.number().int().positive().default(3600),
       refreshTtlDays: z.number().int().positive().default(30),
+      /**
+       * The prefixes of new access and refresh tokens. `/mcp` takes only an access token, and
+       * `POST /oauth/token` only a refresh token, with its prefix. Set them to keep migrated tokens.
+       */
+      tokenPrefixes: z.strictObject({ access: tokenPrefix.default('lwo_at_'), refresh: tokenPrefix.default('lwo_rt_') }).prefault({}),
       /** The consent page. `GET /oauth/authorize` redirects a valid request to it with the same query. */
       consentUrl: z.string().min(1).optional(),
       /** The auth method of `POST /oauth/authorize`, for example `session`. A guard must set the actor. */
@@ -135,5 +143,10 @@ export const apiConfig = z.strictObject({
       replace: z.record(z.string(), handler).optional(),
     })
     .default({}),
+}).superRefine((cfg, ctx) => {
+  // `/mcp` gives a bearer that starts with `keys.prefix` to the key check, so the token never reaches OAuth.
+  if (cfg.oauth.tokenPrefixes.access.startsWith(cfg.keys.prefix)) {
+    ctx.addIssue({ code: 'custom', path: ['oauth', 'tokenPrefixes', 'access'], message: `must not start with keys.prefix "${cfg.keys.prefix}"` });
+  }
 });
 export type ApiConfig = z.infer<typeof apiConfig>;
