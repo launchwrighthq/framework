@@ -27,6 +27,7 @@ import { authRecipients } from './services/recipients.mts';
 import { SecondFactorManager } from './services/second-factor.mts';
 import { SessionService, type SessionSettings } from './services/sessions.mts';
 import { TotpService } from './services/totp.mts';
+import { UserCreatedHookRegistry } from './services/user-created-hooks.mts';
 import { UserDataService } from './services/user-data.mts';
 import { auditUserDataHook, authUserDataHook, ERASED } from './services/user-data-hooks.mts';
 import { UserRepository } from './services/users.mts';
@@ -45,6 +46,7 @@ import {
   LINK_TOKENS,
   SESSIONS,
   TOTP,
+  USER_CREATED_HOOKS,
   USER_DATA_SERVICE,
   USERS,
   VISITORS,
@@ -70,7 +72,7 @@ const mailTokens = new WeakMap<App, Token<PeerMailManager>>();
 /**
  * Binds `AUTH`, `AUTH_METHODS`, `SESSIONS`, `USERS`, `TOTP`, `AUTH_SECOND_FACTORS`, `DEVICES`,
  * `VISITORS`, `LINK_TOKENS`, `ACCOUNT_LINKER`, `ACCOUNT_MERGER`, `AUTH_FOLD_HOOKS` (with the hook
- * of `rbac`), `AUTH_USER_DATA_HOOKS` (with the hooks of `auth` and `audit`), `USER_DATA_SERVICE`,
+ * of `rbac`), `AUTH_USER_DATA_HOOKS` (with the hooks of `auth` and `audit`), `USER_CREATED_HOOKS`, `USER_DATA_SERVICE`,
  * `AUTH_ACTIVITY`, `AUTH_EVENT_SINK` and `ACCOUNTS` of the kernel. It adds the leaves of `auth`
  * and the session guard and the permission guard to `HTTP_GUARDS` (after the guards that an
  * earlier provider bound). A bad audience of `auth.sessions.audiences` fails with `auth.config`. Boot builds every configured method and second factor, so a missing
@@ -89,6 +91,7 @@ export const authProvider = provider({
     app.get(PERMISSIONS).register(authIdentityPermissions);
     if (!app.has(AUTH_EVENT_SINK)) app.instance(AUTH_EVENT_SINK, busSink(app));
     if (!app.has(AUTH_FOLD_HOOKS)) app.instance(AUTH_FOLD_HOOKS, new FoldHookRegistry().register(rbacFoldHook));
+    if (!app.has(USER_CREATED_HOOKS)) app.instance(USER_CREATED_HOOKS, new UserCreatedHookRegistry());
     if (!app.has(AUTH_USER_DATA_HOOKS)) app.instance(AUTH_USER_DATA_HOOKS, new UserDataHookRegistry<Db>().register(authUserDataHook).register(auditUserDataHook));
     app.singleton(
       USER_DATA_SERVICE,
@@ -163,6 +166,7 @@ export const authProvider = provider({
           cache: () => c.get(CACHE),
           policies: () => (c.has(RATE_POLICIES) ? c.get(RATE_POLICIES) : undefined),
           clock: c.get(CLOCK),
+          userCreated: c.get(USER_CREATED_HOOKS),
         }),
     );
     const prior = app.has(HTTP_GUARDS) ? app.get(HTTP_GUARDS) : [];
