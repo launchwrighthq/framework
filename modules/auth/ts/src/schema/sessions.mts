@@ -17,9 +17,9 @@ export const sessions = table(
     userId: col.ref(() => users.id, { onDelete: 'cascade' }),
     /** SHA-256 hex of the token. The token itself is never stored. */
     tokenHash: col.text().unique(),
-    /** `user` or `impersonation`. */
+    /** `user`, `impersonation` or `login-as`. */
     kind: col.text().default('user'),
-    /** The real user of an `impersonation` session. */
+    /** The real user of an `impersonation` session, and the operator of a `login-as` session. */
     impersonatorId: col.text().nullable(),
     /** The sign-in method that made the session, for example `magic-link`. */
     method: col.text(),
@@ -43,8 +43,14 @@ export const sessions = table(
     endedReason: col.text().nullable(),
     /** The session audience: `default`, or a name of `auth.sessions.audiences`. */
     audience: col.text().default('default'),
+    /** The console kind of a session that a console link opened. NULL for any other session. */
+    consoleKind: col.text().nullable(),
+    /** What the session acts for in its console kind, for example the id of an organisation. */
+    principalId: col.text().nullable(),
+    /** The idle TTL of this session in ms. NULL: the idle TTL of its kind and audience. */
+    idleMs: col.integer().nullable(),
   },
-  (t) => [index().on(t.userId), index().on(t.deviceId)],
+  (t) => [index().on(t.userId), index().on(t.deviceId), index().on(t.consoleKind, t.principalId)],
 );
 
 export const trustedBrowsers = table(

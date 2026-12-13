@@ -2,13 +2,13 @@
 ``SessionService.verify`` and session guard, without the ``last_seen_at`` write:
 
 - The token is 43 base64url characters. The table holds its SHA-256 hex only.
-- A session counts when it is not ended, ``expires_at`` is in the future, ``last_seen_at``
-  plus the idle TTL of its kind is in the future, and its user has ``status = 'active'``.
+- A session counts when it is not ended, before ``expires_at``, within its own ``idle_ms`` (else
+  the idle TTL of its kind) of ``last_seen_at``, and its user has ``status = 'active'``.
 - A ``bearer`` session counts only from ``Authorization: Session <token>``, a ``cookie`` session
   only from the cookie. A session counts only in its own audience.
 - The idle TTL and ``totpRequired`` come from the audience in ``auth.sessions`` of ``config``. A
   user session of a ``totpRequired`` audience with no confirmed TOTP raises auth.totp.required.
-- An ``impersonation`` session gives an actor with ``impersonator_id`` set to the real user.
+- ``impersonator_id`` is the real user of an ``impersonation`` and the operator of a ``login-as``.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{43}$")
 SESSION_IDLE_MS = 7 * 86_400_000
 IMPERSONATION_IDLE_MS = 30 * 60_000
+OPERATOR_KINDS = ("impersonation", "login-as")
 TABLE_KEYS = frozenset(
     {
         *("users", "identities", "visitors", "devices", "sessions", "magic_links", "email_codes"),
@@ -86,6 +87,7 @@ def _tables(names: Mapping[str, str] | None) -> tuple[sa.Table, sa.Table, sa.Tab
         sa.Column("expires_at", stamp),
         sa.Column("revoked_at", stamp, nullable=True),
         sa.Column("audience", sa.Text),
+        sa.Column("idle_ms", sa.Integer, nullable=True),
     )
     totp = sa.Table(
         given.get("totp", "auth_totp"),
@@ -180,6 +182,7 @@ async def verify_session(
     columns: list[Any] = [
         *(s.user_id, s.tenant_id, s.kind, s.impersonator_id, s.transport, s.last_seen_at),
         s.audience,
+        s.idle_ms,
     ]
     if settings.totp_required:
         confirmed = sa.exists().where(totp.c.user_id == s.user_id, totp.c.confirmed_at.is_not(None))
@@ -201,9 +204,11 @@ async def verify_session(
     if (row.audience or DEFAULT_AUDIENCE) != audience:
         return None
     ttl = idle["impersonation"] if row.kind == "impersonation" else idle["session"]
+    if row.idle_ms is not None:
+        ttl = timedelta(milliseconds=row.idle_ms)
     if row.last_seen_at + ttl <= at:
         return None
-    if settings.totp_required and row.kind != "impersonation" and not row.factor:
+    if settings.totp_required and row.kind not in OPERATOR_KINDS and not row.factor:
         raise LaunchwrightError(
             "auth.totp.required",
             "This needs the second factor. Turn it on first",

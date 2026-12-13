@@ -25,15 +25,16 @@ other modules.
 | Devices | token `DEVICES`, `DeviceService`: `seen`, `list`, `rename`, `forget`, `timezoneOf` |
 | Visitors | token `VISITORS`, `VisitorService`: `ensure`, `find`, `touch`, `attach`, `claimFor`, `redeemClaim`, `setPending`, `takePending`, `purge` |
 | Link tokens | token `LINK_TOKENS`, `LinkTokenService`: `mint`, `peek`, `spend`, `list`, `revoke`, `purge` |
+| Console kinds | token `CONSOLE_KINDS`, `ConsoleKindRegistry` (`register`, `get`, `ofAudience`, `linkKind`, `principalOf`), `OPERATOR_KIND`; token `CONSOLE_LINKS`, `ConsoleLinkService` (`mint`, `spend`, `revokeOf`); token `CONSOLE_SESSIONS`, `ConsoleSessionService` (`enter`, `list`, `endAccess`); `consoleKindRoutes(app, kind)`. See [Console kinds](#console-kinds). |
 | Account ledger | token `ACCOUNT_LINKER`, `AccountLinker` (`plan`, `planUsers`, `claim`); token `ACCOUNT_MERGER`, `AccountMerger` (`decide`, `merge`, `resume`, `list`, `get`); token `AUTH_FOLD_HOOKS`, `FoldHookRegistry`, contract `AccountFoldHook`, `rbacFoldHook` |
 | Events | `userCreated`, `signedIn`, `deviceNew`, `sessionEnded`, `identityLinked`, `identityUnlinked`, `accountMerged`, `visitorAttached`; token `AUTH_ACTIVITY` (`auth_events`), token `AUTH_EVENT_SINK` |
 | Second factor | token `TOTP`, `TotpService`; token `AUTH_SECOND_FACTORS`, `SecondFactorManager`, contract `SecondFactorDriver`, drivers `TotpSecondFactor`, `FakeSecondFactor`; `requireStepUp` |
 | Place | `placeOf`, `parseUserAgent`, `deviceOf`, `decodeHeaderText`, `validTimezone`, `requestPlace`, `edgeTrusted` |
 | Guards | `sessionGuard`, `permissionGuard`, bound in `HTTP_GUARDS` |
-| Routes | `authRoutes(app)`, `authRouteTable` |
-| Tables | `users`, `identities`, `visitors`, `devices`, `sessions`, `magicLinks`, `emailCodes`, `totp`, `recoveryCodes`, `trustedBrowsers`, `linkTokens`, `merges`, `events`, `authTables` (also from `@launchwrighthq/auth/schema`) |
+| Routes | `authRoutes(app)`, `authRouteTable`, `consoleKindRoutes(app, kind)`, `consoleKindRouteTable` |
+| Tables | `users`, `identities`, `visitors`, `devices`, `sessions`, `magicLinks`, `emailCodes`, `totp`, `recoveryCodes`, `trustedBrowsers`, `linkTokens`, `merges`, `events`, `consoleLinks`, `authTables` (also from `@launchwrighthq/auth/schema`) |
 | Leaves | `authPermissions`: `auth.impersonate`, `auth.revoke`, `auth.merge`, `auth.invite`; `authIdentityPermissions`: `auth.identities.write` |
-| Jobs | `auth.purge`, daily at 03:17 when the app has the `queue` module: events, visitors, and sessions, trusted browsers, link tokens, magic links and email codes one day after their end, 1,000 rows per statement |
+| Jobs | `auth.purge`, daily at 03:17 when the app has the `queue` module: events, visitors, and sessions, trusted browsers, link tokens, magic links, email codes and console links one day after their end, 1,000 rows per statement |
 | Testing | `@launchwrighthq/auth/testing`: `methodContract`, `methodHarness`, `secondFactorContract`, `secondFactorHarness`, `testMethodContext`, `MemoryChallengeStore`, `signInitData`, `FakeMethod`, `FakeSecondFactor`, `foldTwice`, `foldContext`, `recordingFoldHook` |
 
 ## Config keys
@@ -209,8 +210,11 @@ the `deviceId` of the session, so notify drops the push rows of a device that th
   and an audit row. They work on the actor's own sessions, or on any session with `auth.revoke`.
   Else 404, so ids do not leak. `endAll` also revokes the trusted browsers (of the other devices,
   with `except`). The reasons are `signed-out`, `revoked`, `signed-out-elsewhere`, `ended-all`,
-  `replaced`, `password-changed`, `password-reset`, `operator`, `device-forgotten` and
-  `impersonation-stopped`. `revoke` and `revokeAll` stay as short forms.
+  `replaced`, `password-changed`, `password-reset`, `operator`, `device-forgotten`,
+  `impersonation-stopped` and `access-removed`. `revoke` and `revokeAll` stay as short forms.
+- The session kinds are `user`, `impersonation` and `login-as`. A session with `idle_ms` set ends
+  after that idle time, whatever its kind and audience. `list` and the device lists leave out a
+  `login-as` session.
 
 ### Session audiences
 
@@ -242,11 +246,79 @@ auth: {
 | Sign-out | Ends the session of the audience of the route and clears its cookie. The cookies of the other audiences stay. |
 | Same device | A sign-in ends the old session of the same user, device and audience as `replaced`. A user can hold one session of each audience in one browser. |
 | Other cookies | Another audience than `default` keeps `__Host-lw_origin_<audience>` and `__Host-lw_accounts_<audience>`. |
-| Console | Each row of `GET /v1/console/sessions` holds `audience`. |
+| Console | Each row of `GET /v1/console/sessions` holds `audience`. Its `kind` is `user`, `impersonation` or `login-as`. |
 | Service | `create({ audience })`, `verify(token, { audience })`, `cookie(token, session)`, `cookieName(audience)` and `clearCookie(audience)` of `SessionService`. `clearCookie` gives undefined for an audience that config no longer holds. `SessionInfo.audience` and `ctx.actor.audience` hold the name. |
 
 `sessionGuardFor(audiences)` is the session guard that `authProvider` binds. `routeAudience(route)`
 gives the audience of a route, for a project handler that reads a session cookie itself.
+
+## Console kinds
+
+A console kind is one door of the app: a session audience with its cookie, a host, the console
+link kinds that its enter route spends, a principal resolver and its rate buckets. `authProvider`
+registers `operator` on the audience `default`, with no host, no links and no resolver, so the
+operator console works as before. A module registers its own kind in `register()`:
+
+```ts
+app.get(CONSOLE_KINDS).register({
+  name: 'partner',
+  session: { cookie: '__Host-lw_partner', idleMs: 86_400_000 },
+  host: 'partners.example.com',
+  links: {
+    partner_login: { lifeMs: 300_000 },
+    partner_login_as: { lifeMs: 60_000, loginAs: { idleMs: 3_600_000 } },
+  },
+  resolve: async ({ userId, principalId, actorId, loginAs }) => (await live(userId, principalId)) ? { id: principalId, leaves } : null,
+  rates: { enter: '20/15m', mint: '10/15m' },
+});
+```
+
+| Field | Rule |
+|---|---|
+| `name` | Lower-case letters, digits and `-`. A second kind of one name throws `auth.console.kind`. |
+| `audience`, `session` | The audience defaults to the name. Config `auth.sessions.audiences.<audience>` wins; else `session` adds the audience, with the top-level lifetimes as fallbacks. Neither, a cookie of another audience, or two kinds on one audience throw `auth.console.kind`. |
+| `host` | The enter route refuses another host. A host without a port matches every port. A mint gives `url`: `https://<host>/enter#t=<token>`, so the token never reaches a server log. |
+| `links` | The console link kinds of the kind, each with `lifeMs`. `loginAs: { idleMs }` makes the link open a `login-as` session. One link kind belongs to one console kind. |
+| `resolve` | Runs at the enter step and on each request of a session of the audience. Null refuses: the enter gives 410 `auth.link.expired`, a request gives the 401 `auth.unauthenticated` of a missing session. A principal goes into `ctx.actor.principal`. A session that another console kind opened in the audience never counts. |
+| `rates` | `enter` per address (bucket `console-<kind>.enter.ip`, default `20/15m`), `mint` per `rateKey` of a mint (bucket `console-<kind>.mint.key`, default `10/15m`), by the rules of [Methods](#methods). |
+
+`consoleKindRoutes(app, kind, { prefix })` gives the routes of a kind, in its audience. The prefix
+defaults to `/auth/console/<kind>`.
+
+| Id | Route | Auth |
+|---|---|---|
+| `console-kind.enter` | `POST /enter` `{ token }` | none: spends the link, sets the cookie of the audience, `{ userId, consoleKind, principalId, loginAs, expiresAt, principal? }` |
+| `console-kind.session` | `GET /session` | session: `{ sessionId, userId, consoleKind, principalId, principal, loginAs, actorId, banner }` |
+| `console-kind.sign-out` | `POST /sign-out` | session: ends the session as `signed-out`, 204 |
+
+The table `auth_console_links` and the columns `console_kind`, `principal_id` and `idle_ms` of
+`auth_sessions` are new. Each new column allows NULL. A project runs `lw db diff` and `lw db migrate`.
+
+Console links (`auth_console_links`):
+
+- A token is 16 random bytes, base64url. The table holds its SHA-256, the link kind, the console
+  kind, the user, the principal, the intent (`mintedBy`, the minting operator), `expires_at` and
+  `spent_at`.
+- `mint(input, { tx })` takes the life of the link kind. An unknown link kind throws
+  `auth.console-link.kind`, a `loginAs` link kind without `mintedBy` `auth.console-link.operator`.
+- `spend(consoleKind, token)` is one UPDATE on hash, console kind, unspent and unexpired, so two
+  parallel spends never both win. A link of another console kind stays unspent.
+- Every refused enter answers 410 `auth.link.expired` with no detail: malformed, unknown, spent,
+  expired, another kind or host, an inactive user, a resolver refusal. The reason is in the cause.
+  The enter spends the link before the resolver runs, so a refused link stays spent.
+
+Log in as: an operator mints a `loginAs` link of the owner with `mintedBy`. The enter opens a
+`login-as` session of the owner with the operator in `impersonator_id` (`ctx.actor.impersonatorId`),
+`banner: true` and `idle_ms` of the link kind, and writes `auth.login-as.start` as the operator. The
+resolver gets `actorId` and `loginAs: true` on each request, so it can check that the operator still
+holds the leaf. `ConsoleSessionService.list` and `SessionService.list` leave the session out. A
+link with `mintedBy` that is not `loginAs` writes `auth.console-link.spent` as the operator.
+
+`endAccess({ tenantId, consoleKind, userId?, principalId? }, actor, { tx })` ends every live session
+of the filter as `access-removed`, spends its live console links and writes
+`auth.console.access-end`. A module calls it when it removes a member or turns a principal off. A
+filter with neither id throws `auth.console.filter`. OAuth grants and API keys end through the
+services of `api`.
 
 ## Accounts across devices
 
@@ -746,6 +818,12 @@ pnpm lw-test auth
   the same way: TS creates keys through `ApiKeyService` of `api` and revokes one, and
   `verify_api_key` must give the same actor and scopes, or None for the revoked, expired, wrong
   and malformed keys.
+- `ts/tests/unit/services/console-kinds.test.mts`, `console-links.test.mts` and
+  `console-sessions.test.mts` cover the console kinds on PGlite through the real routes:
+  registration, mint, spend once, life, kind and host refusals, the resolver 401, Log in as with its
+  audit row, its hiding and its 1 hour idle end, and `endAccess`.
+  `ts/tests/integration/services/console-links.test.mts` races eight spends of one link on the
+  Postgres of `lw test`: exactly one wins.
 - `ts/tests/contract/second-factor.test.mts` runs `secondFactorContract` on the `totp` driver and
   the fake (cases in `fixtures/contract/second-factor.cases.json`).
 - The synthetic checks: "Second device" is `ts/tests/unit/http/devices.test.mts`,

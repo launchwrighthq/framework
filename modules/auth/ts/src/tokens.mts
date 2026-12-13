@@ -2,6 +2,9 @@ import { type Token, token } from '@launchwrighthq/kernel';
 import { ACCOUNT_FOLD_HOOKS, type Db, USER_DATA, type UserDataHookRegistry } from '@launchwrighthq/db';
 import type { AuthActivity, EventSink } from './services/activity.mts';
 import type { AuthService } from './services/auth.mts';
+import type { ConsoleKindRegistry } from './services/console-kinds.mts';
+import type { ConsoleLinkService } from './services/console-links.mts';
+import type { ConsoleSessionService } from './services/console-sessions.mts';
 import type { DeviceService } from './services/devices.mts';
 import type { FoldHookRegistry } from './services/fold-hooks.mts';
 import type { LinkTokenService } from './services/link-tokens.mts';
@@ -82,3 +85,12 @@ export const USER_CREATED_HOOKS = token<UserCreatedHookRegistry>('auth.user-crea
 
 /** User data export, erasure, restore and the purge after the grace period. */
 export const USER_DATA_SERVICE = token<UserDataService>('auth.user-data-service');
+
+/** The console kinds of the app: `operator`, and each kind that a module registers at register time. */
+export const CONSOLE_KINDS = token<ConsoleKindRegistry>('auth.console-kinds');
+
+/** The one-time sign-in links of the console kinds: mint, spend, revoke. */
+export const CONSOLE_LINKS = token<ConsoleLinkService>('auth.console-links');
+
+/** The sessions of the console kinds: enter, list, and the end of the access of a principal. */
+export const CONSOLE_SESSIONS = token<ConsoleSessionService>('auth.console-sessions');

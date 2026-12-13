@@ -2,7 +2,7 @@
 // `Authorization: Session <token>`, its SHA-256 in `auth_sessions`, an idle and an absolute expiry,
 // the place at sign-in and the last place, a device, and an end reason. An end
 // writes its reason and its events in one transaction.
-import { and, count, desc, eq, gt, inArray, isNull, lt, ne, or, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from 'drizzle-orm';
 import type { AuditLog } from '@launchwrighthq/audit';
 import { type Db, paged, type PageQuery, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Actor, type Clock, systemClock } from '@launchwrighthq/kernel';
@@ -11,12 +11,20 @@ import { sessionEnded, userActive } from '../events.mts';
 import { type Place, sessions, trustedBrowsers, users } from '../schema/index.mts';
 import type { AuthActivity } from './activity.mts';
 import { type AudienceSettings, DEFAULT_AUDIENCE, unknownAudience } from './audiences.mts';
+import type { ConsolePrincipal } from './console-kinds.mts';
 import { clearCookie, setCookie } from './cookies.mts';
 import { randomToken, sha256Hex } from './crypto.mts';
 import type { Surface } from './devices.mts';
 import { authError } from './errors.mts';
 
-export type SessionKind = 'user' | 'impersonation';
+/**
+ * `user`: the user signed in. `impersonation`: an operator acts as the user. `login-as`: an operator
+ * acts as the user in a console kind through a console link. A `login-as` session is hidden from the
+ * session lists of its user.
+ */
+export type SessionKind = 'user' | 'impersonation' | 'login-as';
+
+const KINDS: readonly SessionKind[] = ['user', 'impersonation', 'login-as'];
 
 /** How the client sends the token: the session cookie, or `Authorization: Session <token>`. */
 export type Transport = 'cookie' | 'bearer';
@@ -36,7 +44,8 @@ export type EndReason =
   | 'password-reset'
   | 'operator'
   | 'device-forgotten'
-  | 'impersonation-stopped';
+  | 'impersonation-stopped'
+  | 'access-removed';
 
 /** A session without its token hash. */
 export interface SessionInfo {
@@ -44,7 +53,7 @@ export interface SessionInfo {
   tenantId: string;
   userId: string;
   kind: SessionKind;
-  /** The real user of an impersonation session. */
+  /** The real user of an impersonation session, and the operator of a `login-as` session. */
   impersonatorId: string | null;
   method: string;
   /** The place at sign-in. */
@@ -64,10 +73,16 @@ export interface SessionInfo {
   /** Set when the session ended. */
   revokedAt: Date | null;
   endedReason: string | null;
-  /** True for an impersonation session: the client shows a banner. */
+  /** True for an impersonation and a `login-as` session: the client shows a banner. */
   banner: boolean;
   /** The session audience: `default`, or a name of `auth.sessions.audiences`. */
   audience: string;
+  /** The console kind of a session that a console link opened, else null. */
+  consoleKind: string | null;
+  /** What the session acts for in its console kind, else null. */
+  principalId: string | null;
+  /** The idle TTL of this session, or null for the idle TTL of its kind and audience. */
+  idleMs: number | null;
 }
 
 /**
@@ -89,6 +104,11 @@ export type SessionActor = {
   pinned?: boolean;
   /** The audience of the session. */
   audience?: string;
+  /** The console kind of the session, and what it acts for there. */
+  consoleKind?: string;
+  principalId?: string;
+  /** The principal that the resolver of the console kind gave for this request. */
+  principal?: ConsolePrincipal;
 };
 
 export interface SessionSettings {
@@ -119,6 +139,11 @@ export interface NewSession {
   remember?: boolean;
   /** The audience of the session. Default `default`. A user session takes its lifetimes. */
   audience?: string;
+  /** The console kind and the principal of a session that a console link opens. */
+  consoleKind?: string;
+  principalId?: string;
+  /** The idle TTL of this session in ms, instead of the idle TTL of its kind and audience. */
+  idleMs?: number;
 }
 
 /** The options of `verify`. */
@@ -202,7 +227,7 @@ export class SessionService {
   }
 
   protected info(row: Row): SessionInfo {
-    const kind = row.kind === 'impersonation' ? 'impersonation' : 'user';
+    const kind = KINDS.find((k) => k === row.kind) ?? 'user';
     return {
       id: row.id,
       tenantId: row.tenantId,
@@ -219,11 +244,14 @@ export class SessionService {
       createdAt: row.createdAt,
       lastSeenAt: row.lastSeenAt,
       expiresAt: row.expiresAt,
-      idleExpiresAt: new Date(row.lastSeenAt.getTime() + this.idleOf(kind, row.audience)),
+      idleExpiresAt: new Date(row.lastSeenAt.getTime() + (row.idleMs ?? this.idleOf(kind, row.audience))),
       revokedAt: row.revokedAt,
       endedReason: row.endedReason,
-      banner: kind === 'impersonation',
+      banner: kind !== 'user',
       audience: row.audience,
+      consoleKind: row.consoleKind,
+      principalId: row.principalId,
+      idleMs: row.idleMs,
     };
   }
 
@@ -261,6 +289,9 @@ export class SessionService {
         transport: input.transport ?? 'cookie',
         remember,
         audience,
+        consoleKind: input.consoleKind ?? null,
+        principalId: input.principalId ?? null,
+        idleMs: input.idleMs ?? null,
         createdAt: now,
         lastSeenAt: now,
         expiresAt: new Date(now.getTime() + absolute),
@@ -352,7 +383,7 @@ export class SessionService {
       .set({ ...(due ? { lastSeenAt: now } : {}), ...(moved ? { lastPlace } : {}) })
       .where(eq(sessions.id, s.id));
     if (due) await this.seen(s, now);
-    return due ?{ ...s, lastPlace, lastSeenAt: now, idleExpiresAt: new Date(now.getTime() + this.idleOf(s.kind, s.audience)) } : { ...s, lastPlace };
+    return due ? { ...s, lastPlace, lastSeenAt: now, idleExpiresAt: new Date(now.getTime() + (s.idleMs ?? this.idleOf(s.kind, s.audience))) } : { ...s, lastPlace };
   }
 
   /** The actor of a live session. */
@@ -369,6 +400,8 @@ export class SessionService {
       ...(s.deviceId !== null ? { deviceId: s.deviceId } : {}),
       transport: s.transport,
       audience: s.audience,
+      ...(s.consoleKind !== null ? { consoleKind: s.consoleKind } : {}),
+      ...(s.principalId !== null ? { principalId: s.principalId } : {}),
     };
   }
 
@@ -377,28 +410,34 @@ export class SessionService {
     return row === undefined ? null : this.info(row);
   }
 
-  /** The live sessions of a user, newest first. */
-  async list(tenantId: string, userId: string): Promise<SessionInfo[]> {
-    const rows = await this.db
-      .select()
-      .from(sessions)
-      .where(and(eq(sessions.tenantId, tenantId), eq(sessions.userId, userId), this.live(this.now())))
-      .orderBy(desc(sessions.lastSeenAt));
+  /** The live sessions of a user, newest first. A `login-as` session is not listed. */
+  list(tenantId: string, userId: string): Promise<SessionInfo[]> {
+    return this.listWhere(and(eq(sessions.tenantId, tenantId), eq(sessions.userId, userId), ne(sessions.kind, 'login-as')) as SQL);
+  }
+
+  /** The live sessions that `where` matches, last active first. */
+  async listWhere(where: SQL): Promise<SessionInfo[]> {
+    const rows = await this.db.select().from(sessions).where(and(where, this.live(this.now()))).orderBy(desc(sessions.lastSeenAt));
     return rows.map((r) => this.info(r));
   }
 
   /**
    * The SQL filter of a live session at `now`: not ended, before the absolute expiry and before
-   * the idle expiry of its kind and, for a user session, of its audience.
+   * the idle expiry: its own `idle_ms`, else the one of its kind and, for a user session, of its
+   * audience.
    */
   protected live(now: Date): SQL {
     const idleSince = (kind: SessionKind, audience?: string): Date => new Date(now.getTime() - this.idleOf(kind, audience));
+    const own = and(isNotNull(sessions.idleMs), sql`${sessions.lastSeenAt} + ${sessions.idleMs} * interval '1 millisecond' > ${now.toISOString()}::timestamptz`);
     return and(
       isNull(sessions.revokedAt),
       gt(sessions.expiresAt, now),
       or(
-        and(eq(sessions.kind, 'impersonation'), gt(sessions.lastSeenAt, idleSince('impersonation'))),
-        ...this.audienceNames().map((name) => and(ne(sessions.kind, 'impersonation'), eq(sessions.audience, name), gt(sessions.lastSeenAt, idleSince('user', name)))),
+        own,
+        and(isNull(sessions.idleMs), eq(sessions.kind, 'impersonation'), gt(sessions.lastSeenAt, idleSince('impersonation'))),
+        ...this.audienceNames().map((name) =>
+          and(isNull(sessions.idleMs), ne(sessions.kind, 'impersonation'), eq(sessions.audience, name), gt(sessions.lastSeenAt, idleSince('user', name))),
+        ),
       ),
     ) as SQL;
   }
@@ -549,13 +588,13 @@ export class SessionService {
     return this.endAll(tenantId, userId, except === undefined ? 'ended-all' : 'signed-out-elsewhere', actor, except);
   }
 
-  /** The live sessions of a user on the given devices, last used first. */
+  /** The live sessions of a user on the given devices, last used first. A `login-as` session is not listed. */
   async ofDevices(tenantId: string, userId: string, deviceIds: string[]): Promise<SessionInfo[]> {
     if (deviceIds.length === 0) return [];
     const rows = await this.db
       .select()
       .from(sessions)
-      .where(and(eq(sessions.tenantId, tenantId), eq(sessions.userId, userId), inArray(sessions.deviceId, deviceIds), this.live(this.now())))
+      .where(and(eq(sessions.tenantId, tenantId), eq(sessions.userId, userId), ne(sessions.kind, 'login-as'), inArray(sessions.deviceId, deviceIds), this.live(this.now())))
       .orderBy(desc(sessions.lastSeenAt));
     return rows.map((r) => this.info(r));
   }

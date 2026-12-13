@@ -12,8 +12,8 @@ import { SESSIONS } from '../../tokens.mts';
 export const sessionSchema = z.object({
   id: z.string(),
   userId: z.string(),
-  kind: z.enum(['user', 'impersonation']),
-  /** The real user of an impersonation session. */
+  kind: z.enum(['user', 'impersonation', 'login-as']),
+  /** The real user of an impersonation session, and the operator of a `login-as` session. */
   impersonatorId: z.string().nullable(),
   method: z.string(),
   device: z.string().nullable(),
