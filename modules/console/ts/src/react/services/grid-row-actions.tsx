@@ -21,13 +21,13 @@ export interface RowAction {
   run: () => Promise<void> | void;
 }
 
-/** The kebab glyph: three dots in a column. */
+/** The kebab glyph: three dots in a row, as the lucide `ellipsis` icon draws them. */
 export function Kebab(): ReactNode {
   return (
     <svg className="lw-console-kebab" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="5" r="1.75" />
+      <circle cx="5" cy="12" r="1.75" />
       <circle cx="12" cy="12" r="1.75" />
-      <circle cx="12" cy="19" r="1.75" />
+      <circle cx="19" cy="12" r="1.75" />
     </svg>
   );
 }

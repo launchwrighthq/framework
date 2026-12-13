@@ -21,7 +21,7 @@ export const KIND_MIN_WIDTH: Readonly<Record<CellKind, number>> = {
 
 /** The widest width of a text or link column that sets no `width`. */
 export const TEXT_MAX_WIDTH = 480;
-/** The left and right padding of a header cell together. */
+/** The left and right padding of a header cell together, until the grid reads the computed style. */
 export const HEADER_PADDING = 32;
 /** The width of the sort mark after a sortable header label. */
 export const SORT_MARK_WIDTH = 16;
@@ -41,6 +41,8 @@ export interface WidthSpec {
   grow?: boolean;
   /** The width of the header label, with its sort mark. */
   header: number;
+  /** The measured left and right padding of the header cell together. Default: `HEADER_PADDING`. */
+  padding?: number;
 }
 
 /** The width of a header label before the grid can measure it: 7.5 px per character at 13 px. */
@@ -54,7 +56,7 @@ export function minWidthOf(spec: WidthSpec): number {
 }
 
 function headerMinOf(spec: WidthSpec): number {
-  return Math.ceil(spec.header) + HEADER_PADDING;
+  return Math.ceil(spec.header + (spec.padding ?? HEADER_PADDING));
 }
 
 function maxWidthOf(spec: WidthSpec): number {

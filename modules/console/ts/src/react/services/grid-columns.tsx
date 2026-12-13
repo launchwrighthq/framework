@@ -101,12 +101,21 @@ export interface ColumnSizing {
   total: number | null;
 }
 
-/** The label widths of the header cells of `box`, by column key. A label that has no layout box (no CSS) is left out. */
-function measureLabels(box: HTMLElement | null): Record<string, number> {
-  const out: Record<string, number> = {};
-  box?.querySelectorAll<HTMLElement>('th[data-key] .lw-console-th-label').forEach((label) => {
-    const key = label.closest('th')?.dataset.key;
-    if (key !== undefined && label.offsetWidth > 0) out[key] = label.offsetWidth;
+interface HeadSize {
+  label: number;
+  /** The left and right padding of the header cell together, from its computed style. */
+  padding: number;
+}
+
+/** The label width and the padding of the header cells of `box`, by column key. A label that has no layout box (no CSS) is left out. */
+function measureHeads(box: HTMLElement | null): Record<string, HeadSize> {
+  const out: Record<string, HeadSize> = {};
+  box?.querySelectorAll<HTMLElement>('th[data-key]').forEach((th) => {
+    const label = th.querySelector<HTMLElement>('.lw-console-th-label');
+    const key = th.dataset.key;
+    if (key === undefined || label === null || label.offsetWidth === 0) return;
+    const style = getComputedStyle(th);
+    out[key] = { label: label.offsetWidth, padding: parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) };
   });
   return out;
 }
@@ -115,7 +124,7 @@ function measureLabels(box: HTMLElement | null): Record<string, number> {
 export function useColumnSizing<R>(layout: ColumnLayoutState<R>, reserved: number): ColumnSizing {
   const box = useRef<HTMLDivElement | null>(null);
   const [available, setAvailable] = useState(0);
-  const [labels, setLabels] = useState<Record<string, number>>({});
+  const [heads, setHeads] = useState<Record<string, HeadSize>>({});
   useLayoutEffect(() => {
     const el = box.current;
     if (el === null) return undefined;
@@ -127,13 +136,15 @@ export function useColumnSizing<R>(layout: ColumnLayoutState<R>, reserved: numbe
   }, []);
   const names = layout.shown.map((c) => `${c.key}:${c.label}`).join('|');
   useLayoutEffect(() => {
-    const next = measureLabels(box.current);
-    setLabels((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
+    const next = measureHeads(box.current);
+    setHeads((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
   }, [names]);
   const specs: WidthSpec[] = layout.shown.map((c) => {
     const width = layout.widthOf(c);
+    const head = heads[c.key];
     return {
-      header: (labels[c.key] ?? headerEstimate(c.label)) + (c.sortable ? SORT_MARK_WIDTH : 0),
+      header: (head?.label ?? headerEstimate(c.label)) + (c.sortable ? SORT_MARK_WIDTH : 0),
+      ...(head !== undefined ? { padding: head.padding } : {}),
       ...(c.kind !== undefined ? { kind: c.kind } : {}),
       ...(width !== undefined ? { width } : {}),
       ...(c.minWidth !== undefined ? { minWidth: c.minWidth } : {}),

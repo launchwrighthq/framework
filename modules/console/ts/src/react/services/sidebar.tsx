@@ -68,7 +68,10 @@ export function OperatorFooter({ signOut }: { signOut?: (() => Promise<void>) | 
   );
 }
 
-/** The brand row: a text brand gets a round mark with its first letter. The rail button sits at its end. */
+/**
+ * The brand row: a text brand gets a round mark with its first letter. The rail button sits at its
+ * end, and in rail mode under the mark.
+ */
 function BrandRow({ brand, rail, onRail }: { brand: ReactNode; rail: boolean; onRail: ((rail: boolean) => void) | undefined }): ReactNode {
   const { t } = useConsole();
   if (!brand && onRail === undefined) return null;
@@ -83,7 +86,7 @@ function BrandRow({ brand, rail, onRail }: { brand: ReactNode; rail: boolean; on
       {brand ? <span className="lw-console-brand-name">{brand}</span> : null}
       {onRail ? (
         <button type="button" className="lw-console-rail-button" aria-label={label} title={label} aria-pressed={rail} onClick={() => onRail(!rail)}>
-          <Icon name={rail ? 'chevron' : 'chevron-left'} size={16} />
+          <Icon name={rail ? 'panel-left' : 'panel-left-close'} size={16} />
         </button>
       ) : null}
     </div>

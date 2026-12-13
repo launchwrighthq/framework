@@ -50,8 +50,11 @@ test('keeps the 64 px rail across a reload', async ({ page }) => {
   await expect.poll(async () => (await sidebar.boundingBox())?.width).toBe(RAIL_WIDTH);
 
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Show the full sidebar' })).toBeVisible();
+  const expand = page.getByRole('button', { name: 'Show the full sidebar' });
+  await expect(expand).toBeVisible();
   await expect.poll(async () => (await sidebar.boundingBox())?.width).toBe(RAIL_WIDTH);
+  const mark = await box(sidebar.locator('.lw-console-mark'));
+  expect(mark.y + mark.height).toBeLessThanOrEqual((await box(expand)).y);
 });
 
 test('scrolls the rail nav above the footer and keeps the lit item and the popups in view', async ({ page }) => {

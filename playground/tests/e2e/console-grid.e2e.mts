@@ -1,6 +1,7 @@
 // The console DataGrid in Chromium: the width rules of the columns, the skeleton rows of the first
-// load, the tooltip of a cut cell and the saved page size. The users page has two unsized text
-// columns (Email and Name); the API keys page has the 48 px row menu column.
+// load, the tooltip of a cut cell, the row menu and the saved page size. The users page has two
+// unsized text columns (Email and Name); the API keys page has the 48 px row menu column.
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@launchwrighthq/testing/playwright/test';
 import { holdRequests, preferenceSaved, signInOperator } from '../support/e2e-console.mts';
 
@@ -37,6 +38,26 @@ test('keeps every header whole beside the row menu column', async ({ page }) => 
     expect(Math.round(headers.at(-1)?.width ?? 0)).toBe(ACTIONS_WIDTH);
     expect(headers.filter((h) => h.scroll > h.client)).toEqual([]);
   }
+});
+
+test('shows the row menu over the grid and runs the clicked item', async ({ page }) => {
+  // The name is new on each run, because the keys of a worker stay in its database.
+  const name = `Row menu ${randomUUID().slice(0, 8)}`;
+  await signInOperator(page);
+  await page.goto('/api-keys');
+  await page.getByLabel('Name', { exact: true }).fill(name);
+  await page.getByRole('group', { name: 'Scopes' }).getByRole('checkbox').first().check();
+  await page.getByRole('button', { name: 'Create key' }).click();
+  await expect(page.getByRole('dialog', { name: 'Copy the key now' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  const row = page.getByRole('table', { name: 'API keys' }).getByRole('row').filter({ hasText: name });
+  await row.getByRole('button', { name: 'Row actions' }).click();
+  // A click lands only on an item that the grid does not clip: Playwright checks the hit target first.
+  await page.getByRole('menuitem', { name: 'Revoke' }).click();
+  const confirm = page.getByRole('alertdialog', { name: `Revoke ${name}?` });
+  await confirm.getByRole('button', { name: 'Confirm' }).click();
+  await expect(row.getByText('revoked', { exact: true })).toBeVisible();
 });
 
 test('gives two unsized text columns the same width', async ({ page }) => {

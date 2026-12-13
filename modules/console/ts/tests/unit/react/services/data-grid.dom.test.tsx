@@ -263,6 +263,7 @@ describe('DataGrid cells and states', () => {
     expect(cells.map((td) => td.classList.contains('lw-table-skeleton__cell--end'))).toEqual([...table.querySelectorAll('thead th')].map((th) => th.classList.contains('lw-console-cell-end')));
     expect(cells.every((td) => td.querySelector('.lw-skeleton.lw-table-skeleton__bar') !== null)).toBe(true);
     expect(table.textContent).not.toContain('Loading');
+    expect(screen.queryByRole('navigation', { name: 'Orders' })).toBeNull();
     await act(async () => answer({ rows: [], total: 0 }));
     expect(table.getAttribute('data-state')).toBe('empty');
     expect(table.querySelector('.lw-table-skeleton')).toBeNull();

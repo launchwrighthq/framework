@@ -373,7 +373,7 @@ function GridView<R>({ props, layout, params, setParams, size }: GridViewProps<R
       {!data.loading && !data.firstLoad && data.rows.length === 0 && !data.error ? (
         <GridEmpty text={props.emptyText} filtered={Object.keys(state.filters).length > 0} t={t} clear={() => go({ ...state, filters: {}, page: 1, cursor: null })} />
       ) : null}
-      {plain ? null : (
+      {plain || data.firstLoad ? null : (
         <GridPager
           label={props.label}
           cursor={cursor}
