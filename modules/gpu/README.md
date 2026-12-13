@@ -312,7 +312,9 @@ blob back when the store did not hold it.
 `reconcile(plan, loads, hosts, now, budget)` is a pure function. A pool needs
 `ceil(calls / batch)` hosts, bounded by `warm`, `min` and `max`. A rent waits until the oldest
 queued call waited `rentAfterSeconds`. A running host with no call and no work for
-`idleSeconds` is released when the pool needs fewer hosts.
+`idleSeconds` is released when the pool needs fewer hosts. A pool with more live hosts than
+`max` releases the surplus that carries no call at once, with reason `max`: starting hosts
+first, and no `idleSeconds` wait. A host with a call stays until it has none.
 
 The `loads` come from the `LoadSource` of the container. `GpuModuleProvider` binds a
 `PostgresLoads` on the job table of the default queue driver when it is `postgres` (its `url`

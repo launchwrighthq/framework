@@ -26,8 +26,8 @@ sources:
   - modules/ci/stubs/@runtime/python/Dockerfile
   - modules/ci/stubs/.dockerignore
 synced:
-  commit: 93c2a495e
-  hash: sha256:0c18d47bb990820e13aecab48785867d78d23cd369f891ba6c7abb7e00cf7a39
+  commit: 86735b947
+  hash: sha256:acbe06956cb1f2d1b5742f2d53cd53e2521cb8514ffb08c02edc0a1cc6fd57c7
 ---
 
 # CI

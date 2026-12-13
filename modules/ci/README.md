@@ -73,7 +73,8 @@ not load the machine that runs the gate.
   process group, and the step fails. The `lw test` step on a devbox target (`devbox-ssh` or
   `devbox-runpod`) has no budget, and the gate prints
   `verify: lw test runs on <target> with no budget kill: the devbox watchdog owns its limit`.
-  The devbox watchdog stops a hung run (exit 10), and `devbox verify` resumes it from its ledger
+  The devbox watchdog stops a hung run (exit 10), a SIGTERM stops it with exit 143, and the next
+  `devbox verify` on the same files resumes it from its ledger
   with only the units that did not pass, up to `DEVBOX_MAX_RESUMES` times. A kill by the gate
   would lose that resume. The `lw test` step on any other target keeps its budget, and so does
   each step of `ci.gate`, also one with `on: 'target'`.
