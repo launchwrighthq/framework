@@ -1,4 +1,5 @@
 import { z } from '@launchwrighthq/kernel';
+import { SECRET_PREFIX } from './services/signature.mts';
 
 /**
  * Config section `webhooks`.
@@ -16,6 +17,10 @@ import { z } from '@launchwrighthq/kernel';
  * - `disableReasons`: the product name of a reason that the service writes to `disabled_reason`,
  *   by the reason of the module: `failures` or `status_<code>`. Absent: the reason of the module.
  * - `signer`: the wire format of each attempt: the header names, the signed content and the body.
+ * - `secretPrefix`: the prefix of each signing secret that the service makes.
+ * - `inactive`: what an attempt does for an endpoint that is off or that the gate refuses:
+ *   `fail` ends the delivery, `hold` runs the attempt again after `holdMs`.
+ * - `holdMs`: the wait of a held attempt (`inactive: 'hold'`, a resolver or a gate that throws).
  */
 export const webhookSigner = z
   .strictObject({
@@ -57,6 +62,8 @@ const MODULE_REASON = /^(failures|status_[1-5][0-9]{2})$/;
  */
 export const webhookRetry = z
   .strictObject({
+    /** Which failed attempts retry: `transient` (no answer, 408, 425, 429, 5xx) or `any` failure. */
+    on: z.enum(['transient', 'any']).default('transient'),
     scheduleMs: z
       .array(z.number().int().min(0))
       .min(1)
@@ -88,5 +95,8 @@ export const webhooksConfig = z.strictObject({
   disableReasons: z.record(z.string().regex(MODULE_REASON, 'A key is failures or status_<code>'), z.string().min(1).max(64)).default({}),
   retry: webhookRetry,
   signer: webhookSigner,
+  secretPrefix: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/, 'A prefix is 1 to 32 letters, digits, "_" or "-"').default(SECRET_PREFIX),
+  inactive: z.enum(['fail', 'hold']).default('fail'),
+  holdMs: z.number().int().min(1_000).max(86_400_000).default(60_000),
 });
 export type WebhooksConfig = z.infer<typeof webhooksConfig>;

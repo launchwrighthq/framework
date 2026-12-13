@@ -20,8 +20,8 @@ sources:
   - modules/webhooks/py/src/launchwright/webhooks/__init__.py
   - modules/webhooks/py/src/launchwright/webhooks/services/inbound.py
 synced:
-  commit: 9f0160f6a
-  hash: sha256:6785bc2f2be3e925ceebcee3cf7d4a1fe70415a23f0e7fe861fc951323c1e350
+  commit: c7f9694fc
+  hash: sha256:ca795657711d362baf1485bd572bd8586111b135539a8fdef105722f55eaef8c
 ---
 
 # Webhooks
@@ -37,6 +37,8 @@ synced:
   - [Signatures](#signatures)
   - [Attempts and Retries](#attempts-and-retries)
   - [Payload Resolvers](#payload-resolvers)
+  - [Held Attempts](#held-attempts)
+  - [Test Sends](#test-sends)
   - [Failing Endpoints](#failing-endpoints)
   - [Resending a Delivery](#resending-a-delivery)
 - [Receiving Webhooks](#receiving-webhooks)
@@ -100,7 +102,11 @@ export default defineConfig({
 | `autoDisable` | `false` | Turn the endpoint off when a delivery fails its last attempt. |
 | `disableReasons` | `{}` | The name of each reason of the service, for example `{ status_410: 'gone' }`. |
 | `retry.scheduleMs` | none | A fixed due time for each attempt, in place of the backoff. |
+| `retry.on` | `transient` | Which failed attempts retry: `transient` (no answer, 408, 425, 429, 5xx) or `any`. |
 | `signer` | the `Lw-*` format | The headers, the signed content and the body of each attempt. |
+| `secretPrefix` | `lwsec_` | The prefix of each signing secret that the module makes. |
+| `inactive` | `fail` | What an attempt does for an endpoint that is off: `fail` ends the delivery, `hold` waits `holdMs`. |
+| `holdMs` | `60000` | The wait of a held attempt (1000 to 86400000). |
 
 A bad key fails `createApp` with a `BootError` that names the key, for example
 `webhooks.maxAttempts`.
@@ -125,11 +131,12 @@ const { endpoint, secret } = await app.get(WEBHOOKS).createEndpoint(actor, {
 `createEndpoint` checks the URL, makes a signing secret and stores it sealed. The secret is in the
 result once. Show it to the partner then, because no other call returns it. `events` holds event
 names such as `episode.published`, prefix patterns such as `episode.*`, or `*`. An event name is
-dotted snake case.
+dotted snake case. A secret is `secretPrefix` and 32 random bytes as base64url. A project that keeps
+an older contract sets its own prefix, for example `secretPrefix: 'whsec_'`.
 
 | Method | What it does |
 |---|---|
-| `updateEndpoint(actor, id, patch)` | Changes `url`, `events`, `description` or `active`. A new URL passes the check again. `disabledReason` (1 to 64 characters) goes with `active: false` and sets `disabled_at` and `disabled_reason`, for example `account`. Without `active: false` it throws `webhooks.endpoint.invalid`. |
+| `updateEndpoint(actor, id, patch)` | Changes `url`, `events`, `description` or `active`. A new URL passes the check again. `disabledReason` (1 to 64 characters) goes with `active: false` and sets `disabled_at` and `disabled_reason`, for example `account`. A null `disabledReason` sets `disabled_at` and no reason. Without `active: false` it throws `webhooks.endpoint.invalid`. |
 | `deleteEndpoint(actor, id)` | Removes the endpoint and its delivery log. |
 | `rotateSecret(actor, id)` | Makes a new secret and returns it. The old one stops working at once. |
 | `listEndpoints(actor)`, `getEndpoint(actor, id)` | The endpoints of the tenant, never with the secret. |
@@ -218,7 +225,8 @@ webhooks: { retry: { scheduleMs: [0, 60_000, 300_000, 1_800_000, 7_200_000] } },
 ```
 
 A redirect, any other 4xx, an address that `safeFetch` refuses, and a secret that does not open stop
-the delivery at once as `failed`. After `maxAttempts` attempts, the delivery is `failed`. A status in
+the delivery at once as `failed`. A product that promises a fixed number of attempts for every
+failure sets `retry.on: 'any'`, and then these results retry too. After `maxAttempts` attempts, the delivery is `failed`. A status in
 `disableOn` also turns the endpoint off. With `autoDisable`, a delivery that fails its last attempt
 turns the endpoint off. An `updateEndpoint` with `active: true` turns it on again. The column
 `disabled_reason` holds `status_<code>` or `failures`, and `disableReasons` renames them. Your code
@@ -244,8 +252,41 @@ await app.get(WEBHOOKS).publish('episode.published', { episodeId }, tenantId, { 
 
 Each attempt signs the body that the resolver gives. A null or undefined result ends the delivery
 as `failed` with `webhooks.source.gone`, with no retry and no failure count on the endpoint. A
-resolver that throws fails the job, and the queue runs it again. Register each resolver at boot,
+resolver that throws holds the attempt for `holdMs` (see [Held Attempts](#held-attempts)), so a
+source that is down delays the delivery and never drops it. Register each resolver at boot,
 because every replica runs attempts. An event without a resolver keeps the stored body.
+
+### Held Attempts {#held-attempts}
+
+By default, an attempt for an endpoint that is turned off ends the delivery as `failed`. With
+`inactive: 'hold'`, the attempt waits instead. The same attempt runs again after `holdMs` (60 s),
+and it sends once the endpoint is on again. A held attempt keeps its attempt count, its due time and
+the failure count of the endpoint, so `retry.scheduleMs` still counts from the creation.
+
+`gate(check)` asks your code before each attempt. A gate that gives false counts as an endpoint that
+is off, for example while the account of the owner is suspended:
+
+```ts
+app.get(WEBHOOKS).gate(async (endpoint, { tenantId }) => accounts.isActive(tenantId, endpoint.ownerId));
+```
+
+A gate or a resolver that throws holds the attempt, whatever `inactive` says. The log gets the
+error, and the `error` column says `webhooks.gate.failed` or `webhooks.resolver.failed`. Register
+the gate at boot on every replica. Each held delivery runs one job every `holdMs`, so delete an
+endpoint that stays off.
+
+### Test Sends {#test-sends}
+
+A "send test event" button calls `test`. It sends one attempt now, also to an endpoint that is off,
+and returns the answer of the receiver:
+
+```ts
+const { status, ok, deliveryId } = await app.get(WEBHOOKS).test(endpointId, { name: 'ping', payload: {}, tenantId }, { record: true });
+```
+
+`status` is null when no answer came, and `ok` is true for a 2xx. No retry follows, the failure
+count does not change, and `disableOn` does not apply. With `record: true`, the attempt is a
+finished row of the delivery log, and it gets no job.
 
 ### Failing Endpoints {#failing-endpoints}
 

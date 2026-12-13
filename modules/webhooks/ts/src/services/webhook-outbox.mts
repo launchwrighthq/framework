@@ -176,14 +176,14 @@ export class WebhookOutbox {
     return rows.map((r) => r.id);
   }
 
-  /** Dispatches attempt `attempt`. With a dedupe-capable driver, one attempt of one delivery is queued once. */
-  async enqueue(tx: Db, tenantId: string, deliveryId: string, attempt: number, runAt?: Date): Promise<void> {
+  /** Dispatches attempt `attempt`. With a dedupe-capable driver, one `key` is queued once. */
+  async enqueue(tx: Db, tenantId: string, deliveryId: string, attempt: number, runAt?: Date, key = `${deliveryId}:${attempt}`): Promise<void> {
     const driver = this.store.deps.queue.driver();
     const dedupe = driver.supports('dedupe') || driver.supports('exactlyOnceWindow');
     await this.store.deps.queue.dispatch(
       deliverJob,
       { deliveryId, attempt },
-      { tx, tenantId, ...(runAt ? { runAt } : {}), ...(dedupe ? { dedupeKey: `${deliveryId}:${attempt}` } : {}) },
+      { tx, tenantId, ...(runAt ? { runAt } : {}), ...(dedupe ? { dedupeKey: key } : {}) },
     );
   }
 
