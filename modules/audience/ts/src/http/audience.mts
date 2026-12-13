@@ -22,6 +22,19 @@ function rangeOf(ctx: RequestContext, value: AudienceRange): AudienceRange {
   return value;
 }
 
+export const optionsSchema = z.object({ ranges: z.array(z.enum(RANGES)), defaultRange: z.enum(RANGES) });
+
+/** `GET /v1/console/audience/options`: the ranges of config `audience.ranges` and the range each card starts on. */
+export const getOptions = endpoint({
+  summary: 'Read the ranges of the Audience cards',
+  tags: ['console'],
+  output: optionsSchema,
+  permission: 'audience.read',
+  handle({ ctx }) {
+    return ctx.get(AUDIENCE).options();
+  },
+});
+
 export const acquisitionSchema = z.object({
   by: z.enum(ACQUISITION_BYS),
   mode: z.enum(ACQUISITION_MODES),

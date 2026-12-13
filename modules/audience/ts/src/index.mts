@@ -1,7 +1,7 @@
 // The public API of @launchwrighthq/audience.
 export { type AudienceConfig, type AudienceConfigInput, audienceConfig, type LanguageReader, type PageResolver } from './config.mts';
 export { type UserAcquiredPayload, userAcquired } from './events.mts';
-export { acquisitionSchema, devicesSchema, geoSchema, getAcquisition, getDevices, getGeo, getLanguages, getReach, languagesSchema, reachSchema } from './http/audience.mts';
+export { acquisitionSchema, devicesSchema, geoSchema, getAcquisition, getDevices, getGeo, getLanguages, getOptions, getReach, languagesSchema, optionsSchema, reachSchema } from './http/audience.mts';
 export { snapshotsJob } from './jobs/snapshots.job.mts';
 export { searchConsoleJob } from './jobs/search-console.job.mts';
 export { SEO_BACKFILL_USAGE, seoBackfill, type SeoBackfillOptions } from './commands/seo-backfill.mts';

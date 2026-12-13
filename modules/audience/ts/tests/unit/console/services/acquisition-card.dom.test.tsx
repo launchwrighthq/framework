@@ -46,9 +46,9 @@ describe('AcquisitionCard', () => {
     const card = await screen.findByRole('region', { name: 'Users by source' });
     fireEvent.click(within(card).getByRole('button', { name: 'Active' }));
     await waitFor(() => expect(callsTo(calls, '/audience/acquisition').some((u) => u.searchParams.get('by') === 'source' && u.searchParams.get('mode') === 'active')).toBe(true));
-    const list = await within(card).findByRole('list', { name: 'Users by source' });
-    // The active fixture has one row, Google, so no Others row folds anything.
-    expect(rowTexts(list)).toHaveLength(1);
+    // The new users stay on screen, dimmed, until the active answer is in. The active fixture has
+    // one row, Google, so no Others row folds anything.
+    await waitFor(() => expect(rowTexts(within(card).getByRole('list', { name: 'Users by source' }))).toHaveLength(1));
   });
 
   it('changes the range of one card and leaves the other cards alone', async () => {

@@ -1,7 +1,7 @@
 import { recordedFetch } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { BingSearchConsole, bingDay, bingSiteUrl } from '../../../../src/index.mts';
-import { WINDOW } from '../../../support/search-console.mts';
+import { WINDOW } from '../../../../src/testing/index.mts';
 
 describe('BingSearchConsole', () => {
   it('keeps only the weekly buckets inside the window', async () => {

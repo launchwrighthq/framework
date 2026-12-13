@@ -1,7 +1,8 @@
 import { fakeClock, recordedFetch } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { GoogleSearchConsole } from '../../../../src/index.mts';
-import { serviceAccountKey, WINDOW } from '../../../support/search-console.mts';
+import { WINDOW } from '../../../../src/testing/index.mts';
+import { serviceAccountKey } from '../../../support/search-console.mts';
 
 describe('GoogleSearchConsole', () => {
   it('reads every page of rows until a page holds fewer than rowLimit', async () => {

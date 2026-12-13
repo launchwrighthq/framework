@@ -95,6 +95,51 @@ describe('Audience page', () => {
     expect(screen.queryByLabelText('Brand')).toBeNull();
   });
 
+  it('offers only the ranges of the config and starts each card on its default', async () => {
+    const { calls } = mountAudience({ answers: { '/audience/options': { ranges: ['7d', 'all'], defaultRange: '7d' } } });
+    const select = await screen.findByRole('combobox', { name: 'Geo range' });
+    expect([...(select as HTMLSelectElement).options].map((o) => o.value)).toEqual(['7d', 'all']);
+    await screen.findByRole('list', { name: 'Users by source' });
+    const ranged = ['/audience/geo', '/audience/acquisition', '/audience/devices'].flatMap((path) => callsTo(calls, path));
+    expect(ranged.length).toBeGreaterThan(0);
+    expect(new Set(ranged.map((u) => u.searchParams.get('range')))).toEqual(new Set(['7d']));
+  });
+
+  it('starts the search console cards on their first configured range', async () => {
+    // The config default, today, is no search console range, so the cards start on 7d.
+    const { calls } = mountAudience({ answers: { '/audience/options': { ranges: ['today', '7d', 'all'], defaultRange: 'today' } } });
+    const select = await screen.findByRole('combobox', { name: 'SEO keywords range' });
+    expect([...(select as HTMLSelectElement).options].map((o) => o.value)).toEqual(['7d', 'all']);
+    await waitFor(() => expect(callsTo(calls, '/audience/seo/queries').length).toBeGreaterThan(0));
+    expect(new Set(callsTo(calls, '/audience/seo/queries').map((u) => u.searchParams.get('range')))).toEqual(new Set(['7d']));
+    expect(callsTo(calls, '/audience/geo')[0]?.searchParams.get('range')).toBe('today');
+  });
+
+  it('leaves out the search console cards when the config offers none of their ranges', async () => {
+    const { calls } = mountAudience({ answers: { '/audience/options': { ranges: ['today', 'yesterday'], defaultRange: 'today' } } });
+    await screen.findByRole('list', { name: 'Users by source' });
+    expect(screen.queryByRole('region', { name: 'SEO keywords' })).toBeNull();
+    expect(callsTo(calls, '/audience/seo/queries')).toEqual([]);
+    expect(callsTo(calls, '/audience/seo/pages')).toEqual([]);
+  });
+
+  it('gives a product card the configured default range', async () => {
+    mountAudience({
+      answers: { '/audience/options': { ranges: ['7d', '30d'], defaultRange: '7d' } },
+      audienceCards: [{ id: 'payouts', after: 'devices', component: Payouts }],
+    });
+    const product = await screen.findByRole('region', { name: 'Partner payouts' });
+    expect(product.textContent).toBe('tenant all, range 7d');
+  });
+
+  it('offers every range when the server has no options endpoint', async () => {
+    // The default answers hold no options path, so it answers 404 http.not_found.
+    const { calls } = mountAudience();
+    const select = await screen.findByRole('combobox', { name: 'Geo range' });
+    expect([...(select as HTMLSelectElement).options].map((o) => o.value)).toEqual(['today', 'yesterday', '7d', '30d', 'all']);
+    expect(callsTo(calls, '/audience/options')).toHaveLength(1);
+  });
+
   it('adds the page to the sidebar as Audience', async () => {
     mountAudience();
     const links = await screen.findAllByRole('link', { name: 'Audience' });

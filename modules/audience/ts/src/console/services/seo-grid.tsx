@@ -1,13 +1,13 @@
 /** @jsxImportSource react */
 // The frame of the two search console cards: an engine switch of the configured engines, a range
-// of 7d, 30d or all, and the server-paged grid. A card hides when the server has no search console
+// of the configured ranges among 7d, 30d and all, and the server-paged grid. A card hides when the server has no search console
 // endpoint or no configured engine.
 import { type GridPage, type GridQuery, isMissingEndpoint, useConsole, useSearchParams } from '@launchwrighthq/console/react';
 import { ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useCallback, useContext, useState } from 'react';
 import { keyLabel } from './labels.mts';
 import { CardRangeSelect } from './parts.tsx';
-import { AudienceScopeContext, type CardRange, DEFAULT_RANGE } from './scope.mts';
+import { AudienceScopeContext, type CardRange, useCardRange } from './scope.mts';
 
 export const SEO_RANGES: readonly CardRange[] = ['7d', '30d', 'all'];
 
@@ -17,7 +17,7 @@ export interface SeoGrid<V, R> {
   /** The server answers that the card has no data source: the card is absent. */
   absent: boolean;
   source: (query: GridQuery, signal: AbortSignal) => Promise<GridPage<R>>;
-  /** Changes on each engine, range or tenant, so the grid reads again from page 1. */
+  /** Changes on each engine, range or tenant, so the grid reads again from page 1 with its old rows dimmed. */
   gridKey: string;
   /** The engine switch and the range select of the card head. */
   actions: ReactNode;
@@ -32,7 +32,7 @@ export function useSeoGrid<V extends { engines: string[]; total: number }, R>(ca
   const { tenant } = useContext(AudienceScopeContext);
   const [params, setParams] = useSearchParams();
   const [engine, setEngine] = useState('');
-  const [range, setRange] = useState<CardRange>(DEFAULT_RANGE);
+  const { range, setRange, ranges } = useCardRange(SEO_RANGES);
   const [view, setView] = useState<V | undefined>(undefined);
   const [missing, setMissing] = useState(false);
   const source = useCallback(
@@ -72,7 +72,7 @@ export function useSeoGrid<V extends { engines: string[]; total: number }, R>(ca
       <CardRangeSelect
         card={card}
         value={range}
-        ranges={SEO_RANGES}
+        ranges={ranges}
         onChange={(r) => {
           setRange(r);
           firstPage();

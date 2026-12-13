@@ -191,9 +191,22 @@ describe('the other cards', () => {
 describe('the module gate', () => {
   it('answers 404 on every audience endpoint when the console does not mount the module', async () => {
     await boot({}, false);
-    for (const path of ['geo', 'acquisition', 'devices', 'reach', 'languages']) {
+    for (const path of ['options', 'geo', 'acquisition', 'devices', 'reach', 'languages']) {
       expect((await t.call(READER, `/v1/console/audience/${path}`)).status).toBe(404);
     }
+  });
+
+  it('answers the configured ranges and the range each card starts on', async () => {
+    await boot({ ranges: ['today', '7d'] });
+    const res = await json<{ ranges: string[]; defaultRange: string }>(READER, '/v1/console/audience/options');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ranges: ['today', '7d'], defaultRange: 'today' });
+  });
+
+  it('starts each card on 30d when audience.ranges offers it', async () => {
+    await boot({ ranges: ['7d', '30d'] });
+    const res = await json<{ defaultRange: string }>(READER, '/v1/console/audience/options');
+    expect(res.body.defaultRange).toBe('30d');
   });
 
   it('refuses a range that audience.ranges leaves out', async () => {

@@ -28,7 +28,7 @@ export function SeoQueriesCard(): ReactNode {
     <Card title="SEO keywords" hint="Search queries from the search console of each engine. Position is the mean weighted by impressions." actions={seo.actions}>
       <div className="lw-audience-card-body">
         <DataGrid<QueryRow>
-          key={seo.gridKey}
+          refreshKey={seo.gridKey}
           id="audience-seo-queries"
           label="SEO keywords"
           prefix="kw-"

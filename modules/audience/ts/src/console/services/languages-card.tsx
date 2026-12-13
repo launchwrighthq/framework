@@ -11,7 +11,8 @@ import type { LanguagesView } from './wire.mts';
 
 const TOP = 4;
 
-function LanguageColumns({ data, all }: { data: LanguagesView; all: boolean }): ReactNode {
+function LanguageColumns({ data, all }: { data: LanguagesView | undefined; all: boolean }): ReactNode {
+  if (data === undefined) return <BarList label="Languages" rows={[]} loading loadingRows={TOP + 1} />;
   return (
     <div className="lw-audience-columns" data-columns={data.columns.length}>
       {data.columns.map((c) => (
@@ -34,8 +35,8 @@ export function LanguagesCard(): ReactNode {
     </Button>
   );
   return (
-    <Card title="Languages" hint="The language of each live user. Chosen by counts the users who set a value of their own." actions={toggle}>
-      <ReadState read={read} rows={5}>
+    <Card title="Languages" hint="The language of each live user. Chosen by counts the users who set a value of their own." refreshing={read.refreshing} actions={toggle}>
+      <ReadState read={read}>
         {(data) => <LanguageColumns data={data} all={all} />}
       </ReadState>
     </Card>

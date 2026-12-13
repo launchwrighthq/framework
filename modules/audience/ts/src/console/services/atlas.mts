@@ -5,9 +5,8 @@ import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import { geoNaturalEarth1, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
 import world from 'world-atlas/countries-110m.json' with { type: 'json' };
-
-export const MAP_WIDTH = 960;
-export const MAP_HEIGHT = 470;
+import { MAP_HEIGHT, MAP_WIDTH } from './map-size.mts';
+import { SMALL_COUNTRIES } from './small-countries.mts';
 /** ISO 3166-1 numeric: Antarctica is a fifth of the map and holds nobody. */
 const ANTARCTICA = '010';
 
@@ -40,19 +39,39 @@ export interface AtlasCountry {
   name: string;
 }
 
+/** A country the atlas draws no shape for: the map marks it with a dot at `x`, `y` in map units. */
+export interface SmallCountry {
+  /** `small:` and the code, apart from every shape key. */
+  key: string;
+  alpha2: string;
+  name: string;
+  x: number;
+  y: number;
+}
+
 type Topology = Parameters<typeof feature>[0];
 
-function countriesOf(topology: Topology): AtlasCountry[] {
+function worldOf(topology: Topology): { countries: AtlasCountry[]; small: SmallCountry[] } {
   const object = topology.objects['countries'];
   if (object?.type !== 'GeometryCollection') throw new LaunchwrightError('audience.atlas.shape', 'world-atlas/countries-110m.json has no countries collection.');
   const shapes = feature(topology, object).features.filter((shape) => shape.id !== ANTARCTICA);
   const projection = geoNaturalEarth1().fitSize([MAP_WIDTH, MAP_HEIGHT], { type: 'FeatureCollection', features: shapes });
   const draw = geoPath(projection);
-  return shapes.map((shape) => {
+  const countries = shapes.map((shape) => {
     const name = String((shape.properties as { name?: unknown } | null)?.name ?? '');
     const id = shape.id === undefined ? null : String(shape.id);
     return { key: id ?? name, d: draw(shape) ?? '', alpha2: (id === null ? BY_NAME[name] : ALPHA2.get(id)) ?? null, name };
   });
+  // A code with a shape, such as Kosovo here, keeps its shape and gets no dot.
+  const drawn = new Set(countries.map((c) => c.alpha2));
+  const small = Object.entries(SMALL_COUNTRIES).flatMap(([alpha2, point]) => {
+    const at = drawn.has(alpha2) ? null : projection([point[0], point[1]]);
+    return at ? [{ key: `small:${alpha2}`, alpha2, name: alpha2, x: at[0], y: at[1] }] : [];
+  });
+  return { countries, small };
 }
 
-export const COUNTRIES: readonly AtlasCountry[] = countriesOf(world as unknown as Topology);
+const WORLD = worldOf(world as unknown as Topology);
+export const COUNTRIES: readonly AtlasCountry[] = WORLD.countries;
+/** The countries of `SMALL_COUNTRIES` that have no shape in the atlas, projected. */
+export const SMALL: readonly SmallCountry[] = WORLD.small;

@@ -2,7 +2,8 @@ import { runContract } from '@launchwrighthq/kernel/testing';
 import { fakeClock, recordedFetch } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { BingSearchConsole, FakeSearchConsole, GoogleSearchConsole, YandexSearchConsole } from '../../src/index.mts';
-import { SECRET_MARK, searchConsoleContract, serviceAccountKey } from '../support/search-console.mts';
+import { SECRET_MARK, searchConsoleContract } from '../../src/testing/index.mts';
+import { serviceAccountKey } from '../support/search-console.mts';
 
 const ADDRESS = 'sc-domain:example.com';
 const NOW = '2026-12-12T04:23:00Z';

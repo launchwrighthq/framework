@@ -5,6 +5,7 @@ import { analyticsProvider, analyticsTables } from '@launchwrighthq/analytics';
 import { authProvider, authTables } from '@launchwrighthq/auth';
 import { devices, type FirstTouch, users, visitors } from '@launchwrighthq/auth/schema';
 import { cacheProvider } from '@launchwrighthq/cache';
+import type { ConsoleExtension } from '@launchwrighthq/console';
 import { bootConsoleTest, type ConsoleTest } from '@launchwrighthq/console/testing';
 import { type AnyLwTable, DB, type Db } from '@launchwrighthq/db';
 import { CLOCK, provider, type Provider } from '@launchwrighthq/kernel';
@@ -25,6 +26,8 @@ export interface AudienceTestOptions {
   audience?: Record<string, unknown>;
   /** False: the console has no audience endpoints, as in a project without the module. */
   mounted?: boolean;
+  /** More console extensions, for example the users page of `auth`. */
+  extensions?: ConsoleExtension[];
   providers?: Provider[];
   tables?: AnyLwTable[];
 }
@@ -41,7 +44,7 @@ export async function bootAudience(opts: AudienceTestOptions = {}): Promise<Audi
   const t = await bootConsoleTest({
     providers: [clocked, secretsProvider, mailProvider, cacheProvider, authProvider, analyticsProvider, ...(opts.providers ?? []), audienceProvider],
     tables: [...authTables, ...analyticsTables, ...audienceTables, ...(opts.tables ?? [])],
-    extensions: opts.mounted === false ? [] : [audienceConsole],
+    extensions: [...(opts.mounted === false ? [] : [audienceConsole]), ...(opts.extensions ?? [])],
     config: {
       secrets: { default: 'fake', sealed: { key: randomBytes(32).toString('base64'), indexKey: randomBytes(32).toString('base64') } },
       mail: { default: 'fake', from: 'App <noreply@example.com>' },

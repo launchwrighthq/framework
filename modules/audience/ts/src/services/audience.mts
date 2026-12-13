@@ -12,7 +12,7 @@ import { type DeviceCounts, deviceCounts, type DeviceFigures, deviceFigures } fr
 import { type GeoFigures, geoFigures, type GeoMetric } from './geo-figures.mts';
 import { languageCounts, type LanguageFigures, languageFigures, type LanguageTenants } from './language-figures.mts';
 import type { ModulesOn } from './peers.mts';
-import { type AudienceRange, rangeWindow } from './ranges.mts';
+import { type AudienceOptions, type AudienceRange, rangeOptions, rangeWindow } from './ranges.mts';
 import { type ReachCounts, reachCounts, reachFigures, type ReachOn } from './reach-figures.mts';
 import { tenantKey, tenantList } from './tenant-scope.mts';
 
@@ -67,6 +67,11 @@ export class AudienceService {
       .map(([k, v]) => `${k}=${v}`)
       .join('&');
     return this.deps.answers.get(`audience:${route}:${tenantKey(tenants)}:${query}`, compute);
+  }
+
+  /** The ranges the cards offer and the range each card starts on. */
+  options(): AudienceOptions {
+    return rangeOptions(this.deps.config.ranges);
   }
 
   /** The users by engine, social network, source or channel, New or Active, with the buckets. */

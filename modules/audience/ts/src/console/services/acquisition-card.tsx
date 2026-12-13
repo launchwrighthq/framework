@@ -6,7 +6,7 @@ import { Card, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { bucketLabel, countText, keyLabel } from './labels.mts';
 import { barRows, CardRangeSelect, ReadState } from './parts.tsx';
-import { type CardRange, DEFAULT_RANGE, useAudienceRead } from './scope.mts';
+import { useAudienceRead, useCardRange } from './scope.mts';
 import type { AcquisitionView } from './wire.mts';
 
 export type AcquisitionBy = AcquisitionView['by'];
@@ -42,21 +42,25 @@ export function chartRows(data: AcquisitionView, top: readonly string[]): ChartR
   });
 }
 
-function AcquisitionFigures({ data, title, othersLabel }: { data: AcquisitionView; title: string; othersLabel: string }): ReactNode {
-  const top = data.rows.slice(0, TOP).map((r) => r.key);
+/** The list and the chart of an answer. Before the first answer both draw their placeholder. */
+function AcquisitionFigures({ data, title, othersLabel }: { data: AcquisitionView | undefined; title: string; othersLabel: string }): ReactNode {
+  const rows = data?.rows ?? [];
+  const top = rows.slice(0, TOP).map((r) => r.key);
   const series: ChartSeries[] = top.map((key, i) => ({ key, label: keyLabel(key), color: COLORS[i] ?? 1 }));
-  if (data.rows.length > TOP) series.push({ key: OTHERS, label: othersLabel, color: 5 });
-  const per = data.grain === 'hour' ? 'Per hour' : 'Per day';
+  if (rows.length > TOP) series.push({ key: OTHERS, label: othersLabel, color: 5 });
+  const grain = data?.grain ?? 'day';
+  const per = grain === 'hour' ? 'Per hour' : 'Per day';
   return (
     <>
-      <BarList label={title} rows={barRows(data.rows, keyLabel)} top={TOP} othersLabel={othersLabel} formatValue={countText} />
+      <BarList label={title} rows={barRows(rows, keyLabel)} top={TOP} othersLabel={othersLabel} formatValue={countText} loading={data === undefined} loadingRows={TOP + 1} />
       <p className="lw-audience-overline">{per}</p>
       <StackedBars
-        rows={chartRows(data, top)}
+        rows={data === undefined ? [] : chartRows(data, top)}
         series={series}
         label={`${title}, ${per.toLowerCase()}`}
+        loading={data === undefined}
         formatValue={countText}
-        formatTime={bucketLabel(data.grain)}
+        formatTime={bucketLabel(grain)}
         height={160}
         ticks={{ y: 4, x: 6 }}
       />
@@ -66,11 +70,11 @@ function AcquisitionFigures({ data, title, othersLabel }: { data: AcquisitionVie
 
 /** One acquisition card. Its range and its New or Active choice are its own. */
 export function AcquisitionCard({ by, title, hint, othersLabel }: AcquisitionCardProps): ReactNode {
-  const [range, setRange] = useState<CardRange>(DEFAULT_RANGE);
+  const { range, setRange, ranges } = useCardRange();
   const [mode, setMode] = useState<Mode>('new');
   const read = useAudienceRead<AcquisitionView>('/audience/acquisition', { range, by, mode });
   return (
-    <Card title={title} hint={hint} actions={<CardRangeSelect card={title} value={range} onChange={setRange} />}>
+    <Card title={title} hint={hint} refreshing={read.refreshing} actions={<CardRangeSelect card={title} value={range} onChange={setRange} ranges={ranges} />}>
       <div className="lw-audience-card-body">
         <ToggleGroup label={`${title}: new or active users`} items={MODES} value={mode} onChange={(v) => setMode(v === 'active' ? 'active' : 'new')} />
         <ReadState read={read}>{(data) => <AcquisitionFigures data={data} title={title} othersLabel={othersLabel} />}</ReadState>

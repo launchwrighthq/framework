@@ -3,6 +3,10 @@
 import type { z } from '@launchwrighthq/kernel';
 import type { acquisitionSchema, devicesSchema, geoSchema, languagesSchema, reachSchema } from '../../http/audience.mts';
 import type { seoPagesSchema, seoQueriesSchema } from '../../http/seo.mts';
+import type { AudienceOptions } from '../../services/ranges.mts';
+
+/** The answer of `GET /v1/console/audience/options`. */
+export type AudienceOptionsView = AudienceOptions;
 
 export type GeoView = z.infer<typeof geoSchema>;
 export type AcquisitionView = z.infer<typeof acquisitionSchema>;

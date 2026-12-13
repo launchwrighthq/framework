@@ -1,4 +1,5 @@
-// @launchwrighthq/audience/testing: factories for the tests of a project that runs the audience module.
+// @launchwrighthq/audience/testing: factories for the tests of a project that runs the audience
+// module, and the contract suite of the `search-console` driver kind.
 import type { Db } from '@launchwrighthq/db';
 import { audienceAcquisitions } from '../schema.mts';
 import { NO_FACTS, type SourceInput } from '../services/classify.mts';
@@ -20,3 +21,5 @@ export async function insertAcquisitions(db: Db, rows: ReadonlyArray<Parameters<
 export function makeSourceInput(overrides: Partial<SourceInput> = {}): SourceInput {
   return { ...NO_FACTS, ...overrides };
 }
+
+export { SECRET_MARK, searchConsoleContract, type SearchConsoleContractKit, WINDOW } from './contract.mts';

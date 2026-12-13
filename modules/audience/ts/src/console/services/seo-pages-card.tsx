@@ -47,7 +47,7 @@ export function SeoPagesCard(): ReactNode {
   return (
     <Card title={title} hint="Pages from the search console of each engine, ranked by clicks." actions={seo.actions}>
       <DataGrid<PageRow>
-        key={seo.gridKey}
+        refreshKey={seo.gridKey}
         id="audience-seo-pages"
         label={title}
         prefix="pg-"

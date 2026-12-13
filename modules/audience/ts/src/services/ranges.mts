@@ -4,6 +4,19 @@ export const RANGES = ['today', 'yesterday', '7d', '30d', 'all'] as const;
 export type AudienceRange = (typeof RANGES)[number];
 
 const DAY_MS = 86_400_000;
+/** The range a card starts on when the config offers it. */
+const PREFERRED: AudienceRange = '30d';
+
+/** The ranges that config `audience.ranges` offers, in its order, and the range each card starts on. */
+export interface AudienceOptions {
+  ranges: AudienceRange[];
+  defaultRange: AudienceRange;
+}
+
+/** The options of `ranges`, which the config keeps at one range or more: 30d when offered, else the first range. */
+export function rangeOptions(ranges: readonly AudienceRange[]): AudienceOptions {
+  return { ranges: [...ranges], defaultRange: ranges.includes(PREFERRED) ? PREFERRED : (ranges[0] ?? PREFERRED) };
+}
 
 /** `[from, to)` and the grain of the per-time chart: one bar per hour for one day, else per day. */
 export interface RangeWindow {

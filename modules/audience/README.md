@@ -10,14 +10,14 @@ user, counts active days, and serves the console endpoints of the Audience page.
 |---|---|
 | Classifier | `classifySource`, `SourceInput`, `SourceRule`, `SEARCH_ENGINES`, `SOCIAL_NETWORKS`, `PAID_CLICK_IDS` |
 | Records | token `ACQUISITIONS` (`AcquisitionService`): `record`, `backfill`, `classify`, `first` |
-| Figures | token `AUDIENCE` (`AudienceService`): `acquisition`, `geo`, `devices`, `reach`, `languages`, `refreshSnapshots` |
+| Figures | token `AUDIENCE` (`AudienceService`): `options`, `acquisition`, `geo`, `devices`, `reach`, `languages`, `refreshSnapshots` |
 | Routes | `audienceConsole`: pass it to `consoleRoutes(app, { extensions: [audienceConsole] })` |
 | Tables | `audienceAcquisitions`, `audienceSeoQueries`, `audienceSeoPages`, `audienceTables`; also `@launchwrighthq/audience/schema` |
 | Rollups | sources `audience-acquisitions` (measure `new`) and `audience-active-days` (measure `active`) on `STATS` |
 | Job | `audience.snapshots` (every 10 minutes, on one replica) |
 | Command | `lw audience backfill [--tenant <id>]` |
-| Users list | the filters `reach` and `telegram` of `USER_LIST_FILTERS` of `auth` |
-| Testing | `@launchwrighthq/audience/testing`: `makeAcquisition`, `insertAcquisitions`, `makeSourceInput` |
+| Users list | the filters `reach` and `telegram` of `USER_LIST_FILTERS` of `auth`; `telegram` adds the Telegram handle to the search box |
+| Testing | `@launchwrighthq/audience/testing`: `makeAcquisition`, `insertAcquisitions`, `makeSourceInput`, `searchConsoleContract`, `SearchConsoleContractKit`, `SECRET_MARK`, `WINDOW` |
 
 The provider needs `db`, `rbac`, `auth`, `analytics` and `cache`. It uses `notify`, `payments`,
 `telegram` and `queue` when the app has them.
@@ -77,6 +77,7 @@ Another tenant without `audience.read` there gives 403 `audience.tenant.denied`.
 
 | Endpoint | Answer |
 |---|---|
+| `GET /v1/console/audience/options` | `{ ranges, defaultRange }`: the ranges of `audience.ranges`, and `30d` as the start range when offered, else the first range. Takes no `tenant=`. |
 | `GET /v1/console/audience/acquisition?range=&by=&mode=` | `by`: `engine`, `social`, `source`, `channel`; `mode`: `new`, `active`. Rows with shares and one bucket per hour (`today`, `yesterday`) or day. |
 | `GET /v1/console/audience/geo?range=&metric=&currency=` | Users by the country of the first device. `paying` and `revenue` give 404 `audience.card.off` without `payments`, and 403 `audience.payments.denied` without `payments.read`. |
 | `GET /v1/console/audience/devices?range=` | Groups `telegram`, `pwa`, `web`, each with OS rows. |

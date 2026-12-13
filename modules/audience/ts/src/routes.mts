@@ -2,16 +2,17 @@
 // `audienceConsole` to `consoleRoutes(app, { extensions: [audienceConsole] })`. A project without
 // the module passes nothing, so every audience endpoint answers 404.
 import type { ConsoleExtension } from '@launchwrighthq/console';
-import { getAcquisition, getDevices, getGeo, getLanguages, getReach } from './http/audience.mts';
+import { getAcquisition, getDevices, getGeo, getLanguages, getOptions, getReach } from './http/audience.mts';
 import { getSeoPages, getSeoQueries } from './http/seo.mts';
 
 /**
- * `GET /v1/console/audience/geo`, `/acquisition`, `/devices`, `/reach`, `/languages`,
+ * `GET /v1/console/audience/options`, `/geo`, `/acquisition`, `/devices`, `/reach`, `/languages`,
  * `/seo/queries` and `/seo/pages`, each with `audience.read`.
  */
 export const audienceConsole: ConsoleExtension = {
   module: 'audience',
   endpoints(a) {
+    a.get('/audience/options', getOptions, { id: 'console.audience.options' });
     a.get('/audience/geo', getGeo, { id: 'console.audience.geo' });
     a.get('/audience/acquisition', getAcquisition, { id: 'console.audience.acquisition' });
     a.get('/audience/devices', getDevices, { id: 'console.audience.devices' });

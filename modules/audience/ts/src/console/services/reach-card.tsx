@@ -38,7 +38,8 @@ function SeeWho({ filter, value, label }: { filter: 'reach' | 'telegram'; value:
   );
 }
 
-function ReachFigures({ data, seeWho }: { data: ReachView; seeWho: boolean }): ReactNode {
+function ReachFigures({ data, seeWho }: { data: ReachView | undefined; seeWho: boolean }): ReactNode {
+  if (data === undefined) return <BarList label="Users each channel reaches" rows={[]} loading loadingRows={CHANNELS.length + STATES.length} />;
   // With Telegram on, its three states split every user, so their sum is the base of each share.
   const people = data.telegram === null ? null : data.telegram.started + data.telegram.allowed + data.telegram.none;
   const row = (key: string, label: string, value: number, filter: 'reach' | 'telegram'): BarRow => ({
@@ -73,8 +74,8 @@ export function ReachCard(): ReactNode {
   const { can } = useConsole();
   const read = useAudienceRead<ReachView>('/audience/reach');
   return (
-    <Card title="Notifications" hint="The users each channel reaches now. No range: the counts are of this moment.">
-      <ReadState read={read} rows={6}>
+    <Card title="Notifications" hint="The users each channel reaches now. No range: the counts are of this moment." refreshing={read.refreshing}>
+      <ReadState read={read}>
         {(data) => <ReachFigures data={data} seeWho={can('users.read')} />}
       </ReadState>
     </Card>
