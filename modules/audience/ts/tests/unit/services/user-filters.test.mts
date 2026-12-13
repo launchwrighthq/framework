@@ -1,13 +1,13 @@
 import { authConsole } from '@launchwrighthq/auth/console';
 import { users } from '@launchwrighthq/auth/schema';
 import { T1 } from '@launchwrighthq/console/testing';
+import { USER_SEARCH } from '@launchwrighthq/db';
 import { provider } from '@launchwrighthq/kernel';
-import { botUsers, TELEGRAM_USERS } from '@launchwrighthq/telegram';
-import { eq } from 'drizzle-orm';
+import { botUsers, TELEGRAM_USERS, telegramUserSearch } from '@launchwrighthq/telegram';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { audienceUserFilters } from '../../../src/index.mts';
 import { type AudienceTest, bootAudience, NOW, seedUser } from '../../support/app.mts';
-import { FACTS, type ReachStore, reachStore, TENANT } from '../../support/reach.mts';
+import { FACTS, type ReachStore, reachStore } from '../../support/reach.mts';
 
 describe('audienceUserFilters', () => {
   let s: ReachStore;
@@ -28,20 +28,6 @@ describe('audienceUserFilters', () => {
     expect(await ids(telegram, 'none')).toEqual([s.u2, s.u4].sort());
   });
 
-  it('finds the users whose Telegram handle holds the search term', async () => {
-    await s.db.update(botUsers).set({ username: 'Ann_Lee' }).where(eq(botUsers.userId, s.u1));
-    await s.db.update(botUsers).set({ username: 'bob' }).where(eq(botUsers.userId, s.u2));
-    const search = async (on: boolean, term: string, tenantId = TENANT) => {
-      const telegram = audienceUserFilters(() => ({ notify: FACTS, telegram: on }))[1];
-      return (await s.db.select({ id: users.id }).from(users).where(telegram?.search?.(term, { tenantId }))).map((r) => r.id);
-    };
-    expect(await search(true, 'ann')).toEqual([s.u1]);
-    expect(await search(true, 'N_L')).toEqual([s.u1]);
-    expect(await search(true, '%')).toEqual([]);
-    expect(await search(false, 'ann')).toEqual([]);
-    expect(await search(true, 'ann', '0190f0f0-0000-7000-8000-0000000000aa')).toEqual([]);
-  });
-
   it('offers only the values of the modules that are on', () => {
     const [reach, telegram] = audienceUserFilters(() => ({ notify: null, telegram: true }));
     expect(reach?.values).toEqual(['telegram']);
@@ -53,11 +39,15 @@ describe('GET /v1/console/users with the telegram filter registered', () => {
   const READER = 'u-reader';
   let t: AudienceTest;
   beforeEach(async () => {
-    // The token alone turns telegram on for audience: the users list reads no Telegram service.
+    // The token alone turns telegram on for audience. Boot adds the handle search as the telegram
+    // provider does, which needs bot tokens to boot.
     const telegramOn = provider({
       name: 'telegram-on',
       register(app) {
         app.instance(TELEGRAM_USERS, {} as never);
+      },
+      boot(app) {
+        app.get(USER_SEARCH).addSearch(telegramUserSearch);
       },
     });
     t = await bootAudience({ providers: [telegramOn], tables: [botUsers], extensions: [authConsole] });

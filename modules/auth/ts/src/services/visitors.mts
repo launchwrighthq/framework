@@ -1,6 +1,6 @@
 // Visitors: the person before sign-in. A visitor has a cookie, a first touch, an
 // attach at sign-in, the claim in a PWA manifest and the pending user of a Telegram confirm. The table holds the SHA-256 of the cookie.
-import { and, eq, isNotNull, isNull, lt, or, type SQL } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import { type Db, deleteInChunks, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import { devices, type FirstTouch, visitors } from '../schema/index.mts';
@@ -65,14 +65,19 @@ export class VisitorService {
     return row;
   }
 
-  /** Reads or writes the row of a cookie value. The first touch counts only on the first write. */
+  /**
+   * Reads or writes the row of a cookie value. The first touch with facts wins: a later touch
+   * fills only an empty first touch of a visitor with no user, such as the row that a referral
+   * capture or a device report wrote first. It never changes a first touch that has facts.
+   */
   async touch(tenantId: string, value: string, firstTouch: FirstTouch = {}, opts: WriteOptions = {}): Promise<VisitorRow> {
     if (opts.tx) return withTx(this, opts.tx).touch(tenantId, value, firstTouch);
     const now = this.now();
+    const fill = sql`case when coalesce(${visitors.firstTouch}, '{}'::jsonb) = '{}'::jsonb and ${visitors.userId} is null then excluded.first_touch else ${visitors.firstTouch} end`;
     const [row] = await this.db
       .insert(visitors)
       .values({ tenantId, cookieHash: sha256Hex(value), firstTouch, lastSeenAt: now })
-      .onConflictDoUpdate({ target: visitors.cookieHash, set: { lastSeenAt: now } })
+      .onConflictDoUpdate({ target: visitors.cookieHash, set: { lastSeenAt: now, firstTouch: fill } })
       .returning();
     return row as VisitorRow;
   }

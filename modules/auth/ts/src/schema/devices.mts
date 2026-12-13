@@ -14,6 +14,12 @@ export interface FirstTouch {
   utm?: Record<string, string>;
   referrer?: string;
   clickId?: string;
+  /** The path of the first page, without the query. */
+  landing?: string;
+  /** The `User-Agent` header of the first touch request. */
+  userAgent?: string;
+  /** The `start_param` of a checked Mini App `initData`. */
+  startParam?: string;
 }
 
 export const visitors = table(

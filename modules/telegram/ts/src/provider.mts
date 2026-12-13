@@ -1,7 +1,7 @@
 // The provider of `telegram`: the engine, the bot registry and the menu sync. The
 // `stars` and `mtproto` submodules have their own entry points, so a project without `payments`
 // or GramJS loads neither.
-import { ACCOUNT_FOLD_HOOKS, DB, USER_DATA } from '@launchwrighthq/db';
+import { ACCOUNT_FOLD_HOOKS, DB, USER_DATA, USER_SEARCH } from '@launchwrighthq/db';
 import { RATE_POLICIES } from '@launchwrighthq/http';
 import { LOCALE_RESOLVER, MESSAGES } from '@launchwrighthq/i18n';
 import { type App, BootError, CLOCK, CONFIG, type Container, EVENTS, LOGGER, provider, type Stamp } from '@launchwrighthq/kernel';
@@ -17,6 +17,7 @@ import { DbBlockedSet } from './services/blocked.mts';
 import { ChatStore, membersFeature } from './services/chats.mts';
 import { telegramFoldHook } from './services/fold.mts';
 import { telegramUserDataHook } from './services/user-data.mts';
+import { telegramUserSearch } from './services/user-search.mts';
 import { linksFeature, TelegramLinks } from './services/links.mts';
 import { ReachProbe } from './services/reach.mts';
 import { DbRoleProvider, rolesFeature } from './services/roles.mts';
@@ -340,9 +341,10 @@ export const telegramProvider = provider({
       }
     }
     if (app.has(PERMISSIONS)) for (const set of telegramPermissions) app.get(PERMISSIONS).register(set);
-    // `auth` binds the fold hooks and the user data hooks in its register(), so every boot() sees them.
+    // `auth` binds the fold hooks, the user data hooks and the users search in its register(), so every boot() sees them.
     if (app.has(ACCOUNT_FOLD_HOOKS)) app.get(ACCOUNT_FOLD_HOOKS).register(telegramFoldHook({ identityWeight: cfg.accounts.identityWeight }));
     if (app.has(USER_DATA)) app.get(USER_DATA).register(telegramUserDataHook);
+    if (app.has(USER_SEARCH)) app.get(USER_SEARCH).addSearch(telegramUserSearch);
     // The menu sync of a release waits for the boot of the project, which adds its features.
     if (app.runs('jobs')) app.get(TELEGRAM_RELEASE_MENU).start(app.lifecycle.whenReady());
   },

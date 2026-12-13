@@ -1,5 +1,9 @@
 // The paged reads of a tenant: `UserRepository.page`, `SessionService.listTenant` and `listFor`.
+import { DB } from '@launchwrighthq/db';
+import { createTables } from '@launchwrighthq/db/testing';
 import { RBAC } from '@launchwrighthq/rbac';
+import { telegramTables, telegramUserSearch } from '@launchwrighthq/telegram';
+import { botUsers } from '@launchwrighthq/telegram/schema';
 import { type FakeClock, fakeClock } from '@launchwrighthq/testing';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -72,6 +76,26 @@ describe('UserRepository.page', () => {
     expect((await users.page(TENANT, { ...filters.queryOf({}, { tenantId: TENANT }), q: 'the-blocked-one', page: 1, pageSize: 25 })).rows.map((u) => u.id)).toEqual([bob.id]);
     expect(() => filters.queryOf({ state: 'gone' }, { tenantId: TENANT })).toThrow(expect.objectContaining({ code: 'auth.user-filter.value' }));
     expect(() => filters.register({ name: 'q', where: () => eq(usersTable.status, 'active') })).toThrow(expect.objectContaining({ code: 'auth.user-filter.duplicate' }));
+  });
+
+  it('finds a Telegram handle in part through the telegram search hook, with or without the at sign, in its tenant only', async () => {
+    await createTables(t.app.get(DB), telegramTables);
+    const users = t.app.get(USERS);
+    const ann = await users.create(TENANT, { displayName: 'Telegram user' });
+    const bob = await users.create(TENANT, { email: 'bob@example.com' });
+    await t.app.get(DB).insert(botUsers).values([
+      { tenantId: TENANT, botId: 1, tgUserId: 501, chatId: 501, userId: ann.id, username: 'Ann_Lee' },
+      { tenantId: OTHER, botId: 1, tgUserId: 502, chatId: 502, userId: bob.id, username: 'carol' },
+    ]);
+    const filters = t.app.get(USER_LIST_FILTERS).addSearch(telegramUserSearch);
+    const ids = async (q: string) => (await users.page(TENANT, { ...filters.queryOf({}, { tenantId: TENANT }), q, page: 1, pageSize: 25 })).rows.map((u) => u.id);
+
+    expect(await ids('@ann')).toEqual([ann.id]);
+    expect(await ids('ann')).toEqual([ann.id]);
+    expect(await ids('N_L')).toEqual([ann.id]);
+    expect(await ids('carol')).toEqual([]);
+    expect(await ids('%')).toEqual([]);
+    expect(() => filters.addSearch(telegramUserSearch)).toThrow(expect.objectContaining({ code: 'auth.user-search.duplicate' }));
   });
 });
 

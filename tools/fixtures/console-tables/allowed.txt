@@ -1,2 +1,2 @@
-# Console pages of other modules that still draw a raw lw-console-table, as `<path> <reason>`. The list only shrinks.
+# Console pages and console components that still draw a hand-written <table> element, as `<path> <reason>`. The list only shrinks.
 # Each file moves to DataGrid with `rows` and `plain`, then leaves the list.

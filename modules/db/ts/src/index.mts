@@ -8,6 +8,7 @@ export { deletedAtOf, isSoftDelete, notDeleted, purgeSoftDeleted, restore, softD
 export { DELETED_AT, DELETED_AT_NAME, type DeletedAtColumn } from './services/soft-delete-schema.mts';
 export { type ErasableColumn, type ErasableTable, erasableTables, eraseRows, exportRows, restoreRows } from './services/erase.mts';
 export { type UserDataContext, type UserDataHook, UserDataHookRegistry } from './services/user-data.mts';
+export type { UserSearchHook, UserSearchHooks } from './services/user-search.mts';
 export { jsonDefault, type JsonLiteral, type JsonNull, type RuntimeDefault } from './services/runtime.mts';
 export { checkMigrationName, createMigration, diffSnapshots, EMPTY_SNAPSHOT, migrationFiles, pendingDiff, STATEMENT_BREAKPOINT, writeDiff } from './services/diff.mts';
 export { adoptedLine, migrate, type MigrateOptions, type MigrateResult, MIGRATION_LOCK, migrationsTable, pendingMigrations, resetSchema, unknownMigrations } from './services/migrate.mts';
@@ -111,4 +112,4 @@ export {
 } from './services/account-fold.mts';
 export { dbProvider } from './provider.mts';
 export { type DbVitalsSink, type VitalsPoolGauge, type VitalsRole, type VitalsSqlFamily, watchDbVitals } from './services/vitals.mts';
-export { ACCOUNT_FOLD_HOOKS, DB, TABLE_MAP, TENANT_SCOPE, USER_DATA } from './tokens.mts';
+export { ACCOUNT_FOLD_HOOKS, DB, TABLE_MAP, TENANT_SCOPE, USER_DATA, USER_SEARCH } from './tokens.mts';

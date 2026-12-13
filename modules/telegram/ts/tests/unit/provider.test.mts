@@ -2,7 +2,7 @@
 // route through the http module.
 import { cacheProvider } from '@launchwrighthq/cache';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
-import { ACCOUNT_FOLD_HOOKS, DB, dbProvider, DEFAULT_TENANT_ID, FoldHookRegistry, USER_DATA, UserDataHookRegistry } from '@launchwrighthq/db';
+import { ACCOUNT_FOLD_HOOKS, DB, dbProvider, DEFAULT_TENANT_ID, FoldHookRegistry, USER_DATA, USER_SEARCH, UserDataHookRegistry, type UserSearchHook } from '@launchwrighthq/db';
 import { buildHonoApp, httpProvider } from '@launchwrighthq/http';
 import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { type App, BootError, createApp, jsonLogger, type Provider, provider } from '@launchwrighthq/kernel';
@@ -24,6 +24,7 @@ import {
   TELEGRAM_STATE,
   telegramProvider,
   telegramRoutes,
+  telegramUserSearch,
   webhookSecret,
 } from '../../src/index.mts';
 import { botUsers } from '../../src/schema.mts';
@@ -96,6 +97,18 @@ describe('telegramProvider', () => {
     });
     const app = await boot(good, [accounts]);
     expect(app.get(USER_DATA).list().map((h) => [h.module, h.order])).toEqual([['telegram', 50]]);
+  });
+
+  it('adds its users search hook when the app binds the users search', async () => {
+    const added: UserSearchHook[] = [];
+    const accounts = provider({
+      name: 'accounts',
+      register(app) {
+        app.instance(USER_SEARCH, { addSearch: (hook: UserSearchHook) => added.push(hook) });
+      },
+    });
+    await boot(good, [accounts]);
+    expect(added).toEqual([telegramUserSearch]);
   });
 
   it('keeps the reach probe schedule of one app when another app stops', async () => {

@@ -1,8 +1,10 @@
-import { userCreated } from '@launchwrighthq/auth';
+import { randomBytes } from 'node:crypto';
+import { userCreated, VISITORS } from '@launchwrighthq/auth';
+import { type FirstTouch, visitors } from '@launchwrighthq/auth/schema';
 import { T1 } from '@launchwrighthq/console/testing';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ACQUISITIONS, audienceAcquisitions, type UserAcquiredPayload, userAcquired } from '../../../src/index.mts';
+import { ACQUISITIONS, AcquisitionService, audienceAcquisitions, type UserAcquiredPayload, userAcquired } from '../../../src/index.mts';
 import { type AudienceTest, ago, attachVisitor, bootAudience, seedUser } from '../../support/app.mts';
 
 let t: AudienceTest;
@@ -61,5 +63,32 @@ describe('AcquisitionService.record', () => {
     await t.app.events.emit(userCreated, { userId: id, tenantId: T1, how: 'email' });
     expect(await rowOf(id)).toMatchObject({ source: 'invite', channel: 'invite', rule: 'invite' });
     expect(acquired).toEqual([{ userId: id, tenantId: T1, source: 'invite', channel: 'invite', rule: 'invite' }]);
+  });
+});
+
+describe('AcquisitionService.record from a stored first touch', () => {
+  // The auth visitor service stores the touch, and a plain update attaches it, so the listener of
+  // the app (with the telegram module off) does not write the row first.
+  async function userWithTouch(touch: FirstTouch): Promise<string> {
+    const id = await seedUser(t.db, { tenantId: T1, createdAt: ago(0, 1) });
+    const visitor = await t.app.get(VISITORS).touch(T1, randomBytes(32).toString('base64url'), touch);
+    await t.db.update(visitors).set({ userId: id, attachedAt: ago(0, 1) }).where(eq(visitors.id, visitor.id));
+    return id;
+  }
+
+  function service(): AcquisitionService {
+    return new AcquisitionService({ db: t.db, classify: { telegram: true, ownHosts: ['podcasts.example'] }, attachWindowMs: 600_000 });
+  }
+
+  it('gives a Mini App user who opened a start link the Telegram link source', async () => {
+    const id = await userWithTouch({ surface: 'miniapp', landing: '/app', userAgent: 'Mozilla/5.0 (Linux; Android 14) Mobile Safari/537.36', startParam: 'promo42' });
+    expect(await service().record(T1, id)).toBe('written');
+    expect(await rowOf(id)).toMatchObject({ source: 'telegram-link', channel: 'telegram', rule: 'telegram-start', surface: 'miniapp', landing: '/app', startParam: 'promo42', inApp: null });
+  });
+
+  it('gives a visitor of an in-app browser the social source of its network', async () => {
+    const id = await userWithTouch({ landing: '/series/7', userAgent: 'Mozilla/5.0 (iPhone) Instagram 300.0', startParam: 'promo42' });
+    expect(await service().record(T1, id)).toBe('written');
+    expect(await rowOf(id)).toMatchObject({ source: 'social', channel: 'instagram', rule: 'in-app', landing: '/series/7', inApp: 'instagram' });
   });
 });

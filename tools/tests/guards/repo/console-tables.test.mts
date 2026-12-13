@@ -1,8 +1,8 @@
-// DataGrid is the one table of the console. A console page that writes its own
-// `<table className="lw-console-table">` fails, unless the allow list still names its file.
+// DataGrid is the one table of the console. A console page or a console component that writes its
+// own `<table>` element fails, whatever its class, unless the allow list still names its file.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../../../repo/framework-config.mts';
@@ -10,8 +10,15 @@ import { ROOT } from '../../../repo/framework-config.mts';
 const ALLOW_LIST = join('tools', 'fixtures', 'console-tables', 'allowed.txt');
 /** The allow list only shrinks, and it is empty: every console page draws a DataGrid. */
 const ALLOWED_MAX = 0;
-const RAW_TABLE = /<table\b[^>]*className=["'{][^>]*\blw-console-table\b/;
+/** A `<table` element in JSX, with or without attributes. */
+const RAW_TABLE = /<table[\s>/]/;
 const SOURCE = /\.(?:tsx|mts)$/;
+/**
+ * The table components that own a `<table>` element: DataGrid. The kit table placeholder
+ * (`TableSkeleton` of `@launchwrighthq/ui`) lives outside the console folders and draws no
+ * `<table>`.
+ */
+const TABLE_COMPONENTS: readonly string[] = ['modules/console/ts/src/react/services/data-grid.tsx'];
 
 function files(dir: string, out: string[] = []): string[] {
   if (!existsSync(dir)) return out;
@@ -23,19 +30,21 @@ function files(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** The console page folders: `src/console` of each module, the pages of the console module included. */
+/** The console folders: `src/console` of each module (its pages), and `src/react` of the console module (its components). */
 function consoleDirs(root: string): string[] {
   const modules = join(root, 'modules');
   if (!existsSync(modules)) return [];
-  return readdirSync(modules).map((m) => join(modules, m, 'ts', 'src', 'console'));
+  const pages = readdirSync(modules).map((m) => join(modules, m, 'ts', 'src', 'console'));
+  return [...pages, join(modules, 'console', 'ts', 'src', 'react')];
 }
 
-/** Each console source file that writes a raw `lw-console-table`, relative to `root`. */
+/** Each console source file that writes a `<table>` element outside the table components, relative to `root`. */
 function rawConsoleTables(root: string): string[] {
   return consoleDirs(root)
     .flatMap((dir) => files(dir))
-    .filter((file) => RAW_TABLE.test(readFileSync(file, 'utf8')))
-    .map((file) => relative(root, file))
+    .map((file) => relative(root, file).split(sep).join('/'))
+    .filter((file) => !TABLE_COMPONENTS.includes(file))
+    .filter((file) => RAW_TABLE.test(readFileSync(join(root, file), 'utf8')))
     .sort();
 }
 
@@ -57,12 +66,23 @@ describe('rawConsoleTables', () => {
     expect(allowList().length).toBeLessThanOrEqual(ALLOWED_MAX);
   });
 
-  it('reports a planted raw table and passes a page that draws a DataGrid', async () => {
+  it('reports a planted table of any class in a page or a component, and passes DataGrid and a page that draws it', async () => {
     const root = await tmpDir();
-    const dir = join(root, 'modules', 'shop', 'ts', 'src', 'console', 'services');
-    await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, 'orders.page.tsx'), 'export default () => <table className="lw-console-table" aria-label="Orders" />;\n');
-    await writeFile(join(dir, 'items.page.tsx'), 'export default () => <DataGrid id="items" label="Items" rows={[]} plain columns={[]} rowKey={(r) => r.id} />;\n');
-    expect(rawConsoleTables(root)).toEqual(['modules/shop/ts/src/console/services/orders.page.tsx']);
+    const pages = join(root, 'modules', 'shop', 'ts', 'src', 'console', 'services');
+    const components = join(root, 'modules', 'console', 'ts', 'src', 'react', 'services');
+    await mkdir(pages, { recursive: true });
+    await mkdir(components, { recursive: true });
+    await writeFile(join(pages, 'orders.page.tsx'), 'export default () => <table className="lw-console-table" aria-label="Orders" />;\n');
+    await writeFile(join(pages, 'rates.page.tsx'), 'export default () => (\n  <table className="lw-console-rates">\n    <tbody />\n  </table>\n);\n');
+    await writeFile(join(pages, 'bare.page.tsx'), 'export default () => <table><tbody /></table>;\n');
+    await writeFile(join(pages, 'items.page.tsx'), 'export default () => <DataGrid id="items" label="Items" rows={[]} plain columns={[]} rowKey={(r) => r.id} />;\n');
+    await writeFile(join(components, 'matrix.tsx'), 'export const Matrix = () => <table aria-label="Matrix" />;\n');
+    await writeFile(join(components, 'data-grid.tsx'), 'export const DataGrid = () => <table className="lw-console-table" />;\n');
+    expect(rawConsoleTables(root)).toEqual([
+      'modules/console/ts/src/react/services/matrix.tsx',
+      'modules/shop/ts/src/console/services/bare.page.tsx',
+      'modules/shop/ts/src/console/services/orders.page.tsx',
+      'modules/shop/ts/src/console/services/rates.page.tsx',
+    ]);
   });
 });

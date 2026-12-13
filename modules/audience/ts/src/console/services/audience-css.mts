@@ -2,8 +2,8 @@
 // React puts it in the head once, and a project wires nothing. It reads the `--lw-*` variables of
 // the theme CSS and the console classes of `CONSOLE_CSS`.
 export const AUDIENCE_CSS = `
-.lw-audience-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
-.lw-audience-slot { min-width: 0; }
+.lw-audience-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 16px; }
+.lw-audience-slot { display: grid; min-width: 0; }
 .lw-audience-slot[data-wide="true"] { grid-column: 1 / -1; }
 .lw-audience-slot:empty { display: none; }
 @media (max-width: 1023px) { .lw-audience-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -1,6 +1,6 @@
 // Users and identities. A project extends `UserRepository` and rebinds `USERS`.
-import { and, desc, eq, inArray, ne, type SQL } from 'drizzle-orm';
-import { type Db, paged, type PageQuery, scopedQuery, searchWhere, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { and, desc, eq, inArray, ne, type SQL, sql } from 'drizzle-orm';
+import { type Db, paged, type PageQuery, scopedQuery, searchWhere, tenantScope, type UserSearchHook, type UserSearchHooks, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import type { VerifiedIdentity } from '../drivers/method/contract.mts';
 import { identities, users } from '../schema/index.mts';
@@ -233,9 +233,14 @@ export interface UserListFilter {
 
 const LIST_KEYS: ReadonlySet<string> = new Set(['q', 'page', 'pageSize', 'sort', 'cursor']);
 
-/** The named filters of the users list. A module registers its filters in `register()` or `boot()`. */
-export class UserListFilters {
+/**
+ * The named filters and the search hooks of the users list. A module registers them in `register()`
+ * or `boot()`. A search hook (`UserSearchHook` of `db`) adds the users that a module finds in its
+ * own data, for example the Telegram handle of `telegram`.
+ */
+export class UserListFilters implements UserSearchHooks {
   private readonly byName = new Map<string, UserListFilter>();
+  private readonly searches = new Map<string, UserSearchHook>();
 
   /** Adds a filter. A taken name or a list key throws `auth.user-filter.duplicate`. */
   register(filter: UserListFilter): this {
@@ -243,6 +248,15 @@ export class UserListFilters {
       throw new LaunchwrightError('auth.user-filter.duplicate', `The users list has a key "${filter.name}" already. Give the filter another name.`, { context: { name: filter.name } });
     }
     this.byName.set(filter.name, filter);
+    return this;
+  }
+
+  /** Adds the search hook of a module. A second hook of one module throws `auth.user-search.duplicate`. */
+  addSearch(hook: UserSearchHook): this {
+    if (this.searches.has(hook.module)) {
+      throw new LaunchwrightError('auth.user-search.duplicate', `Module "${hook.module}" has a users search hook already. A module adds one hook.`, { context: { module: hook.module } });
+    }
+    this.searches.set(hook.module, hook);
     return this;
   }
 
@@ -265,6 +279,14 @@ export class UserListFilters {
       where.push(filter.where(value, scope));
     }
     const searchers = this.all().filter((f) => f.search !== undefined);
-    return { where, matches: (term) => searchers.map((f) => (f.search as NonNullable<UserListFilter['search']>)(term, scope)) };
+    const hooks = [...this.searches.values()];
+    const userId = sql`${users.id}`;
+    return {
+      where,
+      matches: (term) => [
+        ...searchers.map((f) => (f.search as NonNullable<UserListFilter['search']>)(term, scope)),
+        ...hooks.map((h) => h.match(term, scope, userId)),
+      ],
+    };
   }
 }

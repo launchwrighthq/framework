@@ -648,6 +648,12 @@ One person keeps one account on every device. The module has these parts:
 - A visitor is a person who has not signed in. The cookie `__Host-lw_visitor` (365 days) holds its
   id. A sign-in with the cookie attaches the visitor to the user. A visitor row with no user is
   deleted after `visitors.retentionDays` (30).
+- `POST /auth/visitor` writes the first touch of the visitor: `surface`, `channel`, `utm`,
+  `referrer`, `clickId`, `landing` and `initData`. The server takes the user agent from the request
+  header. It takes the landing path from a same-origin `Referer`, else from `landing`, and drops the
+  query. The start parameter comes only from an `initData` that the `telegram-initdata` method
+  checks. A changed `initData` gets 401, and with that method off the route gives 404
+  `auth.method.off`. The first touch fills once, while it is empty and the visitor has no user.
 - `POST /auth/link/:method/start` and `POST /auth/link/confirm` link another provider to the
   signed-in user. A link of two existing users merges them. The merge runs the fold hooks that
   modules register on `AUTH_FOLD_HOOKS`. The `rbac` hook of `auth` gives the kept user the roles

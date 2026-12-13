@@ -30,8 +30,8 @@ sources:
   - playground/apps/console/src/components/note-shares-card.tsx
   - playground/packages/db/seeds/audience.mts
 synced:
-  commit: 0d64e6eb3
-  hash: sha256:777740a8d8e75a097cb859aea61c021133213ddbfee19f0263c040df573fa969
+  commit: c7f9694fc
+  hash: sha256:4fb4d9dc490186eb49481e221e37122c6fe6234b6d93ab694f0e43c4a0658aad
 ---
 
 # Audience
@@ -120,6 +120,11 @@ The rules run in order, and the first match wins:
 | 11 | Any other referrer. | `websites` | Its registrable domain. |
 | 12 | A Telegram start parameter, with `telegram` on. | `telegram-link` | `telegram` |
 | 13 | Nothing above. | `direct` | `direct` |
+
+Rule 10 reads the user agent of the first touch, and rule 12 reads its start parameter. `auth`
+stores both when the client posts `POST /auth/visitor`: the user agent from the request header, and
+the start parameter from a Mini App `initData` that it checks. See
+[Devices, Visitors and Linked Accounts](../security/authentication.md#devices-visitors-linked-accounts).
 
 The search engine list is Google, Bing, Yandex, DuckDuckGo, Brave Search, Yahoo, Ecosia, Baidu,
 Naver, Seznam, Qwant and Startpage. The social list is Facebook, Instagram, TikTok, YouTube, X,
@@ -331,9 +336,9 @@ in the title row. A pick adds `tenant=<id>` to every card's request. "See who" o
 with the filter `reach=<channel>` or `telegram=<state>`; the module registers both filters on
 `USER_LIST_FILTERS` of `auth`.
 
-The `telegram` filter also adds the Telegram handle to the search box of the users page. The search
-matches the username in part, with no case, in the tenant of the list. A leading `@` is dropped, so
-`@ann` and `ann` both find the user `ann`.
+The search box of the users page finds a Telegram handle too. The `telegram` module adds that
+search itself, so it works with this module off. See
+[Users, Chats and Links](../digging-deeper/telegram.md#users-chats-and-links).
 
 ## Backfill {#backfill}
 
@@ -392,6 +397,15 @@ runContract(
 
 The playground test `tests/integration/audience.test.mts` seeds users, runs the backfill and reads
 the source and language endpoints.
+
+The playground test `tests/integration/audience-volume.test.mts` times each card request with the
+answer cache cleared. With `LW_TEST_AUDIENCE_VOLUME=1` it reads the seed `audience-volume`: 50 000
+users over 90 days on PostgreSQL. Without the flag it seeds 1 000 users on PGlite. The module README
+holds the readings of each card, with the rollups run and before the first run.
+
+```bash
+cd playground && LW_TEST_AUDIENCE_VOLUME=1 lw test tests/integration/audience-volume.test.mts
+```
 
 ## Reference {#reference}
 
