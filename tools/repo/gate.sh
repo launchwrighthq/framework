@@ -49,7 +49,11 @@ for word in ${runner_words[@]+"${runner_words[@]}"}; do
   case "$word" in
     --maxWorkers=*) playground_workers=${word#--maxWorkers=} ;;
     --minWorkers=* | --reporter=default) ;;
-    --reporter=*) export LW_TEST_VITEST_REPORTER=${word#--reporter=} ;;
+    # devbox names the reporter relative to the step folder, and the preset loads it elsewhere.
+    --reporter=*)
+      LW_TEST_VITEST_REPORTER=$(realpath -e -- "${word#--reporter=}") ||
+        { echo "gate.sh: the reporter file ${word#--reporter=} does not exist" >&2; exit 2; }
+      export LW_TEST_VITEST_REPORTER ;;
     -*) echo "gate.sh: unknown runner word $word" >&2; exit 2 ;;
     *) playground_files+=("$word") ;;
   esac
