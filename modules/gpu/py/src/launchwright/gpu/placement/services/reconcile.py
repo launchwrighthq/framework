@@ -7,8 +7,10 @@ The rules:
 - a pool needs ``ceil(calls / batch)`` hosts, bounded by ``warm``, ``min`` and ``max``;
 - a rent waits until the oldest queued call of the pool waited ``rent_after_seconds``;
 - a host that carries no call and did no work for ``idle_seconds`` is released when the pool
-  needs fewer hosts; a host that starts is never released here (the watchdog reaper ends a
+  needs fewer hosts; a host that starts is not released for demand (the watchdog reaper ends a
   host that never beats);
+- with more hosts than ``max``, the surplus that carries no call is released at once, starting
+  hosts first, with no ``idle_seconds`` wait;
 - a host that reports another ``base`` than its pool (the ``untrusted`` variant for an untrusted
   host) drains, and a drained one with no call is released; the pool rents its replacement
   without the ``rent_after_seconds`` wait;
@@ -121,15 +123,31 @@ def reconcile_pool(
         return [*actions, Rent(pool.name, target - active, "replace" if stale else reason)]
     if target == active:
         return actions
+    over = _over_max(pool, mine, now)
     idle = sorted(
         (
             h
             for h in mine
-            if h.state == "running" and h.busy == 0 and idle_seconds(h, now) >= pool.idle_seconds
+            if h.state == "running"
+            and h.busy == 0
+            and idle_seconds(h, now) >= pool.idle_seconds
+            and h not in over
         ),
         key=lambda h: -idle_seconds(h, now),
     )
-    return [*actions, *(Release(h.id, pool.name, "idle") for h in idle[: active - target])]
+    return [
+        *actions,
+        *(Release(h.id, pool.name, "max") for h in over),
+        *(Release(h.id, pool.name, "idle") for h in idle[: active - len(over) - target]),
+    ]
+
+
+def _over_max(pool: Pool, mine: Sequence[HostRecord], now: datetime) -> list[HostRecord]:
+    """The hosts above ``max`` that carry no call, starting hosts first. A rent in flight
+    (``requested``) is not among them."""
+    free = [h for h in mine if h.busy == 0 and h.state in ("starting", "running")]
+    free.sort(key=lambda h: (h.state == "running", -idle_seconds(h, now)))
+    return free[: max(0, len(mine) - pool.max)]
 
 
 def reconcile(
