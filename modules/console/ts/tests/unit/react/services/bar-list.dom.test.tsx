@@ -65,3 +65,18 @@ describe('BarList', () => {
     expect(screen.getByText('No engines yet.')).toBeTruthy();
   });
 });
+
+describe('BarList loading', () => {
+  it('draws the kit list placeholder with one row per shown row and no empty text', () => {
+    const { container } = render(<BarList label="Engines" rows={[]} top={5} loading />);
+    expect(container.querySelector('.lw-list-skeleton')?.getAttribute('aria-busy')).toBe('true');
+    expect(container.querySelectorAll('.lw-list-skeleton__row')).toHaveLength(5);
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(container.textContent).toBe('');
+  });
+
+  it('draws the rows that loadingRows names, for a list with an Others row', () => {
+    const { container } = render(<BarList label="Engines" rows={[]} top={5} loading loadingRows={6} />);
+    expect(container.querySelectorAll('.lw-list-skeleton__row')).toHaveLength(6);
+  });
+});

@@ -1,0 +1,12 @@
+# Source files outside the kit that draw a loader of their own, as `<path> <reason>`. The list only shrinks.
+# A file moves to the kit placeholder of its shape (ListSkeleton, ChartSkeleton, TableSkeleton, MapSkeleton,
+# BlockSkeleton, StatCard loading), then leaves the list. The console start screen stays.
+modules/console/ts/src/react/services/screen.tsx the console start screen: a Spinner while the console loads
+modules/auth/ts/src/ui/services/react/parts.tsx not moved yet: two Skeleton blocks of the auth forms
+modules/auth/ts/src/ui/services/solid/parts.tsx not moved yet: two Skeleton blocks of the auth forms
+modules/lab/ts/src/app/services/shell/ExperimentScreen.tsx not moved yet: a Spinner while an experiment reads
+modules/broadcasts/ts/src/console/services/broadcast.page.tsx not moved yet: a Loading text while the campaign reads
+modules/broadcasts/ts/src/console/services/broadcasts.page.tsx not moved yet: a Loading text while the stats read
+modules/console/ts/src/console/shared/bots.page.tsx not moved yet: a Loading text while the bot reads
+modules/console/ts/src/console/shared/user-tabs.tsx not moved yet: a Loading text while a user tab reads
+modules/console/ts/src/console/shared/user.page.tsx not moved yet: a Loading text while the user reads

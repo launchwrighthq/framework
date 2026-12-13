@@ -31,6 +31,7 @@ export const ICONS: Readonly<Record<string, string>> = {
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5',
   columns: 'M4 4h16v16H4zM9.5 4v16M14.5 4v16',
   inbox: 'M3 13l3-9h12l3 9v7H3zM3 13h5l1 3h6l1-3h5',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
 };
 
 export function Icon({ name, size = 18 }: { name: string | undefined; size?: number }): ReactNode {

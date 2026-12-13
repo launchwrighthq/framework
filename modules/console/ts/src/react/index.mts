@@ -189,7 +189,7 @@ export {
   type WidgetInput,
   type WidgetProps,
 } from './services/widgets.tsx';
-export { widgetData, WidgetFrame, type WidgetFrameProps } from './services/widget-frame.tsx';
+export { useWidgetData, widgetData, WidgetFrame, type WidgetFrameProps } from './services/widget-frame.tsx';
 export { defineUserTab, UserTabContext, type UserTabDef, type UserTabInput, visibleUserTabs } from './services/user-tabs.tsx';
 export { GENERIC_MODULES, GENERIC_USER_TABS, GENERIC_WIDGETS, genericPages, SHARED_PAGES } from '../console/catalogue.mts';
 export type { Me } from '../services/wire.mts';

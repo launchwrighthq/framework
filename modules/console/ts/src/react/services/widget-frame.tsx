@@ -1,30 +1,43 @@
 // The frame of a dashboard widget: a level 3 section head with the range picker, the filter selects
 // and a menu with Hide, and below it the widget body. A titled Card in the body gives its head to
-// the frame. A widget that throws shows a one-line error with Retry in the frame.
-import { Button, CardFrameContext, type CardFrame, createCardFrame, cx, Menu, SectionHead, Select, Skeleton, useKitClass } from '@launchwrighthq/ui/react';
-import { Component, type DragEvent, type ReactNode, useId, useState, useSyncExternalStore } from 'react';
+// the frame. A widget that throws shows a one-line error with Retry in the frame. A refetch keeps
+// the body at 60 % under a 2 px bar at the top of the frame.
+import { BlockSkeleton, Button, CardFrameContext, type CardFrame, createCardFrame, cx, Menu, SectionHead, Select, useKitClass } from '@launchwrighthq/ui/react';
+import { Component, createContext, type DragEvent, type ReactNode, useContext, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { RangeSelect, useT } from './charts.tsx';
 import type { Poll } from './data.mts';
 import { Kebab } from './grid-row-actions.tsx';
+import type { Translate } from './i18n.mts';
 import type { WidgetDef, WidgetProps } from './widgets.tsx';
 
 const DRAG_TYPE = 'application/x-lw-widget';
+/** The placeholder height of a widget that names no placeholder: about three lines of text. */
+const BLOCK_HEIGHT = 96;
+
+/** Where a widget body tells its frame that a read runs over the answer on screen. */
+const WidgetReadContext = createContext<((refreshing: boolean) => void) | null>(null);
 
 /**
- * The data of a poll in a widget body. A read that failed while no answer is on screen throws, so
- * the frame shows the error with Retry. A failed read after a good one keeps the good answer.
+ * The data of a poll in a widget body. A failed read throws, so the frame shows the error with
+ * Retry in place of the body. Undefined until the first answer.
  */
 export function widgetData<T>(poll: Poll<T>): T | undefined {
-  if (poll.error !== null && poll.data === undefined) throw poll.error;
+  if (poll.error !== null) throw poll.error;
   return poll.data;
 }
 
-function CalendarGlyph(): ReactNode {
-  return (
-    <svg className="lw-console-widget-calendar" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" />
-    </svg>
-  );
+/**
+ * `widgetData` for a widget body, and it tells the frame when a read runs over an answer on
+ * screen. The frame then dims the body under its progress bar.
+ */
+export function useWidgetData<T>(poll: Poll<T>): T | undefined {
+  const report = useContext(WidgetReadContext);
+  const refreshing = poll.loading && poll.data !== undefined;
+  useEffect(() => {
+    report?.(refreshing);
+  }, [report, refreshing]);
+  useEffect(() => () => report?.(false), [report]);
+  return widgetData(poll);
 }
 
 function GripGlyph(): ReactNode {
@@ -42,6 +55,7 @@ function GripGlyph(): ReactNode {
 
 interface BoundaryProps {
   onRetry: () => void;
+  t: Translate;
   children: ReactNode;
 }
 
@@ -55,14 +69,15 @@ class WidgetBoundary extends Component<BoundaryProps, { error: Error | null }> {
 
   override render(): ReactNode {
     const { error } = this.state;
+    const { t } = this.props;
     if (error === null) return this.props.children;
     return (
       <p className="lw-console-widget-error" role="alert">
         <span className="lw-console-widget-error-text" title={error.message}>
-          Could not load: {error.message}
+          {t('console.widget.failed', { message: error.message })}
         </span>
         <Button variant="ghost" size="sm" onClick={this.props.onRetry}>
-          Retry
+          {t('console.widget.retry')}
         </Button>
       </p>
     );
@@ -103,10 +118,13 @@ function Controls({ widget, choice, onChange, onHide }: { widget: WidgetDef; cho
   return (
     <>
       {choice.range !== null && widget.ranges !== undefined ? (
-        <div className="lw-console-widget-range">
-          <CalendarGlyph />
-          <RangeSelect value={choice.range} ranges={widget.ranges} label={`${widget.title}: ${t('console.range.label')}`} onChange={(range) => onChange({ ...choice, range })} />
-        </div>
+        <RangeSelect
+          variant="ghost"
+          value={choice.range}
+          ranges={widget.ranges}
+          label={`${widget.title}: ${t('console.range.label')}`}
+          onChange={(range) => onChange({ ...choice, range })}
+        />
       ) : null}
       {(widget.filters ?? []).map((f) => (
         <Select
@@ -123,10 +141,10 @@ function Controls({ widget, choice, onChange, onHide }: { widget: WidgetDef; cho
         label={
           <>
             <Kebab />
-            <span className="lw-console-sr-only">{`${widget.title}: menu`}</span>
+            <span className="lw-console-sr-only">{t('console.widget.menu', { title: widget.title })}</span>
           </>
         }
-        items={[{ id: 'hide', label: 'Hide', onSelect: onHide }]}
+        items={[{ id: 'hide', label: t('console.widget.hide'), onSelect: onHide }]}
       />
     </>
   );
@@ -138,7 +156,7 @@ export interface WidgetFrameProps {
   choice: WidgetProps;
   onChange: (choice: WidgetProps) => void;
   onHide: () => void;
-  /** False while the saved choice is still loading: the body waits, so it reads once. Default true. */
+  /** False while the saved choice is still loading: the body waits, so it reads once, and the frame draws the widget placeholder. Default true. */
   ready?: boolean;
   /** Edit mode: a grip before the title drags the frame onto another frame. */
   editing?: boolean;
@@ -148,9 +166,15 @@ export interface WidgetFrameProps {
 
 export function WidgetFrame({ widget, choice, onChange, onHide, ready = true, editing = false, onDropWidget }: WidgetFrameProps): ReactNode {
   const card = useKitClass('card');
+  const t = useT();
   const titleId = `${useId()}-title`;
   const [frame] = useState(createCardFrame);
   const [attempt, setAttempt] = useState(0);
+  const [reading, setReading] = useState(false);
+  // A boolean snapshot: the frame renders again only when the Card starts or stops a refetch, not on each claim.
+  const cardRefreshing = (): boolean => frame.head()?.refreshing ?? false;
+  const cardReads = useSyncExternalStore(frame.subscribe, cardRefreshing, cardRefreshing);
+  const refreshing = ready && (reading || cardReads);
   const Body = widget.component;
   const dropping = editing && onDropWidget !== undefined;
   const over = (e: DragEvent): void => {
@@ -163,10 +187,18 @@ export function WidgetFrame({ widget, choice, onChange, onHide, ready = true, ed
     onDropWidget(from);
   };
   return (
-    <section className={cx(card('root'), 'lw-console-widget-frame')} aria-labelledby={titleId} data-editing={editing ? 'true' : undefined} onDragOver={over} onDrop={drop}>
+    <section
+      className={cx(card('root', refreshing && 'refreshing'), 'lw-console-widget-frame')}
+      aria-labelledby={titleId}
+      aria-busy={refreshing ? 'true' : undefined}
+      data-editing={editing ? 'true' : undefined}
+      onDragOver={over}
+      onDrop={drop}
+    >
+      {refreshing ? <div className={card('progress')} aria-hidden="true" /> : null}
       <div className="lw-console-widget-top">
         {editing ? (
-          <span className="lw-console-widget-grip" draggable title={`Drag ${widget.title}`} onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, widget.id)}>
+          <span className="lw-console-widget-grip" draggable title={t('console.widget.drag', { title: widget.title })} onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, widget.id)}>
             <GripGlyph />
           </span>
         ) : null}
@@ -174,13 +206,15 @@ export function WidgetFrame({ widget, choice, onChange, onHide, ready = true, ed
       </div>
       <div className="lw-console-widget-body">
         {ready ? (
-          <WidgetBoundary key={attempt} onRetry={() => setAttempt((n) => n + 1)}>
-            <CardFrameContext.Provider value={frame}>
-              <Body range={choice.range} filters={choice.filters} />
-            </CardFrameContext.Provider>
+          <WidgetBoundary key={attempt} t={t} onRetry={() => setAttempt((n) => n + 1)}>
+            <WidgetReadContext.Provider value={setReading}>
+              <CardFrameContext.Provider value={frame}>
+                <Body range={choice.range} filters={choice.filters} />
+              </CardFrameContext.Provider>
+            </WidgetReadContext.Provider>
           </WidgetBoundary>
         ) : (
-          <Skeleton shape="rect" height="48px" />
+          (widget.placeholder ?? <BlockSkeleton height={BLOCK_HEIGHT} />)
         )}
       </div>
     </section>

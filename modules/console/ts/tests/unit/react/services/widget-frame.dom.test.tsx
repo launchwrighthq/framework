@@ -1,9 +1,9 @@
 // The widget frame in jsdom: its head, a Card in its body, its controls and its failure line.
-import { Button, Card } from '@launchwrighthq/ui/react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { BlockSkeleton, Button, Card, ListSkeleton } from '@launchwrighthq/ui/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createMemoryHistory, defineWidget, type WidgetDef, WidgetFrame, type WidgetProps } from '../../../../src/react/index.mts';
+import { createMemoryHistory, defineWidget, usePoll, useWidgetData, type WidgetDef, WidgetFrame, type WidgetProps } from '../../../../src/react/index.mts';
 import { fakeApi, meOf, WithConsole } from '../../../support/dom.tsx';
 
 afterEach(() => cleanup());
@@ -117,5 +117,99 @@ describe('WidgetFrame', () => {
     const frame = screen.getByRole('region', { name: 'Online now' });
     expect(frame.className.split(' ')).toContain('lw-console-widget-frame');
     expect(frame.querySelector(':scope > .lw-console-widget-top > .lw-section-head')?.className).toContain('lw-console-widget-head');
+  });
+});
+
+/** The reads of the Reader body, in order: settle one with its resolve or reject. */
+let reads: Array<{ resolve: (v: string) => void; reject: (e: Error) => void }> = [];
+
+function Reader({ range }: WidgetProps): ReactNode {
+  const poll = usePoll(() => new Promise<string>((resolve, reject) => reads.push({ resolve, reject })), null, { key: range });
+  const data = useWidgetData(poll);
+  return data === undefined ? <BlockSkeleton height={38} /> : <p>{data}</p>;
+}
+
+const READER = defineWidget({ id: 'queue.workers', title: 'Workers', ranges: ['today', '7d'], component: Reader });
+
+function frameOf(choice: WidgetProps, ready = true): ReactNode {
+  return (
+    <WithConsole me={meOf(['console.enter'])} client={fakeApi([]).client} history={createMemoryHistory('/')}>
+      <WidgetFrame widget={READER} choice={choice} ready={ready} onChange={() => undefined} onHide={() => undefined} />
+    </WithConsole>
+  );
+}
+
+describe('WidgetFrame loading', () => {
+  afterEach(() => {
+    reads = [];
+  });
+
+  it('draws the body placeholder on the first load and no progress bar', () => {
+    render(frameOf({ range: 'today', filters: {} }));
+    const frame = screen.getByRole('region', { name: 'Workers' });
+    expect(frame.querySelector('.lw-console-widget-body > .lw-block-skeleton')).not.toBeNull();
+    expect(frame.querySelector('.lw-card__progress')).toBeNull();
+    expect(frame.getAttribute('aria-busy')).toBeNull();
+    expect(frame.textContent).not.toContain('Loading');
+  });
+
+  it('keeps the old body dimmed under the progress bar after a range change', async () => {
+    const view = render(frameOf({ range: 'today', filters: {} }));
+    await act(async () => reads[0]?.resolve('3 workers'));
+    const frame = screen.getByRole('region', { name: 'Workers' });
+    view.rerender(frameOf({ range: '7d', filters: {} }));
+    expect(frame.className.split(' ')).toContain('lw-card--refreshing');
+    expect(frame.getAttribute('aria-busy')).toBe('true');
+    expect(frame.querySelector(':scope > .lw-card__progress')).not.toBeNull();
+    expect(screen.getByText('3 workers')).toBeTruthy();
+    expect(frame.querySelector('.lw-block-skeleton')).toBeNull();
+    await act(async () => reads[1]?.resolve('5 workers'));
+    expect(screen.getByText('5 workers')).toBeTruthy();
+    expect(frame.querySelector('.lw-card__progress')).toBeNull();
+    expect(frame.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('replaces the body with the error and Retry when a refetch fails', async () => {
+    const view = render(frameOf({ range: 'today', filters: {} }));
+    await act(async () => reads[0]?.resolve('3 workers'));
+    view.rerender(frameOf({ range: '7d', filters: {} }));
+    await act(async () => reads[1]?.reject(new Error('queue.read failed')));
+    expect(screen.getByRole('alert').textContent).toBe('Could not load: queue.read failedRetry');
+    expect(screen.queryByText('3 workers')).toBeNull();
+  });
+
+  it('draws the placeholder of the widget while the saved choice loads, else a block', () => {
+    render(frameOf({ range: 'today', filters: {} }, false));
+    expect(document.querySelector('.lw-console-widget-body > .lw-block-skeleton')).not.toBeNull();
+    expect(reads).toHaveLength(0);
+    cleanup();
+    const listed = defineWidget({ id: 'queue.top', title: 'Top queues', placeholder: <ListSkeleton rows={4} />, component: () => <p>4 queues</p> });
+    render(
+      <WithConsole me={meOf(['console.enter'])} client={fakeApi([]).client} history={createMemoryHistory('/')}>
+        <WidgetFrame widget={listed} choice={{ range: null, filters: {} }} ready={false} onChange={() => undefined} onHide={() => undefined} />
+      </WithConsole>,
+    );
+    expect(document.querySelectorAll('.lw-console-widget-body > .lw-list-skeleton > .lw-list-skeleton__row')).toHaveLength(4);
+  });
+
+  it('draws the range picker in the ghost style with a calendar icon', () => {
+    render(frameOf({ range: 'today', filters: {} }));
+    const range = screen.getByRole('combobox', { name: 'Workers: Range' }).closest('.lw-console-range');
+    expect(range?.getAttribute('data-variant')).toBe('ghost');
+    expect(range?.querySelector('.lw-console-range-field > svg')).not.toBeNull();
+  });
+});
+
+describe('WidgetFrame with a refreshing Card', () => {
+  it('draws the progress bar of a framed Card that reads again', () => {
+    const body = (): ReactNode => (
+      <Card title="Failures" refreshing>
+        <p>14 failures</p>
+      </Card>
+    );
+    mount(defineWidget({ id: 'queue.failures', title: 'Failures', component: body }), { range: null, filters: {} });
+    const frame = screen.getByRole('region', { name: 'Failures' });
+    expect(frame.querySelector(':scope > .lw-card__progress')).not.toBeNull();
+    expect(frame.className.split(' ')).toContain('lw-card--refreshing');
   });
 });

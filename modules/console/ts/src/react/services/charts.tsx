@@ -1,12 +1,13 @@
 // The chart kit of the console: a frame, time series, stacked bars, a sparkline, a change badge,
 // a stat strip, a range select with a period compare, and a range poll. The charts are plain SVG
 // on the `--lw-*` variables, so they follow the theme and need no chart library.
-import { Checkbox, Select, StatCard } from '@launchwrighthq/ui/react';
+import { ChartSkeleton, type ChartSkeletonKind, Checkbox, Select, StatCard } from '@launchwrighthq/ui/react';
 import { type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
 import { type ChartRow, changeOf, domainOf, linePath, stackedBars, valueOf, xOf, yOf } from './chart-geometry.mts';
 import { ConsoleContext } from './context.tsx';
 import { type Poll, usePoll } from './data.mts';
 import { english, type Translate } from './i18n.mts';
+import { Icon } from './icons.tsx';
 import { type ConsoleRange, RANGES, type RangeSpan, rangeSpan } from './ranges.mts';
 
 /** The count of series colours. A seventh series takes the first colour again. */
@@ -42,8 +43,12 @@ export interface ChartFrameProps {
   /** The name of the chart. Assistive technology reads it in place of the marks. */
   label: string;
   height?: number;
-  /** The read has not answered: the frame says so and never shows "no data". */
+  /** The read has not answered: the frame draws the chart placeholder of `shape` and never shows "no data". */
   loading?: boolean;
+  /** The placeholder of the loading state: `bars` (default), `line`, `funnel` or `spark`. */
+  shape?: ChartSkeletonKind;
+  /** The legend chips of the placeholder: the series count of the loaded chart. */
+  legendCount?: number;
   empty?: boolean;
   /** The y axis text: the top and the bottom value. */
   axis?: { top: string; bottom: string; first: string; last: string };
@@ -53,13 +58,25 @@ export interface ChartFrameProps {
   children?: ReactNode;
 }
 
-/** The box of every chart: its height, its name (`role="img"`), its axis text, and the loading and empty states. */
-export function ChartFrame({ label, height, loading, empty, axis, legend, kind, children }: ChartFrameProps): ReactNode {
+/**
+ * The box of every chart: its height, its name (`role="img"`), its axis text, and the loading and
+ * empty states. While loading it draws the kit chart placeholder at the chart height, with no text.
+ */
+export function ChartFrame({ label, height, loading, shape, legendCount, empty, axis, legend, kind, children }: ChartFrameProps): ReactNode {
   const t = useT();
   const state = loading ? 'loading' : empty ? 'empty' : 'ready';
   const name = state === 'loading' ? t('console.chart.loading', { label }) : state === 'empty' ? t('console.chart.empty', { label }) : label;
+  if (state === 'loading') {
+    return (
+      <figure className="lw-console-chart" data-state={state} data-kind={kind} aria-busy="true">
+        <div role="img" aria-label={name} className="lw-console-chart-placeholder">
+          <ChartSkeleton kind={shape ?? 'bars'} height={height ?? 240} {...(legendCount === undefined ? {} : { legend: legendCount })} />
+        </div>
+      </figure>
+    );
+  }
   return (
-    <figure className="lw-console-chart" data-state={state} data-kind={kind} aria-busy={loading ? 'true' : undefined}>
+    <figure className="lw-console-chart" data-state={state} data-kind={kind}>
       <div role="img" aria-label={name} className="lw-console-chart-plot" style={{ height: height ?? 240 }}>
         {state === 'ready' ? (
           <>
@@ -74,7 +91,7 @@ export function ChartFrame({ label, height, loading, empty, axis, legend, kind, 
             ) : null}
           </>
         ) : (
-          <span className="lw-console-chart-note">{state === 'loading' ? t('console.chart.loadingShort') : t('console.chart.emptyShort')}</span>
+          <span className="lw-console-chart-note">{t('console.chart.emptyShort')}</span>
         )}
       </div>
       {legend ? <figcaption className="lw-console-chart-legend">{legend}</figcaption> : null}
@@ -152,6 +169,8 @@ export function TimeSeries({ rows, series, label, formatValue, formatTime, heigh
       label={label}
       height={h}
       loading={loading ?? false}
+      shape="line"
+      {...(series.length === 0 ? {} : { legendCount: series.length })}
       empty={empty}
       legend={legend}
       axis={{ top: fv(domain.max), bottom: fv(domain.min), first: ft(rows[0]?.at ?? ''), last: ft(rows.at(-1)?.at ?? '') }}
@@ -259,6 +278,7 @@ export function StackedBars({ rows, series, label, formatValue, formatTime, heig
       label={label}
       height={h}
       loading={loading ?? false}
+      {...(series.length === 0 ? {} : { legendCount: series.length })}
       empty={segments.length === 0}
       legend={legend}
       {...(grid ? { kind: 'ticks' } : { axis: { top: fv(top), bottom: fv(0), first: ft(rows[0]?.at ?? ''), last: ft(rows.at(-1)?.at ?? '') } })}
@@ -295,7 +315,7 @@ export function Sparkline({ rows, series, label, height, loading }: SparklinePro
   const h = height ?? 48;
   const domain = domainOf(rows, [series.key], false);
   return (
-    <ChartFrame label={label} height={h} loading={loading ?? false} empty={rows.every((row) => valueOf(row, series.key) === null)}>
+    <ChartFrame label={label} height={h} loading={loading ?? false} shape="spark" empty={rows.every((row) => valueOf(row, series.key) === null)}>
       <svg viewBox={`0 0 ${W} ${h}`} preserveAspectRatio="none" aria-hidden="true">
         <path d={linePath(rows, series.key, domain, W, h)} stroke={colorOf(series, 0)} strokeWidth={2} fill="none" vectorEffect="non-scaling-stroke" />
       </svg>
@@ -369,20 +389,33 @@ export interface RangeSelectProps {
   /** With `onCompareChange`, a check box asks for the prior period too. The range `all` has no prior period. */
   compare?: boolean;
   onCompareChange?: (compare: boolean) => void;
+  /** `ghost`: a borderless select with a calendar icon and no visible label, for a card or widget head. Default `field`. */
+  variant?: 'field' | 'ghost';
 }
 
 /** The span a chart or a table counts over, and the check box of the period compare. */
-export function RangeSelect({ value, onChange, ranges, label, compare, onCompareChange }: RangeSelectProps): ReactNode {
+export function RangeSelect({ value, onChange, ranges, label, compare, onCompareChange, variant }: RangeSelectProps): ReactNode {
   const t = useT();
   const list = ranges ?? RANGES;
+  const ghost = variant === 'ghost';
+  const select = (
+    <Select
+      label={label ?? t('console.range.label')}
+      options={list.map((r) => ({ value: r, label: t(`console.range.${r}`) }))}
+      value={value}
+      onChange={(event) => onChange(event.target.value as ConsoleRange)}
+    />
+  );
   return (
-    <div className="lw-console-range">
-      <Select
-        label={label ?? t('console.range.label')}
-        options={list.map((r) => ({ value: r, label: t(`console.range.${r}`) }))}
-        value={value}
-        onChange={(event) => onChange(event.target.value as ConsoleRange)}
-      />
+    <div className="lw-console-range" data-variant={ghost ? 'ghost' : undefined}>
+      {ghost ? (
+        <span className="lw-console-range-field">
+          <Icon name="calendar" size={16} />
+          {select}
+        </span>
+      ) : (
+        select
+      )}
       {onCompareChange ? (
         <Checkbox label={t('console.range.compare')} checked={compare ?? false} disabled={value === 'all'} onChange={(event) => onCompareChange(event.target.checked)} />
       ) : null}
@@ -399,6 +432,12 @@ export interface RangePollOptions {
   skip?: boolean;
   /** The clock in milliseconds. Default `Date.now`. */
   now?: () => number;
+  /**
+   * While the read of a new range runs, `data` keeps the answer of the range before and `loading`
+   * is true, so a card dims the old figures under its progress bar. Default false: `data` is
+   * undefined until the answer belongs to the range shown.
+   */
+  keep?: boolean;
 }
 
 /**
@@ -419,12 +458,12 @@ export function useRangePoll<T>(read: (span: RangeSpan, compare: boolean, signal
     ...(opts.skip ? { skip: true } : {}),
     ...(opts.cacheKey === undefined ? {} : { cacheKey: `${opts.cacheKey}:${question}` }),
   });
-  const answered = poll.data?.question === question;
+  const answered = poll.data?.question === question || (opts.keep === true && poll.data !== undefined);
   return useMemo(
     () => ({
       data: answered ? poll.data?.value : undefined,
       error: poll.error,
-      loading: poll.loading || (!answered && poll.error === null && !opts.skip),
+      loading: poll.loading || (poll.data?.question !== question && poll.error === null && !opts.skip),
       refresh: poll.refresh,
       amend: (update: (was: T | undefined) => T) => poll.amend((was) => ({ question, value: update(was?.question === question ? was.value : undefined) })),
     }),

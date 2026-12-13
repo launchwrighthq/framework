@@ -2,7 +2,7 @@
 // holds the rows and pages on the client. Page, page size, sort, cursor, search and filters live
 // in the URL; the column order, the hidden columns, the widths and the page size are saved per
 // operator. `plain` hides the toolbar and the pager for a short table and keeps its state local.
-import { Button, EmptyState, type SelectOption, Skeleton } from '@launchwrighthq/ui/react';
+import { Button, EmptyState, type SelectOption, TableSkeleton, type TableSkeletonColumn } from '@launchwrighthq/ui/react';
 import { type ReactNode, useContext, useEffect, useId, useMemo, useState } from 'react';
 import { type BulkAction, BulkBar } from './bulk-bar.tsx';
 import { type CellKind, isBlank, NUMERIC_KINDS } from './cell-format.mts';
@@ -98,6 +98,8 @@ export interface DataGridSourceProps<R> extends DataGridCommonProps<R> {
   source: (query: GridQuery, signal: AbortSignal) => Promise<GridPage<R>>;
   /** Reads again on this interval. Default: no interval. */
   refreshMs?: number | null;
+  /** A change reads the source again while the old rows stay dimmed, for example a range outside the grid. */
+  refreshKey?: string;
   rows?: never;
 }
 
@@ -115,7 +117,7 @@ export type DataGridProps<R> = DataGridSourceProps<R> | DataGridRowsProps<R>;
 
 const numeric = (c: { kind?: CellKind }): boolean => c.kind !== undefined && NUMERIC_KINDS.has(c.kind);
 const CUT_KINDS: ReadonlySet<CellKind> = new Set(['text', 'id', 'link']);
-/** The skeleton rows of a first load. */
+/** The skeleton rows of the first load of a plain grid, which has no page size. */
 const SKELETON_ROWS = 8;
 /** The page size of a grid that names no page sizes. */
 const DEFAULT_PAGE_SIZE = 25;
@@ -179,8 +181,9 @@ function staticData<R>(props: DataGridRowsProps<R>, state: GridState): GridData<
 function useGridData<R>(props: DataGridProps<R>, state: GridState, wait: boolean): GridData<R> {
   const source = props.source;
   const refreshMs = source === undefined ? null : ((props as DataGridSourceProps<R>).refreshMs ?? null);
+  const refreshKey = source === undefined ? undefined : (props as DataGridSourceProps<R>).refreshKey;
   const poll = usePoll((signal) => (source as DataGridSourceProps<R>['source'])(state, signal), refreshMs, {
-    key: JSON.stringify(state),
+    key: JSON.stringify([state, refreshKey ?? null]),
     skip: source === undefined || wait,
   });
   const count = props.source === undefined ? props.rows?.length : undefined;
@@ -266,23 +269,14 @@ function GridBody<R>({ props, t, layout, selection, rows, stale }: Omit<GridPart
   );
 }
 
-/** The first load: skeleton rows in the columns of the table, each bar at 60% of its cell. */
-function SkeletonBody<R>({ props, layout, selection }: Pick<GridParts<R>, 'props' | 'layout' | 'selection'>): ReactNode {
-  return (
-    <tbody className="lw-console-skeleton-rows" aria-hidden="true">
-      {Array.from({ length: SKELETON_ROWS }, (_, i) => (
-        <tr key={i}>
-          {selection !== null ? <td className="lw-console-select" /> : null}
-          {layout.shown.map((c) => (
-            <td key={c.key} data-key={c.key} className={numeric(c) ? 'lw-console-cell-end' : undefined}>
-              <Skeleton className="lw-console-skeleton-bar" width="60%" height="12px" />
-            </td>
-          ))}
-          {props.rowActions !== undefined ? <td className="lw-console-row-actions" /> : null}
-        </tr>
-      ))}
-    </tbody>
-  );
+/** The first load: the kit table placeholder, one row per row of the page, a bar in each shown column. */
+function SkeletonBody<R>({ props, state, layout, selection }: Pick<GridParts<R>, 'props' | 'state' | 'layout' | 'selection'>): ReactNode {
+  const columns: TableSkeletonColumn[] = [
+    ...(selection !== null ? [{ blank: true }] : []),
+    ...layout.shown.map((c): TableSkeletonColumn => ({ align: numeric(c) ? 'end' : 'start' })),
+    ...(props.rowActions !== undefined ? [{ blank: true }] : []),
+  ];
+  return <TableSkeleton rows={props.plain ? SKELETON_ROWS : state.pageSize} columns={columns} />;
 }
 
 /** The table in its scroll box, with the column widths of the width rules and the progress bar of a refetch. */

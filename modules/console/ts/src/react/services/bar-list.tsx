@@ -1,5 +1,6 @@
 // BarList: ranked rows, each with a label, `value · share%` and a bar of its share. The rows past
 // the top fold into one "Others N" row, which opens them in place.
+import { ListSkeleton } from '@launchwrighthq/ui/react';
 import { type ReactNode, useId, useState } from 'react';
 import { defaultValue, type ValueFormat } from './charts.tsx';
 
@@ -27,7 +28,14 @@ export interface BarListProps {
   formatValue?: ValueFormat;
   /** The text of an empty list. Default "No data in this range." */
   emptyText?: string;
+  /** The rows are still out: the list draws the kit list placeholder and no empty text. */
+  loading?: boolean;
+  /** The rows of the placeholder: the rows the loaded list shows. Default `top`. */
+  loadingRows?: number;
 }
+
+/** The rows shown before the Others row when the list names no `top`. */
+const TOP = 8;
 
 /** `12.3%`: one decimal. */
 export function shareLabel(share: number): string {
@@ -69,11 +77,12 @@ function OthersRow({ rest, label, open, onToggle, fv, controls }: { rest: readon
 }
 
 /** Ranked rows with a share bar each. The rows past `top` fold into an Others row that opens in place. */
-export function BarList({ label, rows, top, othersLabel, expanded, formatValue, emptyText }: BarListProps): ReactNode {
+export function BarList({ label, rows, top, othersLabel, expanded, formatValue, emptyText, loading, loadingRows }: BarListProps): ReactNode {
   const fv = formatValue ?? defaultValue;
   const [open, setOpen] = useState(false);
   const restId = useId();
-  const limit = expanded ? rows.length : (top ?? 8);
+  if (loading) return <ListSkeleton rows={loadingRows ?? top ?? TOP} />;
+  const limit = expanded ? rows.length : (top ?? TOP);
   // One folded row shows as itself: an Others row of 1 hides nothing.
   const fold = rows.length > limit + 1;
   const head = fold ? rows.slice(0, limit) : rows;

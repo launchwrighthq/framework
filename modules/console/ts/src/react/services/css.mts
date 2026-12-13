@@ -121,6 +121,12 @@ body { background: var(--lw-color-surface-container-lowest); color: var(--lw-col
 .lw-console-counters .lw-stat-card__label { font-size: 12px; }
 .lw-console-counters .lw-stat-card__value { font-size: 20px; font-weight: 600; }
 .lw-console-range { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.lw-console-range[data-variant="ghost"] { gap: 4px; align-items: center; }
+.lw-console-range-field { position: relative; display: inline-flex; align-items: center; }
+.lw-console-range-field > .lw-console-icon { position: absolute; left: 10px; z-index: 1; color: var(--lw-color-on-surface-variant); pointer-events: none; }
+.lw-console-range[data-variant="ghost"] .lw-select__label { ${SR_ONLY} }
+.lw-console-range[data-variant="ghost"] .lw-select__field { height: 32px; padding-left: 32px; border-color: transparent; background-color: transparent; color: var(--lw-color-on-surface-variant); font-size: 13px; }
+.lw-console-range[data-variant="ghost"] .lw-select__field:hover { background-color: var(--lw-color-surface-container); color: var(--lw-color-on-surface); }
 .lw-console-chart[data-kind="funnel"] .lw-console-chart-plot { padding: 0; }
 .lw-console-funnel-steps { display: grid; gap: 4px; list-style: none; margin: 0; padding: 0; font-size: 12px; }
 .lw-console-funnel-steps li { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -171,9 +177,6 @@ body { background: var(--lw-color-surface-container-lowest); color: var(--lw-col
 .lw-console-table tbody tr:nth-child(-n+2) .lw-console-cut .lw-tooltip__bubble { top: calc(100% + 6px); bottom: auto; }
 .lw-console-lines { display: flex; flex-direction: column; min-width: 0; max-width: 100%; line-height: 1.35; }
 .lw-console-lines > .lw-console-cut + .lw-console-cut { font-size: 12px; color: var(--lw-color-on-surface-variant); }
-.lw-console-skeleton-rows td { height: 44px; }
-.lw-console-skeleton-bar { display: block; }
-.lw-console-cell-end .lw-console-skeleton-bar { margin-left: auto; }
 .lw-console-table tbody[data-stale="true"] { opacity: .6; transition: opacity .15s ease; }
 .lw-console-grid-progress { position: absolute; top: 38px; left: 0; right: 0; z-index: 2; height: 2px; overflow: hidden; background: color-mix(in srgb, var(--lw-color-primary) 20%, transparent); }
 .lw-console-grid-progress::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: var(--lw-color-primary); animation: lw-console-progress 1.1s ease-in-out infinite; }

@@ -50,6 +50,12 @@ export interface WidgetDef {
   /** The range before the operator picks one. Default the first of `ranges`. */
   readonly defaultRange?: ConsoleRange;
   readonly filters?: readonly WidgetFilter[];
+  /**
+   * The kit placeholder of the body's shape, for example a `ListSkeleton`. The frame draws it while
+   * the saved choice loads, and the body draws the same one before its first answer. Default: a
+   * 96 px `BlockSkeleton`.
+   */
+  readonly placeholder?: ReactNode;
   readonly component: ComponentType<WidgetProps>;
 }
 

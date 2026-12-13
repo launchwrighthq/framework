@@ -250,18 +250,22 @@ describe('DataGrid cells and states', () => {
     expect(opened).toEqual(['r0']);
   });
 
-  it('draws eight skeleton rows in the columns until the first answer', async () => {
+  it('draws the kit table placeholder with one row per row of the page until the first answer', async () => {
     let answer: (page: GridPage<Order>) => void = () => undefined;
     mountOrders(() => new Promise((resolve) => (answer = resolve)));
     const table = await screen.findByRole('table', { name: 'Orders' });
     expect(table.getAttribute('data-state')).toBe('loading');
-    const rows = table.querySelectorAll('tbody.lw-console-skeleton-rows > tr');
-    expect(rows).toHaveLength(8);
-    expect([...(rows[0]?.querySelectorAll('td') ?? [])].map((td) => td.getAttribute('data-key'))).toEqual(['id', 'total', 'share', 'state', 'paid']);
-    expect(rows[0]?.querySelector('.lw-console-skeleton-bar')?.getAttribute('style')).toBe('width: 60%; height: 12px;');
+    // The grid names no page sizes, so its page holds 25 rows.
+    const rows = table.querySelectorAll('tbody.lw-table-skeleton > tr');
+    expect(rows).toHaveLength(25);
+    const cells = [...(rows[0]?.querySelectorAll('td.lw-table-skeleton__cell') ?? [])];
+    expect(cells).toHaveLength(table.querySelectorAll('thead th').length);
+    expect(cells.map((td) => td.classList.contains('lw-table-skeleton__cell--end'))).toEqual([...table.querySelectorAll('thead th')].map((th) => th.classList.contains('lw-console-cell-end')));
+    expect(cells.every((td) => td.querySelector('.lw-skeleton.lw-table-skeleton__bar') !== null)).toBe(true);
+    expect(table.textContent).not.toContain('Loading');
     await act(async () => answer({ rows: [], total: 0 }));
     expect(table.getAttribute('data-state')).toBe('empty');
-    expect(table.querySelector('.lw-console-skeleton-rows')).toBeNull();
+    expect(table.querySelector('.lw-table-skeleton')).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('No rows.');
   });
 
