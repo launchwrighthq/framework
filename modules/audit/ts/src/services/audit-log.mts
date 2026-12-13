@@ -198,6 +198,10 @@ export class AuditService implements AuditLog {
     };
   }
 
+  async count(q: Omit<AuditQuery, 'limit' | 'offset' | 'cursor' | 'order'>): Promise<number> {
+    return scopedQuery(this.db, auditLog, tenantScope(q.tenantId)).count(...filterOf(q));
+  }
+
   async distinct(field: AuditDistinctField, q: AuditDistinctQuery): Promise<string[]> {
     const column = Object.hasOwn(DISTINCT_COLUMNS, field) ? DISTINCT_COLUMNS[field] : undefined;
     if (column === undefined) {

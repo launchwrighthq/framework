@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 from launchwright.audit import AuditQuery, build_export, build_query, csv_cell, like_pattern
-from launchwright.audit.services.query import Order, decode_cursor, encode_cursor
+from launchwright.audit.services.query import Order, build_count, decode_cursor, encode_cursor
 from launchwright.kernel import LaunchwrightError
 from sqlalchemy.dialects import postgresql
 
@@ -154,3 +154,27 @@ def test_build_query_refuses_a_bad_offset_order_or_cursor(
     with pytest.raises(LaunchwrightError) as caught:
         build_query(AuditQuery(tenant_id=TENANT, **changes))
     assert caught.value.code == code
+
+
+@pytest.mark.parametrize(("order", "direction"), [("entity", "ASC"), ("-entity", "DESC")])
+def test_build_query_sorts_by_the_entity_with_no_entity_as_empty_text(
+    order: Order, direction: str
+) -> None:
+    text = sql_of(build_query(AuditQuery(tenant_id=TENANT, order=order)))
+    head = "ORDER BY coalesce(audit_log.entity, %(coalesce_1)s::VARCHAR)"
+    assert f"{head} {direction}, audit_log.at {direction}, audit_log.id {direction}" in text
+
+
+def test_build_query_pages_after_a_cursor_of_the_entity_order() -> None:
+    cursor = encode_cursor(AT_TEXT, ROW_ID, ("entity", ""))
+    text = sql_of(build_query(AuditQuery(tenant_id=TENANT, order="entity", cursor=cursor)))
+    assert "(coalesce(audit_log.entity, " in text
+    assert ", audit_log.at, audit_log.id) > (" in text
+
+
+def test_build_count_counts_the_matches_with_no_order_and_no_page() -> None:
+    text = sql_of(build_count(AuditQuery(tenant_id=TENANT, action="a.b", order="-actor", limit=5)))
+    assert text.startswith("SELECT count(*) AS count_1 \nFROM audit_log \nWHERE")
+    assert "audit_log.action = " in text
+    assert "ORDER BY" not in text
+    assert "LIMIT" not in text

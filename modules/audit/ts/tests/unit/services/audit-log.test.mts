@@ -388,10 +388,10 @@ describe('the audit log of a sample app', () => {
   });
 });
 
-/** Records rows with the given actor, action and entity id, each one second after the one before. */
-async function seed(rows: Array<{ actor: string; action: string; id: string }>): Promise<void> {
+/** Records rows with the given actor, action, entity id and entity (default `note`), each one second after the one before. */
+async function seed(rows: Array<{ actor: string; action: string; id: string; entity?: string | null }>): Promise<void> {
   for (const [i, row] of rows.entries()) {
-    await log.record(input({ actor: { ...ann, userId: row.actor }, action: row.action, entityId: row.id }));
+    await log.record(input({ actor: { ...ann, userId: row.actor }, action: row.action, entityId: row.id, ...(row.entity !== undefined ? { entity: row.entity } : {}) }));
     await db.execute(sql`update audit_log set at = ${new Date(Date.UTC(2001, 0, 1, 0, 0, i)).toISOString()}::timestamptz where entity_id = ${row.id}`);
   }
 }
@@ -461,6 +461,34 @@ describe('query offset and sort', () => {
     await expect(log.query({ tenantId: T1, limit: 1, order: '-up' as never })).rejects.toMatchObject({ code: 'audit.query.order' });
   });
 
+  it('sorts by entity in both directions with a row of no entity first ascending', async () => {
+    await seed([
+      { actor: 'ann', action: 'a', id: 'r0', entity: 'user' },
+      { actor: 'ann', action: 'a', id: 'r1', entity: null },
+      { actor: 'ann', action: 'a', id: 'r2', entity: 'domain' },
+      { actor: 'ann', action: 'a', id: 'r3', entity: 'user' },
+    ]);
+    expect(await entityIds('entity')).toEqual(['r1', 'r2', 'r0', 'r3']);
+    expect(await entityIds('-entity')).toEqual(['r3', 'r0', 'r2', 'r1']);
+  });
+
+  it('pages by entity with the cursor across a row of no entity without a gap or a repeat', async () => {
+    await seed(Array.from({ length: 7 }, (_, i) => ({ actor: 'ann', action: 'a', id: `e${i}`, entity: i % 3 === 0 ? null : `kind.${i % 3}` })));
+    for (const [order, expected] of [
+      ['entity', ['e0', 'e3', 'e6', 'e1', 'e4', 'e2', 'e5']],
+      ['-entity', ['e5', 'e2', 'e4', 'e1', 'e6', 'e3', 'e0']],
+    ] as const) {
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page = await log.query({ tenantId: T1, limit: 2, order, cursor });
+        seen.push(...page.rows.map((r) => r.entityId ?? ''));
+        cursor = page.nextCursor;
+      } while (cursor !== null);
+      expect(seen).toEqual(expected);
+    }
+  });
+
   it('exports in the order of the query', async () => {
     await seed([
       { actor: 'bob', action: 'a', id: 'r0' },
@@ -469,6 +497,22 @@ describe('query offset and sort', () => {
     const lines = (await log.exportCsv({ tenantId: T1, order: 'actor' })).split('\r\n');
     expect(lines[1]).toContain(',ann,');
     expect(lines[2]).toContain(',bob,');
+  });
+});
+
+describe('count', () => {
+  it('counts the rows of the tenant that match the filters and q', async () => {
+    await seed([
+      { actor: 'ann', action: 'a.one', id: 'r0' },
+      { actor: 'bob', action: 'a.one', id: 'r1' },
+      { actor: 'bob', action: 'b.two', id: 'r2' },
+    ]);
+    await log.record(input({ tenantId: T2, actor: { ...ann, tenantId: T2 } }));
+    expect(await log.count({ tenantId: T1 })).toBe(3);
+    expect(await log.count({ tenantId: T1, actor: 'bob' })).toBe(2);
+    expect(await log.count({ tenantId: T1, action: 'a.one', q: 'R1' })).toBe(1);
+    expect(await log.count({ tenantId: T1, from: new Date(Date.UTC(2001, 0, 1, 0, 0, 1)) })).toBe(2);
+    expect(await log.count({ tenantId: T2 })).toBe(1);
   });
 });
 

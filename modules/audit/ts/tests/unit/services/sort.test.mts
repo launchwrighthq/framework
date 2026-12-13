@@ -12,6 +12,7 @@ describe('sortOf', () => {
     ['at', { field: 'at', dir: 'asc' }],
     ['-actor', { field: 'actor', dir: 'desc' }],
     ['action', { field: 'action', dir: 'asc' }],
+    ['-entity', { field: 'entity', dir: 'desc' }],
   ] as const)('reads the field and the direction of the order %s', (order, sort) => {
     expect(sortOf(order)).toEqual(sort);
   });
