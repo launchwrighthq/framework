@@ -4,6 +4,24 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.26.0 (2026-12-13)
+
+### Features
+- cli: skip the paths of check.ignore in lw check (2972f6e)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `api` | 0.26.0 | [CHANGELOG.md](modules/api/CHANGELOG.md) |
+| `audit` | 0.26.0 | [CHANGELOG.md](modules/audit/CHANGELOG.md) |
+| `auth` | 0.26.0 | [CHANGELOG.md](modules/auth/CHANGELOG.md) |
+| `console` | 0.26.0 | [CHANGELOG.md](modules/console/CHANGELOG.md) |
+| `db` | 0.26.0 | [CHANGELOG.md](modules/db/CHANGELOG.md) |
+| `deploy` | 0.26.0 | [CHANGELOG.md](modules/deploy/CHANGELOG.md) |
+| `kernel` | 0.26.0 | [CHANGELOG.md](modules/kernel/CHANGELOG.md) |
+| `tenancy` | 0.26.0 | [CHANGELOG.md](modules/tenancy/CHANGELOG.md) |
+| `testing` | 0.26.0 | [CHANGELOG.md](modules/testing/CHANGELOG.md) |
+| `webhooks` | 0.26.0 | [CHANGELOG.md](modules/webhooks/CHANGELOG.md) |
+
 ## 0.25.3 (2026-12-13)
 
 No feature, fix or breaking change.
