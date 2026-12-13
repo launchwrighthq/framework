@@ -2,7 +2,7 @@
 // documents, the schema snapshot and the Python `tables.py`.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
-import { collectSnapshot, type PythonRunner, pythonAppPackages, type TableMap, tablesPyFiles } from '@launchwrighthq/db';
+import { collectSnapshot, type PythonRunner, pythonAppPackages, type RenameBy, type TableMap, tablesPyFiles } from '@launchwrighthq/db';
 import type { RouteTable } from '@launchwrighthq/http';
 import { APPS_CONTRACT_FILE, appsContractText, LaunchwrightError, type ResolvedApp, sectionApps } from '@launchwrighthq/kernel';
 import { type CommandArgs, parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
@@ -129,8 +129,8 @@ async function pythonFiles(catalogue: Catalogue, opts: ContractCommandOptions): 
     for (const dir of packages) files.set(join(dir, PYTHON_CLIENT), client);
   }
   if (opts.schemaSources === undefined || opts.schemaSources.length === 0) return files;
-  const tables = ((opts.config?.db ?? {}) as { tables?: TableMap }).tables ?? {};
-  const snapshot = await collectSnapshot(opts.schemaSources, { cwd: opts.cwd, tables });
+  const section = (opts.config?.db ?? {}) as { tables?: TableMap; renameBy?: RenameBy };
+  const snapshot = await collectSnapshot(opts.schemaSources, { cwd: opts.cwd, tables: section.tables ?? {}, renameBy: section.renameBy });
   files.set(SNAPSHOT_FILE, `${JSON.stringify(snapshot, null, 2)}\n`);
   for (const [file, text] of await tablesPyFiles(snapshot, { cwd: opts.cwd, config: opts.config, python: opts.python, folders: packages })) files.set(file, text);
   return files;

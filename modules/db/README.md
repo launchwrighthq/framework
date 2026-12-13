@@ -41,7 +41,7 @@ Section `db`:
 | `url` | string | none | The Postgres URL. Required for `pg`. A missing URL fails boot with key `db.url`. Without it, `lw db`, `lw dev`, `lw config`, `lw contract` and `lw secrets reseal` take `DATABASE_URL` of the env file of `--env` (`dev.envFiles`). |
 | `dataDir` | string | none | The PGlite data folder. In memory when absent. |
 | `tables` | map | `{}` | The table map: `{ <module>: { <key>: '<name>' } }`. |
-| `renameBy` | `name` or `identity` | `name` | How `DB` applies `tables`. `name` renames each identifier that is the default name of a renamed table. `identity` renames only the tables that `table()` and `extend()` made, so a product table with the same name keeps it. |
+| `renameBy` | `name` or `identity` | `name` | How `DB` applies `tables`. `name` renames each identifier that is the default name of a renamed table. `identity` renames only the tables that `table()` and `extend()` made, so a product table with the same name keeps it. Under `identity`, two tables of `table()` with one default name pass when `tables` gives them two names. |
 | `migrations` | string | none | The migration folder. When set, boot fails while a migration is pending. |
 | `defaultTenant` | boolean | `false` | True for a single-tenant project. Each scope then gets `DEFAULT_TENANT_ID`. |
 | `schema` | string | `public` | The Postgres schema of the tables: the only `search_path` of each connection (TS and Python). `migrate()` creates it. Lower case letters, digits and `_`. |
@@ -245,6 +245,14 @@ such as `table('app', 'telegram_users')` and `table('telegram', 'users')`, fail 
 `dbProvider` runs it over `registeredTables()`. The message names both identities and the shared
 name, and says to rename the key of one table. A table with no shared default name keeps its name
 under a map that renames another table.
+
+A Db with `renameBy: 'identity'` renames each table of `table()` by its module and key. So a pair
+with one default name, such as `table('audit', 'log')` and `table('app', 'audit_log')`, passes when
+the map gives the two tables two names (`audit: { log: 'audit_events' }`). The pair fails with
+`db.table.ambiguous` when both keep one name, and the message says to give one of them another
+name in `db.tables`. `buildSnapshot`, `collectSnapshot`, `createTables` and the `boot` of
+`dbProvider` take the mode from config `db.renameBy` or the Db. Two tables that end with one
+physical name still fail with `db.table.duplicate` in `buildSnapshot`.
 
 ## Tenant scope
 

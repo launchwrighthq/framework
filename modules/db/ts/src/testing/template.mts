@@ -81,7 +81,7 @@ export async function schemaHash(source: SchemaSource): Promise<string> {
 
 /** Creates the tables in `db`, under the table map of `db`, with the SQL that `lw db diff` would write for them. */
 export async function createTables(db: Db, tables: AnyLwTable[]): Promise<void> {
-  for (const statement of await diffSnapshots(EMPTY_SNAPSHOT, buildSnapshot(tables, db.tables))) {
+  for (const statement of await diffSnapshots(EMPTY_SNAPSHOT, buildSnapshot(tables, db.tables, db.renameBy))) {
     await db.execute(sql.raw(statement));
   }
 }
