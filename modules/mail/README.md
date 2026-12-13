@@ -9,7 +9,7 @@ checks provider webhooks. Spec sections 1.6, 2.11.5 and 2.17 describe it.
 
 | Part | Exports |
 |---|---|
-| Manager | `MAIL` token, `MailManager` with `driver(name?)`, `send(message, driver?)`, `render()`, `inbound`, `templates`, `suppressions`, `outbox`, `onSent(hook)` |
+| Manager | `MAIL` token, `MailManager` with `driver(name?)`, `send(message, driver?, { tx? })`, `render()`, `inbound`, `templates`, `suppressions`, `outbox`, `onSent(hook)`, `onFailed(hook)` |
 | Suppressions | `MailSuppressions` with `add`, `remove`, `get`, `blocked`, `list`, `fromEvents`; table `mailSuppressions` (`mail_suppressions`) |
 | Outbox | `MailOutbox` with `define(kind, build)`, `enqueue`, `runDue`, `resend`, `get`, `list`, `purge(now?)`; table `mailOutbox` (`mail_outbox`); jobs `mail.outbox` and `mail.outbox.purge`. Every attempt of a row sends the idempotency key `mail-outbox-<row id>-<generation>` when the transport has the `idempotency` capability and the message has no key, so a retry after a late delivery sends once. A resend adds 1 to `generation`, so the provider sends the mail again. |
 | Console | `@launchwrighthq/mail/console`: `mailConsole`, leaves `mail.read` and `mail.send` |
@@ -112,8 +112,25 @@ List-Unsubscribe=One-Click` (RFC 8058). The URL must be https. The transport nee
 `headers`.
 
 `onSent(hook)` adds a hook that runs after each send that worked, with
-`{ message, result, template? }`. A hook that throws is logged as `mail.sent_hook.failed`. The
+`{ message, result, template?, tx? }`. A hook that throws is logged as `mail.sent_hook.failed`. The
 send stays sent, so a caller never sends it twice.
+
+`onFailed(hook)` adds a hook that runs after each send that the transport refused or could not
+make, with `{ message, error, code?, status?, template?, tx? }`. `code` is the error code, such as
+`mail.transport.rejected`, and `status` is `context.status` of the error (the SMTP or HTTP status,
+0 for no answer). A hook that throws is logged as `mail.failed_hook.failed`. Then `send` throws the
+transport error. A message that the suppression list stops runs no hook.
+
+`send(message, driver, { tx })` gives the caller's transaction to the suppression check and to
+each hook, so a hook writes its row in that transaction. Without `tx` a hook gets none. On the
+embedded PGlite a second handle waits for the open transaction, so a send inside a transaction
+passes `tx`:
+
+```ts
+await db.transaction(async (tx) => {
+  await mail.send({ to, subject, text }, undefined, { tx });
+});
+```
 
 ## Outbox
 

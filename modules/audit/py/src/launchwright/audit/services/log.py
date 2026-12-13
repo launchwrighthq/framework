@@ -106,6 +106,19 @@ class AuditLog:
         """``query`` on a sync ``Session`` or ``Connection``."""
         return reader.query_sync(session, f, table=self.table, max_limit=self.max_limit)
 
+    async def count(
+        self, f: reader.AuditQuery, *, conn: AsyncSession | AsyncConnection | None = None
+    ) -> int:
+        """The count of the rows that match the filters of ``f``, for a total and a page count."""
+        if conn is not None:
+            return await reader.count(conn, f, table=self.table)
+        async with db_session(self.engine) as s:
+            return await reader.count(s, f, table=self.table)
+
+    def count_sync(self, session: Session | Connection, f: reader.AuditQuery) -> int:
+        """``count`` on a sync ``Session`` or ``Connection``."""
+        return reader.count_sync(session, f, table=self.table)
+
     async def distinct(
         self,
         field: values.DistinctField,

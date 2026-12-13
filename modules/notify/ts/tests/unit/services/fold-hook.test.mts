@@ -1,7 +1,7 @@
 // The account fold hook of notify on PGlite.
 import { type Db, FoldHookRegistry } from '@launchwrighthq/db';
 import { createTestDb, foldContext, foldTwice, recordingFoldHook } from '@launchwrighthq/db/testing';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { deliveries, digestItems, inbox, mutes, notifyFoldHook, notifyTables, preferences, quietWindows, subscriptions } from '../../../src/index.mts';
 
@@ -110,6 +110,19 @@ describe('notifyFoldHook', () => {
     await db.transaction((tx) => notifyFoldHook.adoptVisitor!({ tx, tenantId: TENANT, visitorId: VISITOR, userId: 'into', now: T0 }));
     const [row] = await db.select().from(subscriptions).where(eq(subscriptions.address, 'ExponentPushToken[v]'));
     expect(row).toMatchObject({ userId: 'into', visitorId: null });
+  });
+
+  // Config `subscriptions.owners: 'many'` runs without the unique index on (channel, address).
+  it('keeps the kept user row of an address that both users hold', async () => {
+    await db.execute(sql`drop index notify_subscriptions_channel_address_index`);
+    await db.insert(subscriptions).values([
+      { tenantId: TENANT, userId: 'from', channel: 'expo', address: 'ExponentPushToken[s]', userAgent: 'from' },
+      { tenantId: TENANT, userId: 'into', channel: 'expo', address: 'ExponentPushToken[s]', userAgent: 'into' },
+      { tenantId: TENANT, userId: null, visitorId: VISITOR, channel: 'expo', address: 'ExponentPushToken[s]', userAgent: 'visitor' },
+    ]);
+    await db.transaction((tx) => notifyFoldHook.fold(foldContext(tx, { db, tenantId: TENANT, from: 'from', into: 'into' })));
+    await db.transaction((tx) => notifyFoldHook.adoptVisitor!({ tx, tenantId: TENANT, visitorId: VISITOR, userId: 'into', now: T0 }));
+    expect((await db.select().from(subscriptions)).map((s) => `${s.userId}:${s.userAgent}`)).toEqual(['into:into']);
   });
 
   it('drops the push subscriptions of a forgotten device', async () => {
