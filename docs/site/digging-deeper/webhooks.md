@@ -98,6 +98,8 @@ export default defineConfig({
 | `pruneCron` | `23 * * * *` | The schedule of `webhooks.prune`, in UTC. |
 | `disableOn` | `[]` | HTTP statuses that turn the endpoint off at once. |
 | `autoDisable` | `false` | Turn the endpoint off when a delivery fails its last attempt. |
+| `disableReasons` | `{}` | The name of each reason of the service, for example `{ status_410: 'gone' }`. |
+| `retry.scheduleMs` | none | A fixed due time for each attempt, in place of the backoff. |
 | `signer` | the `Lw-*` format | The headers, the signed content and the body of each attempt. |
 
 A bad key fails `createApp` with a `BootError` that names the key, for example
@@ -127,7 +129,7 @@ dotted snake case.
 
 | Method | What it does |
 |---|---|
-| `updateEndpoint(actor, id, patch)` | Changes `url`, `events`, `description` or `active`. A new URL passes the check again. |
+| `updateEndpoint(actor, id, patch)` | Changes `url`, `events`, `description` or `active`. A new URL passes the check again. `disabledReason` (1 to 64 characters) goes with `active: false` and sets `disabled_at` and `disabled_reason`, for example `account`. Without `active: false` it throws `webhooks.endpoint.invalid`. |
 | `deleteEndpoint(actor, id)` | Removes the endpoint and its delivery log. |
 | `rotateSecret(actor, id)` | Makes a new secret and returns it. The old one stops working at once. |
 | `listEndpoints(actor)`, `getEndpoint(actor, id)` | The endpoints of the tenant, never with the secret. |
@@ -196,7 +198,8 @@ A receiver dedupes on `Lw-Delivery`. `webhooks.signer` changes the wire format f
 keeps an older contract. `header`, `eventHeader`, `deliveryHeader` and `userAgent` rename the
 headers, `version` names the entry of the signature header, `content: 't.body'` signs `<t>.<body>`
 without the delivery id, and `envelope` renames the body fields. A null in `envelope` leaves a field
-out.
+out. A null `data` puts the fields of the payload object at the root, before the envelope fields, so
+the body is `{ ...payload, event, delivery }`.
 
 ### Attempts and Retries {#attempts-and-retries}
 
@@ -206,10 +209,21 @@ service retries these results: no answer (a network error, a timeout or a DNS fa
 date, cut to `retryAfterCapMs` (24 hours). Without it, the wait is `min(maxMs, baseMs * 2^(attempt - 1))` times a random
 factor from 0.5 to 1.0.
 
+A product with a published retry list sets `retry.scheduleMs`. Attempt n is then due
+`scheduleMs[n - 1]` milliseconds after the delivery is created or resent. The length of the list is
+the number of attempts, and `Retry-After` does not change the list:
+
+```ts
+webhooks: { retry: { scheduleMs: [0, 60_000, 300_000, 1_800_000, 7_200_000] } },
+```
+
 A redirect, any other 4xx, an address that `safeFetch` refuses, and a secret that does not open stop
 the delivery at once as `failed`. After `maxAttempts` attempts, the delivery is `failed`. A status in
 `disableOn` also turns the endpoint off. With `autoDisable`, a delivery that fails its last attempt
-turns the endpoint off. An `updateEndpoint` with `active: true` turns it on again.
+turns the endpoint off. An `updateEndpoint` with `active: true` turns it on again. The column
+`disabled_reason` holds `status_<code>` or `failures`, and `disableReasons` renames them. Your code
+turns an endpoint off with its own reason through `updateEndpoint(actor, id, { active: false,
+disabledReason: 'account' })`.
 
 A failed HTTP attempt does not throw. The service records it and dispatches the next job in one
 transaction, so the queue driver needs the `delay` capability. The queue retries the job itself only

@@ -54,8 +54,9 @@ export class AuthSignIn {
   /**
    * Checks the proof through the method, then finds or creates the user (merge on a verified
    * email when `auth.mergeVerifiedEmail` is on). A user with the second factor on gets a
-   * challenge, unless the request comes from a trusted browser of that user. A wrong credential
-   * writes `sign-in.failed` for the user of the email, when there is one.
+   * challenge, unless the request comes from a trusted browser of that user or the method checked
+   * the factor (`secondFactor: 'checked'`). A wrong credential writes `sign-in.failed` for the
+   * user of the email, when there is one.
    */
   async signIn(method: string, input: unknown, req: SignInRequest): Promise<SignInOutcome> {
     const identity = await this.deps.methods
@@ -71,7 +72,7 @@ export class AuthSignIn {
       created: (tx, made) => this.runCreatedHooks(tx, made, identity.provider, req),
     });
     if (user.status !== 'active') throw authError(403, 'auth.user.blocked', 'This account is blocked');
-    if ((await this.deps.factors.driver().enabled(user.id)) && !(await this.deps.totp.trusted(user.id, req.trustedCookie))) {
+    if (identity.secondFactor !== 'checked' && (await this.deps.factors.driver().enabled(user.id)) && !(await this.deps.totp.trusted(user.id, req.trustedCookie))) {
       return { kind: 'second-factor', challenge: this.challenge(req.tenantId, user.id, method), user, how };
     }
     return { kind: 'session', ...(await this.openSession(user, method, req, how)), user, how };

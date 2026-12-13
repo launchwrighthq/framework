@@ -12,7 +12,7 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeEach, expect } from 'vitest';
 import { type Db, outermostView, pgClientDb, pgliteDb } from '../services/client.mts';
 import { installedPgliteVersion, memoryPglite } from '../services/memory-pglite.mts';
-import { checkTableMap, type TableMap } from '../services/names.mts';
+import { checkTableMap, type RenameBy, type TableMap } from '../services/names.mts';
 import { cleanBeforeRollback } from './committed.mts';
 import { DB } from '../tokens.mts';
 import { applySchema, rawFs, schemaHash, type SchemaSource, sourceDatabase, checkoutRoot } from './template.mts';
@@ -223,9 +223,9 @@ export async function testDb(opts: TestDbOptions = {}): Promise<TestDb> {
   };
 }
 
-/** An in-memory PGlite Db with the given tables, under `opts.tableMap` when given. Close it after the test. */
-export async function createTestDb(tables: SchemaSource['tables'] = [], opts: { tableMap?: TableMap } = {}): Promise<Db> {
-  const db = pgliteDb(memoryPglite(), opts.tableMap === undefined ? undefined : checkTableMap(opts.tableMap));
+/** An in-memory PGlite Db with the given tables, under `opts.tableMap` applied as `opts.renameBy` says. Close it after the test. */
+export async function createTestDb(tables: SchemaSource['tables'] = [], opts: { tableMap?: TableMap; renameBy?: RenameBy } = {}): Promise<Db> {
+  const db = pgliteDb(memoryPglite(), opts.tableMap === undefined ? undefined : checkTableMap(opts.tableMap), undefined, opts.renameBy);
   await applySchema(db, { tables });
   return db;
 }

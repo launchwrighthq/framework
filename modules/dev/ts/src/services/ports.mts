@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { privateDir, readJson, withFileLock, writeAtomic } from './files.mts';
-import { processStart, sameProcess } from './process.mts';
+import { type ProcessHost, processStart, sameProcess } from './process.mts';
 
 /** True when this process can listen on `port` on every interface and on 127.0.0.1. */
 export async function isPortFree(port: number): Promise<boolean> {
@@ -67,6 +67,8 @@ export interface PortRegistryOptions {
   clock?: Clock;
   /** The budget of one `ps` call where `/proc` is missing (`dev.limits.psTimeoutMs`). Default: its default. */
   psTimeoutMs?: number;
+  /** Where the start times of this process and of a lease holder come from. Default: `processHost()`. */
+  host?: ProcessHost | undefined;
 }
 
 /** The registry file and its lock in `configDir`. */
@@ -80,6 +82,7 @@ export class PortRegistry {
   private readonly holder: { pid: number; start: number | null };
   private readonly clock: Clock;
   private readonly psTimeoutMs: number | undefined;
+  private readonly host: ProcessHost | undefined;
 
   constructor(
     readonly file: string,
@@ -88,7 +91,8 @@ export class PortRegistry {
     this.isFree = opts.isFree ?? isPortFree;
     this.scan = opts.scan ?? 64;
     this.psTimeoutMs = opts.psTimeoutMs;
-    this.holder = opts.holder ?? { pid: process.pid, start: processStart(process.pid, opts.psTimeoutMs) };
+    this.host = opts.host;
+    this.holder = opts.holder ?? { pid: process.pid, start: processStart(process.pid, opts.psTimeoutMs, opts.host) };
     this.clock = opts.clock ?? systemClock;
   }
 
@@ -99,7 +103,7 @@ export class PortRegistry {
       const result = await fn(data);
       await writeAtomic(this.file, `${JSON.stringify(data, null, 2)}\n`, 0o600);
       return result;
-    }, { psTimeoutMs: this.psTimeoutMs });
+    }, { psTimeoutMs: this.psTimeoutMs, host: this.host });
   }
 
   /** The leases in the file, in file order. */
@@ -132,7 +136,7 @@ export class PortRegistry {
    */
   private async pick(leases: PortLease[], req: PortRequest, kind: PortLease['kind']): Promise<number> {
     const takenByOther = (port: number): boolean =>
-      leases.some((l) => l.port === port && l.owner !== req.owner && (l.kind === 'service' || (l.pid > 0 && sameProcess(l.pid, l.start, this.psTimeoutMs))));
+      leases.some((l) => l.port === port && l.owner !== req.owner && (l.kind === 'service' || (l.pid > 0 && sameProcess(l.pid, l.start, this.psTimeoutMs, this.host))));
     const sticky = leases.find((l) => l.owner === req.owner)?.port;
     const candidates = req.strict ? [req.port] : [...(sticky === undefined ? [] : [sticky]), ...range(req.port, this.scan)];
     for (const port of candidates) {

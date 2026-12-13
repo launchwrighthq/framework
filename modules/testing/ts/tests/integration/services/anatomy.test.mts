@@ -24,4 +24,17 @@ describe('checkTestAnatomy in a git checkout', () => {
       ['apps/api/routes.test.mts', 'this test file is outside a tests/<tier>/ folder; move it to apps/api/tests/unit/routes.test.mts (spec 2.4, 2.5)'],
     ]);
   });
+
+  it('leaves out the git files below a folder of the ignore list', async () => {
+    const root = await tmpDir();
+    await writeTree(root, {
+      'launchwright.config.ts': 'export default {};\n',
+      'apps/webmail/src/inbox.mts': '',
+      'apps/webmail/src/inbox.test.ts': '',
+      'apps/api/src/routes.mts': '',
+      'apps/api/src/routes.test.mts': '',
+    });
+    await run('git', ['init', '-q'], { cwd: root });
+    expect(checkTestAnatomy(root, 'project', { ignore: ['apps/webmail'] }).map((f) => f.file)).toEqual(['apps/api/src/routes.test.mts']);
+  });
 });

@@ -6,6 +6,10 @@ const MODULE_NAME = /^[a-z][a-z0-9-]*$/;
 /** The largest saved result of an effect that an operator confirms, in bytes of JSON. */
 const RESULT_MAX_BYTES = 64 * 1024;
 
+/** An audit action: dotted lower-case words, for example `config.set`. */
+const AUDIT_ACTION = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/;
+const AUDIT_ACTION_MESSAGE = 'An audit action is dotted lower-case words, for example config.set';
+
 const RELEASE_REFUSED = 'is removed: the release id comes from config section stamp (LW_RELEASE), and the http module sends x-lw-release';
 
 /**
@@ -16,6 +20,7 @@ const RELEASE_REFUSED = 'is removed: the release id comes from config section st
  *   plus these. A module that has no provider yet (for example `auth`) gets its pages this way.
  * - `preferences.maxBytes`: the largest saved preference (a column layout, a dashboard layout), as JSON.
  * - `queue.resultMaxBytes`: the largest result that an operator saves with a confirmed effect, as JSON.
+ * - `settings.auditActions`: the audit actions of a settings change and a settings reset.
  * - `routes`: moves, turns off or replaces the console routes. `prefix` replaces
  *   the outer `/v1` part (`/admin` gives `/admin/console/me`). `auth` sets the auth methods of the
  *   route group, for example `session`.
@@ -31,6 +36,16 @@ export const consoleConfig = z
       .default({ maxBytes: 16_384 }),
     queue: z
       .strictObject({ resultMaxBytes: z.number().int().min(2).default(RESULT_MAX_BYTES) })
+      .prefault({}),
+    settings: z
+      .strictObject({
+        auditActions: z
+          .strictObject({
+            set: z.string().regex(AUDIT_ACTION, AUDIT_ACTION_MESSAGE).default('console.settings.set'),
+            reset: z.string().regex(AUDIT_ACTION, AUDIT_ACTION_MESSAGE).default('console.settings.reset'),
+          })
+          .prefault({}),
+      })
       .prefault({}),
     routes: z
       .strictObject({

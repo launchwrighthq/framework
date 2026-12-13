@@ -2,6 +2,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { restartFile, restartTargets, takeRestartRequest, writeRestartRequest } from '../../../src/index.mts';
+import { PRIVATE_FILE_MODE } from '../../support/host.mts';
 import { tempDir } from '../../support/project.mts';
 
 const SURFACES = ['api', 'web', 'admin.serve', 'admin.beat', 'jobs.worker-1', 'jobs.worker-2'];
@@ -25,7 +26,7 @@ describe('restart request file', () => {
     expect(file).toBe(join(root, '.lw', 'run', 'dev-local.restart'));
     expect(await takeRestartRequest(file)).toBeNull();
     await writeRestartRequest(file, ['api', 'web']);
-    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect((await stat(file)).mode & 0o777).toBe(PRIVATE_FILE_MODE);
     expect(await readFile(file, 'utf8')).toBe('api\nweb\n');
     expect(await takeRestartRequest(file)).toEqual(['api', 'web']);
     expect(await takeRestartRequest(file)).toBeNull();

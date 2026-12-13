@@ -1,6 +1,7 @@
 // Markdown docs per endpoint and per version, docs page data and `llms.txt`.
 import type { VersionConfig } from '../config.mts';
 import type { Catalogue, CatalogueEntry } from './catalogue.mts';
+import type { EndpointExample } from './endpoint.mts';
 import { type JsonSchema, jsonSchema, splitInput, tagOf } from './openapi.mts';
 
 /** A short type name of a JSON Schema, for a docs table. */
@@ -30,6 +31,15 @@ function fieldRows(title: string, rows: Array<{ name: string; schema: JsonSchema
   ];
 }
 
+/** The request of an example given by its parts: the request line, then the JSON body. */
+function exampleRequest(entry: CatalogueEntry, example: EndpointExample): string[] {
+  const path = entry.path.replace(/:([A-Za-z0-9_]+)/g, (_, name: string) => encodeURIComponent(example.params?.[name] ?? `:${name}`));
+  const query = new URLSearchParams(example.query ?? {}).toString();
+  const lines = ['Request:', '', '```http', `${entry.method} ${path}${query === '' ? '' : `?${query}`}`, '```', ''];
+  if (example.body !== undefined) lines.push('```json', JSON.stringify(example.body, null, 2), '```', '');
+  return lines;
+}
+
 /** The Markdown page of one endpoint. */
 export function endpointMarkdown(entry: CatalogueEntry, level = 2): string {
   const ep = entry.endpoint;
@@ -48,8 +58,9 @@ export function endpointMarkdown(entry: CatalogueEntry, level = 2): string {
     ...(ep.deprecated ? ['Deprecated.'] : []),
   ];
   const lines = [
-    `${h} ${ep.summary}`,
+    `${h} ${ep.title ?? ep.summary}`,
     '',
+    ...(ep.title !== undefined ? [ep.summary, ''] : []),
     `\`${entry.method} ${entry.path}\``,
     '',
     ...(ep.description ? [ep.description, ''] : []),
@@ -64,6 +75,7 @@ export function endpointMarkdown(entry: CatalogueEntry, level = 2): string {
   for (const [i, example] of ep.examples.entries()) {
     lines.push(`**Example${ep.examples.length > 1 ? ` ${i + 1}` : ''}${example.title ? `: ${example.title}` : ''}**`, '');
     if (example.input !== undefined) lines.push('Request:', '', '```json', JSON.stringify(example.input, null, 2), '```', '');
+    else if (example.params !== undefined || example.query !== undefined || example.body !== undefined) lines.push(...exampleRequest(entry, example));
     if (example.output !== undefined) lines.push(`Answer (${example.status ?? ep.status}):`, '', '```json', JSON.stringify(example.output, null, 2), '```', '');
   }
   if (ep.errors.length > 0) {
@@ -80,6 +92,8 @@ export interface DocsPage {
   group: string;
   method: string;
   path: string;
+  /** Set when the endpoint has its own `title`. */
+  title?: string;
   summary: string;
   permission: string | null;
   deprecated: boolean;
@@ -95,6 +109,7 @@ export function docsPages(catalogue: Catalogue): DocsPage[] {
     group: tagOf(entry),
     method: entry.method,
     path: entry.path,
+    ...(entry.endpoint.title !== undefined ? { title: entry.endpoint.title } : {}),
     summary: entry.endpoint.summary,
     permission: entry.endpoint.permission,
     deprecated: entry.endpoint.deprecated,

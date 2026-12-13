@@ -1,6 +1,6 @@
 {
   "generatedBy": "ah install",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "mode": "project",
   "manifests": [
     {
@@ -68,7 +68,7 @@
     ".claude/agent-harness/skills/lw-spec-write/SKILL.md": "30826fff016f5f419c35aa980c39363c55b3f535f924ba6c7d1394fe6c8e9595",
     ".claude/agent-harness/skills/lw-spec-write/skeleton.md": "4a813d7afca492c7219e1ce7286b76626bf1957554c5b48cc773b00c2891fb18",
     ".claude/agent-harness/skills/lw-work-status/SKILL.md": "d5cd5eaacc2a5194d0f5387264cbc0c2b96d621fa1127cac944e59da11728d95",
-    ".claude/agent-harness/src/agent_harness/__init__.py": "3236f9ab4376ee382598744f7165e6433fd7acfeed8503f62d30ea454a529aa7",
+    ".claude/agent-harness/src/agent_harness/__init__.py": "83aea9f7068a454e92bc571a8020157a366e5dd55874abdc936757034c075741",
     ".claude/agent-harness/src/agent_harness/cli.py": "1895992584151ff7542d3061ac1cc42c115e3a2a02db2022b2e65256e8dd6093",
     ".claude/agent-harness/src/agent_harness/comment_refs.py": "348324d72c33ed9e8dc04aa4fc6ed9e57a35c56c45267b24e57baa2ff778e241",
     ".claude/agent-harness/src/agent_harness/comments.py": "a0fdb570631ecbc84150dc424d2687623b10ab5aa52207bd09136ae72ab30f8d",
@@ -89,7 +89,7 @@
     ".claude/agent-harness/src/agent_harness/env/declarations.py": "8554ebe0632a6670b243f73207da8ab152dba33fb33f19a061c0ed1f00da55e1",
     ".claude/agent-harness/src/agent_harness/env/envfile.py": "628d1cb874a45e433758aed2dae86db9550e148730fd0d3055047dcf4c855c3e",
     ".claude/agent-harness/src/agent_harness/env/generate.py": "10040730edae20e6febc867e9d1986255f3a025392f552e9d79617d872b4887a",
-    ".claude/agent-harness/src/agent_harness/env/layout.py": "3a0ba271aa6718ea9d2ffd6e58930f6b253ef393899dcf9019595c093fab8074",
+    ".claude/agent-harness/src/agent_harness/env/layout.py": "69293599217d91b1cbf38239c36d3e4e5b75d31b5b98daffdcd312d7cfd247d7",
     ".claude/agent-harness/src/agent_harness/env/masking.py": "cdb35fc266e17d0ffe9f10007fab32d0504583842d5326226438b98eeb36ffba",
     ".claude/agent-harness/src/agent_harness/env/readers.py": "05fe3d79ef86d620f312e7f4dc4b12e372a937bed244b03c5b540d1444ba6e2c",
     ".claude/agent-harness/src/agent_harness/env/redact.py": "7367092cbb8c7195c689e9b52e1a762dddc36049c307df3a5703cf45a089c30e",

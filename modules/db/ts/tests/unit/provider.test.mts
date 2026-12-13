@@ -2,6 +2,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BootError, createApp } from '@launchwrighthq/kernel';
+import { pgTable, text } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 import { col, DB, dbProvider, DEFAULT_TENANT_ID, scopedQuery, table, TENANT_SCOPE, tenantScope } from '../../src/index.mts';
 import { users } from '../support/auth-schema.mts';
@@ -37,6 +38,7 @@ describe('dbProvider', () => {
     const app = await boot({ db: { driver: 'pglite', tables: { auth: { users: 'members' } } } });
     expect(app.get(DB).dialect).toBe('pglite');
     expect(app.get(DB).tableName('auth', 'users')).toBe('members');
+    expect(app.get(DB).renameBy).toBe('name');
     expect(app.get(DB).select().from(users).toSQL().sql).toContain('from "members"');
     expect(app.bindings().find((b) => b.token === 'db')).toMatchObject({ boundBy: 'db', lifetime: 'singleton' });
     await app.shutdown();
@@ -48,6 +50,15 @@ describe('dbProvider', () => {
     const app = await boot({ db: { driver: 'pglite', tables: { telegram: { users: 'telegram_module_users' } } } });
     expect(app.get(DB).select().from(orders).toSQL().sql).toBe('select "id" from "orders"');
     expect(app.get(DB).select().from(telegramUsers).toSQL().sql).toBe('select "id" from "telegram_module_users"');
+    await app.shutdown();
+  });
+
+  it('renames only the tables of table() with db.renameBy identity', async () => {
+    const legacy = pgTable('auth_users', { id: text('id').primaryKey() });
+    const app = await boot({ db: { driver: 'pglite', tables: { auth: { users: 'members' } }, renameBy: 'identity' } });
+    expect(app.get(DB).renameBy).toBe('identity');
+    expect(app.get(DB).select({ id: users.id }).from(users).toSQL().sql).toBe('select "id" from "members"');
+    expect(app.get(DB).select().from(legacy).toSQL().sql).toBe('select "id" from "auth_users"');
     await app.shutdown();
   });
 

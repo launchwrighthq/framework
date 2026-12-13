@@ -541,6 +541,26 @@ factor on sends the code in the header `x-second-factor`. Without it, the answer
 dialog for it. A wrong code gives 403 `auth.step-up.invalid`. A passed step-up holds for
 `secondFactor.stepUpMs` (5 minutes). The value `0` asks each time.
 
+A project route calls `requireStepUp` itself, and three more options are off by default:
+
+| Option | Effect |
+|---|---|
+| `proof(ctx)` | Reads more of the proof from the request, such as `{ password }` from another header. The driver gets it with the code. Null answers `auth.step-up.required`. |
+| `fields` | More fields of the `auth.step-up.required` body, such as `{ password: true }`. |
+| `limit` | A rate such as `5/1h` of the step-up attempts per user that carry a code. Past it, the answer is 429 `auth.rate.limited` with `Retry-After`, and the event `locked` is written. The bucket is `step-up.user`. |
+
+```ts
+await requireStepUp(ctx, actor, { factors: auth.factors, cache: () => ctx.get(CACHE) }, {
+  holdMs: 0,
+  proof: (c) => {
+    const password = c.req.headers.get('x-second-factor-password');
+    return password === null ? null : { password };
+  },
+  fields: { password: true },
+  limit: '5/1h',
+});
+```
+
 ### Requiring TOTP for a Role {#requiring-totp}
 
 `totp.requiredFor` lists role slugs. A holder of such a role who has no second factor can sign in.
@@ -566,6 +586,11 @@ app.get(AUTH_SECOND_FACTORS).extend('directory', (cfg) => new DirectoryFactor(cf
 A driver has `enabled(userId)` and `verify(userId, { code } | { recoveryCode })`. `verify` uses the
 proof up. Then set `secondFactor.default` to `directory`. See the
 [second-factor driver page](../reference/drivers/auth-second-factor.md).
+
+Some stores check the code only together with the password, in one call. Then the sign-in method
+checks both and gives `secondFactor: 'checked'` in its identity, so the sign-in opens no
+challenge. A step-up reads the password with the `proof` option, and the driver gets it as
+`password`.
 
 ## Passwords and Invites {#passwords-and-invites}
 
@@ -635,7 +660,8 @@ One person keeps one account on every device. The module has these parts:
 - With `accounts.header` set, such as `x-app-account`, one request acts as the signed-in account
   whose user id the header names. The active account of the browser stays. A user id with no live
   session on this browser answers 401 `auth.unauthenticated`. A request with an `Authorization`
-  header ignores the header. `createAuthClient({ account: { header, userId } })` pins a tab.
+  header ignores the header. `createAuthClient({ account: { header, userId } })` pins a tab. With
+  `accounts.headerValue: 'email'`, the header names the email of the user instead of the id.
 
 A module that cannot depend on `auth` registers its hook when the app has the token.
 `ACCOUNT_FOLD_HOOKS`, `AccountFoldHook` and `FoldHookRegistry` come from `@launchwrighthq/db`, and

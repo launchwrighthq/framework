@@ -1,5 +1,5 @@
 import { mkdir, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { tmpDir } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
 import { type InstanceDeps, instanceState, joinInstance, type JoinOptions, listInstances, removeInstance, renderNodeName, upArgs } from '../../../src/index.mts';
@@ -8,12 +8,12 @@ import { FakeTailnet } from '../../support/tailnet.mts';
 
 const JOIN: JoinOptions = { loginServer: 'https://control.example.test', hostname: 'shop-bench', tags: ['tag:dev'] };
 
-/** A tailnet root in a temp folder with a state folder per instance, and the fake binaries. */
+/** A Linux tailnet root in a temp folder with a state folder per instance, and the fake binaries. */
 async function tailnet(...instances: string[]): Promise<{ deps: InstanceDeps; tools: FakeTailnet; root: string; socket(name: string): string }> {
   const root = await tmpDir();
   for (const name of instances) await mkdir(join(root, name));
   const tools = new FakeTailnet();
-  return { deps: { platform: 'linux', root, pipePrefix: 'dev-tailscale-', tools }, tools, root, socket: (name) => join(root, name, 'tailscaled.sock') };
+  return { deps: { platform: 'linux', root, pipePrefix: 'dev-tailscale-', tools }, tools, root, socket: (name) => posix.join(root, name, 'tailscaled.sock') };
 }
 
 const exists = (path: string): Promise<boolean> => stat(path).then(
@@ -158,6 +158,6 @@ describe('removeInstance', () => {
     const t = await tailnet();
     const err = await rejection(removeInstance('shop', t.deps));
     expect(err.code).toBe('tunnel.tailscale.socket');
-    expect(err.message).toBe(`tailscale: no dev tailnet instance shop at ${join(t.root, 'shop')}: run "lw dev tailnet add shop".`);
+    expect(err.message).toBe(`tailscale: no dev tailnet instance shop at ${posix.join(t.root, 'shop')}: run "lw dev tailnet add shop".`);
   });
 });

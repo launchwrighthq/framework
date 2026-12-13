@@ -1,7 +1,7 @@
 // Facts about the machine that `lw dev` runs on: WSL, and a checkout on a Windows drive.
 import { readFileSync } from 'node:fs';
 import { platform, release } from 'node:os';
-import { sep } from 'node:path';
+import { posix } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { type Platform, platformOf } from '@launchwrighthq/tunnel';
 
@@ -61,7 +61,8 @@ const WINDOWS_FS = new Set(['9p', 'drvfs']);
 
 /**
  * The mount point of the Windows drive that holds `root`, or undefined. The longest mount point
- * that holds `root` decides, so a Linux mount inside `/mnt/c` is not a Windows drive.
+ * that holds `root` decides, so a Linux mount inside `/mnt/c` is not a Windows drive. Both are
+ * Linux paths, so `/` separates their parts on every host.
  */
 export function windowsMount(root: string, mounts: string): string | undefined {
   let best: { point: string; type: string } | undefined;
@@ -69,7 +70,7 @@ export function windowsMount(root: string, mounts: string): string | undefined {
     const [, point, type] = line.split(' ');
     if (!point || !type) continue;
     const mount = unescapeMount(point);
-    const inside = mount === '/' || root === mount || root.startsWith(mount.endsWith(sep) ? mount : `${mount}${sep}`);
+    const inside = mount === '/' || root === mount || root.startsWith(mount.endsWith(posix.sep) ? mount : `${mount}${posix.sep}`);
     if (inside && (!best || mount.length > best.point.length)) best = { point: mount, type };
   }
   return best && WINDOWS_FS.has(best.type) ? best.point : undefined;
