@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.31.0 (2026-12-14)
+
+### Features
+- let a module serve its own MCP server, OAuth issuer and idempotency length (72961a2)
+
 ## 0.28.0 (2026-12-13)
 
 ### Features

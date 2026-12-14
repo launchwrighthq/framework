@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.31.0 (2026-12-14)
+
+### Fixes
+- retention test without a clock jump, key-in-URL and edge build docs (d856eac)
+
 ## 0.29.0 (2026-12-14)
 
 ### Features

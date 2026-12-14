@@ -4,6 +4,30 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.31.0 (2026-12-14)
+
+### Features
+- playground: add a podcast episode source, fake domains, landing seeds and end-to-end landing tests (e5a3609)
+- playground: enable the managed bot manager, migrate the bot and broadcast tables and test partner bots end to end (6338a0e)
+- playground: register a podcast product in the partner registries and test offers and the link page (de663e1)
+- playground: seed partner campaigns and exchange rates and test them end to end (b4bea2f)
+- playground: seed partner integrations and test deliveries and the partner API (ee2011a)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `api` | 0.31.0 | [CHANGELOG.md](modules/api/CHANGELOG.md) |
+| `approvals` | 0.31.0 | [CHANGELOG.md](modules/approvals/CHANGELOG.md) |
+| `broadcasts` | 0.31.0 | [CHANGELOG.md](modules/broadcasts/CHANGELOG.md) |
+| `console` | 0.31.0 | [CHANGELOG.md](modules/console/CHANGELOG.md) |
+| `deploy` | 0.31.0 | [CHANGELOG.md](modules/deploy/CHANGELOG.md) |
+| `notify` | 0.31.0 | [CHANGELOG.md](modules/notify/CHANGELOG.md) |
+| `ops` | 0.31.0 | [CHANGELOG.md](modules/ops/CHANGELOG.md) |
+| `partners` | 0.31.0 | [CHANGELOG.md](modules/partners/CHANGELOG.md) |
+| `payments` | 0.31.0 | [CHANGELOG.md](modules/payments/CHANGELOG.md) |
+| `referrals` | 0.31.0 | [CHANGELOG.md](modules/referrals/CHANGELOG.md) |
+| `telegram` | 0.31.0 | [CHANGELOG.md](modules/telegram/CHANGELOG.md) |
+| `webhooks` | 0.31.0 | [CHANGELOG.md](modules/webhooks/CHANGELOG.md) |
+
 ## 0.30.0 (2026-12-14)
 
 | Module | Version | Changelog |

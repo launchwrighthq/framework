@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.31.0 (2026-12-14)
+
+### Features
+- bring a signed-out person back to the page they opened after the magic link (d96ca55)
+
 ## 0.28.1 (2026-12-14)
 
 ### Features

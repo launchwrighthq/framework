@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.31.0 (2026-12-14)
+
+### Features
+- add script nodes, node sets from outputs, step values, compute and host env steps (61bd0f7)
+
+### Fixes
+- mask secret outputs, keep filled values intact and read computed keys from the node (30ada91)
+
 ## 0.30.0 (2026-12-14)
 
 ### Features
