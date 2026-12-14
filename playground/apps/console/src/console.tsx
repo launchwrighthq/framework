@@ -8,6 +8,7 @@ import { AUDIENCE_PAGES } from '@launchwrighthq/audience/console/react';
 import { broadcastsPages } from '@launchwrighthq/broadcasts/console/react';
 import { type AudienceCardDef, consoleRedirects, genericPages, type PageEntry, type UserTabDef, type WidgetDef } from '@launchwrighthq/console/react';
 import { modalsPages, modalsUserTabs } from '@launchwrighthq/modals/console/react';
+import { PARTNERS_PAGES, partnerUserTab } from '@launchwrighthq/partners/console/react';
 import { REFERRALS_PAGES } from '@launchwrighthq/referrals/console/react';
 import { pages as discovered } from 'virtual:lw-console-pages';
 import { noteSharesCard } from './components/note-shares-card.tsx';
@@ -17,10 +18,10 @@ import { noteSharesWidget } from './components/note-shares-widget.tsx';
 export const CONSOLE_REDIRECTS: Readonly<Record<string, string>> = { '/memos': '/notes' };
 
 export async function consolePages(): Promise<PageEntry[]> {
-  return [...(await genericPages()), ...ABTESTS_PAGES, ...modalsPages, ...broadcastsPages, ...AUDIENCE_PAGES, ...REFERRALS_PAGES, ...discovered, ...consoleRedirects(CONSOLE_REDIRECTS)];
+  return [...(await genericPages()), ...ABTESTS_PAGES, ...modalsPages, ...broadcastsPages, ...AUDIENCE_PAGES, ...REFERRALS_PAGES, ...PARTNERS_PAGES, ...discovered, ...consoleRedirects(CONSOLE_REDIRECTS)];
 }
 
-export const consoleUserTabs: readonly UserTabDef[] = [...modalsUserTabs];
+export const consoleUserTabs: readonly UserTabDef[] = [...modalsUserTabs, partnerUserTab];
 
 export const consoleAudienceCards: readonly AudienceCardDef[] = [noteSharesCard];
 

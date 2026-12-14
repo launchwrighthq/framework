@@ -25,6 +25,12 @@ export const meSchema = z.object({
   modules: z.array(z.string()),
   /** The sidebar footer: the name and the email from the extension that knows them, and the label of the first role. */
   operator: operatorSchema.optional(),
+  /** The console kind of the session, for example `partner`. Absent: the operator console. */
+  kind: z.string().optional(),
+  /** The feature switches that are on for the organisation of a kind session. A page with a `feature` mounts only when it is here. */
+  features: z.array(z.string()).optional(),
+  /** Set in a Log in as session: the organisation and the operator who opened it. The banner names both. */
+  loginAs: z.object({ org: z.string(), operator: z.string().nullable() }).optional(),
 });
 export type Me = z.infer<typeof meSchema>;
 

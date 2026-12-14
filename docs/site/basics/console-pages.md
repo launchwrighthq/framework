@@ -16,6 +16,7 @@ sources:
   - modules/console/ts/src/react/services/grid-widths.mts
   - modules/console/ts/src/react/services/page-actions.tsx
   - modules/console/ts/src/react/services/sidebar.tsx
+  - modules/console/ts/src/react/services/nav-scroll.mts
   - modules/console/ts/src/react/services/nav-active.mts
   - modules/console/ts/src/react/services/widgets.tsx
   - modules/console/ts/src/react/services/widget-frame.tsx
@@ -28,6 +29,11 @@ sources:
   - modules/console/ts/src/react/services/sign-out.tsx
   - modules/console/ts/src/react/services/sign-in.tsx
   - modules/console/ts/src/audit/http/audit.mts
+  - modules/console/ts/src/services/console-kinds.mts
+  - modules/console/ts/src/services/twin.mts
+  - modules/console/ts/src/services/host-gate.mts
+  - modules/console/ts/src/vite/services/kinds.mts
+  - modules/console/ts/src/react/services/enter.tsx
   - modules/console/ts/src/console/shared/audit.page.tsx
   - modules/console/ts/src/testing/index.mts
   - modules/ratelimit/ts/src/console/index.mts
@@ -37,8 +43,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: 0d64e6eb3
-  hash: sha256:947461357f429836146d03d89ca4cc55b1f830232c85e64439e6a2a284cf6a5f
+  commit: 9a0b442af
+  hash: sha256:39a55fa60bf448db8f4f3da704009d6d979c87094995c41d51ac5b8688715b6d
 ---
 
 # Console Pages
@@ -77,6 +83,11 @@ synced:
 - [The Queue Page](#the-queue-page)
 - [How the Console Hides Pages](#how-the-console-hides-pages)
 - [The Tenant Console](#the-tenant-console)
+- [Console Kinds](#console-kinds)
+  - [Twin Routes](#twin-routes)
+  - [The Host Rule](#the-host-rule)
+  - [The Bundle of a Kind](#the-bundle-of-a-kind)
+  - [The Enter Route and the Banner](#the-enter-route)
 - [Testing](#testing)
 - [Reference](#reference)
 
@@ -282,8 +293,9 @@ that draws one.
 
 The grid sizes the columns with a fixed layout. Each column has a minimum by its `kind`: 160 pixels
 for `text`, `link`, `copy` and `json`, 120 for `id` and `status`, 128 for `date` and `relative`,
-176 for `datetime`, and 96 for the number kinds. A column is never narrower than its header, so a
-header never cuts. The columns with no `width` share the free width. A `grow` column takes all of
+176 for `datetime`, and 96 for the number kinds. A column is never narrower than its header label
+and the padding of its header cell, so a header never cuts. The grid reads that padding from the
+computed style, so a product CSS that narrows the cells also narrows the minimum. The columns with no `width` share the free width. A `grow` column takes all of
 it, and an unsized text or link column stops at 480 pixels:
 
 ```tsx
@@ -304,8 +316,9 @@ such as a name over an email, and each line cuts on its own:
 
 ### Row Actions {#row-actions}
 
-`rowActions(row)` adds a 48 pixel column at the end with a menu button. Its header reads "Actions"
-for screen readers only. Each action is `{ id, label, danger?, disabled?, confirm?, run }`. A
+`rowActions(row)` adds a 48 pixel column at the end with a menu button, three dots in a row. Its
+header reads "Actions" for screen readers only. The menu opens over the rows below, and the cell
+does not cut it. Each action is `{ id, label, danger?, disabled?, confirm?, run }`. A
 `danger` action shows in the danger colour, `confirm` asks first, and a failure shows an error
 toast:
 
@@ -343,7 +356,7 @@ through an endpoint:
 ### Loading {#grid-loading}
 
 The first load draws the kit `TableSkeleton` inside the table body, in the real columns, with one
-row per row of the page size. A read after a change of the page, the sort, a filter or the search
+row per row of the page size. The footer with the pager waits for the first answer. A read after a change of the page, the sort, a filter or the search
 keeps the old rows at 60 % opacity under a 2 pixel progress bar, so the table does not jump. A grid
 with a `source` does the same when its `refreshKey` changes, for example a range outside the grid.
 
@@ -388,9 +401,11 @@ export const newEpisodes = defineWidget({
 });
 ```
 
-The dashboard keeps the order, the hidden widgets and each choice in the preference
-`dashboard.layout`, so a reload keeps them. `defineWidget` throws for a `defaultRange` outside
-`ranges`, a filter key used twice, and a filter with no options.
+The Edit layout button sits on the page title line through `PageActions`. In edit mode it reads
+Done, and a list under the title hides, shows and moves the widgets. The dashboard keeps the order,
+the hidden widgets and each choice in the preference `dashboard.layout`, so a reload keeps them.
+`defineWidget` throws for a `defaultRange` outside `ranges`, a filter key used twice, and a filter
+with no options.
 
 `placeholder` is the kit placeholder of the body's shape. The frame draws it while the saved
 choices load, and the body returns the same one before its first answer. A widget with no
@@ -434,9 +449,14 @@ export const meta = consolePage({
 
 ### Rail Mode {#rail-mode}
 
-From 1025 pixels of width, a button in the brand row narrows the sidebar to 64 pixels. Each entry
+From 1025 pixels of width, a button with a panel icon in the brand row narrows the sidebar to 64
+pixels. In rail mode the brand mark stays at the top, and the button sits under it. Each entry
 shows its icon and its label in a tooltip, and a parent opens its children as a menu. The sidebar
 keeps the choice in the preference `sidebar.rail`.
+
+In both modes the entries scroll between the brand row and the footer, so the footer always
+shows. On load the sidebar scrolls the lit entry into view. In rail mode the tooltip and the
+parent menu are fixed to the window, so the scroll box of the entries does not cut them.
 
 ### The Footer {#the-sidebar-footer}
 
@@ -743,6 +763,111 @@ export default defineConfig(mergeConfig(consolePreset({ outDir: 'dist-tenant' })
 ```
 
 Render it with `<ConsoleApp tenant pages={pages} />`.
+
+## Console Kinds {#console-kinds}
+
+A console kind is a second console for another audience, such as the hosts of the `podcasts`
+shows. It uses every part of the operator console: the shell, the kit, the data grid and the
+widgets. The module that owns the audience registers the kind in `CONSOLE_KINDS` of `console`, and
+the sign-in side of the kind in `auth` (see [Console Kinds and Console
+Links](../security/authentication.md#console-kinds)). The
+[partners](../payments-growth/partners.md) module registers the kind `partner` this way.
+
+```ts
+import { CONSOLE_KINDS } from '@launchwrighthq/console';
+
+app.get(CONSOLE_KINDS).register({
+  kind: 'host',
+  prefix: '/host-console',
+  operatorPrefix: '/console/shows',
+  auth: 'session',
+  audience: 'host',
+  host: 'hosts.podcasts.example',
+  paths: ['/auth/console/host/'],
+  leaves: () => HOST_LEAVES,
+  session: (ctx) => hostScope(ctx),
+  org: (ctx, slug) => showBySlug(ctx, slug),
+});
+```
+
+`register` throws `console.kind.host` when the host equals config `console.host` or the host of
+another kind.
+
+### Twin Routes {#twin-routes}
+
+A twin route is one handler at two paths. A host reads its episodes at
+`/v1/host-console/episodes`, and an operator reads the same answer at
+`/v1/console/shows/:slug/episodes`:
+
+```ts
+import { twinEndpoints, twinRoutes } from '@launchwrighthq/console';
+
+const twin = twinEndpoints<Show>();
+const listEpisodes = twin({ id: 'episodes.list', summary: 'List the episodes', output, handle: ({ ctx, scope }) => episodesOf(ctx, scope.org) });
+
+const table = twinRoutes(app, { kind: 'host', module: 'shows' }, (t) => {
+  t.mountTwin('/episodes', listEpisodes, { leaf: 'episodes.read', operator: 'shows.read' });
+});
+```
+
+- The member route needs a live session of the kind (else a bare 401) and the leaf (else 403).
+- The operator route needs the RBAC leaf `operator`. Its scope holds every leaf of the kind, with
+  `operatorView: true`. An unknown slug answers 404.
+- A route with `feature` answers 404 on the member side while the switch of the organisation is
+  off.
+- With a `cache` on the kind, a read stays 60 seconds per scope and query. A write stamps the
+  organisation, so the next read misses.
+
+### The Host Rule {#the-host-rule}
+
+With the `host` of a kind set, the routes under the kind prefix answer only on that host. That
+host answers no other handler route, except the `paths` of the kind. `/mcp` and the OAuth metadata
+answer on each console host. Every refusal answers 404.
+
+### The Bundle of a Kind {#the-bundle-of-a-kind}
+
+A page declares its kinds: `consolePage({ ..., kinds: ['host'] })`. A page with no `kinds` is an
+operator page. One allow list of page folders per kind, `console-kinds.json` beside the Vite config
+of the console app, feeds the build and the lint:
+
+```json
+{ "host": ["./src/host/"] }
+```
+
+Build the bundle of the kind into `dist-host`:
+
+```bash
+lw console build --kind host
+```
+
+The build defines `__LW_CONSOLE_KIND__`, so `pageDiscovery()` takes only the pages of the kind
+folders. The build fails when a chunk holds a page outside those folders, and names each file. The
+ESLint rule `console-kinds/imports` of `consoleKindsPlugin` reports a kind page that imports an
+operator page. Give each kind its own entry file and load it by the flag, so the bundle of one kind
+holds no page of the other:
+
+```tsx
+// apps/console/src/main.tsx
+declare const __LW_CONSOLE_KIND__: string | undefined;
+
+const kind = typeof __LW_CONSOLE_KIND__ === 'string' ? __LW_CONSOLE_KIND__ : 'operator';
+if (kind === 'host') (await import('./host.tsx')).renderHostConsole(root);
+else await (await import('./operator.tsx')).renderOperatorConsole(root);
+```
+
+### The Enter Route and the Banner {#the-enter-route}
+
+A kind console signs in only by a one-time link, `https://<host>/enter#t=<token>`:
+
+```tsx
+const auth = createConsoleSignInClient({ baseUrl: '/auth/console/host' });
+<ConsoleApp kind="host" groups={['overview', 'setup']} pages={pages} signIn={false} enter={{ client: auth }} signOut={{ client: auth }} />;
+```
+
+The enter route reads the token from the fragment, clears it from the address bar and posts it
+once. Every refusal draws one screen, "Link is expired". A user with no page at `/` lands on the
+first sidebar entry that the user holds. In a Log in as session, the banner names the organisation
+and the operator, and its End button signs out and closes the window.
 
 ## Testing {#testing}
 

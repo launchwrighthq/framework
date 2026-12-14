@@ -3,7 +3,7 @@ import { TENANT_SCOPE, tenantScope } from '@launchwrighthq/db';
 import { errorBody, type GuardResult, type HttpGuard, type Middleware, type RequestContext } from '@launchwrighthq/http';
 import { type Actor, LaunchwrightError } from '@launchwrighthq/kernel';
 import { requestGrants, requirePermission } from '@launchwrighthq/rbac';
-import { AUTH, SESSIONS } from '../tokens.mts';
+import { AUTH, CONSOLE_KINDS, SESSIONS } from '../tokens.mts';
 import { cookieSession } from './acting-account.mts';
 import { routeAudience, unknownAudience } from './audiences.mts';
 import { bearerToken, requestPlace } from './request.mts';
@@ -39,6 +39,8 @@ export function sessionActorOf(ctx: RequestContext): SessionActor | undefined {
  * count (`sessionAudience`, else `default`). A cookie request with the header of `auth.accounts.header`
  * acts as the user it names (`cookieSession`). A session of another tenant than the request scope does not
  * count. Without a bound tenant, the session's tenant is bound as `TENANT_SCOPE` in the request scope.
+ * When the console kind of the audience has a principal resolver, it runs on each request: a refusal
+ * makes the session not count, and a principal goes into `actor.principal`.
  */
 export async function attachSession(ctx: RequestContext): Promise<SessionActor | undefined> {
   const found = sessionActorOf(ctx);
@@ -54,17 +56,20 @@ export async function attachSession(ctx: RequestContext): Promise<SessionActor |
   const { session, pinned } = picked;
   const tenant = requestTenant(ctx);
   if (tenant !== undefined && tenant !== session.tenantId) return undefined;
+  const principal = await ctx.get(CONSOLE_KINDS).principalOf(session);
+  if (principal === null) return undefined;
   if (tenant === undefined) ctx.container.instance(TENANT_SCOPE, tenantScope(session.tenantId));
-  const actor = pinned ? { ...sessions.actorOf(session), pinned } : sessions.actorOf(session);
+  const actor: SessionActor = { ...sessions.actorOf(session), ...(pinned ? { pinned } : {}), ...(principal !== undefined ? { principal } : {}) };
   ctx.actor = actor;
   return actor;
 }
 
-function guardOf(audiences?: readonly string[]): HttpGuard {
+function guardOf(audiences?: () => readonly string[]): HttpGuard {
   return (route): GuardResult | undefined => {
     if (route.auth === undefined || !route.auth.includes('session')) return undefined;
     const audience = routeAudience(route);
-    if (audiences !== undefined && !audiences.includes(audience)) throw unknownAudience(audience, audiences);
+    const known = audiences?.();
+    if (known !== undefined && !known.includes(audience)) throw unknownAudience(audience, known);
     const only = route.auth.every((m) => m === 'session');
     const enrolling = route.id !== undefined && ENROLLMENT_ROUTES.has(route.id);
     const middleware: Middleware = async (ctx, next) => {
@@ -89,11 +94,13 @@ function guardOf(audiences?: readonly string[]): HttpGuard {
 export const sessionGuard: HttpGuard = guardOf();
 
 /**
- * `sessionGuard` for an app with the audiences `audiences`. A route whose `sessionAudience` names
- * another audience throws `auth.audience.unknown` when the routes are built. `authProvider` binds it.
+ * `sessionGuard` for an app with the audiences `audiences`, a list or a function that gives the list
+ * when a route is built. A route whose `sessionAudience` names another audience throws
+ * `auth.audience.unknown` when the routes are built. `authProvider` binds it with the audiences of
+ * config and of the console kinds.
  */
-export function sessionGuardFor(audiences: readonly string[]): HttpGuard {
-  return guardOf(audiences);
+export function sessionGuardFor(audiences: readonly string[] | (() => readonly string[])): HttpGuard {
+  return guardOf(typeof audiences === 'function' ? audiences : () => audiences);
 }
 
 /** The guard of `permission`: `requirePermission` of `rbac` on the actor that a session guard set. */

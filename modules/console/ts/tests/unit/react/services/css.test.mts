@@ -38,6 +38,13 @@ describe('CONSOLE_CSS', () => {
     expect(rule('.lw-console-grid .lw-console-table td')).toContain('white-space: nowrap');
   });
 
+  it('clips the text box of a cell and never the row menu box', () => {
+    // The row menu list hangs out of its cell, so a clip on the menu root hides every item.
+    const clipped = CONSOLE_CSS.split('\n').filter((l) => /\.lw-console-table td[^{]*> :is\(div, p\) \{/.test(l));
+    expect(clipped).toEqual(['.lw-console-grid .lw-console-table td:not(.lw-console-row-actions) > :is(div, p) { overflow: hidden; text-overflow: ellipsis; }']);
+    expect(rule('.lw-console-table .lw-console-row-actions')).toContain('overflow: visible');
+  });
+
   it('never cuts a header cell', () => {
     const headers = CONSOLE_CSS.split('\n').filter((l) => /(^|, )\.lw-console-table th[ ,{]/.test(l));
     expect(headers.filter((l) => l.includes('text-overflow') || l.includes('overflow: hidden'))).toEqual([]);

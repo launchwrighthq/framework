@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ConsoleApp, type ConsolePageInput, consolePage, createMemoryHistory, type Me, type PageEntry } from '../../../../src/react/index.mts';
+import { ICONS } from '../../../../src/react/services/icons.tsx';
 import { SIDEBAR_OPEN_KEY, SIDEBAR_RAIL_KEY } from '../../../../src/react/services/sidebar.tsx';
 import { fakeApi, meOf, preferenceStore, type Route } from '../../../support/dom.tsx';
 
@@ -100,8 +101,11 @@ describe('Sidebar rail mode', () => {
   it('turns on with the brand row button and keeps the choice across a remount', async () => {
     const store = preferenceStore();
     const first = await mount('/', { store });
-    fireEvent.click(await within(sidebar()).findByRole('button', { name: 'Show icons only' }));
+    const on = await within(sidebar()).findByRole('button', { name: 'Show icons only' });
+    expect(on.querySelector('path')?.getAttribute('d')).toBe(ICONS['panel-left-close']);
+    fireEvent.click(on);
     await waitFor(() => expect(sidebar().getAttribute('data-rail')).toBe('true'));
+    expect(within(sidebar()).getByRole('button', { name: 'Show the full sidebar' }).querySelector('path')?.getAttribute('d')).toBe(ICONS['panel-left']);
     expect(sidebar().closest('.lw-console')?.getAttribute('data-rail')).toBe('true');
     first.view.unmount();
     await mount('/', { store });

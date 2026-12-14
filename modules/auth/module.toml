@@ -21,11 +21,12 @@ routes      = [
   "visitor.claim", "invites.peek", "session.current", "sessions.list", "sessions.revoke", "sessions.revoke-others", "sessions.end-all",
   "devices.list", "devices.rename", "devices.forget", "timezone.set", "identities.list", "identities.unlink", "link.start", "link.confirm",
   "accounts.list", "accounts.use", "accounts.sign-out", "activity.list", "password.change", "invites.accept", "sign-out", "totp.enroll",
-  "totp.disable", "totp.recovery-codes", "impersonate.start", "impersonate.stop",
+  "totp.disable", "totp.recovery-codes", "impersonate.start", "impersonate.stop", "console-kind.enter", "console-kind.session",
+  "console-kind.sign-out",
 ]
 tables      = [
   "auth.users", "auth.identities", "auth.visitors", "auth.devices", "auth.sessions", "auth.magic_links", "auth.email_codes", "auth.totp",
-  "auth.recovery_codes", "auth.trusted_browsers", "auth.link_tokens", "auth.merges", "auth.events",
+  "auth.recovery_codes", "auth.trusted_browsers", "auth.link_tokens", "auth.merges", "auth.events", "auth.console_links",
 ]
 commands    = ["lw auth user"]
 permissions = ["auth.impersonate", "auth.revoke", "auth.merge", "auth.invite", "auth.identities.write", "users.read", "users.erase"]

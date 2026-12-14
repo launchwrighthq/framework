@@ -340,6 +340,7 @@ Each service that changes a row that a consumer can see emits an event after the
 | `lora` | `loraRegistered`, `loraReviewed` |
 | `llm` | `promptPublished`, `priceSet` |
 | `referrals` | `referralClaimed`, `referralConfirmed`, `referralRejected`, `rewardEarned` |
+| `partners` | `partnerCreated`, `partnerStateChanged`, `memberAdded`, `memberRemoved` |
 
 `auth`, `payments`, `config`, `addressGone` and `endpointFailing` write the outbox row in the
 transaction of the change. The other events go through `app.events.emit()` with the executor of

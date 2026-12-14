@@ -24,7 +24,7 @@ export class AuthAccount {
    * reads the roles of the actor, so a request reads them once for this check and its permission guard.
    */
   async secondFactorMissing(actor: SessionActor, roles?: () => Promise<ReadonlyArray<{ slug: string }>>): Promise<boolean> {
-    if (actor.kind === 'impersonation') return false;
+    if (actor.kind !== 'user') return false;
     if (this.deps.sessions.audience(actor.audience ?? DEFAULT_AUDIENCE)?.totpRequired !== true) {
       const required = this.deps.config.totp.requiredFor;
       if (required.length === 0) return false;

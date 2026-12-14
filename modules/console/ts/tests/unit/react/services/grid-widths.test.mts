@@ -14,6 +14,12 @@ describe('minWidthOf', () => {
   it('never goes below the header text and its padding', () => {
     expect(minWidthOf({ kind: 'number', header: 120, minWidth: 48 })).toBe(120 + HEADER_PADDING);
   });
+
+  it('adds the measured header padding in place of the default', () => {
+    // A product CSS with `padding: 0 8px` on the header cell gives 16 px; 120.4 + 16 rounds up to 137.
+    expect(minWidthOf({ kind: 'number', header: 120.4, minWidth: 48, padding: 16 })).toBe(137);
+    expect(columnWidths([{ header: 120, width: 72, padding: 16 }], 0).widths).toEqual([136]);
+  });
 });
 
 describe('columnWidths', () => {

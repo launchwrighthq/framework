@@ -1,9 +1,9 @@
 // The dashboard board in jsdom: the range and filters of each widget, kept in the layout preference.
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createMemoryHistory, defineWidget, WidgetBoard, widgetChoice, type WidgetProps } from '../../../../src/react/index.mts';
-import { fakeApi, meOf, type Route, WithConsole } from '../../../support/dom.tsx';
+import { ConsoleApp, consolePage, createMemoryHistory, defineWidget, type PageEntry, WidgetBoard, widgetChoice, type WidgetProps } from '../../../../src/react/index.mts';
+import { fakeApi, meOf, preferenceRoutes, type Route, WithConsole } from '../../../support/dom.tsx';
 
 afterEach(() => cleanup());
 
@@ -83,6 +83,22 @@ describe('WidgetBoard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Accounts: menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Hide' }));
     await waitFor(() => expect(document.querySelector('[data-widget="accounts.total"]')).toBeNull());
+  });
+});
+
+describe('WidgetBoard in the shell', () => {
+  const PAGES: PageEntry[] = [{ page: { meta: consolePage({ path: '/board', permission: null, title: 'Board' }), default: () => <WidgetBoard widgets={[JOBS, ACCOUNTS]} /> } }];
+
+  it('draws Edit layout and Done on the page title line', async () => {
+    const api = fakeApi([(c) => (c.path === '/me' ? { body: meOf(['console.enter']) } : undefined), preferenceRoutes]);
+    render(<ConsoleApp pages={PAGES} client={api.client} history={createMemoryHistory('/board')} staleBundle={false} />);
+    const row = (): HTMLElement => document.querySelector('.lw-console-title-row') as HTMLElement;
+    await screen.findByRole('heading', { level: 1, name: 'Board' });
+    const edit = await within(row()).findByRole('button', { name: 'Edit layout' });
+    expect(document.querySelector('.lw-console-board .lw-console-actions')).toBeNull();
+    fireEvent.click(edit);
+    expect(within(row()).getByRole('button', { name: 'Done' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('list', { name: 'Widgets' })).toBeTruthy();
   });
 });
 

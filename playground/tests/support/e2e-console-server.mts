@@ -3,28 +3,40 @@
 // sets the session cookie of a new operator with `console.enter` and answers its token. A page
 // opens it, because Chromium refuses a `Secure` cookie on an http URL from `addCookies`. The
 // database holds the audience seed, and `GET /__e2e/operator` signs in an operator with every leaf.
+// A page request to the partner host (config `partners.host`) gets the partner console app.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { jsonLogger } from '@launchwrighthq/kernel';
-import { createServer as createVite } from 'vite';
+import { consoleKind } from '@launchwrighthq/console/vite';
+import { createServer as createVite, type InlineConfig, type ViteDevServer } from 'vite';
+import { PARTNER_HOST } from './e2e-console.mts';
 import { fixtureAnswer, seedConsoleData } from './e2e-fixtures.mts';
 import { PLAYGROUND, signedIn, bootPlayground } from './playground.mts';
 
 /** The paths that the playground API answers. Every other path goes to the console app. */
-const API = /^\/(v1|account|__e2e)\//;
+const API = /^\/(v1|account|auth|__e2e)\//;
 
 const port = Number(process.env['PORT']);
 if (!Number.isInteger(port) || port <= 0) throw new Error(`PORT must be a port number, not "${process.env['PORT']}"`);
 
 const booted = await bootPlayground({ logger: jsonLogger({ write: () => undefined }) });
 await seedConsoleData(booted.app);
-const vite = await createVite({
-  root: join(PLAYGROUND, 'apps/console'),
-  configFile: join(PLAYGROUND, 'apps/console/vite.config.ts'),
-  logLevel: 'silent',
-  appType: 'spa',
-  server: { middlewareMode: true, hmr: false, watch: null },
-});
+const consoleApp = (extra: InlineConfig = {}): Promise<ViteDevServer> =>
+  createVite({
+    root: join(PLAYGROUND, 'apps/console'),
+    configFile: join(PLAYGROUND, 'apps/console/vite.config.ts'),
+    logLevel: 'silent',
+    appType: 'spa',
+    server: { middlewareMode: true, hmr: false, watch: null },
+    ...extra,
+  });
+const vite = await consoleApp();
+// The partner console: the same app as the bundle of `lw console build --kind partner`, with its own
+// dependency cache, because the define of the kind differs.
+const partnerVite = await consoleApp({ ...consoleKind({ kind: 'partner' }), cacheDir: join(PLAYGROUND, 'apps/console/node_modules/.vite-partner') });
+
+/** The host of a request with its port, so the host rule of the console kinds sees the partner host. */
+const hostOf = (req: IncomingMessage): string => req.headers.host ?? `127.0.0.1:${port}`;
 
 async function body(req: IncomingMessage): Promise<Uint8Array<ArrayBuffer> | undefined> {
   const chunks: Buffer[] = [];
@@ -46,7 +58,7 @@ async function api(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const headers = new Headers();
     for (const [name, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(name, value);
     const sent = req.method === 'GET' || req.method === 'HEAD' ? undefined : await body(req);
-    answer = await booted.hono.fetch(new Request(`http://127.0.0.1:${port}${path}`, { method: req.method ?? 'GET', headers, ...(sent ? { body: sent } : {}) }));
+    answer = await booted.hono.fetch(new Request(`http://${hostOf(req)}${path}`, { method: req.method ?? 'GET', headers, ...(sent ? { body: sent } : {}) }));
   }
   const out: Record<string, string | string[]> = {};
   answer.headers.forEach((value, name) => {
@@ -64,6 +76,8 @@ const server = createServer((req, res) => {
       res.writeHead(500, { 'content-type': 'text/plain' });
       res.end(`e2e server: ${cause instanceof Error ? (cause.stack ?? cause.message) : String(cause)}`);
     });
+  } else if (hostOf(req).split(':')[0] === PARTNER_HOST) {
+    partnerVite.middlewares(req, res);
   } else {
     vite.middlewares(req, res);
   }
@@ -73,6 +87,7 @@ server.listen(port, '127.0.0.1');
 async function stop(): Promise<void> {
   server.close();
   await vite.close();
+  await partnerVite.close();
   await booted.app.shutdown();
 }
 process.once('SIGTERM', () => void stop().then(() => process.exit(0)));

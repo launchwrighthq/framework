@@ -22,6 +22,7 @@ import { fakeApi, meOf, MODULES, preferenceRoutes, type Route, T1 } from '../../
 afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 const ROLES = {
@@ -361,5 +362,65 @@ describe('environmentTone', () => {
     expect(environmentTone('staging')).toBe('warning');
     expect(environmentTone('production')).toBe('error');
     expect(environmentTone('development')).toBe('neutral');
+  });
+});
+
+function memberPage(path: string, permission: string | null, group: string, feature?: string): PageEntry {
+  const meta = consolePage({ path, permission, kinds: ['member'], ...(feature !== undefined ? { feature } : {}), nav: { group, label: `page ${path}` } });
+  return { page: { meta, default: () => <p>{`member ${path}`}</p> } };
+}
+
+const MEMBER_PAGES = [
+  memberPage('/', 'overview.read', 'overview'),
+  memberPage('/broadcasts', 'broadcasts.read', 'audience', 'broadcasts'),
+  memberPage('/members', 'members.read', 'setup'),
+  memberPage('/settings', null, 'setup'),
+];
+
+describe('ConsoleApp of a console kind', () => {
+  it('lands a member without the overview leaf on the first page they hold', async () => {
+    const api = fakeApi([(c) => (c.path === '/me' ? { body: meOf(['members.read'], { kind: 'member', features: [] }) } : undefined), preferenceRoutes]);
+    const history = createMemoryHistory('/');
+    render(<ConsoleApp kind="member" groups={['overview', 'grow', 'audience', 'money', 'setup']} pages={MEMBER_PAGES} client={api.client} history={history} signIn={false} staleBundle={false} />);
+    expect(await screen.findByText('member /members')).toBeTruthy();
+    expect(history.entries).toEqual([{ pathname: '/members', search: '' }]);
+    expect(screen.queryByRole('link', { name: 'page /broadcasts' })).toBeNull();
+  });
+
+  it('mounts a page with a feature switch only while the switch is on', async () => {
+    const api = fakeApi([(c) => (c.path === '/me' ? { body: meOf(['overview.read', 'broadcasts.read'], { kind: 'member', features: ['broadcasts'] }) } : undefined), preferenceRoutes]);
+    render(<ConsoleApp kind="member" pages={MEMBER_PAGES} client={api.client} history={createMemoryHistory('/broadcasts')} signIn={false} staleBundle={false} />);
+    expect(await screen.findByText('member /broadcasts')).toBeTruthy();
+  });
+
+  it('shows the Log in as banner and ends the session with End', async () => {
+    let live = true;
+    const posts: string[] = [];
+    const signOutClient = {
+      methods: async () => [],
+      password: async () => 'session' as const,
+      totp: async () => undefined,
+      signOut: async () => {
+        posts.push('sign-out');
+        live = false;
+      },
+    };
+    const api = fakeApi([
+      (c) =>
+        c.path !== '/me'
+          ? undefined
+          : live
+            ? { body: meOf(['overview.read'], { kind: 'member', loginAs: { org: 'Mila Reads', operator: 'Anna Kowalska' } }) }
+            : { status: 401, body: { error: { code: 'auth.required', message: 'no' } } },
+      preferenceRoutes,
+    ]);
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined);
+    render(<ConsoleApp kind="member" pages={MEMBER_PAGES} client={api.client} history={createMemoryHistory('/')} signIn={false} signOut={{ client: signOutClient }} staleBundle={false} />);
+    const banner = await screen.findByTestId('console-login-as');
+    expect(banner.getAttribute('role')).toBe('alert');
+    expect(banner.textContent).toContain('You are in the console of Mila Reads as Anna Kowalska, from the operator console. Mila Reads does not see this session.');
+    fireEvent.click(within(banner).getByRole('button', { name: 'End' }));
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect(posts).toEqual(['sign-out']);
   });
 });

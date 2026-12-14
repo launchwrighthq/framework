@@ -21,6 +21,7 @@ const RELEASE_REFUSED = 'is removed: the release id comes from config section st
  * - `preferences.maxBytes`: the largest saved preference (a column layout, a dashboard layout), as JSON.
  * - `queue.resultMaxBytes`: the largest result that an operator saves with a confirmed effect, as JSON.
  * - `settings.auditActions`: the audit actions of a settings change and a settings reset.
+ * - `host`: the host of the operator console. A console kind may not take it as its own host.
  * - `routes`: moves, turns off or replaces the console routes. `prefix` replaces
  *   the outer `/v1` part (`/admin` gives `/admin/console/me`). `auth` sets the auth methods of the
  *   route group, for example `session`.
@@ -29,6 +30,7 @@ export const consoleConfig = z
   .strictObject({
     release: z.never({ error: RELEASE_REFUSED }).optional(),
     environment: z.string().min(1).max(40).optional(),
+    host: z.string().min(1).regex(/^[^/\s]+$/, 'A host name such as console.example.com, with no scheme and no path').optional(),
     modules: z.array(z.string().regex(MODULE_NAME, 'A module name is lower case words joined by "-"')).default([]),
     preferences: z
       .strictObject({ maxBytes: z.number().int().min(256).max(1_048_576).default(16_384) })

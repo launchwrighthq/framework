@@ -3,15 +3,18 @@ import { AUDIT } from '@launchwrighthq/audit';
 import { CACHE } from '@launchwrighthq/cache';
 import { DB, type Db, type DbConfig, UserDataHookRegistry } from '@launchwrighthq/db';
 import { HTTP_GUARDS, RATE_POLICIES } from '@launchwrighthq/http';
-import { ACCOUNTS, type App, CLOCK, CONFIG, defineEvent, LaunchwrightError, provider, type Token } from '@launchwrighthq/kernel';
+import { ACCOUNTS, type App, CLOCK, CONFIG, type Container, defineEvent, LaunchwrightError, provider, type Token } from '@launchwrighthq/kernel';
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import { SEALED_BOX } from '@launchwrighthq/secrets';
 import { type AuthConfig, authConfig } from './config.mts';
 import { authIdentityPermissions, authPermissions } from './permissions.mts';
 import { AuthActivity, type EventSink } from './services/activity.mts';
-import { DEFAULT_AUDIENCE, namedAudiences } from './services/audiences.mts';
+import { type AudienceSettings, DEFAULT_AUDIENCE, namedAudiences } from './services/audiences.mts';
 import { AuthService } from './services/auth.mts';
 import { DbChallengeStore } from './services/challenges.mts';
+import { ConsoleKindRegistry, OPERATOR_KIND } from './services/console-kinds.mts';
+import { type ConsoleLimit, ConsoleLinkService } from './services/console-links.mts';
+import { ConsoleSessionService } from './services/console-sessions.mts';
 import { DeviceService } from './services/devices.mts';
 import { FoldHookRegistry, rbacFoldHook } from './services/fold-hooks.mts';
 import { permissionGuard, requestTenant, sessionGuardFor } from './services/guard.mts';
@@ -21,6 +24,7 @@ import { purgeJob } from './jobs/purge.job.mts';
 import { AccountLinker } from './services/linker.mts';
 import { assertMailFeaturesOff } from './services/mail-rule.mts';
 import { AccountMerger } from './services/merger.mts';
+import { limitAttempt } from './services/rate.mts';
 import { AuthMethodManager } from './services/methods.mts';
 import { mailPeer, notifyPeer, type PeerMailManager, queuePeer } from './services/peers.mts';
 import { authRecipients } from './services/recipients.mts';
@@ -42,6 +46,9 @@ import {
   AUTH_METHODS,
   AUTH_SECOND_FACTORS,
   AUTH_USER_DATA_HOOKS,
+  CONSOLE_KINDS,
+  CONSOLE_LINKS,
+  CONSOLE_SESSIONS,
   DEVICES,
   LINK_TOKENS,
   SESSIONS,
@@ -74,7 +81,8 @@ const mailTokens = new WeakMap<App, Token<PeerMailManager>>();
  * Binds `AUTH`, `AUTH_METHODS`, `SESSIONS`, `USERS`, `TOTP`, `AUTH_SECOND_FACTORS`, `DEVICES`,
  * `USER_LIST_FILTERS`, `VISITORS`, `LINK_TOKENS`, `ACCOUNT_LINKER`, `ACCOUNT_MERGER`, `AUTH_FOLD_HOOKS` (with the hook
  * of `rbac`), `AUTH_USER_DATA_HOOKS` (with the hooks of `auth` and `audit`), `USER_CREATED_HOOKS`, `USER_DATA_SERVICE`,
- * `AUTH_ACTIVITY`, `AUTH_EVENT_SINK` and `ACCOUNTS` of the kernel. It adds the leaves of `auth`
+ * `AUTH_ACTIVITY`, `AUTH_EVENT_SINK`, `CONSOLE_KINDS` (with the kind `operator` on the audience
+ * `default`), `CONSOLE_LINKS`, `CONSOLE_SESSIONS` and `ACCOUNTS` of the kernel. It adds the leaves of `auth`
  * and the session guard and the permission guard to `HTTP_GUARDS` (after the guards that an
  * earlier provider bound). A bad audience of `auth.sessions.audiences` fails with `auth.config`. Boot builds every configured method and second factor, so a missing
  * key fails boot with its key, adds the auth mail templates to `MAIL`, sends the events to the
@@ -120,6 +128,15 @@ export const authProvider = provider({
         new VisitorService(c.get(DB), { ...cfg.visitors, secret: cfg.secret }, { hooks: c.get(AUTH_FOLD_HOOKS), activity: c.get(AUTH_ACTIVITY), clock: c.get(CLOCK) }),
     );
     app.singleton(LINK_TOKENS, (c) => new LinkTokenService(c.get(DB), cfg.linkTokens.ttl, c.get(CLOCK)));
+    const consoleKinds = new ConsoleKindRegistry(settings.audiences, cfg.sessions).register({ name: OPERATOR_KIND, audience: DEFAULT_AUDIENCE });
+    app.instance(CONSOLE_KINDS, consoleKinds);
+    const limit = (c: Container): ConsoleLimit => (req, bucket, rate, key) =>
+      limitAttempt({ cache: () => c.get(CACHE), policies: () => (c.has(RATE_POLICIES) ? c.get(RATE_POLICIES) : undefined), config: cfg }, req, bucket, rate, key, c.get(CLOCK).now());
+    app.singleton(CONSOLE_LINKS, (c) => new ConsoleLinkService(c.get(DB), consoleKinds, { limit: limit(c), clock: c.get(CLOCK) }));
+    app.singleton(
+      CONSOLE_SESSIONS,
+      (c) => new ConsoleSessionService(c.get(DB), { kinds: consoleKinds, links: c.get(CONSOLE_LINKS), sessions: c.get(SESSIONS), audit: c.get(AUDIT), limit: limit(c) }),
+    );
     app.singleton(
       ACCOUNT_MERGER,
       (c) =>
@@ -172,7 +189,7 @@ export const authProvider = provider({
         }),
     );
     const prior = app.has(HTTP_GUARDS) ? app.get(HTTP_GUARDS) : [];
-    app.instance(HTTP_GUARDS, [...prior, sessionGuardFor([DEFAULT_AUDIENCE, ...Object.keys(settings.audiences ?? {})]), permissionGuard]);
+    app.instance(HTTP_GUARDS, [...prior, sessionGuardFor(() => consoleKinds.audienceNames()), permissionGuard]);
   },
   async boot(app) {
     app.get(AUTH_METHODS).checkDrivers();
@@ -187,8 +204,11 @@ export const authProvider = provider({
   },
 });
 
-/** The settings of `SessionService`. A bad audience of `auth.sessions.audiences` throws `auth.config`. */
-function sessionSettings(cfg: AuthConfig): SessionSettings {
+/**
+ * The settings of `SessionService`. A bad audience of `auth.sessions.audiences` throws `auth.config`.
+ * The audience record is shared with `CONSOLE_KINDS`, which adds the audiences of the console kinds.
+ */
+function sessionSettings(cfg: AuthConfig): SessionSettings & { audiences: Record<string, AudienceSettings> } {
   const { cookie, idleMs, absoluteMs, touchMs, shortMs } = cfg.sessions;
   return {
     cookie,

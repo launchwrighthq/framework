@@ -4,13 +4,14 @@ import { applyRouteConfig, moduleRoutes, type ModuleRouteTable } from '@launchwr
 import { type App, CONFIG } from '@launchwrighthq/kernel';
 import type { AuthConfig } from './config.mts';
 import * as accounts from './http/accounts.mts';
+import * as consoleKinds from './http/console-kinds.mts';
 import * as devices from './http/devices.mts';
 import * as h from './http/handlers.mts';
 import * as handoff from './http/handoff.mts';
 import * as identities from './http/identities.mts';
 import * as security from './http/security.mts';
 import { sessionAudience, unknownAudience } from './services/audiences.mts';
-import { SESSIONS } from './tokens.mts';
+import { CONSOLE_KINDS, SESSIONS } from './tokens.mts';
 
 /** The route table of `auth`, before the project config. */
 export const authRouteTable: ModuleRouteTable = moduleRoutes('auth', (r) => {
@@ -101,6 +102,29 @@ export function authRoutes(app: App, opts: AuthRouteOptions = {}): ModuleRouteTa
   const sessions = app.get(SESSIONS);
   if (sessions.audience(opts.audience) === undefined) throw unknownAudience(opts.audience, sessions.audienceNames());
   const mark = sessionAudience(opts.audience);
+  return Object.freeze({ module: table.module, routes: Object.freeze(table.routes.map((r) => ({ ...r, middleware: [mark, ...r.middleware] }))) });
+}
+
+/** The routes of one console kind, before its prefix and its audience. */
+export const consoleKindRouteTable: ModuleRouteTable = moduleRoutes('auth', (r) => {
+  r.group({ name: 'auth', prefix: '/auth/console', locales: 'none' }, (g) => {
+    g.post('/enter', consoleKinds.enterConsole, { id: 'console-kind.enter' });
+    g.group({ auth: 'session' }, (s) => {
+      s.get('/session', consoleKinds.consoleSession, { id: 'console-kind.session' });
+      s.post('/sign-out', consoleKinds.signOutConsole, { id: 'console-kind.sign-out' });
+    });
+  });
+});
+
+/**
+ * The routes of console kind `kind`: `POST <prefix>/enter`, `GET <prefix>/session` and
+ * `POST <prefix>/sign-out`, each in the session audience of the kind. The prefix defaults to
+ * `/auth/console/<kind>`. An unknown kind throws `auth.console.unknown`. Register the kind first.
+ */
+export function consoleKindRoutes(app: App, kind: string, opts: { prefix?: string } = {}): ModuleRouteTable {
+  const found = app.get(CONSOLE_KINDS).get(kind);
+  const table = applyRouteConfig(consoleKindRouteTable, { prefix: opts.prefix ?? `/auth/console/${found.name}` });
+  const mark = sessionAudience(found.audience);
   return Object.freeze({ module: table.module, routes: Object.freeze(table.routes.map((r) => ({ ...r, middleware: [mark, ...r.middleware] }))) });
 }
 

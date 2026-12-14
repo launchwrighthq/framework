@@ -1,6 +1,7 @@
 // @launchwrighthq/console/react: the React 19 console. Shell, own router, kit on top of
 // `@launchwrighthq/ui/react`, and the generic pages keyed by module. No SSR.
-export { ConsoleApp, type ConsoleAppProps, type ConsoleSignInRoute, type ConsoleSignOut } from './services/app.tsx';
+export { ConsoleApp, type ConsoleAppProps, type ConsoleEnterRoute, type ConsoleSignInRoute, type ConsoleSignOut } from './services/app.tsx';
+export { browserFragment, ConsoleEnter, type ConsoleEnterClient, type ConsoleEnterProps, ENTER_PATH, type FragmentSource, fragmentToken } from './services/enter.tsx';
 export { HeaderItemContext, type HeaderItemDef, HeaderItems } from './services/header-items.tsx';
 export { type BulkAction, BulkBar, type BulkBarProps } from './services/bulk-bar.tsx';
 export { type RowSelection, useRowSelection } from './services/grid-selection.tsx';
@@ -117,6 +118,7 @@ export {
   type ConsoleTab,
   type NavMeta,
   type NavTabMeta,
+  OPERATOR_KIND,
   type PageEntry,
   type PageScope,
 } from './services/page.mts';
@@ -131,6 +133,8 @@ export {
   type ConsoleRoute,
   DEFAULT_GROUP_ORDER,
   exclusion,
+  type KindFilter,
+  landingPath,
   type NavEntry,
   type NavGroup,
   type NavItem,
@@ -163,6 +167,7 @@ export {
   EnvironmentBadge,
   environmentTone,
   ImpersonationBanner,
+  type ImpersonationBannerProps,
   isBundleStale,
   NotFound,
   ReleaseToast,

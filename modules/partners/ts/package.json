@@ -1,0 +1,69 @@
+{
+  "name": "@launchwrighthq/partners",
+  "version": "0.0.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./schema": "./src/schema.mts",
+    "./partner": "./src/partner/index.mts",
+    "./partner/react": "./src/partner/console/pages.mts",
+    "./console": "./src/console/index.mts",
+    "./console/react": "./src/console/services/pages.mts",
+    "./client": "./src/client/index.mts",
+    "./telegram": "./src/telegram/index.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@launchwrighthq/api": "workspace:*",
+    "@launchwrighthq/audit": "workspace:*",
+    "@launchwrighthq/auth": "workspace:*",
+    "@launchwrighthq/cache": "workspace:*",
+    "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/rbac": "workspace:*",
+    "@launchwrighthq/referrals": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@launchwrighthq/config": "workspace:*",
+    "@launchwrighthq/mail": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*",
+    "@launchwrighthq/telegram": "workspace:*",
+    "@launchwrighthq/testing": "workspace:*",
+    "@launchwrighthq/ui": "workspace:*",
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/react": "^16.3.0",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/telegram": "workspace:*",
+    "@launchwrighthq/ui": "workspace:*",
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/telegram": {
+      "optional": true
+    },
+    "@launchwrighthq/ui": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  }
+}

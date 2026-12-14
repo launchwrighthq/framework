@@ -674,9 +674,9 @@
 .lw-stat-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: "label corner icon" "value value icon" "hint hint icon";
+  grid-template-areas: "label corner icon" "value value icon" "hint hint hint";
   align-content: start;
-  gap: 8px 12px;
+  gap: 8px 0;
   min-width: 0;
   padding: 20px;
   border: 1px solid var(--lw-color-outline-variant);
@@ -688,12 +688,12 @@
   transition: border-color 150ms ease;
 }
 .lw-stat-card:hover { border-color: color-mix(in srgb, var(--lw-color-primary) 20%, var(--lw-color-outline-variant)); }
-.lw-stat-card__label { grid-area: label; align-self: center; min-width: 0; color: var(--lw-color-on-surface-variant); font-size: 14px; font-weight: 500; }
-.lw-stat-card__corner { grid-area: corner; display: inline-flex; align-items: center; gap: 8px; color: var(--lw-color-on-surface-variant); }
-.lw-stat-card__icon { grid-area: icon; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: var(--lw-radius-md); background: color-mix(in srgb, var(--lw-color-primary) 10%, transparent); color: var(--lw-color-primary); }
+.lw-stat-card__label { grid-area: label; align-self: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lw-color-on-surface-variant); font-size: 14px; font-weight: 500; }
+.lw-stat-card__corner { grid-area: corner; display: inline-flex; align-items: center; gap: 8px; margin-left: 12px; color: var(--lw-color-on-surface-variant); }
+.lw-stat-card__icon { grid-area: icon; display: inline-grid; margin-left: 12px; place-items: center; width: 40px; height: 40px; border-radius: var(--lw-radius-md); background: color-mix(in srgb, var(--lw-color-primary) 10%, transparent); color: var(--lw-color-primary); }
 .lw-stat-card__icon svg { width: 20px; height: 20px; }
 .lw-stat-card__value { grid-area: value; font-size: 24px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.lw-stat-card__hint { grid-area: hint; color: var(--lw-color-on-surface-variant); font-size: 13px; }
+.lw-stat-card__hint { grid-area: hint; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lw-color-on-surface-variant); font-size: 13px; }
 .lw-stat-card > .lw-skeleton { grid-area: value; height: 28px; width: 96px; }
 .lw-status-badge { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--lw-font-sans); color: var(--lw-color-on-surface); }
 .lw-status-badge__dot { width: 8px; height: 8px; border-radius: var(--lw-radius-full); background: var(--lw-color-outline); }

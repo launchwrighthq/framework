@@ -29,8 +29,8 @@ sources:
   - modules/ui/ts/src/solid/services/wayfinding.tsx
   - modules/ui/ts/src/solid/services/qr.tsx
 synced:
-  commit: 39ecb531d
-  hash: sha256:74c59b1bfe1d886d26dfbba759750fcc183f3836639bd055ef839d79fc3baeb5
+  commit: 9a0b442af
+  hash: sha256:08e1e55d560fbcff40550d0010d7f7d1a6ac331e5a1fd06e268231a694131315
 ---
 
 # UI Kit
@@ -309,7 +309,7 @@ replaces the English sentences of `TOAST_WORDS`, for example with a translation:
 
 | Component | Use |
 |---|---|
-| `Card`, `SectionHead`, `PageHeader`, `EmptyState`, `StatCard` | The structure of a page. `StatCard` takes `icon`, a glyph in a tinted tile on its right, and `loading`, which shows a skeleton and sets `aria-busy`. |
+| `Card`, `SectionHead`, `PageHeader`, `EmptyState`, `StatCard` | The structure of a page. `StatCard` takes `icon`, a glyph in a tinted tile on its right beside the label and the value, and `loading`, which shows a skeleton and sets `aria-busy`. The label and the hint stay on one line each and end in an ellipsis. |
 | `Timeline`, `Alert`, `StatusBadge`, `Badge` | State and history. |
 | `Avatar` | A person: an image, or the initials. |
 | `ListSkeleton`, `ChartSkeleton`, `TableSkeleton`, `MapSkeleton`, `BlockSkeleton` | The loading placeholder of one content shape. See [Loading Placeholders](#loading-placeholders). |
@@ -406,7 +406,8 @@ import { Card, ListSkeleton } from '@launchwrighthq/ui/solid';
 `Tabs` takes `items` (`{ id, label, content, disabled? }`), a `label` for the tab list, and either
 `value` (the parent owns the selection) or `defaultValue`. The arrow keys, Home and End move the
 focus and select the tab, and only the selected tab is in the Tab order. `Menu` is a menu button.
-`Breadcrumb`, `Pager` and `Stepper` show where the reader is. `pageWindow` is the rule that
+Escape and a pointer press outside close an open menu, also when every item is disabled and no
+item takes the focus. `Breadcrumb`, `Pager` and `Stepper` show where the reader is. `pageWindow` is the rule that
 `Pager` uses to choose the page numbers.
 
 ## Styling the Components {#styling-the-components}

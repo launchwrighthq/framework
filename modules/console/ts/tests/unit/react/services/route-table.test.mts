@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRouteTable, type ConsolePageInput, consolePage, type PageEntry } from '../../../../src/react/index.mts';
+import { buildRouteTable, type ConsolePageInput, consolePage, landingPath, type PageEntry } from '../../../../src/react/index.mts';
 import { MODULES } from '../../../support/dom.tsx';
 
 function page(meta: ConsolePageInput): PageEntry {
@@ -34,5 +34,40 @@ describe('buildRouteTable sidebar parents', () => {
       tenant: false,
     });
     expect(table.nav[0]?.items.map((i) => i.href)).toEqual(['/admins', '/admins?tab=roles%20%26%20more']);
+  });
+});
+
+describe('buildRouteTable console kinds', () => {
+  const pages = [
+    page({ path: '/', permission: 'overview.read', kinds: ['member'], nav: { group: 'overview', label: 'Overview' } }),
+    page({ path: '/links', permission: 'links.read', kinds: ['member'], nav: { group: 'grow', label: 'Links' } }),
+    page({ path: '/broadcasts', permission: 'broadcasts.read', kinds: ['member'], feature: 'broadcasts', nav: { group: 'audience', label: 'Broadcasts' } }),
+    page({ path: '/members', permission: 'members.read', kinds: ['member', 'operator'], nav: { group: 'setup', label: 'Members' } }),
+    page({ path: '/roles', permission: 'members.read', nav: { group: 'access', label: 'Roles' } }),
+  ];
+  const all = ['overview.read', 'links.read', 'broadcasts.read', 'members.read'];
+
+  it('mounts only the pages whose kinds list the console kind', () => {
+    const member = buildRouteTable({ pages, permissions: all, modules: MODULES, tenant: false, kind: 'member', features: ['broadcasts'] });
+    expect(member.routes.map((r) => r.path)).toEqual(['/', '/links', '/broadcasts', '/members']);
+    const operator = buildRouteTable({ pages, permissions: all, modules: MODULES, tenant: false });
+    expect(operator.routes.map((r) => r.path)).toEqual(['/members', '/roles']);
+  });
+
+  it('leaves out a page whose feature switch is off', () => {
+    const table = buildRouteTable({ pages, permissions: all, modules: MODULES, tenant: false, kind: 'member', features: [] });
+    expect(table.routes.map((r) => r.path)).toEqual(['/', '/links', '/members']);
+  });
+
+  it('orders the sidebar groups of the kind', () => {
+    const table = buildRouteTable({ pages, permissions: all, modules: MODULES, tenant: false, kind: 'member', features: ['broadcasts'], groupOrder: ['overview', 'grow', 'audience', 'money', 'setup'] });
+    expect(table.nav.map((g) => g.group)).toEqual(['overview', 'grow', 'audience', 'setup']);
+  });
+
+  it('lands a member without the overview leaf on the first page they hold', () => {
+    const held = buildRouteTable({ pages, permissions: ['members.read'], modules: MODULES, tenant: false, kind: 'member', groupOrder: ['overview', 'grow', 'setup'] });
+    expect(landingPath(held)).toBe('/members');
+    expect(landingPath(buildRouteTable({ pages, permissions: all, modules: MODULES, tenant: false, kind: 'member' }))).toBeNull();
+    expect(landingPath(buildRouteTable({ pages, permissions: [], modules: MODULES, tenant: false, kind: 'member' }))).toBeNull();
   });
 });
