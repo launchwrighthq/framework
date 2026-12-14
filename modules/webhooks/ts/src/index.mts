@@ -7,7 +7,17 @@ export { PRUNE_JOB, pruneJob } from './jobs/prune.job.mts';
 export { webhooksPermissions } from './permissions.mts';
 export { defaultWebhookIo, webhooksProvider } from './provider.mts';
 export { DELIVERY_STATUSES, deliveries, type DeliveryRow, type DeliveryStatus, endpoints, type EndpointRow } from './schema.mts';
-export { type AttemptOutcome, type AttemptRequest, attemptDelivery, outcomeOf, parseRetryAfter, RETRY_AFTER_CAP_MS, USER_AGENT } from './services/attempt.mts';
+export {
+  type AttemptOutcome,
+  type AttemptRequest,
+  type AttemptResponse,
+  attemptDelivery,
+  outcomeOf,
+  parseRetryAfter,
+  RETRY_AFTER_CAP_MS,
+  signedContent,
+  USER_AGENT,
+} from './services/attempt.mts';
 export {
   DEFAULT_TOLERANCE_SEC,
   type HeaderInput,

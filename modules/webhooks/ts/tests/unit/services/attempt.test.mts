@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { createSafeFetch, formatIp, isBlockedAddress } from '@launchwrighthq/http';
 import { fakeClock } from '@launchwrighthq/kernel/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { attemptDelivery, checkEndpointUrl, lwSignature, outcomeOf, parseRetryAfter, RETRY_AFTER_CAP_MS, verifyInbound } from '../../../src/index.mts';
+import { attemptDelivery, checkEndpointUrl, lwSignature, outcomeOf, parseRetryAfter, RETRY_AFTER_CAP_MS, signedContent, verifyInbound } from '../../../src/index.mts';
 import { recordingFetch } from '../../../src/testing/index.mts';
 import { publicLookup } from '../../support/world.mts';
 
@@ -126,6 +126,34 @@ describe('attemptDelivery', () => {
     );
     expect(slow).toMatchObject({ kind: 'retry', error: 'timeout: no answer from hooks.example within 100 ms' });
     expect(JSON.stringify([refused, slow])).not.toContain('token-in-path');
+  });
+
+  it('sends a GET with no body and signs its query without the question mark', async () => {
+    const fetch = recordingFetch(() => new Response(null, { status: 204 }));
+    const get = { ...req, method: 'GET' as const, url: 'https://hooks.example/pb?click=c%201&event=user.paid' };
+    expect(await attemptDelivery(fetch, get, now)).toMatchObject({ kind: 'delivered', status: 204 });
+    const [call] = fetch.calls;
+    expect(call?.init).toMatchObject({ method: 'GET', redirect: 'manual' });
+    expect(call?.init).not.toHaveProperty('body');
+    expect(call?.headers.get('content-type')).toBeNull();
+    const query = new URL(call!.url).search.slice(1);
+    expect(signedContent(get)).toBe(query);
+    const v = verifyInbound(new TextEncoder().encode(query), call!.headers, lwSignature('lwsec_s'), { now: now() });
+    expect(v.timestamp).toBe(1_800_000_000);
+    expect(() => verifyInbound(new TextEncoder().encode(req.body), call!.headers, lwSignature('lwsec_s'), { now: now() })).toThrow();
+  });
+
+  it('keeps the headers and the first bytes of the answer only when asked', async () => {
+    const long = `${'a'.repeat(5000)}é`;
+    const answer = () => new Response(long, { status: 503, headers: { 'x-trace': 't-1', 'retry-after': '9' } });
+    const kept = await attemptDelivery(recordingFetch(answer), { ...req, keep: { bytes: 4096 } }, now);
+    expect(kept).toMatchObject({ kind: 'retry', status: 503, retryAfterMs: 9_000 });
+    expect(kept.response?.headers['x-trace']).toBe('t-1');
+    expect(kept.response?.body).toBe('a'.repeat(4096));
+    const plain = await attemptDelivery(recordingFetch(answer), req, now);
+    expect(plain).not.toHaveProperty('response');
+    const empty = await attemptDelivery(recordingFetch(() => new Response(null, { status: 200 })), { ...req, keep: { bytes: 10 } }, now);
+    expect(empty).toMatchObject({ kind: 'delivered', response: { body: '' } });
   });
 });
 
