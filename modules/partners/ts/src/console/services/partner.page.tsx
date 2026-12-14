@@ -1,11 +1,13 @@
 /** @jsxImportSource react */
 // One partner in the operator console: the head with the active switch, and a tab per partner page
-// through the twin routes (Integrations holds its four pages), plus Terms (the Payouts card) and Settings: the name, the owner, the
+// through the twin routes (Integrations holds its four pages, Campaigns its campaign pages), plus Terms (the Payouts card) and Settings: the name, the owner, the
 // sign-in link, Log in as and the removal. The Overview tab shows the default board, read only.
-import { consolePage, useConfirm, useConsole, useNavigate, useParams, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { consolePage, useConfirm, useConsole, useNavigate, useParams, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
 import { Button, Card, CopyButton, Dialog, Input, SectionHead, Tabs, Toggle } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { MembersPanel } from '../../partner/console/members-panel.tsx';
+import { CampaignPanel } from '../../partner/console/partner-campaign.page.tsx';
+import { CampaignsPanel } from '../../partner/console/partner-campaigns.page.tsx';
 import { EventsPanel } from '../../partner/console/partner-events.page.tsx';
 import { GoalsPanel } from '../../partner/console/partner-goals.page.tsx';
 import { LinksPanel } from '../../partner/console/partner-links.page.tsx';
@@ -28,18 +30,32 @@ export const meta = consolePage({
 });
 
 /** The tabs of the page, in order. */
-export const PARTNER_TABS = ['overview', 'links', 'goals', 'events', 'users', 'payments', 'settlements', 'integrations', 'terms', 'members', 'settings'] as const;
+export const PARTNER_TABS = ['overview', 'links', 'campaigns', 'goals', 'events', 'users', 'payments', 'settlements', 'integrations', 'terms', 'members', 'settings'] as const;
 
 /** The partner pages that the operator sees through the twin routes, by tab. */
 const TWIN_TABS: ReadonlyArray<{ id: (typeof PARTNER_TABS)[number]; label: string; panel: () => ReactNode }> = [
   { id: 'overview', label: 'Overview', panel: () => <OverviewPanel level={2} readOnly /> },
   { id: 'links', label: 'Links', panel: () => <LinksPanel level={2} /> },
+  { id: 'campaigns', label: 'Campaigns', panel: () => <CampaignsTab /> },
   { id: 'goals', label: 'Goals', panel: () => <GoalsPanel level={2} /> },
   { id: 'events', label: 'Events', panel: () => <EventsPanel level={2} /> },
   { id: 'users', label: 'Users', panel: () => <UsersPanel level={2} /> },
   { id: 'payments', label: 'Payments', panel: () => <PaymentsPanel level={2} /> },
   { id: 'settlements', label: 'Settlements', panel: () => <SettlementsPanel level={2} /> },
 ];
+
+/** The Campaigns tab: the list, or one campaign page through `?campaign=<id>`. */
+function CampaignsTab(): ReactNode {
+  const [params, setParams] = useSearchParams();
+  const id = params.get('campaign');
+  const go = (next: string | null): void => {
+    const p = new URLSearchParams(params);
+    if (next === null) p.delete('campaign');
+    else p.set('campaign', next);
+    setParams(p);
+  };
+  return id === null ? <CampaignsPanel level={2} onOpen={go} /> : <CampaignPanel id={id} level={2} onBack={() => go(null)} />;
+}
 
 const day = (iso: string): string => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 

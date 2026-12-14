@@ -109,6 +109,33 @@ credential box to its sealed box. Without them, a postback send or a pixel token
   its address. A write through the partner API records the channel `api-key`, through MCP (a key
   or an OAuth token) `mcp`, and in a console session `session`.
 
+## Campaigns
+
+- A campaign is the paid traffic of a partner on its links over UTC days, in the tables
+  `partners.campaigns`, `partners.campaign_spend_days`, `partners.campaign_links` and
+  `partners.campaign_ads`. `PARTNER_CAMPAIGNS` (`CampaignService`) writes them: `create`,
+  `update`, `archive` (final), `preview`, `saveSpend`, and for the ad tooling of a product
+  `createImported` and `putNetworkDays`. Each write is audited as `partners.campaign.*`.
+- A manual campaign spends one figure evenly over its days, or a figure per day, in a currency of
+  `FX_CURRENCIES`. Amounts are minor units as decimal digits, so 18 decimals of ETH fit. A link
+  sits in no two campaigns whose days overlap; the write checks it under the partner row lock.
+- Each spend day stores USD cents, its amount and currency, the rate as its source quoted it, and
+  the day of that rate. The conversion goes through `CAMPAIGN_RATES`: a day with no rate takes the
+  nearest earlier day, and a day with no earlier rate refuses the write with 422
+  `partners.campaign.no_rate`. Only USD converts without rates. Boot binds `CAMPAIGN_RATES` to
+  `FX` of `payments` when that module is installed and no provider bound it.
+- A lead of a manual campaign is a claim through one of its links on one of its days. A lead of an
+  imported campaign is a claim whose click id is the ad id of one of its ads, else a claim through
+  the link of an ad. Rejected claims do not count.
+- The figures: spend, leads, paying, CPL, CAC, return, LTV, profit, ROI and ROAS, to date, in a
+  range and over the period before; the operator also gets our net and our ROAS. The campaign
+  page adds the funnels with the spend per step, spend against earned with the payback day, LTV by
+  lead age, leads and CPL per day, the figures by link and the network counts.
+- The spend import reads a network export in the browser (Meta, TikTok, Snapchat, Google Ads,
+  ExoClick, PropellerAds, any CSV, TSV, XLSX or XLS file with a column mapping, or up to three
+  screenshots through OCR). `POST /campaigns/preview` converts and places each day and writes
+  nothing; Save sends the ticked days to `PUT /campaigns/:id/spend`.
+
 ## The partner API
 
 - `partnerApiProvider` reads one catalogue of entries (`PARTNER_API_ENTRIES`) and makes the routes
@@ -207,6 +234,8 @@ sessions of the owner.
 | `DELETE /members/:id` | `members.write` | `partners.write` |
 | `GET /overview`, `GET /overview/bots` | `overview.read` | `partners.read` |
 | `GET /links`, `/links/options`, `/links/:id` | `links.read` | `partners.read` |
+| `GET /campaigns` (`range`, `archived`, `tag`), `/campaigns/:id` (`range`) | `campaigns.read` | `partners.read` |
+| `POST /campaigns`, `PATCH /campaigns/:id`, `POST /campaigns/:id/archive`, `POST /campaigns/preview`, `PUT /campaigns/:id/spend` | `campaigns.write` | `partners.write` |
 | `POST /links`, `PATCH` and `DELETE /links/:id`, `POST /links/:id/archive` and `/restore`, `GET /links/targets` | `links.write` | `partners.write` |
 | `GET /goals`, `/goals/conditions` | `goals.read` | `partners.read` |
 | `POST /goals`, `PATCH` and `DELETE /goals/:number` | `goals.write` | `partners.write` |
@@ -251,6 +280,7 @@ table of `/v1/partner` (`app.get(PARTNER_API).table`) out of the operator catalo
 | `console.partners.login-as` | POST | `/v1/console/partners/:slug/login-as` | `partners.login_as` |
 | `console.partners.of-user` | GET | `/v1/console/partner-of/:userId` | `partners.read` |
 | `console.partners.summary` | GET | `/v1/console/partners-summary` | `partners.read` |
+| `console.partners.campaigns` | GET | `/v1/console/partners-campaigns` (`range`, `archived`), MCP tool `partners_campaigns` | `campaigns.read` |
 | `console.partners.terms.get` | GET | `/v1/console/partners/:slug/terms` | `partners.read` |
 | `console.partners.terms.put` | PUT | `/v1/console/partners/:slug/terms` | `partners.write` |
 | `console.partners.fact-kinds.put` | PUT | `/v1/console/partners/:slug/fact-kinds` `{ kinds }`, null for every kind | `partners.write` |
@@ -267,7 +297,8 @@ parts count them.
 ## Pages
 
 - Partner console: Overview (`overview.read`, a board of widgets with a range each, saved as
-  the preference `partner.dashboard`), Links, Goals, Events, Users, Payments (switch `payments`),
+  the preference `partner.dashboard`, with the Campaigns and Campaign widgets), Links, Campaigns
+  with one campaign page and the spend import (`campaigns.read`), Goals, Events, Users, Payments (switch `payments`),
   Settlements, Integrations with Deliveries, API and apps and API docs (`integrations.read`; API
   docs behind switch `api`, API and apps also with the switch off), the OAuth consent page `/oauth/authorize`, Members
   (`members.read`), Settings with General (language, time format, time zone,
@@ -277,7 +308,8 @@ parts count them.
   `console-kinds.json`.
 - Operator console: Partners (Growth group) with New partner, Partner requests (the payout
   queue), the summary widget `PARTNERS_WIDGETS`, and one partner with the active switch, a tab per
-  partner page through the twin routes, Integrations with its four pages and the API switch, Terms
+  partner page through the twin routes, Campaigns with one campaign through `?campaign=<id>`,
+  Integrations with its four pages and the API switch, Terms
   with the Payouts card and the Fact kinds card, and Settings (name, owner,
   sign-in link, Log in as, remove). `partnerUserTab` adds "Make partner" to the user page.
 - Brand: a partner lives in the tenant of the operator console that creates it. With a tenant

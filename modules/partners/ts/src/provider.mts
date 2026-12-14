@@ -9,14 +9,17 @@ import { INTERVALS, OUTBOX } from '@launchwrighthq/queue';
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import { type PartnersConfig, partnersConfig } from './config.mts';
 import { partnerKind } from './partner/services/kind.mts';
-import { partnersPermissions } from './permissions.mts';
+import { campaignsPermissions, partnersPermissions } from './permissions.mts';
 import { partnerResolver } from './services/access.mts';
 import { AccessHookRegistry } from './services/access-hooks.mts';
 import { AccountResolver } from './services/accounts.mts';
+import { CAMPAIGN_RATES, type CampaignRates } from './services/campaign-spend.mts';
+import { CampaignService } from './services/campaigns.mts';
 import { GOAL_SWEEP_EVERY_MS, GOAL_SWEEP_LOOKBACK_MS, GOAL_SWEEP_TASK } from './services/goals-evaluator.mts';
 import { PartnerLeafRegistry } from './services/leaves.mts';
 import { cpaHook, paymentHandlers } from './services/ledger-job.mts';
 import { bootIntegrations, registerIntegrations } from './services/integrations-provider.mts';
+import { PARTNER_TAGS } from './services/integrations-tokens.mts';
 import { MemberService } from './services/members.mts';
 import { PARTNER_KIND, PartnerService } from './services/partners.mts';
 import { PARTNER_LEDGER, registerMoney } from './services/payouts-setup.mts';
@@ -25,15 +28,21 @@ import { bootGrowth, registerGrowth } from './services/registries-provider.mts';
 import { FACT_HOOKS, GOAL_EVALUATOR } from './services/registries-tokens.mts';
 import type { RequestQueue } from './services/requests.mts';
 import { PARTNER_LINK_KINDS, PartnerSignIn } from './services/sign-in.mts';
-import { PARTNER_ACCESS_HOOKS, PARTNER_ACCOUNTS, PARTNER_LEAVES, PARTNER_MEMBERS, PARTNER_SIGN_IN, PARTNERS } from './tokens.mts';
+import { PARTNER_ACCESS_HOOKS, PARTNER_ACCOUNTS, PARTNER_CAMPAIGNS, PARTNER_LEAVES, PARTNER_MEMBERS, PARTNER_SIGN_IN, PARTNERS } from './tokens.mts';
 
 const cfgOf = (app: Container): PartnersConfig => app.get(CONFIG).section<PartnersConfig>('partners');
 const releases = new WeakMap<App, Array<() => void>>();
 const AUDIENCE_PEER = '@launchwrighthq/audience';
+const PAYMENTS_PEER = '@launchwrighthq/payments';
 
 /** The members of `@launchwrighthq/audience` that `partners` reads. */
 interface AudiencePeer {
   readonly AUDIENCE_SOURCES: Token<Parameters<typeof registerPartnerSource>[0]>;
+}
+
+/** The member of `@launchwrighthq/payments` that `partners` reads: the dated rates of `FX`. */
+interface PaymentsPeer {
+  readonly FX: Token<CampaignRates>;
 }
 
 /** Marks a write to a partner, so the next twin read of it misses the cache. */
@@ -64,6 +73,23 @@ function bindServices(app: App, cfg: PartnersConfig): void {
         invite: (partner, userId, mintedBy, opts) => c.get(PARTNER_SIGN_IN).invite(partner, userId, mintedBy, opts),
       }),
   );
+  app.singleton(
+    PARTNER_CAMPAIGNS,
+    (c) =>
+      new CampaignService(c.get(DB), {
+        audit: () => c.get(AUDIT),
+        rates: () => (c.has(CAMPAIGN_RATES) ? c.get(CAMPAIGN_RATES) : undefined),
+        tags: () => c.get(PARTNER_TAGS),
+        clock: c.get(CLOCK),
+      }),
+  );
+}
+
+/** Binds `CAMPAIGN_RATES` to `FX` of `payments` when that module is installed and no provider bound the rates. */
+async function bindRates(app: App): Promise<void> {
+  if (app.has(CAMPAIGN_RATES)) return;
+  const payments = await optionalPeer<PaymentsPeer>(PAYMENTS_PEER, () => import(/* @vite-ignore */ PAYMENTS_PEER));
+  if (payments !== undefined && app.has(payments.FX)) app.instance(CAMPAIGN_RATES, app.get(payments.FX));
 }
 
 /** Adds the outbox listeners of the facts and the ledger, and the goal sweep. Gives the releases. */
@@ -80,7 +106,7 @@ function bootMoneyAndGrowth(app: App): Array<() => void> {
 }
 
 /**
- * Registers the operator leaves `partners.*`, binds `PARTNER_LEAVES` and `PARTNER_ACCESS_HOOKS`
+ * Registers the operator leaves `partners.*` and `campaigns.read`, binds `PARTNER_LEAVES` and `PARTNER_ACCESS_HOOKS`
  * (unless an earlier provider bound one), `PARTNERS`, `PARTNER_MEMBERS`, `PARTNER_SIGN_IN` and
  * `PARTNER_ACCOUNTS`. It registers the console kind `partner` twice: in `auth`, with its cookie,
  * its host, its five link kinds, the principal resolver and the rate buckets; and in `console`,
@@ -93,7 +119,8 @@ function bootMoneyAndGrowth(app: App): Array<() => void> {
  * postbacks, deliveries, tags and the pixel drivers, and adds the delivery fact hook and the goal
  * guard. Boot adds the fact hooks, the outbox listeners of the facts and the ledger, the goal
  * sweep, the ports of `webhooks` and `secrets`, the reconcile and retention tasks, and the Partner
- * source of `audience` when that module is installed.
+ * source of `audience` when that module is installed. `PARTNER_CAMPAIGNS` converts spend through
+ * `CAMPAIGN_RATES`, which boot binds to `FX` of `payments` when that module is installed.
  */
 export const partnersProvider = provider({
   name: 'partners',
@@ -102,6 +129,7 @@ export const partnersProvider = provider({
   register(app) {
     const cfg = cfgOf(app);
     app.get(PERMISSIONS).register(partnersPermissions);
+    app.get(PERMISSIONS).register(campaignsPermissions);
     if (!app.has(PARTNER_LEAVES)) app.instance(PARTNER_LEAVES, new PartnerLeafRegistry());
     if (!app.has(PARTNER_ACCESS_HOOKS)) app.instance(PARTNER_ACCESS_HOOKS, new AccessHookRegistry());
     bindServices(app, cfg);
@@ -123,6 +151,7 @@ export const partnersProvider = provider({
   async boot(app) {
     const held = bootMoneyAndGrowth(app);
     await bootIntegrations(app);
+    await bindRates(app);
     const audience = await optionalPeer<AudiencePeer>(AUDIENCE_PEER, () => import(/* @vite-ignore */ AUDIENCE_PEER));
     if (audience !== undefined && app.has(audience.AUDIENCE_SOURCES)) registerPartnerSource(app.get(audience.AUDIENCE_SOURCES));
     releases.set(app, held);

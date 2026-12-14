@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PartnerView } from '../../../../src/console/index.mts';
 import { PARTNER_LEAF_NAMES } from '../../../../src/services/leaves.mts';
 import { mountOperator, TENANT } from '../../../support/console.tsx';
+import { CAMPAIGN_ID, CAMPAIGN_LIST, makeCampaign, makeCampaignPage, makeFigures } from '../../../support/console/campaign-pages.mts';
 import { LINK_OPTIONS, makeLink, makeOverview, makeSettlements } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => {
@@ -104,5 +105,24 @@ describe('Partner page', () => {
     mountOperator('/partners/mila-reads/settings', ['partners.read', 'partners.write'], { 'GET /partners/mila-reads': MILA });
     expect(await screen.findByRole('button', { name: 'Remove partner' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Log in as' })).toBeNull();
+  });
+
+  it('opens a campaign page of the Campaigns tab with our net and our ROAS', async () => {
+    const our = makeFigures({ our: { netMinor: 631380, netPerLeadMinor: 1532, roasBp: 33950 } });
+    const page = makeCampaignPage({ campaign: makeCampaign({ range: our, figures: our }), byLink: makeCampaignPage().byLink.map((r) => ({ ...r, ourNetMinor: 100 })) });
+    mountOperator('/partners/mila-reads/campaigns', ALL, {
+      'GET /partners/mila-reads': MILA,
+      'GET /partners/mila-reads/campaigns': CAMPAIGN_LIST,
+      [`GET /partners/mila-reads/campaigns/${CAMPAIGN_ID}`]: page,
+    });
+    const grid = await screen.findByRole('table', { name: 'Campaigns' });
+    const row = (await within(grid).findByText('Winter push')).closest('tr') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Row actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open' }));
+    const tiles = await screen.findByRole('group', { name: 'Performance' });
+    expect(within(tiles).getByText('$6,313.80')).toBeTruthy();
+    expect(within(tiles).getByText('339.5%')).toBeTruthy();
+    expect(screen.getByText('Operator view')).toBeTruthy();
+    expect([...screen.getByRole('table', { name: 'By link' }).querySelectorAll('th')].at(-1)?.textContent).toBe('Our net');
   });
 });

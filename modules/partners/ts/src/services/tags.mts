@@ -1,11 +1,10 @@
-// The tags of a partner on its links and integrations: one vocabulary for every kind, set by name
-// per row, counted per kind and deleted as a whole. The kind `campaigns` is reserved for the
-// campaigns of a later release: its rows count, and a write to it is refused until then.
+// The tags of a partner on its links, integrations and campaigns: one vocabulary for every kind,
+// set by name per row, counted per kind and deleted as a whole.
 import type { AuditLog } from '@launchwrighthq/audit';
 import type { Db, WriteOptions } from '@launchwrighthq/db';
 import type { Actor } from '@launchwrighthq/kernel';
 import { and, asc, count, eq, inArray, isNull } from 'drizzle-orm';
-import { integrations, links, type PartnerRow, TAG_KINDS, type TagKind, tagRows, tags } from '../schema.mts';
+import { campaigns, integrations, links, type PartnerRow, TAG_KINDS, type TagKind, tagRows, tags } from '../schema.mts';
 import { partnerError } from './errors.mts';
 import { lockPartner } from './links-rules.mts';
 
@@ -14,8 +13,8 @@ export const TAGS_MAX = 200;
 export const TAGS_PER_ROW_MAX = 20;
 export const TAG_NAME_MAX = 32;
 
-/** The kinds that a write may tag in this release. */
-export const WRITABLE_TAG_KINDS: readonly TagKind[] = ['links', 'integrations'];
+/** The kinds that a write may tag. */
+export const WRITABLE_TAG_KINDS: readonly TagKind[] = ['links', 'integrations', 'campaigns'];
 
 export interface TagRef {
   id: string;
@@ -175,6 +174,10 @@ export class TagService {
   private async owns(tx: Db, partnerId: string, kind: TagKind, rowId: string): Promise<boolean> {
     if (kind === 'links') {
       const [row] = await tx.select({ id: links.id }).from(links).where(and(eq(links.partnerId, partnerId), eq(links.id, rowId)));
+      return row !== undefined;
+    }
+    if (kind === 'campaigns') {
+      const [row] = await tx.select({ id: campaigns.id }).from(campaigns).where(and(eq(campaigns.partnerId, partnerId), eq(campaigns.id, rowId)));
       return row !== undefined;
     }
     const [row] = await tx

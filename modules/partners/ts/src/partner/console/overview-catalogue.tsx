@@ -4,6 +4,7 @@
 // in `<PartnerWidgetsContext.Provider value={[...]}>`.
 import { defineWidget, type WidgetDef, type WidgetFilter, type WidgetInput } from '@launchwrighthq/console/react';
 import { createContext } from 'react';
+import { CAMPAIGN_PLACEHOLDER, CampaignsWidget, CampaignWidget, campaignFilter } from './campaign-widgets.tsx';
 import { FIRST_RANGE, PARTNER_RANGES } from './figures.tsx';
 import {
   ByLinkWidget,
@@ -33,6 +34,8 @@ export interface PartnerWidget {
   size: WidgetSize;
   /** The board holds more than one, each with its own filters. */
   repeatable?: boolean;
+  /** The drawer asks for the value of the first filter before Add, such as the campaign of the Campaign widget. */
+  pickFirst?: boolean;
 }
 
 /** The widgets of the product, after the framework widgets. A later widget with the same id wins. */
@@ -64,13 +67,25 @@ export const PARTNER_WIDGETS: readonly PartnerWidget[] = [
     { leaves: ['payments.read'], feature: 'payments', size: 4 },
   ),
   partnerWidget({ id: 'partner.link', title: 'Link', hint: 'The counters and the funnel of one link.', placeholder: TILES_PLACEHOLDER, component: LinkWidget }, { leaves: ['links.read'], size: 2, repeatable: true }),
+  partnerWidget(
+    { id: 'partner.campaigns', title: 'Campaigns', hint: 'Spend, leads, CPL, return and profit of live campaigns.', placeholder: CAMPAIGN_PLACEHOLDER, component: CampaignsWidget },
+    { leaves: ['campaigns.read'], size: 4 },
+  ),
+  {
+    def: defineWidget({ id: 'partner.campaign', title: 'Campaign', hint: "One campaign's tiles, spend and leads. Pick a campaign.", permission: 'campaigns.read', placeholder: CAMPAIGN_PLACEHOLDER, component: CampaignWidget }),
+    leaves: ['campaigns.read'],
+    size: 4,
+    repeatable: true,
+    pickFirst: true,
+  },
 ];
 
 /** The layout of a person who never saved one. */
 export const DEFAULT_LAYOUT: readonly string[] = ['partner.payouts', 'partner.tiles', 'partner.conversion', 'partner.daily', 'partner.users-daily', 'partner.payments', 'partner.geo', 'partner.by-link'];
 
-/** The widget with the link select filled from the links of the partner. */
-export function withLinkFilter(w: PartnerWidget, linkOptions: WidgetFilter['options']): PartnerWidget {
+/** The widget with the link select filled from the links of the partner, or the campaign select from its campaigns. */
+export function withLinkFilter(w: PartnerWidget, linkOptions: WidgetFilter['options'], campaignOptions: WidgetFilter['options'] = []): PartnerWidget {
+  if (w.def.id === 'partner.campaign') return { ...w, def: defineWidget({ ...w.def, filters: [campaignFilter(campaignOptions)] }) };
   if (w.def.id !== 'partner.link') return w;
   const filter: WidgetFilter = { key: 'link', label: 'Link', options: [{ value: '', label: 'Pick a link' }, ...linkOptions], default: '' };
   return { ...w, def: defineWidget({ ...w.def, filters: [filter] }) };

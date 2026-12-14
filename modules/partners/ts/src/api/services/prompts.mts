@@ -37,6 +37,15 @@ export const FRAMEWORK_PROMPTS: readonly PartnerPrompt[] = [
       `Call stats_totals and stats_breakdown by country with range ${rangeOf(args)}.${linkOf(args)} Give the share of new users of each country and say which sources grow.`,
   },
   {
+    name: 'campaign_roi',
+    title: 'Return on my campaigns',
+    description: 'Compare the campaigns by cost per lead, cost per payer, return, ROI and payback, and name the best and the weakest.',
+    arguments: [RANGE_ARGS[0] as (typeof RANGE_ARGS)[number]],
+    tools: ['campaigns_list', 'campaigns_get'],
+    text: (args) =>
+      `Call campaigns_list with range ${rangeOf(args)}. Rank the campaigns by ROI and by cost per lead. Call campaigns_get for the best and the weakest, and give the payback day and the LTV by lead age of each. Money is in USD minor units: divide by 100. End with one change for the weakest campaign.`,
+  },
+  {
     name: 'weekly_report',
     title: 'Weekly report',
     description: 'The figures of the last 7 days against the 7 days before, with the goals met.',

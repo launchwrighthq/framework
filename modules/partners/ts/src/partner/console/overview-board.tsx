@@ -4,8 +4,9 @@
 // Undo, the grip drags a widget onto another, the corner button resizes, and Reset goes back to the
 // default. The operator sees the default layout, read only.
 import { type ConsoleRange, usePreference, type WidgetFilter, WidgetFrame, type WidgetProps, widgetChoice } from '@launchwrighthq/console/react';
-import { Alert, Button, Input, Sheet } from '@launchwrighthq/ui/react';
+import { Alert, Button, Input, Select, Sheet } from '@launchwrighthq/ui/react';
 import { type ReactNode, useContext, useState } from 'react';
+import { useCampaignOptions } from './campaign-widgets.tsx';
 import { useLinks } from './grid-filters.tsx';
 import { BOARD_MAX, DEFAULT_LAYOUT, PARTNER_WIDGETS, type PartnerWidget, PartnerWidgetsContext, type WidgetSize, withLinkFilter } from './overview-catalogue.tsx';
 import { usePartnerScope } from './scope.tsx';
@@ -37,9 +38,10 @@ function useAvailable(): PartnerWidget[] {
   const scope = usePartnerScope();
   const product = useContext(PartnerWidgetsContext);
   const options: WidgetFilter['options'] = useLinks().map((l) => ({ value: l.id, label: `${l.name} (c${l.code})` }));
+  const campaigns = useCampaignOptions();
   const byId = new Map<string, PartnerWidget>();
   for (const w of [...PARTNER_WIDGETS, ...product]) {
-    if (w.leaves.every(scope.canRead) && (w.feature === undefined || scope.hasFeature(w.feature))) byId.set(w.def.id, withLinkFilter(w, options));
+    if (w.leaves.every(scope.canRead) && (w.feature === undefined || scope.hasFeature(w.feature))) byId.set(w.def.id, withLinkFilter(w, options, campaigns));
   }
   return [...byId.values()];
 }
@@ -60,8 +62,32 @@ const freshKey = (id: string, items: readonly BoardItem[]): string => {
 interface DrawerProps {
   available: readonly PartnerWidget[];
   items: readonly BoardItem[];
-  onAdd: (w: PartnerWidget) => void;
+  onAdd: (w: PartnerWidget, filters?: Record<string, string>) => void;
   onClose: () => void;
+}
+
+/** One widget of the drawer. A widget that picks first holds Add until its first filter has a value. */
+function DrawerItem({ w, placed, full, onAdd }: { w: PartnerWidget; placed: boolean; full: boolean; onAdd: DrawerProps['onAdd'] }): ReactNode {
+  const filter = w.pickFirst === true ? w.def.filters?.[0] : undefined;
+  const [pick, setPick] = useState('');
+  return (
+    <li>
+      <span>
+        <strong>{w.def.title}</strong>
+        {w.def.hint !== undefined ? <small>{w.def.hint}</small> : null}
+        {filter !== undefined && !placed ? <Select label={filter.label} options={[...filter.options]} value={pick} onChange={(e) => setPick(e.currentTarget.value)} /> : null}
+      </span>
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={full || placed || (filter !== undefined && pick === '')}
+        aria-label={`Add ${w.def.title}`}
+        onClick={() => onAdd(w, filter === undefined ? undefined : { [filter.key]: pick })}
+      >
+        {placed ? 'On the board' : 'Add'}
+      </Button>
+    </li>
+  );
 }
 
 /** The drawer of Add widget: a search over the widgets the viewer may add. */
@@ -74,20 +100,9 @@ function AddDrawer({ available, items, onAdd, onClose }: DrawerProps): ReactNode
     <Sheet open onClose={onClose} title="Add widget" description={full ? `The board holds ${BOARD_MAX} widgets at most.` : 'Each widget keeps its own range.'}>
       <Input label="Search widgets" type="search" value={q} onChange={(e) => setQ(e.currentTarget.value)} />
       <ul className="lw-partners-drawer-list" aria-label="Widgets">
-        {shown.map((w) => {
-          const placed = w.repeatable !== true && items.some((i) => i.id === w.def.id);
-          return (
-            <li key={w.def.id}>
-              <span>
-                <strong>{w.def.title}</strong>
-                {w.def.hint !== undefined ? <small>{w.def.hint}</small> : null}
-              </span>
-              <Button variant="secondary" size="sm" disabled={full || placed} aria-label={`Add ${w.def.title}`} onClick={() => onAdd(w)}>
-                {placed ? 'On the board' : 'Add'}
-              </Button>
-            </li>
-          );
-        })}
+        {shown.map((w) => (
+          <DrawerItem key={w.def.id} w={w} placed={w.repeatable !== true && items.some((i) => i.id === w.def.id)} full={full} onAdd={onAdd} />
+        ))}
       </ul>
     </Sheet>
   );
@@ -135,7 +150,7 @@ function useBoard(available: readonly PartnerWidget[], readOnly: boolean) {
     ready: readOnly || pref.ready,
     removed,
     change: (item: BoardItem) => save(items.map((i) => (i.key === item.key ? item : i))),
-    add: (w: PartnerWidget) => save([...items, { key: freshKey(w.def.id, items), id: w.def.id, size: w.size }].slice(0, BOARD_MAX)),
+    add: (w: PartnerWidget, filters?: Record<string, string>) => save([...items, { key: freshKey(w.def.id, items), id: w.def.id, size: w.size, ...(filters === undefined ? {} : { filters }) }].slice(0, BOARD_MAX)),
     remove(key: string) {
       const at = items.findIndex((i) => i.key === key);
       const item = items[at];
@@ -214,8 +229,8 @@ export function PartnerBoard({ lead, readOnly = false }: BoardProps): ReactNode 
           available={available}
           items={board.items}
           onClose={() => setAdding(false)}
-          onAdd={(w) => {
-            board.add(w);
+          onAdd={(w, filters) => {
+            board.add(w, filters);
             setAdding(false);
           }}
         />

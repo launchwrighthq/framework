@@ -28,9 +28,9 @@ describe('PUT /v1/partner-console/tags/rows', () => {
     ]);
   });
 
-  it('answers 400 to a campaign row while campaigns are not built', async () => {
+  it('answers 404 to a campaign row that the partner lacks', async () => {
     const res = await kind('/tags/rows', { kind: 'campaigns', rowId: crypto.randomUUID(), names: ['x'] }, 'PUT');
-    expect([res.status, (await res.json()).error.code]).toEqual([400, 'partners.tag.kind']);
+    expect([res.status, (await res.json()).error.code]).toEqual([404, 'partners.tag.row']);
   });
 });
 

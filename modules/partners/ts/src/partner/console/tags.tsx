@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The tags of the partner pages: the tag cell of a row with its editor (pick, search, create), the
-// Manage tags dialog with the count of each kind and delete, and the Tags filter of a grid. Links
-// and integrations read one vocabulary.
+// Manage tags dialog with the count of each kind and delete, and the Tags filter of a grid. Links,
+// integrations and campaigns read one vocabulary.
 import { type Poll, useConfirm, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Badge, Button, Checkbox, Dialog, Input, Popover, Select } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
@@ -16,8 +16,8 @@ export interface TagView extends TagRef {
   counts: { links: number; integrations: number; campaigns: number };
 }
 
-/** The kinds that a row editor writes in this release. */
-export type TagKind = 'links' | 'integrations';
+/** The kinds that a row editor writes. */
+export type TagKind = 'links' | 'integrations' | 'campaigns';
 
 const TAG_REFUSALS: Record<string, string> = {
   'partners.tag.name': 'A tag name has 1 to 32 characters.',
@@ -26,13 +26,13 @@ const TAG_REFUSALS: Record<string, string> = {
   'partners.tag.in_use': 'The tag is on a row that you cannot change.',
 };
 
-/** The tags of the partner. Skipped for a viewer who reads neither links nor integrations. */
+/** The tags of the partner. Skipped for a viewer who reads no tagged kind. */
 export function useTags(): Poll<{ rows: TagView[] }> {
   const { client } = useConsole();
   const scope = usePartnerScope();
   return usePoll((signal) => client.get<{ rows: TagView[] }>(scope.path('/tags'), undefined, signal), null, {
     key: scope.path(''),
-    skip: !scope.canRead('links.read') && !scope.canRead('integrations.read'),
+    skip: !scope.canRead('links.read') && !scope.canRead('integrations.read') && !scope.canRead('campaigns.read'),
   });
 }
 
@@ -118,7 +118,7 @@ export function ManageTagsDialog({ tags, onChanged, onClose }: { tags: Poll<{ ro
   const typed = search.trim();
   const shown = rows.filter((t) => t.name.toLowerCase().includes(typed.toLowerCase()));
   const ask = async (t: TagView): Promise<void> => {
-    const body = `It leaves ${t.counts.links} links and ${t.counts.integrations} integrations, and every saved Tags filter.`;
+    const body = `It leaves ${t.counts.links} links, ${t.counts.integrations} integrations and ${t.counts.campaigns} campaigns, and every saved Tags filter.`;
     if (await confirm({ title: `Delete the tag ${t.name}?`, body, confirmLabel: 'Delete', danger: true })) await remove.run(t.id);
   };
   return (
@@ -135,6 +135,7 @@ export function ManageTagsDialog({ tags, onChanged, onClose }: { tags: Poll<{ ro
             <th>Tag</th>
             <th>Links</th>
             <th>Integrations</th>
+            <th>Campaigns</th>
             <th aria-label="Delete" />
           </tr>
         </thead>
@@ -146,6 +147,7 @@ export function ManageTagsDialog({ tags, onChanged, onClose }: { tags: Poll<{ ro
               </td>
               <td>{t.counts.links}</td>
               <td>{t.counts.integrations}</td>
+              <td>{t.counts.campaigns}</td>
               <td>
                 <Button variant="ghost" size="sm" aria-label={`Delete ${t.name}`} disabled={remove.busy} onClick={() => void ask(t)}>
                   Delete

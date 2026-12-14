@@ -17,10 +17,10 @@ describe('TagService.setRow', () => {
     expect(await w.tags.rowsNamed(partner.id, 'links', 'SUMMER  SALE')).toEqual([link]);
   });
 
-  it('refuses a campaign row, a foreign row and too many tags', async () => {
+  it('refuses a row that is no campaign, a foreign row and too many tags', async () => {
     const [mine, other] = [await insertPartner(w.db), await insertPartner(w.db)];
     const foreign = await insertLink(w.db, other);
-    await expect(w.tags.setRow(mine, 'campaigns', foreign, ['x'], ACTOR)).rejects.toMatchObject({ code: 'partners.tag.kind' });
+    await expect(w.tags.setRow(mine, 'campaigns', foreign, ['x'], ACTOR)).rejects.toMatchObject({ status: 404, code: 'partners.tag.row' });
     await expect(w.tags.setRow(mine, 'links', foreign, ['x'], ACTOR)).rejects.toMatchObject({ status: 404, code: 'partners.tag.row' });
     const link = await insertLink(w.db, mine);
     const many = Array.from({ length: TAGS_PER_ROW_MAX + 1 }, (_, i) => `t${i}`);

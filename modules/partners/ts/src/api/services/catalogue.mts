@@ -16,6 +16,7 @@ export const API_GROUPS = {
   links: 'Links',
   stats: 'Stats',
   content: 'Content',
+  campaigns: 'Campaigns',
   users: 'Users',
   payments: 'Payments and payouts',
   events: 'Events and deliveries',

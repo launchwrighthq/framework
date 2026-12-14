@@ -6,6 +6,7 @@ import { moduleRoutes, type ModuleRouteTable } from '@launchwrighthq/http';
 import type { App } from '@launchwrighthq/kernel';
 import { mountApiTwins } from '../api/http/keys.mts';
 import { PARTNER_API } from '../api/tokens.mts';
+import { mountCampaignTwins } from '../http/campaigns-routes.mts';
 import { mountDeliveryTwins } from '../http/deliveries.mts';
 import { mountEventTwins } from '../http/events.mts';
 import { mountGoalTwins } from '../http/goals.mts';
@@ -42,7 +43,7 @@ export {
  * The route tables of the partner console. Call it after `app.boot()`.
  * - Twin routes under `/v1/partner-console` for a member with the leaf of the page, and the same
  *   handlers at `/v1/console/partners/:slug` for an operator with `partners.read` or
- *   `partners.write`: `/members`, `/overview`, `/links`, `/goals`, `/events`, `/users`,
+ *   `partners.write`: `/members`, `/overview`, `/links`, `/campaigns`, `/goals`, `/events`, `/users`,
  *   `/payments` (switch `payments`), `/settlements` with its quote and request, and
  *   `/requests/:id/withdraw`, `/integrations`, `/deliveries`, `/tags`, and with `partnerApiProvider`
  *   `/api-access`, `/api-keys`, `/apps` and `/api-docs`. An operator reads the money pages and
@@ -59,6 +60,7 @@ export function partnerConsoleRoutes(app: App): ModuleRouteTable[] {
     t.mountTwin('/members/:id', removeMember, { leaf: 'members.write', operator: 'partners.write' });
     mountOverviewTwins(t);
     mountLinkTwins(t);
+    mountCampaignTwins(t);
     mountGoalTwins(t);
     mountEventTwins(t);
     mountUserTwins(t);

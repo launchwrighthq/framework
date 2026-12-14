@@ -1,4 +1,4 @@
-// The twin routes of the Overview dashboard: `GET /overview?range&bot&link&section` answers one
+// The twin routes of the Overview dashboard: `GET /overview?range&bot&link&campaign&section` answers one
 // part, so a slow part fails alone, and `GET /overview/bots` gives the options of the bot filter.
 // A bot filter narrows every part to the links of one bot; until custom bots, a bot is a link of
 // kind `bot`.
@@ -12,12 +12,13 @@ import { links, type PartnerRow } from '../schema.mts';
 import { partnerError } from '../services/errors.mts';
 import { rangeField, rangeWindow, type Window } from '../services/facts-range.mts';
 import { FUNNELS, PARTNER_FUNNELS } from '../services/registries-tokens.mts';
+import { CAMPAIGN_SECTIONS, campaignPart, campaignWidgetFields, isCampaignSection } from './campaign-widgets.mts';
 import { activeOf, byLinkOf, dailyOf, geoOf, type PartQuery, paymentsOf, priorWindow, tilesOf } from './overview-parts.mts';
 
 const twin = twinEndpoints<PartnerOrg>();
 
 /** The parts of the Overview. Each widget reads one. */
-export const OVERVIEW_SECTIONS = ['tiles', 'active', 'daily', 'funnels', 'geo', 'payments', 'links'] as const;
+export const OVERVIEW_SECTIONS = ['tiles', 'active', 'daily', 'funnels', 'geo', 'payments', 'links', ...CAMPAIGN_SECTIONS] as const;
 export type OverviewSection = (typeof OVERVIEW_SECTIONS)[number];
 
 const tilesSchema = z.object({ opens: z.number(), newUsers: z.number(), goalMet: z.number(), payingUsers: z.number(), payments: z.number(), revenueMinor: z.number() });
@@ -36,6 +37,7 @@ export const overviewSchema = z.object({
   /** Null while the viewer may not see payments: no `payments.read`, or the payments switch of the partner is off. */
   payments: z.object({ days: z.array(z.object({ day: z.string(), payments: z.number(), revenueMinor: z.number(), earnedMinor: z.number() })), model: z.string(), shareBp: z.number() }).nullable().optional(),
   links: z.array(z.object({ id: z.string(), code: z.number(), name: z.string(), opens: z.number(), newUsers: z.number(), paying: z.number(), revenueMinor: z.number() })).optional(),
+  ...campaignWidgetFields,
 });
 export type OverviewView = z.infer<typeof overviewSchema>;
 
@@ -58,7 +60,7 @@ async function narrowing(db: Db, partner: PartnerRow, input: { link?: string | u
 
 type Reader = (ctx: { db: Db; q: PartQuery; scope: PartnerScope; now: Date; funnels: () => Promise<OverviewView['funnels']> }) => Promise<Partial<OverviewView>>;
 
-const READERS: Record<OverviewSection, Reader> = {
+const READERS: Record<Exclude<OverviewSection, (typeof CAMPAIGN_SECTIONS)[number]>, Reader> = {
   async tiles({ db, q, now }) {
     const prior = priorWindow(q.window, now);
     const [tiles, before] = await Promise.all([tilesOf(db, q), prior === null ? Promise.resolve(undefined) : tilesOf(db, { ...q, window: prior })]);
@@ -78,7 +80,7 @@ const READERS: Record<OverviewSection, Reader> = {
 export const getOverview = twin({
   id: 'overview.get',
   summary: 'One part of the Overview dashboard in a range, narrowed to a bot or a link',
-  input: z.object({ range: rangeField, section: z.enum(OVERVIEW_SECTIONS), bot: z.uuid().optional(), link: z.uuid().optional() }),
+  input: z.object({ range: rangeField, section: z.enum(OVERVIEW_SECTIONS), bot: z.uuid().optional(), link: z.uuid().optional(), campaign: z.uuid().optional() }),
   output: overviewSchema,
   async handle({ ctx, scope, input }) {
     const db = ctx.get(DB);
@@ -92,7 +94,10 @@ export const getOverview = twin({
       const names = ctx.get(FUNNELS).list().map((f) => f.name);
       return Promise.all(names.map((funnel) => reader.read(partner.id, { funnel, window, goals, ...(q.linkId !== null ? { linkId: q.linkId } : {}) })));
     };
-    const part = await READERS[input.section]({ db, q, scope, now, funnels });
+    const section = input.section;
+    const part = isCampaignSection(section)
+      ? await campaignPart(ctx, scope, partner, { section, range: input.range, campaign: input.campaign, linkId: q.linkId })
+      : await READERS[section]({ db, q, scope, now, funnels });
     return { section: input.section, currency: partner.currency, ...part };
   },
 });

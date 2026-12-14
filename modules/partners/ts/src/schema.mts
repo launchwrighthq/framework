@@ -541,7 +541,7 @@ export const deliveryPauses = table(
   (t) => [uniqueIndex('partners_delivery_pauses_partner').on(t.partnerId)],
 );
 
-/** The kinds of row that carry tags. `campaigns` is for the campaigns of a later release. */
+/** The kinds of row that carry tags. */
 export const TAG_KINDS = ['links', 'integrations', 'campaigns'] as const;
 export type TagKind = (typeof TAG_KINDS)[number];
 
@@ -650,5 +650,122 @@ export type PartnerApiKeyRow = typeof partnerApiKeys.$inferSelect;
 /** The tables of the partner API. */
 export const partnerApiTables = [partnerApiKeys, partnerApiConfirmations];
 
+/** Where the spend of a campaign comes from: typed by the partner, or fed by the network of its ads. */
+export const CAMPAIGN_SPEND_SOURCES = ['manual', 'imported'] as const;
+export type CampaignSpendSource = (typeof CAMPAIGN_SPEND_SOURCES)[number];
+
+/** How a manual campaign spends: one figure spread evenly over its days, or a figure per day. */
+export const CAMPAIGN_SPLITS = ['even', 'daily'] as const;
+export type CampaignSplit = (typeof CAMPAIGN_SPLITS)[number];
+
+/**
+ * One paid campaign of a partner: what it spent, over which UTC days and through which links. Days
+ * are `YYYY-MM-DD` text. A null end runs open. Archive is final: an archived campaign changes no
+ * more, and its leads stay its own.
+ */
+export const campaigns = table(
+  'partners',
+  'campaigns',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    partnerId: uuid().notNull(),
+    /** 1 to 60 characters. */
+    name: col.text(),
+    startsOn: col.text(),
+    endsOn: col.text().nullable(),
+    /** `manual` or `imported`. It never changes. */
+    spendSource: col.text().default('manual'),
+    /** `even` or `daily`. An imported campaign is `daily`. */
+    spendSplit: col.text().default('even'),
+    /** The currency that the partner typed the spend in. The spend days convert it to USD. */
+    currency: col.currency().default('USD'),
+    /**
+     * The typed figure in minor units of `currency`, as decimal digits, since 18 decimals of ETH pass
+     * a bigint: a budget with an end day, the spend so far without one. `0` for `daily`.
+     */
+    amountMinor: col.text().default('0'),
+    /** The ad network of an imported campaign, such as `meta`. */
+    network: col.text().nullable(),
+    /** The id of the campaign at its network. */
+    externalId: col.text().nullable(),
+    createdBy: col.text(),
+    createdAt: col.createdAt(),
+    updatedAt: col.updatedAt(),
+    archivedAt: col.timestamp().nullable(),
+  },
+  (t) => [
+    index('partners_campaigns_partner').on(t.partnerId, t.startsOn),
+    check('partners_campaigns_source', sql`spend_source in ('manual', 'imported')`),
+    check('partners_campaigns_split', sql`spend_split in ('even', 'daily')`),
+    check('partners_campaigns_days', sql`ends_on is null or ends_on >= starts_on`),
+  ],
+);
+
+/**
+ * The spend of one campaign on one UTC day in USD minor units, with the amount (minor units as
+ * decimal digits), the currency, the rate as its source quoted it (`usd_per_unit` or `per_usd`) and
+ * the day of that rate. A missing rate day took the nearest earlier day. An absent day spent nothing.
+ */
+export const campaignSpendDays = table(
+  'partners',
+  'campaign_spend_days',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    campaignId: uuid().notNull(),
+    day: col.text(),
+    usdMinor: col.money(),
+    currency: col.currency(),
+    amountMinor: col.text(),
+    rate: col.text(),
+    rateQuoted: col.text(),
+    rateDay: col.text(),
+    /** The network counts of the day, when the source gave them. */
+    impressions: col.integer().nullable(),
+    clicks: col.integer().nullable(),
+  },
+  (t) => [uniqueIndex('partners_campaign_spend_days_day').on(t.campaignId, t.day)],
+);
+
+/** The links of a campaign. No link sits in two campaigns whose days overlap; the save checks it under the partner lock. */
+export const campaignLinks = table(
+  'partners',
+  'campaign_links',
+  { id: col.id(), tenantId: col.tenantId(), campaignId: uuid().notNull(), linkId: uuid().notNull() },
+  (t) => [uniqueIndex('partners_campaign_links_pair').on(t.campaignId, t.linkId), index('partners_campaign_links_link').on(t.linkId)],
+);
+
+/**
+ * The ads that an imported campaign launched at its network. A claim reaches an ad by its click id
+ * (the network fills its ad id) or, for a network that fills a click id of its own, by the link of
+ * the ad: one link per ad.
+ */
+export const campaignAds = table(
+  'partners',
+  'campaign_ads',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    campaignId: uuid().notNull(),
+    network: col.text(),
+    externalAdsetId: col.text(),
+    externalAdId: col.text(),
+    linkId: uuid(),
+    createdAt: col.createdAt(),
+  },
+  (t) => [
+    uniqueIndex('partners_campaign_ads_network_ad').on(t.network, t.externalAdId),
+    uniqueIndex('partners_campaign_ads_link').on(t.linkId).where(sql`link_id is not null`),
+    index('partners_campaign_ads_campaign').on(t.campaignId),
+  ],
+);
+
+export type CampaignRow = typeof campaigns.$inferSelect;
+export type CampaignSpendDayRow = typeof campaignSpendDays.$inferSelect;
+
+/** The tables of campaigns. */
+export const campaignTables = [campaigns, campaignSpendDays, campaignLinks, campaignAds];
+
 /** Every table of the module. */
-export const partnersTables = [partners, members, ...moneyTables, ...growthTables, ...integrationTables, ...partnerApiTables];
+export const partnersTables = [partners, members, ...moneyTables, ...growthTables, ...integrationTables, ...partnerApiTables, ...campaignTables];
