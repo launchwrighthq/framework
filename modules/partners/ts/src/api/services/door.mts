@@ -1,7 +1,7 @@
 // The door of the partner API: who calls, for which partner, with which leaves. A key acts as the
 // person who made it, and an OAuth token as the person who granted it; the door reads the partner
-// and the person again on each call. Refusals: 401 an unknown key, token or person, 403 a partner
-// that is off, 404 a route that the caller may not see, 429 over a limit.
+// and the person again on each call. Refusals: 401 an unknown key, token or person or the API switch
+// off, 403 a partner that is off, 404 a route that the caller may not see, 429 over a limit.
 import { bearerOf } from '@launchwrighthq/api';
 import { TENANT_SCOPE, tenantScope } from '@launchwrighthq/db';
 import { type GuardResult, HttpError, type Middleware, RATE_STORE, type RequestContext, type RouteEntry } from '@launchwrighthq/http';
@@ -44,9 +44,10 @@ async function liveLeaves(ctx: RequestContext, partner: PartnerRow, personId: st
   return member === null ? null : { role: 'member', leaves: registry.setOf(member.permissions) };
 }
 
-/** The caller of a partner and a person, or a refusal: 401 for a removed partner or a lost person, 403 for a partner that is off. */
+/** The caller of a partner and a person, or a refusal: 401 for a removed partner, a lost person or the API switch off, 403 for a partner that is off. */
 async function callerFor(ctx: RequestContext, partner: PartnerRow | null, personId: string, rest: Pick<PartnerCaller, 'access' | 'via' | 'keyId' | 'clientId'>): Promise<PartnerCaller> {
   if (partner === null || partner.status === 'removed') throw unknownCaller();
+  if (!partner.apiEnabled) throw partnerError(401, 'partners.api.off', 'API access is off for this partner.');
   if (partner.status !== 'active') throw partnerError(403, 'partners.api.inactive', 'This partner is switched off.', { partner: partner.slug });
   const live = await liveLeaves(ctx, partner, personId);
   if (live === null) throw unknownCaller();
@@ -54,12 +55,11 @@ async function callerFor(ctx: RequestContext, partner: PartnerRow | null, person
   return { ...rest, partner, personId, role: live.role, leaves: new Set(leaves) };
 }
 
-/** The caller of a partner API key. A key of a partner whose API switch is off is refused as unknown. */
+/** The caller of a partner API key. */
 export async function keyCaller(ctx: RequestContext, key: string, via: PartnerCaller['via']): Promise<PartnerCaller> {
   const row = await ctx.get(PARTNER_API_KEYS).verify(key);
   if (row === undefined) throw unknownCaller();
   const partner = await ctx.get(PARTNERS).get(row.tenantId, row.partnerId);
-  if (partner !== null && !partner.apiEnabled) throw partnerError(401, 'partners.api.off', 'API access is off for this partner.');
   return callerFor(ctx, partner, row.createdBy, { access: row.access as ApiKeyAccess, via, keyId: row.id });
 }
 
@@ -97,7 +97,7 @@ export function callerOf(ctx: RequestContext): PartnerCaller {
 
 /** The scope of the twin handlers for a caller: the person acts, with its live leaves. */
 export function scopeOf(caller: PartnerCaller): PartnerScope {
-  return { kind: PARTNER_KIND, org: orgOf(caller.partner), actorId: caller.personId, accountId: caller.personId, operatorView: false, permissions: caller.leaves };
+  return { kind: PARTNER_KIND, org: orgOf(caller.partner), actorId: caller.personId, accountId: caller.personId, operatorView: false, permissions: caller.leaves, via: caller.via };
 }
 
 /** True when the caller may see and call the entry: its leaf, its switch, and write access for a write. */

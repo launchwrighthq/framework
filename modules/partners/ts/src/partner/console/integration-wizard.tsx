@@ -6,12 +6,11 @@ import { type ConsoleClient, useConsole, useWrite } from '@launchwrighthq/consol
 import { Button, Sheet, Stepper } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { useLinks } from './grid-filters.tsx';
-import { INTEGRATION_REFUSALS, type IntegrationRow, TYPE_LABELS, useLiveGoals } from './integrations-data.tsx';
+import { INTEGRATION_REFUSALS, type IntegrationList, type IntegrationRow, TYPE_LABELS } from './integrations-data.tsx';
 import { isPixelKind, type MapRow, mapRows } from './pixel-options.mts';
 import { PixelStep } from './pixel-step.tsx';
 import { draftOf, type KindOption, newPostback, postbackBody, type PostbackDraft, PostbackStep } from './postback-step.tsx';
 import { usePartnerScope } from './scope.tsx';
-import { useFactKinds } from './user-drawer.tsx';
 import { GoalsStep, type IntegrationDraft, NameStep, TypeStep } from './wizard-steps.tsx';
 
 const idsOf = (settings: Record<string, unknown>): Record<string, string> =>
@@ -78,25 +77,24 @@ function stepReady(d: IntegrationDraft, step: number): boolean {
 
 export interface IntegrationWizardProps {
   integration?: IntegrationRow;
-  /** The fact fields that a postback parameter can send. */
-  fields: readonly string[];
+  /** The answer of `GET /integrations`: the postback fields, the fact kinds, the goals and the pixel options. */
+  options: IntegrationList;
   onClose: () => void;
   /** After a save: the signing secret of a new postbacks integration, else null. */
   onDone: (secret: string | null) => void;
 }
 
-export function IntegrationWizard({ integration, fields, onClose, onDone }: IntegrationWizardProps): ReactNode {
+export function IntegrationWizard({ integration, options, onClose, onDone }: IntegrationWizardProps): ReactNode {
   const { client } = useConsole();
   const scope = usePartnerScope();
   const [draft, setDraft] = useState(() => draftFrom(integration));
   const steps = stepsOf(draft.type);
   const [step, setStep] = useState(integration === undefined ? 0 : steps.length - 1);
   const links = useLinks();
-  const goals = useLiveGoals();
-  const labels = useFactKinds();
-  const kinds: KindOption[] = [...labels].filter(([name]) => !name.startsWith('goal.') || draft.goals.includes(Number(name.slice(5)))).map(([name, label]) => ({ name, label }));
-  const kindNames = [...labels.keys()].filter((k) => !k.startsWith('goal.'));
-  const rows = isPixelKind(draft.type) ? mapRows(draft.type, kindNames, draft.goals, draft.rows) : [];
+  const labels = new Map(options.kinds.map((k) => [k.name, k.label]));
+  const kinds: KindOption[] = options.kinds.filter((k) => !k.name.startsWith('goal.') || draft.goals.includes(Number(k.name.slice(5)))).map((k) => ({ name: k.name, label: k.label }));
+  const kindNames = options.kinds.map((k) => k.name).filter((k) => !k.startsWith('goal.'));
+  const rows = isPixelKind(draft.type) ? mapRows(options.pixel[draft.type], kindNames, draft.goals, draft.rows) : [];
   const change = (patch: Partial<IntegrationDraft>): void => setDraft((d) => ({ ...d, ...patch }));
   const save = useWrite(() => persist(client, scope.path, draft, rows, integration), {
     done: integration === undefined ? 'The integration is added.' : 'The integration is saved.',
@@ -107,10 +105,22 @@ export function IntegrationWizard({ integration, fields, onClose, onDone }: Inte
   const body = (): ReactNode => {
     if (step === 0) return <TypeStep draft={draft} onChange={(p) => change({ ...p, postbacks: p.type === 'postbacks' ? [newPostback()] : [] })} />;
     if (step === 1) return <NameStep draft={draft} links={links} onChange={change} />;
-    if (step === 2) return <GoalsStep draft={draft} goals={goals} onChange={change} />;
-    if (draft.type === 'postbacks') return <PostbackStep integrationId={integration?.id ?? null} drafts={draft.postbacks} fields={fields} kinds={kinds} onChange={(postbacks) => change({ postbacks })} />;
+    if (step === 2) return <GoalsStep draft={draft} goals={options.goals} onChange={change} />;
+    if (draft.type === 'postbacks') return <PostbackStep integrationId={integration?.id ?? null} drafts={draft.postbacks} fields={options.fields} kinds={kinds} onChange={(postbacks) => change({ postbacks })} />;
     if (isPixelKind(draft.type)) {
-      return <PixelStep type={draft.type} draft={draft} rows={rows} credentialSet={integration?.credentialSet ?? false} integrationId={integration?.id ?? null} labels={labels} onChange={change} />;
+      return (
+        <PixelStep
+          type={draft.type}
+          options={options.pixel[draft.type]}
+          draft={draft}
+          rows={rows}
+          allowed={options.allowed}
+          credentialSet={integration?.credentialSet ?? false}
+          integrationId={integration?.id ?? null}
+          labels={labels}
+          onChange={change}
+        />
+      );
     }
     return null;
   };

@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
 // The API and apps tab of the Integrations page: the API switch, the base address and the header,
 // the keys (a new or rotated key shows once), the MCP address with the setup steps of the common
-// clients, and the apps that people of the partner connected through OAuth.
+// clients, and the apps that people of the partner connected through OAuth. The tab shows with the
+// switch off, so a person can still revoke a key or an app.
 import { consolePage, DataGrid, type RowAction, useConfirm, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
-import { Badge, Button, Card, CopyButton, Dialog, Input, Toggle, ToggleGroup } from '@launchwrighthq/ui/react';
+import { Alert, Badge, Button, Card, CopyButton, Dialog, Input, Toggle, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { shortDay } from './figures.tsx';
 import { McpSteps } from './mcp-steps.tsx';
@@ -15,7 +16,6 @@ export const meta = consolePage({
   path: '/integrations/api',
   permission: 'integrations.read',
   kinds: ['partner'],
-  feature: 'api',
   title: 'Integrations',
   section: 'Integrations',
   tab: { label: 'API and apps', order: 30 },
@@ -98,18 +98,18 @@ function NewKeyDialog({ onClose, onMade }: { onClose: () => void; onMade: (made:
   );
 }
 
-/** The switch: the operator flips it, a person of the partner sees its state. */
+/** The switch: a person with `integrations.write` or an operator flips it; anybody else sees its state. */
 function ApiSwitch({ access, onChanged }: { access: Access; onChanged: () => void }): ReactNode {
   const { client } = useConsole();
   const scope = usePartnerScope();
   const confirm = useConfirm();
   const flip = useWrite((on: boolean) => client.put(scope.path('/api-access'), { enabled: on }), { done: false, onDone: onChanged });
-  if (!scope.operator) return <Badge tone={access.enabled ? 'success' : 'neutral'}>{access.enabled ? 'On' : 'Off, set by your manager'}</Badge>;
+  if (!scope.canWrite('integrations.write')) return <Badge tone={access.enabled ? 'success' : 'neutral'}>{access.enabled ? 'On' : 'Off'}</Badge>;
   const change = async (on: boolean): Promise<void> => {
-    if (!on && !(await confirm({ title: 'Turn the API off?', body: 'Every key stops at once. No key is deleted, and connected apps keep working.', confirmLabel: 'Turn off', danger: true }))) return;
+    if (!on && !(await confirm({ title: 'Turn the API off?', body: 'Every key and every connected app stops at once. Nothing is deleted.', confirmLabel: 'Turn off', danger: true }))) return;
     await flip.run(on);
   };
-  return <Toggle label="API" checked={access.enabled} disabled={flip.busy || !scope.canWrite('integrations.write')} onChange={(on) => void change(on)} />;
+  return <Toggle label="API" checked={access.enabled} disabled={flip.busy} onChange={(on) => void change(on)} />;
 }
 
 const LIMIT_CLASSES = [
@@ -245,6 +245,7 @@ export function ApiPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
       {access !== undefined ? (
         <>
           <Card title="API access" actions={<ApiSwitch access={access} onChanged={read.refresh} />}>
+            {access.enabled ? null : <Alert tone="info">The API is off. Keys and the MCP server answer no call. You can still revoke a key or an app.</Alert>}
             <Address label="Base address" value={access.baseUrl} />
             <Address label="Header" value={access.header} />
           </Card>

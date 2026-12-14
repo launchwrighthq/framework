@@ -1,9 +1,9 @@
 // The MCP server of the partner host with a partner API key: the 401 that starts OAuth, the tools,
 // the prompts and the resources of the caller, and the hidden tool that reads as unknown.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FRAMEWORK_PROMPTS } from '../../../../src/api/index.mts';
+import { FRAMEWORK_PROMPTS, PARTNER_API_ACCESS } from '../../../../src/api/index.mts';
 import type { PartnerRow } from '../../../../src/index.mts';
-import { type ApiApp, apiApp, PARTNER_HOST } from '../../../support/partner-api.mts';
+import { type ApiApp, apiApp, PARTNER_HOST, SYSTEM } from '../../../support/partner-api.mts';
 
 let t: ApiApp;
 let owner: string;
@@ -59,5 +59,12 @@ describe('partnerMcpHost', () => {
     const read = await t.rpc(PARTNER_HOST, await t.key(partner, member), 'resources/read', { uri: 'partner-api://reference' });
     const text: string = read.body.result.contents[0].text;
     expect([text.includes('`GET /v1/partner/goals`'), text.includes('`GET /v1/partner/links`')]).toEqual([true, false]);
+  });
+
+  it('refuses a key while the API switch of the partner is off', async () => {
+    const key = await t.key(partner, owner);
+    await t.app.get(PARTNER_API_ACCESS).set(partner, { enabled: false }, SYSTEM);
+    const out = await t.rpc(PARTNER_HOST, key, 'tools/list');
+    expect([out.status, out.body.error.code]).toEqual([401, 'partners.api.off']);
   });
 });

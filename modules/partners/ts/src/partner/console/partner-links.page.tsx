@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 // The Links page of the partner console: "n of max", the warning of the users who came without a
-// required parameter, the filters, one row per link with its first address and its figures, the
-// row menu (Open, Edit, All addresses, Delete, Restore, Delete for good) and the link dialog.
+// required parameter, the filters (range, tags, deleted), one row per link with its tags, its first
+// address and its figures, the row menu (Open, Edit, All addresses, Delete, Restore, Delete for
+// good) and the link dialog.
 import { consolePage, DataGrid, type GridColumn, RangeSelect, type RowAction, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
 import { Alert, Badge, Button, Checkbox, CopyButton, Dialog, SectionHead } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
@@ -9,7 +10,7 @@ import type { LinkView } from '../../http/links.mts';
 import { count, money, partnerRange, PARTNER_RANGES, shortDay } from './figures.tsx';
 import { Addresses, LinkDialog, type LinkOptions } from './link-dialog.tsx';
 import { usePartnerScope } from './scope.tsx';
-import { ManageTagsDialog, useTags } from './tags.tsx';
+import { ManageTagsDialog, TagCell, TagFilter, useTags } from './tags.tsx';
 
 export const meta = consolePage({
   path: '/links',
@@ -45,7 +46,7 @@ function AddressCell({ link, onMore }: { link: LinkView; onMore: () => void }): 
   );
 }
 
-function columns(list: LinkList, offers: LinkOptions['offers'], showAll: (l: LinkView) => void): GridColumn<LinkView>[] {
+function columns(list: LinkList, offers: LinkOptions['offers'], showAll: (l: LinkView) => void, tagCell: (l: LinkView) => ReactNode): GridColumn<LinkView>[] {
   const offerLabel = (l: LinkView): string => (l.offer === null ? 'No offer' : (offers.find((o) => o.name === l.offer?.kind)?.label ?? l.offer.kind));
   return [
     {
@@ -62,6 +63,7 @@ function columns(list: LinkList, offers: LinkOptions['offers'], showAll: (l: Lin
       ),
     },
     { key: 'kind', label: 'Link', render: (l) => (l.target === null ? 'Direct, main page' : `Direct, ${l.target.kind}`) },
+    { key: 'tags', label: 'Tags', render: tagCell },
     { key: 'address', label: 'Address', width: 260, render: (l) => <AddressCell link={l} onMore={() => showAll(l)} /> },
     { key: 'offer', label: 'Offer', render: offerLabel },
     { key: 'newUsers', label: 'New users', render: (l) => count(l.counts.newUsers) },
@@ -107,13 +109,21 @@ export function LinksPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
   const [faces, setFaces] = useState<LinkView | null>(null);
   const [opened, setOpened] = useState<string | null>(params.get('open'));
   const [manage, setManage] = useState(false);
+  const [tag, setTag] = useState('');
   const tags = useTags();
-  const query = { range, deleted };
+  const query = { range, deleted, ...(tag !== '' ? { tag } : {}) };
   const list = usePoll((signal) => client.get<LinkList>(scope.path('/links'), query, signal), 60_000, { key: `${scope.path('')}:${JSON.stringify(query)}` });
   const options = usePoll((signal) => client.get<LinkOptions>(scope.path('/links/options'), undefined, signal), null, { key: scope.path('') });
   const rowActions = useRowActions(list.refresh, (l) => setOpened(l.id), setEditing, setFaces);
   const data = list.data;
   const shown = opened === null ? data?.rows : data?.rows.filter((l) => l.id === opened);
+  const refreshTags = (): void => {
+    list.refresh();
+    tags.refresh();
+  };
+  const tagCell = (l: LinkView): ReactNode => (
+    <TagCell kind="links" rowId={l.id} rowName={l.name} current={l.tags} tags={tags.data?.rows ?? []} canWrite={scope.canWrite('links.write')} onChanged={refreshTags} onManage={() => setManage(true)} />
+  );
   return (
     <>
       <SectionHead
@@ -139,11 +149,12 @@ export function LinksPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
         rowKey={(l) => l.id}
         search="links"
         emptyText="No links yet."
-        columns={data === undefined ? [] : columns(data, options.data?.offers ?? [], setFaces)}
+        columns={data === undefined ? [] : columns(data, options.data?.offers ?? [], setFaces, tagCell)}
         rowActions={(l) => rowActions(l)}
         toolbar={
           <>
             <RangeSelect variant="ghost" label="Range of the figures" ranges={PARTNER_RANGES} value={range} onChange={(r) => setRange(partnerRange(r))} />
+            <TagFilter tags={tags.data?.rows ?? []} value={tag} onChange={setTag} />
             <Checkbox label="Show deleted" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} />
             {scope.canWrite('links.write') ? (
               <Button variant="ghost" size="sm" onClick={() => setManage(true)}>

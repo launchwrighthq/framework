@@ -8,7 +8,7 @@ import { type Actor, type Clock, systemClock } from '@launchwrighthq/kernel';
 import type { LinkService, NamedRegistry } from '@launchwrighthq/referrals';
 import { claims } from '@launchwrighthq/referrals/schema';
 import { and, asc, count, eq, isNotNull, isNull, max } from 'drizzle-orm';
-import { facts, type LinkGoalPrompt, type LinkOffer, type LinkParam, type LinkRow, type LinkTarget, links, type PartnerRow, partners, type TrackingLinkKind } from '../schema.mts';
+import { facts, type LinkGoalPrompt, type LinkOffer, type LinkParam, type LinkRow, type LinkTarget, links, type PartnerRow, partners, tagRows, type TrackingLinkKind } from '../schema.mts';
 import { partnerError } from './errors.mts';
 import { checkGoalPrompt, checkLinkName, checkOffer, checkOpensTelegram, checkParams, checkTarget, DEFAULT_LINK_PARAMS, lockPartner } from './links-rules.mts';
 import type { ContentTarget, OfferKind } from './registries.mts';
@@ -184,12 +184,13 @@ export class PartnerLinkService {
     return claim !== undefined;
   }
 
-  /** Deletes a link and its token for good. A link with a fact or a claim gives 409 `partners.link.history`. */
+  /** Deletes a link, its token and its tags for good. A link with a fact or a claim gives 409 `partners.link.history`. */
   async purge(partner: PartnerRow, id: string, actor: Actor): Promise<void> {
     await this.db.transaction(async (tx) => {
       const link = await this.get(partner, id, tx);
       if (await this.hasHistory(link, tx)) throw partnerError(409, 'partners.link.history', 'Somebody used this link: delete it instead.', { link: id });
       await this.deps.referrals.removePartnerLink(partner.tenantId, link.id, { tx });
+      await tx.delete(tagRows).where(and(eq(tagRows.kind, 'links'), eq(tagRows.rowId, link.id)));
       await tx.delete(links).where(eq(links.id, link.id));
       await this.audit(tx, actor, 'partners.link.purge', link, snapshot(link), null);
     });

@@ -1,12 +1,13 @@
 /** @jsxImportSource react */
 // The integration wizard in jsdom: the four steps of a new postbacks integration with its request
-// preview and its secret shown once, the pixel step of a Meta integration, and the test send from
-// the wizard and from the row menu.
+// preview and its secret shown once, the pixel step of a Meta integration with the vendor events of
+// the server and where each row is sent, a member who reads no events, and the test send from the
+// wizard and from the row menu.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, mountPartner } from '../../../support/console.tsx';
-import { INTEGRATIONS, makeIntegration, META_ID, POSTBACK_ID, POSTBACKS_ID, TAGS } from '../../../support/console/integration-pages.mts';
-import { ALL_LEAVES, GOALS, KINDS, makeLink } from '../../../support/console/partner-pages.mts';
+import { INTEGRATIONS, makeIntegration, META_EVENTS, META_ID, POSTBACK_ID, POSTBACKS_ID, TAGS } from '../../../support/console/integration-pages.mts';
+import { ALL_LEAVES, makeLink } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => cleanup());
 
@@ -16,8 +17,6 @@ const ANSWERS: Answers = {
   'GET /integrations': INTEGRATIONS,
   'GET /tags': TAGS,
   'GET /links': { rows: [makeLink()], live: 1, max: 100, missingParams: 0, currency: 'USD' },
-  'GET /events/kinds': KINDS,
-  'GET /goals': GOALS,
   'POST /integrations/postbacks/preview': { rows: [{ event: 'user.registered', request: { method: 'GET', url: PREVIEW_URL, body: null } }] },
   'POST /integrations': { integration: makeIntegration({ id: NEW_ID, name: 'Spring tracker', postbacks: [] }), secret: 'lwpb_firstSecret' },
   [`POST /integrations/${NEW_ID}/postbacks`]: {},
@@ -62,7 +61,7 @@ describe('IntegrationWizard', () => {
   it('saves the event map of a Meta integration and keeps its token unsent', async () => {
     const calls = mountPartner('/integrations', ALL_LEAVES, ANSWERS);
     const sheet = await openRow('Meta winter ads', 'Edit');
-    expect(within(sheet).getByRole('alert').textContent).toContain('A test event code is set');
+    expect(within(sheet).getAllByRole('alert').some((a) => (a.textContent ?? '').includes('A test event code is set'))).toBe(true);
     expect((within(sheet).getByRole('switch', { name: 'Send Payment' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(sheet).getByRole('switch', { name: 'Send Registered' }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
@@ -71,6 +70,34 @@ describe('IntegrationWizard', () => {
     expect(body.settings.pixelId).toBe('1184620937451206');
     expect(body.settings.events).toContainEqual({ key: 'user.registered', on: false, fbEvent: 'CompleteRegistration' });
     expect('credential' in body).toBe(false);
+  });
+
+  it('offers the vendor events of the server and saves where a row is sent', async () => {
+    const calls = mountPartner('/integrations', ALL_LEAVES, ANSWERS);
+    const sheet = await openRow('Meta winter ads', 'Edit');
+    const event = within(sheet).getByLabelText('Meta event of Registered');
+    expect(within(event).getAllByRole('option').map((o) => o.textContent)).toEqual(META_EVENTS);
+    fireEvent.change(within(sheet).getByLabelText('Where Registered is sent'), { target: { value: 'both' } });
+    expect(within(sheet).getByText(/browser pixel snippet/)).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.path === `/integrations/${META_ID}`)).toBe(true));
+    const body = calls.find((c) => c.method === 'PATCH')?.body as { settings: { events: unknown[] } };
+    expect(body.settings.events).toContainEqual({ key: 'user.registered', on: true, fbEvent: 'CompleteRegistration', where: 'both' });
+  });
+
+  it('gives a member with integrations.write and no events.read the kinds and goals of the steps', async () => {
+    mountPartner('/integrations', ['integrations.read', 'integrations.write'], ANSWERS);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create integration' }));
+    const sheet = await screen.findByRole('dialog', { name: 'New integration' });
+    fireEvent.click(within(sheet).getByRole('radio', { name: /Meta Pixel/ }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Next' }));
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Spring pixel' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Next' }));
+    fireEvent.click(await within(sheet).findByLabelText('Goal 2: Paid'));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Next' }));
+    const map = within(sheet).getByRole('table', { name: 'Events' });
+    expect(within(map).getByText('Registered')).toBeTruthy();
+    expect(within(map).getByText('Goal 2: Paid')).toBeTruthy();
   });
 
   it('sends one test event through a saved postback', async () => {

@@ -1,5 +1,5 @@
 // The public API of @launchwrighthq/partners.
-export { type PartnersConfig, partnersConfig, type PartnerSwitches, switchesConfig } from './config.mts';
+export { googleServiceAccountOf, type PartnersConfig, partnersConfig, type PartnerSwitches, switchesConfig } from './config.mts';
 export { memberAdded, type MemberPayload, memberRemoved, partnerCreated, type PartnerPayload, partnerStateChanged, type PartnerStatePayload } from './events.mts';
 export { getPartnerMe, postConsoleLink } from './http/console-link.mts';
 export { partnersPermissions } from './permissions.mts';

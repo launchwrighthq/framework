@@ -47,6 +47,28 @@ describe('DeliveryService.fanOut', () => {
     expect((await rowOf(w.queue.jobs[0]!.deliveryId)).integrationId).toBe(integration.id);
   });
 
+  it('writes deliveries only for the fact kinds of the terms, goals always and payments with the switch', async () => {
+    const partner = await insertPartner(w.db, { factKinds: ['user.registered', 'user.paid'], paymentsVisible: false });
+    await insertGoal(w.db, partner, 1);
+    await w.integrations.create(partner, { type: 'test', name: 'T', allLinks: true, goals: [1] }, ACTOR);
+    const user = crypto.randomUUID();
+    const kinds = ['link.clicked', 'user.registered', 'user.paid', 'goal.1'];
+    for (const kind of kinds) await w.facts.record({ tenantId: partner.tenantId, partnerId: partner.id, userId: user, kind, subject: `s:${kind}`, payload: {} });
+    const events = await Promise.all(w.queue.jobs.map(async (j) => (await rowOf(j.deliveryId)).event));
+    expect(events.sort()).toEqual(['goal.1', 'user.registered']);
+  });
+
+  it('writes no pixel delivery for a row that only the app sends', async () => {
+    const partner = await insertPartner(w.db);
+    const events = [{ key: 'user.registered', on: true, fbEvent: 'CompleteRegistration', where: 'app' }];
+    await w.integrations.create(partner, { type: 'meta', name: 'Meta', allLinks: true, settings: { pixelId: '123456789012345', events }, credential: 'meta-token' }, ACTOR);
+    const user = crypto.randomUUID();
+    await w.facts.record({ tenantId: partner.tenantId, partnerId: partner.id, userId: user, kind: 'user.registered', subject: 's:reg', payload: {} });
+    expect(w.queue.jobs).toEqual([]);
+    await w.facts.record({ tenantId: partner.tenantId, partnerId: partner.id, userId: user, kind: 'checkout.started', subject: 's:chk', payload: {} });
+    expect((await rowOf(w.queue.jobs[0]!.deliveryId)).event).toBe('checkout.started');
+  });
+
   it('writes a goal delivery only for an integration that reports the goal', async () => {
     const partner = await insertPartner(w.db);
     await insertGoal(w.db, partner, 1);

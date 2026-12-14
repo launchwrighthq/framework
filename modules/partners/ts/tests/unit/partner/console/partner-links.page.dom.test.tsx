@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
 // The Links page of the partner console in jsdom: the count and the cap, the warning of a missing
-// parameter, the address cell, the link dialog and the row menu.
+// parameter, the tags and the address cell, the Tags filter, the link dialog and the row menu.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, cells, mountPartner } from '../../../support/console.tsx';
+import { TAGS } from '../../../support/console/integration-pages.mts';
 import { ALL_LEAVES, LINK_OPTIONS, makeLink } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => cleanup());
@@ -13,6 +14,8 @@ const LIST = { rows: [LINK], live: 1, max: 100, missingParams: 12, currency: 'US
 const ANSWERS: Answers = {
   'GET /links': LIST,
   'GET /links/options': LINK_OPTIONS,
+  'GET /tags': TAGS,
+  'PUT /tags/rows': { rows: [] },
   'POST /links': makeLink({ id: '0190f0f0-0000-7000-8000-00000000a002', code: 2, name: 'Spring' }),
   [`POST /links/${LINK.id}/archive`]: makeLink({ archivedAt: '2026-12-13T10:00:00.000Z' }),
 };
@@ -24,11 +27,28 @@ describe('Links page', () => {
     expect(screen.getByRole('alert').textContent).toBe('12 users came without a required parameter.');
   });
 
-  it('draws one row per link with its first address, offer and figures', async () => {
+  it('draws one row per link with its tags, first address, offer and figures', async () => {
     mountPartner('/links', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Links' });
     const row = (await within(grid).findByText('YouTube description')).closest('tr');
-    expect(cells(row).slice(1, 8)).toEqual(['Direct, main page', 'https://podcasts.example/?ref=p_abcCopy+1', 'Free month', '301', '214', '$4,410.75', 'Dec 12']);
+    expect(cells(row).slice(1, 9)).toEqual(['Direct, main page', 'tracker', 'https://podcasts.example/?ref=p_abcCopy+1', 'Free month', '301', '214', '$4,410.75', 'Dec 12']);
+  });
+
+  it('asks the server for the links of the tag that the Tags filter names', async () => {
+    const calls = mountPartner('/links', ALL_LEAVES, ANSWERS);
+    const filter = await screen.findByLabelText('Tags');
+    await waitFor(() => expect(within(filter).getAllByRole('option').map((o) => o.textContent)).toContain('q4'));
+    fireEvent.change(filter, { target: { value: 'q4' } });
+    await waitFor(() => expect(calls.some((c) => c.method === 'GET' && c.path === '/links' && c.query.tag === 'q4')).toBe(true));
+  });
+
+  it('sets the tags of a link from the tag editor of its row', async () => {
+    const calls = mountPartner('/links', ALL_LEAVES, ANSWERS);
+    const grid = await screen.findByRole('table', { name: 'Links' });
+    fireEvent.click(await within(grid).findByRole('button', { name: 'tracker' }));
+    const editor = await screen.findByRole('dialog', { name: 'Tags of YouTube description' });
+    fireEvent.click(within(editor).getByLabelText('q4'));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === '/tags/rows')?.body).toEqual({ kind: 'links', rowId: LINK.id, names: ['tracker', 'q4'] }));
   });
 
   it('makes a link from the dialog with the click id parameter', async () => {

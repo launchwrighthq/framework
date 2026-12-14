@@ -6,9 +6,9 @@ import { useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Alert, Badge, Button, CodePanel, CopyButton, Sheet } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import { count, dayTime } from './figures.tsx';
-import { type AttemptRow, type DeliveryRow, INTEGRATION_REFUSALS, OutcomeBadge } from './integrations-data.tsx';
+import { type AttemptRow, type DeliveryRow, INTEGRATION_REFUSALS, OutcomeBadge, useIntegrationKinds } from './integrations-data.tsx';
 import { usePartnerScope } from './scope.tsx';
-import { factLabel, useFactKinds } from './user-drawer.tsx';
+import { factLabel } from './user-drawer.tsx';
 
 /** The request of an attempt as the server keeps it: a postback has its method, address and body; a pixel its vendor payload. */
 function RequestView({ request }: { request: Record<string, unknown> | null }): ReactNode {
@@ -75,7 +75,7 @@ export interface DeliveryDrawerProps {
 export function DeliveryDrawer({ deliveryId, linkName, onClose, onResent }: DeliveryDrawerProps): ReactNode {
   const { client } = useConsole();
   const scope = usePartnerScope();
-  const kinds = useFactKinds();
+  const kinds = useIntegrationKinds();
   const read = usePoll((signal) => client.get<{ delivery: DeliveryRow; attempts: AttemptRow[] }>(scope.path(`/deliveries/${deliveryId}`), undefined, signal), null, { key: deliveryId });
   const resend = useWrite(() => client.post(scope.path(`/deliveries/${deliveryId}/resend`)), {
     done: 'The delivery is queued.',

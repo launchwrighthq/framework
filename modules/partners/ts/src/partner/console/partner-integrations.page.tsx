@@ -15,7 +15,6 @@ import { SecretDialog } from './secret-dialog.tsx';
 import { setupGuide } from './setup-guide.mts';
 import { ManageTagsDialog, TagCell, TagFilter, useTags } from './tags.tsx';
 import { TestSend } from './test-send.tsx';
-import { useFactKinds } from './user-drawer.tsx';
 
 export const meta = consolePage({
   path: '/integrations',
@@ -122,7 +121,6 @@ export function IntegrationsPanel({ level = 1, onDeliveries }: IntegrationsPanel
   const list = useIntegrations();
   const tags = useTags();
   const links = useLinks();
-  const kinds = useFactKinds();
   const [wizard, setWizard] = useState<IntegrationRow | 'new' | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [testing, setTesting] = useState<IntegrationRow | null>(null);
@@ -133,6 +131,7 @@ export function IntegrationsPanel({ level = 1, onDeliveries }: IntegrationsPanel
   const rotate = useWrite((i: IntegrationRow) => client.post<{ secret: string }>(scope.path(`/integrations/${i.id}/rotate`)), { done: false, refusals: INTEGRATION_REFUSALS, onDone: (r) => setSecret(r.secret) });
   const remove = useWrite((i: IntegrationRow) => client.request('DELETE', scope.path(`/integrations/${i.id}`)), { done: 'The integration is removed.', refusals: INTEGRATION_REFUSALS, onDone: list.refresh });
   const data = list.data;
+  const kinds = new Map((data?.kinds ?? []).map((k) => [k.name, k.label]));
   const live = data?.rows.filter((i) => i.active).length;
   const codes = new Map(links.map((l) => [l.id, l.code]));
   const shown = data?.rows.filter((i) => (link === '' || i.allLinks || i.linkIds.includes(link)) && (tag === '' || i.tags.some((t) => t.name === tag)));
@@ -189,10 +188,10 @@ export function IntegrationsPanel({ level = 1, onDeliveries }: IntegrationsPanel
           </>
         }
       />
-      {wizard !== null ? (
+      {wizard !== null && data !== undefined ? (
         <IntegrationWizard
           {...(wizard === 'new' ? {} : { integration: wizard })}
-          fields={data?.fields ?? []}
+          options={data}
           onClose={() => setWizard(null)}
           onDone={(made) => {
             setWizard(null);

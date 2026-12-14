@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The Terms tab of one partner in jsdom: the fields of each payout model, the goal prices of CPA,
-// the save with a reason, and the wallet under `partners.settlement`.
+// the save with a reason, the wallet under `partners.settlement`, and the fact kinds.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, mountOperator } from '../../../support/console.tsx';
@@ -9,13 +9,26 @@ import { GOALS, makePartnerView } from '../../../support/console/partner-pages.m
 afterEach(() => cleanup());
 
 const TERMS = { model: 'share', shareBp: 2500, cpaRule: 'each', payoutDays: 14, cpaHoldDays: 0, minRequestMinor: 5000, currency: 'USD', goalPrices: { '1': 150 }, rail: 'usdt-trc20', address: 'TQ5kF8vJr3xWq9Lm2Rz9wXaPb7Nc4Hd6Ue' };
-const CARD = { terms: TERMS, versions: [], rails: [{ name: 'manual', label: 'Manual', asset: null }, { name: 'usdt-trc20', label: 'USDT, TRC-20', asset: 'USDT' }] };
+const KINDS = [
+  { name: 'user.registered', label: 'Registered' },
+  { name: 'user.paid', label: 'Paid' },
+];
+const CARD = {
+  terms: TERMS,
+  versions: [],
+  rails: [
+    { name: 'manual', label: 'Manual', asset: null },
+    { name: 'usdt-trc20', label: 'USDT, TRC-20', asset: 'USDT' },
+  ],
+  factKinds: { kinds: KINDS, allowed: null },
+};
 const ANSWERS: Answers = {
   'GET /partners/mila-reads': makePartnerView(),
   'GET /partners/mila-reads/terms': CARD,
   'GET /partners/mila-reads/goals': GOALS,
   'PUT /partners/mila-reads/terms': CARD,
   'PUT /partners/mila-reads/wallet': CARD,
+  'PUT /partners/mila-reads/fact-kinds': { ...CARD, factKinds: { kinds: KINDS, allowed: ['user.registered'] } },
 };
 
 describe('Terms tab', () => {
@@ -60,5 +73,14 @@ describe('Terms tab', () => {
     mountOperator('/partners/mila-reads/terms', ['partners.read', 'partners.write'], ANSWERS);
     const card = await screen.findByRole('region', { name: 'Payouts' });
     expect((within(card).getByLabelText('Address') as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('limits the fact kinds of the partner to the chosen kinds', async () => {
+    const calls = mountOperator('/partners/mila-reads/terms', ['partners.read', 'partners.write'], ANSWERS);
+    const card = await screen.findByRole('region', { name: 'Fact kinds' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Chosen kinds' }));
+    fireEvent.click(within(card).getByLabelText('Paid'));
+    fireEvent.click(within(card).getByRole('button', { name: 'Save kinds' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === '/partners/mila-reads/fact-kinds')?.body).toEqual({ kinds: ['user.registered'] }));
   });
 });

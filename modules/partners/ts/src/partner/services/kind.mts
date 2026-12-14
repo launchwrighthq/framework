@@ -6,7 +6,7 @@ import { sessionActorOf } from '@launchwrighthq/auth';
 import { CACHE } from '@launchwrighthq/cache';
 import type { ConsoleKindDef, KindSession, TwinOrg, TwinScope } from '@launchwrighthq/console';
 import type { RequestContext } from '@launchwrighthq/http';
-import type { Actor, Container } from '@launchwrighthq/kernel';
+import type { Actor, ActorVia, Container } from '@launchwrighthq/kernel';
 import type { PartnersConfig } from '../../config.mts';
 import type { PartnerRow } from '../../schema.mts';
 import { partnerFeatures, type PartnerPrincipal } from '../../services/access.mts';
@@ -21,6 +21,8 @@ export const PARTNER_PREFIX = '/partner-console';
 export const OPERATOR_PREFIX = '/console/partners';
 /** The prefix of the enter, session and sign-out routes of the partner console. */
 export const PARTNER_AUTH_PREFIX = `/auth/console/${PARTNER_KIND}`;
+/** The partner API under its version. The partner host answers it beside the console routes. */
+export const PARTNER_API_PATH = '/v1/partner/';
 
 /** The organisation of a twin scope. */
 export interface PartnerOrg extends TwinOrg {
@@ -32,7 +34,8 @@ export interface PartnerOrg extends TwinOrg {
   readonly features: readonly string[];
 }
 
-export type PartnerScope = TwinScope<PartnerOrg>;
+/** A twin scope. `via` is the channel of a call through the partner API or MCP; absent, a console session. */
+export type PartnerScope = TwinScope<PartnerOrg> & { readonly via?: ActorVia };
 
 export const orgOf = (p: PartnerRow): PartnerOrg => ({ id: p.id, tenantId: p.tenantId, slug: p.slug, name: p.name, ownerId: p.ownerId, features: partnerFeatures(p) });
 
@@ -52,9 +55,9 @@ export function sessionScope(ctx: RequestContext): KindSession<PartnerOrg> | nul
   return { org, actorId: p.operatorId ?? actor.userId, accountId: actor.userId, permissions: new Set(p.leaves) };
 }
 
-/** The actor that the audit of a twin write names: the member, or the operator. */
+/** The actor that the audit of a twin write names: the member or the operator, with the channel of the call. */
 export function scopeActor(scope: PartnerScope): Actor {
-  return { userId: scope.actorId, tenantId: scope.org.tenantId, via: 'session' };
+  return { userId: scope.actorId, tenantId: scope.org.tenantId, via: scope.via ?? 'session' };
 }
 
 /** The granter of a twin write. */
@@ -78,7 +81,7 @@ export function partnerKind(app: Container, cfg: PartnersConfig): ConsoleKindDef
     auth: 'session',
     audience: PARTNER_KIND,
     ...(cfg.host !== undefined ? { host: cfg.host } : {}),
-    paths: [`${PARTNER_AUTH_PREFIX}/`],
+    paths: [`${PARTNER_AUTH_PREFIX}/`, PARTNER_API_PATH],
     leaves: () => app.get(PARTNER_LEAVES).all(),
     session: (ctx) => Promise.resolve(sessionScope(ctx)),
     async org(ctx, slug) {

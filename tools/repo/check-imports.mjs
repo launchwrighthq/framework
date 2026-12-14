@@ -395,6 +395,7 @@ export const PEER_IMPORT_ALLOW = [
   'modules/notify/ts/src/ui/services/solid/bind.mts',
   'modules/notify/ts/src/ui/services/solid/notifications.tsx',
   'modules/ops/ts/src/status/services/telegram.mts',
+  'modules/partners/ts/src/console/services/fact-kinds-card.tsx',
   'modules/partners/ts/src/console/services/integrations-tab.tsx',
   'modules/partners/ts/src/console/services/new-partner.tsx',
   'modules/partners/ts/src/console/services/partner.page.tsx',

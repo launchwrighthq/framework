@@ -1,7 +1,7 @@
 // The twin routes of the Links page: one handler for the member on the partner host and for the
 // operator on the operator console.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PARTNER_SIGN_IN, type PartnerRow } from '../../../src/index.mts';
+import { PARTNER_SIGN_IN, PARTNER_TAGS, type PartnerRow } from '../../../src/index.mts';
 import { PARTNER_LINKS } from '../../../src/services/registries-tokens.mts';
 import { type Jar, tokenOf } from '../../support/app.mts';
 import { type GrowthApp, growthApp, PARTNER_HOST, TENANT } from '../../support/growth.mts';
@@ -79,6 +79,21 @@ describe('GET /v1/partner-console/links', () => {
     expect((await kind(`/links/${link.id}/archive`, jar, {})).status).toBe(200);
     expect((await (await kind('/links', jar)).json()).rows).toEqual([]);
     expect((await (await kind('/links?deleted=true', jar)).json()).rows).toHaveLength(1);
+  });
+
+  it('gives each link its tags and narrows the list by a tag name', async () => {
+    const spring = await t.link(partner, 'Spring');
+    await t.link(partner, 'Autumn');
+    await t.app.get(PARTNER_TAGS).setRow(partner, 'links', spring.id, ['Tracker', 'paid'], { userId: owner.userId, tenantId: TENANT });
+    const jar = await session(owner.userId);
+    const all = await (await kind('/links?range=all', jar)).json();
+    expect(all.rows.map((l: { name: string; tags: Array<{ name: string }> }) => [l.name, l.tags.map((g) => g.name)])).toEqual([
+      ['Spring', ['paid', 'Tracker']],
+      ['Autumn', []],
+    ]);
+    // The filter folds the case and the spaces of the name, as the tags do.
+    const tagged = await (await kind('/links?range=all&tag=%20tracker', jar)).json();
+    expect(tagged.rows.map((l: { name: string }) => l.name)).toEqual(['Spring']);
   });
 });
 

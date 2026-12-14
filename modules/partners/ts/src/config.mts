@@ -1,5 +1,5 @@
-import { z } from '@launchwrighthq/kernel';
-import { serviceAccountKey } from './drivers/pixel/google-data-manager.mts';
+import { LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { type ServiceAccountKey, serviceAccountKey } from './drivers/pixel/google-data-manager.mts';
 import { moneyConfig } from './services/payouts-setup.mts';
 
 const DAY_MS = 86_400_000;
@@ -46,3 +46,26 @@ export const partnersConfig = z.strictObject({
 });
 export type PartnersConfig = z.infer<typeof partnersConfig>;
 export type PartnerSwitches = z.infer<typeof switchesConfig>;
+
+const badKeyFile = (message: string, cause: unknown): LaunchwrightError =>
+  new LaunchwrightError('partners.config.google_service_account', `PARTNERS_GOOGLE_SERVICE_ACCOUNT: ${message}`, { cause, context: { key: 'googleServiceAccount' } });
+
+/**
+ * The value of `partners.googleServiceAccount` from the text of a Google service account key file,
+ * such as the env key `PARTNERS_GOOGLE_SERVICE_ACCOUNT`: its `client_email` and `private_key` only.
+ * An empty or missing text gives undefined. Text that is not JSON, or a file without the two fields,
+ * throws `partners.config.google_service_account`. The message never holds the key.
+ */
+export function googleServiceAccountOf(text: string | undefined): ServiceAccountKey | undefined {
+  if (text === undefined || text.trim() === '') return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw badKeyFile('the value is not JSON. Give the whole key file of the service account.', err);
+  }
+  const file = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
+  const picked = serviceAccountKey.safeParse({ client_email: file.client_email, private_key: file.private_key });
+  if (!picked.success) throw badKeyFile('the key file has no client_email or no private_key.', picked.error);
+  return picked.data;
+}

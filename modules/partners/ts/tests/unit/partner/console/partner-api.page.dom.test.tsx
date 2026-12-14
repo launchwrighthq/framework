@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // The API and apps tab in jsdom: the addresses, a new key shown once, revoke of a key and of an
-// app, the MCP steps of a client, the mount by the API switch, and the operator switch.
+// app, the MCP steps of a client, the tab with the API switch off, and the switch of a person with
+// integrations.write and of an operator.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, mountOperator, mountPartner, TENANT } from '../../../support/console.tsx';
@@ -25,7 +26,13 @@ describe('API and apps page', () => {
     expect(await screen.findByText(API_ACCESS.baseUrl)).toBeTruthy();
     expect(screen.getByText(API_ACCESS.header)).toBeTruthy();
     expect(await screen.findByText('1 of 10')).toBeTruthy();
-    expect(screen.getByText('On')).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'API' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('shows the state of the switch to a member who only reads integrations', async () => {
+    mountPartner('/integrations/api', ['integrations.read'], ANSWERS, API_ON);
+    expect(await screen.findByText('On')).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'API' })).toBeNull();
   });
 
   it('makes a key and shows it once with what it acts as', async () => {
@@ -60,11 +67,18 @@ describe('API and apps page', () => {
     expect(within(steps).getByText(`claude mcp add --transport http partners ${API_ACCESS.mcpUrl}`)).toBeTruthy();
   });
 
-  it('leaves the tab out while the API switch of the partner is off', async () => {
-    mountPartner('/integrations/api', ALL_LEAVES, ANSWERS);
-    await screen.findByRole('navigation', { name: 'Console navigation' });
-    expect(screen.queryByRole('tab', { name: 'API and apps' })).toBeNull();
-    expect(screen.queryByText(API_ACCESS.baseUrl)).toBeNull();
+  it('keeps the tab with the API switch off, so a key still revokes and the partner turns the API on', async () => {
+    const off = { ...ANSWERS, 'GET /api-access': { ...API_ACCESS, enabled: false }, 'PUT /api-access': { enabled: true, limits: API_ACCESS.limits } };
+    const calls = mountPartner('/integrations/api', ALL_LEAVES, off);
+    expect(await screen.findByText(/The API is off/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create key' })).toBeNull();
+    const keys = await screen.findByRole('table', { name: 'Keys' });
+    fireEvent.click(await within(keys).findByRole('button', { name: 'Row actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Revoke' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === `/api-keys/${KEY.id}`)).toBe(true));
+    fireEvent.click(screen.getByRole('switch', { name: 'API' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === '/api-access')?.body).toEqual({ enabled: true }));
   });
 
   it('lets the operator turn the API off through the partner route', async () => {

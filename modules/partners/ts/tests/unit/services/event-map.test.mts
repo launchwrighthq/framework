@@ -17,15 +17,16 @@ describe('mapKeys', () => {
 describe('defaultRows', () => {
   it('turns goal 1 on and a later goal off with the goal event of the type', () => {
     const rows = defaultRows(types.meta.rows, kinds, [1, 2]);
-    expect(rows.find((r) => r.key === 'goal.1')).toEqual({ key: 'goal.1', on: true, fbEvent: 'Lead' });
-    expect(rows.find((r) => r.key === 'goal.2')).toEqual({ key: 'goal.2', on: false, fbEvent: 'Lead' });
-    expect(rowFor(rows, 'user.paid_first')).toEqual({ key: 'user.paid_first', on: true, fbEvent: 'Purchase' });
+    expect(rows.find((r) => r.key === 'goal.1')).toEqual({ key: 'goal.1', on: true, fbEvent: 'Lead', where: 'server' });
+    expect(rows.find((r) => r.key === 'goal.2')).toEqual({ key: 'goal.2', on: false, fbEvent: 'Lead', where: 'server' });
+    expect(rowFor(rows, 'user.paid_first')).toEqual({ key: 'user.paid_first', on: true, fbEvent: 'Purchase', where: 'server' });
+    expect(rows.find((r) => r.key === 'pageview')).toEqual({ key: 'pageview', on: true, fbEvent: 'PageView', where: 'app' });
   });
 
   it('starts every Google row off with a GA4 event named', () => {
     const rows = defaultRows(types.google.rows, kinds, [1]);
     expect(kindsOn(rows)).toEqual([]);
-    expect(rows.find((r) => r.key === 'user.registered')).toEqual({ key: 'user.registered', on: false, actionId: null, label: null, gaEvent: 'sign_up' });
+    expect(rows.find((r) => r.key === 'user.registered')).toEqual({ key: 'user.registered', on: false, actionId: null, label: null, gaEvent: 'sign_up', where: 'server' });
   });
 });
 
@@ -33,7 +34,7 @@ describe('checkRows', () => {
   it('keeps the rows that the input leaves out and takes the rows that it gives', () => {
     const rows = checkRows(types.meta.rows, [{ key: 'user.paid', on: false, fbEvent: 'Purchase' }], null, scope());
     expect(rowFor(rows, 'user.paid')).toBeNull();
-    expect(rowFor(rows, 'user.registered')).toEqual({ key: 'user.registered', on: true, fbEvent: 'CompleteRegistration' });
+    expect(rowFor(rows, 'user.registered')).toEqual({ key: 'user.registered', on: true, fbEvent: 'CompleteRegistration', where: 'server' });
   });
 
   it('refuses a key that is not in the map, a foreign field and a bad vendor event', () => {
@@ -51,7 +52,7 @@ describe('checkRows', () => {
   it('keeps a withheld kind that was on before the edit', () => {
     const before = checkRows(types.meta.rows, undefined, null, scope());
     const after = checkRows(types.meta.rows, [], before, scope({ allowed: (k) => k !== 'user.paid' }));
-    expect(rowFor(after, 'user.paid')).toEqual({ key: 'user.paid', on: true, fbEvent: 'Subscribe' });
+    expect(rowFor(after, 'user.paid')).toEqual({ key: 'user.paid', on: true, fbEvent: 'Subscribe', where: 'server' });
   });
 
   it('drops the row of a goal that the integration stops reporting and adds a new goal off', () => {
@@ -66,6 +67,21 @@ describe('checkRows', () => {
       expect.objectContaining({ code: 'partners.integration.mapping' }),
     );
     const rows = checkRows(types.google.rows, [{ key: 'user.paid', on: true, actionId: '123', label: 'abc', gaEvent: 'purchase' }], null, scope());
-    expect(rowFor(rows, 'user.paid')).toEqual({ key: 'user.paid', on: true, actionId: '123', label: 'abc', gaEvent: 'purchase' });
+    expect(rowFor(rows, 'user.paid')).toEqual({ key: 'user.paid', on: true, actionId: '123', label: 'abc', gaEvent: 'purchase', where: 'server' });
+  });
+
+  it('keeps where a row is sent, and the server sends only the rows of the server and of both', () => {
+    const input = [
+      { key: 'user.registered', on: true, fbEvent: 'CompleteRegistration', where: 'app' },
+      { key: 'user.paid', on: true, fbEvent: 'Subscribe', where: 'both' },
+    ];
+    const rows = checkRows(types.meta.rows, input, null, scope());
+    expect([rowFor(rows, 'user.registered'), rowFor(rows, 'user.paid')?.where]).toEqual([null, 'both']);
+    expect(kindsOn(rows)).toEqual(['user.paid_first', 'user.paid', 'goal.1']);
+  });
+
+  it('refuses an unknown place and a page view that the server would send', () => {
+    expect(() => checkRows(types.meta.rows, [{ key: 'user.paid', on: true, fbEvent: 'Subscribe', where: 'edge' }], null, scope())).toThrow(expect.objectContaining({ code: 'partners.integration.mapping' }));
+    expect(() => checkRows(types.meta.rows, [{ key: 'pageview', on: true, fbEvent: 'PageView', where: 'server' }], null, scope())).toThrow(expect.objectContaining({ code: 'partners.integration.mapping' }));
   });
 });

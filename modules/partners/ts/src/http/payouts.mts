@@ -5,7 +5,7 @@ import type { ApiBuilder } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
 import { PARTNER_TERMS } from '../services/payouts-setup.mts';
 import { approveRequest, getRequest, listRequests, rejectRequest } from './requests.mts';
-import { getTerms, partnerOf, putTerms, termsCard, termsCardSchema } from './terms.mts';
+import { getTerms, partnerOf, putFactKinds, putTerms, termsCard, termsCardSchema } from './terms.mts';
 
 export const putWallet = endpoint({
   summary: 'Set or clear the payout wallet of a partner',
@@ -27,14 +27,16 @@ export const putWallet = endpoint({
 
 /**
  * Mounts the operator money endpoints under `/v1/console`. `partnersConsole` calls it:
- * - `GET /partners/:slug/terms` (`partners.read`), `PUT /partners/:slug/terms` (`partners.write`)
- *   and `PUT /partners/:slug/wallet` (`partners.settlement`);
+ * - `GET /partners/:slug/terms` (`partners.read`), `PUT /partners/:slug/terms` and
+ *   `PUT /partners/:slug/fact-kinds` (`partners.write`), and `PUT /partners/:slug/wallet`
+ *   (`partners.settlement`);
  * - `GET /partner-requests` and `GET /partner-requests/:id` (`approvals.read`),
  *   `POST /partner-requests/:id/approve` and `/reject` (`approvals.review` and the leaf of the kind).
  */
 export function moneyConsoleEndpoints(a: ApiBuilder): void {
   a.get('/partners/:slug/terms', getTerms, { id: 'console.partners.terms.get' });
   a.put('/partners/:slug/terms', putTerms, { id: 'console.partners.terms.put' });
+  a.put('/partners/:slug/fact-kinds', putFactKinds, { id: 'console.partners.fact-kinds.put' });
   a.put('/partners/:slug/wallet', putWallet, { id: 'console.partners.wallet.put' });
   a.get('/partner-requests', listRequests, { id: 'console.partners.requests.list' });
   a.get('/partner-requests/:id', getRequest, { id: 'console.partners.requests.get' });

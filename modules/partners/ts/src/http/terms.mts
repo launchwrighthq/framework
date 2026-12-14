@@ -1,10 +1,14 @@
-// The operator endpoints of the Payouts card on the Terms tab: the terms in force, their versions
-// and the rails, and a change of the model, the share, the CPA rule, the days, the hold, the minimum
-// and the goal prices. The wallet has its own endpoint, under `partners.settlement`.
+// The operator endpoints of the Terms tab: the terms in force, their versions and the rails, a
+// change of the model, the share, the CPA rule, the days, the hold, the minimum and the goal prices,
+// and the fact kinds that the integrations of the partner may send. The wallet has its own
+// endpoint, under `partners.settlement`.
 import { endpoint, rbacActor } from '@launchwrighthq/api';
 import type { RequestContext } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
 import { CPA_RULES, type PartnerRow, PAYOUT_MODELS } from '../schema.mts';
+import { partnerError } from '../services/errors.mts';
+import { goalNumberOf } from '../services/facts-kinds.mts';
+import { FACT_KINDS } from '../services/registries-tokens.mts';
 import { PARTNER_RAILS, PARTNER_TERMS } from '../services/payouts-setup.mts';
 import type { PartnerTerms, TermsVersion } from '../services/terms.mts';
 import { PARTNERS } from '../tokens.mts';
@@ -31,6 +35,8 @@ export const termsCardSchema = z.object({
   terms: termsSchema,
   versions: z.array(termsVersionSchema),
   rails: z.array(z.object({ name: z.string(), label: z.string(), asset: z.string().nullable() })),
+  /** The fact kinds of the app, goals left out, and those that the partner may send: null for every kind. */
+  factKinds: z.object({ kinds: z.array(z.object({ name: z.string(), label: z.string() })), allowed: z.array(z.string()).nullable() }),
 });
 export type TermsCardView = z.infer<typeof termsCardSchema>;
 
@@ -53,6 +59,14 @@ export async function partnerOf(ctx: RequestContext, slug: string): Promise<Part
   return ctx.get(PARTNERS).require(rbacActor(ctx).tenantId, slug);
 }
 
+/** The fact kinds of the app that the terms name: every registered kind that is not a goal. */
+const termKinds = (ctx: RequestContext): Array<{ name: string; label: string }> =>
+  ctx
+    .get(FACT_KINDS)
+    .list()
+    .filter((k) => goalNumberOf(k.name) === null)
+    .map((k) => ({ name: k.name, label: k.label }));
+
 /** The card of a partner, read after a write so it shows the new version. */
 export async function termsCard(ctx: RequestContext, slug: string): Promise<TermsCardView> {
   const p = await partnerOf(ctx, slug);
@@ -65,6 +79,7 @@ export async function termsCard(ctx: RequestContext, slug: string): Promise<Term
       .get(PARTNER_RAILS)
       .list()
       .map((r) => ({ name: r.name, label: r.label, asset: r.asset })),
+    factKinds: { kinds: termKinds(ctx), allowed: p.factKinds },
   };
 }
 
@@ -101,5 +116,24 @@ export const putTerms = endpoint({
     const patch = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
     await ctx.get(PARTNER_TERMS).set(await partnerOf(ctx, slug), patch, rbacActor(ctx), reason ? { reason } : {});
     return termsCard(ctx, slug);
+  },
+});
+
+export const putFactKinds = endpoint({
+  summary: 'Set the fact kinds that the integrations of a partner may send',
+  tags: ['console'],
+  input: slugInput.extend({
+    /** The names of the fact kinds, goals left out. Null allows every kind, also a kind that the app adds later. */
+    kinds: z.array(z.string().min(1).max(64)).max(100).nullable(),
+    reason: z.string().trim().max(500).optional(),
+  }),
+  output: termsCardSchema,
+  permission: 'partners.write',
+  async handle({ input, ctx }) {
+    const known = new Set(termKinds(ctx).map((k) => k.name));
+    const unknown = input.kinds?.find((k) => !known.has(k));
+    if (unknown !== undefined) throw partnerError(400, 'partners.terms.invalid', `No fact kind ${unknown}. A goal needs no fact kind.`, { field: 'factKinds', value: unknown });
+    await ctx.get(PARTNER_TERMS).setFactKinds(await partnerOf(ctx, input.slug), input.kinds, rbacActor(ctx), input.reason ? { reason: input.reason } : {});
+    return termsCard(ctx, input.slug);
   },
 });

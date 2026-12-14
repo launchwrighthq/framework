@@ -1,15 +1,20 @@
-// The twin routes of the Integrations page: the integrations with their postbacks, the wizard
-// writes, the signing secret, the request preview of a postback and the test send. A read needs
-// `integrations.read`, a write `integrations.write`. No answer holds a credential, and a signing
-// secret is in the answer of the create or the rotate that made it only.
+// The twin routes of the Integrations page: the integrations with their postbacks and what the
+// wizard offers (the fact kinds, the live goals, the vendor events and the default event maps), the
+// wizard writes, the signing secret, the request preview of a postback and the test send. A read
+// needs `integrations.read`, a write `integrations.write`. No answer holds a credential, and a
+// signing secret is in the answer of the create or the rotate that made it only.
 import type { TwinBuilder } from '@launchwrighthq/console';
 import { twinEndpoints } from '@launchwrighthq/console';
 import { z } from '@launchwrighthq/kernel';
 import { granterOf, type PartnerOrg, partnerRow } from '../partner/services/kind.mts';
 import { INTEGRATION_TYPES, POSTBACK_METHODS } from '../schema.mts';
+import { MAP_WHERE } from '../services/event-map.mts';
+import { goalKind, goalNumberOf } from '../services/facts-kinds.mts';
 import type { IntegrationView, PostbackView } from '../services/integrations-read.mts';
 import { INTEGRATION_NAME_MAX } from '../services/integrations-rules.mts';
-import { PARTNER_DELIVERIES, PARTNER_INTEGRATIONS, PARTNER_POSTBACKS } from '../services/integrations-tokens.mts';
+import { PARTNER_DELIVERIES, PARTNER_INTEGRATIONS, PARTNER_POSTBACKS, PIXEL_DRIVERS } from '../services/integrations-tokens.mts';
+import { PIXEL_TYPES, pixelOptions, pixelTypes } from '../services/pixels.mts';
+import { FACT_KINDS, PARTNER_GOALS } from '../services/registries-tokens.mts';
 import { POSTBACK_FIELDS, postbackParamSchema } from '../services/postbacks-request.mts';
 
 const twin = twinEndpoints<PartnerOrg>();
@@ -78,14 +83,47 @@ const postbackInput = z.object({
   active: z.boolean().optional(),
 });
 
+const mapRowSchema = z.looseObject({ key: z.string(), on: z.boolean(), where: z.enum(MAP_WHERE).optional() });
+const pixelOptionsSchema = z.object({ eventField: z.enum(['fbEvent', 'ttEvent', 'gaEvent']), events: z.array(z.string()), defaults: z.array(mapRowSchema) });
+
+export const integrationListSchema = z.object({
+    rows: z.array(integrationSchema),
+    max: z.number().int(),
+    fields: z.array(z.string()),
+    /** The fact kinds of the app, then one per live goal, with their labels. */
+    kinds: z.array(z.object({ name: z.string(), label: z.string() })),
+    /** The fact kinds that the terms of the partner allow, goals left out. */
+    allowed: z.array(z.string()),
+    goals: z.array(z.object({ number: z.number().int(), name: z.string() })),
+    pixel: z.object(Object.fromEntries(PIXEL_TYPES.map((t) => [t, pixelOptionsSchema])) as Record<(typeof PIXEL_TYPES)[number], typeof pixelOptionsSchema>),
+});
+
 export const listIntegrations = twin({
   id: 'integrations.list',
-  summary: 'List the integrations of the partner with their postbacks',
-  output: z.object({ rows: z.array(integrationSchema), max: z.number().int(), fields: z.array(z.string()) }),
+  summary: 'List the integrations of the partner with their postbacks, and what the wizard offers',
+  output: integrationListSchema,
   async handle({ ctx, scope }) {
     const partner = await partnerRow(ctx, scope);
     const service = ctx.get(PARTNER_INTEGRATIONS);
-    return { rows: (await service.list(partner)).map(integrationOut), max: service.cap(partner), fields: [...POSTBACK_FIELDS] };
+    const [rows, goals] = await Promise.all([service.list(partner), ctx.get(PARTNER_GOALS).live(partner.id)]);
+    const kinds = ctx
+      .get(FACT_KINDS)
+      .list()
+      .filter((k) => goalNumberOf(k.name) === null);
+    const numbers = goals.map((g) => g.number);
+    return {
+      rows: rows.map(integrationOut),
+      max: service.cap(partner),
+      fields: [...POSTBACK_FIELDS],
+      kinds: [...kinds.map((k) => ({ name: k.name, label: k.label })), ...goals.map((g) => ({ name: goalKind(g.number), label: g.name }))],
+      allowed: service.allowedKinds(partner),
+      goals: goals.map((g) => ({ number: g.number, name: g.name })),
+      pixel: pixelOptions(
+        pixelTypes(ctx.get(PIXEL_DRIVERS)),
+        kinds.map((k) => k.name),
+        numbers,
+      ),
+    };
   },
 });
 

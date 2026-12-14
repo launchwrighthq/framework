@@ -48,6 +48,7 @@ export const ACCOUNT_ENTRIES: readonly PartnerApiEntry[] = [
     tool: 'account_docs',
     leaf: null,
     summary: 'The reference of the routes that this key may call, as Markdown',
+    examples: [{ output: '# Partner API\n\nBase address: `https://api.example.com/v1/partner`. Send a key in every request: `Authorization: Bearer lwp_...`.\n' }],
     handle: (call) => new Response(referenceMarkdown(call.ctx.get(PARTNER_API), apiOrigin(call.ctx), keepFor(call)), { headers: { 'content-type': 'text/markdown; charset=utf-8' } }),
   }),
   apiEntry({

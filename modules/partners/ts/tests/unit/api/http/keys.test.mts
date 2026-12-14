@@ -1,5 +1,5 @@
-// The API and apps page and the API docs page through their twin routes, and the API switch of the
-// operator.
+// The API and apps page and the API docs page through their twin routes, and the API switch of a
+// person with integrations.write and of an operator.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { API_KEYS_MAX, API_LIMITS } from '../../../../src/api/index.mts';
 import type { PartnerRow } from '../../../../src/index.mts';
@@ -52,12 +52,33 @@ describe('GET /v1/partner-console/api-docs', () => {
   });
 });
 
-describe('PUT /v1/console/partners/:slug/api-access', () => {
+describe('PUT /api-access', () => {
   it('sets the switch and the limits that the API page shows', async () => {
     const token = await operator(['partners.read', 'partners.write']);
     const put = await t.call(`/v1/console/partners/${partner.slug}/api-access`, { token, method: 'PUT', json: { enabled: false, heavyPerHour: 500 } });
     expect(await put.json()).toEqual({ enabled: false, limits: { ...API_LIMITS, heavy: 500 } });
     const page = await (await t.call(`/v1/console/partners/${partner.slug}/api-access`, { token })).json();
     expect(page).toMatchObject({ enabled: false, mcpUrl: `https://${PARTNER_HOST}/mcp`, limits: { heavy: 500 } });
+  });
+
+  it('lets a person with integrations.write turn the API off and on, and the keys follow it', async () => {
+    const key = await t.key(partner, owner);
+    const jar = await t.session(owner);
+    const off = await t.call('/v1/partner-console/api-access', { host: PARTNER_HOST, jar, method: 'PUT', json: { enabled: false } });
+    expect(await off.json()).toEqual({ enabled: false, limits: API_LIMITS });
+    expect((await t.call('/v1/partner/links', { bearer: key })).status).toBe(401);
+    // The API and apps page still answers with the switch off.
+    expect((await t.call('/v1/partner-console/api-keys', { host: PARTNER_HOST, jar })).status).toBe(200);
+    await t.call('/v1/partner-console/api-access', { host: PARTNER_HOST, jar, method: 'PUT', json: { enabled: true } });
+    expect((await t.call('/v1/partner/links', { bearer: key })).status).toBe(200);
+  });
+
+  it('refuses a member without integrations.write and a partner who sets a limit', async () => {
+    const member = (await t.signUp('member')).userId;
+    await t.member(partner, member, ['integrations.read']);
+    const reader = await t.call('/v1/partner-console/api-access', { host: PARTNER_HOST, jar: await t.session(member), method: 'PUT', json: { enabled: false } });
+    expect(reader.status).toBe(403);
+    const limit = await t.call('/v1/partner-console/api-access', { host: PARTNER_HOST, jar: await t.session(owner), method: 'PUT', json: { heavyPerHour: 5 } });
+    expect([limit.status, (await limit.json()).error.code]).toEqual([403, 'partners.api.limits_operator']);
   });
 });

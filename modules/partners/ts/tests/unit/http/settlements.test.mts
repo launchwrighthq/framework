@@ -113,4 +113,15 @@ describe('the Payouts card', () => {
     const set = await t.call('/v1/console/partners/acme/wallet', { token: settler, method: 'PUT', json: wallet });
     expect((await set.json()).terms).toMatchObject(wallet);
   });
+
+  it('sets the fact kinds of the terms and refuses a kind that the app lacks', async () => {
+    const writer = await operator(['partners.read', 'partners.write']);
+    const card = await (await t.call('/v1/console/partners/acme/terms', { token: writer })).json();
+    expect(card.factKinds.allowed).toBeNull();
+    const first = card.factKinds.kinds[0].name;
+    const put = await t.call('/v1/console/partners/acme/fact-kinds', { token: writer, method: 'PUT', json: { kinds: [first] } });
+    expect((await put.json()).factKinds.allowed).toEqual([first]);
+    const bad = await t.call('/v1/console/partners/acme/fact-kinds', { token: writer, method: 'PUT', json: { kinds: ['goal.1'] } });
+    expect([bad.status, (await bad.json()).error.code]).toEqual([400, 'partners.terms.invalid']);
+  });
 });

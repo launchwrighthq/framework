@@ -1,7 +1,7 @@
 // @launchwrighthq/partners/api: the partner API. One catalogue gives the routes under `/v1/partner`,
 // the MCP tools of the partner host, the reference in Markdown and OpenAPI, and the proxy tools of
 // the operator. Keys, OAuth apps and the API switch live in `../services`.
-export { putApiAccess } from './http/access.mts';
+export { setApiAccess } from './http/access.mts';
 export { apiDocs, apiDocsMarkdown, apiDocsOpenApi, createKey, getApiAccess, listApps, listKeys, mountApiTwins, revokeApp, revokeKey, rotateKey } from './http/keys.mts';
 export { decideConsent, getConsent, OAUTH_ROUTES, partnerRegisterHandler, partnerTokenHandler } from './http/oauth.mts';
 export { CONFIRMATIONS_PRUNE_TASK, partnerApiProvider, partnerOAuthConfig } from './provider.mts';

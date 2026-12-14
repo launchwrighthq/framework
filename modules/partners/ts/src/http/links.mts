@@ -16,6 +16,8 @@ import { type LinkCounts, linkCounts } from '../services/links-counts.mts';
 import { goalPromptSchema, LINK_NAME_MAX, linkOfferSchema, linkParamSchema, linkTargetSchema, SYSTEM_LINK_PARAMS } from '../services/links-rules.mts';
 import type { LinkPatch } from '../services/links.mts';
 import { CONTENT_TARGETS, OFFER_KINDS, PARTNER_LINKS } from '../services/registries-tokens.mts';
+import { PARTNER_TAGS } from '../services/integrations-tokens.mts';
+import { TAG_NAME_MAX, type TagRef } from '../services/tags.mts';
 
 const twin = twinEndpoints<PartnerOrg>();
 
@@ -39,6 +41,8 @@ export const linkSchema = z.object({
   goalPrompt: goalPromptSchema.nullable(),
   params: z.array(z.object({ name: z.string(), from: z.string().optional(), enabled: z.boolean(), required: z.boolean() })),
   faces: z.array(z.object({ kind: z.string(), url: z.string() })),
+  /** The tags of the link, by name. */
+  tags: z.array(z.object({ id: z.string(), name: z.string() })),
   counts: countsSchema,
   createdAt: z.string(),
   archivedAt: z.string().nullable(),
@@ -64,7 +68,7 @@ export function shareOptionsOf(ctx: RequestContext): ShareOptions {
   return { path: share.path, ...(origin !== undefined ? { origin } : {}), ...(share.bot !== null ? { bot: share.bot } : {}), ...(share.app !== null ? { app: share.app } : {}) };
 }
 
-export function linkView(l: LinkRow, faces: LinkFace[], counts: LinkCounts = EMPTY_COUNTS): LinkView {
+export function linkView(l: LinkRow, faces: LinkFace[], counts: LinkCounts = EMPTY_COUNTS, tags: readonly TagRef[] = []): LinkView {
   return {
     id: l.id,
     code: l.code,
@@ -76,6 +80,7 @@ export function linkView(l: LinkRow, faces: LinkFace[], counts: LinkCounts = EMP
     goalPrompt: l.goalPrompt,
     params: l.params,
     faces,
+    tags: [...tags],
     counts: { ...counts, lastEventAt: counts.lastEventAt?.toISOString() ?? null },
     createdAt: l.createdAt.toISOString(),
     archivedAt: l.archivedAt?.toISOString() ?? null,
@@ -105,8 +110,11 @@ function patchOf(input: { [K in keyof z.output<z.ZodObject<typeof writeFields>>]
 
 const idInput = z.object({ id: z.uuid() });
 
-/** The view of one written link: its faces and empty counts, as a new or changed row has. */
-const written = (ctx: RequestContext, l: LinkRow): LinkView => linkView(l, directFaces(l.token, shareOptionsOf(ctx)));
+/** The tags of the links by link id. */
+const tagsOf = (ctx: RequestContext, rows: readonly LinkRow[]): Promise<Map<string, TagRef[]>> => ctx.get(PARTNER_TAGS).ofRows('links', rows.map((l) => l.id));
+
+/** The view of one written link: its faces, its tags and empty counts, as a new or changed row has. */
+const written = async (ctx: RequestContext, l: LinkRow): Promise<LinkView> => linkView(l, directFaces(l.token, shareOptionsOf(ctx)), EMPTY_COUNTS, (await tagsOf(ctx, [l])).get(l.id));
 
 const linkOf = async (ctx: RequestContext, scope: Parameters<typeof partnerRow>[1], id: string): Promise<{ partner: PartnerRow; link: LinkRow }> => {
   const partner = await partnerRow(ctx, scope);
@@ -115,19 +123,29 @@ const linkOf = async (ctx: RequestContext, scope: Parameters<typeof partnerRow>[
 
 export const listLinks = twin({
   id: 'links.list',
-  summary: 'List the links of the partner with their figures in a range',
-  input: z.object({ range: rangeField, kind: z.enum(TRACKING_LINK_KINDS).optional(), q: z.string().trim().max(100).optional(), deleted: z.boolean().default(false) }),
+  summary: 'List the links of the partner with their tags and their figures in a range',
+  input: z.object({
+    range: rangeField,
+    kind: z.enum(TRACKING_LINK_KINDS).optional(),
+    q: z.string().trim().max(100).optional(),
+    /** Only the links that carry the tag of this name. */
+    tag: z.string().trim().min(1).max(TAG_NAME_MAX * 2).optional(),
+    deleted: z.boolean().default(false),
+  }),
   output: linkListSchema,
   async handle({ ctx, scope, input }) {
     const partner = await partnerRow(ctx, scope);
     const service = ctx.get(PARTNER_LINKS);
     const all = await service.rows(partner.id, { deleted: input.deleted });
     const text = input.q?.toLowerCase() ?? '';
-    const rows = all.filter((l) => (input.kind === undefined || l.kind === input.kind) && (text === '' || l.name.toLowerCase().includes(text) || String(l.code) === text));
-    const counts = await linkCounts(ctx.get(DB), partner, rows, rangeWindow(input.range, ctx.get(CLOCK).date()));
+    const tagged = input.tag === undefined ? null : new Set(await ctx.get(PARTNER_TAGS).rowsNamed(partner.id, 'links', input.tag));
+    const rows = all.filter(
+      (l) => (input.kind === undefined || l.kind === input.kind) && (text === '' || l.name.toLowerCase().includes(text) || String(l.code) === text) && (tagged === null || tagged.has(l.id)),
+    );
+    const [counts, tags] = await Promise.all([linkCounts(ctx.get(DB), partner, rows, rangeWindow(input.range, ctx.get(CLOCK).date())), tagsOf(ctx, rows)]);
     const share = shareOptionsOf(ctx);
     const live = all.filter((l) => l.archivedAt === null).length;
-    const views = rows.map((l) => linkView(l, directFaces(l.token, share), counts.get(l.id)));
+    const views = rows.map((l) => linkView(l, directFaces(l.token, share), counts.get(l.id), tags.get(l.id)));
     return { rows: views, live, max: service.cap(partner), missingParams: views.reduce((n, v) => n + v.counts.missingParams, 0), currency: partner.currency };
   },
 });
@@ -139,8 +157,8 @@ export const getLink = twin({
   output: linkSchema,
   async handle({ ctx, scope, input }) {
     const { partner, link } = await linkOf(ctx, scope, input.id);
-    const counts = await linkCounts(ctx.get(DB), partner, [link], rangeWindow(input.range, ctx.get(CLOCK).date()));
-    return linkView(link, directFaces(link.token, shareOptionsOf(ctx)), counts.get(link.id));
+    const [counts, tags] = await Promise.all([linkCounts(ctx.get(DB), partner, [link], rangeWindow(input.range, ctx.get(CLOCK).date())), tagsOf(ctx, [link])]);
+    return linkView(link, directFaces(link.token, shareOptionsOf(ctx)), counts.get(link.id), tags.get(link.id));
   },
 });
 
@@ -153,7 +171,7 @@ export const createLink = twin({
   async handle({ ctx, scope, input }) {
     const partner = await partnerRow(ctx, scope);
     const made = await ctx.get(PARTNER_LINKS).create(partner, { ...patchOf(input), name: input.name, kind: input.kind }, granterOf(scope).actor);
-    return written(ctx, made);
+    return await written(ctx, made);
   },
 });
 
@@ -165,7 +183,7 @@ export const updateLink = twin({
   output: linkSchema,
   async handle({ ctx, scope, input }) {
     const partner = await partnerRow(ctx, scope);
-    return written(ctx, await ctx.get(PARTNER_LINKS).update(partner, input.id, patchOf(input), granterOf(scope).actor));
+    return await written(ctx, await ctx.get(PARTNER_LINKS).update(partner, input.id, patchOf(input), granterOf(scope).actor));
   },
 });
 
@@ -176,7 +194,7 @@ export const archiveLink = twin({
   input: idInput,
   output: linkSchema,
   async handle({ ctx, scope, input }) {
-    return written(ctx, await ctx.get(PARTNER_LINKS).archive(await partnerRow(ctx, scope), input.id, granterOf(scope).actor));
+    return await written(ctx, await ctx.get(PARTNER_LINKS).archive(await partnerRow(ctx, scope), input.id, granterOf(scope).actor));
   },
 });
 
@@ -187,7 +205,7 @@ export const restoreLink = twin({
   input: idInput,
   output: linkSchema,
   async handle({ ctx, scope, input }) {
-    return written(ctx, await ctx.get(PARTNER_LINKS).restore(await partnerRow(ctx, scope), input.id, granterOf(scope).actor));
+    return await written(ctx, await ctx.get(PARTNER_LINKS).restore(await partnerRow(ctx, scope), input.id, granterOf(scope).actor));
   },
 });
 

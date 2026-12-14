@@ -168,6 +168,27 @@ export class TermsService {
   }
 
   /**
+   * Sets the fact kinds that the integrations of a live partner may send, goals left out; null
+   * allows every kind. The caller checks the names against the fact kinds of the app. A delivery
+   * of a kind that the terms no longer allow closes at its next attempt. Writes
+   * `partners.terms.fact_kinds`.
+   */
+  async setFactKinds(p: PartnerRow, kinds: readonly string[] | null, actor: Actor, opts: { reason?: string } = {}): Promise<string[] | null> {
+    const next = kinds === null ? null : [...new Set(kinds)];
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx.select().from(partners).where(and(eq(partners.id, p.id), eq(partners.tenantId, p.tenantId))).for('update');
+      if (row === undefined || row.status === 'removed') throw partnerMissing(p.slug);
+      await tx.update(partners).set({ factKinds: next, updatedAt: this.now() }).where(eq(partners.id, p.id));
+      await this.deps.audit().record(
+        { actor, action: 'partners.terms.fact_kinds', entity: 'partners.partner', entityId: p.id, before: { factKinds: row.factKinds }, after: { factKinds: next }, tenantId: p.tenantId, meta: { reason: opts.reason ?? null } },
+        { tx },
+      );
+    });
+    await this.deps.stamp?.(p.id);
+    return next;
+  }
+
+  /**
    * Changes the terms of a live partner. The partner row is locked, the time of the version is read
    * after the lock, and the ledger job reads under the same lock: a fact before that time earns under
    * the old version, a fact at or after it under the new one. Terms equal to the current ones write

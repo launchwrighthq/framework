@@ -119,6 +119,7 @@ export function makeLink(overrides: Partial<LinkView> = {}): LinkView {
       { kind: 'web', url: 'https://podcasts.example/?ref=p_abc' },
       { kind: 'app', url: 'https://t.me/podcasts_bot/app?startapp=r_p_abc' },
     ],
+    tags: [{ id: '0190f0f0-0000-7000-8000-00000000c001', name: 'tracker' }],
     counts: { opens: 4388, newUsers: 301, goalMet: 214, revenueMinor: 441075, lastEventAt: '2026-12-12T10:00:00.000Z', missingParams: 12 },
     createdAt: '2026-11-02T10:00:00.000Z',
     archivedAt: null,

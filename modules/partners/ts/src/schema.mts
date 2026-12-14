@@ -32,6 +32,8 @@ export const partners = table(
     broadcastsEnabled: col.bool().default(false),
     paymentsVisible: col.bool().default(false),
     apiEnabled: col.bool().default(false),
+    /** The fact kinds that the integrations of the partner may send, goals left out. NULL: every kind. */
+    factKinds: col.json<string[]>().nullable(),
     landingBuilder: col.bool().default(false),
     botsEnabled: col.bool().default(false),
     /** The caps. NULL: the default of config. */

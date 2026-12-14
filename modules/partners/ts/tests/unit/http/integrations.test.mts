@@ -28,6 +28,18 @@ describe('POST /v1/partner-console/integrations', () => {
   });
 });
 
+describe('GET /v1/partner-console/integrations', () => {
+  it('gives the wizard the fact kinds, the allowed kinds and the default map of each pixel type', async () => {
+    const list = await (await kind('/integrations')).json();
+    const names = list.kinds.map((k: { name: string }) => k.name);
+    expect(names).toContain('user.registered');
+    expect(list.allowed).toEqual(names.filter((n: string) => !n.startsWith('goal.') && !['user.paid_first', 'user.paid'].includes(n)));
+    expect(list.pixel.meta.events).toContain('CompleteRegistration');
+    expect(list.pixel.meta.defaults.find((r: { key: string }) => r.key === 'user.registered')).toEqual({ key: 'user.registered', on: true, fbEvent: 'CompleteRegistration', where: 'server' });
+    expect(list.pixel.google.eventField).toBe('gaEvent');
+  });
+});
+
 describe('POST /v1/partner-console/integrations/:id/postbacks', () => {
   it('adds a postback and previews and test-sends it through the transport', async () => {
     const { integration } = await (await kind('/integrations', { type: 'postbacks', name: 'Tracker', allLinks: true })).json();

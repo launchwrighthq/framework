@@ -11,7 +11,7 @@ import { META_EVENTS, metaSettings } from '../drivers/pixel/meta-capi.mts';
 import { TIKTOK_EVENTS, tiktokSettings } from '../drivers/pixel/tiktok-events.mts';
 import type { FactRow } from '../schema.mts';
 import { partnerError } from './errors.mts';
-import { type MapRow, PAGEVIEW, type RawMapRow, type RowShape } from './event-map.mts';
+import { defaultRows, type MapRow, PAGEVIEW, type RawMapRow, type RowShape } from './event-map.mts';
 
 export const PIXEL_TYPES = ['meta', 'tiktok', 'google'] as const;
 export type PixelType = (typeof PIXEL_TYPES)[number];
@@ -30,6 +30,9 @@ export interface PixelDrivers {
 
 export interface PixelTypeDef {
   readonly type: PixelType;
+  /** The row field of the vendor event, and the events that the vendor takes in it. */
+  readonly eventField: 'fbEvent' | 'ttEvent' | 'gaEvent';
+  readonly events: readonly string[];
   readonly settings: z.ZodType<Record<string, unknown>>;
   /** `required`: no send without it. `optional`: a driver that needs it closes its half. */
   readonly credential: 'required' | 'optional';
@@ -109,15 +112,17 @@ const GOOGLE_ROWS: RowShape<MapRow> = {
 /** The pixel types with their drivers. */
 export function pixelTypes(d: PixelDrivers): Record<PixelType, PixelTypeDef> {
   return {
-    meta: { type: 'meta', settings: metaSettings, credential: 'required', rows: enumRows('fbEvent', META_EVENTS, META_DEFAULTS, 'ViewContent', 'Lead', () => true), drivers: [d.meta] },
+    meta: { type: 'meta', eventField: 'fbEvent', events: META_EVENTS, settings: metaSettings, credential: 'required', rows: enumRows('fbEvent', META_EVENTS, META_DEFAULTS, 'ViewContent', 'Lead', () => true), drivers: [d.meta] },
     tiktok: {
       type: 'tiktok',
+      eventField: 'ttEvent',
+      events: TIKTOK_EVENTS,
       settings: tiktokSettings,
       credential: 'required',
       rows: enumRows('ttEvent', TIKTOK_EVENTS, TIKTOK_DEFAULTS, 'ViewContent', 'Lead', (key, event) => (key === PAGEVIEW) === (event === 'Pageview')),
       drivers: [d.tiktok],
     },
-    google: { type: 'google', settings: googleSettings, credential: 'optional', rows: GOOGLE_ROWS, drivers: [d.googleAds, d.ga4] },
+    google: { type: 'google', eventField: 'gaEvent', events: GA4_EVENTS, settings: googleSettings, credential: 'optional', rows: GOOGLE_ROWS, drivers: [d.googleAds, d.ga4] },
   };
 }
 
@@ -194,6 +199,20 @@ export async function sendPixel(def: PixelTypeDef, base: Omit<PixelCall, 'vendor
   const request = Object.fromEntries(outs.map((o) => [o.name, o.out.request ?? null]));
   const tookMs = outs.reduce((n, o) => n + o.out.tookMs, 0);
   return { ...pick.out, request, tookMs } as PixelOutcome;
+}
+
+/** What the pixel step of the wizard offers for one type: the vendor events and the default map. */
+export interface PixelOptions {
+  eventField: PixelTypeDef['eventField'];
+  events: string[];
+  /** The default row of `pageview`, of each fact kind and of each goal of `goals`. */
+  defaults: MapRow[];
+}
+
+/** The pixel step options of each type for the fact kinds of the app and the live goals of the partner. */
+export function pixelOptions(types: Record<PixelType, PixelTypeDef>, kinds: readonly string[], goals: readonly number[]): Record<PixelType, PixelOptions> {
+  const one = (def: PixelTypeDef): PixelOptions => ({ eventField: def.eventField, events: [...def.events], defaults: defaultRows(def.rows, kinds, goals) });
+  return { meta: one(types.meta), tiktok: one(types.tiktok), google: one(types.google) };
 }
 
 /** Reads the stored rows of an integration. */

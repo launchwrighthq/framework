@@ -6,7 +6,7 @@ import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { goals, INTEGRATION_TYPES, type IntegrationType, links, type PartnerRow } from '../schema.mts';
 import { partnerError } from './errors.mts';
-import { checkRows, type MapRow, type MapScope } from './event-map.mts';
+import { checkRows, kindsOn, type MapScope } from './event-map.mts';
 import { goalNumberOf } from './facts-kinds.mts';
 import { checkSettings, PAYMENT_KINDS, type PixelTypeDef, splitInput, storedRows } from './pixels.mts';
 import type { FactKind } from './registries.mts';
@@ -40,9 +40,15 @@ export function checkName(raw: string): string {
   return name.length >= 1 && name.length <= INTEGRATION_NAME_MAX ? name : refuseIntegration(400, 'name', `An integration name has 1 to ${INTEGRATION_NAME_MAX} characters.`);
 }
 
-/** True when the terms of the partner allow a kind: a payment kind needs the payments switch. */
-export function kindAllowed(partner: Pick<PartnerRow, 'paymentsVisible'>, kind: string): boolean {
-  return PAYMENT_KINDS.includes(kind) ? partner.paymentsVisible : true;
+/**
+ * True when the terms of the partner allow a kind. A goal of the partner always passes. Any other
+ * kind must be in the fact kinds of the terms (null: every kind), and a payment kind also needs the
+ * payments switch.
+ */
+export function kindAllowed(partner: Pick<PartnerRow, 'paymentsVisible' | 'factKinds'>, kind: string): boolean {
+  if (goalNumberOf(kind) !== null) return true;
+  if (PAYMENT_KINDS.includes(kind) && !partner.paymentsVisible) return false;
+  return partner.factKinds === null || partner.factKinds.includes(kind);
 }
 
 /** The links of the partner that the ids name, or 400 for a foreign or unknown id. */
@@ -95,5 +101,5 @@ export function checkCredential(def: { credential: 'required' | 'optional' } | n
   if (raw.length < 1 || raw.length > CREDENTIAL_MAX || /[\r\n]/.test(raw)) refuseIntegration(400, 'credential', 'The access token is empty, too long or holds a line break.');
 }
 
-/** The kinds that a set of pixel rows sends. */
-export const pixelKinds = (rows: readonly MapRow[]): string[] => rows.filter((r) => r.on && r.key !== 'pageview').map((r) => r.key);
+/** The kinds that a set of pixel rows sends from the server. */
+export const pixelKinds = kindsOn;

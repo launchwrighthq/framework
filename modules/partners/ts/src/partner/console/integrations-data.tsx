@@ -6,8 +6,7 @@ import type { z } from '@launchwrighthq/kernel';
 import { StatusBadge } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import type { attemptSchema, deliverySchema } from '../../http/deliveries.mts';
-import type { integrationSchema, postbackSchema } from '../../http/integrations.mts';
-import type { GoalRow } from './partner-goals.page.tsx';
+import type { integrationListSchema, integrationSchema, postbackSchema } from '../../http/integrations.mts';
 import { usePartnerScope } from './scope.tsx';
 
 export type IntegrationRow = z.infer<typeof integrationSchema>;
@@ -16,12 +15,8 @@ export type IntegrationType = IntegrationRow['type'];
 export type DeliveryRow = z.infer<typeof deliverySchema>;
 export type AttemptRow = z.infer<typeof attemptSchema>;
 
-export interface IntegrationList {
-  rows: IntegrationRow[];
-  max: number;
-  /** The fact fields that a postback parameter can send. */
-  fields: string[];
-}
+/** The answer of `GET /integrations`: the rows, and what the wizard offers. */
+export type IntegrationList = z.infer<typeof integrationListSchema>;
 
 /** The types in the order of the type step. */
 export const INTEGRATION_TYPES: readonly IntegrationType[] = ['postbacks', 'meta', 'tiktok', 'google', 'test'];
@@ -93,13 +88,8 @@ export function useIntegrations(): Poll<IntegrationList> {
   });
 }
 
-/** The live goals of the partner, for the goal step and the names of a goal. */
-export function useLiveGoals(): GoalRow[] {
-  const { client } = useConsole();
-  const scope = usePartnerScope();
-  const read = usePoll((signal) => client.get<{ rows: GoalRow[] }>(scope.path('/goals'), { removed: false }, signal), null, {
-    key: scope.path(''),
-    skip: !scope.canRead('goals.read'),
-  });
-  return (read.data?.rows ?? []).filter((g) => !g.removed);
+/** The fact kinds of the app and the live goals of the partner with their labels, from `GET /integrations`. */
+export function useIntegrationKinds(): Map<string, string> {
+  const list = useIntegrations();
+  return new Map((list.data?.kinds ?? []).map((k) => [k.name, k.label]));
 }

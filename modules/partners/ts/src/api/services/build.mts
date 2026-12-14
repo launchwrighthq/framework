@@ -18,6 +18,7 @@ import { PEOPLE_ENTRIES } from './entries-people.mts';
 import { SETUP_ENTRIES } from './entries-setup.mts';
 import { API_GROUPS, API_KEY_LENGTH, isWrite, PARTNER_API_PREFIX, type PartnerApiEntry } from './catalogue.mts';
 import { callerOf, entryGate, PARTNER_API_AUTH, scopeOf } from './door.mts';
+import { examplesOf } from './examples.mts';
 
 /** The path of the proxy tools of the operator under the version. */
 export const ADMIN_PREFIX = '/console/partner-api/:slug';
@@ -71,7 +72,7 @@ function partnerEndpoint(entry: PartnerApiEntry): Endpoint {
     authorize: 'scopes',
     mcp: { name: entry.tool, ...(entry.confirm === true ? { confirm: true } : {}) },
     ...(write ? { idempotency: API_KEY_LENGTH } : {}),
-    examples: entry.examples ?? [],
+    examples: examplesOf(entry),
     errors: [...(entry.errors ?? []), ...DOOR_ERRORS],
     meta: { partnerApi: { group: entry.group, leaf: entry.leaf, cost: entry.cost, twoStep: entry.twoStep ?? null } },
     gate: entryGate(entry),
@@ -101,8 +102,9 @@ function adminEndpoint(app: Container, entry: PartnerApiEntry): Endpoint {
     async gate(ctx) {
       const row = await ctx.get(PARTNERS).bySlug(rbacActor(ctx).tenantId, ctx.params.slug ?? '');
       if (row === null) throw new HttpError(404, 'http.not_found', 'Not found');
-      const operator = rbacActor(ctx).userId;
-      const scope: PartnerScope = { kind: PARTNER_KIND, org: orgOf(row), actorId: operator, accountId: operator, operatorView: true, permissions: new Set(app.get(PARTNER_LEAVES).all()) };
+      const actor = rbacActor(ctx);
+      const operator = actor.userId;
+      const scope: PartnerScope = { kind: PARTNER_KIND, org: orgOf(row), actorId: operator, accountId: operator, operatorView: true, permissions: new Set(app.get(PARTNER_LEAVES).all()), ...(actor.via !== undefined ? { via: actor.via } : {}) };
       ctx.vars.set(SCOPE_VAR, scope);
     },
     async handle({ input, ctx }) {

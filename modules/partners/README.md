@@ -77,11 +77,18 @@ credential box to its sealed box. Without them, a postback send or a pixel token
   a field of the fact (`POSTBACK_FIELDS`), a fixed value, a value per event or a link parameter.
   A tracker placeholder such as `{CLICKID}` in the address takes the field too.
 - A pixel integration holds the vendor ids and an event map: one vendor event per fact kind, on or
-  off. Its token is sealed as the secret is. The drivers call the vendor through
+  off, and where the row is sent: `server`, `app` or `both` (`pageview` is always `app`). The
+  server sends the rows of `server` and `both`. A row of `app` needs the browser pixel snippet of
+  the product: the framework has no browser path for partner pixels, so the wizard says so. The
+  vendor events and the default map come from `GET /integrations`. Its token is sealed as the
+  secret is. The drivers call the vendor through
   `providerRequest`, keep the first 4 KB of the answer, and remove each credential from the log.
 - A fact writes one delivery per active postback that sends its kind, and one per pixel
   integration, when the integration covers the link of the fact and the terms of the partner allow
-  the kind. The fact hook writes the deliveries and their jobs in the transaction of the fact.
+  the kind. The terms allow a goal of the partner always, a kind of the Fact kinds of the Terms tab
+  (`partners.factKinds`; null allows every kind), and a payment kind only with the payments switch
+  on as well. A delivery of a kind that the terms withdraw later closes at its next attempt. The
+  fact hook writes the deliveries and their jobs in the transaction of the fact.
 - The job `partners.deliver` takes a delivery by a lease, so a second job sends nothing. A
   postback goes through `attemptDelivery` of `webhooks`: `Lw-Signature` over the body of a `POST`
   or the query of a `GET`. A delivery has 8 attempts with a backoff from 30 s to 6 h. A 429 pauses
@@ -94,10 +101,13 @@ credential box to its sealed box. Without them, a postback send or a pixel token
   each due delivery whose job is older than 10 minutes. `partners.deliveries.retention` clears the
   attempt bodies after 30 days.
 - Tags sit on links and integrations, 20 per row and 200 per partner, with names of 32
-  characters at most. Delete counts the rows of each kind.
+  characters at most. Delete counts the rows of each kind. The answers of `GET /links` and
+  `GET /integrations` carry the tags of each row, and `GET /links?tag=<name>` gives the links of
+  one tag. A link purge deletes its tags.
 - Each write writes an audit row: `partners.integration.*`, `partners.postback.*`,
   `partners.tag.*` and `partners.delivery.resend`. An audit row names the host of a postback, never
-  its address.
+  its address. A write through the partner API records the channel `api-key`, through MCP (a key
+  or an OAuth token) `mcp`, and in a console session `session`.
 
 ## The partner API
 
@@ -106,7 +116,8 @@ credential box to its sealed box. Without them, a postback send or a pixel token
   and the operator tools `partner_<tool>` under `/v1/console/partner-api/:slug`. The groups are
   Account, Links, Stats, Content, Users, Payments and payouts, Events and deliveries, Goals,
   Integrations and postbacks, Tags and Requests. A product adds its Content entries and its MCP
-  prompts (`PARTNER_MCP_PROMPTS`).
+  prompts (`PARTNER_MCP_PROMPTS`). Each route has an example request and answer in the reference
+  and in OpenAPI: the example of its entry, else one built from its input and output schemas.
 - A key is `lwp_` and 32 random bytes; the table keeps its SHA-256. A partner has 10 live keys, each
   `read` or `write`, and a key acts with the live leaves of its creator. The door answers 401 to an
   unknown key or a partner with the API switch off, 403 to an inactive partner, 404 to a read key
@@ -119,6 +130,17 @@ credential box to its sealed box. Without them, a postback send or a pixel token
   S256, client metadata documents, codes of 60 s, access tokens of 1 h and refresh tokens of 30
   days. The register, token and consent routes are under `/v1/partner-console/oauth`. On the
   partner host, `/mcp` takes an OAuth token first, then a key.
+- The API switch is on the API and apps page. A person with `integrations.write` and an operator
+  turn it on and off (`PUT /api-access`); only an operator sets the limits. With it off, every key
+  and every OAuth token gets 401 `partners.api.off` on `/v1/partner` and on `/mcp`, and the page
+  still lists the keys and the apps to revoke.
+- With `partners.host` set, the partner host answers the partner console routes, `/auth/console/partner`
+  and the partner API under `/v1/partner`, and nothing else. `/mcp` and the OAuth metadata answer
+  on the partner host and on the operator console host, each with the server of its host.
+- A person who opens `/oauth/authorize` signed out sees the signed-out screen. After a new sign-in
+  link, for example from `/partner_login`, the partner console opens the consent screen again with
+  the same request: the console keeps the page for 15 minutes and accepts only a path of the
+  partner console.
 - A member removal or a new owner revokes the keys and the apps of that person. A partner removal
   revokes every key. Switching a partner off keeps its keys and ends its apps.
 
@@ -200,6 +222,7 @@ sessions of the owner.
 | `GET /tags` | `integrations.read` | `partners.read` |
 | `POST /tags`, `PUT /tags/rows`, `DELETE /tags/:id` | `integrations.write` | `partners.write` |
 | `GET /api-access`, `/api-keys`, `/apps`, `/api-docs`, `/api-docs/markdown`, `/api-docs/openapi` (with `partnerApiProvider`) | `integrations.read` | `partners.read` |
+| `PUT /api-access` `{ enabled }`; the limits for an operator only | `integrations.write` | `partners.write` |
 | `POST /api-keys`, `POST /api-keys/:id/rotate`, `DELETE /api-keys/:id`, `DELETE /apps/:id` | `integrations.write` | `partners.write`; an operator makes and rotates no key |
 
 The member route is under `/v1/partner-console`, the operator route under
@@ -209,8 +232,7 @@ shell), `GET /sessions`, `POST /sessions/:id/sign-out`, `POST /sessions/sign-out
 routes of `auth` under `/auth/console/partner`.
 
 `partnerApiRoutes(app)` gives the partner API under `/v1/partner`, the operator tools under
-`/v1/console/partner-api/:slug`, `PUT /v1/console/partners/:slug/api-access` (the API switch and
-the limits, `partners.write`), and the OAuth routes `partners.oauth.register`,
+`/v1/console/partner-api/:slug`, and the OAuth routes `partners.oauth.register`,
 `partners.oauth.token`, `partners.oauth.consent.get` and `partners.oauth.consent.decide`. Keep the
 table of `/v1/partner` (`app.get(PARTNER_API).table`) out of the operator catalogue of `api`.
 
@@ -231,6 +253,7 @@ table of `/v1/partner` (`app.get(PARTNER_API).table`) out of the operator catalo
 | `console.partners.summary` | GET | `/v1/console/partners-summary` | `partners.read` |
 | `console.partners.terms.get` | GET | `/v1/console/partners/:slug/terms` | `partners.read` |
 | `console.partners.terms.put` | PUT | `/v1/console/partners/:slug/terms` | `partners.write` |
+| `console.partners.fact-kinds.put` | PUT | `/v1/console/partners/:slug/fact-kinds` `{ kinds }`, null for every kind | `partners.write` |
 | `console.partners.wallet.put` | PUT | `/v1/console/partners/:slug/wallet` | `partners.settlement` |
 | `console.partners.requests.list` | GET | `/v1/console/partner-requests` | `approvals.read` |
 | `console.partners.requests.get` | GET | `/v1/console/partner-requests/:id` | `approvals.read` |
@@ -245,8 +268,8 @@ parts count them.
 
 - Partner console: Overview (`overview.read`, a board of widgets with a range each, saved as
   the preference `partner.dashboard`), Links, Goals, Events, Users, Payments (switch `payments`),
-  Settlements, Integrations with Deliveries, API and apps and API docs (`integrations.read`; the
-  last two behind switch `api`), the OAuth consent page `/oauth/authorize`, Members
+  Settlements, Integrations with Deliveries, API and apps and API docs (`integrations.read`; API
+  docs behind switch `api`, API and apps also with the switch off), the OAuth consent page `/oauth/authorize`, Members
   (`members.read`), Settings with General (language, time format, time zone,
   saved as the preference `partners.general`) and Sessions. Load `PARTNERS_CSS` after
   `CONSOLE_CSS`. Build the bundle with
@@ -254,7 +277,8 @@ parts count them.
   `console-kinds.json`.
 - Operator console: Partners (Growth group) with New partner, Partner requests (the payout
   queue), the summary widget `PARTNERS_WIDGETS`, and one partner with the active switch, a tab per
-  partner page through the twin routes, Integrations with its four pages and the API switch, Terms with the Payouts card, and Settings (name, owner,
+  partner page through the twin routes, Integrations with its four pages and the API switch, Terms
+  with the Payouts card and the Fact kinds card, and Settings (name, owner,
   sign-in link, Log in as, remove). `partnerUserTab` adds "Make partner" to the user page.
 - Brand: a partner lives in the tenant of the operator console that creates it. With a tenant
   switch of more than one brand, the New partner dialog and the Settings tab show that brand
@@ -297,7 +321,18 @@ Section `partners`:
 | `money.usualWaitHours` | `48` | The usual wait for a decision, on the Settlements page. |
 | `money.ledgerEveryMs` | `60000` | How often the ledger job runs; `null` runs none. |
 | `money.ledgerLookbackMs` | 2 days | How far back the ledger job reads payments. |
-| `googleServiceAccount` | none | `{ client_email, private_key }` from the key file of the Google service account that sends Ads conversions, and no other field. Without it, the Ads half of a Google integration closes each delivery. |
+| `googleServiceAccount` | none | `{ client_email, private_key }` of the Google service account that sends Ads conversions, and no other field. Map env `PARTNERS_GOOGLE_SERVICE_ACCOUNT` (the key file JSON) with `googleServiceAccountOf`. Without it, the Ads half of a Google integration closes each delivery. |
+
+Map the env key `PARTNERS_GOOGLE_SERVICE_ACCOUNT` to `partners.googleServiceAccount` in the
+project config. `googleServiceAccountOf` keeps `client_email` and `private_key` of the key file,
+gives undefined for an empty value, and refuses bad JSON with
+`partners.config.google_service_account`. `lw new` writes this line into a new project config:
+
+```ts
+import { googleServiceAccountOf } from '@launchwrighthq/partners';
+
+partners: { googleServiceAccount: googleServiceAccountOf(process.env['PARTNERS_GOOGLE_SERVICE_ACCOUNT']) },
+```
 
 ## Tests
 

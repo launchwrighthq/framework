@@ -1,6 +1,6 @@
 // The answers of the integration, delivery, API and tag routes for the DOM tests: one postbacks
 // integration and one Meta integration of a partner of a sample product (`podcasts`).
-import type { AttemptRow, DeliveryRow, IntegrationRow, PostbackRow } from '../../../src/partner/console/integrations-data.tsx';
+import type { AttemptRow, DeliveryRow, IntegrationList, IntegrationRow, PostbackRow } from '../../../src/partner/console/integrations-data.tsx';
 import { makeFact, makeLink } from './partner-pages.mts';
 
 export const POSTBACKS_ID = '0190f0f0-0000-7000-8000-00000000d001';
@@ -72,7 +72,48 @@ export function makeMeta(overrides: Partial<IntegrationRow> = {}): IntegrationRo
   });
 }
 
-export const INTEGRATIONS = { rows: [makeIntegration(), makeMeta()], max: 20, fields: ['event', 'click_id', 'user_id', 'amount'] };
+/** The vendor events of the fixture. `Donate` is in no browser list: the wizard shows what the server gives. */
+export const META_EVENTS = ['PageView', 'CompleteRegistration', 'Lead', 'Subscribe', 'Donate'];
+
+const enumDefaults = (field: string, page: string) => [
+  { key: 'pageview', on: true, [field]: page, where: 'app' as const },
+  { key: 'user.registered', on: true, [field]: 'CompleteRegistration', where: 'server' as const },
+  { key: 'user.paid', on: true, [field]: 'Subscribe', where: 'server' as const },
+  { key: 'goal.1', on: true, [field]: 'Lead', where: 'server' as const },
+  { key: 'goal.2', on: false, [field]: 'Lead', where: 'server' as const },
+];
+
+export const INTEGRATIONS: IntegrationList = {
+  rows: [makeIntegration(), makeMeta()],
+  max: 20,
+  fields: ['event', 'click_id', 'user_id', 'amount'],
+  kinds: [
+    { name: 'user.registered', label: 'Registered' },
+    { name: 'user.paid', label: 'Payment' },
+    { name: 'goal.1', label: '3 episodes' },
+    { name: 'goal.2', label: 'Paid' },
+  ],
+  allowed: ['user.registered'],
+  goals: [
+    { number: 1, name: '3 episodes' },
+    { number: 2, name: 'Paid' },
+  ],
+  pixel: {
+    meta: { eventField: 'fbEvent', events: META_EVENTS, defaults: enumDefaults('fbEvent', 'PageView') },
+    tiktok: { eventField: 'ttEvent', events: ['Pageview', 'CompleteRegistration', 'Lead', 'Subscribe'], defaults: enumDefaults('ttEvent', 'Pageview') },
+    google: {
+      eventField: 'gaEvent',
+      events: ['page_view', 'sign_up', 'generate_lead', 'purchase'],
+      defaults: [
+        { key: 'pageview', on: false, actionId: null, label: null, gaEvent: 'page_view', where: 'app' },
+        { key: 'user.registered', on: false, actionId: null, label: null, gaEvent: 'sign_up', where: 'server' },
+        { key: 'user.paid', on: false, actionId: null, label: null, gaEvent: 'purchase', where: 'server' },
+        { key: 'goal.1', on: false, actionId: null, label: null, gaEvent: 'generate_lead', where: 'server' },
+        { key: 'goal.2', on: false, actionId: null, label: null, gaEvent: 'generate_lead', where: 'server' },
+      ],
+    },
+  },
+};
 
 export const TAGS = {
   rows: [

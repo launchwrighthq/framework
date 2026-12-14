@@ -5,7 +5,6 @@ import { Checkbox, Input, RadioGroup, ToggleGroup } from '@launchwrighthq/ui/rea
 import type { ReactNode } from 'react';
 import type { LinkView } from '../../http/links.mts';
 import { INTEGRATION_TYPES, type IntegrationType, TYPE_HINTS, TYPE_LABELS } from './integrations-data.tsx';
-import type { GoalRow } from './partner-goals.page.tsx';
 import type { MapRow } from './pixel-options.mts';
 import type { PostbackDraft } from './postback-step.tsx';
 
@@ -72,7 +71,7 @@ export function NameStep({ draft, links, onChange }: { draft: IntegrationDraft; 
   );
 }
 
-export function GoalsStep({ draft, goals, onChange }: { draft: IntegrationDraft; goals: readonly GoalRow[]; onChange: DraftChange }): ReactNode {
+export function GoalsStep({ draft, goals, onChange }: { draft: IntegrationDraft; goals: ReadonlyArray<{ number: number; name: string }>; onChange: DraftChange }): ReactNode {
   if (goals.length === 0) return <p className="lw-partners-muted">The partner has no goals yet. Add one on the Goals page to report it.</p>;
   return (
     <fieldset className="lw-partners-fieldset">

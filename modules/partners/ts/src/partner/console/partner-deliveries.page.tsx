@@ -8,10 +8,10 @@ import { type ReactNode, useState } from 'react';
 import { DeliveryDrawer } from './delivery-drawer.tsx';
 import { count, dayTime, partnerRange } from './figures.tsx';
 import { RANGE_FILTER, useLinks } from './grid-filters.tsx';
-import { type DeliveryRow, OutcomeBadge, outcomeLabel, useIntegrations } from './integrations-data.tsx';
+import { type DeliveryRow, OutcomeBadge, outcomeLabel, useIntegrationKinds, useIntegrations } from './integrations-data.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
-import { factLabel, useFactKinds } from './user-drawer.tsx';
+import { factLabel } from './user-drawer.tsx';
 
 export const meta = consolePage({
   path: '/integrations/deliveries',
@@ -59,7 +59,7 @@ function PostbackCell({ d }: { d: DeliveryRow }): ReactNode {
 export function DeliveriesPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
   const { client } = useConsole();
   const scope = usePartnerScope();
-  const kinds = useFactKinds();
+  const kinds = useIntegrationKinds();
   const links = useLinks();
   const integrations = useIntegrations();
   const [pause, setPause] = useState<{ until: string; reason: string | null } | null>(null);

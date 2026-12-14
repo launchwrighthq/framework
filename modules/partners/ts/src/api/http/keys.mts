@@ -1,5 +1,5 @@
-// The twin routes of the API and apps page and of the API docs page: the API state, the keys, the
-// connected apps and the reference. A read needs `integrations.read` (operator `partners.read`), a
+// The twin routes of the API and apps page and of the API docs page: the API state and its switch,
+// the keys, the connected apps and the reference. A read needs `integrations.read` (operator `partners.read`), a
 // write `integrations.write` (operator `partners.write`). An operator never makes or rotates a key:
 // a key acts as a person of the partner.
 import { type TwinBuilder, twinEndpoints } from '@launchwrighthq/console';
@@ -14,6 +14,7 @@ import { holdsLeaf } from '../../services/leaves.mts';
 import { PARTNERS } from '../../tokens.mts';
 import { PARTNER_API, PARTNER_API_KEYS, PARTNER_OAUTH_APPS } from '../tokens.mts';
 import { PARTNER_API_PREFIX, type PartnerApiEntry } from '../services/catalogue.mts';
+import { setApiAccess } from './access.mts';
 import { apiOrigin, referenceContents, referenceMarkdown, referenceOpenApi } from '../services/reference.mts';
 
 const twin = twinEndpoints<PartnerOrg>();
@@ -211,6 +212,7 @@ export function mountApiTwins(t: TwinBuilder): void {
   const read = { leaf: 'integrations.read', operator: 'partners.read' };
   const write = { leaf: 'integrations.write', operator: 'partners.write' };
   t.mountTwin('/api-access', getApiAccess, read);
+  t.mountTwin('/api-access', setApiAccess, write);
   t.mountTwin('/api-keys', listKeys, read);
   t.mountTwin('/api-keys', createKey, write);
   t.mountTwin('/api-keys/:id/rotate', rotateKey, write);

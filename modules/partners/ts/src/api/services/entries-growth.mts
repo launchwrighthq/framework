@@ -19,6 +19,7 @@ const LINK_EXAMPLE = {
   goalPrompt: null,
   params: [{ name: 'utm_source', enabled: true, required: true }],
   faces: [{ kind: 'web', url: 'https://app.example.com/?ref=Ab3dE' }],
+  tags: [{ id: '0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d41', name: 'spring' }],
   counts: { opens: 120, newUsers: 14, goalMet: 6, revenueMinor: 4900, lastEventAt: '2026-12-01T10:00:00.000Z', missingParams: 0 },
   createdAt: '2026-11-20T09:00:00.000Z',
   archivedAt: null,

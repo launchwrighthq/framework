@@ -1,12 +1,14 @@
 /** @jsxImportSource react */
-// The Terms tab of one partner in the operator console: the Payouts card. The model (off, revenue
-// share or CPA) shows only its own fields; CPA lists the goals with a price each. The wallet needs
-// `partners.settlement`. Each save asks for a reason, and the terms history keeps it.
+// The Terms tab of one partner in the operator console: the Payouts card and the Fact kinds card.
+// The model (off, revenue share or CPA) shows only its own fields; CPA lists the goals with a price
+// each. The wallet needs `partners.settlement`. Each save asks for a reason, and the terms history
+// keeps it.
 import { DataGrid, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Alert, Button, Card, Input, Select, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { TermsCardView } from '../../http/terms.mts';
 import { decimal, minorOf } from '../../partner/console/figures.tsx';
+import { FactKindsCard } from './fact-kinds-card.tsx';
 import type { GoalRow } from '../../partner/console/partner-goals.page.tsx';
 
 type Terms = TermsCardView['terms'];
@@ -151,24 +153,27 @@ export function TermsTab({ slug }: { slug: string }): ReactNode {
   const writer = can('partners.write');
   const rails = [{ value: '', label: 'No wallet' }, ...card.data.rails.map((r) => ({ value: r.name, label: r.label }))];
   return (
-    <Card title="Payouts">
-      <ToggleGroup label="Payout model" items={MODELS} value={d.model} onChange={(model) => set({ model })} />
-      <ModelFields d={d} set={set} currency={t.currency} goals={(goals.data?.rows ?? []).filter((g) => !g.removed)} />
-      <h3>Payout wallet</h3>
-      <div className="lw-console-form">
-        <Select label="Network" options={rails} value={d.rail} disabled={!can('partners.settlement')} onChange={(e) => set({ rail: e.target.value })} />
-        <Input label="Address" value={d.address} disabled={!can('partners.settlement')} onChange={(e) => set({ address: e.currentTarget.value })} />
-      </div>
-      {writer ? (
-        <>
-          <Input label="Reason for the change" maxLength={500} value={d.reason} onChange={(e) => set({ reason: e.currentTarget.value })} />
-          <div className="lw-console-actions">
-            <Button disabled={save.busy || draft === null} onClick={() => void save.run(d, t)}>
-              Save
-            </Button>
-          </div>
-        </>
-      ) : null}
-    </Card>
+    <>
+      <Card title="Payouts">
+        <ToggleGroup label="Payout model" items={MODELS} value={d.model} onChange={(model) => set({ model })} />
+        <ModelFields d={d} set={set} currency={t.currency} goals={(goals.data?.rows ?? []).filter((g) => !g.removed)} />
+        <h3>Payout wallet</h3>
+        <div className="lw-console-form">
+          <Select label="Network" options={rails} value={d.rail} disabled={!can('partners.settlement')} onChange={(e) => set({ rail: e.target.value })} />
+          <Input label="Address" value={d.address} disabled={!can('partners.settlement')} onChange={(e) => set({ address: e.currentTarget.value })} />
+        </div>
+        {writer ? (
+          <>
+            <Input label="Reason for the change" maxLength={500} value={d.reason} onChange={(e) => set({ reason: e.currentTarget.value })} />
+            <div className="lw-console-actions">
+              <Button disabled={save.busy || draft === null} onClick={() => void save.run(d, t)}>
+                Save
+              </Button>
+            </div>
+          </>
+        ) : null}
+      </Card>
+      <FactKindsCard slug={slug} value={card.data.factKinds} onSaved={(out) => card.amend(() => out)} />
+    </>
   );
 }

@@ -16,12 +16,15 @@ import { REFERENCE_TITLE, referenceMarkdown, referenceOpenApi } from './referenc
 /** The paths of the OAuth routes of the partner issuer, under the partner console prefix. */
 export const PARTNER_OAUTH_PATHS = { register: `/v1${PARTNER_PREFIX}/oauth/register`, token: `/v1${PARTNER_PREFIX}/oauth/token`, consent: '/oauth/authorize' } as const;
 
-/** The caller of a bearer: a token, then a key. Undefined when neither knows it. A partner that is off: 403. */
+/** The refusal code of a partner whose API switch is off. */
+const API_OFF = 'partners.api.off';
+
+/** The caller of a bearer: a token, then a key. Undefined when neither knows it. A partner that is off: 403; its API switch off: 401 `partners.api.off`. */
 async function mcpCaller(ctx: RequestContext, bearer: string): Promise<PartnerCaller | undefined> {
   try {
     return (await tokenCaller(ctx, bearer)) ?? (await keyCaller(ctx, bearer, 'mcp'));
   } catch (err) {
-    if (err instanceof HttpError && err.status === 401) return undefined;
+    if (err instanceof HttpError && err.status === 401 && err.code !== API_OFF) return undefined;
     throw err;
   }
 }

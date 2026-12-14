@@ -1,28 +1,40 @@
 /** @jsxImportSource react */
 // The pixel step of the integration wizard: the vendor ids, the write-only token, the warning of a
-// test event code, the event map with one row per fact kind and goal, and the test send.
+// test event code, the event map with one row per fact kind and goal (the vendor event and where it
+// is sent), and the test send. The vendor events come from the server.
 import { Alert, Input, Select, Toggle } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
-import { GA4_EVENTS, type MapRow, PAGEVIEW, PAYMENT_KINDS, PIXEL_FORMS, type PixelKind } from './pixel-options.mts';
+import { type MapRow, PAGEVIEW, PIXEL_FORMS, type PixelKind, type PixelOptions, WHERE_OPTIONS, whereOf } from './pixel-options.mts';
 import type { KindOption } from './postback-step.tsx';
-import { usePartnerScope } from './scope.tsx';
 import { TestSend } from './test-send.tsx';
 import type { DraftChange, IntegrationDraft } from './wizard-steps.tsx';
 
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
+const isGoal = (key: string): boolean => key.startsWith('goal.');
 
-function VendorCells({ type, row, label, onChange }: { type: PixelKind; row: MapRow; label: string; onChange: (r: MapRow) => void }): ReactNode {
-  const form = PIXEL_FORMS[type];
-  if (!row.on) return <td colSpan={type === 'google' ? 3 : 1}>not sent</td>;
-  if (form.eventField !== undefined && form.events !== undefined) {
-    const field = form.eventField;
+function VendorCells({ type, options, row, label, onChange }: { type: PixelKind; options: PixelOptions; row: MapRow; label: string; onChange: (r: MapRow) => void }): ReactNode {
+  if (!row.on) return <td colSpan={type === 'google' ? 4 : 2}>not sent</td>;
+  const where = (
+    <td>
+      {row.key === PAGEVIEW ? (
+        'App'
+      ) : (
+        <Select label={`Where ${label} is sent`} options={[...WHERE_OPTIONS]} value={whereOf(row)} onChange={(e) => onChange({ ...row, where: e.currentTarget.value as MapRow['where'] })} />
+      )}
+    </td>
+  );
+  if (type !== 'google') {
+    const field = options.eventField;
     return (
-      <td>
-        <Select label={`${form.vendor} of ${label}`} options={form.events.map((e) => ({ value: e, label: e }))} value={text(row[field])} onChange={(e) => onChange({ ...row, [field]: e.currentTarget.value })} />
-      </td>
+      <>
+        <td>
+          <Select label={`${PIXEL_FORMS[type].vendor} of ${label}`} options={options.events.map((e) => ({ value: e, label: e }))} value={text(row[field])} onChange={(e) => onChange({ ...row, [field]: e.currentTarget.value })} />
+        </td>
+        {where}
+      </>
     );
   }
-  const ga = row.key === PAGEVIEW ? ['page_view'] : GA4_EVENTS.filter((e) => e !== 'page_view');
+  const ga = row.key === PAGEVIEW ? ['page_view'] : options.events.filter((e) => e !== 'page_view');
   const blank = (v: string): string | null => (v.trim() === '' ? null : v.trim());
   return (
     <>
@@ -31,14 +43,18 @@ function VendorCells({ type, row, label, onChange }: { type: PixelKind; row: Map
       <td>
         <Select label={`GA4 event of ${label}`} options={[{ value: '', label: 'No GA4 event' }, ...ga.map((e) => ({ value: e, label: e }))]} value={text(row.gaEvent)} onChange={(e) => onChange({ ...row, gaEvent: blank(e.currentTarget.value) })} />
       </td>
+      {where}
     </>
   );
 }
 
 export interface PixelStepProps {
   type: PixelKind;
+  options: PixelOptions;
   draft: IntegrationDraft;
   rows: readonly MapRow[];
+  /** The fact kinds that the terms of the partner allow, goals left out. */
+  allowed: readonly string[];
   /** True when the server holds a token for this integration. */
   credentialSet: boolean;
   integrationId: string | null;
@@ -46,10 +62,8 @@ export interface PixelStepProps {
   onChange: DraftChange;
 }
 
-function EventMap({ type, rows, labels, onChange }: { type: PixelKind; rows: readonly MapRow[]; labels: ReadonlyMap<string, string>; onChange: (rows: MapRow[]) => void }): ReactNode {
-  const scope = usePartnerScope();
-  const payments = scope.hasFeature('payments');
-  const labelOf = (key: string): string => (key === PAGEVIEW ? 'Page view' : key.startsWith('goal.') ? `Goal ${key.slice(5)}: ${labels.get(key) ?? key}` : (labels.get(key) ?? key));
+function EventMap({ type, options, rows, allowed, labels, onChange }: Pick<PixelStepProps, 'type' | 'options' | 'rows' | 'allowed' | 'labels'> & { onChange: (rows: MapRow[]) => void }): ReactNode {
+  const labelOf = (key: string): string => (key === PAGEVIEW ? 'Page view' : isGoal(key) ? `Goal ${key.slice(5)}: ${labels.get(key) ?? key}` : (labels.get(key) ?? key));
   const heads = type === 'google' ? ['Action id', 'Label', 'GA4 event'] : [PIXEL_FORMS[type].vendor];
   return (
     <table className="lw-partners-table lw-partners-event-map" aria-label="Events">
@@ -60,12 +74,13 @@ function EventMap({ type, rows, labels, onChange }: { type: PixelKind; rows: rea
           {heads.map((h) => (
             <th key={h}>{h}</th>
           ))}
+          <th>Where</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((row) => {
           const label = labelOf(row.key);
-          const locked = !payments && PAYMENT_KINDS.includes(row.key) && !row.on;
+          const locked = !row.on && row.key !== PAGEVIEW && !isGoal(row.key) && !allowed.includes(row.key);
           const set = (next: MapRow): void => onChange(rows.map((r) => (r.key === row.key ? next : r)));
           return (
             <tr key={row.key}>
@@ -73,7 +88,7 @@ function EventMap({ type, rows, labels, onChange }: { type: PixelKind; rows: rea
                 <Toggle label={`Send ${label}`} checked={row.on} disabled={locked} onChange={(on) => set({ ...row, on })} />
               </td>
               <td>{label}</td>
-              <VendorCells type={type} row={row} label={label} onChange={set} />
+              <VendorCells type={type} options={options} row={row} label={label} onChange={set} />
             </tr>
           );
         })}
@@ -82,10 +97,11 @@ function EventMap({ type, rows, labels, onChange }: { type: PixelKind; rows: rea
   );
 }
 
-export function PixelStep({ type, draft, rows, credentialSet, integrationId, labels, onChange }: PixelStepProps): ReactNode {
+export function PixelStep({ type, options, draft, rows, allowed, credentialSet, integrationId, labels, onChange }: PixelStepProps): ReactNode {
   const form = PIXEL_FORMS[type];
   const testCode = draft.ids.testCode ?? '';
-  const kinds: KindOption[] = rows.filter((r) => r.on && r.key !== PAGEVIEW).map((r) => ({ name: r.key, label: labels.get(r.key) ?? r.key }));
+  const kinds: KindOption[] = rows.filter((r) => r.on && r.key !== PAGEVIEW && whereOf(r) !== 'app').map((r) => ({ name: r.key, label: labels.get(r.key) ?? r.key }));
+  const fromApp = rows.some((r) => r.on && whereOf(r) !== 'server');
   return (
     <section className="lw-partners-pixel" aria-label={form.title}>
       <div className="lw-partners-ids">
@@ -104,7 +120,8 @@ export function PixelStep({ type, draft, rows, credentialSet, integrationId, lab
       </div>
       {testCode !== '' ? <Alert tone="warning">A test event code is set: every event goes to the test screen of the vendor and counts for no ad.</Alert> : null}
       <p className="lw-partners-muted">One row per event of the app and per goal of the integration. A row that is off sends nothing.</p>
-      <EventMap type={type} rows={rows} labels={labels} onChange={(next) => onChange({ rows: next })} />
+      <EventMap type={type} options={options} rows={rows} allowed={allowed} labels={labels} onChange={(next) => onChange({ rows: next })} />
+      {fromApp ? <Alert tone="info">A row of the app needs the browser pixel snippet in the app. The server sends only the rows of the server and of both.</Alert> : null}
       {integrationId !== null ? <TestSend integrationId={integrationId} kinds={kinds} /> : <p className="lw-partners-muted">The test send comes after the first save.</p>}
     </section>
   );
