@@ -1,0 +1,70 @@
+// Activation of a lease against the fake Bot API: a failed step stops the run and records its
+// message, the next run resumes there, and a step that ran once is never run again.
+import { type Db, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { LEASE_STEPS } from '../../../../src/schema.mts';
+import { createTelegramTestDb } from '../../../../src/testing/index.mts';
+import { createdLease, managedStack, PARTNER_BOT, VIP } from '../../../support/managed.mts';
+
+let db: Db;
+
+beforeEach(async () => {
+  db = await createTelegramTestDb();
+});
+
+afterEach(async () => {
+  await db.close();
+});
+
+const BAD = { error_code: 400, description: 'Bad Request: refused by the test' };
+
+describe('Activation', () => {
+  it('resumes at each failed step and runs every done step only once', async () => {
+    const s = managedStack(db, { commands: [VIP] });
+    // One failure per step, in step order: each run stops at the next one.
+    s.h.api.fail('setWebhook', BAD).fail('setMyName', BAD).fail('setMyCommands', BAD).fail('setChatMenuButton', BAD);
+    s.failOnce.add('link').add('activated');
+    const lease = await createdLease(s);
+    const failures = [lease.steps.failed?.step];
+    expect(lease.steps).toEqual({ done: ['token'], failed: { step: 'webhook', message: expect.stringContaining('refused by the test') } });
+    for (let run = 0; run < 5; run += 1) failures.push((await s.manager.activate(lease.id)).steps.failed?.step);
+    expect(failures).toEqual(['webhook', 'profile', 'commands', 'menu', 'link', 'activate']);
+    expect(await s.leases.get(lease.id)).toMatchObject({ state: 'attached', steps: { done: LEASE_STEPS.filter((x) => x !== 'activate') } });
+    expect(await s.manager.activate(lease.id)).toEqual({ outcome: 'ran', steps: { done: [...LEASE_STEPS], failed: null } });
+    expect(await s.leases.get(lease.id)).toMatchObject({ state: 'active', linkRef: 'link-1' });
+    expect(s.log.links).toEqual([lease.id]);
+    expect(s.log.activated).toEqual([lease.id]);
+    // Two webhook calls: the failed one and the one that passed.
+    expect(s.h.api.callsOf('setWebhook')).toHaveLength(2);
+    expect(s.h.api.callsOf('setMyName')).toHaveLength(2);
+  });
+
+  it('stores a token that the manager bot reads as changed', async () => {
+    const s = managedStack(db);
+    s.h.api.fail('setWebhook', BAD);
+    const lease = await createdLease(s);
+    const rotated = `${PARTNER_BOT.id}:ROTATED-token-abcdefghijklmnopqrst`;
+    s.h.api.on('getManagedBotToken', rotated);
+    expect(await s.manager.activate(lease.id)).toMatchObject({ outcome: 'ran', steps: { failed: null } });
+    expect(s.h.vault.tokens.get(PARTNER_BOT.id)).toBe(rotated);
+    expect((await s.h.registry.api(PARTNER_BOT.id)).botId).toBe(PARTNER_BOT.id);
+  });
+
+  it('lets one of two runs at the same time take the lease to active', async () => {
+    const s = managedStack(db);
+    s.h.api.fail('setWebhook', BAD);
+    const lease = await createdLease(s);
+    const outcomes = (await Promise.all([s.manager.activate(lease.id), s.manager.activate(lease.id)])).map((r) => r.outcome);
+    expect(outcomes.filter((o) => o === 'ran')).toEqual(['ran']);
+    expect(outcomes.filter((o) => o !== 'ran')).toEqual([expect.stringMatching(/^(steps_moved|not_attached)$/)]);
+    expect(await s.leases.get(lease.id)).toMatchObject({ state: 'active' });
+    expect(s.log.links).toEqual([lease.id]);
+    expect(s.log.activated).toEqual([lease.id]);
+  });
+
+  it('refuses a lease that holds no bot', async () => {
+    const s = managedStack(db);
+    const lease = await s.manager.open({ tenantId: DEFAULT_TENANT_ID, ownerKind: 'partner', ownerId: 'p1', name: 'Pod Bot' });
+    expect(await s.manager.activate(lease.id)).toEqual({ outcome: 'not_attached', steps: { done: [], failed: null } });
+  });
+});

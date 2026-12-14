@@ -34,6 +34,8 @@ export const campaigns = table(
     abtest: col.text().nullable(),
     /** The words of each group of `abtest`. A group without an entry gets `words`. */
     groupWords: col.json<Record<string, Words>>().nullable(),
+    /** The sender that each row names in `data.sender`, such as one bot of a channel. NULL: the channel default. */
+    sender: col.text().nullable(),
     /** The send time of a scheduled campaign. */
     sendAt: col.timestamp().nullable(),
     startedAt: col.timestamp().nullable(),

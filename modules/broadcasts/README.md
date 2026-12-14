@@ -13,7 +13,7 @@ It replaces the `broadcast` submodule of `telegram`.
 
 | Import | Runs in | Content |
 |---|---|---|
-| `@launchwrighthq/broadcasts` | server | `broadcastsProvider`, `broadcastsRoutes(app)`, the tables, `CampaignService` (token `BROADCASTS`), `AudienceRegistry` and `defineCriterion` (token `BROADCAST_CRITERIA`), `Templates` (token `BROADCAST_TEMPLATES`), the tokens `BROADCAST_GROUPS` and `BROADCAST_TRANSLATOR`, `broadcastsFoldHook`, the events `campaignCreated`, `campaignUpdated`, `campaignDeleted` and `campaignStateChanged` (`contracts/events/broadcasts.json`, emitted after each change commits), the jobs, the endpoints and the wire types |
+| `@launchwrighthq/broadcasts` | server | `broadcastsProvider`, `broadcastsRoutes(app)`, the tables, `CampaignService` (token `BROADCASTS`), `AudienceRegistry`, `defineCriterion` and `defineScope` (token `BROADCAST_CRITERIA`), `MarkupRegistry` and `defineMarkupToken` (token `BROADCAST_MARKUP`), `Templates` (token `BROADCAST_TEMPLATES`), the tokens `BROADCAST_GROUPS` and `BROADCAST_TRANSLATOR`, `broadcastsFoldHook`, the events `campaignCreated`, `campaignUpdated`, `campaignDeleted` and `campaignStateChanged` (`contracts/events/broadcasts.json`, emitted after each change commits), the jobs, the endpoints and the wire types |
 | `@launchwrighthq/broadcasts/schema` | server | `campaigns`, `recipients`, `templates`, `broadcastsTables` |
 | `@launchwrighthq/broadcasts/console` | server | `broadcastsConsole`: the endpoints under `/v1/console/broadcasts` |
 | `@launchwrighthq/broadcasts/console/react` | browser | `broadcastsPages` (`/broadcasts` and `/broadcasts/:id`), `Composer`, `StatsDrawer`, `AudienceCount` |
@@ -89,9 +89,30 @@ app.get(BROADCAST_CRITERIA).reach('sms', () => sql`${users.id} in (select user_i
 An unknown criterion gives 400 `broadcasts.audience.unknown`, a bad value 400
 `broadcasts.audience.invalid`.
 
+### Scope
+
+A module limits the audience of its own campaigns with a scope, such as "the users of one
+partner". The scope condition joins every criterion, so no criterion reaches a person outside it.
+Server code sets it in `audience.scope`; the API routes and the console take no scope.
+
+```ts
+app.get(BROADCAST_CRITERIA).scope(
+  defineScope({ key: 'team', label: 'One team', schema: z.object({ team: z.uuid() }), where: (v) => sql`${users.id} in (select user_id from team_members where team_id = ${v.team})`, live: async (v, { db }) => teamIsActive(db, v.team) }),
+);
+await campaigns.create(tenantId, { name, channels, words, audience: { criteria: {}, scope: { key: 'team', value: { team } } } });
+```
+
+- An unknown scope gives 400 `broadcasts.audience.scope`, a bad value 400 `broadcasts.audience.invalid`.
+- `update` without a scope keeps the stored one. A new value of the same scope replaces it; a scope
+  of another key, or a scope on a campaign that had none, gives 409 `broadcasts.scope.fixed`.
+- Each page job asks `live` first. False cancels the campaign with `last_error`
+  `broadcasts.scope.closed` (`SCOPE_CLOSED`), and its pending rows end as cancelled.
+
 ## Words, templates and translation
 
-`words` is `{ fallback, byLocale }`: one message (`title?`, `text`, `html?`, `action?`) per locale.
+`words` is `{ fallback, byLocale }`: one message (`title?`, `text`, `html?`, `action?`, `image?`) per locale.
+`image` is an `http:` or `https:` address; the row carries it as `data.image` for a channel that
+shows a picture.
 A reader gets the message of their locale, then of its language, then of the fallback locale. The
 `action` link must be an `http:` or `https:` URL or a path such as `/a` (`isSafeLink` of `notify`).
 It carries the open mark of the row, so the open beacon of `notify` counts the open.
@@ -165,7 +186,7 @@ campaign. A second run moves nothing.
 
 | Table | Content |
 |---|---|
-| `broadcasts_campaigns` | `tenant_id`, `name`, `state`, `channels`, `audience`, `words`, `abtest`, `group_words`, `send_at`, `started_at`, `paused_at`, `finished_at`, `cursor`, `expanded_at`, `next_at`, `recipient_count`, `queued_count`, `last_error`, `created_by` |
+| `broadcasts_campaigns` | `tenant_id`, `name`, `state`, `channels`, `audience`, `words`, `abtest`, `group_words`, `sender`, `send_at`, `started_at`, `paused_at`, `finished_at`, `cursor`, `expanded_at`, `next_at`, `recipient_count`, `queued_count`, `last_error`, `created_by` |
 | `broadcasts_recipients` | `campaign_id` (cascade), `tenant_id`, `user_id`, `group_name`, `locale`, `reached`; unique `(campaign_id, user_id)` |
 | `broadcasts_templates` | `tenant_id`, `name`, `name_key` (lower case, unique per tenant), `channels`, `words`, `created_by` |
 
@@ -188,8 +209,25 @@ Section `broadcasts`:
 
 ## Product code
 
-Audience criteria, channel reach, link kinds, markup tokens filled per reader and media cards
-stay in the product.
+Audience criteria, channel reach, link kinds, the values of markup tokens and media cards stay in
+the product.
+
+## Markup tokens and the sender
+
+A product registers each markup token with the values of one page of readers:
+
+```ts
+app.get(BROADCAST_MARKUP).register(defineMarkupToken({ key: 'firstName', label: 'First name', example: 'Ada', values: ({ db, userIds }) => firstNames(db, userIds) }));
+```
+
+A page job replaces each registered `{key}` in the title, the text, the HTML body (escaped) and the
+button label, with one `values` call per token and page. A reader without a value gets `fallback`,
+else the empty text. An unknown `{key}` stays as written, and the link never changes.
+`MarkupRegistry.example(message)` gives the preview. A second token of one key throws
+`broadcasts.markup.exists`.
+
+`sender` of `CampaignInput` names the sender of the rows, such as one bot of a channel with many.
+Each row carries it as `data.sender`; a channel without senders ignores it.
 
 ## User data
 
@@ -210,6 +248,10 @@ pnpm lw-test broadcasts
   schedule, the cancel and the stats.
 - `ts/tests/unit/services/audience.test.mts` checks each core criterion, a product criterion and
   the refusals.
+- `ts/tests/unit/services/audience-scope.test.mts` checks that a scope joins every criterion,
+  stays through an update, stops a send when it closes, and that each row carries the sender.
+- `ts/tests/unit/services/markup.test.mts` checks the values per reader, the escaped HTML body and
+  the preview.
 - `ts/tests/unit/services/fold-hook.test.mts` runs the fold hook with `foldTwice` of
   `@launchwrighthq/db/testing` and in a merge of `auth`.
 - `ts/tests/unit/http/campaigns.test.mts` checks the API routes with API key scopes.

@@ -1,12 +1,16 @@
 /** @jsxImportSource react */
 // The partner requests of the operator console: one queue over `approvals`, open requests first,
-// with the filters state, type and partner, and a sheet per request with the review of its kind,
-// Approve (a payout takes its transaction hash) and Reject with a reason.
-import { consolePage, DataGrid, type GridQuery, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+// with the filters state, type and partner, and a sheet per request with the review of its kind
+// (payout, bot, bot edit, broadcast, landing), Approve (a payout takes its transaction hash, a
+// broadcast asks to confirm its reach) and Reject with a reason. A landing request shows the item,
+// the ask and a preview of the generation that it publishes.
+import { consolePage, DataGrid, type GridQuery, useConfirm, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Alert, Badge, Button, Input, ReasonDialog, SectionHead, Sheet, StatusBadge, type StatusTone, useNow } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { RequestRowView } from '../../http/requests.mts';
 import { dayTime, money } from '../../partner/console/figures.tsx';
+import { LandingReview, type LandingReviewDetail, isLanding } from './landing-review.tsx';
+import { BOT_KIND, BOT_UPDATE_KIND, BROADCAST_KIND, broadcastConfirm, KIND_TONES, kindReview } from './request-reviews.tsx';
 
 export const meta = consolePage({
   path: '/partner-requests',
@@ -35,6 +39,14 @@ const REFUSALS: Record<string, string> = {
   'partners.payout.tx_invalid': 'That transaction hash does not fit the network of the payout.',
   'partners.payout.tx_used': 'That transaction hash pays another payout.',
   'approvals.transition.conflict': 'Somebody decided this request already.',
+  'partners.broadcast.empty': 'Nobody is in this audience now. Reject it with a reason.',
+  'partners.bot.not_live': 'The bot is not live any more.',
+};
+
+const APPROVE_HINTS: Record<string, string> = {
+  [BOT_KIND]: 'Approve keeps the request open until the bot is live.',
+  [BOT_UPDATE_KIND]: 'Approve applies the whole proposed face at once.',
+  [BROADCAST_KIND]: 'Approve sends the broadcast once, at its time.',
 };
 
 const HOUR_MS = 3_600_000;
@@ -77,6 +89,7 @@ function PayoutReview({ detail }: { detail: PayoutDetail }): ReactNode {
 /** The sheet of one request: its review, then Approve and Reject while it is open. */
 function RequestSheet({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: () => void }): ReactNode {
   const { client, can } = useConsole();
+  const confirm = useConfirm();
   const read = usePoll((signal) => client.get<RequestDetail>(`/partner-requests/${id}`, undefined, signal), null, { key: id });
   const [txHash, setTxHash] = useState('');
   const [note, setNote] = useState('');
@@ -85,11 +98,17 @@ function RequestSheet({ id, onClose, onDone }: { id: string; onClose: () => void
   const reject = useWrite((reason: string) => client.post<RequestDetail>(`/partner-requests/${id}/reject`, { reason }), { done: 'The request is rejected.', refusals: REFUSALS, onDone });
   const r = read.data;
   const open = r?.state === 'pending' && can('approvals.review');
+  const askApprove = async (): Promise<void> => {
+    const ask = r === undefined || r.kind !== BROADCAST_KIND ? null : broadcastConfirm(r.detail);
+    if (ask !== null && !(await confirm({ title: ask.title, body: ask.body, confirmLabel: 'Approve' }))) return;
+    await approve.run();
+  };
   return (
     <Sheet open onClose={onClose} title={r === undefined ? 'Request' : r.label} description={r?.partner === null || r === undefined ? undefined : `${r.partner.name}, filed ${dayTime(r.createdAt)}`}>
       {read.error !== null ? <Alert tone="error">{read.error.message}</Alert> : null}
       {r !== undefined && isPayout(r.detail) ? <PayoutReview detail={r.detail} /> : null}
-      {r !== undefined && !isPayout(r.detail) ? <pre className="lw-partners-mono">{JSON.stringify(r.detail ?? r.payload, null, 2)}</pre> : null}
+      {r !== undefined && isLanding(r.detail) && r.partner !== null ? <LandingReview detail={r.detail as LandingReviewDetail} slug={r.partner.slug} /> : null}
+      {r !== undefined && !isPayout(r.detail) && !isLanding(r.detail) ? (kindReview(r.kind, r.detail) ?? <pre className="lw-partners-mono">{JSON.stringify(r.detail ?? r.payload, null, 2)}</pre>) : null}
       {r !== undefined && r.state !== 'pending' ? <StatusBadge tone={STATE[r.state].tone}>{STATE[r.state].label}</StatusBadge> : null}
       {r?.reason != null ? <p>Reason: {r.reason}</p> : null}
       {open ? (
@@ -100,12 +119,13 @@ function RequestSheet({ id, onClose, onDone }: { id: string; onClose: () => void
               <Input label="Transaction hash (optional)" hint="Shown to the partner as a link to the explorer of the network." value={txHash} onChange={(e) => setTxHash(e.currentTarget.value)} />
             </>
           ) : null}
+          {APPROVE_HINTS[r.kind] !== undefined ? <p className="lw-partners-muted">{APPROVE_HINTS[r.kind]}</p> : null}
           <Input label="Note to the partner (optional)" maxLength={500} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
           <div className="lw-console-actions">
             <Button variant="ghost" onClick={() => setRejecting(true)} disabled={reject.busy}>
               Reject…
             </Button>
-            <Button onClick={() => void approve.run()} disabled={approve.busy}>
+            <Button onClick={() => void askApprove()} disabled={approve.busy}>
               Approve
             </Button>
           </div>
@@ -121,7 +141,7 @@ function RequestSheet({ id, onClose, onDone }: { id: string; onClose: () => void
 
 const FILTERS = [
   { key: 'state', label: 'State', type: 'select' as const, options: [{ value: '', label: 'Open' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }, { value: 'cancelled', label: 'Withdrawn' }, { value: 'all', label: 'All states' }] },
-  { key: 'kind', label: 'Type', type: 'select' as const, options: [{ value: '', label: 'All types' }, { value: 'partners.payout', label: 'Payout' }] },
+  { key: 'kind', label: 'Type', type: 'select' as const, options: [{ value: '', label: 'All types' }, { value: 'partners.payout', label: 'Payout' }, { value: BOT_KIND, label: 'Bot' }, { value: BOT_UPDATE_KIND, label: 'Bot edit' }, { value: BROADCAST_KIND, label: 'Broadcast' }, { value: 'partners.landing', label: 'Landing' }] },
   { key: 'partner', label: 'Partner slug', type: 'text' as const },
 ];
 
@@ -154,7 +174,7 @@ export default function PartnerRequests(): ReactNode {
         emptyText="No requests here."
         onRowClick={(r) => setOpen(r.id)}
         columns={[
-          { key: 'label', label: 'Type', render: (r) => <Badge tone="success">{r.label}</Badge> },
+          { key: 'label', label: 'Type', render: (r) => <Badge tone={KIND_TONES[r.kind] ?? 'neutral'}>{r.label}</Badge> },
           { key: 'partner', label: 'Partner', grow: true, render: (r) => (r.partner === null ? '-' : <span className="lw-partners-stack"><span>{r.partner.name}</span><small>{r.partner.slug}</small></span>) },
           { key: 'requestedBy', label: 'Requested by', kind: 'id' },
           { key: 'createdAt', label: 'Waiting', render: (r) => (r.state === 'pending' ? waiting(r.createdAt, now) : '-') },

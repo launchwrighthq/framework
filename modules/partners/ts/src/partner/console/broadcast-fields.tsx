@@ -1,0 +1,155 @@
+/** @jsxImportSource react */
+// The cards of the broadcast composer: the message (channel, template, title, body with the markup
+// tokens of the product, art, button, offer, language), the time of the send, and the audience
+// inside the partner's users (a bot, some links, more criteria) with its live count.
+import { useConsole, useWrite } from '@launchwrighthq/console/react';
+import { Button, Card, Input, MultiSelect, Select, Textarea, ToggleGroup } from '@launchwrighthq/ui/react';
+import { type ReactNode, useState } from 'react';
+import { BODY_MAX, BROADCAST_REFUSALS, channelLabel, type ComposeForm, type FormErrors, type Translation } from './broadcast-form.mts';
+import { count } from './figures.tsx';
+import { usePartnerScope } from './scope.tsx';
+
+/** The answer of `GET /broadcasts/options`. */
+export interface ComposerOptions {
+  channels: string[];
+  criteria: Array<{ key: string; label: string }>;
+  tokens: Array<{ key: string; label: string; example: string }>;
+  destinations: Array<{ name: string; label: string }>;
+  art: Array<{ name: string; label: string; keyed: boolean }>;
+  offers: Array<{ name: string; label: string }>;
+  bots: Array<{ id: string; name: string; username: string | null }>;
+  links: Array<{ id: string; code: number; name: string }>;
+  quota: { perDay: number; used: number };
+  translate: boolean;
+}
+
+export interface FieldsProps {
+  form: ComposeForm;
+  set: (patch: Partial<ComposeForm>) => void;
+  options: ComposerOptions;
+  errors: FormErrors;
+}
+
+function Translate({ form, set }: Pick<FieldsProps, 'form' | 'set'>): ReactNode {
+  const { client } = useConsole();
+  const scope = usePartnerScope();
+  const [to, setTo] = useState('');
+  const locales = to.split(',').map((l) => l.trim()).filter((l) => l !== '' && l !== form.locale);
+  const words = { ...(form.title.trim() !== '' ? { title: form.title.trim() } : {}), body: form.body.trim(), ...(form.buttonLabel.trim() !== '' ? { buttonLabel: form.buttonLabel.trim() } : {}) };
+  const run = useWrite(() => client.post<{ translations: Record<string, Translation> }>(scope.path('/broadcasts/translate'), { from: form.locale, to: locales, words }), {
+    done: 'The translations are drafted. Read them before you send.',
+    refusals: BROADCAST_REFUSALS,
+    onDone: (out) => set({ translations: { ...form.translations, ...out.translations } }),
+  });
+  return (
+    <div className="lw-partners-inline">
+      <Input label="Translate to" hint="Locales such as de, es." value={to} onChange={(e) => setTo(e.currentTarget.value)} />
+      <Button variant="secondary" size="sm" disabled={run.busy || locales.length === 0 || form.body.trim() === ''} onClick={() => void run.run()}>
+        Translate
+      </Button>
+    </div>
+  );
+}
+
+function Versions({ form, set }: Pick<FieldsProps, 'form' | 'set'>): ReactNode {
+  const locales = Object.keys(form.translations);
+  if (locales.length === 0) return null;
+  const drop = (locale: string): void => {
+    const next = { ...form.translations };
+    delete next[locale];
+    set({ translations: next });
+  };
+  return (
+    <ul className="lw-partners-chips" aria-label="Versions">
+      {locales.map((l) => (
+        <li key={l}>
+          <Button variant="ghost" size="sm" aria-label={`Remove the ${l} version`} onClick={() => drop(l)}>
+            {`${l} ×`}
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ArtButtonOffer({ form, set, options, errors }: FieldsProps): ReactNode {
+  const source = options.art.find((a) => a.name === form.art);
+  const arts = [{ value: 'none', label: 'No art' }, { value: 'url', label: 'A picture address' }, ...options.art.map((a) => ({ value: a.name, label: a.label }))];
+  const buttons = [{ value: 'none', label: 'No button' }, ...options.destinations.map((d) => ({ value: d.name, label: d.label })), { value: 'url', label: 'An address' }];
+  return (
+    <>
+      <Select label="Art" options={arts} value={form.art} onChange={(e) => set({ art: e.target.value })} />
+      {form.art === 'url' ? <Input label="Picture address" placeholder="https://" value={form.artUrl} error={errors.art} onChange={(e) => set({ artUrl: e.currentTarget.value })} /> : null}
+      {source?.keyed === true ? <Input label={`Key of ${source.label}`} value={form.artKey} onChange={(e) => set({ artKey: e.currentTarget.value })} /> : null}
+      <Select label="Button" options={buttons} value={form.button} onChange={(e) => set({ button: e.target.value })} />
+      {form.button !== 'none' ? <Input label="Button label" maxLength={24} value={form.buttonLabel} error={errors.button} onChange={(e) => set({ buttonLabel: e.currentTarget.value })} /> : null}
+      {form.button === 'url' ? <Input label="Button address" value={form.buttonUrl} onChange={(e) => set({ buttonUrl: e.currentTarget.value })} /> : null}
+      {options.offers.length > 0 ? (
+        <Select label="Offer" options={[{ value: '', label: 'No offer' }, ...options.offers.map((o) => ({ value: o.name, label: o.label }))]} value={form.offer} onChange={(e) => set({ offer: e.target.value })} />
+      ) : null}
+      {form.offer !== '' ? <Textarea label="Offer fields" hint="The fields of the offer as JSON." rows={2} value={form.offerFields} error={errors.offer} onChange={(e) => set({ offerFields: e.currentTarget.value })} /> : null}
+    </>
+  );
+}
+
+/** The message card: channel, title, body, markup tokens, art, button, offer and language. */
+export function MessageCard(props: FieldsProps & { templates: ReactNode }): ReactNode {
+  const { form, set, options, errors } = props;
+  const insert = (key: string): void => set({ body: `${form.body}${form.body === '' || form.body.endsWith(' ') ? '' : ' '}{${key}}` });
+  return (
+    <Card title="The message">
+      <div className="lw-partners-inline">
+        <ToggleGroup label="Kind" value={form.channel} onChange={(c) => set({ channel: c as ComposeForm['channel'] })} items={options.channels.map((c) => ({ value: c, label: channelLabel(c) }))} />
+        {props.templates}
+      </div>
+      <Input label="Title" maxLength={120} value={form.title} error={errors.title} onChange={(e) => set({ title: e.currentTarget.value })} />
+      <Textarea label="Body" hint={`${form.body.length} of ${BODY_MAX}`} rows={4} value={form.body} error={errors.body} onChange={(e) => set({ body: e.currentTarget.value })} />
+      {options.tokens.length > 0 ? (
+        <div className="lw-partners-chips" role="group" aria-label="Markup">
+          {options.tokens.map((t) => (
+            <Button key={t.key} variant="ghost" size="sm" title={`${t.label}, for example ${t.example}`} onClick={() => insert(t.key)}>
+              {`{${t.key}}`}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+      <ArtButtonOffer {...props} />
+      <Input label="Language" hint="The locale of these words. A reader of another locale gets a version, else these words." value={form.locale} onChange={(e) => set({ locale: e.currentTarget.value.trim() })} />
+      <Versions form={form} set={set} />
+      {options.translate ? <Translate form={form} set={set} /> : null}
+    </Card>
+  );
+}
+
+/** The time card: now on approval, or a time five minutes to 90 days ahead. */
+export function WhenCard({ form, set, errors }: Omit<FieldsProps, 'options'>): ReactNode {
+  return (
+    <Card title="When">
+      <ToggleGroup
+        label="Send"
+        value={form.when}
+        onChange={(w) => set({ when: w as ComposeForm['when'] })}
+        items={[
+          { value: 'now', label: 'Now' },
+          { value: 'at', label: 'At a time' },
+        ]}
+      />
+      {form.when === 'at' ? <Input label="Send at (UTC)" type="datetime-local" value={form.sendAt} error={errors.sendAt} onChange={(e) => set({ sendAt: e.currentTarget.value })} /> : null}
+      <p className="lw-partners-muted">Five minutes to 90 days ahead. An operator approves it before it goes out.</p>
+    </Card>
+  );
+}
+
+/** The audience card: inside the partner's users, a bot, some links and more criteria, with the live count. */
+export function WhoCard({ form, set, options, errors, reach }: FieldsProps & { reach: number | null }): ReactNode {
+  const bots = [{ value: '', label: 'The app bot' }, ...options.bots.map((b) => ({ value: b.id, label: b.username === null ? b.name : `${b.name}, @${b.username}` }))];
+  const criteria = options.criteria.map((c) => c.key).join(', ');
+  return (
+    <Card title="Who gets it" description="Only your users: people who came through your links." status={<span className="lw-partners-reach" aria-live="polite">{reach === null ? 'Counting' : `${count(reach)} users`}</span>}>
+      {form.channel === 'telegram' && options.bots.length > 0 ? <Select label="Bot" options={bots} value={form.bot} onChange={(e) => set({ bot: e.target.value })} /> : null}
+      {errors.bot !== undefined ? <p role="alert">{errors.bot}</p> : null}
+      <MultiSelect label="Links" options={options.links.map((l) => ({ value: l.id, label: `c${l.code} ${l.name}` }))} value={form.links} onChange={(links) => set({ links })} />
+      <Textarea label="More criteria" hint={criteria === '' ? 'A JSON object.' : `A JSON object with any of: ${criteria}.`} rows={2} value={form.criteria} error={errors.criteria} onChange={(e) => set({ criteria: e.currentTarget.value })} />
+    </Card>
+  );
+}

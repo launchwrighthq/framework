@@ -75,10 +75,10 @@ describe('POST /v1/unsubscribe/:token', () => {
     const shown = await request(booted.hono, path, { headers: { accept: 'application/json' } });
     expect(await shown.json()).toEqual({ type: TYPE, done: false });
     const done = await request(booted.hono, path, { method: 'POST', headers: { accept: 'application/json' } });
-    expect(await done.json()).toEqual({ type: TYPE, done: true, channels: ['in-app'] });
+    expect(await done.json()).toEqual({ type: TYPE, done: true, channels: projectConfig.modules.broadcasts.channels });
 
     const prefs = await request(booted.hono, '/v1/notifications/preferences', { headers: { cookie: reader.cookie } });
     const { cells } = (await prefs.json()) as { cells: Array<{ type: string; channel: string; mode: string }> };
-    expect(cells.filter((c) => c.type === TYPE).map((c) => [c.channel, c.mode])).toEqual([['in-app', 'off']]);
+    expect(cells.filter((c) => c.type === TYPE).map((c) => [c.channel, c.mode])).toEqual(projectConfig.modules.broadcasts.channels.map((c) => [c, 'off']));
   });
 });

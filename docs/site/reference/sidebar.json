@@ -444,6 +444,10 @@
         "link": "/reference/drivers/ops-status"
       },
       {
+        "text": "partners domains",
+        "link": "/reference/drivers/partners-domains"
+      },
+      {
         "text": "partners pixel",
         "link": "/reference/drivers/partners-pixel"
       },

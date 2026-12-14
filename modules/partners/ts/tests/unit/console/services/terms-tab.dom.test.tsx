@@ -22,7 +22,8 @@ const CARD = {
     { name: 'usdt-trc20', label: 'USDT, TRC-20', asset: 'USDT' },
   ],
   factKinds: { kinds: KINDS, allowed: null },
-  switches: { campaigns: true },
+  switches: { campaigns: true, broadcasts: false },
+  broadcastsPerDay: null,
 };
 const ANSWERS: Answers = {
   'GET /partners/mila-reads': makePartnerView(),

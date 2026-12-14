@@ -1,5 +1,7 @@
 // @launchwrighthq/partners/telegram: the bot commands of `partners`. Add them after boot:
-// `app.get(TELEGRAM_FEATURES).add(partnersFeature(botDeps(app)))`.
+// `app.get(TELEGRAM_FEATURES).add(partnersFeature(botDeps(app)))`. The custom bots run on the
+// managed bot manager of `telegram`: call `partnerBotsTelegram(app)` in `register()`.
+export { BOT_OWNER_LEAF, partnerBotsTelegram, type PartnerBotsOptions, readUsernamePage } from './services/bots.mts';
 export { ADD_WIZARD, type AddInput, type AddState, addWizard } from './services/add-wizard.mts';
 export { type BotDeps, botDeps } from './services/deps.mts';
 export { telegramNoticeChannel, type TelegramNoticeOptions } from './services/request-notices.mts';

@@ -1,15 +1,21 @@
 /** @jsxImportSource react */
 // One partner in the operator console: the head with the active switch, and a tab per partner page
-// through the twin routes (Integrations holds its four pages, Campaigns its campaign pages), plus Terms (the Payouts card) and Settings: the name, the owner, the
-// sign-in link, Log in as and the removal. The Overview tab shows the default board, read only.
+// through the twin routes (Links holds Links and Landings, Integrations its four pages, Campaigns
+// its campaign pages, Bots its bot pages under the leaf `partners.bots`), plus Terms (the Payouts
+// card) and Settings: the name, the owner, the sign-in link, Log in as and the removal. The Overview tab shows the default board, read only.
 import { consolePage, useConfirm, useConsole, useNavigate, useParams, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
 import { Button, Card, CopyButton, Dialog, Input, SectionHead, Tabs, Toggle } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { MembersPanel } from '../../partner/console/members-panel.tsx';
+import { BotPanel } from '../../partner/console/partner-bot.page.tsx';
+import { BotsPanel } from '../../partner/console/partner-bots.page.tsx';
+import { BroadcastsPanel } from '../../partner/console/partner-broadcasts.page.tsx';
 import { CampaignPanel } from '../../partner/console/partner-campaign.page.tsx';
 import { CampaignsPanel } from '../../partner/console/partner-campaigns.page.tsx';
+import { DomainsPanel } from '../../partner/console/partner-domains.page.tsx';
 import { EventsPanel } from '../../partner/console/partner-events.page.tsx';
 import { GoalsPanel } from '../../partner/console/partner-goals.page.tsx';
+import { LandingsPanel } from '../../partner/console/partner-landings.page.tsx';
 import { LinksPanel } from '../../partner/console/partner-links.page.tsx';
 import { OverviewPanel } from '../../partner/console/partner-overview.page.tsx';
 import { PaymentsPanel } from '../../partner/console/partner-payments.page.tsx';
@@ -30,19 +36,37 @@ export const meta = consolePage({
 });
 
 /** The tabs of the page, in order. */
-export const PARTNER_TABS = ['overview', 'links', 'campaigns', 'goals', 'events', 'users', 'payments', 'settlements', 'integrations', 'terms', 'members', 'settings'] as const;
+export const PARTNER_TABS = ['overview', 'links', 'bots', 'campaigns', 'goals', 'events', 'users', 'broadcasts', 'payments', 'settlements', 'integrations', 'domains', 'terms', 'members', 'settings'] as const;
 
 /** The partner pages that the operator sees through the twin routes, by tab. */
 const TWIN_TABS: ReadonlyArray<{ id: (typeof PARTNER_TABS)[number]; label: string; panel: () => ReactNode }> = [
   { id: 'overview', label: 'Overview', panel: () => <OverviewPanel level={2} readOnly /> },
-  { id: 'links', label: 'Links', panel: () => <LinksPanel level={2} /> },
+  { id: 'links', label: 'Links', panel: () => <LinksTab /> },
   { id: 'campaigns', label: 'Campaigns', panel: () => <CampaignsTab /> },
   { id: 'goals', label: 'Goals', panel: () => <GoalsPanel level={2} /> },
   { id: 'events', label: 'Events', panel: () => <EventsPanel level={2} /> },
   { id: 'users', label: 'Users', panel: () => <UsersPanel level={2} /> },
+  { id: 'broadcasts', label: 'Broadcasts', panel: () => <BroadcastsPanel level={2} /> },
   { id: 'payments', label: 'Payments', panel: () => <PaymentsPanel level={2} /> },
   { id: 'settlements', label: 'Settlements', panel: () => <SettlementsPanel level={2} /> },
 ];
+
+/** The Links tab: the links, or the landings gallery on `?view=landings`. */
+function LinksTab(): ReactNode {
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') === 'landings' ? 'landings' : 'links';
+  return (
+    <Tabs
+      label="Links"
+      value={view}
+      onChange={(id) => setParams(new URLSearchParams(id === 'links' ? {} : { view: id }))}
+      items={[
+        { id: 'links', label: 'Links', content: () => <LinksPanel level={2} /> },
+        { id: 'landings', label: 'Landings', content: () => <LandingsPanel level={2} /> },
+      ]}
+    />
+  );
+}
 
 /** The Campaigns tab: the list, or one campaign page through `?campaign=<id>`. */
 function CampaignsTab(): ReactNode {
@@ -55,6 +79,23 @@ function CampaignsTab(): ReactNode {
     setParams(p);
   };
   return id === null ? <CampaignsPanel level={2} onOpen={go} /> : <CampaignPanel id={id} level={2} onBack={() => go(null)} />;
+}
+
+/** The Bots tab: the list, or one bot page through `?bot=<id>`. The writes need `partners.bots`. */
+function BotsTab({ slug }: { slug: string }): ReactNode {
+  const [params, setParams] = useSearchParams();
+  const id = params.get('bot');
+  const go = (next: string | null): void => {
+    const p = new URLSearchParams(params);
+    if (next === null) p.delete('bot');
+    else p.set('bot', next);
+    setParams(p);
+  };
+  return (
+    <OperatorPartnerScope slug={slug} write="partners.bots">
+      {id === null ? <BotsPanel level={2} onOpen={go} /> : <BotPanel id={id} level={2} onBack={() => go(null)} />}
+    </OperatorPartnerScope>
+  );
 }
 
 const day = (iso: string): string => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -194,7 +235,17 @@ export default function PartnerDetail(): ReactNode {
               </OperatorPartnerScope>
             ),
           })),
+          { id: 'bots', label: 'Bots', content: () => <BotsTab slug={p.slug} /> },
           { id: 'integrations', label: 'Integrations', content: () => <IntegrationsTab slug={p.slug} /> },
+          {
+            id: 'domains',
+            label: 'Domains',
+            content: () => (
+              <OperatorPartnerScope slug={p.slug} write="partners.write">
+                <DomainsPanel level={2} />
+              </OperatorPartnerScope>
+            ),
+          },
           { id: 'terms', label: 'Terms', content: () => <TermsTab slug={p.slug} /> },
           {
             id: 'members',

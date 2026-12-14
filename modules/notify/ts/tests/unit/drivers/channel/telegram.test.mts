@@ -3,7 +3,7 @@ import { DB, dbProvider } from '@launchwrighthq/db';
 import { createApp, createContainer, provider } from '@launchwrighthq/kernel';
 import { queueProvider } from '@launchwrighthq/queue';
 import { rbacProvider } from '@launchwrighthq/rbac';
-import { BotApi, BotUserStore, TELEGRAM_SENDER, TELEGRAM_USERS } from '@launchwrighthq/telegram';
+import { BotApi, BotUserStore, TELEGRAM_MANAGED, TELEGRAM_SENDER, TELEGRAM_USERS } from '@launchwrighthq/telegram';
 import { createTelegramTables } from '@launchwrighthq/telegram/testing';
 import { describe, expect, it } from 'vitest';
 import { TelegramChannel } from '../../../../src/drivers/channel/telegram.mts';
@@ -19,6 +19,10 @@ function recording(answer: TelegramDelivery): TelegramSenderBridge & { calls: un
     calls,
     deliver: async (bot, method, params) => {
       calls.push({ bot, method, params });
+      return answer;
+    },
+    deliverAs: async (sender, method, params, opts) => {
+      calls.push({ sender, method, params, pause: opts?.pause });
       return answer;
     },
   };
@@ -53,12 +57,23 @@ describe('TelegramChannel with the telegram sender', () => {
         pauses.push(opts?.pause);
         return { status: 'ok' };
       },
+      deliverAs: async () => ({ status: 'ok' }),
     };
     const channel = new TelegramChannel({ botToken: TOKEN }, { fetch: never, sender: () => bridge });
     const to = { userId: 'u1', tenantId: null, address: '4242', locale: 'en' };
     await channel.send(to, { id: 'd1', type: 't.x', text: 'x', bulk: true });
     await channel.send(to, { id: 'd2', type: 't.x', text: 'x' });
     expect(pauses).toEqual(['bot', 'chat']);
+  });
+
+  it('sends a message with data.sender through the bot of that lease and pauses that bot', async () => {
+    const bridge = recording({ status: 'ok', messageId: 9 });
+    const channel = new TelegramChannel({ botToken: TOKEN }, { fetch: never, sender: () => bridge });
+    const to = { userId: 'u1', tenantId: null, address: '4242', locale: 'en' };
+    expect(await channel.send(to, { id: 'd1', type: 't.x', text: 'Hi', data: { campaignId: 'c1', sender: 'lease-1' } })).toEqual({ ok: true, id: '9' });
+    expect(bridge.calls).toEqual([{ sender: 'lease-1', method: 'sendMessage', params: expect.objectContaining({ chat_id: 4242, text: 'Hi' }), pause: 'bot' }]);
+    const alone = new TelegramChannel({ botToken: TOKEN }, { fetch: never });
+    expect(await alone.send(to, { id: 'd2', type: 't.x', text: 'Hi', data: { sender: 'lease-1' } })).toEqual({ permanent: 'telegram no_sender' });
   });
 
   it('gives the send rate of the bot as its limits, 29 per second by default', () => {
@@ -108,6 +123,23 @@ describe('telegramSenderBridge', () => {
     expect(calls.map((c) => c.api.botId)).toEqual([123456, 123456]);
     expect(calls[0]?.api).toBe(calls[1]?.api);
     expect(calls.map((c) => c.opts)).toEqual([{}, { pause: 'bot' }]);
+  });
+
+  it('sends through the lease of TELEGRAM_MANAGED for deliverAs, and gives no_sender without it', async () => {
+    const app = createContainer();
+    app.instance(TELEGRAM_SENDER, { deliver: async () => ({ status: 'ok' as const }) } as never);
+    const bridge = await telegramSenderBridge(app);
+    if (bridge === undefined) throw new Error('expected a bridge');
+    expect(await bridge.deliverAs('lease-1', 'sendMessage', { chat_id: 1, text: 'a' })).toEqual({ status: 'permanent', reason: 'no_sender' });
+    const sent: unknown[] = [];
+    app.instance(TELEGRAM_MANAGED, {
+      deliver: async (leaseId: string, method: string, params: unknown, opts: unknown) => {
+        sent.push({ leaseId, method, params, opts });
+        return { status: 'ok' as const, messageId: 3 };
+      },
+    } as never);
+    expect(await bridge.deliverAs('lease-1', 'sendMessage', { chat_id: 1, text: 'a' }, { pause: 'bot' })).toEqual({ status: 'ok', messageId: 3 });
+    expect(sent).toEqual([{ leaseId: 'lease-1', method: 'sendMessage', params: { chat_id: 1, text: 'a' }, opts: { pause: 'bot' } }]);
   });
 });
 

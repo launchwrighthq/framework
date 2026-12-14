@@ -15,7 +15,7 @@ Campaigns to many readers are the `broadcasts` module: it sends through the `tel
 | `./engine` | The engine alone |
 | `./bot-api` | `BotApi`, its options, `TelegramApiError` and the Bot API types. It imports only the kernel. |
 | `./menu` | `MenuSync`, `ProfileSync`, `ReleaseMenuSync` |
-| `./bots` | `BotRegistry`, the token vault drivers, the BotFather checklist |
+| `./bots` | `BotRegistry`, the token vault drivers, the BotFather checklist, the managed bot manager (`ManagedBotManager`, `LeaseStore`, `Activation`, `ManagedBotSync`) |
 | `./miniapp` | `verifyInitData`, `verifyInitDataSignature`, the `startapp` codec. No other import. |
 | `./stars` | `telegramStarsProvider`, `starsFeature`, `sendStarsCheckout` (needs `payments`) |
 | `./mtproto` | `connectUserClient` (needs the npm package `telegram`, GramJS) |
@@ -145,6 +145,10 @@ Section `telegram`:
 | `access.provider` | `config` | `db` binds `DbRoleProvider` and adds `/grant`, `/revoke` and `/roles`. |
 | `access.adminRole`, `access.grantable` | `superadmin`, `[]` | The role that may run the role commands, and the roles that `/grant` may give. |
 | `dbBots.profile` | `{}` | The profile of each `db` and `managed` bot (the shape of `bots.<name>.profile`). |
+| `managed.enabled` | `false` | The managed bot manager: the pool, the leases, activation and the leased bot feature. Needs `db`, `webhook.secret` and `webhook.baseUrl`. |
+| `managed.miniAppUrl` | none | The Mini App that a leased bot opens. Required with `managed.enabled`. |
+| `managed.menuText` | `Open` | The text of the menu button of a leased bot (a text or `{ key }`). |
+| `managed.sync.enabled`, `managed.sync.cron` | `true`, `0 */6 * * *` | Job `telegram.managed_sync`: `getMe` of each managed bot. |
 | `chats.track` | `false` | `my_chat_member` writes the groups and channels of each bot to `telegram_chats`. |
 | `links.start`, `links.ttlMs` | `false`, 30 min | `/start <token>` spends a one-time link; the life of a token. |
 | `reach.enabled`, `reach.cron`, `reach.batch` | `false`, `* * * * *`, 100 | The reach probe job and the most users per bot in one pass. |
@@ -166,6 +170,52 @@ Section `telegram`:
 webhook (when `webhook.baseUrl` and `webhook.secret` are set and the bot uses a webhook), the
 command menu, and the profile of `dbBots.profile`. A failed duty throws `telegram.bots.sync`; the
 row and the token stay, and `lw tg webhook set` or `lw tg menu sync` can finish the work.
+
+## Managed bots and leases
+
+With `managed.enabled`, a manager bot (`bots.<name>.manager`) keeps a pool of managed bots, and a
+lease ties one of them to an owner of another module by `owner_kind` and `owner_id`. The
+`partners` module is one owner kind. `TELEGRAM_MANAGED` is the `ManagedBotManager`, and
+`TELEGRAM_MANAGED_HOOKS` is the `ManagedBotRegistry` of the hooks.
+
+- **Adoption.** A `managed_bot` update of a new bot from an allowed creator stores the bot and seals
+  its token in the vault. The bot fills the `creating` lease of the creator whose suggested
+  username is the bot's, else the creator's only `creating` lease, else it stays in the pool. A
+  creator outside the allowed set gets no row. A later update of a held bot records its owner,
+  names and token. A new owner outside the allowed set suspends the leases of the bot.
+- **Activation.** `activate(leaseId)` runs the steps `token`, `webhook`, `profile`, `commands`,
+  `menu`, `link` and `activate` in order. Each result goes to `telegram_leases.steps` with a
+  compare-and-set on `version`. A failure stops the run with its message, and the next run starts
+  at the first step not done. The `activate` step locks the bot row, checks the owner again, and
+  runs the `activated` hook of the owner in the same transaction.
+- **Operator actions.** `open`, `leases.markCreating`, `leases.cancelCreation`, `creationLink`
+  (`https://t.me/newbot/<manager>/<username>?name=<name>`), `assign` (a pooled bot, then
+  activation), `end` (the bot is free again) and `suspendOwnedBy` (an account left the allowed
+  set).
+- **Leased bot.** The feature `telegram-leased-bots` runs on every managed bot. In the bot of an
+  active lease, `/start <payload>` calls the `started` hook of the owner and sends the welcome
+  card. A registered command answers a line and a button into its Mini App route. Any other
+  message sends the card again. `my_chat_member` calls the `membership` hook. A free bot answers
+  every message with the moved card.
+- **Send path.** `deliver(leaseId, method, params)` sends through the bot of an active lease with
+  the sender of the module, for a broadcast. A lease that is not active gives `lease_inactive`.
+- **Sync.** Job `telegram.managed_sync` reads `getMe` of each managed bot under leader lock
+  `telegram.managed_sync` and writes `username`, `first_name` and `synced_at`.
+
+| Hook | Where | What it does |
+|---|---|---|
+| `allowedOwner({ tenantId, userId })` | `configure` | True when the Telegram account may own a managed bot. Default: every account. |
+| `match({ tenantId, creatorId, username })` | `configure` | The lease a new bot fills. Default: `LeaseStore.match`. |
+| `card(input)` | `configure` | The welcome card (`kind: 'welcome'`) and the moved card (`kind: 'moved'`). |
+| `link(lease, { tx })` | `registerOwner` | The link step: makes the link of the lease and gives its id, once per lease. |
+| `activated(lease, { tx })` | `registerOwner` | Runs in the transaction that makes the lease active. |
+| `suspended(leases, reason)` | `registerOwner` | The leases that an owner change suspended. |
+| `started(lease, start)` and `membership(lease, change)` | `registerOwner` | A reader started, blocked or unblocked the bot of an active lease. |
+| `profile(lease)` | `registerOwner` | The profile of the profile step. Default: `dbBots.profile` with the lease name. |
+
+`registerCommand({ command, description, route, text, button })` adds a command of every leased
+bot. Register the hooks and the commands in `register()` or `boot()`: after the leased bot feature
+is built, `registerCommand` throws `telegram.managed.sealed`.
 
 ## Roles in the database
 
@@ -278,9 +328,9 @@ No command prints a token or a webhook secret.
 ## Tables
 
 `telegram_bots`, `telegram_sessions`, `telegram_blocked`, `telegram_users`, `telegram_roles`,
-`telegram_chats` and `telegram_links` (table keys `telegram.bots`, `telegram.sessions`,
-`telegram.blocked`, `telegram.users`,
-`telegram.roles`, `telegram.chats`, `telegram.links`). The update dedupe writes `queue_inbound`.
+`telegram_chats`, `telegram_links` and `telegram_leases` (table keys `telegram.bots`,
+`telegram.sessions`, `telegram.blocked`, `telegram.users`, `telegram.roles`, `telegram.chats`,
+`telegram.links`, `telegram.leases`). The update dedupe writes `queue_inbound`.
 
 `telegram_users` is the bot users table: one row per bot and Telegram user of a private chat, with
 the tenant of the bot, the chat id and the locale. The runtime writes it when `users.track` is

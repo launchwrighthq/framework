@@ -1,0 +1,90 @@
+// The twin routes of landings on the partner host: the gallery, publish, the placement of a landing
+// link with its weights, and the landing section of the link page.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { LinkRow, PartnerRow } from '../../../src/schema.mts';
+import { LANDING_EVENTS, PARTNER_LANDINGS, PARTNER_PLACEMENTS } from '../../../src/services/landings-provider.mts';
+import { actorOf, type Jar, type LandingsApp, landingsApp, PARTNER_HOST, samplePage, TENANT } from '../../support/landings.mts';
+
+const BASE = '/v1/partner-console';
+
+let t: LandingsApp;
+let partner: PartnerRow;
+let jar: Jar;
+
+const send = (path: string, init: { method?: string; json?: unknown } = {}) => t.call(`${BASE}${path}`, { ...init, host: PARTNER_HOST, jar });
+
+beforeEach(async () => {
+  t = await landingsApp();
+  const owner = await t.signUp('owner');
+  partner = await t.partner(owner.userId);
+  jar = await t.session(owner.userId);
+});
+
+afterEach(async () => {
+  await t.close();
+});
+
+describe('GET /landings', () => {
+  it('lists the own landings and the public ones with their pills', async () => {
+    const own = await t.liveLanding(partner, ['a']);
+    const house = await t.liveLanding(null, ['a', 'b']);
+    await t.app.get(PARTNER_LANDINGS).setVisibility(TENANT, house.id, 'public', actorOf('operator'));
+    await t.liveLanding(null, ['c']);
+    const body = await (await send('/landings')).json();
+    expect(body.rows.map((r: { id: string; pill: string; owner: string; variants: string[] }) => [r.id, r.pill, r.owner, r.variants])).toEqual([
+      [house.id, 'public', 'house', ['a', 'b']],
+      [own.id, 'live', 'own', ['a']],
+    ]);
+    expect(body.canBuild).toBe(false);
+  });
+});
+
+describe('POST /landings/:id/publish', () => {
+  it('asks for a public landing and shows it in review', async () => {
+    const made = await t.app.get(PARTNER_LANDINGS).create({ tenantId: TENANT, partnerId: partner.id, subject: { kind: 'podcast', key: 'p1' }, template: 'generic', page: samplePage(['a']) }, actorOf(partner.ownerId));
+    const res = await send(`/landings/${made.id}/publish`, { json: { public: true } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: made.id, pill: 'review', askedFor: 'public' });
+  });
+});
+
+describe('PUT /links/:id/landing', () => {
+  let link: LinkRow;
+  let landingId: string;
+
+  beforeEach(async () => {
+    landingId = (await t.liveLanding(partner)).id;
+    link = await t.landingLink(partner);
+  });
+
+  it('saves the variants and gives the address of the page', async () => {
+    const variants = [
+      { landingId, variant: 'a', weight: 70 },
+      { landingId, variant: 'b', weight: 30 },
+    ];
+    const res = await send(`/links/${link.id}/landing`, { method: 'PUT', json: { variants, language: 'de', offerDelayS: 5 } });
+    expect(res.status).toBe(200);
+    const { placement } = await res.json();
+    expect(placement).toMatchObject({ door: 'web', secondaryDoor: null, language: 'de', offerDelayS: 5, status: 'live', variants });
+    expect(placement.address).toBe(`https://app.example.com/l/${placement.slug}`);
+    expect(await (await send(`/links/${link.id}/landing`)).json()).toEqual({ placement });
+  });
+
+  it('refuses weights that add up to 110 percent', async () => {
+    const variants = [
+      { landingId, variant: 'a', weight: 60 },
+      { landingId, variant: 'b', weight: 50 },
+    ];
+    const res = await send(`/links/${link.id}/landing`, { method: 'PUT', json: { variants } });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe('partners.placement.weights');
+  });
+
+  it('gives the funnel of the link per variant', async () => {
+    await send(`/links/${link.id}/landing`, { method: 'PUT', json: { variants: [{ landingId, variant: 'a', weight: 100 }] } });
+    const found = await t.app.get(PARTNER_PLACEMENTS).ofLink(link.id);
+    await t.app.get(LANDING_EVENTS).record({ tenantId: TENANT, placementId: found?.placement.id ?? '', landingId, variant: 'a', linkId: link.id, visitor: 'v1', kind: 'view' });
+    const res = await send(`/links/${link.id}/landing/funnel?range=all`);
+    expect((await res.json()).rows).toMatchObject([{ landingId, variant: 'a', steps: { view: 1, cta: 0 }, registered: 0, paid: 0 }]);
+  });
+});

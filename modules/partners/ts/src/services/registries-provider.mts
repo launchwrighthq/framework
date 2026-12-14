@@ -9,6 +9,7 @@ import { DB, type Db, withTx } from '@launchwrighthq/db';
 import { type App, CLOCK, type Container, type Token } from '@launchwrighthq/kernel';
 import { CAPTURE_HOOKS, type NamedRegistry, REFERRAL_CLAIMS, REFERRAL_LINKS } from '@launchwrighthq/referrals';
 import { AppPixelService } from './app-pixels.mts';
+import { PARTNER_DOMAINS } from './domains-tokens.mts';
 import { GoalPromptService } from './counters.mts';
 import { type FactHook, FactService } from './facts.mts';
 import { FactHooks, type FactOutbox } from './facts-hooks.mts';
@@ -76,7 +77,7 @@ function confirmer(c: Container): (tx: Db, tenantId: string, userId: string) => 
 
 export function registerGrowth(app: App): void {
   bindRegistries(app);
-  app.singleton(PARTNER_LINKS, (c) => new PartnerLinkService(c.get(DB), { referrals: c.get(REFERRAL_LINKS), targets: c.get(CONTENT_TARGETS), offers: c.get(OFFER_KINDS), counters: c.get(USAGE_COUNTERS), audit: () => c.get(AUDIT), clock: c.get(CLOCK) }));
+  app.singleton(PARTNER_LINKS, (c) => new PartnerLinkService(c.get(DB), { referrals: c.get(REFERRAL_LINKS), targets: c.get(CONTENT_TARGETS), offers: c.get(OFFER_KINDS), counters: c.get(USAGE_COUNTERS), audit: () => c.get(AUDIT), clock: c.get(CLOCK), domains: () => (c.has(PARTNER_DOMAINS) ? c.get(PARTNER_DOMAINS).links : undefined) }));
   app.singleton(PARTNER_FACTS, (c) => new FactService(c.get(DB), { kinds: c.get(FACT_KINDS), hooks: c.get(FACT_HOOKS) }));
   app.singleton(PARTNER_GOALS, (c) => new GoalService(c.get(DB), { conditions: c.get(GOAL_CONDITIONS), guards: c.get(GOAL_GUARDS), audit: () => c.get(AUDIT), clock: c.get(CLOCK) }));
   app.singleton(

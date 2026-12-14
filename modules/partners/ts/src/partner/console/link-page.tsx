@@ -1,13 +1,14 @@
 /** @jsxImportSource react */
 // The page of one link, opened from a row of the Links grid: the chips, the counters and the link
 // strip over one range, then the cards of users, conversion, daily, geo and payments, each over its
-// own range. A landing link and a bot link get their own section here, which their phases fill.
+// own range. A landing link adds its landing section; a bot link gets its own section here.
 import { BarList, type ConsoleRange, RangeSelect, StackedBars, TimeSeries, useConsole, usePoll } from '@launchwrighthq/console/react';
 import { Alert, Badge, Button, Card, EmptyState, ListSkeleton, SectionHead, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { LinkPageView } from '../../http/link-page.mts';
 import type { OverviewSection, OverviewView } from '../../http/overview.mts';
 import { count, FIRST_RANGE, money, PARTNER_RANGES, partnerRange, shortDay, useOverviewPart } from './figures.tsx';
+import { LandingSection } from './landing-link.tsx';
 import { Tile } from './overview-widgets.tsx';
 import { usePartnerScope } from './scope.tsx';
 
@@ -197,7 +198,7 @@ export function LinkPage({ id, onBack, level = 1 }: { id: string; onBack: () => 
         {counters.earnedMinor !== null ? <Tile label="Earned" value={money(counters.earnedMinor, data.currency)} hint="on the users of this link" /> : null}
       </div>
       <Strip strip={data.strip} />
-      {link.kind === 'landing' ? <Card title="Landing">{null}</Card> : null}
+      {link.kind === 'landing' ? <LandingSection linkId={id} /> : null}
       {link.kind === 'bot' ? <Card title="Bot">{null}</Card> : null}
       <LinkCard title="Users" section="active" link={id}>
         {UsersBody}

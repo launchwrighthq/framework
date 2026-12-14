@@ -43,10 +43,14 @@
   },
   "devDependencies": {
     "@launchwrighthq/audience": "workspace:*",
+    "@launchwrighthq/broadcasts": "workspace:*",
     "@launchwrighthq/config": "workspace:*",
+    "@launchwrighthq/llm": "workspace:*",
     "@launchwrighthq/mail": "workspace:*",
     "@launchwrighthq/payments": "workspace:*",
+    "@launchwrighthq/renderer": "workspace:*",
     "@launchwrighthq/secrets": "workspace:*",
+    "@launchwrighthq/storage": "workspace:*",
     "@launchwrighthq/telegram": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
     "@launchwrighthq/ui": "workspace:*",
@@ -75,8 +79,12 @@
   },
   "peerDependencies": {
     "@launchwrighthq/audience": "workspace:*",
+    "@launchwrighthq/broadcasts": "workspace:*",
+    "@launchwrighthq/llm": "workspace:*",
     "@launchwrighthq/payments": "workspace:*",
+    "@launchwrighthq/renderer": "workspace:*",
     "@launchwrighthq/secrets": "workspace:*",
+    "@launchwrighthq/storage": "workspace:*",
     "@launchwrighthq/telegram": "workspace:*",
     "@launchwrighthq/ui": "workspace:*",
     "@launchwrighthq/webhooks": "workspace:*",
@@ -96,10 +104,22 @@
     "@launchwrighthq/audience": {
       "optional": true
     },
+    "@launchwrighthq/broadcasts": {
+      "optional": true
+    },
+    "@launchwrighthq/llm": {
+      "optional": true
+    },
     "@launchwrighthq/payments": {
       "optional": true
     },
+    "@launchwrighthq/renderer": {
+      "optional": true
+    },
     "@launchwrighthq/secrets": {
+      "optional": true
+    },
+    "@launchwrighthq/storage": {
       "optional": true
     },
     "@launchwrighthq/telegram": {

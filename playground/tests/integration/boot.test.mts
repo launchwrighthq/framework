@@ -30,7 +30,7 @@ describe('playground boot', () => {
     const config = booted.app.get(CONFIG);
     const llm = config.section<{ profiles: Record<string, { driver: string; defaultModel?: string }>; tasks: Record<string, string> }>('llm');
     expect(llm.profiles['fake']).toMatchObject({ driver: 'fake', defaultModel: 'fake-1' });
-    expect(llm.tasks).toEqual({ 'chat.reply': 'fake', 'i18n.translate': 'fake' });
+    expect(llm.tasks).toEqual({ 'chat.reply': 'fake', 'i18n.translate': 'fake', 'partners.landings': 'fake' });
     const proxy = config.section<{ profiles: Record<string, { driver: string }>; tasks: Record<string, unknown> }>('proxy');
     expect(proxy.profiles['fake']?.driver).toBe('fake');
     expect(booted.app.get(PROXY).profiles.names()).toEqual(['fake']);

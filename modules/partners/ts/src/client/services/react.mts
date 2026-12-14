@@ -1,8 +1,11 @@
-// @launchwrighthq/partners/client/react: React hooks over the queries of `createPartnersClient`.
-// Hooks only, no component: the app draws its own "Partner dashboard" row.
+// @launchwrighthq/partners/client/react: React hooks over the queries of `createPartnersClient`, and
+// the view of a landing page. The app draws its own "Partner dashboard" row.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { LandingPageAnswer } from './landing-page.mts';
 import { firePixels, type PixelTags } from './pixels.mts';
 import type { ConsoleLinkAnswer, GoalPromptAnswer, PartnerMeAnswer, PartnersClient, PendingPixelsAnswer } from './queries.mts';
+
+export { LANDING_TEXT, type LandingText, LandingView, type LandingViewProps } from './landing-view.tsx';
 
 /** The state of one query. `data` keeps the last answer while a reload runs. */
 export interface QueryState<T> {
@@ -89,4 +92,20 @@ export function usePartnerPixels(client: PartnersClient, tags: PixelTags): Query
     firePixels(answer, tagsRef.current);
     return answer;
   });
+}
+
+/** The page of a landing slug (`GET /v1/landing/:slug`). A new slug, click or locale loads the page again. */
+export function useLanding(client: PartnersClient, slug: string, opts: { click?: string; lang?: string } = {}): QueryState<LandingPageAnswer> {
+  const { click, lang } = opts;
+  const state = useQuery(() => client.landingPage(slug, { ...(click !== undefined ? { click } : {}), ...(lang !== undefined ? { lang } : {}) }));
+  const { reload } = state;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    reload();
+  }, [slug, click, lang, reload]);
+  return state;
 }

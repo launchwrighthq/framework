@@ -2023,18 +2023,30 @@ importers:
       '@launchwrighthq/audience':
         specifier: workspace:*
         version: link:../../audience/ts
+      '@launchwrighthq/broadcasts':
+        specifier: workspace:*
+        version: link:../../broadcasts/ts
       '@launchwrighthq/config':
         specifier: workspace:*
         version: link:../../config/ts
+      '@launchwrighthq/llm':
+        specifier: workspace:*
+        version: link:../../llm/ts
       '@launchwrighthq/mail':
         specifier: workspace:*
         version: link:../../mail/ts
       '@launchwrighthq/payments':
         specifier: workspace:*
         version: link:../../payments/ts
+      '@launchwrighthq/renderer':
+        specifier: workspace:*
+        version: link:../../renderer/ts
       '@launchwrighthq/secrets':
         specifier: workspace:*
         version: link:../../secrets/ts
+      '@launchwrighthq/storage':
+        specifier: workspace:*
+        version: link:../../storage/ts
       '@launchwrighthq/telegram':
         specifier: workspace:*
         version: link:../../telegram/ts

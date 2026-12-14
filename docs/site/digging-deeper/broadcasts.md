@@ -15,10 +15,13 @@ sources:
   - modules/broadcasts/ts/src/services/groups.mts
   - modules/broadcasts/ts/src/services/translate.mts
   - modules/broadcasts/ts/src/services/message.mts
+  - modules/broadcasts/ts/src/services/audience-scope.mts
+  - modules/broadcasts/ts/src/services/markup.mts
+  - modules/broadcasts/ts/src/services/campaign-sending.mts
   - modules/broadcasts/ts/src/testing/index.mts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:d32bc09edf608ffadcab3873434d3097d84e342af9ef977049341572298f67ae
+  commit: 19793253c
+  hash: sha256:f1ca7a4b2558cd998ee2a221616c77915c6a3d615cc9cd8c3ad85f015a36b038
 ---
 
 # Broadcasts
@@ -30,7 +33,10 @@ synced:
   - [Words and Locales](#words-and-locales)
   - [Choosing the Audience](#choosing-the-audience)
   - [Your Own Criteria](#your-own-criteria)
+  - [A Scope of Your Module](#audience-scope)
+  - [Markup Tokens](#markup-tokens)
 - [Sending a Campaign](#sending-a-campaign)
+  - [Sending Through One Bot](#sending-through-one-bot)
   - [Scheduling a Send](#scheduling-a-send)
   - [Pausing, Resuming and Cancelling](#pausing-resuming-and-cancelling)
   - [How a Send Runs](#how-a-send-runs)
@@ -194,6 +200,52 @@ app.get(BROADCAST_CRITERIA).reach('sms', () => sql`${users.id} in (select user_i
 
 A criterion key is a camel case name.
 
+### A Scope of Your Module {#audience-scope}
+
+A module limits the audience of its own campaigns with a scope, such as "the listeners of one
+partner". The scope condition joins every criterion with AND, so no criterion reaches a person
+outside it. Only server code sets a scope: the API routes and the console take none.
+
+```ts
+import { BROADCAST_CRITERIA, defineScope } from '@launchwrighthq/broadcasts';
+
+app.get(BROADCAST_CRITERIA).scope(
+  defineScope({
+    key: 'podcasts.show',
+    label: 'The followers of one show',
+    schema: z.object({ show: z.uuid() }),
+    where: (v) => sql`${users.id} in (select user_id from follows where show_id = ${v.show})`,
+    live: async (v, { db }) => showIsLive(db, v.show),
+  }),
+);
+await campaigns.create(tenantId, { name, channels, words, audience: { criteria: {}, scope: { key: 'podcasts.show', value: { show } } } });
+```
+
+An unknown scope gives 400 `broadcasts.audience.scope`. `update` without a scope keeps the stored
+one. A scope of another key, or a scope on a campaign that had none, gives 409
+`broadcasts.scope.fixed`. Each page job asks `live` first. False cancels the campaign with
+`last_error` `broadcasts.scope.closed` (`SCOPE_CLOSED`), and its pending rows end as cancelled.
+
+The `partners` module uses the scope `partners.partner`, so a partner broadcast reaches only the
+users of that partner. See [Partners](../payments-growth/partners.md#broadcasts).
+
+### Markup Tokens {#markup-tokens}
+
+A markup token is a `{key}` in the words that a page job fills per reader. A product registers each
+token with the values of one page of readers, so one query serves one page:
+
+```ts
+import { BROADCAST_MARKUP, defineMarkupToken } from '@launchwrighthq/broadcasts';
+
+app.get(BROADCAST_MARKUP).register(
+  defineMarkupToken({ key: 'firstName', label: 'First name', example: 'Ada', values: ({ db, userIds }) => firstNames(db, userIds) }),
+);
+```
+
+The job replaces each registered token in the title, the text, the HTML body (escaped) and the
+button label. A reader without a value gets `fallback`, else the empty text. An unknown `{key}`
+stays as written, and the link never changes. `MarkupRegistry.example(message)` gives the preview.
+
 ## Sending a Campaign {#sending-a-campaign}
 
 A campaign moves through these states:
@@ -211,6 +263,20 @@ await app.get(BROADCASTS).send(tenantId, campaign.id);
 
 Another action gives 409 `broadcasts.campaign.state`. An unknown id, or a campaign of another
 tenant, gives 404 `broadcasts.campaign.unknown`.
+
+### Sending Through One Bot {#sending-through-one-bot}
+
+`sender` of `CampaignInput` names the sender of the rows, such as one bot of a channel with many.
+Each row carries it as `data.sender`. The `telegram` channel of `notify` reads it as the lease of
+the managed bot manager of `telegram`, and sends through the bot of that lease with a 429 pausing
+that bot only. A channel without senders ignores it.
+
+```ts
+await campaigns.create(tenantId, { name, channels: ['telegram'], words, audience, sender: lease.id });
+```
+
+A row of a lease that is not active fails with `lease_inactive`, and no row goes out twice. See
+[Managed Bots and Leases](telegram.md#managed-bots).
 
 ### Scheduling a Send {#scheduling-a-send}
 

@@ -68,6 +68,16 @@ sources:
   - modules/partners/ts/src/services/event-map.mts
   - modules/partners/ts/src/http/links.mts
   - modules/partners/ts/src/http/terms.mts
+  - modules/partners/ts/src/services/bots-setup.mts
+  - modules/partners/ts/src/services/bots.mts
+  - modules/partners/ts/src/services/bots-lease.mts
+  - modules/partners/ts/src/services/bot-links.mts
+  - modules/partners/ts/src/services/bot-attribution.mts
+  - modules/partners/ts/src/services/broadcasts-setup.mts
+  - modules/partners/ts/src/services/broadcasts.mts
+  - modules/partners/ts/src/services/broadcast-requests.mts
+  - modules/partners/ts/src/services/broadcasts-terms.mts
+  - modules/partners/ts/src/telegram/services/bots.mts
   - modules/partners/ts/src/http/integrations.mts
   - modules/partners/ts/src/api/http/access.mts
   - modules/partners/ts/src/api/services/build.mts
@@ -93,9 +103,27 @@ sources:
   - modules/partners/ts/src/partner/console/spend-import/index.mts
   - modules/partners/ts/src/vite/index.mts
   - modules/partners/ts/src/http/terms.mts
+  - modules/partners/ts/src/drivers/domains/contract.mts
+  - modules/partners/ts/src/drivers/domains/cloudflare.mts
+  - modules/partners/ts/src/services/domains.mts
+  - modules/partners/ts/src/services/domains-links.mts
+  - modules/partners/ts/src/services/domains-setup.mts
+  - modules/partners/ts/src/http/domains.mts
+  - modules/partners/ts/src/services/templates.mts
+  - modules/partners/ts/src/services/templates-generic.mts
+  - modules/partners/ts/src/services/landings.mts
+  - modules/partners/ts/src/services/landings-provider.mts
+  - modules/partners/ts/src/services/placements.mts
+  - modules/partners/ts/src/services/landing-page.mts
+  - modules/partners/ts/src/http/landing-routes.mts
+  - modules/partners/ts/src/http/landings.mts
+  - modules/partners/ts/src/services/builder-ports.mts
+  - modules/partners/ts/src/services/builder-provider.mts
+  - modules/partners/ts/src/services/builder-runs.mts
+  - modules/partners/ts/src/http/builder.mts
 synced:
-  commit: d3a0e9b0e
-  hash: sha256:3bd6105d3b946a630a49053fa60e0fc33c4bbf6b8355f95f53ece2f59e248904
+  commit: 69398979d
+  hash: sha256:9a5565d04669e66b2ddce5e5605d09361ab0f220b7dddd5cebc0970deca41e16
 ---
 
 # Partners
@@ -129,6 +157,15 @@ synced:
 - [Campaigns](#campaigns)
   - [Spend Import](#spend-import)
   - [Campaign Figures](#campaign-figures)
+- [Link Domains](#domains)
+- [Landings](#landings)
+  - [Templates and Asset Sources](#templates-and-asset-sources)
+  - [Landing Links and the Page](#landing-page)
+  - [The Landing Builder](#landing-builder)
+- [Custom Bots](#custom-bots)
+  - [Requesting and Creating a Bot](#bot-requests)
+  - [Bot Links and Readers](#bot-links)
+- [Broadcasts](#broadcasts)
 - [The Partner API](#partner-api)
   - [Keys and Limits](#api-keys)
   - [OAuth and MCP](#oauth-mcp)
@@ -758,6 +795,212 @@ partner, the twin routes `GET /partners/:slug/campaigns` and `GET /partners/:slu
 and the campaign widgets of the Overview tab. A campaign write of the operator needs
 `partners.write`.
 
+## Link Domains {#domains}
+
+A link can open on a domain of its own instead of the address of the app. Set the domains driver
+in the config section, and the module binds `PARTNER_DOMAINS`, mounts the Domains page and its
+twin routes, and adds the sync job:
+
+```ts
+partners: {
+  host: 'partners.podcasts.example',
+  domains: {
+    driver: 'cloudflare',
+    cloudflare: { apiToken: env.CLOUDFLARE_TOKEN, zoneId: env.CLOUDFLARE_SAAS_ZONE, accountId: env.CLOUDFLARE_ACCOUNT, workerScript: 'podcasts-links' },
+  },
+},
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `domains.driver` | `fake` | `cloudflare`, or `fake` for local work and tests. |
+| `domains.cloudflare` | none | `apiToken`, `zoneId` (the zone of Cloudflare for SaaS), `accountId` (the zones of ours; unset holds none), `workerScript`. |
+| `domains.syncEveryMs` | `300000` | How often the sync job walks the domains that wait. |
+| `domains.reserved` | `[]` | Hosts that no partner may claim. The partner console host is reserved too. |
+
+A partner adds its own hostname on the Domains page and points a CNAME record at the target that
+the page shows. An operator adds a domain of ours with `addZone`, which every partner of the tenant
+may use. Each domain walks `pending_cname` (or `pending_zone`), `pending_cert`, then `live`. The
+job `partners.domains.sync` runs one step of each waiting domain under its leader lock, and Check
+now runs one step at once. A failure keeps the last error of the provider until a later step
+succeeds. A partner holds 5 domains, or `max_domains` of its row.
+
+A link write takes `domain`: a domain id, `auto` for the least used live domain of ours, or `null`
+for the address of the app. A link names only a live domain that is ours or its partner's own,
+else 400 `partners.domain.unusable`. Remove answers 409 `partners.domain.in_use` while a live link
+uses the domain. The driver kind `partners.domains` has the fake, the Cloudflare driver and a
+contract suite, so a project adds another provider behind the same service.
+
+## Landings {#landings}
+
+A landing is a page of one content item that a landing link opens: a hero, the offer, proof,
+questions and a closing. A partner picks a live landing from the gallery of the Landings tab, or
+builds one with the landing builder. A private landing of the partner goes live at once. A public
+landing, "Ask to make public" and a new generation of a public landing open a `partners.landing`
+request in the queue of `approvals`, which an operator with `landings.write` approves or rejects.
+A landing keeps the page in work apart from the live page, so a new generation reaches no link
+before it publishes.
+
+### Templates and Asset Sources {#templates-and-asset-sources}
+
+No module holds a product word, so the product registers what a page reads. A template draws the
+blocks of one variant from its page document; the framework gives `generic`. An asset source gives
+the title, the description, the images, the clips, short texts and marks of one item of a content
+target kind, and its name is the name of that kind. The `podcasts` project registers the asset
+source of its episodes after `partnersProvider`:
+
+```ts
+import { ASSET_SOURCES, type AssetSource } from '@launchwrighthq/partners';
+
+const episodeAssets: AssetSource = {
+  name: 'podcast_episode',
+  assets: async (ctx, key) => {
+    const episode = await episodes.find(ctx.db, key);
+    if (episode === null) return null;
+    return { title: episode.title, description: episode.summary, images: [{ id: 'cover', url: episode.coverUrl, role: 'cover' }], clips: [], texts: {}, marks: [] };
+  },
+  builder: async (ctx, key) => episodes.transcript(ctx.db, key),
+};
+
+app.get(ASSET_SOURCES).register(episodeAssets);
+```
+
+`builder` is optional. It gives the parts of the item with their text by second, and the renderer
+templates of a cut (`cut: { still, loop? }`). Without it, the builder cannot take the kind. A
+template with a `gate`, such as `adult`, takes only an item with that mark.
+
+### Landing Links and the Page {#landing-page}
+
+A link of kind `landing` has one placement: an 8-character slug, the door of each button (`web`,
+`pwa` or `telegram`), the seconds before the offer sheet rises, the hours that a held offer waits,
+the language, and 1 to 4 variants whose weights add up to 100. A visitor keeps one variant: the
+SHA-256 of the placement and the visitor id picks it. Mount `landingRoutes` beside `partnersRoutes`:
+
+```ts
+import { landingRoutes, partnersRoutes } from '@launchwrighthq/partners';
+
+buildHonoApp(app, [partnersRoutes, landingRoutes, ...partnerConsoleRoutes(app)]);
+```
+
+| Route | Does |
+|---|---|
+| `GET /v1/landing/:slug` | The page JSON of the variant of the visitor, with the blocks of its template. A first visit gets the visitor cookie of `auth`. |
+| `GET /v1/landing/preview?t=` | The page of a signed preview token of 30 minutes. |
+| `POST /v1/landing/:slug/event` | One funnel step of the visitor. A replayed step answers `recorded: false`. |
+| `POST /v1/landing/:slug/offer/hold`, `POST /v1/landing/offer/claim` | Holds the offer of the page for the visitor, then claims it. |
+
+The app draws the page with `LandingView` of `@launchwrighthq/partners/client/react` and reads it
+with `useLanding`. The landing section of the link page shows the funnel per variant.
+
+### The Landing Builder {#landing-builder}
+
+The builder is AI only. It needs the `llm` module, whose service the module binds as the model of
+the builder, and `renderer` for the cuts. Without a model, a partner picks from the gallery and
+cannot build. The partner switch `landingBuilder` and the generations per day of the partner gate
+it. A build walks the steps of its template: the target, the moments that the model proposes, the
+cuts of the renderer, the words, the variants, then the publish as private or public.
+
+Each model or cut call is a run of the job `partners.builder.run`, keyed by its idempotency key, so
+a second start gives the first run. A generation has 6 runs; a failed run uses none. Each run keeps
+its tokens and its cost in millionths of a US dollar. The model task is `partners.landings`, so map
+it to a profile of `llm`. A project replaces a port before boot, for example the model of a test:
+
+```ts
+import { BUILDER_MODEL } from '@launchwrighthq/partners';
+
+app.instance(BUILDER_MODEL, scriptedModel);
+```
+
+## Custom Bots {#custom-bots}
+
+A partner of the podcasts app may run a Telegram bot of its own, such as `@morning_cast_bot`. The
+bot greets the listeners of that partner and opens the Mini App, and its starts count for the
+partner. Each partner bot is the owner of a lease of the managed bot manager of `telegram`, owner
+kind `partner`. Turn the bots on with the manager of `telegram` and the bots switch of a partner.
+
+```ts
+import { PARTNERS } from '@launchwrighthq/partners';
+import { partnerBotsTelegram } from '@launchwrighthq/partners/telegram';
+
+export default provider({
+  name: 'app',
+  requires: ['telegram'],
+  register(app) {
+    if (app.has(PARTNERS)) partnerBotsTelegram(app);
+  },
+});
+```
+
+`partnerBotsTelegram` binds `PARTNER_BOT_MANAGER`, registers the lease owner `partner`, and lets a
+Telegram account own a managed bot when its app user holds `partners.bots`. The managed bot manager
+needs `telegram.managed.enabled`, as [Managed Bots and Leases](../digging-deeper/telegram.md#managed-bots)
+shows. Without the manager, the steps that need Telegram answer 409 `partners.bot.no_manager`.
+
+The operator turns the bots on for a partner on its Terms tab, with a cap of live bots. A partner
+whose terms name no cap gets config `partners.bots.maxBots`, 3 by default.
+
+### Requesting and Creating a Bot {#bot-requests}
+
+The partner asks for a bot on the Bots tab of Links: a name of 3 to 64 characters, a suggested
+username with a live check against the rows and `t.me`, a welcome text and button, the art and a
+note. The request is a `partners.bot` request on the queue of `approvals`.
+
+```ts
+const bot = await app.get(PARTNER_BOTS).request(partner, { face: { name: 'Morning Cast', welcomeText: null, welcomeButton: null, art: null }, suggestedUsername: 'morning_cast_bot' }, owner);
+```
+
+After the approval, the bot is `approved` and waits for a Telegram bot. On the Partner bots page,
+the operator opens the creation link in Telegram, and the manager matches the new bot by its
+username. The operator can also assign a free bot of the pool. Activation runs its steps: the
+`link` step makes the default bot link once, and the `activate` step makes the bot `active`, both
+in the lease transaction. A failed step shows its message, and Retry runs the rest.
+
+An edit of a live bot is a `partners.bot_update` request with the whole new face. A partner that
+goes off suspends its live bots, and on again lifts that suspension. A removed partner deletes its
+bots and ends their leases.
+
+### Bot Links and Readers {#bot-links}
+
+A bot link is a link of kind `bot`, such as `https://t.me/morning_cast_bot?start=<token>`. A
+partner adds one on the bot page. The first `/start` of a listener writes a reader row and the fact
+`bot.started`, once per reader and bot. The first start payload that names a bot link wins.
+
+The app gives the referral to the listener at the first Mini App launch through the bot. The
+launch address of a leased bot carries `bot=<telegram bot id>`:
+
+```ts
+const given = await app.get(PARTNER_BOT_ATTRIBUTION).launch(tenantId, botParam, { tgUserId, userId, payload: startParam });
+if (given !== null) await app.get(REFERRAL_CAPTURE).capture(tenantId, visitorId, { kind: 'telegram', startParam: given.payload });
+```
+
+The first launch gives the payload of the reader's link, else of the default link of the bot, with
+the click id of the start. Each later launch gives null.
+
+## Broadcasts {#broadcasts}
+
+A partner writes a broadcast to its own listeners on the Broadcasts page: a channel (`telegram`
+or `webpush`), the words and translations, the art, a button, an offer, the criteria that a
+partner may set, its links, one of its bots and a send time. Each broadcast is a draft campaign of
+`broadcasts` with the scope `partners.partner`, so a send reaches only the users of that partner.
+
+```ts
+const draft = await app.get(PARTNER_BROADCASTS).create(partner, { channel: 'telegram', title: 'New episode', body: 'Episode 12 is out.', bot: bot.id }, owner);
+await app.get(PARTNER_BROADCAST_REQUESTS).request(partner, draft.id, owner);
+```
+
+"Send for approval" files a `partners.broadcast` request, at most `partners.broadcasts.perDay` per
+UTC day, or the cap of the partner. An operator approves it in Partner requests, and the approval
+sends the campaign. A broadcast through a bot sends each row through that bot: see [Sending Through
+One Bot](../digging-deeper/broadcasts.md#sending-through-one-bot). The operator sets the broadcasts
+switch and the daily cap on the Broadcasts card of the Terms tab, through
+`PUT /v1/console/partners/:slug/terms` with `broadcasts` and `broadcastsPerDay`.
+
+A product adds the button destinations and the art sources of the composer:
+
+```ts
+app.get(BROADCAST_DESTINATIONS).register({ name: 'episodes', label: 'Episodes', url: async () => '/episodes' });
+```
+
 ## The Partner API {#partner-api}
 
 `partnerApiProvider` gives a partner its own API. One catalogue of entries makes the routes under
@@ -866,6 +1109,8 @@ search, and has New partner. Partner requests lists the payout requests. The pag
 has the active switch, a tab for each partner page through the twin routes, Terms with the Payouts
 card, the Fact kinds card and the Spend card, and Settings with the sign-in link, Log in as and
 Remove. The Campaigns tab needs `campaigns.read` and opens one campaign with `?campaign=<id>`.
+The Bots tab opens one bot with `?bot=<id>`, and its writes need `partners.bots`. The Partner bots
+page lists the bots of every partner with their activation steps and the free bots of the pool.
 
 `GET /v1/console/partners-totals?range=<range>` (`partners.read`) gives one row per partner with
 its claims, confirmed claims, earned, owed and paid sums, and the sums of all rows. The operator
@@ -995,6 +1240,33 @@ import { FX, FX_SOURCES, type FakeFxSource } from '@launchwrighthq/payments';
 
 (app.get(FX_SOURCES).driver('fake') as FakeFxSource).set('EUR', '0.92', '2026-12-08');
 await app.get(FX).backfill(['EUR'], '2026-12-08', '2026-12-14');
+```
+
+The playground integration test `partners-landings.test.mts` walks a domain to live through the
+sync job on the fake domains driver, reads the page of a landing link with the episode asset
+source, and keeps the variant of one visitor. It also publishes a landing from a builder run on the
+fake model of `llm`. Queue the answers of the fake chat driver in a test:
+
+```ts
+import { FakeChatDriver, LLM } from '@launchwrighthq/llm';
+
+const driver = app.get(LLM).chatDriver('fake') as FakeChatDriver;
+driver.push((call) => ({ text: JSON.stringify(answers[call.schema?.name ?? '']) }));
+await app.get(INTERVALS).run('partners.domains.sync');
+```
+
+Run the contract suite `domainsContract` of `@launchwrighthq/partners/testing` on a new domains
+driver, with recorded HTTP fixtures.
+
+The playground integration test `partners-bots.test.mts` runs the bots on the fake Bot API with a
+`fake` token vault. A bot request goes active from its `managed_bot` update, two starts with one bot
+link write one `bot.started` fact, and the first Mini App launch gives the referral of that link.
+An approved broadcast through the bot goes out once, to the readers of that bot only. Send the
+update of a new bot to the manager bot in a test:
+
+```ts
+const manager = await app.get(TELEGRAM_BOTS).get(MANAGER_BOT_ID);
+await app.get(TELEGRAM).process(manager, makeUpdate.managedBot(operator, { id: 9_100_001, username: 'morning_cast_bot' }));
 ```
 
 ## Reference {#reference}

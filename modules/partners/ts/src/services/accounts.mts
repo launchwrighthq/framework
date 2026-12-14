@@ -62,6 +62,17 @@ export class AccountResolver {
     return row?.id ?? null;
   }
 
+  /** The Telegram account of a user through its Telegram identity, or null. */
+  async telegramIdOf(tenantId: string, userId: string): Promise<number | null> {
+    const [row] = await this.db
+      .select({ subject: identities.subject })
+      .from(identities)
+      .where(and(eq(identities.tenantId, tenantId), eq(identities.provider, 'telegram'), eq(identities.userId, userId)))
+      .limit(1);
+    const id = Number(row?.subject);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  }
+
   private async userIdOf(tenantId: string, typed: string, handle: HandleLookup | undefined): Promise<string | null> {
     if (UUID.test(typed)) return typed.toLowerCase();
     if (EMAIL.test(typed)) {

@@ -17,12 +17,16 @@ export const API_GROUPS = {
   stats: 'Stats',
   content: 'Content',
   campaigns: 'Campaigns',
+  landings: 'Landings',
   users: 'Users',
   payments: 'Payments and payouts',
   events: 'Events and deliveries',
   goals: 'Goals',
   integrations: 'Integrations and postbacks',
   tags: 'Tags',
+  broadcasts: 'Broadcasts',
+  bots: 'Bots',
+  domains: 'Domains',
   requests: 'Requests',
 } as const;
 export type ApiGroup = keyof typeof API_GROUPS;
@@ -53,7 +57,7 @@ export interface PartnerApiEntry {
   readonly leaf: string | readonly string[] | null;
   readonly cost: CostClass;
   /** A partner switch that the entry needs: off answers 404, as a missing route. */
-  readonly feature?: 'payments' | 'campaigns';
+  readonly feature?: 'payments' | 'campaigns' | 'bots' | 'broadcasts';
   /** The MCP tool needs `confirm: true`: the change cannot be undone. */
   readonly confirm?: boolean;
   /** The step of a two-step write: `prepare` gives a one-time code, `confirm` spends it. */

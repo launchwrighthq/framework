@@ -39,6 +39,11 @@ export interface PeerTelegramSender {
   deliver(api: PeerBotApi, method: string, params: Record<string, unknown> & { chat_id: number | string }, opts?: { pause?: 'chat' | 'bot' }): Promise<TelegramDelivery>;
 }
 
+/** The part of the managed bot manager behind `TELEGRAM_MANAGED` that notify calls: a send through the bot of one lease. */
+export interface PeerManagedBots {
+  deliver(leaseId: string, method: string, params: Record<string, unknown> & { chat_id: number | string }, opts?: { pause?: 'chat' | 'bot' }): Promise<TelegramDelivery>;
+}
+
 /** The members of `@launchwrighthq/telegram/bot-api` that notify uses. */
 export interface BotApiPeer {
   readonly BotApi: new (opts: PeerBotApiOptions) => PeerBotApi;
@@ -49,6 +54,7 @@ export interface BotApiPeer {
 export interface TelegramPeer<U = unknown> {
   readonly BotApi: new (opts: PeerBotApiOptions) => PeerBotApi;
   readonly TELEGRAM_SENDER: Token<PeerTelegramSender>;
+  readonly TELEGRAM_MANAGED: Token<PeerManagedBots>;
   readonly TELEGRAM_USERS: Token<U>;
   telegramRecipients(users: () => U): RecipientResolver;
 }

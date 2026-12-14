@@ -2,13 +2,16 @@
 // `@launchwrighthq/partners/console/react`. The twin routes of the partner pages come from
 // `partnerConsoleRoutes(app)` of `@launchwrighthq/partners/partner`.
 import type { ConsoleExtension } from '@launchwrighthq/console';
+import { botConsoleEndpoints } from '../http/bots-pool.mts';
 import { campaignsAcross } from '../http/campaigns-across.mts';
 import { moneyConsoleEndpoints } from '../http/payouts.mts';
+import { getLandingTerms, putLandingTerms } from './http/landing-terms.mts';
 import { createPartner, getPartner, listPartners, partnerOfUser, removePartner, setPartnerActive, setPartnerOwner, updatePartner } from './http/partners.mts';
 import { mintLoginAs, mintSignInLink } from './http/sign-in.mts';
 import { partnerSummary } from './http/summary.mts';
 import { partnersTotals } from './http/totals.mts';
 
+export { landingTermsSchema, type LandingTermsView } from './http/landing-terms.mts';
 export { partnerSchema, type PartnerView, partnerView } from './http/partners.mts';
 export { signInLinkSchema, type SignInLinkView } from './http/sign-in.mts';
 export { type PartnerSummaryView, summarySchema } from './http/summary.mts';
@@ -28,7 +31,11 @@ export { partnersTotals, type PartnerTotalsView, totalsSchema } from './http/tot
  *   owed and paid sums, and their totals. The admin MCP tool `partners_totals` gives the same.
  * - `GET /partners-campaigns` (`campaigns.read`, query `range`, `archived`): the campaigns of every
  *   partner and of the program, also the MCP tool `partners_campaigns`.
+ * - `GET /partners/:slug/landing-terms` (`partners.read`) and `PUT` (`partners.write`, body
+ *   `{ builder?, generationsPerDay?, reason? }`): the landing builder switch and its daily cap.
  * - The terms, the wallet and the partner request queue of `moneyConsoleEndpoints`.
+ * - The partner bots and the pool of managed bots under `/partner-bots` (`partners.read`, and
+ *   `partners.bots` for a write) of `botConsoleEndpoints`.
  * Pass it to `consoleRoutes(app, { extensions: [partnersConsole] })`.
  */
 export const partnersConsole: ConsoleExtension = {
@@ -47,6 +54,9 @@ export const partnersConsole: ConsoleExtension = {
     a.get('/partners-summary', partnerSummary, { id: 'console.partners.summary' });
     a.get('/partners-totals', partnersTotals, { id: 'console.partners.totals' });
     a.get('/partners-campaigns', campaignsAcross, { id: 'console.partners.campaigns' });
+    a.get('/partners/:slug/landing-terms', getLandingTerms, { id: 'console.partners.landing-terms.get' });
+    a.put('/partners/:slug/landing-terms', putLandingTerms, { id: 'console.partners.landing-terms.put' });
     moneyConsoleEndpoints(a);
+    botConsoleEndpoints(a);
   },
 };

@@ -146,6 +146,10 @@ channel then asks `TELEGRAM_SENDER` to pause the whole bot on a 429 (`pause: 'bo
 of the bot waits. The 29 messages per second and the shared pause live in the `telegram` sender
 (`Sender`, its rate gate driver).
 
+A row whose `data.sender` is set goes through `deliverAs` of the bridge: `TELEGRAM_MANAGED.deliver`
+of `telegram` sends it through the bot of that lease, with a 429 pausing that bot. Without
+`TELEGRAM_MANAGED`, the row fails with `telegram no_sender`.
+
 ## Unsubscribe
 
 With `unsubscribe.secret` (32 characters or more) and `unsubscribe.baseUrl`, a type with
