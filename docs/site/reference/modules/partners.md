@@ -2,10 +2,10 @@
 
 # Module partners {#partners}
 
-Partners: the partner organisation with an owner and members who hold leaves, the partner console as a console kind with one-time sign-in links and Log in as, twin routes for the operator, the operator partner pages and the bot commands
+Partners: the partner organisation with members who hold leaves, the partner console with one-time sign-in links and Log in as, twin routes for the operator, partner links, facts and goals, terms, an append-only ledger and payouts through the approvals queue, the dashboard, the operator pages and the bot commands
 
 - Languages: `ts`
-- Required modules: `kernel`, `db`, `http`, `rbac`, `audit`, `cache`, `api`, `auth`, `console`, `referrals`
+- Required modules: `kernel`, `db`, `http`, `queue`, `rbac`, `audit`, `cache`, `api`, `auth`, `console`, `referrals`, `approvals`
 - Optional peers: none
 
 ## Packages {#packages}
@@ -24,6 +24,10 @@ Partners: the partner organisation with an owner and members who hold leaves, th
 | `defaults.switches.landingBuilder` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
 | `defaults.switches.paymentsVisible` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
 | `host` | `string` | optional | The host of the partner console. A host equal to `console.host` fails boot with `console.kind.host`. |
+| `money.ledgerEveryMs` | `integer \| null` | `60000` | How often the ledger job runs; `null` runs none. |
+| `money.ledgerLookbackMs` | `integer` | `172800000` | How far back the ledger job reads payments. |
+| `money.minRequestMinor` | `integer` | `5000` | The smallest payout request in minor units, when the terms name none. |
+| `money.usualWaitHours` | `integer` | `48` | The usual wait for a decision, on the Settlements page. |
 | `rates.enter` | `string` | `"20/15m"` | The enter rate per address and the mint rate per rate key. |
 | `rates.mint` | `string` | `"5/15m"` | The enter rate per address and the mint rate per rate key. |
 | `session.absoluteMs` | `integer` | `2592000000` | The lifetimes of a partner session. |
@@ -32,8 +36,14 @@ Partners: the partner organisation with an owner and members who hold leaves, th
 
 ## Tables {#tables}
 
+- `partners.events`
+- `partners.goals`
+- `partners.ledger`
+- `partners.links`
 - `partners.members`
 - `partners.partners`
+- `partners.payouts`
+- `partners.terms_history`
 
 ## Guides {#guides}
 

@@ -177,7 +177,18 @@ audience: { sources: [episodeShareRule] },
 ```
 
 The rule name lands in `audience.acquisitions.rule`, so a figure can be traced to the rule that
-made it. A partner module registers its Partner rule the same way.
+made it.
+
+Another module adds a rule in code through the token `AUDIENCE_SOURCES`. These rules run after the
+rules of `audience.sources`, in the order of registration, and before the framework rules. A second
+rule of one name throws `audience.source.duplicate`. The `partners` module registers its Partner
+rule there at boot:
+
+```ts
+import { AUDIENCE_SOURCES } from '@launchwrighthq/audience';
+
+app.get(AUDIENCE_SOURCES).register(episodeShareRule);
+```
 
 ### A Language Column {#a-language-column}
 

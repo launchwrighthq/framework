@@ -130,6 +130,16 @@ await captureReferral(referrals);
 On the server, call `CaptureService.capture(tenantId, visitorId, arrival)` through the token
 `REFERRAL_CAPTURE`.
 
+The held referral names `linkKind`, the kind of the link of its token. After each arrival with a
+known link, first touch or not, each hook of `CAPTURE_HOOKS` runs with the link, the held referral
+and the outcome. The `partners` module records the click of a partner link there:
+
+```ts
+import { CAPTURE_HOOKS } from '@launchwrighthq/referrals';
+
+app.get(CAPTURE_HOOKS).register({ name: 'podcasts.arrival', arrived: async (ctx) => countArrival(ctx.link.id) });
+```
+
 ## Claims and States {#claims-and-states}
 
 When a sign-in creates a user, `auth` runs the hooks of `USER_CREATED_HOOKS` in the transaction of
