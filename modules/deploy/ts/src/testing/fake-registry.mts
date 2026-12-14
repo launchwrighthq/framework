@@ -172,10 +172,11 @@ export class FakeDocker {
 
   private async build(a: string[], ref: string, user: string, line: (text: string) => void): Promise<ProcessResult> {
     const buildArgs = Object.fromEntries(a.flatMap((v, i) => (a[i - 1] === '--build-arg' ? [v.split(/=(.*)/s).slice(0, 2) as [string, string]] : [])));
+    const named = Object.fromEntries(a.flatMap((v, i) => (a[i - 1] === '--build-context' ? [v.split(/=(.*)/s).slice(0, 2) as [string, string]] : [])));
     const platforms = (a[a.indexOf('--platform') + 1] as string).split(',');
     let digest: string;
     try {
-      digest = await this.registry.build({ ref, archive: '', dockerfile: a[a.indexOf('--file') + 1] as string, platforms, buildArgs }, line);
+      digest = await this.registry.build({ ref, archive: '', dockerfile: a[a.indexOf('--file') + 1] as string, ...(Object.keys(named).length > 0 ? { contexts: named } : {}), platforms, buildArgs }, line);
     } catch (err) {
       return { code: 1, stdout: '', stderr: `ERROR: ${messageOf(err)}` };
     }

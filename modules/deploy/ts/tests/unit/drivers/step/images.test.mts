@@ -329,6 +329,30 @@ describe('ImagesStep build locations and extra images', () => {
     await expect(clash.step.plan(clash.ctx(clash.git.commit({ ...projectFiles(), ...rootFiles })))).rejects.toMatchObject({ code: 'deploy.images.extra' });
   });
 
+  it('passes the named build contexts of an app and of an extra image to the build', async () => {
+    const contexts = { codes: 'packages/codes', password: 'packages/password' };
+    const w = world({ build: { api: { dockerfile: 'Dockerfile.backend', context: '.', contexts } }, extra: { admin: { ...extra.admin, contexts } } }, withExtras);
+    await w.deploy(w.git.commit({ ...projectFiles(), ...rootFiles, 'packages/codes/index.mts': 'export {};\n', 'packages/password/index.mts': 'export {};\n' }));
+    const of = (name: string) => w.registry.builds.find((b) => b.ref.includes(`acme-${name}`))?.contexts;
+    expect(of('api')).toEqual(contexts);
+    expect(of('admin')).toEqual(contexts);
+    expect(of('web')).toBeUndefined();
+  });
+
+  it('makes each named build context folder an input of the tag', async () => {
+    const contexts = { codes: 'packages/codes' };
+    const w = world({ extra: { admin: { ...extra.admin, contexts } } }, withExtras);
+    const first = w.git.commit({ ...projectFiles(), ...rootFiles, 'packages/codes/index.mts': 'export {};\n' });
+    await w.deploy(first);
+    const after = await w.deploy(w.git.commit({ 'packages/codes/index.mts': 'export const a = 1;\n' }, first));
+    expect(actions(after.plan)).toEqual({ api: 'reuse', web: 'reuse', admin: 'build' });
+  });
+
+  it('refuses a named build context with a path outside the repository or a bad name', () => {
+    expect(() => new ImagesStep({ repository: REPO, build: { api: { contexts: { codes: '../codes' } } } })).toThrow('must be a path inside the repository');
+    expect(() => new ImagesStep({ repository: REPO, extra: { admin: { dockerfile: 'Dockerfile.admin', contexts: { 'Bad Name': 'packages/x' } } } })).toThrow();
+  });
+
   it('refuses a Dockerfile path outside the repository', () => {
     expect(() => new ImagesStep({ repository: REPO, build: { api: { dockerfile: '../Dockerfile' } } })).toThrow('must be a path inside the repository');
   });

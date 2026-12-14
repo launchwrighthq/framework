@@ -23,6 +23,8 @@ const appBuild = z.strictObject({
   dockerfile: repoPath.optional(),
   /** The build context, a folder from the repository root. Default: the repository root. */
   context: repoPath.optional(),
+  /** Named build contexts, `docker build --build-context <name>=<folder>`: name to a folder from the repository root. A Dockerfile reads one with `COPY --from=<name>`. Each folder is an input of the image tag. */
+  contexts: z.record(z.string().regex(NAME), repoPath).default({}),
 });
 
 /** An image that `contracts/apps.json` does not hold, which a target names in `images`. */
@@ -33,6 +35,8 @@ const extraImage = z.strictObject({
   context: repoPath.default('.'),
   /** The globs and folders whose files are inputs of the image, beside the context folder, the Dockerfile and the root manifests. */
   inputs: z.array(z.string().min(1)).default([]),
+  /** Named build contexts, as for an app: name to a folder from the repository root. Each folder is an input of the image tag. */
+  contexts: z.record(z.string().regex(NAME), repoPath).default({}),
 });
 
 export const imagesStepConfig = z
@@ -130,15 +134,16 @@ export class ImagesStep extends BaseDriver implements DeployStep {
       if (found === undefined) {
         throw new LaunchwrightError('deploy.images.app', `a release target names app ${app}, which has no image in contracts/apps.json (apps with an image: ${[...apps.keys()].join(', ') || 'none'})`, { context: { app } });
       }
-      const build = this.cfg.build[app] ?? {};
+      const build = this.cfg.build[app];
       const inputs = await appInputs(tree, packages, {
         app,
         path: found.path,
         platforms: this.cfg.platforms,
         extra: this.cfg.inputs[app] ?? [],
         serves: await servedFolders(tree, all, found),
-        ...(build.dockerfile === undefined ? {} : { dockerfile: build.dockerfile }),
-        ...(build.context === undefined ? {} : { context: build.context }),
+        ...(build?.dockerfile === undefined ? {} : { dockerfile: build.dockerfile }),
+        ...(build?.context === undefined ? {} : { context: build.context }),
+        contexts: build?.contexts ?? {},
       });
       await checkSsrBundle(tree, found, await renderedWebApps(tree, all, app));
       await checkWebBuild(tree, found, await clientWebApp(tree, all, app));
@@ -157,14 +162,14 @@ export class ImagesStep extends BaseDriver implements DeployStep {
   }
 
   /** The Dockerfile and the build context of image `name`: an app of `apps`, else an extra image. */
-  private locate(name: string, apps: ReadonlyMap<string, { path: string }>): { dockerfile: string; context: string } {
+  private locate(name: string, apps: ReadonlyMap<string, { path: string }>): { dockerfile: string; context: string; contexts?: Record<string, string> } {
     const app = apps.get(name);
     if (app === undefined) {
       const extra = this.cfg.extra[name] as z.infer<typeof extraImage>;
-      return { dockerfile: extra.dockerfile, context: extra.context };
+      return { dockerfile: extra.dockerfile, context: extra.context, ...namedContexts(extra.contexts) };
     }
-    const build = this.cfg.build[name] ?? {};
-    return { dockerfile: build.dockerfile ?? `${app.path}/Dockerfile`, context: build.context ?? '.' };
+    const build = this.cfg.build[name];
+    return { dockerfile: build?.dockerfile ?? `${app.path}/Dockerfile`, context: build?.context ?? '.', ...namedContexts(build?.contexts ?? {}) };
   }
 
   async plan(ctx: RunContext): Promise<StepPlan> {
@@ -207,6 +212,11 @@ export class ImagesStep extends BaseDriver implements DeployStep {
     });
     return { state: 'changed', summary: summaryOf(images), outputs: { registry: planned.registry, images }, record: { images: recordOf(images) } };
   }
+}
+
+/** The `contexts` field of a build request: absent when the image names none. */
+function namedContexts(contexts: Record<string, string>): { contexts?: Record<string, string> } {
+  return Object.keys(contexts).length > 0 ? { contexts } : {};
 }
 
 /** The stamp build args of a build at the tree's commit: `VERSION`, `<commit count>-<sha7>` and the build time. */

@@ -2,10 +2,11 @@ import { createHash } from 'node:crypto';
 import { LaunchwrightError, safeEqual, type Stamp, stampConfig, z } from '@launchwrighthq/kernel';
 import { type ContainerStatus, type NodePrepareResult, type NodeStatus, pinnedImage, type RegistryLogin, type Release, repositoryOf } from '../drivers/target/contract.mts';
 import { backupPaths, backupSettings, renderBackupScript, renderBackupService, renderBackupTimer } from './backup.mts';
-import { caddySettings, extraHostEntry, hasCaddy, hostsOf, isIpv4, renderCaddyfile, servesHost } from './caddyfile.mts';
+import { caddyNetworkNames, caddySettings, extraHostEntry, hasCaddy, hostsOf, pathsOn, renderCaddyfile, servesHost, siteKeys } from './caddyfile.mts';
 import { appDigests, countsForDigest, envFileOf, extraEnvFile, serviceApps, serviceEnvFiles, serviceRelease } from './compose-apps.mts';
 import { releaseEnvDigest } from './env-digest.mts';
-import { ADDRESSES_COMMAND, composeMount, hostPaths, isHostPath, mountsOf, parseAddresses, portsOf, publishAddresses, publishList } from './compose-host.mts';
+import { ADDRESSES_COMMAND, composeMount, hostPaths, hostPortOf, isHostPath, mountsOf, parseAddresses, portsOf, publishAddresses, publishClashes, publishList } from './compose-host.mts';
+import { dependsOnKeys, networkJoin, networksKeys, runtimeKeys, runtimeShape } from './compose-runtime.mts';
 import type { HostScriptRequest } from '../drivers/step/host-script.mts';
 import type { NodeOps } from './rollout.mts';
 import { lastLines, shq, type SshClient, type SshHost, type SshSession, writeRemote } from './ssh.mts';
@@ -22,7 +23,12 @@ export const composeService = z
   .object({
     /** The port the container listens on. The host publishes it on 127.0.0.1 only. A worker has none. */
     port: z.number().int().min(1).max(65535).optional(),
-    /** An HTTP path the health gate probes on 127.0.0.1:<port>. Without it, a running container passes. */
+    /**
+     * The port of the node on 127.0.0.1 (and on each `publish` address). Unset: the container port.
+     * `false`: the service publishes nothing, and Caddy reaches it over the Compose network.
+     */
+    hostPort: z.union([z.number().int().min(1).max(65535), z.literal(false)]).optional(),
+    /** An HTTP path the health gate probes on 127.0.0.1:<host port>. Without it, a running container passes. */
     health: z.string().startsWith('/').optional(),
     /** The command of the container. Compose splits a string as a shell does, and runs no shell. */
     command: z.union([z.string().min(1), z.array(z.string())]).optional(),
@@ -36,12 +42,15 @@ export const composeService = z
      * of one host may not both lack `paths`.
      */
     paths: z.array(z.string().startsWith('/')).default([]),
+    /**
+     * Paths of one host that differ from `paths`, by host name: `{ "manage.example.com" = ["/api/*"] }`.
+     * An empty list: the service answers every path of that host. A host with no entry takes `paths`.
+     */
+    hostPaths: z.record(z.string().min(1), z.array(z.string().startsWith('/'))).default({}),
     /** `extra_hosts` of the container: `<host name>:<address>`. */
     extraHosts: z.array(extraHostEntry).default([]),
     /** The networks of the target's `networks` table that the container joins, each with an optional fixed IPv4 address. */
-    networks: z
-      .record(z.string().regex(NAME), z.object({ ipv4Address: z.string().refine(isIpv4, 'must be an IPv4 address').optional() }))
-      .default({}),
+    networks: z.record(z.string().regex(NAME), networkJoin).default({}),
     /** Plain values that are not secrets. Secret values arrive in the release env. */
     environment: z.record(z.string(), z.string()).default({}),
     /** The app whose image and env file the service gets. Without it, the release image and `.env`. */
@@ -52,12 +61,23 @@ export const composeService = z
     publish: publishList,
     /** Host paths and named volumes of the target that the container mounts, read-only by default. */
     volumes: z.array(composeMount).default([]),
+    ...runtimeShape,
   })
-  .refine((svc) => svc.port !== undefined || (!servesHost(svc) && svc.health === undefined && svc.publish.length === 0), {
-    message: 'a service with a domain, a health path or a publish address needs a port',
+  .refine((svc) => svc.port !== undefined || (!servesHost(svc) && svc.health === undefined && svc.publish.length === 0 && svc.hostPort === undefined), {
+    message: 'a service with a domain, a health path, a host port or a publish address needs a port',
     path: ['port'],
   })
-  .refine((svc) => svc.paths.length === 0 || servesHost(svc), { message: 'paths needs a domain or domains', path: ['paths'] })
+  .refine((svc) => svc.hostPort !== false || (svc.health === undefined && svc.publish.length === 0), {
+    message: 'hostPort = false publishes nothing, so a health path (probed on the node) and publish addresses need a port; use healthcheck for the gate',
+    path: ['hostPort'],
+  })
+  .refine((svc) => (svc.paths.length === 0 && Object.keys(svc.hostPaths).length === 0) || servesHost(svc), { message: 'paths and hostPaths need a domain or domains', path: ['paths'] })
+  .superRefine((svc, ctx) => {
+    const hosts = hostsOf(svc);
+    for (const host of Object.keys(svc.hostPaths)) {
+      if (!hosts.includes(host)) ctx.addIssue({ code: 'custom', path: ['hostPaths', host], message: `${host} is not a domain of the service (hosts: ${hosts.join(', ') || 'none'})` });
+    }
+  })
   .superRefine((svc, ctx) => {
     const targets = new Set<string>();
     svc.volumes.forEach((m, i) => {
@@ -120,7 +140,7 @@ export const composeSettings = z
       if (name in s.services || name === 'caddy') ctx.addIssue({ code: 'custom', path: ['extras', name], message: `extra service ${name} has the name of an app service or of caddy` });
     }
     for (const name of Object.keys(s.extraEnv)) {
-      if (!(name in s.extras)) ctx.addIssue({ code: 'custom', path: ['extraEnv', name], message: `names extra service ${name}, which extras does not hold` });
+      if (!(name in s.extras) && !(name in s.services)) ctx.addIssue({ code: 'custom', path: ['extraEnv', name], message: `names ${name}, which neither extras nor services holds` });
     }
     for (const [name, svc] of Object.entries(s.services)) {
       svc.volumes.forEach((m, i) => {
@@ -131,6 +151,9 @@ export const composeSettings = z
     }
     checkNetworks(s, ctx);
     checkHostRoutes(s, ctx);
+    checkPublished(s, ctx);
+    checkDependsOn(s, ctx);
+    checkSites(s, ctx);
     if (s.caddy.cloudflareOnly && !s.caddy.cloudflareRanges) {
       ctx.addIssue({ code: 'custom', path: ['caddy', 'cloudflareRanges'], message: 'caddy.cloudflareOnly needs the ranges of cloudflare-ips.json beside the targets file; run lw deploy cloudflare-ips' });
     }
@@ -147,17 +170,45 @@ function checkNetworks(s: Pick<ComposeSettings, 'services' | 'caddy' | 'networks
       if (!known(net)) ctx.addIssue({ code: 'custom', path: ['services', service, 'networks', net], message: `${net} is not a network of the target's networks table` });
     }
   }
-  s.caddy.networks.forEach((net, i) => {
+  caddyNetworkNames(s.caddy).forEach((net, i) => {
     if (!known(net)) ctx.addIssue({ code: 'custom', path: ['caddy', 'networks', i], message: `${net} is not a network of the target's networks table` });
   });
+}
+
+/** Two services that publish one address and host port cannot both start. */
+function checkPublished(s: Pick<ComposeSettings, 'services'>, ctx: Ctx): void {
+  const clashes = publishClashes(s.services);
+  if (clashes.length > 0) ctx.addIssue({ code: 'custom', path: ['services'], message: `services publish the same address and port: ${clashes.join('; ')}; give one a hostPort` });
+}
+
+/** A `dependsOn` entry names an app service, an extra service or `caddy`, never its own service. */
+function checkDependsOn(s: Pick<ComposeSettings, 'services' | 'extras' | 'caddy'>, ctx: Ctx): void {
+  const known = (name: string): boolean => name in s.services || name in s.extras || name === 'caddy';
+  const owners: Array<[Array<string | number>, string, Record<string, unknown>]> = [
+    ...Object.entries(s.services).map(([n, svc]): [Array<string | number>, string, Record<string, unknown>] => [['services', n, 'dependsOn'], n, svc.dependsOn]),
+    [['caddy', 'dependsOn'], 'caddy', s.caddy.dependsOn],
+  ];
+  for (const [path, owner, deps] of owners) {
+    for (const dep of Object.keys(deps)) {
+      if (!known(dep) || dep === owner) ctx.addIssue({ code: 'custom', path: [...path, dep], message: `${dep} is not a service, an extra service or caddy that ${owner} may wait for` });
+    }
+  }
+}
+
+/** A `caddy.sites` key that names no host of the target is a typo, and its directives would never render. */
+function checkSites(s: Pick<ComposeSettings, 'services' | 'caddy'>, ctx: Ctx): void {
+  const keys = siteKeys(s);
+  for (const key of Object.keys(s.caddy.sites)) {
+    if (!keys.includes(key)) ctx.addIssue({ code: 'custom', path: ['caddy', 'sites', key], message: `${key} is not a host of a service, a certificate or the on-demand site (sites: ${keys.join(', ') || 'none'})` });
+  }
 }
 
 /** Two services of one host with no `paths` both claim every path, and Caddy cannot tell them apart. */
 function checkHostRoutes(s: Pick<ComposeSettings, 'services'>, ctx: Ctx): void {
   const owner = new Map<string, string>();
   for (const [service, svc] of Object.entries(s.services)) {
-    if (svc.paths.length > 0) continue;
     for (const host of hostsOf(svc)) {
+      if (pathsOn(svc, host).length > 0) continue;
       const first = owner.get(host);
       if (first !== undefined) ctx.addIssue({ code: 'custom', path: ['services', service, 'paths'], message: `services ${first} and ${service} both answer every path of ${host}: give one of them paths` });
       else owner.set(host, service);
@@ -183,11 +234,6 @@ function releaseMeta(s: ComposeSettings, release: Release): string {
   return `${JSON.stringify({ id: release.id, image: release.image, digest: release.digest, ...apps, envDigest: releaseEnvDigest(s, release), services: Object.keys(s.services) })}\n`;
 }
 
-/** The `networks` of a service in Compose form: each name with its fixed address, if any. */
-function networksOf(networks: ComposeSettings['services'][string]['networks']): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(networks).map(([name, n]) => [name, n.ipv4Address === undefined ? {} : { ipv4_address: n.ipv4Address }]));
-}
-
 /** The Compose file of a release, as JSON (a YAML parser reads JSON). */
 export function renderCompose(s: ComposeSettings, release: Release): string {
   const paths = layout(s, release.id);
@@ -195,14 +241,15 @@ export function renderCompose(s: ComposeSettings, release: Release): string {
   for (const [name, svc] of Object.entries(s.services)) {
     services[name] = {
       image: pinnedImage(serviceRelease(svc, release)),
-      restart: 'unless-stopped',
-      env_file: s.hostEnv ? [envFileOf(svc), s.hostEnv] : [envFileOf(svc)],
+      ...runtimeKeys(svc),
+      env_file: [envFileOf(svc), ...(s.hostEnv ? [s.hostEnv] : []), ...(name in s.extraEnv ? [extraEnvFile(name)] : [])],
       ...(Object.keys(svc.environment).length ? { environment: svc.environment } : {}),
       ...(svc.command ? { command: svc.command } : {}),
-      ...(svc.port !== undefined ? { ports: portsOf(svc) } : {}),
+      ...(portsOf(svc).length > 0 ? { ports: portsOf(svc) } : {}),
       ...(svc.volumes.length > 0 ? { volumes: mountsOf(svc) } : {}),
       ...(svc.extraHosts.length > 0 ? { extra_hosts: svc.extraHosts } : {}),
-      ...(Object.keys(svc.networks).length > 0 ? { networks: networksOf(svc.networks) } : {}),
+      ...(Object.keys(svc.networks).length > 0 ? { networks: networksKeys(svc.networks) } : {}),
+      ...dependsOnKeys(svc.dependsOn),
       labels: { 'dev.launchwright.release': release.id, ...(svc.app ? { 'dev.launchwright.app': svc.app } : {}) },
     };
   }
@@ -216,18 +263,31 @@ export function renderCompose(s: ComposeSettings, release: Release): string {
   if (hasCaddy(s)) {
     services.caddy = {
       image: s.caddy.image,
-      restart: 'unless-stopped',
-      ports: ['80:80', '443:443', '443:443/udp'],
+      ...runtimeKeys(s.caddy),
+      ports: ['80:80', '443:443', ...(s.caddy.http3 ? ['443:443/udp'] : [])],
       volumes: [`${paths.caddy}:/etc/caddy:ro`, 'caddy_data:/data', 'caddy_config:/config'],
-      depends_on: Object.keys(s.services),
+      depends_on: caddyDependsOn(s),
       ...(s.caddy.extraHosts.length > 0 ? { extra_hosts: s.caddy.extraHosts } : {}),
-      ...(s.caddy.networks.length > 0 ? { networks: s.caddy.networks } : {}),
+      ...caddyNetworks(s.caddy),
     };
     Object.assign(volumes, { caddy_data: {}, caddy_config: {} });
   }
   if (Object.keys(volumes).length > 0) doc.volumes = volumes;
   if (Object.keys(s.networks).length > 0) doc.networks = s.networks;
   return `${JSON.stringify(doc, null, 2)}\n`;
+}
+
+/** The services Caddy waits for: every app service as a list, or the long form when `caddy.dependsOn` adds entries. */
+function caddyDependsOn(s: ComposeSettings): unknown {
+  const extra = dependsOnKeys(s.caddy.dependsOn).depends_on as Record<string, unknown> | undefined;
+  if (extra === undefined) return Object.keys(s.services);
+  return { ...Object.fromEntries(Object.keys(s.services).map((name) => [name, { condition: 'service_started' }])), ...extra };
+}
+
+/** The `networks` of the Caddy container: names as a list, or a table with `gw_priority`. */
+function caddyNetworks(c: ComposeSettings['caddy']): Record<string, unknown> {
+  if (caddyNetworkNames(c).length === 0) return {};
+  return { networks: Array.isArray(c.networks) ? c.networks : networksKeys(c.networks) };
 }
 
 /** The reload tries of a switch, one second apart: the time Caddy gets to open its admin API. */
@@ -444,18 +504,35 @@ export class ComposeNodes implements NodeOps {
    */
   async runHostScripts(node: string, req: HostScriptRequest): Promise<string[]> {
     const session = await this.session(node);
-    await this.run(node, `mkdir -p ${shq(req.dir)}`, 'mkdir');
+    const folders = [...new Set([req.dir, ...req.files.map((f) => `${req.dir}/${f.name}`.replace(/\/[^/]*$/, ''))])];
+    await this.run(node, `mkdir -p ${folders.map(shq).join(' ')}`, 'mkdir');
     for (const f of req.files) await writeRemote(session, `${req.dir}/${f.name}`, f.content, node, '022');
+    const vars = await this.scriptEnv(session, req.env);
     const out: string[] = [];
     for (const r of req.runs) {
       const argv = [`./${r.name}`, ...r.args].map(shq).join(' ');
-      const res = await session.exec(`cd ${shq(req.dir)} && ${r.sudo ? 'sudo -n ' : ''}bash ${argv}`);
+      const res = await session.exec(`cd ${shq(req.dir)} && ${r.sudo ? 'sudo -n ' : ''}${vars}bash ${argv}`);
       out.push(...[...res.stdout.split('\n'), ...res.stderr.split('\n')].filter((l) => l.trim() !== ''));
       if (res.code !== 0) {
         throw new LaunchwrightError('deploy.step.host-script', `${node}: ${r.name} exited ${res.code}: ${lastLines(res.stderr)}`, { context: { node, script: r.name, code: res.code } });
       }
     }
     return out;
+  }
+
+  /**
+   * The `env NAME='value' ` prefix of a host script, with the placeholders of `HostScriptRequest.env`
+   * filled for this node: the folder, the id in `current`, and that release's Compose and env files.
+   * Empty when the request sets no variable.
+   */
+  private async scriptEnv(session: SshSession, env: Record<string, string>): Promise<string> {
+    if (Object.keys(env).length === 0) return '';
+    const base = layout(this.s);
+    const id = (await session.exec(`cat ${shq(base.current)} 2>/dev/null`)).stdout.trim();
+    const p = layout(this.s, id === '' ? undefined : id);
+    const values: Record<string, string> = { dir: p.dir, release: id, compose: id === '' ? '' : p.compose, env: id === '' ? '' : p.env, hostEnv: this.s.hostEnv ?? '' };
+    const fill = (v: string): string => v.replace(/\{([A-Za-z]*)\}/g, (_, name: string) => values[name] ?? '');
+    return `env ${Object.entries(env).map(([k, v]) => `${k}=${shq(fill(v))}`).join(' ')} `;
   }
 
   async pulledDigest(node: string, release: Release): Promise<string | null> {
@@ -495,7 +572,7 @@ export class ComposeNodes implements NodeOps {
     const session = await this.session(node);
     for (const svc of Object.values(this.s.services)) {
       if (!svc.health) continue;
-      const url = shq(`http://127.0.0.1:${svc.port}${svc.health}`);
+      const url = shq(`http://127.0.0.1:${hostPortOf(svc)}${svc.health}`);
       const r = await session.exec(`curl -fsS -o /dev/null --max-time 5 ${url}`);
       if (r.code !== 0) return false;
     }
@@ -658,7 +735,7 @@ export class ComposeNodes implements NodeOps {
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .find(([, s]) => s.health !== undefined)?.[1];
     if (svc?.health === undefined) return undefined;
-    const r = await (await this.session(node)).exec(`curl -fsS --max-time 5 ${shq(`http://127.0.0.1:${svc.port}${versionPath(svc.health)}`)}`);
+    const r = await (await this.session(node)).exec(`curl -fsS --max-time 5 ${shq(`http://127.0.0.1:${hostPortOf(svc)}${versionPath(svc.health)}`)}`);
     return r.code === 0 ? parseStamp(r.stdout) : null;
   }
 

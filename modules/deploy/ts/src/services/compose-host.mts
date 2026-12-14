@@ -41,6 +41,8 @@ export const publishList = z
 /** The part of a compose service that this file reads. */
 interface HostBound {
   port?: number | undefined;
+  /** The host port of the published ports. `false`: none. Unset: the container port. */
+  hostPort?: number | false | undefined;
   publish: string[];
   volumes: ComposeMount[];
 }
@@ -50,11 +52,28 @@ export function isHostPath(source: string): boolean {
   return source.startsWith('/');
 }
 
-/** The `ports` of a service: `127.0.0.1:<p>:<p>`, then one entry per publish address. */
+/** The port of the node that reaches the service: `hostPort`, else the container port. Undefined: the service publishes none. */
+export function hostPortOf(svc: Pick<HostBound, 'port' | 'hostPort'>): number | undefined {
+  if (svc.port === undefined || svc.hostPort === false) return undefined;
+  return svc.hostPort ?? svc.port;
+}
+
+/** The `ports` of a service: `127.0.0.1:<host port>:<port>`, then one entry per publish address. None with `hostPort = false`. */
 export function portsOf(svc: HostBound): string[] {
-  if (svc.port === undefined) return [];
-  const p = svc.port;
-  return [`127.0.0.1:${p}:${p}`, ...svc.publish.map((ip) => `${isIP(ip) === 6 ? `[${ip}]` : ip}:${p}:${p}`)];
+  const host = hostPortOf(svc);
+  if (host === undefined || svc.port === undefined) return [];
+  return [`127.0.0.1:${host}:${svc.port}`, ...svc.publish.map((ip) => `${isIP(ip) === 6 ? `[${ip}]` : ip}:${host}:${svc.port}`)];
+}
+
+/** The services that publish the same address and host port, as `address:port` with the names. */
+export function publishClashes(services: Record<string, HostBound>): string[] {
+  const owners = new Map<string, string[]>();
+  for (const [name, svc] of Object.entries(services)) {
+    const host = hostPortOf(svc);
+    if (host === undefined) continue;
+    for (const address of ['127.0.0.1', ...svc.publish.map((ip) => ip.toLowerCase())]) owners.set(`${address}:${host}`, [...(owners.get(`${address}:${host}`) ?? []), name]);
+  }
+  return [...owners].filter(([, names]) => names.length > 1).map(([key, names]) => `${key} (${names.join(', ')})`);
 }
 
 /** The Compose long form of each mount. A bind never creates a missing host path. */
