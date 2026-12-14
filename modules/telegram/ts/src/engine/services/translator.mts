@@ -132,6 +132,9 @@ export const ENGINE_TEXTS: Record<string, string> = {
   'telegram.setlang.prompt': 'Choose your language',
   'telegram.setlang.chosen': 'Language set to {language}',
   'telegram.menu.setlang': 'Language',
+  'telegram.managed.welcome': 'Welcome! Open the app to start.',
+  'telegram.managed.open': 'Open',
+  'telegram.managed.moved': 'This bot has moved. It no longer answers here.',
 };
 
 /** The text of `key` in `locale`, or the English fallback of ENGINE_TEXTS when no catalog has the key. */

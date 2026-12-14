@@ -1,5 +1,8 @@
 // The container tokens of `telegram`.
 import { token } from '@launchwrighthq/kernel';
+import type { ManagedBotManager } from './bots/services/manager.mts';
+import type { ManagedBotRegistry } from './bots/services/managed-hooks.mts';
+import type { ManagedBotSync } from './bots/services/managed-sync.mts';
 import type { BotRegistry } from './bots/services/registry.mts';
 import type { BotSync } from './bots/services/sync.mts';
 import type { AccessPolicy, RoleProvider } from './engine/services/access.mts';
@@ -61,3 +64,9 @@ export const TELEGRAM_REACH = token<ReachProbe>('telegram.reach');
 export const TELEGRAM_BOT_SYNC = token<BotSync>('telegram.botSync');
 /** Makes an `AdminAlertSink` with the mute window of config `telegram.alerts.windowMs`, the state store, the clock and the log. */
 export const TELEGRAM_ALERTS = token<AdminAlertSinkFactory>('telegram.alerts');
+/** The hooks, lease owners and commands of managed bots. Register them in `register()` or `boot()`. */
+export const TELEGRAM_MANAGED_HOOKS = token<ManagedBotRegistry>('telegram.managedHooks');
+/** The managed bot manager: the pool, the leases, activation and the send path of a leased bot. */
+export const TELEGRAM_MANAGED = token<ManagedBotManager>('telegram.managed');
+/** The `getMe` sync of managed bots of job `telegram.managed_sync`. */
+export const TELEGRAM_MANAGED_SYNC = token<ManagedBotSync>('telegram.managedSync');

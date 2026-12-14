@@ -125,6 +125,24 @@ export const telegramConfig = z.strictObject({
       grantable: z.array(z.string().min(1)).default([]),
     })
     .default({ defaultRoles: ['user'], roles: {}, permissions: {}, provider: 'config', adminRole: 'superadmin', grantable: [] }),
+  /**
+   * The managed bot manager. With `enabled`, a manager bot keeps a pool of managed bots and leases
+   * them to owners, and each managed bot runs the leased bot feature. `miniAppUrl` is the Mini App
+   * that a leased bot opens. `sync` reads `getMe` of each managed bot on its cron.
+   */
+  managed: z
+    .strictObject({
+      enabled: z.boolean().default(false),
+      miniAppUrl: z.url().optional(),
+      menuText: profileText.default('Open'),
+      sync: z
+        .strictObject({
+          enabled: z.boolean().default(true),
+          cron: z.string().min(1).default('0 */6 * * *'),
+        })
+        .prefault({}),
+    })
+    .prefault({}),
   /** The profile of each `db` and `managed` bot, set when the registry adds or adopts one. */
   dbBots: z.strictObject({ profile: profileConfig }).default({ profile: {} }),
   /** With `track`, `my_chat_member` writes the groups and channels of each bot to `telegram_chats`. */

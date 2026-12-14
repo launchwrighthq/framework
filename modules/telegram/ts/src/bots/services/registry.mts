@@ -269,26 +269,28 @@ export class BotRegistry implements BotDirectory {
    * Adopts a managed bot from a `managed_bot` update of a manager bot: the manager reads the token
    * with `getManagedBotToken`, a `managed` row holds the bot and its owner, the vault holds the
    * token. A second update for the same bot updates the owner, the username and the token.
+   * `duties: 'skip'` leaves the webhook, the menu and the profile to the activation of a lease.
    */
-  async adopt(managerBotId: number, update: TgManagedBotUpdated, opts: { tenantId?: string; name?: string } = {}): Promise<BotRef> {
+  async adopt(managerBotId: number, update: TgManagedBotUpdated, opts: { tenantId?: string; name?: string; duties?: 'run' | 'skip' } = {}): Promise<BotRef> {
     const db = this.requireDb('adopt');
     const vault = this.requireWritableVault('adopt');
     const manager = await this.api(managerBotId);
     const botId = update.bot.id;
     const token = await manager.getManagedBotToken(botId);
     const username = update.bot.username ?? null;
+    const firstName = update.bot.first_name ?? null;
     const name = opts.name ?? (username ? username.toLowerCase() : `bot${botId}`);
     this.requireFreeName('adopt', name);
     const tenantId = opts.tenantId ?? (await this.get(managerBotId))?.tenantId ?? DEFAULT_TENANT_ID;
     await db
       .insert(bots)
-      .values({ tenantId, botId, name, username, kind: 'managed', transport: 'webhook', managerBotId, ownerUserId: update.user.id, active: true })
-      .onConflictDoUpdate({ target: bots.botId, set: { username, ownerUserId: update.user.id, managerBotId, active: true } });
+      .values({ tenantId, botId, name, username, firstName, kind: 'managed', transport: 'webhook', managerBotId, ownerUserId: update.user.id, active: true })
+      .onConflictDoUpdate({ target: bots.botId, set: { username, firstName, ownerUserId: update.user.id, managerBotId, active: true } });
     await vault.store({ id: botId, name }, token);
     this.forget(botId);
     this.deps.log?.info('telegram.bots.adopted', { managerBotId, botId, ownerUserId: update.user.id });
     const ref: BotRef = { id: botId, name, ...(username ? { username } : {}), kind: 'managed', transport: 'webhook', tenantId };
-    await this.deps.onAdded?.(ref);
+    if (opts.duties !== 'skip') await this.deps.onAdded?.(ref);
     return ref;
   }
 

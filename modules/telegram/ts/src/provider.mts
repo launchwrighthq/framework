@@ -8,7 +8,14 @@ import { type App, BootError, CLOCK, CONFIG, type Container, EVENTS, LOGGER, pro
 import { leader, schedule } from '@launchwrighthq/queue';
 import { PERMISSIONS } from '@launchwrighthq/rbac';
 import { SEALED_BOX, SECRETS } from '@launchwrighthq/secrets';
+import { MANAGED_SYNC_LOCK, managedSyncJob } from './bots/jobs/managed-sync.job.mts';
+import { Activation } from './bots/services/activation.mts';
+import { LEASED_FEATURE, leasedBotsFeature } from './bots/services/leased-bot.mts';
+import { LeaseStore } from './bots/services/leases.mts';
 import { managedBotsFeature } from './bots/services/managed.mts';
+import { ManagedBotRegistry } from './bots/services/managed-hooks.mts';
+import { ManagedBotSync } from './bots/services/managed-sync.mts';
+import { ManagedBotManager } from './bots/services/manager.mts';
 import { BotRegistry, type StaticBot } from './bots/services/registry.mts';
 import { BotSync } from './bots/services/sync.mts';
 import { REACH_PROBE_LOCK, reachProbeJob } from './jobs/reach-probe.job.mts';
@@ -25,6 +32,8 @@ import { versionFeature } from './services/version.mts';
 import { type TelegramConfig, telegramConfig } from './config.mts';
 import { ConfigRoleProvider, DefaultAccessPolicy } from './engine/services/access.mts';
 import { botIdOfToken } from './engine/services/api.mts';
+import type { BotRef } from './engine/services/context.mts';
+import type { TgManagedBotUpdated } from './engine/services/types.mts';
 import { CallbackCodec } from './engine/services/callback.mts';
 import { FeatureRegistry } from './engine/services/feature.mts';
 import { TelegramRuntime } from './engine/services/runtime.mts';
@@ -50,6 +59,9 @@ import {
   TELEGRAM_FEATURES,
   TELEGRAM_FETCH,
   TELEGRAM_LINKS,
+  TELEGRAM_MANAGED,
+  TELEGRAM_MANAGED_HOOKS,
+  TELEGRAM_MANAGED_SYNC,
   TELEGRAM_MENU,
   TELEGRAM_PROFILE,
   TELEGRAM_RATE_GATE,
@@ -97,6 +109,8 @@ function logOf(app: App) {
 
 /** The schedule of job `telegram.reach-probe` per app, removed at the shutdown of that app. */
 const unscheduleReach = new WeakMap<App, () => void>();
+/** The schedule of job `telegram.managed_sync` per app. */
+const unscheduleManaged = new WeakMap<App, () => void>();
 
 /** The `log` option of a service: the child logger of the app, when the app has one. */
 function logOpt(app: App) {
@@ -192,12 +206,56 @@ function bindReach(app: App, cfg: TelegramConfig): void {
   unscheduleReach.set(app, schedule(REACH_PROBE_LOCK, cfg.reach.cron, reachProbeJob));
 }
 
+/** The managed bot manager: its hooks, the leases, activation and the `getMe` sync. */
+function bindManaged(app: App, cfg: TelegramConfig): void {
+  app.singleton(TELEGRAM_MANAGED_HOOKS, () => new ManagedBotRegistry());
+  app.singleton(TELEGRAM_MANAGED, (c) => {
+    const leases = new LeaseStore(() => c.get(DB), c.get(CLOCK));
+    const activation = new Activation({
+      db: () => c.get(DB),
+      leases,
+      registry: c.get(TELEGRAM_BOTS),
+      vault: () => c.get(TELEGRAM_VAULT).driver(),
+      hooks: c.get(TELEGRAM_MANAGED_HOOKS),
+      duties: {
+        webhook: (bot) => c.get(TELEGRAM).setWebhook(bot),
+        profile: (bot, profile) => c.get(TELEGRAM_PROFILE).sync(bot, profile, { force: true }),
+        commands: (bot) => c.get(TELEGRAM_MENU).sync(bot, { force: true }),
+        menu: (bot) => c.get(TELEGRAM_PROFILE).sync(bot, { menuButton: { text: cfg.managed.menuText, url: c.get(TELEGRAM_MANAGED).launchUrl(bot.id) } }, { force: true }),
+      },
+      defaultProfile: (lease) => ({ ...cfg.dbBots.profile, name: lease.name }),
+      clock: c.get(CLOCK),
+      ...logOpt(app),
+    });
+    return new ManagedBotManager({
+      db: () => c.get(DB),
+      registry: c.get(TELEGRAM_BOTS),
+      leases,
+      activation,
+      hooks: c.get(TELEGRAM_MANAGED_HOOKS),
+      sender: c.get(TELEGRAM_SENDER),
+      vault: () => c.get(TELEGRAM_VAULT).driver(),
+      ...(cfg.managed.miniAppUrl ? { miniAppUrl: cfg.managed.miniAppUrl } : {}),
+      ...logOpt(app),
+    });
+  });
+  app.singleton(
+    TELEGRAM_MANAGED_SYNC,
+    (c) => new ManagedBotSync({ db: () => c.get(DB), registry: c.get(TELEGRAM_BOTS), lock: () => leader(MANAGED_SYNC_LOCK, c.get(DB)), clock: c.get(CLOCK), ...logOpt(app) }),
+  );
+  if (cfg.managed.enabled && cfg.managed.sync.enabled) unscheduleManaged.set(app, schedule(MANAGED_SYNC_LOCK, cfg.managed.sync.cron, managedSyncJob));
+}
+
 /** Adds each built-in feature that config turns on and the project did not add itself. */
 function addBuiltins(app: App, cfg: TelegramConfig, c: Container): void {
   const features = c.get(TELEGRAM_FEATURES);
   const managers = c.get(TELEGRAM_BOTS).managers();
   const has = (name: string) => features.all().some((f) => f.name === name);
-  if (managers.length > 0 && !has('telegram-managed-bots')) features.add(managedBotsFeature(() => c.get(TELEGRAM_BOTS), managers));
+  if (managers.length > 0 && !has('telegram-managed-bots')) {
+    const handle = cfg.managed.enabled ? (manager: BotRef, update: TgManagedBotUpdated) => c.get(TELEGRAM_MANAGED).onManagedBot(manager, update) : undefined;
+    features.add(managedBotsFeature(() => c.get(TELEGRAM_BOTS), managers, handle));
+  }
+  if (cfg.managed.enabled && !has(LEASED_FEATURE)) features.add(leasedBotsFeature(() => c.get(TELEGRAM_MANAGED), c.get(TELEGRAM_MANAGED_HOOKS).seal()));
   if ((cfg.users.track || cfg.chats.track) && !has('telegram-members')) {
     features.add(
       membersFeature({
@@ -313,6 +371,7 @@ export const telegramProvider = provider({
     bindStores(app, cfg, bots, tokens);
     bindBots(app, cfg, bots);
     bindReach(app, cfg);
+    bindManaged(app, cfg);
     bindRuntime(app, cfg);
     bindMenus(app, cfg);
   },
@@ -340,6 +399,11 @@ export const telegramProvider = provider({
         throw fail('telegram.vault.default', 'selects vault "sealed", which needs the secrets module with secrets.sealed and a sealing key', cause);
       }
     }
+    if (cfg.managed.enabled) {
+      if (!cfg.managed.miniAppUrl) throw fail('telegram.managed.miniAppUrl', 'is missing; a leased bot opens this Mini App');
+      if (!cfg.webhook.secret || !cfg.webhook.baseUrl) throw fail('telegram.webhook.baseUrl', 'and telegram.webhook.secret are required; a leased bot gets its updates by webhook');
+      if (!app.has(DB)) throw fail('telegram.managed.enabled', 'needs the db module: the pool and the leases live in telegram_bots and telegram_leases');
+    }
     if (app.has(PERMISSIONS)) for (const set of telegramPermissions) app.get(PERMISSIONS).register(set);
     // `auth` binds the fold hooks, the user data hooks and the users search in its register(), so every boot() sees them.
     if (app.has(ACCOUNT_FOLD_HOOKS)) app.get(ACCOUNT_FOLD_HOOKS).register(telegramFoldHook({ identityWeight: cfg.accounts.identityWeight }));
@@ -351,6 +415,8 @@ export const telegramProvider = provider({
   async shutdown(app) {
     unscheduleReach.get(app)?.();
     unscheduleReach.delete(app);
+    unscheduleManaged.get(app)?.();
+    unscheduleManaged.delete(app);
     await app.get(TELEGRAM_RELEASE_MENU).settled();
     await app.get(TELEGRAM).stop();
   },
