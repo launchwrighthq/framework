@@ -22,7 +22,7 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 | Entitlements | token `ENTITLEMENTS`, `EntitlementService`: `grant`, `revoke`, `has(subject, feature)`, `list(subject)` |
 | Drivers | token `PAYMENT_DRIVERS`, `PaymentManager`, `PaymentDriver`, `StripePaymentDriver`, `WhopPaymentDriver`, `RelayPaymentDriver`, `TelegramStarsPaymentDriver`, `AppStorePaymentDriver`, `GooglePlayPaymentDriver`, `FakePaymentDriver` |
 | Chain readers | token `CHAIN_READER`, `ChainReader`, `EvmRpcChainReader`, `FakeChainReader` |
-| Exchange rates | token `FX`, `FxService`: `rateOn`, `convert`, `refresh`, `backfill`; token `FX_SOURCES`, `FxSourceManager`, `FxSource`, `FrankfurterFxSource`, `OpenErApiFxSource`, `CoingeckoFxSource`, `BinanceFxSource`, `FakeFxSource`; `FX_CURRENCIES`, `fxCurrency`, `findFxCurrency`, `FX_BASE`. See "Exchange rates". |
+| Exchange rates | token `FX`, `FxService`: `rateOn`, `convert`, `refresh`, `backfill`, `backfillGaps`; token `FX_SOURCES`, `FxSourceManager`, `FxSource`, `FrankfurterFxSource`, `OpenErApiFxSource`, `CoingeckoFxSource`, `BinanceFxSource`, `FakeFxSource`; `FX_CURRENCIES`, `fxCurrency`, `findFxCurrency`, `FX_BASE`. See "Exchange rates". |
 | State changes | `transition`, `canTransition`, `ORDER_TRANSITIONS`, `PAYMENT_TRANSITIONS` |
 | Money | `Money` (`{ currency, minor: bigint }`), `money`, `toMinor`, `toMajor`, `currencyDecimals`, `moneyJson` |
 | Routes | `paymentsRoutes` (default export of `routes.mts`), `webhookRoutes(bodyLimit)`, `receiveWebhook` |

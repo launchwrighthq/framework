@@ -40,8 +40,8 @@ sources:
   - modules/payments/ts/src/jobs/fx-refresh.job.mts
   - modules/payments/ts/src/testing/fx-contract.mts
 synced:
-  commit: fb845fc84
-  hash: sha256:b985f625d36ebb1ba0f1464e57f2b3eec38a073dc67de6fb909767ef1fab9b1f
+  commit: 4df73283e
+  hash: sha256:d7909d5c7bd43ac4d1c76b6d551a18b0dc85f0873f0ad50778f49016787c49e1
 ---
 
 # Payments
@@ -564,8 +564,11 @@ payments: { fx: { sources: ['frankfurter', 'open-er-api', 'coingecko', 'binance'
 
 Job `payments.fx.refresh` stores the newest rates on `fx.refresh.cron` (default every hour)
 under a leader lock, so one replica calls the sources. `refresh()` stores today only. Call
-`backfill(currencies, from, to)` before a conversion of past days, such as a spend import. An
-empty `sources` list, the default, schedules no job and reads the stored rates only.
+`backfill(currencies, from, to)` before a conversion of past days, such as a spend import.
+`backfillGaps(currencies, from, to)` asks the sources only for the days of the range without a
+stored rate, and asks nothing when every day has one. The campaigns of `partners` call it before
+each preview and write. An empty `sources` list, the default, schedules no job and reads the stored
+rates only.
 
 ### Rate Sources {#rate-sources}
 

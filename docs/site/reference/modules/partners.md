@@ -18,11 +18,12 @@ Partners: the partner organisation with members who hold leaves, the partner con
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `defaults.switches.api` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
-| `defaults.switches.bots` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
-| `defaults.switches.broadcasts` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
-| `defaults.switches.landingBuilder` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
-| `defaults.switches.paymentsVisible` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
+| `defaults.switches.api` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`, `campaigns` of a new partner. |
+| `defaults.switches.bots` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`, `campaigns` of a new partner. |
+| `defaults.switches.broadcasts` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`, `campaigns` of a new partner. |
+| `defaults.switches.campaigns` | `boolean` | `true` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`, `campaigns` of a new partner. |
+| `defaults.switches.landingBuilder` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`, `campaigns` of a new partner. |
+| `defaults.switches.paymentsVisible` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`, `campaigns` of a new partner. |
 | `googleServiceAccount.client_email` | `string` | optional | `{ client_email, private_key }` of the Google service account that sends Ads conversions, and no other field. Map env `PARTNERS_GOOGLE_SERVICE_ACCOUNT` (the key file JSON) with `googleServiceAccountOf`. Without it, the Ads half of a Google integration closes each delivery. |
 | `googleServiceAccount.private_key` | `string` | optional | `{ client_email, private_key }` of the Google service account that sends Ads conversions, and no other field. Map env `PARTNERS_GOOGLE_SERVICE_ACCOUNT` (the key file JSON) with `googleServiceAccountOf`. Without it, the Ads half of a Google integration closes each delivery. |
 | `host` | `string` | optional | The host of the partner console. A host equal to `console.host` fails boot with `console.kind.host`. |
