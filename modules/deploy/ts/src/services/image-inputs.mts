@@ -62,6 +62,11 @@ function contextFolder(context: string | undefined): string {
   return (context ?? '.').replace(/^\.\/?/, '').replace(/\/+$/, '');
 }
 
+/** The archive folders of the named build contexts. A context at the root takes no folder: the globs name what it copies. */
+function namedFolders(contexts: Readonly<Record<string, string>> | undefined): string[] {
+  return Object.values(contexts ?? {}).map(contextFolder).filter((f) => f !== '');
+}
+
 function selectInputs(tree: CommitTree, name: string, platforms: readonly string[], keep: (path: string) => boolean): AppInputs {
   const files = [...tree.files]
     .filter(([path]) => keep(path))
@@ -82,35 +87,36 @@ function requireDockerfile(tree: CommitTree, name: string, dockerfile: string, k
  * packages it depends on, `vendor/` and the `extra` globs. `serves` holds the folders of the web
  * apps that the image renders on the server: each one and its workspace packages are inputs too.
  * `dockerfile` is a path in the repository, default `<app path>/Dockerfile`, and an input itself.
- * A `context` other than the root adds its folder. Throws `deploy.images.dockerfile` when the
+ * A `context` other than the root adds its folder, and so does each named build context. Throws `deploy.images.dockerfile` when the
  * Dockerfile is missing.
  */
 export async function appInputs(
   tree: CommitTree,
   packages: readonly WorkspacePackage[],
-  req: { app: string; path: string; platforms: readonly string[]; extra?: readonly string[]; serves?: readonly string[]; dockerfile?: string; context?: string },
+  req: { app: string; path: string; platforms: readonly string[]; extra?: readonly string[]; serves?: readonly string[]; dockerfile?: string; context?: string; contexts?: Readonly<Record<string, string>> },
 ): Promise<AppInputs> {
   const dockerfile = req.dockerfile ?? `${req.path}/Dockerfile`;
   requireDockerfile(tree, req.app, dockerfile, 'app');
   const own = [req.path, ...(req.serves ?? [])];
   const start = (await Promise.all(own.map((dir) => folderPackages(tree, dir)))).flat();
   const context = contextFolder(req.context);
-  const folders = [...own, VENDOR_DIR, ...dependencyDirs(packages, start), ...(context === '' ? [] : [context])];
+  const folders = [...own, VENDOR_DIR, ...dependencyDirs(packages, start), ...(context === '' ? [] : [context]), ...namedFolders(req.contexts)];
   const globs = req.extra ?? [];
   return selectInputs(tree, req.app, req.platforms, (path) => ROOT_INPUTS.includes(path) || path === dockerfile || folders.some((d) => path.startsWith(`${d}/`)) || globs.some((g) => pathMatches(path, g)));
 }
 
 /**
  * The inputs of an extra image, which `contracts/apps.json` does not hold: the Dockerfile, the root
- * manifests and lockfiles, the `context` folder when it is not the root, and the `inputs` globs.
+ * manifests and lockfiles, the `context` folder when it is not the root, each named build context folder, and the `inputs` globs.
  * A root context has no folder to read, so the globs name what the image copies.
  */
 export function extraInputs(
   tree: CommitTree,
-  req: { name: string; dockerfile: string; context: string; platforms: readonly string[]; inputs?: readonly string[] },
+  req: { name: string; dockerfile: string; context: string; platforms: readonly string[]; inputs?: readonly string[]; contexts?: Readonly<Record<string, string>> },
 ): AppInputs {
   requireDockerfile(tree, req.name, req.dockerfile, 'extra image');
   const context = contextFolder(req.context);
   const globs = req.inputs ?? [];
-  return selectInputs(tree, req.name, req.platforms, (path) => ROOT_INPUTS.includes(path) || path === req.dockerfile || (context !== '' && path.startsWith(`${context}/`)) || globs.some((g) => pathMatches(path, g)));
+  const named = namedFolders(req.contexts);
+  return selectInputs(tree, req.name, req.platforms, (path) => ROOT_INPUTS.includes(path) || path === req.dockerfile || (context !== '' && path.startsWith(`${context}/`)) || named.some((d) => path.startsWith(`${d}/`)) || globs.some((g) => pathMatches(path, g)));
 }

@@ -34,6 +34,11 @@ async function world(settings: Record<string, unknown> = SETTINGS) {
   await mkdir(join(root, 'host'));
   await writeFile(join(root, 'deploy', 'targets.toml'), TARGETS);
   for (const f of ['lib.sh', 'setup.sh', 'bootstrap.sh']) await writeFile(join(root, 'host', f), `# ${f}\n`);
+  await mkdir(join(root, 'host', 'systemd', 'sub'), { recursive: true });
+  await writeFile(join(root, 'host', 'systemd', 'a.service'), '# a\n');
+  await writeFile(join(root, 'host', 'systemd', 'sub', 'b.timer'), '# b\n');
+  await mkdir(join(root, 'host', 'other'));
+  await writeFile(join(root, 'host', 'other', 'lib.sh'), '# other lib\n');
   const app = createApp({ providers: [deployProvider], config: { deploy: { root } } });
   await app.boot();
   apps.push(app);
@@ -96,5 +101,67 @@ describe('HostScriptStep', () => {
 
   it('refuses a path that leaves the project', async () => {
     await expect(world({ scripts: [{ path: '../setup.sh' }] })).rejects.toThrow('must be a path inside the project');
+  });
+});
+
+describe('HostScriptStep base, folders and env', () => {
+  const MIRROR = { dir: '/srv/host', base: 'host', files: ['host/lib.sh', 'host/systemd'], scripts: [{ path: 'host/setup.sh', sudo: true }] };
+  const ENV_FILE = ['', 'srv', 'acme', 'releases', 'rel-7', '.env'].join('/');
+
+  it('copies a folder with its sub folders under the base, and makes each folder', async () => {
+    const { ssh, step, ctx } = await world(MIRROR);
+    await step.apply(await step.plan(ctx), ctx);
+    const h2 = ssh.host('h2');
+    expect([...h2.files.keys()].sort()).toEqual(['/srv/host/lib.sh', '/srv/host/setup.sh', '/srv/host/systemd/a.service', '/srv/host/systemd/sub/b.timer']);
+    expect(h2.commands).toContain("mkdir -p '/srv/host' '/srv/host/systemd' '/srv/host/systemd/sub'");
+  });
+
+  it('copies a folder flat without a base, and refuses two files with one name', async () => {
+    const flat = await world({ dir: '/srv/host', files: ['host/systemd/a.service'], scripts: [{ path: 'host/setup.sh' }] });
+    await flat.step.apply(await flat.step.plan(flat.ctx), flat.ctx);
+    expect([...flat.ssh.host('h2').files.keys()].sort()).toEqual(['/srv/host/a.service', '/srv/host/setup.sh']);
+    const clash = await world({ dir: '/srv/host', files: ['host/lib.sh', 'host/other/lib.sh'], scripts: [{ path: 'host/setup.sh' }] });
+    await expect(clash.step.apply(await clash.step.plan(clash.ctx), clash.ctx)).rejects.toMatchObject({ code: 'deploy.step.host-script.name' });
+  });
+
+  it('refuses a file outside the base with deploy.step.host-script.base', async () => {
+    const { step, ctx } = await world({ dir: '/srv/host', base: 'host/systemd', scripts: [{ path: 'host/setup.sh' }] });
+    await expect(step.apply(await step.plan(ctx), ctx)).rejects.toMatchObject({ code: 'deploy.step.host-script.base' });
+  });
+
+  it('runs a script from its path under the base', async () => {
+    const { ssh, step, ctx } = await world({ dir: '/srv/host', base: 'host', scripts: [{ path: 'host/systemd/sub/b.timer' }] });
+    await step.apply(await step.plan(ctx), ctx);
+    expect(ssh.host('h2').scriptRuns).toEqual(["cd '/srv/host' && bash './systemd/sub/b.timer'"]);
+  });
+
+  it('sets the variables of every script, with the placeholders of the node filled from current', async () => {
+    const { ssh, step, ctx } = await world({
+      dir: '/srv/host',
+      scripts: [{ path: 'host/setup.sh', sudo: true }],
+      env: { LW_COMPOSE_FILE: '{compose}', LW_ENV_FILE: '{env}', LW_DEPLOY_DIR: '{dir}', LW_RELEASE: '{release}', LW_HOST_ENV: '{hostEnv}', LW_PLAIN: 'a b' },
+    });
+    ssh.host('h2').files.set('/srv/acme/current', 'rel-7');
+    await step.apply(await step.plan(ctx), ctx);
+    expect(ssh.host('h2').scriptRuns).toEqual([
+      `cd '/srv/host' && sudo -n env LW_COMPOSE_FILE='/srv/acme/releases/rel-7/compose.yaml' LW_ENV_FILE='${ENV_FILE}' LW_DEPLOY_DIR='/srv/acme' LW_RELEASE='rel-7' LW_HOST_ENV='' LW_PLAIN='a b' bash './setup.sh'`,
+    ]);
+  });
+
+  it('fills the release placeholders empty on a node with no release yet', async () => {
+    const { ssh, step, ctx } = await world({ dir: '/srv/host', scripts: [{ path: 'host/setup.sh' }], env: { LW_COMPOSE_FILE: '{compose}', LW_RELEASE: '{release}' } });
+    await step.apply(await step.plan(ctx), ctx);
+    expect(ssh.host('h2').scriptRuns).toEqual(["cd '/srv/host' && env LW_COMPOSE_FILE='' LW_RELEASE='' bash './setup.sh'"]);
+  });
+
+  it('refuses a placeholder that does not exist and a bad variable name', async () => {
+    await expect(world({ scripts: [{ path: 'host/setup.sh' }], env: { A: '{nope}' } })).rejects.toThrow('a placeholder is one of');
+    await expect(world({ scripts: [{ path: 'host/setup.sh' }], env: { 'bad name': 'x' } })).rejects.toThrow();
+  });
+
+  it('runs a script with no variable as before', async () => {
+    const { ssh, step, ctx } = await world();
+    await step.apply(await step.plan(ctx), ctx);
+    expect(ssh.host('h2').scriptRuns[0]).toBe("cd '/srv/host' && sudo -n bash './setup.sh'");
   });
 });

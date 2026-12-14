@@ -4,6 +4,15 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.29.0 (2026-12-14)
+
+### Features
+- status app commands, inbound routes, app template, discovery and docs (991d79c)
+- status event router, 13 supplier probes, probe floors and the status Worker (7413583)
+
+### Fixes
+- status app gate fixes, Email Routing rule, env files of each app (36a22b6)
+
 ## 0.16.2 (2026-12-02)
 
 The first public release. Earlier versions were not published.
