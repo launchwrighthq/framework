@@ -3,10 +3,12 @@
 // packages sit in the node_modules of the framework repo, one folder above the playground, so the
 // dev server may also serve files from there (the font files of the theme CSS). Behind a tunnel
 // of `lw dev`, the dev server accepts the tunnel hosts and the page opens its hot update socket
-// through the tunnel address.
+// through the tunnel address. `spendImportAssets()` serves the OCR files of the partner spend import
+// from the console origin.
 import { fileURLToPath } from 'node:url';
 import { consolePreset } from '@launchwrighthq/build';
 import { pageDiscovery } from '@launchwrighthq/console/vite';
+import { spendImportAssets } from '@launchwrighthq/partners/vite';
 import { defineConfig, mergeConfig, searchForWorkspaceRoot } from 'vite';
 import { tunnelServer } from '../vite.tunnel.ts';
 
@@ -14,7 +16,7 @@ const REPO = fileURLToPath(new URL('../../..', import.meta.url));
 
 export default defineConfig(
   mergeConfig(consolePreset({ outDir: 'dist' }), {
-    plugins: [pageDiscovery()],
+    plugins: [pageDiscovery(), spendImportAssets()],
     server: { fs: { allow: [searchForWorkspaceRoot(process.cwd()), REPO] }, ...tunnelServer(process.env) },
   }),
 );

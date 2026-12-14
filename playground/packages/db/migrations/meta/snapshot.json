@@ -11285,6 +11285,15 @@
           "default": "false"
         },
         {
+          "key": "campaignsEnabled",
+          "name": "campaigns_enabled",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "true"
+        },
+        {
           "key": "maxLinks",
           "name": "max_links",
           "type": "integer",
