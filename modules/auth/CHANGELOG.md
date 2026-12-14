@@ -4,6 +4,12 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.28.1 (2026-12-14)
+
+### Features
+- add console kinds, one-time console links and Log in as sessions (df2df40)
+- record the landing page, user agent and start parameter on the first touch (20ee74e)
+
 ## 0.28.0 (2026-12-13)
 
 ### Features
