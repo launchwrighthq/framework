@@ -1,6 +1,6 @@
 import { token } from '@launchwrighthq/kernel';
 import type { CaptureAdapter } from './services/adapters.mts';
-import type { CaptureService } from './services/capture.mts';
+import type { CaptureHook, CaptureService } from './services/capture.mts';
 import type { ClaimService } from './services/claims.mts';
 import type { LinkService } from './services/links.mts';
 import type { Qualifier } from './services/qualifiers.mts';
@@ -29,6 +29,9 @@ export const REFERRAL_CLAIMS = token<ClaimService>('referrals.claims');
  * on; a product registers its own in `register()` or `boot()`.
  */
 export const CAPTURE_ADAPTERS = token<NamedRegistry<CaptureAdapter>>('referrals.capture-adapters');
+
+/** The hooks that run on each arrival with a known link. `partners` adds the click of a partner link. */
+export const CAPTURE_HOOKS = token<NamedRegistry<CaptureHook>>('referrals.capture-hooks');
 
 /** The fraud signals that run at claim time: `fresh_account`, `linked_account` and the product's. */
 export const FRAUD_SIGNALS = token<NamedRegistry<FraudSignal>>('referrals.fraud-signals');

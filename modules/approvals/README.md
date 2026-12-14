@@ -28,10 +28,26 @@ function per state machine) describe it. The module is TS only.
 | `request(kind, payload, actor)` | Checks the payload and stores a `pending` request in `actor.tenantId`. |
 | `review(id, 'approve' \| 'reject', actor, reason?)` | Checks the permissions, then approves or rejects. |
 | `cancel(id, actor)` | Cancels a pending request. Only the requester can cancel. |
-| `get(actor, id)` | One request of `actor.tenantId`, or `undefined`. |
-| `list(actor, filter?)` | Requests of `actor.tenantId`, newest first. Filters: `state`, `kinds`, `requestedBy`, `limit`, `offset`. |
+| `withdraw(id, actor, { org? })` | Cancels a pending request of a kind with `withdraw`, for its organisation side, and runs the hook in the transaction. |
+| `load(request)` | The review detail of the kind's `load`, or `null`. |
+| `get(actor, id, { org? })` | One request of `actor.tenantId`, or `undefined`. With `org`, any request of that organisation. |
+| `list(actor, filter?)` | Requests of `actor.tenantId`, newest first. Filters: `state`, `kinds`, `requestedBy`, `orgId`, `subject`, `limit`, `offset`. |
 | `count(actor, filter?)` | The number of requests that `list` gives for the same filter, without `limit` and `offset`. |
 | `pendingCount(actor, kinds?)` | The number of pending requests in `actor.tenantId`, for the console badge. |
+
+## Organisation kinds
+
+A kind of an organisation, such as a partner, adds optional parts to `defineApprovalKind`:
+
+| Part | Meaning |
+|---|---|
+| `orgLeaf` | The leaf of the organisation side that files and withdraws a request. It needs `org`. |
+| `org(payload)` | The organisation of a request, stored in `org_id`. |
+| `subject(payload)` | The subject. A second pending request of the same kind and subject throws `approvals.request.open`. |
+| `input` | The schema of the reviewer's input to an approval, such as a transaction hash. `review(..., { input })` passes it; `apply` reads `ctx.input`. A bad input throws `approvals.input.invalid` before the transaction. |
+| `reject(payload, ctx)` | Runs in the transaction of a rejection. |
+| `withdraw(payload, ctx)` | Present when the organisation may withdraw a request; runs in its transaction. Without it, `withdraw` throws `approvals.withdraw.unsupported`. |
+| `load(payload, ctx)` | The review detail of a request. |
 
 ## Table `approvals_requests`
 
@@ -46,10 +62,13 @@ Module `approvals`, key `requests`. The table map (`db.tables.approvals.requests
 | `state` | text | `pending`, `approved`, `rejected` or `cancelled`. |
 | `requested_by` | text | The user id of the requester. |
 | `reviewed_by`, `reason` | text, null | The reviewer and the reason. Null for a cancelled request. |
+| `org_id`, `subject` | text, null | The organisation and the subject of a kind that names them. |
 | `last_error`, `last_error_at` | text, timestamptz, null | A safe summary of the last failed `apply`. Cleared by an approval. |
 | `created_at`, `updated_at`, `decided_at` | timestamptz | `decided_at` is set when the request leaves `pending`. |
 
-Indexes: `(tenant_id)`, `(tenant_id, state, kind)`, `(tenant_id, created_at)`.
+Indexes: `(tenant_id)`, `(tenant_id, state, kind)`, `(tenant_id, created_at)`,
+`approvals_requests_org` on `(tenant_id, org_id, created_at)`, and the unique
+`approvals_requests_open_subject` on `(tenant_id, kind, subject)` of the pending rows.
 
 ## Rules
 
@@ -99,7 +118,8 @@ Error codes: `approvals.kind.malformed`, `approvals.kind.permission`, `approvals
 `approvals.request.insert`, `approvals.request.not-found`, `approvals.forbidden`, `approvals.review.decision`,
 `approvals.review.self`, `approvals.denied`, `approvals.cancel.denied`,
 `approvals.transition.invalid`, `approvals.transition.conflict`, `approvals.apply.failed`,
-`approvals.audit.failed`, `approvals.list.offset`, `approvals.list.state`. A page limit outside 1 to
+`approvals.audit.failed`, `approvals.list.offset`, `approvals.list.state`, `approvals.kind.org`,
+`approvals.request.open`, `approvals.input.invalid`, `approvals.withdraw.unsupported`. A page limit outside 1 to
 `maxLimit` throws `db.page.invalid`.
 
 ## Console

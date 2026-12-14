@@ -31,8 +31,10 @@ Approval queue: a kind registry, tenant-scoped requests, one guarded state trans
 | `request(kind, payload, actor)` | Checks the payload and stores a `pending` request in `actor.tenantId`. |
 | `review(id, 'approve' \| 'reject', actor, reason?)` | Checks the permissions, then approves or rejects. |
 | `cancel(id, actor)` | Cancels a pending request. Only the requester can cancel. |
-| `get(actor, id)` | One request of `actor.tenantId`, or `undefined`. |
-| `list(actor, filter?)` | Requests of `actor.tenantId`, newest first. Filters: `state`, `kinds`, `requestedBy`, `limit`, `offset`. |
+| `withdraw(id, actor, { org? })` | Cancels a pending request of a kind with `withdraw`, for its organisation side, and runs the hook in the transaction. |
+| `load(request)` | The review detail of the kind's `load`, or `null`. |
+| `get(actor, id, { org? })` | One request of `actor.tenantId`, or `undefined`. With `org`, any request of that organisation. |
+| `list(actor, filter?)` | Requests of `actor.tenantId`, newest first. Filters: `state`, `kinds`, `requestedBy`, `orgId`, `subject`, `limit`, `offset`. |
 | `count(actor, filter?)` | The number of requests that `list` gives for the same filter, without `limit` and `offset`. |
 | `pendingCount(actor, kinds?)` | The number of pending requests in `actor.tenantId`, for the console badge. |
 

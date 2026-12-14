@@ -1,0 +1,230 @@
+/** @jsxImportSource react */
+// The dialog of a new link and of a link edit: name, kind (fixed after creation), the content
+// target of the product with its position, Open in Telegram, the offer with its fields and limit,
+// the goal prompt, the parameters and, for a saved link, its addresses.
+import { useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { Button, Checkbox, CopyButton, Dialog, Input, SearchableSelect, Select, Textarea, Toggle, ToggleGroup } from '@launchwrighthq/ui/react';
+import { type ReactNode, useState } from 'react';
+import type { LinkView } from '../../http/links.mts';
+import { usePartnerScope } from './scope.tsx';
+
+export interface LinkOptions {
+  targets: Array<{ name: string; label: string; position: { label: string; max: number } | null }>;
+  offers: Array<{ name: string; label: string; needsTarget: boolean }>;
+  params: string[];
+}
+
+type Param = LinkView['params'][number];
+type Prompt = NonNullable<LinkView['goalPrompt']>;
+
+export const LINK_REFUSALS: Record<string, string> = {
+  'partners.link.name': 'A link name has 1 to 40 characters.',
+  'partners.link.cap': 'The partner has the most links it may have. Delete a link first.',
+  'partners.link.history': 'Somebody used this link, so it stays. Delete it softly instead.',
+  'partners.link.param_name': 'A parameter name has 1 to 24 letters, digits or _.',
+  'partners.link.param_reserved': 'ref and c are read by the link itself.',
+  'partners.link.param_duplicate': 'A parameter is read twice.',
+  'partners.link.params_max': 'The link has too many parameters.',
+  'partners.link.target': 'That item is not live.',
+  'partners.link.offer_fields': 'The fields of the offer are wrong.',
+  'partners.link.offer_target': 'This offer needs a link with a target.',
+  'partners.link.offer_house': 'A house partner gives no offer.',
+  'partners.link.opens_telegram': 'Only a link with a target opens in Telegram.',
+};
+
+const FACES: Record<string, string> = { web: 'Web', app: 'Mini App', bot: 'Bot' };
+
+/** The addresses of a saved link, each with copy. */
+export function Addresses({ faces }: { faces: LinkView['faces'] }): ReactNode {
+  if (faces.length === 0) return <p>No address yet: set the app address of the project.</p>;
+  return (
+    <ul className="lw-partners-faces" aria-label="Addresses">
+      {faces.map((f) => (
+        <li key={`${f.kind}:${f.url}`}>
+          <span>{FACES[f.kind] ?? f.kind}</span>
+          <code className="lw-partners-mono">{f.url}</code>
+          <CopyButton text={f.url} label="Copy" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function TargetPick({ options, value, onChange }: { options: LinkOptions; value: LinkView['target']; onChange: (t: LinkView['target']) => void }): ReactNode {
+  const { client } = useConsole();
+  const scope = usePartnerScope();
+  const kind = value?.kind ?? '';
+  const target = options.targets.find((t) => t.name === kind);
+  const found = usePoll((signal) => client.get<{ rows: Array<{ key: string; title: string }> }>(scope.path('/links/targets'), { kind, q: '' }, signal), null, { key: kind, skip: kind === '' });
+  const kinds = [{ value: '', label: 'Main page' }, ...options.targets.map((t) => ({ value: t.name, label: t.label }))];
+  return (
+    <>
+      <Select label="Opens" options={kinds} value={kind} onChange={(e) => onChange(e.target.value === '' ? null : { kind: e.target.value, key: '' })} />
+      {target !== undefined ? (
+        <SearchableSelect
+          label={target.label}
+          options={(found.data?.rows ?? []).map((r) => ({ value: r.key, label: r.title }))}
+          value={value === null || value.key === '' ? null : value.key}
+          onChange={(key) => onChange({ kind, key, ...(value?.position !== undefined ? { position: value.position } : {}) })}
+        />
+      ) : null}
+      {target?.position != null ? (
+        <Input
+          label={`From, ${target.position.label.toLowerCase()}`}
+          type="number"
+          min={0}
+          max={target.position.max}
+          value={value?.position ?? ''}
+          onChange={(e) => onChange({ kind, key: value?.key ?? '', ...(e.currentTarget.value === '' ? {} : { position: Number(e.currentTarget.value) }) })}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function OfferPick({ options, value, onChange }: { options: LinkOptions; value: LinkView['offer']; onChange: (o: LinkView['offer']) => void }): ReactNode {
+  const [fields, setFields] = useState(JSON.stringify(value?.fields ?? {}));
+  const kinds = [{ value: '', label: 'No offer' }, ...options.offers.map((o) => ({ value: o.name, label: o.label }))];
+  const set = (patch: Partial<NonNullable<LinkView['offer']>>): void => onChange({ kind: value?.kind ?? '', fields: value?.fields ?? {}, limit: value?.limit ?? null, ...patch });
+  const parseFields = (text: string): void => {
+    setFields(text);
+    try {
+      set({ fields: JSON.parse(text) as Record<string, unknown> });
+    } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err;
+    }
+  };
+  return (
+    <>
+      <Select label="Offer" options={kinds} value={value?.kind ?? ''} onChange={(e) => (e.target.value === '' ? onChange(null) : set({ kind: e.target.value }))} />
+      {value !== null ? (
+        <>
+          <Textarea label="Offer fields" hint="The fields of the offer as JSON." rows={2} value={fields} onChange={(e) => parseFields(e.currentTarget.value)} />
+          <Input
+            label="Limit for this link"
+            hint="Claims from this link at most. 0 means no limit."
+            type="number"
+            min={0}
+            value={value.limit ?? 0}
+            onChange={(e) => set({ limit: Number(e.currentTarget.value) > 0 ? Number(e.currentTarget.value) : null })}
+          />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+const ASKS = [
+  { value: '', label: 'No prompt' },
+  { value: 'pwa', label: 'Install the PWA' },
+  { value: 'email', label: 'Add an email' },
+  { value: 'telegram', label: 'Connect Telegram' },
+];
+
+function PromptPick({ value, onChange }: { value: Prompt | null; onChange: (p: Prompt | null) => void }): ReactNode {
+  const set = (patch: Partial<Prompt>): void => onChange({ ask: value?.ask ?? 'pwa', perDay: value?.perDay ?? 2, rank: value?.rank ?? 0, gate: value?.gate ?? null, ...patch });
+  return (
+    <fieldset className="lw-partners-fieldset">
+      <legend>Goal prompt</legend>
+      <Select label="Ask the user to" options={ASKS} value={value?.ask ?? ''} onChange={(e) => (e.target.value === '' ? onChange(null) : set({ ask: e.target.value as Prompt['ask'] }))} />
+      {value !== null ? (
+        <>
+          <Input label="Prompts per day" type="number" min={1} max={24} value={value.perDay} onChange={(e) => set({ perDay: Number(e.currentTarget.value) })} />
+          <Input label="Rank" hint="Lower asks first." type="number" min={0} max={99} value={value.rank} onChange={(e) => set({ rank: Number(e.currentTarget.value) })} />
+          <Input
+            label="Gate on"
+            hint="A usage counter of the product. Empty: no gate."
+            value={value.gate?.counter ?? ''}
+            onChange={(e) => set({ gate: e.currentTarget.value === '' ? null : { counter: e.currentTarget.value, atLeast: value.gate?.atLeast ?? 1 } })}
+          />
+          {value.gate !== null ? (
+            <Input label="Threshold" type="number" min={1} value={value.gate.atLeast} onChange={(e) => set({ gate: { counter: value.gate?.counter ?? '', atLeast: Number(e.currentTarget.value) } })} />
+          ) : null}
+        </>
+      ) : null}
+    </fieldset>
+  );
+}
+
+function ParamRows({ rows, onChange }: { rows: Param[]; onChange: (rows: Param[]) => void }): ReactNode {
+  const set = (i: number, patch: Partial<Param>): void => onChange(rows.map((r, at) => (at === i ? { ...r, ...patch } : r)));
+  return (
+    <fieldset className="lw-partners-fieldset">
+      <legend>Parameters</legend>
+      {rows.map((r, i) => (
+        <div className="lw-partners-param" key={i}>
+          <Checkbox label={`Pass parameter ${i + 1}`} checked={r.enabled} onChange={(e) => set(i, { enabled: e.target.checked })} />
+          <Input label={`Name of parameter ${i + 1}`} value={r.name} onChange={(e) => set(i, { name: e.currentTarget.value })} />
+          <Input label={`Read parameter ${i + 1} from`} hint="Empty: the same name." value={r.from ?? ''} onChange={(e) => set(i, { from: e.currentTarget.value === '' ? undefined : e.currentTarget.value })} />
+          <Checkbox label={`Parameter ${i + 1} required`} checked={r.required} onChange={(e) => set(i, { required: e.target.checked })} />
+        </div>
+      ))}
+      <Button variant="ghost" size="sm" onClick={() => onChange([...rows, { name: '', enabled: true, required: false }])}>
+        Add parameter
+      </Button>
+    </fieldset>
+  );
+}
+
+interface Draft {
+  name: string;
+  kind: LinkView['kind'];
+  target: LinkView['target'];
+  opensTelegram: boolean;
+  offer: LinkView['offer'];
+  goalPrompt: LinkView['goalPrompt'];
+  params: Param[];
+}
+
+const draftOf = (link: LinkView | undefined): Draft => ({
+  name: link?.name ?? '',
+  kind: link?.kind ?? 'direct',
+  target: link?.target ?? null,
+  opensTelegram: link?.opensTelegram ?? false,
+  offer: link?.offer ?? null,
+  goalPrompt: link?.goalPrompt ?? null,
+  params: link?.params ?? [{ name: 'click_id', enabled: true, required: false }],
+});
+
+/** The body that the server takes: the target only when an item is picked. */
+const bodyOf = (d: Draft) => ({ ...d, target: d.target !== null && d.target.key !== '' ? d.target : null, opensTelegram: d.target !== null && d.opensTelegram });
+
+export interface LinkDialogProps {
+  options: LinkOptions;
+  /** The link to edit, or undefined for a new link. */
+  link?: LinkView;
+  onClose: () => void;
+  onDone: (link: LinkView) => void;
+}
+
+export function LinkDialog({ options, link, onClose, onDone }: LinkDialogProps): ReactNode {
+  const { client } = useConsole();
+  const scope = usePartnerScope();
+  const [d, setD] = useState<Draft>(() => draftOf(link));
+  const set = (patch: Partial<Draft>): void => setD((was) => ({ ...was, ...patch }));
+  const save = useWrite(
+    () => (link === undefined ? client.post<LinkView>(scope.path('/links'), bodyOf(d)) : client.request<LinkView>('PATCH', scope.path(`/links/${link.id}`), { body: { ...bodyOf(d), kind: undefined } })),
+    { done: link === undefined ? 'The link is made.' : 'The link is saved.', refusals: LINK_REFUSALS, onDone },
+  );
+  return (
+    <Dialog open onClose={onClose} title={link === undefined ? 'New tracking link' : `Edit ${link.name}`} className="lw-partners-wide-dialog">
+      {link !== undefined ? <Input label="Code" value={`c${link.code}`} readOnly hint="It never changes." /> : null}
+      <Input label="Name" maxLength={40} value={d.name} onChange={(e) => set({ name: e.currentTarget.value })} />
+      <ToggleGroup label="Type" value={d.kind} onChange={() => undefined} items={[{ value: 'direct', label: 'Direct' }, { value: 'landing', label: 'Landing', disabled: true }, { value: 'bot', label: 'Bot', disabled: true }]} />
+      <TargetPick options={options} value={d.target} onChange={(target) => set({ target })} />
+      {d.target !== null ? <Toggle label="Open in Telegram if installed" checked={d.opensTelegram} onChange={(on) => set({ opensTelegram: on })} /> : null}
+      <OfferPick options={options} value={d.offer} onChange={(offer) => set({ offer })} />
+      <PromptPick value={d.goalPrompt} onChange={(goalPrompt) => set({ goalPrompt })} />
+      <ParamRows rows={d.params} onChange={(params) => set({ params })} />
+      {link !== undefined ? <Addresses faces={link.faces} /> : null}
+      <div className="lw-console-actions">
+        <Button variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button onClick={() => void save.run()} disabled={save.busy || d.name.trim() === ''}>
+          {link === undefined ? 'Create link' : 'Save'}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}

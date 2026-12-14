@@ -1,8 +1,9 @@
 // A test app of `partners` on PGlite: auth with the fake method, rbac, audit, cache, config, api,
-// console, referrals and partners, with the app routes, the console routes and the partner console
+// console, referrals, approvals and partners, with the app routes, the console routes and the partner console
 // routes mounted. The partner console answers on PARTNER_HOST, the rest on APP_HOST.
 import { randomBytes } from 'node:crypto';
 import { apiProvider, apiTables } from '@launchwrighthq/api';
+import { approvalsProvider, requests } from '@launchwrighthq/approvals';
 import { auditLog, auditProvider } from '@launchwrighthq/audit';
 import { AUTH, AUTH_METHODS, authProvider, authTables, type FakeMethod, users } from '@launchwrighthq/auth';
 import { cacheProvider } from '@launchwrighthq/cache';
@@ -44,6 +45,8 @@ export interface PartnersAppOptions {
   /** Leaves a provider out by name, for example `referrals`. */
   without?: string;
   register?: (app: App) => void;
+  /** Providers after `partnersProvider`, such as the registrations of a sample product. */
+  providers?: Provider[];
 }
 
 /** The providers of the app, in boot order. */
@@ -64,6 +67,7 @@ export function appProviders(db: Db): Provider[] {
     apiProvider,
     authProvider,
     referralsProvider,
+    approvalsProvider,
     consoleProvider,
     partnersProvider,
   ];
@@ -84,13 +88,13 @@ export function appConfig(partners: Record<string, unknown> = {}): Record<string
   };
 }
 
-export const appTables = [...queueTables, ...authTables, roles, rolePermissions, userRoles, auditLog, ...configTables, ...apiTables, ...consoleTables, ...referralsTables, ...partnersTables];
+export const appTables = [...queueTables, ...authTables, roles, rolePermissions, userRoles, auditLog, ...configTables, ...apiTables, ...consoleTables, ...referralsTables, requests, ...partnersTables];
 
 /** Creates the app and boots it. */
 export async function bootApp(opts: PartnersAppOptions = {}): Promise<App> {
   const db = await snapshotDb({ tables: appTables });
   const app = createApp({
-    providers: appProviders(db).filter((p) => p.name !== opts.without),
+    providers: [...appProviders(db).filter((p) => p.name !== opts.without), ...(opts.providers ?? [])],
     config: appConfig(opts.partners),
     env: 'test',
     logger: jsonLogger({ write: () => undefined }),

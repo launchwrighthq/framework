@@ -1,0 +1,176 @@
+/** @jsxImportSource react */
+// The partner requests of the operator console: one queue over `approvals`, open requests first,
+// with the filters state, type and partner, and a sheet per request with the review of its kind,
+// Approve (a payout takes its transaction hash) and Reject with a reason.
+import { consolePage, DataGrid, type GridQuery, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { Alert, Badge, Button, Input, ReasonDialog, SectionHead, Sheet, StatusBadge, type StatusTone, useNow } from '@launchwrighthq/ui/react';
+import { type ReactNode, useState } from 'react';
+import type { RequestRowView } from '../../http/requests.mts';
+import { dayTime, money } from '../../partner/console/figures.tsx';
+
+export const meta = consolePage({
+  path: '/partner-requests',
+  permission: 'approvals.read',
+  title: 'Partner requests',
+  nav: { group: 'growth', label: 'Requests', icon: 'inbox', order: 45 },
+});
+
+type RequestDetail = RequestRowView & { detail: unknown };
+
+/** The review of a payout request: the payout and the balance it leaves. */
+interface PayoutDetail {
+  payout: { amountMinor: number; currency: string; rail: string; address: string; requestedAt: string; txHash: string | null; note: string | null; reason: string | null };
+  balanceMinor: number;
+}
+
+const STATE: Record<RequestRowView['state'], { label: string; tone: StatusTone }> = {
+  pending: { label: 'Open', tone: 'warning' },
+  approved: { label: 'Approved', tone: 'success' },
+  rejected: { label: 'Rejected', tone: 'error' },
+  cancelled: { label: 'Withdrawn', tone: 'neutral' },
+};
+
+const REFUSALS: Record<string, string> = {
+  'partners.payout.tx_required': 'This network needs the transaction hash.',
+  'partners.payout.tx_invalid': 'That transaction hash does not fit the network of the payout.',
+  'partners.payout.tx_used': 'That transaction hash pays another payout.',
+  'approvals.transition.conflict': 'Somebody decided this request already.',
+};
+
+const HOUR_MS = 3_600_000;
+
+/** The state filter of the grid: open requests when it is empty. */
+const stateOf = (value: string | undefined): string => (value === undefined || value === '' ? 'pending' : value);
+
+/** How long a request waits: `2 h` or `3 d`. */
+export function waiting(iso: string, now: number): string {
+  const hours = Math.max(0, Math.floor((now - new Date(iso).getTime()) / HOUR_MS));
+  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
+}
+
+const isPayout = (detail: unknown): detail is PayoutDetail => typeof detail === 'object' && detail !== null && 'payout' in detail;
+
+function PayoutReview({ detail }: { detail: PayoutDetail }): ReactNode {
+  const p = detail.payout;
+  return (
+    <dl className="lw-partners-facts">
+      <div>
+        <dt>Amount</dt>
+        <dd>{money(p.amountMinor, p.currency)}</dd>
+      </div>
+      <div>
+        <dt>Network</dt>
+        <dd>{p.rail}</dd>
+      </div>
+      <div>
+        <dt>Address</dt>
+        <dd className="lw-partners-mono">{p.address}</dd>
+      </div>
+      <div>
+        <dt>Balance after</dt>
+        <dd>{money(detail.balanceMinor, p.currency)}</dd>
+      </div>
+    </dl>
+  );
+}
+
+/** The sheet of one request: its review, then Approve and Reject while it is open. */
+function RequestSheet({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: () => void }): ReactNode {
+  const { client, can } = useConsole();
+  const read = usePoll((signal) => client.get<RequestDetail>(`/partner-requests/${id}`, undefined, signal), null, { key: id });
+  const [txHash, setTxHash] = useState('');
+  const [note, setNote] = useState('');
+  const [rejecting, setRejecting] = useState(false);
+  const approve = useWrite(() => client.post<RequestDetail>(`/partner-requests/${id}/approve`, { ...(txHash.trim() !== '' ? { txHash: txHash.trim() } : {}), ...(note.trim() !== '' ? { note: note.trim() } : {}) }), { done: 'The request is approved.', refusals: REFUSALS, onDone });
+  const reject = useWrite((reason: string) => client.post<RequestDetail>(`/partner-requests/${id}/reject`, { reason }), { done: 'The request is rejected.', refusals: REFUSALS, onDone });
+  const r = read.data;
+  const open = r?.state === 'pending' && can('approvals.review');
+  return (
+    <Sheet open onClose={onClose} title={r === undefined ? 'Request' : r.label} description={r?.partner === null || r === undefined ? undefined : `${r.partner.name}, filed ${dayTime(r.createdAt)}`}>
+      {read.error !== null ? <Alert tone="error">{read.error.message}</Alert> : null}
+      {r !== undefined && isPayout(r.detail) ? <PayoutReview detail={r.detail} /> : null}
+      {r !== undefined && !isPayout(r.detail) ? <pre className="lw-partners-mono">{JSON.stringify(r.detail ?? r.payload, null, 2)}</pre> : null}
+      {r !== undefined && r.state !== 'pending' ? <StatusBadge tone={STATE[r.state].tone}>{STATE[r.state].label}</StatusBadge> : null}
+      {r?.reason != null ? <p>Reason: {r.reason}</p> : null}
+      {open ? (
+        <>
+          {isPayout(r.detail) ? (
+            <>
+              <Alert tone="warning">Pay it yourself first. Approving only records it.</Alert>
+              <Input label="Transaction hash (optional)" hint="Shown to the partner as a link to the explorer of the network." value={txHash} onChange={(e) => setTxHash(e.currentTarget.value)} />
+            </>
+          ) : null}
+          <Input label="Note to the partner (optional)" maxLength={500} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+          <div className="lw-console-actions">
+            <Button variant="ghost" onClick={() => setRejecting(true)} disabled={reject.busy}>
+              Reject…
+            </Button>
+            <Button onClick={() => void approve.run()} disabled={approve.busy}>
+              Approve
+            </Button>
+          </div>
+        </>
+      ) : null}
+      <ReasonDialog open={rejecting} onClose={() => setRejecting(false)} title="Reject the request" description="The reason goes to the partner. A payout returns to Available." reasonLabel="Reason" confirmLabel="Reject" danger onConfirm={async (reason) => {
+          await reject.run(reason);
+        }}
+      />
+    </Sheet>
+  );
+}
+
+const FILTERS = [
+  { key: 'state', label: 'State', type: 'select' as const, options: [{ value: '', label: 'Open' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }, { value: 'cancelled', label: 'Withdrawn' }, { value: 'all', label: 'All states' }] },
+  { key: 'kind', label: 'Type', type: 'select' as const, options: [{ value: '', label: 'All types' }, { value: 'partners.payout', label: 'Payout' }] },
+  { key: 'partner', label: 'Partner slug', type: 'text' as const },
+];
+
+export default function PartnerRequests(): ReactNode {
+  const { client } = useConsole();
+  const now = useNow();
+  const [open, setOpen] = useState<string | null>(null);
+  const [total, setTotal] = useState<number | null>(null);
+  const [stamp, setStamp] = useState(0);
+  const source = async (q: GridQuery, signal: AbortSignal) => {
+    const f = q.filters;
+    const page = await client.get<{ rows: RequestRowView[]; total: number }>(
+      '/partner-requests',
+      { state: stateOf(f.state), page: q.page, pageSize: q.pageSize, ...(f.kind ? { kind: f.kind } : {}), ...(f.partner ? { partner: f.partner.trim() } : {}) },
+      signal,
+    );
+    if (stateOf(f.state) === 'pending') setTotal(page.total);
+    return page;
+  };
+  return (
+    <>
+      <SectionHead level={1} title="Partner requests" status={total !== null ? <Badge>{`Open: ${total}`}</Badge> : null} />
+      <DataGrid<RequestRowView>
+        id="partner-requests"
+        label="Partner requests"
+        source={source}
+        refreshKey={String(stamp)}
+        rowKey={(r) => r.id}
+        filters={FILTERS}
+        emptyText="No requests here."
+        onRowClick={(r) => setOpen(r.id)}
+        columns={[
+          { key: 'label', label: 'Type', render: (r) => <Badge tone="success">{r.label}</Badge> },
+          { key: 'partner', label: 'Partner', grow: true, render: (r) => (r.partner === null ? '-' : <span className="lw-partners-stack"><span>{r.partner.name}</span><small>{r.partner.slug}</small></span>) },
+          { key: 'requestedBy', label: 'Requested by', kind: 'id' },
+          { key: 'createdAt', label: 'Waiting', render: (r) => (r.state === 'pending' ? waiting(r.createdAt, now) : '-') },
+          { key: 'state', label: 'State', render: (r) => <StatusBadge tone={STATE[r.state].tone}>{STATE[r.state].label}</StatusBadge> },
+        ]}
+      />
+      {open !== null ? (
+        <RequestSheet
+          id={open}
+          onClose={() => setOpen(null)}
+          onDone={() => {
+            setOpen(null);
+            setStamp((n) => n + 1);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}

@@ -25,6 +25,8 @@ export interface HeldReferral extends ArrivalReferral {
   via: string;
   /** ISO time of the capture. */
   at: string;
+  /** The kind of the link of the token: `user` or `partner`. A source rule of `audience` reads it. */
+  linkKind?: string;
 }
 
 /** One arrival. `kind` names the adapter; the other fields are the input of that adapter. */

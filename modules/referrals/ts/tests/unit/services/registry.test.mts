@@ -15,4 +15,9 @@ describe('NamedRegistry', () => {
   it('throws referrals.<what>.unknown for an unknown name', () => {
     expect(() => new NamedRegistry('capture').get('fax')).toThrow(expect.objectContaining({ code: 'referrals.capture.unknown' }));
   });
+
+  it('names the module of the registry in its error codes', () => {
+    const registry = new NamedRegistry<{ name: string }>('funnel', 'partners').register({ name: 'link' });
+    expect(() => registry.register({ name: 'link' })).toThrow(expect.objectContaining({ code: 'partners.funnel.duplicate' }));
+  });
 });

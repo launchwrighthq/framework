@@ -90,4 +90,5 @@ export {
 export { oneRowPerKey, type SearchConsoleSites, SeoImport, type SeoImportDeps, type SeoImportFailure, type SeoImportOptions, type SeoImportReport, upsertSeoRows } from './services/seo-import.mts';
 export { type SecretReader, secretReader } from './services/seo-secrets.mts';
 export { inWindow, lastDays, siteHost, utcDay, windowDays } from './services/seo-window.mts';
-export { ACQUISITIONS, AUDIENCE, AUDIENCE_MODULES, SEARCH_CONSOLES, SEO } from './tokens.mts';
+export { SourceRuleRegistry } from './services/source-rules.mts';
+export { ACQUISITIONS, AUDIENCE, AUDIENCE_MODULES, AUDIENCE_SOURCES, SEARCH_CONSOLES, SEO } from './tokens.mts';

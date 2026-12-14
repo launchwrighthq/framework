@@ -7,8 +7,11 @@ organisation with one owner and members. Each member holds a set of leaves of th
 and the owner holds every leaf. The partner console is the `console` module built a second time for
 the console kind `partner`, on its own host. People sign in only by one-time links. An operator
 manages the partners in the operator console and in the bot, and can open a partner console as its
-owner ("Log in as"). The module has no product words: a product adds the leaves of its own partner
-pages.
+owner ("Log in as"). A partner shares links, and the module records the facts of the users who
+arrive through them, checks the goals of the partner, writes an append-only ledger under the payout
+terms of the partner, and pays through payout requests on the queue of `approvals`. The module has
+no product words: a product registers its content targets, offers, goal conditions, funnels, user
+columns and payment labels, and the leaves of its own partner pages.
 
 | Part | Exports |
 |---|---|
@@ -18,17 +21,41 @@ pages.
 | Sign-in | token `PARTNER_SIGN_IN` (`PartnerSignIn`): `forUser`, `welcome`, `invite`, `operatorLink`, `loginAs`; `PARTNER_LINKS`, `PARTNER_LINK_KINDS`, `LOGIN_AS_IDLE_MS` |
 | Access | `partnerResolver` (the principal resolver of the kind), `partnerFeatures`, `LOGIN_AS_LEAF`; token `PARTNER_ACCESS_HOOKS` (`AccessHookRegistry`) |
 | Accounts | token `PARTNER_ACCOUNTS` (`AccountResolver`): `resolve`, `telegramUser`; `telegramHandle` |
+| Links | token `PARTNER_TRACKING_LINKS` (`PartnerLinkService`): `create`, `update`, `archive`, `restore`, `purge`, `list`, `get`; `LINKS_MAX` |
+| Facts and goals | tokens `PARTNER_FACTS` (`FactService`), `PARTNER_FACT_HOOKS` (`FactHooks`), `PARTNER_GOALS` (`GoalService`), `GOAL_EVALUATOR` (`GoalEvaluator`), `PARTNER_FUNNELS`, `PARTNER_USERS`, `PARTNER_PAYMENTS`; `FRAMEWORK_FACT_KINDS`, `FRAMEWORK_GOAL_CONDITIONS`, `LINK_FUNNEL` |
+| Registries | `CONTENT_TARGETS`, `OFFER_KINDS`, `GOAL_CONDITIONS`, `FACT_KINDS`, `FUNNELS`, `USER_COLUMNS`, `PAYMENT_LABELS`, `FACT_HOOKS`, `GOAL_GUARDS`; `registerPartnerSource` for the Partner source of `audience` |
+| Money | tokens `PARTNER_TERMS` (`TermsService`), `PARTNER_LEDGER` (`LedgerService`), `PARTNER_PAYOUTS` (`PayoutService`), `PARTNER_RAILS` (`RailRegistry`), `PARTNER_REQUEST_KINDS`, `PARTNER_REQUEST_QUEUE`, `PARTNER_ATTRIBUTION`, `PARTNER_PAYMENT_FEED`; `paymentHandlers`, `runLedger`, `moneyConfig` |
 | Events | `partnerCreated`, `partnerStateChanged`, `memberAdded`, `memberRemoved` (`contracts/events/partners.json`) |
-| Tables | `partners`, `members`, `partnersTables`; also `@launchwrighthq/partners/schema` |
+| Tables | `partners`, `members`, `termsHistory`, `ledger`, `payouts`, `links`, `facts` (table `partners_events`), `goals`, `partnersTables`; also `@launchwrighthq/partners/schema` |
 | Routes | `partnersRoutes` under `/v1/partners` |
-| Partner console | `@launchwrighthq/partners/partner` (`partnerConsoleRoutes(app)`, `partnerKind`), `@launchwrighthq/partners/partner/react` (`PARTNER_PAGES`, `PARTNER_GROUPS`, `partnerConsoleProps`, `MembersPanel`, `OperatorPartnerScope`) |
-| Operator console | `@launchwrighthq/partners/console` (`partnersConsole`), `@launchwrighthq/partners/console/react` (`PARTNERS_PAGES`, `partnerUserTab`, `NewPartnerDialog`) |
+| Partner console | `@launchwrighthq/partners/partner` (`partnerConsoleRoutes(app)`, `partnerKind`), `@launchwrighthq/partners/partner/react` (`PARTNER_PAGES`, `PARTNER_GROUPS`, `partnerConsoleProps`, `PARTNERS_CSS`, `PartnerBoard`, `PARTNER_WIDGETS`, the panels of each page, `OperatorPartnerScope`) |
+| Operator console | `@launchwrighthq/partners/console` (`partnersConsole`), `@launchwrighthq/partners/console/react` (`PARTNERS_PAGES`, `PARTNERS_WIDGETS`, `partnerUserTab`, `NewPartnerDialog`, `TermsTab`) |
 | Client | `@launchwrighthq/partners/client`: `createPartnersClient` (`me`, `consoleLink`) |
 | Bot | `@launchwrighthq/partners/telegram`: `partnersFeature`, `botDeps`, `addWizard` |
 | Provider | `partnersProvider`, config schema `partnersConfig`, operator leaves `partners.read`, `partners.write`, `partners.login_as`, `partners.broadcasts`, `partners.settlement`, `partners.bots` |
 
-The provider needs `db`, `rbac`, `audit`, `cache`, `auth`, `console` and `referrals`. An app
-without `referrals` fails at boot with `kernel.provider.missing`.
+The provider needs `db`, `queue`, `rbac`, `audit`, `cache`, `auth`, `console`, `referrals` and
+`approvals`. An app without one of them fails at boot with `kernel.provider.missing`. With
+`audience` installed, boot adds the Partner source of the audience rules.
+
+## Facts, goals and money
+
+- A visit through a partner link writes `link.clicked` (the capture hook of `referrals`). A sign-up
+  with a claim through a partner link writes `user.registered` (a user-created hook of `auth`).
+  `payments.settled` writes `user.paid` and `user.paid_first`, `auth.user_active` writes
+  `user.returning`, and `FactHooks.content` writes the content facts of the product. A fact is
+  written once per kind, user and subject.
+- A goal holds one condition of `GOAL_CONDITIONS`. When it holds for a user, the evaluator writes
+  `goal.<number>` and locks the goal. The interval task `partners.goals` sweeps the facts of the
+  last 10 minutes every minute, under its leader lock.
+- The terms of a partner are dated versions. A ledger line uses the version in force when the
+  payment or the goal happened. `payments.settled` writes a `share` line, a full refund or a lost
+  dispute a `refund` line, and a goal fact a `cpa` line. The interval task `partners.ledger` reads
+  `PARTNER_PAYMENT_FEED` every minute, when the app binds it, and writes the lines that an event
+  missed. Unique keys stop a second line of one fact.
+- A payout request takes the whole available balance. It writes the payout, a negative
+  `settlement` line and the request `partners.payout` of `APPROVALS` in one transaction. Approve
+  records the transaction hash of the rail. Reject writes a `settlement_return` line once.
 
 ## Partners and members
 
@@ -91,6 +118,16 @@ sessions of the owner.
 | `POST /members` `{ account, permissions }` | `members.write` | `partners.write` |
 | `PUT /members/:id` `{ permissions }` | `members.write` | `partners.write` |
 | `DELETE /members/:id` | `members.write` | `partners.write` |
+| `GET /overview`, `GET /overview/bots` | `overview.read` | `partners.read` |
+| `GET /links`, `/links/options`, `/links/:id` | `links.read` | `partners.read` |
+| `POST /links`, `PATCH` and `DELETE /links/:id`, `POST /links/:id/archive` and `/restore`, `GET /links/targets` | `links.write` | `partners.write` |
+| `GET /goals`, `/goals/conditions` | `goals.read` | `partners.read` |
+| `POST /goals`, `PATCH` and `DELETE /goals/:number` | `goals.write` | `partners.write` |
+| `GET /events`, `/events/kinds` | `events.read` | `partners.read` |
+| `GET /users`, `/users/:userId` | `users.read` | `partners.read` |
+| `GET /payments` (switch `payments`) | `payments.read` | `partners.read` |
+| `GET /settlements` | `settlements.read` | `partners.read` |
+| `GET /settlements/quote`, `POST /settlements`, `POST /requests/:id/withdraw` | `settlements.write` | `partners.read`, read only |
 
 The member route is under `/v1/partner-console`, the operator route under
 `/v1/console/partners/:slug`. A partner session also has `GET /me` (the `me` answer of the console
@@ -112,21 +149,32 @@ routes of `auth` under `/auth/console/partner`.
 | `console.partners.sign-in-link` | POST | `/v1/console/partners/:slug/sign-in-link` | `partners.login_as` |
 | `console.partners.login-as` | POST | `/v1/console/partners/:slug/login-as` | `partners.login_as` |
 | `console.partners.of-user` | GET | `/v1/console/partner-of/:userId` | `partners.read` |
+| `console.partners.summary` | GET | `/v1/console/partners-summary` | `partners.read` |
+| `console.partners.terms.get` | GET | `/v1/console/partners/:slug/terms` | `partners.read` |
+| `console.partners.terms.put` | PUT | `/v1/console/partners/:slug/terms` | `partners.write` |
+| `console.partners.wallet.put` | PUT | `/v1/console/partners/:slug/wallet` | `partners.settlement` |
+| `console.partners.requests.list` | GET | `/v1/console/partner-requests` | `approvals.read` |
+| `console.partners.requests.get` | GET | `/v1/console/partner-requests/:id` | `approvals.read` |
+| `console.partners.requests.approve` | POST | `/v1/console/partner-requests/:id/approve` | `approvals.review` and the leaf of the kind |
+| `console.partners.requests.reject` | POST | `/v1/console/partner-requests/:id/reject` | `approvals.review` and the leaf of the kind |
 
 The list takes `state` (`live`, the default, `active`, `inactive`, `removed`, `all`), `q`, `page`
-and `pageSize`. The figures of later parts of the program (links, users, integrations, offers, net
-and gross revenue) read 0 until those parts count them.
+and `pageSize`. The figures of later parts of the program (integrations, offers) read 0 until those
+parts count them.
 
 ## Pages
 
-- Partner console: Overview (`overview.read`, empty until the dashboard), Members
-  (`members.read`), Settings with General (language, time format, time zone, saved as the
-  preference `partners.general`) and Sessions. Build the bundle with
+- Partner console: Overview (`overview.read`, a board of widgets with a range each, saved as
+  the preference `partner.dashboard`), Links, Goals, Events, Users, Payments (switch `payments`),
+  Settlements, Members (`members.read`), Settings with General (language, time format, time zone,
+  saved as the preference `partners.general`) and Sessions. Load `PARTNERS_CSS` after
+  `CONSOLE_CSS`. Build the bundle with
   `lw console build --kind partner` and `{ "partner": ["/partners/ts/src/partner/"] }` in
   `console-kinds.json`.
-- Operator console: Partners (Growth group) with New partner, and one partner with the active
-  switch, the Members tab through the twin routes, and Settings (name, owner, sign-in link, Log in
-  as, remove). `partnerUserTab` adds "Make partner" to the user page.
+- Operator console: Partners (Growth group) with New partner, Partner requests (the payout
+  queue), the summary widget `PARTNERS_WIDGETS`, and one partner with the active switch, a tab per
+  partner page through the twin routes, Terms with the Payouts card, and Settings (name, owner,
+  sign-in link, Log in as, remove). `partnerUserTab` adds "Make partner" to the user page.
 - Brand: a partner lives in the tenant of the operator console that creates it. With a tenant
   switch of more than one brand, the New partner dialog and the Settings tab show that brand
   (`useBrandName`). A partner does not move to another brand.
@@ -164,6 +212,10 @@ Section `partners`:
 | `session.idleMs`, `session.absoluteMs` | 7 days, 30 days | The lifetimes of a partner session. |
 | `rates.enter`, `rates.mint` | `20/15m`, `5/15m` | The enter rate per address and the mint rate per rate key. |
 | `defaults.switches` | all off | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
+| `money.minRequestMinor` | `5000` | The smallest payout request in minor units, when the terms name none. |
+| `money.usualWaitHours` | `48` | The usual wait for a decision, on the Settlements page. |
+| `money.ledgerEveryMs` | `60000` | How often the ledger job runs; `null` runs none. |
+| `money.ledgerLookbackMs` | 2 days | How far back the ledger job reads payments. |
 
 ## Tests
 
@@ -171,5 +223,6 @@ Section `partners`:
 pnpm lw-test modules/partners
 ```
 
-The unit tests run the services, the routes and the pages on PGlite and jsdom. The integration
-test races a member add and a partner create of one account on the test Postgres.
+The unit tests run the services, the routes and the pages on PGlite and jsdom. A guard test fails
+when a source file updates or deletes a ledger line. The integration tests race a member add and a
+partner create of one account, and two replicas that write one fact, on the test Postgres.

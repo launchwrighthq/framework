@@ -1,7 +1,7 @@
 // The data of the console e2e tests on the app server of a worker: the audience seed, classified
 // and in the snapshots, and `GET /__e2e/operator`, which signs in a new operator who holds every
 // leaf, with a two-word name and a named role for the sidebar footer. `GET /__e2e/partner` makes a
-// partner and answers a one-time sign-in link of its partner console.
+// partner, seeded with `seed=program`, and answers a one-time sign-in link of its partner console.
 import { ACQUISITIONS, AUDIENCE } from '@launchwrighthq/audience';
 import { SESSIONS, USERS } from '@launchwrighthq/auth';
 import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
@@ -10,6 +10,7 @@ import { PARTNER_MEMBERS, PARTNER_SIGN_IN, PARTNERS } from '@launchwrighthq/part
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import seedAudience from '../../packages/db/seeds/audience.mts';
 import { OPERATOR_NAME, OPERATOR_PATH, OPERATOR_ROLE, PARTNER_PATH, type PartnerLinkFor } from './e2e-console.mts';
+import { seedPartnerProgram } from './partners-seed.mts';
 import { SYSTEM } from './playground.mts';
 
 /**
@@ -36,13 +37,16 @@ export async function operatorSignIn(app: App, name: string): Promise<Response> 
 
 /**
  * A new partner and a sign-in link of its console: the 5 min link of the owner, the 4 h link of a
- * new member who holds `leaves`, or the Log in as link of an operator.
+ * new member who holds `leaves`, or the Log in as link of an operator. With `seed.program`, the
+ * partner gets the partner program seed of `partners-seed.mts`, and with `seed.payout` an open payout.
  */
-export async function partnerLink(app: App, linkFor: PartnerLinkFor, leaves: readonly string[]): Promise<Response> {
+export async function partnerLink(app: App, linkFor: PartnerLinkFor, leaves: readonly string[], seed = { program: false, payout: false }): Promise<Response> {
   const users = app.get(USERS);
   const owner = await users.create(DEFAULT_TENANT_ID, { displayName: 'Mila Reyes' });
   const slug = `p-${owner.id.slice(-12)}`;
-  const partner = await app.get(PARTNERS).create({ tenantId: DEFAULT_TENANT_ID, ownerId: owner.id, slug, name: `Partner ${slug}` }, SYSTEM);
+  const partner = seed.program
+    ? (await seedPartnerProgram(app, { ownerId: owner.id, slug, payout: seed.payout })).partner
+    : await app.get(PARTNERS).create({ tenantId: DEFAULT_TENANT_ID, ownerId: owner.id, slug, name: `Partner ${slug}` }, SYSTEM);
   const signIn = app.get(PARTNER_SIGN_IN);
   if (linkFor === 'owner') return Response.json({ slug, url: (await signIn.forUser(DEFAULT_TENANT_ID, owner.id)).url });
   if (linkFor === 'operator') {
@@ -66,5 +70,6 @@ export function fixtureAnswer(app: App, method: string, url: URL): Promise<Respo
   if (url.pathname === OPERATOR_PATH) return operatorSignIn(app, url.searchParams.get('name') ?? OPERATOR_NAME);
   if (url.pathname !== PARTNER_PATH) return null;
   const leaves = (url.searchParams.get('leaves') ?? '').split(',').filter((l) => l !== '');
-  return partnerLink(app, (url.searchParams.get('for') ?? 'owner') as PartnerLinkFor, leaves);
+  const seed = { program: url.searchParams.get('seed') === 'program', payout: url.searchParams.get('payout') === '1' };
+  return partnerLink(app, (url.searchParams.get('for') ?? 'owner') as PartnerLinkFor, leaves, seed);
 }

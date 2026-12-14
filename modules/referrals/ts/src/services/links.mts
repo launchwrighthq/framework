@@ -58,6 +58,19 @@ export class LinkService {
     throw new LaunchwrightError('referrals.link.mint', `No partner link for ${input.partnerLinkId} after ${MINT_TRIES} tries.`, { context: { partnerLinkId: input.partnerLinkId } });
   }
 
+  /**
+   * Deletes the link of kind `partner` of the partner link `partnerLinkId`, for a partner link
+   * that its module deletes. Claims keep their token. Gives the count of deleted rows.
+   */
+  async removePartnerLink(tenantId: string, partnerLinkId: string, opts: WriteOptions = {}): Promise<number> {
+    const db = opts.tx ?? this.db;
+    const gone = await db
+      .delete(links)
+      .where(and(eq(links.tenantId, tenantId), eq(links.kind, 'partner'), eq(links.partnerLinkId, partnerLinkId)))
+      .returning({ id: links.id });
+    return gone.length;
+  }
+
   /** The link of a token, or undefined. */
   async resolve(tenantId: string, token: string): Promise<LinkRow | undefined> {
     const [row] = await this.db

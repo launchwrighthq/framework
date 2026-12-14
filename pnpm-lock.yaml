@@ -1983,6 +1983,9 @@ importers:
       '@launchwrighthq/api':
         specifier: workspace:*
         version: link:../../api/ts
+      '@launchwrighthq/approvals':
+        specifier: workspace:*
+        version: link:../../approvals/ts
       '@launchwrighthq/audit':
         specifier: workspace:*
         version: link:../../audit/ts
@@ -2004,6 +2007,9 @@ importers:
       '@launchwrighthq/kernel':
         specifier: workspace:*
         version: link:../../kernel/ts
+      '@launchwrighthq/queue':
+        specifier: workspace:*
+        version: link:../../queue/ts
       '@launchwrighthq/rbac':
         specifier: workspace:*
         version: link:../../rbac/ts
@@ -2014,15 +2020,15 @@ importers:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
     devDependencies:
+      '@launchwrighthq/audience':
+        specifier: workspace:*
+        version: link:../../audience/ts
       '@launchwrighthq/config':
         specifier: workspace:*
         version: link:../../config/ts
       '@launchwrighthq/mail':
         specifier: workspace:*
         version: link:../../mail/ts
-      '@launchwrighthq/queue':
-        specifier: workspace:*
-        version: link:../../queue/ts
       '@launchwrighthq/secrets':
         specifier: workspace:*
         version: link:../../secrets/ts

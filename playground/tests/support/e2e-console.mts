@@ -22,14 +22,26 @@ export const PARTNER_HOST = 'partners.localhost';
  * worker. `leaves` are the leaves of a new member.
  */
 export async function partnerLink(page: Page, linkFor: PartnerLinkFor, leaves: readonly string[] = []): Promise<string> {
-  const query = new URLSearchParams({ for: linkFor, leaves: leaves.join(',') });
+  return (await seededPartner(page, { for: linkFor, leaves: leaves.join(',') })).link;
+}
+
+/**
+ * A partner with the partner program seed (links, a goal, users, payments, CPA lines) and the
+ * link of its owner. With `payout`, the partner holds an open payout request.
+ */
+export function programPartner(page: Page, opts: { payout?: boolean } = {}): Promise<{ slug: string; link: string }> {
+  return seededPartner(page, { for: 'owner', leaves: '', seed: 'program', ...(opts.payout === true ? { payout: '1' } : {}) });
+}
+
+async function seededPartner(page: Page, params: Record<string, string>): Promise<{ slug: string; link: string }> {
+  const query = new URLSearchParams(params);
   const answer = await page.request.get(`${PARTNER_PATH}?${query.toString()}`);
   if (!answer.ok()) throw new Error(`${PARTNER_PATH} answered ${answer.status()}: ${await answer.text()}`);
-  const { url } = (await answer.json()) as { url: string | null };
+  const { slug, url } = (await answer.json()) as { slug: string; url: string | null };
   if (url === null) throw new Error('the partner link has no address: config partners.host is not set');
   const link = new URL(url);
   if (link.host !== PARTNER_HOST) throw new Error(`the partner link points at ${link.host}, not at ${PARTNER_HOST}`);
-  return `http://${PARTNER_HOST}:${new URL(answer.url()).port}${link.pathname}${link.hash}`;
+  return { slug, link: `http://${PARTNER_HOST}:${new URL(answer.url()).port}${link.pathname}${link.hash}` };
 }
 
 /** Signs in a new operator who holds every leaf. Gives its user id. */

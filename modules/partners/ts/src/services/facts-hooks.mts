@@ -1,0 +1,167 @@
+// The hooks that write the framework facts, each fact once:
+// - link.clicked: an arrival through the token of a partner link (a capture hook of `referrals`).
+// - user.registered: a new user with a claim through a partner link (a user-created hook of `auth`).
+// - user.paid_first, user.paid: `payments.settled` of a user of a partner.
+// - user.returning: `auth.user_active` on a day after the day of the claim.
+// - content.started_first, content.completed: the content events that the product reports.
+// After each one, and after an identity, a device or a merge of a user, the goals of the user run.
+import type { UserCreatedHook } from '@launchwrighthq/auth';
+import { visitors } from '@launchwrighthq/auth/schema';
+import type { Db } from '@launchwrighthq/db';
+import type { ArrivalContext, CaptureHook } from '@launchwrighthq/referrals';
+import { and, eq } from 'drizzle-orm';
+import { attributionOf, type FactService } from './facts.mts';
+import type { GoalEvaluator } from './goals-evaluator.mts';
+import type { PartnerLinkService } from './links.mts';
+import type { TargetRef } from './registries.mts';
+
+/** One event of the outbox of `queue`, with the fields that the hooks read. */
+export interface FactEnvelope<P> {
+  tenant_id: string | null;
+  occurred_at: string;
+  payload: P;
+}
+
+/** The listener part of the outbox of `queue`. */
+export interface FactOutbox {
+  on<P>(event: string, handler: (env: FactEnvelope<P>) => Promise<void>, opts?: { name?: string }): () => void;
+}
+
+/** The fields of `payments.settled` that the payment facts read. */
+export interface SettledLike {
+  paymentId: string;
+  orderId: string;
+  driver: string;
+  amount: { currency: string; minor: string };
+  subject: { type: string; id: string };
+  mode: string;
+  duplicate: boolean;
+  renewal: boolean;
+  trial: boolean;
+}
+
+export interface ContentEvent {
+  tenantId: string;
+  userId: string;
+  /** `started`: the user started an item. `completed`: the user finished one. */
+  event: 'started' | 'completed';
+  target: TargetRef;
+}
+
+export interface FactHookDeps {
+  facts: FactService;
+  evaluator: GoalEvaluator;
+  links: PartnerLinkService;
+}
+
+const utcDay = (d: Date): string => d.toISOString().slice(0, 10);
+
+export class FactHooks {
+  constructor(
+    protected readonly db: Db,
+    protected readonly deps: FactHookDeps,
+  ) {}
+
+  /** The user-created hook: it runs after the claim hook of `referrals` (order 50), in the transaction of the user. */
+  userCreatedHook(): UserCreatedHook {
+    return { module: 'partners', order: 60, created: (ctx) => this.registered(ctx.tx, ctx.tenantId, ctx.userId) };
+  }
+
+  /** The capture hook of `referrals`: the click of a partner link. */
+  captureHook(): CaptureHook {
+    return { name: 'partners.click', arrived: (ctx) => this.arrived(ctx) };
+  }
+
+  /** `user.registered` of a new user with a claim through a partner link, then the goals of the user. */
+  async registered(tx: Db, tenantId: string, userId: string): Promise<void> {
+    const found = await attributionOf(tx, tenantId, userId);
+    if (found === null) return;
+    const payload = { ...(found.clickId !== null ? { clickId: found.clickId } : {}), ...(found.params !== null ? { params: found.params } : {}) };
+    await this.deps.facts.record({ tenantId, partnerId: found.partnerId, userId, kind: 'user.registered', linkId: found.linkId, payload }, { tx });
+    await this.deps.evaluator.evaluate(tx, { tenantId, partnerId: found.partnerId, userId, linkId: found.linkId });
+  }
+
+  /**
+   * `link.clicked` of an arrival through a partner link: once per click id, else once per person
+   * and link. A user of another partner, or of none, clicks as a visitor with no user.
+   */
+  async arrived(ctx: ArrivalContext): Promise<void> {
+    if (ctx.link.kind !== 'partner' || ctx.link.partnerLinkId === null) return;
+    const found = await this.deps.links.ofReferralLink(ctx.link.partnerLinkId);
+    if (found === null) return;
+    const { link, partner } = found;
+    const [visitor] = await this.db
+      .select({ userId: visitors.userId })
+      .from(visitors)
+      .where(and(eq(visitors.tenantId, ctx.tenantId), eq(visitors.id, ctx.visitorId)))
+      .limit(1);
+    const known = visitor?.userId ?? null;
+    const userId = known !== null && (await attributionOf(this.db, ctx.tenantId, known))?.partnerId === partner.id ? known : null;
+    const click = ctx.referral.clickId;
+    const subject = click !== undefined ? `k:${click}` : userId !== null ? `l:${link.id}` : `v:${ctx.visitorId}:${link.id}`;
+    const payload = { via: ctx.referral.via, ...(click !== undefined ? { clickId: click } : {}), ...(ctx.referral.params !== undefined ? { params: ctx.referral.params } : {}) };
+    await this.deps.facts.record({ tenantId: ctx.tenantId, partnerId: partner.id, userId, kind: 'link.clicked', subject, linkId: link.id, payload });
+  }
+
+  /** `user.paid` per payment and `user.paid_first` once, for a user of a partner. A trial or a duplicate pays nothing. */
+  async paid(tenantId: string, p: SettledLike, at: Date): Promise<void> {
+    if (p.subject.type !== 'user' || p.duplicate || p.trial || BigInt(p.amount.minor) <= 0n) return;
+    await this.db.transaction(async (tx) => {
+      const found = await attributionOf(tx, tenantId, p.subject.id);
+      if (found === null) return;
+      const base = { tenantId, partnerId: found.partnerId, userId: p.subject.id, linkId: found.linkId, at };
+      const payload = { paymentId: p.paymentId, orderId: p.orderId, driver: p.driver, mode: p.mode, renewal: p.renewal, amountMinor: Number(p.amount.minor), currency: p.amount.currency };
+      await this.deps.facts.record({ ...base, kind: 'user.paid', subject: p.paymentId, payload }, { tx });
+      await this.deps.facts.record({ ...base, kind: 'user.paid_first', payload }, { tx });
+      await this.deps.evaluator.evaluate(tx, { tenantId, partnerId: found.partnerId, userId: p.subject.id, linkId: found.linkId });
+    });
+  }
+
+  /** `user.returning` on the first active day after the day of the claim. */
+  async active(tenantId: string, userId: string, day: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const found = await attributionOf(tx, tenantId, userId);
+      if (found === null || utcDay(found.claimedAt) === day) return;
+      await this.deps.facts.record({ tenantId, partnerId: found.partnerId, userId, kind: 'user.returning', linkId: found.linkId, payload: { day } }, { tx });
+      await this.deps.evaluator.evaluate(tx, { tenantId, partnerId: found.partnerId, userId, linkId: found.linkId });
+    });
+  }
+
+  /** A content event of the product: the first start once per user, each completed item once. */
+  async content(e: ContentEvent): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const found = await attributionOf(tx, e.tenantId, e.userId);
+      if (found === null) return;
+      const target = { kind: e.target.kind, key: e.target.key };
+      const base = { tenantId: e.tenantId, partnerId: found.partnerId, userId: e.userId, linkId: found.linkId, payload: { target } };
+      if (e.event === 'started') await this.deps.facts.record({ ...base, kind: 'content.started_first' }, { tx });
+      else await this.deps.facts.record({ ...base, kind: 'content.completed', subject: `${target.kind}:${target.key}` }, { tx });
+      await this.deps.evaluator.evaluate(tx, { tenantId: e.tenantId, partnerId: found.partnerId, userId: e.userId, linkId: found.linkId });
+    });
+  }
+
+  /** Adds the outbox listeners. Gives the release. */
+  listen(outbox: FactOutbox): () => void {
+    const tenant = (env: FactEnvelope<unknown>): string | null => env.tenant_id;
+    const evaluate = async (env: FactEnvelope<{ userId: string }>): Promise<void> => {
+      const t = tenant(env);
+      if (t !== null) await this.deps.evaluator.evaluateUser(t, env.payload.userId);
+    };
+    const releases = [
+      outbox.on<SettledLike>('payments.settled', async (env) => {
+        const t = tenant(env);
+        if (t !== null) await this.paid(t, env.payload, new Date(env.occurred_at));
+      }, { name: 'partners.facts.paid' }),
+      outbox.on<{ userId: string; day: string }>('auth.user_active', async (env) => {
+        const t = tenant(env);
+        if (t !== null) await this.active(t, env.payload.userId, env.payload.day);
+      }, { name: 'partners.facts.active' }),
+      outbox.on<{ userId: string }>('auth.identity_linked', evaluate, { name: 'partners.goals.identity' }),
+      outbox.on<{ userId: string }>('auth.device_new', evaluate, { name: 'partners.goals.device' }),
+      outbox.on<{ intoUserId: string }>('auth.account_merged', (env) => evaluate({ ...env, payload: { userId: env.payload.intoUserId } }), { name: 'partners.goals.merge' }),
+    ];
+    return () => {
+      for (const release of releases) release();
+    };
+  }
+}

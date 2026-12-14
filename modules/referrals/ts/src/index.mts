@@ -40,7 +40,7 @@ export {
   telegramAdapter,
   webAdapter,
 } from './services/adapters.mts';
-export { type CaptureOutcome, CaptureService } from './services/capture.mts';
+export { type ArrivalContext, type CaptureHook, type CaptureOutcome, CaptureService } from './services/capture.mts';
 export { referralsClaimHook } from './services/claim-hook.mts';
 export { type ClaimDeps, type ClaimInput, type ClaimOutcome, type ClaimResult, ClaimService, type NewUser } from './services/claims.mts';
 export { mintToken, TOKEN_BODY_LENGTH, tokenPattern } from './services/link-token.mts';
@@ -73,6 +73,7 @@ export { type FraudSignal, freshAccountSignal, linkedAccountSignal, type SignalC
 export { assertMove, canMove, type Mover } from './services/states.mts';
 export {
   CAPTURE_ADAPTERS,
+  CAPTURE_HOOKS,
   FRAUD_SIGNALS,
   QUALIFIERS,
   REFERRAL_CAPTURE,

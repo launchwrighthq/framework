@@ -1,6 +1,6 @@
 // The approval queue: requests, review, cancel, and one guarded transition.
 import type { AuditLog } from '@launchwrighthq/audit';
-import { type Db, pageWindow, scopedQuery, type ScopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type Db, isSqlState, pageWindow, scopedQuery, type ScopedQuery, SQLSTATE, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, type EventBus, type EventDef, LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kernel';
 import type { RbacService } from '@launchwrighthq/rbac';
 import { desc, eq, inArray, type SQL } from 'drizzle-orm';
@@ -8,7 +8,7 @@ import { type ApprovalsConfig, approvalsConfig } from '../config.mts';
 import { requestApproved, requestCancelled, type RequestChangedPayload, requestCreated, requestRejected } from '../events.mts';
 import { requests } from '../schema.mts';
 import { KindRegistry } from './kinds.mts';
-import type { Actor, ApprovalFilter, ApprovalKind, ApprovalRequest, Approvals, ApprovalState, ReviewDecision } from './types.mts';
+import type { Actor, ApprovalFilter, ApprovalKind, ApprovalRequest, Approvals, ApprovalState, ReviewDecision, ReviewOptions, WithdrawOptions } from './types.mts';
 
 /** The services that the queue uses. The provider passes getters, so each one resolves on first use. */
 export interface ApprovalDeps {
@@ -42,6 +42,13 @@ function toRequest(row: Row): ApprovalRequest {
   return { ...row, state: row.state as ApprovalState };
 }
 
+function openRequest(kind: string, subject: string, cause?: unknown): LaunchwrightError {
+  return new LaunchwrightError('approvals.request.open', `A pending request of kind "${kind}" for this subject exists already.`, {
+    context: { kind, subject },
+    ...(cause !== undefined ? { cause } : {}),
+  });
+}
+
 function notFound(id: string, tenantId: string): LaunchwrightError {
   return new LaunchwrightError('approvals.request.not-found', `Approval request ${id} does not exist in this tenant.`, { context: { id, tenantId } });
 }
@@ -59,6 +66,17 @@ function summaryOf(error: unknown, max: number): string {
   const message = messageOf(error).replace(URL_PATTERN, (_url: string, scheme: string, userinfo: string | undefined, rest: string) => `${scheme}${userinfo ? '***@' : ''}${rest}`);
   const summary = `${label}: ${message}`;
   return summary.length <= max ? summary : `${summary.slice(0, max - 3)}...`;
+}
+
+/** The reviewer's input of an approval, parsed by the kind's `input`. A kind without one ignores it. */
+function reviewInput(kind: ApprovalKind, request: ApprovalRequest, input: unknown): unknown {
+  if (kind.input === undefined) return undefined;
+  const parsed = kind.input.safeParse(input ?? {});
+  if (parsed.success) return parsed.data;
+  throw new LaunchwrightError('approvals.input.invalid', `The review input of approval request ${request.id} (kind "${kind.kind}") does not match its schema.`, {
+    cause: parsed.error,
+    context: { id: request.id, kind: kind.kind, issues: parsed.error.issues },
+  });
 }
 
 /** The JSON form of a payload: what the table stores and what `apply` parses again. */
@@ -110,8 +128,15 @@ export class ApprovalService implements Approvals {
         context: { kind: def.kind, issues: checked.error.issues },
       });
     }
+    const orgId = def.org?.(checked.data) ?? null;
+    const subject = def.subject?.(checked.data) ?? null;
     const created = await (opts.tx ?? this.deps.db).transaction(async (tx) => {
-      const [row] = await this.table(tx, actor.tenantId).insert({ kind: def.kind, payload: stored, requestedBy: actor.userId });
+      const table = this.table(tx, actor.tenantId);
+      if (subject !== null && (await table.first(eq(requests.kind, def.kind), eq(requests.subject, subject), eq(requests.state, 'pending')))) throw openRequest(def.kind, subject);
+      const [row] = await table.insert({ kind: def.kind, payload: stored, requestedBy: actor.userId, orgId, subject }).catch((cause: unknown) => {
+        if (subject !== null && isSqlState(cause, SQLSTATE.uniqueViolation)) throw openRequest(def.kind, subject, cause);
+        throw cause;
+      });
       if (!row) throw new LaunchwrightError('approvals.request.insert', `The insert of an approval request of kind "${def.kind}" returned no row.`);
       const request = toRequest(row);
       await this.audit('approvals.request', actor, null, request, tx);
@@ -120,8 +145,8 @@ export class ApprovalService implements Approvals {
     return created as ApprovalRequest<P>;
   }
 
-  async review(id: string, decision: ReviewDecision, actor: Actor, reason?: string, opts: WriteOptions = {}): Promise<ApprovalRequest> {
-    if (opts.tx) return withTx(this, opts.tx, 'deps.db').review(id, decision, actor, reason);
+  async review(id: string, decision: ReviewDecision, actor: Actor, reason?: string, opts: ReviewOptions = {}): Promise<ApprovalRequest> {
+    if (opts.tx) return withTx(this, opts.tx, 'deps.db').review(id, decision, actor, reason, opts.input === undefined ? {} : { input: opts.input });
     if (decision !== 'approve' && decision !== 'reject') {
       throw new LaunchwrightError('approvals.review.decision', `A review decision is "approve" or "reject", not "${String(decision)}".`, { context: { id, decision } });
     }
@@ -129,12 +154,35 @@ export class ApprovalService implements Approvals {
     const kind = this.registry.get(before.kind);
     await this.authorize(actor, kind, before);
     const changes: Changes = { reviewedBy: actor.userId, reason: reason ?? null };
-    if (decision === 'approve') return this.approve(kind, before, actor, changes);
+    if (decision === 'approve') return this.approve(kind, before, actor, changes, reviewInput(kind, before, opts.input));
     return this.deps.db.transaction(async (tx) => {
       const after = await this.transition(tx, id, 'pending', 'rejected', actor, changes);
+      await kind.reject?.(kind.schema.parse(after.payload), { db: tx, actor, tenantId: after.tenantId, request: after });
       await this.audit('approvals.reject', actor, before, after, tx);
       return this.changed(requestRejected, after, tx);
     });
+  }
+
+  async withdraw(id: string, actor: Actor, opts: WithdrawOptions = {}): Promise<ApprovalRequest> {
+    const db = opts.tx ?? this.deps.db;
+    const before = await this.require(actor.tenantId, id, db);
+    if (opts.org !== undefined && before.orgId !== opts.org) throw notFound(id, actor.tenantId);
+    const kind = this.registry.get(before.kind);
+    if (kind.withdraw === undefined) {
+      throw new LaunchwrightError('approvals.withdraw.unsupported', `A request of kind "${kind.kind}" cannot be withdrawn.`, { context: { id, kind: kind.kind } });
+    }
+    return db.transaction(async (tx) => {
+      const after = await this.transition(tx, id, 'pending', 'cancelled', actor);
+      await kind.withdraw?.(kind.schema.parse(after.payload), { db: tx, actor, tenantId: after.tenantId, request: after });
+      await this.audit('approvals.withdraw', actor, before, after, tx);
+      return this.changed(requestCancelled, after, tx);
+    });
+  }
+
+  async load(request: ApprovalRequest): Promise<unknown> {
+    const kind = this.registry.get(request.kind);
+    if (kind.load === undefined) return null;
+    return kind.load(kind.schema.parse(request.payload), { db: this.deps.db, tenantId: request.tenantId, request });
   }
 
   async cancel(id: string, actor: Actor, opts: WriteOptions = {}): Promise<ApprovalRequest> {
@@ -150,8 +198,9 @@ export class ApprovalService implements Approvals {
     });
   }
 
-  async get(actor: Actor, id: string): Promise<ApprovalRequest | undefined> {
+  async get(actor: Actor, id: string, opts: { org?: string } = {}): Promise<ApprovalRequest | undefined> {
     const found = await this.find(actor.tenantId, id);
+    if (found && opts.org !== undefined) return found.orgId === opts.org ? found : undefined;
     if (!found || found.requestedBy === actor.userId || (await this.canRead(actor))) return found;
     return undefined;
   }
@@ -219,7 +268,7 @@ export class ApprovalService implements Approvals {
    * the error in `last_error`, and this throws `approvals.apply.failed`. Only `cause` holds the raw
    * error. A failed audit row rolls back too, and throws `approvals.audit.failed`.
    */
-  protected async approve(kind: ApprovalKind, before: ApprovalRequest, actor: Actor, changes: Changes): Promise<ApprovalRequest> {
+  protected async approve(kind: ApprovalKind, before: ApprovalRequest, actor: Actor, changes: Changes, input: unknown): Promise<ApprovalRequest> {
     const id = before.id;
     let applying = false;
     try {
@@ -227,7 +276,7 @@ export class ApprovalService implements Approvals {
         const approved = await this.transition(tx, id, 'pending', 'approved', actor, { ...changes, lastError: null, lastErrorAt: null });
         applying = true;
         const payload = kind.schema.parse(approved.payload);
-        await kind.apply(payload, { db: tx, actor, tenantId: approved.tenantId, request: approved });
+        await kind.apply(payload, { db: tx, actor, tenantId: approved.tenantId, request: approved, ...(input !== undefined ? { input } : {}) });
         applying = false;
         await this.audit('approvals.approve', actor, before, approved, tx);
         return this.changed(requestApproved, approved, tx);
@@ -280,6 +329,8 @@ export class ApprovalService implements Approvals {
     if (filter.state !== undefined) conditions.push(eq(requests.state, filter.state));
     if (filter.kinds !== undefined) conditions.push(inArray(requests.kind, filter.kinds));
     if (filter.requestedBy !== undefined) conditions.push(eq(requests.requestedBy, filter.requestedBy));
+    if (filter.orgId !== undefined) conditions.push(eq(requests.orgId, filter.orgId));
+    if (filter.subject !== undefined) conditions.push(eq(requests.subject, filter.subject));
     return conditions;
   }
 

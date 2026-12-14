@@ -1,7 +1,8 @@
 // The table of `approvals`. Its physical name is `approvals_requests`
 // unless the table map renames it.
 import { col, table } from '@launchwrighthq/db';
-import { index } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { index, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /**
  * One row per approval request. `state` changes only through the guarded transition of
@@ -25,6 +26,10 @@ export const requests = table(
     reviewedBy: col.text().nullable(),
     /** The reason that the reviewer gave. */
     reason: col.text().nullable(),
+    /** The organisation of the request, such as a partner id. Null for a kind without `org`. */
+    orgId: col.text().nullable(),
+    /** The subject of the request. One pending request per tenant, kind and subject. */
+    subject: col.text().nullable(),
     /** The error of the last failed `apply`. Cleared when the request is approved. */
     lastError: col.text().nullable(),
     lastErrorAt: col.timestamp().nullable(),
@@ -33,5 +38,10 @@ export const requests = table(
     /** When the request left `pending`. */
     decidedAt: col.timestamp().nullable(),
   },
-  (t) => [index().on(t.tenantId, t.state, t.kind), index().on(t.tenantId, t.createdAt)],
+  (t) => [
+    index().on(t.tenantId, t.state, t.kind),
+    index().on(t.tenantId, t.createdAt),
+    index('approvals_requests_org').on(t.tenantId, t.orgId, t.createdAt).where(sql`org_id is not null`),
+    uniqueIndex('approvals_requests_open_subject').on(t.tenantId, t.kind, t.subject).where(sql`state = 'pending' and subject is not null`),
+  ],
 );

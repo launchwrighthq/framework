@@ -11,8 +11,8 @@ sources:
   - modules/approvals/ts/src/console/index.mts
   - modules/approvals/ts/src/console/http/approvals.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:071275f1931ee438b1f7aa45711ccb1394e3bd65522f594bfa82b72b1ed6601e
+  commit: 530c14a74
+  hash: sha256:e025ed10aa9a12a874ac59edf88d0f9d96b82c7abaa29d99c552103ab346a06c
 ---
 
 # Approvals
@@ -21,6 +21,7 @@ synced:
 - [Defining a Kind](#defining-a-kind)
   - [The Payload Schema](#the-payload-schema)
   - [Registering the Kind](#registering-the-kind)
+  - [Organisation Kinds](#organisation-kinds)
 - [Filing a Request](#filing-a-request)
 - [Reviewing a Request](#reviewing-a-request)
   - [Who May Review](#who-may-review)
@@ -95,6 +96,25 @@ export default provider({
   },
 });
 ```
+
+### Organisation Kinds {#organisation-kinds}
+
+A kind can belong to an organisation, such as a partner of the `partners` module. The kind then
+names the organisation and a subject of each request, and the leaf of the organisation side:
+
+| Part | Meaning |
+|---|---|
+| `orgLeaf` | The leaf of the organisation side that files and withdraws a request. It needs `org`. |
+| `org(payload)` | The organisation of a request, stored in `org_id`. |
+| `subject(payload)` | The subject. A second pending request of one kind and subject throws `approvals.request.open`. |
+| `input` | The schema of the reviewer's input, such as a transaction hash. A bad input throws `approvals.input.invalid`. |
+| `reject(payload, ctx)` | Runs in the transaction of a rejection. |
+| `withdraw(payload, ctx)` | Lets the organisation withdraw a request, in its transaction. Without it, `withdraw` throws `approvals.withdraw.unsupported`. |
+| `load(payload, ctx)` | The review detail of a request. |
+
+The organisation reads its own requests with `get(actor, id, { org })` and `list(actor, { orgId })`.
+`review(id, 'approve', actor, reason, { input })` passes the input to `apply` as `ctx.input`. The
+payout requests of [Partners](../payments-growth/partners.md#payouts) are a kind of this sort.
 
 ## Filing a Request {#filing-a-request}
 

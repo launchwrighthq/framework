@@ -4,6 +4,14 @@ import { consoleKindRoutes } from '@launchwrighthq/auth';
 import { consoleInfo, twinRoutes } from '@launchwrighthq/console';
 import { moduleRoutes, type ModuleRouteTable } from '@launchwrighthq/http';
 import type { App } from '@launchwrighthq/kernel';
+import { mountEventTwins } from '../http/events.mts';
+import { mountGoalTwins } from '../http/goals.mts';
+import { mountLinkTwins } from '../http/links.mts';
+import { mountOverviewTwins } from '../http/overview.mts';
+import { mountPaymentTwins } from '../http/payments.mts';
+import { withdrawPartnerRequest } from '../http/requests.mts';
+import { getSettlements, quoteSettlement, requestSettlement } from '../http/settlements.mts';
+import { mountUserTwins } from '../http/users.mts';
 import { PARTNER_KIND } from '../services/partners.mts';
 import { addMember, listMembers, removeMember, updateMember } from './http/members.mts';
 import { getPreference, listSessions, partnerMeEndpoint, putPreference, signOutOthers, signOutSession } from './http/session.mts';
@@ -27,10 +35,11 @@ export {
 
 /**
  * The route tables of the partner console. Call it after `app.boot()`.
- * - Twin routes: `GET` and `POST /v1/partner-console/members`, `PUT` and `DELETE
- *   /v1/partner-console/members/:id` for a member who holds `members.read` or `members.write`, and
- *   the same handlers at `/v1/console/partners/:slug/members` for an operator with `partners.read`
- *   or `partners.write`.
+ * - Twin routes under `/v1/partner-console` for a member with the leaf of the page, and the same
+ *   handlers at `/v1/console/partners/:slug` for an operator with `partners.read` or
+ *   `partners.write`: `/members`, `/overview`, `/links`, `/goals`, `/events`, `/users`,
+ *   `/payments` (switch `payments`), `/settlements` with its quote and request, and
+ *   `/requests/:id/withdraw`. An operator reads the money pages and never requests or withdraws.
  * - Partner session only: `GET /me`, `GET /sessions`, `POST /sessions/:id/sign-out`,
  *   `POST /sessions/sign-out-others`, `GET` and `PUT /preferences/:key` under `/v1/partner-console`.
  * - The enter, session and sign-out routes of `auth` under `/auth/console/partner`.
@@ -41,6 +50,16 @@ export function partnerConsoleRoutes(app: App): ModuleRouteTable[] {
     t.mountTwin('/members', addMember, { leaf: 'members.write', operator: 'partners.write' });
     t.mountTwin('/members/:id', updateMember, { leaf: 'members.write', operator: 'partners.write' });
     t.mountTwin('/members/:id', removeMember, { leaf: 'members.write', operator: 'partners.write' });
+    mountOverviewTwins(t);
+    mountLinkTwins(t);
+    mountGoalTwins(t);
+    mountEventTwins(t);
+    mountUserTwins(t);
+    mountPaymentTwins(t);
+    t.mountTwin('/settlements', getSettlements, { leaf: 'settlements.read', operator: 'partners.read' });
+    t.mountTwin('/settlements/quote', quoteSettlement, { leaf: 'settlements.write', operator: 'partners.read' });
+    t.mountTwin('/settlements', requestSettlement, { leaf: 'settlements.write', operator: 'partners.read' });
+    t.mountTwin('/requests/:id/withdraw', withdrawPartnerRequest, { leaf: ['settlements.write'], operator: 'partners.read' });
   });
   const info = consoleInfo(app);
   const own = moduleRoutes('partners', (r) => {

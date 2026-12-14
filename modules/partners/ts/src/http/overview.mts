@@ -1,0 +1,120 @@
+// The twin routes of the Overview dashboard: `GET /overview?range&bot&link&section` answers one
+// part, so a slow part fails alone, and `GET /overview/bots` gives the options of the bot filter.
+// A bot filter narrows every part to the links of one bot; until custom bots, a bot is a link of
+// kind `bot`.
+import type { TwinBuilder } from '@launchwrighthq/console';
+import { twinEndpoints } from '@launchwrighthq/console';
+import { DB, type Db } from '@launchwrighthq/db';
+import { CLOCK, z } from '@launchwrighthq/kernel';
+import { and, asc, eq, isNull } from 'drizzle-orm';
+import { type PartnerOrg, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
+import { links, type PartnerRow } from '../schema.mts';
+import { partnerError } from '../services/errors.mts';
+import { rangeField, rangeWindow, type Window } from '../services/facts-range.mts';
+import { FUNNELS, PARTNER_FUNNELS } from '../services/registries-tokens.mts';
+import { activeOf, byLinkOf, dailyOf, geoOf, type PartQuery, paymentsOf, priorWindow, tilesOf } from './overview-parts.mts';
+
+const twin = twinEndpoints<PartnerOrg>();
+
+/** The parts of the Overview. Each widget reads one. */
+export const OVERVIEW_SECTIONS = ['tiles', 'active', 'daily', 'funnels', 'geo', 'payments', 'links'] as const;
+export type OverviewSection = (typeof OVERVIEW_SECTIONS)[number];
+
+const tilesSchema = z.object({ opens: z.number(), newUsers: z.number(), goalMet: z.number(), payingUsers: z.number(), payments: z.number(), revenueMinor: z.number() });
+const funnelSchema = z.object({ name: z.string(), label: z.string(), steps: z.array(z.object({ key: z.string(), label: z.string(), people: z.number() })) });
+
+export const overviewSchema = z.object({
+  section: z.enum(OVERVIEW_SECTIONS),
+  currency: z.string(),
+  tiles: tilesSchema.optional(),
+  /** The tiles of the period of the same length before the range. Absent for `all`. */
+  prior: tilesSchema.optional(),
+  active: z.array(z.object({ day: z.string(), active: z.number(), new: z.number(), returning: z.number() })).optional(),
+  daily: z.array(z.object({ day: z.string(), registered: z.number(), goalMet: z.number(), paidFirst: z.number() })).optional(),
+  funnels: z.array(funnelSchema).optional(),
+  geo: z.array(z.object({ country: z.string().nullable(), users: z.number(), revenueMinor: z.number() })).optional(),
+  /** Null while the viewer may not see payments: no `payments.read`, or the payments switch of the partner is off. */
+  payments: z.object({ days: z.array(z.object({ day: z.string(), payments: z.number(), revenueMinor: z.number(), earnedMinor: z.number() })), model: z.string(), shareBp: z.number() }).nullable().optional(),
+  links: z.array(z.object({ id: z.string(), code: z.number(), name: z.string(), opens: z.number(), newUsers: z.number(), paying: z.number(), revenueMinor: z.number() })).optional(),
+});
+export type OverviewView = z.infer<typeof overviewSchema>;
+
+/** A partner sees payments with `payments.read` and its payments switch on; an operator always does. */
+export function seesPayments(scope: PartnerScope, partner: PartnerRow): boolean {
+  return scope.permissions.has('payments.read') && (scope.operatorView || partner.paymentsVisible);
+}
+
+/** The link that narrows the parts: the picked link, else the bot link. A link of another partner gives 404. */
+async function narrowing(db: Db, partner: PartnerRow, input: { link?: string | undefined; bot?: string | undefined }): Promise<string | null> {
+  const id = input.link ?? input.bot;
+  if (id === undefined) return null;
+  const [row] = await db
+    .select({ id: links.id, kind: links.kind })
+    .from(links)
+    .where(and(eq(links.partnerId, partner.id), eq(links.id, id)));
+  if (row === undefined || (input.link === undefined && row.kind !== 'bot')) throw partnerError(404, 'partners.link.unknown', `No link ${id}.`, { id });
+  return row.id;
+}
+
+type Reader = (ctx: { db: Db; q: PartQuery; scope: PartnerScope; now: Date; funnels: () => Promise<OverviewView['funnels']> }) => Promise<Partial<OverviewView>>;
+
+const READERS: Record<OverviewSection, Reader> = {
+  async tiles({ db, q, now }) {
+    const prior = priorWindow(q.window, now);
+    const [tiles, before] = await Promise.all([tilesOf(db, q), prior === null ? Promise.resolve(undefined) : tilesOf(db, { ...q, window: prior })]);
+    return before === undefined ? { tiles } : { tiles, prior: before };
+  },
+  active: async ({ db, q }) => ({ active: await activeOf(db, q) }),
+  daily: async ({ db, q }) => ({ daily: await dailyOf(db, q) }),
+  funnels: async ({ funnels }) => ({ funnels: await funnels() }),
+  geo: async ({ db, q }) => ({ geo: await geoOf(db, q) }),
+  async payments({ db, q, scope }) {
+    if (!seesPayments(scope, q.partner)) return { payments: null };
+    return { payments: { days: await paymentsOf(db, q), model: q.partner.payoutModel, shareBp: q.partner.shareBp } };
+  },
+  links: async ({ db, q }) => ({ links: await byLinkOf(db, q) }),
+};
+
+export const getOverview = twin({
+  id: 'overview.get',
+  summary: 'One part of the Overview dashboard in a range, narrowed to a bot or a link',
+  input: z.object({ range: rangeField, section: z.enum(OVERVIEW_SECTIONS), bot: z.uuid().optional(), link: z.uuid().optional() }),
+  output: overviewSchema,
+  async handle({ ctx, scope, input }) {
+    const db = ctx.get(DB);
+    const now = ctx.get(CLOCK).date();
+    const partner = await partnerRow(ctx, scope);
+    const window: Window = rangeWindow(input.range, now);
+    const q: PartQuery = { partner, window, linkId: await narrowing(db, partner, input) };
+    const funnels = async (): Promise<OverviewView['funnels']> => {
+      const reader = ctx.get(PARTNER_FUNNELS);
+      const goals = scope.permissions.has('goals.read');
+      const names = ctx.get(FUNNELS).list().map((f) => f.name);
+      return Promise.all(names.map((funnel) => reader.read(partner.id, { funnel, window, goals, ...(q.linkId !== null ? { linkId: q.linkId } : {}) })));
+    };
+    const part = await READERS[input.section]({ db, q, scope, now, funnels });
+    return { section: input.section, currency: partner.currency, ...part };
+  },
+});
+
+export const overviewBots = twin({
+  id: 'overview.bots',
+  summary: 'The bots of the bot filter of the Overview',
+  output: z.object({ rows: z.array(z.object({ id: z.string(), name: z.string() })) }),
+  async handle({ ctx, scope }) {
+    const rows = await ctx
+      .get(DB)
+      .select({ id: links.id, name: links.name })
+      .from(links)
+      .where(and(eq(links.partnerId, scope.org.id), eq(links.kind, 'bot'), isNull(links.archivedAt)))
+      .orderBy(asc(links.code));
+    return { rows };
+  },
+});
+
+/** Mounts the Overview routes: each needs `overview.read`, the operator `partners.read`. */
+export function mountOverviewTwins(t: TwinBuilder): void {
+  const read = { leaf: 'overview.read', operator: 'partners.read' };
+  t.mountTwin('/overview', getOverview, read);
+  t.mountTwin('/overview/bots', overviewBots, read);
+}

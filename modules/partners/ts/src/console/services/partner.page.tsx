@@ -1,16 +1,24 @@
 /** @jsxImportSource react */
 // One partner in the operator console: the head with the active switch, and a tab per partner page
-// through the twin routes (Members), plus Settings: the name, the owner, the sign-in link, Log in
-// as and the removal.
+// through the twin routes, plus Terms (the Payouts card) and Settings: the name, the owner, the
+// sign-in link, Log in as and the removal. The Overview tab shows the default board, read only.
 import { consolePage, useConfirm, useConsole, useNavigate, useParams, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Button, Card, CopyButton, Dialog, Input, SectionHead, Tabs, Toggle } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { MembersPanel } from '../../partner/console/members-panel.tsx';
+import { EventsPanel } from '../../partner/console/partner-events.page.tsx';
+import { GoalsPanel } from '../../partner/console/partner-goals.page.tsx';
+import { LinksPanel } from '../../partner/console/partner-links.page.tsx';
+import { OverviewPanel } from '../../partner/console/partner-overview.page.tsx';
+import { PaymentsPanel } from '../../partner/console/partner-payments.page.tsx';
+import { SettlementsPanel } from '../../partner/console/partner-settlements.page.tsx';
+import { UsersPanel } from '../../partner/console/partner-users.page.tsx';
 import { OperatorPartnerScope } from '../../partner/console/scope.tsx';
 import type { PartnerView } from '../http/partners.mts';
 import type { SignInLinkView } from '../http/sign-in.mts';
 import { CREATE_REFUSALS, useBrandName } from './new-partner.tsx';
 import { StateBadge } from './partners.page.tsx';
+import { TermsTab } from './terms-tab.tsx';
 
 export const meta = consolePage({
   path: '/partners/:slug/:tab?',
@@ -19,7 +27,18 @@ export const meta = consolePage({
 });
 
 /** The tabs of the page, in order. */
-export const PARTNER_TABS = ['members', 'settings'] as const;
+export const PARTNER_TABS = ['overview', 'links', 'goals', 'events', 'users', 'payments', 'settlements', 'terms', 'members', 'settings'] as const;
+
+/** The partner pages that the operator sees through the twin routes, by tab. */
+const TWIN_TABS: ReadonlyArray<{ id: (typeof PARTNER_TABS)[number]; label: string; panel: () => ReactNode }> = [
+  { id: 'overview', label: 'Overview', panel: () => <OverviewPanel level={2} readOnly /> },
+  { id: 'links', label: 'Links', panel: () => <LinksPanel level={2} /> },
+  { id: 'goals', label: 'Goals', panel: () => <GoalsPanel level={2} /> },
+  { id: 'events', label: 'Events', panel: () => <EventsPanel level={2} /> },
+  { id: 'users', label: 'Users', panel: () => <UsersPanel level={2} /> },
+  { id: 'payments', label: 'Payments', panel: () => <PaymentsPanel level={2} /> },
+  { id: 'settlements', label: 'Settlements', panel: () => <SettlementsPanel level={2} /> },
+];
 
 const day = (iso: string): string => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -122,7 +141,7 @@ export default function PartnerDetail(): ReactNode {
   const { client, can } = useConsole();
   const confirm = useConfirm();
   const navigate = useNavigate();
-  const { slug = '', tab = 'members' } = useParams();
+  const { slug = '', tab = 'overview' } = useParams();
   const path = `/partners/${encodeURIComponent(slug)}`;
   const poll = usePoll((signal) => client.get<PartnerView>(path, undefined, signal), null, { key: slug });
   const active = useWrite((on: boolean) => client.post<PartnerView>(`${path}/active`, { active: on }), {
@@ -146,9 +165,19 @@ export default function PartnerDetail(): ReactNode {
       />
       <Tabs
         label="Partner pages"
-        value={PARTNER_TABS.includes(tab as (typeof PARTNER_TABS)[number]) ? tab : 'members'}
+        value={PARTNER_TABS.includes(tab as (typeof PARTNER_TABS)[number]) ? tab : 'overview'}
         onChange={(id) => void navigate(`${path}/${id}`, { replace: true })}
         items={[
+          ...TWIN_TABS.map((t) => ({
+            id: t.id,
+            label: t.label,
+            content: () => (
+              <OperatorPartnerScope slug={p.slug} write="partners.write">
+                {t.panel()}
+              </OperatorPartnerScope>
+            ),
+          })),
+          { id: 'terms', label: 'Terms', content: () => <TermsTab slug={p.slug} /> },
           {
             id: 'members',
             label: 'Members',

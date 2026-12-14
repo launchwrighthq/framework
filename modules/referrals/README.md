@@ -14,7 +14,7 @@ reward kinds and share sources.
 | Part | Exports |
 |---|---|
 | Links | token `REFERRAL_LINKS` (`LinkService`): `existing`, `getOrCreate`, `createPartnerLink`, `resolve`; `mintToken`, `tokenPattern` |
-| Capture | token `REFERRAL_CAPTURE` (`CaptureService`): `parse`, `capture`, `held`; registry `CAPTURE_ADAPTERS`; `webAdapter`, `telegramAdapter`, `botAdapter`, `landingAdapter`, `parseStartPayload` |
+| Capture | token `REFERRAL_CAPTURE` (`CaptureService`): `parse`, `capture`, `held`; registries `CAPTURE_ADAPTERS`, `CAPTURE_HOOKS`; `webAdapter`, `telegramAdapter`, `botAdapter`, `landingAdapter`, `parseStartPayload` |
 | Claims | token `REFERRAL_CLAIMS` (`ClaimService`): `claim`, `claimNewUser`, `confirm`, `reject`, `release`, `get`, `ofInvitee`, `sweep`; `referralsClaimHook`; `canMove`, `assertMove` |
 | Signals | registry `FRAUD_SIGNALS`; `freshAccountSignal`, `linkedAccountSignal` |
 | Qualifiers | registry `QUALIFIERS`; `signedInQualifier` |
@@ -42,6 +42,7 @@ The provider needs `db`, `queue`, `rbac` and `auth`.
 - `existing(tenantId, userId)` reads only, so a read route never makes a link.
 - `createPartnerLink(tenantId, { ownerId, partnerLinkId })` makes a link of kind `partner` for a
   link of another module, such as `partners`. Its claims carry `partner_link_id`.
+  `removePartnerLink(tenantId, partnerLinkId)` deletes it again; the claims keep their token.
 
 ## Capture
 
@@ -58,6 +59,11 @@ not captured. The answer is `captured`, `none`, `unknown_link` or `taken`.
 
 `referrals.capture.<adapter>` turns a framework adapter off. A product registers an adapter in
 `CAPTURE_ADAPTERS`, and an arrival names it by `kind`.
+
+The held referral also names `linkKind`, the kind of the link of its token, so the Partner rule of
+`audience` reads no table. After each arrival with a known link, first touch or not, each hook of
+`CAPTURE_HOOKS` runs with the link, the held referral and the outcome. `partners` adds the click of a
+partner link there.
 
 ## Claims
 
