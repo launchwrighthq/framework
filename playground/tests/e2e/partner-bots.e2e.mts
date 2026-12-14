@@ -86,3 +86,22 @@ test('shows the broadcast draft to the partner and to an operator', async ({ pag
   await expect(page.getByRole('tab', { name: 'Broadcasts', selected: true }).first()).toBeVisible();
   await expect(page.getByRole('table', { name: 'Logs' }).getByRole('row').filter({ hasText: BROADCAST })).toBeVisible();
 });
+
+test('draws the users per day of the bot links on the bot page', async ({ page }) => {
+  const { origin } = await enterSeeded(page);
+  await page.goto(`${origin}/links/bots`);
+  await page.getByRole('table', { name: 'Bots' }).getByRole('row').filter({ hasText: ACTIVE }).getByRole('button', { name: 'Row actions' }).click();
+  await page.getByRole('menuitem', { name: 'Open bot page' }).click();
+  // The listener of the seed signed up through the bot link, so the chart has a day.
+  await expect(page.getByRole('region', { name: 'Users per day' }).getByRole('img', { name: 'Users of the bot per UTC day' })).toBeVisible();
+});
+
+test('narrows the Overview to the links of one bot with the bot filter', async ({ page }) => {
+  await enterSeeded(page);
+  const byLink = page.locator('[data-widget="partner.by-link"]');
+  await expect(byLink).toContainText('Video description');
+  await page.getByLabel('Bot', { exact: true }).selectOption({ label: ACTIVE });
+  await expect(page).toHaveURL(/[?&]bot=/);
+  await expect(byLink).toContainText(BOT_LINK);
+  await expect(byLink).not.toContainText('Video description');
+});

@@ -36,8 +36,8 @@ export async function partnerLink(page: Page, linkFor: PartnerLinkFor, leaves: r
  * key. With `campaigns`, it holds a manual EUR campaign and an imported Meta campaign. With `bots`,
  * it holds a bot request, an active bot with a bot link and starts, and a broadcast draft.
  */
-export function programPartner(page: Page, opts: { payout?: boolean; integrations?: boolean; campaigns?: boolean; bots?: boolean } = {}): Promise<{ slug: string; link: string }> {
-  const seed = opts.integrations === true ? 'integrations' : opts.campaigns === true ? 'campaigns' : opts.bots === true ? 'bots' : 'program';
+export function programPartner(page: Page, opts: { payout?: boolean; integrations?: boolean; campaigns?: boolean; bots?: boolean; realtime?: boolean } = {}): Promise<{ slug: string; link: string }> {
+  const seed = opts.integrations === true ? 'integrations' : opts.campaigns === true ? 'campaigns' : opts.bots === true ? 'bots' : opts.realtime === true ? 'realtime' : 'program';
   return seededPartner(page, { for: 'owner', leaves: '', seed, ...(opts.payout === true ? { payout: '1' } : {}) });
 }
 

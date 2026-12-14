@@ -2,6 +2,7 @@
 // holds `partners.bots` and has a Telegram identity creates the bots in Telegram: a `managed_bot`
 // update that no lease waits for fills the pool, and one that a creating lease waits for activates
 // that partner bot. Each step goes through the services and the bot updates, as in production.
+// A listener who opens the bot link on the web and signs up gives the bot one user.
 import { identities, USERS } from '@launchwrighthq/auth';
 import { AUDIT } from '@launchwrighthq/audit';
 import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
@@ -19,11 +20,13 @@ import {
   type PartnerRow,
   setBroadcastTerms,
 } from '@launchwrighthq/partners';
+import { OUTBOX } from '@launchwrighthq/queue';
 import { RBAC } from '@launchwrighthq/rbac';
 import { TELEGRAM, TELEGRAM_BOTS, TELEGRAM_FETCH, TELEGRAM_VAULT } from '@launchwrighthq/telegram';
 import type { FakeTokenVault } from '@launchwrighthq/telegram/bots';
 import { type FakeBotApi, makeUpdate } from '@launchwrighthq/telegram/testing';
 import projectConfig from '../../launchwright.config.ts';
+import { arrive, join } from './partners-seed.mts';
 import { configWith, SYSTEM } from './playground.mts';
 
 const TENANT = DEFAULT_TENANT_ID;
@@ -131,6 +134,8 @@ export interface SeededBots {
   active: PartnerBotRow;
   link: LinkRow;
   readers: number[];
+  /** The app user who signed up through the bot link. */
+  listener: string;
   /** The Telegram bot in the pool. */
   pooled: { id: number; username: string };
   /** The broadcast draft through the active bot. */
@@ -139,7 +144,8 @@ export interface SeededBots {
 
 /**
  * The bots seed of one partner: a pooled bot, a bot request, an active bot with a bot link and
- * three starts (two through the link, one bare), and a broadcast draft through the active bot.
+ * three starts (two through the link, one bare), a listener who signs up through the link, and a
+ * broadcast draft through the active bot.
  */
 export async function seedBots(app: App, partner: PartnerRow, owner: Actor): Promise<SeededBots> {
   runs += 1;
@@ -157,6 +163,8 @@ export async function seedBots(app: App, partner: PartnerRow, owner: Actor): Pro
   await startIn(app, ids.active, first, link.token);
   await startIn(app, ids.active, second, link.token);
   await startIn(app, ids.active, third);
+  const listener = await join(app, await arrive(app, `https://playground.test/?ref=${link.token}`), 'Bot listener');
+  while ((await app.get(OUTBOX).relay()) > 0);
   const broadcast = await app.get(PARTNER_BROADCASTS).create(on, { channel: 'telegram', body: 'A new episode is out tonight.', title: 'New episode', bot: active.id }, owner);
-  return { partner: on, operator, requested, active, link, readers: ids.readers, pooled, broadcast };
+  return { partner: on, operator, requested, active, link, readers: ids.readers, listener, pooled, broadcast };
 }
