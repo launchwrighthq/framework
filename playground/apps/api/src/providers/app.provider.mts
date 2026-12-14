@@ -1,8 +1,10 @@
 import { ABTEST_CATALOG } from '@launchwrighthq/abtests';
+import { APPROVAL_NOTICES, notifyNoticeChannel } from '@launchwrighthq/approvals';
 import { CONFIG_REGISTRY } from '@launchwrighthq/config';
 import { provider } from '@launchwrighthq/kernel';
+import { NOTIFY } from '@launchwrighthq/notify';
 import { FakePixel, PARTNERS, PIXEL_DRIVERS } from '@launchwrighthq/partners';
-import { botDeps, partnersFeature } from '@launchwrighthq/partners/telegram';
+import { botDeps, partnersFeature, telegramNoticeChannel } from '@launchwrighthq/partners/telegram';
 import { PERMISSIONS } from '@launchwrighthq/rbac';
 import { REWARD_KINDS, SHARE_SOURCES } from '@launchwrighthq/referrals';
 import { TELEGRAM_FEATURES } from '@launchwrighthq/telegram';
@@ -16,7 +18,8 @@ import trialFeature from '../telegram/trial.feature.mts';
 /**
  * The bindings of playground: the product permission leaves, the dynamic config registry, the A/B
  * test catalog, the referral reward kind and share source, the fake pixel drivers of the partner
- * integrations, and the Telegram features, with the partner commands when `partners` is on. The `tenancy` provider mounts the tenant middleware
+ * integrations, the Telegram features, with the partner commands when `partners` is on, and the
+ * channel of the staff notice of a new request: `notify` when it is on, else the brand bot. The `tenancy` provider mounts the tenant middleware
  * itself, before the guards.
  * A project replaces a module binding or extends a driver manager here.
  */
@@ -39,5 +42,9 @@ export default provider({
   boot(app) {
     app.get(TELEGRAM_FEATURES).add(startFeature, trialFeature);
     if (app.has(PARTNERS)) app.get(TELEGRAM_FEATURES).add(partnersFeature(botDeps(app)));
+    if (app.has(APPROVAL_NOTICES)) {
+      if (app.has(NOTIFY)) app.get(APPROVAL_NOTICES).use(notifyNoticeChannel(app.get(NOTIFY)));
+      else if (app.has(PARTNERS)) app.get(APPROVAL_NOTICES).use(telegramNoticeChannel(app));
+    }
   },
 });

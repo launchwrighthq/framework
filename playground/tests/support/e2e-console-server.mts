@@ -67,15 +67,15 @@ async function body(req: IncomingMessage): Promise<Uint8Array<ArrayBuffer> | und
 async function api(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const path = req.url ?? '/';
   let answer: Response;
-  const fixture = fixtureAnswer(booted.app, req.method ?? 'GET', new URL(path, `http://127.0.0.1:${port}`));
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(name, value);
+  const fixture = fixtureAnswer(booted.app, new Request(`http://127.0.0.1:${port}${path}`, { method: req.method ?? 'GET', headers }));
   if (fixture !== null) {
     answer = await fixture;
   } else if (path === '/__e2e/sign-in' && req.method === 'GET') {
     const { cookie } = await signedIn(booted.app, ['console.enter']);
     answer = Response.json({ token: cookie.slice(cookie.indexOf('=') + 1) }, { headers: { 'set-cookie': `${cookie}; Path=/; Secure; HttpOnly; SameSite=Lax` } });
   } else {
-    const headers = new Headers();
-    for (const [name, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(name, value);
     const sent = req.method === 'GET' || req.method === 'HEAD' ? undefined : await body(req);
     answer = await booted.hono.fetch(new Request(`http://${hostOf(req)}${path}`, { method: req.method ?? 'GET', headers, ...(sent ? { body: sent } : {}) }));
   }

@@ -2,16 +2,18 @@
 // and in the snapshots, and `GET /__e2e/operator`, which signs in a new operator who holds every
 // leaf, with a two-word name and a named role for the sidebar footer. `GET /__e2e/partner` makes a
 // partner, seeded with `seed=program`, and answers a one-time sign-in link of its partner console.
+// With `seed=offer`, the partner holds one link that gives the welcome credits. `GET /__e2e/join`
+// makes a user of the visitor of the request, as a sign-up does, and signs it in.
 import { ACQUISITIONS, AUDIENCE } from '@launchwrighthq/audience';
-import { SESSIONS, USERS } from '@launchwrighthq/auth';
+import { SESSIONS, USERS, VISITORS } from '@launchwrighthq/auth';
 import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import type { App } from '@launchwrighthq/kernel';
-import { PARTNER_MEMBERS, PARTNER_SIGN_IN, PARTNERS } from '@launchwrighthq/partners';
+import { PARTNER_MEMBERS, PARTNER_SIGN_IN, PARTNER_TRACKING_LINKS, PARTNERS, type PartnerRow } from '@launchwrighthq/partners';
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import seedAudience from '../../packages/db/seeds/audience.mts';
-import { OPERATOR_NAME, OPERATOR_PATH, OPERATOR_ROLE, PARTNER_PATH, type PartnerLinkFor } from './e2e-console.mts';
+import { JOIN_PATH, OFFER_CREDITS, OPERATOR_NAME, OPERATOR_PATH, OPERATOR_ROLE, PARTNER_PATH, type PartnerLinkFor } from './e2e-console.mts';
 import { postbackSink } from './integrations-seed.mts';
-import { seedPartnerProgram } from './partners-seed.mts';
+import { join, seedPartnerProgram } from './partners-seed.mts';
 import { SYSTEM } from './playground.mts';
 
 /** The postback receiver of the app server: each postback lands here, never on the network. */
@@ -28,6 +30,12 @@ export async function seedConsoleData(app: App): Promise<void> {
   await app.get(AUDIENCE).refreshSnapshots();
 }
 
+/** A session of `userId` and its cookie, in the answer `body`. */
+async function sessionAnswer(app: App, userId: string, body: Record<string, unknown>): Promise<Response> {
+  const { token } = await app.get(SESSIONS).create({ tenantId: DEFAULT_TENANT_ID, userId, method: 'fake', place: {} });
+  return Response.json({ ...body, token }, { headers: { 'set-cookie': `__Host-lw_session=${token}; Path=/; Secure; HttpOnly; SameSite=Lax` } });
+}
+
 /** A new operator with every leaf, and the session cookie of the operator. */
 export async function operatorSignIn(app: App, name: string): Promise<Response> {
   const user = await app.get(USERS).create(DEFAULT_TENANT_ID, { displayName: name });
@@ -35,9 +43,22 @@ export async function operatorSignIn(app: App, name: string): Promise<Response> 
   const role = await rbac.createRole(SYSTEM, { slug: `e2e-${user.id.slice(-8)}`, label: OPERATOR_ROLE, tenantId: DEFAULT_TENANT_ID });
   await rbac.grant(SYSTEM, role.id, app.get(PERMISSIONS).all());
   await rbac.assign(SYSTEM, user.id, role.id);
-  const { token } = await app.get(SESSIONS).create({ tenantId: DEFAULT_TENANT_ID, userId: user.id, method: 'fake', place: {} });
-  return Response.json({ userId: user.id, token }, { headers: { 'set-cookie': `__Host-lw_session=${token}; Path=/; Secure; HttpOnly; SameSite=Lax` } });
+  return sessionAnswer(app, user.id, { userId: user.id });
 }
+
+/** A new user of the visitor cookie of `req`, made as a sign-up makes one, with its session cookie. */
+export async function joinVisitor(app: App, req: Request): Promise<Response> {
+  const visitors = app.get(VISITORS);
+  const cookie = visitors.cookieOf(req);
+  const visitor = cookie === undefined ? undefined : await visitors.find(DEFAULT_TENANT_ID, cookie);
+  if (visitor === undefined) return Response.json({ error: 'the request has no visitor cookie of a known visitor' }, { status: 400 });
+  const userId = await join(app, visitor.id, 'Listener');
+  return sessionAnswer(app, userId, { userId });
+}
+
+/** One link of `partner` that gives the welcome credits offer of the playground product. */
+const offerLink = (app: App, partner: PartnerRow) =>
+  app.get(PARTNER_TRACKING_LINKS).create(partner, { name: 'Show notes', offer: { kind: 'welcome_credits', fields: { credits: OFFER_CREDITS }, limit: 10 } }, { userId: partner.ownerId, tenantId: DEFAULT_TENANT_ID, via: 'session' });
 
 /**
  * A new partner and a sign-in link of its console: the 5 min link of the owner, the 4 h link of a
@@ -45,15 +66,16 @@ export async function operatorSignIn(app: App, name: string): Promise<Response> 
  * partner gets the partner program seed of `partners-seed.mts`, with `seed.payout` an open payout,
  * and with `seed.integrations` the integrations seed of `integrations-seed.mts`.
  */
-export async function partnerLink(app: App, linkFor: PartnerLinkFor, leaves: readonly string[], seed = { program: false, payout: false, integrations: false }): Promise<Response> {
+export async function partnerLink(app: App, linkFor: PartnerLinkFor, leaves: readonly string[], seed = { program: false, payout: false, integrations: false, offer: false }): Promise<Response> {
   const users = app.get(USERS);
   const owner = await users.create(DEFAULT_TENANT_ID, { displayName: 'Mila Reyes' });
   const slug = `p-${owner.id.slice(-12)}`;
   const partner = seed.program
     ? (await seedPartnerProgram(app, { ownerId: owner.id, slug, payout: seed.payout, ...(seed.integrations ? { sink: E2E_POSTBACKS } : {}) })).partner
     : await app.get(PARTNERS).create({ tenantId: DEFAULT_TENANT_ID, ownerId: owner.id, slug, name: `Partner ${slug}` }, SYSTEM);
+  const offer = seed.offer ? await offerLink(app, partner) : null;
   const signIn = app.get(PARTNER_SIGN_IN);
-  if (linkFor === 'owner') return Response.json({ slug, url: (await signIn.forUser(DEFAULT_TENANT_ID, owner.id)).url });
+  if (linkFor === 'owner') return Response.json({ slug, url: (await signIn.forUser(DEFAULT_TENANT_ID, owner.id)).url, offerToken: offer?.token ?? null });
   if (linkFor === 'operator') {
     const operator = await users.create(DEFAULT_TENANT_ID, { displayName: OPERATOR_NAME });
     // Each request of the session checks that the operator still holds `partners.login_as`.
@@ -69,13 +91,15 @@ export async function partnerLink(app: App, linkFor: PartnerLinkFor, leaves: rea
   return Response.json({ slug, url: link.url });
 }
 
-/** The answer of an operator sign-in or a partner link request, or null for another path. */
-export function fixtureAnswer(app: App, method: string, url: URL): Promise<Response> | null {
-  if (method !== 'GET') return null;
+/** The answer of an operator sign-in, a visitor sign-up or a partner link request, or null for another path. */
+export function fixtureAnswer(app: App, req: Request): Promise<Response> | null {
+  if (req.method !== 'GET') return null;
+  const url = new URL(req.url);
   if (url.pathname === OPERATOR_PATH) return operatorSignIn(app, url.searchParams.get('name') ?? OPERATOR_NAME);
+  if (url.pathname === JOIN_PATH) return joinVisitor(app, req);
   if (url.pathname !== PARTNER_PATH) return null;
   const leaves = (url.searchParams.get('leaves') ?? '').split(',').filter((l) => l !== '');
   const named = url.searchParams.get('seed');
-  const seed = { program: named === 'program' || named === 'integrations', payout: url.searchParams.get('payout') === '1', integrations: named === 'integrations' };
+  const seed = { program: named === 'program' || named === 'integrations', payout: url.searchParams.get('payout') === '1', integrations: named === 'integrations', offer: named === 'offer' };
   return partnerLink(app, (url.searchParams.get('for') ?? 'owner') as PartnerLinkFor, leaves, seed);
 }
