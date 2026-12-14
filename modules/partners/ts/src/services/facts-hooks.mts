@@ -1,6 +1,8 @@
 // The hooks that write the framework facts, each fact once:
 // - link.clicked: an arrival through the token of a partner link (a capture hook of `referrals`).
 // - user.registered: a new user with a claim through a partner link (a user-created hook of `auth`).
+//   The offer of the link goes to the user in the same transaction.
+// - checkout.started: `payments.checkout_started` of a user of a partner, once per order.
 // - user.paid_first, user.paid: `payments.settled` of a user of a partner.
 // - user.returning: `auth.user_active` on a day after the day of the claim.
 // - content.started_first, content.completed: the content events that the product reports.
@@ -13,6 +15,7 @@ import { and, eq } from 'drizzle-orm';
 import { attributionOf, type FactService } from './facts.mts';
 import type { GoalEvaluator } from './goals-evaluator.mts';
 import type { PartnerLinkService } from './links.mts';
+import type { OfferService } from './offers.mts';
 import type { TargetRef } from './registries.mts';
 
 /** One event of the outbox of `queue`, with the fields that the hooks read. */
@@ -40,6 +43,16 @@ export interface SettledLike {
   trial: boolean;
 }
 
+/** The fields of `payments.checkout_started` that the checkout fact reads. */
+export interface CheckoutLike {
+  orderId: string;
+  paymentId: string;
+  driver: string;
+  amount: { currency: string; minor: string };
+  subject: { type: string; id: string };
+  mode: string;
+}
+
 export interface ContentEvent {
   tenantId: string;
   userId: string;
@@ -52,6 +65,7 @@ export interface FactHookDeps {
   facts: FactService;
   evaluator: GoalEvaluator;
   links: PartnerLinkService;
+  offers: OfferService;
 }
 
 const utcDay = (d: Date): string => d.toISOString().slice(0, 10);
@@ -72,12 +86,13 @@ export class FactHooks {
     return { name: 'partners.click', arrived: (ctx) => this.arrived(ctx) };
   }
 
-  /** `user.registered` of a new user with a claim through a partner link, then the goals of the user. */
+  /** `user.registered` of a new user with a claim through a partner link, the offer of the link, then the goals of the user. */
   async registered(tx: Db, tenantId: string, userId: string): Promise<void> {
     const found = await attributionOf(tx, tenantId, userId);
     if (found === null) return;
     const payload = { ...(found.clickId !== null ? { clickId: found.clickId } : {}), ...(found.params !== null ? { params: found.params } : {}) };
     await this.deps.facts.record({ tenantId, partnerId: found.partnerId, userId, kind: 'user.registered', linkId: found.linkId, payload }, { tx });
+    await this.deps.offers.take(tenantId, userId, found, { tx });
     await this.deps.evaluator.evaluate(tx, { tenantId, partnerId: found.partnerId, userId, linkId: found.linkId });
   }
 
@@ -117,6 +132,17 @@ export class FactHooks {
     });
   }
 
+  /** `checkout.started` once per order of a user of a partner. */
+  async checkout(tenantId: string, c: CheckoutLike, at: Date): Promise<void> {
+    if (c.subject.type !== 'user') return;
+    await this.db.transaction(async (tx) => {
+      const found = await attributionOf(tx, tenantId, c.subject.id);
+      if (found === null) return;
+      const payload = { orderId: c.orderId, paymentId: c.paymentId, driver: c.driver, mode: c.mode, amountMinor: Number(c.amount.minor), currency: c.amount.currency };
+      await this.deps.facts.record({ tenantId, partnerId: found.partnerId, userId: c.subject.id, linkId: found.linkId, kind: 'checkout.started', subject: c.orderId, payload, at }, { tx });
+    });
+  }
+
   /** `user.returning` on the first active day after the day of the claim. */
   async active(tenantId: string, userId: string, day: string): Promise<void> {
     await this.db.transaction(async (tx) => {
@@ -152,6 +178,10 @@ export class FactHooks {
         const t = tenant(env);
         if (t !== null) await this.paid(t, env.payload, new Date(env.occurred_at));
       }, { name: 'partners.facts.paid' }),
+      outbox.on<CheckoutLike>('payments.checkout_started', async (env) => {
+        const t = tenant(env);
+        if (t !== null) await this.checkout(t, env.payload, new Date(env.occurred_at));
+      }, { name: 'partners.facts.checkout' }),
       outbox.on<{ userId: string; day: string }>('auth.user_active', async (env) => {
         const t = tenant(env);
         if (t !== null) await this.active(t, env.payload.userId, env.payload.day);

@@ -13,6 +13,7 @@ import { mountDeliveryTwins } from '../http/deliveries.mts';
 import { mountEventTwins } from '../http/events.mts';
 import { mountGoalTwins } from '../http/goals.mts';
 import { mountIntegrationTwins } from '../http/integrations.mts';
+import { mountLinkPageTwins } from '../http/link-page.mts';
 import { mountLinkTwins } from '../http/links.mts';
 import { mountOverviewTwins } from '../http/overview.mts';
 import { mountPaymentTwins } from '../http/payments.mts';
@@ -45,10 +46,11 @@ export {
  * The route tables of the partner console. Call it after `app.boot()`.
  * - Twin routes under `/v1/partner-console` for a member with the leaf of the page, and the same
  *   handlers at `/v1/console/partners/:slug` for an operator with `partners.read` or
- *   `partners.write`: `/members`, `/overview`, `/links`, `/campaigns`, `/goals`, `/events`, `/users`,
- *   `/bots` (switch `bots`), `/broadcasts` (switch `broadcasts`), `/payments` (switch `payments`),
- *   `/settlements` with its quote and request, and `/requests/:id/withdraw`, `/integrations`,
- *   `/deliveries`, `/tags`, and with `partnerApiProvider` `/api-access`, `/api-keys`, `/apps` and `/api-docs`. An operator reads the money pages and
+ *   `partners.write`: `/members`, `/overview`, `/links` and `/links/:id/page`, `/campaigns`,
+ *   `/goals`, `/events`, `/users`, `/bots` (switch `bots`), `/broadcasts` (switch `broadcasts`),
+ *   `/payments` (switch `payments`), `/settlements` with its quote and request, and
+ *   `/requests/:id/withdraw`, `/integrations`, `/deliveries`, `/tags`, and with `partnerApiProvider`
+ *   `/api-access`, `/api-keys`, `/apps` and `/api-docs`. An operator reads the money pages and
  *   never requests or withdraws.
  * - Partner session only: `GET /me`, `GET /sessions`, `POST /sessions/:id/sign-out`,
  *   `POST /sessions/sign-out-others`, `GET` and `PUT /preferences/:key` under `/v1/partner-console`.
@@ -62,6 +64,7 @@ export function partnerConsoleRoutes(app: App): ModuleRouteTable[] {
     t.mountTwin('/members/:id', removeMember, { leaf: 'members.write', operator: 'partners.write' });
     mountOverviewTwins(t);
     mountLinkTwins(t);
+    mountLinkPageTwins(t);
     mountBotTwins(t);
     mountCampaignTwins(t);
     mountGoalTwins(t);

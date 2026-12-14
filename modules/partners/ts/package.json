@@ -13,6 +13,7 @@
     "./console": "./src/console/index.mts",
     "./console/react": "./src/console/services/pages.mts",
     "./client": "./src/client/index.mts",
+    "./client/react": "./src/client/services/react.mts",
     "./telegram": "./src/telegram/index.mts",
     "./vite": "./src/vite/index.mts"
   },

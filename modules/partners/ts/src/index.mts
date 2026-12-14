@@ -1,7 +1,9 @@
 // The public API of @launchwrighthq/partners.
 export { googleServiceAccountOf, type PartnersConfig, partnersConfig, type PartnerSwitches, switchesConfig } from './config.mts';
 export { memberAdded, type MemberPayload, memberRemoved, partnerCreated, type PartnerPayload, partnerStateChanged, type PartnerStatePayload } from './events.mts';
+export { getGoalPrompt } from './http/app.mts';
 export { getPartnerMe, postConsoleLink } from './http/console-link.mts';
+export { getPendingPixels } from './http/pixels.mts';
 export { campaignsPermissions, partnersPermissions } from './permissions.mts';
 export { partnersProvider } from './provider.mts';
 export { partnersRoutes } from './routes.mts';
@@ -19,6 +21,8 @@ export {
   campaignTables,
 } from './schema.mts';
 export {
+  type AppPixelRow,
+  appPixels,
   type AttemptRow,
   type DeliveryRow,
   deliveries,
@@ -103,7 +107,9 @@ export {
 } from './services/partners.mts';
 export { LOGIN_AS_IDLE_MS, type LinkMinter, PARTNER_LINK_KINDS, PARTNER_LINKS, type SignInDeps, type SignInLink, PartnerSignIn } from './services/sign-in.mts';
 export { type Attribution, attributionOf, type FactHook, type FactQuery, FactService, type NewFact } from './services/facts.mts';
-export { type ContentEvent, type FactEnvelope, FactHooks, type FactOutbox } from './services/facts-hooks.mts';
+export { type CheckoutLike, type ContentEvent, type FactEnvelope, FactHooks, type FactOutbox } from './services/facts-hooks.mts';
+export { type AppPixel, type AppPixelEvent, AppPixelService } from './services/app-pixels.mts';
+export { checkGateCounter, counterOptions, type DuePrompt, GoalPromptService } from './services/counters.mts';
 export { FRAMEWORK_FACT_KINDS, goalKind, goalNumberOf } from './services/facts-kinds.mts';
 export { PartnerPaymentService } from './services/facts-payments.mts';
 export { PartnerUserService } from './services/facts-users.mts';
@@ -115,6 +121,7 @@ export { claimAttribution, LedgerService, type PartnerAttribution, type SharePay
 export { type Balance, balanceOf } from './services/ledger-read.mts';
 export { LEDGER_TASK, type PaymentEnvelope, type PaymentFeed, paymentHandlers, type RefundedPayment, runLedger } from './services/ledger-job.mts';
 export { type LinkInput, type LinkPatch, LINKS_MAX, PartnerLinkService } from './services/links.mts';
+export { OfferService, type TakenOffer } from './services/offers.mts';
 export { PAYOUT_KIND, PayoutService } from './services/payouts.mts';
 export {
   type Intervals,
@@ -131,7 +138,7 @@ export {
   PARTNER_TERMS,
 } from './services/payouts-setup.mts';
 export { frameworkRails, manualRail, type PayoutRail, RailRegistry, STABLECOIN_RAILS } from './services/rails.mts';
-export type { ContentTarget, FactKind, Funnel, FunnelStep, GoalCondition, OfferKind, PaymentLabel, PaymentRef, TargetRef, UserColumn } from './services/registries.mts';
+export type { ContentTarget, FactKind, Funnel, FunnelStep, GoalCondition, OfferKind, PaymentLabel, PaymentRef, TargetRef, UsageCounter, UserColumn } from './services/registries.mts';
 export { partnerSourceRule, registerPartnerSource } from './services/registries-audience.mts';
 export {
   CONTENT_TARGETS,
@@ -142,14 +149,18 @@ export {
   GOAL_EVALUATOR,
   GOAL_GUARDS,
   OFFER_KINDS,
+  PARTNER_APP_PIXELS,
   PARTNER_FACT_HOOKS,
   PARTNER_FACTS,
   PARTNER_FUNNELS,
   PARTNER_GOALS,
   PARTNER_LINKS as PARTNER_TRACKING_LINKS,
+  PARTNER_OFFERS,
   PARTNER_PAYMENTS,
+  PARTNER_PROMPTS,
   PARTNER_USERS,
   PAYMENT_LABELS,
+  USAGE_COUNTERS,
   USER_COLUMNS,
 } from './services/registries-tokens.mts';
 export { type PartnerRequestKind, type QueuedRequest, type RequestKindEntry, RequestKindRegistry, type RequestQueue } from './services/requests.mts';

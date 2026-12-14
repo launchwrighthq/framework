@@ -21,6 +21,7 @@ export type {
   ClaimRewardsAnswer,
   InviteAnswer,
   InviteCountersAnswer,
+  InviteOffer,
   KindAmounts,
   PersonAnswer,
   ReferralPerson,

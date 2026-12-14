@@ -25,7 +25,7 @@ columns and payment labels, and the leaves of its own partner pages.
 | Accounts | token `PARTNER_ACCOUNTS` (`AccountResolver`): `resolve`, `telegramUser`; `telegramHandle` |
 | Links | token `PARTNER_TRACKING_LINKS` (`PartnerLinkService`): `create`, `update`, `archive`, `restore`, `purge`, `list`, `get`; `LINKS_MAX` |
 | Facts and goals | tokens `PARTNER_FACTS` (`FactService`), `PARTNER_FACT_HOOKS` (`FactHooks`), `PARTNER_GOALS` (`GoalService`), `GOAL_EVALUATOR` (`GoalEvaluator`), `PARTNER_FUNNELS`, `PARTNER_USERS`, `PARTNER_PAYMENTS`; `FRAMEWORK_FACT_KINDS`, `FRAMEWORK_GOAL_CONDITIONS`, `LINK_FUNNEL` |
-| Registries | `CONTENT_TARGETS`, `OFFER_KINDS`, `GOAL_CONDITIONS`, `FACT_KINDS`, `FUNNELS`, `USER_COLUMNS`, `PAYMENT_LABELS`, `FACT_HOOKS`, `GOAL_GUARDS`; `registerPartnerSource` for the Partner source of `audience` |
+| Registries | `CONTENT_TARGETS`, `OFFER_KINDS`, `GOAL_CONDITIONS`, `FACT_KINDS`, `FUNNELS`, `USER_COLUMNS`, `PAYMENT_LABELS`, `USAGE_COUNTERS`, `FACT_HOOKS`, `GOAL_GUARDS`; `registerPartnerSource` for the Partner source of `audience` |
 | Money | tokens `PARTNER_TERMS` (`TermsService`), `PARTNER_LEDGER` (`LedgerService`), `PARTNER_PAYOUTS` (`PayoutService`), `PARTNER_RAILS` (`RailRegistry`), `PARTNER_REQUEST_KINDS`, `PARTNER_REQUEST_QUEUE`, `PARTNER_ATTRIBUTION`, `PARTNER_PAYMENT_FEED`; `paymentHandlers`, `runLedger`, `moneyConfig` |
 | Integrations | tokens `PARTNER_INTEGRATIONS` (`IntegrationService`), `PARTNER_POSTBACKS` (`PostbackService`), `PARTNER_DELIVERIES` (`DeliveryService`), `PARTNER_TAGS` (`TagService`); ports `POSTBACK_TRANSPORT`, `CREDENTIAL_BOX`, `DELIVERY_QUEUE`, `PIXEL_DRIVERS`, `PIXEL_IDENTITY`; job `partners.deliver` (`deliverJob`); tasks `RECONCILE_TASK`, `RETENTION_TASK`; `INTEGRATIONS_MAX`, `POSTBACKS_MAX`, `POSTBACK_FIELDS`, `TAGS_MAX`, `TAGS_PER_ROW_MAX` |
 | Pixel drivers | kind `partners.pixel`: `FakePixel`, `MetaCapiPixel` (`meta-capi`), `TiktokEventsPixel` (`tiktok-events`), `GoogleDataManagerPixel` (`google-data-manager`), `Ga4MeasurementPixel` (`ga4-measurement`); the contract suite `pixelContract` in `@launchwrighthq/partners/testing` |
@@ -289,6 +289,8 @@ sessions of the owner.
 |---|---|---|---|
 | `partners.console-link` | POST | `/v1/partners/console-link` | `{ url, expiresAt, slug, role }`; 404 `partners.partner.none` for a user of no active partner |
 | `partners.me` | GET | `/v1/partners/me` | `{ partnerConsole, role, slug, name }` |
+| `partners.pixels` | GET | `/v1/partners/pixels` | `{ pixels }`: the pixel integrations of the partner of the user, each with the events that no earlier call gave (`PARTNER_APP_PIXELS`) |
+| `partners.prompt` | GET | `/v1/partners/prompt` | `{ prompt }`: the goal prompt of the link of the user when it is due, else null (`PARTNER_PROMPTS`) |
 
 `partnerConsoleRoutes(app)` gives three route tables. Call it after boot.
 

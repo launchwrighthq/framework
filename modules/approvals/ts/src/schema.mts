@@ -33,6 +33,8 @@ export const requests = table(
     /** The error of the last failed `apply`. Cleared when the request is approved. */
     lastError: col.text().nullable(),
     lastErrorAt: col.timestamp().nullable(),
+    /** The user ids that got the staff notice of the new request. A user id enters with its send. */
+    noticesSent: col.json<string[]>().default([]),
     createdAt: col.createdAt(),
     updatedAt: col.updatedAt(),
     /** When the request left `pending`. */

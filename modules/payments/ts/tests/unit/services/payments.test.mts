@@ -96,6 +96,17 @@ describe('checkout', () => {
     expect(row).toMatchObject({ state: 'failed', lastError: 'provider down' });
   });
 
+  it('writes one checkout started event per new order and none for a retry', async () => {
+    const { order } = await buy();
+    await service.retry(order.id, 'card');
+    expect((await outbox()).map((e) => [e.name, e.payload.orderId])).toEqual([['payments.checkout_started', order.id]]);
+  });
+
+  it('writes no checkout started event when the order is refused before the driver runs', async () => {
+    await failure(buy([{ feature: 'Bad Feature' }]));
+    expect(await outbox()).toEqual([]);
+  });
+
   it('refuses a driver that is not configured, a bad feature and a price that is not an integer', async () => {
     expect((await failure(service.checkout({ subject: USER, driver: 'stripe', price: { currency: 'USD', minor: 1 }, title: 't' }))).code).toBe('payments.driver.unknown');
     expect((await failure(buy([{ feature: 'Bad Feature' }]))).code).toBe('payments.feature.invalid');
@@ -130,6 +141,11 @@ describe('settlement', () => {
     await deliver(event(payment.providerRef as string));
     expect(await outbox()).toEqual([
       {
+        name: 'payments.checkout_started',
+        tenantId: TENANT,
+        payload: { orderId: order.id, paymentId: payment.id, driver: 'fake', amount: { currency: 'USD', minor: '999' }, subject: { type: 'user', id: 'u1' }, mode: 'payment' },
+      },
+      {
         name: 'payments.settled',
         tenantId: TENANT,
         payload: { orderId: order.id, paymentId: payment.id, driver: 'fake', providerRef: payment.providerRef, amount: { currency: 'USD', minor: '999' }, subject: { type: 'user', id: 'u1' }, mode: 'payment', duplicate: false, renewal: false, trial: false },
@@ -155,7 +171,7 @@ describe('settlement', () => {
     const [row] = await db.select().from(payments);
     expect(row?.state).toBe('pending');
     expect(row?.lastError).toContain('expected 999 USD');
-    expect(await outbox()).toEqual([]);
+    expect((await outbox()).map((e) => e.name)).toEqual(['payments.checkout_started']);
   });
 
   it('answers unknown for a ref that no payment holds, and records no dedupe row for it', async () => {
@@ -169,7 +185,7 @@ describe('settlement', () => {
     await deliver(event('fake_second'));
     expect(await service.getOrder(TENANT, order.id)).toMatchObject({ state: 'paid', paidPaymentId: payment.id });
     expect((await service.getPayment(TENANT, second?.id as string))?.state).toBe('succeeded');
-    expect((await outbox()).map((e) => e.payload.duplicate)).toEqual([false, true]);
+    expect((await outbox()).filter((e) => e.name === 'payments.settled').map((e) => e.payload.duplicate)).toEqual([false, true]);
   });
 
   it('moves a payment through failed and expired, and ignores a change the rules do not allow', async () => {
@@ -257,7 +273,7 @@ describe('subscriptions', () => {
     await deliver({ id: 'evt_cancel', type: 'payment.updated', orderId: order.id, subscription: { ref: 'sub_1', state: 'canceled', periodEnd: new Date(Date.now() - 1000).toISOString() } });
     expect(await entitlements.has(USER, 'pro')).toBe(false);
     expect((await service.getOrder(TENANT, order.id))?.subscriptionState).toBe('canceled');
-    expect((await outbox()).map((e) => e.name)).toEqual(['payments.settled', 'payments.subscription_updated', 'payments.subscription_updated', 'payments.subscription_updated', 'payments.subscription_updated', 'payments.subscription_updated']);
+    expect((await outbox()).map((e) => e.name)).toEqual(['payments.checkout_started', 'payments.settled', 'payments.subscription_updated', 'payments.subscription_updated', 'payments.subscription_updated', 'payments.subscription_updated', 'payments.subscription_updated']);
   });
 
   it('lets the subject cancel its own subscription, and needs payments.refund for anyone else', async () => {

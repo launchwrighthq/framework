@@ -78,6 +78,7 @@ import projectConfig from '../../../launchwright.config.ts';
 import appProvider from './providers/app.provider.mts';
 import { notesProvider } from './modules/notes/index.mts';
 import { notificationsProvider } from './modules/notifications/index.mts';
+import { podcastPartnerProvider } from './domain/partners/registries.mts';
 import projectRoutes from './routes.mts';
 
 /** The project root: the folder of `launchwright.config.ts`. */
@@ -143,7 +144,7 @@ export const MODULE_PROVIDERS: Provider[] = [
 ];
 
 /** The providers of the project: the app bindings, then the provider of each domain module. */
-export const APP_PROVIDERS: Provider[] = [appProvider, notesProvider, notificationsProvider];
+export const APP_PROVIDERS: Provider[] = [appProvider, notesProvider, notificationsProvider, podcastPartnerProvider];
 
 export interface PlaygroundOptions {
   /** The environment of `drivers.<env>` (default `local`). */

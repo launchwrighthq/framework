@@ -12,6 +12,10 @@ export const OPERATOR_ROLE = 'Support lead';
 
 /** The path of the partner link fixture of the app server. */
 export const PARTNER_PATH = '/__e2e/partner';
+/** The path that makes a user of the visitor of the request and signs it in. */
+export const JOIN_PATH = '/__e2e/join';
+/** The credits of the welcome credits offer of the `seed=offer` link. */
+export const OFFER_CREDITS = 25;
 /** Whose link the partner fixture mints: the owner, a new member, or an operator's Log in as. */
 export type PartnerLinkFor = 'owner' | 'member' | 'operator';
 /** The host of the partner console (config `partners.host`). A `.localhost` name reaches this machine. */
@@ -37,15 +41,20 @@ export function programPartner(page: Page, opts: { payout?: boolean; integration
   return seededPartner(page, { for: 'owner', leaves: '', seed, ...(opts.payout === true ? { payout: '1' } : {}) });
 }
 
-async function seededPartner(page: Page, params: Record<string, string>): Promise<{ slug: string; link: string }> {
+/** A partner whose link `offerToken` gives the welcome credits, and the link of its owner. */
+export function offerPartner(page: Page): Promise<{ slug: string; link: string; offerToken: string | null }> {
+  return seededPartner(page, { for: 'owner', leaves: '', seed: 'offer' });
+}
+
+async function seededPartner(page: Page, params: Record<string, string>): Promise<{ slug: string; link: string; offerToken: string | null }> {
   const query = new URLSearchParams(params);
   const answer = await page.request.get(`${PARTNER_PATH}?${query.toString()}`);
   if (!answer.ok()) throw new Error(`${PARTNER_PATH} answered ${answer.status()}: ${await answer.text()}`);
-  const { slug, url } = (await answer.json()) as { slug: string; url: string | null };
+  const { slug, url, offerToken } = (await answer.json()) as { slug: string; url: string | null; offerToken?: string | null };
   if (url === null) throw new Error('the partner link has no address: config partners.host is not set');
   const link = new URL(url);
   if (link.host !== PARTNER_HOST) throw new Error(`the partner link points at ${link.host}, not at ${PARTNER_HOST}`);
-  return { slug, link: `http://${PARTNER_HOST}:${new URL(answer.url()).port}${link.pathname}${link.hash}` };
+  return { slug, link: `http://${PARTNER_HOST}:${new URL(answer.url()).port}${link.pathname}${link.hash}`, offerToken: offerToken ?? null };
 }
 
 /** Signs in a new operator who holds every leaf. Gives its user id. */

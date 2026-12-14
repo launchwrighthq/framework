@@ -652,6 +652,27 @@ export type PartnerApiKeyRow = typeof partnerApiKeys.$inferSelect;
 /** The tables of the partner API. */
 export const partnerApiTables = [partnerApiKeys, partnerApiConfirmations];
 
+/**
+ * One fact that the browser pixel of the app fired for one pixel integration. The app asks for the
+ * events of its user, and the insert of this row gives each event once, also on a second replica.
+ */
+export const appPixels = table(
+  'partners',
+  'app_pixels',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    partnerId: uuid().notNull(),
+    integrationId: uuid().notNull(),
+    factId: uuid().notNull(),
+    userId: uuid().notNull(),
+    sentAt: col.createdAt(),
+  },
+  (t) => [uniqueIndex('partners_app_pixels_fact').on(t.integrationId, t.factId), index('partners_app_pixels_user').on(t.userId, t.sentAt)],
+);
+
+export type AppPixelRow = typeof appPixels.$inferSelect;
+
 /** Where the spend of a campaign comes from: typed by the partner, or fed by the network of its ads. */
 export const CAMPAIGN_SPEND_SOURCES = ['manual', 'imported'] as const;
 export type CampaignSpendSource = (typeof CAMPAIGN_SPEND_SOURCES)[number];
@@ -968,4 +989,4 @@ export type PartnerBroadcastTemplateRow = typeof partnerBroadcastTemplates.$infe
 export const broadcastTables = [partnerBroadcasts, partnerBroadcastTemplates];
 
 /** Every table of the module. */
-export const partnersTables = [partners, members, ...moneyTables, ...growthTables, ...integrationTables, ...partnerApiTables, ...campaignTables, ...botTables, ...broadcastTables];
+export const partnersTables = [partners, members, ...moneyTables, ...growthTables, ...integrationTables, ...partnerApiTables, ...campaignTables, appPixels, ...botTables, ...broadcastTables];

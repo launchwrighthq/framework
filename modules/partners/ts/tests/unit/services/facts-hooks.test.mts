@@ -3,7 +3,7 @@ import { fakeClock } from '@launchwrighthq/testing';
 import { and, asc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { facts, type LinkRow, type PartnerRow } from '../../../src/schema.mts';
-import type { FactEnvelope, SettledLike } from '../../../src/services/facts-hooks.mts';
+import type { CheckoutLike, FactEnvelope, SettledLike } from '../../../src/services/facts-hooks.mts';
 import { PARTNER_FACT_HOOKS, PARTNER_GOALS } from '../../../src/services/registries-tokens.mts';
 import { type GrowthApp, growthApp, SYSTEM, TENANT } from '../../support/growth.mts';
 
@@ -99,6 +99,33 @@ describe('FactHooks.paid', () => {
   });
 });
 
+const started = (userId: string, orderId: string): CheckoutLike => ({
+  orderId,
+  paymentId: `payment-${orderId}`,
+  driver: 'fake',
+  amount: { currency: 'USD', minor: '1500' },
+  subject: { type: 'user', id: userId },
+  mode: 'payment',
+});
+
+describe('FactHooks.checkout', () => {
+  it('writes checkout.started once per order of a user of a partner', async () => {
+    const userId = await joined();
+    const hooks = t.app.get(PARTNER_FACT_HOOKS);
+    await hooks.checkout(TENANT, started(userId, 'o1'), AT);
+    await hooks.checkout(TENANT, started(userId, 'o1'), AT);
+    await hooks.checkout(TENANT, started(userId, 'o2'), AT);
+    expect((await kindsOf(userId)).filter((k) => k.startsWith('checkout.'))).toEqual(['checkout.started:o1', 'checkout.started:o2']);
+  });
+
+  it('writes nothing for an order of no user of a partner', async () => {
+    const other = (await t.signUp('stranger')).userId;
+    await t.app.get(PARTNER_FACT_HOOKS).checkout(TENANT, started(other, 'o1'), AT);
+    await t.app.get(PARTNER_FACT_HOOKS).checkout(TENANT, { ...started(other, 'o2'), subject: { type: 'org', id: other } }, AT);
+    expect(await kindsOf(other)).toEqual([]);
+  });
+});
+
 describe('FactHooks.active', () => {
   it('writes user.returning once on a day after the day of the claim', async () => {
     const userId = await joined();
@@ -134,7 +161,8 @@ describe('FactHooks.listen', () => {
     });
     const userId = await joined();
     await handlers.get('payments.settled')?.({ tenant_id: TENANT, occurred_at: '2026-12-13T10:00:00Z', payload: settled(userId, 'p9') });
-    expect(await kindsOf(userId)).toEqual(expect.arrayContaining(['user.paid:p9', 'user.paid_first']));
+    await handlers.get('payments.checkout_started')?.({ tenant_id: TENANT, occurred_at: '2026-12-13T09:59:00Z', payload: started(userId, 'o9') });
+    expect(await kindsOf(userId)).toEqual(expect.arrayContaining(['checkout.started:o9', 'user.paid:p9', 'user.paid_first']));
     release();
     expect(handlers.size).toBe(0);
   });

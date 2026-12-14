@@ -7,6 +7,7 @@ import type {
   ClaimRewardsAnswer,
   InviteAnswer,
   InviteCountersAnswer,
+  InviteOffer,
   KindAmounts,
   PersonAnswer,
   ReferralPerson,
@@ -120,12 +121,18 @@ function level(v: unknown, p: string): TreeLevel {
   return { depth: num(o.depth, `${p}.depth`), rate: num(o.rate, `${p}.rate`), people: num(o.people, `${p}.people`), pending: num(o.pending, `${p}.pending`), earned: amounts(o.earned, `${p}.earned`) };
 }
 
+/** The offer of an invitee: a kind, a label and the fields of the kind. */
+function inviteOffer(v: unknown, p: string): InviteOffer {
+  const o = obj(v, p);
+  return { kind: str(o.kind, `${p}.kind`), label: str(o.label, `${p}.label`), fields: obj(o.fields, `${p}.fields`) };
+}
+
 export function parseInvite(v: unknown): InviteAnswer {
   const o = obj(v, 'invite');
   return {
     token: str(o.token, 'token'),
     share: shareLinks(o.share, 'share'),
-    offer: strOrNull(o.offer, 'offer'),
+    offer: o.offer === null ? null : inviteOffer(o.offer, 'offer'),
     joined: num(o.joined, 'joined'),
     waiting: num(o.waiting, 'waiting'),
     opened: num(o.opened, 'opened'),

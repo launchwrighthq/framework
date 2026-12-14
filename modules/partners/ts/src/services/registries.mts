@@ -1,5 +1,5 @@
 // The product rules of the partner program: content targets, offers, goal conditions, fact kinds,
-// funnels, user columns and payment labels. Each registry refuses a second entry of one name with
+// funnels, user columns, payment labels and usage counters. Each registry refuses a second entry of one name with
 // `partners.<what>.duplicate`. A product registers its entries in `register()` after
 // `partnersProvider`, so no module holds a product word.
 import type { Db } from '@launchwrighthq/db';
@@ -55,6 +55,8 @@ export interface OfferClaim {
   partnerId: string;
   linkId: string;
   userId: string;
+  /** The referral claim of the user. A user takes one offer per claim, so it keys a write that must happen once. */
+  claimId: string;
   fields: Record<string, unknown>;
   target: TargetRef | null;
 }
@@ -133,6 +135,13 @@ export interface PaymentLabel {
   readonly name: string;
   /** A label per payment id. The first registry entry that names a payment wins. */
   labels(ctx: { db: Db; tenantId: string }, payments: readonly PaymentRef[]): Promise<Map<string, string>>;
+}
+
+/** A usage count of one user in the product, such as the items opened. The goal prompt of a link can wait on one. */
+export interface UsageCounter {
+  readonly name: string;
+  readonly label: string;
+  read(ctx: { db: Db; tenantId: string }, userId: string): Promise<number>;
 }
 
 /** An empty registry of `partners`: its error codes are `partners.<what>.duplicate` and `partners.<what>.unknown`. */

@@ -13,11 +13,14 @@ import { usePartnerScope } from './scope.tsx';
 export interface LinkOptions {
   targets: Array<{ name: string; label: string; position: { label: string; max: number } | null }>;
   offers: Array<{ name: string; label: string; needsTarget: boolean }>;
+  counters: Array<{ name: string; label: string }>;
   params: string[];
 }
 
 type Param = LinkView['params'][number];
 type Prompt = NonNullable<LinkView['goalPrompt']>;
+/** The offer that the dialog writes: the view of a link adds the users who took it. */
+type Offer = Omit<NonNullable<LinkView['offer']>, 'taken'>;
 
 export const LINK_REFUSALS: Record<string, string> = {
   'partners.link.name': 'A link name has 1 to 40 characters.',
@@ -32,6 +35,7 @@ export const LINK_REFUSALS: Record<string, string> = {
   'partners.link.offer_target': 'This offer needs a link with a target.',
   'partners.link.offer_house': 'A house partner gives no offer.',
   'partners.link.opens_telegram': 'Only a link with a target opens in Telegram.',
+  'partners.link.goal_prompt_counter': 'That usage counter does not exist.',
 };
 
 const FACES: Record<string, string> = { web: 'Web', app: 'Mini App', bot: 'Bot' };
@@ -84,10 +88,10 @@ function TargetPick({ options, value, onChange }: { options: LinkOptions; value:
   );
 }
 
-function OfferPick({ options, value, onChange }: { options: LinkOptions; value: LinkView['offer']; onChange: (o: LinkView['offer']) => void }): ReactNode {
+function OfferPick({ options, value, onChange }: { options: LinkOptions; value: Offer | null; onChange: (o: Offer | null) => void }): ReactNode {
   const [fields, setFields] = useState(JSON.stringify(value?.fields ?? {}));
   const kinds = [{ value: '', label: 'No offer' }, ...options.offers.map((o) => ({ value: o.name, label: o.label }))];
-  const set = (patch: Partial<NonNullable<LinkView['offer']>>): void => onChange({ kind: value?.kind ?? '', fields: value?.fields ?? {}, limit: value?.limit ?? null, ...patch });
+  const set = (patch: Partial<Offer>): void => onChange({ kind: value?.kind ?? '', fields: value?.fields ?? {}, limit: value?.limit ?? null, ...patch });
   const parseFields = (text: string): void => {
     setFields(text);
     try {
@@ -123,7 +127,7 @@ const ASKS = [
   { value: 'telegram', label: 'Connect Telegram' },
 ];
 
-function PromptPick({ value, onChange }: { value: Prompt | null; onChange: (p: Prompt | null) => void }): ReactNode {
+function PromptPick({ options, value, onChange }: { options: LinkOptions; value: Prompt | null; onChange: (p: Prompt | null) => void }): ReactNode {
   const set = (patch: Partial<Prompt>): void => onChange({ ask: value?.ask ?? 'pwa', perDay: value?.perDay ?? 2, rank: value?.rank ?? 0, gate: value?.gate ?? null, ...patch });
   return (
     <fieldset className="lw-partners-fieldset">
@@ -133,11 +137,11 @@ function PromptPick({ value, onChange }: { value: Prompt | null; onChange: (p: P
         <>
           <Input label="Prompts per day" type="number" min={1} max={24} value={value.perDay} onChange={(e) => set({ perDay: Number(e.currentTarget.value) })} />
           <Input label="Rank" hint="Lower asks first." type="number" min={0} max={99} value={value.rank} onChange={(e) => set({ rank: Number(e.currentTarget.value) })} />
-          <Input
+          <Select
             label="Gate on"
-            hint="A usage counter of the product. Empty: no gate."
+            options={[{ value: '', label: 'No gate' }, ...options.counters.map((c) => ({ value: c.name, label: c.label }))]}
             value={value.gate?.counter ?? ''}
-            onChange={(e) => set({ gate: e.currentTarget.value === '' ? null : { counter: e.currentTarget.value, atLeast: value.gate?.atLeast ?? 1 } })}
+            onChange={(e) => set({ gate: e.target.value === '' ? null : { counter: e.target.value, atLeast: value.gate?.atLeast ?? 1 } })}
           />
           {value.gate !== null ? (
             <Input label="Threshold" type="number" min={1} value={value.gate.atLeast} onChange={(e) => set({ gate: { counter: value.gate?.counter ?? '', atLeast: Number(e.currentTarget.value) } })} />
@@ -173,7 +177,7 @@ interface Draft {
   kind: LinkView['kind'];
   target: LinkView['target'];
   opensTelegram: boolean;
-  offer: LinkView['offer'];
+  offer: Offer | null;
   goalPrompt: LinkView['goalPrompt'];
   params: Param[];
 }
@@ -183,7 +187,7 @@ const draftOf = (link: LinkView | undefined): Draft => ({
   kind: link?.kind ?? 'direct',
   target: link?.target ?? null,
   opensTelegram: link?.opensTelegram ?? false,
-  offer: link?.offer ?? null,
+  offer: link === undefined || link.offer === null ? null : { kind: link.offer.kind, fields: link.offer.fields, limit: link.offer.limit },
   goalPrompt: link?.goalPrompt ?? null,
   params: link?.params ?? [{ name: 'click_id', enabled: true, required: false }],
 });
@@ -244,7 +248,7 @@ export function LinkDialog({ options, link, onClose, onDone }: LinkDialogProps):
           <TargetPick options={options} value={d.target} onChange={(target) => set({ target })} />
           {d.target !== null ? <Toggle label="Open in Telegram if installed" checked={d.opensTelegram} onChange={(on) => set({ opensTelegram: on })} /> : null}
           <OfferPick options={options} value={d.offer} onChange={(offer) => set({ offer })} />
-          <PromptPick value={d.goalPrompt} onChange={(goalPrompt) => set({ goalPrompt })} />
+          <PromptPick options={options} value={d.goalPrompt} onChange={(goalPrompt) => set({ goalPrompt })} />
           <ParamRows rows={d.params} onChange={(params) => set({ params })} />
         </>
       )}

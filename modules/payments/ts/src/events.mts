@@ -55,6 +55,17 @@ export interface PaymentDisputedPayload {
   subject: EventSubject;
 }
 
+export interface CheckoutStartedPayload {
+  orderId: string;
+  paymentId: string;
+  driver: string;
+  amount: MoneyJson;
+  subject: EventSubject;
+  mode: 'payment' | 'subscription';
+}
+
+/** A user started the checkout of a new order: one event per order. */
+export const checkoutStarted = defineEvent<CheckoutStartedPayload>('payments.checkout_started');
 export const paymentSettled = defineEvent<PaymentSettledPayload>('payments.settled');
 export const paymentDisputed = defineEvent<PaymentDisputedPayload>('payments.disputed');
 export const paymentRefunded = defineEvent<PaymentRefundedPayload>('payments.refunded');

@@ -11,6 +11,7 @@
   "properties": {
     "name": {
       "enum": [
+        "payments.checkout_started",
         "payments.settled",
         "payments.refunded",
         "payments.subscription_updated",
@@ -22,6 +23,9 @@
     }
   },
   "oneOf": [
+    {
+      "$ref": "#/$defs/payments.checkout_started"
+    },
     {
       "$ref": "#/$defs/payments.settled"
     },
@@ -36,6 +40,82 @@
     }
   ],
   "$defs": {
+    "payments.checkout_started": {
+      "title": "checkoutStarted",
+      "description": "A user started the checkout of a new order: one event per order.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "payments.checkout_started"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string"
+            },
+            "paymentId": {
+              "type": "string"
+            },
+            "driver": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "object",
+              "required": [
+                "currency",
+                "minor"
+              ],
+              "properties": {
+                "currency": {
+                  "type": "string"
+                },
+                "minor": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+$"
+                }
+              }
+            },
+            "subject": {
+              "type": "object",
+              "required": [
+                "type",
+                "id"
+              ],
+              "properties": {
+                "type": {
+                  "enum": [
+                    "user",
+                    "org"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            },
+            "mode": {
+              "enum": [
+                "payment",
+                "subscription"
+              ]
+            }
+          },
+          "required": [
+            "orderId",
+            "paymentId",
+            "driver",
+            "amount",
+            "subject",
+            "mode"
+          ]
+        }
+      }
+    },
     "payments.settled": {
       "title": "paymentSettled",
       "description": "A payment succeeded.",

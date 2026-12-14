@@ -38,8 +38,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type Row = typeof requests.$inferSelect;
 type Changes = Partial<Pick<Row, 'reviewedBy' | 'reason' | 'lastError' | 'lastErrorAt'>>;
 
+/** The request without the notice record, which only `RequestNotices` reads. */
 function toRequest(row: Row): ApprovalRequest {
-  return { ...row, state: row.state as ApprovalState };
+  const { noticesSent, ...request } = row;
+  void noticesSent;
+  return { ...request, state: row.state as ApprovalState };
 }
 
 function openRequest(kind: string, subject: string, cause?: unknown): LaunchwrightError {
@@ -61,7 +64,7 @@ const URL_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/?#]*@)?([^\s?#]*)(\?[^\s#]*
  * `LaunchwrightError` code or the error class name. In the message, URL userinfo becomes `***`,
  * and the query and the fragment of each URL go away. The result has at most `max` characters.
  */
-function summaryOf(error: unknown, max: number): string {
+export function summaryOf(error: unknown, max: number): string {
   const label = error instanceof LaunchwrightError ? error.code : error instanceof Error ? error.name || 'Error' : typeof error;
   const message = messageOf(error).replace(URL_PATTERN, (_url: string, scheme: string, userinfo: string | undefined, rest: string) => `${scheme}${userinfo ? '***@' : ''}${rest}`);
   const summary = `${label}: ${message}`;

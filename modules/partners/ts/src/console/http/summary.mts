@@ -6,11 +6,15 @@ import { DB } from '@launchwrighthq/db';
 import { CLOCK, z } from '@launchwrighthq/kernel';
 import { claims } from '@launchwrighthq/referrals/schema';
 import { and, eq, gte, inArray, isNotNull, lt, type SQL, sql, sum } from 'drizzle-orm';
+import type { PgColumn } from 'drizzle-orm/pg-core';
 import { ledger } from '../../schema.mts';
 import { rangeField, rangeWindow, type Window } from '../../services/facts-range.mts';
 import { EARNING_KINDS } from '../../services/ledger-read.mts';
 
-const moneySchema = z.array(z.object({ currency: z.string(), minor: z.number().int() }));
+export const moneySchema = z.array(z.object({ currency: z.string(), minor: z.number().int() }));
+
+/** A sum in minor units of one currency. */
+export type Money = z.infer<typeof moneySchema>[number];
 
 export const summarySchema = z.object({
   claims: z.number().int(),
@@ -21,11 +25,11 @@ export const summarySchema = z.object({
 });
 export type PartnerSummaryView = z.infer<typeof summarySchema>;
 
-function inWindow(column: typeof claims.claimedAt | typeof ledger.earnedAt, w: Window): SQL | undefined {
+export function inWindow(column: PgColumn, w: Window): SQL | undefined {
   return and(w.from === null ? undefined : gte(column, w.from), w.to === null ? undefined : lt(column, w.to));
 }
 
-const byCurrency = (rows: ReadonlyArray<{ currency: string; n: string | null }>) =>
+export const byCurrency = (rows: ReadonlyArray<{ currency: string; n: string | null }>): Money[] =>
   rows.map((r) => ({ currency: r.currency, minor: Number(r.n ?? 0) })).sort((a, b) => a.currency.localeCompare(b.currency));
 
 export const partnerSummary = endpoint({

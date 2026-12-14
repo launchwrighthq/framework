@@ -8,10 +8,12 @@ import { moneyConsoleEndpoints } from '../http/payouts.mts';
 import { createPartner, getPartner, listPartners, partnerOfUser, removePartner, setPartnerActive, setPartnerOwner, updatePartner } from './http/partners.mts';
 import { mintLoginAs, mintSignInLink } from './http/sign-in.mts';
 import { partnerSummary } from './http/summary.mts';
+import { partnersTotals } from './http/totals.mts';
 
 export { partnerSchema, type PartnerView, partnerView } from './http/partners.mts';
 export { signInLinkSchema, type SignInLinkView } from './http/sign-in.mts';
 export { type PartnerSummaryView, summarySchema } from './http/summary.mts';
+export { partnersTotals, type PartnerTotalsView, totalsSchema } from './http/totals.mts';
 
 /**
  * The console endpoints under `/v1/console`:
@@ -23,6 +25,8 @@ export { type PartnerSummaryView, summarySchema } from './http/summary.mts';
  * - `POST /partners/:slug/sign-in-link` and `POST /partners/:slug/login-as` (`partners.login_as`);
  * - `GET /partner-of/:userId` (`partners.read`): the partner of a user, for the users page.
  * - `GET /partners-summary` (`partners.read`, query `range`): the partner summary widget.
+ * - `GET /partners-totals` (`partners.read`, query `range`): every partner with its claims, earned,
+ *   owed and paid sums, and their totals. The admin MCP tool `partners_totals` gives the same.
  * - `GET /partners-campaigns` (`campaigns.read`, query `range`, `archived`): the campaigns of every
  *   partner and of the program, also the MCP tool `partners_campaigns`.
  * - The terms, the wallet and the partner request queue of `moneyConsoleEndpoints`.
@@ -44,6 +48,7 @@ export const partnersConsole: ConsoleExtension = {
     a.post('/partners/:slug/login-as', mintLoginAs, { id: 'console.partners.login-as' });
     a.get('/partner-of/:userId', partnerOfUser, { id: 'console.partners.of-user' });
     a.get('/partners-summary', partnerSummary, { id: 'console.partners.summary' });
+    a.get('/partners-totals', partnersTotals, { id: 'console.partners.totals' });
     a.get('/partners-campaigns', campaignsAcross, { id: 'console.partners.campaigns' });
     moneyConsoleEndpoints(a);
     botConsoleEndpoints(a);

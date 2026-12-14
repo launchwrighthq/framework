@@ -10,8 +10,9 @@ import { claims } from '@launchwrighthq/referrals/schema';
 import { and, asc, count, eq, isNotNull, isNull, max } from 'drizzle-orm';
 import { facts, type LinkGoalPrompt, type LinkOffer, type LinkParam, type LinkRow, type LinkTarget, links, type PartnerRow, partners, tagRows, type TrackingLinkKind } from '../schema.mts';
 import { partnerError } from './errors.mts';
+import { checkGateCounter } from './counters.mts';
 import { checkGoalPrompt, checkLinkName, checkOffer, checkOpensTelegram, checkParams, checkTarget, DEFAULT_LINK_PARAMS, lockPartner } from './links-rules.mts';
-import type { ContentTarget, OfferKind } from './registries.mts';
+import type { ContentTarget, OfferKind, UsageCounter } from './registries.mts';
 
 /** The most live links of a partner whose `max_links` is null. */
 export const LINKS_MAX = 100;
@@ -32,6 +33,7 @@ export interface PartnerLinkDeps {
   referrals: LinkService;
   targets: NamedRegistry<ContentTarget>;
   offers: NamedRegistry<OfferKind>;
+  counters: NamedRegistry<UsageCounter>;
   audit: () => AuditLog;
   clock?: Clock;
 }
@@ -109,7 +111,7 @@ export class PartnerLinkService {
       target,
       offer,
       opensTelegram: checkOpensTelegram({ opens: input.opensTelegram ?? before?.opensTelegram ?? false, target }),
-      goalPrompt: input.goalPrompt === undefined ? (before?.goalPrompt ?? null) : checkGoalPrompt(input.goalPrompt),
+      goalPrompt: input.goalPrompt === undefined ? (before?.goalPrompt ?? null) : checkGateCounter(this.deps.counters, checkGoalPrompt(input.goalPrompt)),
       params: input.params === undefined ? (before?.params ?? [...DEFAULT_LINK_PARAMS]) : checkParams(input.params),
     };
   }

@@ -45,3 +45,23 @@ export function loginText(link: SignInLink, lifeMinutes: number): string {
   if (link.url === null) return NO_HOST;
   return ['Partner console', `This link opens once and expires in ${lifeMinutes} minutes. Do not forward it.`, link.url].join('\n');
 }
+
+/** The pages of the partner console that `/partner_documentation` names, under its host. */
+export const DOC_PAGES = { api: '/integrations/docs', guide: '/integrations' } as const;
+
+/**
+ * The answer of `/partner_documentation [slug]`: the API docs page and the setup guide of the
+ * partner console. A partner opens them after sign-in, so the answer says how to sign in.
+ */
+export function documentationText(host: string | undefined, partner: Pick<PartnerListRow, 'name' | 'slug' | 'apiEnabled'> | null): string {
+  if (host === undefined) return NO_HOST;
+  const head = partner === null ? 'Partner documentation' : `Partner documentation for ${partner.name} (${partner.slug})`;
+  const lines = [
+    head,
+    `API docs: https://${host}${DOC_PAGES.api}`,
+    `Setup guide of postbacks: https://${host}${DOC_PAGES.guide} (the Setup guide button gives the guide with the links and events of the partner)`,
+    'Both pages open after sign-in. The owner or a member sends /partner_login to this bot for a link.',
+  ];
+  if (partner !== null && !partner.apiEnabled) lines.push(`The API of ${partner.slug} is off, so its API docs page answers only after an operator turns the API on.`);
+  return lines.join('\n');
+}

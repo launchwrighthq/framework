@@ -40,8 +40,8 @@ sources:
   - modules/payments/ts/src/jobs/fx-refresh.job.mts
   - modules/payments/ts/src/testing/fx-contract.mts
 synced:
-  commit: 4df73283e
-  hash: sha256:d7909d5c7bd43ac4d1c76b6d551a18b0dc85f0873f0ad50778f49016787c49e1
+  commit: d3a0e9b0e
+  hash: sha256:c6672581ade663492d9fd0ffa6eaa165382500bfa75f77cbf19ec777b2c20259
 ---
 
 # Payments
@@ -463,6 +463,7 @@ outbox.on(paymentSettled, async (event) => {
 
 | Event | Export | When |
 |---|---|---|
+| `payments.checkout_started` | `checkoutStarted` | A user starts the checkout of a new order. A retry of the order writes none. |
 | `payments.settled` | `paymentSettled` | A payment succeeds. The payload has `renewal`, `trial` and `duplicate` flags. |
 | `payments.refunded` | `paymentRefunded` | A payment is refunded. `full` is true for a whole refund. |
 | `payments.subscription_updated` | `subscriptionUpdated` | A subscription changes state or period. |

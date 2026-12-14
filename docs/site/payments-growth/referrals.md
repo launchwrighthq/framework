@@ -28,6 +28,7 @@ sources:
   - modules/referrals/ts/src/jobs/fold.job.mts
   - modules/referrals/ts/src/client/index.mts
   - modules/referrals/ts/src/client/services/queries.mts
+  - modules/referrals/ts/src/http/invite.mts
   - modules/referrals/ts/src/client/services/capture.mts
   - modules/referrals/ts/src/client/services/share.mts
   - modules/referrals/ts/src/client/services/react.mts
@@ -35,8 +36,8 @@ sources:
   - modules/referrals/ts/src/console/services/pages.mts
   - modules/referrals/ts/src/testing/index.mts
 synced:
-  commit: 1eb258545
-  hash: sha256:a43cfecc23ba71fd6444e43b448a1b120d3c6f82e00999e2e2dbb4e3fd342828
+  commit: fb845fc84
+  hash: sha256:ae2d5d155bd020a39cf520fc23fdb41ca8c0f78c6cd8ea830d539fdeed7d1c69
 ---
 
 # Referrals
@@ -270,13 +271,17 @@ Every route sits under `/v1/referrals` and needs a session, except capture.
 | Route | Client query | Answer |
 |---|---|---|
 | `POST /capture` | `capture(arrival)` | The capture outcome. 30 a minute per address. |
-| `GET /invite` | `invite()` | The token, the share URLs, level 1 joined and waiting, the counters. |
+| `GET /invite` | `invite()` | The token, the share URLs, the offer that the user took, level 1 joined and waiting, the counters. |
 | `POST /invite/opened`, `/invite/shared` | `inviteOpened()`, `inviteShared()` | The counters. 100 an hour per user. |
 | `GET /?depth=&cursor=` | `referrals({ depth, cursor })` | 20 people of one level, with earnings from each. |
 | `GET /tree` | `tree()` | Each level with its rate, people and earnings. |
 | `GET /people/:id` | `person(id)` | One person and the rewards from that person. |
 | `GET /rewards?cursor=` | `rewards({ cursor })` | Totals by kind and the history. |
 | `POST /rewards/claim` | `claimRewards(key)` | What the claim paid, and the totals. 10 a minute per user. |
+
+The `offer` of the invite answer is the offer that the claim of the user stores, as
+`{ kind, label, fields }`, or null. The `partners` module stores it when the user joins through a
+partner link with an offer.
 
 The invite answer builds the share URLs from the request origin and `referrals.share`:
 

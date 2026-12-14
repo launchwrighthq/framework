@@ -27,6 +27,14 @@ describe('GET /v1/referrals/invite', () => {
     });
   });
 
+  it('answers the offer that the user took as an invitee', async () => {
+    const t = await routesApp(url);
+    const { userId, token } = await t.signUp('eve');
+    const offer = { kind: 'bonus_hours', label: 'Bonus hours', fields: { hours: 48 } };
+    await insertClaim(t.db, { inviteeId: userId, offer: { ...offer, linkId: 'l1' } });
+    expect(parseInvite(await (await t.request('/v1/referrals/invite', { token })).json()).offer).toEqual(offer);
+  });
+
   it('gives the same token on a second call', async () => {
     const t = await routesApp(url);
     const { token } = await t.signUp('bob');

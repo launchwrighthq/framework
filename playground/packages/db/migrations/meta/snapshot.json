@@ -1802,6 +1802,15 @@
           "default": null
         },
         {
+          "key": "noticesSent",
+          "name": "notices_sent",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'[]'::jsonb"
+        },
+        {
           "key": "createdAt",
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -9070,6 +9079,107 @@
           "expression": "access in ('read', 'write')"
         }
       ]
+    },
+    {
+      "module": "partners",
+      "key": "app_pixels",
+      "identifier": "partners_app_pixels",
+      "name": "partners_app_pixels",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "partnerId",
+          "name": "partner_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "integrationId",
+          "name": "integration_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "factId",
+          "name": "fact_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "userId",
+          "name": "user_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "sentAt",
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "partners_app_pixels_fact",
+          "columns": [
+            "integration_id",
+            "fact_id"
+          ],
+          "unique": true
+        },
+        {
+          "name": "partners_app_pixels_user",
+          "columns": [
+            "user_id",
+            "sent_at"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
     },
     {
       "module": "partners",

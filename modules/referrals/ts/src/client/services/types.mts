@@ -12,12 +12,20 @@ export interface ShareLinks {
   bot: string | null;
 }
 
+/** The offer that a user took when it joined through a link, as the module of the offer wrote it. */
+export interface InviteOffer {
+  /** The name of the offer kind. */
+  kind: string;
+  label: string;
+  fields: Record<string, unknown>;
+}
+
 /** `GET /v1/referrals/invite`. */
 export interface InviteAnswer {
   token: string;
   share: ShareLinks;
-  /** The key of the offer that an invitee of this link gets, or null for none. */
-  offer: string | null;
+  /** The offer that the user took as an invitee, or null for none. */
+  offer: InviteOffer | null;
   /** The people of level 1 whose claim is confirmed. */
   joined: number;
   /** The people of level 1 whose claim is still pending. */

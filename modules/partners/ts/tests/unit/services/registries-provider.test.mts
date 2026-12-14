@@ -7,6 +7,7 @@ import {
   GOAL_CONDITIONS,
   OFFER_KINDS,
   PAYMENT_LABELS,
+  USAGE_COUNTERS,
   USER_COLUMNS,
 } from '../../../src/services/registries-tokens.mts';
 import { type GrowthApp, growthApp } from '../../support/growth.mts';
@@ -33,6 +34,10 @@ describe('registerGrowth', () => {
     ['fact_kind', () => t.app.get(FACT_KINDS).register({ name: 'user.paid', label: 'Again' })],
     ['funnel', () => t.app.get(FUNNELS).register({ name: 'link', label: 'Again', steps: [] })],
     ['user_column', () => t.app.get(USER_COLUMNS).register({ name: 'episodes', label: 'Again', read: async () => new Map() })],
+    ['usage_counter', () => {
+      t.app.get(USAGE_COUNTERS).register({ name: 'plays', label: 'Plays', read: async () => 0 });
+      t.app.get(USAGE_COUNTERS).register({ name: 'plays', label: 'Again', read: async () => 0 });
+    }],
   ])('refuses a second %s entry of one name', (what, add) => {
     expect(add).toThrow(expect.objectContaining({ code: `partners.${what}.duplicate` }));
   });

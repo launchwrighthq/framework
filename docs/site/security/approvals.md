@@ -8,11 +8,14 @@ sources:
   - modules/approvals/ts/src/services/kinds.mts
   - modules/approvals/ts/src/services/types.mts
   - modules/approvals/ts/src/provider.mts
+  - modules/approvals/ts/src/tokens.mts
+  - modules/approvals/ts/src/services/notices.mts
+  - modules/approvals/ts/src/services/notice-notify.mts
   - modules/approvals/ts/src/console/index.mts
   - modules/approvals/ts/src/console/http/approvals.mts
 synced:
-  commit: 530c14a74
-  hash: sha256:e025ed10aa9a12a874ac59edf88d0f9d96b82c7abaa29d99c552103ab346a06c
+  commit: fb845fc84
+  hash: sha256:d60c5d928c75896e1d99e20cdc07eb8d58505479731517674d3506a602819383
 ---
 
 # Approvals
@@ -23,6 +26,7 @@ synced:
   - [Registering the Kind](#registering-the-kind)
   - [Organisation Kinds](#organisation-kinds)
 - [Filing a Request](#filing-a-request)
+- [Staff Notices](#staff-notices)
 - [Reviewing a Request](#reviewing-a-request)
   - [Who May Review](#who-may-review)
   - [Approving](#approving)
@@ -134,6 +138,28 @@ else gets `approvals.cancel.denied`.
 `request` and `cancel` take `{ tx }` as their last argument. The request row, its audit row and
 its event then join the transaction of the caller, and a rollback there removes all three. See
 [Joining a Transaction](../architecture/kernel-container.md#joining-a-transaction).
+
+## Staff Notices {#staff-notices}
+
+A new request sends one notice to each user who holds the permission of its kind, in the tenant or
+through a global role. The requester gets none. Add a channel after boot. Without a channel, no
+notice goes:
+
+```ts
+import { APPROVAL_NOTICES, notifyNoticeChannel } from '@launchwrighthq/approvals';
+import { NOTIFY } from '@launchwrighthq/notify';
+
+app.get(APPROVAL_NOTICES).use(notifyNoticeChannel(app.get(NOTIFY)));
+```
+
+`notifyNoticeChannel` registers the notification `approvals.request_new` and queues it in the
+transaction of the send. With several channels, `notify` goes first, then `telegram`. The
+`partners` module gives a `telegram` channel through the brand bot.
+
+Column `notices_sent` of the request records each user in the transaction of the send. A replay of
+`approvals.request_created`, or a second replica, sends nothing twice. A channel with no address
+for a user gives the record back. A failed send logs `approvals.notice.failed`, and the next run
+retries that user only.
 
 ## Reviewing a Request {#reviewing-a-request}
 
