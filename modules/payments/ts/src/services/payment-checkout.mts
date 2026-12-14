@@ -1,12 +1,15 @@
 // The checkout part of `PaymentService`: a new order and payment, the driver's checkout, and
-// another payment attempt on an open order.
+// another payment attempt on an open order. A new order writes `payments.checkout_started` to the
+// outbox in its transaction; a retry on an open order writes none.
 import { scopedQuery, tenantScope } from '@launchwrighthq/db';
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
+import { writeOutbox } from '@launchwrighthq/queue';
 import { and, count, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
 import { type CheckoutInput, type CheckoutResult, checkLimits, type PaymentDriver } from '../drivers/payment/contract.mts';
+import { checkoutStarted, type CheckoutStartedPayload } from '../events.mts';
 import { type OrderRow, orders, type PaymentRow, payments, type StoredCheckout } from '../schema.mts';
 import { checkFeature, checkSubject } from './entitlements.mts';
-import { type Money, money } from './money.mts';
+import { type Money, money, moneyJson } from './money.mts';
 import type { PaymentLookups } from './payment-lookups.mts';
 import { DEFAULT_QUOTES, HOUR_MS, PAYABLE, storedOf, UUID } from './payment-rules.mts';
 import type { CheckoutRequest, CheckoutStarted, RetryOptions, RetryStarted, SubscribeRequest } from './payment-types.mts';
@@ -161,6 +164,8 @@ export class PaymentCheckout {
         createdAt: this.base.now(),
       });
       if (!p) throw new LaunchwrightError('payments.payment.insert', 'The insert of a payment returned no row.');
+      const payload: CheckoutStartedPayload = { orderId: o.id, paymentId: p.id, driver: name, amount: moneyJson(amount), subject: { type: req.subject.type, id: req.subject.id }, mode };
+      await writeOutbox(tx, { name: checkoutStarted.name, tenantId: req.subject.tenantId, payload });
       return { order: o, payment: p };
     });
     const input: CheckoutInput = {

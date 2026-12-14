@@ -73,7 +73,7 @@ describe('PaymentSettlement.settle', () => {
     expect((await world.service.getPayment(TENANT, payment.id))?.state).toBe('failed');
     expect((await world.service.getOrder(TENANT, order.id))?.state).toBe('pending');
     expect(refusals(world)).toMatchObject([{ driver: 'fake', paymentId: payment.id }]);
-    expect(await outbox(db)).toEqual([]);
+    expect((await outbox(db)).map((e) => e.name)).toEqual(['payments.checkout_started']);
   });
 
   it('writes the same underpaid note once, so a repeated short fill keeps updated_at', async () => {

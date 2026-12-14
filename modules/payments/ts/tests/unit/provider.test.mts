@@ -134,7 +134,7 @@ describe('POST /payments/webhooks/:driver', () => {
     expect(await first.json()).toEqual({ ok: true, outcome: 'settled' });
     const replay = await post('fake', signed.raw, signed.headers);
     expect(await replay.json()).toEqual({ ok: true, outcome: 'duplicate' });
-    expect(await app.get(DB).select().from(outboxEvents)).toHaveLength(1);
+    expect((await app.get(DB).select({ name: outboxEvents.name }).from(outboxEvents)).map((e) => e.name).sort()).toEqual(['payments.checkout_started', 'payments.settled']);
     expect(await app.get(ENTITLEMENTS).has({ tenantId: TENANT, type: 'user', id: 'u1' }, 'pro')).toBe(true);
   });
 

@@ -168,7 +168,8 @@ Driver notes:
   state change, so a replayed webhook answers `duplicate`. The service locks the payment row, so a
   webhook and a poll that come together settle once (`already`).
 - **Outbox.** `payments.settled`, `payments.refunded` and `payments.subscription_updated` are
-  written with `writeOutbox` in the transaction of the change. Listen with `outbox.on(...)`.
+  written with `writeOutbox` in the transaction of the change. `payments.checkout_started` is
+  written in the transaction of a new order, once per order. Listen with `outbox.on(...)`.
 - **Proof.** For a driver with `verifySettlement`, the proof is read before the transaction. One
   fill pays one price. A settled payment records what it took from each part of its proof
   (`SettlementProof.parts`, else the whole proof) in `payments_credits`, and the service locks each
