@@ -1,6 +1,8 @@
 import { type Clock, LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kernel';
 import type { Severity } from '../drivers/alerts/contract.mts';
 import type { Quota } from '../drivers/status/contract.mts';
+import type { ProbePlan } from '../config.mts';
+import { FAIL_RUNS_TO_WARN, type ProbeLevels, nextLevels, worse } from './levels.mts';
 import type { StatusManager } from './managers.mts';
 import type { Money } from './money.mts';
 import type { AlertRelay } from './relay.mts';
@@ -20,9 +22,11 @@ export interface StatusResult {
   alertError?: string;
 }
 
-/** A probe error that means a person must act now: the key or the payment. Other errors may pass. */
-const CRITICAL = new Set(['ops.status.auth', 'ops.status.billing']);
+/** One run of check() has no earlier runs, so it reads a failed read as the third one in a row. */
+const ONE_RUN: ProbeLevels = { balance: 'ok', read: 'ok', failRuns: FAIL_RUNS_TO_WARN - 1 };
 
+/** How early a probe may run before its interval ends, so a cron tick a little early still probes. */
+export const DUE_SLACK_MS = 60_000;
 
 export interface MonitorOptions {
   /** The deadline of one probe. A probe that runs longer gives the error `ops.status.timeout`. */
@@ -50,11 +54,11 @@ async function withDeadline<T>(work: Promise<T>, ms: number, clock: Clock, suppl
 
 /**
  * The provider balance and health monitor. read() runs every configured probe, at most
- * `concurrency` at a time, each under the deadline `timeoutMs`. check() also raises alerts: a
- * reading that is not ok, or a probe that fails, raises an alert with key `ops.status.<name>`:
- * `critical` for a reading that is not ok or a rejected key or payment, `warning` for a supplier
- * that did not answer in time or sent a body the probe cannot read. A supplier that reads ok
- * again clears its key in the relay.
+ * `concurrency` at a time, each under the deadline `timeoutMs`. check() also raises alerts with
+ * key `ops.status.<name>`: `critical` for a balance below `criticalBelow` or a rejected key or
+ * payment, `warning` for a balance below `warnBelow`, a reading that is not ok, or a supplier that
+ * did not answer in time or sent a body the probe cannot read. A supplier that reads ok again
+ * clears its key in the relay.
  */
 export class StatusMonitor {
   constructor(
@@ -66,6 +70,22 @@ export class StatusMonitor {
   /** The names the monitor probes: every name under `ops.status.drivers` and every account name. */
   names(): string[] {
     return this.probes.configured();
+  }
+
+  /** The floors and the interval of a probe (`warnBelow`, `criticalBelow`, `intervalMs`). */
+  plan(name: string): ProbePlan {
+    return this.probes.plan(name);
+  }
+
+  /**
+   * The names whose interval has passed at `now` (epoch ms), from the epoch ms of the last
+   * reading of each name. A name with no reading is due.
+   */
+  due(names: string[], lastReadAt: Record<string, number | undefined>, now: number): string[] {
+    return names.filter((n) => {
+      const last = lastReadAt[n];
+      return last === undefined || now - last >= this.plan(n).intervalMs - DUE_SLACK_MS;
+    });
   }
 
   /** Runs every probe and returns the results in the order of `names`. It raises no alert. */
@@ -96,9 +116,9 @@ export class StatusMonitor {
     const results: StatusResult[] = [];
     for (const result of await this.read(names)) {
       const { supplier } = result;
-      let severity: Severity | null = null;
-      if (result.error !== undefined) severity = CRITICAL.has(result.error) ? 'critical' : 'warning';
-      else if (!result.ok) severity = 'critical';
+      const levels = nextLevels(result, this.plan(supplier), ONE_RUN);
+      const level = worse(levels.balance, levels.read);
+      const severity: Severity | null = level === 'ok' ? null : level;
       const key = `ops.status.${supplier}`;
       if (severity === null) {
         await this.relay.clear(key);

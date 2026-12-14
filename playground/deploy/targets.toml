@@ -1,6 +1,12 @@
 project = "playground"
+default = "test"
 
 [targets.test]
 driver = "fake"
 app = "api"
 nodes = ["test-1"]
+
+[targets.status]
+driver = "fake"
+nodes = ["test-1"]
+app = "status"

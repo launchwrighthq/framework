@@ -64,13 +64,13 @@ Object storage drivers (local, s3, bunny), presigned URLs and key templates with
 
 | Name | Type | Required | Secret | Apps | Summary |
 |---|---|---|---|---|---|
-| `AWS_REGION` | string | no | no | api | AWS region of the AWS drivers, for example eu-central-1 |
+| `AWS_REGION` | string | no | no | api, status | AWS region of the AWS drivers, for example eu-central-1 |
 | `BUNNY_STORAGE_ACCESS_KEY` | string | no | yes | api | Storage zone password of the bunny driver |
 | `BUNNY_STORAGE_ZONE` | string | no | no | api | Storage zone name of the bunny driver |
-| `S3_ACCESS_KEY_ID` | string | no | yes | api | Access key id of the s3 driver; empty uses the default AWS credential chain |
+| `S3_ACCESS_KEY_ID` | string | no | yes | api, status | Access key id of the s3 driver; empty uses the default AWS credential chain |
 | `S3_BUCKET` | string | no | no | api | Bucket of the s3 driver |
-| `S3_ENDPOINT` | url | no | no | api | Endpoint of an S3-compatible store; empty uses AWS S3 |
-| `S3_SECRET_ACCESS_KEY` | string | no | yes | api | Secret access key of the s3 driver |
+| `S3_ENDPOINT` | url | no | no | api, status | Endpoint of an S3-compatible store; empty uses AWS S3 |
+| `S3_SECRET_ACCESS_KEY` | string | no | yes | api, status | Secret access key of the s3 driver |
 
 ## Driver kinds {#driver-kinds}
 

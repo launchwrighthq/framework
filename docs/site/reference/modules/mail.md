@@ -63,10 +63,10 @@ Mail transports (mailgun, resend, rapidmail, smtp, log), MJML templates per them
 
 | Name | Type | Required | Secret | Apps | Summary |
 |---|---|---|---|---|---|
-| `MAILGUN_API_KEY` | string | no | yes | api | Mailgun API key (mail transport and ops status drivers) |
+| `MAILGUN_API_KEY` | string | no | yes | api, status | Mailgun API key (mail transport and ops status drivers) |
 | `MAILGUN_DOMAIN` | string | no | no | api | Sending domain of the mailgun transport |
 | `RAPIDMAIL_API_KEY` | string | no | yes | api | Rapidmail API key of the rapidmail transport |
-| `RESEND_API_KEY` | string | no | yes | api | Resend API key of the resend transport |
+| `RESEND_API_KEY` | string | no | yes | api, status | Resend API key of the resend transport |
 
 ## Tables {#tables}
 

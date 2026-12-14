@@ -1,7 +1,7 @@
 // Writes dist/catalogue/: the data that a published `lw` needs for `lw new`, `lw add` and
 // `lw upgrade` outside the framework repo. Per module: module.toml, env.toml, stubs/, the job kind
-// contracts of contracts/jobs/kinds/ and drivers.json (driver names per kind). Also skeleton/ and
-// codemods/.
+// contracts of contracts/jobs/kinds/ and drivers.json (driver names per kind). Also skeleton/,
+// codemods/ and templates/ (the app templates of lw add app --template).
 import { cp, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +47,7 @@ for (const entry of await readdir(join(repo, 'modules'), { withFileTypes: true }
   if (await exists(join(dir, kinds))) await cp(join(dir, kinds), join(target, kinds), { recursive: true });
   await writeFile(join(target, 'drivers.json'), `${JSON.stringify(await drivers(dir), null, 2)}\n`);
 }
-for (const name of ['skeleton', 'codemods']) {
+for (const name of ['skeleton', 'codemods', 'templates']) {
   if (await exists(join(repo, name))) await cp(join(repo, name), join(out, name), { recursive: true });
 }
 // `lw dev tailnet local on` copies this program to the machine. The bundle holds its functions only.

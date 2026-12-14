@@ -148,6 +148,30 @@
           "count": 1
         }
       }
+    },
+    "status": {
+      "runtime": "node",
+      "path": "apps/status",
+      "modules": [
+        "db",
+        "queue",
+        "secrets",
+        "http",
+        "telegram",
+        "observe",
+        "ops",
+        "cache",
+        "i18n",
+        "rbac"
+      ],
+      "processes": {
+        "status": {
+          "command": "node --import tsx src/main.mts",
+          "port": true,
+          "lanes": [],
+          "count": 1
+        }
+      }
     }
   },
   "sections": {
@@ -212,7 +236,12 @@
       "defaultLocale": "en"
     },
     "config": {},
-    "env": {},
+    "env": {
+      "files": [
+        "apps/status/env.toml",
+        "env.toml"
+      ]
+    },
     "gpu": {},
     "gpu-image": {},
     "llm": {

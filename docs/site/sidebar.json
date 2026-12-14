@@ -146,6 +146,7 @@
       { "text": "Backup Restore", "link": "/operations/backup-restore" },
       { "text": "Versioning and Releases", "link": "/operations/versioning" },
       { "text": "Ops", "link": "/operations/ops" },
+      { "text": "Status App", "link": "/operations/status-app" },
       { "text": "Monitoring", "link": "/operations/monitoring" },
       { "text": "Page Speed", "link": "/operations/performance" },
       { "text": "Dev Services", "link": "/operations/dev-services" }

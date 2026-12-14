@@ -1,0 +1,27 @@
+{
+  "name": "@playground/status",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --import tsx src/main.mts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@launchwrighthq/cache": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/i18n": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/observe": "workspace:*",
+    "@launchwrighthq/ops": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/rbac": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*",
+    "@launchwrighthq/telegram": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3"
+  }
+}

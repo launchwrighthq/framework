@@ -1,0 +1,157 @@
+{
+  "supplier": "resend",
+  "source": "Resend API, GET /domains, https://resend.com/docs/api-reference/domains/list-domains; domain status values https://resend.com/docs/dashboard/domains/manage-domains#understand-a-domain-status; errors https://resend.com/docs/api-reference/errors (400 validation_error 'API key is invalid', body shape of the resend-node ErrorResponse type)",
+  "config": {
+    "apiKey": "re_sekret_0202"
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.resend.com/domains?limit=100",
+          "headers": {
+            "authorization": "Bearer re_sekret_0202"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "has_more": false,
+            "data": [
+              {
+                "id": "d91cd9bd-1176-453e-8fc1-35364d380206",
+                "name": "example.com",
+                "status": "verified",
+                "created_at": "2026-04-26 20:21:26.347412+00",
+                "region": "us-east-1",
+                "open_tracking": true,
+                "click_tracking": false,
+                "capabilities": {
+                  "sending": "enabled",
+                  "receiving": "disabled"
+                }
+              },
+              {
+                "id": "4ef9a417-02e9-4d39-ad75-9611e0fcc33c",
+                "name": "news.example.com",
+                "status": "verified",
+                "created_at": "2026-04-26 20:21:26.347412+00",
+                "region": "us-east-1",
+                "open_tracking": true,
+                "click_tracking": false,
+                "capabilities": {
+                  "sending": "enabled",
+                  "receiving": "disabled"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.resend.com/domains?limit=100",
+          "headers": {
+            "authorization": "Bearer re_sekret_0202"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "has_more": false,
+            "data": [
+              {
+                "id": "d91cd9bd-1176-453e-8fc1-35364d380206",
+                "name": "example.com",
+                "status": "verified",
+                "created_at": "2026-04-26 20:21:26.347412+00",
+                "region": "us-east-1",
+                "open_tracking": true,
+                "click_tracking": false,
+                "capabilities": {
+                  "sending": "enabled",
+                  "receiving": "disabled"
+                }
+              },
+              {
+                "id": "4ef9a417-02e9-4d39-ad75-9611e0fcc33c",
+                "name": "news.example.com",
+                "status": "temporary_failure",
+                "created_at": "2026-04-26 20:21:26.347412+00",
+                "region": "us-east-1",
+                "open_tracking": true,
+                "click_tracking": false,
+                "capabilities": {
+                  "sending": "enabled",
+                  "receiving": "disabled"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.resend.com/domains?limit=100",
+          "headers": {
+            "authorization": "Bearer re_sekret_0202"
+          }
+        },
+        "response": {
+          "status": 400,
+          "json": {
+            "statusCode": 400,
+            "message": "API key is invalid",
+            "name": "validation_error"
+          }
+        }
+      }
+    ],
+    "restricted": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.resend.com/domains?limit=100",
+          "headers": {
+            "authorization": "Bearer re_sekret_0202"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "statusCode": 401,
+            "message": "This API key is restricted to only send emails.",
+            "name": "restricted_api_key"
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.resend.com/domains?limit=100",
+          "headers": {
+            "authorization": "Bearer re_sekret_0202"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "has_more": false
+          }
+        }
+      }
+    ]
+  }
+}

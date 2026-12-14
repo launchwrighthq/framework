@@ -80,6 +80,37 @@ describe('StatusMonitor', () => {
     expect(clock.sleeping()).toBe(0);
   });
 
+  it('strips the plan keys before the strict driver schema and keeps minBalance as warnBelow', async () => {
+    const app = createApp({
+      providers: [opsProvider],
+      config: {
+        ops: {
+          status: {
+            drivers: { fake: { warnBelow: 40, criticalBelow: 10, intervalMs: 600_000 } },
+            accounts: [{ driver: 'fake', label: 'old', minBalance: 30 }],
+          },
+        },
+      },
+    });
+    apps.push(app);
+    await app.boot();
+    const monitor = new StatusMonitor(app.get(OPS_STATUS), new AlertRelay(() => new FakeAlertSink(), { windowMs: 1000 }), { timeoutMs: 5000, concurrency: 4, clock: heldClock() });
+    expect(monitor.plan('fake')).toEqual({ warnBelow: 40, criticalBelow: 10, intervalMs: 600_000, ownFloor: true });
+    expect(monitor.plan('fake/old')).toEqual({ warnBelow: 30, intervalMs: 900_000, ownFloor: false });
+    expect((await monitor.read()).map((r) => [r.supplier, r.ok])).toEqual([
+      ['fake', true],
+      ['fake/old', true],
+    ]);
+  });
+
+  it('gives as due the names whose interval passed, less one minute of slack', async () => {
+    const manager = await probes({ a: { driver: 'fake', intervalMs: 1_800_000 }, b: { driver: 'fake' } });
+    const monitor = new StatusMonitor(manager, new AlertRelay(() => new FakeAlertSink(), { windowMs: 1000 }), { timeoutMs: 5000, concurrency: 4, clock: heldClock() });
+    // The default interval of b is 15 minutes; a has 30. c has no reading yet.
+    expect(monitor.due(['a', 'b', 'c'], { a: 0, b: 0 }, 900_000)).toEqual(['b', 'c']);
+    expect(monitor.due(['a', 'b'], { a: 0, b: 0 }, 1_740_000)).toEqual(['a', 'b']);
+  });
+
   it('runs no more probes at once than the concurrency allows', async () => {
     const app = createApp({ providers: [opsProvider], config: { ops: { status: { accounts: ['a', 'b', 'c'].map((label) => ({ driver: 'fake', label, scenario: 'hang' })) } } } });
     apps.push(app);

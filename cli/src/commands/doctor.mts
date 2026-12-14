@@ -8,6 +8,7 @@ import { parse, TomlError } from 'smol-toml';
 import { isFile } from '../files.mts';
 import { findProjectRoot, gitCheckout } from '../project.mts';
 import { CliError, type CliContext, type CommandSpec } from '../registry.mts';
+import { statusAppCheck } from '../services/status-app-check.mts';
 
 const run = promisify(execFile);
 
@@ -207,7 +208,7 @@ export async function packagesCheck(root: string | null, home: string, env: Node
 export function doctorCommand(ctx: CliContext): CommandSpec {
   return {
     name: 'doctor',
-    summary: 'Show tool versions and the project root; check the land flow, Codex hook trust, stray state files, the .devbox.env mode and package auth',
+    summary: 'Show tool versions and the project root; check the land flow, Codex hook trust, stray state files, the .devbox.env mode, package auth and where the status app runs',
     async run() {
       const [pnpm, uv, docker] = await Promise.all([toolVersion('pnpm'), toolVersion('uv'), toolVersion('docker')]);
       const root = findProjectRoot(ctx.cwd);
@@ -216,6 +217,7 @@ export function doctorCommand(ctx: CliContext): CommandSpec {
       if (root !== null) {
         checks.push(...(await landChecks(root)), await codexTrustCheck(root, ctx.home), await strayFilesCheck(root));
         checks.push(await devboxEnvCheck(root, mainCheckoutRoot(root)));
+        checks.push(await statusAppCheck(root));
       }
       checks.push(await packagesCheck(root, ctx.home));
       for (const c of checks) lines.push(`${c.name} ${c.status}: ${c.detail}`);

@@ -1,0 +1,134 @@
+{
+  "supplier": "backblaze",
+  "source": "Backblaze B2 Native API v4, GET /b2api/v4/b2_authorize_account (https://www.backblaze.com/apidocs/b2-authorize-account); answers built from the documented example and error table, not recorded from a live account",
+  "config": {
+    "keyId": "0012ab34cd56ef0000000001",
+    "applicationKey": "K001-sekret-0202"
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.backblazeb2.com/b2api/v4/b2_authorize_account",
+          "headers": {
+            "authorization": "Basic MDAxMmFiMzRjZDU2ZWYwMDAwMDAwMDAxOkswMDEtc2VrcmV0LTAyMDI="
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "accountId": "ACCOUNT_ID",
+            "apiInfo": {
+              "storageApi": {
+                "absoluteMinimumPartSize": "5000000",
+                "apiUrl": "https://api001.backblazeb2.com",
+                "allowed": {
+                  "buckets": [
+                    {
+                      "id": "bucketId1",
+                      "name": "bucketIdName1"
+                    }
+                  ],
+                  "capabilities": [
+                    "listBuckets",
+                    "readBuckets",
+                    "listFiles",
+                    "readFiles",
+                    "writeFiles",
+                    "deleteFiles"
+                  ],
+                  "namePrefix": null
+                },
+                "downloadUrl": "https://f001.backblazeb2.com",
+                "recommendedPartSize": "100000000",
+                "s3ApiUrl": "https://s3.us-west-001.backblazeb2.com"
+              },
+              "groupsApi": {
+                "capabilities": [
+                  "all"
+                ],
+                "groupsApiUrl": "https://apiNNN.backblazeb2.com",
+                "infoType": "groupsApi"
+              }
+            },
+            "applicationKeyExpirationTimestamp": null,
+            "authorizationToken": "4_sekret-token-0202"
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.backblazeb2.com/b2api/v4/b2_authorize_account",
+          "headers": {
+            "authorization": "Basic MDAxMmFiMzRjZDU2ZWYwMDAwMDAwMDAxOkswMDEtc2VrcmV0LTAyMDI="
+          }
+        },
+        "response": {
+          "status": 403,
+          "json": {
+            "status": 403,
+            "code": "transaction_cap_exceeded",
+            "message": "Daily transaction caps apply to non-paying accounts."
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.backblazeb2.com/b2api/v4/b2_authorize_account",
+          "headers": {
+            "authorization": "Basic MDAxMmFiMzRjZDU2ZWYwMDAwMDAwMDAxOkswMDEtc2VrcmV0LTAyMDI="
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "status": 401,
+            "code": "unauthorized",
+            "message": "The applicationKeyId and/or the applicationKey are wrong."
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.backblazeb2.com/b2api/v4/b2_authorize_account",
+          "headers": {
+            "authorization": "Basic MDAxMmFiMzRjZDU2ZWYwMDAwMDAwMDAxOkswMDEtc2VrcmV0LTAyMDI="
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": "<html>maintenance</html>"
+        }
+      }
+    ],
+    "forbidden": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.backblazeb2.com/b2api/v4/b2_authorize_account",
+          "headers": {
+            "authorization": "Basic MDAxMmFiMzRjZDU2ZWYwMDAwMDAwMDAxOkswMDEtc2VrcmV0LTAyMDI="
+          }
+        },
+        "response": {
+          "status": 403,
+          "json": {
+            "status": 403,
+            "code": "access_denied",
+            "message": "not entitled"
+          }
+        }
+      }
+    ]
+  }
+}

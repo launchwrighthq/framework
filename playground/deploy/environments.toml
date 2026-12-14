@@ -8,7 +8,8 @@ kind = "images"
 registry = "ghcr"
 repository = "ghcr.io/launchwrighthq"
 inputs = { api = ["packages/db"] }
-ignore = ["apps/ai", "apps/client", "apps/console", "packages/contract"]
+# The status app has its own target, status, which this environment does not deploy.
+ignore = ["apps/ai", "apps/client", "apps/console", "apps/status", "packages/contract"]
 
 [[environments.test.steps]]
 kind = "fake"

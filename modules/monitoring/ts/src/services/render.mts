@@ -7,6 +7,7 @@ import { type RenderedNodeAgent, renderNodeAgent } from './node-agent.mts';
 import type { AppMetricsDriver } from '../drivers/app-metrics/contract.mts';
 import { renderRules } from './rules.mts';
 import { type SecretBinding, SecretBook } from './secrets.mts';
+import type { StatusReceiver } from './status-receiver.mts';
 import { type Unit, unitsOf } from './units.mts';
 
 /** The rendered stack: the files, the secrets they read, and the services that run. */
@@ -29,8 +30,9 @@ export interface RenderedStack {
  * the same config gives the same files, and it reads no secret value. A bad config throws
  * LaunchwrightError `monitoring.config.invalid` that names the first bad key. `opts.appMetrics` is
  * the app metrics driver of the rules; without it, the built-in driver that `metrics.driver` names.
+ * `opts.status` adds the Alertmanager receiver of the status app.
  */
-export function renderStack(config: MonitoringInput | MonitoringConfig = {}, opts: { appMetrics?: AppMetricsDriver } = {}): RenderedStack {
+export function renderStack(config: MonitoringInput | MonitoringConfig = {}, opts: { appMetrics?: AppMetricsDriver; status?: StatusReceiver } = {}): RenderedStack {
   const parsed = monitoringConfig.safeParse(config);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -41,7 +43,7 @@ export function renderStack(config: MonitoringInput | MonitoringConfig = {}, opt
   const book = new SecretBook();
   const files: Record<string, string> = {};
   // Alertmanager first: it registers the secret files that compose mounts into its service.
-  if (cfg.alertmanager.enabled) files[ALERTMANAGER_FILE] = renderAlertmanager(cfg, book);
+  if (cfg.alertmanager.enabled) files[ALERTMANAGER_FILE] = renderAlertmanager(cfg, book, opts.status);
   Object.assign(files, renderRules(cfg, opts.appMetrics ?? cfg.metrics.driver), renderCaddy(cfg, book));
   if (cfg.victoriametrics.enabled) files[SCRAPE_FILE] = renderScrape(cfg);
   if (cfg.blackbox.enabled) files[BLACKBOX_FILE] = renderBlackbox();

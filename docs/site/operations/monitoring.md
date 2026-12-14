@@ -11,6 +11,8 @@ sources:
   - modules/monitoring/ts/src/services/render.mts
   - modules/monitoring/ts/src/services/metrics.mts
   - modules/monitoring/ts/src/services/rules.mts
+  - modules/monitoring/ts/src/services/alertmanager.mts
+  - modules/monitoring/ts/src/services/status-receiver.mts
   - modules/monitoring/ts/src/services/status.mts
   - modules/monitoring/ts/src/services/private-url.mts
   - modules/monitoring/ts/src/drivers/target/contract.mts
@@ -21,8 +23,8 @@ sources:
   - modules/monitoring/ts/src/services/app-metrics.mts
   - modules/monitoring/ts/src/testing/index.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:947d15a5010b92c8988368ce4a3eeb63a22e2bd467a65c5459e54ceedd972b4b
+  commit: "741358380"
+  hash: sha256:1481919030bb57a2d2c4d0a3ae7a04668bfac407e891d935afe52d5c1c4beca7
 ---
 
 # Monitoring
@@ -39,6 +41,7 @@ synced:
 - [Sending Metrics and Logs to the Stack](#sending-metrics-and-logs)
 - [Alert Rules](#alert-rules)
 - [Routing Alerts](#routing-alerts)
+  - [The Status App Receiver](#the-status-app-receiver)
 - [Protecting the Stack with the Proxy](#protecting-the-stack)
 - [Watching the App Nodes](#watching-the-app-nodes)
 - [Testing](#testing)
@@ -306,8 +309,8 @@ and a test fails when a rule reads another name:
 
 The app rules read the counters and gauges that the apps send through `observe`: `http.requests`
 and the `queue.depth`, `queue.oldest.age.seconds` and `queue.dead` gauges that the `queue` module
-reports. `Watchdog` always fires and goes to the `blackhole` receiver, so a missing `Watchdog`
-shows that the alert path is broken.
+reports. `Watchdog` always fires. It goes to the `blackhole` receiver, or to the status app when
+the project runs one. The status app alerts when `Watchdog` stops, so a broken alert path shows.
 
 The thresholds are config keys of `vmalert.rules`:
 
@@ -360,6 +363,31 @@ every 4 hours (`repeatInterval`). `routes[].repeatInterval` overrides the repeat
 > [!NOTE]
 > GlitchTip sends its own issue alerts by email. The rules of the stack see errors through the logs
 > and the 5xx counter.
+
+### The Status App Receiver {#the-status-app-receiver}
+
+When the project runs the [status app](status-app.md) with `opsStatus.appUrl` and
+`opsStatus.alertmanager.token`, `lw monitoring render` adds the receiver `status`:
+
+```ts
+opsStatus: {
+  ...statusAppConfig(process.env),
+  alertmanager: { token: { secret: 'STATUS_ALERTMANAGER_TOKEN' } },
+},
+```
+
+The receiver is a `webhook` to `<appUrl>/ops/status/alertmanager` with `send_resolved: true`. Its
+bearer token is the compose secret file `/run/secrets/mon_status_alertmanager_token`, and
+`lw monitoring up` reads the value of `STATUS_ALERTMANAGER_TOKEN` from the secret store. The render
+puts three routes under the root:
+
+1. `Watchdog` goes to `status` alone, again every 5 minutes.
+2. Every alert goes to `status`, and the route continues.
+3. One route holds `alertmanager.routes` under the default receiver, so the receivers of `podcasts`
+   get the same alerts as before.
+
+A receiver of `alertmanager.receivers` named `status` fails with `monitoring.config.invalid`.
+Without `appUrl` or the token, the render adds no `status` receiver.
 
 ## Protecting the Stack with the Proxy {#protecting-the-stack}
 
@@ -443,4 +471,5 @@ Every target passes it, each with and without `start`: `fake`, `local` and `comp
 - [Module monitoring](../reference/modules/monitoring.md): every config key, the env keys and the commands.
 - [Driver kind target](../reference/drivers/monitoring-target.md): the contract of a stack target.
 - [Deployment](../getting-started/deployment.md): the `deploy` module and the SSH keys that `compose-ssh` shares.
-- [Ops](ops.md): the supplier status app, which posts to Telegram too.
+- [Ops](ops.md): the supplier probes, the cost report and the alert relay.
+- [Status App](status-app.md): the app that takes the alerts of the stack through the `status` receiver.

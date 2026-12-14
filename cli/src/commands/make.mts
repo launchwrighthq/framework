@@ -9,6 +9,7 @@ import { contractFiles, type GeneratedFile, makeCommands, resolveKind, testFileF
 import { configApps } from '../config-apps.mts';
 import { isDir, isFile } from '../files.mts';
 import { listDomains } from '../services/domains/index.mts';
+import { statusProbeFiles } from '../services/status-probe-files.mts';
 import { appDir, DEFAULT_LAYOUT, type Layout, layoutOf } from './check.mts';
 import { FRAMEWORK_MARKER, PROJECT_MARKER, findFrameworkRoot, findProjectRoot, notFoundMessage } from '../project.mts';
 import { CliError, type CliContext, type CommandSpec } from '../registry.mts';
@@ -448,6 +449,13 @@ export function testingMakeCommands(ctx: CliContext): CommandSpec[] {
 }
 
 /** The pages folder of web app `console` with `console`, else of web app `client`, else of the first web app. */
+/** The folder of the status app `app`. Throws CliError when the config has no such app. */
+function statusAppDir(configText: string, app: string): string {
+  const own = configApps(configText)[app];
+  if (own === undefined) throw new CliError(`the project has no app ${app}; add the status app with lw add app status --template status`);
+  return appDir(app, own.path);
+}
+
 function webPages(layout: Layout, console: boolean): string {
   const pages = console ? layout.pagesByApp.console : (layout.pagesByApp.client ?? layout.pages[0]);
   if (pages === undefined) throw new CliError(`the project has no ${console ? 'console' : 'client'} web app; add one with lw add app <name> --runtime web`);
@@ -492,5 +500,13 @@ export function projectMakeCommands(ctx: CliContext): CommandSpec[] {
     projectGenerator(ctx, 'make:command', 'Write <node app>/src/commands/<name>.command.mts, run as lw <name>, or into the module of --domain', 'name', async (v, o, l, root) => [commandFile(checkName('command', v), await kindSource(root, o, l))], domain),
     projectGenerator(ctx, 'make:table', 'Write packages/db/src/schema/<area>.mts with one product table', 'area', (v) => [tableFile(checkName('table', v))]),
     projectGenerator(ctx, 'make:feature', 'Write <node app>/src/telegram/<name>.feature.mts, or into the module of --domain', 'name', async (v, o, l, root) => [featureFile(checkName('feature', v), await kindSource(root, o, l))], domain),
+    projectGenerator(
+      ctx,
+      'make:status-probe',
+      'Write <status app>/src/status/<name>.probe.mts, a unit test that runs the ops status contract suite on it, and fixtures/<name>/answers.json',
+      'name',
+      (v, o, _l, _root, text) => statusProbeFiles(checkName('status probe', v), statusAppDir(text, typeof o.app === 'string' ? o.app : 'status')),
+      [{ flags: '--app <name>', summary: 'the status app (default status)' }],
+    ),
   ];
 }

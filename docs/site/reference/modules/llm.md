@@ -84,9 +84,9 @@ LLM chat drivers, profiles, task routing with failover, the usage ledger, prices
 
 | Name | Type | Required | Secret | Apps | Summary |
 |---|---|---|---|---|---|
-| `ANTHROPIC_API_KEY` | string | no | yes | api, ai | Anthropic API key, named by an llm profile keyRef |
-| `GEMINI_API_KEY` | string | no | yes | api, ai | Gemini API key, named by an llm profile keyRef |
-| `OPENAI_API_KEY` | string | no | yes | api, ai | OpenAI API key, named by an llm profile keyRef |
+| `ANTHROPIC_API_KEY` | string | no | yes | api, ai, status | Anthropic API key, named by an llm profile keyRef |
+| `GEMINI_API_KEY` | string | no | yes | api, ai, status | Gemini API key, named by an llm profile keyRef |
+| `OPENAI_API_KEY` | string | no | yes | api, ai, status | OpenAI API key, named by an llm profile keyRef |
 
 ## Tables {#tables}
 

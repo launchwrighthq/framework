@@ -89,9 +89,9 @@ Queue drivers (postgres, bullmq, rabbitmq, sqs, fake), jobs with lease, heartbea
 
 | Name | Type | Required | Secret | Apps | Summary |
 |---|---|---|---|---|---|
-| `AWS_ACCESS_KEY_ID` | string | no | yes | api | AWS access key id; empty uses the default AWS credential chain |
-| `AWS_REGION` | string | no | no | api | AWS region of the AWS drivers, for example eu-central-1 |
-| `AWS_SECRET_ACCESS_KEY` | string | no | yes | api | AWS secret access key; empty uses the default AWS credential chain |
+| `AWS_ACCESS_KEY_ID` | string | no | yes | api, status | AWS access key id; empty uses the default AWS credential chain |
+| `AWS_REGION` | string | no | no | api, status | AWS region of the AWS drivers, for example eu-central-1 |
+| `AWS_SECRET_ACCESS_KEY` | string | no | yes | api, status | AWS secret access key; empty uses the default AWS credential chain |
 | `RABBITMQ_URL` | url | no | yes | api, ai | AMQP URL of the rabbitmq driver, for example amqp://127.0.0.1:5672 |
 | `REDIS_URL` | url | no | yes | api, ai | Redis URL of the redis and bullmq drivers, for example redis://127.0.0.1:6379 |
 | `SQS_DEAD_LETTER_QUEUE_URL` | url | no | no | api | Dead letter queue URL of the sqs driver |

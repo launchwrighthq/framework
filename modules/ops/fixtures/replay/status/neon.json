@@ -1,0 +1,361 @@
+{
+  "supplier": "neon",
+  "source": "Neon API v2, GET /projects and GET /projects/{project_id} (settings.quota, compute_time_seconds, active_time_seconds), https://neon.com/docs/reference/api/projects/list-projects, https://neon.com/docs/reference/api/projects/get-project, https://neon.com/docs/guides/consumption-limits, OpenAPI https://neon.tech/api_spec/release/v2.json. The answers are the documented examples; the quota values are set for each scenario.",
+  "config": {
+    "apiKey": "neon-sekret-0201"
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.neon.tech/api/v2/projects?limit=25",
+          "headers": {
+            "authorization": "Bearer neon-sekret-0201"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "projects": [
+              {
+                "id": "shiny-wind-028834",
+                "platform_id": "aws",
+                "region_id": "aws-us-east-2",
+                "name": "shiny-wind-028834",
+                "provisioner": "k8s-pod",
+                "pg_version": 15,
+                "created_at": "2022-11-23T17:42:25Z",
+                "updated_at": "2022-11-23T17:42:25Z",
+                "proxy_host": "us-east-2.aws.neon.tech",
+                "cpu_used_sec": 0,
+                "branch_logical_size_limit": 0,
+                "owner_id": "1232111",
+                "creation_source": "console",
+                "store_passwords": true,
+                "branch_logical_size_limit_bytes": 10800,
+                "active_time": 100
+              },
+              {
+                "id": "winter-boat-259881",
+                "platform_id": "aws",
+                "region_id": "aws-us-east-2",
+                "name": "winter-boat-259881",
+                "provisioner": "k8s-pod",
+                "pg_version": 15,
+                "created_at": "2022-11-23T17:52:25Z",
+                "updated_at": "2022-11-23T17:52:25Z",
+                "proxy_host": "us-east-2.aws.neon.tech",
+                "cpu_used_sec": 0,
+                "branch_logical_size_limit": 0,
+                "owner_id": "1232111",
+                "creation_source": "console",
+                "store_passwords": true,
+                "branch_logical_size_limit_bytes": 10800,
+                "active_time": 100,
+                "org_id": "org-morning-bread-81040908"
+              }
+            ],
+            "pagination": {
+              "cursor": "winter-boat-259881"
+            },
+            "applications": {
+              "winter-boat-259881": [
+                "vercel",
+                "github"
+              ]
+            },
+            "integrations": {
+              "winter-boat-259881": [
+                "vercel",
+                "github"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.neon.tech/api/v2/projects/shiny-wind-028834",
+          "headers": {
+            "authorization": "Bearer neon-sekret-0201"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "project": {
+              "id": "shiny-wind-028834",
+              "platform_id": "aws",
+              "region_id": "aws-us-east-2",
+              "name": "shiny-wind-028834",
+              "provisioner": "k8s-pod",
+              "pg_version": 15,
+              "history_retention_seconds": 604800,
+              "created_at": "2022-11-23T17:42:25Z",
+              "updated_at": "2022-11-23T17:42:25Z",
+              "proxy_host": "us-east-2.aws.neon.tech",
+              "branch_logical_size_limit": 0,
+              "cpu_used_sec": 10,
+              "owner_id": "1232111",
+              "creation_source": "console",
+              "store_passwords": true,
+              "branch_logical_size_limit_bytes": 10500,
+              "data_storage_bytes_hour": 1040,
+              "data_transfer_bytes": 1000000,
+              "written_data_bytes": 100800,
+              "compute_time_seconds": 90000,
+              "active_time_seconds": 90000,
+              "consumption_period_start": "2026-11-01T00:00:00Z",
+              "consumption_period_end": "2026-12-01T00:00:00Z",
+              "settings": {
+                "quota": {
+                  "compute_time_seconds": 360000
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.neon.tech/api/v2/projects/winter-boat-259881",
+          "headers": {
+            "authorization": "Bearer neon-sekret-0201"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "project": {
+              "id": "winter-boat-259881",
+              "platform_id": "aws",
+              "region_id": "aws-us-east-2",
+              "name": "winter-boat-259881",
+              "provisioner": "k8s-pod",
+              "pg_version": 15,
+              "history_retention_seconds": 604800,
+              "created_at": "2022-11-23T17:42:25Z",
+              "updated_at": "2022-11-23T17:42:25Z",
+              "proxy_host": "us-east-2.aws.neon.tech",
+              "branch_logical_size_limit": 0,
+              "cpu_used_sec": 10,
+              "owner_id": "1232111",
+              "creation_source": "console",
+              "store_passwords": true,
+              "branch_logical_size_limit_bytes": 10500,
+              "data_storage_bytes_hour": 1040,
+              "data_transfer_bytes": 1000000,
+              "written_data_bytes": 100800,
+              "compute_time_seconds": 100,
+              "active_time_seconds": 100,
+              "consumption_period_start": "2026-11-01T00:00:00Z",
+              "consumption_period_end": "2026-12-01T00:00:00Z"
+            }
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.neon.tech/api/v2/projects?limit=25",
+          "headers": {
+            "authorization": "Bearer neon-sekret-0201"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "projects": [
+              {
+                "id": "shiny-wind-028834",
+                "platform_id": "aws",
+                "region_id": "aws-us-east-2",
+                "name": "shiny-wind-028834",
+                "provisioner": "k8s-pod",
+                "pg_version": 15,
+                "created_at": "2022-11-23T17:42:25Z",
+                "updated_at": "2022-11-23T17:42:25Z",
+                "proxy_host": "us-east-2.aws.neon.tech",
+                "cpu_used_sec": 0,
+                "branch_logical_size_limit": 0,
+                "owner_id": "1232111",
+                "creation_source": "console",
+                "store_passwords": true,
+                "branch_logical_size_limit_bytes": 10800,
+                "active_time": 100
+              },
+              {
+                "id": "winter-boat-259881",
+                "platform_id": "aws",
+                "region_id": "aws-us-east-2",
+                "name": "winter-boat-259881",
+                "provisioner": "k8s-pod",
+                "pg_version": 15,
+                "created_at": "2022-11-23T17:52:25Z",
+                "updated_at": "2022-11-23T17:52:25Z",
+                "proxy_host": "us-east-2.aws.neon.tech",
+                "cpu_used_sec": 0,
+                "branch_logical_size_limit": 0,
+                "owner_id": "1232111",
+                "creation_source": "console",
+                "store_passwords": true,
+                "branch_logical_size_limit_bytes": 10800,
+                "active_time": 100,
+                "org_id": "org-morning-bread-81040908"
+              }
+            ],
+            "pagination": {
+              "cursor": "winter-boat-259881"
+            },
+            "applications": {
+              "winter-boat-259881": [
+                "vercel",
+                "github"
+              ]
+            },
+            "integrations": {
+              "winter-boat-259881": [
+                "vercel",
+                "github"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.neon.tech/api/v2/projects/shiny-wind-028834",
+          "headers": {
+            "authorization": "Bearer neon-sekret-0201"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "project": {
+              "id": "shiny-wind-028834",
+              "platform_id": "aws",
+              "region_id": "aws-us-east-2",
+              "name": "shiny-wind-028834",
+              "provisioner": "k8s-pod",
+              "pg_version": 15,
+              "history_retention_seconds": 604800,
+              "created_at": "2022-11-23T17:42:25Z",
+              "updated_at": "2022-11-23T17:42:25Z",
+              "proxy_host": "us-east-2.aws.neon.tech",
+              "branch_logical_size_limit": 0,
+              "cpu_used_sec": 10,
+              "owner_id": "1232111",
+              "creation_source": "console",
+              "store_passwords": true,
+              "branch_logical_size_limit_bytes": 10500,
+              "data_storage_bytes_hour": 1040,
+              "data_transfer_bytes": 1000000,
+              "written_data_bytes": 100800,
+              "compute_time_seconds": 349200,
+              "active_time_seconds": 349200,
+              "consumption_period_start": "2026-11-01T00:00:00Z",
+              "consumption_period_end": "2026-12-01T00:00:00Z",
+              "settings": {
+                "quota": {
+                  "compute_time_seconds": 360000
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.neon.tech/api/v2/projects/winter-boat-259881",
+          "headers": {
+            "authorization": "Bearer neon-sekret-0201"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "project": {
+              "id": "winter-boat-259881",
+              "platform_id": "aws",
+              "region_id": "aws-us-east-2",
+              "name": "winter-boat-259881",
+              "provisioner": "k8s-pod",
+              "pg_version": 15,
+              "history_retention_seconds": 604800,
+              "created_at": "2022-11-23T17:42:25Z",
+              "updated_at": "2022-11-23T17:42:25Z",
+              "proxy_host": "us-east-2.aws.neon.tech",
+              "branch_logical_size_limit": 0,
+              "cpu_used_sec": 10,
+              "owner_id": "1232111",
+              "creation_source": "console",
+              "store_passwords": true,
+              "branch_logical_size_limit_bytes": 10500,
+              "data_storage_bytes_hour": 1040,
+              "data_transfer_bytes": 1000000,
+              "written_data_bytes": 100800,
+              "compute_time_seconds": 100,
+              "active_time_seconds": 100,
+              "consumption_period_start": "2026-11-01T00:00:00Z",
+              "consumption_period_end": "2026-12-01T00:00:00Z"
+            }
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.neon.tech/api/v2/projects?limit=25",
+          "headers": {
+            "authorization": "Bearer neon-sekret-0201"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "code": "",
+            "message": "authentication failed"
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://console.neon.tech/api/v2/projects?limit=25",
+          "headers": {
+            "authorization": "Bearer neon-sekret-0201"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "pagination": {
+              "cursor": "x"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "quota": {
+        "used": 25,
+        "limit": 100,
+        "unit": "compute hours"
+      }
+    }
+  }
+}

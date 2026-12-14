@@ -1,6 +1,6 @@
 {
   "supplier": "gemini",
-  "source": "Gemini API GET /v1beta/models (https://ai.google.dev/api/models#method:-models.list), Google OAuth 2 JWT bearer token (https://developers.google.com/identity/protocols/oauth2/service-account#httprest), Cloud Billing projects.getBillingInfo and billingAccounts.get (https://cloud.google.com/billing/docs/reference/rest)",
+  "source": "Gemini API GET /v1beta/models with the x-goog-api-key header (https://ai.google.dev/api/models#method:-models.list, https://ai.google.dev/gemini-api/docs/partner-integration), Google OAuth 2 JWT bearer token (https://developers.google.com/identity/protocols/oauth2/service-account#httprest), Cloud Billing projects.getBillingInfo and billingAccounts.get (https://cloud.google.com/billing/docs/reference/rest)",
   "now": "2026-11-11T12:00:00.000Z",
   "config": {
     "apiKey": "gm-sekret-0104",
@@ -13,7 +13,10 @@
       {
         "request": {
           "method": "GET",
-          "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=gm-sekret-0104"
+          "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+          "headers": {
+            "x-goog-api-key": "gm-sekret-0104"
+          }
         },
         "response": {
           "status": 200,
@@ -85,7 +88,10 @@
       {
         "request": {
           "method": "GET",
-          "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=gm-sekret-0104"
+          "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+          "headers": {
+            "x-goog-api-key": "gm-sekret-0104"
+          }
         },
         "response": {
           "status": 200,
@@ -140,7 +146,10 @@
       {
         "request": {
           "method": "GET",
-          "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=gm-sekret-0104"
+          "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+          "headers": {
+            "x-goog-api-key": "gm-sekret-0104"
+          }
         },
         "response": {
           "status": 200,
@@ -214,7 +223,10 @@
       {
         "request": {
           "method": "GET",
-          "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=gm-sekret-0104"
+          "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+          "headers": {
+            "x-goog-api-key": "gm-sekret-0104"
+          }
         },
         "response": {
           "status": 200,
@@ -247,7 +259,10 @@
       {
         "request": {
           "method": "GET",
-          "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=gm-sekret-0104"
+          "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+          "headers": {
+            "x-goog-api-key": "gm-sekret-0104"
+          }
         },
         "response": {
           "status": 400,
@@ -275,7 +290,10 @@
       {
         "request": {
           "method": "GET",
-          "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=gm-sekret-0104"
+          "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+          "headers": {
+            "x-goog-api-key": "gm-sekret-0104"
+          }
         },
         "response": {
           "status": 200,

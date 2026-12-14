@@ -151,3 +151,4 @@ The deployable observability stack: VictoriaMetrics, vmalert, Alertmanager, Vict
 ## Guides {#guides}
 
 - [Monitoring](/operations/monitoring)
+- [Status App](/operations/status-app)

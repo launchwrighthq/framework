@@ -1,0 +1,112 @@
+{
+  "supplier": "capsolver",
+  "source": "CapSolver API, POST /getBalance (https://docs.capsolver.com/en/guide/api-getbalance/, errors https://docs.capsolver.com/en/guide/api-error/); answers built from the documented examples, not recorded from a live account",
+  "config": {
+    "apiKey": "CAP-sekret-0203",
+    "minBalance": 5
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.capsolver.com/getBalance",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"clientKey\":\"CAP-sekret-0203\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "errorId": 0,
+            "balance": 42.5
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.capsolver.com/getBalance",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"clientKey\":\"CAP-sekret-0203\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "errorId": 0,
+            "balance": 1.2
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.capsolver.com/getBalance",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"clientKey\":\"CAP-sekret-0203\"}"
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "errorId": 1,
+            "errorCode": "ERROR_KEY_DENIED_ACCESS",
+            "errorDescription": "Wrong account key."
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.capsolver.com/getBalance",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"clientKey\":\"CAP-sekret-0203\"}"
+        },
+        "response": {
+          "status": 200,
+          "body": "<html>maintenance</html>"
+        }
+      }
+    ],
+    "deniedOn400": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.capsolver.com/getBalance",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"clientKey\":\"CAP-sekret-0203\"}"
+        },
+        "response": {
+          "status": 400,
+          "json": {
+            "errorId": 1,
+            "errorCode": "ERROR_KEY_DENIED_ACCESS",
+            "errorDescription": "Wrong account key."
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "balance": {
+        "minor": 4250,
+        "currency": "USD"
+      }
+    }
+  }
+}

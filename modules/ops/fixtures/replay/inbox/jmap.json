@@ -1,0 +1,492 @@
+{
+  "supplier": "jmap",
+  "source": "JMAP RFC 8620 (session resource of section 2.1, request and response of section 3) and RFC 8621 (Email/query of section 4.4, Email/get of section 4.2, Email/set of section 4.6), with alert mail in place of the example mail",
+  "config": {
+    "token": "jmap-sekret-0204",
+    "sessionUrl": "https://jmap.example.com/.well-known/jmap"
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://jmap.example.com/.well-known/jmap",
+          "headers": {
+            "authorization": "Bearer jmap-sekret-0204"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "capabilities": {
+              "urn:ietf:params:jmap:core": {
+                "maxSizeUpload": 50000000,
+                "maxCallsInRequest": 32
+              },
+              "urn:ietf:params:jmap:mail": {}
+            },
+            "accounts": {
+              "A13824": {
+                "name": "alerts@example.com",
+                "isPersonal": true,
+                "isReadOnly": false,
+                "accountCapabilities": {
+                  "urn:ietf:params:jmap:mail": {}
+                }
+              }
+            },
+            "primaryAccounts": {
+              "urn:ietf:params:jmap:mail": "A13824"
+            },
+            "username": "alerts@example.com",
+            "apiUrl": "https://jmap.example.com/api/",
+            "downloadUrl": "https://jmap.example.com/download/{accountId}/{blobId}/{name}?accept={type}",
+            "uploadUrl": "https://jmap.example.com/upload/{accountId}/",
+            "eventSourceUrl": "https://jmap.example.com/eventsource/?types={types}&closeafter={closeafter}&ping={ping}",
+            "state": "75128aab4b1b"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://jmap.example.com/api/",
+          "headers": {
+            "authorization": "Bearer jmap-sekret-0204",
+            "content-type": "application/json"
+          },
+          "body": "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:ietf:params:jmap:mail\"],\"methodCalls\":[[\"Email/query\",{\"accountId\":\"A13824\",\"filter\":{\"notKeyword\":\"$seen\",\"after\":\"2026-12-01T00:00:00Z\"},\"sort\":[{\"property\":\"receivedAt\",\"isAscending\":true}],\"limit\":15},\"q\"],[\"Email/get\",{\"accountId\":\"A13824\",\"#ids\":{\"resultOf\":\"q\",\"name\":\"Email/query\",\"path\":\"/ids\"},\"properties\":[\"id\",\"messageId\",\"from\",\"to\",\"subject\",\"receivedAt\",\"textBody\",\"htmlBody\",\"bodyValues\"],\"fetchTextBodyValues\":true,\"fetchHTMLBodyValues\":true,\"maxBodyValueBytes\":16384},\"g\"]]}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "methodResponses": [
+              [
+                "Email/query",
+                {
+                  "accountId": "A13824",
+                  "queryState": "09aa9a",
+                  "canCalculateChanges": true,
+                  "position": 0,
+                  "ids": [
+                    "M1a5ae7d1",
+                    "M2b7c4e90"
+                  ]
+                },
+                "q"
+              ],
+              [
+                "Email/get",
+                {
+                  "accountId": "A13824",
+                  "state": "09aa9a",
+                  "list": [
+                    {
+                      "id": "M1a5ae7d1",
+                      "messageId": [
+                        "alert-1001@alertmanager.example.com"
+                      ],
+                      "from": [
+                        {
+                          "name": "Alertmanager",
+                          "email": "alertmanager@example.com"
+                        }
+                      ],
+                      "to": [
+                        {
+                          "name": null,
+                          "email": "alerts@example.com"
+                        }
+                      ],
+                      "subject": "[FIRING:1] DiskFull api-1 critical",
+                      "receivedAt": "2026-12-13T09:58:00Z",
+                      "textBody": [
+                        {
+                          "partId": "1",
+                          "type": "text/plain"
+                        }
+                      ],
+                      "htmlBody": [
+                        {
+                          "partId": "1",
+                          "type": "text/plain"
+                        }
+                      ],
+                      "bodyValues": {
+                        "1": {
+                          "value": "Disk /var is 97% full on api-1.\nRunbook: https://runbooks.example.com/disk-full\n",
+                          "isEncodingProblem": false,
+                          "isTruncated": false
+                        }
+                      }
+                    },
+                    {
+                      "id": "M2b7c4e90",
+                      "messageId": [
+                        "billing-77@supplier.example.com"
+                      ],
+                      "from": [
+                        {
+                          "name": "Supplier billing",
+                          "email": "billing@supplier.example.com"
+                        }
+                      ],
+                      "to": [
+                        {
+                          "name": null,
+                          "email": "alerts@example.com"
+                        }
+                      ],
+                      "subject": "Your balance is low",
+                      "receivedAt": "2026-12-13T10:02:00Z",
+                      "textBody": [
+                        {
+                          "partId": "2",
+                          "type": "text/html"
+                        }
+                      ],
+                      "htmlBody": [
+                        {
+                          "partId": "2",
+                          "type": "text/html"
+                        }
+                      ],
+                      "bodyValues": {
+                        "2": {
+                          "value": "<html><body><p>Your balance is 4.10 USD.</p><p><a href=\"https://supplier.example.com/billing\">Top up</a></p></body></html>",
+                          "isEncodingProblem": false,
+                          "isTruncated": false
+                        }
+                      }
+                    }
+                  ],
+                  "notFound": []
+                },
+                "g"
+              ]
+            ],
+            "sessionState": "75128aab4b1b"
+          }
+        }
+      }
+    ],
+    "seen": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://jmap.example.com/.well-known/jmap",
+          "headers": {
+            "authorization": "Bearer jmap-sekret-0204"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "capabilities": {
+              "urn:ietf:params:jmap:core": {
+                "maxSizeUpload": 50000000,
+                "maxCallsInRequest": 32
+              },
+              "urn:ietf:params:jmap:mail": {}
+            },
+            "accounts": {
+              "A13824": {
+                "name": "alerts@example.com",
+                "isPersonal": true,
+                "isReadOnly": false,
+                "accountCapabilities": {
+                  "urn:ietf:params:jmap:mail": {}
+                }
+              }
+            },
+            "primaryAccounts": {
+              "urn:ietf:params:jmap:mail": "A13824"
+            },
+            "username": "alerts@example.com",
+            "apiUrl": "https://jmap.example.com/api/",
+            "downloadUrl": "https://jmap.example.com/download/{accountId}/{blobId}/{name}?accept={type}",
+            "uploadUrl": "https://jmap.example.com/upload/{accountId}/",
+            "eventSourceUrl": "https://jmap.example.com/eventsource/?types={types}&closeafter={closeafter}&ping={ping}",
+            "state": "75128aab4b1b"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://jmap.example.com/api/",
+          "headers": {
+            "authorization": "Bearer jmap-sekret-0204",
+            "content-type": "application/json"
+          },
+          "body": "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:ietf:params:jmap:mail\"],\"methodCalls\":[[\"Email/query\",{\"accountId\":\"A13824\",\"filter\":{\"notKeyword\":\"$seen\",\"after\":\"2026-12-01T00:00:00Z\"},\"sort\":[{\"property\":\"receivedAt\",\"isAscending\":true}],\"limit\":15},\"q\"],[\"Email/get\",{\"accountId\":\"A13824\",\"#ids\":{\"resultOf\":\"q\",\"name\":\"Email/query\",\"path\":\"/ids\"},\"properties\":[\"id\",\"messageId\",\"from\",\"to\",\"subject\",\"receivedAt\",\"textBody\",\"htmlBody\",\"bodyValues\"],\"fetchTextBodyValues\":true,\"fetchHTMLBodyValues\":true,\"maxBodyValueBytes\":16384},\"g\"]]}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "methodResponses": [
+              [
+                "Email/query",
+                {
+                  "accountId": "A13824",
+                  "queryState": "09aa9a",
+                  "canCalculateChanges": true,
+                  "position": 0,
+                  "ids": [
+                    "M1a5ae7d1",
+                    "M2b7c4e90"
+                  ]
+                },
+                "q"
+              ],
+              [
+                "Email/get",
+                {
+                  "accountId": "A13824",
+                  "state": "09aa9a",
+                  "list": [
+                    {
+                      "id": "M1a5ae7d1",
+                      "messageId": [
+                        "alert-1001@alertmanager.example.com"
+                      ],
+                      "from": [
+                        {
+                          "name": "Alertmanager",
+                          "email": "alertmanager@example.com"
+                        }
+                      ],
+                      "to": [
+                        {
+                          "name": null,
+                          "email": "alerts@example.com"
+                        }
+                      ],
+                      "subject": "[FIRING:1] DiskFull api-1 critical",
+                      "receivedAt": "2026-12-13T09:58:00Z",
+                      "textBody": [
+                        {
+                          "partId": "1",
+                          "type": "text/plain"
+                        }
+                      ],
+                      "htmlBody": [
+                        {
+                          "partId": "1",
+                          "type": "text/plain"
+                        }
+                      ],
+                      "bodyValues": {
+                        "1": {
+                          "value": "Disk /var is 97% full on api-1.\nRunbook: https://runbooks.example.com/disk-full\n",
+                          "isEncodingProblem": false,
+                          "isTruncated": false
+                        }
+                      }
+                    },
+                    {
+                      "id": "M2b7c4e90",
+                      "messageId": [
+                        "billing-77@supplier.example.com"
+                      ],
+                      "from": [
+                        {
+                          "name": "Supplier billing",
+                          "email": "billing@supplier.example.com"
+                        }
+                      ],
+                      "to": [
+                        {
+                          "name": null,
+                          "email": "alerts@example.com"
+                        }
+                      ],
+                      "subject": "Your balance is low",
+                      "receivedAt": "2026-12-13T10:02:00Z",
+                      "textBody": [
+                        {
+                          "partId": "2",
+                          "type": "text/html"
+                        }
+                      ],
+                      "htmlBody": [
+                        {
+                          "partId": "2",
+                          "type": "text/html"
+                        }
+                      ],
+                      "bodyValues": {
+                        "2": {
+                          "value": "<html><body><p>Your balance is 4.10 USD.</p><p><a href=\"https://supplier.example.com/billing\">Top up</a></p></body></html>",
+                          "isEncodingProblem": false,
+                          "isTruncated": false
+                        }
+                      }
+                    }
+                  ],
+                  "notFound": []
+                },
+                "g"
+              ]
+            ],
+            "sessionState": "75128aab4b1b"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://jmap.example.com/api/",
+          "headers": {
+            "authorization": "Bearer jmap-sekret-0204",
+            "content-type": "application/json"
+          },
+          "body": "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:ietf:params:jmap:mail\"],\"methodCalls\":[[\"Email/set\",{\"accountId\":\"A13824\",\"update\":{\"M1a5ae7d1\":{\"keywords/$seen\":true},\"M2b7c4e90\":{\"keywords/$seen\":true}}},\"s\"]]}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "methodResponses": [
+              [
+                "Email/set",
+                {
+                  "accountId": "A13824",
+                  "oldState": "09aa9a",
+                  "newState": "09aa9b",
+                  "updated": {
+                    "M1a5ae7d1": null,
+                    "M2b7c4e90": null
+                  }
+                },
+                "s"
+              ]
+            ],
+            "sessionState": "75128aab4b1b"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://jmap.example.com/api/",
+          "headers": {
+            "authorization": "Bearer jmap-sekret-0204",
+            "content-type": "application/json"
+          },
+          "body": "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:ietf:params:jmap:mail\"],\"methodCalls\":[[\"Email/query\",{\"accountId\":\"A13824\",\"filter\":{\"notKeyword\":\"$seen\",\"after\":\"2026-12-01T00:00:00Z\"},\"sort\":[{\"property\":\"receivedAt\",\"isAscending\":true}],\"limit\":15},\"q\"],[\"Email/get\",{\"accountId\":\"A13824\",\"#ids\":{\"resultOf\":\"q\",\"name\":\"Email/query\",\"path\":\"/ids\"},\"properties\":[\"id\",\"messageId\",\"from\",\"to\",\"subject\",\"receivedAt\",\"textBody\",\"htmlBody\",\"bodyValues\"],\"fetchTextBodyValues\":true,\"fetchHTMLBodyValues\":true,\"maxBodyValueBytes\":16384},\"g\"]]}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "methodResponses": [
+              [
+                "Email/query",
+                {
+                  "accountId": "A13824",
+                  "queryState": "09aa9a",
+                  "canCalculateChanges": true,
+                  "position": 0,
+                  "ids": []
+                },
+                "q"
+              ],
+              [
+                "Email/get",
+                {
+                  "accountId": "A13824",
+                  "state": "09aa9a",
+                  "list": [],
+                  "notFound": []
+                },
+                "g"
+              ]
+            ],
+            "sessionState": "75128aab4b1b"
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://jmap.example.com/.well-known/jmap",
+          "headers": {
+            "authorization": "Bearer jmap-sekret-0204"
+          }
+        },
+        "response": {
+          "status": 401,
+          "body": ""
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://jmap.example.com/.well-known/jmap",
+          "headers": {
+            "authorization": "Bearer jmap-sekret-0204"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "capabilities": {
+              "urn:ietf:params:jmap:core": {
+                "maxSizeUpload": 50000000,
+                "maxCallsInRequest": 32
+              },
+              "urn:ietf:params:jmap:mail": {}
+            },
+            "accounts": {
+              "A13824": {
+                "name": "alerts@example.com",
+                "isPersonal": true,
+                "isReadOnly": false,
+                "accountCapabilities": {
+                  "urn:ietf:params:jmap:mail": {}
+                }
+              }
+            },
+            "primaryAccounts": {
+              "urn:ietf:params:jmap:mail": "A13824"
+            },
+            "username": "alerts@example.com",
+            "apiUrl": "https://jmap.example.com/api/",
+            "downloadUrl": "https://jmap.example.com/download/{accountId}/{blobId}/{name}?accept={type}",
+            "uploadUrl": "https://jmap.example.com/upload/{accountId}/",
+            "eventSourceUrl": "https://jmap.example.com/eventsource/?types={types}&closeafter={closeafter}&ping={ping}",
+            "state": "75128aab4b1b"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://jmap.example.com/api/",
+          "headers": {
+            "authorization": "Bearer jmap-sekret-0204",
+            "content-type": "application/json"
+          },
+          "body": "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:ietf:params:jmap:mail\"],\"methodCalls\":[[\"Email/query\",{\"accountId\":\"A13824\",\"filter\":{\"notKeyword\":\"$seen\",\"after\":\"2026-12-01T00:00:00Z\"},\"sort\":[{\"property\":\"receivedAt\",\"isAscending\":true}],\"limit\":15},\"q\"],[\"Email/get\",{\"accountId\":\"A13824\",\"#ids\":{\"resultOf\":\"q\",\"name\":\"Email/query\",\"path\":\"/ids\"},\"properties\":[\"id\",\"messageId\",\"from\",\"to\",\"subject\",\"receivedAt\",\"textBody\",\"htmlBody\",\"bodyValues\"],\"fetchTextBodyValues\":true,\"fetchHTMLBodyValues\":true,\"maxBodyValueBytes\":16384},\"g\"]]}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "sessionState": "75128aab4b1b"
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "subjects": [
+      "[FIRING:1] DiskFull api-1 critical",
+      "Your balance is low"
+    ],
+    "since": "2026-12-01T00:00:00Z",
+    "limit": 15
+  }
+}
