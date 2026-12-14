@@ -4,6 +4,7 @@ import { type App, BootError, CLOCK, createApp, jsonLogger, type Provider, provi
 import { fakeClock } from '@launchwrighthq/kernel/testing';
 import { type FakeQueueDriver, QUEUE, queueProvider, registeredSchedules, standaloneContext } from '@launchwrighthq/queue';
 import { secretsProvider } from '@launchwrighthq/secrets';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { OPS_ALERTS, opsProvider } from '../../../src/index.mts';
 import { opsTables } from '../../../src/schema.mts';
@@ -13,6 +14,7 @@ import {
   opsStatusSinkProvider,
   STATUS_RETENTION_SCHEDULE,
   statusEventJob,
+  statusEvents,
   statusRetentionJob,
   statusTables,
 } from '../../../src/status/index.mts';
@@ -77,9 +79,10 @@ describe('opsStatusProvider', () => {
     const event = { source: 'probe', key: 'probe.a', severity: 'info', state: 'firing', title: 'old' } as const;
     const routing = { dropped: false, muted: false, held: false, chats: [], quiet: [], folded: [] };
     const old = await events.insert(event, routing);
-    await clock.advance(10 * 86_400_000);
     const fresh = await events.insert({ ...event, title: 'fresh' }, routing);
-    await clock.advance(1);
+    // The row is dated back, not the clock moved on: a clock jump of 10 days runs every minute schedule of the app.
+    const elevenDaysAgo = new Date(clock.date().getTime() - 11 * 86_400_000);
+    await app.get(DB).update(statusEvents).set({ createdAt: elevenDaysAgo }).where(eq(statusEvents.id, old ?? ''));
     const ctx = standaloneContext({ id: 'j1', kind: statusRetentionJob.kind, attempts: 1, maxAttempts: 3, tenantId: null, container: app, log: silent });
     await statusRetentionJob.handle(undefined, ctx);
     expect(await events.get(old ?? '')).toBeUndefined();

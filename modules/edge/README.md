@@ -463,8 +463,11 @@ export default createEdgeApp({ origin: 'https://origin.example.com' })
   });
 ```
 
-The build loads the app module once in Node to read its handlers. A module that fails to load
-there throws `edge.build.triggers`. Only the `workers` target runs the handlers: a `fastly` or
+The build reads the handlers of an app whose bundle calls `.scheduled(` or `.email(`: it loads
+that app module once in Node. A module with such a call that fails to load there throws
+`edge.build.triggers`. An app with no such call builds with no triggers, and the build does not
+load it. A handler set through a bracket or an alias, such as `app['scheduled'](...)`, is not
+found, so its crons are not set. Only the `workers` target runs the handlers: a `fastly` or
 `bunny` build of an app with one throws `edge.build.handlers`. `lw edge build` prints one
 `cron <expression>` line per cron and an `email handler` line, and `EdgeBuildResult.triggers`
 holds them.
