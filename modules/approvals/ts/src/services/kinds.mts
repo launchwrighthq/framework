@@ -1,7 +1,7 @@
 // The approval kinds and their registry.
 import { BootError, LaunchwrightError, type z } from '@launchwrighthq/kernel';
 import { LEAF } from '@launchwrighthq/rbac';
-import type { ApplyContext, ApprovalKind } from './types.mts';
+import type { ApplyContext, ApprovalKind, DecisionContext, LoadContext } from './types.mts';
 
 /** A kind name: lower case words with dots, for example `broadcasts.send`. */
 export const KIND = /^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$/;
@@ -11,11 +11,23 @@ export interface ApprovalKindDefinition<S extends z.ZodType> {
   schema: S;
   permission: string;
   apply(payload: z.output<S>, ctx: ApplyContext): Promise<void> | void;
+  /** The organisation leaf that files and withdraws a request. Needs `org`. */
+  orgLeaf?: string;
+  org?(payload: z.output<S>): string;
+  subject?(payload: z.output<S>): string;
+  input?: z.ZodType;
+  reject?(payload: z.output<S>, ctx: DecisionContext): Promise<void> | void;
+  withdraw?(payload: z.output<S>, ctx: DecisionContext): Promise<void> | void;
+  load?(payload: z.output<S>, ctx: LoadContext): Promise<unknown>;
 }
+
+/** The optional parts of a definition that `defineApprovalKind` keeps. */
+const OPTIONAL = ['orgLeaf', 'org', 'subject', 'input', 'reject', 'withdraw', 'load'] as const;
 
 /**
  * Declares one kind of request. Throws `BootError('approvals.kind.malformed')` for a name outside
- * `KIND`, and `BootError('approvals.kind.permission')` when `permission` is not `area.verb`.
+ * `KIND`, `BootError('approvals.kind.permission')` when `permission` is not `area.verb`, and
+ * `BootError('approvals.kind.org')` for an `orgLeaf` that is not a leaf or that has no `org`.
  * The module that defines the kind also registers the leaf with `PERMISSIONS`.
  */
 export function defineApprovalKind<S extends z.ZodType>(def: ApprovalKindDefinition<S>): ApprovalKind<z.output<S>> {
@@ -29,12 +41,14 @@ export function defineApprovalKind<S extends z.ZodType>(def: ApprovalKindDefinit
       context: { kind: def.kind, permission: def.permission },
     });
   }
-  return Object.freeze({
-    kind: def.kind,
-    schema: def.schema as z.ZodType<z.output<S>>,
-    permission: def.permission,
-    apply: def.apply,
-  });
+  if (def.orgLeaf !== undefined && (!LEAF.test(def.orgLeaf) || def.org === undefined)) {
+    throw new BootError('approvals.kind.org', `Approval kind "${def.kind}" has organisation leaf "${def.orgLeaf}": it must be a leaf "area.verb", and the kind needs org().`, {
+      context: { kind: def.kind, orgLeaf: def.orgLeaf },
+    });
+  }
+  const kind: Record<string, unknown> = { kind: def.kind, schema: def.schema, permission: def.permission, apply: def.apply };
+  for (const key of OPTIONAL) if (def[key] !== undefined) kind[key] = def[key];
+  return Object.freeze(kind) as unknown as ApprovalKind<z.output<S>>;
 }
 
 /** The kinds of one app, keyed by name. */
