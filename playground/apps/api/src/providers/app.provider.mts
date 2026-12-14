@@ -1,7 +1,7 @@
 import { ABTEST_CATALOG } from '@launchwrighthq/abtests';
 import { CONFIG_REGISTRY } from '@launchwrighthq/config';
 import { provider } from '@launchwrighthq/kernel';
-import { PARTNERS } from '@launchwrighthq/partners';
+import { FakePixel, PARTNERS, PIXEL_DRIVERS } from '@launchwrighthq/partners';
 import { botDeps, partnersFeature } from '@launchwrighthq/partners/telegram';
 import { PERMISSIONS } from '@launchwrighthq/rbac';
 import { REWARD_KINDS, SHARE_SOURCES } from '@launchwrighthq/referrals';
@@ -15,8 +15,8 @@ import trialFeature from '../telegram/trial.feature.mts';
 
 /**
  * The bindings of playground: the product permission leaves, the dynamic config registry, the A/B
- * test catalog, the referral reward kind and share source, and the Telegram features, with the
- * partner commands when `partners` is on. The `tenancy` provider mounts the tenant middleware
+ * test catalog, the referral reward kind and share source, the fake pixel drivers of the partner
+ * integrations, and the Telegram features, with the partner commands when `partners` is on. The `tenancy` provider mounts the tenant middleware
  * itself, before the guards.
  * A project replaces a module binding or extends a driver manager here.
  */
@@ -30,6 +30,10 @@ export default provider({
     if (app.has(REWARD_KINDS)) {
       app.get(REWARD_KINDS).register(creditsRewardKind);
       app.get(SHARE_SOURCES).register(creditPackSource);
+    }
+    // The playground sends no conversion to a vendor: each pixel type answers from the fake driver.
+    if (app.has(PIXEL_DRIVERS)) {
+      app.instance(PIXEL_DRIVERS, { meta: new FakePixel({ field: 'fbEvent' }), tiktok: new FakePixel({ field: 'ttEvent' }), googleAds: new FakePixel({ field: 'actionId' }), ga4: new FakePixel({ field: 'gaEvent' }) });
     }
   },
   boot(app) {

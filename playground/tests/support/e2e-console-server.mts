@@ -3,14 +3,16 @@
 // sets the session cookie of a new operator with `console.enter` and answers its token. A page
 // opens it, because Chromium refuses a `Secure` cookie on an http URL from `addCookies`. The
 // database holds the audience seed, and `GET /__e2e/operator` signs in an operator with every leaf.
-// A page request to the partner host (config `partners.host`) gets the partner console app.
+// A page request to the partner host (config `partners.host`) gets the partner console app. Each
+// postback goes to the recording receiver of `E2E_POSTBACKS`. The server listens after it compiled
+// both console apps.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { jsonLogger } from '@launchwrighthq/kernel';
 import { consoleKind } from '@launchwrighthq/console/vite';
 import { createServer as createVite, type InlineConfig, type ViteDevServer } from 'vite';
 import { PARTNER_HOST } from './e2e-console.mts';
-import { fixtureAnswer, seedConsoleData } from './e2e-fixtures.mts';
+import { E2E_POSTBACKS, fixtureAnswer, seedConsoleData } from './e2e-fixtures.mts';
 import { PLAYGROUND, signedIn, bootPlayground } from './playground.mts';
 
 /** The paths that the playground API answers. Every other path goes to the console app. */
@@ -19,7 +21,7 @@ const API = /^\/(v1|account|auth|__e2e)\//;
 const port = Number(process.env['PORT']);
 if (!Number.isInteger(port) || port <= 0) throw new Error(`PORT must be a port number, not "${process.env['PORT']}"`);
 
-const booted = await bootPlayground({ logger: jsonLogger({ write: () => undefined }) });
+const booted = await bootPlayground({ logger: jsonLogger({ write: () => undefined }), extra: [E2E_POSTBACKS.provider] });
 await seedConsoleData(booted.app);
 const consoleApp = (extra: InlineConfig = {}): Promise<ViteDevServer> =>
   createVite({
@@ -34,6 +36,23 @@ const vite = await consoleApp();
 // The partner console: the same app as the bundle of `lw console build --kind partner`, with its own
 // dependency cache, because the define of the kind differs.
 const partnerVite = await consoleApp({ ...consoleKind({ kind: 'partner' }), cacheDir: join(PLAYGROUND, 'apps/console/node_modules/.vite-partner') });
+
+/**
+ * Transforms the entry of `dev` and every module that it imports, dynamic imports included, so the
+ * first page of a test does not wait for a cold compile of every console page.
+ */
+async function warm(dev: ViteDevServer, entry: string): Promise<void> {
+  const seen = new Set<string>();
+  const visit = async (url: string): Promise<void> => {
+    if (seen.has(url)) return;
+    seen.add(url);
+    await dev.transformRequest(url);
+    const mod = await dev.moduleGraph.getModuleByUrl(url);
+    await Promise.all([...(mod?.importedModules ?? [])].map((m) => visit(m.url)));
+  };
+  await visit(entry);
+}
+await Promise.all([warm(vite, '/src/main.tsx'), warm(partnerVite, '/src/main.tsx')]);
 
 /** The host of a request with its port, so the host rule of the console kinds sees the partner host. */
 const hostOf = (req: IncomingMessage): string => req.headers.host ?? `127.0.0.1:${port}`;

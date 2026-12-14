@@ -10,8 +10,12 @@ import { PARTNER_MEMBERS, PARTNER_SIGN_IN, PARTNERS } from '@launchwrighthq/part
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import seedAudience from '../../packages/db/seeds/audience.mts';
 import { OPERATOR_NAME, OPERATOR_PATH, OPERATOR_ROLE, PARTNER_PATH, type PartnerLinkFor } from './e2e-console.mts';
+import { postbackSink } from './integrations-seed.mts';
 import { seedPartnerProgram } from './partners-seed.mts';
 import { SYSTEM } from './playground.mts';
+
+/** The postback receiver of the app server: each postback lands here, never on the network. */
+export const E2E_POSTBACKS = postbackSink();
 
 /**
  * Seeds the audience users and classifies them, then writes the snapshots that the Devices,
@@ -38,14 +42,15 @@ export async function operatorSignIn(app: App, name: string): Promise<Response> 
 /**
  * A new partner and a sign-in link of its console: the 5 min link of the owner, the 4 h link of a
  * new member who holds `leaves`, or the Log in as link of an operator. With `seed.program`, the
- * partner gets the partner program seed of `partners-seed.mts`, and with `seed.payout` an open payout.
+ * partner gets the partner program seed of `partners-seed.mts`, with `seed.payout` an open payout,
+ * and with `seed.integrations` the integrations seed of `integrations-seed.mts`.
  */
-export async function partnerLink(app: App, linkFor: PartnerLinkFor, leaves: readonly string[], seed = { program: false, payout: false }): Promise<Response> {
+export async function partnerLink(app: App, linkFor: PartnerLinkFor, leaves: readonly string[], seed = { program: false, payout: false, integrations: false }): Promise<Response> {
   const users = app.get(USERS);
   const owner = await users.create(DEFAULT_TENANT_ID, { displayName: 'Mila Reyes' });
   const slug = `p-${owner.id.slice(-12)}`;
   const partner = seed.program
-    ? (await seedPartnerProgram(app, { ownerId: owner.id, slug, payout: seed.payout })).partner
+    ? (await seedPartnerProgram(app, { ownerId: owner.id, slug, payout: seed.payout, ...(seed.integrations ? { sink: E2E_POSTBACKS } : {}) })).partner
     : await app.get(PARTNERS).create({ tenantId: DEFAULT_TENANT_ID, ownerId: owner.id, slug, name: `Partner ${slug}` }, SYSTEM);
   const signIn = app.get(PARTNER_SIGN_IN);
   if (linkFor === 'owner') return Response.json({ slug, url: (await signIn.forUser(DEFAULT_TENANT_ID, owner.id)).url });
@@ -70,6 +75,7 @@ export function fixtureAnswer(app: App, method: string, url: URL): Promise<Respo
   if (url.pathname === OPERATOR_PATH) return operatorSignIn(app, url.searchParams.get('name') ?? OPERATOR_NAME);
   if (url.pathname !== PARTNER_PATH) return null;
   const leaves = (url.searchParams.get('leaves') ?? '').split(',').filter((l) => l !== '');
-  const seed = { program: url.searchParams.get('seed') === 'program', payout: url.searchParams.get('payout') === '1' };
+  const named = url.searchParams.get('seed');
+  const seed = { program: named === 'program' || named === 'integrations', payout: url.searchParams.get('payout') === '1', integrations: named === 'integrations' };
   return partnerLink(app, (url.searchParams.get('for') ?? 'owner') as PartnerLinkFor, leaves, seed);
 }

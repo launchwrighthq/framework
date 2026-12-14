@@ -47,6 +47,7 @@ import { notifyConsole } from '@launchwrighthq/notify/console';
 import { observeProvider } from '@launchwrighthq/observe';
 import { opsProvider } from '@launchwrighthq/ops';
 import { partnersProvider, partnersRoutes } from '@launchwrighthq/partners';
+import { PARTNER_API, partnerApiProvider, partnerApiRoutes } from '@launchwrighthq/partners/api';
 import { partnersConsole } from '@launchwrighthq/partners/console';
 import { partnerConsoleRoutes } from '@launchwrighthq/partners/partner';
 import { paymentsProvider, paymentsRoutes } from '@launchwrighthq/payments';
@@ -118,6 +119,7 @@ export const MODULE_PROVIDERS: Provider[] = [
   observeProvider,
   opsProvider,
   partnersProvider,
+  partnerApiProvider,
   paymentsProvider,
   perfProvider,
   proxyProvider,
@@ -198,7 +200,8 @@ export async function bootPlayground(opts: PlaygroundOptions = {}): Promise<App>
 /**
  * The route tables of a booted playground app: the project routes, then the module routes of
  * auth, payments, telegram, seo, renderer, qa, notify, abtests, modals, broadcasts, referrals,
- * partners (with the partner console), api (catalogue, docs, MCP) and console.
+ * partners (with the partner console and the OAuth routes of the partner API), api (catalogue,
+ * docs, MCP) and console. The partner API under `/v1/partner` stays out of the operator catalogue.
  */
 export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable> {
   const installed = new Set(app.bindings().map((b) => b.boundBy));
@@ -217,6 +220,9 @@ export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable>
     ...(installed.has('referrals') ? [referralsRoutes] : []),
     ...(installed.has('partners') ? [partnersRoutes, ...partnerConsoleRoutes(app)] : []),
   ];
+  const partnerApi = installed.has('partners-api') ? partnerApiRoutes(app) : [];
+  const partnerTable = installed.has('partners-api') ? app.get(PARTNER_API).table : null;
+  own.push(...partnerApi.filter((t) => t !== partnerTable));
   const extensions = [
     ...(installed.has('audit') ? [auditConsole] : []),
     ...(installed.has('auth') ? [authConsole] : []),
@@ -236,7 +242,7 @@ export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable>
   ];
   const console = consoleRoutes(app, { extensions });
   const catalogue = buildCatalogue([...own, console]);
-  return [...own, console, apiRoutes(app, catalogue)];
+  return [...own, ...(partnerTable !== null ? [partnerTable] : []), console, apiRoutes(app, catalogue)];
 }
 
 /** The Hono app of a booted playground app. */

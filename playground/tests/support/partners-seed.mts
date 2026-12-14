@@ -11,6 +11,7 @@ import { PARTNER_GOALS, PARTNER_PAYOUTS, PARTNER_TERMS, PARTNER_TRACKING_LINKS, 
 import { OUTBOX } from '@launchwrighthq/queue';
 import { REFERRAL_CAPTURE } from '@launchwrighthq/referrals';
 import { eq } from 'drizzle-orm';
+import { type PostbackSink, type SeededIntegrations, seedIntegrations, sendDue, tagLink } from './integrations-seed.mts';
 import { SYSTEM } from './playground.mts';
 
 const TENANT = DEFAULT_TENANT_ID;
@@ -34,6 +35,7 @@ export interface SeededPartner {
   users: string[];
   payers: string[];
   payout: PayoutRow | null;
+  integrations: SeededIntegrations | null;
 }
 
 /** A new visitor that arrives on the web through `url`: the capture of `referrals` holds its referral. */
@@ -83,8 +85,19 @@ export async function seedTerms(app: App, partner: PartnerRow, actor: Actor = SY
   );
 }
 
+export interface ProgramOptions {
+  ownerId?: string;
+  slug?: string;
+  payout?: boolean;
+  /**
+   * Set: the partner gets the integrations seed before the traffic, so each fact fans out, and
+   * the due deliveries run once after it. The first postback answers 500 and stays retrying.
+   */
+  sink?: PostbackSink;
+}
+
 /** Seeds one partner program. `owner` names the owner; a new user owns it by default. */
-export async function seedPartnerProgram(app: App, opts: { ownerId?: string; slug?: string; payout?: boolean } = {}): Promise<SeededPartner> {
+export async function seedPartnerProgram(app: App, opts: ProgramOptions = {}): Promise<SeededPartner> {
   const ownerId = opts.ownerId ?? (await app.get(USERS).create(TENANT, { displayName: 'Mila Reyes' })).id;
   const slug = opts.slug ?? `p-${ownerId.slice(-12)}`;
   const made = await app.get(PARTNERS).create({ tenantId: TENANT, ownerId, slug, name: `Partner ${slug}` }, SYSTEM);
@@ -94,7 +107,8 @@ export async function seedPartnerProgram(app: App, opts: { ownerId?: string; slu
   const owner: Actor = { userId: ownerId, tenantId: TENANT, via: 'session' };
   await seedTerms(app, partner);
   await app.get(PARTNER_GOALS).create(partner, { name: 'First payment', condition: { kind: 'paid' } }, owner);
-  const out: SeededPartner = { partner, ownerId, links: [], users: [], payers: [], payout: null };
+  const out: SeededPartner = { partner, ownerId, links: [], users: [], payers: [], payout: null, integrations: null };
+  if (opts.sink !== undefined) out.integrations = await seedIntegrations(app, partner, owner);
   let n = 0;
   for (const spec of LINKS) {
     const link = await app.get(PARTNER_TRACKING_LINKS).create(partner, { name: spec.name }, owner);
@@ -110,6 +124,12 @@ export async function seedPartnerProgram(app: App, opts: { ownerId?: string; slu
     }
     // A visitor who opens the link and does not sign up.
     await arrive(app, `https://playground.test/?ref=${link.token}`);
+  }
+  const first = out.links[0];
+  if (opts.sink !== undefined && first !== undefined) {
+    await tagLink(app, partner, first, owner);
+    opts.sink.fail(1);
+    await sendDue(app, partner.id);
   }
   if (opts.payout === true) out.payout = await app.get(PARTNER_PAYOUTS).request(partner, owner);
   return out;
