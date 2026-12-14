@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.29.0 (2026-12-14)
+
+### Features
+- build, route and run a compose fleet the way a product's own deploy does (c5567f6)
+
 ## 0.26.0 (2026-12-13)
 
 ### Fixes

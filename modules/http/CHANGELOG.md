@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.29.0 (2026-12-14)
+
+### Features
+- let a project answer refused requests and run the body limit after group middleware (2d55e97)
+
 ## 0.24.0 (2026-12-11)
 
 ### Breaking changes
