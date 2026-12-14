@@ -147,6 +147,53 @@ credential box to its sealed box. Without them, a postback send or a pixel token
   screenshots through OCR). `POST /campaigns/preview` converts and places each day and writes
   nothing; Save sends the ticked days to `PUT /campaigns/:id/spend`.
 
+## Domains
+
+- Config `partners.domains` turns the part on. `driver` is `cloudflare` or `fake` (default), with
+  its block of the same name, `syncEveryMs` (default 300 000) and `reserved` hosts. Unset, no
+  link has a domain and the Domains page and its routes do not exist.
+- The driver kind `partners.domains` (`drivers/domains/contract.mts`) sets up a hostname step by
+  step: `pending_zone` or `pending_cname`, `pending_cert`, then `live`, or `failed` with the last
+  error of the provider. A partner hostname (`cname`) is a custom hostname of the SaaS zone of
+  Cloudflare; a domain of ours (`zone`, null partner) is a zone of the account with a proxied
+  record and a Worker route. Each step adopts what the provider holds, so a step can run twice.
+- `partners.domains` holds one row per hostname, unique across tenants; `partners.domain_links`
+  holds the domain of a link. A partner holds `max_domains` of its row, else 5.
+- `PARTNER_DOMAINS` (`DomainService`): `add`, `addZone`, `check`, `remove` (409
+  `partners.domain.in_use` while a live link uses it) and `sync`. The sync job
+  `partners.domains.sync` runs under its leader lock and skips a row that a check holds.
+- A link write takes `domain`: a domain id, `auto` for the least used live domain of ours, or null
+  for the address of the app. A link names only a live domain that is ours or the partner's own
+  (400 `partners.domain.unusable`).
+
+## Landings
+
+- A landing is a page of one content item, drawn by a template from a page document per
+  generation. The product registers its templates in `LANDING_TEMPLATES` and one asset source per
+  content target kind in `ASSET_SOURCES`; the framework template is `generic` (hero, offer, proof,
+  questions, closing). An asset source gives the title, the description, the images, the clips,
+  short texts and marks of an item, and for the builder its parts with their text by second and
+  the renderer templates of a cut.
+- `partners.landings` holds the page in work and the live page, so a new generation reaches no
+  link before it publishes. A private landing of a partner publishes at once. A public landing,
+  "Ask to make public" and a new generation of a public landing open a `partners.landing` request
+  in the queue of `approvals`, which the operator leaf `landings.write` decides.
+- A landing link has one placement (`partners.landing_placements`): an 8-character slug, the doors
+  of its buttons, the offer delay, the hours of a held offer, the language and 1 to 4 variants
+  whose weights add up to 100. A visitor keeps the variant of the SHA-256 of placement and visitor
+  id. `partners.landing_events` holds one row per placement, visitor and step, so a replayed step
+  writes nothing; `partners.landing_holds` holds the offer of a visitor.
+- `landingRoutes` serves the page under `/v1/landing` to guests: `GET /:slug` (the page JSON),
+  `GET /preview?t=` (a signed token of 30 minutes), `POST /:slug/event`, `POST /:slug/offer/hold`,
+  `POST /offer/claim`, and `POST /goal-prompt` with a session. `landingPage` of `client` and
+  `useLanding` and `LandingView` of `client/react` read and draw it.
+- The landing builder is AI only. It needs a model (`llm`, bound as `BUILDER_MODEL`) and, for the
+  cuts, `renderer` (`BUILDER_CUTTER`); with no model, a partner picks from the gallery and cannot
+  build. The partner switch `landingBuilder` and the daily generations of the partner gate it. A
+  generation has 6 runs (`moments`, `cut`, `words`, `translate`), each a job `partners.builder.run`
+  with an idempotency key, its tokens and its cost. The tables are `partners.landing_builds`,
+  `partners.landing_build_runs` and `partners.landing_files`.
+
 ## The partner API
 
 - `partnerApiProvider` reads one catalogue of entries (`PARTNER_API_ENTRIES`) and makes the routes
@@ -266,6 +313,12 @@ sessions of the owner.
 | `GET /api-access`, `/api-keys`, `/apps`, `/api-docs`, `/api-docs/markdown`, `/api-docs/openapi` (with `partnerApiProvider`) | `integrations.read` | `partners.read` |
 | `PUT /api-access` `{ enabled }`; the limits for an operator only | `integrations.write` | `partners.write` |
 | `POST /api-keys`, `POST /api-keys/:id/rotate`, `DELETE /api-keys/:id`, `DELETE /apps/:id` | `integrations.write` | `partners.write`; an operator makes and rotates no key |
+| `GET /landings`, `/landings/offered`, `/landings/:id`, `/landings/:id/creatives`, `/links/:id/landing`, `/links/:id/landing/funnel`, `/landings/builder` | `links.read` | `partners.read` |
+| `PUT /links/:id/landing` | `links.write` | `partners.write` |
+| `POST /landings/:id/publish`, `/landings/:id/retire` | `landings.write` | `landings.write` |
+| `GET /landings/builds`, `/landings/builds/:id`; `POST /landings/builds`, `PATCH /landings/builds/:id`, `POST /landings/builds/:id/runs` and `/publish` (switch `landing-builder`) | `landings.write` | `partners.read` to read, `partners.write` to write |
+| `GET /domains`; `POST /domains`, `POST /domains/:id/check`, `DELETE /domains/:id` (with `partners.domains`) | `domains.read`; `domains.write` to write | `partners.read`; `partners.write` to write |
+| `GET /domains/options` (with `partners.domains`) | `links.read` or `links.write` | `partners.read` |
 
 The member route is under `/v1/partner-console`, the operator route under
 `/v1/console/partners/:slug`. A partner session also has `GET /me` (the `me` answer of the console
@@ -372,6 +425,7 @@ Section `partners`:
 | `money.usualWaitHours` | `48` | The usual wait for a decision, on the Settlements page. |
 | `money.ledgerEveryMs` | `60000` | How often the ledger job runs; `null` runs none. |
 | `money.ledgerLookbackMs` | 2 days | How far back the ledger job reads payments. |
+| `domains` | none | The domains driver: `driver` (`cloudflare` or `fake`), `cloudflare` (`apiToken`, `zoneId`, `accountId`, `workerScript`), `syncEveryMs`, `reserved`. Unset: no link domains. |
 | `googleServiceAccount` | none | `{ client_email, private_key }` of the Google service account that sends Ads conversions, and no other field. Map env `PARTNERS_GOOGLE_SERVICE_ACCOUNT` (the key file JSON) with `googleServiceAccountOf`. Without it, the Ads half of a Google integration closes each delivery. |
 
 Map the env key `PARTNERS_GOOGLE_SERVICE_ACCOUNT` to `partners.googleServiceAccount` in the
@@ -396,4 +450,5 @@ when a source file updates or deletes a ledger line. The integration tests race 
 partner create of one account, two replicas that write one fact, and two replicas that take one
 delivery or reconcile one lost job, on the test Postgres. The contract suite of the pixel kind runs
 the fake and the four drivers, each real driver on a recorded HTTP fixture in
-`fixtures/http/pixel/`.
+`fixtures/http/pixel/`. The contract suite of the domains kind runs the fake and the Cloudflare
+driver on `fixtures/http/domains/cloudflare.json`, with and without the zone capability.

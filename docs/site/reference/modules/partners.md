@@ -2,7 +2,7 @@
 
 # Module partners {#partners}
 
-Partners: the partner organisation with members who hold leaves, the partner console with one-time sign-in links and Log in as, twin routes for the operator, partner links, facts and goals, terms, an append-only ledger and payouts through the approvals queue, the dashboard, the operator pages and the bot commands, integrations with signed postbacks, pixel drivers, deliveries and tags, campaigns with dated spend in USD and the spend import, and the partner API with keys, OAuth and MCP
+Partners: the partner organisation with members who hold leaves, the partner console with one-time sign-in links and Log in as, twin routes for the operator, partner links, facts and goals, terms, an append-only ledger and payouts through the approvals queue, the dashboard, the operator pages and the bot commands, integrations with signed postbacks, pixel drivers, deliveries and tags, link domains through the domains driver, landings with placements, variants and the AI builder, campaigns with dated spend in USD and the spend import, and the partner API with keys, OAuth and MCP
 
 - Languages: `ts`
 - Required modules: `kernel`, `db`, `http`, `queue`, `rbac`, `audit`, `cache`, `api`, `auth`, `console`, `referrals`, `approvals`
@@ -24,6 +24,17 @@ Partners: the partner organisation with members who hold leaves, the partner con
 | `defaults.switches.campaigns` | `boolean` | `true` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`, `campaigns` of a new partner. |
 | `defaults.switches.landingBuilder` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`, `campaigns` of a new partner. |
 | `defaults.switches.paymentsVisible` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`, `campaigns` of a new partner. |
+| `domains.cloudflare.accountId` | `string` | optional | The domains driver: `driver` (`cloudflare` or `fake`), `cloudflare` (`apiToken`, `zoneId`, `accountId`, `workerScript`), `syncEveryMs`, `reserved`. Unset: no link domains. |
+| `domains.cloudflare.apiBase` | `string` | `"https://api.cloudflare.com/client/v4"` | The domains driver: `driver` (`cloudflare` or `fake`), `cloudflare` (`apiToken`, `zoneId`, `accountId`, `workerScript`), `syncEveryMs`, `reserved`. Unset: no link domains. |
+| `domains.cloudflare.apiToken` | `string` | optional | The domains driver: `driver` (`cloudflare` or `fake`), `cloudflare` (`apiToken`, `zoneId`, `accountId`, `workerScript`), `syncEveryMs`, `reserved`. Unset: no link domains. |
+| `domains.cloudflare.timeoutMs` | `integer` | `15000` | The domains driver: `driver` (`cloudflare` or `fake`), `cloudflare` (`apiToken`, `zoneId`, `accountId`, `workerScript`), `syncEveryMs`, `reserved`. Unset: no link domains. |
+| `domains.cloudflare.workerScript` | `string` | optional | The domains driver: `driver` (`cloudflare` or `fake`), `cloudflare` (`apiToken`, `zoneId`, `accountId`, `workerScript`), `syncEveryMs`, `reserved`. Unset: no link domains. |
+| `domains.cloudflare.zoneId` | `string` | optional | The domains driver: `driver` (`cloudflare` or `fake`), `cloudflare` (`apiToken`, `zoneId`, `accountId`, `workerScript`), `syncEveryMs`, `reserved`. Unset: no link domains. |
+| `domains.driver` | `cloudflare \| fake` | `"fake"` | The domains driver: `driver` (`cloudflare` or `fake`), `cloudflare` (`apiToken`, `zoneId`, `accountId`, `workerScript`), `syncEveryMs`, `reserved`. Unset: no link domains. |
+| `domains.fake.cnameTarget` | `string \| null` | `"cname.domains.test"` | The domains driver: `driver` (`cloudflare` or `fake`), `cloudflare` (`apiToken`, `zoneId`, `accountId`, `workerScript`), `syncEveryMs`, `reserved`. Unset: no link domains. |
+| `domains.fake.nameServers` | `array` | `["ns1.domains.test","ns2.domains.test"]` | The domains driver: `driver` (`cloudflare` or `fake`), `cloudflare` (`apiToken`, `zoneId`, `accountId`, `workerScript`), `syncEveryMs`, `reserved`. Unset: no link domains. |
+| `domains.reserved` | `array` | `[]` | The domains driver: `driver` (`cloudflare` or `fake`), `cloudflare` (`apiToken`, `zoneId`, `accountId`, `workerScript`), `syncEveryMs`, `reserved`. Unset: no link domains. |
+| `domains.syncEveryMs` | `integer` | `300000` | The domains driver: `driver` (`cloudflare` or `fake`), `cloudflare` (`apiToken`, `zoneId`, `accountId`, `workerScript`), `syncEveryMs`, `reserved`. Unset: no link domains. |
 | `googleServiceAccount.client_email` | `string` | optional | `{ client_email, private_key }` of the Google service account that sends Ads conversions, and no other field. Map env `PARTNERS_GOOGLE_SERVICE_ACCOUNT` (the key file JSON) with `googleServiceAccountOf`. Without it, the Ads half of a Google integration closes each delivery. |
 | `googleServiceAccount.private_key` | `string` | optional | `{ client_email, private_key }` of the Google service account that sends Ads conversions, and no other field. Map env `PARTNERS_GOOGLE_SERVICE_ACCOUNT` (the key file JSON) with `googleServiceAccountOf`. Without it, the Ads half of a Google integration closes each delivery. |
 | `host` | `string` | optional | The host of the partner console. A host equal to `console.host` fails boot with `console.kind.host`. |
@@ -55,11 +66,21 @@ Partners: the partner organisation with members who hold leaves, the partner con
 - `partners.deliveries`
 - `partners.delivery_attempts`
 - `partners.delivery_pauses`
+- `partners.domain_links`
+- `partners.domains`
 - `partners.events`
 - `partners.goals`
 - `partners.integration_goals`
 - `partners.integration_links`
 - `partners.integrations`
+- `partners.landing_build_runs`
+- `partners.landing_builds`
+- `partners.landing_events`
+- `partners.landing_files`
+- `partners.landing_holds`
+- `partners.landing_placement_variants`
+- `partners.landing_placements`
+- `partners.landings`
 - `partners.ledger`
 - `partners.links`
 - `partners.members`
@@ -72,6 +93,7 @@ Partners: the partner organisation with members who hold leaves, the partner con
 
 ## Driver kinds {#driver-kinds}
 
+- [`domains`](/reference/drivers/partners-domains): The driver kind `partners.domains`: the edge provider behind a domain of a partner link.
 - [`pixel`](/reference/drivers/partners-pixel): A driver of the kind.
 
 ## Guides {#guides}

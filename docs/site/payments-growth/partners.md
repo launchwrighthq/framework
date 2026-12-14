@@ -93,9 +93,27 @@ sources:
   - modules/partners/ts/src/partner/console/spend-import/index.mts
   - modules/partners/ts/src/vite/index.mts
   - modules/partners/ts/src/http/terms.mts
+  - modules/partners/ts/src/drivers/domains/contract.mts
+  - modules/partners/ts/src/drivers/domains/cloudflare.mts
+  - modules/partners/ts/src/services/domains.mts
+  - modules/partners/ts/src/services/domains-links.mts
+  - modules/partners/ts/src/services/domains-setup.mts
+  - modules/partners/ts/src/http/domains.mts
+  - modules/partners/ts/src/services/templates.mts
+  - modules/partners/ts/src/services/templates-generic.mts
+  - modules/partners/ts/src/services/landings.mts
+  - modules/partners/ts/src/services/landings-provider.mts
+  - modules/partners/ts/src/services/placements.mts
+  - modules/partners/ts/src/services/landing-page.mts
+  - modules/partners/ts/src/http/landing-routes.mts
+  - modules/partners/ts/src/http/landings.mts
+  - modules/partners/ts/src/services/builder-ports.mts
+  - modules/partners/ts/src/services/builder-provider.mts
+  - modules/partners/ts/src/services/builder-runs.mts
+  - modules/partners/ts/src/http/builder.mts
 synced:
-  commit: d3a0e9b0e
-  hash: sha256:3bd6105d3b946a630a49053fa60e0fc33c4bbf6b8355f95f53ece2f59e248904
+  commit: 2c8103436
+  hash: sha256:7911663904d7038120cb8176313daca371fa365d45bd032a7bcab3aab25b64ec
 ---
 
 # Partners
@@ -129,6 +147,11 @@ synced:
 - [Campaigns](#campaigns)
   - [Spend Import](#spend-import)
   - [Campaign Figures](#campaign-figures)
+- [Link Domains](#domains)
+- [Landings](#landings)
+  - [Templates and Asset Sources](#templates-and-asset-sources)
+  - [Landing Links and the Page](#landing-page)
+  - [The Landing Builder](#landing-builder)
 - [The Partner API](#partner-api)
   - [Keys and Limits](#api-keys)
   - [OAuth and MCP](#oauth-mcp)
@@ -758,6 +781,122 @@ partner, the twin routes `GET /partners/:slug/campaigns` and `GET /partners/:slu
 and the campaign widgets of the Overview tab. A campaign write of the operator needs
 `partners.write`.
 
+## Link Domains {#domains}
+
+A link can open on a domain of its own instead of the address of the app. Set the domains driver
+in the config section, and the module binds `PARTNER_DOMAINS`, mounts the Domains page and its
+twin routes, and adds the sync job:
+
+```ts
+partners: {
+  host: 'partners.podcasts.example',
+  domains: {
+    driver: 'cloudflare',
+    cloudflare: { apiToken: env.CLOUDFLARE_TOKEN, zoneId: env.CLOUDFLARE_SAAS_ZONE, accountId: env.CLOUDFLARE_ACCOUNT, workerScript: 'podcasts-links' },
+  },
+},
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `domains.driver` | `fake` | `cloudflare`, or `fake` for local work and tests. |
+| `domains.cloudflare` | none | `apiToken`, `zoneId` (the zone of Cloudflare for SaaS), `accountId` (the zones of ours; unset holds none), `workerScript`. |
+| `domains.syncEveryMs` | `300000` | How often the sync job walks the domains that wait. |
+| `domains.reserved` | `[]` | Hosts that no partner may claim. The partner console host is reserved too. |
+
+A partner adds its own hostname on the Domains page and points a CNAME record at the target that
+the page shows. An operator adds a domain of ours with `addZone`, which every partner of the tenant
+may use. Each domain walks `pending_cname` (or `pending_zone`), `pending_cert`, then `live`. The
+job `partners.domains.sync` runs one step of each waiting domain under its leader lock, and Check
+now runs one step at once. A failure keeps the last error of the provider until a later step
+succeeds. A partner holds 5 domains, or `max_domains` of its row.
+
+A link write takes `domain`: a domain id, `auto` for the least used live domain of ours, or `null`
+for the address of the app. A link names only a live domain that is ours or its partner's own,
+else 400 `partners.domain.unusable`. Remove answers 409 `partners.domain.in_use` while a live link
+uses the domain. The driver kind `partners.domains` has the fake, the Cloudflare driver and a
+contract suite, so a project adds another provider behind the same service.
+
+## Landings {#landings}
+
+A landing is a page of one content item that a landing link opens: a hero, the offer, proof,
+questions and a closing. A partner picks a live landing from the gallery of the Landings tab, or
+builds one with the landing builder. A private landing of the partner goes live at once. A public
+landing, "Ask to make public" and a new generation of a public landing open a `partners.landing`
+request in the queue of `approvals`, which an operator with `landings.write` approves or rejects.
+A landing keeps the page in work apart from the live page, so a new generation reaches no link
+before it publishes.
+
+### Templates and Asset Sources {#templates-and-asset-sources}
+
+No module holds a product word, so the product registers what a page reads. A template draws the
+blocks of one variant from its page document; the framework gives `generic`. An asset source gives
+the title, the description, the images, the clips, short texts and marks of one item of a content
+target kind, and its name is the name of that kind. The `podcasts` project registers the asset
+source of its episodes after `partnersProvider`:
+
+```ts
+import { ASSET_SOURCES, type AssetSource } from '@launchwrighthq/partners';
+
+const episodeAssets: AssetSource = {
+  name: 'podcast_episode',
+  assets: async (ctx, key) => {
+    const episode = await episodes.find(ctx.db, key);
+    if (episode === null) return null;
+    return { title: episode.title, description: episode.summary, images: [{ id: 'cover', url: episode.coverUrl, role: 'cover' }], clips: [], texts: {}, marks: [] };
+  },
+  builder: async (ctx, key) => episodes.transcript(ctx.db, key),
+};
+
+app.get(ASSET_SOURCES).register(episodeAssets);
+```
+
+`builder` is optional. It gives the parts of the item with their text by second, and the renderer
+templates of a cut (`cut: { still, loop? }`). Without it, the builder cannot take the kind. A
+template with a `gate`, such as `adult`, takes only an item with that mark.
+
+### Landing Links and the Page {#landing-page}
+
+A link of kind `landing` has one placement: an 8-character slug, the door of each button (`web`,
+`pwa` or `telegram`), the seconds before the offer sheet rises, the hours that a held offer waits,
+the language, and 1 to 4 variants whose weights add up to 100. A visitor keeps one variant: the
+SHA-256 of the placement and the visitor id picks it. Mount `landingRoutes` beside `partnersRoutes`:
+
+```ts
+import { landingRoutes, partnersRoutes } from '@launchwrighthq/partners';
+
+buildHonoApp(app, [partnersRoutes, landingRoutes, ...partnerConsoleRoutes(app)]);
+```
+
+| Route | Does |
+|---|---|
+| `GET /v1/landing/:slug` | The page JSON of the variant of the visitor, with the blocks of its template. A first visit gets the visitor cookie of `auth`. |
+| `GET /v1/landing/preview?t=` | The page of a signed preview token of 30 minutes. |
+| `POST /v1/landing/:slug/event` | One funnel step of the visitor. A replayed step answers `recorded: false`. |
+| `POST /v1/landing/:slug/offer/hold`, `POST /v1/landing/offer/claim` | Holds the offer of the page for the visitor, then claims it. |
+
+The app draws the page with `LandingView` of `@launchwrighthq/partners/client/react` and reads it
+with `useLanding`. The landing section of the link page shows the funnel per variant.
+
+### The Landing Builder {#landing-builder}
+
+The builder is AI only. It needs the `llm` module, whose service the module binds as the model of
+the builder, and `renderer` for the cuts. Without a model, a partner picks from the gallery and
+cannot build. The partner switch `landingBuilder` and the generations per day of the partner gate
+it. A build walks the steps of its template: the target, the moments that the model proposes, the
+cuts of the renderer, the words, the variants, then the publish as private or public.
+
+Each model or cut call is a run of the job `partners.builder.run`, keyed by its idempotency key, so
+a second start gives the first run. A generation has 6 runs; a failed run uses none. Each run keeps
+its tokens and its cost in millionths of a US dollar. The model task is `partners.landings`, so map
+it to a profile of `llm`. A project replaces a port before boot, for example the model of a test:
+
+```ts
+import { BUILDER_MODEL } from '@launchwrighthq/partners';
+
+app.instance(BUILDER_MODEL, scriptedModel);
+```
+
 ## The Partner API {#partner-api}
 
 `partnerApiProvider` gives a partner its own API. One catalogue of entries makes the routes under
@@ -996,6 +1135,22 @@ import { FX, FX_SOURCES, type FakeFxSource } from '@launchwrighthq/payments';
 (app.get(FX_SOURCES).driver('fake') as FakeFxSource).set('EUR', '0.92', '2026-12-08');
 await app.get(FX).backfill(['EUR'], '2026-12-08', '2026-12-14');
 ```
+
+The playground integration test `partners-landings.test.mts` walks a domain to live through the
+sync job on the fake domains driver, reads the page of a landing link with the episode asset
+source, and keeps the variant of one visitor. It also publishes a landing from a builder run on the
+fake model of `llm`. Queue the answers of the fake chat driver in a test:
+
+```ts
+import { FakeChatDriver, LLM } from '@launchwrighthq/llm';
+
+const driver = app.get(LLM).chatDriver('fake') as FakeChatDriver;
+driver.push((call) => ({ text: JSON.stringify(answers[call.schema?.name ?? '']) }));
+await app.get(INTERVALS).run('partners.domains.sync');
+```
+
+Run the contract suite `domainsContract` of `@launchwrighthq/partners/testing` on a new domains
+driver, with recorded HTTP fixtures.
 
 ## Reference {#reference}
 
