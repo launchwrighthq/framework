@@ -45,15 +45,20 @@ export function offerPartner(page: Page): Promise<{ slug: string; link: string; 
   return seededPartner(page, { for: 'owner', leaves: '', seed: 'offer' });
 }
 
-async function seededPartner(page: Page, params: Record<string, string>): Promise<{ slug: string; link: string; offerToken: string | null }> {
+/** A partner with the landings seed: two live domains, a live landing behind a landing link, a landing in review and a builder draft. */
+export function landingsPartner(page: Page): Promise<{ slug: string; link: string; landingSlug: string | null }> {
+  return seededPartner(page, { for: 'owner', leaves: '', seed: 'landings' });
+}
+
+async function seededPartner(page: Page, params: Record<string, string>): Promise<{ slug: string; link: string; offerToken: string | null; landingSlug: string | null }> {
   const query = new URLSearchParams(params);
   const answer = await page.request.get(`${PARTNER_PATH}?${query.toString()}`);
   if (!answer.ok()) throw new Error(`${PARTNER_PATH} answered ${answer.status()}: ${await answer.text()}`);
-  const { slug, url, offerToken } = (await answer.json()) as { slug: string; url: string | null; offerToken?: string | null };
+  const { slug, url, offerToken, landingSlug } = (await answer.json()) as { slug: string; url: string | null; offerToken?: string | null; landingSlug?: string | null };
   if (url === null) throw new Error('the partner link has no address: config partners.host is not set');
   const link = new URL(url);
   if (link.host !== PARTNER_HOST) throw new Error(`the partner link points at ${link.host}, not at ${PARTNER_HOST}`);
-  return { slug, link: `http://${PARTNER_HOST}:${new URL(answer.url()).port}${link.pathname}${link.hash}`, offerToken: offerToken ?? null };
+  return { slug, link: `http://${PARTNER_HOST}:${new URL(answer.url()).port}${link.pathname}${link.hash}`, offerToken: offerToken ?? null, landingSlug: landingSlug ?? null };
 }
 
 /** Signs in a new operator who holds every leaf. Gives its user id. */

@@ -253,7 +253,8 @@
       },
       "tasks": {
         "chat.reply": "fake",
-        "i18n.translate": "fake"
+        "i18n.translate": "fake",
+        "partners.landings": "fake"
       },
       "prompts": {
         "dir": "apps/ai/prompts"

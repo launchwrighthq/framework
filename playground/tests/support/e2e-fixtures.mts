@@ -3,7 +3,7 @@
 // leaf, with a two-word name and a named role for the sidebar footer. `GET /__e2e/partner` makes a
 // partner, seeded with `seed=program`, `integrations` or `campaigns`, and answers a one-time sign-in
 // link of its partner console. With `seed=offer`, the partner holds one link that gives the welcome
-// credits. `GET /__e2e/join` makes a user of the visitor of the request, as a sign-up does, and signs it in.
+// credits; with `seed=landings`, the landings seed of `landings-seed.mts`. `GET /__e2e/join` makes a user of the visitor of the request, as a sign-up does, and signs it in.
 import { ACQUISITIONS, AUDIENCE } from '@launchwrighthq/audience';
 import { SESSIONS, USERS, VISITORS } from '@launchwrighthq/auth';
 import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
@@ -14,6 +14,7 @@ import seedAudience from '../../packages/db/seeds/audience.mts';
 import { JOIN_PATH, OFFER_CREDITS, OPERATOR_NAME, OPERATOR_PATH, OPERATOR_ROLE, PARTNER_PATH, type PartnerLinkFor } from './e2e-console.mts';
 import { seedCampaigns } from './campaigns-seed.mts';
 import { postbackSink } from './integrations-seed.mts';
+import { seedLandings } from './landings-seed.mts';
 import { join, seedPartnerProgram } from './partners-seed.mts';
 import { SYSTEM } from './playground.mts';
 
@@ -66,9 +67,15 @@ const offerLink = (app: App, partner: PartnerRow) =>
  * new member who holds `leaves`, or the Log in as link of an operator. With `seed.program`, the
  * partner gets the partner program seed of `partners-seed.mts`, with `seed.payout` an open payout,
  * with `seed.integrations` the integrations seed of `integrations-seed.mts`, with `seed.campaigns`
- * the campaigns seed of `campaigns-seed.mts`, and with `seed.offer` one link with the welcome credits.
+ * the campaigns seed of `campaigns-seed.mts`, with `seed.offer` one link with the welcome credits,
+ * and with `seed.landings` the landings seed, whose landing slug the answer gives.
  */
-export async function partnerLink(app: App, linkFor: PartnerLinkFor, leaves: readonly string[], seed = { program: false, payout: false, integrations: false, campaigns: false, offer: false }): Promise<Response> {
+export async function partnerLink(
+  app: App,
+  linkFor: PartnerLinkFor,
+  leaves: readonly string[],
+  seed = { program: false, payout: false, integrations: false, campaigns: false, offer: false, landings: false },
+): Promise<Response> {
   const users = app.get(USERS);
   const owner = await users.create(DEFAULT_TENANT_ID, { displayName: 'Mila Reyes' });
   const slug = `p-${owner.id.slice(-12)}`;
@@ -77,8 +84,9 @@ export async function partnerLink(app: App, linkFor: PartnerLinkFor, leaves: rea
   const [first, , last] = program?.links ?? [];
   if (seed.campaigns && first !== undefined && last !== undefined) await seedCampaigns(app, partner, { userId: owner.id, tenantId: DEFAULT_TENANT_ID, via: 'session' }, first.id, last);
   const offer = seed.offer ? await offerLink(app, partner) : null;
+  const landings = seed.landings ? await seedLandings(app, partner, { userId: owner.id, tenantId: DEFAULT_TENANT_ID, via: 'session' }) : null;
   const signIn = app.get(PARTNER_SIGN_IN);
-  if (linkFor === 'owner') return Response.json({ slug, url: (await signIn.forUser(DEFAULT_TENANT_ID, owner.id)).url, offerToken: offer?.token ?? null });
+  if (linkFor === 'owner') return Response.json({ slug, url: (await signIn.forUser(DEFAULT_TENANT_ID, owner.id)).url, offerToken: offer?.token ?? null, landingSlug: landings?.slug ?? null });
   if (linkFor === 'operator') {
     const operator = await users.create(DEFAULT_TENANT_ID, { displayName: OPERATOR_NAME });
     // Each request of the session checks that the operator still holds `partners.login_as`.
@@ -104,6 +112,6 @@ export function fixtureAnswer(app: App, req: Request): Promise<Response> | null 
   const leaves = (url.searchParams.get('leaves') ?? '').split(',').filter((l) => l !== '');
   const named = url.searchParams.get('seed');
   const program = named === 'program' || named === 'integrations' || named === 'campaigns';
-  const seed = { program, payout: url.searchParams.get('payout') === '1', integrations: named === 'integrations', campaigns: named === 'campaigns', offer: named === 'offer' };
+  const seed = { program, payout: url.searchParams.get('payout') === '1', integrations: named === 'integrations', campaigns: named === 'campaigns', offer: named === 'offer', landings: named === 'landings' };
   return partnerLink(app, (url.searchParams.get('for') ?? 'owner') as PartnerLinkFor, leaves, seed);
 }

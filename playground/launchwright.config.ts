@@ -14,7 +14,7 @@ const ABTESTS_TEST_SECRET = 'playground-test-abtests-secret-0123456789abcdef';
 const NOTIFY_UNSUBSCRIBE_TEST_SECRET = 'playground-test-unsubscribe-secret-0123456789abcdef';
 
 /** The fake llm profile and its tasks, as env keys. Env keys of the same name win. */
-const LLM_TEST_ENV = { LLM_FAKE_DRIVER: 'fake', LLM_FAKE_DEFAULT_MODEL: 'fake-1', LLM_TASK_CHAT_REPLY: 'fake', LLM_TASK_I18N_TRANSLATE: 'fake' };
+const LLM_TEST_ENV = { LLM_FAKE_DRIVER: 'fake', LLM_FAKE_DEFAULT_MODEL: 'fake-1', LLM_TASK_CHAT_REPLY: 'fake', LLM_TASK_I18N_TRANSLATE: 'fake', LLM_TASK_PARTNERS_LANDINGS: 'fake' };
 
 /** The fake proxy profile and the task `demo`, as env keys. Env keys of the same name win. */
 const PROXY_TEST_ENV = { PROXY_FAKE_DRIVER: 'fake', PROXY_TASK_DEMO: 'fake' };
@@ -83,7 +83,7 @@ export default defineConfig({
     'gpu-image': {},
     harness: {},
     llm: {
-      ...envProfiles({ ...LLM_TEST_ENV, ...process.env }, 'LLM', { tasks: ['chat.reply', 'i18n.translate'], refs: { API_KEY: 'keyRef' } }),
+      ...envProfiles({ ...LLM_TEST_ENV, ...process.env }, 'LLM', { tasks: ['chat.reply', 'i18n.translate', 'partners.landings'], refs: { API_KEY: 'keyRef' } }),
       prompts: { dir: 'apps/ai/prompts' },
     },
     lora: {},
@@ -127,7 +127,8 @@ export default defineConfig({
     // Two levels of friend rewards: 10 % of a payment to the inviter, 5 % to the inviter's inviter.
     referrals: { network: { depth: 2, rates: [1000, 500] }, share: { bot: 'playground_bot' } },
     // The partner console answers on its own host. A `.localhost` name reaches this machine in a browser.
-    partners: { host: 'partners.localhost' },
+    // Link domains run on the fake domains driver: each sync moves a domain one step towards live.
+    partners: { host: 'partners.localhost', domains: { driver: 'fake' } },
     brand: {},
     // The binaries of the integration tests of the playground: the gate, the monitoring stack, the
     // new projects, the QA pass in Chromium and its video measure.
