@@ -497,3 +497,77 @@ describe('compose hosts, paths, networks and Caddy options', () => {
     expect(doc.networks).toBeUndefined();
   });
 });
+
+type Doc = { services: Record<string, Record<string, unknown>> };
+const render = (extra: Record<string, unknown>): Doc => JSON.parse(renderCompose(composeSettings.parse(composeConfig(extra)), r1)) as Doc;
+
+describe('env keys of an app service', () => {
+  const extraEnv = { web: { INTERNAL_API_TOKEN: 'INTERNAL_API_TOKEN' } };
+  const withKeys = { ...r1, extraEnv: { web: { INTERNAL_API_TOKEN: 'internal-sekret' } } };
+  const file = `/srv/app/releases/${r1.id}/${['.env', 'extra', 'web'].join('.')}`;
+
+  it('adds the extra env file to the env files of the service, last', () => {
+    expect(render({ extraEnv }).services.web?.env_file).toEqual(['.env', ['.env', 'extra', 'web'].join('.')]);
+    expect(render({ extraEnv, hostEnv: '/etc/app/app.env' }).services.web?.env_file).toEqual(['.env', '/etc/app/app.env', ['.env', 'extra', 'web'].join('.')]);
+  });
+
+  it('gives a service with no extraEnv entry the env files it had', () => {
+    expect(render({}).services.web?.env_file).toEqual(['.env']);
+  });
+
+  it('refuses extraEnv of a name that is no service and no extra', () => {
+    expect(composeSettings.safeParse(composeConfig({ extraEnv: { ghost: { A: 'B' } } })).error?.issues[0]?.path).toEqual(['extraEnv', 'ghost']);
+  });
+
+  it('writes the mapped values to that service only, through stdin into a mode 0600 file', async () => {
+    const { target, ssh } = composeWorld({ extraEnv });
+    expect((await target.apply(await target.plan(withKeys))).status).toBe('applied');
+    const h1 = ssh.host('h1');
+    expect(h1.files.get(file)).toBe('INTERNAL_API_TOKEN=internal-sekret\n');
+    expect(h1.files.get(`/srv/app/releases/${r1.id}/.env`)).not.toContain('internal-sekret');
+    expect(h1.commands.join('\n')).not.toContain('internal-sekret');
+  });
+});
+
+describe('per-host paths of a service', () => {
+  const settings = (services: Record<string, unknown>) => composeSettings.parse(composeConfig({ caddy: {}, services }));
+  const API = { port: WEB_PORT, domain: 'api.example.com', domains: ['manage.example.com'], hostPaths: { 'manage.example.com': ['/api/*'] } };
+
+  it('routes one host of a service by path and the other host to all paths', () => {
+    const text = renderCaddyfile(settings({ api: API, admin: { port: WEB_PORT + 1, hostPort: false, domain: 'manage.example.com' } }));
+    expect(text).toBe(
+      [
+        'api.example.com {',
+        `\treverse_proxy api:${WEB_PORT}`,
+        '}',
+        '',
+        'manage.example.com {',
+        '\t@api path /api/*',
+        '\thandle @api {',
+        `\t\treverse_proxy api:${WEB_PORT}`,
+        '\t}',
+        '\thandle {',
+        `\t\treverse_proxy admin:${WEB_PORT + 1}`,
+        '\t}',
+        '}',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('lets an empty list answer every path of one host while paths limit the others', () => {
+    const text = renderCaddyfile(settings({ api: { port: WEB_PORT, domains: ['a.example.com', 'b.example.com'], paths: ['/v1/*'], hostPaths: { 'a.example.com': [] } } }));
+    expect(text).toContain(`a.example.com {\n\treverse_proxy api:${WEB_PORT}\n}`);
+    expect(text).toContain('b.example.com {\n\t@api path /v1/*');
+  });
+
+  it('counts hostPaths when it looks for two services that answer every path', () => {
+    const clash = composeSettings.safeParse(composeConfig({ services: { ...{ a: { port: WEB_PORT, domain: 'x.example.com' } }, b: { port: WEB_PORT + 1, domain: 'x.example.com', paths: ['/b'], hostPaths: { 'x.example.com': [] } } } }));
+    expect(clash.error?.issues[0]?.message).toContain('both answer every path of x.example.com');
+  });
+
+  it('refuses a hostPaths key that is no host of the service', () => {
+    const error = composeSettings.safeParse(composeConfig({ services: { api: { ...API, hostPaths: { 'ghost.example.com': ['/x'] } } } })).error?.issues[0];
+    expect(error?.path).toEqual(['services', 'api', 'hostPaths', 'ghost.example.com']);
+  });
+});

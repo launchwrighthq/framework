@@ -44,6 +44,20 @@ describe('dockerRegistry', () => {
   });
 });
 
+describe('dockerRegistry build contexts', () => {
+  it('passes each named context as --build-context with its folder of the unpacked archive', async () => {
+    const s = await setup();
+    await withRegistry(s.open, 'ghcr', ENV, ({ registry }) =>
+      registry.build({ ref: 'ghcr.io/acme/acme-web:in-aaaaaaaaaaaa', archive: 'source.tar', dockerfile: 'apps/web/Dockerfile', context: 'apps/web', contexts: { codes: 'packages/codes' }, platforms: ['linux/amd64'], buildArgs: {} }, () => undefined),
+    );
+    const build = s.docker.calls.find((c) => c.args[0] === 'buildx' && c.args[1] === 'build');
+    const at = build?.args.indexOf('--build-context') ?? -1;
+    expect(at).toBeGreaterThan(-1);
+    expect(build?.args[at + 1]).toMatch(/^codes=.*\/context\/.*\/packages\/codes$/);
+    expect(build?.args.at(-1)).toMatch(/\/apps\/web$/);
+  });
+});
+
 describe('parseInspect', () => {
   it('reads the platform of a single manifest from the image config', () => {
     const text = JSON.stringify({ manifest: { digest: DIGEST }, image: { os: 'linux', architecture: 'arm64', variant: 'v8' } });

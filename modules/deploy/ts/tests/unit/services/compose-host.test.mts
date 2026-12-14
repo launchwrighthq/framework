@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ComposeNodes, composeSettings, renderCompose } from '../../../src/index.mts';
+import { ComposeNodes, composeSettings, renderCaddyfile, renderCompose } from '../../../src/index.mts';
 import { CONTRACT_RELEASES, FakeSshClient } from '../../../src/testing/index.mts';
 import { composeConfig, composeWorld } from '../../support/worlds.mts';
 
@@ -116,5 +116,45 @@ describe('volumes of a compose service', () => {
     const { target, ssh } = composeWorld(mounts());
     for (const h of ssh.hosts.values()) for (const p of [KEY, DATA]) h.files.set(p, '');
     expect((await target.apply(await target.plan(r1))).status).toBe('applied');
+  });
+});
+
+describe('published ports of a service', () => {
+  const two = (b: Record<string, unknown>) => ({ services: { web: { port: WEB_PORT }, site: { port: WEB_PORT, ...b } } });
+
+  it('publishes the container port on 127.0.0.1 when hostPort is unset', () => {
+    expect(render({}).services.web?.ports).toEqual([`127.0.0.1:${WEB_PORT}:${WEB_PORT}`]);
+  });
+
+  it('publishes a chosen host port, also on the publish addresses', () => {
+    const doc = render({ services: { web: { port: WEB_PORT, hostPort: WEB_PORT + 7, publish: ['10.0.0.5'] } } });
+    expect(doc.services.web?.ports).toEqual([`127.0.0.1:${WEB_PORT + 7}:${WEB_PORT}`, `10.0.0.5:${WEB_PORT + 7}:${WEB_PORT}`]);
+  });
+
+  it('publishes nothing with hostPort = false, and Caddy still proxies to the container port', () => {
+    const s = composeSettings.parse(composeConfig({ services: { web: { port: WEB_PORT, hostPort: false, domain: 'app.example.com' } } }));
+    expect(Object.keys((JSON.parse(renderCompose(s, r1)) as ComposeDoc).services.web as object)).not.toContain('ports');
+    expect(renderCaddyfile(s)).toContain(`reverse_proxy web:${WEB_PORT}`);
+  });
+
+  it('refuses two services on one host port, and names the services', () => {
+    const error = composeSettings.safeParse(composeConfig(two({}))).error?.issues[0];
+    expect(error?.path).toEqual(['services']);
+    expect(error?.message).toContain(`127.0.0.1:${WEB_PORT} (web, site)`);
+    expect(composeSettings.safeParse(composeConfig(two({ hostPort: WEB_PORT + 1 }))).success).toBe(true);
+    expect(composeSettings.safeParse(composeConfig(two({ hostPort: false }))).success).toBe(true);
+  });
+
+  it('refuses hostPort = false with a health path or a publish address, and a host port with no port', () => {
+    expect(composeSettings.safeParse(composeConfig({ services: { web: { port: WEB_PORT, hostPort: false, health: '/health' } } })).error?.issues[0]?.path).toEqual(['services', 'web', 'hostPort']);
+    expect(composeSettings.safeParse(composeConfig({ services: { web: { port: WEB_PORT, hostPort: false, publish: ['10.0.0.5'] } } })).error?.issues[0]?.path).toEqual(['services', 'web', 'hostPort']);
+    expect(composeSettings.safeParse(composeConfig({ services: { web: { hostPort: WEB_PORT } } })).error?.issues[0]?.path).toEqual(['services', 'web', 'port']);
+  });
+
+  it('probes the health path on the host port', async () => {
+    const { target, ssh } = composeWorld({ services: { web: { port: WEB_PORT, hostPort: WEB_PORT + 7, health: '/health', domain: 'app.example.com' } } });
+    expect((await target.apply(await target.plan(r1))).status).toBe('applied');
+    expect(ssh.host('h1').commands.some((c) => c.includes(`http://127.0.0.1:${WEB_PORT + 7}/health`))).toBe(true);
+    expect(ssh.host('h1').commands.some((c) => c.includes(`http://127.0.0.1:${WEB_PORT}/health`))).toBe(false);
   });
 });

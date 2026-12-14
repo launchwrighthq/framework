@@ -101,7 +101,7 @@ settings of its entry. An unknown kind fails with `deploy.step.kind`, and a bad 
 | `prepare` | For each fixed node of each target with the `prepare` capability: the pinned Docker and the target folder, and the registry login for pulls. | Installs Docker as `lw deploy node prepare` does, and runs `docker login` on the node with the read token on stdin. | `registry` (default `ghcr.io`), `login` (default `true`) | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS`, and `GHCR_USER` with `GHCR_READ_TOKEN` when `login` is true |
 | `release` | `DeployService.plan` for each target, in the environment order, with the ref and the digest of each app from the `images` step. | `DeployService.apply` and then `status`, one target at a time. A stopped rollout fails the step with `deploy.step.release.stopped`, and the targets after it stay as they were. | none | The keys of the target drivers, see below |
 | `verify` | The same checks as apply. `unchanged` when every check holds and every tag is in place. | Checks that every node runs the release digest of each app, and that each `health` URL answers 200. Then it moves the environment tag to each released digest. | `health`, `tag` (default: the environment name), `targetsFile` | none |
-| `host-script` | Lists each script and node, and contacts no node. | Copies the files to each fixed node and runs the scripts in order over the SSH of the target. See "Host scripts". | `scripts` (required), `files`, `dir` | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS` |
+| `host-script` | Lists each script and node, and contacts no node. | Copies the files to each fixed node and runs the scripts in order over the SSH of the target. See "Host scripts". | `scripts` (required), `files`, `base`, `env`, `dir` | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS` |
 | `command` | Prints the shell line. | Runs the line once per run with `sh -c` in the project root and the run env. Exit 0 is `changed`. | `run` (required), `requires` | The keys of `requires` |
 | `fake` | The fake step of the tests. | | | |
 
@@ -248,6 +248,15 @@ build = { api = { dockerfile = "Dockerfile.backend", context = "." } }
 input of the tag. A `context` other than the root adds its folder to the inputs. An app with no
 `build` entry keeps its tag.
 
+`contexts` adds named build contexts, for a Dockerfile that reads another folder with
+`COPY --from=<name>`. It maps a name to a folder from the repository root, and the build runs
+`docker buildx build --build-context <name>=<folder>`. Each folder is an input of the tag. An
+extra image takes `contexts` too.
+
+```toml
+build = { api = { dockerfile = "Dockerfile.backend", context = ".", contexts = { codes = "packages/codes" } } }
+```
+
 An extra image has no app in `contracts/apps.json`: a web app in its own nginx image, or any
 product image. Declare it in `extra`, and list it in `images` of each target that runs it:
 
@@ -271,8 +280,9 @@ The tag of an extra image hashes its Dockerfile, the root manifests and lockfile
 folder (not the root) and the `inputs` globs. A root context has no folder, so `inputs` names what
 the image copies. The step builds only the extra images that a target of the environment lists. It
 tags and pushes them like app images, `verify` checks and tags their digests, and the release step
-puts them in `apps` of the release under the same release id. An extra image takes no env value:
-its env file is empty. A target that lists `images` needs `apps`, and a service must run each listed
+puts them in `apps` of the release under the same release id. An extra image has no env slice, so
+its env file is empty. Its service gets plain values from `environment`, and secret values from
+`extraEnv.<service>` (see "Compose settings"), which the node writes to that service only. A target that lists `images` needs `apps`, and a service must run each listed
 image with `app = "<name>"`, else the digest check fails. A listed image that the step does not
 declare fails with `deploy.images.extra`, and so does an extra image with the name of an app.
 
@@ -416,26 +426,73 @@ The `compose-ssh` and `digitalocean` targets read these keys of `[targets.<name>
 |---|---|---|
 | `services.<name>` | | An app service on the release image: `port`, `health`, `command`, `domain`, `environment`, `app`, `publish`, `volumes`. A service without `port` is a worker: no published port, and the health gate checks that it runs. `health`, `domain` and `publish` need a `port`. `command` is a list, or a string that Compose splits as a shell does. `app` runs the image of that app (see below). |
 | `services.<name>.publish` | `[]` | IPv4 or IPv6 addresses (LAN, tailnet) that publish `port` too: `ports` holds `127.0.0.1:<p>:<p>`, then `<ip>:<p>:<p>` (`[<ip>]:<p>:<p>` for IPv6). `0.0.0.0`, `::` and a duplicate are refused at `services.<name>.publish`: a public port goes through `domain` and Caddy, because Docker writes its own firewall rules. Before the pull, each node runs `ip -o addr show`, and an address that it does not hold stops the rollout with `deploy.target.publish` (node, service, address). |
+| `services.<name>.hostPort` | the container port | The port of the node on `127.0.0.1` and on each `publish` address: `ports` holds `127.0.0.1:<hostPort>:<port>`, and the health gate probes `127.0.0.1:<hostPort>`. `false` publishes nothing: Caddy still reaches the service at `<service>:<port>` over the Compose network, and the service takes no `health` path or `publish` address (use `healthcheck`). Two services on one address and host port are refused at `services` with both names. |
+| `services.<name>.healthcheck` | none | The Compose `healthcheck`: `{ test, interval, timeout, retries, startPeriod }`. `test` is an argv list (`["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/health"]`) or one shell line. A duration is `15s` or `1m30s`. The health gate waits until Docker reports the container `healthy`. |
+| `services.<name>.limits` | none | `{ cpus, memory }`, rendered as `deploy.resources.limits`: `cpus = 1.5`, `memory = "1g"`. |
+| `services.<name>.restart` | `unless-stopped` | The restart policy: `no`, `always`, `on-failure` or `unless-stopped`. |
+| `services.<name>.stopGracePeriod` | Docker's 10 s | The time between SIGTERM and SIGKILL, for example `60s`. Rendered as `stop_grace_period`. |
+| `services.<name>.logging` | Docker's default | `{ driver, options }`, for example `{ driver = "local", options = { max-size = "20m", max-file = "5" } }`. |
+| `services.<name>.dependsOn` | `{}` | The services that start first, by name of a service, an extra service or `caddy`: `{ stalwart = { condition = "service_healthy", required = false } }`. `condition` is `service_started` (default), `service_healthy` or `service_completed_successfully`. A name that is none of these, or the service itself, is refused. |
 | `services.<name>.volumes` | `[]` | Mounts, each `{ source, target, readOnly }`. `source` is an absolute host path or a name of `volumes`, else refused at `services.<name>.volumes.<i>.source`. `target` is an absolute container path; two mounts with one target are refused. `readOnly` defaults to `true`. A host path renders as a bind with `create_host_path: false`, a name as a volume. Before the pull, each node runs `test -e` on each host path, and a missing one stops the rollout with `deploy.target.mount` (node, paths). The framework mounts what the host holds and copies nothing: the product puts the files on the node. A writable host path lets the container change host files. |
 | `apps` | none | The apps of the `apps` section that the target deploys, one image per app. See "One image per app". |
 | `processes.<app>` | none | The processes of an app of `apps` that the target deploys, for example `{ processing = ["control", "worker"] }`. See "One image per app". |
 | `scale.<app>.<process>` | the process `count` | The copy count of a process for this target, `0` to `16`, keyed by `"<app>.<process>"`, for example `{ "processing.export" = 4 }`. It overrides `count` of the apps contract. `0` deploys no copy of that process. The deploy twin of `lw dev --scale`. See "Process copies". `scale` never reaches the driver settings. |
 | `extras.<name>` | `{}` | A product service with its own pinned `image`: a Compose service definition as it is, for example a mail server with its ports. The render adds it with `restart: unless-stopped` and the label `dev.launchwright.extra`. The rollout, the health gate and the digest check leave it out. Its name may not be an app service or `caddy`. |
-| `extraEnv.<extra>` | `{}` | A map from a container variable of an extra to a key of the secret store, for example `RABBITMQ_DEFAULT_PASS = "RABBITMQ_PASSWORD"`. Each value comes from the `[secrets]` backend, else from `[environments.<env>]` of `env.toml`, else from the key default. A key with no value throws `deploy.env.missing` with the extra and the keys. It needs `[secrets] backend`, else `deploy.env.store`. A name that `extras` does not hold is refused at `extraEnv.<name>`. Each node writes `releases/<id>/.env.extra.<extra>` at mode 0600, and the extra gets it in `env_file` after the files that it names. The release log, the plan and `--json` hold no value. |
+| `extraEnv.<extra>` | `{}` | A map from a container variable of an extra, or of an app service (also a service of an extra image), to a key of the secret store, for example `RABBITMQ_DEFAULT_PASS = "RABBITMQ_PASSWORD"`. Each value comes from the `[secrets]` backend, else from `[environments.<env>]` of `env.toml`, else from the key default. A key with no value throws `deploy.env.missing` with the extra and the keys. It needs `[secrets] backend`, else `deploy.env.store`. A name that neither `extras` nor `services` holds is refused at `extraEnv.<name>`. Each node writes `releases/<id>/.env.extra.<name>` at mode 0600. An extra gets it in `env_file` after the files that it names, and an app service after its own env file and `hostEnv`, so only that service reads the keys. The release log, the plan and `--json` hold no value. |
 | `services.<name>.domains` | `[]` | More host names of the service, beside `domain`. Hosts with the same routes share one Caddy site: `example.com, www.example.com { ... }`. |
 | `services.<name>.paths` | `[]` | Caddy path matchers (`/api/*`, `/health`) that go to this service on its hosts. Without `paths`, the service answers every path that no other service of the host takes, and two such services of one host are refused. A host with several services renders `@<service> path ...` and `handle @<service> { ... }` blocks, the catch-all last. `paths` needs a host. |
+| `services.<name>.hostPaths` | `{}` | Paths of one host that differ from `paths`, by host name: `{ "manage.example.com" = ["/api/*"] }`. A list for a host replaces `paths` there, and an empty list means every path of that host. A host with no entry takes `paths`. A key that is no host of the service is refused at `services.<name>.hostPaths.<host>`. Two services that answer every path of one host, after this rule, are refused. Hosts with the same routes and the same site directives share one Caddy site. |
 | `services.<name>.extraHosts` | `[]` | `extra_hosts` of the container, each `<host name>:<address>`. |
-| `services.<name>.networks` | `{}` | The networks that the container joins, by name of the `networks` table, each with an optional `ipv4Address`, for example `{ core = { ipv4Address = "10.231.250.10" } }`. A name that the table lacks is refused at `services.<name>.networks.<net>`. |
+| `services.<name>.networks` | `{}` | The networks that the container joins, by name of the `networks` table, each with an optional `ipv4Address` and `gwPriority` (`gw_priority`: the network with the highest value holds the default route), for example `{ core = { ipv4Address = "10.231.250.10" }, edge = { gwPriority = 1 } }`. A name that the table lacks is refused at `services.<name>.networks.<net>`. |
 | `networks.<name>` | `{}` | Named networks of the Compose file, as Compose writes them (`ipam`, `enable_ipv6`). A fixed `ipv4Address` needs a subnet here. |
 | `caddy.onDemandTls` | none | `{ ask, proxy }`. Writes the global `on_demand_tls { ask <url> }` and a catch-all `https:// { tls { on_demand } ... }` site that proxies to `proxy` (`<service>:<port>`) or answers 404. Caddy asks `ask` before it gets a certificate for a host that no site names. |
 | `caddy.certificates` | `[]` | Extra certificate names: a host name, or `{ host, proxy }`. Each one is a site that Caddy gets and renews a certificate for, and that proxies to `proxy` or answers 404. Cloudflare-only does not apply to these sites. |
-| `caddy.networks` | `[]` | The networks of the `networks` table that the Caddy container joins. Empty: the default network. A service on a named network is not on the default one, so Caddy must join it too. |
+| `caddy.networks` | `[]` | The networks of the `networks` table that the Caddy container joins: a list of names, or a table from a name to `{ gwPriority }`. Empty: the default network. A service on a named network is not on the default one, so Caddy must join it too. |
 | `caddy.extraHosts` | `[]` | `extra_hosts` of the Caddy container, for an upstream that is no Compose service. |
+| `caddy.http3` | `true` | `false` writes `protocols h1 h2` in the global `servers` block and publishes no `443/udp`. |
+| `caddy.healthcheck`, `caddy.limits`, `caddy.restart`, `caddy.stopGracePeriod`, `caddy.logging`, `caddy.dependsOn` | none | The same fields as for a service, on the Caddy container. `caddy.dependsOn` turns `depends_on` into the long form: every app service with `service_started`, then these entries. |
+| `caddy.defaults`, `caddy.sites.<site>` | none | The directives of the Caddyfile for every site and for one site. See "Caddy site directives". |
 | `volumes.<name>` | `{}` | Named volumes of the Compose file, for the extra services and the app services. |
 | `caddy.cloudflareOnly` | `false` | Each site closes the connection of a peer outside the ranges of Cloudflare before the proxy runs, and Caddy reads the client address from `Cf-Connecting-Ip` of a Cloudflare peer only. The ranges come from `cloudflare-ips.json` in the folder of `deploy.file` (`deploy/cloudflare-ips.json` by default); a target without the file is refused. |
 | `hostEnv` | none | An env file the host keeps itself, for example `/etc/app/app.env`. The app services read it after the release `.env`. |
 | `requiredKeys` | `[]` | Env key names each node must hold before a rollout. |
 | `backup` | none | The encrypted backup unit of `lw deploy backup`, see below. |
+
+### Caddy site directives
+
+`caddy.defaults` holds directives for every site, and `caddy.sites.<site>` for one site. A site key
+is a host name of a service, a `certificates` host or `https://` (the site of `onDemandTls`). A key
+that names none is refused at `caddy.sites.<key>`. Both tables take these fields:
+
+| Field | Meaning |
+|---|---|
+| `respond` | Answers that Caddy gives before any handler, in the written order. Each one has one of `path` (a list of path matchers), `pathRegexp` or `hostRegexp`, a `status`, and optionally a `body` and a `contentType`. A multi-line `body` is written as a Caddy heredoc. A regexp group is `{re.<name>.1}` in the body, and `name` (default `answer<n>`) names the matcher. |
+| `headers` | Response headers by name. A name with a leading `-` removes the header. A value may hold Caddy placeholders. |
+| `upstreamHeaders` | Request headers that every `reverse_proxy` of the site sets, as `header_up`. |
+| `encode` | Compression: `zstd`, `gzip`. |
+| `accessLog` | `true` writes a JSON access log to stdout. |
+
+A site adds to `defaults`: its answers come after the defaults, and its `headers` and
+`upstreamHeaders` win by name. `inherit = false` on a site drops the defaults. A site with
+`respond`, `headers` or `encode` puts its body in a `route`, which keeps the written order, so an
+answer runs before a proxy and after the Cloudflare lock. Hosts that get the same routes and the
+same directives share one site. A target that sets none of these keeps its Caddyfile.
+
+```toml
+[targets.production.caddy.defaults]
+headers = { Strict-Transport-Security = "max-age=31536000", X-Content-Type-Options = "nosniff", "-Server" = "" }
+upstreamHeaders = { X-Forwarded-For = "{client_ip}" }
+respond = [{ pathRegexp = '(?i)^/+internal(/|$)', status = 404 }]
+
+[targets.production.caddy.sites."mail.example.com"]
+inherit = false
+respond = [{ path = ["/admin*"], status = 404 }]
+upstreamHeaders = { X-Forwarded-For = "{remote_host}" }
+
+[targets.production.caddy.sites."https://"]
+inherit = false
+respond = [{ name = "policy", hostRegexp = '(?i)^mta-sts\.(.+)$', status = 200, contentType = "text/plain", body = "version: STSv1\nmode: testing\nmx: mail.{re.policy.1}\n" }]
+```
 
 ### One image per app
 
@@ -683,7 +740,8 @@ The `host-script` step runs project scripts on each fixed node of the environmen
 driver has `runHostScripts` (`compose-ssh`). It reads each file from the project root, copies it
 to `dir` on the node (mode 0644, default `/var/tmp/lw-host-scripts`), and runs each script in
 order with `bash` in that folder: `cd <dir> && bash ./<name> <args>`. `sudo = true` runs it with
-`sudo -n`. `files` lists files that a script sources and that no one runs. A script that exits
+`sudo -n`. `files` lists files that a script sources and that no one runs, and a folder there
+copies every file under it. A script that exits
 non-zero fails the step with `deploy.step.host-script`, which names the node, the script and the
 exit code, and the scripts after it do not run on that node. The plan prints each script and node
 and contacts no node, so `lw deploy run <environment>` is the dry run. A plan after an apply in the
@@ -695,6 +753,27 @@ kind = "host-script"
 dir = "/opt/app/host"
 files = ["deploy/host/lib.sh"]
 scripts = [{ path = "deploy/host/setup.sh", sudo = true }, { path = "deploy/host/firewall.sh", sudo = true }]
+```
+
+Without `base`, each file lands flat as `<dir>/<file name>`, and two files with one name fail with
+`deploy.step.host-script.name`. With `base = "deploy/host"`, a file lands at its path under the base
+(`deploy/host/systemd/a.service` at `<dir>/systemd/a.service`), the step makes each folder, and a
+script runs from that path. A file outside the base fails with `deploy.step.host-script.base`.
+
+`env` sets variables for every script, so a script finds the release files without a fixed path.
+A value may hold `{dir}` (the deploy folder of the target), `{release}` (the id in `current`),
+`{compose}` (that release's Compose file), `{env}` (that release's env file) and `{hostEnv}` (the
+target's `hostEnv`). The release placeholders are empty on a node with no release yet. The step
+runs `env NAME='value' bash ./<name>`, after `sudo -n` when the script asks for it.
+
+```toml
+[[environments.production.steps]]
+kind = "host-script"
+dir = "/opt/app"
+base = "deploy/host"
+files = ["deploy/host/lib.sh", "deploy/host/systemd"]
+env = { COMPOSE_FILE = "{compose}", ENV_FILE = "{env}" }
+scripts = [{ path = "deploy/host/setup.sh", sudo = true }]
 ```
 
 ### A local command after the rollout

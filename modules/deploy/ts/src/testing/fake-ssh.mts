@@ -130,9 +130,10 @@ export class FakeDockerHost {
       }
       return ok();
     }
-    if (/^cd '[^']*' && (sudo -n )?bash '\.\//.test(command)) {
+    if (/^cd '[^']*' && (sudo -n )?(env [^\n]* )?bash '\.\//.test(command)) {
       this.scriptRuns.push(command);
-      return this.failScript !== null && q[1] === `./${this.failScript}` ? fail(`${this.failScript} failed`, 3) : ok(`ran ${q[1]}\n`);
+      const script = /bash '(\.\/[^']*)'/.exec(command)?.[1];
+      return this.failScript !== null && script === `./${this.failScript}` ? fail(`${this.failScript} failed`, 3) : ok(`ran ${script}\n`);
     }
     if (command.includes(' up -d --remove-orphans')) {
       const file = q[2] as string;
