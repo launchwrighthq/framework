@@ -11,6 +11,8 @@ import { queueProvider, registeredSchedules } from '@launchwrighthq/queue';
 import { PERMISSIONS, rbacProvider } from '@launchwrighthq/rbac';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { afterEach, describe, expect, it } from 'vitest';
+import { FakeTokenVault } from '../../src/bots/drivers/vault/fake.mts';
+import { MANAGED_SYNC_LOCK, managedSyncJob } from '../../src/bots/jobs/managed-sync.job.mts';
 import {
   defineFeature,
   REACH_PROBE_LOCK,
@@ -19,18 +21,21 @@ import {
   TELEGRAM_ALERTS,
   TELEGRAM_BOTS,
   TELEGRAM_FEATURES,
+  TELEGRAM_MANAGED,
   TELEGRAM_RATE_GATE,
   TELEGRAM_SESSIONS,
   TELEGRAM_STATE,
+  TELEGRAM_VAULT,
   telegramProvider,
   telegramRoutes,
   telegramUserSearch,
   webhookSecret,
 } from '../../src/index.mts';
 import { botUsers } from '../../src/schema.mts';
-import { createTelegramTables, FAKE_API_URL, FakeBotApi, makeUpdate } from '../../src/testing/index.mts';
+import { createTelegramTables, FAKE_API_URL, FakeBotApi, makeUpdate, TEST_USER } from '../../src/testing/index.mts';
 import { BOT_A, BOT_B, MASTER } from '../support/harness.mts';
 import { fakeApiProvider } from '../support/fake-api.mts';
+import { MINI_APP, PARTNER_BOT } from '../support/managed.mts';
 
 const logLines: string[] = [];
 const quiet = jsonLogger({ write: (line: string) => void logLines.push(line) });
@@ -160,6 +165,32 @@ describe('telegramProvider', () => {
     open.push(app);
     const error = await failure(app.boot());
     expect(error).toMatchObject({ code: 'kernel.driver.local', context: { module: 'telegram.sessions', key: 'telegram.sessions.default', envFile: '.env.production' } });
+  });
+
+  it('runs a managed bot from its creation update to an active lease in a booted app', async () => {
+    const fake = new FakeBotApi();
+    const managed = {
+      ...good,
+      vault: { default: 'fake' },
+      bots: { manager: { id: BOT_B.id, username: 'manager_bot', transport: 'polling', manager: true } },
+      managed: { enabled: true, miniAppUrl: MINI_APP },
+    };
+    const app = await boot(managed, [fakeApiProvider(fake)]);
+    await (app.get(TELEGRAM_VAULT).driver() as FakeTokenVault).store({ id: BOT_B.id, name: 'manager' }, BOT_B.token);
+    const lease = await app.get(TELEGRAM_MANAGED).open({ tenantId: DEFAULT_TENANT_ID, ownerKind: 'partner', ownerId: 'p1', name: 'Pod Bot', suggestedUsername: PARTNER_BOT.username });
+    await app.get(TELEGRAM_MANAGED).leases.markCreating(lease.id, TEST_USER.id);
+    const manager = (await app.get(TELEGRAM_BOTS).get(BOT_B.id))!;
+    await app.get(TELEGRAM).process(manager, makeUpdate.managedBot(TEST_USER, PARTNER_BOT));
+    expect(await app.get(TELEGRAM_MANAGED).leases.get(lease.id)).toMatchObject({ state: 'active', botId: PARTNER_BOT.id, steps: { failed: null } });
+    expect(fake.callsOf('setChatMenuButton')).toEqual([{ menu_button: { type: 'web_app', text: 'Open', web_app: { url: `${MINI_APP}?bot=${PARTNER_BOT.id}` } } }]);
+    expect(registeredSchedules().find((s) => s.name === MANAGED_SYNC_LOCK)).toMatchObject({ cron: '0 */6 * * *', def: managedSyncJob });
+  });
+
+  it('fails boot with the key when the managed bot manager has no Mini App', async () => {
+    const app = createApp({ providers: base, config: config({ ...good, managed: { enabled: true } }), logger: quiet });
+    open.push(app);
+    const error = await failure(app.boot());
+    expect(error.context).toMatchObject({ module: 'telegram', key: 'telegram.managed.miniAppUrl' });
   });
 
   it('fails boot with the key when a webhook bot has no webhook secret', async () => {

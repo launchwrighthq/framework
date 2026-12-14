@@ -1211,6 +1211,204 @@ export type LandingHoldRow = typeof landingHolds.$inferSelect;
 /** The tables of landings. */
 export const landingTables = [landings, landingPlacements, landingPlacementVariants, landingEvents, landingHolds];
 
+/**
+ * The states of a partner bot. `requested` waits for review. `approved` has a lease of `telegram`
+ * that waits for a Telegram bot, or runs its activation. `active` serves readers. `suspended`
+ * keeps its lease while the partner is off or the owner of the bot left the allowed set.
+ * `rejected`, `withdrawn` and `deleted` are history.
+ */
+export const BOT_STATES = ['requested', 'approved', 'active', 'suspended', 'rejected', 'withdrawn', 'deleted'] as const;
+export type BotState = (typeof BOT_STATES)[number];
+
+/** The welcome art of a partner bot: a brand art of the product, or an upload in storage. Null: auto. */
+export type BotArt = { kind: 'brand'; key: string } | { kind: 'upload'; key: string; media: 'photo' | 'video'; bytes: number };
+
+/**
+ * One partner bot: the face that a partner asked for, and the lease of `telegram` (owner kind
+ * `partner`, owner id the row id) that ties it to a managed bot once an operator creates or assigns
+ * one. Telegram ids are text here. A bot that a new partner leases starts from zero, so every count
+ * keys on this row.
+ */
+export const partnerBots = table(
+  'partners',
+  'bots',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    partnerId: uuid().notNull(),
+    state: col.text().default('requested'),
+    /** 3 to 64 characters. Telegram shows it as the name of the bot. */
+    name: col.text(),
+    /** The username that the partner asked for, without the @. */
+    suggestedUsername: col.text(),
+    /** Null: the welcome of the card provider of the product. */
+    welcomeText: col.text().nullable(),
+    welcomeButton: col.text().nullable(),
+    art: col.json<BotArt>().nullable(),
+    /** The note of the partner to the reviewer. */
+    note: col.text().nullable(),
+    /** The lease of `telegram` since approval. A new lease replaces an ended one. */
+    leaseId: uuid(),
+    /** The Telegram bot of the lease once it holds one, and its username as Telegram last gave it. */
+    telegramBotId: col.text().nullable(),
+    username: col.text().nullable(),
+    /** The default link: a reader with no bot link of their own gets it. The link step makes it. */
+    linkId: uuid(),
+    /** Why the bot was rejected or suspended. */
+    reason: col.text().nullable(),
+    createdBy: col.text(),
+    createdAt: col.createdAt(),
+    updatedAt: col.updatedAt(),
+    activatedAt: col.timestamp().nullable(),
+    deletedAt: col.timestamp().nullable(),
+    /** When `getMe` last gave the name and the username. */
+    syncedAt: col.timestamp().nullable(),
+  },
+  (t) => [
+    index('partners_bots_partner').on(t.partnerId, t.createdAt),
+    uniqueIndex('partners_bots_lease').on(t.leaseId).where(sql`lease_id is not null`),
+    uniqueIndex('partners_bots_link').on(t.linkId).where(sql`link_id is not null`),
+    index('partners_bots_telegram').on(t.telegramBotId).where(sql`telegram_bot_id is not null`),
+    check('partners_bots_state', sql`state in ('requested', 'approved', 'active', 'suspended', 'rejected', 'withdrawn', 'deleted')`),
+  ],
+);
+
+/** The links of kind `bot`: each opens one partner bot. A bot has its default link and the links that a partner adds. */
+export const botLinks = table(
+  'partners',
+  'bot_links',
+  { id: col.id(), tenantId: col.tenantId(), linkId: uuid().notNull(), botId: uuid().notNull() },
+  (t) => [uniqueIndex('partners_bot_links_link').on(t.linkId), index('partners_bot_links_bot').on(t.botId)],
+);
+
+/**
+ * The readers of a partner bot: one row per bot and Telegram user. The first start payload that
+ * names a bot link sets `link_id`; a later one never changes it. `launched_at` is the first Mini
+ * App launch, which applies the link once.
+ */
+export const botReaders = table(
+  'partners',
+  'bot_readers',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    botId: uuid().notNull(),
+    tgUserId: col.text(),
+    userId: uuid(),
+    linkId: uuid(),
+    clickId: col.text().nullable(),
+    firstStartedAt: col.timestamp().nullable(),
+    lastStartedAt: col.timestamp().nullable(),
+    blockedAt: col.timestamp().nullable(),
+    launchedAt: col.timestamp().nullable(),
+  },
+  (t) => [uniqueIndex('partners_bot_readers_reader').on(t.botId, t.tgUserId), index('partners_bot_readers_bot').on(t.botId, t.firstStartedAt)],
+);
+
+/** The bot cap of a partner. No row: the default of config. */
+export const botTerms = table(
+  'partners',
+  'bot_terms',
+  { id: col.id(), tenantId: col.tenantId(), partnerId: uuid().notNull(), maxBots: col.integer().nullable(), updatedAt: col.updatedAt() },
+  (t) => [uniqueIndex('partners_bot_terms_partner').on(t.partnerId)],
+);
+
+export type PartnerBotRow = typeof partnerBots.$inferSelect;
+export type BotReaderRow = typeof botReaders.$inferSelect;
+
+/** The tables of custom bots. */
+export const botTables = [partnerBots, botLinks, botReaders, botTerms];
+
+/** The states of a partner broadcast. `requested` waits for review; `approved` handed the send to `broadcasts`. */
+export const PARTNER_BROADCAST_STATES = ['draft', 'requested', 'rejected', 'approved'] as const;
+export type PartnerBroadcastState = (typeof PARTNER_BROADCAST_STATES)[number];
+
+/** The art of a partner broadcast: an uploaded picture, or an entry of an art source of the product. */
+export type BroadcastArt = { kind: 'upload'; url: string } | { kind: 'source'; source: string; key?: string | undefined };
+
+/**
+ * The composer fields of a partner broadcast: the channel, the words, the art, the button, the offer,
+ * the audience inside the partner and the send time. `broadcasts` holds the campaign that they make.
+ */
+export interface BroadcastDraft {
+  channel: string;
+  /** The fallback locale of the words. */
+  locale: string;
+  title?: string | undefined;
+  body: string;
+  /** The words in other locales. */
+  translations?: Record<string, { title?: string | undefined; body: string; buttonLabel?: string | undefined }> | undefined;
+  art?: BroadcastArt | undefined;
+  /** A destination of the product, or an address. */
+  button?: { label: string; destination?: string | undefined; url?: string | undefined } | undefined;
+  offer?: { kind: string; fields: Record<string, unknown> } | undefined;
+  /** The criteria of `broadcasts` that a partner may set. */
+  criteria: Record<string, unknown>;
+  /** Links of the partner: only the users who came through one of them. */
+  links?: string[] | undefined;
+  /** One bot of the partner: only its readers, and the send goes through it. */
+  bot?: string | undefined;
+  /** An ISO time. Absent: at approval. */
+  sendAt?: string | undefined;
+}
+
+/**
+ * One broadcast of a partner: the request layer over one campaign of `broadcasts`. The campaign
+ * stays a draft until an operator approves the request; the approval sends it.
+ */
+export const partnerBroadcasts = table(
+  'partners',
+  'broadcasts',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    partnerId: uuid().notNull(),
+    campaignId: uuid().notNull(),
+    state: col.text().default('draft'),
+    draft: col.json<BroadcastDraft>(),
+    /** The open or the last request of the queue of `approvals`. */
+    requestId: uuid(),
+    /** The audience count when the partner asked. */
+    reach: col.integer().nullable(),
+    /** Why an operator rejected the request. */
+    reason: col.text().nullable(),
+    createdBy: col.text(),
+    createdAt: col.createdAt(),
+    updatedAt: col.updatedAt(),
+    requestedAt: col.timestamp().nullable(),
+    decidedAt: col.timestamp().nullable(),
+  },
+  (t) => [
+    index('partners_broadcasts_partner').on(t.partnerId, t.createdAt),
+    uniqueIndex('partners_broadcasts_campaign').on(t.campaignId),
+    check('partners_broadcasts_state', sql`state in ('draft', 'requested', 'rejected', 'approved')`),
+  ],
+);
+
+/** A saved composer draft of a partner. `name_key` is the name in lower case: unique per partner. */
+export const partnerBroadcastTemplates = table(
+  'partners',
+  'broadcast_templates',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    partnerId: uuid().notNull(),
+    name: col.text(),
+    nameKey: col.text(),
+    draft: col.json<BroadcastDraft>(),
+    createdBy: col.text(),
+    createdAt: col.createdAt(),
+    updatedAt: col.updatedAt(),
+  },
+  (t) => [uniqueIndex('partners_broadcast_templates_name').on(t.partnerId, t.nameKey)],
+);
+
+export type PartnerBroadcastRow = typeof partnerBroadcasts.$inferSelect;
+export type PartnerBroadcastTemplateRow = typeof partnerBroadcastTemplates.$inferSelect;
+
+/** The tables of partner broadcasts. */
+export const broadcastTables = [partnerBroadcasts, partnerBroadcastTemplates];
+
 /** Every table of the module. */
 export const partnersTables = [
   partners,
@@ -1221,6 +1419,8 @@ export const partnersTables = [
   ...partnerApiTables,
   ...campaignTables,
   appPixels,
+  ...botTables,
+  ...broadcastTables,
   ...domainTables,
   ...builderTables,
   ...landingTables,

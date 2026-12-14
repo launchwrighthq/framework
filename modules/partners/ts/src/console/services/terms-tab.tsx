@@ -1,6 +1,8 @@
 /** @jsxImportSource react */
-// The Terms tab of one partner in the operator console: the Payouts card, the Fact kinds card, the
-// Spend card with the campaigns switch and the Landings card with the builder switch and its cap.
+// The Terms tab of one partner in the operator console: the Payouts card, the Fact kinds card and
+// the Spend card with the campaigns switch, the Broadcasts card with the broadcasts switch and the
+// daily cap, the Bots card with the bots switch and cap, and the Landings card with the builder
+// switch and its cap.
 // The model (off, revenue share or CPA) shows only its own fields; CPA lists the goals with a price
 // each. The wallet needs `partners.settlement`. Each save asks for a reason, and the terms history
 // keeps it.
@@ -9,6 +11,7 @@ import { Alert, Button, Card, Input, Select, Toggle, ToggleGroup } from '@launch
 import { type ReactNode, useState } from 'react';
 import type { TermsCardView } from '../../http/terms.mts';
 import { decimal, minorOf } from '../../partner/console/figures.tsx';
+import { BotsTermsCard } from './bots-terms-card.tsx';
 import { FactKindsCard } from './fact-kinds-card.tsx';
 import { LandingsCard } from './landings-card.tsx';
 import type { GoalRow } from '../../partner/console/partner-goals.page.tsx';
@@ -133,6 +136,34 @@ function SpendCard({ slug, on, onSaved }: { slug: string; on: boolean; onSaved: 
   );
 }
 
+/** The Broadcasts card: the broadcasts switch and the daily cap of broadcast requests. */
+function BroadcastsCard({ slug, on, perDay, onSaved }: { slug: string; on: boolean; perDay: number | null; onSaved: (card: TermsCardView) => void }): ReactNode {
+  const { client, can } = useConsole();
+  const [cap, setCap] = useState<string | null>(null);
+  const shown = cap ?? (perDay === null ? '' : String(perDay));
+  const save = useWrite((next: { broadcasts?: boolean; broadcastsPerDay?: number | null }) => client.put<TermsCardView>(`/partners/${encodeURIComponent(slug)}/terms`, next), {
+    done: 'The broadcast terms are saved.',
+    onDone: (out) => {
+      setCap(null);
+      onSaved(out);
+    },
+  });
+  const writer = can('partners.write');
+  return (
+    <Card title="Broadcasts" description="The Broadcasts pages of the partner: messages to its own users after an operator approves each one.">
+      <Toggle label="Broadcasts" checked={on} disabled={save.busy || !writer} onChange={(next) => void save.run({ broadcasts: next })} />
+      <Input label="Requests per day" type="number" min={0} max={50} placeholder="Default" value={shown} disabled={!writer} onChange={(e) => setCap(e.currentTarget.value)} />
+      {writer ? (
+        <div className="lw-console-actions">
+          <Button disabled={save.busy || cap === null} onClick={() => void save.run({ broadcastsPerDay: shown.trim() === '' ? null : Number(shown) })}>
+            Save the cap
+          </Button>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
 /** The Payouts card of one partner. */
 export function TermsTab({ slug }: { slug: string }): ReactNode {
   const { client, can } = useConsole();
@@ -188,6 +219,8 @@ export function TermsTab({ slug }: { slug: string }): ReactNode {
       </Card>
       <FactKindsCard slug={slug} value={card.data.factKinds} onSaved={(out) => card.amend(() => out)} />
       <SpendCard slug={slug} on={card.data.switches.campaigns} onSaved={(out) => card.amend(() => out)} />
+      <BroadcastsCard slug={slug} on={card.data.switches.broadcasts} perDay={card.data.broadcastsPerDay} onSaved={(out) => card.amend(() => out)} />
+      <BotsTermsCard slug={slug} />
       <LandingsCard slug={slug} />
     </>
   );

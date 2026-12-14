@@ -2,11 +2,13 @@
 // The dialog of a new link and of a link edit: name, kind (fixed after creation), the content
 // target of the product with its position (or, for a landing link, the landing fields), Open in
 // Telegram, the domain, the offer with its fields and limit, the goal prompt, the parameters and,
-// for a saved link, its addresses.
+// for a saved link, its addresses. A new link of kind bot takes a live bot of the partner and
+// opens that bot.
 import { useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Button, Checkbox, CopyButton, Dialog, Input, SearchableSelect, Select, Textarea, Toggle, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { LinkView } from '../../http/links.mts';
+import { BOT_REFUSALS, useBots } from './bot-parts.tsx';
 import { LANDING_REFUSALS, type LandingCard, type LandingList } from './landing-data.tsx';
 import { DomainPick, type DomainOption, domainValue, draftOfLanding, draftOfPlacement, LandingFields, placementBody, type PlacementDraft, placementProblem, usePlacement } from './landing-link.tsx';
 import { usePartnerScope } from './scope.tsx';
@@ -206,7 +208,25 @@ export interface LinkDialogProps {
   /** A new landing link that shows this landing. */
   landing?: LandingCard;
   onClose: () => void;
-  onDone: (link: LinkView) => void;
+  onDone: () => void;
+}
+
+/** The live bots of the partner for a new bot link, or null while the bots switch is off. */
+function useLiveBots(kind: LinkView['kind']): Array<{ value: string; label: string }> | null {
+  const scope = usePartnerScope();
+  const on = scope.hasFeature('bots');
+  const bots = useBots({ skip: !on || kind !== 'bot' });
+  if (!on) return null;
+  return (bots.data?.rows ?? []).filter((b) => b.state === 'active').map((b) => ({ value: b.id, label: b.username === null ? b.name : `${b.name}, @${b.username}` }));
+}
+
+/** The kinds of a link: a new link may be direct, a landing link while the partner has landings, or a bot link with the bots switch on. */
+function kindItems(isNew: boolean, bots: boolean, landings: boolean) {
+  return [
+    { value: 'direct', label: 'Direct', disabled: !isNew },
+    { value: 'landing', label: 'Landing', disabled: !isNew || !landings },
+    { value: 'bot', label: 'Bot', disabled: !isNew || !bots },
+  ];
 }
 
 const showable = (c: LandingCard): boolean => (c.pill === 'live' || c.pill === 'public') && c.variants.length > 0;
@@ -232,43 +252,48 @@ export function LinkDialog({ options, link, landing, onClose, onDone }: LinkDial
   const { client } = useConsole();
   const scope = usePartnerScope();
   const [d, setD] = useState<Draft>(() => ({ ...draftOf(link), ...(link === undefined && landing !== undefined ? { kind: 'landing' as const } : {}) }));
+  const [bot, setBot] = useState('');
   const set = (patch: Partial<Draft>): void => setD((was) => ({ ...was, ...patch }));
   const parts = useLinkParts();
   const placement = usePlacementDraft(link, landing);
   const [domain, setDomain] = useState<string | undefined>(link === undefined ? 'auto' : undefined);
+  const bots = useLiveBots(d.kind);
   const isLanding = d.kind === 'landing';
+  const botLink = link === undefined && d.kind === 'bot';
   const body = (): Record<string, unknown> => ({ ...bodyOf(d), ...(isLanding ? { target: null, opensTelegram: false } : {}), ...(parts.domains !== null && domain !== undefined ? { domain: domainValue(domain) } : {}) });
   const save = useWrite(
-    async () => {
+    async (): Promise<unknown> => {
+      if (botLink) return client.post(scope.path(`/bots/${bot}/links`), { name: d.name.trim() });
       const saved = link === undefined ? await client.post<LinkView>(scope.path('/links'), body()) : await client.request<LinkView>('PATCH', scope.path(`/links/${link.id}`), { body: { ...body(), kind: undefined } });
       if (isLanding) await client.put(scope.path(`/links/${saved.id}/landing`), placementBody(placement.draft));
       return saved;
     },
-    { done: link === undefined ? 'The link is made.' : 'The link is saved.', refusals: LINK_REFUSALS, onDone },
+    { done: link === undefined ? 'The link is made.' : 'The link is saved.', refusals: { ...LINK_REFUSALS, ...BOT_REFUSALS }, onDone },
   );
-  const kinds = [
-    { value: 'direct', label: 'Direct', disabled: link !== undefined },
-    { value: 'landing', label: 'Landing', disabled: link !== undefined || parts.landings === null },
-    { value: 'bot', label: 'Bot', disabled: true },
-  ];
-  const blocked = d.name.trim() === '' || (isLanding && placementProblem(placement.draft) !== null);
+  const blocked = d.name.trim() === '' || (isLanding && placementProblem(placement.draft) !== null) || (botLink && bot === '');
   return (
     <Dialog open onClose={onClose} title={link === undefined ? 'New tracking link' : `Edit ${link.name}`} className="lw-partners-wide-dialog">
       {link !== undefined ? <Input label="Code" value={`c${link.code}`} readOnly hint="It never changes." /> : null}
       <Input label="Name" maxLength={40} value={d.name} onChange={(e) => set({ name: e.currentTarget.value })} />
-      <ToggleGroup label="Type" value={d.kind} onChange={(kind) => (link === undefined ? set({ kind: kind as Draft['kind'] }) : undefined)} items={kinds} />
-      {isLanding ? (
-        <LandingFields draft={placement.draft} onChange={placement.set} landings={parts.landings ?? []} placement={placement.saved?.placement ?? null} />
+      <ToggleGroup label="Type" value={d.kind} onChange={(kind) => (link === undefined ? set({ kind: kind as Draft['kind'] }) : undefined)} items={kindItems(link === undefined, bots !== null, parts.landings !== null)} />
+      {botLink ? (
+        <Select label="Bot" placeholder={bots?.length === 0 ? 'No live bot yet' : 'Pick a bot'} options={bots ?? []} value={bot} onChange={(e) => setBot(e.target.value)} />
       ) : (
         <>
-          <TargetPick options={options} value={d.target} onChange={(target) => set({ target })} />
-          {d.target !== null ? <Toggle label="Open in Telegram if installed" checked={d.opensTelegram} onChange={(on) => set({ opensTelegram: on })} /> : null}
+          {isLanding ? (
+            <LandingFields draft={placement.draft} onChange={placement.set} landings={parts.landings ?? []} placement={placement.saved?.placement ?? null} />
+          ) : (
+            <>
+              <TargetPick options={options} value={d.target} onChange={(target) => set({ target })} />
+              {d.target !== null ? <Toggle label="Open in Telegram if installed" checked={d.opensTelegram} onChange={(on) => set({ opensTelegram: on })} /> : null}
+            </>
+          )}
+          {parts.domains !== null ? <DomainPick value={domain ?? ''} options={parts.domains} onChange={setDomain} /> : null}
+          <OfferPick options={options} value={d.offer} onChange={(offer) => set({ offer })} />
+          <PromptPick options={options} value={d.goalPrompt} onChange={(goalPrompt) => set({ goalPrompt })} />
+          <ParamRows rows={d.params} onChange={(params) => set({ params })} />
         </>
       )}
-      {parts.domains !== null ? <DomainPick value={domain ?? ''} options={parts.domains} onChange={setDomain} /> : null}
-      <OfferPick options={options} value={d.offer} onChange={(offer) => set({ offer })} />
-      <PromptPick options={options} value={d.goalPrompt} onChange={(goalPrompt) => set({ goalPrompt })} />
-      <ParamRows rows={d.params} onChange={(params) => set({ params })} />
       {link !== undefined ? <Addresses faces={link.faces} /> : null}
       <div className="lw-console-actions">
         <Button variant="ghost" onClick={onClose}>
@@ -281,3 +306,4 @@ export function LinkDialog({ options, link, landing, onClose, onDone }: LinkDial
     </Dialog>
   );
 }
+

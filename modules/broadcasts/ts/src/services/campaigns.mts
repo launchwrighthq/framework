@@ -17,6 +17,7 @@ import { CampaignSending } from './campaign-sending.mts';
 import { CampaignStatsReader } from './campaign-stats.mts';
 import { CampaignStore } from './campaign-store.mts';
 import type { CampaignGroups } from './groups.mts';
+import type { MarkupRegistry } from './markup.mts';
 import type { Words } from './words.mts';
 
 export { CAMPAIGN_PAGE, CANCELLED } from './campaign-store.mts';
@@ -28,6 +29,8 @@ export interface CampaignInput {
   words: Words;
   abtest?: string | null;
   groupWords?: Record<string, Words> | null;
+  /** The sender of the rows (`data.sender`), such as one bot of a channel. Null: the channel default. */
+  sender?: string | null;
   createdBy?: string | null;
 }
 
@@ -79,6 +82,8 @@ export interface CampaignDeps {
   db: () => Db;
   notify: () => NotifyService;
   criteria: AudienceRegistry;
+  /** The markup tokens that a page job fills per reader. Absent: the words go out as written. */
+  markup?: MarkupRegistry;
   settings: BroadcastsConfig;
   groups: () => CampaignGroups | undefined;
   /** Adds job `broadcasts.expand` of one page in `tx`. */

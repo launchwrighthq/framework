@@ -8,7 +8,10 @@ import { type CampaignRow, type CampaignState, campaigns, recipients } from '../
 import { CANCELLABLE, CANCELLED, EDITABLE, StalePage, stateError, type CampaignStore } from './campaign-store.mts';
 import type { ExpandOutcome } from './campaigns.mts';
 import { MESSAGE_TYPE, type MessagePayload } from './message.mts';
-import { pickMessage, wordsOfGroup } from './words.mts';
+import { type Message, pickMessage, wordsOfGroup } from './words.mts';
+
+/** The `last_error` of a campaign that its scope closed. */
+export const SCOPE_CLOSED = 'broadcasts.scope.closed';
 
 /** Sends, pauses, resumes and cancels campaigns, and writes their pages. */
 export class CampaignSending {
@@ -136,6 +139,26 @@ export class CampaignSending {
   }
 
   /**
+   * Ends a sending campaign whose scope said no at a page: state `cancelled`, `last_error`
+   * `broadcasts.scope.closed`, and its pending rows end as cancelled. Gives `stopped`.
+   */
+  private async closeScope(row: CampaignRow): Promise<ExpandOutcome> {
+    const closed = await this.store.db.transaction(async (tx) => {
+      const [cancelled] = await tx
+        .update(campaigns)
+        .set({ state: 'cancelled', finishedAt: this.store.clock.date(), lastError: SCOPE_CLOSED })
+        .where(and(eq(campaigns.id, row.id), eq(campaigns.state, 'sending')))
+        .returning();
+      if (cancelled !== undefined) await this.store.deps.notify().campaigns.drop(row.id, CANCELLED, tx);
+      return cancelled;
+    });
+    if (closed === undefined) return 'stopped';
+    this.store.deps.log?.warn(SCOPE_CLOSED, { id: row.id });
+    await this.store.changed(campaignStateChanged, closed);
+    return 'stopped';
+  }
+
+  /**
    * Writes the page of a sending campaign after `cursor` (job `broadcasts.expand`). The delivery
    * rows, the recipient rows, the new cursor and the next job commit together. A cursor that is not
    * the cursor of the campaign gives `stale` and writes nothing.
@@ -144,6 +167,7 @@ export class CampaignSending {
     const [row] = await this.store.db.select().from(campaigns).where(eq(campaigns.id, campaignId));
     if (!row || row.state !== 'sending') return 'stopped';
     if (row.cursor !== cursor || row.expandedAt !== null) return 'stale';
+    if (!(await this.store.deps.criteria.live(this.store.db, row.audience, row.tenantId))) return this.closeScope(row);
     const now = this.store.clock.date();
     const members = await this.store.deps.criteria.page(this.store.db, row.audience, row.tenantId, cursor, this.store.deps.settings.pageSize, now);
     if (members.length === 0) {
@@ -158,12 +182,16 @@ export class CampaignSending {
     if (row.abtest !== null && groups === undefined) {
       throw new LaunchwrightError('broadcasts.abtest.unavailable', `Campaign ${campaignId} names A/B test "${row.abtest}", and no BROADCAST_GROUPS is bound.`, { context: { id: campaignId } });
     }
-    const people: Array<{ userId: string; locale: string; group: string | null; payload: MessagePayload }> = [];
+    const picks: Array<{ userId: string; locale: string; group: string | null; message: Message }> = [];
     for (const m of members) {
       const group = groups === undefined || row.abtest === null ? null : await groups.groupOf(row.abtest, { tenantId: row.tenantId, userId: m.userId });
       const picked = pickMessage(wordsOfGroup(row.words, row.groupWords, group), m.locale);
-      people.push({ userId: m.userId, locale: picked.locale, group, payload: { campaignId, group, message: picked.message } });
+      picks.push({ userId: m.userId, locale: picked.locale, group, message: picked.message });
     }
+    const markup = this.store.deps.markup;
+    const filled = markup === undefined ? picks.map((p) => p.message) : await markup.fill(this.store.db, row.tenantId, picks);
+    const sender = row.sender === null ? {} : { sender: row.sender };
+    const people = picks.map((p, i) => ({ ...p, payload: { campaignId, group: p.group, message: filled[i] as Message, ...sender } satisfies MessagePayload }));
     const last = (members.at(-1) as { userId: string }).userId;
     const notify = this.store.deps.notify();
     const gap = Math.max(0, ...row.channels.map((c) => notify.campaigns.spacingMs(c)));

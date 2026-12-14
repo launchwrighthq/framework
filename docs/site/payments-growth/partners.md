@@ -68,6 +68,16 @@ sources:
   - modules/partners/ts/src/services/event-map.mts
   - modules/partners/ts/src/http/links.mts
   - modules/partners/ts/src/http/terms.mts
+  - modules/partners/ts/src/services/bots-setup.mts
+  - modules/partners/ts/src/services/bots.mts
+  - modules/partners/ts/src/services/bots-lease.mts
+  - modules/partners/ts/src/services/bot-links.mts
+  - modules/partners/ts/src/services/bot-attribution.mts
+  - modules/partners/ts/src/services/broadcasts-setup.mts
+  - modules/partners/ts/src/services/broadcasts.mts
+  - modules/partners/ts/src/services/broadcast-requests.mts
+  - modules/partners/ts/src/services/broadcasts-terms.mts
+  - modules/partners/ts/src/telegram/services/bots.mts
   - modules/partners/ts/src/http/integrations.mts
   - modules/partners/ts/src/api/http/access.mts
   - modules/partners/ts/src/api/services/build.mts
@@ -112,8 +122,8 @@ sources:
   - modules/partners/ts/src/services/builder-runs.mts
   - modules/partners/ts/src/http/builder.mts
 synced:
-  commit: 2c8103436
-  hash: sha256:7911663904d7038120cb8176313daca371fa365d45bd032a7bcab3aab25b64ec
+  commit: 69398979d
+  hash: sha256:9a5565d04669e66b2ddce5e5605d09361ab0f220b7dddd5cebc0970deca41e16
 ---
 
 # Partners
@@ -152,6 +162,10 @@ synced:
   - [Templates and Asset Sources](#templates-and-asset-sources)
   - [Landing Links and the Page](#landing-page)
   - [The Landing Builder](#landing-builder)
+- [Custom Bots](#custom-bots)
+  - [Requesting and Creating a Bot](#bot-requests)
+  - [Bot Links and Readers](#bot-links)
+- [Broadcasts](#broadcasts)
 - [The Partner API](#partner-api)
   - [Keys and Limits](#api-keys)
   - [OAuth and MCP](#oauth-mcp)
@@ -897,6 +911,96 @@ import { BUILDER_MODEL } from '@launchwrighthq/partners';
 app.instance(BUILDER_MODEL, scriptedModel);
 ```
 
+## Custom Bots {#custom-bots}
+
+A partner of the podcasts app may run a Telegram bot of its own, such as `@morning_cast_bot`. The
+bot greets the listeners of that partner and opens the Mini App, and its starts count for the
+partner. Each partner bot is the owner of a lease of the managed bot manager of `telegram`, owner
+kind `partner`. Turn the bots on with the manager of `telegram` and the bots switch of a partner.
+
+```ts
+import { PARTNERS } from '@launchwrighthq/partners';
+import { partnerBotsTelegram } from '@launchwrighthq/partners/telegram';
+
+export default provider({
+  name: 'app',
+  requires: ['telegram'],
+  register(app) {
+    if (app.has(PARTNERS)) partnerBotsTelegram(app);
+  },
+});
+```
+
+`partnerBotsTelegram` binds `PARTNER_BOT_MANAGER`, registers the lease owner `partner`, and lets a
+Telegram account own a managed bot when its app user holds `partners.bots`. The managed bot manager
+needs `telegram.managed.enabled`, as [Managed Bots and Leases](../digging-deeper/telegram.md#managed-bots)
+shows. Without the manager, the steps that need Telegram answer 409 `partners.bot.no_manager`.
+
+The operator turns the bots on for a partner on its Terms tab, with a cap of live bots. A partner
+whose terms name no cap gets config `partners.bots.maxBots`, 3 by default.
+
+### Requesting and Creating a Bot {#bot-requests}
+
+The partner asks for a bot on the Bots tab of Links: a name of 3 to 64 characters, a suggested
+username with a live check against the rows and `t.me`, a welcome text and button, the art and a
+note. The request is a `partners.bot` request on the queue of `approvals`.
+
+```ts
+const bot = await app.get(PARTNER_BOTS).request(partner, { face: { name: 'Morning Cast', welcomeText: null, welcomeButton: null, art: null }, suggestedUsername: 'morning_cast_bot' }, owner);
+```
+
+After the approval, the bot is `approved` and waits for a Telegram bot. On the Partner bots page,
+the operator opens the creation link in Telegram, and the manager matches the new bot by its
+username. The operator can also assign a free bot of the pool. Activation runs its steps: the
+`link` step makes the default bot link once, and the `activate` step makes the bot `active`, both
+in the lease transaction. A failed step shows its message, and Retry runs the rest.
+
+An edit of a live bot is a `partners.bot_update` request with the whole new face. A partner that
+goes off suspends its live bots, and on again lifts that suspension. A removed partner deletes its
+bots and ends their leases.
+
+### Bot Links and Readers {#bot-links}
+
+A bot link is a link of kind `bot`, such as `https://t.me/morning_cast_bot?start=<token>`. A
+partner adds one on the bot page. The first `/start` of a listener writes a reader row and the fact
+`bot.started`, once per reader and bot. The first start payload that names a bot link wins.
+
+The app gives the referral to the listener at the first Mini App launch through the bot. The
+launch address of a leased bot carries `bot=<telegram bot id>`:
+
+```ts
+const given = await app.get(PARTNER_BOT_ATTRIBUTION).launch(tenantId, botParam, { tgUserId, userId, payload: startParam });
+if (given !== null) await app.get(REFERRAL_CAPTURE).capture(tenantId, visitorId, { kind: 'telegram', startParam: given.payload });
+```
+
+The first launch gives the payload of the reader's link, else of the default link of the bot, with
+the click id of the start. Each later launch gives null.
+
+## Broadcasts {#broadcasts}
+
+A partner writes a broadcast to its own listeners on the Broadcasts page: a channel (`telegram`
+or `webpush`), the words and translations, the art, a button, an offer, the criteria that a
+partner may set, its links, one of its bots and a send time. Each broadcast is a draft campaign of
+`broadcasts` with the scope `partners.partner`, so a send reaches only the users of that partner.
+
+```ts
+const draft = await app.get(PARTNER_BROADCASTS).create(partner, { channel: 'telegram', title: 'New episode', body: 'Episode 12 is out.', bot: bot.id }, owner);
+await app.get(PARTNER_BROADCAST_REQUESTS).request(partner, draft.id, owner);
+```
+
+"Send for approval" files a `partners.broadcast` request, at most `partners.broadcasts.perDay` per
+UTC day, or the cap of the partner. An operator approves it in Partner requests, and the approval
+sends the campaign. A broadcast through a bot sends each row through that bot: see [Sending Through
+One Bot](../digging-deeper/broadcasts.md#sending-through-one-bot). The operator sets the broadcasts
+switch and the daily cap on the Broadcasts card of the Terms tab, through
+`PUT /v1/console/partners/:slug/terms` with `broadcasts` and `broadcastsPerDay`.
+
+A product adds the button destinations and the art sources of the composer:
+
+```ts
+app.get(BROADCAST_DESTINATIONS).register({ name: 'episodes', label: 'Episodes', url: async () => '/episodes' });
+```
+
 ## The Partner API {#partner-api}
 
 `partnerApiProvider` gives a partner its own API. One catalogue of entries makes the routes under
@@ -1005,6 +1109,8 @@ search, and has New partner. Partner requests lists the payout requests. The pag
 has the active switch, a tab for each partner page through the twin routes, Terms with the Payouts
 card, the Fact kinds card and the Spend card, and Settings with the sign-in link, Log in as and
 Remove. The Campaigns tab needs `campaigns.read` and opens one campaign with `?campaign=<id>`.
+The Bots tab opens one bot with `?bot=<id>`, and its writes need `partners.bots`. The Partner bots
+page lists the bots of every partner with their activation steps and the free bots of the pool.
 
 `GET /v1/console/partners-totals?range=<range>` (`partners.read`) gives one row per partner with
 its claims, confirmed claims, earned, owed and paid sums, and the sums of all rows. The operator
@@ -1151,6 +1257,17 @@ await app.get(INTERVALS).run('partners.domains.sync');
 
 Run the contract suite `domainsContract` of `@launchwrighthq/partners/testing` on a new domains
 driver, with recorded HTTP fixtures.
+
+The playground integration test `partners-bots.test.mts` runs the bots on the fake Bot API with a
+`fake` token vault. A bot request goes active from its `managed_bot` update, two starts with one bot
+link write one `bot.started` fact, and the first Mini App launch gives the referral of that link.
+An approved broadcast through the bot goes out once, to the readers of that bot only. Send the
+update of a new bot to the manager bot in a test:
+
+```ts
+const manager = await app.get(TELEGRAM_BOTS).get(MANAGER_BOT_ID);
+await app.get(TELEGRAM).process(manager, makeUpdate.managedBot(operator, { id: 9_100_001, username: 'morning_cast_bot' }));
+```
 
 ## Reference {#reference}
 

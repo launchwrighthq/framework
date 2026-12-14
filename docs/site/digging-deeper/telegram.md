@@ -41,11 +41,17 @@ sources:
   - modules/telegram/ts/src/menu/services/release-sync.mts
   - modules/telegram/ts/src/commands/tg.command.mts
   - modules/telegram/ts/src/miniapp/services/startapp.mts
+  - modules/telegram/ts/src/bots/services/manager.mts
+  - modules/telegram/ts/src/bots/services/leases.mts
+  - modules/telegram/ts/src/bots/services/activation.mts
+  - modules/telegram/ts/src/bots/services/managed-hooks.mts
+  - modules/telegram/ts/src/bots/services/leased-bot.mts
+  - modules/telegram/ts/src/bots/services/managed-sync.mts
   - modules/telegram/ts/src/testing/index.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: c7f9694fc
-  hash: sha256:f843f126b2af14f83065ebc297708f7820e2fd9cecb9b18a4b7dcd4614577d8b
+  commit: 19793253c
+  hash: sha256:8a92f3f7c916e63d6b543836cbe46165441d70b08605171bef23362e3b1bec9c
 ---
 
 # Telegram
@@ -73,6 +79,10 @@ synced:
 - [Ready-made Commands](#ready-made-commands)
 - [Users, Chats and Links](#users-chats-and-links)
 - [Mini Apps](#mini-apps)
+- [Managed Bots and Leases](#managed-bots)
+  - [Activation](#managed-activation)
+  - [Owner Hooks](#managed-owner-hooks)
+  - [The Leased Bot](#managed-leased-bot)
 - [Operations](#operations)
 - [Telegram Commands](#telegram-commands)
 - [Testing](#testing)
@@ -666,6 +676,103 @@ node app renders each Mini App document under the mount, default `/tg/`. Set the
 the bot to `<origin>/tg/`. [Client Apps](../clients-ui/client-apps.md#the-telegram-mini-app)
 explains the build and the sign-in.
 
+## Managed Bots and Leases {#managed-bots}
+
+A manager bot creates bots for others. The podcasts app gives each partner a bot of its own: the
+operator creates the bot in Telegram, and Telegram sends a `managed_bot` update to the manager bot.
+The managed bot manager keeps a pool of these bots, and a lease ties one of them to an owner.
+
+Mark a bot of the config as the manager and turn the manager on. The vault must be able to write,
+because the manager keeps the token of each new bot (`sealed` or `secrets`). A leased bot gets its
+updates by webhook and opens the Mini App of `managed.miniAppUrl`.
+
+```ts
+telegram: {
+  bots: { podcasts: { token: env.TELEGRAM_BOT_TOKEN }, manager: { token: env.TELEGRAM_MANAGER_TOKEN, manager: true } },
+  vault: { default: 'sealed' },
+  webhook: { baseUrl: 'https://api.podcasts.example', secret: env.TELEGRAM_WEBHOOK_SECRET },
+  managed: { enabled: true, miniAppUrl: 'https://podcasts.example/tg/' },
+},
+```
+
+Boot refuses `managed.enabled` without `miniAppUrl`, without the webhook keys, or without `db`. The
+pool and the leases live in `telegram_bots` and `telegram_leases`.
+
+A new bot from an allowed creator joins the tenant: the manager seals its token in the vault. The
+bot fills the `creating` lease of its creator with the same suggested username, else the only
+`creating` lease of the creator, else it stays in the pool. A creator outside the allowed set gets
+no row.
+
+```ts
+import { TELEGRAM_MANAGED } from '@launchwrighthq/telegram';
+
+const manager = app.get(TELEGRAM_MANAGED);
+const lease = await manager.open({ tenantId, ownerKind: 'partner', ownerId: bot.id, name: 'Morning Cast', suggestedUsername: 'morning_cast_bot' }, { tx });
+await manager.leases.markCreating(lease.id, operatorTelegramId);
+const link = await manager.creationLink(lease); // https://t.me/newbot/<manager>/morning_cast_bot?name=Morning%20Cast
+```
+
+`assign(leaseId, botId)` gives a pooled bot to a waiting lease instead. `end(leaseId)` frees the
+bot: its menu button goes back to the default, and it answers every message with the moved card.
+`suspendOwnedBy(tenantId, telegramId)` suspends the leases of every bot that an account owns, when
+that account leaves the allowed set.
+
+### Activation {#managed-activation}
+
+`activate(leaseId)` runs the steps `token`, `webhook`, `profile`, `commands`, `menu`, `link` and
+`activate` in order. Each result goes to `telegram_leases.steps` with a compare-and-set on
+`version`, so two replicas never write one step twice. A failure stops the run and keeps the
+message, with tokens scrubbed. The next run starts at the first step that is not done.
+
+The `link` step calls the `link` hook of the owner once per lease. The `activate` step locks the bot
+row, checks the owner of the bot again, and runs the `activated` hook in the same transaction. A
+throw there keeps the lease `attached`.
+
+### Owner Hooks {#managed-owner-hooks}
+
+A module that leases bots registers its owner kind in `register()` or `boot()`. The product sets
+who may own a bot and the welcome card.
+
+```ts
+import { TELEGRAM_MANAGED_HOOKS } from '@launchwrighthq/telegram';
+
+const hooks = app.get(TELEGRAM_MANAGED_HOOKS);
+hooks.configure({ allowedOwner: async ({ tenantId, userId }) => operators.hasTelegram(tenantId, userId) });
+hooks.registerOwner({
+  kind: 'partner',
+  link: (lease, { tx }) => links.defaultLinkOf(lease.ownerId, tx),
+  activated: (lease, { tx }) => bots.markActive(lease, tx),
+  started: (lease, start) => readers.record(lease.ownerId, start),
+});
+```
+
+| Hook | Where | What it does |
+|---|---|---|
+| `allowedOwner({ tenantId, userId })` | `configure` | True when the Telegram account may own a managed bot. Default: every account. |
+| `match({ tenantId, creatorId, username })` | `configure` | The lease that a new bot fills. |
+| `card(input)` | `configure` | The welcome card and the moved card. |
+| `link(lease, { tx })` | `registerOwner` | Makes the link of the lease and gives its id, once per lease. |
+| `activated(lease, { tx })` | `registerOwner` | Runs in the transaction that makes the lease active. |
+| `suspended(leases, reason)` | `registerOwner` | The leases that an owner change suspended. |
+| `started(lease, start)`, `membership(lease, change)` | `registerOwner` | A reader started, blocked or unblocked the bot. |
+| `profile(lease)` | `registerOwner` | The profile of the `profile` step. |
+
+The `partners` module registers the owner kind `partner` through `partnerBotsTelegram(app)`, as
+[Partners](../payments-growth/partners.md#custom-bots) shows.
+
+### The Leased Bot {#managed-leased-bot}
+
+The feature `telegram-leased-bots` runs on every managed bot. In the bot of an active lease,
+`/start <payload>` calls the `started` hook and sends the welcome card with a button into the Mini
+App. The button carries `bot=<id>` and the payload as `startapp`. A command of
+`registerCommand({ command, description, route, text, button })` answers a line and a button into
+its Mini App route. Keep the features of your own bot on that bot with `bots: ['podcasts']`.
+
+`deliver(leaseId, method, params)` sends one Bot API call through the bot of an active lease, with
+the rate gate and the 429 wait of the sender. A broadcast row with a `sender` goes out this way.
+A lease that is not active gives `lease_inactive`. Job `telegram.managed_sync` reads `getMe` of each
+managed bot every 6 hours under a leader lock, and keeps the username and the name.
+
 ## Operations {#operations}
 
 Four helpers keep a bot safe to run with more than one replica.
@@ -778,6 +885,11 @@ refuses to start when `env` is `production`. The suites `sessionContract`, `rate
 re-exports them from the library's `./telegram-fake` export with the same names. An error of the
 fake server keeps its `telegram.fake.*` code. It is an error class of the library, so match it by
 `code`, not with `instanceof LaunchwrightError`.
+
+A managed bot test sends `makeUpdate.managedBot(operator, { id, username })` to the manager bot
+with `app.get(TELEGRAM).process(manager, update)`. The fake answers `getManagedBotToken` with a
+token of that bot id, and the `fake` vault keeps it. Then `/start` updates to the new bot reach the
+leased bot feature.
 
 The writes of `ChatStore`, `BotUserStore`, `DbRoleProvider` and `TelegramLinks` take an optional `{
 tx }` and then run in the transaction of the caller. See [Joining a

@@ -1,5 +1,7 @@
 import { LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { type ServiceAccountKey, serviceAccountKey } from './drivers/pixel/google-data-manager.mts';
+import { botsConfig } from './services/bots-setup.mts';
+import { BROADCASTS_PER_DAY } from './services/broadcasts-rules.mts';
 import { domainsConfig } from './services/domains-setup.mts';
 import { moneyConfig } from './services/payouts-setup.mts';
 
@@ -25,6 +27,8 @@ export const switchesConfig = z.strictObject({
  * - `rates`: `enter` per address, `mint` per rate key of a sign-in link, such as a chat id.
  * - `defaults`: the switches of a new partner.
  * - `money`: the smallest payout request, the usual wait and the ledger job (`moneyConfig`).
+ * - `bots`: the bot cap of a partner whose terms name none, and the life of an art upload URL (`botsConfig`).
+ * - `broadcasts.perDay`: the broadcast requests of a partner per UTC day when its row names no cap.
  * - `googleServiceAccount`: the key file of the Google service account that sends Ads conversions.
  *   Unset: a Google integration sends to GA4 only, and its Ads half closes each delivery.
  * - `domains`: the domains driver and its sync job (`domainsConfig`). Unset: no link domain and no
@@ -46,6 +50,8 @@ export const partnersConfig = z.strictObject({
     .strictObject({ switches: switchesConfig.default({ broadcasts: false, paymentsVisible: false, api: false, landingBuilder: false, bots: false, campaigns: true }) })
     .default({ switches: { broadcasts: false, paymentsVisible: false, api: false, landingBuilder: false, bots: false, campaigns: true } }),
   money: moneyConfig.prefault({}),
+  bots: botsConfig.prefault({}),
+  broadcasts: z.strictObject({ perDay: z.number().int().min(0).max(100).default(BROADCASTS_PER_DAY) }).prefault({}),
   googleServiceAccount: serviceAccountKey.optional(),
   domains: domainsConfig.optional(),
 });

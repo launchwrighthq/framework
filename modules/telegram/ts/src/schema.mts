@@ -2,6 +2,7 @@
 // columns read as numbers. A project renames a table through the table map, for example
 // `db.tables.telegram.bots`.
 import { col, table } from '@launchwrighthq/db';
+import { sql } from 'drizzle-orm';
 import { bigint, index, text, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /** A Telegram id (user, chat or bot) as a number. Telegram keeps them under 2^52. */
@@ -29,6 +30,10 @@ export const bots = table(
     /** For a managed bot: the manager bot and the account that owns the bot. */
     managerBotId: tgId(),
     ownerUserId: tgId(),
+    /** The `first_name` that Telegram reports: the name a reader sees. */
+    firstName: col.text().nullable(),
+    /** When `getMe` last answered for a managed bot (the sync job). */
+    syncedAt: col.timestamp().nullable(),
     tokenSealed: col.text().nullable(),
     tokenRotatedAt: col.timestamp().nullable(),
     active: col.bool().default(true),
@@ -176,10 +181,60 @@ export const links = table(
   (t) => [uniqueIndex().on(t.tokenSha256), index().on(t.botId, t.userId)],
 );
 
+/** The activation steps of a lease, in the order they run. */
+export const LEASE_STEPS = ['token', 'webhook', 'profile', 'commands', 'menu', 'link', 'activate'] as const;
+export type LeaseStep = (typeof LEASE_STEPS)[number];
+
+/** What activation did: the steps done, and the step that failed last with its message. */
+export interface LeaseSteps {
+  done: LeaseStep[];
+  failed: { step: LeaseStep; message: string } | null;
+}
+
+/**
+ * A lease ties one managed bot to an owner of another module, by `owner_kind` and `owner_id`.
+ * `waiting`: no bot yet. `creating`: an operator opened the creation link in Telegram. `attached`:
+ * a bot is held and activation is not done (or the owner of the bot left the allowed set).
+ * `active`: the bot serves the owner. `ended`: the bot is free again. Every step write moves
+ * `version`, so a write that read an older version changes nothing.
+ */
+export const leases = table(
+  'telegram',
+  'leases',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    ownerKind: col.text(),
+    ownerId: col.text(),
+    /** The bot name that the profile step sets. */
+    name: col.text(),
+    suggestedUsername: col.text().nullable(),
+    botId: tgId(),
+    state: col.text().default('waiting'),
+    /** The Telegram account that opened the creation link. */
+    creatingBy: tgId(),
+    creatingAt: col.timestamp().nullable(),
+    steps: col.json<LeaseSteps>().nullable(),
+    version: col.integer().default(0),
+    /** What the `link` step of the owner made, for example a link id. */
+    linkRef: col.text().nullable(),
+    activatedAt: col.timestamp().nullable(),
+    endedAt: col.timestamp().nullable(),
+    createdAt: col.createdAt(),
+    updatedAt: col.updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('telegram_leases_live_bot').on(t.botId).where(sql`state in ('attached', 'active')`),
+    index().on(t.tenantId, t.ownerKind, t.ownerId),
+    index().on(t.tenantId, t.state),
+  ],
+);
+
 /** The tables of the module, in creation order. */
-export const telegramTables = [bots, sessions, telegramState, blocked, botUsers, roles, chats, links];
+export const telegramTables = [bots, sessions, telegramState, blocked, botUsers, roles, chats, links, leases];
 
 export type BotRow = typeof bots.$inferSelect;
 export type BotUserRow = typeof botUsers.$inferSelect;
 export type RoleRow = typeof roles.$inferSelect;
 export type ChatRow = typeof chats.$inferSelect;
+export type LeaseRow = typeof leases.$inferSelect;

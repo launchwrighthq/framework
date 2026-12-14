@@ -7,6 +7,9 @@ import { requestMagicLink } from './apps/api/src/http/magic-link.mts';
 /** The test bot of the fake Bot API. Auth checks Mini App `initData` with the same token. */
 export const BOT_TOKEN = '424242:PlaygroundTestTokenAAAAAAAAAAAAAAAA';
 
+/** The manager bot of the fake Bot API: its `managed_bot` updates fill the pool of the partner bots. */
+export const MANAGER_TOKEN = '434343:PlaygroundManagerTokenAAAAAAAAAAAA';
+
 /** The fake A/B proof key of the gate, the `test` value of `ABTESTS_SECRET` in env.toml. Env `ABTESTS_SECRET` wins. */
 const ABTESTS_TEST_SECRET = 'playground-test-abtests-secret-0123456789abcdef';
 
@@ -88,7 +91,9 @@ export default defineConfig({
     },
     lora: {},
     monitoring: {},
+    // The telegram channel carries the partner broadcasts; a row with a sender goes out through that partner bot.
     notify: {
+      drivers: { telegram: { botToken: BOT_TOKEN, endpoint: 'https://bot-api.test' } },
       unsubscribe: { secret: process.env['NOTIFY_UNSUBSCRIBE_SECRET'] ?? NOTIFY_UNSUBSCRIBE_TEST_SECRET, baseUrl: 'https://playground.test' },
     },
     observe: {},
@@ -120,7 +125,9 @@ export default defineConfig({
     telegram: {
       apiUrl: 'https://bot-api.test',
       webhook: { secret: 'playground-test-webhook-secret-0123456789', baseUrl: 'https://playground.test' },
-      bots: { brand: { token: BOT_TOKEN } },
+      bots: { brand: { token: BOT_TOKEN }, manager: { token: MANAGER_TOKEN, manager: true } },
+      // The managed bot manager: a partner bot is a managed bot leased to the partner, and opens the Mini App.
+      managed: { enabled: true, miniAppUrl: 'https://playground.test/tg/' },
       state: { default: 'memory', drivers: {} },
     },
     ratelimit: { store: 'memory', policies: { 'notes.write': { limit: 30, window: '1m', by: ['user'] } } },
@@ -135,7 +142,7 @@ export default defineConfig({
     testing: { binaries: ['bash', 'chrome-headless-shell', 'docker', 'ffmpeg', 'ffmpeg-linux', 'ffprobe', 'git', 'npm', 'python3', 'tar', 'uv'] },
     modals: {},
     abtests: { secret: process.env['ABTESTS_SECRET'] ?? ABTESTS_TEST_SECRET },
-    broadcasts: {},
+    broadcasts: { channels: ['in-app', 'telegram'] },
     lab: {},
     // The product extension points: a source rule, a language column and the page resolver.
     audience: { ownHosts: ['playground.test'], sources: [noteShareRule], languageColumns: [botLanguageColumn], pageEntity: notePages },

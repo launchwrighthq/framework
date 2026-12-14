@@ -4,13 +4,15 @@
 // opens it, because Chromium refuses a `Secure` cookie on an http URL from `addCookies`. The
 // database holds the audience seed, and `GET /__e2e/operator` signs in an operator with every leaf.
 // A page request to the partner host (config `partners.host`) gets the partner console app. Each
-// postback goes to the recording receiver of `E2E_POSTBACKS`. The server listens after it compiled
-// both console apps.
+// postback goes to the recording receiver of `E2E_POSTBACKS`, and each Bot API call to a fake Bot
+// API. The server listens after it compiled both console apps.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { jsonLogger } from '@launchwrighthq/kernel';
+import { FakeBotApi } from '@launchwrighthq/telegram/testing';
 import { consoleKind } from '@launchwrighthq/console/vite';
 import { createServer as createVite, type InlineConfig, type ViteDevServer } from 'vite';
+import { fakeTelegram, fakeVaultConfig } from './bots-seed.mts';
 import { PARTNER_HOST } from './e2e-console.mts';
 import { E2E_POSTBACKS, fixtureAnswer, seedConsoleData } from './e2e-fixtures.mts';
 import { PLAYGROUND, signedIn, bootPlayground } from './playground.mts';
@@ -21,7 +23,8 @@ const API = /^\/(v1|account|auth|__e2e)\//;
 const port = Number(process.env['PORT']);
 if (!Number.isInteger(port) || port <= 0) throw new Error(`PORT must be a port number, not "${process.env['PORT']}"`);
 
-const booted = await bootPlayground({ logger: jsonLogger({ write: () => undefined }), extra: [E2E_POSTBACKS.provider] });
+// Every Bot API call goes to the fake Bot API, which also creates the bots of the bots seed.
+const booted = await bootPlayground({ config: fakeVaultConfig(), logger: jsonLogger({ write: () => undefined }), extra: [E2E_POSTBACKS.provider, fakeTelegram(new FakeBotApi())] });
 await seedConsoleData(booted.app);
 const consoleApp = (extra: InlineConfig = {}): Promise<ViteDevServer> =>
   createVite({

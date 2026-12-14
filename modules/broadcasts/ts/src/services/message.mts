@@ -13,6 +13,8 @@ export const messagePayload = z.object({
   /** The A/B group of the reader, or null. */
   group: z.string().nullable(),
   message: messageSchema,
+  /** The sender of the campaign, such as one bot of a channel with many. Absent: the channel default. */
+  sender: z.string().min(1).max(200).optional(),
 });
 export type MessagePayload = z.infer<typeof messagePayload>;
 
@@ -26,7 +28,7 @@ export function messageNotification(channels: readonly string[], conversion?: { 
     text: p.message.text,
     ...(p.message.html !== undefined ? { html: p.message.html } : {}),
     ...(p.message.action !== undefined ? { action: { label: p.message.action.label, url: ctx.track(p.message.action.url) } } : {}),
-    data: { campaignId: p.campaignId },
+    data: { campaignId: p.campaignId, ...(p.message.image !== undefined ? { image: p.message.image } : {}), ...(p.sender !== undefined ? { sender: p.sender } : {}) },
   });
   return defineNotification<MessagePayload>({
     type: MESSAGE_TYPE,

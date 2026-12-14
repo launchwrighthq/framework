@@ -128,8 +128,8 @@ describe('the Payouts card', () => {
   it('turns the campaigns switch off without a new terms version', async () => {
     const writer = await operator(['partners.read', 'partners.write']);
     const before = await (await t.call('/v1/console/partners/acme/terms', { token: writer })).json();
-    expect(before.switches).toEqual({ campaigns: true });
+    expect(before.switches).toEqual({ campaigns: true, broadcasts: false });
     const put = await (await t.call('/v1/console/partners/acme/terms', { token: writer, method: 'PUT', json: { campaigns: false, reason: 'no paid traffic' } })).json();
-    expect([put.switches, put.versions.length]).toEqual([{ campaigns: false }, before.versions.length]);
+    expect([put.switches, put.versions.length]).toEqual([{ campaigns: false, broadcasts: false }, before.versions.length]);
   });
 });

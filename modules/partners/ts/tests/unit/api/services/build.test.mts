@@ -40,8 +40,9 @@ describe('buildPartnerApi', () => {
   it('lists every tool of the partner to the owner with a write key', async () => {
     const api = t.app.get(PARTNER_API);
     const listed = await t.rpc(PARTNER_HOST, await t.key(partner, owner), 'tools/list');
-    // A new partner has the campaigns switch on and the payments switch off, so only the payment entries stay hidden.
-    const expected = api.entries.filter((e) => e.feature !== 'payments').map((e) => e.tool);
+    // A new partner has the campaigns switch on and the payments, bots and broadcasts switches off, so their entries stay hidden.
+    const off = new Set(['payments', 'bots', 'broadcasts']);
+    const expected = api.entries.filter((e) => e.feature === undefined || !off.has(e.feature)).map((e) => e.tool);
     expect(listed.body.result.tools.map((tool: { name: string }) => tool.name).sort()).toEqual(expected.sort());
   });
 });

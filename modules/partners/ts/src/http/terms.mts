@@ -1,14 +1,20 @@
 // The operator endpoints of the Terms tab: the terms in force, their versions and the rails, a
 // change of the model, the share, the CPA rule, the days, the hold, the minimum, the goal prices and
-// the campaigns switch, and the fact kinds that the integrations of the partner may send. The wallet
+// the campaigns and broadcasts switches with the daily cap of broadcasts, and the fact kinds that the integrations of the partner may send. The wallet
 // has its own endpoint, under `partners.settlement`.
 import { endpoint, rbacActor } from '@launchwrighthq/api';
+import { AUDIT } from '@launchwrighthq/audit';
+import { CACHE } from '@launchwrighthq/cache';
+import { stampTwinScope } from '@launchwrighthq/console';
+import { DB } from '@launchwrighthq/db';
 import type { RequestContext } from '@launchwrighthq/http';
-import { z } from '@launchwrighthq/kernel';
+import { CLOCK, z } from '@launchwrighthq/kernel';
 import { CPA_RULES, type PartnerRow, PAYOUT_MODELS } from '../schema.mts';
+import { BROADCASTS_PER_DAY_MAX, setBroadcastTerms } from '../services/broadcasts-terms.mts';
 import { partnerError } from '../services/errors.mts';
 import { goalNumberOf } from '../services/facts-kinds.mts';
 import { FACT_KINDS } from '../services/registries-tokens.mts';
+import { PARTNER_KIND } from '../services/partners.mts';
 import { PARTNER_RAILS, PARTNER_TERMS } from '../services/payouts-setup.mts';
 import type { PartnerTerms, TermsVersion } from '../services/terms.mts';
 import { PARTNERS } from '../tokens.mts';
@@ -37,8 +43,10 @@ export const termsCardSchema = z.object({
   rails: z.array(z.object({ name: z.string(), label: z.string(), asset: z.string().nullable() })),
   /** The fact kinds of the app, goals left out, and those that the partner may send: null for every kind. */
   factKinds: z.object({ kinds: z.array(z.object({ name: z.string(), label: z.string() })), allowed: z.array(z.string()).nullable() }),
-  /** The feature switches that the Terms tab sets: `campaigns` holds the Campaigns pages and the spend. */
-  switches: z.object({ campaigns: z.boolean() }),
+  /** The feature switches that the Terms tab sets: `campaigns` holds the Campaigns pages and the spend, `broadcasts` the Broadcasts pages. */
+  switches: z.object({ campaigns: z.boolean(), broadcasts: z.boolean() }),
+  /** The broadcast requests of the partner per UTC day. Null: the default of config `partners.broadcasts.perDay`. */
+  broadcastsPerDay: z.number().int().nullable(),
 });
 export type TermsCardView = z.infer<typeof termsCardSchema>;
 
@@ -82,7 +90,8 @@ export async function termsCard(ctx: RequestContext, slug: string): Promise<Term
       .list()
       .map((r) => ({ name: r.name, label: r.label, asset: r.asset })),
     factKinds: { kinds: termKinds(ctx), allowed: p.factKinds },
-    switches: { campaigns: p.campaignsEnabled },
+    switches: { campaigns: p.campaignsEnabled, broadcasts: p.broadcastsEnabled },
+    broadcastsPerDay: p.broadcastsPerDay,
   };
 }
 
@@ -112,17 +121,26 @@ export const putTerms = endpoint({
     goalPrices: z.record(z.string(), z.number().int()).optional(),
     /** The campaigns switch: the Campaigns pages, the campaign routes and the spend of the partner. */
     campaigns: z.boolean().optional(),
+    /** The broadcasts switch: the Broadcasts pages and routes of the partner. Off stops a send at its next page. */
+    broadcasts: z.boolean().optional(),
+    /** The broadcast requests per UTC day; null gives the default back, 0 stops requests. */
+    broadcastsPerDay: z.number().int().min(0).max(BROADCASTS_PER_DAY_MAX).nullable().optional(),
     reason: z.string().trim().max(500).optional(),
   }),
   output: termsCardSchema,
   permission: 'partners.write',
   async handle({ input, ctx }) {
-    const { slug, reason, campaigns, ...fields } = input;
+    const { slug, reason, campaigns, broadcasts, broadcastsPerDay, ...fields } = input;
     const patch = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
     const partner = await partnerOf(ctx, slug);
     const why = reason ? { reason } : {};
     if (Object.keys(patch).length > 0) await ctx.get(PARTNER_TERMS).set(partner, patch, rbacActor(ctx), why);
     if (campaigns !== undefined) await ctx.get(PARTNER_TERMS).setCampaigns(partner, { on: campaigns, ...why }, rbacActor(ctx));
+    if (broadcasts !== undefined || broadcastsPerDay !== undefined) {
+      const stamp = (id: string) => stampTwinScope(ctx.get(CACHE), PARTNER_KIND, id, ctx.get(CLOCK).now());
+      const patch = { ...(broadcasts !== undefined ? { on: broadcasts } : {}), ...(broadcastsPerDay !== undefined ? { perDay: broadcastsPerDay } : {}), ...why };
+      await setBroadcastTerms(ctx.get(DB), { audit: () => ctx.get(AUDIT), stamp }, partner, patch, rbacActor(ctx));
+    }
     return termsCard(ctx, slug);
   },
 });

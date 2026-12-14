@@ -2,6 +2,7 @@
 // `@launchwrighthq/partners/console/react`. The twin routes of the partner pages come from
 // `partnerConsoleRoutes(app)` of `@launchwrighthq/partners/partner`.
 import type { ConsoleExtension } from '@launchwrighthq/console';
+import { botConsoleEndpoints } from '../http/bots-pool.mts';
 import { campaignsAcross } from '../http/campaigns-across.mts';
 import { moneyConsoleEndpoints } from '../http/payouts.mts';
 import { getLandingTerms, putLandingTerms } from './http/landing-terms.mts';
@@ -33,6 +34,8 @@ export { partnersTotals, type PartnerTotalsView, totalsSchema } from './http/tot
  * - `GET /partners/:slug/landing-terms` (`partners.read`) and `PUT` (`partners.write`, body
  *   `{ builder?, generationsPerDay?, reason? }`): the landing builder switch and its daily cap.
  * - The terms, the wallet and the partner request queue of `moneyConsoleEndpoints`.
+ * - The partner bots and the pool of managed bots under `/partner-bots` (`partners.read`, and
+ *   `partners.bots` for a write) of `botConsoleEndpoints`.
  * Pass it to `consoleRoutes(app, { extensions: [partnersConsole] })`.
  */
 export const partnersConsole: ConsoleExtension = {
@@ -54,5 +57,6 @@ export const partnersConsole: ConsoleExtension = {
     a.get('/partners/:slug/landing-terms', getLandingTerms, { id: 'console.partners.landing-terms.get' });
     a.put('/partners/:slug/landing-terms', putLandingTerms, { id: 'console.partners.landing-terms.put' });
     moneyConsoleEndpoints(a);
+    botConsoleEndpoints(a);
   },
 };

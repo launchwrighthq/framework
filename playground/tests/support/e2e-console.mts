@@ -33,10 +33,11 @@ export async function partnerLink(page: Page, linkFor: PartnerLinkFor, leaves: r
  * A partner with the partner program seed (links, a goal, users, payments, CPA lines) and the
  * link of its owner. With `payout`, the partner holds an open payout request. With `integrations`,
  * it also holds the integrations seed: a postbacks and a Meta integration, deliveries, a tag and a
- * key. With `campaigns`, it holds a manual EUR campaign and an imported Meta campaign.
+ * key. With `campaigns`, it holds a manual EUR campaign and an imported Meta campaign. With `bots`,
+ * it holds a bot request, an active bot with a bot link and starts, and a broadcast draft.
  */
-export function programPartner(page: Page, opts: { payout?: boolean; integrations?: boolean; campaigns?: boolean } = {}): Promise<{ slug: string; link: string }> {
-  const seed = opts.integrations === true ? 'integrations' : opts.campaigns === true ? 'campaigns' : 'program';
+export function programPartner(page: Page, opts: { payout?: boolean; integrations?: boolean; campaigns?: boolean; bots?: boolean } = {}): Promise<{ slug: string; link: string }> {
+  const seed = opts.integrations === true ? 'integrations' : opts.campaigns === true ? 'campaigns' : opts.bots === true ? 'bots' : 'program';
   return seededPartner(page, { for: 'owner', leaves: '', seed, ...(opts.payout === true ? { payout: '1' } : {}) });
 }
 

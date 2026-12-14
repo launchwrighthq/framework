@@ -26,8 +26,8 @@ sources:
   - modules/notify/ts/src/drivers/channel/telegram.mts
   - modules/notify/ts/src/testing/index.mts
 synced:
-  commit: a6a67e957
-  hash: sha256:48086519be04549fc7b320df98468b6abcdc1724b18e0bfe52efac8afad9def8
+  commit: 19793253c
+  hash: sha256:d4c206e3c8da5868665182c8b802074e86fc0502eeaa085d02554a7b969c6722
 ---
 
 # Notifications
@@ -126,9 +126,12 @@ Boot builds each configured channel and each channel that a definition names. It
 | `fake` | any | Tests. Keeps each send in `sent`. |
 
 The `telegram` channel needs the package `@launchwrighthq/telegram`. Without it, each send fails
-with `notify.channel.peer`. Every HTTP channel refuses private addresses and does not follow
-redirects, so a token in a URL never reaches another host. See the
-[driver page](../reference/drivers/notify-channel.md) for the config keys of each channel.
+with `notify.channel.peer`. A message whose `data.sender` names a lease of the managed bot manager
+goes out through the bot of that lease, and a 429 pauses that bot. A campaign of `broadcasts` sets
+it, as [Sending Through One Bot](broadcasts.md#sending-through-one-bot) shows. Without the
+`telegram` module, such a message fails with `telegram no_sender`. Every HTTP channel refuses
+private addresses and does not follow redirects, so a token in a URL never reaches another host.
+See the [driver page](../reference/drivers/notify-channel.md) for the config keys of each channel.
 
 ## Defining a Notification {#defining-a-notification}
 

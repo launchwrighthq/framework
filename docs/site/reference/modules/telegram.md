@@ -52,6 +52,11 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 | `links.ttlMs` | `integer` | `1800000` | `/start <token>` spends a one-time link; the life of a token. |
 | `loader.cadenceMs` | `integer` | `1500` | The ms between the animation edits of a `loader` without its own `cadenceMs`. A loader backs off at most `transport.floodCapSec`. |
 | `maintenance` | `boolean` | `false` | The default of the maintenance switch when the state store holds no flag. |
+| `managed.enabled` | `boolean` | `false` | The managed bot manager: the pool, the leases, activation and the leased bot feature. Needs `db`, `webhook.secret` and `webhook.baseUrl`. |
+| `managed.menuText` | `string \| object` | `"Open"` | The text of the menu button of a leased bot (a text or `{ key }`). |
+| `managed.miniAppUrl` | `string` | optional | The Mini App that a leased bot opens. Required with `managed.enabled`. |
+| `managed.sync.cron` | `string` | `"0 */6 * * *"` | Job `telegram.managed_sync`: `getMe` of each managed bot. |
+| `managed.sync.enabled` | `boolean` | `true` | Job `telegram.managed_sync`: `getMe` of each managed bot. |
 | `menu.hashTtlMs` | `integer` | `31536000000` | The life of a stored menu or profile sync hash, and of the record of a release menu sync. |
 | `menu.releaseTtlMs` | `integer` | `31536000000` | The life of a stored menu or profile sync hash, and of the record of a release menu sync. |
 | `miniapp.futureSkewSec` | `integer` | `60` | The `initData` age limits. |
@@ -96,6 +101,7 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 - `telegram.blocked`
 - `telegram.bots`
 - `telegram.chats`
+- `telegram.leases`
 - `telegram.links`
 - `telegram.roles`
 - `telegram.sessions`

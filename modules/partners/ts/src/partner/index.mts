@@ -6,6 +6,8 @@ import { moduleRoutes, type ModuleRouteTable } from '@launchwrighthq/http';
 import type { App } from '@launchwrighthq/kernel';
 import { mountApiTwins } from '../api/http/keys.mts';
 import { PARTNER_API } from '../api/tokens.mts';
+import { mountBotTwins } from '../http/bots.mts';
+import { mountBroadcastTwins } from '../http/broadcasts-routes.mts';
 import { mountBuilderTwins } from '../http/builder.mts';
 import { mountCampaignTwins } from '../http/campaigns-routes.mts';
 import { mountDeliveryTwins } from '../http/deliveries.mts';
@@ -49,8 +51,8 @@ export {
  * - Twin routes under `/v1/partner-console` for a member with the leaf of the page, and the same
  *   handlers at `/v1/console/partners/:slug` for an operator with `partners.read` or
  *   `partners.write`: `/members`, `/overview`, `/links` and `/links/:id/page`, `/campaigns`,
- *   `/goals`, `/events`, `/users`, `/payments` (switch `payments`), `/settlements` with its quote
- *   and request, and
+ *   `/goals`, `/events`, `/users`, `/bots` (switch `bots`), `/broadcasts` (switch `broadcasts`),
+ *   `/payments` (switch `payments`), `/settlements` with its quote and request, and
  *   `/requests/:id/withdraw`, `/integrations`, `/deliveries`, `/tags`, `/domains` when
  *   `partners.domains` is set, and with `partnerApiProvider`
  *   `/api-access`, `/api-keys`, `/apps` and `/api-docs`. An operator reads the money pages and
@@ -70,15 +72,17 @@ export function partnerConsoleRoutes(app: App): ModuleRouteTable[] {
     mountLinkPageTwins(t);
     mountBuilderTwins(t);
     mountLandingTwins(t);
+    mountBotTwins(t);
     mountCampaignTwins(t);
     mountGoalTwins(t);
     mountEventTwins(t);
     mountUserTwins(t);
+    mountBroadcastTwins(t);
     mountPaymentTwins(t);
     t.mountTwin('/settlements', getSettlements, { leaf: 'settlements.read', operator: 'partners.read' });
     t.mountTwin('/settlements/quote', quoteSettlement, { leaf: 'settlements.write', operator: 'partners.read' });
     t.mountTwin('/settlements', requestSettlement, { leaf: 'settlements.write', operator: 'partners.read' });
-    t.mountTwin('/requests/:id/withdraw', withdrawPartnerRequest, { leaf: ['settlements.write'], operator: 'partners.read' });
+    t.mountTwin('/requests/:id/withdraw', withdrawPartnerRequest, { leaf: ['settlements.write', 'links.write', 'broadcasts.write'], operator: 'partners.read' });
     mountIntegrationTwins(t);
     mountDeliveryTwins(t);
     mountTagTwins(t);
