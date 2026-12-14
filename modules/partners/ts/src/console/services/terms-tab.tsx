@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 // The Terms tab of one partner in the operator console: the Payouts card, the Fact kinds card and
 // the Spend card with the campaigns switch, the Broadcasts card with the broadcasts switch and the
-// daily cap, the Bots card with the bots switch and cap, and the Landings card with the builder
-// switch and its cap.
+// daily cap, the Bots card with the bots switch and cap, the Landings card with the builder
+// switch and its cap, and the Landing access card with the doors and the templates.
 // The model (off, revenue share or CPA) shows only its own fields; CPA lists the goals with a price
 // each. The wallet needs `partners.settlement`. Each save asks for a reason, and the terms history
 // keeps it.
@@ -13,6 +13,7 @@ import type { TermsCardView } from '../../http/terms.mts';
 import { decimal, minorOf } from '../../partner/console/figures.tsx';
 import { BotsTermsCard } from './bots-terms-card.tsx';
 import { FactKindsCard } from './fact-kinds-card.tsx';
+import { LandingAccessCard } from './landing-access-card.tsx';
 import { LandingsCard } from './landings-card.tsx';
 import type { GoalRow } from '../../partner/console/partner-goals.page.tsx';
 
@@ -222,6 +223,7 @@ export function TermsTab({ slug }: { slug: string }): ReactNode {
       <BroadcastsCard slug={slug} on={card.data.switches.broadcasts} perDay={card.data.broadcastsPerDay} onSaved={(out) => card.amend(() => out)} />
       <BotsTermsCard slug={slug} />
       <LandingsCard slug={slug} />
+      {card.data.landing !== undefined ? <LandingAccessCard slug={slug} value={card.data.landing} onSaved={(out) => card.amend(() => out)} /> : null}
     </>
   );
 }

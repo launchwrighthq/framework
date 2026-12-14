@@ -52,6 +52,12 @@ export const BOT_PAGE = {
     { id: '0190f0f0-0000-7000-8000-00000000a009', code: 9, name: 'Midnight Files bot', isDefault: true, archived: false, urls: [{ kind: 'start', url: 'https://t.me/midnightfiles_bot?start=c9' }], opens: 1102, newUsers: 412, revenueMinor: 180400 },
   ],
   currency: 'USD',
+  usersPerDay: [
+    { day: '2026-03-01', new: 40, returning: 12 },
+    { day: '2026-03-02', new: 35, returning: 18 },
+  ],
+  paying: 57,
+  playedFirst: 233,
   lease: null,
 };
 
@@ -110,4 +116,5 @@ export const BROADCAST_OPTIONS = {
   links: [{ id: '0190f0f0-0000-7000-8000-00000000a001', code: 2, name: 'YouTube description' }],
   quota: { perDay: 3, used: 2 },
   translate: false,
+  upload: true,
 };

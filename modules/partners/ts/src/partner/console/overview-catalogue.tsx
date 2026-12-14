@@ -6,6 +6,7 @@ import { defineWidget, type WidgetDef, type WidgetFilter, type WidgetInput } fro
 import { createContext } from 'react';
 import { CAMPAIGN_PLACEHOLDER, CampaignsWidget, CampaignWidget, campaignFilter } from './campaign-widgets.tsx';
 import { FIRST_RANGE, PARTNER_RANGES } from './figures.tsx';
+import { REALTIME_WIDGETS } from './realtime-widgets.tsx';
 import {
   ByLinkWidget,
   CHART_PLACEHOLDER,
@@ -79,6 +80,7 @@ export const PARTNER_WIDGETS: readonly PartnerWidget[] = [
     repeatable: true,
     pickFirst: true,
   },
+  ...REALTIME_WIDGETS,
 ];
 
 /** The layout of a person who never saved one. */

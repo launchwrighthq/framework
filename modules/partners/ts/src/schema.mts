@@ -3,6 +3,7 @@
 import { check, col, table } from '@launchwrighthq/db';
 import { sql } from 'drizzle-orm';
 import { index, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { landingAccessTables } from './schema/landing-access.mts';
 
 /** The states of a partner. `removed` is history: no command changes the row again. */
 export const PARTNER_STATUSES = ['active', 'inactive', 'removed'] as const;
@@ -1409,6 +1410,8 @@ export type PartnerBroadcastTemplateRow = typeof partnerBroadcastTemplates.$infe
 /** The tables of partner broadcasts. */
 export const broadcastTables = [partnerBroadcasts, partnerBroadcastTemplates];
 
+export { landingAccess, type LandingAccessRow, landingAccessTables } from './schema/landing-access.mts';
+
 /** Every table of the module. */
 export const partnersTables = [
   partners,
@@ -1424,4 +1427,5 @@ export const partnersTables = [
   ...domainTables,
   ...builderTables,
   ...landingTables,
+  ...landingAccessTables,
 ];

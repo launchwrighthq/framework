@@ -32,6 +32,8 @@ export class FakeManager implements BotManagerPort {
   readonly bots: PooledBot[] = [];
   readonly ended: string[] = [];
   readonly telegramIds = new Map<string, number>();
+  /** Each profile that a refresh set, with its lease. */
+  readonly profiles: Array<{ lease: string; profile: unknown }> = [];
   readonly usernames = new Map<string, UsernameOnTelegram>();
   /** Steps that throw once, by name. */
   readonly failOnce = new Set<string>();
@@ -124,6 +126,19 @@ export class FakeManager implements BotManagerPort {
       }
     }
     return { outcome: 'ran', steps: l.steps };
+  }
+
+  async refreshProfile(leaseId: string): Promise<boolean> {
+    const l = this.leases.get(leaseId);
+    if (l?.state !== 'active') return false;
+    this.profiles.push({ lease: leaseId, profile: await this.owner().profile(this.copy(l)) });
+    return true;
+  }
+
+  /** The `getMe` sync read bot `botId` with `username`. */
+  async synced(botId: number, username: string): Promise<void> {
+    const l = this.held(botId);
+    if (l?.state === 'active') await this.owner().synced(this.copy(l), { username, firstName: null });
   }
 
   async end(leaseId: string): Promise<boolean> {

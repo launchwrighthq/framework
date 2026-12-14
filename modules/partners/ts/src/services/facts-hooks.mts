@@ -78,7 +78,7 @@ export class FactHooks {
 
   /** The user-created hook: it runs after the claim hook of `referrals` (order 50), in the transaction of the user. */
   userCreatedHook(): UserCreatedHook {
-    return { module: 'partners', order: 60, created: (ctx) => this.registered(ctx.tx, ctx.tenantId, ctx.userId) };
+    return { module: 'partners', order: 60, created: (ctx) => this.registered(ctx.tx, ctx.tenantId, ctx.userId, ctx.visitorId) };
   }
 
   /** The capture hook of `referrals`: the click of a partner link. */
@@ -86,13 +86,17 @@ export class FactHooks {
     return { name: 'partners.click', arrived: (ctx) => this.arrived(ctx) };
   }
 
-  /** `user.registered` of a new user with a claim through a partner link, the offer of the link, then the goals of the user. */
-  async registered(tx: Db, tenantId: string, userId: string): Promise<void> {
+  /**
+   * `user.registered` of a new user with a claim through a partner link, the offer of the link,
+   * then the goals of the user. `visitorId` is the visitor that signed up: the landing hold that it
+   * claimed as a guest gives the offer of a landing link.
+   */
+  async registered(tx: Db, tenantId: string, userId: string, visitorId: string | null = null): Promise<void> {
     const found = await attributionOf(tx, tenantId, userId);
     if (found === null) return;
     const payload = { ...(found.clickId !== null ? { clickId: found.clickId } : {}), ...(found.params !== null ? { params: found.params } : {}) };
     await this.deps.facts.record({ tenantId, partnerId: found.partnerId, userId, kind: 'user.registered', linkId: found.linkId, payload }, { tx });
-    await this.deps.offers.take(tenantId, userId, found, { tx });
+    await this.deps.offers.take(tenantId, userId, found, { tx, visitorId });
     await this.deps.evaluator.evaluate(tx, { tenantId, partnerId: found.partnerId, userId, linkId: found.linkId });
   }
 

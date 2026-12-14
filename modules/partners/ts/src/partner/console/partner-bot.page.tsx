@@ -1,10 +1,10 @@
 /** @jsxImportSource react */
 // The page of one bot: its face (username with copy, state, default link), its readers, the figures
-// of its links against the prior period, the links that open it with "New link", the chat as a
-// reader meets it, the BotFather checklist, and Edit, which files a `bot_update` request for a live
-// bot.
-import { type ConsoleRange, consolePage, CounterGroup, useConsole, useNavigate, useParams, usePoll, useWrite } from '@launchwrighthq/console/react';
-import { Alert, Badge, Button, Card, CopyButton, Dialog, Input } from '@launchwrighthq/ui/react';
+// of its links against the prior period with the paying and played-first people, the users per day,
+// the links that open it with "New link", the chat as a reader meets it, the BotFather checklist,
+// and Edit, which files a `bot_update` request for a live bot.
+import { type ConsoleRange, consolePage, CounterGroup, StackedBars, useConsole, useNavigate, useParams, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { Alert, Badge, Button, Card, CopyButton, Dialog, EmptyState, Input } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { BotChecklistDialog } from './bot-checklist.tsx';
 import { BOT_REFUSALS, BotState, type BotWire } from './bot-parts.tsx';
@@ -49,6 +49,9 @@ export interface BotPageView {
   readers: number;
   links: BotLinkRow[];
   currency: string;
+  usersPerDay: Array<{ day: string; new: number; returning: number }>;
+  paying: number;
+  playedFirst: number;
 }
 
 function Readers({ page }: { page: BotPageView }): ReactNode {
@@ -82,9 +85,32 @@ function LinkFigures({ page, range, onRange }: { page: BotPageView; range: Conso
           { key: 'starts', label: 'Started', value: f.starts, prior: p?.starts ?? null },
           { key: 'opens', label: 'Opens', value: f.opens, prior: p?.opens ?? null },
           { key: 'registered', label: 'Registered', value: f.registered, prior: p?.registered ?? null },
+          { key: 'paying', label: 'Paying', value: page.paying, hint: 'paid first' },
+          { key: 'playedFirst', label: 'Played first', value: page.playedFirst, hint: 'started content' },
           { key: 'revenue', label: 'Net revenue', value: revenue, format: (n) => money(n, page.currency) },
         ]}
       />
+    </Card>
+  );
+}
+
+function UsersPerDay({ page }: { page: BotPageView }): ReactNode {
+  const rows = page.usersPerDay.map((d) => ({ at: d.day, new: d.new, returning: d.returning }));
+  return (
+    <Card title="Users per day" description="New and returning users of the links of the bot, per UTC day of the range.">
+      {rows.length === 0 ? (
+        <EmptyState title="No users in this range" />
+      ) : (
+        <StackedBars
+          label="Users of the bot per UTC day"
+          rows={rows}
+          series={[
+            { key: 'new', label: 'New' },
+            { key: 'returning', label: 'Returning' },
+          ]}
+          formatTime={(at) => shortDay(String(at))}
+        />
+      )}
     </Card>
   );
 }
@@ -228,6 +254,7 @@ export function BotPanel({ id, level = 1, onBack }: BotPanelProps): ReactNode {
         <div className="lw-partners-fieldset">
           <Readers page={page} />
           <LinkFigures page={page} range={range} onRange={setRange} />
+          <UsersPerDay page={page} />
           <BotLinks page={page} onNew={write && bot.state === 'active' ? () => setDialog('link') : null} />
         </div>
         <ChatPreview name={bot.name} card={{ image: null, artTitle: bot.name, text: bot.welcomeText, button: bot.welcomeButton, video: bot.art?.kind === 'upload' && bot.art.media === 'video' }} />

@@ -42,6 +42,7 @@
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
+    "@launchwrighthq/analytics": "workspace:*",
     "@launchwrighthq/audience": "workspace:*",
     "@launchwrighthq/broadcasts": "workspace:*",
     "@launchwrighthq/config": "workspace:*",
@@ -78,6 +79,7 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "peerDependencies": {
+    "@launchwrighthq/analytics": "workspace:*",
     "@launchwrighthq/audience": "workspace:*",
     "@launchwrighthq/broadcasts": "workspace:*",
     "@launchwrighthq/llm": "workspace:*",
@@ -101,6 +103,9 @@
     "xlsx": "^0.20.3"
   },
   "peerDependenciesMeta": {
+    "@launchwrighthq/analytics": {
+      "optional": true
+    },
     "@launchwrighthq/audience": {
       "optional": true
     },

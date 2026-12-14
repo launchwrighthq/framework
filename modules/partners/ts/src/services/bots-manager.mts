@@ -34,6 +34,13 @@ export interface LeaseView {
   endedAt: Date | null;
 }
 
+/** The Telegram profile of a partner bot: the shape of `BotProfile` of `telegram` without the menu button. */
+export interface PartnerBotProfile {
+  name: string;
+  description?: string;
+  shortDescription?: string;
+}
+
 /** A managed bot that no lease holds. */
 export interface PooledBot {
   botId: number;
@@ -64,6 +71,8 @@ export interface BotManagerPort {
   assign(leaseId: string, botId: number): Promise<{ outcome: string }>;
   /** Runs activation from the first step not done. Safe to run twice. */
   activate(leaseId: string): Promise<{ outcome: string; steps: LeaseSteps }>;
+  /** Sets the profile of the bot of an active lease again, from the owner `profile` hook. False when the lease is not active. */
+  refreshProfile(leaseId: string): Promise<boolean>;
   /** Ends a lease; its bot, when it held one, answers "moved" from now on. */
   end(leaseId: string): Promise<boolean>;
   /** Ends a lease that holds no bot, in the transaction of the caller. */
@@ -83,6 +92,7 @@ export interface BotManagerPort {
 export interface ManagerLike {
   open(input: { tenantId: string; ownerKind: string; ownerId: string; name: string; suggestedUsername?: string }, opts?: { tx?: Db }): Promise<LeaseView>;
   activate(leaseId: string): Promise<{ outcome: string; steps: LeaseSteps }>;
+  refreshProfile(leaseId: string): Promise<boolean>;
   assign(leaseId: string, botId: number): Promise<{ outcome: string }>;
   end(leaseId: string): Promise<boolean>;
   pool(tenantId: string): Promise<PooledBot[]>;
@@ -110,6 +120,7 @@ export function managerPort(m: ManagerLike, extras: PortExtras): BotManagerPort 
     creationLink: (leaseId) => extras.creationLink(leaseId),
     assign: (leaseId, botId) => m.assign(leaseId, botId),
     activate: (leaseId) => m.activate(leaseId),
+    refreshProfile: (leaseId) => m.refreshProfile(leaseId),
     end: (leaseId) => m.end(leaseId),
     async endWaiting(leaseId, opts) {
       await m.leases.end(leaseId, opts);

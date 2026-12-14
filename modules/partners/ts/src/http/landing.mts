@@ -1,14 +1,19 @@
 // The app routes of a landing page: the page JSON, the preview, the funnel steps, the goal prompt
 // steps and the offer hold and claim. The page serves guests: the visitor cookie of `auth` keeps the
 // variant, the steps and the hold of a visitor, and the route gives a new cookie to a first visit.
+import { randomBytes } from 'node:crypto';
 import { rbacActor } from '@launchwrighthq/api';
 import { AUTH, attachSession, requestTenant, VISITORS } from '@launchwrighthq/auth';
 import { type HandlerArgs, HttpError, type RequestContext } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
+import { REFERRAL_CAPTURE } from '@launchwrighthq/referrals';
+import { DB } from '@launchwrighthq/db';
 import { LANDING_EVENT_KINDS } from '../schema.mts';
+import { attributionOf } from '../services/facts.mts';
 import type { PageRequest } from '../services/landing-page.mts';
 import { holdView } from '../services/landing-page-offer.mts';
 import { LANDING_FILE_URL, LANDING_HOLDS, LANDING_PAGES } from '../services/landings-provider.mts';
+import { PARTNER_OFFERS } from '../services/registries-tokens.mts';
 import { shareOptionsOf } from './links.mts';
 
 const SLUG = z.string().regex(/^[a-z0-9]{8}$/);
@@ -63,19 +68,38 @@ async function knownVisitor(ctx: RequestContext, tenantId: string): Promise<stri
 
 const fileUrlOf = (ctx: RequestContext): ((key: string) => string) => (ctx.container.has(LANDING_FILE_URL) ? ctx.get(LANDING_FILE_URL) : (key) => key);
 
-function answer(body: unknown, setCookie?: string): Response {
+function answer(body: unknown, ...setCookies: Array<string | undefined>): Response {
   const res = Response.json(body, { headers: { 'cache-control': 'no-store' } });
-  if (setCookie !== undefined) res.headers.append('set-cookie', setCookie);
+  for (const cookie of setCookies) if (cookie !== undefined) res.headers.append('set-cookie', cookie);
   return res;
 }
 
-/** `GET /v1/landing/:slug?click&lang`: the page JSON of the variant of the visitor. */
+/** The cookie and the header of the double-submit check of `http`. */
+export const CSRF_COOKIE = '__Host-lw_csrf';
+
+/**
+ * The CSRF cookie of a visitor without one, with the attributes that the check of `http` sets. A
+ * page that the app does not serve, such as a landing on a link domain, reads the page JSON first,
+ * so this answer gives it the value that its event and hold writes repeat in `x-csrf-token`.
+ */
+function csrfCookie(ctx: RequestContext): string | undefined {
+  const sent = (ctx.req.headers.get('cookie') ?? '').split(';').some((part) => part.trim().startsWith(`${CSRF_COOKIE}=`) && part.trim().length > CSRF_COOKIE.length + 1);
+  return sent ? undefined : `${CSRF_COOKIE}=${randomBytes(32).toString('base64url')}; Path=/; Secure; SameSite=Lax`;
+}
+
+/**
+ * `GET /v1/landing/:slug?click&lang`: the page JSON of the variant of the visitor. The visitor
+ * holds the referral of the page with its landing and variant, so a sign-up after it claims through
+ * that variant. A visitor who holds a referral keeps it.
+ */
 export async function getLandingPage({ ctx, input }: HandlerArgs): Promise<Response> {
   const q = parse(pageInput, input);
   const tenantId = tenantOf(ctx);
   const visitor = await visitorOf(ctx, tenantId);
   const req: PageRequest = { tenantId, visitor: visitor.id, locales: localesOf(ctx, q.lang), click: q.click ?? null, share: shareOptionsOf(ctx), fileUrl: fileUrlOf(ctx) };
-  return answer(await ctx.get(LANDING_PAGES).view(q.slug, req), visitor.setCookie);
+  const page = await ctx.get(LANDING_PAGES).view(q.slug, req);
+  if (page.capture !== null) await ctx.get(REFERRAL_CAPTURE).capture(tenantId, visitor.id, { ...page.capture });
+  return answer(page, visitor.setCookie, csrfCookie(ctx));
 }
 
 /** `GET /v1/landing/preview?t&lang`: the page of the generation and variant of a preview token. */
@@ -111,7 +135,10 @@ export async function postOfferHold({ ctx, input }: HandlerArgs): Promise<Respon
   return answer({ offer: await ctx.get(LANDING_PAGES).holdOffer(b.slug, tenantId, visitor.id) }, visitor.setCookie);
 }
 
-/** `POST /v1/landing/offer/claim`: claims a hold of the visitor; with a session, the hold names the user. */
+/**
+ * `POST /v1/landing/offer/claim`: claims a hold of the visitor. With a session, the hold names the
+ * user, and a user who joined through the link of the hold gets its offer now.
+ */
 export async function postOfferClaim({ ctx, input }: HandlerArgs): Promise<Response> {
   const b = parse(claimInput, input);
   const tenantId = tenantOf(ctx);
@@ -119,5 +146,9 @@ export async function postOfferClaim({ ctx, input }: HandlerArgs): Promise<Respo
   if (visitor === undefined) throw new HttpError(404, 'partners.landing_offer.unknown', 'No such offer.');
   const session = await attachSession(ctx);
   const hold = await ctx.get(LANDING_HOLDS).claim(tenantId, b.hold, visitor, session?.userId ?? null);
+  if (session != null) {
+    const found = await attributionOf(ctx.get(DB), tenantId, session.userId);
+    if (found?.linkId === hold.linkId) await ctx.get(PARTNER_OFFERS).take(tenantId, session.userId, found);
+  }
   return answer({ hold: holdView(hold) });
 }

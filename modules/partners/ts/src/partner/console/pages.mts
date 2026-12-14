@@ -20,6 +20,7 @@ import * as links from './partner-links.page.tsx';
 import * as members from './partner-members.page.tsx';
 import * as overview from './partner-overview.page.tsx';
 import * as payments from './partner-payments.page.tsx';
+import * as realtime from './partner-realtime.page.tsx';
 import * as sessions from './partner-sessions.page.tsx';
 import * as settings from './partner-settings.page.tsx';
 import * as settlements from './partner-settlements.page.tsx';
@@ -55,6 +56,9 @@ export { IntegrationsPanel } from './partner-integrations.page.tsx';
 export { LinksPanel } from './partner-links.page.tsx';
 export { OverviewPanel } from './partner-overview.page.tsx';
 export { PaymentsPanel } from './partner-payments.page.tsx';
+export { RealtimePanel } from './partner-realtime.page.tsx';
+export { preloadRealtimeMap } from './realtime-cards.tsx';
+export { REALTIME_WIDGETS } from './realtime-widgets.tsx';
 export { GENERAL_KEY, type GeneralSettings } from './partner-settings.page.tsx';
 export { SettlementsPanel } from './partner-settlements.page.tsx';
 export { UsersPanel } from './partner-users.page.tsx';
@@ -62,6 +66,7 @@ export { OperatorPartnerScope, PARTNER_API_BASE, type PartnerScopeHooks, type Pa
 
 export const PARTNER_PAGES: readonly PageEntry[] = [
   { module: 'partners', page: overview },
+  { module: 'partners', page: realtime },
   { module: 'partners', page: links },
   { module: 'partners', page: landings },
   { module: 'partners', page: bots },

@@ -87,6 +87,17 @@ describe('Terms tab', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === '/partners/mila-reads/fact-kinds')?.body).toEqual({ kinds: ['user.registered'] }));
   });
 
+  it('saves the doors and the chosen templates of the landing access', async () => {
+    const landing = { doors: ['web', 'pwa', 'telegram'], templates: null, choices: { doors: ['web', 'pwa', 'telegram'], templates: [{ name: 'generic', label: 'Generic' }, { name: 'quiz', label: 'Quiz' }] } };
+    const calls = mountOperator('/partners/mila-reads/terms', ['partners.read', 'partners.write'], { ...ANSWERS, 'GET /partners/mila-reads/terms': { ...CARD, landing } });
+    const card = await screen.findByRole('region', { name: 'Landing access' });
+    fireEvent.click(within(card).getByLabelText('Installed app'));
+    fireEvent.click(within(card).getByRole('button', { name: 'Chosen templates' }));
+    fireEvent.click(within(card).getByLabelText('Quiz'));
+    fireEvent.click(within(card).getByRole('button', { name: 'Save access' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === '/partners/mila-reads/terms')?.body).toEqual({ landingDoors: ['web', 'telegram'], landingTemplates: ['generic'] }));
+  });
+
   it('turns the campaigns switch off from the Spend card', async () => {
     const calls = mountOperator('/partners/mila-reads/terms', ['partners.read', 'partners.write'], ANSWERS);
     const card = await screen.findByRole('region', { name: 'Spend' });

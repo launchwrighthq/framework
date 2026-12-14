@@ -1,7 +1,9 @@
 // PlacementService on the landing tables: a landing link shows live variants of one item whose
 // weights add up to 100, and a visitor keeps one variant.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AUDIT } from '@launchwrighthq/audit';
 import type { PartnerRow } from '../../../src/schema.mts';
+import { setLandingAccess } from '../../../src/services/landing-access.mts';
 import { PARTNER_LANDINGS, PARTNER_PLACEMENTS } from '../../../src/services/landings-provider.mts';
 import { stickyPick, variantFor } from '../../../src/services/placements.mts';
 import { actorOf, type LandingsApp, landingsApp, samplePage, TENANT } from '../../support/landings.mts';
@@ -96,6 +98,15 @@ describe('PlacementService.save', () => {
     const elsewhere = await t.app.get(PARTNER_LANDINGS).create({ tenantId: TENANT, partnerId: partner.id, subject: { kind: 'podcast', key: 'p2' }, template: 'generic', page: samplePage(['a']) }, actorOf(partner.ownerId));
     await t.app.get(PARTNER_LANDINGS).publish(TENANT, elsewhere.id, 'private', actorOf(partner.ownerId));
     await expect(save([variants[0] as (typeof variants)[0], { landingId: elsewhere.id, variant: 'a', weight: 50 }])).rejects.toMatchObject({ code: 'partners.placement.subject' });
+  });
+
+  it('refuses a door outside the landing access of the partner', async () => {
+    const landing = await t.liveLanding(partner, ['a']);
+    await setLandingAccess(t.db, t.app.get(AUDIT), partner, { doors: ['telegram'] }, ['generic'], actorOf('operator'), t.clock.date());
+    const variants = [{ landingId: landing.id, variant: 'a', weight: 100 }];
+    await expect(save(variants)).rejects.toMatchObject({ status: 400, code: 'partners.placement.door', context: { door: 'web', allowed: ['telegram'] } });
+    await expect(save(variants, { door: 'telegram', secondaryDoor: 'pwa' })).rejects.toMatchObject({ code: 'partners.placement.door', context: { door: 'pwa' } });
+    expect((await save(variants, { door: 'telegram' })).door).toBe('telegram');
   });
 
   it('refuses a link that is not a landing link', async () => {

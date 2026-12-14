@@ -1,5 +1,6 @@
 // The test app of `app.mts` with the domains part on the fake domains driver, and the partner
-// console routes, which mount the twin routes of domains when the domains part is bound.
+// console routes, which mount the twin routes of domains when the domains part is bound, and the
+// public routes of partner links with the hop of a link domain. The app has a web address and a bot.
 import { AUTH, AUTH_METHODS, type FakeMethod } from '@launchwrighthq/auth';
 import { consoleRoutes } from '@launchwrighthq/console';
 import { snapshotDb } from '@launchwrighthq/db/testing';
@@ -7,6 +8,7 @@ import { buildHonoApp } from '@launchwrighthq/http';
 import { type App, createApp, jsonLogger, provider } from '@launchwrighthq/kernel';
 import { RBAC } from '@launchwrighthq/rbac';
 import { partnersConsole } from '../../src/console/index.mts';
+import { landingRoutes } from '../../src/http/landing-routes.mts';
 import { FakeDomainsDriver } from '../../src/drivers/domains/fake.mts';
 import { PARTNER_SIGN_IN, PARTNERS, partnersRoutes, type PartnerRow } from '../../src/index.mts';
 import { partnerConsoleRoutes } from '../../src/partner/index.mts';
@@ -14,7 +16,10 @@ import { bootDomains, domainsConfig, registerDomains } from '../../src/services/
 import { DOMAINS_DRIVER } from '../../src/services/domains-tokens.mts';
 import { APP_HOST, appConfig, appProviders, appTables, Jar, PARTNER_HOST, SYSTEM, TENANT, tokenOf } from './app.mts';
 
-export { PARTNER_HOST, TENANT } from './app.mts';
+export { APP_HOST, PARTNER_HOST, TENANT } from './app.mts';
+
+/** The bot of the share URLs of the test app. */
+export const SHARE_BOT = 'podcasts_bot';
 
 export interface DomainsApp {
   app: App;
@@ -42,9 +47,12 @@ export async function domainsApp(): Promise<DomainsApp> {
       bootDomains(app, cfg);
     },
   });
-  const app = createApp({ providers: [...appProviders(db), wiring], config: appConfig(), env: 'test', logger: jsonLogger({ write: () => undefined }) });
+  const config = appConfig();
+  config.auth = { ...(config.auth as Record<string, unknown>), baseUrl: `https://${APP_HOST}` };
+  config.referrals = { ...(config.referrals as Record<string, unknown>), share: { bot: SHARE_BOT } };
+  const app = createApp({ providers: [...appProviders(db), wiring], config, env: 'test', logger: jsonLogger({ write: () => undefined }) });
   await app.boot();
-  const hono = buildHonoApp(app, [partnersRoutes, consoleRoutes(app, { extensions: [partnersConsole] }), ...partnerConsoleRoutes(app)]);
+  const hono = buildHonoApp(app, [partnersRoutes, landingRoutes, consoleRoutes(app, { extensions: [partnersConsole] }), ...partnerConsoleRoutes(app)]);
   const call: DomainsApp['call'] = async (path, init = {}) => {
     const headers = new Headers(init.jar?.headers());
     if (init.token !== undefined) headers.set('authorization', `Session ${init.token}`);

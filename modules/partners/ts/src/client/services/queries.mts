@@ -118,7 +118,8 @@ const PREFIX = '/v1/partners';
 const LANDING = '/v1/landing';
 type Obj = Record<string, unknown>;
 
-function cookieCsrf(): string | undefined {
+/** The CSRF token of the page: the `__Host-lw_csrf` cookie. */
+export function cookieCsrf(): string | undefined {
   const doc = (globalThis as { document?: { cookie?: string } }).document;
   return /(?:^|;\s*)__Host-lw_csrf=([^;]+)/.exec(doc?.cookie ?? '')?.[1];
 }

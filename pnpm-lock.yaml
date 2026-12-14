@@ -2020,6 +2020,9 @@ importers:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
     devDependencies:
+      '@launchwrighthq/analytics':
+        specifier: workspace:*
+        version: link:../../analytics/ts
       '@launchwrighthq/audience':
         specifier: workspace:*
         version: link:../../audience/ts

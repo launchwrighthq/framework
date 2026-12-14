@@ -14,10 +14,9 @@ import { rangeField, rangeWindow, type Window } from '../services/facts-range.mt
 import { PARTNER_TAGS } from '../services/integrations-tokens.mts';
 import type { ContentTarget } from '../services/registries.mts';
 import { EARNING_KINDS } from '../services/ledger-read.mts';
-import { directFaces } from '../services/links-addresses.mts';
 import { linkCounts } from '../services/links-counts.mts';
 import { CONTENT_TARGETS, PARTNER_LINKS, PARTNER_OFFERS } from '../services/registries-tokens.mts';
-import { linkSchema, linkView, shareOptionsOf } from './links.mts';
+import { domainsOf, facesOf, linkSchema, linkView, shareOptionsOf } from './links.mts';
 
 const twin = twinEndpoints<PartnerOrg>();
 
@@ -125,7 +124,7 @@ export const getLinkPage = twin({
     const partner = await partnerRow(ctx, scope);
     const link = await ctx.get(PARTNER_LINKS).get(partner, input.id);
     const w = rangeWindow(input.range, ctx.get(CLOCK).date());
-    const [counts, tags, strip, returningUsers, earned, lands, taken] = await Promise.all([
+    const [counts, tags, strip, returningUsers, earned, lands, taken, domains] = await Promise.all([
       linkCounts(db, partner, [link], w),
       ctx.get(PARTNER_TAGS).ofRows('links', [link.id]),
       stripOf(db, partner, link, w),
@@ -133,9 +132,11 @@ export const getLinkPage = twin({
       scope.permissions.has('settlements.read') ? earnedOf(db, partner, link, w) : Promise.resolve(null),
       landsOn(db, scope, link, ctx.get(CONTENT_TARGETS)),
       ctx.get(PARTNER_OFFERS).taken([link.id]),
+      domainsOf(ctx, [link]),
     ]);
+    const domain = domains.get(link.id);
     return {
-      link: linkView(link, directFaces(link.token, shareOptionsOf(ctx)), counts.get(link.id), tags.get(link.id), taken.get(link.id)),
+      link: linkView(link, facesOf(link, shareOptionsOf(ctx), domain), counts.get(link.id), tags.get(link.id), taken.get(link.id), domain),
       currency: partner.currency,
       counters: { newUsers: strip.registered, returningUsers, earnedMinor: earned },
       strip: { landsOn: lands, ...strip },
