@@ -127,8 +127,16 @@ export function Menu(props: MenuProps): JSX.Element {
     const onPointerDown = (event: PointerEvent) => {
       if (root && event.target instanceof Node && !root.contains(event.target)) m.close(false);
     };
+    // The list handles Escape when an item has the focus. With every item disabled no item takes it.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) m.close(true);
+    };
     document.addEventListener('pointerdown', onPointerDown);
-    onCleanup(() => document.removeEventListener('pointerdown', onPointerDown));
+    document.addEventListener('keydown', onKeyDown);
+    onCleanup(() => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    });
   });
 
   return (

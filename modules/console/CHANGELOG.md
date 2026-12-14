@@ -4,6 +4,18 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.28.1 (2026-12-14)
+
+### Features
+- add twin routes, console kinds per bundle and the enter page (f82de49)
+
+### Fixes
+- show the row menu outside the clipped cell and match the boards (4596ed5)
+- put Edit layout on the title line and scroll the rail above the footer (806367d)
+
+### Other changes
+- draw the notification rates with DataGrid and catch any hand-written table (5d41729)
+
 ## 0.28.0 (2026-12-13)
 
 ### Features

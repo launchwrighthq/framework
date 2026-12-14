@@ -334,4 +334,27 @@ describe.each(kits)('%s kit keyboard', (_kit, mount) => {
     });
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
+
+  it('Menu: Escape and a click outside close a menu whose items are all disabled', async () => {
+    unmount = await mount('menuAllDisabled', container);
+    const trigger = $('.lw-menu__trigger');
+    trigger.focus();
+    await press('Enter');
+    expect([trigger.getAttribute('aria-expanded'), focused()]).toEqual(['true', 'Actions']);
+    await press('Escape');
+    expect([trigger.getAttribute('aria-expanded'), focused()]).toEqual(['false', 'Actions']);
+
+    // A click opens the menu and leaves the focus outside it, as Safari does.
+    await click(trigger);
+    trigger.blur();
+    await press('Escape');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+    await click(trigger);
+    await act(async () => {
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(log).toEqual([]);
+  });
 });

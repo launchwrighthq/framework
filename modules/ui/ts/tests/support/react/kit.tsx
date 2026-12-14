@@ -299,6 +299,7 @@ export const cases: Record<string, () => ReactNode> = {
   tooltip: () => <Tooltip content="Copy link">{(trigger) => <button {...trigger}>Copy</button>}</Tooltip>,
   tabs: () => <Tabs label="Settings" items={CASE_DATA.tabs.map((t) => ({ ...t, content: () => <p>{t.label} panel</p> }))} />,
   menu: () => <Menu label="Actions" items={CASE_DATA.menu.map((m) => ({ ...m, onSelect: () => log.push(m.id) }))} />,
+  menuAllDisabled: () => <Menu label="Actions" items={CASE_DATA.menu.map((m) => ({ ...m, disabled: true, onSelect: () => log.push(m.id) }))} />,
   badge: () => <Badge tone="error">3</Badge>,
   avatarInitials: () => <Avatar name="Ada Lovelace" />,
   avatarImage: () => <Avatar name="Ada Lovelace" src="/ada.png" size="lg" />,

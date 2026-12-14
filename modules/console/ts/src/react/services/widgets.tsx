@@ -6,6 +6,7 @@ import { Button, Checkbox } from '@launchwrighthq/ui/react';
 import { type ComponentType, createContext, type ReactNode, useContext, useState } from 'react';
 import { useConsole } from './context.tsx';
 import { applyLayout, type ColumnLayout, isColumnLayout } from './grid-state.mts';
+import { PageActions } from './page-actions.tsx';
 import { usePreference } from './preferences.mts';
 import { type ConsoleRange, isConsoleRange } from './ranges.mts';
 import { WidgetFrame } from './widget-frame.tsx';
@@ -154,6 +155,7 @@ function EditList({ placed, show, move }: { placed: ReadonlyArray<WidgetDef & { 
 /**
  * The dashboard board: `widgets` and the widgets of `WidgetContext` (a later one with the same id
  * wins). Edit mode shows the controls that hide, show and move a widget, and the grip of each frame.
+ * The Edit layout button sits on the page title line through `PageActions`.
  */
 export function WidgetBoard({ widgets: own = [] }: { widgets?: readonly WidgetDef[] }): ReactNode {
   const { can, me } = useConsole();
@@ -187,11 +189,11 @@ export function WidgetBoard({ widgets: own = [] }: { widgets?: readonly WidgetDe
 
   return (
     <div className="lw-console-board">
-      <div className="lw-console-actions">
+      <PageActions>
         <Button variant="secondary" size="sm" aria-pressed={editing} onClick={() => setEditing(!editing)}>
           {editing ? 'Done' : 'Edit layout'}
         </Button>
-      </div>
+      </PageActions>
       {editing ? <EditList placed={placed} show={show} move={move} /> : null}
       <div className="lw-console-board-grid">
         {placed

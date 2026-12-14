@@ -1,9 +1,10 @@
 // The sidebar: the brand row with the rail button, the groups with their parents, and the operator
 // footer with the sign-out button. The open parents and the rail choice are operator preferences.
 import { Avatar, Menu, Tooltip, type TooltipTriggerProps } from '@launchwrighthq/ui/react';
-import { type ReactNode, useCallback, useId, useSyncExternalStore } from 'react';
+import { type ReactNode, type RefObject, useCallback, useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { useConsole } from './context.tsx';
 import { Icon } from './icons.tsx';
+import { placeEntry, placeEntryOf, showLitEntry } from './nav-scroll.mts';
 import type { NavGroup, NavItem, NavParent } from './route-table.mts';
 import { Link, useLocation, useNavigate } from './router.tsx';
 import { SignOutButton } from './sign-out.tsx';
@@ -67,7 +68,10 @@ export function OperatorFooter({ signOut }: { signOut?: (() => Promise<void>) | 
   );
 }
 
-/** The brand row: a text brand gets a round mark with its first letter. The rail button sits at its end. */
+/**
+ * The brand row: a text brand gets a round mark with its first letter. The rail button sits at its
+ * end, and in rail mode under the mark.
+ */
 function BrandRow({ brand, rail, onRail }: { brand: ReactNode; rail: boolean; onRail: ((rail: boolean) => void) | undefined }): ReactNode {
   const { t } = useConsole();
   if (!brand && onRail === undefined) return null;
@@ -82,7 +86,7 @@ function BrandRow({ brand, rail, onRail }: { brand: ReactNode; rail: boolean; on
       {brand ? <span className="lw-console-brand-name">{brand}</span> : null}
       {onRail ? (
         <button type="button" className="lw-console-rail-button" aria-label={label} title={label} aria-pressed={rail} onClick={() => onRail(!rail)}>
-          <Icon name={rail ? 'chevron' : 'chevron-left'} size={16} />
+          <Icon name={rail ? 'panel-left' : 'panel-left-close'} size={16} />
         </button>
       ) : null}
     </div>
@@ -180,6 +184,31 @@ function RailParent({ parent, active }: { parent: NavParent; active: NavItem | n
   );
 }
 
+interface NavScroll {
+  navRef: RefObject<HTMLElement | null>;
+  popups: { onPointerOver?: (event: { target: EventTarget }) => void; onFocus?: (event: { target: EventTarget }) => void; onScroll?: () => void };
+}
+
+/**
+ * Shows the lit entry on load, on a new lit entry, on a mode change and when the open parents load.
+ * In rail mode the entry under the pointer or the focus, and the last one on a scroll, gets its place.
+ */
+function useNavScroll({ lit, rail, ready }: { lit: NavItem | null; rail: boolean; ready: boolean }): NavScroll {
+  const navRef = useRef<HTMLElement>(null);
+  const last = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (navRef.current !== null) showLitEntry(navRef.current);
+  }, [lit, rail, ready]);
+  if (!rail) return { navRef, popups: {} };
+  const reach = (event: { target: EventTarget }): void => {
+    last.current = placeEntryOf(event.target) ?? last.current;
+  };
+  const onScroll = (): void => {
+    if (last.current !== null) placeEntry(last.current);
+  };
+  return { navRef, popups: { onPointerOver: reach, onFocus: reach, onScroll } };
+}
+
 export interface SidebarProps {
   nav: readonly NavGroup[];
   brand?: ReactNode;
@@ -200,10 +229,11 @@ export function Sidebar({ nav, brand, active, signOut, rail = false, onRailChang
   const lit = active !== undefined ? active : (nav.flatMap((g) => g.items).find((i) => i.path === pathname) ?? null);
   const openIds = open.value ?? [];
   const setOpen = (id: string, next: boolean): void => open.save(next ? [...openIds.filter((x) => x !== id), id] : openIds.filter((x) => x !== id));
+  const { navRef, popups } = useNavScroll({ lit, rail, ready: open.ready });
   return (
     <aside className="lw-console-sidebar" id={SIDEBAR_ID} data-rail={rail ? 'true' : undefined}>
       <BrandRow brand={brand} rail={rail} onRail={onRailChange} />
-      <nav className="lw-console-nav" aria-label={t('console.shell.navigation')}>
+      <nav ref={navRef} className="lw-console-nav" aria-label={t('console.shell.navigation')} {...popups}>
         {nav.map((g) => (
           <section key={g.group} aria-label={t(`console.nav.group.${g.group}`)}>
             <h2>{t(`console.nav.group.${g.group}`)}</h2>
