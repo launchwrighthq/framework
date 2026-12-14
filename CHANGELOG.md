@@ -4,6 +4,29 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.28.1 (2026-12-14)
+
+### Features
+- playground: turn on partners with a partner console host (129a0fe)
+- gate: give the playground step a floor of 4 workers (86735b9)
+
+### Fixes
+- playground: renumber the partners migration after main's 0025 and match the partners version (a264c38)
+- tests: warm the release install store tarballs in the devbox setup (39687b0)
+- tests: share the store tarballs of the release install across checkouts (14e5305)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `audience` | 0.28.1 | [CHANGELOG.md](modules/audience/CHANGELOG.md) |
+| `auth` | 0.28.1 | [CHANGELOG.md](modules/auth/CHANGELOG.md) |
+| `console` | 0.28.1 | [CHANGELOG.md](modules/console/CHANGELOG.md) |
+| `db` | 0.28.1 | [CHANGELOG.md](modules/db/CHANGELOG.md) |
+| `gpu` | 0.28.1 | [CHANGELOG.md](modules/gpu/CHANGELOG.md) |
+| `partners` | 0.28.1 | [CHANGELOG.md](modules/partners/CHANGELOG.md) |
+| `release` | 0.28.1 | [CHANGELOG.md](modules/release/CHANGELOG.md) |
+| `telegram` | 0.28.1 | [CHANGELOG.md](modules/telegram/CHANGELOG.md) |
+| `ui` | 0.28.1 | [CHANGELOG.md](modules/ui/CHANGELOG.md) |
+
 ## 0.28.0 (2026-12-13)
 
 ### Features

@@ -1,5 +1,10 @@
 # Changelog of `audience`
 
+## 0.28.1 (2026-12-14)
+
+### Fixes
+- classify start links and in-app browsers, drop the duplicate handle search (bf1bd27)
+
 ## 0.28.0 (2026-12-13)
 
 ### Features
