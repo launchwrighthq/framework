@@ -8,6 +8,13 @@ export interface ReleaseApps {
   project: string;
   /** The apps of each target, by target name: its `apps`, else its `app`. */
   byTarget: Record<string, string[]>;
+  /** The extra images of each target, by target name: its `images`. Absent: none. */
+  images?: Record<string, string[]>;
+}
+
+/** Every extra image of `apps.images` once, in target order. */
+export function allExtraImages(apps: ReleaseApps): string[] {
+  return [...new Set(Object.values(apps.images ?? {}).flat())];
 }
 
 /** Every app of `byTarget` once, in target order. */
@@ -19,12 +26,14 @@ export function allApps(apps: ReleaseApps): string[] {
 export async function readReleaseApps(root: string, file: string, targets: readonly string[]): Promise<ReleaseApps> {
   const parsed = await loadTargets(targetsPath(root, file));
   const byTarget: Record<string, string[]> = {};
+  const images: Record<string, string[]> = {};
   for (const name of targets) {
     const entry = Object.hasOwn(parsed.targets, name) ? parsed.targets[name] : undefined;
     if (entry === undefined) {
       throw new LaunchwrightError('deploy.environments.target', `the environment names target ${name}, which ${file} lacks (targets: ${Object.keys(parsed.targets).join(', ') || 'none'})`, { context: { target: name } });
     }
     byTarget[name] = entry.apps ?? [entry.app];
+    images[name] = entry.images ?? [];
   }
-  return { project: parsed.project, byTarget };
+  return { project: parsed.project, byTarget, images };
 }

@@ -57,29 +57,60 @@ export function inputHash(platforms: readonly string[], files: ReadonlyArray<{ p
   return h.digest('hex');
 }
 
+/** The context folder of a build as a path in the archive, or '' for the repository root. */
+function contextFolder(context: string | undefined): string {
+  return (context ?? '.').replace(/^\.\/?/, '').replace(/\/+$/, '');
+}
+
+function selectInputs(tree: CommitTree, name: string, platforms: readonly string[], keep: (path: string) => boolean): AppInputs {
+  const files = [...tree.files]
+    .filter(([path]) => keep(path))
+    .map(([path, oid]) => ({ path, oid }))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const hash = inputHash(platforms, files);
+  return { app: name, files, hash, tag: `${INPUT_TAG_PREFIX}${hash.slice(0, 12)}` };
+}
+
+function requireDockerfile(tree: CommitTree, name: string, dockerfile: string, kind: string): void {
+  if (!tree.files.has(dockerfile)) {
+    throw new LaunchwrightError('deploy.images.dockerfile', `${kind} ${name} has no ${dockerfile} at commit ${tree.commit.slice(0, 12)}: run lw ci workflows and commit it`, { context: { app: name, file: dockerfile } });
+  }
+}
+
 /**
  * The inputs of one app image: its folder, the root manifests and lockfiles, the workspace
  * packages it depends on, `vendor/` and the `extra` globs. `serves` holds the folders of the web
  * apps that the image renders on the server: each one and its workspace packages are inputs too.
- * Throws `deploy.images.dockerfile` when the app folder has no Dockerfile.
+ * `dockerfile` is a path in the repository, default `<app path>/Dockerfile`, and an input itself.
+ * A `context` other than the root adds its folder. Throws `deploy.images.dockerfile` when the
+ * Dockerfile is missing.
  */
 export async function appInputs(
   tree: CommitTree,
   packages: readonly WorkspacePackage[],
-  req: { app: string; path: string; platforms: readonly string[]; extra?: readonly string[]; serves?: readonly string[] },
+  req: { app: string; path: string; platforms: readonly string[]; extra?: readonly string[]; serves?: readonly string[]; dockerfile?: string; context?: string },
 ): Promise<AppInputs> {
-  const dockerfile = `${req.path}/Dockerfile`;
-  if (!tree.files.has(dockerfile)) {
-    throw new LaunchwrightError('deploy.images.dockerfile', `app ${req.app} has no ${dockerfile} at commit ${tree.commit.slice(0, 12)}: run lw ci workflows and commit it`, { context: { app: req.app, file: dockerfile } });
-  }
+  const dockerfile = req.dockerfile ?? `${req.path}/Dockerfile`;
+  requireDockerfile(tree, req.app, dockerfile, 'app');
   const own = [req.path, ...(req.serves ?? [])];
   const start = (await Promise.all(own.map((dir) => folderPackages(tree, dir)))).flat();
-  const folders = [...own, VENDOR_DIR, ...dependencyDirs(packages, start)];
+  const context = contextFolder(req.context);
+  const folders = [...own, VENDOR_DIR, ...dependencyDirs(packages, start), ...(context === '' ? [] : [context])];
   const globs = req.extra ?? [];
-  const files = [...tree.files]
-    .filter(([path]) => ROOT_INPUTS.includes(path) || folders.some((d) => path.startsWith(`${d}/`)) || globs.some((g) => pathMatches(path, g)))
-    .map(([path, oid]) => ({ path, oid }))
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  const hash = inputHash(req.platforms, files);
-  return { app: req.app, files, hash, tag: `${INPUT_TAG_PREFIX}${hash.slice(0, 12)}` };
+  return selectInputs(tree, req.app, req.platforms, (path) => ROOT_INPUTS.includes(path) || path === dockerfile || folders.some((d) => path.startsWith(`${d}/`)) || globs.some((g) => pathMatches(path, g)));
+}
+
+/**
+ * The inputs of an extra image, which `contracts/apps.json` does not hold: the Dockerfile, the root
+ * manifests and lockfiles, the `context` folder when it is not the root, and the `inputs` globs.
+ * A root context has no folder to read, so the globs name what the image copies.
+ */
+export function extraInputs(
+  tree: CommitTree,
+  req: { name: string; dockerfile: string; context: string; platforms: readonly string[]; inputs?: readonly string[] },
+): AppInputs {
+  requireDockerfile(tree, req.name, req.dockerfile, 'extra image');
+  const context = contextFolder(req.context);
+  const globs = req.inputs ?? [];
+  return selectInputs(tree, req.name, req.platforms, (path) => ROOT_INPUTS.includes(path) || path === req.dockerfile || (context !== '' && path.startsWith(`${context}/`)) || globs.some((g) => pathMatches(path, g)));
 }

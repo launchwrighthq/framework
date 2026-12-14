@@ -38,12 +38,12 @@ function imagesOf(target: string, names: string[], input: { image?: string | und
 /**
  * The images of a release for one target. A target without `apps` takes `image` and
  * `digest`, or the one app image of its `app`. A target with `apps` takes one image per app it names, no other app, and one release id:
- * the `id` given, or the tag that every app image shares. The primary image is the image of the
+ * the `id` given, or the tag that every app image shares. Its `images` are extra images, which add no env and no release id. The primary image is the image of the
  * target's `app` when it deploys that app, else of its first app.
  */
 export function releaseImages(
   target: string,
-  entry: { app: string; apps?: string[] | undefined },
+  entry: { app: string; apps?: string[] | undefined; images?: string[] | undefined },
   input: { id?: string | undefined; image?: string | undefined; digest?: string | undefined; apps?: Record<string, ImageRef> | undefined },
 ): ReleaseImages {
   if (!entry.apps) {
@@ -54,16 +54,17 @@ export function releaseImages(
     return { id: releaseIdOf({ image: input.image, digest: input.digest, id: input.id }), image: input.image, digest: input.digest };
   }
   const names = entry.apps;
+  const all = [...names, ...(entry.images ?? [])];
   const apps = imagesOf(target, names, input);
-  const missing = names.filter((n) => !Object.hasOwn(apps, n));
-  const extra = Object.keys(apps).filter((n) => !names.includes(n));
+  const missing = all.filter((n) => !Object.hasOwn(apps, n));
+  const extra = Object.keys(apps).filter((n) => !all.includes(n));
   if (missing.length > 0) throw invalid(target, `no image for app ${missing.join(', ')}`, { missing });
-  if (extra.length > 0) throw invalid(target, `app ${extra.join(', ')} is not an app of the target (apps: ${names.join(', ')})`, { extra });
+  if (extra.length > 0) throw invalid(target, `app ${extra.join(', ')} is not an app or an extra image of the target (apps: ${all.join(', ')})`, { extra });
   const ids = [...new Set(names.map((n) => releaseIdOf(apps[n] as ImageRef)))];
   if (!input.id && ids.length > 1) {
     throw new LaunchwrightError('deploy.release.id', `target ${target}: the app images name releases ${ids.join(', ')}; one release has one id`, { context: { target, ids } });
   }
   const primary = names.includes(entry.app) ? entry.app : (names[0] as string);
   const main = apps[primary] as ImageRef;
-  return { id: input.id ?? (ids[0] as string), image: main.image, digest: main.digest, primary, apps: Object.fromEntries(names.map((n) => [n, apps[n] as ImageRef])) };
+  return { id: input.id ?? (ids[0] as string), image: main.image, digest: main.digest, primary, apps: Object.fromEntries(all.map((n) => [n, apps[n] as ImageRef])) };
 }

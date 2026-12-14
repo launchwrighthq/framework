@@ -55,6 +55,12 @@ export interface GroupOptions {
   cors?: CorsOptions | false;
   /** The largest request body, in bytes or as `1mb`. The default comes from config `http.bodyLimit`. */
   bodyLimit?: number | string;
+  /**
+   * `true` runs the body limit after the middleware of the group and the route, not before the
+   * CSRF check and the guards. A middleware can then answer an oversized request its own way
+   * before the limit answers 413. Default: false.
+   */
+  bodyLimitAfterMiddleware?: boolean;
   /** The longest time for a response, in milliseconds. The default comes from config `http.timeoutMs`. */
   timeout?: number;
   /** The admission class, for example `critical` or `bulk`. The default is `default`. Config `http.admission.classes` sets the caps. */
@@ -87,6 +93,8 @@ export interface RouteOptions {
   cache?: string;
   csrf?: boolean;
   bodyLimit?: number | string;
+  /** See `GroupOptions.bodyLimitAfterMiddleware`. */
+  bodyLimitAfterMiddleware?: boolean;
   timeout?: number;
   admission?: string;
   /** The `Content-Security-Policy` of this route, or `false` for none. */
@@ -124,6 +132,7 @@ export interface RouteSettings {
   /** The CORS rules of the innermost group that sets `cors`. */
   readonly cors?: CorsOptions | false;
   readonly bodyLimit?: number | string;
+  readonly bodyLimitAfterMiddleware?: boolean;
   readonly timeout?: number;
   readonly admission?: string;
   /** The `og` option of the innermost group that sets one. */
@@ -246,6 +255,7 @@ function mergeGroup(parent: Frame, o: GroupOptions, version?: string): Frame {
         csrf: o.csrf,
         cors: o.cors,
         bodyLimit: o.bodyLimit,
+        bodyLimitAfterMiddleware: o.bodyLimitAfterMiddleware,
         timeout: o.timeout,
         admission: o.admission,
         og: o.og,
@@ -269,6 +279,7 @@ function routeSettings(s: RouteSettings, o: RouteOptions | undefined): RouteSett
       cache: o.cache,
       csrf: o.csrf,
       bodyLimit: o.bodyLimit,
+      bodyLimitAfterMiddleware: o.bodyLimitAfterMiddleware,
       timeout: o.timeout,
       admission: o.admission,
       csp: o.csp,

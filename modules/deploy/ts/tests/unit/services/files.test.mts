@@ -32,7 +32,7 @@ describe('deploy/targets.toml', () => {
   it('parses every table: targets, servers, pools with types and a cap, origins with weights, the secret backend', async () => {
     const f = await loadTargets(FIXTURE);
     expect(f.project).toBe('app');
-    expect(f.secrets).toEqual({ backend: 'fake' });
+    expect(f.secrets).toEqual({ backend: 'fake', exclude: [] });
     expect(f.pools.burst).toMatchObject({ provider: 'digitalocean', max: 4, maxPerHour: 0.12, currency: 'USD', types: { 's-2vcpu-2gb': { vcpu: 2, perHour: 0.0268 } } });
     expect(f.origins.web?.weights).toEqual({ base: 3, burst: 1 });
     expect(f.servers['base-1']).toMatchObject({ provider: 'hetzner', weight: 3, port: SSH_PORT });

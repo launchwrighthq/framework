@@ -95,12 +95,13 @@ settings of its entry. An unknown kind fails with `deploy.step.kind`, and a bad 
 | Kind | Plan | Apply | Settings | Keys |
 |---|---|---|---|---|
 | `network` | `tailscale status --json`. `unchanged` when this machine is on the tailnet. | `tailscale up --auth-key=file:<file>`, from a temporary file of mode 0600. A CI run that joined runs `tailscale logout` at the end of the run. | `tailscale` (default `["tailscale"]`), `hostname` | `TAILSCALE_AUTHKEY` |
-| `infra` | For each root: refuses a local `terraform.tfstate` and a root with no `backend` or `cloud` block, then `terraform init` and `terraform plan` to a saved plan file. | `terraform apply` of each saved plan. The outputs of root `<folder>` go to later steps as `infra.<folder>.<output>`. | `roots` (required), `backend` (each entry `-backend-config=key=value`), `requires`, `terraformTimeoutMs` (default 3600000, the budget of one Terraform call) | The keys of `requires` |
-| `images` | The input hash of each app of the release targets, and whether the registry holds the tag. See "Images". | Builds and pushes the missing images only. | `repository` (required), `registry` (`ghcr` or `docr`, default `ghcr`), `platforms` (default `["linux/amd64"]`), `inputs`, `ignore`, `targetsFile` | `GHCR_USER`, `GHCR_TOKEN`, or `DIGITALOCEAN_TOKEN` for `docr` |
+| `infra` | For each root: refuses a local `terraform.tfstate` and a root with no `backend` or `cloud` block (not with `localState`), then `terraform init` and `terraform plan` to a saved plan file. | `terraform apply` of each saved plan. The outputs of root `<folder>` go to later steps as `infra.<folder>.<output>`. | `roots` (required), `backend` (each entry `-backend-config=key=value`), `localState` (default `false`), `requires`, `terraformTimeoutMs` (default 3600000, the budget of one Terraform call) | The keys of `requires` |
+| `images` | The input hash of each app of the release targets, and whether the registry holds the tag. See "Images". | Builds and pushes the missing images only. | `repository` (required), `registry` (`ghcr` or `docr`, default `ghcr`), `platforms` (default `["linux/amd64"]`), `inputs`, `build`, `extra`, `ignore`, `targetsFile` | `GHCR_USER`, `GHCR_TOKEN`, or `DIGITALOCEAN_TOKEN` for `docr` |
 | `migrate` | `lw db pending`: exit 0 is `unchanged`, exit 1 lists the pending migrations, and exit 3 fails with `deploy.step.migrate.unknown`, because the database holds a migration that the commit lacks. | `lw db migrate`. | `lw` (default `["npx", "--no-install", "lw"]`), `database` (an `infra.<root>.<output>` that holds the database URL) | `DATABASE_URL`, or none with `database` |
 | `prepare` | For each fixed node of each target with the `prepare` capability: the pinned Docker and the target folder, and the registry login for pulls. | Installs Docker as `lw deploy node prepare` does, and runs `docker login` on the node with the read token on stdin. | `registry` (default `ghcr.io`), `login` (default `true`) | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS`, and `GHCR_USER` with `GHCR_READ_TOKEN` when `login` is true |
 | `release` | `DeployService.plan` for each target, in the environment order, with the ref and the digest of each app from the `images` step. | `DeployService.apply` and then `status`, one target at a time. A stopped rollout fails the step with `deploy.step.release.stopped`, and the targets after it stay as they were. | none | The keys of the target drivers, see below |
 | `verify` | The same checks as apply. `unchanged` when every check holds and every tag is in place. | Checks that every node runs the release digest of each app, and that each `health` URL answers 200. Then it moves the environment tag to each released digest. | `health`, `tag` (default: the environment name), `targetsFile` | none |
+| `host-script` | Lists each script and node, and contacts no node. | Copies the files to each fixed node and runs the scripts in order over the SSH of the target. See "Host scripts". | `scripts` (required), `files`, `dir` | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS` |
 | `command` | Prints the shell line. | Runs the line once per run with `sh -c` in the project root and the run env. Exit 0 is `changed`. | `run` (required), `requires` | The keys of `requires` |
 | `fake` | The fake step of the tests. | | | |
 
@@ -230,6 +231,50 @@ A path filter never decides a build, so a project checks that each folder is an 
 `checkImageCoverage({ git, commit, apps, inputs, ignore })` gives one finding for each folder
 `apps/<x>`, `packages/<x>` or `modules/<x>` of the commit that is in no app image input and
 matches no glob of `ignore`. A guards test of the project fails on any finding.
+
+### Build location and extra images
+
+An app builds `<app path>/Dockerfile` with the repository as the build context. The `build` setting
+of the `images` step changes that per app, for a Dockerfile at the repository root:
+
+```toml
+[[environments.production.steps]]
+kind = "images"
+repository = "ghcr.io/acme"
+build = { api = { dockerfile = "Dockerfile.backend", context = "." } }
+```
+
+`dockerfile` and `context` are paths from the repository root, with no `..`. The Dockerfile is an
+input of the tag. A `context` other than the root adds its folder to the inputs. An app with no
+`build` entry keeps its tag.
+
+An extra image has no app in `contracts/apps.json`: a web app in its own nginx image, or any
+product image. Declare it in `extra`, and list it in `images` of each target that runs it:
+
+```toml
+[[environments.production.steps]]
+kind = "images"
+repository = "ghcr.io/acme"
+extra = { admin = { dockerfile = "Dockerfile.admin", context = ".", inputs = ["apps/console", "packages/ui"] } }
+
+[targets.production]
+apps = ["api"]
+images = ["admin"]
+
+[targets.production.services.admin]
+app = "admin"
+port = 8080
+domain = "manage.example.com"
+```
+
+The tag of an extra image hashes its Dockerfile, the root manifests and lockfiles, the `context`
+folder (not the root) and the `inputs` globs. A root context has no folder, so `inputs` names what
+the image copies. The step builds only the extra images that a target of the environment lists. It
+tags and pushes them like app images, `verify` checks and tags their digests, and the release step
+puts them in `apps` of the release under the same release id. An extra image takes no env value:
+its env file is empty. A target that lists `images` needs `apps`, and a service must run each listed
+image with `app = "<name>"`, else the digest check fails. A listed image that the step does not
+declare fails with `deploy.images.extra`, and so does an extra image with the name of an app.
 
 ### The commit rule
 
@@ -377,6 +422,15 @@ The `compose-ssh` and `digitalocean` targets read these keys of `[targets.<name>
 | `scale.<app>.<process>` | the process `count` | The copy count of a process for this target, `0` to `16`, keyed by `"<app>.<process>"`, for example `{ "processing.export" = 4 }`. It overrides `count` of the apps contract. `0` deploys no copy of that process. The deploy twin of `lw dev --scale`. See "Process copies". `scale` never reaches the driver settings. |
 | `extras.<name>` | `{}` | A product service with its own pinned `image`: a Compose service definition as it is, for example a mail server with its ports. The render adds it with `restart: unless-stopped` and the label `dev.launchwright.extra`. The rollout, the health gate and the digest check leave it out. Its name may not be an app service or `caddy`. |
 | `extraEnv.<extra>` | `{}` | A map from a container variable of an extra to a key of the secret store, for example `RABBITMQ_DEFAULT_PASS = "RABBITMQ_PASSWORD"`. Each value comes from the `[secrets]` backend, else from `[environments.<env>]` of `env.toml`, else from the key default. A key with no value throws `deploy.env.missing` with the extra and the keys. It needs `[secrets] backend`, else `deploy.env.store`. A name that `extras` does not hold is refused at `extraEnv.<name>`. Each node writes `releases/<id>/.env.extra.<extra>` at mode 0600, and the extra gets it in `env_file` after the files that it names. The release log, the plan and `--json` hold no value. |
+| `services.<name>.domains` | `[]` | More host names of the service, beside `domain`. Hosts with the same routes share one Caddy site: `example.com, www.example.com { ... }`. |
+| `services.<name>.paths` | `[]` | Caddy path matchers (`/api/*`, `/health`) that go to this service on its hosts. Without `paths`, the service answers every path that no other service of the host takes, and two such services of one host are refused. A host with several services renders `@<service> path ...` and `handle @<service> { ... }` blocks, the catch-all last. `paths` needs a host. |
+| `services.<name>.extraHosts` | `[]` | `extra_hosts` of the container, each `<host name>:<address>`. |
+| `services.<name>.networks` | `{}` | The networks that the container joins, by name of the `networks` table, each with an optional `ipv4Address`, for example `{ core = { ipv4Address = "10.231.250.10" } }`. A name that the table lacks is refused at `services.<name>.networks.<net>`. |
+| `networks.<name>` | `{}` | Named networks of the Compose file, as Compose writes them (`ipam`, `enable_ipv6`). A fixed `ipv4Address` needs a subnet here. |
+| `caddy.onDemandTls` | none | `{ ask, proxy }`. Writes the global `on_demand_tls { ask <url> }` and a catch-all `https:// { tls { on_demand } ... }` site that proxies to `proxy` (`<service>:<port>`) or answers 404. Caddy asks `ask` before it gets a certificate for a host that no site names. |
+| `caddy.certificates` | `[]` | Extra certificate names: a host name, or `{ host, proxy }`. Each one is a site that Caddy gets and renews a certificate for, and that proxies to `proxy` or answers 404. Cloudflare-only does not apply to these sites. |
+| `caddy.networks` | `[]` | The networks of the `networks` table that the Caddy container joins. Empty: the default network. A service on a named network is not on the default one, so Caddy must join it too. |
+| `caddy.extraHosts` | `[]` | `extra_hosts` of the Caddy container, for an upstream that is no Compose service. |
 | `volumes.<name>` | `{}` | Named volumes of the Compose file, for the extra services and the app services. |
 | `caddy.cloudflareOnly` | `false` | Each site closes the connection of a peer outside the ranges of Cloudflare before the proxy runs, and Caddy reads the client address from `Cf-Connecting-Ip` of a Cloudflare peer only. The ranges come from `cloudflare-ips.json` in the folder of `deploy.file` (`deploy/cloudflare-ips.json` by default); a target without the file is refused. |
 | `hostEnv` | none | An env file the host keeps itself, for example `/etc/app/app.env`. The app services read it after the release `.env`. |
@@ -623,6 +677,34 @@ capability `cancel`, `cancel(id)`.
 Errors: `deploy.server.auth`, `.not-found`, `.unavailable`, `.refused` (no capacity), `.http`,
 `.read`. No message holds a credential.
 
+### Host scripts
+
+The `host-script` step runs project scripts on each fixed node of the environment targets whose
+driver has `runHostScripts` (`compose-ssh`). It reads each file from the project root, copies it
+to `dir` on the node (mode 0644, default `/var/tmp/lw-host-scripts`), and runs each script in
+order with `bash` in that folder: `cd <dir> && bash ./<name> <args>`. `sudo = true` runs it with
+`sudo -n`. `files` lists files that a script sources and that no one runs. A script that exits
+non-zero fails the step with `deploy.step.host-script`, which names the node, the script and the
+exit code, and the scripts after it do not run on that node. The plan prints each script and node
+and contacts no node, so `lw deploy run <environment>` is the dry run. A plan after an apply in the
+same run says `unchanged`. A script must be safe to run on every deploy.
+
+```toml
+[[environments.production.steps]]
+kind = "host-script"
+dir = "/opt/app/host"
+files = ["deploy/host/lib.sh"]
+scripts = [{ path = "deploy/host/setup.sh", sudo = true }, { path = "deploy/host/firewall.sh", sudo = true }]
+```
+
+### A local command after the rollout
+
+The `command` step (see "Step kinds") runs a local shell line once per run, in the project root, with
+the run env. Put it after `release` or `verify` for a check that reads the live result, such as
+`run = "npm run cf:bots -- check"`. Name the keys that the line reads in `requires`, so the run
+refuses to start without them and masks their values in the log. Exit 0 is `changed`, and any other
+exit fails the run with `deploy.step.command`.
+
 ## The fleet file
 
 `deploy/targets.toml` holds no credential. Example:
@@ -672,6 +754,24 @@ perHour = 0.0268
 pools = ["base", "burst"]
 weights = { base = 3, burst = 1 }
 ```
+
+`[secrets]` names where the env values of a release come from. `backend` names a driver of the
+secrets module. `file` names one env file on the machine that runs the deploy, a path from the
+project root or an absolute path, and needs no secrets module:
+
+```toml
+[secrets]
+file = "ops/production.env"
+exclude = ["DEPLOY_SSH_KEY"]
+```
+
+With `file`, each node gets `.env` from that file: the keys that the env registry gives the app, or
+without a registry every key of the file except `exclude` (or the keys of `keys`). A missing file
+fails with `secrets.file.missing`, and a bad line with `secrets.dotenv.parse`, which names the file
+and the line and never a value. `extraEnv` reads the same file. Name exactly one of `backend` and
+`file`.
+
+A target takes `images`, the extra images that it runs (see "Build location and extra images").
 
 The schema checks every reference: a target host, a target pool, a server pool, an origin pool
 or server, and a weight key. A problem names its key path. The nodes of a compose target are its

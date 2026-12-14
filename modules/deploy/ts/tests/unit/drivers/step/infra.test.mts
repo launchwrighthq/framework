@@ -103,6 +103,17 @@ describe('InfraStep', () => {
     await expect(step.plan(stepContext({ root }))).rejects.toMatchObject({ code: 'deploy.step.infra.backend' });
   });
 
+  it('plans and applies a root with a local state file and no backend block when localState is true', async () => {
+    const root = project(ROOTS, { localState: ROOTS[1] as string, noBackend: ROOTS[1] as string });
+    const tf = terraform(root);
+    const ctx = stepContext({ root });
+    const step = infra({ roots: ROOTS, localState: true }, { terraform: tf.factory });
+    const plan = await step.plan(ctx);
+    expect(plan.state).toBe('planned');
+    expect((await step.apply(plan, ctx)).state).toBe('changed');
+    expect(tf.at(join(root, ROOTS[1] as string)).calls.map((c) => c.verb)).toEqual(['init', 'plan', 'apply', 'output']);
+  });
+
   it('refuses two roots with one folder name', () => {
     expect(() => new InfraStep({ roots: ['infra/production/app', 'infra/staging/app'] })).toThrow(/two roots share the folder name app/);
   });

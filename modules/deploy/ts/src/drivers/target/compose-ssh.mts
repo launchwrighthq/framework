@@ -1,6 +1,7 @@
 import { BaseDriver, LaunchwrightError } from '@launchwrighthq/kernel';
 import { ComposeNodes, type ComposeSettings, composeSettings } from '../../services/compose.mts';
 import { checkServiceApps } from '../../services/compose-apps.mts';
+import type { HostScriptRequest, HostScriptRunner } from '../step/host-script.mts';
 import { appMismatch, checkPlanTarget, rollout } from '../../services/rollout.mts';
 import { Ssh2Client, type SshClient, sshCredentials } from '../../services/ssh.mts';
 import {
@@ -36,7 +37,7 @@ export interface ComposeSshOptions {
  * host is a plain SSH host: name it by its tailnet name. Each node keeps its releases under
  * `<dir>/releases/<id>/` and names the running one in `<dir>/current`.
  */
-export class ComposeSshTarget extends BaseDriver implements DeployTarget, NodePreparer {
+export class ComposeSshTarget extends BaseDriver implements DeployTarget, NodePreparer, HostScriptRunner {
   readonly settings: ComposeSettings;
   private readonly user: string;
   private readonly ssh: SshClient;
@@ -135,6 +136,11 @@ export class ComposeSshTarget extends BaseDriver implements DeployTarget, NodePr
   /** True when the node runs the pinned Docker and holds the folder. Changes nothing. */
   async nodeReady(node: string): Promise<boolean> {
     return this.onNode((nodes) => nodes.nodeReady(node));
+  }
+
+  /** Copies the files of a host-script request to the node and runs its scripts in order. Returns the output lines. */
+  async runHostScripts(node: string, req: HostScriptRequest): Promise<string[]> {
+    return this.onNode((nodes) => nodes.runHostScripts(node, req));
   }
 
   /** Logs the node in to a registry for pulls, or with `check` says whether it needs a login. */

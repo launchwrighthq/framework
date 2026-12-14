@@ -3,15 +3,37 @@ import { BaseDriver, type Clock, LaunchwrightError, NO_VERSION, parseVersion, sy
 import { execGit, type GitRunner } from '../../services/commit-rule.mts';
 import { type CommitTree, commitTree } from '../../services/commit-tree.mts';
 import { TARGETS_FILE } from '../../services/deploy-folder.mts';
-import { appInputs, DEFAULT_PLATFORMS, imageApps, treeApps } from '../../services/image-inputs.mts';
+import { appInputs, DEFAULT_PLATFORMS, extraInputs, imageApps, treeApps } from '../../services/image-inputs.mts';
 import { REGISTRY_HOSTS, REGISTRY_KEYS, REGISTRY_KINDS, type RegistryKind, type RegistryOpener, dockerRegistry, withRegistry } from '../../services/registry.mts';
-import { allApps, type ReleaseApps, readReleaseApps } from '../../services/release-apps.mts';
+import { allApps, allExtraImages, type ReleaseApps, readReleaseApps } from '../../services/release-apps.mts';
 import { failureLine } from '../../services/process-runner.mts';
 import { checkSsrBundle, checkWebBuild, clientWebApp, renderedWebApps, servedFolders } from '../../services/ssr-bundle.mts';
 import { workspacePackages } from '../../services/workspace-graph.mts';
 import { type DeployStep, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult } from './contract.mts';
 
 const REPOSITORY = /^[a-z0-9.-]+(?::[0-9]+)?(?:\/[a-z0-9._-]+)+$/;
+const NAME = /^[a-z0-9][a-z0-9_-]*$/;
+
+/** A path inside the repository: relative, with no `..` segment. */
+const repoPath = z.string().min(1).refine((p) => !p.startsWith('/') && !p.split('/').includes('..'), 'must be a path inside the repository');
+
+/** The build of an app image, when it differs from `<app path>/Dockerfile` with the repository as context. */
+const appBuild = z.strictObject({
+  /** The Dockerfile, a path from the repository root, such as `Dockerfile.backend`. */
+  dockerfile: repoPath.optional(),
+  /** The build context, a folder from the repository root. Default: the repository root. */
+  context: repoPath.optional(),
+});
+
+/** An image that `contracts/apps.json` does not hold, which a target names in `images`. */
+const extraImage = z.strictObject({
+  /** The Dockerfile, a path from the repository root. */
+  dockerfile: repoPath,
+  /** The build context, a folder from the repository root. Default: the repository root. */
+  context: repoPath.default('.'),
+  /** The globs and folders whose files are inputs of the image, beside the context folder, the Dockerfile and the root manifests. */
+  inputs: z.array(z.string().min(1)).default([]),
+});
 
 export const imagesStepConfig = z
   .strictObject({
@@ -21,6 +43,10 @@ export const imagesStepConfig = z
     platforms: z.array(z.string().regex(/^[a-z0-9]+\/[a-z0-9]+(?:\/[a-z0-9]+)?$/)).min(1).default([...DEFAULT_PLATFORMS]),
     /** Extra input globs per app. */
     inputs: z.record(z.string(), z.array(z.string().min(1))).default({}),
+    /** The Dockerfile and the context of an app, by app name. An app with no entry builds `<app path>/Dockerfile`. */
+    build: z.record(z.string(), appBuild).default({}),
+    /** Extra images by name. The step builds each one that a release target lists in `images`. */
+    extra: z.record(z.string().regex(NAME), extraImage).default({}),
     /** Folders that no image needs. The coverage check reads it. */
     ignore: z.array(z.string().min(1)).default([]),
     targetsFile: z.string().min(1).default(TARGETS_FILE),
@@ -93,23 +119,52 @@ export class ImagesStep extends BaseDriver implements DeployStep {
    * server bundle (`checkSsrBundle`). For the client-rendered web app whose build the node app
    * serves, its Dockerfile must hold that build (`checkWebBuild`).
    */
-  private async wanted(ctx: RunContext, tree: CommitTree): Promise<Array<{ app: string; path: string; ref: string }>> {
+  private async wanted(ctx: RunContext, tree: CommitTree): Promise<Array<{ app: string; ref: string }>> {
     const release = await (this.deps.releaseApps ?? ((c, f) => readReleaseApps(c.root, f, c.targets)))(ctx, this.cfg.targetsFile);
     const all = await treeApps(tree);
     const apps = await imageApps(tree);
     const packages = await workspacePackages(tree);
-    const out: Array<{ app: string; path: string; ref: string }> = [];
+    const out: Array<{ app: string; ref: string }> = [];
     for (const app of allApps(release)) {
       const found = apps.get(app);
       if (found === undefined) {
         throw new LaunchwrightError('deploy.images.app', `a release target names app ${app}, which has no image in contracts/apps.json (apps with an image: ${[...apps.keys()].join(', ') || 'none'})`, { context: { app } });
       }
-      const inputs = await appInputs(tree, packages, { app, path: found.path, platforms: this.cfg.platforms, extra: this.cfg.inputs[app] ?? [], serves: await servedFolders(tree, all, found) });
+      const build = this.cfg.build[app] ?? {};
+      const inputs = await appInputs(tree, packages, {
+        app,
+        path: found.path,
+        platforms: this.cfg.platforms,
+        extra: this.cfg.inputs[app] ?? [],
+        serves: await servedFolders(tree, all, found),
+        ...(build.dockerfile === undefined ? {} : { dockerfile: build.dockerfile }),
+        ...(build.context === undefined ? {} : { context: build.context }),
+      });
       await checkSsrBundle(tree, found, await renderedWebApps(tree, all, app));
       await checkWebBuild(tree, found, await clientWebApp(tree, all, app));
-      out.push({ app, path: found.path, ref: `${this.cfg.repository}/${release.project}-${app}:${inputs.tag}` });
+      out.push({ app, ref: `${this.cfg.repository}/${release.project}-${app}:${inputs.tag}` });
+    }
+    for (const name of allExtraImages(release)) {
+      const extra = this.cfg.extra[name];
+      if (extra === undefined) {
+        throw new LaunchwrightError('deploy.images.extra', `a release target lists extra image ${name}, which the images step does not declare in extra (declared: ${Object.keys(this.cfg.extra).join(', ') || 'none'})`, { context: { image: name } });
+      }
+      if (apps.has(name)) throw new LaunchwrightError('deploy.images.extra', `extra image ${name} has the name of an app with an image in contracts/apps.json`, { context: { image: name } });
+      const inputs = extraInputs(tree, { name, ...extra, platforms: this.cfg.platforms });
+      out.push({ app: name, ref: `${this.cfg.repository}/${release.project}-${name}:${inputs.tag}` });
     }
     return out;
+  }
+
+  /** The Dockerfile and the build context of image `name`: an app of `apps`, else an extra image. */
+  private locate(name: string, apps: ReadonlyMap<string, { path: string }>): { dockerfile: string; context: string } {
+    const app = apps.get(name);
+    if (app === undefined) {
+      const extra = this.cfg.extra[name] as z.infer<typeof extraImage>;
+      return { dockerfile: extra.dockerfile, context: extra.context };
+    }
+    const build = this.cfg.build[name] ?? {};
+    return { dockerfile: build.dockerfile ?? `${app.path}/Dockerfile`, context: build.context ?? '.' };
   }
 
   async plan(ctx: RunContext): Promise<StepPlan> {
@@ -142,11 +197,11 @@ export class ImagesStep extends BaseDriver implements DeployStep {
       const r = await git.git(['archive', '--format=tar', '-o', archive, ctx.commit]);
       if (r.code !== 0) throw new LaunchwrightError('deploy.images.archive', `cannot archive commit ${ctx.commit.slice(0, 12)}: ${failureLine(r)}`, { context: { commit: ctx.commit } });
       for (const [app, image] of builds) {
-        const path = apps.get(app)?.path as string;
+        const where = this.locate(app, apps);
         const tag = image.ref.slice(image.ref.lastIndexOf(':') + 1);
         ctx.log(`build ${app} ${tag}`);
-        const buildArgs = { LW_APP_PATH: path, ...stamp, LW_COMMIT: ctx.commit };
-        const digest = await session.registry.build({ ref: image.ref, archive, dockerfile: `${path}/Dockerfile`, platforms: this.cfg.platforms, buildArgs }, ctx.log);
+        const buildArgs = { LW_APP_PATH: apps.get(app)?.path ?? where.context, ...stamp, LW_COMMIT: ctx.commit };
+        const digest = await session.registry.build({ ref: image.ref, archive, ...where, platforms: this.cfg.platforms, buildArgs }, ctx.log);
         images[app] = { ...image, digest };
       }
     });
