@@ -87,7 +87,7 @@ export class VerifyStep extends BaseDriver implements DeployStep {
         byTarget[target] = { digests: fromRelease[target] };
       } else if (images !== undefined) {
         apps ??= await (this.deps.releaseApps ?? ((c, f) => readReleaseApps(c.root, f, c.targets)))(ctx, this.cfg.targetsFile);
-        const digests = Object.fromEntries((apps.byTarget[target] ?? []).map((app) => [app, images[app]?.digest ?? '']));
+        const digests = Object.fromEntries([...(apps.byTarget[target] ?? []), ...(apps.images?.[target] ?? [])].map((app) => [app, images[app]?.digest ?? '']));
         const unknown = Object.entries(digests).filter(([, d]) => d === '').map(([app]) => app);
         if (unknown.length > 0) findings.push(`target ${target}: no step of this run gives the release digest of ${unknown.join(', ')}`);
         byTarget[target] = { digests };

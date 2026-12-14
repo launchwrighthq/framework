@@ -190,6 +190,15 @@ export { deployPrepareService, type PrepareService, PrepareStep, prepareStepConf
 export { commitReleaseId, type ReleaseService, ReleaseStep, releaseStepConfig, type StepImage } from './drivers/step/release.mts';
 export { VerifyStep, verifyStepConfig, type VerifyStepDeps } from './drivers/step/verify.mts';
 export { CommandStep, commandStepConfig, type CommandStepOptions } from './drivers/step/command.mts';
+export {
+  deployHostScriptService,
+  type HostScriptFile,
+  type HostScriptRequest,
+  type HostScriptRunner,
+  type HostScriptService,
+  HostScriptStep,
+  hostScriptStepConfig,
+} from './drivers/step/host-script.mts';
 export { HetznerServerProvider, hetznerServerConfig } from './drivers/server/hetzner.mts';
 export { DigitaloceanServerProvider, digitaloceanServerConfig, labelsOfTags, tagsOfLabels } from './drivers/server/digitalocean.mts';
 export { ContaboServerProvider, contaboServerConfig } from './drivers/server/contabo.mts';

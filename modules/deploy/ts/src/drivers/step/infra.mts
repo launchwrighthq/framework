@@ -12,6 +12,12 @@ export const infraStepConfig = z.strictObject({
   backend: z.record(z.string(), z.string()).default({}),
   /** The cloud keys that the roots read, such as `DIGITALOCEAN_TOKEN`. */
   requires: z.array(z.string().regex(/^[A-Z][A-Z0-9_]*$/, 'must be an env key in upper snake case')).default([]),
+  /**
+   * `true` lets the roots keep their state in a local file (`terraform.tfstate`) on the machine that
+   * runs the deploy. The step then skips the checks of a local state file and of a backend block.
+   * The state file stays in the root folder, so only that machine sees it. Default: `false`.
+   */
+  localState: z.boolean().default(false),
   /** The budget of one Terraform call, in milliseconds. */
   terraformTimeoutMs: z.number().int().positive().default(TERRAFORM_TIMEOUT_MS),
 });
@@ -34,7 +40,7 @@ interface RootPlan {
 /**
  * The `infra` step. For each Terraform root it inits remote state, plans to a saved plan file, and
  * the apply runs that file. A root that keeps local state, or that declares no backend, fails the
- * plan. The outputs of root `<name>` (its folder name) reach later steps as `infra.<name>.<output>`.
+ * plan, unless `localState` is true. The outputs of root `<name>` (its folder name) reach later steps as `infra.<name>.<output>`.
  */
 export class InfraStep extends BaseDriver implements DeployStep {
   private readonly cfg: z.infer<typeof infraStepConfig>;
@@ -66,8 +72,10 @@ export class InfraStep extends BaseDriver implements DeployStep {
     for (const root of this.cfg.roots) {
       const name = basename(root);
       const dir = resolve(ctx.root, root);
-      refuseLocalState(dir);
-      await requireRemoteState(dir, root);
+      if (!this.cfg.localState) {
+        refuseLocalState(dir);
+        await requireRemoteState(dir, root);
+      }
       await tf.init(dir, this.cfg.backend);
       const planFile = join(this.tmp, `${name}.tfplan`);
       const p = await tf.plan(dir, {}, planFile);

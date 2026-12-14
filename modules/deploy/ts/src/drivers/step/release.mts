@@ -14,6 +14,8 @@ export interface StepImage {
 /** The calls of the deploy service that the release step makes. `DeployService` has them. */
 export interface ReleaseService {
   targetApps(name: string): Promise<Array<{ name: string }>>;
+  /** The extra images of the target. Absent: none. */
+  targetImages?(name: string): Promise<string[]>;
   plan(name: string, input: ReleaseInput): Promise<{ plan: Plan }>;
   apply(name: string, input: ReleaseInput): Promise<{ result: ApplyResult }>;
   status(name: string): Promise<{ nodes: NodeStatus[] }>;
@@ -112,7 +114,8 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
   /** The release of `name`: the image and digest of each of its apps. Throws `deploy.step.release.image` for an app with no image. */
   private async inputFor(name: string, images: Record<string, StepImage>, id: string, commit: string): Promise<ReleaseInput> {
     const apps: NonNullable<ReleaseInput['apps']> = {};
-    for (const { name: app } of await this.deploy.targetApps(name)) {
+    const names = [...(await this.deploy.targetApps(name)).map((a) => a.name), ...((await this.deploy.targetImages?.(name)) ?? [])];
+    for (const app of names) {
       const image = images[app];
       if (image === undefined) {
         throw new LaunchwrightError('deploy.step.release.image', `target ${name} runs app ${app}, and the images step gave no image for it (images: ${Object.keys(images).join(', ') || 'none'})`, {
